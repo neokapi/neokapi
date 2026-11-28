@@ -1,0 +1,12 @@
+name: Report layer cache hits
+description: >
+  Print, as a notice and in the step summary, how many build steps each image
+  build of this job's builder took from the layer cache
+  (scripts/build-cache-hits.py). It reports and never fails the job. Run it
+  after the job's last image build.
+runs:
+  using: composite
+  steps:
+    - name: Report layer cache hits
+      shell: bash
+      run: python3 scripts/build-cache-hits.py
