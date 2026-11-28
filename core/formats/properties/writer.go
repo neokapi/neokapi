@@ -257,6 +257,11 @@ func (w *Writer) writeLine() {
 // Java properties parser would otherwise treat them as a second separator
 // marker (okapi mirrors this).
 //
+// A space that starts the value is written with a backslash before it, as
+// java.util.Properties.store writes it: a reader skips the white space after
+// the separator, so a bare space there is not part of the value. Only the
+// first space needs one. The reader stops skipping at the backslash.
+//
 // When escapeExtended is false, non-ASCII characters are emitted verbatim
 // (the output is no longer ISO-8859-1 safe but preserves the raw bytes),
 // matching Okapi's setEscapeExtendedChars(false).
@@ -274,7 +279,7 @@ func encodePropertyValue(s string, escapeExtended bool) string {
 			buf.WriteString("\\r")
 		case r > 127 && escapeExtended:
 			buf.WriteString(fmt.Sprintf("\\u%04x", r))
-		case (r == ':' || r == '=') && i == 0:
+		case (r == ' ' || r == ':' || r == '=') && i == 0:
 			buf.WriteByte('\\')
 			buf.WriteRune(r)
 		default:
