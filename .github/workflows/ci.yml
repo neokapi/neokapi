@@ -1593,7 +1593,9 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'push'
     timeout-minutes: 30
-    # The prune step deletes the superseded copy of each cache family.
+    # actions: write is for the last step, which deletes the copy of the cache
+    # this job replaces. The job compiles and runs no test, so it may hold the
+    # permission while it compiles.
     permissions:
       contents: read
       actions: write
@@ -1607,26 +1609,24 @@ jobs:
         with:
           cache-flavor: lint-${{ matrix.config }}
           save-cache: "false"
+      - name: Mark the restored cache entries
+        id: mark
+        uses: ./.github/actions/mark-go-build-cache
       - name: Compile the export data the leg reads
         env:
           LINT_CONFIG: ${{ matrix.config }}
         run: make warm-lint-cache LINT_CONFIG="$LINT_CONFIG"
-      - name: Resolve the Go build cache path
-        id: gocache
-        run: echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      # Saved here, then the older copy deleted at once, so the flavor counts
-      # twice against the cache budget for seconds rather than until the
-      # scheduled prune.
+      # Saved with only the entries this run used, as the pr and race warm
+      # jobs save theirs. An untrimmed save carried every earlier commit's
+      # export data forward: the four flavors grew by about 600 MiB on
+      # 2026-11-28.
       - name: Save the lint-${{ matrix.config }} build cache
-        uses: actions/cache/save@v6
+        uses: ./.github/actions/save-go-build-cache
         with:
-          path: ${{ steps.gocache.outputs.build }}
-          key: go-build-${{ runner.os }}-go1.27.4-lint-${{ matrix.config }}-trimpath-${{ github.sha }}
-      - name: Delete the superseded copies
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: python3 scripts/ci-cache-budget.py prune
+          flavor: lint-${{ matrix.config }}
+          since: ${{ steps.mark.outputs.since }}
+      - name: Delete the copy it replaces
+        uses: ./.github/actions/prune-caches
 
   # ── go mod tidy drift check ──────────────────────────────────────────────
   tidy-check:
