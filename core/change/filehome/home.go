@@ -617,6 +617,31 @@ func acquireLockFile(ctx context.Context, path string) (*filelock.Lock, error) {
 	return filelock.Acquire(ctx, path)
 }
 
+// Lock takes the lock that orders the writers of the file at target
+// (LockFile) and returns it held, for a writer of a file the file home does
+// not commit, such as a checkout's sync state. It creates the lock directory
+// when it is not there. The caller unlocks and closes the lock.
+func Lock(ctx context.Context, target string) (*filelock.Lock, error) {
+	path, err := LockFile(target)
+	if err != nil {
+		return nil, err
+	}
+	return acquireLockFile(ctx, path)
+}
+
+// LockWait is Lock for a caller with no context to give, such as a Close: it
+// waits for the lock for as long as its holder keeps it.
+func LockWait(target string) (*filelock.Lock, error) {
+	path, err := LockFile(target)
+	if err != nil {
+		return nil, err
+	}
+	if err := ensureLockDir(filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	return filelock.AcquireWait(path)
+}
+
 // WithLock runs fn while holding the lock of the file at target, the one
 // every commit of that file takes (LockFile). A writer that reads the file
 // before it writes, such as the recipe's own save, then takes turns with the

@@ -15,7 +15,6 @@ var allowHostB = map[string]string{
 	"host/share.go:readContextToMove":               "whether the recipe kapi resolved (-p, KAPI_PROJECT or the upward walk) exists, before project.LayoutFor reads it by path",
 	"host/share.go:connectBowrain":                  "the recipe kapi resolved (-p, KAPI_PROJECT or the upward walk), read before and after the plugin connects it",
 	"host/workhome.go:keptRedactionAt":              "the size and time of change of the recipe kapi resolved, before project.Load reads it by path",
-	"host/venue/project/recipe.go:LoadRecipe":       "the recipe kapi resolved (-p, KAPI_PROJECT or the upward walk), which venue/project.Load reads by path",
 	"host/workspace_project.go:fileExists":          "whether a folder named as the project (-p, the unpack destination, or an MCP call's project argument) holds kapi.yaml, which then loads as -p would",
 	"host/workspaceinfo.go:fileSize":                "stats the recipe of a layout LayoutFor checked, the project store in the checkout's state directory under the data root, or the .kpz named on the command line",
 	"host/workspace_project.go:reconstituteProject": "the folder beside the .kpz named on the command line that unpack makes for the recipe it carries",

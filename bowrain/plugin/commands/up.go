@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/spf13/cobra"
@@ -110,7 +111,7 @@ func runUp(cmd *cobra.Command, _ []string) error {
 // declares the same list for server-up (a test holds the two equal), and
 // kapi up forwards a server run only the flags the manifest declares,
 // refusing the rest before it dispatches.
-var ServerRunFlags = []string{"project", "json", "local", "timeout", "fail-on-incomplete-watch"}
+var ServerRunFlags = []string{"project", "json", "local", "timeout", "fail-on-incomplete-watch", "fail-on-unwritten"}
 
 // pushAfterLocalConverge uploads the results of a local converge to the server
 // so the remote copy never lags behind a `kapi up --local`.
@@ -339,7 +340,11 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	if !app.Quiet && !jsonOut {
 		fmt.Fprintln(stderr, "Pulling results...")
 	}
-	if _, err := transfer.Pull(ctx, conn, nil, false, false); err != nil {
+	// A translation the project cannot take into its file does not fail the
+	// pull: every other one is written, and the result names the ones that
+	// were not.
+	pull, err := transfer.Pull(ctx, conn, nil, false, false)
+	if err != nil {
 		return fmt.Errorf("pull: %w", err)
 	}
 	pulled, baseline, err := conceptPull(ctx, proj, false)
@@ -362,13 +367,18 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	// Phase 5: final result. The run's own state, read again here so the record
 	// says what the server holds rather than the last frame this client saw.
 	final := runStateNow(ctx, client, run, &watch)
-	if err := writeServerUpResult(cmd, jsonStream, acc.output(final), final, watch); err != nil {
+	if err := writeServerUpResult(cmd, jsonStream, acc.output(final), final, watch, pull.Unwritten); err != nil {
 		return err
 	}
 	// A run that ended failed/canceled is not ordinary parked work: surface it
 	// as a non-zero exit so CI on `kapi up` does not read a broken run as
 	// success. The summary above still prints for context.
 	if err := acc.terminalError(final); err != nil {
+		return err
+	}
+	// Translations that could not be written are reported in the record, and
+	// fail the command only for a caller that asked for that.
+	if err := connector.UnwrittenError(pull.Unwritten, flagBool(cmd, "fail-on-unwritten")); err != nil {
 		return err
 	}
 	// A watch that ended early is reported in the record, and fails the command
@@ -479,6 +489,7 @@ func init() {
 	upCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return cli.UpFlagError(err) })
 	upCmd.Flags().BoolVar(&upLocal, "local", false, "run the loop on this machine instead of the server, then push the results")
 	upCmd.Flags().Bool("fail-on-incomplete-watch", false, "fail when the run's event stream ends before the run does, instead of reporting it and pulling what landed")
+	upCmd.Flags().Bool("fail-on-unwritten", false, "exit 1 when the pull could not write a translation, instead of reporting it and writing the rest")
 	upCmd.Flags().DurationVar(&upTimeout, "timeout", 15*time.Minute, "maximum time to wait for a server run to finish before pulling available results")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, a *cli.App) {
 		// Match the built-in `kapi up` flag surface exactly (NewUpCmd adds the

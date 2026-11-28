@@ -109,8 +109,9 @@ type opsFixture struct {
 	// the cell that sets each branch by its path.
 	structures bool
 	// unkept names, per kept-content cell (opsmatrix_kept_test.go), the kinds
-	// of block that do not hold it, each with what the format does instead.
-	unkept map[string]map[string]string
+	// of block that do not hold it, each with the ways a block of the kind
+	// fails and why.
+	unkept map[string]map[string][]unkeptLoss
 }
 
 // refusal is a cell a fixture refuses whole, with the reason. err is the error
@@ -185,25 +186,25 @@ func opsMatrix() []opsFixture {
 				"tu5": arbFlattens, "tu6": arbFlattens, "tu7": arbFlattens,
 			}},
 		},
-		{format: "asciidoc", template: "asciidoc.adoc.tmpl", unkept: map[string]map[string]string{
+		{format: "asciidoc", template: "asciidoc.adoc.tmpl", unkept: map[string]map[string][]unkeptLoss{
 			"line_break_after@source": {
 				"title": endsAtItsLine, "paragraph": endsAtItsLine, "list-item": endsAtItsLine,
-				"alt": "an image macro is one line, and the writer refuses the document (#3886)",
+				"alt": refusesDocument("an image macro is one line (#3886)"),
 			},
 			"space_before@source": {
-				"title": "the space after the marker is not content (#3886)", "list-item": "the space after the marker is not content (#3886)",
-				"paragraph": "the writer writes the space at the start of the line, which makes the paragraph literal text (#3884)",
+				"title": afterTheMarker, "list-item": afterTheMarker,
+				"paragraph": readsBackOther("the writer writes the space at the start of the line, which makes the paragraph literal text (#3884)"),
 			},
 		}},
 		{format: "csv", template: "csv.csv.tmpl"},
 		{format: "designtokens", template: "designtokens.tokens.json.tmpl"},
-		{format: "eml", template: "eml.eml.tmpl", unkept: map[string]map[string]string{
-			"line_break_after@source": {untyped: "a header value is one line, and the writer refuses the document (#3886)"},
+		{format: "eml", template: "eml.eml.tmpl", unkept: map[string]map[string][]unkeptLoss{
+			"line_break_after@source": {untyped: refusesDocument("a header value is one line (#3886)")},
 		}},
-		{format: "epub", template: "epub.tmpl", unkept: map[string]map[string]string{
+		{format: "epub", template: "epub.tmpl", unkept: map[string]map[string][]unkeptLoss{
 			"line_break_after@source": {"title": htmlCollapses, "heading": htmlCollapses, "paragraph": htmlCollapses},
 		}},
-		{format: "html", template: "html.html.tmpl", unkept: map[string]map[string]string{
+		{format: "html", template: "html.html.tmpl", unkept: map[string]map[string][]unkeptLoss{
 			"line_break_after@source": {"title": htmlCollapses, "heading": htmlCollapses, "paragraph": htmlCollapses, "listitem": htmlCollapses},
 		}},
 		{format: "i18next", template: "i18next.json.tmpl"},
@@ -212,23 +213,19 @@ func opsMatrix() []opsFixture {
 		// slash of the edited value stays \/.
 		{format: "json", template: "json.json.tmpl"},
 		{format: "markdown", template: "markdown.md.tmpl"},
-		{format: "mdx", template: "mdx.mdx.tmpl", unkept: map[string]map[string]string{
+		{format: "mdx", template: "mdx.mdx.tmpl", unkept: map[string]map[string][]unkeptLoss{
 			"space_after@source":      {"jsx-text": jsxTextEdge},
 			"line_break_after@source": {"jsx-text": jsxTextEdge},
 			"space_before@source":     {"jsx-text": jsxTextEdge},
 		}},
 		// Each plural and select branch is a block of its own; the prose
 		// framing a select is read as non-translatable, so its word stays.
-		{format: "messageformat", template: "messageformat.mf.tmpl", unkept: map[string]map[string]string{
-			"space_after@source":      {untyped: "the reader gives a message without the space at its end (#3881)"},
-			"space_before@source":     {untyped: "the reader gives a message without the space at its start (#3881)"},
-			"line_break_after@source": {untyped: "the writer writes the line break into a plural or select branch, and the reader fails on the document (#3881)"},
-		}},
+		{format: "messageformat", template: "messageformat.mf.tmpl"},
 		{format: "odf", template: "odf.tmpl"},
 		{
 			format: "openxml", template: "openxml.tmpl",
-			unkept: map[string]map[string]string{
-				"line_break_after@source": {"paragraph": "the writer writes the line break as a break, which reads back as an inline code (#3885)"},
+			unkept: map[string]map[string][]unkeptLoss{
+				"line_break_after@source": {"paragraph": readsBackOther("the writer writes the line break as a break, which reads back as an inline code (#3885)")},
 			},
 			normalized: map[string]string{
 				"word/document.xml": "the writer re-serializes the document part from the skeleton on every write " +
@@ -237,7 +234,7 @@ func opsMatrix() []opsFixture {
 		},
 		{
 			format: "plaintext", template: "plaintext.txt.tmpl",
-			unkept: map[string]map[string]string{
+			unkept: map[string]map[string][]unkeptLoss{
 				"line_break_after@source": {untyped: endsAtItsLine},
 			},
 			refuse: map[string]map[string]string{
@@ -252,11 +249,11 @@ func opsMatrix() []opsFixture {
 			},
 		},
 		{format: "po", template: "po.po.tmpl", target: "fr"},
-		{format: "properties", template: "properties.properties.tmpl", unkept: map[string]map[string]string{
-			"space_before@source": {untyped: "the writer writes the space after the separator, where the reader skips it (#3882)"},
+		{format: "properties", template: "properties.properties.tmpl", unkept: map[string]map[string][]unkeptLoss{
+			"space_before@source": {untyped: readsBackWithout("the writer writes the space after the separator, where the reader skips it (#3882)")},
 		}},
 		{format: "resx", template: "resx.resx.tmpl"},
-		{format: "srt", template: "srt.srt.tmpl", unkept: map[string]map[string]string{
+		{format: "srt", template: "srt.srt.tmpl", unkept: map[string]map[string][]unkeptLoss{
 			"line_break_after@source": {untyped: cueEndsAtBlankLine},
 		}},
 		{
@@ -270,16 +267,12 @@ func opsMatrix() []opsFixture {
 		// The word is in both forms; replace_text edits each form by its path.
 		{format: "ts", name: "numerus", template: "ts-numerus.ts.tmpl", target: "fr", respelled: tsPrologue},
 		{format: "tsv", template: "tsv.tsv.tmpl"},
-		{format: "vtt", template: "vtt.vtt.tmpl", unkept: map[string]map[string]string{
+		{format: "vtt", template: "vtt.vtt.tmpl", unkept: map[string]map[string][]unkeptLoss{
 			"line_break_after@source": {untyped: cueEndsAtBlankLine},
 		}},
 		{format: "xcstrings", template: "xcstrings.xcstrings.tmpl", target: "fr"},
 		{
 			format: "xliff", template: "xliff.xlf.tmpl", target: "fr",
-			unkept: map[string]map[string]string{
-				"space_before@source": {untyped: xliffCodesMove},
-				"space_before@target": {untyped: xliffCodesMove},
-			},
 			respelled: []respelling{
 				{
 					from: "&lt;b&gt;</bpt>", to: "&lt;b></bpt>",
@@ -302,12 +295,12 @@ func opsMatrix() []opsFixture {
 
 // Why a kind of block does not hold a kept-content cell, where several rows
 // give the same reason. Each names the issue that takes the entry out.
-const (
-	endsAtItsLine      = "the block ends at its line, and the reader gives it without the line break (#3886)"
-	htmlCollapses      = "HTML collapses white space at the ends of a block, and the reader gives it without the line break (#3886)"
-	cueEndsAtBlankLine = "a cue ends at the blank line after its text, and the reader gives it without the line break (#3886)"
-	jsxTextEdge        = "the writer writes it beside the tag, where JSX renders a space, and the reader gives the text without it (#3880)"
-	xliffCodesMove     = "a block given a text run before its first one reads back with its inline codes one run later (#3883)"
+var (
+	endsAtItsLine      = readsBackWithout("the block ends at its line, and the reader gives it without the line break (#3886)")
+	afterTheMarker     = readsBackWithout("the space after the marker is not content (#3886)")
+	htmlCollapses      = readsBackWithout("HTML collapses white space at the ends of a block, and the reader gives it without the line break (#3886)")
+	cueEndsAtBlankLine = readsBackWithout("a cue ends at the blank line after its text, and the reader gives it without the line break (#3886)")
+	jsxTextEdge        = readsBackWithout("the writer writes it beside the tag, where JSX renders a space, and the reader gives the text without it (#3880)")
 )
 
 // arbFlattens is why set_content with an ARB message's edit text is refused

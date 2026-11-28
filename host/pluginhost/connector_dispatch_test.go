@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -36,6 +37,9 @@ type loggedConnectorCall struct {
 	Force   bool     `json:"force,omitempty"`
 	DryRun  bool     `json:"dry_run,omitempty"`
 	Locales []string `json:"locales,omitempty"`
+	// ListsUnwritten is what a pull's caller said about printing the
+	// translations the pull could not write.
+	ListsUnwritten bool `json:"lists_unwritten,omitempty"`
 }
 
 // connectorRoute is a Mode-C plugin with the generic source-connector
@@ -146,7 +150,7 @@ func TestSourceConnectorDispatch(t *testing.T) {
 		{
 			name: "a pull runs with its locales",
 			cwd:  other, op: "pull", args: []string{"-p", proj, "--locale", "fr,de", "--dry-run"},
-			want: &loggedConnectorCall{RPC: "Pull", Root: proj, Locales: []string{"fr", "de"}, DryRun: true},
+			want: &loggedConnectorCall{RPC: "Pull", Root: proj, Locales: []string{"fr", "de"}, DryRun: true, ListsUnwritten: true},
 		},
 		{
 			name: "ls runs with its paths",
@@ -266,6 +270,77 @@ func TestSourceConnectorDispatch(t *testing.T) {
 			}
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.wantErr)
+		})
+	}
+}
+
+// stdoutOf runs fn and returns what it wrote to standard output, where the
+// routes print.
+func stdoutOf(t *testing.T, fn func()) string {
+	t.Helper()
+	read, write, err := os.Pipe()
+	require.NoError(t, err)
+	stdout := os.Stdout
+	os.Stdout = write
+	defer func() { os.Stdout = stdout }()
+	out := make(chan string, 1)
+	go func() {
+		data, _ := io.ReadAll(read)
+		out <- string(data)
+	}()
+	fn()
+	require.NoError(t, write.Close())
+	return <-out
+}
+
+// TestPullRouteListsTheUnwrittenTranslations pins what `kapi pull` does with
+// the translations the daemon could not write. It tells the daemon it prints
+// them, lists each one after the summary, and exits 0. --fail-on-unwritten
+// makes the listed pull an error, and changes nothing for a pull that wrote
+// everything.
+func TestPullRouteListsTheUnwrittenTranslations(t *testing.T) {
+	buildFakeDaemon(t)
+	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
+	const unwritten = `[{"file": "site/nb.json", "block": "title", "language": "nb", "reason": "unsupported: the block is not content"}]`
+	const listed = "1 translation was not written. Every other translation was written, and the next pull tries these again:\n" +
+		"  site/nb.json (nb), block title: unsupported: the block is not content\n"
+
+	for _, tc := range []struct {
+		name      string
+		unwritten string
+		args      []string
+		wantErr   string
+		wantList  bool
+	}{
+		{name: "a pull that could not write one lists it and succeeds", unwritten: unwritten, wantList: true},
+		{name: "--fail-on-unwritten lists it and fails", unwritten: unwritten, args: []string{"--fail-on-unwritten"},
+			wantErr: "1 translation was not written, and --fail-on-unwritten is set", wantList: true},
+		{name: "--fail-on-unwritten leaves a pull that wrote everything alone", args: []string{"--fail-on-unwritten"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KAPI_NO_PROJECT", "")
+			t.Setenv("KAPI_PROJECT", "")
+			t.Setenv("FAKE_DAEMON_UNWRITTEN", tc.unwritten)
+			r := newConnectorRoute(t)
+
+			var err error
+			out := stdoutOf(t, func() {
+				err = r.dispatch(t, "pull", append([]string{"-p", proj}, tc.args...)...)
+			})
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.wantErr)
+			}
+			assert.Contains(t, out, "pulled 0 blocks across 0 locales; wrote 0 files\n")
+			if tc.wantList {
+				assert.Contains(t, out, listed)
+			} else {
+				assert.NotContains(t, out, "not written")
+			}
+			calls := r.calls(t)
+			require.Len(t, calls, 1)
+			assert.True(t, calls[0].ListsUnwritten, "kapi tells the daemon that it prints the list")
 		})
 	}
 }

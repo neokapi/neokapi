@@ -52,6 +52,17 @@ var holders = struct {
 // told (currentGoroutine answers 0), Acquire records nothing and waits like
 // any other locker: a guess would refuse a real wait.
 func Acquire(ctx context.Context, path string) (*Lock, error) {
+	return acquire(path, ctx.Err)
+}
+
+// AcquireWait is Acquire for a caller with no context to give, such as a
+// Close: it waits for the lock for as long as its holder keeps it.
+func AcquireWait(path string) (*Lock, error) {
+	return acquire(path, func() error { return nil })
+}
+
+// acquire is Acquire, with done in place of the context's Err.
+func acquire(path string, done func() error) (*Lock, error) {
 	key := holderKey(path)
 	me := currentGoroutine()
 	holders.Lock()
@@ -61,14 +72,14 @@ func Acquire(ctx context.Context, path string) (*Lock, error) {
 		return nil, fmt.Errorf("take the lock on %s: %w: a write of it started while this goroutine was writing it, and would wait for itself", path, ErrHeldHere)
 	}
 	for {
-		if err := ctx.Err(); err != nil {
+		if err := done(); err != nil {
 			return nil, err
 		}
 		l, err := Open(path)
 		if err != nil {
 			return nil, err
 		}
-		if err := l.Lock(ctx); err != nil {
+		if err := l.lock(done); err != nil {
 			_ = l.Close()
 			return nil, err
 		}

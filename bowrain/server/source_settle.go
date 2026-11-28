@@ -13,28 +13,22 @@ import (
 
 // This file is the server venue of source-first convergence (strategy
 // 2026-07-dogfood doc 07 / roadmap epic 019): settle the SOURCE before
-// translating it into N languages. It runs as a small explicit server-side
-// settle step (approach (a) in the epic), mirroring how #1312 folded the
-// content memory-first recycle step into the job pipeline rather than resurrecting the flow
-// engine — the server still bypasses flows, so a leading source-transform stage
-// has no home; a focused settle pass over the source-locale blocks is the
-// smaller, consistent change.
-//
-// Settlement is deliberately provider-free: the automated gate (`written`) is
-// satisfied by deterministic source checks (source content hygiene today;
-// terminology/brand extensible), so holding an unsettled corpus never itself
-// burns AI credits — exactly the "no surprise AI spend" the first-run decision
-// demands. Deeper, LLM-backed source brand-checking is layered on top later
-// (deferred), not in front of the gate.
+// translating it into N languages. It runs as an explicit server-side settle
+// step (approach (a) in the epic). The server bypasses flows, so a leading
+// source-transform stage has no home, and a settle pass over the
+// source-locale blocks is the smaller change.
+
+// Settlement calls no provider. The automated gate (`written`) is satisfied
+// by deterministic source checks, so holding an unsettled corpus spends no AI
+// credits. A model-backed source check would sit on top of the gate.
 
 // propSettledRevision records the revision of the source a block's source
 // status was stamped against (StoredBlock.SourceRevision). When the source
 // changes, its wording or an inline code, the recorded status no longer
-// describes the current source, so settlement resets the block to the
-// authored baseline and re-checks it — re-gating ONLY the changed block, never
-// the whole corpus (epic 019 acceptance #6). It rides in block properties
-// alongside the status itself.
-const propSettledRevision = "__source_settled_revision"
+// describes the current source. Settlement then resets the block to the
+// authored baseline and checks it again, and no other block (epic 019
+// acceptance #6). The key is the store's, which keeps it off pushed blocks.
+const propSettledRevision = platstore.PropSettledRevision
 
 // settleResult reports one source-settlement pass over a project.
 type settleResult struct {
@@ -60,11 +54,11 @@ func translateAfterFor(proj *platstore.Project) model.TranslateAfterLevel {
 }
 
 // settleSource runs the source-settlement phase over a project's source-locale
-// blocks: for each translatable block it (re)derives the source-authoring
-// status — resetting a block whose source changed since it was last settled,
-// running the provider-free source checks, and stamping the source status via the
-// framework's SourceReadinessTool — then persists the blocks whose status moved.
-// It returns how many blocks settled and how many remain below the level.
+// blocks. For each translatable block it derives the source-authoring status:
+// it resets a block whose source changed since it was last settled, runs the
+// source checks, and stamps the status through the framework's
+// SourceReadinessTool. It persists the blocks whose status moved, and returns
+// how many blocks settled and how many remain below the level.
 //
 // It is a no-op (no store writes, BlockedOnSource=0) at
 // `translate_after: none`: the opt-out must never pay the settlement cost or hold
@@ -72,7 +66,7 @@ func translateAfterFor(proj *platstore.Project) model.TranslateAfterLevel {
 func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID string) (settleResult, error) {
 	s := o.server
 	// No content store (the in-memory driveWith tests): report the level as
-	// `none` so the caller emits no settle event and never holds — settlement
+	// `none` so the caller emits no settle event and never holds: settlement
 	// has nothing to read.
 	res := settleResult{Level: model.TranslateAfterNone}
 	if s.ContentStore == nil {
@@ -130,7 +124,7 @@ func (o *convergenceOrchestrator) settleBatch(
 		beforeRevision := settledRevision(b)
 		// Re-gate on source change: if the block's source no longer matches the
 		// content it was settled against, its committed status (and any human
-		// approval) is stale — reset to the authored baseline so this pass
+		// approval) is stale. Reset to the authored baseline so this pass
 		// re-checks it from scratch. Only the changed block resets; untouched
 		// blocks keep their status and are skipped by the store write below.
 		if sourceChangedSinceSettle(b, sb.SourceRevision) {
@@ -150,7 +144,7 @@ func (o *convergenceOrchestrator) settleBatch(
 		// Persist only blocks that actually moved: a status change OR a newly
 		// recorded/updated settled revision. An already-settled, unchanged
 		// block is skipped, so a steady-state run rewrites nothing (re-gate
-		// ONLY the changed block — epic 019 acceptance #6).
+		// ONLY the changed block, epic 019 acceptance #6).
 		if settled.Status != before || b.SourceFailing() != beforeFailing || settledRevision(b) != beforeRevision {
 			changed = append(changed, sb)
 		}
@@ -161,7 +155,7 @@ func (o *convergenceOrchestrator) settleBatch(
 	}
 	// What settlement moved (the source status, its stamps, the findings the
 	// source checks left) lands on the rows held, and only on a row that still
-	// holds the content this batch read: a block a person or a push changed
+	// holds the content this batch read. A block a person or a push changed
 	// since the read keeps what it holds, translations included, and the next
 	// settle reads it as it now is. A store that keeps no held writes (the
 	// SQLite store) writes the blocks back to the rows that still hold the
@@ -203,7 +197,7 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 
 	// Per-item readiness: does the item have any translatable source block whose
 	// source clears the gate? An item with no translatable blocks is treated as
-	// producible (nothing to hold — it falls through to the normal no-op path).
+	// producible (nothing to hold: it falls through to the normal no-op path).
 	//
 	// Walked in batches: what this needs from the corpus is two booleans per
 	// ITEM, so holding the blocks themselves is the whole cost and none of the
@@ -230,7 +224,7 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 	for _, name := range itemNames {
 		switch {
 		case !seenItem[name]:
-			producible = append(producible, name) // no translatable source — not held
+			producible = append(producible, name) // no translatable source, so nothing is held
 		case readyItem[name]:
 			producible = append(producible, name)
 		default:
@@ -251,12 +245,12 @@ func settleBlockStatus(ctx context.Context, b *model.Block) {
 // source differs from the revision its source status was last stamped
 // against. A block with no committed status (New) has nothing stale to reset.
 // A block with a committed status but no recorded revision is a status that
-// has not yet been through a settle pass — e.g. an approval pushed from the
+// has not yet been through a settle pass, e.g. an approval pushed from the
 // wire (core/venue carries __source_status but not the settled revision). The
 // first settle records the current revision for it (stampSettledRevision,
 // always called), so any SUBSEQUENT change to the source is caught and
 // re-gated. Because every push starts a convergence run that settles, a
-// push-approved block is always stamped before it can be edited — so the
+// push-approved block is always stamped before it can be edited, so the
 // "committed status, no revision" case reads as unchanged here and is verified
 // on this pass rather than demoted (which would defeat a legitimate pushed
 // approval).

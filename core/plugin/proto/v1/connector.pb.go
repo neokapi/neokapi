@@ -674,13 +674,17 @@ func (x *PushResponse) GetAutomationError() string {
 }
 
 type PullRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       *ProjectRef            `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
-	Locales       []string               `protobuf:"bytes,2,rep,name=locales,proto3" json:"locales,omitempty"`
-	Force         bool                   `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
-	DryRun        bool                   `protobuf:"varint,4,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Project *ProjectRef            `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	Locales []string               `protobuf:"bytes,2,rep,name=locales,proto3" json:"locales,omitempty"`
+	Force   bool                   `protobuf:"varint,3,opt,name=force,proto3" json:"force,omitempty"`
+	DryRun  bool                   `protobuf:"varint,4,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	// Set by a kapi that prints PullResponse.unwritten. A daemon whose caller
+	// does not set it writes the list to its own standard error, so a kapi
+	// older than the field still shows which translations were not written.
+	ListsUnwritten bool `protobuf:"varint,5,opt,name=lists_unwritten,json=listsUnwritten,proto3" json:"lists_unwritten,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PullRequest) Reset() {
@@ -741,6 +745,13 @@ func (x *PullRequest) GetDryRun() bool {
 	return false
 }
 
+func (x *PullRequest) GetListsUnwritten() bool {
+	if x != nil {
+		return x.ListsUnwritten
+	}
+	return false
+}
+
 type PullResponse struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	BlocksPulled int32                  `protobuf:"varint,1,opt,name=blocks_pulled,json=blocksPulled,proto3" json:"blocks_pulled,omitempty"`
@@ -775,8 +786,12 @@ type PullResponse struct {
 	// when the merge produced the bytes already in git, which is the ordinary
 	// outcome — a pull that changed nothing must say nothing.
 	TermsProjection string `protobuf:"bytes,11,opt,name=terms_projection,json=termsProjection,proto3" json:"terms_projection,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The translations the pull could not write into their files. Every other
+	// translation was written, and the pull keeps each of these and tries it
+	// again on the next pull of its language.
+	Unwritten     []*UnwrittenEdition `protobuf:"bytes,12,rep,name=unwritten,proto3" json:"unwritten,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PullResponse) Reset() {
@@ -886,6 +901,86 @@ func (x *PullResponse) GetTermsProjection() string {
 	return ""
 }
 
+func (x *PullResponse) GetUnwritten() []*UnwrittenEdition {
+	if x != nil {
+		return x.Unwritten
+	}
+	return nil
+}
+
+// One translation a pull could not write into its file.
+type UnwrittenEdition struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The translation's file, relative to the project root.
+	File string `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
+	// The key of the block the translation belongs to.
+	Block string `protobuf:"bytes,2,opt,name=block,proto3" json:"block,omitempty"`
+	// The language of the translation.
+	Language string `protobuf:"bytes,3,opt,name=language,proto3" json:"language,omitempty"`
+	// Why the translation was refused.
+	Reason        string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnwrittenEdition) Reset() {
+	*x = UnwrittenEdition{}
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnwrittenEdition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnwrittenEdition) ProtoMessage() {}
+
+func (x *UnwrittenEdition) ProtoReflect() protoreflect.Message {
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnwrittenEdition.ProtoReflect.Descriptor instead.
+func (*UnwrittenEdition) Descriptor() ([]byte, []int) {
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *UnwrittenEdition) GetFile() string {
+	if x != nil {
+		return x.File
+	}
+	return ""
+}
+
+func (x *UnwrittenEdition) GetBlock() string {
+	if x != nil {
+		return x.Block
+	}
+	return ""
+}
+
+func (x *UnwrittenEdition) GetLanguage() string {
+	if x != nil {
+		return x.Language
+	}
+	return ""
+}
+
+func (x *UnwrittenEdition) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
 type HealthRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -894,7 +989,7 @@ type HealthRequest struct {
 
 func (x *HealthRequest) Reset() {
 	*x = HealthRequest{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[10]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -906,7 +1001,7 @@ func (x *HealthRequest) String() string {
 func (*HealthRequest) ProtoMessage() {}
 
 func (x *HealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[10]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -919,7 +1014,7 @@ func (x *HealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthRequest.ProtoReflect.Descriptor instead.
 func (*HealthRequest) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{10}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{11}
 }
 
 type HealthResponse struct {
@@ -933,7 +1028,7 @@ type HealthResponse struct {
 
 func (x *HealthResponse) Reset() {
 	*x = HealthResponse{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[11]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -945,7 +1040,7 @@ func (x *HealthResponse) String() string {
 func (*HealthResponse) ProtoMessage() {}
 
 func (x *HealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[11]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -958,7 +1053,7 @@ func (x *HealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse.ProtoReflect.Descriptor instead.
 func (*HealthResponse) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{11}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *HealthResponse) GetVersion() string {
@@ -985,7 +1080,7 @@ type ShutdownRequest struct {
 
 func (x *ShutdownRequest) Reset() {
 	*x = ShutdownRequest{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[12]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -997,7 +1092,7 @@ func (x *ShutdownRequest) String() string {
 func (*ShutdownRequest) ProtoMessage() {}
 
 func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[12]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1010,7 +1105,7 @@ func (x *ShutdownRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownRequest.ProtoReflect.Descriptor instead.
 func (*ShutdownRequest) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{12}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ShutdownRequest) GetGraceSeconds() int32 {
@@ -1028,7 +1123,7 @@ type ShutdownResponse struct {
 
 func (x *ShutdownResponse) Reset() {
 	*x = ShutdownResponse{}
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[13]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1040,7 +1135,7 @@ func (x *ShutdownResponse) String() string {
 func (*ShutdownResponse) ProtoMessage() {}
 
 func (x *ShutdownResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[13]
+	mi := &file_core_plugin_proto_v1_connector_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1053,7 +1148,7 @@ func (x *ShutdownResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShutdownResponse.ProtoReflect.Descriptor instead.
 func (*ShutdownResponse) Descriptor() ([]byte, []int) {
-	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{13}
+	return file_core_plugin_proto_v1_connector_proto_rawDescGZIP(), []int{14}
 }
 
 var File_core_plugin_proto_v1_connector_proto protoreflect.FileDescriptor
@@ -1118,12 +1213,13 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\fchangeset_id\x18\x0f \x01(\tR\vchangesetId\x12+\n" +
 	"\x11terminology_error\x18\x10 \x01(\tR\x10terminologyError\x12\x16\n" +
 	"\x06report\x18\x11 \x01(\tR\x06report\x12)\n" +
-	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\"\x8f\x01\n" +
+	"\x10automation_error\x18\x12 \x01(\tR\x0fautomationError\"\xb8\x01\n" +
 	"\vPullRequest\x127\n" +
 	"\aproject\x18\x01 \x01(\v2\x1d.neokapi.plugin.v1.ProjectRefR\aproject\x12\x18\n" +
 	"\alocales\x18\x02 \x03(\tR\alocales\x12\x14\n" +
 	"\x05force\x18\x03 \x01(\bR\x05force\x12\x17\n" +
-	"\adry_run\x18\x04 \x01(\bR\x06dryRun\"\xf4\x03\n" +
+	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12'\n" +
+	"\x0flists_unwritten\x18\x05 \x01(\bR\x0elistsUnwritten\"\xb7\x04\n" +
 	"\fPullResponse\x12#\n" +
 	"\rblocks_pulled\x18\x01 \x01(\x05R\fblocksPulled\x12#\n" +
 	"\rfiles_written\x18\x02 \x01(\x05R\ffilesWritten\x12#\n" +
@@ -1136,7 +1232,13 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\x13governance_diverged\x18\t \x03(\tR\x12governanceDiverged\x12+\n" +
 	"\x11terminology_error\x18\n" +
 	" \x01(\tR\x10terminologyError\x12)\n" +
-	"\x10terms_projection\x18\v \x01(\tR\x0ftermsProjection\"\x0f\n" +
+	"\x10terms_projection\x18\v \x01(\tR\x0ftermsProjection\x12A\n" +
+	"\tunwritten\x18\f \x03(\v2#.neokapi.plugin.v1.UnwrittenEditionR\tunwritten\"p\n" +
+	"\x10UnwrittenEdition\x12\x12\n" +
+	"\x04file\x18\x01 \x01(\tR\x04file\x12\x14\n" +
+	"\x05block\x18\x02 \x01(\tR\x05block\x12\x1a\n" +
+	"\blanguage\x18\x03 \x01(\tR\blanguage\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x0f\n" +
 	"\rHealthRequest\"Q\n" +
 	"\x0eHealthResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12%\n" +
@@ -1165,7 +1267,7 @@ func file_core_plugin_proto_v1_connector_proto_rawDescGZIP() []byte {
 	return file_core_plugin_proto_v1_connector_proto_rawDescData
 }
 
-var file_core_plugin_proto_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_core_plugin_proto_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_core_plugin_proto_v1_connector_proto_goTypes = []any{
 	(*ProjectRef)(nil),        // 0: neokapi.plugin.v1.ProjectRef
 	(*StatusRequest)(nil),     // 1: neokapi.plugin.v1.StatusRequest
@@ -1177,10 +1279,11 @@ var file_core_plugin_proto_v1_connector_proto_goTypes = []any{
 	(*PushResponse)(nil),      // 7: neokapi.plugin.v1.PushResponse
 	(*PullRequest)(nil),       // 8: neokapi.plugin.v1.PullRequest
 	(*PullResponse)(nil),      // 9: neokapi.plugin.v1.PullResponse
-	(*HealthRequest)(nil),     // 10: neokapi.plugin.v1.HealthRequest
-	(*HealthResponse)(nil),    // 11: neokapi.plugin.v1.HealthResponse
-	(*ShutdownRequest)(nil),   // 12: neokapi.plugin.v1.ShutdownRequest
-	(*ShutdownResponse)(nil),  // 13: neokapi.plugin.v1.ShutdownResponse
+	(*UnwrittenEdition)(nil),  // 10: neokapi.plugin.v1.UnwrittenEdition
+	(*HealthRequest)(nil),     // 11: neokapi.plugin.v1.HealthRequest
+	(*HealthResponse)(nil),    // 12: neokapi.plugin.v1.HealthResponse
+	(*ShutdownRequest)(nil),   // 13: neokapi.plugin.v1.ShutdownRequest
+	(*ShutdownResponse)(nil),  // 14: neokapi.plugin.v1.ShutdownResponse
 }
 var file_core_plugin_proto_v1_connector_proto_depIdxs = []int32{
 	0,  // 0: neokapi.plugin.v1.StatusRequest.project:type_name -> neokapi.plugin.v1.ProjectRef
@@ -1188,23 +1291,24 @@ var file_core_plugin_proto_v1_connector_proto_depIdxs = []int32{
 	4,  // 2: neokapi.plugin.v1.ListFilesResponse.files:type_name -> neokapi.plugin.v1.FileEntry
 	0,  // 3: neokapi.plugin.v1.PushRequest.project:type_name -> neokapi.plugin.v1.ProjectRef
 	0,  // 4: neokapi.plugin.v1.PullRequest.project:type_name -> neokapi.plugin.v1.ProjectRef
-	1,  // 5: neokapi.plugin.v1.SourceConnectorService.Status:input_type -> neokapi.plugin.v1.StatusRequest
-	3,  // 6: neokapi.plugin.v1.SourceConnectorService.ListFiles:input_type -> neokapi.plugin.v1.ListFilesRequest
-	6,  // 7: neokapi.plugin.v1.SourceConnectorService.Push:input_type -> neokapi.plugin.v1.PushRequest
-	8,  // 8: neokapi.plugin.v1.SourceConnectorService.Pull:input_type -> neokapi.plugin.v1.PullRequest
-	10, // 9: neokapi.plugin.v1.DaemonControlService.Health:input_type -> neokapi.plugin.v1.HealthRequest
-	12, // 10: neokapi.plugin.v1.DaemonControlService.Shutdown:input_type -> neokapi.plugin.v1.ShutdownRequest
-	2,  // 11: neokapi.plugin.v1.SourceConnectorService.Status:output_type -> neokapi.plugin.v1.StatusResponse
-	5,  // 12: neokapi.plugin.v1.SourceConnectorService.ListFiles:output_type -> neokapi.plugin.v1.ListFilesResponse
-	7,  // 13: neokapi.plugin.v1.SourceConnectorService.Push:output_type -> neokapi.plugin.v1.PushResponse
-	9,  // 14: neokapi.plugin.v1.SourceConnectorService.Pull:output_type -> neokapi.plugin.v1.PullResponse
-	11, // 15: neokapi.plugin.v1.DaemonControlService.Health:output_type -> neokapi.plugin.v1.HealthResponse
-	13, // 16: neokapi.plugin.v1.DaemonControlService.Shutdown:output_type -> neokapi.plugin.v1.ShutdownResponse
-	11, // [11:17] is the sub-list for method output_type
-	5,  // [5:11] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	10, // 5: neokapi.plugin.v1.PullResponse.unwritten:type_name -> neokapi.plugin.v1.UnwrittenEdition
+	1,  // 6: neokapi.plugin.v1.SourceConnectorService.Status:input_type -> neokapi.plugin.v1.StatusRequest
+	3,  // 7: neokapi.plugin.v1.SourceConnectorService.ListFiles:input_type -> neokapi.plugin.v1.ListFilesRequest
+	6,  // 8: neokapi.plugin.v1.SourceConnectorService.Push:input_type -> neokapi.plugin.v1.PushRequest
+	8,  // 9: neokapi.plugin.v1.SourceConnectorService.Pull:input_type -> neokapi.plugin.v1.PullRequest
+	11, // 10: neokapi.plugin.v1.DaemonControlService.Health:input_type -> neokapi.plugin.v1.HealthRequest
+	13, // 11: neokapi.plugin.v1.DaemonControlService.Shutdown:input_type -> neokapi.plugin.v1.ShutdownRequest
+	2,  // 12: neokapi.plugin.v1.SourceConnectorService.Status:output_type -> neokapi.plugin.v1.StatusResponse
+	5,  // 13: neokapi.plugin.v1.SourceConnectorService.ListFiles:output_type -> neokapi.plugin.v1.ListFilesResponse
+	7,  // 14: neokapi.plugin.v1.SourceConnectorService.Push:output_type -> neokapi.plugin.v1.PushResponse
+	9,  // 15: neokapi.plugin.v1.SourceConnectorService.Pull:output_type -> neokapi.plugin.v1.PullResponse
+	12, // 16: neokapi.plugin.v1.DaemonControlService.Health:output_type -> neokapi.plugin.v1.HealthResponse
+	14, // 17: neokapi.plugin.v1.DaemonControlService.Shutdown:output_type -> neokapi.plugin.v1.ShutdownResponse
+	12, // [12:18] is the sub-list for method output_type
+	6,  // [6:12] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_core_plugin_proto_v1_connector_proto_init() }
@@ -1218,7 +1322,7 @@ func file_core_plugin_proto_v1_connector_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_core_plugin_proto_v1_connector_proto_rawDesc), len(file_core_plugin_proto_v1_connector_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

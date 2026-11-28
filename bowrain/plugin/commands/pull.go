@@ -7,16 +7,18 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
 )
 
 var (
-	pullLocales      []string
-	pullForce        bool
-	pullDryRun       bool
-	pullStream       string
-	pullConceptsOnly bool
+	pullLocales       []string
+	pullForce         bool
+	pullDryRun        bool
+	pullStream        string
+	pullConceptsOnly  bool
+	pullFailUnwritten bool
 )
 
 var pullCmd = &cobra.Command{
@@ -35,7 +37,13 @@ terminology offline against the same governed vocabulary.
 Pull also reports the collections the server holds and how it governs them. It
 does not apply them: for a collection this recipe declares, kapi.yaml is the
 authority, so a divergence is reported and resolved in git rather than pulled
-down over the local governance.`,
+down over the local governance.
+
+A translation the project cannot take into its file is not written. Pull writes
+every other translation, lists each one it could not write with its file,
+block, language and the reason, and exits 0. It keeps those translations and
+tries them again on every later pull of their language. --fail-on-unwritten
+makes a pull that could not write one exit 1.`,
 	RunE: runPull,
 }
 
@@ -61,7 +69,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 
 	// --concepts: terminology-only transport. Snapshot the workspace's
 	// governed concepts into the bound terms and record the baseline,
-	// without moving any content blocks and without firing pull automations — the
+	// without moving any content blocks and without firing pull automations: the
 	// explicit re-sync for stale local term checks (see `kapi status`'s
 	// terms line). The deferred conn.Close() persists the baseline.
 	if pullConceptsOnly {
@@ -98,13 +106,14 @@ func runPull(cmd *cobra.Command, args []string) error {
 		CollectionsObserved:  result.CollectionsObserved,
 		GovernanceDiverged:   result.GovernanceDiverged,
 		GovernanceDivergence: result.GovernanceDivergence,
+		Unwritten:            result.Unwritten,
 	}
 
 	// Fold the workspace's governed terminology into the pull: fetch the
 	// concepts + relations into the project's bound terms (skipped silently
 	// when the project is not workspace-claimed). The baseline is recorded on the
 	// connector's in-memory cache so the single deferred conn.Close() below
-	// persists it together with the block-sync state — writing it to disk here
+	// persists it together with the block-sync state. Writing it to disk here
 	// would be overwritten by that Close().
 	cres, baseline, cerr := conceptPull(cmd.Context(), proj, pullDryRun)
 	if cerr != nil {
@@ -127,7 +136,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("post-pull automation: %w", err)
 	}
 
-	return nil
+	return connector.UnwrittenError(result.Unwritten, pullFailUnwritten)
 }
 
 func init() {
@@ -136,6 +145,7 @@ func init() {
 	pullCmd.Flags().BoolVar(&pullForce, "force", false, "Re-download everything, even unchanged content")
 	pullCmd.Flags().BoolVar(&pullDryRun, "dry-run", false, "Show what would change without writing files")
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")
+	pullCmd.Flags().BoolVar(&pullFailUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, instead of reporting it and writing the rest")
 	pullCmd.Flags().BoolVar(&pullConceptsOnly, "concepts", false, "Sync only the workspace terminology (concepts + relations) into the local terms; no content transport, no automations")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, _ *cli.App) { parent.AddCommand(pullCmd) })
 }

@@ -4581,6 +4581,9 @@
             "fail-on-unknown": {
               "usage": "exit with error if any file cannot be processed (default: skip with a warning)"
             },
+            "fail-on-unwritten": {
+              "usage": "server venue: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest"
+            },
             "instruction": {
               "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")"
             },

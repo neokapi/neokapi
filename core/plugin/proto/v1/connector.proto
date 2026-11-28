@@ -180,6 +180,11 @@ message PullRequest {
   repeated string locales = 2;
   bool force = 3;
   bool dry_run = 4;
+
+  // Set by a kapi that prints PullResponse.unwritten. A daemon whose caller
+  // does not set it writes the list to its own standard error, so a kapi
+  // older than the field still shows which translations were not written.
+  bool lists_unwritten = 5;
 }
 
 message PullResponse {
@@ -220,6 +225,23 @@ message PullResponse {
   // when the merge produced the bytes already in git, which is the ordinary
   // outcome — a pull that changed nothing must say nothing.
   string terms_projection = 11;
+
+  // The translations the pull could not write into their files. Every other
+  // translation was written, and the pull keeps each of these and tries it
+  // again on the next pull of its language.
+  repeated UnwrittenEdition unwritten = 12;
+}
+
+// One translation a pull could not write into its file.
+message UnwrittenEdition {
+  // The translation's file, relative to the project root.
+  string file = 1;
+  // The key of the block the translation belongs to.
+  string block = 2;
+  // The language of the translation.
+  string language = 3;
+  // Why the translation was refused.
+  string reason = 4;
 }
 
 // ---------------------------------------------------------------------------
