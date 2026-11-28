@@ -319,6 +319,66 @@ func TestPushedApprovals_AnAPITokenCarriesNone(t *testing.T) {
 	}
 }
 
+// A token cannot withdraw an approval, and it cannot keep one alive over text
+// it changed. The venue holds a source and its French translation, both
+// approved by a person. A token's push that lowers the translation and changes
+// nothing else is a withdrawal, and is refused. A token's push that edits the
+// source is an edit: the approval of the source and the approval of its
+// translation both go, though the push still claims them.
+func TestPushedByAToken_AnEditedSourceLosesItsApprovals(t *testing.T) {
+	const item = "en.json"
+	deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{sourceLang: true, "fr": true}})
+	token := &PushReviewReach{Review: true, APIToken: true}
+	block := func(source string, rung model.TargetStatus, sourceApproved bool) *model.Block {
+		b := reviewedBlock("greeting", source, "fr", "Bonjour", rung)
+		if sourceApproved {
+			b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
+		}
+		return b
+	}
+	approvals := func(source string) []venue.UnitDecision {
+		b := block(source, model.TargetStatusEstablished, true)
+		fr, _ := b.Edition(model.Variant("fr"))
+		return []venue.UnitDecision{
+			sourceApproval(item, "greeting", source, "u-reviewer"),
+			{ItemName: item, Unit: "greeting", Variant: "fr",
+				Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+				Revision: languageRevision("fr", fr.Runs), Basis: venue.SourceRevision(b, sourceLang),
+				DecidedBy: "u-reviewer", Updated: "2026-11-28T10:00:00Z"},
+		}
+	}
+
+	// A person approves both with their own sign-in.
+	require.NoError(t, governedPush{projectID: pid, actor: "u-reviewer", item: item,
+		reach:  &PushReviewReach{Review: true},
+		blocks: []*model.Block{block("Hello", model.TargetStatusEstablished, true)}, decisions: approvals("Hello"),
+	}.run(t, deps, "job-person"))
+	require.Equal(t, model.SourceStatusEstablished, storedSourceStatus(t, deps, pid))
+	require.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, "fr"))
+
+	// A token lowers the translation and changes nothing: a withdrawal.
+	require.NoError(t, governedPush{projectID: pid, actor: "u-reviewer", item: item, reach: token,
+		blocks: []*model.Block{block("Hello", model.TargetStatusTranslated, true)},
+	}.run(t, deps, "job-withdraw"))
+	assert.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, "fr"),
+		"a token withdraws no approval")
+	assert.Equal(t, model.SourceStatusEstablished, storedSourceStatus(t, deps, pid))
+	withdrawal := jobGovernance(t, deps, "push-job-withdraw")
+	require.Len(t, withdrawal.Refusals, 1)
+	assert.Equal(t, venue.VerdictDemotion, withdrawal.Refusals[0].Kind)
+	assert.Equal(t, venue.RefusedEstablishedWithdrawal, withdrawal.Refusals[0].Reason)
+
+	// A token edits the source, and still sends the approvals of the old one.
+	require.NoError(t, governedPush{projectID: pid, actor: "u-reviewer", item: item, reach: token,
+		blocks:    []*model.Block{block("Hello there", model.TargetStatusEstablished, true)},
+		decisions: approvals("Hello"),
+	}.run(t, deps, "job-edit"))
+	assert.NotEqual(t, model.SourceStatusEstablished, storedSourceStatus(t, deps, pid),
+		"the approval of the source does not outlive the source it was made for")
+	assert.NotEqual(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, "fr"),
+		"nor does the approval of a translation of it")
+}
+
 // The governor keeps each source approval it refused with what a record of the
 // proposed approval needs: the pusher, the unit, the row and the revision of
 // the source it blessed.
