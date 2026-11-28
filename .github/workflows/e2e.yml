@@ -279,6 +279,12 @@ jobs:
           # Only a run on main saves the layer cache; any other ref reads it.
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-keycloak' || '' }}
 
+      # How many build steps came from the layer cache, per image. It reports
+      # and never fails the job.
+      - name: Report layer cache hits
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/report-build-cache
+
   # ── Bowrain server Docker stack E2E ────────────────────────────────────────
   # Rehabilitated (#867) and BLOCKING: the async bowrain-worker (+redis) now
   # runs in the E2E compose so sync push completes, and the web-app Playwright

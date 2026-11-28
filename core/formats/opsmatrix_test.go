@@ -220,16 +220,7 @@ func opsMatrix() []opsFixture {
 		}},
 		// Each plural and select branch is a block of its own; the prose
 		// framing a select is read as non-translatable, so its word stays.
-		{format: "messageformat", template: "messageformat.mf.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"space_after@source":  {untyped: readsBackWithout("the reader gives a message without the space at its end (#3881)")},
-			"space_before@source": {untyped: readsBackWithout("the reader gives a message without the space at its start (#3881)")},
-			// A message and a branch are both untyped blocks, and each fails
-			// in its own way.
-			"line_break_after@source": {untyped: slices.Concat(
-				doesNotRead("the writer writes the line break into a plural or select branch, and the reader fails on the document (#3881)"),
-				readsBackWithout("the reader gives a message without the line break at its end (#3881)"),
-			)},
-		}},
+		{format: "messageformat", template: "messageformat.mf.tmpl"},
 		{format: "odf", template: "odf.tmpl"},
 		{
 			format: "openxml", template: "openxml.tmpl",
@@ -282,10 +273,6 @@ func opsMatrix() []opsFixture {
 		{format: "xcstrings", template: "xcstrings.xcstrings.tmpl", target: "fr"},
 		{
 			format: "xliff", template: "xliff.xlf.tmpl", target: "fr",
-			unkept: map[string]map[string][]unkeptLoss{
-				"space_before@source": {untyped: xliffCodesMove},
-				"space_before@target": {untyped: xliffCodesMove},
-			},
 			respelled: []respelling{
 				{
 					from: "&lt;b&gt;</bpt>", to: "&lt;b></bpt>",
@@ -314,7 +301,6 @@ var (
 	htmlCollapses      = readsBackWithout("HTML collapses white space at the ends of a block, and the reader gives it without the line break (#3886)")
 	cueEndsAtBlankLine = readsBackWithout("a cue ends at the blank line after its text, and the reader gives it without the line break (#3886)")
 	jsxTextEdge        = readsBackWithout("the writer writes it beside the tag, where JSX renders a space, and the reader gives the text without it (#3880)")
-	xliffCodesMove     = readsBackOther("a block given a text run before its first one reads back with its inline codes one run later (#3883)")
 )
 
 // arbFlattens is why set_content with an ARB message's edit text is refused

@@ -23,11 +23,21 @@ type Writer struct {
 	blocks map[string]*model.Block
 }
 
-// Ensure Writer implements SkeletonStoreConsumer and StreamingWriter.
+// Ensure Writer implements SkeletonStoreConsumer, StreamingWriter and
+// ContentKeeper.
 var (
 	_ format.SkeletonStoreConsumer = (*Writer)(nil)
 	_ format.StreamingWriter       = (*Writer)(nil)
+	_ format.ContentKeeper         = (*Writer)(nil)
 )
+
+// KeptRuns implements format.ContentKeeper. A file is one message per line,
+// and the MessageFormat syntax has no escape for a line break, so a block
+// holds no line break at its ends. Every other character at an end is kept,
+// white space included. The writer writes a block as KeptRuns gives it.
+func (w *Writer) KeptRuns(_ *model.Block, runs []model.Run) []model.Run {
+	return format.TrimRunEdges(runs, lineBreaks)
+}
 
 // StreamingWriter marks this writer as able to consume a streaming skeleton
 // interleaved with the Part stream (Write → StreamSkeletonWrite), so a
@@ -123,11 +133,22 @@ func (w *Writer) renderRef(block *model.Block) ([]byte, error) {
 
 // checkPattern refuses a value that would not read back as written.
 //
+// A line feed inside a value would end the message there, and the reader
+// would take the rest of the value for the next message, so a value that
+// holds one is refused. KeptRuns leaves out the ones at the ends.
+//
 // Text runs are quoted on the way out (see spellPattern), so what can still
 // break a line is a placeholder's data. A branch value is parsed where it sits,
 // as the body of a branch, so a value that closes its branch early or quotes
 // away the closing brace is refused before its bytes reach the output.
 func checkPattern(block *model.Block, text string) error {
+	name := block.ID
+	if block.Name != "" {
+		name = fmt.Sprintf("%s (%s)", block.ID, block.Name)
+	}
+	if strings.Contains(text, "\n") {
+		return fmt.Errorf("messageformat writer: block %s holds a line break, and a message is one line", name)
+	}
 	var err error
 	if inBranch(block) {
 		err = checkBranchBody(text)
@@ -135,10 +156,6 @@ func checkPattern(block *model.Block, text string) error {
 		_, err = parse(text)
 	}
 	if err != nil {
-		name := block.ID
-		if block.Name != "" {
-			name = fmt.Sprintf("%s (%s)", block.ID, block.Name)
-		}
 		return fmt.Errorf("messageformat writer: block %s is not a valid pattern: %w", name, err)
 	}
 	return nil
@@ -199,13 +216,15 @@ func (w *Writer) writeBlock(part *model.Part) error {
 }
 
 // getBlockText returns the MessageFormat source for a block, preferring the
-// target when a locale is set. A value that still reads as it did is written
-// as the bytes it was read from; any other value is spelled from its runs.
+// target when a locale is set, without the line breaks at its ends a file
+// does not keep (KeptRuns). A value that still reads as it did is written as
+// the bytes it was read from; any other value is spelled from its runs.
 func (w *Writer) getBlockText(block *model.Block) string {
 	runs := format.AuthoritativeRuns(block)
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
 		runs = block.TargetRuns(w.Locale)
 	}
+	runs = w.KeptRuns(block, runs)
 	if raw, ok := format.VerbatimFor(block, "messageformat.raw", model.RenderRunsWithData(runs)); ok {
 		return raw
 	}

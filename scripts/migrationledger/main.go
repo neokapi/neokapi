@@ -19,7 +19,10 @@
 // earlier names are not this migration's.
 //
 // A recorded ledger whose versions no migration file declares (a list a test
-// writes for itself) is left out.
+// writes for itself) is left out. A version a migration file declares that
+// nothing recorded stops the run, naming the file: its package needs a
+// TestMigrationLedgerRecord (core/storage.RecordOrCheckLedger), and the
+// Makefile's migration-ledger target has to run it.
 package main
 
 import (
@@ -37,9 +40,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/storage"
 )
@@ -51,7 +56,7 @@ func main() {
 	if err := os.Chdir(topLevel()); err != nil {
 		fail(err)
 	}
-	history, renamed, err := readHistory()
+	history, origins, renamed, err := readHistory()
 	if err != nil {
 		fail(err)
 	}
@@ -64,20 +69,56 @@ func main() {
 	if *record == "" {
 		fail(errors.New("-record names the directory make migration-ledger collected into"))
 	}
-	ledgers, err := readRecords(*record, history)
+	ledgers, seen, err := readRecords(*record, history)
 	if err != nil {
 		fail(err)
+	}
+	if missing := unrecorded(origins, seen); len(missing) > 0 {
+		fail(fmt.Errorf("no TestMigrationLedgerRecord recorded these declared migrations, so the ledger would leave them out:\n  %s\n"+
+			"add the list to its package's TestMigrationLedgerRecord, and the package to the Makefile's migration-ledger target",
+			strings.Join(missing, "\n  ")))
 	}
 	for side, path := range map[string]string{"core": "core/storage/migration_ledger.json", "bowrain": "bowrain/storage/migration_ledger.json"} {
 		b, err := json.MarshalIndent(ledgers[side], "", "  ")
 		if err != nil {
 			fail(err)
 		}
+		if side == "bowrain" {
+			// bowrain/storage is inside the repository formatter's surface
+			// (vite.config.ts); core/** is outside it.
+			b = formatterLayout(b)
+		}
 		if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
 			fail(err)
 		}
 		fmt.Printf("migrationledger: wrote %s (%d ledgers)\n", path, len(ledgers[side]))
 	}
+}
+
+// printWidth is the repository formatter's line width (oxfmt's default; the
+// fmt block in vite.config.ts sets none).
+const printWidth = 100
+
+// expandedArray is a JSON array of strings MarshalIndent wrote one element
+// per line.
+var expandedArray = regexp.MustCompile(`(?m)^( *)("[^"\n]*": )\[\n((?: *"(?:[^"\\\n]|\\.)*",?\n)+) *\](,?)$`)
+
+// formatterLayout puts each array of strings on one line when that line fits
+// printWidth, as the repository formatter does, so the file needs no `vp fmt`
+// pass after it is written.
+func formatterLayout(b []byte) []byte {
+	return expandedArray.ReplaceAllFunc(b, func(m []byte) []byte {
+		g := expandedArray.FindSubmatch(m)
+		var items []string
+		for item := range strings.SplitSeq(strings.TrimSpace(string(g[3])), "\n") {
+			items = append(items, strings.TrimSuffix(strings.TrimSpace(item), ","))
+		}
+		line := string(g[1]) + string(g[2]) + "[" + strings.Join(items, ", ") + "]" + string(g[4])
+		if utf8.RuneCountInString(line) > printWidth {
+			return m
+		}
+		return []byte(line)
+	})
 }
 
 func fail(err error) {
@@ -118,14 +159,16 @@ func historyKey(version int, current string) string {
 }
 
 // readHistory reads every migration list's history. It returns, per side, the
-// names each version has carried keyed by historyKey, and a line per version
-// whose name changed, for the pull request's description.
-func readHistory() (map[string]map[string][]string, []string, error) {
+// names each version has carried keyed by historyKey, where each declared
+// version is (file, list and version, per side and key), and a line per
+// version whose name changed, for the pull request's description.
+func readHistory() (map[string]map[string][]string, map[string]map[string]string, []string, error) {
 	out, err := git("grep", "-l", "--", "storage.Migration{", "--", "*.go")
 	if err != nil && out == "" {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	history := map[string]map[string][]string{"core": {}, "bowrain": {}}
+	origins := map[string]map[string]string{"core": {}, "bowrain": {}}
 	var renamed []string
 	for file := range strings.FieldsSeq(out) {
 		if strings.HasSuffix(file, "_test.go") {
@@ -133,11 +176,12 @@ func readHistory() (map[string]map[string][]string, []string, error) {
 		}
 		lists, err := fileHistory(file)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for key, versions := range lists {
 			for v, t := range versions {
 				history[sideOf(file)][historyKey(v, t.current)] = t.names
+				origins[sideOf(file)][historyKey(v, t.current)] = fmt.Sprintf("%s (%s) version %d %q", file, key, v, t.current)
 				if len(t.names) > 1 {
 					renamed = append(renamed, fmt.Sprintf("reworded: %s (%s) version %d: %s", file, key, v, strings.Join(quoteAll(t.names), " -> ")))
 				}
@@ -148,7 +192,21 @@ func readHistory() (map[string]map[string][]string, []string, error) {
 		}
 	}
 	slices.Sort(renamed)
-	return history, renamed, nil
+	return history, origins, renamed, nil
+}
+
+// unrecorded names every declared version no runner recorded.
+func unrecorded(origins map[string]map[string]string, seen map[string]map[string]bool) []string {
+	var out []string
+	for side, keys := range origins {
+		for key, where := range keys {
+			if !seen[side][key] {
+				out = append(out, where)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func quoteAll(ss []string) []string {
@@ -469,20 +527,21 @@ func stringValue(e ast.Expr) string {
 }
 
 // readRecords joins what the runners recorded with the names from history.
-func readRecords(dir string, history map[string]map[string][]string) (map[string]storage.ShippedLedgers, error) {
+func readRecords(dir string, history map[string]map[string][]string) (map[string]storage.ShippedLedgers, map[string]map[string]bool, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("nothing was recorded in %s", dir)
+		return nil, nil, fmt.Errorf("nothing was recorded in %s", dir)
 	}
 	out := map[string]storage.ShippedLedgers{"core": {}, "bowrain": {}}
+	seen := map[string]map[string]bool{"core": {}, "bowrain": {}}
 	for _, f := range files {
 		side, _, _ := strings.Cut(filepath.Base(f), "-")
 		b, err := os.ReadFile(f)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for line := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n") {
 			var r struct {
@@ -492,20 +551,21 @@ func readRecords(dir string, history map[string]map[string][]string) (map[string
 				Identity    string `json:"identity"`
 			}
 			if err := json.Unmarshal([]byte(line), &r); err != nil {
-				return nil, fmt.Errorf("%s: %w", f, err)
+				return nil, nil, fmt.Errorf("%s: %w", f, err)
 			}
 			names, ok := history[side][historyKey(r.Version, r.Description)]
 			if !ok {
 				continue // a list a test writes for itself
 			}
+			seen[side][historyKey(r.Version, r.Description)] = true
 			if out[side][r.Ledger] == nil {
 				out[side][r.Ledger] = map[int]storage.ShippedMigration{}
 			}
 			if prev, seen := out[side][r.Ledger][r.Version]; seen && prev.Identity != r.Identity {
-				return nil, fmt.Errorf("%s version %d was recorded with two identities, %s and %s: a migration differs between builds or runs", r.Ledger, r.Version, prev.Identity, r.Identity)
+				return nil, nil, fmt.Errorf("%s version %d was recorded with two identities, %s and %s: a migration differs between builds or runs", r.Ledger, r.Version, prev.Identity, r.Identity)
 			}
 			out[side][r.Ledger][r.Version] = storage.ShippedMigration{Description: r.Description, Identity: r.Identity, Names: names}
 		}
 	}
-	return out, nil
+	return out, seen, nil
 }

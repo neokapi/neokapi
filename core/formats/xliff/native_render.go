@@ -1,6 +1,7 @@
 package xliff
 
 import (
+	"slices"
 	"strings"
 
 	"golang.org/x/text/encoding"
@@ -46,8 +47,9 @@ func (o renderOpts) escapeText(s string) string {
 // The runs are the content; the IR is only its shape. Where the two
 // disagree on how much text there is, the runs win: a text node the runs
 // no longer reach emits nothing, and runs the IR has no node for are
-// appended. Upstream okapi renders a `<target>` from its TextFragment
-// alone (XLIFFSkeletonWriter.getSegmentedOutput → XLIFFContent), with no
+// written where they stand among the codes (see runCursor). Upstream okapi
+// renders a `<target>` from its TextFragment alone
+// (XLIFFSkeletonWriter.getSegmentedOutput → XLIFFContent), with no
 // stored body to fall back on, so this is the same content decision made
 // while keeping the inline-code fidelity a stored body buys.
 func renderNativeWithRuns(nc *NativeContent, runs []model.Run) string {
@@ -59,7 +61,7 @@ func renderNativeWithRunsOpts(nc *NativeContent, runs []model.Run, opts renderOp
 		return ""
 	}
 	var b strings.Builder
-	cur := &runCursor{texts: extractTextRuns(runs)}
+	cur := newRunCursor(runs, nc.Inlines)
 	emitInlinesOpts(&b, nc.Inlines, cur, true, opts)
 	cur.flushSurplus(&b, opts)
 	return b.String()
@@ -78,35 +80,182 @@ func renderNativeVerbatimOpts(nc *NativeContent, opts renderOpts) string {
 	return b.String()
 }
 
-// runCursor walks the model's text runs as the IR's translatable text nodes
-// are emitted, one run per node in order. A nil *runCursor means the IR's own
-// text is authoritative and no substitution happens at all.
+// runCursor hands the model's text runs to the IR's text nodes as they are
+// emitted. The text inside a code stays as it is. A nil *runCursor means the
+// IR's own text is authoritative and nothing is substituted.
+//
+// An inline element marks the text it contains or stands beside, so text keeps
+// its place among the codes. When the runs hold the codes the IR holds, in the
+// IR's order, the cursor is aligned: the text runs between two codes fill the
+// text nodes between the same two codes, one run per node, and a run no node
+// took is written before the next code. A text run added before the first one
+// then leaves every code where it was.
+//
+// When the codes differ, the text runs fill the text nodes one per node in
+// order.
 type runCursor struct {
+	// gaps holds the text runs before each code and after the last, when the
+	// cursor is aligned. gaps[gap][idx] is the next text run.
+	gaps    [][]string
+	gap     int
+	aligned bool
+	// inCode counts the bpt, ept, ph and it elements the emitter is inside.
+	// An element there is part of a code's content and no code of the runs.
+	inCode int
+	// texts and idx walk every text run in order, when the cursor is not
+	// aligned. idx also walks the current gap of an aligned cursor.
 	texts []string
 	idx   int
 }
 
-// next returns the text for the next translatable IR text node, and false when
-// the runs are spent — which is a deletion, not an oversight: a tool that drops
-// a trailing text run leaves the IR with a node the content no longer fills.
+// newRunCursor returns the cursor that fills the text nodes of inls from
+// runs.
+func newRunCursor(runs []model.Run, inls []Inline) *runCursor {
+	gaps, codes := splitAtCodes(runs)
+	if slices.Equal(codes, inlineCodes(nil, inls)) {
+		return &runCursor{gaps: gaps, aligned: true}
+	}
+	return &runCursor{texts: extractTextRuns(runs)}
+}
+
+// pending returns the text runs the cursor is walking: every text run, or on
+// an aligned cursor the ones before the next code.
+func (c *runCursor) pending() []string {
+	if !c.aligned {
+		return c.texts
+	}
+	if c.gap >= len(c.gaps) {
+		return nil
+	}
+	return c.gaps[c.gap]
+}
+
+// next returns the text for the next IR text node, and false when the runs are
+// spent. That is a deletion: a tool that drops a trailing text run leaves the
+// IR with a node the content no longer fills.
+// An aligned cursor is spent when the runs hold no more text before the next
+// code.
 func (c *runCursor) next() (string, bool) {
-	if c.idx >= len(c.texts) {
+	texts := c.pending()
+	if c.idx >= len(texts) {
 		return "", false
 	}
-	s := c.texts[c.idx]
+	s := texts[c.idx]
 	c.idx++
 	return s, true
 }
 
+// code is called where the emitter reaches a code that is a run of its own.
+// On an aligned cursor it writes the text runs before that code that no text
+// node took, and moves to the text after it.
+func (c *runCursor) code(b *strings.Builder, opts renderOpts) {
+	if c == nil || !c.aligned || c.inCode > 0 {
+		return
+	}
+	c.flushSurplus(b, opts)
+	c.gap++
+	c.idx = 0
+}
+
 // flushSurplus emits the runs the IR had no node for, so text a tool appended
-// past the end of the captured shape still reaches the file.
+// past the end of the captured shape still reaches the file. On an aligned
+// cursor these are the runs left before the next code.
 func (c *runCursor) flushSurplus(b *strings.Builder, opts renderOpts) {
 	if c == nil {
 		return
 	}
-	for ; c.idx < len(c.texts); c.idx++ {
-		b.WriteString(opts.escapeText(c.texts[c.idx]))
+	for texts := c.pending(); c.idx < len(texts); c.idx++ {
+		b.WriteString(opts.escapeText(texts[c.idx]))
 	}
+}
+
+// inlineCode names one code of a run sequence for alignment: whether it opens,
+// closes or stands alone, and its id.
+type inlineCode struct {
+	kind model.RunKind
+	id   string
+}
+
+// splitAtCodes returns the codes of runs in order, and the text runs before
+// each code and after the last, so gaps holds one more entry than codes. It
+// flattens a plural or select as extractTextRuns does.
+func splitAtCodes(runs []model.Run) (gaps [][]string, codes []inlineCode) {
+	gaps = [][]string{nil}
+	code := func(kind model.RunKind, id string) {
+		codes = append(codes, inlineCode{kind, id})
+		gaps = append(gaps, nil)
+	}
+	var walk func([]model.Run)
+	walk = func(runs []model.Run) {
+		for _, r := range runs {
+			switch {
+			case r.Text != nil:
+				gaps[len(gaps)-1] = append(gaps[len(gaps)-1], r.Text.Text)
+			case r.Ph != nil:
+				code(model.RunKindPh, r.Ph.ID)
+			case r.PcOpen != nil:
+				code(model.RunKindPcOpen, r.PcOpen.ID)
+			case r.PcClose != nil:
+				code(model.RunKindPcClose, r.PcClose.ID)
+			case r.Plural != nil:
+				if form, ok := r.Plural.Forms[model.PluralOther]; ok {
+					walk(form)
+				}
+			case r.Select != nil:
+				if form, ok := r.Select.Cases["other"]; ok {
+					walk(form)
+				}
+			}
+		}
+	}
+	walk(runs)
+	return gaps, codes
+}
+
+// inlineCodes appends the codes the reader gives for inls (nativeToRuns), in
+// the order emitInlinesOpts reaches them, each where the emitter calls
+// runCursor.code. The content of a bpt, ept, ph or it gives no code of its
+// own.
+func inlineCodes(codes []inlineCode, inls []Inline) []inlineCode {
+	for i := range inls {
+		in := &inls[i]
+		switch {
+		case in.G != nil:
+			id := AttrLookup(in.G.Attrs, "id")
+			codes = append(codes, inlineCode{model.RunKindPcOpen, id})
+			codes = inlineCodes(codes, in.G.Children)
+			codes = append(codes, inlineCode{model.RunKindPcClose, id})
+		case in.Mrk != nil:
+			mid := AttrLookup(in.Mrk.Attrs, "mid")
+			codes = append(codes, inlineCode{model.RunKindPcOpen, mid})
+			codes = inlineCodes(codes, in.Mrk.Children)
+			codes = append(codes, inlineCode{model.RunKindPcClose, mid})
+		case in.X != nil:
+			codes = append(codes, inlineCode{model.RunKindPh, AttrLookup(in.X.Attrs, "id")})
+		case in.Bx != nil:
+			codes = append(codes, inlineCode{model.RunKindPcOpen, AttrLookup(in.Bx.Attrs, "id")})
+		case in.Ex != nil:
+			codes = append(codes, inlineCode{model.RunKindPcClose, AttrLookup(in.Ex.Attrs, "id")})
+		case in.Bpt != nil:
+			codes = append(codes, inlineCode{model.RunKindPcOpen, AttrLookup(in.Bpt.Attrs, "id")})
+		case in.Ept != nil:
+			codes = append(codes, inlineCode{model.RunKindPcClose, AttrLookup(in.Ept.Attrs, "id")})
+		case in.Ph != nil:
+			codes = append(codes, inlineCode{model.RunKindPh, AttrLookup(in.Ph.Attrs, "id")})
+		case in.It != nil:
+			kind := model.RunKindPh
+			switch AttrLookup(in.It.Attrs, "pos") {
+			case "open":
+				kind = model.RunKindPcOpen
+			case "close":
+				kind = model.RunKindPcClose
+			}
+			codes = append(codes, inlineCode{kind, AttrLookup(in.It.Attrs, "id")})
+		case in.Sub != nil:
+			codes = inlineCodes(codes, in.Sub.Children)
+		}
+	}
+	return codes
 }
 
 // extractTextRuns flattens a Run slice into the ordered text payloads.
@@ -153,13 +302,13 @@ func sourceBodyIsCurrent(sa *SourceBodyNativeAnnotation, block *model.Block) boo
 // text node's bytes come from:
 //
 //   - `cur`, the model's run cursor. Nil means the IR's own text is
-//     authoritative — a verbatim re-emission, or a skeleton fragment (the
+//     authoritative: a verbatim re-emission, or a skeleton fragment (the
 //     whitespace between mrks) that no run corresponds to.
-//   - `translatable`, which is false inside bpt/ept/ph/it inner content (opaque
-//     native code, never translatable text) and true again inside a <sub>
-//     sub-flow — that is the whole point of <sub>.
+//   - `translatable`, which is false inside bpt/ept/ph/it inner content
+//     (opaque native code) and true again inside a <sub> sub-flow, whose
+//     text is content.
 //
-// With a cursor over translatable text, the runs are the content: a node the
+// With a cursor and translatable set, the runs are the content: a node the
 // cursor cannot fill emits nothing, because the tool that shortened the runs
 // deleted that text. Emitting the IR's copy instead is how a trimmed trailing
 // space, and a pair of runs a tool collapsed into one, came back into the file.
@@ -178,52 +327,63 @@ func emitInlinesOpts(b *strings.Builder, inls []Inline, cur *runCursor, translat
 				b.WriteString(opts.escapeText(text))
 			}
 		case in.G != nil:
+			cur.code(b, opts)
 			b.WriteString("<g")
 			writeAttrs(b, in.G.Attrs)
 			b.WriteString(">")
 			emitInlinesOpts(b, in.G.Children, cur, translatable, opts)
+			cur.code(b, opts)
 			b.WriteString("</g>")
 		case in.X != nil:
+			cur.code(b, opts)
 			b.WriteString("<x")
 			writeAttrs(b, in.X.Attrs)
 			b.WriteString("/>")
 		case in.Bx != nil:
+			cur.code(b, opts)
 			b.WriteString("<bx")
 			writeAttrs(b, in.Bx.Attrs)
 			b.WriteString("/>")
 		case in.Ex != nil:
+			cur.code(b, opts)
 			b.WriteString("<ex")
 			writeAttrs(b, in.Ex.Attrs)
 			b.WriteString("/>")
 		case in.Bpt != nil:
+			cur.code(b, opts)
 			b.WriteString("<bpt")
 			writeAttrs(b, in.Bpt.Attrs)
 			b.WriteString(">")
-			emitInlinesOpts(b, in.Bpt.Inner, cur, false, opts)
+			emitCodeContent(b, in.Bpt.Inner, cur, opts)
 			b.WriteString("</bpt>")
 		case in.Ept != nil:
+			cur.code(b, opts)
 			b.WriteString("<ept")
 			writeAttrs(b, in.Ept.Attrs)
 			b.WriteString(">")
-			emitInlinesOpts(b, in.Ept.Inner, cur, false, opts)
+			emitCodeContent(b, in.Ept.Inner, cur, opts)
 			b.WriteString("</ept>")
 		case in.Ph != nil:
+			cur.code(b, opts)
 			b.WriteString("<ph")
 			writeAttrs(b, in.Ph.Attrs)
 			b.WriteString(">")
-			emitInlinesOpts(b, in.Ph.Inner, cur, false, opts)
+			emitCodeContent(b, in.Ph.Inner, cur, opts)
 			b.WriteString("</ph>")
 		case in.It != nil:
+			cur.code(b, opts)
 			b.WriteString("<it")
 			writeAttrs(b, in.It.Attrs)
 			b.WriteString(">")
-			emitInlinesOpts(b, in.It.Inner, cur, false, opts)
+			emitCodeContent(b, in.It.Inner, cur, opts)
 			b.WriteString("</it>")
 		case in.Mrk != nil:
+			cur.code(b, opts)
 			b.WriteString("<mrk")
 			writeAttrs(b, in.Mrk.Attrs)
 			b.WriteString(">")
 			emitInlinesOpts(b, in.Mrk.Children, cur, translatable, opts)
+			cur.code(b, opts)
 			b.WriteString("</mrk>")
 		case in.Sub != nil:
 			b.WriteString("<sub")
@@ -232,11 +392,22 @@ func emitInlinesOpts(b *strings.Builder, inls []Inline, cur *runCursor, translat
 			// <sub> wraps a translatable sub-flow nested inside an
 			// inline code. Even though the parent ph/bpt/it set
 			// translatable=false, sub re-enables substitution for its
-			// own children — that's the whole point of <sub>.
+			// own children.
 			emitInlinesOpts(b, in.Sub.Children, cur, true, opts)
 			b.WriteString("</sub>")
 		}
 	}
+}
+
+// emitCodeContent emits the content of a bpt, ept, ph or it. It is native
+// code, which the runs hold as the code's data, and its elements are no codes
+// of the runs.
+func emitCodeContent(b *strings.Builder, inner []Inline, cur *runCursor, opts renderOpts) {
+	if cur != nil {
+		cur.inCode++
+		defer func() { cur.inCode-- }()
+	}
+	emitInlinesOpts(b, inner, cur, false, opts)
 }
 
 // writeAttrs emits each attribute as ` ns:local="escaped-value"`,
@@ -266,14 +437,14 @@ func writeAttrs(b *strings.Builder, attrs []Attr) {
 // verbatim.
 //
 // When the body contains no top-level mrks, this is equivalent to
-// renderNativeWithRuns(nc, segs[0].Runs) — flat unsegmented body.
+// renderNativeWithRuns(nc, segs[0].Runs): a flat unsegmented body.
 func renderBodyWithSegments(nc *NativeContent, segs []segView) string {
 	return renderBodyWithSegmentsOpts(nc, segs, renderOpts{}, false)
 }
 
 // renderBodyWithSegmentsOpts is the opts-aware variant. unwrapSingleMrk
 // strips a single top-level <mrk mtype="seg"> wrapper when there's
-// exactly one such mrk in the body — mimicking okapi's behavior of
+// exactly one such mrk in the body, mimicking okapi's behavior of
 // dropping single-segment seg-source segmentation on round-trip.
 func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOpts, unwrapSingleMrk bool) string {
 	if nc == nil {
@@ -297,14 +468,20 @@ func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOp
 	if unwrapSingleMrk && mrkCount == 1 {
 		// Walk the IR but render the single mrk's children inline
 		// without the wrapper. Between-mrk content (whitespace usually)
-		// is suppressed — okapi's unwrap collapses to just the inner
+		// is suppressed: okapi's unwrap collapses to just the inner
 		// segment text.
 		var b strings.Builder
 		var segRuns []model.Run
 		if len(segs) > 0 {
 			segRuns = segs[0].Runs
 		}
-		cur := &runCursor{texts: extractTextRuns(segRuns)}
+		var children []Inline
+		for _, in := range nc.Inlines {
+			if in.Mrk != nil && mrkAttrIsSeg(in.Mrk) {
+				children = in.Mrk.Children
+			}
+		}
+		cur := newRunCursor(segRuns, children)
 		for _, in := range nc.Inlines {
 			if in.Mrk != nil && mrkAttrIsSeg(in.Mrk) {
 				emitInlinesOpts(&b, in.Mrk.Children, cur, true, opts)
@@ -325,7 +502,7 @@ func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOp
 			if mrkIdx < len(segs) {
 				segRuns = segs[mrkIdx].Runs
 			}
-			cur := &runCursor{texts: extractTextRuns(segRuns)}
+			cur := newRunCursor(segRuns, in.Mrk.Children)
 			emitInlinesOpts(&b, in.Mrk.Children, cur, true, opts)
 			// Text a tool added past the segment's captured shape belongs inside
 			// the segment's own mrk, not after the last one.
@@ -358,7 +535,7 @@ func mrkAttrIsSeg(m *Mrk) bool {
 // source. When this returns true the writer falls back to source body
 // IR for structural emission.
 //
-// We compare counts rather than shapes — the runs are ordered, but the
+// We compare counts rather than shapes. The runs are ordered, but the
 // runs' inline-code positions don't necessarily map one-to-one onto IR
 // positions, especially when runs have been generated by a tool. A
 // strict count mismatch is enough to prove the target IR is unusable.
@@ -381,8 +558,8 @@ func irLacksInlinesNeededByRuns(nc *NativeContent, segs []segView) bool {
 
 // countInlineCodes recursively counts the number of model.Run inline-
 // code entries the IR inline tree would map to when round-tripped via
-// the reader's parseInlineContent. <g> contributes TWO (PcOpen on open,
-// PcClose on close); paired bpt/ept and singleton ph/x each contribute
+// the reader's parseInlineContent. <g> contributes TWO: PcOpen on open
+// and PcClose on close. Paired bpt/ept and singleton ph/x each contribute
 // one. <mrk> is NOT counted (structural, not an inline code) but its
 // children are walked. <sub> children are also walked.
 //

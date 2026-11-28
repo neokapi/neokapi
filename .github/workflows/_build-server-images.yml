@@ -85,3 +85,9 @@ jobs:
           cache-from: |
             type=gha,scope=bowrain-worker
             type=gha,scope=bowrain-server
+
+      # How many build steps came from the layer cache, per image. It reports
+      # and never fails the job.
+      - name: Report layer cache hits
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/report-build-cache
