@@ -345,6 +345,11 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				if len(segs) == 0 {
 					continue
 				}
+				if len(base) > 1 && len(segs) != len(base) {
+					// One <mrk> is written per segment of the translation,
+					// each paired with a source segment by its place.
+					return format.RefuseBlock("xliff", targetLang, block, errSegmentsDiffer)
+				}
 				inj, err := wrapSegmentsAsMrk(segs, base)
 				if err != nil {
 					return format.RefuseBlock("xliff", targetLang, block, err)
@@ -522,14 +527,15 @@ func (w *Writer) sourceText(block *model.Block) (string, error) {
 			if sourceBodyIsCurrent(sa, block) {
 				return renderNativeVerbatimOpts(sa.Content, opts), nil
 			}
-			// Edited: substitute the block's runs into the captured IR, so
-			// inline-code attributes and their order survive the edit. The
-			// whole source is substituted (not per-segment) because a
-			// `<source>` body is always unsegmented — for a segmented
-			// trans-unit the mrk wrappers and the whitespace between them
-			// live in `<seg-source>`, which is emitted from its own path and
-			// keeps them.
-			return renderNativeWithRunsOpts(sa.Content, format.AuthoritativeRuns(block), opts)
+			// Edited. A unit the reader gave less of than `<source>` holds
+			// (text between its segments, codes around them) cannot be
+			// written from its runs without losing that.
+			if !sa.ReadWhole {
+				return "", errReadShort
+			}
+			// The block's runs are written into the captured IR, so every
+			// attribute of an inline code survives the edit.
+			return renderNativeWithRunsOpts(sa.Content, format.AuthoritativeRuns(block), opts, true)
 		}
 	}
 	return concatSegments(sourceSegViews(block))
@@ -649,23 +655,64 @@ func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) (stri
 	// the finished output (unwrapSingleSegMrkWhenSourceDiffers), where it
 	// can compare `<source>` with `<seg-source>` (XLIFFFilter.java:2278).
 
-	// The body that drives the write is the one whose codes the runs hold:
-	// the target body first, which keeps the target's own inline codes.
-	// Runs a tool took from the source fit the source body where the target
-	// was empty, as in MQ-12-Test01 (`<target> </target>`). Runs that fit
-	// neither are refused (errCodesDiffer).
+	// own is the locale of the translation being written, empty when the
+	// unit holds none and its source stands in.
+	own := targetLang
+	if !block.HasTarget(targetLang) {
+		own = anyTargetLocale(block)
+	}
+
+	// The body that drives the write is the one that places the content's
+	// codes: the target body first, which keeps the target's own inline
+	// codes. Runs a tool took from the source are placed in the source body
+	// where the target was empty, as in MQ-12-Test01 (`<target> </target>`).
+	// Content neither places is refused. refused keeps the reason the target
+	// body gave.
+	var refused error
 	if a, ok := block.Anno("xliff:target-body"); ok {
 		if ta, ok := a.(*TargetBodyNativeAnnotation); ok && ta.Content != nil {
-			text, err := renderBodyWithSegmentsOpts(ta.Content, tgtSegs, opts, false)
-			if !errors.Is(err, errCodesDiffer) {
+			if own != "" {
+				if ta.Locale == own && ta.TargetAsRead != "" && model.RunsEditText(block.TargetRuns(own)) == ta.TargetAsRead {
+					// The translation is as it was read: its bytes are too.
+					return renderNativeVerbatimOpts(ta.Content, opts), nil
+				}
+				if !ta.ReadWhole {
+					return "", errReadShort
+				}
+			}
+			// A unit with no translation has its source written into the
+			// target's shape where the codes are the same, and is never
+			// written from the runs there.
+			text, err := renderBodyWithSegmentsOpts(ta.Content, tgtSegs, opts, false, own != "")
+			if !cannotPlace(err) {
 				return text, err
 			}
+			if own != "" && errors.Is(err, errSegmentsDiffer) {
+				// The source body has no segment markers, so the translation
+				// would be written there with its segmentation gone.
+				return "", err
+			}
+			refused = err
 		}
 	}
 	if a, ok := block.Anno("xliff:source-body"); ok {
 		if sa, ok := a.(*SourceBodyNativeAnnotation); ok && sa.Content != nil {
-			return renderBodyWithSegmentsOpts(sa.Content, tgtSegs, opts, false)
+			if own == "" && sourceBodyIsCurrent(sa, block) {
+				// The source stands in for a translation the unit does not
+				// hold, and is as it was read: its bytes are too.
+				return renderNativeVerbatimOpts(sa.Content, opts), nil
+			}
+			text, err := renderBodyWithSegmentsOpts(sa.Content, tgtSegs, opts, false, sa.ReadWhole)
+			if refused != nil && cannotPlace(err) {
+				// Neither body places the content: the reason is the
+				// translation's own.
+				return "", refused
+			}
+			return text, err
 		}
+	}
+	if refused != nil {
+		return "", refused
 	}
 	if blockIsSegmented(block) {
 		return wrapSegmentsAsMrk(tgtSegs, sourceSegViews(block))
@@ -744,7 +791,7 @@ func renderSegment(seg segView) (string, error) {
 func renderSegmentWithBase(seg, base segView) (string, error) {
 	if seg.Native != nil {
 		text, err := renderNativeWithRuns(seg.Native, seg.Runs)
-		if base.Native == nil || !errors.Is(err, errCodesDiffer) {
+		if base.Native == nil || !cannotPlace(err) {
 			return text, err
 		}
 	}

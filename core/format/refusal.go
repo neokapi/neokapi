@@ -30,6 +30,12 @@ type BlockRefusedError struct {
 
 // RefuseBlock returns a *BlockRefusedError for block as the format's writer
 // writes it in locale, with err as the reason.
+//
+// err must be the writer's own finding about the block's content: what the
+// format cannot hold. An error from the output, the skeleton or anything
+// else the writer did not decide is returned as it is, never through
+// RefuseBlock, or a failed write would be reported as a refused operation
+// and the other operations sent again.
 func RefuseBlock(formatName string, locale model.LocaleID, block *model.Block, err error) *BlockRefusedError {
 	e := &BlockRefusedError{Format: formatName, Locale: locale, Err: err}
 	if block != nil {

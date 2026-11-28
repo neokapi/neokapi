@@ -55,6 +55,13 @@ type SourceBodyNativeAnnotation struct {
 	// An annotation with no witness, such as one the payload factory
 	// rebuilt, proves nothing, and the writer renders from the runs.
 	SourceAsRead string
+
+	// ReadWhole says the runs the reader gave for the source write Content
+	// back as it was read (sourceReadsWhole), so they hold everything it
+	// holds. It is false for a unit with text between its segments or codes
+	// around them, and for an annotation rebuilt without it. The writer
+	// writes an edit from the runs only when it is true.
+	ReadWhole bool
 }
 
 // AnnotationType identifies the annotation key.
@@ -65,6 +72,14 @@ func (a *SourceBodyNativeAnnotation) TypeName() string { return "xliff:source-bo
 type TargetBodyNativeAnnotation struct {
 	Locale  model.LocaleID
 	Content *NativeContent
+	// TargetAsRead is the translation as the reader gave it, as edit text.
+	// While the block's translation still reads so, the writer writes
+	// Content's bytes as they are (SourceBodyNativeAnnotation.SourceAsRead).
+	TargetAsRead string
+	// ReadWhole says the runs the reader gave for the translation write
+	// Content back as it was read, segment by segment
+	// (SourceBodyNativeAnnotation.ReadWhole).
+	ReadWhole bool
 }
 
 // AnnotationType identifies the annotation key.

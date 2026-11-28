@@ -249,3 +249,27 @@ func TestNativeToRuns_EquivalentToParseInlineContent(t *testing.T) {
 		}
 	}
 }
+
+// A code that stands alone carries its sub-flow text with it: the reader
+// gives that text as the run after the code, and a move of the code moves it.
+func TestWriteFromRuns_ACodeMovesWithItsSubFlow(t *testing.T) {
+	nc := parseNativeContent(`A <ph id="1">code<sub>tip</sub></ph> B<x id="2"/>`)
+	read := nativeToRuns(nc)
+	if got, want := model.RunsEditText(read), `A <x id="1/"/>tip B<x id="2/"/>`; got != want {
+		t.Fatalf("read %q, want %q", got, want)
+	}
+	// [text, ph 1, sub text, text, x 2] with x 2 moved to the front.
+	moved := []model.Run{read[4], read[0], read[1], read[2], read[3]}
+	got, err := renderNativeWithRunsOpts(nc, moved, renderOpts{}, true)
+	want := `<x id="2"/>A <ph id="1">code<sub>tip</sub></ph> B`
+	if err != nil || got != want {
+		t.Errorf("\ngot  %q, %v\nwant %q", got, err, want)
+	}
+	if back := nativeToRuns(parseNativeContent(got)); model.RunsEditText(back) != model.RunsEditText(moved) {
+		t.Errorf("reads back %q, given %q", model.RunsEditText(back), model.RunsEditText(moved))
+	}
+	// Without leave to write from the runs, the move is refused.
+	if _, err := renderNativeWithRunsOpts(nc, moved, renderOpts{}, false); !errors.Is(err, errCodesDiffer) {
+		t.Errorf("got %v, want errCodesDiffer", err)
+	}
+}

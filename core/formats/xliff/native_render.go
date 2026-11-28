@@ -48,38 +48,34 @@ func (o renderOpts) escapeText(s string) string {
 // The runs are the content; the IR is only its shape. Where the two
 // disagree on how much text there is, the runs win: a text node the runs
 // no longer reach emits nothing, and runs the IR has no node for are
-// written where they stand among the codes (see runCursor). Upstream okapi
-// renders a `<target>` from its TextFragment alone
-// (XLIFFSkeletonWriter.getSegmentedOutput → XLIFFContent), with no
-// stored body to fall back on, so this is the same content decision made
-// while keeping the inline-code fidelity a stored body buys.
+// written where they stand among the codes (see runCursor). Okapi renders
+// a `<target>` from its TextFragment alone (XLIFFSkeletonWriter), so this
+// is the same decision, with the inline-code fidelity a stored body buys.
 //
-// Where the two disagree on the codes, the IR gives the text no place, and
-// the result is errCodesDiffer.
+// Where the two disagree on the codes, the runs are written in their own
+// order with each code's bytes from the IR, when lift allows it, and refused
+// otherwise (renderInlines).
 func renderNativeWithRuns(nc *NativeContent, runs []model.Run) (string, error) {
-	return renderNativeWithRunsOpts(nc, runs, renderOpts{})
+	return renderNativeWithRunsOpts(nc, runs, renderOpts{}, false)
 }
 
-func renderNativeWithRunsOpts(nc *NativeContent, runs []model.Run, opts renderOpts) (string, error) {
+func renderNativeWithRunsOpts(nc *NativeContent, runs []model.Run, opts renderOpts, lift bool) (string, error) {
 	if nc == nil {
 		return "", nil
 	}
 	var b strings.Builder
-	cur, err := newRunCursor(runs, nc.Inlines)
-	if err != nil {
+	if err := renderInlines(&b, nc.Inlines, runs, opts, lift); err != nil {
 		return "", err
 	}
-	emitInlinesOpts(&b, nc.Inlines, cur, true, opts)
-	cur.flushSurplus(&b, opts)
 	return b.String(), nil
 }
 
-// errCodesDiffer is why the writer refuses a unit: its content holds other
-// inline codes than the body the unit was read with, or the same codes in
-// another order. Each code's bytes and its place come from that body, and
-// the text is placed by the codes around it, so content with other codes
-// has no place there. Filling the body's text nodes in order all the same
-// would write markup around the wrong words.
+// errCodesDiffer says a unit's content holds other inline codes than the
+// body the unit was read with, or the same codes in another order, so its
+// text cannot be placed by the codes around it. It is why the writer refuses
+// such a unit when the reader did not give every code of the body as a run:
+// a code the content lacks may be one the reader never gave, and writing
+// from the runs would then leave it out of the file.
 var errCodesDiffer = errors.New("its inline codes are not the ones the file holds for it, in the same order, so the text cannot be placed among them")
 
 // renderNativeVerbatimOpts re-emits a captured body exactly as it was read,
@@ -419,31 +415,44 @@ func writeAttrs(b *strings.Builder, attrs []Attr) {
 // When the body contains no top-level mrks, this is equivalent to
 // renderNativeWithRuns(nc, segs[0].Runs): a flat unsegmented body.
 func renderBodyWithSegments(nc *NativeContent, segs []segView) (string, error) {
-	return renderBodyWithSegmentsOpts(nc, segs, renderOpts{}, false)
+	return renderBodyWithSegmentsOpts(nc, segs, renderOpts{}, false, false)
 }
 
 // renderBodyWithSegmentsOpts is the opts-aware variant. unwrapSingleMrk
 // strips a single top-level <mrk mtype="seg"> wrapper when there's
 // exactly one such mrk in the body, mimicking okapi's behavior of
 // dropping single-segment seg-source segmentation on round-trip.
-func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOpts, unwrapSingleMrk bool) (string, error) {
+//
+// lift says the reader gave every code of the body as a run, so content with
+// other codes is written from its runs (renderInlines).
+func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOpts, unwrapSingleMrk, lift bool) (string, error) {
 	if nc == nil {
 		return "", nil
 	}
-	mrkCount := 0
+	// mrkCount counts the segment markers of the body, and mrks every
+	// top-level <mrk>: each takes one segment below.
+	mrkCount, mrks := 0, 0
 	for _, in := range nc.Inlines {
 		if in.Mrk != nil {
+			mrks++
 			if mrkAttrIsSeg(in.Mrk) {
 				mrkCount++
 			}
 		}
+	}
+	// The content is written segment by segment, so it must come divided as
+	// the body is: one segment for a body with no segment marker, and one
+	// per <mrk> otherwise. Content divided otherwise would have segments
+	// left out of the file, or left empty in it.
+	if want := max(mrks, 1); mrkCount == 0 && len(segs) > 1 || mrkCount > 0 && len(segs) != want {
+		return "", errSegmentsDiffer
 	}
 	if mrkCount == 0 {
 		var runs []model.Run
 		if len(segs) > 0 {
 			runs = segs[0].Runs
 		}
-		return renderNativeWithRunsOpts(nc, runs, opts)
+		return renderNativeWithRunsOpts(nc, runs, opts, lift)
 	}
 	if unwrapSingleMrk && mrkCount == 1 {
 		// Walk the IR but render the single mrk's children inline
@@ -461,17 +470,11 @@ func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOp
 				children = in.Mrk.Children
 			}
 		}
-		cur, err := newRunCursor(segRuns, children)
-		if err != nil {
+		// The mrk's children are written; the other inlines (whitespace
+		// between mrks, etc.) are dropped.
+		if err := renderInlines(&b, children, segRuns, opts, lift); err != nil {
 			return "", err
 		}
-		for _, in := range nc.Inlines {
-			if in.Mrk != nil && mrkAttrIsSeg(in.Mrk) {
-				emitInlinesOpts(&b, in.Mrk.Children, cur, true, opts)
-			}
-			// drop other inlines (whitespace between mrks, etc.)
-		}
-		cur.flushSurplus(&b, opts)
 		return b.String(), nil
 	}
 	var b strings.Builder
@@ -485,14 +488,11 @@ func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOp
 			if mrkIdx < len(segs) {
 				segRuns = segs[mrkIdx].Runs
 			}
-			cur, err := newRunCursor(segRuns, in.Mrk.Children)
-			if err != nil {
-				return "", err
-			}
-			emitInlinesOpts(&b, in.Mrk.Children, cur, true, opts)
 			// Text a tool added past the segment's captured shape belongs inside
 			// the segment's own mrk, not after the last one.
-			cur.flushSurplus(&b, opts)
+			if err := renderInlines(&b, in.Mrk.Children, segRuns, opts, lift); err != nil {
+				return "", err
+			}
 			b.WriteString("</mrk>")
 			mrkIdx++
 			continue
