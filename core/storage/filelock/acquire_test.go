@@ -289,6 +289,37 @@ func TestAcquire_TwoGoroutinesWaitForEachOther(t *testing.T) {
 	require.NoError(t, second.Close())
 }
 
+// TestAcquireWait_WaitsForTheHolder pins that a caller with no context waits
+// for a held lock as Acquire does, and takes it once it is released.
+func TestAcquireWait_WaitsForTheHolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "doc.lock")
+	first, err := filelock.Acquire(context.Background(), path)
+	require.NoError(t, err)
+
+	got := make(chan error, 1)
+	var second *filelock.Lock
+	go func() {
+		l, err := filelock.AcquireWait(path)
+		second = l
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		t.Fatalf("the waiting caller returned while the first held the lock: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	first.Unlock()
+	require.NoError(t, first.Close())
+	select {
+	case err := <-got:
+		require.NoError(t, err, "the waiting caller takes the lock once it is released")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the waiting caller never took the released lock")
+	}
+	second.Unlock()
+	require.NoError(t, second.Close())
+}
+
 // TestSweep_ReachesEveryFileInTurn pins that sweeps bounded by a limit start
 // where the last one stopped, so a stale file past the first limit entries
 // is reached by a later sweep. Thirty files, three of them stale, are swept

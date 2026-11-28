@@ -554,7 +554,7 @@ func (c *BowrainSourceConnector) Configure(config map[string]string) error {
 // writing one without the other leaves a project claiming content the server
 // holds at a position the server never issued.
 func (c *BowrainSourceConnector) Close() error {
-	return c.saveSyncState(context.Background())
+	return c.saveSyncStateOnClose()
 }
 
 // SetConceptBaseline records the governed-terminology baseline a concept pull

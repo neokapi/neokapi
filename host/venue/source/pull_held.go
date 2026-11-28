@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/ref/refcache"
+	"github.com/neokapi/neokapi/core/storage/filelock"
 	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -36,7 +37,11 @@ func heldStream(stream string) string { return cmp.Or(stream, "main") }
 // lockSyncState takes the lock on the checkout's sync state and returns the
 // function that gives it back.
 func (c *BowrainSourceConnector) lockSyncState(ctx context.Context) (func(), error) {
-	l, err := filehome.Lock(ctx, bproject.SyncCachePathFor(c.project.Layout))
+	return heldLock(filehome.Lock(ctx, bproject.SyncCachePathFor(c.project.Layout)))
+}
+
+// heldLock turns a lock that was taken into the function that gives it back.
+func heldLock(l *filelock.Lock, err error) (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("take the lock on the checkout's sync state: %w", err)
 	}
@@ -83,6 +88,23 @@ func (c *BowrainSourceConnector) saveSyncState(ctx context.Context) error {
 		return err
 	}
 	defer unlock()
+	return c.saveLocked()
+}
+
+// saveSyncStateOnClose is saveSyncState for Close, which has no context to
+// give: it waits for the lock for as long as a pull or a push holds it.
+func (c *BowrainSourceConnector) saveSyncStateOnClose() error {
+	unlock, err := heldLock(filehome.LockWait(bproject.SyncCachePathFor(c.project.Layout)))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return c.saveLocked()
+}
+
+// saveLocked saves the sync cache and the refs, for a caller that holds the
+// sync lock.
+func (c *BowrainSourceConnector) saveLocked() error {
 	c.cache.Unwritten = c.unwrittenOnDisk()
 	if err := c.cache.Save(c.project.Layout); err != nil {
 		return fmt.Errorf("save sync cache: %w", err)

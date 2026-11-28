@@ -601,14 +601,34 @@ func (h *Home) takeLock(ctx context.Context, path string) (*filelock.Lock, error
 // not commit, such as a checkout's sync state. It creates the lock directory
 // when it is not there. The caller unlocks and closes the lock.
 func Lock(ctx context.Context, target string) (*filelock.Lock, error) {
-	path, err := LockFile(target)
+	path, err := lockPath(target)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureLockDir(filepath.Dir(path)); err != nil {
+	return filelock.Acquire(ctx, path)
+}
+
+// LockWait is Lock for a caller with no context to give, such as a Close: it
+// waits for the lock for as long as its holder keeps it.
+func LockWait(target string) (*filelock.Lock, error) {
+	path, err := lockPath(target)
+	if err != nil {
 		return nil, err
 	}
-	return filelock.Acquire(ctx, path)
+	return filelock.AcquireWait(path)
+}
+
+// lockPath names the lock file of the file at target and makes sure the lock
+// directory is there.
+func lockPath(target string) (string, error) {
+	path, err := LockFile(target)
+	if err != nil {
+		return "", err
+	}
+	if err := ensureLockDir(filepath.Dir(path)); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // The lock directory holds one lock file for every file a commit ever took a
