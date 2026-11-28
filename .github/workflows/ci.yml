@@ -501,6 +501,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/go-cache-hits.py
 
+      # The lane writes `go test -json` to a file; this prints and annotates
+      # each failed test (scripts/print-go-test-failures.sh).
+      - name: Show failed tests
+        if: steps.run-tests.outcome == 'failure'
+        run: bash scripts/print-go-test-failures.sh test-results-framework.json
+
       - name: Convert to JUnit XML
         if: always()
         uses: ./.github/actions/go-junit-report
@@ -586,6 +592,12 @@ jobs:
       - name: Report Go build cache hits
         if: ${{ !cancelled() }}
         run: python3 scripts/go-cache-hits.py
+
+      # The lane writes `go test -json` to a file; this prints and annotates
+      # each failed test (scripts/print-go-test-failures.sh).
+      - name: Show failed tests
+        if: steps.run-tests.outcome == 'failure'
+        run: bash scripts/print-go-test-failures.sh bowrain/test-results-platform.json
 
       - name: Convert to JUnit XML
         if: always()
@@ -725,6 +737,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/go-cache-hits.py
 
+      # The lane writes `go test -json` to a file; this prints and annotates
+      # each failed test (scripts/print-go-test-failures.sh).
+      - name: Show failed tests
+        if: steps.run-tests.outcome == 'failure'
+        run: bash scripts/print-go-test-failures.sh test-results-kapi.json
+
       - name: Convert to JUnit XML
         if: always()
         uses: ./.github/actions/go-junit-report
@@ -789,6 +807,12 @@ jobs:
       - name: Report Go build cache hits
         if: ${{ !cancelled() }}
         run: python3 scripts/go-cache-hits.py
+
+      # The lane writes `go test -json` to a file; this prints and annotates
+      # each failed test (scripts/print-go-test-failures.sh).
+      - name: Show failed tests
+        if: steps.run-tests.outcome == 'failure'
+        run: bash scripts/print-go-test-failures.sh bowrain/test-results-bowrain-plugin.json
 
       - name: Convert plugin tests to JUnit XML
         if: always()
@@ -886,21 +910,12 @@ jobs:
         run: python3 scripts/go-cache-hits.py
 
       # The suite pipes `go test -json` to a file, so failing test names never
-      # reach the step log. Surface them (and the relevant output) on failure so
-      # a red bowrain run is debuggable without re-running locally.
+      # reach the step log. scripts/print-go-test-failures.sh prints each
+      # failed test with its output and annotates it, which is what CI Health
+      # reads to name the tests a red run on main broke.
       - name: Show failed bowrain tests
         if: steps.run-tests.outcome == 'failure'
-        run: |
-          echo "::group::Failed tests"
-          jq -r 'select(.Action=="fail" and .Test!=null) | "\(.Package)\t\(.Test)"' test-results-bowrain.json | sort -u || true
-          echo "::endgroup::"
-          echo "::group::Failure output"
-          # -A 3: testify writes the cause on the lines AFTER "Error:", so a
-          # line-matching grep shows "Received unexpected error:" and drops the
-          # error itself — which is the only part worth reading.
-          jq -r 'select(.Action=="output") | .Output' test-results-bowrain.json \
-            | grep -aA 3 -E "panic:|DATA RACE|Error Trace|Error:|FAIL|expected|actual|connection refused|cannot|no such|context deadline|\.go:[0-9]+:" | head -300 || true
-          echo "::endgroup::"
+        run: bash scripts/print-go-test-failures.sh test-results-bowrain.json
 
       - name: Upload bowrain test JSON (on failure)
         if: steps.run-tests.outcome == 'failure'
