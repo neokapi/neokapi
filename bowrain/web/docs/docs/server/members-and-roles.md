@@ -139,6 +139,12 @@ When creating a token you set:
   translate, review, or manage), with translate and review optionally limited to
   specific BCP-47 languages.
 
+A token moves content and approves none. A `kapi push` made with an API token
+stores its content and carries no approval, of a source or of a translation,
+whatever the token's scope. A person approves with their own sign-in, in the
+web app or by a push from their machine (see
+[Decisions the server accepts](/cli/commands/push#decisions-the-server-accepts)).
+
 The token value is shown once, at creation, so copy it then. Deleting a token
 revokes access at once for anything using it. From the command line,
 `kapi auth token create`, `list` and `delete` do the same (see

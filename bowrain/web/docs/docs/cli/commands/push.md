@@ -144,6 +144,18 @@ permission pushes the same record, the server accepts the approval as theirs.
 A workspace whose policy blocks approving your own work accepts no source
 approval by push, because the server keeps no record of who wrote a source.
 
+A push made with an API token carries no approvals, whatever the token's scope.
+This is what a CI run does. The content is stored unapproved, the push reports
+how many approvals it did not carry, and the project's record keeps every one
+of them:
+
+```
+3 approvals not accepted for fr-FR: an API token carries no approvals: a person approves with their own sign-in
+```
+
+Those approvals reach the server when a reviewer pushes the same record with
+their own sign-in, or approves in the web app.
+
 Withdrawing an approval needs the same permission. A push that lowers a target
 the server holds as approved, with the translation and its source unchanged,
 withdraws the approval. The withdrawal applies only when you hold review

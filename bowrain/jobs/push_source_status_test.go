@@ -272,6 +272,53 @@ func TestPushedApprovals_AreBoundByWhatTheCommittingRequestCouldReview(t *testin
 	})
 }
 
+// A push an API token made carries no approval, whatever the token's scopes
+// and whatever the member who issued it may review: not a tool's token, and
+// not any other. The content lands unapproved. Each approval is counted once,
+// under a reason of its own, though the push states it on the block and in a
+// record, and no unit is named, so no client retires its approval record.
+func TestPushedApprovals_AnAPITokenCarriesNone(t *testing.T) {
+	const item = "en.json"
+	member := pushAuthority{review: map[string]bool{sourceLang: true, "fr": true}}
+	for _, tc := range []struct {
+		name  string
+		tool  string
+		reach *PushReviewReach
+	}{
+		{"a full-access token", "", &PushReviewReach{Review: true, APIToken: true}},
+		{"a tool's token", "dogfood-sync", &PushReviewReach{Review: false, APIToken: true}},
+		{"a tool's token committed before the record existed", "dogfood-sync", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, pid := sourceProject(t, member)
+			b := reviewedBlock("greeting", "Hello", "fr", "Bonjour", model.TargetStatusEstablished)
+			b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
+			push := governedPush{projectID: pid, actor: "u-member", tool: tc.tool, reach: tc.reach, item: item,
+				blocks: []*model.Block{b},
+				decisions: []venue.UnitDecision{
+					sourceApproval(item, "greeting", "Hello", "u-member"),
+					{ItemName: item, Unit: "greeting", Variant: "fr",
+						Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+						DecidedBy: "u-member", Updated: "2026-11-28T10:00:00Z"},
+				}}
+			require.NoError(t, push.run(t, deps, "job-token"), "a refused approval never fails the push")
+
+			assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid))
+			assert.Equal(t, model.TargetStatusTranslated, storedTarget(t, deps, pid, item, "fr"))
+			for _, variant := range []string{sourceLang, "fr"} {
+				d, held := heldDecision(t, deps, pid, "greeting", variant)
+				require.True(t, held, "the basis is kept for %s", variant)
+				assert.Empty(t, d.ReviewState)
+				assert.Empty(t, d.DecidedBy)
+			}
+			assert.Equal(t, venue.PushGovernance{Refusals: []venue.DecisionRefusal{
+				{Locale: sourceLang, Kind: venue.VerdictApproval, Reason: venue.RefusedTokenApproval, Count: 1},
+				{Locale: "fr", Kind: venue.VerdictApproval, Reason: venue.RefusedTokenApproval, Count: 1},
+			}}, jobGovernance(t, deps, "push-job-token"))
+		})
+	}
+}
+
 // The governor keeps each source approval it refused with what a record of the
 // proposed approval needs: the pusher, the unit, the row and the revision of
 // the source it blessed.

@@ -1,6 +1,11 @@
 package source
 
 import (
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,4 +48,70 @@ func TestRetireRefusedVerdicts_KeepsARefusedSourceApproval(t *testing.T) {
 				"the source approval is still the project's to send, and the translation's is not")
 		})
 	}
+}
+
+// tokenRefusalReport is the report a venue gives a push that an API token
+// made and that carried one approved source and one approved Norwegian
+// translation. It is the report the server's own test asserts, to the letter
+// (bowrain/server, TestSyncPush_AnAPITokenCarriesNoApprovals).
+const tokenRefusalReport = `{"refusals":[
+	{"locale":"en","kind":"approval","reason":"an API token carries no approvals: a person approves with their own sign-in","count":1},
+	{"locale":"nb","kind":"approval","reason":"an API token carries no approvals: a person approves with their own sign-in","count":1}
+]}`
+
+// projectFiles reads every file under root, by path.
+func projectFiles(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	require.NoError(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		files[rel] = string(data)
+		return nil
+	}))
+	return files
+}
+
+// A checkout that pushed with an API token keeps every approval the venue
+// could not carry. Given the venue's report for such a push, the project
+// retires nothing, its decisions are the ones it sent, and every file of the
+// project is unchanged byte for byte, the committed record among them.
+func TestRetireRefusedVerdicts_KeepsWhatATokenCouldNotCarry(t *testing.T) {
+	a := &host.App{}
+	defer a.Shutdown()
+	c, _ := committedProject(t, a, approvedUnit("greeting", "en"), approvedUnit("greeting", "nb"))
+
+	var report venue.PushGovernance
+	require.NoError(t, json.Unmarshal([]byte(tokenRefusalReport), &report))
+	require.Equal(t, venue.RefusedTokenApproval, report.Refusals[0].Reason,
+		"the report is written in the reason the venue sends")
+
+	sent, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	before := projectFiles(t, c.project.Root)
+	recorded := false
+	for _, body := range before {
+		if strings.Contains(body, "greeting") && strings.Contains(body, venue.ReviewStateApproved) {
+			recorded = true
+		}
+	}
+	require.True(t, recorded, "the committed record of the approvals is among the files compared")
+
+	retired, err := c.retireRefusedVerdicts(t.Context(), &report)
+	require.NoError(t, err)
+	assert.Zero(t, retired, "no record is retired")
+
+	after, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, sent, after, "the next push sends the same approvals")
+	assert.Equal(t, before, projectFiles(t, c.project.Root), "no file of the project changed")
 }

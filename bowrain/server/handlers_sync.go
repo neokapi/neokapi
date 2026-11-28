@@ -504,7 +504,16 @@ func requestReviewReach(c *echo.Context) *jobs.PushReviewReach {
 	return &jobs.PushReviewReach{
 		Review:    hasPermission(c, platauth.PermReview),
 		Languages: slices.Clone(languages),
+		APIToken:  viaAPIToken(c),
 	}
+}
+
+// viaAPIToken reports whether an API token authenticated the request, as the
+// auth middleware recorded it. A push such a request commits carries no
+// approval, whatever the token's scopes.
+func viaAPIToken(c *echo.Context) bool {
+	id, _ := c.Get("api_token_id").(string)
+	return id != ""
 }
 
 // precheckPushVerdicts answers, in the request, the half of the review gate a
@@ -522,8 +531,8 @@ func requestReviewReach(c *echo.Context) *jobs.PushReviewReach {
 // refusing to store it would lose work over a permission the pusher can be
 // granted afterwards.
 //
-// A verdict filed under sourceLanguage approves a source, and its refusal
-// carries venue.RefusedSourceApproval, as the worker's does.
+// A verdict under sourceLanguage is refused as venue.RefusedSourceApproval,
+// and every verdict of an API token's request as venue.RefusedTokenApproval.
 func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage, sourceLanguage string) venue.PushGovernance {
 	if len(raw) == 0 {
 		return venue.PushGovernance{}
@@ -532,17 +541,21 @@ func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage, sour
 	if err := json.Unmarshal(raw, &decisions); err != nil {
 		return venue.PushGovernance{} // the worker fails a payload it cannot read
 	}
+	token := viaAPIToken(c)
 	counts := map[[3]string]int{}
 	for _, d := range decisions {
 		if !d.CarriesVerdict() {
 			continue
 		}
 		locale := decisionLocale(d)
-		if locale != "" && allowsLanguage(c, platauth.PermReview, locale) {
+		if !token && locale != "" && allowsLanguage(c, platauth.PermReview, locale) {
 			continue
 		}
 		reason := venue.RefusedNoReviewPermission
-		if locale != "" && locale == sourceLanguage {
+		switch {
+		case token:
+			reason = venue.RefusedTokenApproval
+		case locale != "" && locale == sourceLanguage:
 			reason = venue.RefusedSourceApproval
 		}
 		if locale == "" {

@@ -57,6 +57,11 @@ type PushReviewReach struct {
 	Review bool `json:"review"`
 	// Languages narrows it to these languages. Empty means every language.
 	Languages []string `json:"languages,omitempty"`
+	// APIToken reports that an API token authenticated the request, of any
+	// scope. A push it made carries no approval and no withdrawal: a token
+	// does not show who approved, and a person approves with their own
+	// sign-in.
+	APIToken bool `json:"api_token,omitempty"`
 }
 
 // allows reports whether the request could review locale.
@@ -157,6 +162,7 @@ func (g *pushGovernor) judgeSourceApproval(blockID string, unit unitRef, revisio
 	g.sourceVerdicts[unit] = v
 	if !v.allowed {
 		g.counts[refusalRef{locale: string(g.source), kind: venue.VerdictApproval, reason: v.reason}]++
+		g.unnamed++
 		g.refusedSources = append(g.refusedSources, refusedSourceApproval{
 			Pusher: g.actor, ItemName: unit.item, Unit: unit.unit,
 			BlockID: blockID, Revision: revision, Reason: v.reason,
@@ -175,9 +181,9 @@ func (g *pushGovernor) judgeSourceApproval(blockID string, unit unitRef, revisio
 // of it by push, because it cannot tell a second person's approval from the
 // author's own.
 func (g *pushGovernor) askSourceApproval(blockID string, unit unitRef) sourceVerdict {
-	if g.tool != "" {
-		// A tool reviews nothing: its issuer reviews with their own sign-in.
-		return sourceVerdict{reason: venue.RefusedSourceApproval}
+	if g.viaToken {
+		// A token reviews nothing: a person reviews with their own sign-in.
+		return sourceVerdict{reason: venue.RefusedTokenApproval}
 	}
 	locale := string(g.source)
 	key := gateKey(blockID, unit.item, unit.unit)
