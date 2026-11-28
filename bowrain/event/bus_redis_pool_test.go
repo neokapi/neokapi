@@ -497,6 +497,7 @@ func TestRedisCloseDoesNotWaitOutEveryBlockingRead(t *testing.T) {
 	start := time.Now()
 	bus.Close()
 	assert.Less(t, time.Since(start), 2*time.Second, "closing waited for the readers' block time")
+	assert.Zero(t, bus.openReaders.Load(), "every reader client is closed when Close returns")
 	// The bus has closed every socket when Close returns; the server notices
 	// each disconnect on its own event loop, so its client list catches up a
 	// moment later. A connection the bus kept open never leaves the list.

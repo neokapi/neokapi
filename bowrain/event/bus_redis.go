@@ -77,6 +77,8 @@ type RedisEventBus struct {
 	// and end is logged with both, so a subscription that never ends shows.
 	groupReaders atomic.Int64
 	fanoutSubs   atomic.Int64
+	// openReaders counts reader clients not yet closed.
+	openReaders atomic.Int64
 
 	// PEL reclaim tuning; production values by default, shortened in tests.
 	reclaimInterval time.Duration
@@ -234,12 +236,18 @@ func newRedisEventBus(redisURL, password string, tune publishTuning) (*RedisEven
 // does not wait out the block time of every group in turn.
 //
 // The close that ctx starts runs on a goroutine of its own, so a reader also
-// closes the client before it reports itself done: Close returns with no
-// reader connection open.
-func (b *RedisEventBus) newReader(ctx context.Context) *redis.Client {
-	reader := redis.NewClient(b.connOptions(readerClientPrefix))
-	context.AfterFunc(ctx, func() { _ = reader.Close() })
-	return reader
+// calls closeReader before it reports itself done: Close returns with no
+// reader connection open. closeReader closes the client once, however often
+// it is called.
+func (b *RedisEventBus) newReader(ctx context.Context) (reader *redis.Client, closeReader func()) {
+	reader = redis.NewClient(b.connOptions(readerClientPrefix))
+	b.openReaders.Add(1)
+	closeReader = sync.OnceFunc(func() {
+		_ = reader.Close()
+		b.openReaders.Add(-1)
+	})
+	context.AfterFunc(ctx, closeReader)
+	return reader, closeReader
 }
 
 // logReaders logs one start or end of a reader with the live counts after it.
@@ -308,8 +316,8 @@ func (b *RedisEventBus) runGroup(ctx context.Context, rs *redisEventSub, group s
 		b.logReaders("redis-event-bus: group reader ended", b.groupReaders.Add(-1), b.fanoutSubs.Load(), "group", group)
 	}()
 	// The group's blocking read holds this connection and no other.
-	reader := b.newReader(ctx)
-	defer func() { _ = reader.Close() }()
+	reader, closeReader := b.newReader(ctx)
+	defer closeReader()
 
 	// Companion PEL-reclaim sweep: XREADGROUP with ">" only ever sees
 	// never-delivered entries, so an event another consumer read but died
