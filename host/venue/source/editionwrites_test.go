@@ -170,7 +170,7 @@ func checkoutAt(t *testing.T, serverURL, projectPath, projectID, token string, s
 		Flows:       map[string]*flow.StepsSpec{"pseudo": {Steps: []flow.FlowStep{{Tool: "pseudo-translate"}}}},
 		Server:      &bproject.ServerSpec{URL: serverURL + projectPath, Stream: "main"},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)

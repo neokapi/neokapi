@@ -38,7 +38,7 @@ func fileConnector(t *testing.T, srv *scopeServer, collections []coreproj.Collec
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults:    coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
 		Collections: collections,
 		Server:      &bproject.ServerSpec{URL: srv.URL + "/projects/proj1", Stream: "main"},

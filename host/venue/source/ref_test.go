@@ -181,7 +181,7 @@ func newRefConnector(t *testing.T, srv *httptest.Server, projectID string) *Bowr
 		Collections: []coreproj.Collection{{Path: "locales/en.json", Format: &coreproj.FormatSpec{Name: "json"}}},
 		Server:      &bproject.ServerSpec{URL: srv.URL + "/projects/" + projectID, Stream: "main"},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	abs := filepath.Join(root, "locales", "en.json")

@@ -628,7 +628,7 @@ func finishInit(ctx context.Context, cwd string, recipe *project.Recipe) (*outpu
 		return nil, err
 	}
 
-	proj, err := project.InitProjectContext(ctx, cwd, recipe)
+	proj, err := project.InitProject(ctx, cwd, recipe)
 	if err != nil {
 		return nil, fmt.Errorf("initialize project: %w", err)
 	}

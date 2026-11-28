@@ -95,7 +95,7 @@ func automationFixture(t *testing.T, dntTerms []string, rules ...project.Automat
 		},
 		Automations: rules,
 	}
-	_, err = project.InitProject(real, recipe)
+	_, err = project.InitProject(t.Context(), real, recipe)
 	require.NoError(t, err)
 
 	src := filepath.Join(real, "src", "app.xlf")
