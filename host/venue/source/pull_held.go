@@ -1,0 +1,207 @@
+package source
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"github.com/neokapi/neokapi/core/change/filehome"
+	"github.com/neokapi/neokapi/core/ref/refcache"
+	"github.com/neokapi/neokapi/core/storage/filelock"
+	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
+	"github.com/neokapi/neokapi/host/venue/config"
+	bproject "github.com/neokapi/neokapi/host/venue/project"
+)
+
+// A pull writes every translation it can and keeps the ones the change
+// service refuses. The server's change feed is forward-only, so the project's
+// position cannot stay behind for one translation without every translation
+// after it being sent again on each pull. The refused translation is kept in
+// the sync cache instead (bproject.SyncCache.Unwritten), as the server sent
+// it, and each later pull of its language tries it again.
+
+// The kept translations and the position are two files, and the position
+// must never stand past a translation the list has lost. So everything that
+// writes them holds one lock, on the sync cache's file. A pull holds it from
+// reading the position to saving both, and reads both again once it holds it.
+// Only a pull changes the list. Every other save writes the list the file
+// holds (saveSyncState), which a pull by another connector may have written
+// after this one loaded its cache.
+
+// heldStream names a stream among the held translations.
+func heldStream(stream string) string { return cmp.Or(stream, "main") }
+
+// lockSyncState takes the lock on the checkout's sync state and returns the
+// function that gives it back.
+func (c *BowrainSourceConnector) lockSyncState(ctx context.Context) (func(), error) {
+	return heldLock(filehome.Lock(ctx, bproject.SyncCachePathFor(c.project.Layout)))
+}
+
+// heldLock turns a lock that was taken into the function that gives it back.
+func heldLock(l *filelock.Lock, err error) (func(), error) {
+	if err != nil {
+		return nil, fmt.Errorf("take the lock on the checkout's sync state: %w", err)
+	}
+	return func() {
+		l.Unlock()
+		_ = l.Close()
+	}, nil
+}
+
+// unwrittenOnDisk reads the translations the sync cache file holds for this
+// connector's server and project. A file written for another destination
+// holds none of them.
+func (c *BowrainSourceConnector) unwrittenOnDisk() map[string][]bproject.HeldEdition {
+	disk := bproject.LoadSyncCache(c.project.Layout)
+	sameServer := disk.ServerURL == "" || c.cache.ServerURL == "" ||
+		config.NormalizeServerURL(disk.ServerURL) == config.NormalizeServerURL(c.cache.ServerURL)
+	sameProject := disk.ProjectID == "" || c.cache.ProjectID == "" || disk.ProjectID == c.cache.ProjectID
+	if !sameServer || !sameProject {
+		return nil
+	}
+	return disk.Unwritten
+}
+
+// readPulledState brings the kept translations and the stream's position up
+// to what the files hold, for a pull that holds the sync lock: another pull
+// may have saved both since this connector loaded them. The position only
+// moves forward.
+func (c *BowrainSourceConnector) readPulledState() {
+	c.cache.Unwritten = c.unwrittenOnDisk()
+	if c.refs == nil {
+		return
+	}
+	disk := refcache.Load(c.project.Layout, c.refs.ServerURL, c.refs.ProjectID)
+	if at := disk.Ref(c.stream).Content; at > c.refs.Ref(c.stream).Content {
+		c.refs.Consume(c.stream, at)
+	}
+}
+
+// saveSyncState saves the sync cache and the refs under the sync lock, with
+// the kept translations the cache file holds.
+func (c *BowrainSourceConnector) saveSyncState(ctx context.Context) error {
+	unlock, err := c.lockSyncState(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return c.saveLocked()
+}
+
+// saveSyncStateOnClose is saveSyncState for Close, which has no context to
+// give: it waits for the lock for as long as a pull or a push holds it.
+func (c *BowrainSourceConnector) saveSyncStateOnClose() error {
+	unlock, err := heldLock(filehome.LockWait(bproject.SyncCachePathFor(c.project.Layout)))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return c.saveLocked()
+}
+
+// saveLocked saves the sync cache and the refs, for a caller that holds the
+// sync lock.
+func (c *BowrainSourceConnector) saveLocked() error {
+	c.cache.Unwritten = c.unwrittenOnDisk()
+	if err := c.cache.Save(c.project.Layout); err != nil {
+		return fmt.Errorf("save sync cache: %w", err)
+	}
+	if err := c.refs.Save(c.project.Layout); err != nil {
+		return fmt.Errorf("save freshness refs: %w", err)
+	}
+	return nil
+}
+
+// heldEditions is what one pull does with the translations held for its
+// stream: the ones it tries again, the ones it leaves, the ones it refuses,
+// and the ones it can no longer try.
+type heldEditions struct {
+	// blocks are the held translations the pull tries again, as blocks the
+	// server sent.
+	blocks []apiclient.SyncBlock
+	// untried are the held translations in a language the pull does not
+	// write, which stay held.
+	untried []bproject.HeldEdition
+	// refused are the translations the pull could not write.
+	refused []bproject.HeldEdition
+	// lost are the held translations whose block was not kept with them, or
+	// no longer reads. The pull cannot try them again, so it reports each one
+	// and holds it no longer.
+	lost []bproject.HeldEdition
+}
+
+// newHeldEditions sorts what was held into what a pull of locales tries
+// again and what it leaves. A pull that replays the feed tries none and
+// leaves none: the server sends every translation again.
+func newHeldEditions(was []bproject.HeldEdition, locales []string, replay bool) *heldEditions {
+	h := &heldEditions{}
+	if replay {
+		return h
+	}
+	for _, e := range was {
+		if !slices.Contains(locales, e.Language) {
+			h.untried = append(h.untried, e)
+			continue
+		}
+		var sb apiclient.SyncBlock
+		if err := json.Unmarshal(e.Block, &sb); err != nil || len(sb.Targets[e.Language]) == 0 {
+			h.lost = append(h.lost, e)
+			continue
+		}
+		h.blocks = append(h.blocks, sb)
+	}
+	return h
+}
+
+// refuse keeps the translation into locale that r names, from the blocks of
+// its item, for the next pull. file is the translation's file.
+func (h *heldEditions) refuse(blocks []apiclient.SyncBlock, r refusedEdition, file, locale string) {
+	e := bproject.HeldEdition{File: file, Language: locale, Key: r.block, Reason: r.reason.Error()}
+	// The last block that holds the translation is the one the pull tried:
+	// a block the server sent after a held one takes its place.
+	for _, sb := range slices.Backward(blocks) {
+		segments, ok := sb.Targets[locale]
+		if !ok || targetMatchKey(sb.Name, sb.SourceText) != r.match {
+			continue
+		}
+		sb.Targets = map[string][]apiclient.SyncSegment{locale: segments}
+		if data, err := json.Marshal(sb); err == nil {
+			e.Block = data
+		}
+		break
+	}
+	h.refused = append(h.refused, e)
+}
+
+// kept is everything held once the pull is done.
+func (h *heldEditions) kept() []bproject.HeldEdition {
+	return append(slices.Clone(h.untried), h.refused...)
+}
+
+// lostReason says why a held translation leaves the list unwritten, after
+// the reason it was refused for.
+const lostReason = "; kept from an earlier pull without the block the server sent, so it cannot be tried again and is no longer held. " +
+	"The server sends it again when it changes, or on a pull that replays the feed (kapi pull --force)"
+
+// unwritten reports the translations the pull could not write, in order of
+// file, block and language: the ones it refused, and the ones it held and
+// can no longer try.
+func (h *heldEditions) unwritten() []bowrainconn.UnwrittenEdition {
+	if len(h.refused) == 0 && len(h.lost) == 0 {
+		return nil
+	}
+	out := make([]bowrainconn.UnwrittenEdition, 0, len(h.refused)+len(h.lost))
+	for _, e := range h.refused {
+		out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason})
+	}
+	for _, e := range h.lost {
+		out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason + lostReason})
+	}
+	slices.SortFunc(out, func(a, b bowrainconn.UnwrittenEdition) int {
+		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Block, b.Block), cmp.Compare(a.Language, b.Language))
+	})
+	return out
+}

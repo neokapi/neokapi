@@ -200,7 +200,7 @@ func flagSpecs(names []string) []manifest.FlagSpec {
 }
 
 // serverRunFlags stands in for the flags the bowrain plumbing declares.
-var serverRunFlags = []string{"project", "json", "local", "timeout", "fail-on-incomplete-watch"}
+var serverRunFlags = []string{"project", "json", "local", "timeout", "fail-on-incomplete-watch", "fail-on-unwritten"}
 
 // stubArgs is what the stub plumbing of ph was last run with.
 func stubArgs(t *testing.T, ph *pluginhost.Host) string {
@@ -252,9 +252,9 @@ func TestUpVenue_ServerForwardsWhatTheManifestDeclares(t *testing.T) {
 	ph := venuePluginHost(t, serverRunFlags...)
 	a.PluginHost = ph
 	cmd := NewUpCmd(a)
-	require.NoError(t, cmd.ParseFlags([]string{"--project", recipe, "--json", "--timeout", "1m", "--fail-on-incomplete-watch"}))
+	require.NoError(t, cmd.ParseFlags([]string{"--project", recipe, "--json", "--timeout", "1m", "--fail-on-incomplete-watch", "--fail-on-unwritten"}))
 	require.NoError(t, runUpWithVenue(a, cmd, recipe))
-	for _, want := range []string{"--project=" + recipe, "--json=true", "--timeout=1m0s", "--fail-on-incomplete-watch=true"} {
+	for _, want := range []string{"--project=" + recipe, "--json=true", "--timeout=1m0s", "--fail-on-incomplete-watch=true", "--fail-on-unwritten=true"} {
 		assert.Contains(t, stubArgs(t, ph), want, "a server run reads it, so it reaches the plumbing")
 	}
 

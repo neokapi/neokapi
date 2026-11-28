@@ -449,6 +449,14 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		CollectionsObserved: int32(res.CollectionsObserved),
 		GovernanceDiverged:  res.GovernanceDiverged,
 	}
+	for _, u := range res.Unwritten {
+		resp.Unwritten = append(resp.Unwritten, &pb.UnwrittenEdition{File: u.File, Block: u.Block, Language: u.Language, Reason: u.Reason})
+	}
+	if !req.GetListsUnwritten() {
+		// A kapi older than the field prints nothing of it, so the list goes
+		// to the daemon's standard error, which kapi shows.
+		bowrainconn.WriteUnwritten(os.Stderr, res.Unwritten)
+	}
 
 	// Terminology travels with the pull, as it does on the cobra route and as
 	// the push folds it. Without it no concept baseline is recorded, so `kapi

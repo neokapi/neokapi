@@ -66,10 +66,16 @@ func (l *Lock) Path() string {
 // of one write, so a caller whose context expired during someone else's write
 // learns so as soon as that write ends.
 func (l *Lock) Lock(ctx context.Context) error {
+	return l.lock(ctx.Err)
+}
+
+// lock blocks until this Lock holds the lock. done reports why the caller no
+// longer wants it, asked before the wait begins and again when it ends.
+func (l *Lock) lock(done func() error) error {
 	if l == nil || l.file == nil {
 		return nil
 	}
-	if err := ctx.Err(); err != nil {
+	if err := done(); err != nil {
 		return err
 	}
 	l.mu.Lock()
@@ -77,7 +83,7 @@ func (l *Lock) Lock(ctx context.Context) error {
 		l.mu.Unlock()
 		return fmt.Errorf("take the lock on %s: %w", l.path, err)
 	}
-	if err := ctx.Err(); err != nil {
+	if err := done(); err != nil {
 		_ = unlockFile(l.file)
 		l.mu.Unlock()
 		return err

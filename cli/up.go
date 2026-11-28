@@ -125,6 +125,7 @@ advisory: it never approves a block, and 'kapi status --review' lists it.`,
 	// parses argv and forwards what the user set, so a flag only the plumbing
 	// declares is rejected as unknown before the plumbing ever runs.
 	cmd.Flags().Bool("fail-on-incomplete-watch", false, "server venue: fail when the run's event stream ends before the run does, instead of reporting it and pulling what landed")
+	cmd.Flags().Bool("fail-on-unwritten", false, "server venue: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest")
 	return cmd
 }
 
@@ -184,7 +185,7 @@ func runUpWithVenue(a *App, cmd *cobra.Command, projectPath string) error {
 	}
 	// The server venue's own flags wait on a server run, so a run on this
 	// machine refuses them rather than accepting a flag it cannot honour.
-	for _, name := range []string{"timeout", "fail-on-incomplete-watch"} {
+	for _, name := range []string{"timeout", "fail-on-incomplete-watch", "fail-on-unwritten"} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--%s applies to a server run; this run is on this machine", name)
 		}

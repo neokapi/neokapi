@@ -179,6 +179,9 @@ type connectorCall struct {
 	Force   bool     `json:"force,omitempty"`
 	DryRun  bool     `json:"dry_run,omitempty"`
 	Locales []string `json:"locales,omitempty"`
+	// ListsUnwritten is what a pull's caller said about printing the
+	// translations the pull could not write.
+	ListsUnwritten bool `json:"lists_unwritten,omitempty"`
 }
 
 func (f *fakeConnector) record(c connectorCall) error {
@@ -211,9 +214,18 @@ func (f *fakeConnector) Push(_ context.Context, req *connectorpb.PushRequest) (*
 	})
 }
 
+// Pull answers with the unwritten translations FAKE_DAEMON_UNWRITTEN holds,
+// as a JSON list, and with none when it is not set.
 func (f *fakeConnector) Pull(_ context.Context, req *connectorpb.PullRequest) (*connectorpb.PullResponse, error) {
-	return &connectorpb.PullResponse{}, f.record(connectorCall{
+	resp := &connectorpb.PullResponse{}
+	if raw := os.Getenv("FAKE_DAEMON_UNWRITTEN"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &resp.Unwritten); err != nil {
+			return nil, err
+		}
+	}
+	return resp, f.record(connectorCall{
 		RPC: "Pull", Root: req.GetProject().GetRoot(), Locales: req.GetLocales(), Force: req.GetForce(), DryRun: req.GetDryRun(),
+		ListsUnwritten: req.GetListsUnwritten(),
 	})
 }
 
