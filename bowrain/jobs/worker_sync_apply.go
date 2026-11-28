@@ -17,17 +17,14 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// A push lands in two movements: staging, which reads and decides nothing is
-// written; and applying, which writes and reads only what it has written.
+// A push lands in two steps. Staging reads and writes nothing. Applying writes,
+// and reads only what it has written.
 //
-// Staging downloads every chunk, verifies it against the hash the manifest
-// promised, decodes it, checks the optimistic-concurrency hashes and merges
-// forward the block properties this producer does not declare. All of that is
-// a read of the state the push started from — which is the state those checks
-// mean, so making them all against one snapshot is more correct than the
-// chunk-at-a-time version, where a later chunk's conflict check could see an
-// earlier chunk's writes and compare a client's expectation against content
-// the same push had just produced.
+// Staging downloads every chunk and verifies it against the manifest's hash.
+// It decodes the chunk, checks the optimistic-concurrency hashes and merges
+// forward the block properties this producer does not declare. Every check
+// reads the state the push started from. A check made chunk by chunk could
+// compare a client's expectation with content the same push had just written.
 //
 // Applying then runs on one transaction (store.PushApplyStore), so the whole
 // transition lands or none of it does.
@@ -135,11 +132,11 @@ func stageBlockChunk(
 	declaredProperties []string,
 ) ([]stagedGroup, error) {
 	// Check expected_hash conflict detection (optimistic concurrency). A block
-	// that came out of this store names its row directly (sb.Id is the stored
-	// row id — what a pull handed the client); one read from a local file
+	// that came out of this store names its row directly: sb.Id is the stored
+	// row id, which a pull handed the client. A block read from a local file
 	// carries its durable identity in sb.Name (source_id, the structural name).
-	// Both joins are checked: matching only the row id went permanently silent
-	// when the store moved to durable keying, and matching only the durable key
+	// Both joins are checked. A match on the row id alone finds nothing for a
+	// block keyed by its durable identity, and a match on the durable key alone
 	// would orphan every hash a pull-based editor holds. One stored-block load
 	// per item.
 	type expectedRef struct{ byRowID, byKey, hash string }
@@ -156,7 +153,7 @@ func stageBlockChunk(
 			ProjectID: projectID, Stream: stream, ItemName: itemName,
 		})
 		if err != nil {
-			continue // Item doesn't exist yet — no conflict.
+			continue // The item does not exist yet, so there is no conflict.
 		}
 		byRowID := map[string]string{}
 		byKey := map[string]string{}
@@ -172,7 +169,7 @@ func stageBlockChunk(
 				current, found = byKey[exp.byKey]
 			}
 			if !found {
-				continue // Block doesn't exist yet — no conflict.
+				continue // The block does not exist yet, so there is no conflict.
 			}
 			if current != exp.hash {
 				return nil, fmt.Errorf("conflict on block %s in %s: expected hash %s but current is %s",
@@ -181,13 +178,15 @@ func stageBlockChunk(
 		}
 	}
 
-	// Group blocks by item.
+	// Group blocks by item. Every pushed block passes this loop, with an item
+	// name or without one, so this is where the settle stamp comes off.
 	itemGroups := map[string][]*model.Block{}
 	for _, sb := range chunk.Blocks {
 		b, err := venue.ProtoToBlock(sb)
 		if err != nil {
 			return nil, fmt.Errorf("decode block %s in %s: %w", sb.Id, sb.ItemName, err)
 		}
+		dropSettleStamp(b)
 		itemGroups[sb.ItemName] = append(itemGroups[sb.ItemName], b)
 	}
 
@@ -213,6 +212,27 @@ func stageBlockChunk(
 		})
 	}
 	return groups, nil
+}
+
+// dropSettleStamp takes the settle stamp off a block a push carries. The venue
+// writes that stamp when it settles a stored block, and a producer never does,
+// so a pushed block is stored without it and with the hash a producer without
+// the stamp computes. The source status is left as it arrived: core/venue
+// carries it on the wire, and ProtoToBlock has already moved it off the
+// properties.
+//
+// The properties map is the decoded chunk's own, which the worker reads once
+// and does not send on, so the key is deleted in place. A block the stamp was
+// the only property of is left with no properties, as ProtoToBlock leaves one
+// whose only property was the source status.
+func dropSettleStamp(b *model.Block) {
+	if _, stamped := b.Properties[store.PropSettledRevision]; !stamped {
+		return
+	}
+	delete(b.Properties, store.PropSettledRevision)
+	if len(b.Properties) == 0 {
+		b.Properties = nil
+	}
 }
 
 // applyStagedPush writes one push's whole transition. Every call on `tx` lands
@@ -293,11 +313,10 @@ func applyStagedPush(
 		out.Stored += len(g.Blocks)
 		out.ItemNames = append(out.ItemNames, g.ItemName)
 
-		// Pushed targets do NOT seed the content memory. Transport moves
-		// content; it does not approve it. The corpus has one door in —
-		// wording a decision approved (PromoteDecisionsToMemory) — so nothing
-		// a push carried can be offered back as approved wording merely for
-		// having traveled.
+		// Pushed targets do not seed the content memory. A push moves content
+		// and approves none of it. The content memory takes wording only from
+		// an approving decision (PromoteDecisionsToMemory), so wording a push
+		// carried is never offered back as approved.
 	}
 
 	// Removals land after every chunk's blocks, and inside the same
@@ -352,11 +371,11 @@ func applyStagedPush(
 		}
 	}
 
-	// How each translation came to be, after the decisions: the basis a
+	// How each translation came to be, after the decisions. The basis a
 	// translation was made from lands on the edition the venue holds and on
-	// the block history row this push wrote for it, a write that names no
-	// source clears the basis the edition recorded, and a translation the
-	// pusher wrote by hand is attributed to them in the block history.
+	// the block history row this push wrote for it. A write that names no
+	// source clears the basis the edition recorded. A translation the pusher
+	// wrote by hand is attributed to them in the block history.
 	if len(writes) > 0 {
 		n, werr := tx.RecordEditionWrites(ctx, projectID, stream, gov.actor, writes)
 		if werr != nil {
@@ -447,22 +466,16 @@ func stagedItemRow(ctx context.Context, tx store.PushApplier, projectID, stream 
 	}
 
 	// The collection this item belongs to was reconciled before the chunks
-	// were stored, precisely so this lookup finds it. When it does not, the
-	// item does NOT stay outside every collection: an item stored with no
-	// collection id falls to the project's default collection, which every
-	// project created through the API has (#1786). So the named collection's
-	// coordinates, voice and gates do not apply — and the default collection's
-	// bindings do, to content that was never authored under them.
+	// were stored, so this lookup finds it. When it does not, an item stored
+	// with no collection id falls to the project's default collection, which
+	// every project created through the API has (#1786). The default
+	// collection's coordinates, voice and gates then apply to the item, and
+	// the named collection's do not.
 	//
-	// The fallback is resolved here rather than left to the store, so the
-	// warning names the collection the item actually landed in instead of
-	// describing an outcome the store does not produce. Only a project with no
-	// default collection leaves the item genuinely ungrouped.
-	//
-	// The fallback applies to an item with no binding yet. An item this push
-	// already found filed under a collection keeps that binding: a lookup that
-	// failed once is not a decision to regroup content, and a re-push that
-	// resolved the default here would move the item into it (#1840).
+	// The fallback is resolved here, so the warning names the collection the
+	// item landed in. Only a project with no default collection leaves the
+	// item ungrouped. An item already filed under a collection keeps that
+	// binding (#1840).
 	coll, err := tx.GetCollectionByName(ctx, projectID, g.Meta.Collection, stream)
 	if err == nil && coll != nil {
 		item.CollectionID = coll.ID
