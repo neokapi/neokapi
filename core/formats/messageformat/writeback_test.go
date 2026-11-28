@@ -207,19 +207,25 @@ func TestWritebackPreservesArgumentsAndEditsBranches(t *testing.T) {
 	}
 }
 
-// TestBranchContentExcludesEdgeWhitespace pins what the slot a block is written
-// into covers: the whitespace at the edges of a branch or a line stays in the
-// file around the block, whether or not the branch carries a placeholder.
-func TestBranchContentExcludesEdgeWhitespace(t *testing.T) {
+// TestBlockContentHoldsTheWhiteSpaceAtItsEnds pins what the slot a block is
+// written into covers: all of a branch body, and all of a line without a
+// picker, whether or not it carries a placeholder. White space at an end is
+// content (see edges_test.go). Only the line ending stays in the file around
+// the block.
+func TestBlockContentHoldsTheWhiteSpaceAtItsEnds(t *testing.T) {
 	blocks := blocksByPath(t, "You have{count, plural, one { one item} other { # items }}.\n")
 	require.Contains(t, blocks, "count.one")
 	require.Contains(t, blocks, "count.other")
-	assert.Equal(t, []string{`text "one item"`}, spell(blocks["count.one"].SourceRuns()))
-	assert.Equal(t, []string{`ph "#"`, `text " items"`}, spell(blocks["count.other"].SourceRuns()))
+	assert.Equal(t, []string{`text " one item"`}, spell(blocks["count.one"].SourceRuns()))
+	assert.Equal(t, []string{`text " "`, `ph "#"`, `text " items "`}, spell(blocks["count.other"].SourceRuns()))
 
 	line := blocksByPath(t, "  Hello {name}  \n")
 	require.Contains(t, line, "")
-	assert.Equal(t, []string{`text "Hello "`, `ph "{name}"`}, spell(line[""].SourceRuns()))
+	assert.Equal(t, []string{`text "  Hello "`, `ph "{name}"`, `text "  "`}, spell(line[""].SourceRuns()))
+
+	plain := blocksByPath(t, "  Hello  \r\n")
+	require.Contains(t, plain, "")
+	assert.Equal(t, []string{`text "  Hello  "`}, spell(plain[""].SourceRuns()))
 }
 
 // TestWritebackEscapesEditedText writes targets whose text carries characters

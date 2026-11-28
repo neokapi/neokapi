@@ -1399,12 +1399,14 @@
         "overview": "ICU MessageFormat is the pattern syntax used by ICU and many i18n\nlibraries to express messages with placeholders and grammatical\nvariation. This format treats each input line as one independent\nMessageFormat pattern.\n\nA plain-text pattern extracts as a single translatable block. A\npattern with simple placeholders (`{0}`, `{name}`, `{name, type}`,\n`{name, type, style}`) also extracts as a single block, with the\nplaceholders carried as inline runs around the literal text so they\ncannot be accidentally translated or reordered. A pattern with a\nplural, select, or selectordinal picker splits into one block per\nbranch body, so each grammatical form can be translated independently;\nthe picker scaffolding (`{count, plural, …}`, `{gender, select, …}`)\nand any text outside the picker is preserved through the skeleton\nrather than extracted. ICU quoting is decoded before extraction: `''`\nbecomes a literal apostrophe and `'{…}'` protects a literal-brace\npassage. Java's deprecated `choice` format is rejected with an error.\n",
         "limitations": [
           "Each line is parsed as a self-contained pattern; a single pattern spanning multiple lines is not supported.",
+          "A line break cannot be written into a pattern. One at an end of an edited block is left out, and one inside a block makes the writer refuse the document.",
           "The deprecated ICU `choice` format is not supported and is reported as an error.",
           "There are no configurable parameters; upstream output options such as plural-form expansion or pretty-printing are not exposed."
         ],
         "processingNotes": [
           "Plain and simple-placeholder patterns extract as one block per line; plural / select / selectordinal patterns extract one block per branch body.",
           "Placeholders are represented as inline runs (`icu:argument`, `icu:number` for `#`) so they survive translation intact.",
+          "White space at the ends of a pattern or of a branch body is part of its block, because ICU formats a message with it.",
           "Blank lines and trailing newlines round-trip as skeleton; with a skeleton store active, output is byte-exact."
         ],
         "examples": [

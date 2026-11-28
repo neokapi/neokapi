@@ -220,16 +220,7 @@ func opsMatrix() []opsFixture {
 		}},
 		// Each plural and select branch is a block of its own; the prose
 		// framing a select is read as non-translatable, so its word stays.
-		{format: "messageformat", template: "messageformat.mf.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"space_after@source":  {untyped: readsBackWithout("the reader gives a message without the space at its end (#3881)")},
-			"space_before@source": {untyped: readsBackWithout("the reader gives a message without the space at its start (#3881)")},
-			// A message and a branch are both untyped blocks, and each fails
-			// in its own way.
-			"line_break_after@source": {untyped: slices.Concat(
-				doesNotRead("the writer writes the line break into a plural or select branch, and the reader fails on the document (#3881)"),
-				readsBackWithout("the reader gives a message without the line break at its end (#3881)"),
-			)},
-		}},
+		{format: "messageformat", template: "messageformat.mf.tmpl"},
 		{format: "odf", template: "odf.tmpl"},
 		{
 			format: "openxml", template: "openxml.tmpl",
