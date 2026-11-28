@@ -197,7 +197,7 @@ func runInitNonInteractive(ctx context.Context, cwd string) (*output.InitOutput,
 		setServerURL(recipe, project.FormatProjectURL(serverURL, "", initProjectID))
 		fmt.Printf("Connecting to Bowrain Server: %s\n", serverURL)
 		fmt.Printf("Project ID: %s\n", initProjectID)
-		return finishInit(cwd, recipe)
+		return finishInit(ctx, cwd, recipe)
 	}
 
 	// Anonymous mode: --anonymous or --email.
@@ -214,12 +214,12 @@ func runInitNonInteractive(ctx context.Context, cwd string) (*output.InitOutput,
 	serverURL := resolveServerURL()
 	auth, err := config.LoadAuth()
 	if err != nil {
-		// No auth available — set server URL in the recipe if provided, so
+		// No auth available: set server URL in the recipe if provided, so
 		// the project is pre-configured for later auth + push.
 		if serverURL != "" {
 			setServerURL(recipe, project.FormatProjectURL(serverURL, "", ""))
 		}
-		return finishInit(cwd, recipe)
+		return finishInit(ctx, cwd, recipe)
 	}
 
 	// Authenticated: create project on server (defaults to personal workspace).
@@ -240,7 +240,7 @@ func runInitInteractive(cmd *cobra.Command, cwd string) (*output.InitOutput, err
 	serverURL := clivenue.ResolveServerURLOrDefault(initServerURL)
 
 	if authErr == nil && stored.ServerURL != "" {
-		// Already logged in — select workspace first, then project details.
+		// Already logged in: select workspace first, then project details.
 		wsSlug, err := selectWorkspace(ctx, stored.ServerURL, stored.AccessToken)
 		if err != nil {
 			return nil, err
@@ -273,7 +273,7 @@ func runInitInteractive(cmd *cobra.Command, cwd string) (*output.InitOutput, err
 		return runInitCreateAuthenticated(ctx, cwd, recipe, stored, wsSlug, projectName)
 	}
 
-	// Not logged in — show menu.
+	// Not logged in: show menu.
 	options := []huh.Option[string]{
 		huh.NewOption(fmt.Sprintf("Sign in to Bowrain (%s)", serverURL), "signin"),
 		huh.NewOption("Email me a claim link", "email"),
@@ -302,7 +302,7 @@ func runInitInteractive(cmd *cobra.Command, cwd string) (*output.InitOutput, err
 	case "anonymous":
 		return runInitAnonymousInteractive(ctx, cwd, serverURL)
 	case "local":
-		return runInitLocal(cwd)
+		return runInitLocal(ctx, cwd)
 	default:
 		return nil, fmt.Errorf("unexpected choice: %s", choice)
 	}
@@ -412,7 +412,7 @@ func runInitAnonymousInteractive(ctx context.Context, cwd, serverURL string) (*o
 	return runInitAnonymous(ctx, cwd, recipe, serverURL, projectName, "")
 }
 
-func runInitLocal(cwd string) (*output.InitOutput, error) {
+func runInitLocal(ctx context.Context, cwd string) (*output.InitOutput, error) {
 	dirName := filepath.Base(cwd)
 	var projectName, sourceLocale string
 
@@ -437,7 +437,7 @@ func runInitLocal(cwd string) (*output.InitOutput, error) {
 
 	_ = projectName // Project name is used only for server creation; local projects derive from directory.
 	recipe := newRecipeFromFlags(sourceLocale)
-	return finishInit(cwd, recipe)
+	return finishInit(ctx, cwd, recipe)
 }
 
 // runInitAnonymous creates an anonymous project on the server.
@@ -456,7 +456,7 @@ func runInitAnonymous(ctx context.Context, cwd string, recipe *project.Recipe, s
 
 	setServerURL(recipe, project.FormatProjectURL(serverURL, "", projectID))
 
-	out, err := finishInit(cwd, recipe)
+	out, err := finishInit(ctx, cwd, recipe)
 	if err != nil {
 		return nil, err
 	}
@@ -497,7 +497,7 @@ func runInitCreateAuthenticated(ctx context.Context, cwd string, recipe *project
 
 	setServerURL(recipe, project.FormatProjectURL(auth.ServerURL, workspaceSlug, projectID))
 
-	return finishInit(cwd, recipe)
+	return finishInit(ctx, cwd, recipe)
 }
 
 // selectWorkspace prompts the user to pick a workspace if multiple are
@@ -611,7 +611,7 @@ func localeInput(title string, value *string) huh.Field {
 		Height(5)
 }
 
-func finishInit(cwd string, recipe *project.Recipe) (*output.InitOutput, error) {
+func finishInit(ctx context.Context, cwd string, recipe *project.Recipe) (*output.InitOutput, error) {
 	// Apply framework preset if specified.
 	if initPreset != "" {
 		if err := applyFrameworkPreset(recipe, initPreset); err != nil {
@@ -628,7 +628,7 @@ func finishInit(cwd string, recipe *project.Recipe) (*output.InitOutput, error) 
 		return nil, err
 	}
 
-	proj, err := project.InitProject(cwd, recipe)
+	proj, err := project.InitProject(ctx, cwd, recipe)
 	if err != nil {
 		return nil, fmt.Errorf("initialize project: %w", err)
 	}

@@ -29,7 +29,7 @@ func TestBuildPushContext_CarriesThePreviewHostPerCollection(t *testing.T) {
 	app := &host.App{}
 	root := t.TempDir()
 
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{
 			SourceLanguage:  "en",
 			TargetLanguages: []model.LocaleID{"nb"},

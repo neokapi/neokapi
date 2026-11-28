@@ -36,7 +36,7 @@ func commentsFixture(t *testing.T) *BowrainSourceConnector {
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 		Collections: []coreproj.Collection{
 			{Path: "locales/en.json", Format: &coreproj.FormatSpec{Name: "json"}},
@@ -94,7 +94,7 @@ func TestPushScopeKeepsTheDeclarationWhenTheRecipeDoesNotResolve(t *testing.T) {
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 		Collections: []coreproj.Collection{
 			{Path: "locales/en.json", Format: &coreproj.FormatSpec{Name: "json"}},
@@ -127,7 +127,7 @@ func TestPushScopeKeepsItemsWithValues(t *testing.T) {
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 		Collections: []coreproj.Collection{
 			{Name: "comments-first", Content: []coreproj.ContentItem{{Path: "first/*", Comments: beside}}},

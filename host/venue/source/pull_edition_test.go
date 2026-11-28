@@ -51,7 +51,7 @@ func TestPull_AnInlineCodeKeepsItsCode(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
 		Collections: []coreproj.Collection{
 			{Path: "docs/en/guide.md", Target: "docs/{lang}/guide.md", Format: &coreproj.FormatSpec{Name: "markdown"}},
@@ -154,7 +154,7 @@ func TestPull_ABlockScalarTranslationKeepsItsEnding(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"}},
 		Collections: []coreproj.Collection{{
 			Name: "reference", Base: base,

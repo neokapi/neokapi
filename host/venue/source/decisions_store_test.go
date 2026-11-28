@@ -18,7 +18,7 @@ import (
 // the given App, which is what reaches its store.
 func newDecisionsConnector(t *testing.T, a *host.App) *BowrainSourceConnector {
 	t.Helper()
-	proj, err := bproject.InitProject(t.TempDir(), &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 	})
 	require.NoError(t, err)

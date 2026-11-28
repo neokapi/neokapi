@@ -40,7 +40,7 @@ func claimOrderConnector(t *testing.T, commentsFirst bool) *BowrainSourceConnect
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults:    coreproj.Defaults{SourceLanguage: "en"},
 		Collections: collections,
 	})

@@ -55,7 +55,7 @@ func TestScanLocalBlocks_RedactsAtIngest(t *testing.T) {
 			{Path: "locales/en.json", Format: &coreproj.FormatSpec{Name: "json"}},
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	abs := filepath.Join(root, "locales", "en.json")
@@ -124,7 +124,7 @@ func TestScanLocalBlocks_VaultKeepsEachFilesOriginal(t *testing.T) {
 			{Path: "locales/*.json", Format: &coreproj.FormatSpec{Name: "json"}},
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 	for rel, name := range names {
 		abs := filepath.Join(root, filepath.FromSlash(rel))
@@ -193,7 +193,7 @@ func TestScanLocalBlocks_RedactsEachFileUnderItsCollectionsPolicy(t *testing.T) 
 			{Path: "locales/en.json", Format: &coreproj.FormatSpec{Name: "json"}},
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 	body := []byte(`{"line":"` + person + ` leads ` + product + `."}`)
 	for _, rel := range []string{"legal/memo.json", "locales/en.json"} {

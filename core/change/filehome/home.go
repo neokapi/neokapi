@@ -611,8 +611,9 @@ func acquireLockFile(ctx context.Context, path string) (*filelock.Lock, error) {
 // WithLock runs fn while holding the lock of the file at target, the one
 // every commit of that file takes (LockFile). A writer that reads the file
 // before it writes, such as the recipe's own save, then takes turns with the
-// commits of the same file. fn gets a context that carries the held lock, so
-// a commit of the file through a home with that context writes under it.
+// commits of the same file. fn gets a context that carries the held lock. A
+// commit of the file through a home with that context writes under it. fn
+// must not hand that context to a goroutine that outlives it (heldlock.Hold).
 func WithLock(ctx context.Context, target string, fn func(ctx context.Context) error) error {
 	key, err := LockFile(target)
 	if err != nil {

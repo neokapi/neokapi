@@ -101,7 +101,7 @@ func newPullTestConnector(t *testing.T, srv *httptest.Server, targetLangs []stri
 			Stream: "main",
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	abs := filepath.Join(root, "locales", "en.json")
