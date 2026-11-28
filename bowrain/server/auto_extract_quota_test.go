@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -181,4 +182,104 @@ func TestAutoExtractReleasesHeldFilesWhenTheLimitReturns(t *testing.T) {
 		items = append(items, job.ItemName)
 	}
 	assert.ElementsMatch(t, []string{"docs/a.md", "docs/b.md", "docs/c.md", "docs/d.md"}, items)
+}
+
+// A project nobody pushes again still gets its held extractions done. The
+// worker's releaser asks each holding workspace's limit on a timer: while the
+// workspace is over it nothing moves, and once it is under it every held file
+// is queued, once.
+func TestHeldExtractionsAreReleasedWithoutAPushWhenTheLimitReturns(t *testing.T) {
+	h := newAutoExtractHarness(t)
+	h.spendQuota(t)
+	h.s.triggerAutoExtract(t.Context(), autoExtractProject,
+		[]string{"docs/a.md", "docs/b.md", "docs/c.md"}, "push-1", autoExtractWorkspace, "")
+	require.Empty(t, h.drain(t))
+	releaser := jobs.NewHeldExtractionReleaser(h.jobs, h.s.QuotaStore, h.queue, 0)
+	require.NotNil(t, releaser)
+
+	// roundLines returns the lines the releaser has logged, one per round.
+	const roundLine = "extraction jobs: a round of releasing held files"
+	roundLines := func() []string {
+		var lines []string
+		for line := range strings.SplitSeq(h.logs.String(), "\n") {
+			if strings.Contains(line, roundLine) {
+				lines = append(lines, line)
+			}
+		}
+		return lines
+	}
+
+	n, err := releaser.ReleaseOnce(t.Context())
+	require.NoError(t, err)
+	assert.Zero(t, n, "a workspace still over its limit keeps what it holds")
+	assert.Empty(t, h.drain(t))
+	assert.Equal(t, map[string]int{"held": 3}, h.statuses(t))
+	lines := roundLines()
+	require.Len(t, lines, 1, "a round writes one line")
+	assert.Contains(t, lines[0], "workspaces_holding=1")
+	assert.Contains(t, lines[0], "workspaces_over_limit=1")
+	assert.Contains(t, lines[0], "files_queued=0")
+
+	h.restoreQuota(t)
+	n, err = releaser.ReleaseOnce(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, 3, n)
+	assert.Len(t, h.drain(t), 3, "each held file is enqueued")
+	assert.Equal(t, map[string]int{"queued": 3}, h.statuses(t))
+	lines = roundLines()
+	require.Len(t, lines, 2, "the round that released three files writes one line too")
+	assert.Contains(t, lines[1], "workspaces_holding=1")
+	assert.Contains(t, lines[1], "workspaces_released=1")
+	assert.Contains(t, lines[1], "files_queued=3")
+	assert.Contains(t, lines[1], "files_enqueue_failed=0")
+
+	n, err = releaser.ReleaseOnce(t.Context())
+	require.NoError(t, err)
+	assert.Zero(t, n, "a released file is not released again")
+	assert.Empty(t, h.drain(t))
+	assert.Len(t, roundLines(), 2, "a round that finds nothing held writes no line")
+
+	// The lines carry counts. They name no workspace and no file.
+	for _, line := range roundLines() {
+		assert.NotContains(t, line, autoExtractWorkspace)
+		assert.NotContains(t, line, "docs/")
+	}
+}
+
+// A file is held once for each locale, whatever races to hold it: the rule is
+// a unique index, and a second locale of the same file is held beside the
+// first.
+func TestHoldExtractionJobHoldsAFileOncePerLocale(t *testing.T) {
+	h := newAutoExtractHarness(t)
+	holder, ok := h.jobs.(jobs.HeldExtractionStore)
+	require.True(t, ok)
+	job := func(locale string) *jobs.ExtractionJob {
+		return &jobs.ExtractionJob{
+			ID: id.New(), WorkspaceSlug: autoExtractWorkspace, WorkspaceID: "ws-1",
+			ProjectID: autoExtractProject, ItemName: "docs/a.md", Locale: locale,
+		}
+	}
+
+	// Many triggers at once hold the same file and locale.
+	const racers = 16
+	held := make(chan bool, racers)
+	for range racers {
+		go func() {
+			ok, err := holder.HoldExtractionJob(context.Background(), job("en"))
+			held <- err == nil && ok
+		}()
+	}
+	wins := 0
+	for range racers {
+		if <-held {
+			wins++
+		}
+	}
+	assert.Equal(t, 1, wins, "one of the racing triggers holds the file")
+	assert.Equal(t, map[string]int{"held": 1}, h.statuses(t))
+
+	ok, err := holder.HoldExtractionJob(t.Context(), job("nb"))
+	require.NoError(t, err)
+	assert.True(t, ok, "another locale of the same file is held too")
+	assert.Equal(t, map[string]int{"held": 2}, h.statuses(t))
 }

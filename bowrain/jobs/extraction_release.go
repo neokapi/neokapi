@@ -1,0 +1,158 @@
+package jobs
+
+import (
+	"context"
+	"log/slog"
+	"time"
+)
+
+// A held extraction waits for its workspace's AI usage limit. The project's
+// next push releases it (the auto-extract trigger), and a project nobody
+// pushes again would wait for good. HeldExtractionReleaser is the other way
+// out: it asks, on a timer, whether each workspace that holds extractions may
+// spend again, and queues what it held. The limit resets with the month and
+// by an operator's change, and neither tells anyone, so the releaser asks.
+
+const (
+	// defaultHeldReleaseInterval is how often the releaser asks. The limit
+	// changes at most a few times a month, and a held extraction has already
+	// waited, so a quarter of an hour is soon enough.
+	defaultHeldReleaseInterval = 15 * time.Minute
+	// heldReleaseBatch bounds what one workspace gets queued per round, so a
+	// large backlog joins the queue in steps and the limit is asked again
+	// between them.
+	heldReleaseBatch = 200
+)
+
+// HeldExtractionBacklog is the optional capability of an ExtractionJobStore
+// the releaser drives.
+type HeldExtractionBacklog interface {
+	// HeldExtractionWorkspaces lists the workspaces that hold extractions.
+	HeldExtractionWorkspaces(ctx context.Context) ([]string, error)
+	// ReleaseHeldExtractionJobsOfWorkspace turns up to limit of the
+	// workspace's held extractions, oldest first, into queued jobs that
+	// belong to no push, and returns them. The caller enqueues them.
+	ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceSlug string, limit int) ([]*ExtractionJob, error)
+}
+
+// HeldExtractionReleaser queues held extractions once their workspace is under
+// its AI usage limit again.
+type HeldExtractionReleaser struct {
+	store    HeldExtractionBacklog
+	status   ExtractionJobStore
+	quota    QuotaStore
+	queue    Queue
+	interval time.Duration
+}
+
+// NewHeldExtractionReleaser builds a releaser over store, or returns nil when
+// the store keeps no held extractions or there is no limit to ask about. A
+// zero interval uses the default.
+func NewHeldExtractionReleaser(store ExtractionJobStore, quota QuotaStore, queue Queue, interval time.Duration) *HeldExtractionReleaser {
+	backlog, ok := store.(HeldExtractionBacklog)
+	if !ok || quota == nil || queue == nil {
+		return nil
+	}
+	if interval <= 0 {
+		interval = defaultHeldReleaseInterval
+	}
+	return &HeldExtractionReleaser{store: backlog, status: store, quota: quota, queue: queue, interval: interval}
+}
+
+// Run asks on every tick until ctx is cancelled, and returns ctx.Err().
+func (r *HeldExtractionReleaser) Run(ctx context.Context) error {
+	ticker := time.NewTicker(r.interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+			// The round logs its own line, a failed one included.
+			_, _ = r.ReleaseOnce(ctx)
+		}
+	}
+}
+
+// heldReleaseRound counts what one round of the releaser did.
+type heldReleaseRound struct {
+	holding       int // workspaces that held extractions when the round began
+	overLimit     int // of those, still over their limit
+	checkFailed   int // of those, whose limit could not be read
+	releasedFrom  int // of those, with at least one file released
+	queued        int // files queued
+	enqueueFailed int // files released and then marked failed, because the queue refused them
+}
+
+// ReleaseOnce queues the held extractions of every workspace that is under its
+// limit, up to heldReleaseBatch each, and returns how many it queued. A
+// workspace still over its limit keeps what it holds, and so does one whose
+// limit could not be read.
+//
+// A round writes one log line, with counts and no workspace named. A round
+// that finds nothing held and does not fail writes none.
+func (r *HeldExtractionReleaser) ReleaseOnce(ctx context.Context) (int, error) {
+	var round heldReleaseRound
+	err := r.release(ctx, &round)
+	round.log(ctx, err)
+	return round.queued, err
+}
+
+func (r *HeldExtractionReleaser) release(ctx context.Context, round *heldReleaseRound) error {
+	workspaces, err := r.store.HeldExtractionWorkspaces(ctx)
+	if err != nil {
+		return err
+	}
+	round.holding = len(workspaces)
+	for _, slug := range workspaces {
+		remaining, err := r.quota.CheckQuota(ctx, slug)
+		if err != nil {
+			round.checkFailed++
+			continue
+		}
+		if remaining <= 0 {
+			round.overLimit++
+			continue
+		}
+		jobs, err := r.store.ReleaseHeldExtractionJobsOfWorkspace(ctx, slug, heldReleaseBatch)
+		if err != nil {
+			return err
+		}
+		if len(jobs) > 0 {
+			round.releasedFrom++
+		}
+		for _, job := range jobs {
+			if err := r.queue.Enqueue(ctx, job.ID); err != nil {
+				_ = r.status.UpdateExtractionJobStatus(ctx, job.ID, ExtractionStatusFailed, "enqueue failed")
+				round.enqueueFailed++
+				continue
+			}
+			round.queued++
+		}
+	}
+	return nil
+}
+
+// log writes the round's one line. It is a warning when the round failed,
+// when a limit could not be read or when the queue refused a file.
+func (round heldReleaseRound) log(ctx context.Context, err error) {
+	if err == nil && round.holding == 0 {
+		return
+	}
+	attrs := []any{
+		"workspaces_holding", round.holding,
+		"workspaces_over_limit", round.overLimit,
+		"workspaces_limit_check_failed", round.checkFailed,
+		"workspaces_released", round.releasedFrom,
+		"files_queued", round.queued,
+		"files_enqueue_failed", round.enqueueFailed,
+	}
+	switch {
+	case err != nil:
+		slog.WarnContext(ctx, "extraction jobs: a round of releasing held files failed", append(attrs, "error", err)...)
+	case round.checkFailed > 0 || round.enqueueFailed > 0:
+		slog.WarnContext(ctx, "extraction jobs: a round of releasing held files left some held or failed", attrs...)
+	default:
+		slog.InfoContext(ctx, "extraction jobs: a round of releasing held files", attrs...)
+	}
+}

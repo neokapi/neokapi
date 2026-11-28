@@ -37,6 +37,11 @@
       "description": "extraction jobs baseline (folds 1-3) + workspace id",
       "identity": "d59353710da7fb4bcef209bacf227884",
       "names": ["extraction jobs baseline (folds 1-3) + workspace id"]
+    },
+    "5": {
+      "description": "one held extraction per project, file and locale",
+      "identity": "0cfca3847bcc90875061e3be97f50b1a",
+      "names": ["one held extraction per project, file and locale"]
     }
   },
   "jobs_schema_migrations": {
