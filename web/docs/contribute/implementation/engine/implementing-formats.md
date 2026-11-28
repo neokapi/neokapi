@@ -618,6 +618,22 @@ block reads back as other content. An entry covers only the way it names, so a
 block that starts to fail another way fails the matrix. The matrix also fails
 once no block fails the way an entry names, so the map only gets shorter.
 
+### Refusing one block
+
+Some content a format cannot hold and a writer cannot leave out: a line break
+inside a value that is one line, a character XML has no way to write. The
+writer writes nothing and returns `format.RefuseBlock(format, locale, block,
+reason)` from `Write` (`core/format/refusal.go`). The error names the block
+and the edition, the locale being empty for the source.
+
+The file home reads that error with `format.AsBlockRefusal`. It refuses the
+operation that changed that edition of the block as `unsupported`, with the
+writer's reason, and the other operations of the change set are not applied.
+The caller can send them again without the refused one, as a pull does. Any
+other error from `Write` is a file that could not be written, and so is the
+refusal of a block the change set did not change. Return a plain error only
+for what concerns the whole document.
+
 ## Registration
 
 Register the format in `core/formats/register.go`:

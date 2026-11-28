@@ -139,6 +139,9 @@ func (st *staged) run(ctx context.Context) error {
 	// The editions the editor removed from blocks the document holds them in,
 	// by block index, which the write is read back for (verifyRemoved).
 	removed := map[int][]model.EditionKey{}
+	// The editions the editor changed in the document's own file, by the id
+	// the file's reader gives the block, for a block its writer refuses.
+	ownEdited := map[string][]editedEdition{}
 	si := 0
 	edit := func(b *model.Block) error {
 		join(editions, si, b)
@@ -147,6 +150,7 @@ func (st *staged) run(ctx context.Context) error {
 			at := slices.IndexFunc(editions, func(je *joinedEdition) bool { return je.key == k.Canonical() })
 			if at < 0 {
 				ownChanged = true
+				ownEdited[b.ID] = append(ownEdited[b.ID], editedEdition{key: change.BlockKey(b), edition: k})
 				if _, held := b.Edition(k); !held {
 					removed[si] = append(removed[si], k)
 				}
@@ -177,7 +181,11 @@ func (st *staged) run(ctx context.Context) error {
 		err = s.ownPass(edit).run(ctx)
 	}
 	if err != nil {
-		return err
+		return st.refuseWritten(err, s.doc.Format.Name, func(id string, locale model.LocaleID) (editedEdition, bool) {
+			e, ok := ownEdition(ownEdited[id], locale)
+			e.source = e.edition.Locale == s.doc.SourceLocale
+			return e, ok
+		})
 	}
 	if err := st.e.End(); err != nil {
 		if errors.Is(err, change.ErrRefused) {
@@ -293,6 +301,68 @@ func (st *staged) refuseEdition(key string, k model.EditionKey, err *change.Erro
 	return err
 }
 
+// editedEdition names an edition of a block the editor changed: the block by
+// the key the document gives it.
+type editedEdition struct {
+	key     string
+	edition model.EditionKey
+	// source says the edition is the document's source, which an operation
+	// may also name as the edition with no locale.
+	source bool
+}
+
+// ownEdition picks, among the editions of one block the editor changed in
+// the document's own file, the one a writer names by the locale it was
+// writing: empty for the source. A block with one changed edition has no
+// other the writer could mean.
+func ownEdition(edited []editedEdition, locale model.LocaleID) (editedEdition, bool) {
+	if len(edited) == 1 {
+		return edited[0], true
+	}
+	for _, e := range edited {
+		if e.edition.Locale == locale {
+			return e, true
+		}
+	}
+	return editedEdition{}, false
+}
+
+// refuseWritten handles the error of a pass that wrote a file. A writer's
+// refusal of one block (format.AsBlockRefusal) refuses the operation that
+// changed the edition of that block, which at finds from the id the file's
+// reader gave the block and the locale the writer was writing. The stage then
+// returns change.ErrRefused, and the other operations of the change set can
+// be sent again without that one.
+//
+// Any other error is returned as it is, and so is the refusal of a block no
+// operation of the pass changed: the file could not be written.
+func (st *staged) refuseWritten(err error, formatName string, at func(id string, locale model.LocaleID) (editedEdition, bool)) error {
+	refusal, ok := format.AsBlockRefusal(err)
+	if !ok {
+		return err
+	}
+	edited, ok := at(refusal.BlockID, refusal.Locale)
+	if !ok {
+		return err
+	}
+	r, ok := st.e.(change.EditionRefuser)
+	if !ok {
+		return err
+	}
+	reason := &change.Error{
+		Code: change.CodeUnsupported, Capability: "write", Field: "at/block",
+		Message: fmt.Sprintf("the %s writer cannot write block %s with this content: %v", formatName, edited.key, refusal.Reason),
+	}
+	refused := r.RefuseEdition(edited.key, edited.edition, reason)
+	if !refused && edited.source {
+		refused = r.RefuseEdition(edited.key, model.EditionKey{}, reason)
+	}
+	if !refused {
+		return err
+	}
+	return change.ErrRefused
+}
+
 // lockKeys names the lock file of every file the stage reads or changes.
 func (st *staged) lockKeys() error {
 	st.keys = st.keys[:0]
@@ -334,12 +404,18 @@ func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdi
 	}
 	src := s.ownSource()
 	si := 0
+	// written maps the id of each block the change gave new runs to its
+	// place in the document, for a block the writer refuses.
+	written := map[string]int{}
 	var err error
 	f.tmp, f.after, f.diff, err = st.write(ctx, je.file.Path, source{path: je.file.Path}, func(out io.Writer) error {
 		return pass{src: src, format: s.doc.Format, locale: s.doc.SourceLocale, encoding: s.doc.Encoding, out: out,
 			writeLocale: je.key.Locale, writerSource: src,
 			fn: func(b *model.Block) error {
 				runs, ok := changed[si]
+				if ok && !gone[si] {
+					written[b.ID] = si
+				}
 				if ti, paired := je.match[si]; !ok && paired {
 					// A block the change leaves keeps what the file held.
 					runs, ok = je.held(ti)
@@ -351,8 +427,17 @@ func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdi
 				return nil
 			}}.run(ctx)
 	})
-	if err != nil || len(gone) == 0 {
-		return err
+	if err != nil {
+		return st.refuseWritten(err, s.doc.Format.Name, func(id string, _ model.LocaleID) (editedEdition, bool) {
+			at, ok := written[id]
+			if !ok {
+				return editedEdition{}, false
+			}
+			return editedEdition{key: ix.keys[at], edition: je.key}, true
+		})
+	}
+	if len(gone) == 0 {
+		return nil
 	}
 	// The file is written from the document's skeleton, so its blocks have
 	// the document's keys.
@@ -476,11 +561,24 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 	}
 	src := je.src
 	ti := 0
+	// docBlock maps a block of the file to the document block the change
+	// gave new runs for, and written the id of each such block to its place
+	// in the file, for a block the writer refuses.
+	docBlock := map[int]int{}
+	for si := range changed {
+		if at, ok := je.match[si]; ok && !gone[si] {
+			docBlock[at] = si
+		}
+	}
+	written := map[string]int{}
 	var err error
 	f.tmp, f.after, f.diff, err = st.write(ctx, je.file.Path, src, func(out io.Writer) error {
 		return pass{src: src, format: je.file.Format, locale: s.doc.SourceLocale, target: lang, encoding: s.doc.Encoding, out: out,
 			writeLocale: lang,
 			fn: func(b *model.Block) error {
+				if _, ok := docBlock[ti]; ok {
+					written[b.ID] = ti
+				}
 				switch runs, ok := byTarget[ti]; {
 				case ok && goneAt[ti] && je.file.Bilingual:
 					b.RemoveEdition(key)
@@ -498,7 +596,13 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 			}}.run(ctx)
 	})
 	if err != nil {
-		return err
+		return st.refuseWritten(err, je.file.Format.Name, func(id string, _ model.LocaleID) (editedEdition, bool) {
+			at, ok := written[id]
+			if !ok {
+				return editedEdition{}, false
+			}
+			return editedEdition{key: ix.keys[docBlock[at]], edition: je.key}, true
+		})
 	}
 	if je.file.Bilingual {
 		if len(removed) == 0 {
