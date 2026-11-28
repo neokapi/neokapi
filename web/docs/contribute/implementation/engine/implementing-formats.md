@@ -622,9 +622,11 @@ once no block fails the way an entry names, so the map only gets shorter.
 
 Some content a format cannot hold and a writer cannot leave out: a line break
 inside a value that is one line, a character XML has no way to write. The
-writer writes nothing and returns `format.RefuseBlock(format, locale, block,
-reason)` from `Write` (`core/format/refusal.go`). The error names the block
-and the edition, the locale being empty for the source.
+writer returns `format.RefuseBlock(format, locale, block, reason)` from
+`Write` (`core/format/refusal.go`). The error names the block and the
+edition, the locale being empty for the source. A writer that can, writes
+nothing before it knows every block can be written. What a streaming writer
+had written by then is no document, and the caller discards it.
 
 The file home reads that error with `format.AsBlockRefusal`. It refuses the
 operation that changed that edition of the block as `unsupported`, with the

@@ -9,7 +9,8 @@ import (
 
 // BlockRefusedError reports one block a writer cannot write as it was given:
 // content the format has no way to hold, such as a line break in a value
-// that is one line. The writer writes nothing and returns it from Write.
+// that is one line. The writer returns it from Write. What it had written by
+// then is no document, and the caller discards it.
 //
 // It names the block and the edition, so a caller that changed several
 // blocks of a document can tell which change the writer refused. The change
