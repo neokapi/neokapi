@@ -65,11 +65,15 @@ def main() -> int:
         except (OSError, subprocess.SubprocessError, ValueError) as err:
             lines.append(f"{ref}: build record unreadable ({err})")
     if not lines:
-        try:
-            builders = subprocess.run(["docker", "buildx", "ls"], capture_output=True, text=True, timeout=60).stdout
-        except (OSError, subprocess.SubprocessError) as err:
-            builders = str(err)
-        print("build-cache-hits: the active builder recorded no builds. docker buildx ls:\n" + builders)
+        report = []
+        for args in (["ls"], ["history", "ls"], ["history", "ls", "--format", "json", "--no-trunc"],
+                     ["history", "inspect", "--format", "json"], ["version"]):
+            try:
+                r = subprocess.run(["docker", "buildx", *args], capture_output=True, text=True, timeout=60)
+                report.append(f"$ docker buildx {' '.join(args)} (exit {r.returncode})\n{r.stdout[:2000]}{r.stderr[:500]}")
+            except (OSError, subprocess.SubprocessError) as err:
+                report.append(f"$ docker buildx {' '.join(args)}: {err}")
+        print("build-cache-hits: the active builder recorded no builds.\n" + "\n".join(report))
         return 0
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     for text in lines:
