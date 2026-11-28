@@ -2913,19 +2913,25 @@ generate-format-docs: generate-reference-docs
 generate-contract-types: ## Generate the shared TS contract, content-model, review and change-contract types and the content JSON Schema from Go
 	$(GO) run $(GOTAGS) ./scripts/gen-contract-types
 
-# The packages whose tests open every store that keeps a migration ledger.
-MIGRATION_LEDGER_PKGS := ./core/storage/ ./memory/... ./terms/... ./voice/... ./core/workspace/... ./core/state/... ./core/blockstore/... ./core/history/... ./core/projectdb/... ./core/projector/... ./core/workhome/...
+# The packages that own a migration list. Each has a TestMigrationLedgerRecord
+# (core/storage.RecordOrCheckLedger), and migration-ledger runs only that test:
+# recording a list needs no database, container or frontend tools.
+# scripts/migrationledger stops, naming the file, when a migration a file
+# declares was not recorded, so a package left off these lists cannot go
+# unnoticed.
+MIGRATION_LEDGER_PKGS := ./voice/ ./memory/ ./terms/ ./core/blockstore/sqlitestore/ ./core/history/ ./core/projectdb/ ./core/projector/ ./core/state/ ./core/workhome/ ./core/workspace/
 MIGRATION_LEDGER_HOST_PKGS := . ./storage/graph/
-MIGRATION_LEDGER_BOWRAIN_PKGS := ./storage/... ./store/... ./terms/ ./memory/ ./jobs/ ./auth/ ./knowledge/ ./voice/ ./agent/ ./billing/ ./platformconfig/
+MIGRATION_LEDGER_BOWRAIN_PKGS := ./migrations/ ./store/sqlitestore/
+MIGRATION_LEDGER_RUN := -run '^TestMigrationLedgerRecord$$' -count=1
 
-migration-ledger: ## Regenerate the committed migration ledgers (core/storage, bowrain/storage) after adding a migration
+migration-ledger: i18n-catalogs ## Regenerate the committed migration ledgers (core/storage, bowrain/storage) after adding a migration
 	@rm -rf $(CURDIR)/bin/migration-ledger && mkdir -p $(CURDIR)/bin/migration-ledger
-	NEOKAPI_MIGRATION_LEDGER_RECORD=$(CURDIR)/bin/migration-ledger $(GO) test $(GOTAGS) -count=1 $(MIGRATION_LEDGER_PKGS) > /dev/null
-	cd host && NEOKAPI_MIGRATION_LEDGER_RECORD=$(CURDIR)/bin/migration-ledger $(GO) test $(GOTAGS) -count=1 $(MIGRATION_LEDGER_HOST_PKGS) > /dev/null
-	cd bowrain && NEOKAPI_MIGRATION_LEDGER_RECORD=$(CURDIR)/bin/migration-ledger $(GO) test $(GOTAGS) -count=1 $(MIGRATION_LEDGER_BOWRAIN_PKGS) > /dev/null
+	NEOKAPI_MIGRATION_LEDGER_RECORD=$(CURDIR)/bin/migration-ledger $(GO) test $(GOTAGS) $(MIGRATION_LEDGER_RUN) $(MIGRATION_LEDGER_PKGS)
+	cd host && NEOKAPI_MIGRATION_LEDGER_RECORD=$(CURDIR)/bin/migration-ledger $(GO) test $(GOTAGS) $(MIGRATION_LEDGER_RUN) $(MIGRATION_LEDGER_HOST_PKGS)
+	cd bowrain && NEOKAPI_MIGRATION_LEDGER_RECORD=$(CURDIR)/bin/migration-ledger $(GO) test $(GOTAGS) $(MIGRATION_LEDGER_RUN) $(MIGRATION_LEDGER_BOWRAIN_PKGS)
+	@# migrationledger writes each file in the layout the repository formatter
+	@# keeps, so no `vp fmt` pass follows.
 	$(GO) run ./scripts/migrationledger -record $(CURDIR)/bin/migration-ledger
-	# The frontend formatter owns the layout of the JSON it covers.
-	vp fmt bowrain/storage/migration_ledger.json core/storage/migration_ledger.json
 
 check-contract-types: ## Drift gate: fail if the committed TS contract types (contract, content, review, change) or content JSON Schema are stale vs. Go
 	$(GO) run $(GOTAGS) ./scripts/gen-contract-types -check
