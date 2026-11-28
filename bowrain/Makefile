@@ -305,8 +305,13 @@ email-build: email-deps ## Pre-render React Email templates
 
 # ── Keycloak Theme ─────────────────────────────────────────────────────────
 
+# keycloakify packages the theme with Maven. project.build.outputTimestamp
+# makes the jar plugin write its entries in a fixed order with that time, so
+# two builds of one commit give the same jar: the image build that copies it
+# reuses its cached layers, and two builds' image scans compare equal. The
+# time is the commit's (BUILD_DATE). MAVEN_ARGS keeps what the caller set.
 keycloak-theme: ui-deps ## Build Keycloak login theme JAR
-	cd $(KC_THEME_DIR) && vp run build-keycloak-theme
+	cd $(KC_THEME_DIR) && MAVEN_ARGS="$${MAVEN_ARGS:+$$MAVEN_ARGS }-Dproject.build.outputTimestamp=$(BUILD_DATE)" vp run build-keycloak-theme
 
 keycloak-check: ## Lint, format-check, and typecheck Keycloak theme
 	cd $(KC_THEME_DIR) && vp check

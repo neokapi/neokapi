@@ -45,6 +45,12 @@ jobs:
           VITE_POSTHOG_HOST: https://eu.i.posthog.com
         run: make -C bowrain keycloak-theme
 
+      # Two builds of one commit give the same jar (bowrain/Makefile pins its
+      # entry times to the commit), so the image reuses its cached layers.
+      # The digest makes a difference visible.
+      - name: Record the theme jar digest
+        run: sha256sum bowrain/apps/keycloak-theme/dist_keycloak/*.jar
+
       - name: Login to ghcr.io
         uses: docker/login-action@v4
         with:
