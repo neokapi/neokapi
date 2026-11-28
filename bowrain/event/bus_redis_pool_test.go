@@ -164,9 +164,9 @@ func captureLogs(t *testing.T) *syncBuffer {
 func TestRedisPublishOutageDelaysEventsAndLosesNone(t *testing.T) {
 	url := startRedis(t)
 	admin := redisAdmin(t, url)
-	bus, err := newRedisEventBus(url, "", publishTuning{
-		queue: publishQueueSize, timeout: 200 * time.Millisecond, retryMin: 100 * time.Millisecond,
-	})
+	tune := defaultPublishTuning()
+	tune.timeout, tune.retryMin = 200*time.Millisecond, 100*time.Millisecond
+	bus, err := newRedisEventBus(url, "", tune)
 	require.NoError(t, err)
 	t.Cleanup(bus.Close)
 	logs := captureLogs(t)
@@ -212,25 +212,28 @@ func TestRedisPublishOutageDelaysEventsAndLosesNone(t *testing.T) {
 	assert.NotContains(t, logs.String(), "is lost", "no event was given up")
 }
 
-var lostEventLine = regexp.MustCompile(`event was not published and is lost" event_id=(\S+) event_type=(\S+) project_id=(\S+) refs="?([^"\s]+)"?`)
+var lostEventLine = regexp.MustCompile(`event was not published and is lost" event_id=(\S+) event_type=(\S+) project_id=(\S+) refs="?([^"\s]*)"?`)
 
-// When Redis stays away for longer than the queue holds, a publish waits for
-// room for one timeout and the event is then given up. Each event given up has
-// a line of its own with its id, its type and the ids it names, and every
-// event published is either delivered once the server is back or on such a
-// line: none goes missing without a record.
+// When Redis stays away for longer than the queue holds, the first publish to
+// find the queue full waits a moment for room, and every publish after it gives
+// its event up at once: an outage never costs a caller a wait per event. Each
+// event given up has a line of its own with its id, its type and the ids it
+// names, and every event published is either delivered once the server is back
+// or on such a line. None goes missing without a record.
 func TestRedisPublishQueueOverflowLogsEachLostEvent(t *testing.T) {
 	url := startRedis(t)
 	admin := redisAdmin(t, url)
-	bus, err := newRedisEventBus(url, "", publishTuning{
-		queue: 8, timeout: 20 * time.Millisecond, retryMin: 10 * time.Millisecond,
-	})
+	tune := defaultPublishTuning()
+	tune.queue, tune.timeout, tune.retryMin, tune.fullWait = 8, time.Second, time.Minute, 50*time.Millisecond
+	bus, err := newRedisEventBus(url, "", tune)
 	require.NoError(t, err)
 	t.Cleanup(bus.Close)
 
+	// Another bus reads the stream, as another server instance would.
+	reader := newRedisBusAt(t, url)
 	var mu sync.Mutex
 	delivered := map[string]bool{}
-	bus.SubscribeAll(func(ev platev.Event) {
+	reader.SubscribeAll(func(ev platev.Event) {
 		mu.Lock()
 		defer mu.Unlock()
 		delivered[ev.ID] = true
@@ -241,15 +244,26 @@ func TestRedisPublishQueueOverflowLogsEachLostEvent(t *testing.T) {
 	// More than one batch and the queue hold, of two types in turn.
 	types := []platev.EventType{"block.updated", "push.completed"}
 	published := map[string]platev.EventType{}
+	var slowest time.Duration
+	outage := time.Now()
 	for i := range 2 * (publishBatch + 8) {
 		ev := platev.Event{
-			ID: fmt.Sprintf("ev-%d", i), Type: types[i%2], ProjectID: "proj-1",
+			ID: fmt.Sprintf("ev-%d", i), Type: types[i%2], ProjectID: "proj-1", Actor: "user-1", Source: "test",
 			Data: map[string]string{"block_id": fmt.Sprintf("blk-%d", i), "name": "not an id"},
 		}
+		start := time.Now()
 		bus.Publish(ev)
+		slowest = max(slowest, time.Since(start))
 		published[ev.ID] = ev.Type
 	}
+	// 272 publishes, most of them on a full queue, and the server away for
+	// all of them: one waited for room, and the rest returned at once.
+	assert.Less(t, slowest, 4*tune.fullWait, "a publish on a full queue waits at most the brief wait for room")
+	assert.Less(t, time.Since(outage), 10*tune.fullWait, "the publishes of an outage do not each wait")
+	// The publisher's retry is a minute away. The close makes its last write,
+	// which the server takes now.
 	resume()
+	bus.Close()
 
 	lost := func() map[string]platev.EventType {
 		out := map[string]platev.EventType{}
@@ -267,6 +281,8 @@ func TestRedisPublishQueueOverflowLogsEachLostEvent(t *testing.T) {
 		return len(delivered)+len(lost()) == len(published)
 	}, 20*time.Second, 20*time.Millisecond, "every published event is delivered or logged as lost")
 
+	assert.Contains(t, logs.String(), `actor_id=user-1 source=test`, "the line names who did it")
+	assert.NotContains(t, logs.String(), "not an id", "the line carries none of the event's data")
 	gaveUp := lost()
 	lostTypes := map[platev.EventType]int{}
 	for id, typ := range gaveUp {
@@ -276,6 +292,160 @@ func TestRedisPublishQueueOverflowLogsEachLostEvent(t *testing.T) {
 	}
 	for _, typ := range types {
 		assert.Positive(t, lostTypes[typ], "the queue overflowed, so events of type %s were given up", typ)
+	}
+}
+
+// The publisher's last writes at close share one deadline. When Redis does not
+// take them within it, the close returns and each event still held is logged
+// as lost: a shutdown is bounded however much is queued.
+func TestRedisCloseFlushIsBoundedAndLogsWhatItCouldNotWrite(t *testing.T) {
+	url := startRedis(t)
+	admin := redisAdmin(t, url)
+	tune := defaultPublishTuning()
+	tune.timeout, tune.retryMin, tune.closeFlush = 2*time.Second, time.Minute, 300*time.Millisecond
+	bus, err := newRedisEventBus(url, "", tune)
+	require.NoError(t, err)
+	logs := captureLogs(t)
+
+	pauseWrites(t, admin)
+	const events = 300
+	for i := range events {
+		bus.Publish(platev.Event{ID: fmt.Sprintf("ev-%d", i), Type: "test.close", ProjectID: "proj-1"})
+	}
+
+	start := time.Now()
+	bus.Close()
+	assert.Less(t, time.Since(start), tune.timeout+2*tune.closeFlush,
+		"the close waits for the write in flight and then for the flush deadline, and no longer")
+	lost := map[string]bool{}
+	for _, m := range lostEventLine.FindAllStringSubmatch(logs.String(), -1) {
+		lost[m[1]] = true
+	}
+	assert.Len(t, lost, events, "every event the close could not write has a line")
+}
+
+// The line about a lost event names the event and carries nothing of it: no
+// content, no address, no value from its data other than an id.
+func TestLostEventLineNamesTheEventAndCarriesNoContent(t *testing.T) {
+	logs := captureLogs(t)
+	ev := platev.Event{
+		ID: "ev-1", Type: "block.updated", ProjectID: "proj-1", Actor: "user-1", Source: "store",
+		IP: "203.0.113.7", UserAgent: "kapi/1.4",
+		Data: map[string]string{
+			"block_id": "blk-9", "text": "Quarterly results are confidential",
+			"actor_name": "Ada Lovelace", "email": "ada@example.com", "claim_token": "bwt_s3cr3tvalue",
+		},
+		Before: map[string]string{"text": "The old wording"},
+		After:  map[string]string{"text": "The new wording"},
+	}
+	logLostEvent(queuedEvent{
+		eventType: ev.Type, id: ev.ID, project: ev.ProjectID,
+		actor: actorID(ev.Actor), source: ev.Source, refs: eventRefs(ev.Data),
+	}, "the publish queue is full")
+
+	out := logs.String()
+	assert.Contains(t, out, `event_id=ev-1 event_type=block.updated project_id=proj-1 refs="block_id=blk-9" actor_id=user-1 source=store`)
+	for _, absent := range []string{
+		"confidential", "wording", "Ada", "ada@example.com", "bwt_s3cr3tvalue", "203.0.113.7", "kapi/1.4",
+	} {
+		assert.NotContains(t, out, absent)
+	}
+
+	// An actor given as an address is not an id, and is left out.
+	assert.Empty(t, actorID("ada@example.com"))
+	assert.Empty(t, actorID("Ada Lovelace"))
+}
+
+// One subscriber that never reads does not hold the others up. They receive
+// every event promptly, the stuck one costs one short wait in all and then
+// loses its events, and a subscribe and an unsubscribe go through meanwhile.
+func TestRedisFanoutStuckSubscriberDoesNotDelayTheOthers(t *testing.T) {
+	url := startRedis(t)
+	bus := newRedisBusAt(t, url)
+
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	bus.SubscribeAll(func(platev.Event) { <-release })
+	var got atomic.Int64
+	bus.SubscribeAll(func(platev.Event) { got.Add(1) })
+
+	// Enough events to fill the stuck subscriber's buffer twice over.
+	const events = 2*fanoutBuffer + 100
+	start := time.Now()
+	for range events {
+		bus.Publish(platev.Event{Type: "test.stuck"})
+	}
+	require.Eventually(t, func() bool { return got.Load() == events }, 10*time.Second, 5*time.Millisecond,
+		"the subscriber that reads receives every event")
+	assert.Less(t, time.Since(start), 10*fanoutWait+time.Second,
+		"the stuck subscriber was waited for once, not once per event")
+
+	// Subscribing and unsubscribing do not wait on the stuck subscriber.
+	start = time.Now()
+	other := bus.Subscribe("test.other", func(platev.Event) {})
+	bus.Unsubscribe(other)
+	assert.Less(t, time.Since(start), time.Second)
+
+	// The events keep arriving for the one that reads.
+	before := got.Load()
+	start = time.Now()
+	bus.Publish(platev.Event{Type: "test.stuck"})
+	require.Eventually(t, func() bool { return got.Load() == before+1 }, 5*time.Second, time.Millisecond)
+	assert.Less(t, time.Since(start), fanoutWait, "a subscriber that is behind is not waited for again")
+}
+
+// streamEventIDs reads the ids of the events the stream holds.
+func streamEventIDs(t *testing.T, admin *redis.Client) map[string]bool {
+	t.Helper()
+	msgs, err := admin.XRange(context.Background(), defaultEventStream, "-", "+").Result()
+	require.NoError(t, err)
+	out := map[string]bool{}
+	for _, msg := range msgs {
+		if ev, ok := decodeEvent(msg); ok {
+			out[ev.ID] = true
+		}
+	}
+	return out
+}
+
+// Publishers that race the close lose nothing in silence. A publish that is
+// handed over before the close is written by the publisher's last writes, and
+// one that comes after is refused with a line. Written and refused add up to
+// what was published, and no event is both.
+func TestRedisPublishRacingCloseLosesNothingInSilence(t *testing.T) {
+	url := startRedis(t)
+	admin := redisAdmin(t, url)
+	logs := captureLogs(t)
+
+	bus, err := NewRedisEventBus(url, "")
+	require.NoError(t, err)
+	const publishers, each = 16, 200
+	var done sync.WaitGroup
+	done.Add(publishers)
+	for p := range publishers {
+		go func() {
+			defer done.Done()
+			for i := range each {
+				bus.Publish(platev.Event{ID: fmt.Sprintf("ev-%d-%d", p, i), Type: "test.race", ProjectID: "proj-1"})
+			}
+		}()
+	}
+	// The close lands while the publishers are part way through.
+	require.Eventually(t, func() bool { return len(streamEventIDs(t, admin)) > 0 }, 5*time.Second, time.Millisecond)
+	bus.Close()
+	done.Wait()
+
+	// Close has returned and every publisher has finished, so the stream and
+	// the log are final.
+	written := streamEventIDs(t, admin)
+	refused := map[string]bool{}
+	for _, m := range lostEventLine.FindAllStringSubmatch(logs.String(), -1) {
+		refused[m[1]] = true
+	}
+	t.Logf("written %d, refused %d of %d", len(written), len(refused), publishers*each)
+	assert.Equal(t, publishers*each, len(written)+len(refused), "every event is on the stream or refused with a line")
+	for id := range refused {
+		assert.False(t, written[id], "event %s was both written and refused", id)
 	}
 }
 

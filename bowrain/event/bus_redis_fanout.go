@@ -13,20 +13,33 @@ import (
 )
 
 // fanoutBuffer is how many events one fan-out subscriber may have waiting for
-// its handler. A subscriber that falls further behind loses events, as it does
-// on the in-process bus.
-const fanoutBuffer = 256
+// its handler.
+const fanoutBuffer = 1024
+
+// fanoutWait is how long the tail waits, for one event, for room in the
+// buffers that are full. A handler that is merely busy catches up within it
+// and loses nothing. A subscriber that did not catch up must drain to
+// fanoutLowMark before the tail waits for it again. One that hovers at a full
+// buffer therefore costs the others one wait in all.
+const (
+	fanoutWait    = 50 * time.Millisecond
+	fanoutLowMark = fanoutBuffer / 2
+)
 
 // fanoutSub is one Subscribe or SubscribeAll subscription. Every fan-out
 // subscription is fed by the bus's one tail reader, so a hundred connected
 // clients hold one Redis connection between them.
 type fanoutSub struct {
+	id        string
 	eventType platev.EventType
 	handler   platev.EventHandler
 	// after is the stream head when the subscription began. Only entries
 	// after it are delivered.
 	after string
 	ch    chan platev.Event
+	// behind says the tail waited for room in ch in vain. The tail alone
+	// reads and writes it.
+	behind bool
 }
 
 // addFanout registers a fan-out subscription and starts the tail reader when
@@ -48,7 +61,7 @@ func (b *RedisEventBus) addFanout(eventType platev.EventType, handler platev.Eve
 	}
 	cancelHead()
 
-	fs := &fanoutSub{eventType: eventType, handler: handler, after: head, ch: make(chan platev.Event, fanoutBuffer)}
+	fs := &fanoutSub{id: sub.ID, eventType: eventType, handler: handler, after: head, ch: make(chan platev.Event, fanoutBuffer)}
 	ctx, cancel := context.WithCancel(context.Background())
 	rs := &redisEventSub{cancel: cancel, done: make(chan struct{})}
 	b.subs[sub.ID] = rs
@@ -113,32 +126,68 @@ func (b *RedisEventBus) runFanoutTail(ctx context.Context, rs *redisEventSub, la
 			for _, msg := range st.Messages {
 				lastID = msg.ID
 				if ev, ok := decodeEvent(msg); ok {
-					b.deliverFanout(msg.ID, ev)
+					b.deliverFanout(ctx, msg.ID, ev)
 				}
 			}
 		}
 	}
 }
 
-// deliverFanout queues ev for every fan-out subscription it is for. A
-// subscription whose buffer is full loses the event, and the loss is counted.
-func (b *RedisEventBus) deliverFanout(msgID string, ev platev.Event) {
+// deliverFanout queues ev for every fan-out subscription it is for. It holds
+// no lock while it sends, so a subscriber that does not read delays neither
+// the others nor a subscribe or an unsubscribe.
+//
+// A subscriber whose buffer is full is waited for, and all such subscribers
+// share one wait of fanoutWait for the event. One that still has no room is
+// marked behind and loses the event. A subscriber that is behind loses its
+// events at once, until its buffer has drained to fanoutLowMark.
+func (b *RedisEventBus) deliverFanout(ctx context.Context, msgID string, ev platev.Event) {
 	b.fanMu.Lock()
-	defer b.fanMu.Unlock()
-	for subID, fs := range b.fanout {
+	subs := make([]*fanoutSub, 0, len(b.fanout))
+	for _, fs := range b.fanout {
 		if fs.eventType != "" && ev.Type != fs.eventType {
 			continue
 		}
-		if !streamIDAfter(msgID, fs.after) {
-			continue
+		if streamIDAfter(msgID, fs.after) {
+			subs = append(subs, fs)
+		}
+	}
+	b.fanMu.Unlock()
+
+	var full []*fanoutSub
+	for _, fs := range subs {
+		if fs.behind {
+			if len(fs.ch) > fanoutLowMark {
+				b.dropFanout(fs, ev)
+				continue
+			}
+			fs.behind = false
 		}
 		select {
 		case fs.ch <- ev:
 		default:
-			b.reports.failed("fanout-full", "redis-event-bus: fanout subscriber is behind; event dropped",
-				errFanoutBehind, "subscriber_id", subID, "event_type", ev.Type)
+			full = append(full, fs)
 		}
 	}
+	if len(full) == 0 {
+		return
+	}
+	wait, cancel := context.WithTimeout(ctx, fanoutWait)
+	defer cancel()
+	for _, fs := range full {
+		select {
+		case fs.ch <- ev:
+		case <-wait.Done():
+			fs.behind = true
+			b.dropFanout(fs, ev)
+		}
+	}
+}
+
+// dropFanout counts one event a subscriber that is behind did not get.
+func (b *RedisEventBus) dropFanout(fs *fanoutSub, ev platev.Event) {
+	b.reports.failed("fanout-full", "redis-event-bus: fanout subscriber is behind; event dropped",
+		errFanoutBehind, "subscriber_id", fs.id, "event_type", ev.Type)
 }
 
 var errFanoutBehind = errors.New("subscriber buffer is full")

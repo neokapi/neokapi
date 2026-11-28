@@ -51,16 +51,26 @@ type RedisEventBus struct {
 	stream      string
 	consumerID  string
 
-	// publishTimeout bounds one write to the stream and one wait for room in
-	// a full queue. publishRetryMin is the first pause after a failed write.
-	// Both are fixed when the bus is built.
+	// publishTimeout bounds one write to the stream. publishRetryMin is the
+	// first pause after a failed write, publishFullWait the wait for room in a
+	// full queue, and closeFlush the time the last writes get at close. All
+	// are fixed when the bus is built.
 	publishTimeout  time.Duration
 	publishRetryMin time.Duration
+	publishFullWait time.Duration
+	closeFlush      time.Duration
+	// queueStuck is set by the publish that waited for room in vain, and
+	// cleared by the next write that succeeds.
+	queueStuck atomic.Bool
 	// queue holds the events waiting for the publisher. pubStop tells the
 	// publisher to write what is left and stop, and pubDone says it has.
 	queue   chan queuedEvent
 	pubStop chan struct{}
 	pubDone chan struct{}
+	// pubGate orders publishes against the close: a publish holds it shared
+	// while it queues its event, and Close takes it to set pubClosed.
+	pubGate   sync.RWMutex
+	pubClosed bool
 	// reports keeps a failure that repeats to one log line per interval.
 	reports *failureReport
 	// How many group readers and fan-out subscriptions are live. Each start
@@ -131,17 +141,25 @@ const (
 
 // NewRedisEventBus connects to Redis and verifies the connection.
 func NewRedisEventBus(redisURL, password string) (*RedisEventBus, error) {
-	return newRedisEventBus(redisURL, password, publishTuning{
-		queue: publishQueueSize, timeout: defaultPublishTimeout, retryMin: publishRetryMin,
-	})
+	return newRedisEventBus(redisURL, password, defaultPublishTuning())
 }
 
 // publishTuning is what a test shortens: the publish queue's size, the
-// timeout of one write, and the first pause after a failed one.
+// timeout of one write, the first pause after a failed one, the wait for room
+// in a full queue, and the time the last writes get at close.
 type publishTuning struct {
-	queue    int
-	timeout  time.Duration
-	retryMin time.Duration
+	queue      int
+	timeout    time.Duration
+	retryMin   time.Duration
+	fullWait   time.Duration
+	closeFlush time.Duration
+}
+
+func defaultPublishTuning() publishTuning {
+	return publishTuning{
+		queue: publishQueueSize, timeout: defaultPublishTimeout, retryMin: publishRetryMin,
+		fullWait: publishFullWait, closeFlush: closeFlushTimeout,
+	}
 }
 
 // newRedisEventBus is NewRedisEventBus with the publisher's settings given.
@@ -194,6 +212,8 @@ func newRedisEventBus(redisURL, password string, tune publishTuning) (*RedisEven
 		consumerID:      consumerID,
 		publishTimeout:  tune.timeout,
 		publishRetryMin: tune.retryMin,
+		publishFullWait: tune.fullWait,
+		closeFlush:      tune.closeFlush,
 		queue:           make(chan queuedEvent, tune.queue),
 		pubStop:         make(chan struct{}),
 		pubDone:         make(chan struct{}),
@@ -577,10 +597,9 @@ func (b *RedisEventBus) Close() {
 	for _, rs := range subs {
 		<-rs.done
 	}
-	// The handlers have stopped, so nothing publishes any more: the publisher
-	// writes what is queued and stops.
-	close(b.pubStop)
-	<-b.pubDone
+	// The handlers have stopped. A publish from elsewhere is either queued
+	// before the publisher's last write or refused with a line.
+	b.closePublisher()
 	_ = b.client.Close()
 }
 
