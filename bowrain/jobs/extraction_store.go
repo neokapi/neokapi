@@ -61,7 +61,7 @@ type ExtractionJobStore interface {
 // ExtractionMigrations is the extraction-jobs schema as a single consolidated
 // baseline.
 //
-// LEDGER — every version this subsystem has ever issued, now folded in:
+// LEDGER: every version this subsystem has ever issued, now folded in.
 //
 //	1  create extraction_jobs table
 //	2  extraction jobs baseline (folded 1)
@@ -73,7 +73,7 @@ type ExtractionJobStore interface {
 // for an extraction's AI is written against; workspace_slug names the same
 // workspace but is not the billing identity.
 //
-// Baseline is version 4 — above every number issued, so an existing database
+// Baseline is version 4, above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
 // repaired. Retired numbers are never reused; the next migration is version 5.
 var ExtractionMigrations = []storage.Migration{
@@ -125,6 +125,64 @@ var ExtractionMigrations = []storage.Migration{
 // extractionJobStore implements ExtractionJobStore using PostgreSQL.
 type extractionJobStore struct {
 	db *storage.PgDB
+}
+
+// HeldExtractionStore is the optional capability of an ExtractionJobStore that
+// keeps the extractions a workspace's AI usage limit refused, so the work is
+// done once the limit allows it.
+type HeldExtractionStore interface {
+	// HoldExtractionJob records job as held, unless its project already holds
+	// one for the same item. It reports whether it recorded one.
+	HoldExtractionJob(ctx context.Context, job *ExtractionJob) (held bool, err error)
+	// ReleaseHeldExtractionJobs turns every held extraction of the project
+	// into a queued job of the given push and step, and returns them. The
+	// caller enqueues them.
+	ReleaseHeldExtractionJobs(ctx context.Context, projectID, pushID, stepID string) ([]*ExtractionJob, error)
+}
+
+var _ HeldExtractionStore = (*extractionJobStore)(nil)
+
+func (s *extractionJobStore) HoldExtractionJob(ctx context.Context, job *ExtractionJob) (bool, error) {
+	now := time.Now().UTC()
+	job.CreatedAt, job.UpdatedAt = now, now
+	job.Status = ExtractionStatusHeld
+	job.PushID, job.StepID = "", ""
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO extraction_jobs
+			(id, workspace_slug, workspace_id, project_id, item_name, locale, push_id, step_id, model,
+			 status, created_at, updated_at)
+		 SELECT $1,$2,$3,$4,$5,$6,'','',$7,$8,$9,$9
+		 WHERE NOT EXISTS (
+			SELECT 1 FROM extraction_jobs WHERE project_id = $4 AND item_name = $5 AND status = $8)`,
+		job.ID, job.WorkspaceSlug, job.WorkspaceID, job.ProjectID, job.ItemName, job.Locale,
+		job.Model, string(ExtractionStatusHeld), now)
+	if err != nil {
+		return false, fmt.Errorf("hold extraction job: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+func (s *extractionJobStore) ReleaseHeldExtractionJobs(ctx context.Context, projectID, pushID, stepID string) ([]*ExtractionJob, error) {
+	// Stamped by this process, as CreateExtractionJob stamps a new job.
+	rows, err := s.db.QueryContext(ctx,
+		`UPDATE extraction_jobs SET status = $1, push_id = $2, step_id = $3, updated_at = $6
+		 WHERE project_id = $4 AND status = $5
+		 RETURNING id, item_name`,
+		string(ExtractionStatusQueued), pushID, stepID, projectID, string(ExtractionStatusHeld), time.Now().UTC())
+	if err != nil {
+		return nil, fmt.Errorf("release held extraction jobs: %w", err)
+	}
+	defer rows.Close()
+	var out []*ExtractionJob
+	for rows.Next() {
+		j := &ExtractionJob{ProjectID: projectID, PushID: pushID, StepID: stepID, Status: ExtractionStatusQueued}
+		if err := rows.Scan(&j.ID, &j.ItemName); err != nil {
+			return nil, fmt.Errorf("scan released extraction job: %w", err)
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
 }
 
 // NewExtractionJobStore creates a PostgreSQL-backed ExtractionJobStore.
@@ -292,7 +350,7 @@ func (s *extractionJobStore) SweepStaleProcessing(ctx context.Context, olderThan
 
 	// A stranded 'queued' row is swept alongside a stalled 'processing' one.
 	// Nothing else covers it: an enqueue that failed after the row was written
-	// — the create handler's rollback, or the sweep's own re-enqueue — leaves a
+	// (the create handler's rollback, or the sweep's own re-enqueue) leaves a
 	// job nobody will ever deliver. Re-enqueueing one that IS merely waiting is
 	// harmless, because ClaimJob admits exactly one worker. Waiting is not an
 	// attempt: a queued row is re-enqueued without spending its budget and is

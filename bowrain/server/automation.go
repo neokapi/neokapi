@@ -175,8 +175,8 @@ func (s *Server) recordAutomationHistory(ctx context.Context, action event.Autom
 // wait group and behind a recover.
 //
 // Nothing above these goroutines can recover for them: they are started from an
-// event-bus callback, so a panic in an action — a nil store, a malformed
-// payload — takes the whole server down, not the automation. And they must be
+// event-bus callback, so a panic in an action (a nil store, a malformed
+// payload) takes the whole server down, not the automation. And they must be
 // waited on: an action that outlives Shutdown writes into stores that are
 // closing under it.
 func (s *Server) runAction(name string, cancel context.CancelFunc, fn func()) {
@@ -422,7 +422,7 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 	//
 	// Tracking a step whose registration failed is worse than not tracking it:
 	// the tracker reads TotalJobs == 0 as "not registered yet", waits thirty
-	// minutes, then marks the step failed and bills the wait as container time —
+	// minutes, then marks the step failed and bills the wait as container time,
 	// for jobs that ran perfectly well. So a failed registration means no
 	// tracking, and the step stays untracked rather than becoming a false
 	// failure with an invoice attached.
@@ -437,10 +437,9 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 }
 
 // createTranslationJobs creates and enqueues one translation job per
-// (item, locale), returning the enqueued job IDs. It is the shared production
-// primitive behind both the auto-extract/translate automation path and the
-// convergence orchestrator's Produce step; the model resolution and provider
-// binding are identical for both.
+// (item, locale), returning the enqueued job IDs. The automation path and the
+// convergence orchestrator's Produce step both produce through it, with the
+// same model resolution and provider binding.
 //
 // A workspace that has saved its own AI provider key runs these jobs on that
 // key: the job names the workspace's most recently updated provider config (see
@@ -448,13 +447,12 @@ func (s *Server) triggerAutoTranslate(ctx context.Context, projectID string, ite
 // model, and is never charged credits. Every other workspace runs on the
 // platform provider ("platform").
 //
-// On a zero-credit workspace it refuses to spawn platform jobs and returns a typed
-// errStallNeedsCredits sentinel (NOT an empty list silently) so the convergence
-// orchestrator can label the run's stall_reason instead of parking with no
-// reason (strategy 2026-07-dogfood doc 06, theme C). A workspace over its
-// monthly AI usage limit is refused the same way, with errStallQuotaExceeded.
-// The automation caller discards the error — a refusal there is a legitimate
-// no-op.
+// On a zero-credit workspace it spawns no platform jobs and returns
+// errStallNeedsCredits, so the convergence orchestrator can label the run's
+// stall_reason (strategy 2026-07-dogfood doc 06, theme C). A workspace over
+// its monthly AI usage limit is refused the same way, with
+// errStallQuotaExceeded. The automation caller discards the error: a refusal
+// there is a legitimate no-op.
 func (s *Server) createTranslationJobs(ctx context.Context, proj *store.Project, stream string, itemNames, locales []string, pushID, wsSlug, stepID string) ([]string, error) {
 	if s.JobStore == nil || s.JobQueue == nil {
 		return nil, nil
@@ -569,7 +567,28 @@ func (s *Server) executeNotifyAction(ctx context.Context, action event.Automatio
 	}
 }
 
+// extractionOverUsageLimit reports whether the workspace is over its monthly AI
+// usage limit, as createTranslationJobs asks it. A check that errors answers
+// no: the worker checks again.
+func (s *Server) extractionOverUsageLimit(ctx context.Context, wsSlug string) bool {
+	if s.QuotaStore == nil {
+		return false
+	}
+	remaining, err := s.QuotaStore.CheckQuota(ctx, wsSlug)
+	if err != nil {
+		slog.Warn("extraction jobs: usage-limit check failed; spawning anyway", "workspace", wsSlug, "error", err)
+		return false
+	}
+	return remaining <= 0
+}
+
 // triggerAutoExtract creates extraction jobs for each item pushed.
+//
+// A workspace over its AI usage limit gets none: the worker would refuse each
+// on arrival and each refusal would be recorded and announced as a failure. It
+// is refused once, in one line, and each file is held (jobs.HeldExtractionStore)
+// so the next trigger that finds the limit lifted does the work. A file is held
+// once however often it is pushed meanwhile.
 func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemNames []string, pushID, wsSlug, stepID string) {
 	if s.ExtractionJobStore == nil || s.ExtractionQueue == nil || s.ContentStore == nil {
 		return
@@ -596,9 +615,8 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 		wsSlug = "_anon"
 	}
 
-	var jobIDs []string
-	for _, itemName := range itemNames {
-		job := &jobs.ExtractionJob{
+	newJob := func(itemName string) *jobs.ExtractionJob {
+		return &jobs.ExtractionJob{
 			ID:            id.New(),
 			WorkspaceSlug: wsSlug,
 			// The billing identity of the same workspace: the abuse cap is
@@ -612,6 +630,57 @@ func (s *Server) triggerAutoExtract(ctx context.Context, projectID string, itemN
 			Model:       model,
 			Status:      jobs.ExtractionStatusQueued,
 		}
+	}
+	holder, _ := s.ExtractionJobStore.(jobs.HeldExtractionStore)
+
+	if s.extractionOverUsageLimit(ctx, wsSlug) {
+		held := 0
+		for _, itemName := range itemNames {
+			if holder == nil {
+				break
+			}
+			ok, err := holder.HoldExtractionJob(ctx, newJob(itemName))
+			if err != nil {
+				slog.Warn("extraction jobs: could not hold a file for later", "project", projectID, "error", err)
+				break
+			}
+			if ok {
+				held++
+			}
+		}
+		slog.Warn("extraction jobs: skipped, workspace over its AI usage limit",
+			"workspace", wsSlug, "project", projectID, "skipped", len(itemNames), "newly_held", held)
+		return
+	}
+
+	var jobIDs []string
+	// The limit allows work again: what an earlier trigger held is released
+	// first, and a file this push carries too gets that one job.
+	released := map[string]bool{}
+	if holder != nil {
+		waiting, err := holder.ReleaseHeldExtractionJobs(ctx, projectID, pushID, stepID)
+		if err != nil {
+			slog.Warn("extraction jobs: could not release held files", "project", projectID, "error", err)
+		}
+		for _, job := range waiting {
+			released[job.ItemName] = true
+			if err := s.ExtractionQueue.Enqueue(ctx, job.ID); err != nil {
+				slog.Info("auto-extract: failed to enqueue job", "id", job.ID, "error", err)
+				_ = s.ExtractionJobStore.UpdateExtractionJobStatus(ctx, job.ID, jobs.ExtractionStatusFailed, "enqueue failed")
+				continue
+			}
+			jobIDs = append(jobIDs, job.ID)
+		}
+		if len(waiting) > 0 {
+			slog.Info("extraction jobs: released files held while the workspace was over its AI usage limit",
+				"workspace", wsSlug, "project", projectID, "released", len(waiting))
+		}
+	}
+	for _, itemName := range itemNames {
+		if released[itemName] {
+			continue
+		}
+		job := newJob(itemName)
 
 		if err := s.ExtractionJobStore.CreateExtractionJob(ctx, job); err != nil {
 			slog.Info("auto-extract: failed to create job for", "id", itemName, "error", err)
@@ -756,7 +825,7 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 		for _, m := range s.findMembersForLocale(ctx, members, localeStr, mode, points) {
 			assigneeIDs = append(assigneeIDs, m.UserID)
 		}
-		// No project member covers this locale — the common case for a project
+		// No project member covers this locale, the common case for a project
 		// created without explicit members (the onboarding gap that made governed
 		// review invisible: an unassigned task never surfaces on the assignee=me
 		// dashboard). Route the review to the workspace owner / review-capable
@@ -767,7 +836,7 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 
 		if len(assigneeIDs) == 0 {
 			// Truly nobody can take it. Record an unassigned task so the work is
-			// not lost, and WARN — a governed run must never silently produce a
+			// not lost, and WARN: a governed run must never silently produce a
 			// review task no one can act on.
 			slog.Warn("create-review-tasks: no eligible assignee; creating unassigned task",
 				"project", proj.ID, "locale", localeStr, "mode", mode)
@@ -883,8 +952,8 @@ func (s *Server) createSourceReviewTask(ctx context.Context, action event.Automa
 
 // fallbackReviewAssignees resolves who should receive a locale's review task
 // when no project member covers it (a project created without explicit members).
-// It routes to the workspace owner(s) — owner-first so a solo founder's governed
-// review always reaches them — and, failing an owner, any workspace member whose
+// It routes to the workspace owner(s) first, so a solo founder's governed
+// review always reaches them, and failing an owner to any workspace member whose
 // role carries the mode's required permission (review needs PermReview). This is
 // what makes governed review never invisible: the assignee=me dashboard has
 // someone to surface the task to. Returns user IDs.
@@ -905,7 +974,7 @@ func (s *Server) fallbackReviewAssignees(ctx context.Context, proj *store.Projec
 	for _, m := range members {
 		// Workspace-role default permissions (owner/admin = full, member =
 		// translate-capable) decide review capability when no project membership
-		// narrows it — the same fallback the permission layer resolves with.
+		// narrows it, the same fallback the permission layer resolves with.
 		if !platauth.DefaultPermissionsForRole(m.Role).Permissions.Has(requiredPerm) {
 			continue
 		}
@@ -931,7 +1000,7 @@ func (s *Server) fallbackReviewAssignees(ctx context.Context, proj *store.Projec
 //   - A custodian is never the first choice for volume work. The seat is priced
 //     against the review function it replaces, so a custodian sitting on a queue
 //     that grows with content pushed is the failure that would invalidate the
-//     price. A reviewer bounded to one brand is not a custodian — see
+//     price. A reviewer bounded to one brand is not a custodian: see
 //     auth.CustodialPermissions.
 //
 // Neither rule can starve the queue: when nothing survives them the caller falls
@@ -983,8 +1052,8 @@ func (s *Server) findMembersForLocale(ctx context.Context, members []*platauth.P
 
 // reachesAnyPoint reports whether a member's custody covers at least one of the
 // points a push touched. No points means the push told us nothing about where
-// its content sits, which routes to everyone as it did before regions existed —
-// silence about the region must widen the audience, never narrow it, or a push
+// its content sits, which routes to everyone as it did before regions existed.
+// Silence about the region must widen the audience, never narrow it, or a push
 // that failed to resolve its collections would quietly reach nobody.
 func reachesAnyPoint(reach platauth.CoordinateReach, points []map[string]string) bool {
 	if len(points) == 0 || reach.Unconstrained() {
@@ -1038,7 +1107,7 @@ func (s *Server) pushPoints(ctx context.Context, projectID, items string) []map[
 		if col == nil || !collectionIDs[col.ID] {
 			continue
 		}
-		// The default point — a collection that declared no coordinates — is a
+		// The default point (a collection that declared no coordinates) is a
 		// real place content sits, so it is carried as an empty point rather
 		// than skipped. Only a bounded custodian of some other region misses it.
 		key := platauth.CoordinateFilter(col.Context).String()

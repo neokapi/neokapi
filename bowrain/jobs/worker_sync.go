@@ -42,7 +42,7 @@ type syncPushManifest struct {
 	Contexts json.RawMessage `json:"contexts"`
 	// Decisions is the decisions content type: the client's committed decision
 	// record (core/state), upserted idempotently into the unit_decisions
-	// ledger after the chunks are stored — so decisions arriving with the
+	// ledger after the chunks are stored, so decisions arriving with the
 	// content they judge can resolve their rows and project their status.
 	Decisions json.RawMessage `json:"decisions"`
 	// Writes are the edition writes the client sent beside its decisions
@@ -52,7 +52,7 @@ type syncPushManifest struct {
 	Writes json.RawMessage `json:"writes"`
 	// ExpectedRef is the compare-and-swap assertion the client sent: the
 	// governance components it last observed. The commit handler checks it too,
-	// so a waiting client is told at once — but the handler answers before the
+	// so a waiting client is told at once. But the handler answers before the
 	// work is queued, and this is where the write actually happens, so the
 	// assertion is re-made here against the state it is about to change.
 	ExpectedRef ref.Ref `json:"expected_ref"`
@@ -64,7 +64,7 @@ type syncPushManifest struct {
 	// globs (with its exclusions negated), or the resolved paths of a scoped
 	// push. Within it the declared tree is exactly what the project holds;
 	// outside it nothing is touched. A push declaring no scope removes no
-	// item — an older producer makes no claim about what is missing.
+	// item: an older producer makes no claim about what is missing.
 	Scope venue.Scope `json:"scope"`
 
 	// Tree is what the producer read: per item, the block keys it holds now and
@@ -106,9 +106,9 @@ type syncChunkRef struct {
 // markJobFailed records why a sync job failed, on the way to returning the
 // error that actually stops it.
 //
-// The status write is genuinely best-effort — the caller is already returning
-// the real error, and there is nothing useful to do if the store is also
-// unreachable — but "best-effort" is not "unobserved". A job left in-flight
+// The status write is best-effort: the caller is already returning the real
+// error, and there is nothing useful to do if the store is also unreachable.
+// It is still observed. A job left in-flight
 // because this write failed looks, to anyone reading the job table, exactly
 // like a job that is still running, so the failure is logged rather than
 // discarded.
@@ -176,8 +176,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 
 	// Auto-create non-main streams. A stream that already exists is the common
-	// case here — GetStream failing does not distinguish "absent" from
-	// "unreachable" — so a create that loses that race is not an error. One
+	// case here (GetStream failing does not distinguish "absent" from
+	// "unreachable"), so a create that loses that race is not an error. One
 	// that fails for any other reason leaves the chunks below writing into a
 	// stream that does not exist, which is worth a line in the log.
 	if bs, canBranch := deps.ContentStore.(store.StreamBranchStore); canBranch && stream != "main" {
@@ -225,11 +225,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 
 	// The context content type reconciles inside the transition below, and
-	// before the chunks are stored within it: the collections are the structure
-	// the items are stored into, so an item naming a collection that has not
-	// been created yet would fall to the project's default collection and be
-	// governed by it until the next push re-binds it. See the binding in
-	// processBlockChunk.
+	// before the chunks are stored within it. The collections are the
+	// structure the items are stored into. An item naming a collection that
+	// has not been created yet would fall to the project's default collection
+	// and be governed by it until the next push binds it again. See the
+	// binding in processBlockChunk.
 	contextEntries, err := parseContextEntries(manifest.Contexts)
 	if err != nil {
 		markJobFailed(ctx, deps, job.ID, "invalid context entries")
@@ -247,7 +247,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// the decisions this push carries can promote the wording they approve into
 	// the memory once they commit. The push's own targets are not admitted: a
 	// decision is the only door in. A missing content memory or source language
-	// simply disables promotion — never an error on the push path.
+	// disables promotion, and is never an error on the push path.
 	var seedMemory memory.Store
 	var sourceLocale model.LocaleID
 	if deps.MemoryResolver != nil {
@@ -472,9 +472,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 
 	// The corpus follows the decisions, once they have committed: approvals
 	// promote their wording into the content memory, rejections evict it. The
-	// content memory is a different store, so it cannot join the transition —
-	// which is why it runs after it rather than inside it, and why the full
-	// decision set is passed rather than only the changed records. Promotion is
+	// content memory is a different store, so it cannot join the transition.
+	// It runs after it for that reason, and takes the full decision set for
+	// the same reason. Promotion is
 	// idempotent, and a replay must be able to heal a memory that was reset
 	// independently of the ledger.
 	pm, promotable := seedMemory.(PromotionMemory)
@@ -501,7 +501,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 
 	// Auto-set project default stream. Convenience, not correctness: the
 	// content is already stored, and the next push will try again. A
-	// context-only push counts — it landed this project's collections on this
+	// context-only push counts: it landed this project's collections on this
 	// stream, which is exactly what the field names.
 	if totalStored > 0 || contextResult.total() > 0 {
 		_, _, err := deps.ContentStore.EditProject(ctx, projectID, func(proj *store.Project) (bool, error) {
@@ -518,7 +518,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 
 	// Mark completed. The content is stored either way, but a job whose
 	// completion never lands stays in-flight forever and is indistinguishable
-	// from one still running — so this one the caller does hear about.
+	// from one still running, so this one the caller does hear about.
 	if err := deps.JobStore.UpdateJobStatus(ctx, job.ID, StatusCompleted, ""); err != nil {
 		return fmt.Errorf("mark sync push job completed: %w", err)
 	}
@@ -594,20 +594,18 @@ func sampleItemNames(names []string, n int) []string {
 //
 // Most items are their own source: a Markdown page's name is the page. The
 // exception is a generated catalog. A KBF bundle extracted from `App.tsx` is
-// stored as `…/App.kbf.json`, and that name is the item's identity — the
-// recipe's glob claimed it, a push addresses it, the target file is keyed by it.
-// It is the courier, not the letter, and a file list showing only couriers reads
-// as a list of JSON.
+// stored as `…/App.kbf.json`, and that name is the item's identity: the
+// recipe's glob claimed it, a push addresses it, the target file is keyed by
+// it.
 //
-// The letter is on the blocks. A reader that lifts content out of a source file
-// records that file on every block it produces, so the bundle already knows what
-// it is a bundle OF. Reading it here is what lets a surface *show* the item as
-// its source without anything being renamed — and without fetching a whole
-// document to learn one path.
+// The source is on the blocks. A reader that lifts content out of a source
+// file records that file on every block it produces. Reading it here lets a
+// surface show the item as its source with nothing renamed and no document
+// fetched.
 //
-// Disagreement records nothing. A bundle holding two source files has no single
-// source, and naming it after whichever block sorted first would be a guess
-// wearing the same field as a fact.
+// Disagreement records nothing. A bundle holding two source files has no
+// single source, and naming it after whichever block sorted first would be a
+// guess.
 func itemSourcePath(blocks []*model.Block) string {
 	src := ""
 	for _, b := range blocks {
@@ -632,25 +630,19 @@ func itemSourcePath(blocks []*model.Block) string {
 // pruneDeclaredItems removes, from each item this push described, the blocks the
 // source no longer has.
 //
-// It is the half of the protocol that lets a push say a string is GONE. What a
-// push carries is what CHANGED, and a deleted paragraph or a removed `t()` call
-// changes nothing it can send — it simply stops being sent. So the store, which
-// upserts what arrives, kept the block for good: still counted in the item's
-// totals, still listed in its content, still queued for review, still dragging
-// the coverage a ship gate reads. The producer declares what each item it read
-// now holds (core/venue.ItemBlockKeys); this is where the rest goes.
+// A push carries what CHANGED, and a deleted paragraph or a removed `t()` call
+// stops being sent. A store that only upserts what arrives would keep the
+// block for good. The producer declares what each item it read now holds
+// (core/venue.ItemBlockKeys), and the rest is removed here.
 //
-// Silence is not deletion — the rule keepUndeclaredProperties follows one level
-// down. An item absent from the declaration was not read by this push (a scoped
-// `kapi push <path>`, an older producer that sends no declaration at all) and is
-// left entirely alone. An item present with an empty set IS an answer: its last
-// translatable string was deleted, which is the case this exists for.
+// An item absent from the declaration was not read by this push (a scoped
+// `kapi push <path>`, an older producer that sends no declaration) and is left
+// as it is. An item present with an empty set IS an answer: its last string
+// was deleted.
 //
-// A failure here fails the push. Inside one transition the prune is not a
-// separate, lesser write it could be skipped in favour of: the blocks this push
-// carried and the blocks it removed are one statement about what the source now
-// holds, and landing half of it is what this design exists to stop. The client
-// retries and declares the same thing again.
+// A failure here fails the push. The blocks this push carried and the blocks
+// it removed are one statement about what the source now holds, and they land
+// together. The client retries and declares the same thing again.
 func pruneDeclaredItems(
 	ctx context.Context,
 	tx store.PushApplier,
@@ -697,8 +689,10 @@ func pruneDeclaredItems(
 // push only adds or updates properties.
 //
 // Derived locators are excluded because preserving an old location could point
-// to content the current reader no longer identifies. Failure to read prior
-// state does not fail the push.
+// to content the current reader no longer identifies. The venue's own stamps
+// are excluded too: the store hashes the block's properties, and a stamp the
+// producer never had would make the stored hash differ from the producer's on
+// every later push. Failure to read prior state does not fail the push.
 func keepUndeclaredProperties(
 	ctx context.Context,
 	deps *WorkerDeps,
@@ -745,7 +739,7 @@ func keepUndeclaredProperties(
 			continue
 		}
 		for key, value := range row.Block.Properties {
-			if authoritative[key] || model.IsAdvisoryProperty(key) {
+			if authoritative[key] || model.IsAdvisoryProperty(key) || store.VenueOwnedProperty(key) {
 				continue
 			}
 			if b.Properties == nil {
