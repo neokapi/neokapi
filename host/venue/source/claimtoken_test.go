@@ -43,7 +43,9 @@ func TestAClaimTokenGoesOnlyToTheServerItWasIssuedFor(t *testing.T) {
 			}))
 			defer srv.Close()
 
-			proj, reg := newServerProject(t, &bproject.ServerSpec{URL: srv.URL + "/projects/proj123"}, nil)
+			// The recipe names its stream, so the connector never takes one
+			// from the git checkout or the CI job running the test.
+			proj, reg := newServerProject(t, &bproject.ServerSpec{URL: srv.URL + "/projects/proj123", Stream: "main"}, nil)
 			cache := bproject.LoadSyncCache(proj.Layout)
 			cache.ClaimToken = "clm_issued"
 			cache.ServerURL, cache.ProjectID = tc.recorded(srv.URL)

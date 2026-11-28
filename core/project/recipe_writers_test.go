@@ -66,14 +66,14 @@ type platformRecipe struct {
 func TestLoadDocument_GuardsTheSave(t *testing.T) {
 	path := writeBindRecipe(t, "version: v1\nname: app\nvenue: one\n")
 	var doc platformRecipe
-	data, err := LoadDocument(path, &doc.KapiProject, &doc)
+	data, err := LoadDocument(path, &doc)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "venue: one")
 	assert.Equal(t, "one", doc.Venue)
 
 	require.NoError(t, os.WriteFile(path, []byte("version: v1\nname: elsewhere\nvenue: one\n"), 0o644))
 	doc.Venue = "two"
-	err = SaveDocument(t.Context(), path, &doc.KapiProject, &doc)
+	err = SaveDocument(t.Context(), path, &doc)
 	require.ErrorIs(t, err, ErrRecipeChanged)
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -85,12 +85,12 @@ func TestLoadDocument_GuardsTheSave(t *testing.T) {
 func TestEditDocument_KeepsAChangeMadeSinceTheRead(t *testing.T) {
 	path := writeBindRecipe(t, "version: v1\nname: app\nvenue: one\n")
 	var stale platformRecipe
-	_, err := LoadDocument(path, &stale.KapiProject, &stale)
+	_, err := LoadDocument(path, &stale)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(path, []byte("# kept\nversion: v1\nname: renamed\nvenue: one\n"), 0o644))
 
 	var doc platformRecipe
-	err = EditDocument(t.Context(), path, LoadOptions{}, &doc.KapiProject, &doc, func([]byte) error {
+	err = EditDocument(t.Context(), path, LoadOptions{}, &doc, func([]byte) error {
 		doc.Venue = "two"
 		return nil
 	})
@@ -104,7 +104,7 @@ func TestEditDocument_KeepsAChangeMadeSinceTheRead(t *testing.T) {
 	// The edit's own error writes nothing.
 	before := got
 	var failed platformRecipe
-	err = EditDocument(t.Context(), path, LoadOptions{}, &failed.KapiProject, &failed, func([]byte) error {
+	err = EditDocument(t.Context(), path, LoadOptions{}, &failed, func([]byte) error {
 		return os.ErrInvalid
 	})
 	require.ErrorIs(t, err, os.ErrInvalid)

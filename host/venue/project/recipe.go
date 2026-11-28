@@ -101,7 +101,7 @@ type Recipe struct {
 // while the file still holds what this read.
 func LoadRecipe(path string) (*Recipe, error) {
 	var r Recipe
-	data, err := coreproj.LoadDocument(path, &r.KapiProject, &r)
+	data, err := coreproj.LoadDocument(path, &r)
 	if err != nil {
 		return nil, fmt.Errorf("load recipe: %w", err)
 	}
@@ -119,7 +119,7 @@ func LoadRecipe(path string) (*Recipe, error) {
 // the checks write nothing.
 func EditRecipe(ctx context.Context, path string, edit func(*Recipe) error) (*Recipe, error) {
 	var r Recipe
-	err := coreproj.EditDocument(ctx, path, coreproj.LoadOptions{}, &r.KapiProject, &r, func(data []byte) error {
+	err := coreproj.EditDocument(ctx, path, coreproj.LoadOptions{}, &r, func(data []byte) error {
 		if err := edit(&r); err != nil {
 			return err
 		}
@@ -165,7 +165,7 @@ func SaveRecipeContext(ctx context.Context, path string, r *Recipe) error {
 	if r.Version == "" {
 		r.Version = coreproj.CurrentVersion
 	}
-	if err := coreproj.SaveDocument(ctx, path, &r.KapiProject, r); err != nil {
+	if err := coreproj.SaveDocument(ctx, path, r); err != nil {
 		return fmt.Errorf("write recipe: %w", err)
 	}
 	return nil
