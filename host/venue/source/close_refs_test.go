@@ -2,6 +2,8 @@ package source
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -178,4 +180,92 @@ func TestClose_KeepsTheTermsSnapshotAnotherConnectorPulled(t *testing.T) {
 	require.NoError(t, mine.Close())
 	assert.Nil(t, bproject.LoadSyncCache(p.conn.project.Layout).ConceptBaseline,
 		"a snapshot this connector set itself is saved, an empty one included")
+}
+
+// A forced pull starts a stream again, and against a venue whose feed was
+// numbered again from a lower place it records a position below the old one.
+// Another connector still holds the old position, moves it on as a push does,
+// and saves. The restart stands: the old position belongs to the old
+// numbering, and saved over the restart it would leave every change between
+// the two unserved for good. Here the venue changes a translation after the
+// restart, and the next pull is asked from the restart's position and writes
+// the change.
+func TestSave_AnotherConnectorsRestartStands(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
+	p.cursor = 100
+	_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	require.Equal(t, int64(100), p.position())
+	older := p.loaded()
+
+	// The venue's feed is numbered again and ends at 50. A forced pull records it.
+	p.cursor = 50
+	_, err = p.conn.Pull(ctx, bowrainconn.PullOptions{Force: true})
+	require.NoError(t, err)
+	require.Equal(t, int64(50), p.position())
+
+	// The other connector moves its old position on, as a push does with the
+	// place the venue answered, and saves.
+	older.refs.Consume("main", 120)
+	require.NoError(t, older.saveSyncState(ctx))
+	assert.Equal(t, int64(50), p.position(), "the restart another connector recorded stands")
+
+	// The venue changes the translation at 60, between the two positions.
+	p.served = nil
+	p.serve(t, "faq/en.json", map[string]string{"why": "Mais pourquoi ?"})
+	p.cursor = 60
+	p.asked = nil
+	res, err := p.loaded().Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, []int64{50}, p.asked, "the next pull is asked from the restart's position")
+	assert.Equal(t, 1, res.BlocksPulled)
+	assert.Contains(t, p.read(t, "faq/fr.json"), "Mais pourquoi ?", "and writes what the venue changed since")
+}
+
+// fileState is a file's bytes and the time it was last written.
+type fileState struct {
+	bytes string
+	at    time.Time
+}
+
+// syncFiles reads the checkout's sync cache file and ref file.
+func (p *unwrittenProject) syncFiles(t *testing.T) map[string]fileState {
+	t.Helper()
+	out := map[string]fileState{}
+	for _, path := range []string{bproject.SyncCachePathFor(p.conn.project.Layout), refcache.PathFor(p.conn.project.Layout)} {
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		out[filepath.Base(path)] = fileState{bytes: string(raw), at: info.ModTime()}
+	}
+	return out
+}
+
+// A connector that changed nothing writes nothing when it closes. That is the
+// connector of a `kapi up` whose watch ended early under
+// --fail-on-incomplete-watch: its push saved the state, the pull was skipped,
+// and the command closes the connector on its way out. Both files keep their
+// bytes and the time they were written.
+func TestClose_WritesNothingWhenNothingChanged(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
+	_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	require.NoError(t, p.conn.saveSyncState(ctx), "the save a push makes")
+	// File times are coarse on some file systems: set them back so a write
+	// that kept the bytes would still show.
+	past := time.Now().Add(-time.Hour)
+	for _, path := range []string{bproject.SyncCachePathFor(p.conn.project.Layout), refcache.PathFor(p.conn.project.Layout)} {
+		require.NoError(t, os.Chtimes(path, past, past))
+	}
+	before := p.syncFiles(t)
+
+	require.NoError(t, p.conn.Close())
+	require.NoError(t, p.loaded().Close())
+
+	assert.Equal(t, before, p.syncFiles(t), "neither file was written: the bytes and the times are as they were")
 }

@@ -1,6 +1,7 @@
 package project
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -162,7 +163,8 @@ func LoadSyncCache(layout coreproj.Layout) *SyncCache {
 
 // Save persists the sync cache to <state-dir>/sync/sync-cache.json, owner-only,
 // creating the directory if missing, and removes a copy left at the path the
-// cache had before.
+// cache had before. It writes nothing when the file already holds what it
+// would write.
 func (c *SyncCache) Save(layout coreproj.Layout) error {
 	if _, err := coreproj.EnsureLocalDir(layout, coreproj.SyncDirName); err != nil {
 		return fmt.Errorf("project: %w", err)
@@ -171,8 +173,12 @@ func (c *SyncCache) Save(layout coreproj.Layout) error {
 	if err != nil {
 		return fmt.Errorf("project: marshal sync cache: %w", err)
 	}
-	if err := os.WriteFile(SyncCachePathFor(layout), data, 0o600); err != nil {
-		return err
+	// A file that already holds these bytes is left as it is, so a connector
+	// that changed nothing writes nothing.
+	if held, err := rootpath.ReadFile(layout.Root, SyncCachePathFor(layout)); err != nil || !bytes.Equal(held, data) {
+		if err := os.WriteFile(SyncCachePathFor(layout), data, 0o600); err != nil {
+			return err
+		}
 	}
 	_ = os.Remove(legacySyncCachePath(layout))
 	return nil

@@ -68,13 +68,18 @@ func Merge(read, held, file *Cache) *Cache {
 // mergeRef is Merge for one stream's ref.
 func mergeRef(read, held, file ref.Ref) ref.Ref {
 	out := file
-	// A position moves forward: the later of the holder's and the file's. A
-	// holder that started the stream again, as a forced pull and a new store
-	// do, holds a position below the one it read, and that restart stands.
+	// A position moves forward: the later of the holder's and the file's.
+	// A restart is the exception, and it stands whoever made it. A forced
+	// pull and a new store start a stream again, and leave a position below
+	// the one that was there. When the holder did that, its position is
+	// below the one it read. When another holder did, the file's is: the
+	// position this holder moved on then counts in a numbering the venue no
+	// longer uses, and saving it would skip every change between the two.
 	switch {
 	case held.Content == read.Content:
 	case held.Content < read.Content:
 		out.Content = held.Content
+	case file.Content < read.Content:
 	default:
 		out.Content = max(held.Content, file.Content)
 	}

@@ -17,6 +17,7 @@
 package refcache
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -267,7 +268,8 @@ func (c *Cache) Touch(at time.Time) {
 }
 
 // Save writes the cache into the layout's sync directory, creating it if
-// missing, and removes a copy left at the path the cache had before.
+// missing, and removes a copy left at the path the cache had before. It writes
+// nothing when the file already holds what it would write.
 func (c *Cache) Save(layout coreproj.Layout) error {
 	if c == nil {
 		return nil
@@ -279,8 +281,12 @@ func (c *Cache) Save(layout coreproj.Layout) error {
 	if err != nil {
 		return fmt.Errorf("refcache: marshal refs: %w", err)
 	}
-	if err := os.WriteFile(PathFor(layout), data, 0o600); err != nil {
-		return err
+	// A file that already holds these bytes is left as it is, so a holder
+	// that changed nothing writes nothing.
+	if held, err := os.ReadFile(PathFor(layout)); err != nil || !bytes.Equal(held, data) {
+		if err := os.WriteFile(PathFor(layout), data, 0o600); err != nil {
+			return err
+		}
 	}
 	_ = os.Remove(legacyPath(layout))
 	return nil

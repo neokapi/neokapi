@@ -27,6 +27,9 @@ func TestMerge_APositionFollowsItsRule(t *testing.T) {
 		{name: "started again by the holder", read: 42, held: 7, file: 42, want: 7},
 		{name: "started again by the holder, from the beginning", read: 42, held: 0, file: 60, want: 0},
 		{name: "nobody moved it", read: 42, held: 42, file: 42, want: 42},
+		{name: "moved on by the holder after another holder started it again", read: 100, held: 120, file: 50, want: 50},
+		{name: "moved on by the holder after the file was removed", read: 100, held: 120, file: 0, want: 0},
+		{name: "started again by both: the holder's own", read: 100, held: 7, file: 50, want: 7},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
