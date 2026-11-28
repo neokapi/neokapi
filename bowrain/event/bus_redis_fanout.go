@@ -99,7 +99,8 @@ func (b *RedisEventBus) addFanout(eventType platev.EventType, handler platev.Eve
 // hands each event to the fan-out subscriptions it is for.
 func (b *RedisEventBus) runFanoutTail(ctx context.Context, rs *redisEventSub, lastID string) {
 	defer close(rs.done)
-	reader := b.newReader(ctx)
+	reader, closeReader := b.newReader(ctx)
+	defer closeReader()
 	for {
 		if ctx.Err() != nil {
 			return
