@@ -32,7 +32,7 @@ type SegmentNativeAnnotation struct {
 func (a *SegmentNativeAnnotation) TypeName() string { return "xliff:native" }
 
 // SourceBodyNativeAnnotation rides on model.Block.Annotations and
-// captures the full <source> body — including any <mrk mtype="seg">
+// captures the full <source> body, including any <mrk mtype="seg">
 // segmentation wrappers and the raw text between mrks. The writer
 // walks this tree to reconstruct the body, substituting text inside
 // each mrk from the runs of the matching source segment (the i-th
@@ -40,24 +40,20 @@ func (a *SegmentNativeAnnotation) TypeName() string { return "xliff:native" }
 type SourceBodyNativeAnnotation struct {
 	Content *NativeContent
 
-	// SourceAsRead is the block's source text at the moment Content was
-	// captured. It is the witness that makes the capture usable: the writer
-	// may re-emit Content's bytes verbatim only while the block's source
-	// still reads the same, and that cannot be decided by comparing the
-	// emitted text against the block's own source — after a source edit the
-	// block's source IS the new text, which is how `kapi ksed -i` on an
-	// .xlf came to be a silent no-op (#1473).
+	// SourceAsRead is the block's source at the moment Content was captured,
+	// as edit text: its words with each inline code as a placeholder, so a
+	// code that moves or leaves changes it as a word does. The writer writes
+	// Content's bytes as they are only while the block's source still reads
+	// the same. Comparing with the block's own source cannot decide that:
+	// after an edit the block's source is the new text (#1473).
 	//
-	// It is deliberately not derivable from Content: for a segmented
-	// trans-unit the block's source runs come from <seg-source> and drop the
-	// whitespace *between* mrks, so the <source> body's own text ("t1. t2")
-	// and the block's source text ("t1.t2") legitimately differ at read
-	// time. Only a snapshot taken when the capture was made can tell an edit
-	// from that pre-existing difference.
+	// Content cannot stand in for it. A segmented trans-unit's source runs
+	// come from <seg-source> and leave out the white space between mrks, so
+	// the <source> body ("t1. t2") and the block's source ("t1.t2") differ
+	// from the start. Only a snapshot tells an edit from that difference.
 	//
-	// An annotation that carries no witness (one rebuilt by the payload
-	// factory on deserialization, say) makes the capture unprovable, so the
-	// writer re-renders rather than risk emitting stale bytes.
+	// An annotation with no witness, such as one the payload factory
+	// rebuilt, proves nothing, and the writer renders from the runs.
 	SourceAsRead string
 }
 
@@ -92,7 +88,7 @@ func (a *TargetAttrsAnnotation) TypeName() string { return "xliff:target-attrs" 
 // okapi-compat (XLIFFFilter.java:2278). The writer post-process consults
 // this marker to drop the literal seg-source bytes that come through from
 // the skeleton, matching okapi's "log error and use un-segmented source"
-// branch. No payload — presence is the signal.
+// branch. No payload: presence is the signal.
 type DivergentSegSourceAnnotation struct{}
 
 // AnnotationType identifies the annotation key.
@@ -117,7 +113,7 @@ func init() {
 }
 
 // Inline is one element in a <source> / <target> / <seg-source> body.
-// Exactly one of the pointer fields is set per node — the discriminant
+// Exactly one of the pointer fields is set per node: the discriminant
 // is "whichever non-nil field you find."
 type Inline struct {
 	Text *Text
@@ -135,7 +131,7 @@ type Inline struct {
 
 // Attr is one XML attribute on an inline element. Stored verbatim
 // (including namespace prefix) so the writer round-trips unknown
-// attributes — e.g. custom CMS namespaces — that the semantic fields
+// attributes, e.g. custom CMS namespaces, that the semantic fields
 // don't surface.
 type Attr struct {
 	Space string
@@ -189,7 +185,7 @@ type Ph struct {
 	Inner []Inline
 }
 
-// It is an isolated tag — a begin or end half of a paired code where
+// It is an isolated tag: a begin or end half of a paired code where
 // the other half lives in a different segment.
 type It struct {
 	Attrs []Attr

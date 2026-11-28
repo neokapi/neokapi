@@ -43,6 +43,15 @@ const codePositionFixture = `<?xml version="1.0" encoding="UTF-8"?>
 // to edit and writes the document through the reader's skeleton.
 func writeEdited(t *testing.T, input string, locale model.LocaleID, edit func(*model.Block)) string {
 	t.Helper()
+	out, err := tryWriteEdited(t, input, locale, edit)
+	require.NoError(t, err)
+	return out
+}
+
+// tryWriteEdited is writeEdited for a document the writer may refuse: it
+// returns what the writer wrote and the error of its Write.
+func tryWriteEdited(t *testing.T, input string, locale model.LocaleID, edit func(*model.Block)) (string, error) {
+	t.Helper()
 	ctx := t.Context()
 
 	reader := xliff.NewReader()
@@ -67,9 +76,9 @@ func writeEdited(t *testing.T, input string, locale model.LocaleID, edit func(*m
 	var buf bytes.Buffer
 	require.NoError(t, writer.SetOutputWriter(&buf))
 	writer.SetLocale(locale)
-	require.NoError(t, writer.Write(ctx, testutil.PartsToChannel(parts)))
+	werr := writer.Write(ctx, testutil.PartsToChannel(parts))
 	require.NoError(t, writer.Close())
-	return buf.String()
+	return buf.String(), werr
 }
 
 // readEditions reads input and returns each block's source and French target
@@ -196,4 +205,77 @@ func TestWriter_TextRunsAtAnEndKeepTheCodesInPlace(t *testing.T) {
 			})
 		})
 	}
+}
+
+// TestWriter_CodesThatDifferAreRefused covers content whose inline codes are
+// not the ones the unit was read with, in the same order: a code moved, a
+// code removed. The writer takes each code's place from the body it read, so
+// it has no place for such content. It refuses the unit by name and writes
+// nothing, where it once dealt the text out to the body's text nodes in order
+// and left markup around other words.
+func TestWriter_CodesThatDifferAreRefused(t *testing.T) {
+	edits := []struct {
+		name string
+		edit func(runs []model.Run) []model.Run
+	}{
+		{
+			// [text, open, text, close, text, placeholder]: the placeholder
+			// goes to the front.
+			name: "the placeholder moved to the front",
+			edit: func(r []model.Run) []model.Run { return []model.Run{r[5], r[0], r[1], r[2], r[3], r[4]} },
+		},
+		{
+			// The pair ends before the placeholder in the file, and after
+			// it here.
+			name: "the pair closed after the placeholder",
+			edit: func(r []model.Run) []model.Run { return []model.Run{r[0], r[1], r[2], r[4], r[5], r[3]} },
+		},
+		{
+			name: "the pair removed",
+			edit: func(r []model.Run) []model.Run { return []model.Run{r[0], r[2], r[4], r[5]} },
+		},
+	}
+	for _, tc := range edits {
+		for _, side := range []string{"source", "target"} {
+			t.Run(tc.name+"/"+side, func(t *testing.T) {
+				var locale model.LocaleID
+				out, err := tryWriteEdited(t, codePositionFixture, "fr", func(b *model.Block) {
+					if b.ID != "g" {
+						return
+					}
+					if side == "source" {
+						b.SetSourceRuns(tc.edit(b.SourceRuns()))
+						return
+					}
+					locale = "fr"
+					b.SetTargetRuns("fr", tc.edit(b.TargetRuns("fr")))
+				})
+				require.Error(t, err)
+				refusal, ok := format.AsBlockRefusal(err)
+				require.True(t, ok, "the error names the unit: %v", err)
+				assert.Equal(t, format.BlockRefusal{BlockID: "g", Locale: locale, Reason: refusal.Reason}, refusal)
+				assert.Contains(t, err.Error(), "xliff writer: block g")
+				assert.Contains(t, err.Error(), "its inline codes are not the ones the file holds for it")
+				assert.Empty(t, out, "nothing is written")
+			})
+		}
+	}
+}
+
+// TestWriter_AMoveThatKeepsTheCodesInOrderIsWritten pins the limit of that
+// refusal: text that changes sides of a code leaves the codes in the file's
+// order, so the writer places it. The pair is written around the words the
+// content has it around.
+func TestWriter_AMoveThatKeepsTheCodesInOrderIsWritten(t *testing.T) {
+	// The words before the pair go inside it, and the words inside it go
+	// after it: the first two runs change places, and the next two.
+	move := func(r []model.Run) []model.Run { return []model.Run{r[1], r[0], r[3], r[2], r[4], r[5]} }
+	got := writeEdited(t, codePositionFixture, "fr", func(b *model.Block) {
+		if b.ID == "g" {
+			b.SetSourceRuns(move(b.SourceRuns()))
+			b.SetTargetRuns("fr", move(b.TargetRuns("fr")))
+		}
+	})
+	assert.Contains(t, got, `<source><g id="1" ctype="bold">We use the </g>finest ingredients<x id="2"/></source>`)
+	assert.Contains(t, got, `<target><g id="1" ctype="bold">Nous employons les </g>meilleurs ingrédients<x id="2"/></target>`)
 }

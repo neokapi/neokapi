@@ -212,45 +212,40 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 		injectLang = model.LocaleID(canonicalBCP47(string(injectLang)))
 	}
 
-	// If any okapi-compat post-processing flag is on, buffer the whole
-	// output so we can rewrite it before flushing. Otherwise write
-	// straight through.
+	// The whole output is buffered and reaches the real output once every
+	// unit is written, so a unit the writer refuses leaves nothing behind.
+	// The okapi-compat post-processing passes rewrite the buffer first.
 	compat := w.okapiCompat()
-	needsPostProcess := compat.HoistAltTransNotes ||
-		compat.ReorderHeaderToolToEnd ||
-		compat.UnwrapSingleSegMrk ||
-		compat.StripApprovedWhenNoSourceTarget ||
-		compat.StripAltTransSegSource
 	finalOut := w.Output
-	var postBuf *bytes.Buffer
-	if needsPostProcess {
-		postBuf = &bytes.Buffer{}
-		w.Output = postBuf
-		defer func() {
-			w.Output = finalOut
-			rewritten := postBuf.Bytes()
-			if compat.UnwrapSingleSegMrk {
-				rewritten = unwrapSingleSegMrkWhenSourceDiffers(rewritten, w.transUnitsWithDivergentSegSource())
-			}
-			if compat.StripAltTransSegSource {
-				rewritten = stripAltTransSegSource(rewritten)
-			}
-			if compat.HoistAltTransNotes {
-				rewritten = hoistAltTransNotes(rewritten)
-			}
-			if compat.ReorderHeaderToolToEnd {
-				rewritten = reorderHeaderToolToEnd(rewritten)
-			}
-			if compat.StripApprovedWhenNoSourceTarget {
-				rewritten = stripApprovedFromTransUnits(rewritten, w.transUnitsWithoutSourceTarget())
-			}
-			// Surface a failed terminal write. Don't clobber an earlier
-			// error returned by the body; only set retErr when it's nil.
-			if _, err := finalOut.Write(rewritten); err != nil && retErr == nil {
-				retErr = fmt.Errorf("xliff writer: flush output: %w", err)
-			}
-		}()
-	}
+	postBuf := &bytes.Buffer{}
+	w.Output = postBuf
+	defer func() {
+		w.Output = finalOut
+		if retErr != nil {
+			// Nothing of a document the writer refused reaches the output.
+			return
+		}
+		rewritten := postBuf.Bytes()
+		if compat.UnwrapSingleSegMrk {
+			rewritten = unwrapSingleSegMrkWhenSourceDiffers(rewritten, w.transUnitsWithDivergentSegSource())
+		}
+		if compat.StripAltTransSegSource {
+			rewritten = stripAltTransSegSource(rewritten)
+		}
+		if compat.HoistAltTransNotes {
+			rewritten = hoistAltTransNotes(rewritten)
+		}
+		if compat.ReorderHeaderToolToEnd {
+			rewritten = reorderHeaderToolToEnd(rewritten)
+		}
+		if compat.StripApprovedWhenNoSourceTarget {
+			rewritten = stripApprovedFromTransUnits(rewritten, w.transUnitsWithoutSourceTarget())
+		}
+		// Surface a failed terminal write.
+		if _, err := finalOut.Write(rewritten); err != nil {
+			retErr = fmt.Errorf("xliff writer: flush output: %w", err)
+		}
+	}()
 
 	// Wrap output to inject `target-language="..."` into the first
 	// `<file ...>` start tag if the source didn't have one. okapi's
@@ -296,7 +291,9 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 			var text string
 			switch elemType {
 			case "source":
-				text = w.sourceText(block)
+				if text, err = w.sourceText(block); err != nil {
+					return format.RefuseBlock("xliff", "", block, err)
+				}
 			case "target":
 				// elemPos for "target" now spans the FULL element
 				// (open tag + content + close tag), not just inner
@@ -305,7 +302,9 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				// (<target state="…" />) get a properly-nested
 				// translated body instead of having content land
 				// outside the element.
-				text = w.fullTargetElement(block, targetLang, injectLang)
+				if text, err = w.fullTargetElement(block, targetLang, injectLang); err != nil {
+					return format.RefuseBlock("xliff", targetLang, block, err)
+				}
 			case "target-inject":
 				// No <target> element existed in the source; synthesize
 				// a complete one. okapi's filter writes a target on
@@ -315,7 +314,10 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				if w.Locale.IsEmpty() {
 					continue
 				}
-				inj := w.targetText(block, targetLang)
+				inj, err := w.targetText(block, targetLang)
+				if err != nil {
+					return format.RefuseBlock("xliff", targetLang, block, err)
+				}
 				// okapi emits "<target...>...</target>\n" right before
 				// </trans-unit>, so the close tag stays on its own line.
 				// The reader places this ref at the offset of `<` in
@@ -343,7 +345,10 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				if len(segs) == 0 {
 					continue
 				}
-				inj := wrapSegmentsAsMrk(segs, base)
+				inj, err := wrapSegmentsAsMrk(segs, base)
+				if err != nil {
+					return format.RefuseBlock("xliff", targetLang, block, err)
+				}
 				text = fmt.Sprintf("<target xml:lang=\"%s\">%s</target>\n",
 					xmlesc.Attr(string(injectLang)), inj)
 				if _, err := io.WriteString(out, text); err != nil {
@@ -506,7 +511,7 @@ func injectTargetLanguage(tag []byte, targetLang string) []byte {
 //
 // Falls back to per-segment concatenation when no body annotation
 // exists (synthetic blocks created by tools, for example).
-func (w *Writer) sourceText(block *model.Block) string {
+func (w *Writer) sourceText(block *model.Block) (string, error) {
 	compat := w.okapiCompat()
 	opts := renderOpts{
 		EncodableAs:     w.encoderForOkapiCompat(),
@@ -515,7 +520,7 @@ func (w *Writer) sourceText(block *model.Block) string {
 	if a, ok := block.Anno("xliff:source-body"); ok {
 		if sa, ok := a.(*SourceBodyNativeAnnotation); ok && sa.Content != nil {
 			if sourceBodyIsCurrent(sa, block) {
-				return renderNativeVerbatimOpts(sa.Content, opts)
+				return renderNativeVerbatimOpts(sa.Content, opts), nil
 			}
 			// Edited: substitute the block's runs into the captured IR, so
 			// inline-code attributes and their order survive the edit. The
@@ -587,9 +592,12 @@ func renderXliffRuns(runs []model.Run) string {
 // injection would land outside the tag). _ = injectLang signals we
 // intentionally don't synthesise an xml:lang the source didn't have —
 // okapi preserves source's attribute set verbatim too.
-func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang model.LocaleID) string {
+func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang model.LocaleID) (string, error) {
 	_ = injectLang
-	inner := w.targetText(block, targetLang)
+	inner, err := w.targetText(block, targetLang)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	b.WriteString("<target")
 	if a, ok := block.Anno("xliff:target-attrs"); ok {
@@ -610,7 +618,7 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 	b.WriteString(`>`)
 	b.WriteString(inner)
 	b.WriteString(`</target>`)
-	return b.String()
+	return b.String(), nil
 }
 
 // targetText returns the text to write for the block's <target> slot.
@@ -627,35 +635,30 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 //
 // Falls back to per-segment rendering when no body annotation exists
 // (synthetic targets created by tools).
-func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) string {
+func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) (string, error) {
 	tgtSegs, _ := w.pickTargetSegments(block, targetLang)
 	if len(tgtSegs) == 0 {
-		return ""
+		return "", nil
 	}
 	compat := w.okapiCompat()
 	opts := renderOpts{
 		EncodableAs:     w.encoderForOkapiCompat(),
 		StripCREntities: compat.StripCDataCREntities,
 	}
-	// UnwrapSingleSegMrk is now applied as a writer post-process pass
-	// (see unwrapSingleSegMrkWhenSourceDiffers) so it can compare
-	// `<source>` vs `<seg-source>` content and only unwrap when they
-	// differ — matching XLIFFFilter.java:2278. The IR-level renderer
-	// always emits the segmented form here.
-	// Pick the IR that will drive structural emission. Normally this is
-	// the target body IR (preserves the existing target's inline-code
-	// shape). But when the target was originally empty/whitespace the
-	// reader stored a near-trivial IR (just text), and pseudo-translate
-	// has since populated tgtSegs from the SOURCE — so the runs now
-	// carry the source's inline-code structure (PcOpen/PcClose/Ph) that
-	// the trivial target IR can't accommodate. In that case fall back to
-	// source body IR so the bpt/ept/ph wrappers actually get emitted.
-	// MQ-12-Test01 has many such trans-units (`<target> </target>`
-	// placeholders around inline-coded source content).
+	// The segmented form is written here. UnwrapSingleSegMrk is a pass over
+	// the finished output (unwrapSingleSegMrkWhenSourceDiffers), where it
+	// can compare `<source>` with `<seg-source>` (XLIFFFilter.java:2278).
+
+	// The body that drives the write is the one whose codes the runs hold:
+	// the target body first, which keeps the target's own inline codes.
+	// Runs a tool took from the source fit the source body where the target
+	// was empty, as in MQ-12-Test01 (`<target> </target>`). Runs that fit
+	// neither are refused (errCodesDiffer).
 	if a, ok := block.Anno("xliff:target-body"); ok {
 		if ta, ok := a.(*TargetBodyNativeAnnotation); ok && ta.Content != nil {
-			if !irLacksInlinesNeededByRuns(ta.Content, tgtSegs) {
-				return renderBodyWithSegmentsOpts(ta.Content, tgtSegs, opts, false)
+			text, err := renderBodyWithSegmentsOpts(ta.Content, tgtSegs, opts, false)
+			if !errors.Is(err, errCodesDiffer) {
+				return text, err
 			}
 		}
 	}
@@ -693,12 +696,16 @@ func (w *Writer) pickTargetSegments(block *model.Block, targetLang model.LocaleI
 // concatSegments joins all segments' rendered content with no
 // wrappers between them. Used for <source> (always unsegmented) and
 // for <target> when the block isn't segmented.
-func concatSegments(segs []segView) string {
+func concatSegments(segs []segView) (string, error) {
 	var b strings.Builder
 	for _, s := range segs {
-		b.WriteString(renderSegment(s))
+		text, err := renderSegment(s)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(text)
 	}
-	return b.String()
+	return b.String(), nil
 }
 
 // wrapSegmentsAsMrk emits each segment wrapped in
@@ -708,39 +715,46 @@ func concatSegments(segs []segView) string {
 // segment slice itself lacks one (pseudo-translated targets are
 // text-only; we re-use the source segment's inline structure so
 // inline-code attributes survive).
-func wrapSegmentsAsMrk(segs, base []segView) string {
+func wrapSegmentsAsMrk(segs, base []segView) (string, error) {
 	var b strings.Builder
 	for i, s := range segs {
+		text, err := renderSegmentWithBase(s, baseAt(base, i))
+		if err != nil {
+			return "", err
+		}
 		mid := midForSegView(s, i)
 		b.WriteString(`<mrk mid="`)
 		b.WriteString(xmlesc.Attr(mid))
 		b.WriteString(`" mtype="seg">`)
-		b.WriteString(renderSegmentWithBase(s, baseAt(base, i)))
+		b.WriteString(text)
 		b.WriteString(`</mrk>`)
 	}
-	return b.String()
+	return b.String(), nil
 }
 
 // renderSegment renders one segment using its native IR when present,
 // falling back to renderXliffRuns or plain text.
-func renderSegment(seg segView) string {
+func renderSegment(seg segView) (string, error) {
 	return renderSegmentWithBase(seg, segView{})
 }
 
 // renderSegmentWithBase renders a segment, falling back to base's
 // native IR if seg has none. This lets a pseudo-translated target
 // segment (text-only) inherit the source segment's inline structure.
-func renderSegmentWithBase(seg, base segView) string {
+func renderSegmentWithBase(seg, base segView) (string, error) {
 	if seg.Native != nil {
-		return renderNativeWithRuns(seg.Native, seg.Runs)
+		text, err := renderNativeWithRuns(seg.Native, seg.Runs)
+		if base.Native == nil || !errors.Is(err, errCodesDiffer) {
+			return text, err
+		}
 	}
 	if base.Native != nil {
 		return renderNativeWithRuns(base.Native, seg.Runs)
 	}
 	if len(seg.Runs) > 0 {
-		return renderXliffRuns(seg.Runs)
+		return renderXliffRuns(seg.Runs), nil
 	}
-	return seg.Text()
+	return seg.Text(), nil
 }
 
 // baseAt returns the i-th segment view from base, or the zero segView

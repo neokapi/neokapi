@@ -192,3 +192,60 @@ func TestFileHome_ATranslationInItsDocumentTheWriterRefusesIsARefusedOperation(t
 	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops[0].Error)
 	assert.Contains(t, f.read(t, "menu.xlf"), "<target>Potage du jour</target>")
 }
+
+// TestFileHome_AMovedCodeTheXLIFFWriterCannotPlaceIsARefusedOperation covers
+// a translation whose inline code was moved. The XLIFF writer takes each
+// code's place from the file, so it cannot write the move and refuses the
+// unit. The operation is refused with that reason and the file is untouched.
+func TestFileHome_AMovedCodeTheXLIFFWriterCannotPlaceIsARefusedOperation(t *testing.T) {
+	ctx := context.Background()
+	fr := mustEdition(t, "fr")
+	const menu = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="menu.txt" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="soup">
+        <source>Soup of the day</source>
+        <target>Soupe du jour</target>
+      </trans-unit>
+      <trans-unit id="bread">
+        <source>We bake <g id="1" ctype="bold">fresh</g> bread<x id="2"/></source>
+        <target>Nous cuisons du pain <g id="1" ctype="bold">frais</g><x id="2"/></target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
+`
+	f := newFixture(t, map[string]string{"menu.xlf": menu})
+	soup, soupAt := blockEdition(t, f, "menu.xlf", "Soup of the day", fr)
+	page, err := f.svc.Read(ctx, change.ReadRequest{Doc: "menu.xlf", Editions: []model.EditionKey{fr}})
+	require.NoError(t, err)
+	var bread change.BlockRead
+	for _, b := range page.Blocks {
+		if b.Ref.Block == "bread" {
+			bread = b
+		}
+	}
+	require.Equal(t, `Nous cuisons du pain <x id="1"/>frais<x id="/1"/><x id="2/"/>`, bread.Editions["fr"].Text)
+	breadAt := bread.Ref
+	breadAt.Edition = fr
+	moved := `<x id="2/"/>Nous cuisons du pain <x id="1"/>frais<x id="/1"/>`
+	good := setRunsOp(soupAt, soup.Editions["fr"].Rev, "Potage du jour")
+	bad := setOp(breadAt, bread.Editions["fr"].Rev, moved)
+
+	res, err := f.svc.Apply(ctx, change.Set{Ops: []change.Op{good, bad}}, person)
+	require.NoError(t, err, "a unit the writer refuses is no failure of the file")
+	require.Equal(t, change.SetRefused, res.Status)
+	require.Equal(t, change.OpRefused, res.Ops[1].Status, "%+v", res.Ops[1])
+	require.NotNil(t, res.Ops[1].Error)
+	assert.Equal(t, change.CodeUnsupported, res.Ops[1].Error.Code)
+	assert.Contains(t, res.Ops[1].Error.Message, "the xliff writer cannot write block bread")
+	assert.Contains(t, res.Ops[1].Error.Message, "its inline codes are not the ones the file holds for it")
+	assert.Equal(t, change.OpNotApplied, res.Ops[0].Status)
+	assert.Equal(t, menu, f.read(t, "menu.xlf"), "the file is untouched")
+
+	res, err = f.svc.Apply(ctx, change.Set{Ops: []change.Op{good}}, person)
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops[0].Error)
+	assert.Contains(t, f.read(t, "menu.xlf"), "<target>Potage du jour</target>")
+}

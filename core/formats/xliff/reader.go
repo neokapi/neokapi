@@ -1426,7 +1426,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		// segments + reasonable separators when <source> wasn't present.
 		block.SetAnno("xliff:source-body", &SourceBodyNativeAnnotation{
 			Content:      parseNativeContent(tu.source),
-			SourceAsRead: model.RunsText(block.SourceRuns()),
+			SourceAsRead: model.RunsEditText(block.SourceRuns()),
 		})
 	} else {
 		// Use <source> content. The single segment and the body
@@ -1437,7 +1437,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		block.SetAnno(segNativeKey("s1"), &SegmentNativeAnnotation{Content: srcNative})
 		block.SetAnno("xliff:source-body", &SourceBodyNativeAnnotation{
 			Content:      srcNative,
-			SourceAsRead: model.RunsText(block.SourceRuns()),
+			SourceAsRead: model.RunsEditText(block.SourceRuns()),
 		})
 		// When we dropped the seg-source segments, also clear the
 		// downstream segmentation hints so the writer doesn't try to
