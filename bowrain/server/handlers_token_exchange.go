@@ -40,7 +40,16 @@ func (s *Server) HandleTokenExchange(c *echo.Context) error {
 		Name:  name,
 	}
 
-	token, err := s.Services.Auth.GenerateToken(user, tokenExchangeExpiry)
+	// The JWT stands for the token that was exchanged, so a request it
+	// authenticates keeps the token's scopes, tool and refusals. A JWT
+	// exchanged again keeps the token it was exchanged for.
+	var token string
+	var err error
+	if apiToken, _ := c.Get(apiTokenKey).(*platauth.APIToken); apiToken != nil {
+		token, err = s.Services.Auth.GenerateExchangedToken(user, apiToken, tokenExchangeExpiry)
+	} else {
+		token, err = s.Services.Auth.GenerateToken(user, tokenExchangeExpiry)
+	}
 	if err != nil {
 		return serverErr(c, fmt.Errorf("generate token: %w", err))
 	}

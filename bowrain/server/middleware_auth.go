@@ -67,8 +67,33 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims) {
 	// Attribution for content writes (block_history / change_log). The
 	// request id is the default correlation id; push/merge handlers override it.
 	ctx = bstore.WithChangeContext(ctx, bstore.ChangeContext{Actor: claims.Subject, CorrelationID: meta.RequestID})
+	// A JWT exchanged for an API token is that token's request.
+	if claims.Token != nil {
+		ctx = setAPITokenOnContext(c, ctx, claims.Token.APIToken(claims.Subject))
+	}
 	c.SetRequest(c.Request().WithContext(ctx))
 }
+
+// setAPITokenOnContext records on c the API token t that authenticated the
+// request, and returns ctx carrying the tool a tool token acts as.
+func setAPITokenOnContext(c *echo.Context, ctx context.Context, t *platauth.APIToken) context.Context {
+	c.Set(apiTokenKey, t)
+	c.Set("api_token_id", t.ID)
+	c.Set("api_token_scopes", t.Scopes)
+	// A tool token acts as the tool. user_id stays the member who issued it,
+	// who is accountable and whose membership resolves the permissions; the
+	// tool is recorded as who did the work. See requestActor.
+	if t.IsTool() {
+		c.Set("author_identity", t.AuthorIdentity())
+		c.Set(toolNameKey, t.ToolName)
+		ctx = platev.WithTool(ctx, platev.Tool{Name: t.ToolName, TokenID: t.ID})
+	}
+	return ctx
+}
+
+// apiTokenKey is the echo context key holding the *platauth.APIToken that
+// authenticated the request, directly or through an exchanged JWT.
+const apiTokenKey = "api_token"
 
 // requestMeta extracts audit-relevant request metadata from the echo context.
 func requestMeta(c *echo.Context) platev.RequestMeta {
@@ -176,16 +201,7 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 	c.Set("user_id", user.ID)
 	c.Set("email", user.Email)
 	c.Set("name", user.Name)
-	c.Set("api_token_id", apiToken.ID)
-	c.Set("api_token_scopes", apiToken.Scopes)
-	// A tool token acts as the tool. user_id stays the member who issued it,
-	// who is accountable and whose membership resolves the permissions; the
-	// tool is recorded as who did the work. See requestActor.
-	if apiToken.IsTool() {
-		c.Set("author_identity", apiToken.AuthorIdentity())
-		c.Set(toolNameKey, apiToken.ToolName)
-		ctx = platev.WithTool(ctx, platev.Tool{Name: apiToken.ToolName, TokenID: apiToken.ID})
-	}
+	ctx = setAPITokenOnContext(c, ctx, apiToken)
 	// Propagate actor into the request context for event attribution.
 	ctx = platev.WithActor(ctx, user.ID, user.Name)
 	ctx = platev.WithRequestMeta(ctx, requestMeta(c))

@@ -274,6 +274,11 @@ func (s *AuthService) GenerateToken(user *platauth.User, expiry time.Duration) (
 	return platauth.GenerateToken(user, s.jwtSecret, expiry)
 }
 
+// GenerateExchangedToken creates a JWT that acts as the API token t for user.
+func (s *AuthService) GenerateExchangedToken(user *platauth.User, t *platauth.APIToken, expiry time.Duration) (string, error) {
+	return platauth.GenerateExchangedToken(user, t, s.jwtSecret, expiry)
+}
+
 // CreateWorkspaceWithOwner creates a workspace and adds the user as owner.
 func (s *AuthService) CreateWorkspaceWithOwner(ctx context.Context, w *platauth.Workspace, ownerID string) error {
 	if w == nil {
