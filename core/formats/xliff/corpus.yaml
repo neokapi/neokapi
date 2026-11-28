@@ -4,6 +4,32 @@
 format: xliff
 generated_at: '2026-11-28'
 entries:
+  - path: core/formats/xliff/testdata/corpus/2LevelGTags.xlf
+    tier: A
+    origin: vendored
+    sha256: b7fe9404b2e892b9009bdf487239d1c10a8cac7ac132dcdedbf04f406330b35e
+    size: 1501
+    source_url: >-
+      https://gitlab.com/okapiframework/Okapi/-/raw/ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b/okapi/filters/xliff/src/test/resources/Balancing/2LevelGTags.xlf
+    license: Apache-2.0
+    redistributable: true
+    notes: >-
+      vendored from the Okapi Framework (gitlab.com/okapiframework/Okapi),
+      okapi/filters/xliff/src/test/resources/Balancing/2LevelGTags.xlf; commit
+      ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b
+  - path: core/formats/xliff/testdata/corpus/3LevelGTags.xlf
+    tier: A
+    origin: vendored
+    sha256: 90a713f83e6ce4a4fa0fd58cbf430c32d98e5a9ec928d21fb04501bd4411da6f
+    size: 1630
+    source_url: >-
+      https://gitlab.com/okapiframework/Okapi/-/raw/ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b/okapi/filters/xliff/src/test/resources/Balancing/3LevelGTags.xlf
+    license: Apache-2.0
+    redistributable: true
+    notes: >-
+      vendored from the Okapi Framework (gitlab.com/okapiframework/Okapi),
+      okapi/filters/xliff/src/test/resources/Balancing/3LevelGTags.xlf; commit
+      ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b
   - path: core/formats/xliff/testdata/corpus/altTrans-100.xlf
     tier: A
     origin: vendored
@@ -16,6 +42,19 @@ entries:
     notes: >-
       vendored from the Okapi Framework (gitlab.com/okapiframework/Okapi),
       okapi/filters/xliff/src/test/resources/altTrans-100.xlf; commit
+      ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b
+  - path: core/formats/xliff/testdata/corpus/BetweenSegments.xlf
+    tier: A
+    origin: vendored
+    sha256: fc24b824052060950d0ca629d42ab5802f9e03276c4dd77d1ab490bc288710ab
+    size: 1524
+    source_url: >-
+      https://gitlab.com/okapiframework/Okapi/-/raw/ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b/okapi/filters/xliff/src/test/resources/Balancing/BetweenSegments.xlf
+    license: Apache-2.0
+    redistributable: true
+    notes: >-
+      vendored from the Okapi Framework (gitlab.com/okapiframework/Okapi),
+      okapi/filters/xliff/src/test/resources/Balancing/BetweenSegments.xlf; commit
       ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b
   - path: core/formats/xliff/testdata/corpus/DifferentCTypes.xlf
     tier: A
@@ -69,6 +108,19 @@ entries:
       vendored from the Okapi Framework (gitlab.com/okapiframework/Okapi),
       okapi/filters/xliff/src/test/resources/lqiTest.xlf; commit
       ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b
+  - path: core/formats/xliff/testdata/corpus/MultipleSegments.xlf
+    tier: A
+    origin: vendored
+    sha256: 0b269e0bd66d7f0cb589528fbcb7afff9ff21dc168f343c7f2b11fd3c928d937
+    size: 1481
+    source_url: >-
+      https://gitlab.com/okapiframework/Okapi/-/raw/ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b/okapi/filters/xliff/src/test/resources/Balancing/MultipleSegments.xlf
+    license: Apache-2.0
+    redistributable: true
+    notes: >-
+      vendored from the Okapi Framework (gitlab.com/okapiframework/Okapi),
+      okapi/filters/xliff/src/test/resources/Balancing/MultipleSegments.xlf; commit
+      ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b
   - path: core/formats/xliff/testdata/corpus/segmented.xlf
     tier: A
     origin: vendored
@@ -94,6 +146,19 @@ entries:
     notes: >-
       vendored from the Okapi Framework (gitlab.com/okapiframework/Okapi),
       okapi/filters/xliff/src/test/resources/segsource.xlf; commit
+      ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b
+  - path: core/formats/xliff/testdata/corpus/WithCTypes.xlf
+    tier: A
+    origin: vendored
+    sha256: b39cd0bea05b6f64ae960c7a1ab3636b4a50320793bca1c1dda6511533de2d0c
+    size: 1378
+    source_url: >-
+      https://gitlab.com/okapiframework/Okapi/-/raw/ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b/okapi/filters/xliff/src/test/resources/Balancing/WithCTypes.xlf
+    license: Apache-2.0
+    redistributable: true
+    notes: >-
+      vendored from the Okapi Framework (gitlab.com/okapiframework/Okapi),
+      okapi/filters/xliff/src/test/resources/Balancing/WithCTypes.xlf; commit
       ce9f9edc2956da5868fcb71ae10426c7c6ae4e0b
   - path: core/formats/xliff/testdata/fuzz/FuzzReadXliff/seed_minimal
     tier: A

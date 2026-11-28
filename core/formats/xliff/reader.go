@@ -1424,9 +1424,11 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		// raw <source> body (which is unsegmented but mirrors the
 		// inline-code structure). Falls back to building it from the
 		// segments + reasonable separators when <source> wasn't present.
+		sourceBody := parseNativeContent(tu.source)
 		block.SetAnno("xliff:source-body", &SourceBodyNativeAnnotation{
-			Content:      parseNativeContent(tu.source),
-			SourceAsRead: model.RunsText(block.SourceRuns()),
+			Content:      sourceBody,
+			SourceAsRead: model.RunsEditText(block.SourceRuns()),
+			ReadWhole:    sourceReadsWhole(sourceBody, srcRuns),
 		})
 	} else {
 		// Use <source> content. The single segment and the body
@@ -1437,7 +1439,8 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		block.SetAnno(segNativeKey("s1"), &SegmentNativeAnnotation{Content: srcNative})
 		block.SetAnno("xliff:source-body", &SourceBodyNativeAnnotation{
 			Content:      srcNative,
-			SourceAsRead: model.RunsText(block.SourceRuns()),
+			SourceAsRead: model.RunsEditText(block.SourceRuns()),
+			ReadWhole:    sourceReadsWhole(srcNative, block.SourceRuns()),
 		})
 		// When we dropped the seg-source segments, also clear the
 		// downstream segmentation hints so the writer doesn't try to
@@ -1498,8 +1501,10 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		// the writer reconstruct mrk wrappers and between-mrk
 		// whitespace exactly as the source file had them.
 		block.SetAnno("xliff:target-body", &TargetBodyNativeAnnotation{
-			Locale:  effectiveTargetLang,
-			Content: targetNative,
+			Locale:       effectiveTargetLang,
+			Content:      targetNative,
+			TargetAsRead: model.RunsEditText(block.TargetRuns(effectiveTargetLang)),
+			ReadWhole:    targetReadsWhole(targetNative, targetSegViews(block, effectiveTargetLang)),
 		})
 	}
 	if hasTargetElem {

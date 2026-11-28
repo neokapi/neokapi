@@ -192,3 +192,43 @@ func TestFileHome_ATranslationInItsDocumentTheWriterRefusesIsARefusedOperation(t
 	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops[0].Error)
 	assert.Contains(t, f.read(t, "menu.xlf"), "<target>Potage du jour</target>")
 }
+
+// TestFileHome_AMovedCodeIsWrittenWhereTheTranslationHasIt covers a
+// translation whose inline code was moved, in an XLIFF document. The writer
+// writes the code where the translation has it, with the bytes the file held
+// for it, and the operation is applied.
+func TestFileHome_AMovedCodeIsWrittenWhereTheTranslationHasIt(t *testing.T) {
+	ctx := context.Background()
+	fr := mustEdition(t, "fr")
+	const menu = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="menu.txt" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="bread">
+        <source>We bake <g id="1" ctype="bold">fresh</g> bread<x id="2"/></source>
+        <target>Nous cuisons du pain <g id="1" ctype="bold">frais</g><x id="2"/></target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
+`
+	f := newFixture(t, map[string]string{"menu.xlf": menu})
+	page, err := f.svc.Read(ctx, change.ReadRequest{Doc: "menu.xlf", Editions: []model.EditionKey{fr}})
+	require.NoError(t, err)
+	require.Len(t, page.Blocks, 1)
+	bread := page.Blocks[0]
+	require.Equal(t, `Nous cuisons du pain <x id="1"/>frais<x id="/1"/><x id="2/"/>`, bread.Editions["fr"].Text)
+	at := bread.Ref
+	at.Edition = fr
+	moved := `<x id="2/"/>Nous cuisons du pain <x id="1"/>frais<x id="/1"/>`
+
+	res, err := f.svc.Apply(ctx, change.Set{Ops: []change.Op{setOp(at, bread.Editions["fr"].Rev, moved)}}, person)
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops[0].Error)
+	assert.Equal(t, change.OpApplied, res.Ops[0].Status)
+	assert.Contains(t, f.read(t, "menu.xlf"), `<target><x id="2"/>Nous cuisons du pain <g id="1" ctype="bold">frais</g></target>`)
+
+	page, err = f.svc.Read(ctx, change.ReadRequest{Doc: "menu.xlf", Editions: []model.EditionKey{fr}})
+	require.NoError(t, err)
+	assert.Equal(t, moved, page.Blocks[0].Editions["fr"].Text, "the translation reads back as it was given")
+}

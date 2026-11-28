@@ -1,6 +1,7 @@
 package xliff
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -47,8 +48,8 @@ func TestRenderNativeVerbatim_Roundtrip(t *testing.T) {
 	}
 	// The same IR driven by the runs it was read as round-trips identically —
 	// the two renderers agree whenever the model still says what the IR does.
-	if got := renderNativeWithRuns(nc, nativeToRuns(nc)); got != want {
-		t.Errorf("\nrun-driven got  %q\nwant %q", got, want)
+	if got, err := renderNativeWithRuns(nc, nativeToRuns(nc)); err != nil || got != want {
+		t.Errorf("\nrun-driven got  %q, %v\nwant %q", got, err, want)
 	}
 }
 
@@ -57,12 +58,18 @@ func TestRenderNativeVerbatim_Roundtrip(t *testing.T) {
 // `whitespace-correct --trim-trailing` produces on a target whose last run is a
 // whitespace-only text node behind an inline code: the run is dropped outright,
 // and the IR still has a node for it.
+//
+// Runs that hold other codes than the IR have no place in it. They are
+// refused (errCodesDiffer), where the text was once dealt out to the IR's
+// text nodes in order, around whatever code came next.
 func TestRenderNativeWithRuns_DeletedRunsDoNotReturn(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		ir   string
 		runs []model.Run
 		want string
+		// refused says the runs hold other codes than the IR.
+		refused bool
 	}{
 		{
 			name: "trailing text run deleted behind an inline code",
@@ -81,12 +88,21 @@ func TestRenderNativeWithRuns_DeletedRunsDoNotReturn(t *testing.T) {
 			runs: []model.Run{
 				{Text: &model.TextRun{Text: "Lagre nå straks"}},
 			},
-			want: `Lagre nå straks<g id="2"></g>`,
+			refused: true,
 		},
 		{
-			name: "every run deleted leaves the codes and no text",
+			name:    "every run deleted, the codes with them",
+			ir:      `  <g id="2"> </g>  `,
+			runs:    nil,
+			refused: true,
+		},
+		{
+			name: "every text run deleted leaves the codes and no text",
 			ir:   `  <g id="2"> </g>  `,
-			runs: nil,
+			runs: []model.Run{
+				{PcOpen: &model.PcOpenRun{ID: "2"}},
+				{PcClose: &model.PcCloseRun{ID: "2"}},
+			},
 			want: `<g id="2"></g>`,
 		},
 		{
@@ -104,14 +120,42 @@ func TestRenderNativeWithRuns_DeletedRunsDoNotReturn(t *testing.T) {
 		{
 			name: "opaque code content is never governed by the runs",
 			ir:   `<bpt id="1" ctype="bold">&lt;b></bpt>fox<ept id="1">&lt;/b></ept>`,
-			runs: []model.Run{{Text: &model.TextRun{Text: "rev"}}},
+			runs: []model.Run{
+				{PcOpen: &model.PcOpenRun{ID: "1"}},
+				{Text: &model.TextRun{Text: "rev"}},
+				{PcClose: &model.PcCloseRun{ID: "1"}},
+			},
 			want: `<bpt id="1" ctype="bold">&lt;b></bpt>rev<ept id="1">&lt;/b></ept>`,
+		},
+		{
+			name:    "text with none of the IR's codes",
+			ir:      `<bpt id="1" ctype="bold">&lt;b></bpt>fox<ept id="1">&lt;/b></ept>`,
+			runs:    []model.Run{{Text: &model.TextRun{Text: "rev"}}},
+			refused: true,
+		},
+		{
+			name: "a code moved",
+			ir:   `Lagre <g id="2">nå</g><x id="3"/>`,
+			runs: []model.Run{
+				{Ph: &model.PlaceholderRun{ID: "3"}},
+				{Text: &model.TextRun{Text: "Lagre "}},
+				{PcOpen: &model.PcOpenRun{ID: "2"}},
+				{Text: &model.TextRun{Text: "nå"}},
+				{PcClose: &model.PcCloseRun{ID: "2"}},
+			},
+			refused: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := renderNativeWithRuns(parseNativeContent(tc.ir), tc.runs)
-			if got != tc.want {
-				t.Errorf("\ngot  %q\nwant %q", got, tc.want)
+			got, err := renderNativeWithRuns(parseNativeContent(tc.ir), tc.runs)
+			if tc.refused {
+				if !errors.Is(err, errCodesDiffer) || got != "" {
+					t.Errorf("got %q, %v; want a refusal that writes nothing", got, err)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Errorf("\ngot  %q, %v\nwant %q", got, err, tc.want)
 			}
 		})
 	}
@@ -141,10 +185,10 @@ func TestRenderBodyWithSegments_PreservesBetweenMrkText(t *testing.T) {
 		{ID: "0", Runs: []model.Run{{Text: &model.TextRun{Text: "Segment one."}}}},
 		{ID: "1", Runs: []model.Run{{Text: &model.TextRun{Text: "Segment two."}}}},
 	}
-	got := renderBodyWithSegments(nc, segs)
+	got, err := renderBodyWithSegments(nc, segs)
 	want := `<mrk mid="0" mtype="seg">Segment one.</mrk> <mrk mid="1" mtype="seg">Segment two.</mrk>`
-	if got != want {
-		t.Errorf("\ngot  %q\nwant %q", got, want)
+	if err != nil || got != want {
+		t.Errorf("\ngot  %q, %v\nwant %q", got, err, want)
 	}
 }
 
@@ -161,10 +205,10 @@ func TestRenderBodyWithSegments_PseudoSubstitution(t *testing.T) {
 			{PcClose: &model.PcCloseRun{ID: "1", Type: "fmt:bold", Data: "</b>"}},
 		}},
 	}
-	got := renderBodyWithSegments(nc, segs)
+	got, err := renderBodyWithSegments(nc, segs)
 	want := `<bpt id="1" ctype="bold">&lt;b></bpt>ƒõẋ<ept id="1">&lt;/b></ept>`
-	if got != want {
-		t.Errorf("\ngot  %q\nwant %q", got, want)
+	if err != nil || got != want {
+		t.Errorf("\ngot  %q, %v\nwant %q", got, err, want)
 	}
 }
 
@@ -203,5 +247,29 @@ func TestNativeToRuns_EquivalentToParseInlineContent(t *testing.T) {
 		if !reflect.DeepEqual(want, got) {
 			t.Errorf("nativeToRuns mismatch for %q:\nwant %#v\ngot  %#v", src, want, got)
 		}
+	}
+}
+
+// A code that stands alone carries its sub-flow text with it: the reader
+// gives that text as the run after the code, and a move of the code moves it.
+func TestWriteFromRuns_ACodeMovesWithItsSubFlow(t *testing.T) {
+	nc := parseNativeContent(`A <ph id="1">code<sub>tip</sub></ph> B<x id="2"/>`)
+	read := nativeToRuns(nc)
+	if got, want := model.RunsEditText(read), `A <x id="1/"/>tip B<x id="2/"/>`; got != want {
+		t.Fatalf("read %q, want %q", got, want)
+	}
+	// [text, ph 1, sub text, text, x 2] with x 2 moved to the front.
+	moved := []model.Run{read[4], read[0], read[1], read[2], read[3]}
+	got, err := renderNativeWithRunsOpts(nc, moved, renderOpts{}, true)
+	want := `<x id="2"/>A <ph id="1">code<sub>tip</sub></ph> B`
+	if err != nil || got != want {
+		t.Errorf("\ngot  %q, %v\nwant %q", got, err, want)
+	}
+	if back := nativeToRuns(parseNativeContent(got)); model.RunsEditText(back) != model.RunsEditText(moved) {
+		t.Errorf("reads back %q, given %q", model.RunsEditText(back), model.RunsEditText(moved))
+	}
+	// Without leave to write from the runs, the move is refused.
+	if _, err := renderNativeWithRunsOpts(nc, moved, renderOpts{}, false); !errors.Is(err, errCodesDiffer) {
+		t.Errorf("got %v, want errCodesDiffer", err)
 	}
 }
