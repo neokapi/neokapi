@@ -24,6 +24,15 @@ flaky test, by this tracker's definition (a fix merged between the two runs
 looks the same). Before the failure is cleared, each failed test gets one
 open issue of its own (label flaky, titled with the test), with one comment
 per occurrence, so a second occurrence shows as a second comment.
+
+Test names come from test code, and a subtest name is often built from
+table input, so a name can hold an `@user`, an issue number or a URL. In a
+body each name is an inline code span (code()), which renders none of them;
+a title cannot hold one, so safe_title() drops an `@` or `#` that a word or
+number follows. Only failure records go in: the failure output stays in the
+job log. The tracker reads and writes only issues and comments the
+workflow's bot wrote (BOT_LOGINS), so a person's issue that reuses a label
+and a title, or a comment that copies a marker, changes nothing.
 """
 
 from __future__ import annotations
@@ -37,6 +46,9 @@ import sys
 LABEL = "ci-health"
 FLAKY = "flaky"
 TITLE = "main CI is red"
+# The workflow token's author: "app/github-actions" on an issue,
+# "github-actions" on a comment.
+BOT_LOGINS = {"app/github-actions", "github-actions", "github-actions[bot]"}
 MARK = re.compile(r"<!-- ci-health (\{.*?\}) -->")
 CLEARED = re.compile(r"<!-- ci-health-cleared (\{.*?\}) -->")
 
@@ -51,6 +63,26 @@ def gh_json(*args: str):
 
 
 # ── Pure logic ───────────────────────────────────────────────────────────────
+
+def code(text: str) -> str:
+    """text as an inline code span that nothing in it can end: fenced with
+    one backtick more than its longest run, padded when it starts or ends
+    with one."""
+    longest = max((len(r) for r in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{pad}{text}{pad}{fence}"
+
+
+def safe_title(title: str) -> str:
+    """title with every `@` or `#` that a word or number follows dropped, so
+    it mentions nobody and links no issue."""
+    return re.sub(r"[@#](?=\w)", "", title)
+
+
+def by_bot(item: dict) -> bool:
+    return (item.get("author") or {}).get("login") in BOT_LOGINS
+
 
 def marker(failure: dict) -> str:
     return f"<!-- ci-health {json.dumps(failure, sort_keys=True)} -->"
@@ -100,20 +132,23 @@ def failed_tests(annotations: list[dict]) -> list[str]:
 
 
 def flaky_title(test: str) -> str:
-    return f"Flaky test: {test}"
+    return safe_title(f"Flaky test: {test}")
 
 
 # ── GitHub ───────────────────────────────────────────────────────────────────
 
 def tracking_issue(repo: str):
     issues = gh_json("issue", "list", "--repo", repo, "--state", "open", "--label", LABEL,
-                     "--limit", "1", "--json", "number")
-    return issues[0]["number"] if issues else None
+                     "--limit", "20", "--json", "number,author") or []
+    mine = [i["number"] for i in issues if by_bot(i)]
+    return min(mine) if mine else None
 
 
 def issue_texts(repo: str, number: int) -> list[str]:
+    """The tracking issue's body and the bot's comments: the only places a
+    marker counts."""
     data = gh_json("issue", "view", str(number), "--repo", repo, "--json", "body,comments")
-    return [data.get("body") or ""] + [c.get("body") or "" for c in data.get("comments") or []]
+    return [data.get("body") or ""] + [c.get("body") or "" for c in data.get("comments") or [] if by_bot(c)]
 
 
 def run_failures(repo: str, run: int, attempt: int) -> tuple[list[str], list[str]]:
@@ -140,15 +175,15 @@ def record_flaky(repo: str, test: str, failure: dict, run_url: str, sha: str) ->
        "--description", "a test that failed on main and passed on the next run", "--force")
     title = flaky_title(test)
     found = gh_json("issue", "list", "--repo", repo, "--state", "open", "--label", FLAKY, "--search",
-                    f'"{title}" in:title', "--limit", "20", "--json", "number,title") or []
-    numbers = [i["number"] for i in found if i["title"] == title]
+                    f'"{title}" in:title', "--limit", "20", "--json", "number,title,author") or []
+    numbers = sorted(i["number"] for i in found if i["title"] == title and by_bot(i))
     occurrence = (f"Failed on main in {failure['workflow']} at `{failure['sha'][:9]}`: {failure['url']}\n\n"
                   f"The next run passed at `{sha[:9]}`: {run_url}")
     if numbers:
         gh("issue", "comment", str(numbers[0]), "--repo", repo, "--body", occurrence)
     else:
         gh("issue", "create", "--repo", repo, "--label", FLAKY, "--title", title, "--body",
-           f"`{test}` failed on main, and the next run of the same workflow passed. Each occurrence is a "
+           f"{code(test)} failed on main, and the next run of the same workflow passed. Each occurrence is a "
            f"comment on this issue.\n\n{occurrence}")
 
 
@@ -163,8 +198,8 @@ def main() -> int:
         tests, jobs = run_failures(repo, run, attempt)
         failure = {"workflow": wf, "run": run, "attempt": attempt, "sha": sha, "created": created,
                    "url": url, "tests": tests}
-        named = ("Failed tests:\n" + "".join(f"- `{t}`\n" for t in tests)) if tests else (
-            "No failed Go test was named. Failed jobs: " + ", ".join(f"`{j}`" for j in jobs) + ".")
+        named = ("Failed tests:\n" + "".join(f"- {code(t)}\n" for t in tests)) if tests else (
+            "No failed Go test was named. Failed jobs: " + ", ".join(code(j) for j in jobs) + ".")
         body = (f'"{wf}" finished with "{conclusion}" on main at `{sha[:9]}`.\n\nRun: {url}\n\n{named}\n'
                 f"This stays open until {wf} passes on main again.\n\n{marker(failure)}")
         gh("label", "create", LABEL, "--repo", repo, "--color", "b60205",
@@ -187,7 +222,7 @@ def main() -> int:
         if flaky:
             for t in f["tests"]:
                 record_flaky(repo, t, f, url, sha)
-        tests = ", ".join(f"`{t}`" for t in f["tests"]) or "no named test"
+        tests = ", ".join(code(t) for t in f["tests"]) or "no named test"
         what = "recorded as flaky (the next run passed)" if flaky else "cleared"
         gh("issue", "comment", str(number), "--repo", repo, "--body",
            f"{wf} passed on main at `{sha[:9]}` ({url}). The failure at `{f['sha'][:9]}` ({tests}) is {what}."
@@ -227,6 +262,21 @@ def self_test() -> int:
         failures.append(f"failed tests from annotations: {failed_tests(ann)}")
     if flaky_title("pkg TestA") != "Flaky test: pkg TestA":
         failures.append("flaky issue title")
+    # Names built from table input.
+    for name, want in (("pkg TestMail/to_@alice", "Flaky test: pkg TestMail/to_alice"),
+                       ("pkg TestRef/#123", "Flaky test: pkg TestRef/123"),
+                       ("pkg TestURL/https://example.com/x", "Flaky test: pkg TestURL/https://example.com/x")):
+        if flaky_title(name) != want:
+            failures.append(f"title for {name!r}: {flaky_title(name)!r}, want {want!r}")
+    for name, want in (("pkg TestMail/to_@alice", "`pkg TestMail/to_@alice`"),
+                       ("pkg TestURL/https://example.com/x", "`pkg TestURL/https://example.com/x`"),
+                       ("pkg Test`tick`", "`` pkg Test`tick` ``"),
+                       ("pkg Test```fence", "````pkg Test```fence````")):
+        if code(name) != want:
+            failures.append(f"code span for {name!r}: {code(name)!r}, want {want!r}")
+    if not by_bot({"author": {"login": "app/github-actions"}}) or not by_bot({"author": {"login": "github-actions"}}) \
+            or by_bot({"author": {"login": "someone"}}) or by_bot({}):
+        failures.append("only the workflow's bot counts as the tracker's author")
     if failures:
         print("ci-health self-test: FAIL")
         for f in failures:
