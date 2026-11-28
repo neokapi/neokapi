@@ -91,7 +91,7 @@ services:
 
   # One-shot: create the job queues (visibility timeout mirrors prod).
   sqs-init:
-    image: amazon/aws-cli:2.42.1
+    image: amazon/aws-cli:2.42.3
     depends_on:
       elasticmq:
         condition: service_started
