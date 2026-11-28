@@ -222,9 +222,17 @@ func stageBlockChunk(
 // properties.
 //
 // The properties map is the decoded chunk's own, which the worker reads once
-// and does not send on, so the key is deleted in place.
+// and does not send on, so the key is deleted in place. A block the stamp was
+// the only property of is left with no properties, as ProtoToBlock leaves one
+// whose only property was the source status.
 func dropSettleStamp(b *model.Block) {
+	if _, stamped := b.Properties[store.PropSettledRevision]; !stamped {
+		return
+	}
 	delete(b.Properties, store.PropSettledRevision)
+	if len(b.Properties) == 0 {
+		b.Properties = nil
+	}
 }
 
 // applyStagedPush writes one push's whole transition. Every call on `tx` lands
