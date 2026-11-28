@@ -125,7 +125,7 @@ func (w *Writer) renderRef(block *model.Block) ([]byte, error) {
 		return nil, nil
 	}
 	text := w.getBlockText(block)
-	if err := checkPattern(block, text); err != nil {
+	if err := w.checkPattern(block, text); err != nil {
 		return nil, err
 	}
 	return []byte(text), nil
@@ -141,13 +141,16 @@ func (w *Writer) renderRef(block *model.Block) ([]byte, error) {
 // break a line is a placeholder's data. A branch value is parsed where it sits,
 // as the body of a branch, so a value that closes its branch early or quotes
 // away the closing brace is refused before its bytes reach the output.
-func checkPattern(block *model.Block, text string) error {
-	name := block.ID
-	if block.Name != "" {
-		name = fmt.Sprintf("%s (%s)", block.ID, block.Name)
+//
+// The refusal names the block and the edition written (format.RefuseBlock),
+// so a caller that changed several blocks can refuse that one change.
+func (w *Writer) checkPattern(block *model.Block, text string) error {
+	var locale model.LocaleID
+	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
+		locale = w.Locale
 	}
 	if strings.Contains(text, "\n") {
-		return fmt.Errorf("messageformat writer: block %s holds a line break, and a message is one line", name)
+		return format.RefuseBlock("messageformat", locale, block, errLineBreak)
 	}
 	var err error
 	if inBranch(block) {
@@ -156,10 +159,13 @@ func checkPattern(block *model.Block, text string) error {
 		_, err = parse(text)
 	}
 	if err != nil {
-		return fmt.Errorf("messageformat writer: block %s is not a valid pattern: %w", name, err)
+		return format.RefuseBlock("messageformat", locale, block, fmt.Errorf("the value is not a valid pattern: %w", err))
 	}
 	return nil
 }
+
+// errLineBreak is the refusal of a value that holds a line feed.
+var errLineBreak = errors.New("the value holds a line break, and a message is one line")
 
 // branchOpen opens a select with one branch. A value parsed inside it is read
 // with the context a branch body has in the line: # is the number, and a brace
@@ -200,7 +206,7 @@ func (w *Writer) writeBlock(part *model.Part) error {
 	}
 
 	text := w.getBlockText(block)
-	if err := checkPattern(block, text); err != nil {
+	if err := w.checkPattern(block, text); err != nil {
 		return err
 	}
 

@@ -115,8 +115,9 @@ func (w *Writer) render(ctx context.Context, blocks map[string]*model.Block) err
 		// An email body has no inline-code syntax, so each code's original
 		// data is written back as text.
 		text := model.RenderRunsWithData(b.SourceRuns())
+		var locale model.LocaleID
 		if !w.Locale.IsEmpty() && b.HasTarget(w.Locale) {
-			text = model.RenderRunsWithData(b.TargetRuns(w.Locale))
+			text, locale = model.RenderRunsWithData(b.TargetRuns(w.Locale)), w.Locale
 		} else if b.Name == "" && text == "" {
 			// A skeleton-only merge supplies a block ID and its available target.
 			continue
@@ -133,7 +134,9 @@ func (w *Writer) render(ctx context.Context, blocks map[string]*model.Block) err
 		if f.name == "subject" {
 			subject, err := encodeSubject(text, f.headers.newline)
 			if err != nil {
-				return err
+				// A header value is one line: the subject block is refused,
+				// and the message is not written.
+				return format.RefuseBlock("eml", locale, b, err)
 			}
 			edits = append(edits, replacement{f.span, []byte(subject)})
 		} else {
@@ -166,10 +169,14 @@ func (w *Writer) render(ctx context.Context, blocks map[string]*model.Block) err
 	return err
 }
 
+// errSubjectControl is the refusal of a subject that holds a line break or
+// another control character, which a header value cannot.
+var errSubjectControl = errors.New("the subject contains a control character")
+
 func encodeSubject(text, newline string) (string, error) {
 	for _, r := range text {
 		if r == '\r' || r == '\n' || (r < ' ' && r != '\t') || r == 127 {
-			return "", errors.New("eml: subject contains a control character")
+			return "", errSubjectControl
 		}
 	}
 	if strings.TrimSpace(text) == text && isASCII(text) && !strings.Contains(text, "=?") && len(text) <= 980 {
