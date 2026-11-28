@@ -19,7 +19,7 @@ func TestBuildPushContext_CarriesRecipeSettings(t *testing.T) {
 	build := func(t *testing.T, defaults coreproj.Defaults, server *bproject.ServerSpec) venue.ProjectSettings {
 		t.Helper()
 		defaults.SourceLanguage = "en"
-		proj, err := bproject.InitProject(t.TempDir(), &bproject.Recipe{
+		proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
 			Defaults: defaults,
 			Server:   server,
 		})

@@ -114,7 +114,7 @@ func newUnwrittenProject(t *testing.T) *unwrittenProject {
 	item := func(dir string, cfg map[string]any) coreproj.Collection {
 		return coreproj.Collection{Path: dir + "/en.json", Target: dir + "/{lang}.json", Format: &coreproj.FormatSpec{Name: "json", Config: cfg}}
 	}
-	proj, err := bproject.InitProject(p.root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), p.root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
 		Collections: []coreproj.Collection{
 			item("site", map[string]any{"exceptions": "^body$"}), item("help", nil), item("faq", nil),

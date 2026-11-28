@@ -40,7 +40,7 @@ func TestHandleProjectConfig(t *testing.T) {
 		},
 	}
 
-	_, err := project.InitProject(tmpDir, recipe)
+	_, err := project.InitProject(t.Context(), tmpDir, recipe)
 	require.NoError(t, err)
 
 	origDir := chdir(t, tmpDir)
@@ -69,7 +69,7 @@ func TestHandleProjectConfigWithServer(t *testing.T) {
 		},
 	}
 
-	_, err := project.InitProject(tmpDir, recipe)
+	_, err := project.InitProject(t.Context(), tmpDir, recipe)
 	require.NoError(t, err)
 
 	origDir := chdir(t, tmpDir)
@@ -96,7 +96,7 @@ func TestHandleProjectLsFast(t *testing.T) {
 		},
 	}
 
-	proj, err := project.InitProject(tmpDir, recipe)
+	proj, err := project.InitProject(t.Context(), tmpDir, recipe)
 	require.NoError(t, err)
 
 	_, out, err := handleProjectLsFast(a, proj, MCPLsInput{})
@@ -122,7 +122,7 @@ func TestHandleProjectLsFast_CompoundExtension(t *testing.T) {
 		Collections: []coreproj.Collection{{Path: "i18n/**/*.kbf.json"}},
 	}
 
-	proj, err := project.InitProject(tmpDir, recipe)
+	proj, err := project.InitProject(t.Context(), tmpDir, recipe)
 	require.NoError(t, err)
 
 	_, out, err := handleProjectLsFast(a, proj, MCPLsInput{})
@@ -149,7 +149,7 @@ func TestHandleProjectLsPathFilter(t *testing.T) {
 		},
 	}
 
-	proj, err := project.InitProject(tmpDir, recipe)
+	proj, err := project.InitProject(t.Context(), tmpDir, recipe)
 	require.NoError(t, err)
 
 	_, out, err := handleProjectLsFast(a, proj, MCPLsInput{
@@ -215,7 +215,7 @@ func TestHandleProjectLsFast_FirstMatchingItemClaims(t *testing.T) {
 		},
 	}
 
-	proj, err := project.InitProject(tmpDir, recipe)
+	proj, err := project.InitProject(t.Context(), tmpDir, recipe)
 	require.NoError(t, err)
 
 	_, out, err := handleProjectLsFast(a, proj, MCPLsInput{})

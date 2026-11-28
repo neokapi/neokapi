@@ -105,7 +105,7 @@ func TestInitConnectSendsTheRecipeID(t *testing.T) {
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 	}
 	recipe.ID = coreproj.NewID()
-	_, err = project.InitProject(root, recipe)
+	_, err = project.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	require.NoError(t, runInitConnectCommand(t, root, "--server", srv.URL, "--anonymous"))
@@ -129,7 +129,7 @@ func TestInitConnectSendsTheNameWhenTheRecipeHasNoID(t *testing.T) {
 
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	_, err = project.InitProject(root, &project.Recipe{
+	_, err = project.InitProject(t.Context(), root, &project.Recipe{
 		Version:  coreproj.CurrentVersion,
 		Name:     "Docs",
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},

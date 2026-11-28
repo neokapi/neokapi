@@ -38,7 +38,7 @@ func TestAuthClaimSendsTheCachedTokenOnlyToItsServer(t *testing.T) {
 			t.Setenv("BOWRAIN_SERVER_URL", srv.URL)
 
 			root := t.TempDir()
-			proj, err := project.InitProject(root, &project.Recipe{
+			proj, err := project.InitProject(t.Context(), root, &project.Recipe{
 				Defaults: coreproj.Defaults{SourceLanguage: "en"},
 				Server:   &project.ServerSpec{URL: srv.URL + "/projects/proj123"},
 			})

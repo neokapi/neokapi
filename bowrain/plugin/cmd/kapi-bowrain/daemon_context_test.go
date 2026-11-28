@@ -60,7 +60,7 @@ func TestDaemonPushDeclaresTheRecipeContext(t *testing.T) {
 			},
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 	// The recipe binds the voice by name; the import puts it in the store.
 	_, err = app.ImportProjectContext(t.Context(), proj.Layout.RecipePath, host.ContextImportRequest{})
@@ -113,7 +113,7 @@ func TestDaemonPushRunsThePrePushAutomations(t *testing.T) {
 			}},
 		}},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 	src := filepath.Join(root, "src", "app.xlf")
 	require.NoError(t, os.MkdirAll(filepath.Dir(src), 0o755))

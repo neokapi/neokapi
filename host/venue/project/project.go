@@ -17,6 +17,7 @@
 package project
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -70,7 +71,8 @@ func Load(path string) (*Project, error) {
 // InitProject creates a new kapi recipe at <root>/kapi.yaml and the
 // checkout's .kapi/ cache directory. The supplied recipe is saved
 // verbatim (both framework and bowrain fields).
-func InitProject(root string, recipe *Recipe) (*Project, error) {
+// The recipe's lock is waited for only until ctx is done.
+func InitProject(ctx context.Context, root string, recipe *Recipe) (*Project, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("absolute path: %w", err)
@@ -94,7 +96,7 @@ func InitProject(root string, recipe *Recipe) (*Project, error) {
 	if recipe.Name == "" {
 		recipe.Name = name
 	}
-	if err := SaveRecipe(recipePath, recipe); err != nil {
+	if err := SaveRecipeContext(ctx, recipePath, recipe); err != nil {
 		return nil, fmt.Errorf("save recipe: %w", err)
 	}
 

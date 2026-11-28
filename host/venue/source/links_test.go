@@ -32,7 +32,7 @@ func TestPushReadsNoLinkOutOfTheProject(t *testing.T) {
 	link := filepath.Join(root, "src", "fr.json")
 	require.NoError(t, os.Symlink(secret, link))
 
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults:    coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
 		Collections: []coreproj.Collection{{Path: "src/*.json"}},
 	})
@@ -68,7 +68,7 @@ func TestPushReadsNoTargetLinkOutOfTheProject(t *testing.T) {
 	before, err := os.Stat(secret)
 	require.NoError(t, err)
 
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
 		Collections: []coreproj.Collection{{Content: []coreproj.ContentItem{
 			{Path: "src/en.json", Target: "src/{lang}.json"},
