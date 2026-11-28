@@ -3,6 +3,18 @@ package connector
 import (
 	"fmt"
 	"io"
+
+	"github.com/neokapi/neokapi/core/termtext"
+)
+
+// The longest a field of one unwritten translation is printed, in characters.
+// A block's name and the reason that quotes it come from the server that sent
+// the translation, so each is printed as plain text of a bounded length.
+const (
+	unwrittenFileLimit     = 200
+	unwrittenLanguageLimit = 40
+	unwrittenBlockLimit    = 120
+	unwrittenReasonLimit   = 400
 )
 
 // UnwrittenCount names how many translations a pull could not write: "1
@@ -16,14 +28,19 @@ func UnwrittenCount(n int) string {
 
 // WriteUnwritten lists the translations a pull could not write, one per line
 // with its file, language, block and the reason it was refused. It writes
-// nothing when there are none.
+// nothing when there are none. Each field is printed through termtext.Plain:
+// a control character in it becomes a space, and a long one is cut.
 func WriteUnwritten(w io.Writer, unwritten []UnwrittenEdition) {
 	if len(unwritten) == 0 {
 		return
 	}
 	fmt.Fprintf(w, "%s. Every other translation was written, and the next pull tries these again:\n", UnwrittenCount(len(unwritten)))
 	for _, u := range unwritten {
-		fmt.Fprintf(w, "  %s (%s), block %s: %s\n", u.File, u.Language, u.Block, u.Reason)
+		fmt.Fprintf(w, "  %s (%s), block %s: %s\n",
+			termtext.Plain(u.File, unwrittenFileLimit),
+			termtext.Plain(u.Language, unwrittenLanguageLimit),
+			termtext.Plain(u.Block, unwrittenBlockLimit),
+			termtext.Plain(u.Reason, unwrittenReasonLimit))
 	}
 }
 

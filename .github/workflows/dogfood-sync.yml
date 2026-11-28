@@ -178,7 +178,13 @@ jobs:
           set -euo pipefail
           detail=""
           if [ -s "$UP_STREAM" ]; then
-            detail="$(jq -r 'select(.type == "result") | .unwritten[]? | "\(.file) (\(.language)), block \(.block): \(.reason)"' "$UP_STREAM")"
+            # A block's name and the reason that quotes it come from the
+            # server. Each field is one bounded line with no control character
+            # and no backtick, so none of them can close the code fence it is
+            # shown in or add a line to the summary or the pull request.
+            detail="$(jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:400];
+              select(.type == "result") | .unwritten[]?
+              | "\(.file | plain) (\(.language | plain)), block \(.block | plain): \(.reason | plain)"' "$UP_STREAM")"
           fi
           count=0
           if [ -n "$detail" ]; then
