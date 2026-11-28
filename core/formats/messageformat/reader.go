@@ -19,7 +19,7 @@ import (
 // propLine records the 1-based source line a block was read from.
 //
 // Advisory (model.AdvisoryPropertyPrefix), so it is carried but never hashed
-// into the block's identity — and so it never reaches the transfer hash either
+// into the block's identity, and so it never reaches the transfer hash either
 // (model.ComputeRecordHash). A file here is one pattern per line, so a
 // line inserted at the top moves every locator below it; letting one identify a
 // block would report a file's whole tail as changed on an edit that touched one
@@ -51,7 +51,7 @@ var (
 // stores the document, and Read parses one MessageFormat message per line via a
 // bufio window (never io.ReadAll), holding just the in-progress line. A syntax
 // error therefore surfaces on the Read channel (PartResult.Error) rather than
-// from Open — the streaming consequence of not pre-parsing the whole file. That
+// from Open: the streaming consequence of not pre-parsing the whole file. That
 // error is propagated, never swallowed, by the file runner (feedReader) and the
 // subfilter driver, which both check PartResult.Error. See [AD-005].
 func (r *Reader) StreamingReader() {}
@@ -129,7 +129,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// Stream one line at a time via a bufio window so only the in-progress line
 	// is held (bounded memory). The read is bounded by the shared safeio byte
 	// budget: an unbounded/oversized stream fails with a typed error (identical
-	// limit across CLI/server/WASM — see core/safeio). Unlike a bufio.Scanner,
+	// limit across CLI/server/WASM, see core/safeio). Unlike a bufio.Scanner,
 	// ReadString imposes no per-line token cap, so an over-long single line is
 	// read (up to the byte budget) rather than rejected.
 	bom, body, err := format.SplitBOMReader(safeio.DefaultBudget().Reader(r.Doc.Reader))
@@ -180,13 +180,13 @@ func splitLineEnding(raw string) (content, ending string) {
 
 // emitLine parses one message line and emits its parts (framing prose,
 // translatable segments, and skeleton entries). It returns false when the read
-// should stop — either the context was cancelled mid-emit or a parse error was
+// should stop: either the context was cancelled mid-emit or a parse error was
 // already surfaced on the channel.
 func (r *Reader) emitLine(ctx context.Context, ch chan<- model.PartResult, content, lineEnding string, lineNum int, blockCounter, contentCounter *int) bool {
 	// The builder is scoped to this line, not to the document: the line scope
 	// already makes every name unique across lines, so only names repeating
 	// WITHIN one message need an ordinal. Keeping it here also keeps the
-	// reader's memory bounded — a document-wide builder would retain a name per
+	// reader's memory bounded: a document-wide builder would retain a name per
 	// block and this reader streams (see StreamingReader).
 	var names model.NameBuilder
 
@@ -205,7 +205,7 @@ func (r *Reader) emitLine(ctx context.Context, ch chan<- model.PartResult, conte
 	pl := parsedLine{lineNum: lineNum, raw: content, nodes: nodes}
 
 	// emitFrames surfaces the literal prose that frames a plural/select branch
-	// (the sentence frame around a picker) as non-translatable content blocks —
+	// (the sentence frame around a picker) as non-translatable content blocks,
 	// visible to ingestion, skipped by MT. It is a no-op when
 	// ExtractNonTranslatableContent is off, keeping the part stream (and thus
 	// parity) byte-identical to the prior behavior. The framing text rides only
@@ -240,8 +240,8 @@ func (r *Reader) emitLine(ctx context.Context, ch chan<- model.PartResult, conte
 	if r.skeletonStore != nil {
 		// Keep the line in the skeleton and bind each segment's slot to its
 		// block, so an edit reaches the line or branch it was read from. The
-		// picker syntax and the whitespace at the edges of each slot stay in
-		// the skeleton.
+		// picker syntax and the line ending stay in the skeleton. White space
+		// at the edges of a slot is the block's content.
 		if !emitFrames() {
 			return false
 		}
@@ -296,7 +296,7 @@ func newContentBlock(id, name, text string, lineNum int) *model.Block {
 //
 // A MessageFormat file has no keys: it is one pattern per line, and the line is
 // the only structure the author controls. So unlike PO or properties, this
-// format has no natural key to name blocks by, and the line ordinal stays — the
+// format has no natural key to name blocks by, and the line ordinal stays: the
 // same positional gap the prose formats have (see
 // core/formats/identity_conformance_test.go). What the scope does fix is
 // collision: a branch path like `count.one` repeats on every line that picks on

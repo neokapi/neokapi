@@ -22,11 +22,13 @@ overview: |
   passage. Java's deprecated `choice` format is rejected with an error.
 limitations:
   - Each line is parsed as a self-contained pattern; a single pattern spanning multiple lines is not supported.
+  - A line break cannot be written into a pattern. One at an end of an edited block is left out, and one inside a block makes the writer refuse the document.
   - The deprecated ICU `choice` format is not supported and is reported as an error.
   - There are no configurable parameters; upstream output options such as plural-form expansion or pretty-printing are not exposed.
 processingNotes:
   - Plain and simple-placeholder patterns extract as one block per line; plural / select / selectordinal patterns extract one block per branch body.
   - Placeholders are represented as inline runs (`icu:argument`, `icu:number` for `#`) so they survive translation intact.
+  - White space at the ends of a pattern or of a branch body is part of its block, because ICU formats a message with it.
   - Blank lines and trailing newlines round-trip as skeleton; with a skeleton store active, output is byte-exact.
 examples:
   - title: Translate ICU patterns
