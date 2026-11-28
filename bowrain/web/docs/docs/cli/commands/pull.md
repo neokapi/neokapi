@@ -50,6 +50,7 @@ kapi pull --concepts
 | `--force`    | Re-download everything, ignoring what the tree already holds                | `false` |
 | `--dry-run`  | Show what would be pulled without changing files                            | `false` |
 | `--concepts` | Sync only the workspace terms (concepts + relations) into the local terms store; no content transport, no automations | `false` |
+| `--fail-on-unwritten` | Exit `1` when a translation could not be written, instead of reporting it and writing the rest | `false` |
 
 ## What pull writes
 
@@ -89,11 +90,42 @@ Pull also reports what it did not apply:
   how it governs them. For a collection this recipe declares, `kapi.yaml`
   decides. Pull reports a point, channel or voice that differs on the server,
   and you resolve it in git.
+- **Unwritten translations.** A translation your checkout cannot take into its
+  file is not written. The recipe may keep its block out of translation, or the
+  file's format may have no place for the change. Pull writes every other
+  translation, in the same file and in every other file. It lists each
+  unwritten one with its file, block, language and the reason, and exits `0`.
+
+## Unwritten translations
+
+Pull keeps each unwritten translation in the checkout's state and moves on, so
+the server sends nothing twice. Every later pull of that language tries the
+kept translations again. One leaves the list when it is written, or when the
+server sends a newer translation of the same block. `kapi pull --force` reads
+everything from the server again and keeps none.
+
+```text
+Pulled 12 blocks for 1 locales
+Updated 3 file(s)
+1 translation was not written. Every other translation was written, and the next pull tries these again:
+  site/nb.json (nb), block title: unsupported: site/en.json marks block title as content an edit does not change, such as code
+```
+
+With `--json`, the same list is `unwritten`: one object per translation, with
+`file`, `block`, `language` and `reason`.
+
+A file that cannot be written at all still fails the pull: a format no
+installed plugin reads, or a path the checkout cannot write. Nothing is kept
+for it, and the next pull is sent the same changes again.
 
 ## Exit codes
 
-- `0`: success (changes pulled or already up to date)
-- `1`: error (server unavailable, auth failed, and so on)
+- `0`: success (changes pulled or already up to date), unwritten translations
+  reported
+- `1`: error (server unavailable, auth failed, a file that cannot be written,
+  and so on)
+- `--fail-on-unwritten` moves a pull that could not write a translation into
+  `1`, for a pipeline that would rather stop than deliver the rest
 
 ## Related commands
 

@@ -1,0 +1,263 @@
+package source
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/format"
+	jsonfmt "github.com/neokapi/neokapi/core/formats/json"
+	"github.com/neokapi/neokapi/core/model"
+	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/ref/refcache"
+	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
+	"github.com/neokapi/neokapi/host/venue/config"
+	bproject "github.com/neokapi/neokapi/host/venue/project"
+)
+
+// keepingWriter is a JSON writer that writes the translation of the keys in
+// keep as the wording keep gives, whatever translation the block holds: a
+// writer that drops a change. The change service refuses a change that leaves
+// its file as it was.
+type keepingWriter struct {
+	*jsonfmt.Writer
+	keep map[string]string
+}
+
+func (w keepingWriter) Write(ctx context.Context, parts <-chan *model.Part) error {
+	kept := make(chan *model.Part)
+	go func() {
+		defer close(kept)
+		for p := range parts {
+			if b, ok := p.Resource.(*model.Block); ok && !w.Locale.IsEmpty() && b.HasTarget(w.Locale) {
+				if text, ok := w.keep[b.Name]; ok {
+					b.SetTargetRuns(w.Locale, []model.Run{model.TextR(text)})
+				}
+			}
+			kept <- p
+		}
+	}()
+	return w.Writer.Write(ctx, kept)
+}
+
+// unwrittenProject is a project of three JSON catalogs translated into
+// French, connected to a server that answers a pull with the blocks in served
+// at cursor. Two of its translations cannot be written:
+//
+//   - site/en.json keeps its body key out of translation, so the change
+//     service refuses the translation of it the server holds;
+//   - the JSON writer keeps the French wording of the keys in keep, so a new
+//     translation of help/en.json's topic leaves its file as it was.
+type unwrittenProject struct {
+	root   string
+	conn   *BowrainSourceConnector
+	served []apiclient.SyncBlock
+	cursor int64
+	keep   map[string]string
+}
+
+const (
+	unwrittenSite = `{"title": "Bienvenue", "body": "Read this first", "last": "Terminé"}` + "\n"
+	unwrittenHelp = `{"topic": "Premiers pas"}` + "\n"
+)
+
+func newUnwrittenProject(t *testing.T) *unwrittenProject {
+	t.Helper()
+	p := &unwrittenProject{root: t.TempDir(), cursor: 42, keep: map[string]string{"topic": "Premiers pas"}}
+	for name, body := range map[string]string{
+		"site/en.json": `{"title": "Welcome", "body": "Read this first", "last": "Done"}` + "\n",
+		"site/fr.json": `{"title": "Bienvenue", "body": "Read this first", "last": "Fini"}` + "\n",
+		"help/en.json": `{"topic": "Getting started"}` + "\n",
+		"help/fr.json": unwrittenHelp,
+		"faq/en.json":  `{"why": "Why?"}` + "\n",
+		"faq/fr.json":  `{"why": "Pourquoi ?"}` + "\n",
+	} {
+		path := filepath.Join(p.root, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
+	}
+
+	app := testApp(t)
+	app.InitRegistries()
+	app.FormatReg.RegisterWriter("json", func() format.DataFormatWriter {
+		return keepingWriter{Writer: jsonfmt.NewWriter(), keep: p.keep}
+	})
+
+	mux := http.NewServeMux()
+	metaPath := "/api/v1/projects/proj123"
+	mux.HandleFunc(metaPath, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(apiclient.ProjectMetadata{ID: "proj123", DefaultSourceLanguage: "en", TargetLanguages: []string{"fr"}})
+	})
+	mux.HandleFunc(metaPath+"/sync/main/pull", func(w http.ResponseWriter, r *http.Request) {
+		// The feed is forward-only: a client at the server's position is
+		// served nothing.
+		blocks := p.served
+		if at, _ := strconv.ParseInt(r.URL.Query().Get("cursor"), 10, 64); at >= p.cursor {
+			blocks = nil
+		}
+		_ = json.NewEncoder(w).Encode(apiclient.RichPullResponse{Cursor: p.cursor, Blocks: blocks})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	item := func(dir string, cfg map[string]any) coreproj.Collection {
+		return coreproj.Collection{Path: dir + "/en.json", Target: dir + "/{lang}.json", Format: &coreproj.FormatSpec{Name: "json", Config: cfg}}
+	}
+	proj, err := bproject.InitProject(p.root, &bproject.Recipe{
+		Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
+		Collections: []coreproj.Collection{
+			item("site", map[string]any{"exceptions": "^body$"}), item("help", nil), item("faq", nil),
+		},
+		Server: &bproject.ServerSpec{URL: srv.URL + "/projects/proj123", Stream: "main"},
+	})
+	require.NoError(t, err)
+	client := apiclient.NewProjectBearerClient(srv.URL, "proj123", "test-token")
+	client.SetStream("main")
+	p.conn = &BowrainSourceConnector{
+		app: app, project: proj, client: client, formatReg: app.FormatReg,
+		cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, config.NormalizeServerURL(srv.URL), "proj123"),
+		stream: "main", maxBatch: 1000,
+	}
+	t.Cleanup(func() { _ = p.conn.Close() })
+	return p
+}
+
+// serve makes the server hold french as the translation of each key of the
+// item, for the next pull.
+func (p *unwrittenProject) serve(t *testing.T, item string, french map[string]string) {
+	t.Helper()
+	blocks, err := p.conn.readBlocks(context.Background(), filepath.Join(p.root, filepath.FromSlash(item)), "json")
+	require.NoError(t, err)
+	served := 0
+	for _, b := range blocks {
+		if text, ok := french[b.Name]; ok {
+			b.SetTargetRuns("fr", []model.Run{model.TextR(text)})
+			p.served = append(p.served, apiclient.BlockToSyncBlock(b, item))
+			served++
+		}
+	}
+	require.Equal(t, len(french), served, "%s holds a block for every key", item)
+}
+
+func (p *unwrittenProject) read(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(p.root, filepath.FromSlash(name)))
+	require.NoError(t, err)
+	return string(b)
+}
+
+// TestPull_WritesTheRestAndReportsAnEditionItCannotWrite pins a pull that
+// meets translations the change service refuses. The pull writes every other
+// translation, of the same file and of every other file, reports each refused
+// one with its file, block, language and reason, and succeeds. The project's
+// position moves, so the server sends nothing twice. A refused translation is
+// kept beside the position and tried again on every later pull of its
+// language, until it is written or the server sends a newer one.
+func TestPull_WritesTheRestAndReportsAnEditionItCannotWrite(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "site/en.json", map[string]string{"title": "Bienvenue", "body": "Lisez ceci d'abord", "last": "Terminé"})
+	p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
+	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
+
+	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, unwrittenSite, p.read(t, "site/fr.json"), "the other translation of the file is written, and the refused one is not")
+	assert.Equal(t, unwrittenHelp, p.read(t, "help/fr.json"), "the file the writer does not change stays")
+	assert.Equal(t, `{"why": "Pourquoi donc ?"}`+"\n", p.read(t, "faq/fr.json"), "the other file is written")
+	require.Len(t, res.Unwritten, 2)
+	topic, body := res.Unwritten[0], res.Unwritten[1]
+	assert.Equal(t, bowrainconn.UnwrittenEdition{File: "help/fr.json", Block: "topic", Language: "fr", Reason: topic.Reason}, topic)
+	assert.Contains(t, topic.Reason, "would be dropped")
+	assert.Equal(t, bowrainconn.UnwrittenEdition{File: "site/fr.json", Block: "body", Language: "fr", Reason: body.Reason}, body)
+	assert.Contains(t, body.Reason, "content an edit does not change")
+	assert.Equal(t, 5, res.BlocksPulled)
+	assert.EqualValues(t, 42, p.conn.refs.Ref("main").Content, "the position moves past what the server sent")
+
+	t.Run("the next pull is served nothing and tries them again", func(t *testing.T) {
+		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		require.NoError(t, err)
+		assert.Zero(t, res.BlocksPulled, "the server sends nothing twice")
+		assert.Equal(t, []bowrainconn.UnwrittenEdition{topic, body}, res.Unwritten)
+		assert.Equal(t, unwrittenSite, p.read(t, "site/fr.json"))
+		assert.Equal(t, unwrittenHelp, p.read(t, "help/fr.json"))
+	})
+
+	t.Run("a pull of another language leaves them held", func(t *testing.T) {
+		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{Locales: []model.LocaleID{"de"}})
+		require.NoError(t, err)
+		assert.Empty(t, res.Unwritten, "the pull did not try them")
+		res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		require.NoError(t, err)
+		assert.Len(t, res.Unwritten, 2, "and the next pull of their language does")
+	})
+
+	t.Run("a newer translation from the server takes a held one's place", func(t *testing.T) {
+		p.served, p.cursor = nil, 43
+		p.serve(t, "help/en.json", map[string]string{"topic": "Pour bien commencer"})
+		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		require.NoError(t, err)
+		assert.Len(t, res.Unwritten, 2)
+		assert.EqualValues(t, 43, p.conn.refs.Ref("main").Content)
+	})
+
+	t.Run("a held translation is written once the writer takes it", func(t *testing.T) {
+		delete(p.keep, "topic")
+		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, []bowrainconn.UnwrittenEdition{body}, res.Unwritten)
+		assert.Equal(t, `{"topic": "Pour bien commencer"}`+"\n", p.read(t, "help/fr.json"), "the file holds the newer translation")
+
+		res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, []bowrainconn.UnwrittenEdition{body}, res.Unwritten, "the other one is still held")
+	})
+}
+
+// TestPull_AForcedPullDropsWhatWasHeld pins that a pull which restarts the
+// stream forgets the translations kept for another try: the server sends
+// every translation again.
+func TestPull_AForcedPullDropsWhatWasHeld(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
+	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	require.Len(t, res.Unwritten, 1)
+	held := bproject.LoadSyncCache(p.conn.project.Layout).Unwritten
+	require.Len(t, held["main"], 1, "the translation is kept in the checkout's sync cache")
+
+	// The server no longer holds the translation, so a replay sends none.
+	p.served, p.cursor = nil, 44
+	res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{Force: true})
+	require.NoError(t, err)
+	assert.Empty(t, res.Unwritten)
+	assert.Empty(t, bproject.LoadSyncCache(p.conn.project.Layout).Unwritten)
+}
+
+// TestPull_AFailureThatIsNoRefusalStillStopsThePull pins what stays a
+// failure: a translation whose file cannot be written at all, here because
+// its place is taken by a directory, fails the pull and leaves the position
+// where it was.
+func TestPull_AFailureThatIsNoRefusalStillStopsThePull(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
+	blocked := filepath.Join(p.root, "faq", "fr.json")
+	require.NoError(t, os.Remove(blocked))
+	require.NoError(t, os.MkdirAll(filepath.Join(blocked, "taken"), 0o755))
+
+	_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cursor not advanced")
+	assert.Zero(t, p.conn.refs.Ref("main").Content)
+}

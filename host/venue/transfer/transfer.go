@@ -67,7 +67,7 @@ type PushResult struct {
 	AssetErrors  []string
 
 	// Ingest is what the server did with the upload: applied, queued, or
-	// unknown. A failed ingest never reaches here — it is an error from the
+	// unknown. A failed ingest never reaches here: it is an error from the
 	// connector's Push, which also leaves the sync cache unwritten.
 	Ingest string
 
@@ -121,11 +121,16 @@ type PullResult struct {
 	CollectionsObserved  int
 	GovernanceDiverged   []string
 	GovernanceDivergence []string
+
+	// Unwritten lists the translations the pull could not write into their
+	// files. Every other translation was written, and each of these is kept
+	// and tried again by the next pull of its language.
+	Unwritten []connector.UnwrittenEdition
 }
 
 // Push uploads proj's changed content to its venue and returns both the result
-// and the open connector, so a caller that continues the exchange — `up` pulls
-// straight back — reuses the same connection rather than opening a second one.
+// and the open connector, so a caller that continues the exchange (`up` pulls
+// straight back) reuses the same connection rather than opening a second one.
 // The caller closes it. proj is the project the caller resolved; a transfer
 // never looks for one of its own.
 //
@@ -288,6 +293,7 @@ func Pull(ctx context.Context, conn *source.BowrainSourceConnector, locales []st
 		CollectionsObserved:  result.CollectionsObserved,
 		GovernanceDiverged:   result.GovernanceDiverged,
 		GovernanceDivergence: result.GovernanceDivergence,
+		Unwritten:            result.Unwritten,
 	}
 	if dryRun {
 		pr.DryRun = true

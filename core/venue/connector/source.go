@@ -38,33 +38,32 @@ type PushResult struct {
 
 	// UndeclaredCollections names recipe-owned collections the server holds
 	// that this push no longer declares. Reported so the push can say so, never
-	// deleted — the content grouped under them is still there.
+	// deleted: the content grouped under them is still there.
 	UndeclaredCollections []string
 
 	// AssetsFailed counts media assets this push tried and failed to upload.
-	// Asset upload is best-effort per asset — one unreachable blob must not
-	// abandon the content already stored — but "best-effort" is not
-	// "unreported": an image that never arrived is content the reader will not
-	// see, and AssetsPushed alone cannot distinguish "nothing to send" from
-	// "everything was refused".
+	// Asset upload is best-effort per asset, so one unreachable blob does not
+	// abandon the content already stored. Each failure is still reported: an
+	// image that never arrived is content the reader will not see, and
+	// AssetsPushed alone cannot distinguish "nothing to send" from "everything
+	// was refused".
 	AssetsFailed int
 
 	// AssetErrors names the first few asset failures, so the count above points
 	// at something actionable rather than only asserting that something broke.
 	AssetErrors []string
 
-	// Ingest reports what the SERVER did with this push, not what the client
-	// sent it. The commit is answered with 202 Accepted and a push id: the
-	// content is applied later by a worker, so a client that stops at the 202
-	// has reported success for work that may still fail — and it has already
-	// recorded the pushed hashes, so the next push sees nothing to send and the
-	// content is stranded. One of:
+	// Ingest reports what the SERVER did with this push. The commit is
+	// answered with 202 Accepted and a push id, and a worker applies the
+	// content later. A client that stops at the 202 has reported success for
+	// work that may still fail. It has also recorded the pushed hashes, so the
+	// next push sees nothing to send and the content is stranded. One of:
 	//
-	//	IngestApplied   — the server's ingest job completed.
-	//	IngestQueued    — accepted, not yet confirmed within the wait window.
-	//	IngestUnknown   — the server could not be asked (no job system, older
-	//	                  server, status call failed).
-	//	""              — nothing was sent (dry run, up-to-date).
+	//	IngestApplied   the server's ingest job completed.
+	//	IngestQueued    accepted, not yet confirmed within the wait window.
+	//	IngestUnknown   the server could not be asked (no job system, older
+	//	                server, status call failed).
+	//	""              nothing was sent (dry run, up-to-date).
 	//
 	// An ingest that FAILED is never a field: it is an error from Push, and the
 	// sync cache is left unwritten so the next push sends the content again.
@@ -112,13 +111,13 @@ type PullResult struct {
 	LocalesCount int
 
 	// DecisionsStaged is how many server-ledger decisions the pull reconciled
-	// into the working store. Staged, not committed — the pull reports the
+	// into the working store. Staged, not committed: the pull reports the
 	// count so an arriving decision is never invisible, and `kapi commit`
 	// remains the only door into the tracked record.
 	DecisionsStaged int
 
 	// ItemsRetired is how many items the server still streams translations
-	// for whose source file this checkout no longer has — deleted or renamed
+	// for whose source file this checkout no longer has: deleted or renamed
 	// after it was pushed (push is additive-only, so the server never
 	// forgets). Nothing can be written for them, now or on any retry, so the
 	// pull skips them and moves the cursor on rather than wedging the stream.
@@ -131,7 +130,7 @@ type PullResult struct {
 	DecisionsSkipped int
 
 	// CollectionsObserved is how many collections the server reported. They are
-	// recorded as observation only — a pull never rewrites the governance the
+	// recorded as observation only: a pull never rewrites the governance the
 	// recipe declares.
 	CollectionsObserved int
 
@@ -140,10 +139,28 @@ type PullResult struct {
 	// resolved here, because kapi.yaml is the authority.
 	GovernanceDiverged []string
 
-	// GovernanceDivergence says which part of each one differs — its point, its
-	// channel, its voice — as "<collection>: <parts>". The names alone leave a
+	// GovernanceDivergence says which part of each one differs (its point, its
+	// channel, its voice) as "<collection>: <parts>". The names alone leave a
 	// reader diffing two sides they cannot see.
 	GovernanceDivergence []string
+
+	// Unwritten lists the translations the pull could not write into their
+	// files, in order of file, block and language. Every other translation
+	// was written. The pull keeps each one and tries it again on every later
+	// pull of its language.
+	Unwritten []UnwrittenEdition
+}
+
+// UnwrittenEdition is one translation a pull could not write into its file.
+type UnwrittenEdition struct {
+	// File is the translation's file, relative to the project root.
+	File string `json:"file"`
+	// Block is the key of the block the translation belongs to.
+	Block string `json:"block"`
+	// Language is the language of the translation.
+	Language string `json:"language"`
+	// Reason is why the translation was refused.
+	Reason string `json:"reason"`
 }
 
 // SourceConnector represents a content source that pushes to and pulls from Bowrain.

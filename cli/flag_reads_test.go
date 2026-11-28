@@ -579,6 +579,7 @@ func TestUpFlagsEachHaveAnEffect(t *testing.T) {
 		{flag: "server", fx: fx, base: p, with: []string{"--server"}, refusal: "server"},
 		{flag: "timeout", fx: fx, base: p, with: []string{"--timeout", "1m"}, refusal: "--timeout applies to a server run"},
 		{flag: "fail-on-incomplete-watch", fx: fx, base: p, with: []string{"--fail-on-incomplete-watch"}, refusal: "--fail-on-incomplete-watch applies to a server run"},
+		{flag: "fail-on-unwritten", fx: fx, base: p, with: []string{"--fail-on-unwritten"}, refusal: "--fail-on-unwritten applies to a server run"},
 	}...)
 	runRows(t, NewUpCmd, rows)
 }

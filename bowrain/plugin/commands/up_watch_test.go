@@ -104,7 +104,7 @@ func TestServerUpJSONDocument_NamesTheRunAtStartAndInTheResult(t *testing.T) {
 	emitServerEvents(stream, 2)
 	require.NoError(t, writeServerUpResult(cmd, stream, cli.ConvergeOutput{Passes: 2, Converged: true},
 		&apiclient.ConvergenceRun{ID: "r1", State: "converged", Passes: 2},
-		watchOutcome{Complete: true, Reason: watchDone}))
+		watchOutcome{Complete: true, Reason: watchDone}, nil))
 
 	var started, result map[string]any
 	for line := range strings.SplitSeq(strings.TrimSpace(w.buf.String()), "\n") {
@@ -146,7 +146,7 @@ func TestServerUpJSONDocument_AnIncompleteWatchIsRecorded(t *testing.T) {
 
 	require.NoError(t, writeServerUpResult(cmd, stream, cli.ConvergeOutput{Passes: 1},
 		&apiclient.ConvergenceRun{ID: "r1", State: "running", Passes: 1},
-		watchOutcome{Reason: watchStreamError, Detail: "HTTP 504"}))
+		watchOutcome{Reason: watchStreamError, Detail: "HTTP 504"}, nil))
 
 	var result map[string]any
 	for line := range strings.SplitSeq(strings.TrimSpace(w.buf.String()), "\n") {

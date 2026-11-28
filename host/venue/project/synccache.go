@@ -54,6 +54,14 @@ type SyncCache struct {
 	// push sends the writes whose identity differs, and no other.
 	WritesSent map[string]map[string]string `json:"writes_sent,omitempty"`
 
+	// Unwritten holds, per stream, the translations a pull received and could
+	// not write into their files (HeldEdition). The position in the ref cache
+	// moves past them, so they are kept here for the next pull to try again.
+	// A cache that is lost while the position stands loses them: the server
+	// sends one again only when it changes, or on a pull that replays the
+	// feed.
+	Unwritten map[string][]HeldEdition `json:"unwritten,omitempty"`
+
 	// SettingsSynced is the hash of the recipe-owned project settings the venue
 	// last confirmed holding (venue.ProjectSettings.Hash). A push with nothing
 	// else to send contacts the venue only when the recipe's settings hash

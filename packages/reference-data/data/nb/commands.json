@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-24T05:28:14Z",
+  "generatedAt": "2026-11-28T10:08:42Z",
   "commands": [
     {
       "id": "add",
@@ -9745,6 +9745,12 @@
         {
           "name": "fail-on-unknown",
           "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "fail-on-unwritten",
+          "usage": "server venue: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest",
           "default": "false",
           "type": "bool"
         },
