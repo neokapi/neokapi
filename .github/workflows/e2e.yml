@@ -210,7 +210,9 @@ jobs:
             COMMIT=${{ steps.meta.outputs.commit }}
             BUILD_DATE=${{ steps.meta.outputs.build_date }}
           cache-from: type=gha,scope=bowrain-server
-          # main saves the layer cache; a dispatch on a branch reads it.
+          # main saves the layer cache; a dispatch on a branch reads it. The
+          # nightly run is the only writer of this scope: the deploy builds
+          # (_build-server-images.yml) read it and write none.
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-server' || '' }}
 
       - name: Build and push worker image
@@ -227,7 +229,9 @@ jobs:
             COMMIT=${{ steps.meta.outputs.commit }}
             BUILD_DATE=${{ steps.meta.outputs.build_date }}
           cache-from: type=gha,scope=bowrain-worker
-          # main saves the layer cache; a dispatch on a branch reads it.
+          # main saves the layer cache; a dispatch on a branch reads it. The
+          # nightly run is the only writer of this scope: the deploy builds
+          # (_build-server-images.yml) read it and write none.
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-worker' || '' }}
 
       - name: Build and push web image

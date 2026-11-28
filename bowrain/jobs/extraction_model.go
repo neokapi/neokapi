@@ -10,6 +10,11 @@ const (
 	ExtractionStatusProcessing ExtractionJobStatus = "processing"
 	ExtractionStatusCompleted  ExtractionJobStatus = "completed"
 	ExtractionStatusFailed     ExtractionJobStatus = "failed"
+	// ExtractionStatusHeld is a file's extraction that the workspace's AI
+	// usage limit refused. It is no job yet: it names no push, sits on no
+	// queue and counts for no step. The project's next extraction trigger
+	// that finds the limit lifted turns it into a queued job.
+	ExtractionStatusHeld ExtractionJobStatus = "held"
 )
 
 // ExtractionJob represents an async entity/term extraction request.
