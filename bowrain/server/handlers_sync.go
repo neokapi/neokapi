@@ -522,9 +522,8 @@ func requestReviewReach(c *echo.Context) *jobs.PushReviewReach {
 // refusing to store it would lose work over a permission the pusher can be
 // granted afterwards.
 //
-// A verdict filed under sourceLanguage approves a source. Its refusal carries
-// a reason of its own (venue.RefusedSourceApproval), as the worker's does, so
-// a producer that acts on this answer keeps its approval record.
+// A verdict filed under sourceLanguage approves a source, and its refusal
+// carries venue.RefusedSourceApproval, as the worker's does.
 func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage, sourceLanguage string) venue.PushGovernance {
 	if len(raw) == 0 {
 		return venue.PushGovernance{}

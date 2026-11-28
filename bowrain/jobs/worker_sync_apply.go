@@ -178,15 +178,15 @@ func stageBlockChunk(
 		}
 	}
 
-	// Group blocks by item. Every pushed block passes this loop, with an item
-	// name or without one, so this is where the settle stamp comes off.
+	// Group blocks by item. A property key the venue owns that a block arrives
+	// with comes off where the block is stored: the store's producer writes
+	// drop it (store.DropVenueOwnedProperties), for this path and every other.
 	itemGroups := map[string][]*model.Block{}
 	for _, sb := range chunk.Blocks {
 		b, err := venue.ProtoToBlock(sb)
 		if err != nil {
 			return nil, fmt.Errorf("decode block %s in %s: %w", sb.Id, sb.ItemName, err)
 		}
-		dropSettleStamp(b)
 		itemGroups[sb.ItemName] = append(itemGroups[sb.ItemName], b)
 	}
 
@@ -212,27 +212,6 @@ func stageBlockChunk(
 		})
 	}
 	return groups, nil
-}
-
-// dropSettleStamp takes the settle stamp off a block a push carries. The venue
-// writes that stamp when it settles a stored block, and a producer never does,
-// so a pushed block is stored without it and with the hash a producer without
-// the stamp computes. The source status is left as it arrived: core/venue
-// carries it on the wire, and ProtoToBlock has already moved it off the
-// properties.
-//
-// The properties map is the decoded chunk's own, which the worker reads once
-// and does not send on, so the key is deleted in place. A block the stamp was
-// the only property of is left with no properties, as ProtoToBlock leaves one
-// whose only property was the source status.
-func dropSettleStamp(b *model.Block) {
-	if _, stamped := b.Properties[store.PropSettledRevision]; !stamped {
-		return
-	}
-	delete(b.Properties, store.PropSettledRevision)
-	if len(b.Properties) == 0 {
-		b.Properties = nil
-	}
 }
 
 // applyStagedPush writes one push's whole transition. Every call on `tx` lands

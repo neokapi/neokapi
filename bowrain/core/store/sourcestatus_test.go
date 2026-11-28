@@ -59,6 +59,33 @@ func TestPropsForStore_NoStatus(t *testing.T) {
 	assert.Equal(t, b.Properties, PropsForStore(b))
 }
 
+// The venue's keys come off alone. A block's other properties stay, a block
+// that names none of them is left as it is, a block they were the only
+// properties of ends with none, and the status of the block's own edition is
+// not a property and stays.
+func TestDropVenueOwnedProperties(t *testing.T) {
+	stamped := &model.Block{Properties: map[string]string{
+		"level": "2", PropSettledRevision: "r:1", PropSourceStatus: "established",
+	}}
+	only := &model.Block{Properties: map[string]string{PropSettledRevision: "r:1"}}
+	plain := &model.Block{Properties: map[string]string{"level": "2"}}
+	empty := &model.Block{Properties: map[string]string{}}
+	none := &model.Block{}
+	approved := &model.Block{Properties: map[string]string{PropSettledRevision: "r:1"}}
+	approved.SetSourceText("Hello")
+	approved.SetEditionStatus(approved.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
+
+	DropVenueOwnedProperties([]*model.Block{stamped, only, plain, empty, none, nil, approved})
+
+	assert.Equal(t, map[string]string{"level": "2"}, stamped.Properties)
+	assert.Nil(t, only.Properties)
+	assert.Equal(t, map[string]string{"level": "2"}, plain.Properties)
+	assert.Equal(t, map[string]string{}, empty.Properties, "a block that named none of the keys is not touched")
+	assert.Nil(t, none.Properties)
+	src, _ := approved.Edition(approved.Authoritative(model.AuthorityPolicy{}))
+	assert.Equal(t, model.Status(model.SourceStatusEstablished), src.Status)
+}
+
 func TestTranslateAfterFor(t *testing.T) {
 	assert.Equal(t, model.TranslateAfterWritten, TranslateAfterFor(nil), "nil project → default")
 	assert.Equal(t, model.TranslateAfterWritten, TranslateAfterFor(&Project{}), "unset → default")
