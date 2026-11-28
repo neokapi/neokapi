@@ -1,6 +1,6 @@
 # Pushed source approvals as proposals: design note
 
-Status: proposal for the founder's review, 2026-11-28. Nothing here is built.
+Status: design agreed with the founder, 2026-11-28 (see Decisions). Nothing here is built.
 The refusal it extends is on the branch `source-status-review-permission`
 (`bowrain/jobs/push_governance.go`, `bowrain/jobs/push_governance_source.go`,
 `bowrain/jobs/push_source_status_test.go`). Paths on `main` were checked at
@@ -116,21 +116,24 @@ after.
   `VerdictsRefused`): `PushGovernance` gains a proposal count per language,
   printed as `N source approvals sent for review`, and present in `--json`.
 
-## Open questions
+## Decisions
 
-1. The decide path for a stream refuses a decision on the source today
-   (`content_changes_decide.go`: "the source is reviewed where it is
-   written"). Accept would be the platform's first source approval made
-   outside a push. Should it open `KindDecide` for the source, or write
-   through the push transition's code?
-2. After a decline, should the venue name the unit in the push report so the
-   checkout retires its approval record, or keep it and refuse it again on
-   every push?
-3. Should a re-push of a declined approval at the same revision file a new
-   proposal? The default above says no.
-4. For a source the push did not write, the venue records no author. Under a
-   blocking policy, may any second reviewer accept, given that they may be
-   the original author?
-5. Who is notified: every member with review permission for the source
-   language, or the source owners that `sourceOwners` finds
-   (`bowrain/server/source_summons.go`)?
+Recorded with the founder on 2026-11-28.
+
+1. **Accept opens `KindDecide` for the source.** The stream decide path
+   (`content_changes_decide.go`) takes a decision on the source, gated on
+   review permission for the source language and separation of duties, and
+   the platform gains source review in general. Accepting a proposal is one
+   use of that path, bound to the revision the reviewer read.
+2. **A decline retires the checkout's record.** The next push report names
+   the unit, so the checkout drops its approval record and the source is
+   unapproved there too. A declined approval is therefore not pushed again,
+   and a re-push at the same revision files no proposal.
+3. **An unknown author is not guessed.** When the push did not write the
+   wording, separation of duties is checked against the proposer only, and
+   any other reviewer with review permission for the source language may
+   accept.
+4. **The source owners are notified** (`sourceOwners`,
+   `bowrain/server/source_summons.go`), as the back-to-source lane notifies
+   them. With no owner, every member with review permission for the source
+   language is notified.
