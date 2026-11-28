@@ -255,7 +255,7 @@ func newPulling(t *testing.T, target model.LocaleID, item coreproj.Collection, f
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	proj, err := bproject.InitProject(p.root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), p.root, &bproject.Recipe{
 		Defaults:    coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{target}},
 		Collections: []coreproj.Collection{item},
 		Server:      &bproject.ServerSpec{URL: srv.URL + "/projects/proj123", Stream: "main"},
@@ -351,7 +351,7 @@ func TestPull_AnEditionLeftUnchangedLeavesNothingToPush(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 				require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
 			}
-			proj, err := bproject.InitProject(root, &bproject.Recipe{
+			proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 				Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
 				Collections: []coreproj.Collection{
 					{Path: source, Target: "docs/{lang}/guide.md", Format: &coreproj.FormatSpec{Name: "markdown"}},
