@@ -14,6 +14,7 @@ import (
 
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/spf13/pflag"
 )
 
@@ -39,6 +40,9 @@ type SourceConnectorCall struct {
 	Force   bool
 	DryRun  bool
 	Locales []string
+	// FailOnUnwritten makes a pull that could not write a translation an
+	// error, after it has listed each one.
+	FailOnUnwritten bool
 }
 
 // genericSourceConnectorDispatcher routes "push", "pull", "status" and "ls" to
@@ -128,6 +132,7 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
 		flags.StringSliceVar(&call.Locales, "locale", nil, "languages to download (e.g. fr,de)")
+		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, instead of reporting it and writing the rest")
 	default:
 		return nil, false, fmt.Errorf("unknown source-connector op %q", call.Op)
 	}
@@ -238,6 +243,8 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			Locales: call.Locales,
 			Force:   call.Force,
 			DryRun:  call.DryRun,
+			// This kapi prints the translations the pull could not write.
+			ListsUnwritten: true,
 		})
 		if err != nil {
 			return fmt.Errorf("daemon Pull: %w", err)
@@ -248,12 +255,27 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 			fmt.Printf("recorded %d block-state update(s) from the server ledger\n", n)
 		}
 		printPullExtras(resp)
+		// A translation the project could not take into its file does not
+		// fail the pull: every other one was written, and each of these is
+		// listed. --fail-on-unwritten asks for the failure.
+		unwritten := unwrittenEditions(resp)
+		connector.WriteUnwritten(os.Stdout, unwritten)
 		if te := resp.GetTerminologyError(); te != "" {
 			return fmt.Errorf("the content above was pulled; the workspace terminology was not: %s", te)
 		}
-		return nil
+		return connector.UnwrittenError(unwritten, call.FailOnUnwritten)
 	}
 	return fmt.Errorf("unknown source-connector op %q", call.Op)
+}
+
+// unwrittenEditions reads the translations a pull could not write from its
+// response.
+func unwrittenEditions(resp *pb.PullResponse) []connector.UnwrittenEdition {
+	var out []connector.UnwrittenEdition
+	for _, u := range resp.GetUnwritten() {
+		out = append(out, connector.UnwrittenEdition{File: u.GetFile(), Block: u.GetBlock(), Language: u.GetLanguage(), Reason: u.GetReason()})
+	}
+	return out
 }
 
 // printPushExtras reports the parts of a push that are not blocks: the media

@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/format"
 	jsonfmt "github.com/neokapi/neokapi/core/formats/json"
 	"github.com/neokapi/neokapi/core/model"
@@ -260,4 +262,136 @@ func TestPull_AFailureThatIsNoRefusalStillStopsThePull(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cursor not advanced")
 	assert.Zero(t, p.conn.refs.Ref("main").Content)
+}
+
+// second builds another connector on the project, as another process that
+// works on the checkout holds one, with the sync cache it loaded.
+func (p *unwrittenProject) second(cache *bproject.SyncCache) *BowrainSourceConnector {
+	c := *p.conn
+	c.cache = cache
+	c.refs = refcache.Load(p.conn.project.Layout, p.conn.refs.ServerURL, p.conn.refs.ProjectID)
+	return &c
+}
+
+// kept reads the translations the checkout's sync cache file holds.
+func (p *unwrittenProject) kept() []bproject.HeldEdition {
+	return bproject.LoadSyncCache(p.conn.project.Layout).Unwritten["main"]
+}
+
+// TestPull_ReadsTheKeptTranslationsUnderItsLock pins that a pull works from
+// the kept translations the sync cache file holds, read once it holds the
+// checkout's sync lock. Another connector loaded its sync cache before a pull
+// kept a translation, and reads the position after it. Its own pull tries the
+// kept translation again and keeps it. Working from the list it loaded, it
+// would save an empty one beside the new position, and the translation would
+// be gone.
+func TestPull_ReadsTheKeptTranslationsUnderItsLock(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
+	loadedEarly := bproject.LoadSyncCache(p.conn.project.Layout)
+
+	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	require.Len(t, res.Unwritten, 1)
+	require.Len(t, p.kept(), 1)
+
+	other := p.second(loadedEarly)
+	require.EqualValues(t, 42, other.refs.Ref("main").Content, "it read the position the pull saved")
+	res, err = other.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	assert.Len(t, res.Unwritten, 1, "the pull tried the kept translation again")
+	assert.Len(t, p.kept(), 1, "and it is still kept")
+}
+
+// TestPull_WaitsForTheCheckoutsSyncLock pins that one pull at a time works on
+// a checkout: a pull waits while the lock on the sync state is held.
+func TestPull_WaitsForTheCheckoutsSyncLock(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
+
+	held, err := filehome.Lock(ctx, bproject.SyncCachePathFor(p.conn.project.Layout))
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the pull finished while another writer held the sync lock: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	assert.Equal(t, `{"why": "Pourquoi ?"}`+"\n", p.read(t, "faq/fr.json"), "and wrote nothing meanwhile")
+
+	held.Unlock()
+	require.NoError(t, held.Close())
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the pull did not go on once the lock was free")
+	}
+	assert.Equal(t, `{"why": "Pourquoi donc ?"}`+"\n", p.read(t, "faq/fr.json"))
+}
+
+// TestClose_KeepsTheTranslationsAPullKept pins that only a pull changes the
+// kept translations. A connector that loaded its sync cache before a pull
+// kept one saves the list the file holds when it closes, and not its own.
+func TestClose_KeepsTheTranslationsAPullKept(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
+	other := p.second(bproject.LoadSyncCache(p.conn.project.Layout))
+
+	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	require.Len(t, res.Unwritten, 1)
+
+	require.NoError(t, other.Close())
+	assert.Len(t, p.kept(), 1, "the translation the pull kept is still in the file")
+}
+
+// TestPull_ReportsAKeptTranslationItCanNoLongerTry pins that a kept
+// translation never leaves the list unseen. One whose block was not kept with
+// it, or no longer reads, cannot be tried again. The pull lists it as
+// unwritten, with the reason it was refused for and that it is no longer held,
+// and then holds it no longer.
+func TestPull_ReportsAKeptTranslationItCanNoLongerTry(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name  string
+		block json.RawMessage
+	}{
+		{"its block was not kept", nil},
+		{"its block no longer reads", json.RawMessage(`"not a block"`)},
+		{"its block holds no translation", json.RawMessage(`{"item_name": "help/en.json", "name": "topic"}`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newUnwrittenProject(t)
+			p.serve(t, "help/en.json", map[string]string{"topic": "Pour commencer"})
+			_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+			require.NoError(t, err)
+
+			cache := bproject.LoadSyncCache(p.conn.project.Layout)
+			require.Len(t, cache.Unwritten["main"], 1)
+			cache.Unwritten["main"][0].Block = tc.block
+			require.NoError(t, cache.Save(p.conn.project.Layout))
+
+			res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+			require.NoError(t, err)
+			require.Len(t, res.Unwritten, 1, "the pull lists it")
+			u := res.Unwritten[0]
+			assert.Equal(t, "help/fr.json", u.File)
+			assert.Equal(t, "topic", u.Block)
+			assert.Contains(t, u.Reason, "would be dropped", "with the reason it was refused for")
+			assert.Contains(t, u.Reason, "cannot be tried again and is no longer held")
+			assert.Empty(t, p.kept())
+
+			res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{})
+			require.NoError(t, err)
+			assert.Empty(t, res.Unwritten, "it was listed once, as it left")
+		})
+	}
 }

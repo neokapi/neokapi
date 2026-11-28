@@ -42,7 +42,7 @@ func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cl
 		if err := out.FormatText(cmd.OutOrStdout()); err != nil {
 			return err
 		}
-		output.WriteUnwritten(cmd.OutOrStdout(), unwritten)
+		connector.WriteUnwritten(cmd.OutOrStdout(), unwritten)
 		return nil
 	}
 	if stream == nil {

@@ -554,10 +554,7 @@ func (c *BowrainSourceConnector) Configure(config map[string]string) error {
 // writing one without the other leaves a project claiming content the server
 // holds at a position the server never issued.
 func (c *BowrainSourceConnector) Close() error {
-	if err := c.cache.Save(c.project.Layout); err != nil {
-		return err
-	}
-	return c.refs.Save(c.project.Layout)
+	return c.saveSyncState(context.Background())
 }
 
 // SetConceptBaseline records the governed-terminology baseline a concept pull
@@ -998,11 +995,8 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	c.recordGovernanceAfterPush(ctx, pushID, ingest, served)
 	c.refs.Touch(time.Now())
 
-	if err := c.cache.Save(c.project.Layout); err != nil {
-		return nil, fmt.Errorf("save sync cache: %w", err)
-	}
-	if err := c.refs.Save(c.project.Layout); err != nil {
-		return nil, fmt.Errorf("save freshness refs: %w", err)
+	if err := c.saveSyncState(ctx); err != nil {
+		return nil, err
 	}
 
 	return &bowrainconn.PushResult{
@@ -1289,6 +1283,17 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	for i, l := range pullLocales {
 		locales[i] = string(l)
 	}
+
+	// One pull at a time reads and moves a checkout's position and the
+	// translations kept beside it. The lock is held to the end of the pull,
+	// and both are read again under it: another pull may have saved them
+	// since this connector loaded its own.
+	unlock, err := c.lockSyncState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	c.readPulledState()
 
 	// A position describes what one project store consumed. Bind it before it
 	// is read, so a store that was deleted and built again replays the feed

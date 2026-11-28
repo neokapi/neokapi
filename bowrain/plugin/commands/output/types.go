@@ -252,7 +252,7 @@ func (o PullOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "%s %d governed concept(s), %d relation(s) into the local terms\n",
 			verb, o.ConceptsPulled, o.ConceptRelationsPulled)
 	}
-	WriteUnwritten(w, o.Unwritten)
+	connector.WriteUnwritten(w, o.Unwritten)
 	if len(o.GovernanceDiverged) > 0 {
 		// The detail names the differing part; the bare names are the fallback
 		// for a result that carries no detail (an older plugin over the daemon).

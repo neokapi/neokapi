@@ -105,14 +105,17 @@ server sends a newer translation of the same block. `kapi pull --force` reads
 everything from the server again and keeps none.
 
 ```text
-Pulled 12 blocks for 1 locales
-Updated 3 file(s)
+pulled 12 blocks across 1 locales; wrote 3 files
 1 translation was not written. Every other translation was written, and the next pull tries these again:
   site/nb.json (nb), block title: unsupported: site/en.json marks block title as content an edit does not change, such as code
 ```
 
-With `--json`, the same list is `unwritten`: one object per translation, with
-`file`, `block`, `language` and `reason`.
+[`kapi up --json`](/cli/commands/up) carries the same list in its `result`
+record, under `unwritten`: one object per translation, with `file`, `block`,
+`language` and `reason`.
+
+A kept translation whose block was not kept with it cannot be tried again. The
+next pull lists it once more, says so, and stops keeping it.
 
 A file that cannot be written at all still fails the pull: a format no
 installed plugin reads, or a path the checkout cannot write. Nothing is kept

@@ -7,6 +7,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	bconn "github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
 )
@@ -135,7 +136,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("post-pull automation: %w", err)
 	}
 
-	return output.UnwrittenError(result.Unwritten, pullFailUnwritten)
+	return connector.UnwrittenError(result.Unwritten, pullFailUnwritten)
 }
 
 func init() {

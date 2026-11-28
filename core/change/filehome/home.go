@@ -596,6 +596,21 @@ func (h *Home) takeLock(ctx context.Context, path string) (*filelock.Lock, error
 	return filelock.Acquire(ctx, path)
 }
 
+// Lock takes the lock that orders the writers of the file at target
+// (LockFile) and returns it held, for a writer of a file the file home does
+// not commit, such as a checkout's sync state. It creates the lock directory
+// when it is not there. The caller unlocks and closes the lock.
+func Lock(ctx context.Context, target string) (*filelock.Lock, error) {
+	path, err := LockFile(target)
+	if err != nil {
+		return nil, err
+	}
+	if err := ensureLockDir(filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	return filelock.Acquire(ctx, path)
+}
+
 // The lock directory holds one lock file for every file a commit ever took a
 // lock on. A sweep removes the ones untouched for lockFileMaxAge, at most once
 // every sweepEvery and looking at no more than sweepLimit of them. The

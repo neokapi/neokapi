@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/spf13/cobra"
@@ -377,7 +378,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	}
 	// Translations that could not be written are reported in the record, and
 	// fail the command only for a caller that asked for that.
-	if err := output.UnwrittenError(pull.Unwritten, flagBool(cmd, "fail-on-unwritten")); err != nil {
+	if err := connector.UnwrittenError(pull.Unwritten, flagBool(cmd, "fail-on-unwritten")); err != nil {
 		return err
 	}
 	// A watch that ended early is reported in the record, and fails the command

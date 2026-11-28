@@ -108,10 +108,10 @@ func TestPullOutput_ListsTheUnwrittenTranslations(t *testing.T) {
 // kapi-action treats any non-zero exit as a failed run and delivers nothing.
 // --fail-on-unwritten is for a pipeline that would rather stop.
 func TestUnwrittenError_OnlyWithTheFlag(t *testing.T) {
-	require.NoError(t, output.UnwrittenError(unwrittenFixture, false), "by default the list is reported, not raised")
-	require.NoError(t, output.UnwrittenError(nil, true), "a pull that wrote everything is never a failure")
+	require.NoError(t, connector.UnwrittenError(unwrittenFixture, false), "by default the list is reported, not raised")
+	require.NoError(t, connector.UnwrittenError(nil, true), "a pull that wrote everything is never a failure")
 
-	err := output.UnwrittenError(unwrittenFixture, true)
+	err := connector.UnwrittenError(unwrittenFixture, true)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "2 translations were not written")
 	assert.Contains(t, err.Error(), "--fail-on-unwritten")
