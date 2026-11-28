@@ -26,6 +26,9 @@ import * as project$0 from "../core/project/models.js";
 import * as review$0 from "../core/review/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as connector$0 from "../core/venue/connector/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as workspace$0 from "../core/workspace/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -4570,6 +4573,42 @@ export class ConvergeOutput {
              */
             this["pre_review"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Run names the server run this result is of, with the state the server
+             * held after the pull. Nil for a local run.
+             * @member
+             * @type {ServerRun | null | undefined}
+             */
+            this["run"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Watch says whether the caller saw the whole of a server run, and what
+             * ended the watch when it did not. Nil for a local run.
+             * @member
+             * @type {RunWatch | null | undefined}
+             */
+            this["watch"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Unwritten lists the translations the pull at the end of a server run
+             * could not write into their files. Every other translation was written.
+             * @member
+             * @type {connector$0.UnwrittenEdition[] | undefined}
+             */
+            this["unwritten"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * PullSkipped says a server run's results were not pulled, which is so
+             * for a watch that ended early under --fail-on-incomplete-watch.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["pull_skipped"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -4586,6 +4625,9 @@ export class ConvergeOutput {
         const $$createField20_0 = $$createType104;
         const $$createField21_0 = $$createType106;
         const $$createField22_0 = $$createType108;
+        const $$createField23_0 = $$createType110;
+        const $$createField24_0 = $$createType112;
+        const $$createField25_0 = $$createType114;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("locales" in $$parsedSource) {
             $$parsedSource["locales"] = $$createField3_0($$parsedSource["locales"]);
@@ -4604,6 +4646,15 @@ export class ConvergeOutput {
         }
         if ("pre_review" in $$parsedSource) {
             $$parsedSource["pre_review"] = $$createField22_0($$parsedSource["pre_review"]);
+        }
+        if ("run" in $$parsedSource) {
+            $$parsedSource["run"] = $$createField23_0($$parsedSource["run"]);
+        }
+        if ("watch" in $$parsedSource) {
+            $$parsedSource["watch"] = $$createField24_0($$parsedSource["watch"]);
+        }
+        if ("unwritten" in $$parsedSource) {
+            $$parsedSource["unwritten"] = $$createField25_0($$parsedSource["unwritten"]);
         }
         return new ConvergeOutput(/** @type {Partial<ConvergeOutput>} */($$parsedSource));
     }
@@ -4850,7 +4901,7 @@ export class DigestTheme {
      * @returns {DigestTheme}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType110;
+        const $$createField2_0 = $$createType116;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("groups" in $$parsedSource) {
             $$parsedSource["groups"] = $$createField2_0($$parsedSource["groups"]);
@@ -4952,7 +5003,7 @@ export class ExecTrustRequest {
      * @returns {ExecTrustRequest}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType112;
+        const $$createField1_0 = $$createType118;
         const $$createField2_0 = $$createType0;
         const $$createField3_0 = $$createType0;
         const $$createField4_0 = $$createType0;
@@ -5050,9 +5101,9 @@ export class FindingsReport {
      * @returns {FindingsReport}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType113;
-        const $$createField1_0 = $$createType114;
-        const $$createField2_0 = $$createType116;
+        const $$createField0_0 = $$createType119;
+        const $$createField1_0 = $$createType120;
+        const $$createField2_0 = $$createType122;
         const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target" in $$parsedSource) {
@@ -5310,12 +5361,124 @@ export class RulesFilesResult {
      * @returns {RulesFilesResult}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType118;
+        const $$createField0_0 = $$createType124;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
         }
         return new RulesFilesResult(/** @type {Partial<RulesFilesResult>} */($$parsedSource));
+    }
+}
+
+/**
+ * RunWatch is what happened to the caller's view of a server run.
+ */
+export class RunWatch {
+    /**
+     * Creates a new RunWatch instance.
+     * @param {Partial<RunWatch>} [$$source = {}] - The source object to create the RunWatch.
+     */
+    constructor($$source = {}) {
+        if (!("complete" in $$source)) {
+            /**
+             * Complete reports that the event stream reached the run's terminal event.
+             * @member
+             * @type {boolean}
+             */
+            this["complete"] = false;
+        }
+        if (!("reason" in $$source)) {
+            /**
+             * Reason is done, timeout or stream_error.
+             * @member
+             * @type {string}
+             */
+            this["reason"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Stage is the loop phase of the last event the caller saw, for a watch
+             * that ended early. It is empty when no event named one.
+             * @member
+             * @type {string | undefined}
+             */
+            this["stage"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Detail carries what went wrong when the state could not be re-read, so a
+             * reader knows the state beside it is the last one seen.
+             * @member
+             * @type {string | undefined}
+             */
+            this["detail"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RunWatch instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RunWatch}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RunWatch(/** @type {Partial<RunWatch>} */($$parsedSource));
+    }
+}
+
+/**
+ * ServerRun names a server convergence run the way `kapi status --json` names
+ * one: its id, its state, the passes it has run, and the loop phase the
+ * server reports it in while it is going.
+ */
+export class ServerRun {
+    /**
+     * Creates a new ServerRun instance.
+     * @param {Partial<ServerRun>} [$$source = {}] - The source object to create the ServerRun.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("state" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["state"] = "";
+        }
+        if (!("passes" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["passes"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["stage"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ServerRun instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ServerRun}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ServerRun(/** @type {Partial<ServerRun>} */($$parsedSource));
     }
 }
 
@@ -5533,11 +5696,11 @@ export class UpPlanOutput {
      * @returns {UpPlanOutput}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType120;
-        const $$createField4_0 = $$createType119;
-        const $$createField7_0 = $$createType122;
+        const $$createField3_0 = $$createType126;
+        const $$createField4_0 = $$createType125;
+        const $$createField7_0 = $$createType128;
         const $$createField11_0 = $$createType102;
-        const $$createField12_0 = $$createType123;
+        const $$createField12_0 = $$createType129;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scopes" in $$parsedSource) {
             $$parsedSource["scopes"] = $$createField3_0($$parsedSource["scopes"]);
@@ -5885,18 +6048,24 @@ const $$createType105 = FindingsReport.createFrom;
 const $$createType106 = $Create.Nullable($$createType105);
 const $$createType107 = PreReviewResult.createFrom;
 const $$createType108 = $Create.Nullable($$createType107);
-const $$createType109 = DigestGroup.createFrom;
-const $$createType110 = $Create.Array($$createType109);
-const $$createType111 = output$0.TrustSite.createFrom;
-const $$createType112 = $Create.Array($$createType111);
-const $$createType113 = check$0.Target.createFrom;
-const $$createType114 = check$0.Summary.createFrom;
-const $$createType115 = check$0.Diagnostic.createFrom;
+const $$createType109 = ServerRun.createFrom;
+const $$createType110 = $Create.Nullable($$createType109);
+const $$createType111 = RunWatch.createFrom;
+const $$createType112 = $Create.Nullable($$createType111);
+const $$createType113 = connector$0.UnwrittenEdition.createFrom;
+const $$createType114 = $Create.Array($$createType113);
+const $$createType115 = DigestGroup.createFrom;
 const $$createType116 = $Create.Array($$createType115);
-const $$createType117 = RulesFile.createFrom;
+const $$createType117 = output$0.TrustSite.createFrom;
 const $$createType118 = $Create.Array($$createType117);
-const $$createType119 = UpPlanScope.createFrom;
-const $$createType120 = $Create.Array($$createType119);
-const $$createType121 = UpPlanProviderGroup.createFrom;
+const $$createType119 = check$0.Target.createFrom;
+const $$createType120 = check$0.Summary.createFrom;
+const $$createType121 = check$0.Diagnostic.createFrom;
 const $$createType122 = $Create.Array($$createType121);
-const $$createType123 = project$0.StoreDrift.createFrom;
+const $$createType123 = RulesFile.createFrom;
+const $$createType124 = $Create.Array($$createType123);
+const $$createType125 = UpPlanScope.createFrom;
+const $$createType126 = $Create.Array($$createType125);
+const $$createType127 = UpPlanProviderGroup.createFrom;
+const $$createType128 = $Create.Array($$createType127);
+const $$createType129 = project$0.StoreDrift.createFrom;

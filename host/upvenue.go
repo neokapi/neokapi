@@ -13,6 +13,8 @@ import (
 
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host/pluginhost"
 )
 
@@ -296,6 +298,63 @@ func (f *upResultFold) line(raw []byte) {
 	}
 }
 
+// ServerRun names a server convergence run the way `kapi status --json` names
+// one: its id, its state, the passes it has run, and the loop phase the
+// server reports it in while it is going.
+type ServerRun struct {
+	ID     string `json:"id"`
+	State  string `json:"state"`
+	Passes int    `json:"passes"`
+	Stage  string `json:"stage,omitempty"`
+}
+
+// RunWatch is what happened to the caller's view of a server run.
+type RunWatch struct {
+	// Complete reports that the event stream reached the run's terminal event.
+	Complete bool `json:"complete"`
+	// Reason is done, timeout or stream_error.
+	Reason string `json:"reason"`
+	// Stage is the loop phase of the last event the caller saw, for a watch
+	// that ended early. It is empty when no event named one.
+	Stage string `json:"stage,omitempty"`
+	// Detail carries what went wrong when the state could not be re-read, so a
+	// reader knows the state beside it is the last one seen.
+	Detail string `json:"detail,omitempty"`
+}
+
+// The longest a piece of a server run's text is kept in an embedded result,
+// in characters.
+const (
+	venueNameLimit   = 200
+	venueReasonLimit = 400
+)
+
+// plainVenueResult makes plain the text of a server run's result that the
+// server wrote: the run's id, state and stage, what ended the watch, and each
+// unwritten translation's file, block, language and reason. An embedded
+// caller shows them to a person, and they follow the rule a terminal line
+// gets (termtext.Plain).
+func plainVenueResult(out *ConvergeOutput) {
+	if out.Run != nil {
+		out.Run.ID = termtext.Plain(out.Run.ID, venueNameLimit)
+		out.Run.State = termtext.Plain(out.Run.State, venueNameLimit)
+		out.Run.Stage = termtext.Plain(out.Run.Stage, venueNameLimit)
+	}
+	if out.Watch != nil {
+		out.Watch.Reason = termtext.Plain(out.Watch.Reason, venueNameLimit)
+		out.Watch.Stage = termtext.Plain(out.Watch.Stage, venueNameLimit)
+		out.Watch.Detail = termtext.Plain(out.Watch.Detail, venueReasonLimit)
+	}
+	for i, u := range out.Unwritten {
+		out.Unwritten[i] = connector.UnwrittenEdition{
+			File:     termtext.Plain(u.File, venueNameLimit),
+			Block:    termtext.Plain(u.Block, venueNameLimit),
+			Language: termtext.Plain(u.Language, venueNameLimit),
+			Reason:   termtext.Plain(u.Reason, venueReasonLimit),
+		}
+	}
+}
+
 // result reports what the document said the run produced.
 func (f *upResultFold) result() (*ConvergeOutput, error) {
 	if f.decodeErr != nil {
@@ -304,6 +363,7 @@ func (f *upResultFold) result() (*ConvergeOutput, error) {
 	if f.found == nil {
 		return nil, errors.New("the run produced no result record")
 	}
+	plainVenueResult(f.found)
 	if f.proposed.ConceptsProposed > 0 {
 		f.found.ConceptsProposed = f.proposed.ConceptsProposed
 		f.found.ChangesetID = f.proposed.ChangesetID

@@ -54,11 +54,12 @@ func emitWatchEnded(stream *output.NDJSONStream, run *apiclient.ConvergenceRun, 
 // writeServerUpResult closes the document the way cli.PrintUpResultStream does,
 // with the run and the watch beside the result.
 //
-// The body is the same cli.ConvergeOutput a local run produces, embedded and
-// unchanged, because that type is shared with the local venue and every field a
-// CI consumer reads lives in it. What a server run knows on top is who the run
-// was and whether this client saw all of it, and those are the venue's own
-// concern rather than the shared summary's.
+// The body is the cli.ConvergeOutput a local run produces, because that type
+// is shared with the local venue and every field a CI consumer reads lives in
+// it. What a server run knows on top is in the same type: who the run was,
+// whether this client saw all of it, and what the pull could not write. An
+// embedded caller reads the result out of this record, so a field kept beside
+// the type would never reach it.
 func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cli.ConvergeOutput, run *apiclient.ConvergenceRun, watch watchOutcome, unwritten []connector.UnwrittenEdition) error {
 	if !flagBool(cmd, "json") {
 		if err := out.FormatText(cmd.OutOrStdout()); err != nil {
@@ -73,24 +74,18 @@ func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cl
 	if stream == nil {
 		stream = output.NewNDJSONStream(cmd.OutOrStdout())
 	}
-	var ref *runRef
 	if run != nil {
-		ref = &runRef{ID: run.ID, State: run.State, Passes: run.Passes, Stage: run.CurrentStage}
+		out.Run = &runRef{ID: run.ID, State: run.State, Passes: run.Passes, Stage: run.CurrentStage}
 	}
+	out.Watch = &watch
+	out.Unwritten = unwritten
+	out.PullSkipped = skipsPull(cmd, watch)
 	// The record's own failure is carried by the stream; Report renders it with
 	// the count of what got through, for every path.
 	_ = stream.Encode(struct {
 		Type string `json:"type"`
 		cli.ConvergeOutput
-		Run   *runRef       `json:"run,omitempty"`
-		Watch *watchOutcome `json:"watch,omitempty"`
-		// Unwritten lists the translations the pull could not write into
-		// their files. Every other translation was written.
-		Unwritten []connector.UnwrittenEdition `json:"unwritten,omitempty"`
-		// PullSkipped says the run's results were not pulled, which is so
-		// for a watch that ended early under --fail-on-incomplete-watch.
-		PullSkipped bool `json:"pull_skipped,omitempty"`
-	}{Type: "result", ConvergeOutput: out, Run: ref, Watch: &watch, Unwritten: unwritten, PullSkipped: skipsPull(cmd, watch)})
+	}{Type: "result", ConvergeOutput: out})
 	return stream.Report("kapi up --json")
 }
 

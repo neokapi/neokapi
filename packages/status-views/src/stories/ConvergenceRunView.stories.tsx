@@ -84,6 +84,47 @@ export const Converged: Story = {
   },
 };
 
+/** A server run whose pull could not write two translations. Every other one was written. */
+export const UnwrittenTranslations: Story = {
+  args: {
+    model: settledModel,
+    result: {
+      converged: true,
+      passes: 2,
+      run: { id: "run-8f2a1c0e", state: "converged", passes: 2 },
+      watch: { complete: true, reason: "done" },
+      unwritten: [
+        {
+          file: "site/locales/fr.json",
+          block: "footer.legal",
+          language: "fr-FR",
+          reason:
+            "unsupported: site/locales/en.json marks block footer.legal as content an edit does not change, such as code",
+        },
+        {
+          file: "docs/ja/guide.md",
+          block: "intro",
+          language: "ja-JP",
+          reason: "writing docs/ja/guide.md in the markdown format leaves it as it was",
+        },
+      ],
+    },
+  },
+};
+
+/** A server run that was still settling its source when the watch on it ended. */
+export const WatchEndedEarly: Story = {
+  args: {
+    model: settledModel,
+    result: {
+      converged: false,
+      passes: 0,
+      run: { id: "run-8f2a1c0e", state: "running", passes: 0, stage: "settle_source" },
+      watch: { complete: false, reason: "timeout", stage: "settle_source" },
+    },
+  },
+};
+
 /** bowrain's Runs surface: a run header, ship badges, logs, and done footer. */
 export const WithHeaderAndLogs: Story = {
   args: {

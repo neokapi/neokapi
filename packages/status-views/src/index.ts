@@ -15,6 +15,9 @@ export type {
   ConvergenceOutcome,
   ConvergenceRunHeader,
   ParkedScope,
+  ServerRunRef,
+  RunWatch,
+  UnwrittenTranslation,
 } from "./convergence-model";
 
 // The convergence event protocol and the one fold over it. Every surface that

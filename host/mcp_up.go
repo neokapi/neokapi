@@ -45,8 +45,11 @@ func registerUpMCPTools(server *mcp.Server, a *App) {
 			"each pass. In a project connected to a Bowrain server the run happens there (push, converge on the " +
 			"org's keys and shared content memory, pull the results); pass local to run the loop on this machine " +
 			"instead. Never fails on pending target work: blocks waiting for review are reported, not thrown. Returns the " +
-			"structured result (per-locale standing, locales waiting for review, materialized files). Use up_plan " +
-			"first to see the pending work and token estimate.",
+			"structured result (per-locale standing, locales waiting for review, materialized files). For a server " +
+			"run the result also carries run (id, state, passes, stage), watch (complete is false when the watch on " +
+			"the run ended before the run did, and the result then holds what had landed) and unwritten (each " +
+			"translation the pull could not write into its file, with file, block, language and reason; every other " +
+			"translation was written). Use up_plan first to see the pending work and token estimate.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in upMCPInput) (*mcp.CallToolResult, *ConvergeOutput, error) {
 		path, err := a.mcpProjectPath(ctx, in.Project)
 		if err != nil {

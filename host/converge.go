@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -204,6 +205,19 @@ type ConvergeOutput struct {
 	// PreReview counts what the AI pre-review scored after the run, nil when
 	// none was asked for (kapi up --pre-review).
 	PreReview *PreReviewResult `json:"pre_review,omitempty"`
+
+	// Run names the server run this result is of, with the state the server
+	// held after the pull. Nil for a local run.
+	Run *ServerRun `json:"run,omitempty"`
+	// Watch says whether the caller saw the whole of a server run, and what
+	// ended the watch when it did not. Nil for a local run.
+	Watch *RunWatch `json:"watch,omitempty"`
+	// Unwritten lists the translations the pull at the end of a server run
+	// could not write into their files. Every other translation was written.
+	Unwritten []connector.UnwrittenEdition `json:"unwritten,omitempty"`
+	// PullSkipped says a server run's results were not pulled, which is so
+	// for a watch that ended early under --fail-on-incomplete-watch.
+	PullSkipped bool `json:"pull_skipped,omitempty"`
 }
 
 // StaleDraftUnits totals the blocks whose stored draft was made from an

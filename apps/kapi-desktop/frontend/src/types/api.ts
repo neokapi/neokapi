@@ -2090,6 +2090,17 @@ export interface ConvergeOutput {
   /** Why the run did not converge, when it did not. `source_not_ready` means
    *  every pending locale had nothing producible. */
   stall_reason?: string;
+  /** The server run this result is of, with the state the server held after
+   *  the pull. Absent for a local run. */
+  run?: { id: string; state: string; passes: number; stage?: string };
+  /** Whether the app saw the whole of a server run, and what ended the watch
+   *  when it did not. Absent for a local run. */
+  watch?: { complete: boolean; reason: string; stage?: string; detail?: string };
+  /** The translations the pull at the end of a server run could not write
+   *  into their files. Every other translation was written. */
+  unwritten?: { file: string; block: string; language: string; reason: string }[];
+  /** A server run's results were not pulled. */
+  pull_skipped?: boolean;
 }
 
 /** One skipped file from an extraction request. */

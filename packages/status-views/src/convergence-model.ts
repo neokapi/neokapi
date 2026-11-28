@@ -101,6 +101,46 @@ export interface ConvergenceOutcome {
   /** Why the run did not converge. `source_not_ready` means every pending
    *  locale had nothing producible, because the source is unsettled. */
   stall_reason?: string;
+  /** The server run this outcome is of, with the state the server held after
+   *  the pull. Absent for a local run. */
+  run?: ServerRunRef;
+  /** Whether the caller saw the whole of a server run, and what ended the
+   *  watch when it did not. Absent for a local run. */
+  watch?: RunWatch;
+  /** The translations the pull at the end of a server run could not write
+   *  into their files. Every other translation was written. */
+  unwritten?: UnwrittenTranslation[];
+  /** A server run's results were not pulled: the watch ended early and the
+   *  caller asked for all of the run or nothing. */
+  pull_skipped?: boolean;
+}
+
+/** A server run as `kapi status` names one. */
+export interface ServerRunRef {
+  id: string;
+  /** running | converged | parked | failed | canceled */
+  state: string;
+  passes: number;
+  /** The loop phase the server reports the run in, while it is going. */
+  stage?: string;
+}
+
+/** What happened to the caller's view of a server run. */
+export interface RunWatch {
+  /** The event stream reached the run's terminal event. */
+  complete: boolean;
+  /** done | timeout | stream_error */
+  reason: string;
+  /** The loop phase of the last event seen, for a watch that ended early. */
+  stage?: string;
+}
+
+/** One translation a pull could not write into its file. */
+export interface UnwrittenTranslation {
+  file: string;
+  block: string;
+  language: string;
+  reason: string;
 }
 
 /** Run metadata for the optional header (trigger, id, timestamp). */
