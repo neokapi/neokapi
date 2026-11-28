@@ -85,3 +85,9 @@ jobs:
             type=gha,scope=bowrain-server
           # Only a run on main saves the layer cache; any other ref reads it.
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-worker' || '' }}
+
+      # How many build steps came from the layer cache, per image. It reports
+      # and never fails the job.
+      - name: Report layer cache hits
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/report-build-cache
