@@ -174,24 +174,29 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block) error {
 // escaped (see editSyntax), so its wording reads as text. An image's
 // alternative text in a translation or an edit is spelled for the macro
 // attribute list it sits in (macroAttrValue).
+//
+// A translation or an edit is written as the format keeps it (KeptRuns): a
+// line break at an end of a block, which would end the block or its macro,
+// is left out. A space at an end the document cannot hold as a space is
+// written as an attribute reference (spellEdgeSpaces).
 func (w *Writer) blockText(block *model.Block) (string, error) {
 	var text string
 	src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{}))
 	switch read, edited := block.SourceAsRead(); {
 	case !w.Locale.IsEmpty() && block.HasTarget(w.Locale):
-		runs, err := spellImageAlts(block.TargetRuns(w.Locale))
+		runs, err := spellImageAlts(w.KeptRuns(block, block.TargetRuns(w.Locale)))
 		if err != nil {
 			return "", w.altError(block, err)
 		}
 		text = model.RenderRunsWithData(runs)
 	case edited:
-		runs, err := spellImageAlts(src.Runs)
+		runs, err := spellImageAlts(w.KeptRuns(block, src.Runs))
 		if err != nil {
 			return "", w.altError(block, err)
 		}
 		text = format.RenderEditedRuns(runs, read, editSyntax)
 	default:
-		return model.RenderRunsWithData(src.Runs), nil
+		return spellEdgeSpaces(block.Type, model.RenderRunsWithData(src.Runs)), nil
 	}
 	if block.Type == blockTypeAlt {
 		spelled, err := macroAttrValue(text, block.Properties[propAltQuoted] == "true", false)
@@ -200,7 +205,7 @@ func (w *Writer) blockText(block *model.Block) (string, error) {
 		}
 		text = spelled
 	}
-	return text, nil
+	return spellEdgeSpaces(block.Type, text), nil
 }
 
 // altError names the block an alternative-text refusal belongs to.
@@ -375,6 +380,10 @@ func (w *Writer) writeBlockNormalized(block *model.Block, sep func() error) erro
 		if text, err = w.blockText(block); err != nil {
 			return err
 		}
+	} else if rest, ok := strings.CutPrefix(text, " "); ok {
+		// A space that starts a line of prose would make a paragraph
+		// literal, and is lost after a marker (see spaceRef).
+		text = spaceRef + rest
 	}
 
 	switch role {
