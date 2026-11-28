@@ -390,8 +390,10 @@ Two consequences at the call site:
   purge-and-refill, so it holds the projection's permit from `Begin` to
   `Commit`. A write to the same pool issued from the goroutine holding one is a
   deadlock, reported rather than hung: `storage.ErrWriteGateReentrant`.
-- A second kapi process on the same project queues in the kernel rather than in
-  SQLite's backoff, for both pools.
+- A second kapi process on the same project waits on the cross-process lock
+  rather than in SQLite's backoff, for both pools. It tries the lock again
+  after a pause that starts at 1 ms and doubles up to 50 ms, and stops waiting
+  as soon as its context is done.
 
 ## What the contention harness measured
 
@@ -438,8 +440,8 @@ the in-process permit alone, sixteen agents recorded zero failed writes but a
 `busy_timeout` rather than the work: a writer that loses the race sleeps a fixed
 step of the backoff ladder (1, 2, 5, 10, 15, 20, 25, 25, 25, 50, 50, 100 ms) and
 wakes to try again, so a lock that freed a millisecond later stays untaken for
-the rest of the step. Replacing the sleep with a kernel wait took that p99 to
-21 ms and the maximum to 57 ms on the same configuration.
+the rest of the step. Waiting on the cross-process lock instead took that p99
+to 21 ms and the maximum to 57 ms on the same configuration.
 
 ## Reading from a write-restricted sandbox
 

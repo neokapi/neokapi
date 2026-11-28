@@ -629,9 +629,15 @@ func Lock(ctx context.Context, target string) (*filelock.Lock, error) {
 	return acquireLockFile(ctx, path)
 }
 
-// LockWait is Lock for a caller with no context to give, such as a Close: it
-// waits for the lock for as long as its holder keeps it.
+// LockWait is Lock for a caller with no context to give, such as a Close. It
+// waits at most LockWaitBound, and then returns an error that wraps
+// filelock.ErrStillHeld.
 func LockWait(target string) (*filelock.Lock, error) {
+	return LockWithin(target, LockWaitBound)
+}
+
+// LockWithin is LockWait with a bound of d.
+func LockWithin(target string, d time.Duration) (*filelock.Lock, error) {
 	path, err := LockFile(target)
 	if err != nil {
 		return nil, err
@@ -639,8 +645,19 @@ func LockWait(target string) (*filelock.Lock, error) {
 	if err := ensureLockDir(filepath.Dir(path)); err != nil {
 		return nil, err
 	}
-	return filelock.AcquireWait(path)
+	return filelock.AcquireWithin(path, d)
 }
+
+// LockWaitBound is how long LockWait waits for a lock someone else holds.
+//
+// A waiter cannot tell a holder that is slow from one that is stuck. A
+// holder whose process ends gives the lock back with it, so the holder a
+// waiter waits for is always a live process, and a held kernel lock says
+// nothing about whether it still makes progress. The bound is set by the
+// longest legitimate hold: a pull holds its checkout's sync lock for the whole
+// run, which on a large project takes minutes. Ten minutes covers such a
+// pull with room to spare and still ends a wait on a holder that hangs.
+const LockWaitBound = 10 * time.Minute
 
 // WithLock runs fn while holding the lock of the file at target, the one
 // every commit of that file takes (LockFile). A writer that reads the file

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -39,6 +40,10 @@ func heldStream(stream string) string { return cmp.Or(stream, "main") }
 func (c *BowrainSourceConnector) lockSyncState(ctx context.Context) (func(), error) {
 	return heldLock(filehome.Lock(ctx, bproject.SyncCachePathFor(c.project.Layout)))
 }
+
+// closeLockBound is how long Close waits for the sync lock
+// (filehome.LockWaitBound). A test shortens it.
+var closeLockBound = filehome.LockWaitBound
 
 // heldLock turns a lock that was taken into the function that gives it back.
 func heldLock(l *filelock.Lock, err error) (func(), error) {
@@ -92,9 +97,16 @@ func (c *BowrainSourceConnector) saveSyncState(ctx context.Context) error {
 }
 
 // saveSyncStateOnClose is saveSyncState for Close, which has no context to
-// give: it waits for the lock for as long as a pull or a push holds it.
+// give: it waits for the lock while a pull or a push holds it, for at most
+// closeLockBound. A lock still held then is reported as a save that
+// did not happen: this connector's position is not recorded, so the next
+// pull or push starts from the position saved before it.
 func (c *BowrainSourceConnector) saveSyncStateOnClose() error {
-	unlock, err := heldLock(filehome.LockWait(bproject.SyncCachePathFor(c.project.Layout)))
+	unlock, err := heldLock(filehome.LockWithin(bproject.SyncCachePathFor(c.project.Layout), closeLockBound))
+	if errors.Is(err, filelock.ErrStillHeld) {
+		return fmt.Errorf("could not save the checkout's sync state: another kapi command held its lock for more than %s; "+
+			"the next pull or push starts from the position saved before this one: %w", closeLockBound, err)
+	}
 	if err != nil {
 		return err
 	}

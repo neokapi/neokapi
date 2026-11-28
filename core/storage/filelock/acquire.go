@@ -52,17 +52,11 @@ var holders = struct {
 // told (currentGoroutine answers 0), Acquire records nothing and waits like
 // any other locker: a guess would refuse a real wait.
 func Acquire(ctx context.Context, path string) (*Lock, error) {
-	return acquire(path, ctx.Err)
+	return acquire(path, stopWith(ctx))
 }
 
-// AcquireWait is Acquire for a caller with no context to give, such as a
-// Close: it waits for the lock for as long as its holder keeps it.
-func AcquireWait(path string) (*Lock, error) {
-	return acquire(path, func() error { return nil })
-}
-
-// acquire is Acquire, with done in place of the context's Err.
-func acquire(path string, done func() error) (*Lock, error) {
+// acquire is Acquire, waiting until s says to stop.
+func acquire(path string, s stop) (*Lock, error) {
 	key := holderKey(path)
 	me := currentGoroutine()
 	holders.Lock()
@@ -72,14 +66,14 @@ func acquire(path string, done func() error) (*Lock, error) {
 		return nil, fmt.Errorf("take the lock on %s: %w: a write of it started while this goroutine was writing it, and would wait for itself", path, ErrHeldHere)
 	}
 	for {
-		if err := done(); err != nil {
+		if err := s.err(); err != nil {
 			return nil, err
 		}
 		l, err := Open(path)
 		if err != nil {
 			return nil, err
 		}
-		if err := l.lock(done); err != nil {
+		if err := l.lock(s); err != nil {
 			_ = l.Close()
 			return nil, err
 		}
@@ -103,6 +97,27 @@ func acquire(path string, done func() error) (*Lock, error) {
 		l.Unlock()
 		_ = l.Close()
 	}
+}
+
+// ErrStillHeld is the error AcquireWithin returns for a lock someone else
+// still held when its time ran out.
+var ErrStillHeld = errors.New("still held by another writer")
+
+// AcquireWithin is Acquire for a caller with no context to give, such as a
+// Close: it waits at most d for the lock, and then returns an error that
+// wraps ErrStillHeld.
+func AcquireWithin(path string, d time.Duration) (*Lock, error) {
+	expired := make(chan struct{})
+	t := time.AfterFunc(d, func() { close(expired) })
+	defer t.Stop()
+	return acquire(path, stop{done: expired, err: func() error {
+		select {
+		case <-expired:
+			return fmt.Errorf("take the lock on %s: %w after %s", path, ErrStillHeld, d)
+		default:
+			return nil
+		}
+	}})
 }
 
 // forgetHolder drops the record of l's holder, before the lock is given

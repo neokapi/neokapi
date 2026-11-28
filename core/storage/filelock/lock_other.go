@@ -41,16 +41,6 @@ func pathMutex(f *os.File) *sync.Mutex {
 	return m
 }
 
-// lockFile takes the path's mutex, blocking until it is free.
-func lockFile(f *os.File) error {
-	m := pathMutex(f)
-	m.Lock()
-	inProcessMu.Lock()
-	held[f] = m
-	inProcessMu.Unlock()
-	return nil
-}
-
 // unlockFile gives the path's mutex back, when f holds it.
 func unlockFile(f *os.File) error {
 	inProcessMu.Lock()
