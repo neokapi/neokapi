@@ -75,7 +75,7 @@ type ExtractionJobStore interface {
 //
 // Baseline is version 4, above every number issued, so an existing database
 // applies it once and any drift between its schema and its bookkeeping is
-// repaired. Retired numbers are never reused; the next migration is version 5.
+// repaired. Retired numbers are never reused; the next migration is version 6.
 var ExtractionMigrations = []storage.Migration{
 	{
 		Version:     4,
@@ -120,6 +120,22 @@ var ExtractionMigrations = []storage.Migration{
 				ON extraction_jobs(updated_at) WHERE status = 'processing';
 		`,
 	},
+	{
+		Version:     5,
+		Description: "one held extraction per project, file and locale",
+		SQL: `
+			-- A file's extraction is held once for each locale while its
+			-- workspace is over its AI usage limit. Two triggers at once could
+			-- each find none held and each hold one, so the rule is an index.
+			-- Rows held twice before the index existed keep their oldest.
+			DELETE FROM extraction_jobs a USING extraction_jobs b
+			 WHERE a.status = 'held' AND b.status = 'held'
+			   AND a.project_id = b.project_id AND a.item_name = b.item_name AND a.locale = b.locale
+			   AND (a.created_at, a.id) > (b.created_at, b.id);
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_extraction_jobs_held_once
+				ON extraction_jobs(project_id, item_name, locale) WHERE status = 'held';
+		`,
+	},
 }
 
 // extractionJobStore implements ExtractionJobStore using PostgreSQL.
@@ -132,7 +148,7 @@ type extractionJobStore struct {
 // done once the limit allows it.
 type HeldExtractionStore interface {
 	// HoldExtractionJob records job as held, unless its project already holds
-	// one for the same item. It reports whether it recorded one.
+	// one for the same item and locale. It reports whether it recorded one.
 	HoldExtractionJob(ctx context.Context, job *ExtractionJob) (held bool, err error)
 	// ReleaseHeldExtractionJobs turns every held extraction of the project
 	// into a queued job of the given push and step, and returns them. The
@@ -151,11 +167,10 @@ func (s *extractionJobStore) HoldExtractionJob(ctx context.Context, job *Extract
 		`INSERT INTO extraction_jobs
 			(id, workspace_slug, workspace_id, project_id, item_name, locale, push_id, step_id, model,
 			 status, created_at, updated_at)
-		 SELECT $1,$2,$3,$4,$5,$6,'','',$7,$8,$9,$9
-		 WHERE NOT EXISTS (
-			SELECT 1 FROM extraction_jobs WHERE project_id = $4 AND item_name = $5 AND status = $8)`,
+		 VALUES ($1,$2,$3,$4,$5,$6,'','',$7,'held',$8,$8)
+		 ON CONFLICT (project_id, item_name, locale) WHERE status = 'held' DO NOTHING`,
 		job.ID, job.WorkspaceSlug, job.WorkspaceID, job.ProjectID, job.ItemName, job.Locale,
-		job.Model, string(ExtractionStatusHeld), now)
+		job.Model, now)
 	if err != nil {
 		return false, fmt.Errorf("hold extraction job: %w", err)
 	}
@@ -178,6 +193,56 @@ func (s *extractionJobStore) ReleaseHeldExtractionJobs(ctx context.Context, proj
 	for rows.Next() {
 		j := &ExtractionJob{ProjectID: projectID, PushID: pushID, StepID: stepID, Status: ExtractionStatusQueued}
 		if err := rows.Scan(&j.ID, &j.ItemName); err != nil {
+			return nil, fmt.Errorf("scan released extraction job: %w", err)
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
+}
+
+var _ HeldExtractionBacklog = (*extractionJobStore)(nil)
+
+// heldWorkspacesLimit bounds one listing of the workspaces that hold
+// extractions. A round that finds more reaches the rest on a later tick.
+const heldWorkspacesLimit = 1000
+
+func (s *extractionJobStore) HeldExtractionWorkspaces(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT workspace_slug FROM extraction_jobs WHERE status = $1 ORDER BY workspace_slug LIMIT $2`,
+		string(ExtractionStatusHeld), heldWorkspacesLimit)
+	if err != nil {
+		return nil, fmt.Errorf("list workspaces holding extraction jobs: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, fmt.Errorf("scan workspace holding extraction jobs: %w", err)
+		}
+		out = append(out, slug)
+	}
+	return out, rows.Err()
+}
+
+func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceSlug string, limit int) ([]*ExtractionJob, error) {
+	// Stamped by this process, as CreateExtractionJob stamps a new job.
+	rows, err := s.db.QueryContext(ctx,
+		`UPDATE extraction_jobs SET status = $1, updated_at = $5
+		 WHERE id IN (
+			SELECT id FROM extraction_jobs WHERE workspace_slug = $2 AND status = $3
+			ORDER BY created_at, id LIMIT $4)
+		   AND status = $3
+		 RETURNING id, project_id, item_name`,
+		string(ExtractionStatusQueued), workspaceSlug, string(ExtractionStatusHeld), limit, time.Now().UTC())
+	if err != nil {
+		return nil, fmt.Errorf("release held extraction jobs of workspace: %w", err)
+	}
+	defer rows.Close()
+	var out []*ExtractionJob
+	for rows.Next() {
+		j := &ExtractionJob{WorkspaceSlug: workspaceSlug, Status: ExtractionStatusQueued}
+		if err := rows.Scan(&j.ID, &j.ProjectID, &j.ItemName); err != nil {
 			return nil, fmt.Errorf("scan released extraction job: %w", err)
 		}
 		out = append(out, j)

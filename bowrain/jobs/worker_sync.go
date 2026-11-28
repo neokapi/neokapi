@@ -700,6 +700,14 @@ func keepUndeclaredProperties(
 	arriving []*model.Block,
 	declared []string,
 ) {
+	// The settle stamp is the venue's to write. A producer that sends it has
+	// it taken off, so no push marks a block settled at a revision. The source
+	// status is another matter: core/venue carries it on the wire, and a pushed
+	// approval is a status the next settle verifies.
+	for _, b := range arriving {
+		delete(b.Properties, store.PropSettledRevision)
+	}
+
 	authoritative := map[string]bool{}
 	for _, key := range declared {
 		authoritative[key] = true
