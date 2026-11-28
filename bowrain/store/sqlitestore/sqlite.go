@@ -551,11 +551,16 @@ func scanItem(row scanner) (*platstore.Item, error) {
 // Block storage
 // ---------------------------------------------------------------------------
 
+// StoreBlocks stores blocks a producer hands over. The venue's own property
+// keys come off them first (platstore.DropVenueOwnedProperties).
 func (s *SQLiteStore) StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error {
+	platstore.DropVenueOwnedProperties(blocks)
 	return s.storeBlocks(ctx, projectID, stream, "", blocks, nil)
 }
 
+// StoreBlocksForItem is StoreBlocks for the blocks of one item.
 func (s *SQLiteStore) StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error {
+	platstore.DropVenueOwnedProperties(blocks)
 	return s.storeBlocks(ctx, projectID, stream, itemName, blocks, nil)
 }
 

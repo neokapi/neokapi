@@ -30,6 +30,34 @@ func VenueOwnedProperty(key string) bool {
 	return key == PropSourceStatus || key == PropSettledRevision
 }
 
+// DropVenueOwnedProperties takes the venue's own keys off the properties of
+// blocks a producer hands to a store: a push, an upload or a flow run. A
+// store's StoreBlocks and StoreBlocksForItem call it, so no producer sets the
+// settle stamp, and none sets a source status by naming its property. A
+// block's source status travels as the status of its authoritative edition,
+// which this leaves alone. The venue writes its stamps through WriteBackBlocks
+// and the held block write, which do not call this.
+//
+// The keys are deleted in place. A block they were the only properties of is
+// left with none.
+func DropVenueOwnedProperties(blocks []*model.Block) {
+	for _, b := range blocks {
+		if b == nil {
+			continue
+		}
+		dropped := false
+		for key := range b.Properties {
+			if VenueOwnedProperty(key) {
+				delete(b.Properties, key)
+				dropped = true
+			}
+		}
+		if dropped && len(b.Properties) == 0 {
+			b.Properties = nil
+		}
+	}
+}
+
 // TranslateAfterProperty is the project Properties key that holds the recipe's
 // `defaults.translate_after` level (written | established | none). A push
 // carries the recipe's level and ApplyRecipeSettings writes it here; once

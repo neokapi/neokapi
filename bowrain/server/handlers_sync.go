@@ -205,10 +205,16 @@ type pushCommitManifest struct {
 	// ActorTool and ActorTokenID name the tool and its token when a tool
 	// token made the push; ActorID is then the member who issued it. Set
 	// here from the signed-in caller, never from the client.
-	ActorTool     string `json:"actor_tool"`
-	ActorTokenID  string `json:"actor_token_id"`
-	WorkspaceSlug string `json:"workspace_slug"`
-	ConnectorID   string `json:"connector_id"`
+	ActorTool    string `json:"actor_tool"`
+	ActorTokenID string `json:"actor_token_id"`
+	// ActorReview is what this request may review, as its access resolution
+	// answered: the member's permissions narrowed by everything that narrows
+	// a request, an API token's scopes included. Set here, never taken from
+	// the client. The worker accepts a pushed verdict only where this and the
+	// member's own permissions agree.
+	ActorReview   *jobs.PushReviewReach `json:"actor_review,omitempty"`
+	WorkspaceSlug string                `json:"workspace_slug"`
+	ConnectorID   string                `json:"connector_id"`
 	// Contexts is the context content type, passed through to the worker
 	// verbatim like Items: this handler validates the transport, the worker
 	// reconciles the content.
@@ -292,12 +298,17 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	manifest.Stream = refParam(c)
 	actor := requestActorOf(c)
 	manifest.ActorID, manifest.ActorTool, manifest.ActorTokenID = actor.UserID, actor.Tool, actor.TokenID
+	manifest.ActorReview = requestReviewReach(c)
 	// Resolve the workspace slug from the path-scoped project rather than
 	// trusting the client. Best-effort: the worker tolerates an empty slug.
 	manifest.WorkspaceSlug = ""
+	// The project's source language, for the pre-check: a verdict filed under
+	// it approves a source.
+	var sourceLanguage string
 	if s.ContentStore != nil {
-		if proj, err := s.ContentStore.GetProject(c.Request().Context(), manifest.ProjectID); err == nil && proj != nil && proj.WorkspaceID != "" {
-			if s.AuthStore != nil {
+		if proj, err := s.ContentStore.GetProject(c.Request().Context(), manifest.ProjectID); err == nil && proj != nil {
+			sourceLanguage = string(proj.DefaultSourceLanguage)
+			if proj.WorkspaceID != "" && s.AuthStore != nil {
 				if ws, err := s.AuthStore.GetWorkspace(c.Request().Context(), proj.WorkspaceID); err == nil && ws != nil {
 					manifest.WorkspaceSlug = ws.Slug
 				}
@@ -415,7 +426,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		"status":  "queued",
 	}
 	// What this request can already say the platform will not accept.
-	if precheck := s.precheckPushVerdicts(c, manifest.Decisions); !precheck.Empty() {
+	if precheck := s.precheckPushVerdicts(c, manifest.Decisions, sourceLanguage); !precheck.Empty() {
 		resp["governance"] = precheck
 	}
 	if len(appliedSettings) > 0 {
@@ -485,6 +496,17 @@ func (s *Server) applyRecipeSettings(c *echo.Context, projectID, stream string, 
 	return applied, refused, nil
 }
 
+// requestReviewReach is what the request may review: whether its resolved
+// permissions hold review, and the languages they are narrowed to. It reads
+// what allowsLanguage reads, so the worker's bound and the pre-check agree.
+func requestReviewReach(c *echo.Context) *jobs.PushReviewReach {
+	languages, _ := c.Get("project_languages").([]string)
+	return &jobs.PushReviewReach{
+		Review:    hasPermission(c, platauth.PermReview),
+		Languages: slices.Clone(languages),
+	}
+}
+
 // precheckPushVerdicts answers, in the request, the half of the review gate a
 // request can answer: whether the pusher holds review permission for each
 // language whose verdicts this push carries.
@@ -499,7 +521,11 @@ func (s *Server) applyRecipeSettings(c *echo.Context, projectID, stream string, 
 // response. It is not a 403 for the push: the content is not in question, and
 // refusing to store it would lose work over a permission the pusher can be
 // granted afterwards.
-func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage) venue.PushGovernance {
+//
+// A verdict filed under sourceLanguage approves a source. Its refusal carries
+// a reason of its own (venue.RefusedSourceApproval), as the worker's does, so
+// a producer that acts on this answer keeps its approval record.
+func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage, sourceLanguage string) venue.PushGovernance {
 	if len(raw) == 0 {
 		return venue.PushGovernance{}
 	}
@@ -516,10 +542,14 @@ func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage) venu
 		if locale != "" && allowsLanguage(c, platauth.PermReview, locale) {
 			continue
 		}
+		reason := venue.RefusedNoReviewPermission
+		if locale != "" && locale == sourceLanguage {
+			reason = venue.RefusedSourceApproval
+		}
 		if locale == "" {
 			locale = d.Variant
 		}
-		counts[[3]string{locale, venue.VerdictApproval, venue.RefusedNoReviewPermission}]++
+		counts[[3]string{locale, venue.VerdictApproval, reason}]++
 	}
 	if len(counts) == 0 {
 		return venue.PushGovernance{}

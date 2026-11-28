@@ -32,7 +32,7 @@ func TestPushGovernor_IndexesALanguageByItsOwnEdition(t *testing.T) {
 
 	// Map order varies between runs, so an order-dependent choice shows.
 	for range 32 {
-		g, err := newPushGovernor(t.Context(), nil, "p1", "main", "ws1", "en", "actor", nil, nil)
+		g, err := newPushGovernor(t.Context(), nil, "p1", "main", "ws1", "en", "actor", nil, nil, nil)
 		require.NoError(t, err)
 
 		g.indexRows("ui.json", []*venue.StoredBlock{row})

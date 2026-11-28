@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -82,6 +83,24 @@ type pushGovernor struct {
 	// approval of it as that person's, as it judges a person who edits and
 	// approves in one change in the editor.
 	writers map[unitVariantRef]string
+
+	// priorSourceStatus is the status each stored row's source holds now.
+	priorSourceStatus map[string]model.SourceStatus
+	// writesSource names the units whose source wording this push writes
+	// (indexPushedSources).
+	writesSource map[unitRef]bool
+	// sourceVerdicts is the answer about each source approval this push
+	// carries, and refusedSources the approvals it did not accept, in the
+	// order they were judged (push_governance_source.go).
+	sourceVerdicts map[unitRef]sourceVerdict
+	refusedSources []refusedSourceApproval
+}
+
+// refusedSourceApprovals are the source approvals this push carried and the
+// venue did not accept, each with its pusher, its unit and the revision of the
+// source it blessed.
+func (g *pushGovernor) refusedSourceApprovals() []refusedSourceApproval {
+	return g.refusedSources
 }
 
 // noteWriters resolves who wrote by hand the translations this push's
@@ -261,6 +280,7 @@ func newPushGovernor(
 	projectID, stream, workspaceID string,
 	source model.LocaleID,
 	actor string,
+	reach *PushReviewReach,
 	staged []stagedGroup,
 	decisions []venue.UnitDecision,
 ) (*pushGovernor, error) {
@@ -278,6 +298,10 @@ func newPushGovernor(
 		counts:         map[refusalRef]int{},
 		accepted:       map[acceptedKey]acceptedRung{},
 		withdrawals:    map[unitVariantRef]int{},
+
+		priorSourceStatus: map[string]model.SourceStatus{},
+		writesSource:      map[unitRef]bool{},
+		sourceVerdicts:    map[unitRef]sourceVerdict{},
 	}
 	if len(staged) == 0 && len(decisions) == 0 {
 		return g, nil
@@ -287,7 +311,9 @@ func newPushGovernor(
 	// to judge at all.
 	g.loadPriorRows(ctx, deps, projectID, stream, staged, decisions)
 	g.indexPushedTargets(staged)
-	if !carriesVerdict(staged, decisions) && !g.withdrawsAny(staged, decisions) {
+	g.indexPushedSources(staged)
+	approvesSource := g.approvesAnySource(staged)
+	if !carriesVerdict(staged, decisions) && !g.withdrawsAny(staged, decisions) && !approvesSource {
 		return g, nil // nothing to judge; no permission lookups, no gate
 	}
 	if g.tool != "" {
@@ -304,8 +330,15 @@ func newPushGovernor(
 	if deps.ReviewAuthority == nil {
 		return nil, errors.New("this deployment cannot resolve review permissions, so a push carrying approvals or withdrawing an approved translation is refused")
 	}
+	// The member's permissions, and no more than the request that committed
+	// the push could exercise.
+	authority := boundAuthority(deps.ReviewAuthority, reach)
 
 	locales := verdictLocales(staged, decisions)
+	if approvesSource && source != "" && !slices.Contains(locales, string(source)) {
+		locales = append(locales, string(source))
+		sort.Strings(locales)
+	}
 
 	blockIDs := make([]string, 0, len(g.storedID))
 	seen := map[string]bool{}
@@ -323,7 +356,7 @@ func newPushGovernor(
 	}
 	sort.Strings(blockIDs)
 
-	g.permits = review.NewLanguagePermits(ctx, deps.ReviewAuthority, review.Query{
+	g.permits = review.NewLanguagePermits(ctx, authority, review.Query{
 		ProjectID:   projectID,
 		WorkspaceID: workspaceID,
 		UserID:      actor,
@@ -336,7 +369,7 @@ func newPushGovernor(
 		Stream:      stream,
 		BlockIDs:    blockIDs,
 		Locales:     locales,
-		Policy:      deps.ReviewAuthority,
+		Policy:      authority,
 		Permits:     g.permits.Allows,
 		// One record for the push, filed with the count, rather than one per
 		// unit on a bus that drops what it cannot keep up with.
@@ -430,6 +463,9 @@ func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 		}
 		g.priorSource[row.ID] = row.SourceRevision
 		auth := row.Block.Authoritative(model.AuthorityPolicy{})
+		if src, held := row.Block.Edition(auth); held {
+			g.priorSourceStatus[row.ID] = model.SourceStatus(src.Status)
+		}
 		for key, target := range row.Block.EachEdition {
 			if key == auth {
 				continue
@@ -787,6 +823,13 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			d.DecidedBy = prior.DecidedBy
 			d.DecidedAt = prior.DecidedAt
 			out = append(out, d)
+			continue
+		}
+
+		if g.isSourceDecision(d) {
+			// A source approval, which the block states too: one answer for
+			// both (push_governance_source.go).
+			out = g.vetSourceDecision(out, prior, inLedger, d)
 			continue
 		}
 

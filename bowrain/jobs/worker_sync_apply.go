@@ -241,6 +241,9 @@ func applyStagedPush(
 	// content, and only the verdict on it is the platform's to withhold or to
 	// keep.
 	gov.vetTargets(staged)
+	// A block's own source approval goes to the same gate, whether or not the
+	// block names an item.
+	gov.vetSources(staged)
 
 	// The decisions ledger is read, and the decisions assertion made, before
 	// this push writes anything. The assertion is about the ledger the client
