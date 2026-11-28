@@ -1202,7 +1202,7 @@ func Edit(ctx context.Context, path string, opts LoadOptions, edit func(*KapiPro
 		if err := proj.checkPlaceShapes(filepath.Dir(path)); err != nil {
 			return fmt.Errorf("invalid project file %s: %w", path, err)
 		}
-		if err := writeRecipeLocked(ctx, path, &proj); err != nil {
+		if err := writeRecipeLocked(ctx, path, &proj, &proj); err != nil {
 			return err
 		}
 		out = &proj
@@ -1248,7 +1248,22 @@ func Save(path string, proj *KapiProject) error {
 
 // SaveContext is Save, waiting for the file's lock only until ctx is done.
 func SaveContext(ctx context.Context, path string, proj *KapiProject) error {
-	return save(ctx, path, proj)
+	return save(ctx, path, proj, proj)
+}
+
+// SaveDocument is SaveContext for a recipe held in a type of its own that
+// embeds proj, such as a platform's view of the recipe with fields of its own
+// at the top level: doc is what is written, and proj's basis guards the
+// write as it guards Save.
+func SaveDocument(ctx context.Context, path string, proj *KapiProject, doc any) error {
+	return save(ctx, path, proj, doc)
+}
+
+// MarkRead records that p was read from data, the bytes of the recipe at
+// path, for a caller that reads the recipe into a type of its own: p's save
+// is then guarded as a loaded project's is (ErrRecipeChanged).
+func (p *KapiProject) MarkRead(path string, data []byte) {
+	p.basis = newBasis(path, data)
 }
 
 // SaveNew writes a new recipe at path where no file is, starting from the
@@ -1271,6 +1286,18 @@ func SaveNew(ctx context.Context, path string, template []byte, proj *KapiProjec
 			if next, err = yamledit.Marshal(template, proj); err != nil {
 				return fmt.Errorf("write project file: %w", err)
 			}
+		}
+		// What is written is checked as a load checks a recipe, so the
+		// template and the project cannot make a recipe nobody meant.
+		var check KapiProject
+		if err := yaml.Unmarshal(next, &check); err != nil {
+			return fmt.Errorf("write project file %s: %w", path, RecipeYAMLError(err))
+		}
+		if err := check.validate(LoadOptions{SkipRequiresCheck: true}); err != nil {
+			return fmt.Errorf("write project file %s: %w", path, err)
+		}
+		if err := check.checkPlaceShapes(filepath.Dir(path)); err != nil {
+			return fmt.Errorf("write project file %s: %w", path, err)
 		}
 		if err := commitRecipeLocked(ctx, path, "", next); err != nil {
 			return err
@@ -1302,7 +1329,7 @@ var ErrRecipeExists = errors.New("already holds a recipe this project was not re
 // save writes proj to path under the file's lock. A project read from path
 // is written only while the file still holds what was read. Any other
 // project is written only where no file is.
-func save(ctx context.Context, path string, proj *KapiProject) error {
+func save(ctx context.Context, path string, proj *KapiProject, doc any) error {
 	if proj.Version == "" {
 		proj.Version = CurrentVersion
 	}
@@ -1311,7 +1338,7 @@ func save(ctx context.Context, path string, proj *KapiProject) error {
 			if err := refuseExisting(path); err != nil {
 				return err
 			}
-			return writeRecipeLocked(ctx, path, proj)
+			return writeRecipeLocked(ctx, path, proj, doc)
 		}
 		current, err := readRecipeFile(path)
 		switch {
@@ -1322,7 +1349,7 @@ func save(ctx context.Context, path string, proj *KapiProject) error {
 		case sha256.Sum256(current) != proj.basis.sum:
 			return fmt.Errorf("write project file %s: %w; read it again and repeat the change", path, ErrRecipeChanged)
 		}
-		return writeRecipeLocked(ctx, path, proj)
+		return writeRecipeLocked(ctx, path, proj, doc)
 	})
 }
 
@@ -1342,13 +1369,13 @@ func readRecipeFile(path string) ([]byte, error) {
 // exclusively, given the mode the recipe has and renamed into place, and the
 // temporary file is removed on every failure. A recipe that is a link out of
 // its directory is refused.
-func writeRecipeLocked(ctx context.Context, path string, proj *KapiProject) error {
+func writeRecipeLocked(ctx context.Context, path string, proj *KapiProject, doc any) error {
 	original, err := readRecipeFile(path)
 	exists := err == nil
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read project file: %w", err)
 	}
-	next, err := yamledit.Marshal(original, proj)
+	next, err := yamledit.Marshal(original, doc)
 	if err != nil {
 		return fmt.Errorf("write project file: %w", err)
 	}

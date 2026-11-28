@@ -87,7 +87,7 @@ func setupKnowledgeProject(t *testing.T, srv *httptest.Server) {
 			Stream: "main",
 		},
 	}
-	_, err := bproject.InitProject(root, recipe)
+	_, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	t.Chdir(root)
@@ -246,7 +246,7 @@ func TestHandleConceptSearchRequiresWorkspace(t *testing.T) {
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 		Server:   &bproject.ServerSpec{URL: srv.URL + "/projects/" + testProjectID},
 	}
-	_, err := bproject.InitProject(root, recipe)
+	_, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 	t.Chdir(root)
 	t.Setenv("KAPI_NO_PROJECT", "")

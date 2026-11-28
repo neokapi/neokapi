@@ -52,7 +52,7 @@ func newContextProject(t *testing.T) *BowrainSourceConnector {
 			{Path: "loose/*.json", Format: &coreproj.FormatSpec{Name: "json"}},
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	for _, rel := range []string{"docs/a.json", "marketing/b.json", "loose/c.json", "stray/d.json"} {

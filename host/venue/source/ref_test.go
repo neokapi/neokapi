@@ -45,12 +45,12 @@ type refServer struct {
 	writes    []venue.EditionWrite
 	decisions []venue.UnitDecision
 	// statusUnavailable makes the push-status route fail, so the ingest is
-	// unconfirmable — a server with no worker, or one too old for the endpoint.
+	// unconfirmable: a server with no worker, or one too old for the endpoint.
 	statusUnavailable bool
 	// afterCommit is what the ref answers once a commit has landed. It stands
-	// in for the ordinary case where the server's fold and this client's differ
-	// — an undeclared collection the server keeps, an approval it holds that
-	// this client has not pulled.
+	// in for the ordinary case where the server's fold and this client's
+	// differ: an undeclared collection the server keeps, an approval it holds
+	// that this client has not pulled.
 	afterCommit *ref.Ref
 	// unchanged makes the negotiation report the fast path, so a push commits
 	// nothing at all.
@@ -69,6 +69,16 @@ type refServer struct {
 	// pulled are the decision records a pull answers with: the venue's
 	// ledger, each under the key the venue files its unit by.
 	pulled []venue.UnitDecision
+	// blocks are the blocks a pull answers with, each with the translations
+	// the venue holds.
+	blocks []apiclient.SyncBlock
+	// remembers makes the venue answer a negotiation as one that kept what it
+	// was sent: a push that declares the source tree of the last commit is
+	// answered unchanged. roots are the root hashes the negotiations declared,
+	// and tookRoot the one the last commit followed.
+	remembers bool
+	roots     []string
+	tookRoot  string
 }
 
 // streamRef is what this venue holds on one stream.
@@ -112,7 +122,7 @@ func newRefServer(t *testing.T, projectID string, published ref.Ref) *refServer 
 			})
 		})
 		mux.HandleFunc(sync+"/pull", func(w http.ResponseWriter, _ *http.Request) {
-			answer := apiclient.RichPullResponse{Cursor: rs.streamRef(stream).Content, HasMore: false, Decisions: rs.pulled}
+			answer := apiclient.RichPullResponse{Cursor: rs.streamRef(stream).Content, HasMore: false, Decisions: rs.pulled, Blocks: rs.blocks}
 			// A venue too old to publish a ref sends no ref field at all, which
 			// is why the field is a pointer: silence and an empty ref are
 			// different facts. publishesNoRef asks for the silent one.
@@ -140,10 +150,13 @@ func newRefServer(t *testing.T, projectID string, published ref.Ref) *refServer 
 		mux.HandleFunc(sync+"/push/chunks/", func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		})
-		mux.HandleFunc(sync+"/push/init", func(w http.ResponseWriter, _ *http.Request) {
+		mux.HandleFunc(sync+"/push/init", func(w http.ResponseWriter, r *http.Request) {
+			var declared apiclient.PushInitRequest
+			_ = json.NewDecoder(r.Body).Decode(&declared)
+			rs.roots = append(rs.roots, declared.RootHash)
 			current := rs.streamRef(stream)
 			status := "diff_computed"
-			if rs.unchanged {
+			if rs.unchanged || (rs.remembers && declared.RootHash != "" && declared.RootHash == rs.tookRoot) {
 				status = apiclient.PushUnchanged
 			}
 			_ = json.NewEncoder(w).Encode(apiclient.PushInitResponse{
@@ -155,6 +168,9 @@ func newRefServer(t *testing.T, projectID string, published ref.Ref) *refServer 
 			_ = json.NewDecoder(r.Body).Decode(&manifest)
 			rs.commitAssert = manifest.ExpectedRef
 			rs.commits++
+			if len(rs.roots) > 0 {
+				rs.tookRoot = rs.roots[len(rs.roots)-1]
+			}
 			rs.decisionsSent += len(manifest.Decisions)
 			rs.writesSent += len(manifest.Writes)
 			rs.writes = manifest.Writes
@@ -181,7 +197,7 @@ func newRefConnector(t *testing.T, srv *httptest.Server, projectID string) *Bowr
 		Collections: []coreproj.Collection{{Path: "locales/en.json", Format: &coreproj.FormatSpec{Name: "json"}}},
 		Server:      &bproject.ServerSpec{URL: srv.URL + "/projects/" + projectID, Stream: "main"},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	abs := filepath.Join(root, "locales", "en.json")
@@ -259,7 +275,7 @@ func TestDeletedRefCacheCostsOneRoundTripNotAWrongResult(t *testing.T) {
 	require.True(t, empty.IsZero(), "a deleted cache claims nothing")
 
 	// One round trip restores every governance component. The position is this
-	// project's own and legitimately starts over — which costs a re-pull of
+	// project's own and legitimately starts over, which costs a re-pull of
 	// content already on disk, and never a wrong answer.
 	fetched, err := conn.client.Ref(context.Background())
 	require.NoError(t, err)
@@ -294,7 +310,7 @@ func TestPull_AServerWithNoRefLeavesTheCachedOneStanding(t *testing.T) {
 }
 
 // TestPush_AssertsTheObservedRef: the compare-and-swap carries what this
-// project last observed, not a value fetched at the start of this push — the
+// project last observed, not a value fetched at the start of this push: the
 // payload was built by diffing against the observed one.
 func TestPush_AssertsTheObservedRef(t *testing.T) {
 	srv := newRefServer(t, "proj1", ref.Ref{Content: 99, Context: "ctx-server", Decisions: "dec-server"})
@@ -332,7 +348,7 @@ func TestPush_LearnsTheGovernanceItDidNotWrite(t *testing.T) {
 // TestPush_RecordsTheServersGovernanceNotItsOwnFold is the lock-out guard.
 //
 // The server keeps a collection the recipe no longer declares, and keeps it
-// recipe-owned — so the fold it publishes and the fold this client makes over
+// recipe-owned, so the fold it publishes and the fold this client makes over
 // what the recipe declares differ, permanently. If the push cached its own fold
 // and then asserted it, every later governance push would be refused for a
 // collection nobody moved, on a project that could never recover.
@@ -366,7 +382,7 @@ func TestPush_RecordsTheServersGovernanceNotItsOwnFold(t *testing.T) {
 }
 
 // TestPush_ThatCommittedNothingKeepsWhatTheNegotiationReported: the fast path
-// wrote nothing, so there is nothing to be unsure about — the negotiation's
+// wrote nothing, so there is nothing to be unsure about: the negotiation's
 // answer still describes the server, and clearing components over a push that
 // never happened would send the next one back for no reason.
 func TestPush_ThatCommittedNothingKeepsWhatTheNegotiationReported(t *testing.T) {

@@ -55,7 +55,7 @@ func dirFlowFixture(t *testing.T, rules ...project.AutomationSpec) *project.Proj
 		},
 		Automations: rules,
 	}
-	proj, err := project.InitProject(real, recipe)
+	proj, err := project.InitProject(t.Context(), real, recipe)
 	require.NoError(t, err)
 
 	src := filepath.Join(real, "src", "app.xlf")

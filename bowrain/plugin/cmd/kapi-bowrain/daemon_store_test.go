@@ -15,7 +15,7 @@ import (
 func daemonProjectRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	_, err := bproject.InitProject(root, &bproject.Recipe{
+	_, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 	})
 	require.NoError(t, err)

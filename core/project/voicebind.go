@@ -38,7 +38,7 @@ func BindVoice(ctx context.Context, path, profile, id string) error {
 	// The read, the insertion and the write hold the lock every commit of the
 	// recipe takes, so no other writer lands between them.
 	return filehome.WithLock(ctx, path, func(ctx context.Context) error {
-		data, err := os.ReadFile(path)
+		data, err := readRecipeFile(path)
 		if err != nil {
 			return fmt.Errorf("read project file: %w", err)
 		}
@@ -57,14 +57,11 @@ func BindVoice(ctx context.Context, path, profile, id string) error {
 		if got := voiceAt(&check, profile); got == nil || got.Profile != id {
 			return bindVoiceBySave(ctx, path, profile, id)
 		}
-		info, err := os.Stat(path)
+		before, err := filehome.Digest(path)
 		if err != nil {
-			return fmt.Errorf("stat project file: %w", err)
+			return fmt.Errorf("read project file: %w", err)
 		}
-		if err := os.WriteFile(path, out, info.Mode().Perm()); err != nil {
-			return fmt.Errorf("write project file: %w", err)
-		}
-		return nil
+		return commitRecipeLocked(ctx, path, before, out)
 	})
 }
 
@@ -125,7 +122,7 @@ func bindVoiceBySave(ctx context.Context, path, profile, id string) error {
 		pr.Voice = binding
 		proj.Profiles[profile] = pr
 	}
-	return writeRecipeLocked(ctx, path, proj)
+	return writeRecipeLocked(ctx, path, proj, proj)
 }
 
 // insertVoiceBinding returns the recipe text with the binding inserted, and

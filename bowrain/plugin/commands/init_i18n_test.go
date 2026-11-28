@@ -27,7 +27,7 @@ func TestApplyFrameworkPreset_NeokapiI18nCleanLayout(t *testing.T) {
 	assert.Nil(t, recipe.Defaults.Voice, "a voice is bound by name once the store holds one")
 
 	dir := t.TempDir()
-	proj, err := project.InitProject(dir, recipe)
+	proj, err := project.InitProject(t.Context(), dir, recipe)
 	require.NoError(t, err)
 
 	assert.NoDirExists(t, proj.StateDir(), "init writes no state into the checkout")

@@ -76,7 +76,7 @@ func newDecisionLedgerServer(t *testing.T, projectID string, decisions []venue.U
 // one.
 func decisionsProject(t *testing.T, srv *httptest.Server, projectID string) *bproject.Project {
 	t.Helper()
-	proj, err := bproject.InitProject(t.TempDir(), &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
 		Defaults: coreproj.Defaults{
 			SourceLanguage:  "en",
 			TargetLanguages: []model.LocaleID{"fr"},

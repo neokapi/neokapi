@@ -15,6 +15,12 @@ import (
 )
 
 // Hold is one held lock, by its key, until Release.
+//
+// A hold says the lock is held by the call that made it, for the code that
+// call runs. It must not be used from a goroutine that outlives that call: such
+// a goroutine can find the hold live and commit after the lock was given back.
+// Release closes the claim for any later check, but not for a commit that
+// checked before it.
 type Hold struct {
 	key      string
 	released atomic.Bool

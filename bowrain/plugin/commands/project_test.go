@@ -43,7 +43,7 @@ func connectedProject(t *testing.T, srv *httptest.Server) string {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
-	_, err = project.InitProject(root, &project.Recipe{
+	_, err = project.InitProject(t.Context(), root, &project.Recipe{
 		Version:  coreproj.CurrentVersion,
 		Name:     "Connected",
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},

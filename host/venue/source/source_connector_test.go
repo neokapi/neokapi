@@ -40,7 +40,7 @@ func newServerProject(t *testing.T, server *bproject.ServerSpec, content []corep
 		Collections: content,
 		Server:      server,
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	abs := filepath.Join(root, "locales", "en.json")
@@ -191,7 +191,7 @@ func TestResolveTargetPath(t *testing.T) {
 				},
 				Collections: tt.content,
 			}
-			proj, err := bproject.InitProject(root, recipe)
+			proj, err := bproject.InitProject(t.Context(), root, recipe)
 			require.NoError(t, err)
 
 			conn := mustLocalConnector(t, &host.App{}, proj, reg)
@@ -282,7 +282,7 @@ func TestDetectFormat_CompoundExtension(t *testing.T) {
 			{Path: "i18n/**/*.kbf.json"},
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	abs := filepath.Join(root, "i18n", "en.kbf.json")
