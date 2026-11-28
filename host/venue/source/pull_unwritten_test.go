@@ -83,6 +83,9 @@ type unwrittenProject struct {
 	served []apiclient.SyncBlock
 	cursor int64
 	keep   map[string]string
+	// asked are the positions the server was asked to serve from, one for
+	// each pull request.
+	asked []int64
 	// refuse names the keys the writer refuses a wording for, each with that
 	// wording.
 	refuse map[string]string
@@ -124,7 +127,9 @@ func newUnwrittenProject(t *testing.T) *unwrittenProject {
 		// The feed is forward-only: a client at the server's position is
 		// served nothing.
 		blocks := p.served
-		if at, _ := strconv.ParseInt(r.URL.Query().Get("cursor"), 10, 64); at >= p.cursor {
+		at, _ := strconv.ParseInt(r.URL.Query().Get("cursor"), 10, 64)
+		p.asked = append(p.asked, at)
+		if at >= p.cursor {
 			blocks = nil
 		}
 		_ = json.NewEncoder(w).Encode(apiclient.RichPullResponse{Cursor: p.cursor, Blocks: blocks})
@@ -324,6 +329,8 @@ func (p *unwrittenProject) second(cache *bproject.SyncCache) *BowrainSourceConne
 	c := *p.conn
 	c.cache = cache
 	c.refs = refcache.Load(p.conn.project.Layout, p.conn.refs.ServerURL, p.conn.refs.ProjectID)
+	c.noteRefs()
+	c.baselineSet = false
 	return &c
 }
 
@@ -405,6 +412,66 @@ func TestClose_KeepsTheTranslationsAPullKept(t *testing.T) {
 
 	require.NoError(t, other.Close())
 	assert.Len(t, p.kept(), 1, "the translation the pull kept is still in the file")
+}
+
+// position reads the stream's position from the checkout's ref file.
+func (p *unwrittenProject) position() int64 {
+	return refcache.Load(p.conn.project.Layout, p.conn.refs.ServerURL, p.conn.refs.ProjectID).Ref("main").Content
+}
+
+// TestClose_KeepsThePositionAPullMovedTo pins that a connector which consumed
+// nothing saves the position the ref file holds. One connector loads the
+// position, another pulls and moves it on, and the first closes. The position
+// stays where the pull left it, so the next pull asks the server from there,
+// is served nothing, and writes nothing into the tree a second time. Saving
+// the position it loaded, the closing connector would send the next pull back
+// to the start of the feed.
+func TestClose_KeepsThePositionAPullMovedTo(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
+	older := p.second(bproject.LoadSyncCache(p.conn.project.Layout))
+
+	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	require.Equal(t, 1, res.BlocksPulled)
+	require.Equal(t, int64(42), p.position(), "the pull moved the position on")
+	written := p.read(t, "faq/fr.json")
+	require.Contains(t, written, "Pourquoi donc ?")
+
+	require.NoError(t, older.Close())
+	assert.Equal(t, int64(42), p.position(), "the closing connector left the position where the pull moved it")
+
+	later := p.second(bproject.LoadSyncCache(p.conn.project.Layout))
+	res, err = later.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, []int64{0, 42}, p.asked, "the next pull asks from the later position")
+	assert.Zero(t, res.BlocksPulled, "and nothing is pulled a second time")
+	assert.Equal(t, written, p.read(t, "faq/fr.json"))
+}
+
+// TestClose_KeepsAPositionAForcedPullStartedAgain pins the same rule the other
+// way. A forced pull starts the stream again against a server whose feed now
+// ends below the recorded position. A connector that loaded the higher
+// position and consumed nothing closes, and the lower position stands.
+// Saving the one it loaded would put the position past the end of the feed,
+// and every later pull would be served nothing.
+func TestClose_KeepsAPositionAForcedPullStartedAgain(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
+	_, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	require.Equal(t, int64(42), p.position())
+	older := p.second(bproject.LoadSyncCache(p.conn.project.Layout))
+
+	p.cursor = 7
+	_, err = p.conn.Pull(ctx, bowrainconn.PullOptions{Force: true})
+	require.NoError(t, err)
+	require.Equal(t, int64(7), p.position(), "the forced pull started the stream again")
+
+	require.NoError(t, older.Close())
+	assert.Equal(t, int64(7), p.position(), "the closing connector left the position the forced pull recorded")
 }
 
 // TestPull_ReportsAKeptTranslationItCanNoLongerTry pins that a kept

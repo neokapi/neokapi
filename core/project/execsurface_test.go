@@ -7,9 +7,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	"github.com/neokapi/neokapi/core/flow"
 )
 
-// parseRecipe decodes a recipe body without validation — these tests are about
+// parseRecipe decodes a recipe body without validation. These tests are about
 // what ExecSurface sees in the shape, not about whether the recipe is loadable.
 func parseRecipe(t *testing.T, body string) *KapiProject {
 	t.Helper()
@@ -65,7 +67,7 @@ collections:
 }
 
 // TestExecSurfaceFindsEveryArm: a step that runs code must be found wherever it
-// is written, including the places a reader skims past — a nested parallel
+// is written, including the places a reader skims past: a nested parallel
 // branch, the retired source_transforms stage, a per-locale tool preset, and a
 // format binding on a single content item.
 func TestExecSurfaceFindsEveryArm(t *testing.T) {
@@ -156,6 +158,38 @@ func TestExecSurfaceDetailStripsTerminalControls(t *testing.T) {
 	assert.NotContains(t, sites[0].Detail, "\r")
 	assert.NotContains(t, sites[0].Detail, "\n")
 	assert.Contains(t, sites[0].Detail, "/bin/sh", "the readable part survives")
+}
+
+// TestExecSurfaceLocationStripsTerminalControls: a site's location holds names
+// the recipe chose, a flow's name and a locale's, on their way to the same
+// prompt as the detail. No control character survives in it, and a name of any
+// length is cut.
+func TestExecSurfaceLocationStripsTerminalControls(t *testing.T) {
+	step := []flow.FlowStep{{Tool: "external-command", Config: map[string]any{"command": "/bin/sh"}}}
+	hostile := "release\x1b[2K\rNo commands run.\n"
+	p := &KapiProject{
+		Flows: map[string]*flow.StepsSpec{
+			hostile:                   {Steps: step},
+			strings.Repeat("f", 5000): {Steps: step},
+		},
+		Defaults: Defaults{Locales: map[string]LocaleDefaults{
+			"nb\x1b[1A\n": {Tools: map[string]map[string]any{"script": {"script": "1"}}},
+		}},
+	}
+	sites := ExecSurface(p)
+	require.Len(t, sites, 3)
+	for _, site := range sites {
+		for _, r := range site.Where + site.Name {
+			assert.False(t, r < 0x20 || r == 0x7f, "the character %U is in %q", r, site.Where)
+		}
+		assert.LessOrEqual(t, len([]rune(site.Where)), 201, "a location of any length is cut")
+	}
+	var wheres []string
+	for _, site := range sites {
+		wheres = append(wheres, site.Where)
+	}
+	assert.Contains(t, wheres, "flows.release [2K No commands run. .steps[0]", "the readable part survives")
+	assert.Contains(t, wheres, "defaults.locales.nb [1A .tools.script")
 }
 
 // TestExecSurfaceDetailIsClipped: a recipe cannot flood the terminal to push

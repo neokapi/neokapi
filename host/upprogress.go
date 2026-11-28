@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // convergeRenderer renders a convergence.Event stream for the terminal, the
@@ -59,6 +60,7 @@ func NewConvergeEventRenderer(w io.Writer, tty bool) func(convergence.Event) {
 func (r *convergeRenderer) OnEvent(ev convergence.Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	ev = plainEvent(ev)
 	switch ev.Type {
 	case convergence.EventLog:
 		r.printAbove(ev.Message)
@@ -135,6 +137,30 @@ func (r *convergeRenderer) OnEvent(ev convergence.Event) {
 		// The structured summary that follows on stdout carries the outcome;
 		// the progress stream needs no separate closing line.
 	}
+}
+
+// The longest a log line and a locale name of an event are printed, in
+// characters.
+const (
+	eventMessageLimit = 500
+	eventLocaleLimit  = 40
+)
+
+// plainEvent returns ev with the text the renderer prints made plain
+// (termtext.Plain). A server run's events come through this renderer, and
+// their log lines and locale names are the server's text. A locale's row is
+// found by the name made plain, in every event that names it.
+func plainEvent(ev convergence.Event) convergence.Event {
+	ev.Message = termtext.Plain(ev.Message, eventMessageLimit)
+	ev.Locale = termtext.Plain(ev.Locale, eventLocaleLimit)
+	if len(ev.Pending) > 0 {
+		pending := make([]string, len(ev.Pending))
+		for i, loc := range ev.Pending {
+			pending[i] = termtext.Plain(loc, eventLocaleLimit)
+		}
+		ev.Pending = pending
+	}
+	return ev
 }
 
 // releaseInOrder prints, on a plain stream, the finished locales whose turn in

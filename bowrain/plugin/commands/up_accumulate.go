@@ -20,13 +20,20 @@ import (
 // anything the stream did not carry (a run joined mid-flight, a cut stream).
 type runAccumulator struct {
 	standing *convergence.Standing
+	// stage is the loop phase the last event that named one was emitted from.
+	stage string
 }
 
 func newRunAccumulator() *runAccumulator {
 	return &runAccumulator{standing: convergence.NewStanding()}
 }
 
-func (a *runAccumulator) observe(ev convergence.Event) { a.standing.Observe(ev) }
+func (a *runAccumulator) observe(ev convergence.Event) {
+	a.standing.Observe(ev)
+	if ev.Stage != "" {
+		a.stage = ev.Stage
+	}
+}
 
 // terminalError returns a non-nil error when the run ended in a failure state
 // (failed or canceled), so `kapi up` exits non-zero instead of reporting a

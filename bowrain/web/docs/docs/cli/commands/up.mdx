@@ -73,7 +73,7 @@ kapi up --passes 1
 | `--no-extract` | Skip the pre-pass source-drift check and block-store re-extraction          | `false`        |
 | `--no-checks`  | Skip the bound checks in the loop                                           | `false`        |
 | `--json`       | Stream the convergence events as NDJSON, with one `result` record           | `false`        |
-| `--fail-on-incomplete-watch` | Server venue: fail when the event stream ends before the run does, instead of reporting it and pulling what landed | `false` |
+| `--fail-on-incomplete-watch` | Server venue: when the event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready | `false` |
 | `--fail-on-unwritten` | Server venue: exit `1` when the pull could not write a translation, instead of reporting it and writing the rest | `false` |
 
 With `--json`, read the outcome from the record whose `type` is `result`. On the
@@ -84,11 +84,32 @@ edits, a `voice_profile` record when the recipe binds a voice profile, and a
 `governance` record when the server did not accept a verdict.
 
 On the server venue the stream opens with a `run_started` record carrying the
-run's `id`, and the `result` record carries `run` (`id`, `state`, `passes`, as
+run's `id`, and the `result` record carries `run` (`id`, `state`, `passes` and,
+while the run is going, its `stage`, as
 [`kapi status --json`](/cli/commands/status) reports them) beside `watch`, which
 says whether this client saw the whole run and what ended it (`done`, `timeout`
 or `stream_error`). A consumer that loses the stream still holds the run's id,
 and `kapi status` reports where that run got to.
+
+When the watch ends before the run does, `up` writes a `watch_ended` record at
+that moment, before it pulls. The record carries the run's `id`, the `reason`
+(`timeout` or `stream_error`) and the `stage` the run was in, such as
+`settle_source` or `ai_translate`. The `result` record repeats that `stage`
+under `watch`. Its `run` is read from the server after the pull, so `run.state`
+and `run.stage` say where the run is by then. A `state` of `running` beside
+`"complete": false` means the pull took what had landed so far and the run is
+still writing.
+
+`up` also says so on standard error, with or without `--json`, and the text
+summary ends with a sentence that names the run and tells you whether it has
+ended since.
+
+With `--fail-on-incomplete-watch` you get all of the run or nothing. When the
+watch ends before the run does, `up` pulls nothing, so no file in the project
+changes, and exits `1`. The `watch_ended` and `result` records carry
+`"pull_skipped": true`. The run goes on at the server, and a later `kapi up` or
+[`kapi pull`](/cli/commands/pull) brings its work. Without the flag, `up` pulls
+what is ready and tells you the run was still going.
 
 When the pull at the end of a server run could not write a translation, the
 `result` record lists it under `unwritten`, with its `file`, `block`,
@@ -138,8 +159,8 @@ what landed, and reports the run's state as the server holds it.
 - `1`: the work did not happen or its outcome is unknown: a failed or canceled
   run, a push or pull that failed, a run that never started, a truncated `--json`
   document, or an interrupted command
-- `--fail-on-incomplete-watch` moves a watch that ended early into `1`, for a
-  pipeline that would rather stop than proceed on a partial view
+- `--fail-on-incomplete-watch` moves a watch that ended early into `1` and
+  pulls nothing, for a pipeline that takes all of a run or none of it
 - `--fail-on-unwritten` moves a pull that could not write a translation into
   `1`, for a pipeline that would rather stop than deliver the rest
 

@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"unicode"
 
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/partjoin"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // execClassTools are the built-in tool IDs whose whole job is to run code the
@@ -50,7 +50,9 @@ func IsExecClassFormat(name string) bool { return execClassFormats[name] }
 // project configures for comment edits (FormatterExecSite).
 type ExecSite struct {
 	// Where locates the site in the recipe, in the recipe's own vocabulary
-	// (e.g. `flows.default.steps[2]`, `defaults.locales.nb.tools`).
+	// (e.g. `flows.default.steps[2]`, `defaults.locales.nb.tools`). It holds
+	// names the recipe chose, a flow's or a locale's or a flow file's, so it
+	// is made plain for terminal display and cut at siteNameLimit.
 	Where string
 	// Kind is "tool", "format" or "formatter".
 	Kind string
@@ -58,8 +60,8 @@ type ExecSite struct {
 	Name string
 	// Detail summarises what would run (the command line, or the head of the
 	// script), so a person can answer the prompt on the facts rather than on
-	// the tool's name. It is derived from untrusted recipe text and is
-	// sanitised for terminal display; see sanitizeForDisplay.
+	// the tool's name. It is derived from untrusted recipe text and is made
+	// plain for terminal display (termtext.Plain).
 	Detail string
 	// config is the canonical form of the site's configuration, used for the
 	// digest so that changing an argv invalidates a previous decision.
@@ -73,12 +75,27 @@ type ExecSite struct {
 // configFile, so a change to either gives a different digest.
 func FormatterExecSite(configFile, name string, command []string, facts map[string]any) ExecSite {
 	return ExecSite{
-		Where:  sanitizeForDisplay(configFile),
+		Where:  termtext.Plain(configFile, 0),
 		Kind:   "formatter",
-		Name:   sanitizeForDisplay(name),
-		Detail: sanitizeForDisplay(clip(strings.Join(command, " "), 320)),
+		Name:   termtext.Plain(name, 0),
+		Detail: termtext.Plain(clip(strings.Join(command, " "), 320), 0),
 		config: map[string]any{"command": command},
 	}.WithFacts(facts)
+}
+
+// siteNameLimit is the longest a recipe site's location or name is kept, in
+// characters, so a recipe cannot flood the prompt with a name.
+const siteNameLimit = 200
+
+// plainSites makes each site's location and name plain for terminal display
+// (termtext.Plain). The prompt, the errors that name a site, the recorded
+// answer and the digest all read the plain form.
+func plainSites(sites []ExecSite) []ExecSite {
+	for i := range sites {
+		sites[i].Where = termtext.Plain(sites[i].Where, siteNameLimit)
+		sites[i].Name = termtext.Plain(sites[i].Name, siteNameLimit)
+	}
+	return sites
 }
 
 // WithFacts returns the site with facts added to what its digest covers:
@@ -198,7 +215,7 @@ func ExecSurface(p *KapiProject) []ExecSite {
 		}
 	}
 
-	return sites
+	return plainSites(sites)
 }
 
 // ExecSurfaceIn enumerates everything the project at root can make kapi
@@ -223,7 +240,7 @@ func ExecSurfaceIn(p *KapiProject, root string) []ExecSite {
 		sites = append(sites, execSitesInSteps(def.Spec.Steps, where+" steps")...)
 		sites = append(sites, execSitesInSteps(def.Spec.SourceTransforms, where+" source_transforms")...)
 	}
-	return sites
+	return plainSites(sites)
 }
 
 // ExecSurfaceSources names the recipe fields ExecSurfaceIn reads steps,
@@ -383,8 +400,11 @@ func execSitesInToolConfig(in map[string]map[string]any, where string) []ExecSit
 var execDetailKeys = []string{"command", "args", "script_file", "script"}
 
 // summariseExecConfig renders the part of a config that says what would run.
-// Values come from an untrusted recipe, so the result is sanitised and clipped:
-// it is evidence for a decision, not a faithful echo of the file.
+// Values come from an untrusted recipe, so the result is clipped and made plain
+// (termtext.Plain): it is evidence for a decision, not a faithful echo of the
+// file. A consent prompt that printed a recipe's bytes as they are could be
+// rewritten by them, which is enough to hide the command being approved or to
+// forge a reassuring line above it.
 func summariseExecConfig(config map[string]any) string {
 	if len(config) == 0 {
 		return ""
@@ -400,7 +420,7 @@ func summariseExecConfig(config map[string]any) string {
 	if len(parts) == 0 {
 		return ""
 	}
-	return sanitizeForDisplay(strings.Join(parts, " "))
+	return termtext.Plain(strings.Join(parts, " "), 0)
 }
 
 // clip truncates s to at most max runes, marking the cut.
@@ -410,25 +430,6 @@ func clip(s string, max int) string {
 		return s
 	}
 	return string(r[:max]) + "…"
-}
-
-// sanitizeForDisplay strips control characters from recipe-derived text before
-// it is written to a terminal. A consent prompt that renders attacker-authored
-// bytes verbatim can be rewritten by those bytes: ANSI escapes reposition the
-// cursor, recolour, or erase, which is enough to hide the command being
-// approved or to forge a reassuring line above it. Replacing every control
-// character (escape included) with a space keeps the summary readable and
-// keeps it inside the line it was printed on.
-func sanitizeForDisplay(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '\t' {
-			return ' '
-		}
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, s)
 }
 
 // ExecSurfaceDigest returns a stable fingerprint of what a recipe would run.

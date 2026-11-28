@@ -101,6 +101,14 @@ type BowrainSourceConnector struct {
 	stream    string // resolved stream name
 	maxBatch  int    // Max blocks per push request
 
+	// refsRead is the ref file as this connector last read it or saved it
+	// (noteRefs). A field of refs that still equals it is one this connector
+	// did not change, and is saved as the file holds it (settleRefs).
+	refsRead *refcache.Cache
+	// baselineSet reports that this connector set the terms snapshot itself
+	// (SetConceptBaseline), so its own is the one to save.
+	baselineSet bool
+
 	// refs is the project's freshness layer: per stream, the position this
 	// project has consumed and the governance identities its last contact with
 	// the server established. Every "is this worth sending?" and every
@@ -233,6 +241,7 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 		refs:      refs,
 		stream:    stream,
 		maxBatch:  1000,
+		refsRead:  refs.Clone(),
 	}, nil
 }
 
@@ -566,6 +575,7 @@ func (c *BowrainSourceConnector) Close() error {
 // push reloads this baseline to diff local terms edits against it.
 func (c *BowrainSourceConnector) SetConceptBaseline(b *bproject.ConceptBaseline) {
 	c.cache.ConceptBaseline = b
+	c.baselineSet = true
 }
 
 // ObserveTermsRef records the terms component a terminology pull observed on the
@@ -1293,7 +1303,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		return nil, err
 	}
 	defer unlock()
-	c.readPulledState()
+	c.readSyncState()
 
 	// A position describes what one project store consumed. Bind it before it
 	// is read, so a store that was deleted and built again replays the feed
@@ -1587,6 +1597,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	if err := c.refs.Save(c.project.Layout); err != nil {
 		return nil, fmt.Errorf("save freshness refs: %w", err)
 	}
+	c.noteRefs()
 
 	return &bowrainconn.PullResult{
 		BlocksPulled:         totalPulled,

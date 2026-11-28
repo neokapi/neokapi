@@ -17,7 +17,7 @@ import (
 // section: it emits the project's sync standing and in-flight convergence runs
 // as JSON on stdout. The built-in status command shells out to this
 // (`kapi-bowrain command server-status --json`) when the recipe has a bowrain:
-// block and merges the result under a "server" section — one standing report
+// block and merges the result under a "server" section: one standing report
 // across the transport and convergence layers.
 //
 // It replaces the old top-level plugin `status` command; project standing is
@@ -47,7 +47,7 @@ type serverStatusJSON struct {
 // this project last observed, and the one the venue publishes now.
 //
 // Both refs travel; no verdict does. Comparison is core/ref's, made once where
-// the report is rendered — a second comparison here would be a second answer to
+// the report is rendered. A second comparison here would be a second answer to
 // "did governance move?", and the two would part company the day one of them
 // learned a component the other had not.
 type governanceJSON struct {
@@ -61,12 +61,11 @@ type governanceJSON struct {
 // proposed and not yet had reviewed.
 //
 // The snapshot half is absent when no concept pull has ever run, and the
-// built-in status renders that as never-synced. That was the whole of the
-// terms line, and it read wrong in the one case that matters most: a push had
-// just submitted a change-set of governed edits, the pull that would refresh
-// the baseline cannot run until it is reviewed, and status therefore reported
-// "never synced" about a project whose terminology was in flight. Awaiting
-// review is not the same as never sent.
+// built-in status renders that as never-synced. The pending half covers the
+// case that matters most. A push has just submitted a change-set of governed
+// edits, and the pull that would refresh the baseline cannot run until the
+// change-set is reviewed. The project's terminology is then in flight, and the
+// line says it is awaiting review, which "never synced" would not.
 type terminologyJSON struct {
 	// PulledAt is when this project last reached the server, from the
 	// destination-keyed freshness refs. It reports; it decides nothing. What
@@ -93,6 +92,8 @@ type activeRunJSON struct {
 	ID     string `json:"id"`
 	State  string `json:"state"`
 	Passes int    `json:"passes"`
+	// Stage is the loop phase the server reports the run in.
+	Stage string `json:"stage,omitempty"`
 }
 
 func runServerStatus(cmd *cobra.Command, _ []string) error {
@@ -131,8 +132,8 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 
 	conn, err := bconn.NewSourceConnector(cmd.Context(), app, proj, app.FormatReg)
 	if err != nil {
-		// No server configured — return the empty standing rather than error,
-		// so the built-in status degrades gracefully.
+		// No server is configured. Return the empty standing rather than an
+		// error, so the built-in status degrades gracefully.
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 	}
 	defer conn.Close()
@@ -155,12 +156,12 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 	}
 
 	// List in-flight runs (best-effort; a server that predates convergence runs
-	// simply reports none).
+	// reports none).
 	if client := conn.Client(); client != nil {
 		if runs, rerr := client.ListConvergenceRuns(ctx, 10); rerr == nil {
 			for _, r := range runs {
 				if r.State == "running" {
-					out.ActiveRuns = append(out.ActiveRuns, activeRunJSON{ID: r.ID, State: r.State, Passes: r.Passes})
+					out.ActiveRuns = append(out.ActiveRuns, activeRunJSON{ID: r.ID, State: r.State, Passes: r.Passes, Stage: r.CurrentStage})
 				}
 			}
 		}
@@ -196,7 +197,7 @@ func addPendingChangesets(ctx context.Context, proj *project.Project, out *serve
 		out.Terminology = &terminologyJSON{}
 	}
 	out.Terminology.PendingChangesets = len(sets)
-	// Newest first, per the endpoint's contract — the head is the one a user
+	// Newest first, per the endpoint's contract: the head is the one a user
 	// who just pushed is looking for.
 	out.Terminology.PendingChangeset = sets[0].ID
 	out.Terminology.PendingURL = changesetURL(proj, sets[0].ID)
