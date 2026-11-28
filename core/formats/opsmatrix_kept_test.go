@@ -39,7 +39,8 @@ type lossKind string
 const (
 	// lossRefused: the writer refuses the document, and nothing is written.
 	lossRefused lossKind = "the writer refuses the document"
-	// lossUnreadable: the writer writes a document its reader fails on.
+	// lossUnreadable: the writer writes a document its reader fails on. No
+	// entry names it.
 	lossUnreadable lossKind = "the written document does not read"
 	// lossOtherBlocks: the written document reads as another number of
 	// blocks. No entry can name it.
@@ -59,7 +60,6 @@ type unkeptLoss struct {
 }
 
 func refusesDocument(why string) []unkeptLoss  { return []unkeptLoss{{lossRefused, why}} }
-func doesNotRead(why string) []unkeptLoss      { return []unkeptLoss{{lossUnreadable, why}} }
 func readsBackWithout(why string) []unkeptLoss { return []unkeptLoss{{lossEdge, why}} }
 func readsBackOther(why string) []unkeptLoss   { return []unkeptLoss{{lossOtherContent, why}} }
 
