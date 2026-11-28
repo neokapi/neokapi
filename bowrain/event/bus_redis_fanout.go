@@ -100,6 +100,7 @@ func (b *RedisEventBus) addFanout(eventType platev.EventType, handler platev.Eve
 func (b *RedisEventBus) runFanoutTail(ctx context.Context, rs *redisEventSub, lastID string) {
 	defer close(rs.done)
 	reader := b.newReader(ctx)
+	defer func() { _ = reader.Close() }()
 	for {
 		if ctx.Err() != nil {
 			return

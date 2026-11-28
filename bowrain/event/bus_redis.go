@@ -232,6 +232,10 @@ func newRedisEventBus(redisURL, password string, tune publishTuning) (*RedisEven
 // reader, and closes it when ctx ends. Closing the connection is what ends a
 // read that is blocked on the server, so a reader stops at once and a shutdown
 // does not wait out the block time of every group in turn.
+//
+// The close that ctx starts runs on a goroutine of its own, so a reader also
+// closes the client before it reports itself done: Close returns with no
+// reader connection open.
 func (b *RedisEventBus) newReader(ctx context.Context) *redis.Client {
 	reader := redis.NewClient(b.connOptions(readerClientPrefix))
 	context.AfterFunc(ctx, func() { _ = reader.Close() })
@@ -305,6 +309,7 @@ func (b *RedisEventBus) runGroup(ctx context.Context, rs *redisEventSub, group s
 	}()
 	// The group's blocking read holds this connection and no other.
 	reader := b.newReader(ctx)
+	defer func() { _ = reader.Close() }()
 
 	// Companion PEL-reclaim sweep: XREADGROUP with ">" only ever sees
 	// never-delivered entries, so an event another consumer read but died
