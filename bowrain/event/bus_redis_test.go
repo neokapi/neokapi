@@ -20,7 +20,7 @@ import (
 
 // startRedis starts a throwaway Redis and returns its URL. Each test gets its
 // own container so streams and consumer groups stay isolated. Exercises real
-// Redis Streams (XADD/XREAD/XREADGROUP) — the same code path as ElastiCache in
+// Redis Streams (XADD/XREAD/XREADGROUP), the same code path as ElastiCache in
 // production, per the no-mocks rule.
 func startRedis(t *testing.T) string {
 	t.Helper()
@@ -114,7 +114,7 @@ func TestRedisTypeFilter(t *testing.T) {
 	}
 }
 
-// Two independent fan-out subscribers each receive every event — this is the
+// Two independent fan-out subscribers each receive every event. This is the
 // SSE-relay semantics, distinct from a consumer group.
 func TestRedisTwoFanoutSubscribersBothReceive(t *testing.T) {
 	bus := newRedisBus(t)
@@ -146,7 +146,7 @@ func TestRedisGroupDelivers(t *testing.T) {
 
 // The deploy-rollover scenario that motivated the durable on-push trigger: an
 // event published while NO consumer of the group is up (old instance gone, new
-// one not yet subscribed) is delivered once any instance rejoins the group —
+// one not yet subscribed) is delivered once any instance rejoins the group,
 // the group's acknowledged position survives subscriber downtime. Modeled with
 // two separate bus instances (distinct consumer IDs) on one Redis, like two
 // server generations sharing the stream, plus a publisher standing in for
@@ -164,7 +164,7 @@ func TestRedisGroupResumesAfterDowntime(t *testing.T) {
 	assert.Equal(t, platev.EventType("test.before"), waitEvent(t, got1, 5*time.Second).Type)
 	gen1.Close()
 
-	// Published during the downtime window — the event a plain Subscribe tail
+	// Published during the downtime window: the event a plain Subscribe tail
 	// would lose forever.
 	publisher.Publish(platev.Event{Type: "test.during"})
 
@@ -184,11 +184,10 @@ func TestRedisGroupResumesAfterDowntime(t *testing.T) {
 	}
 }
 
-// The contrast that makes SubscribeGroup load-bearing for state-advancing
-// consumers: a fan-out Subscribe tails from the CURRENT stream position, so an
-// event published before the subscriber (re)attaches never reaches it. This
-// pins the semantics — do not "fix" it; fan-out is correct for the SSE/gRPC
-// relays, and durable consumers must use SubscribeGroup instead.
+// A fan-out Subscribe tails from the CURRENT stream position, so an event
+// published before the subscriber (re)attaches never reaches it. That is why a
+// consumer that advances state uses SubscribeGroup. Fan-out is correct for the
+// SSE/gRPC relays, and this test holds it there.
 func TestRedisFanoutMissesEventsBeforeSubscribe(t *testing.T) {
 	url := startRedis(t)
 	publisher := newRedisBusAt(t, url)
@@ -244,7 +243,7 @@ func (b *syncBuffer) String() string {
 
 // The crashed-consumer scenario the XAUTOCLAIM sweep exists for: consumer A
 // reads an event via XREADGROUP but dies before acknowledging it, stranding
-// the entry in A's pending-entries list — invisible to every other consumer's
+// the entry in A's pending-entries list, invisible to every other consumer's
 // ">" read. Consumer B (same group, new per-process consumer ID) must reclaim
 // and handle the stranded event exactly once, must NOT re-dispatch the event A
 // already acked, must WARN about the reclaim, and should prune A's leftover
@@ -271,6 +270,11 @@ func TestRedisGroupReclaimsStrandedPendingAfterCrash(t *testing.T) {
 
 	publisher.Publish(platev.Event{Type: "test.acked"})
 	publisher.Publish(platev.Event{Type: "test.stranded"})
+	// Publish queues: the read below wants both events on the stream.
+	require.Eventually(t, func() bool {
+		n, err := dead.XLen(ctx, defaultEventStream).Result()
+		return err == nil && n == 2
+	}, 5*time.Second, 5*time.Millisecond, "both events must reach the stream")
 
 	res, err := dead.XReadGroup(ctx, &redis.XReadGroupArgs{
 		Group:    "crash",
