@@ -62,7 +62,7 @@ func newGovernedProject(t *testing.T) (*host.App, *bproject.Project) {
 			{Path: "loose/*.json"},
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 	readProjectContext(t, app, proj)
 	return app, proj
@@ -192,7 +192,7 @@ func TestBuildPushContext_DryRunResolvesWithoutSending(t *testing.T) {
 func TestBuildPushContext_NoCollectionsStillMakesAClaim(t *testing.T) {
 	app := &host.App{}
 
-	proj, err := bproject.InitProject(t.TempDir(), &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
 		Defaults:    coreproj.Defaults{SourceLanguage: "en"},
 		Collections: []coreproj.Collection{{Path: "loose/*.json"}},
 	})

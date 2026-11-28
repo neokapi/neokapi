@@ -35,7 +35,7 @@ func newDiffTestProject(t *testing.T, jsonContent string) (*bproject.Project, *r
 			{Path: "locales/en.json", Format: &coreproj.FormatSpec{Name: "json"}},
 		},
 	}
-	proj, err := bproject.InitProject(root, recipe)
+	proj, err := bproject.InitProject(t.Context(), root, recipe)
 	require.NoError(t, err)
 
 	abs := filepath.Join(root, "locales", "en.json")

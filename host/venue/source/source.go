@@ -554,10 +554,7 @@ func (c *BowrainSourceConnector) Configure(config map[string]string) error {
 // writing one without the other leaves a project claiming content the server
 // holds at a position the server never issued.
 func (c *BowrainSourceConnector) Close() error {
-	if err := c.cache.Save(c.project.Layout); err != nil {
-		return err
-	}
-	return c.refs.Save(c.project.Layout)
+	return c.saveSyncStateOnClose()
 }
 
 // SetConceptBaseline records the governed-terminology baseline a concept pull
@@ -998,11 +995,8 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	c.recordGovernanceAfterPush(ctx, pushID, ingest, served)
 	c.refs.Touch(time.Now())
 
-	if err := c.cache.Save(c.project.Layout); err != nil {
-		return nil, fmt.Errorf("save sync cache: %w", err)
-	}
-	if err := c.refs.Save(c.project.Layout); err != nil {
-		return nil, fmt.Errorf("save freshness refs: %w", err)
+	if err := c.saveSyncState(ctx); err != nil {
+		return nil, err
 	}
 
 	return &bowrainconn.PushResult{
@@ -1290,6 +1284,17 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		locales[i] = string(l)
 	}
 
+	// One pull at a time reads and moves a checkout's position and the
+	// translations kept beside it. The lock is held to the end of the pull,
+	// and both are read again under it: another pull may have saved them
+	// since this connector loaded its own.
+	unlock, err := c.lockSyncState(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	c.readPulledState()
+
 	// A position describes what one project store consumed. Bind it before it
 	// is read, so a store that was deleted and built again replays the feed
 	// rather than resuming from a place nothing here ever reached.
@@ -1304,6 +1309,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		cursor = 0
 		c.refs.Reset(c.stream)
 	}
+	from := cursor
 
 	// Pull blocks directly from the server using the rich pull response.
 	// Each response includes full SyncBlock records with structured segments.
@@ -1374,11 +1380,21 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	// changes the governance a local run resolves. See connector/context.go.
 	contextResult := c.applyPulledContext(ctx, contexts)
 
+	// The translations an earlier pull could not write are tried again with
+	// what this pull brought. They go first, so a newer translation of the
+	// same block from the server takes the held one's place. A pull that
+	// reads the feed from its start is sent every translation again and
+	// tries none of the held ones.
+	held := newHeldEditions(c.cache.Unwritten[heldStream(c.stream)], locales, from == 0)
+	allBlocks = append(held.blocks, allBlocks...)
+
 	// Group pulled blocks by item name.
 	filesWritten := 0
 	itemsRetired := 0
 
-	// Track per-file write failures. A failed write must NOT let the stream
+	// Track the failures that stop a pull. A translation the change service
+	// refuses is held for the next pull (held.refuse) while the rest is
+	// written, and stops nothing. Any other failure must NOT let the stream
 	// cursor advance past the unwritten change: the server's GetChanges is
 	// forward-only (seq > cursor), so a skipped translation would never be
 	// re-delivered and would be permanently lost locally. We therefore collect
@@ -1501,8 +1517,9 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 
 				wrote := true
 				var werr error
+				var refused []refusedEdition
 				if c.pullsAnEdition(itemName, outPath) {
-					wrote, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, pulledBases(blocks, loc, decisions), mediaRepl)
+					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {
 					werr = c.writeTranslatedFile(ctx, absSource, absOut, formatName, loc, targetMap, mediaRepl...)
 				}
@@ -1510,6 +1527,9 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 				if werr != nil {
 					writeErrs = append(writeErrs, fmt.Errorf("write %s (%s): %w", outPath, loc, werr))
 					continue
+				}
+				for _, r := range refused {
+					held.refuse(blocks, r, outPath, loc)
 				}
 				if wrote {
 					filesWritten++
@@ -1528,12 +1548,19 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 			len(writeErrs), errors.Join(writeErrs...))
 	}
 
-	// Everything the pull brought down is on disk and in the store, so the
-	// project's ref may move: the position to what it consumed, and the
-	// governance identities to what the server published on the way. Recorded
-	// together and only here, after the writes above succeeded. The server's
-	// change feed is forward-only, so a ref advanced past an unwritten change
-	// is a change nobody ever sees again.
+	// The translations the change service refused are kept in the sync cache,
+	// with the ones this pull did not try. The cache is saved below before the
+	// position is, so a pull that cannot keep them leaves the saved position
+	// where it was.
+	c.cache.SetUnwritten(heldStream(c.stream), held.kept())
+
+	// Everything the pull brought down is on disk and in the store, or kept
+	// for the next pull, so the project's ref may move: the position to what
+	// it consumed, and the governance identities to what the server published
+	// on the way. Recorded together and only here, after the writes above
+	// succeeded. The server's change feed is forward-only, so a ref advanced
+	// past a change that is neither written nor kept is a change nobody ever
+	// sees again.
 	c.refs.Consume(c.stream, cursor)
 	if served != nil {
 		// The venue answered about this project's own rows, so an empty context
@@ -1571,6 +1598,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 		CollectionsObserved:  contextResult.Observed,
 		GovernanceDiverged:   contextResult.Diverged,
 		GovernanceDivergence: contextResult.DivergedDetail,
+		Unwritten:            held.unwritten(),
 	}, nil
 }
 

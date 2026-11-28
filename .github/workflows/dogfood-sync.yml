@@ -162,6 +162,52 @@ jobs:
           command: up
           plan: ${{ inputs.plan || 'false' }}
 
+      # `kapi up` writes every translation it can and exits 0. The ones the
+      # checkout could not take into their files are in the closing record of
+      # the run's NDJSON document, which kapi-action keeps in this file. They
+      # are named on the run here and in the pull request below, because a diff
+      # cannot show a translation that was never written. A kapi release that
+      # predates the `unwritten` list fails `kapi up` instead, and this step
+      # does not run.
+      - name: Name the translations the pull could not write
+        id: unwritten
+        if: ${{ !inputs.plan }}
+        env:
+          UP_STREAM: ${{ runner.temp }}/kapi-up.ndjson
+        run: |
+          set -euo pipefail
+          detail=""
+          if [ -s "$UP_STREAM" ]; then
+            # A block's name and the reason that quotes it come from the
+            # server. Each field is one bounded line with no control character
+            # and no backtick, so none of them can close the code fence it is
+            # shown in or add a line to the summary or the pull request.
+            detail="$(jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:400];
+              select(.type == "result") | .unwritten[]?
+              | "\(.file | plain) (\(.language | plain)), block \(.block | plain): \(.reason | plain)"' "$UP_STREAM")"
+          fi
+          count=0
+          if [ -n "$detail" ]; then
+            count="$(printf '%s\n' "$detail" | wc -l | tr -d ' ')"
+            echo "::warning title=Unwritten translations::kapi up could not write ${count} translation(s); the job summary names each one"
+            {
+              echo "## Translations the pull could not write"
+              echo
+              echo '```'
+              printf '%s\n' "$detail"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # The reasons are text kapi wrote about files of this repository, so
+          # the delimiter is one no line of them can equal.
+          delimiter="KAPI_UNWRITTEN_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "count=${count}"
+            echo "detail<<${delimiter}"
+            printf '%s\n' "$detail"
+            echo "${delimiter}"
+          } >> "$GITHUB_OUTPUT"
+
       # The loop's return leg. `kapi up` pulls the server's ledger into the
       # project's decision ledger, and `kapi context sync` sends the operations
       # the run recorded to the Bowrain project, where the next run and every
@@ -228,6 +274,8 @@ jobs:
           DERIVED: ${{ steps.gate.outputs.derived }}
           WITHHELD: ${{ steps.gate.outputs.withheld }}
           WITHHELD_DETAIL: ${{ steps.gate.outputs.withheld_detail }}
+          UNWRITTEN: ${{ steps.unwritten.outputs.count }}
+          UNWRITTEN_DETAIL: ${{ steps.unwritten.outputs.detail }}
         run: |
           # Globbing off: the derived set carries git pathspec magic
           # (`:(glob)…`), which the shell must not expand against the tree.
@@ -255,6 +303,14 @@ jobs:
             # shellcheck disable=SC2016  # the fences are markdown for the body
             AUTO_PR_NOTE="$(printf '%s\n\n%s\n\n```\n%s\n```' \
               "$AUTO_PR_NOTE" "$held" "$WITHHELD_DETAIL")"
+          fi
+          # What the pull could not write is named the same way. Every other
+          # translation was written, and a later run tries these again.
+          if [ "${UNWRITTEN:-0}" -gt 0 ]; then
+            unwritten="\`kapi up\` could not write ${UNWRITTEN} translation(s) into their files. Each one stays as it was in this checkout until a later run can write it:"
+            # shellcheck disable=SC2016  # the fences are markdown for the body
+            AUTO_PR_NOTE="$(printf '%s\n\n%s\n\n```\n%s\n```' \
+              "$AUTO_PR_NOTE" "$unwritten" "$UNWRITTEN_DETAIL")"
           fi
           export AUTO_PR_NOTE
           # shellcheck disable=SC2086  # the derived set is a list of pathspecs

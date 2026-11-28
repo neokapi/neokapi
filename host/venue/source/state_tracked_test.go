@@ -25,7 +25,7 @@ func TestSourceConnectorsReadNoSyncStateFromTheTree(t *testing.T) {
 		t.Skip("git is not installed")
 	}
 	root := t.TempDir()
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en"},
 	})
 	require.NoError(t, err)

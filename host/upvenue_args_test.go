@@ -17,6 +17,7 @@ import (
 var serverUpStubFlags = []manifest.FlagSpec{
 	{Name: "project", Type: "string"}, {Name: "json", Type: "bool"}, {Name: "local", Type: "bool"},
 	{Name: "timeout", Type: "string"}, {Name: "fail-on-incomplete-watch", Type: "bool"},
+	{Name: "fail-on-unwritten", Type: "bool"},
 }
 
 func venueRoute(flags []manifest.FlagSpec) *pluginhost.CommandRoute {

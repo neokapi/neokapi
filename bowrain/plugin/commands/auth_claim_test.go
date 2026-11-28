@@ -3,6 +3,7 @@ package commands
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 
@@ -38,7 +39,7 @@ func TestAuthClaimSendsTheCachedTokenOnlyToItsServer(t *testing.T) {
 			t.Setenv("BOWRAIN_SERVER_URL", srv.URL)
 
 			root := t.TempDir()
-			proj, err := project.InitProject(root, &project.Recipe{
+			proj, err := project.InitProject(t.Context(), root, &project.Recipe{
 				Defaults: coreproj.Defaults{SourceLanguage: "en"},
 				Server:   &project.ServerSpec{URL: srv.URL + "/projects/proj123"},
 			})
@@ -57,4 +58,51 @@ func TestAuthClaimSendsTheCachedTokenOnlyToItsServer(t *testing.T) {
 			assert.Zero(t, requests.Load(), "nothing reached the signed-in server")
 		})
 	}
+}
+
+// After a claim, the recipe's server URL is pointed at the claimed project
+// in the recipe as it stands, so a change made to the recipe since the
+// command loaded it is kept beside the new URL.
+func TestPointRecipeAtClaimKeepsAChangeMadeSinceTheLoad(t *testing.T) {
+	root := t.TempDir()
+	proj, err := project.InitProject(t.Context(), root, &project.Recipe{
+		Defaults: coreproj.Defaults{SourceLanguage: "en"},
+		Server:   &project.ServerSpec{URL: "https://bowrain.example/projects/proj123"},
+	})
+	require.NoError(t, err)
+	loaded, err := project.Load(proj.RecipePath())
+	require.NoError(t, err)
+
+	other, err := project.LoadRecipe(proj.RecipePath())
+	require.NoError(t, err)
+	other.Name = "renamed elsewhere"
+	require.NoError(t, project.SaveRecipe(proj.RecipePath(), other))
+
+	require.NoError(t, pointRecipeAtClaim(t.Context(), loaded.RecipePath(), loaded.Recipe.Server.ServerURL(), "acme", "claimed"))
+
+	got, err := project.LoadRecipe(proj.RecipePath())
+	require.NoError(t, err)
+	assert.Equal(t, "renamed elsewhere", got.Name)
+	assert.Equal(t, "https://bowrain.example/acme/claimed", got.Server.URL)
+}
+
+// A recipe the claimed URL cannot be written into fails the command, which
+// says that the claim happened and what to put in the recipe by hand.
+func TestPointRecipeAtClaimFailsLoudlyWhenTheRecipeCannotBeWritten(t *testing.T) {
+	root := t.TempDir()
+	proj, err := project.InitProject(t.Context(), root, &project.Recipe{
+		Defaults: coreproj.Defaults{SourceLanguage: "en"},
+		Server:   &project.ServerSpec{URL: "https://bowrain.example/projects/proj123"},
+	})
+	require.NoError(t, err)
+	broken := []byte("version: [\n")
+	require.NoError(t, os.WriteFile(proj.RecipePath(), broken, 0o644))
+
+	err = pointRecipeAtClaim(t.Context(), proj.RecipePath(), "https://bowrain.example", "acme", "claimed")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the project is claimed on the server")
+	assert.Contains(t, err.Error(), "set bowrain.url in it to https://bowrain.example/acme/claimed")
+	got, err := os.ReadFile(proj.RecipePath())
+	require.NoError(t, err)
+	assert.Equal(t, broken, got)
 }

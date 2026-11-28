@@ -19,7 +19,7 @@ import (
 
 // A pulled translation lands in a local file one of two ways. When the recipe
 // claims the item and its target template keeps the source's format, the
-// translation is an edition of the source: the pull compiles the runs the
+// translation is an edition of the source. The pull compiles the runs the
 // server holds into set_content operations, each naming the revision the
 // local read found, and the change service writes the translation's file from
 // the source's skeleton. Any other target (one in another format, or an item
@@ -58,11 +58,11 @@ func (p pulledBasis) names(b *model.Block, source model.LocaleID) bool {
 }
 
 // pulledBases maps each pulled block's match key (targetMatchKey) to the
-// source its translation into locale was made from: the basis of the venue's
-// decision on it, or of a draft the venue made, as the venue's record of that
-// translation says; failing that, the derivation the translation itself
-// carries across the wire (model.Edition.Derived) when it was made from the
-// edition the block is written in. records is the venue's ledger as the pull
+// source its translation into locale was made from. That is the basis of the
+// venue's decision on it, or of a draft the venue made, as the venue's record
+// of that translation says. Failing that, it is the derivation the translation
+// itself carries across the wire (model.Edition.Derived) when it was made from
+// the edition the block is written in. records is the venue's ledger as the pull
 // carries it. A translation neither describes, and one whose source the venue
 // does not know (a person wrote it there), are left out.
 func pulledBases(blocks []apiclient.SyncBlock, locale string, records []venue.UnitDecision) map[string]pulledBasis {
@@ -140,11 +140,22 @@ func (c *BowrainSourceConnector) pullsAnEdition(itemName, outPath string) bool {
 // translations are written through.
 type pullServices map[string]*change.Service
 
+// refusedEdition is one translation of a document the change service refused
+// to write.
+type refusedEdition struct {
+	// match is the translation's match key (targetMatchKey), and block the
+	// key the change service names its block by.
+	match, block string
+	reason       *change.Error
+}
+
 // pullEdition gives the translation of itemName into locale the runs targets
-// holds for its blocks, through the change service, and reports whether it
-// wrote any. media are the locale variants of the document's media, which the
-// writer substitutes as it writes; a document with none shares its
-// language's service in services.
+// holds for its blocks, through the change service. It reports whether the
+// change service applied any, and the ones it refused. A change set with a
+// refused operation writes nothing, so the refused operations are taken out
+// and the rest is sent again. media are the locale variants of the document's
+// media, which the writer substitutes as it writes; a document with none
+// shares its language's service in services.
 //
 // bases (pulledBases) says which source the venue made each translation
 // from. A translation made from the source this checkout holds is recorded
@@ -152,7 +163,7 @@ type pullServices map[string]*change.Service
 // moves. Any other is recorded with none (host.WithStatedBases): the venue
 // made it from wording this checkout does not hold, and the source the
 // checkout holds would claim it current.
-func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, bases map[string]pulledBasis, media []MediaReplacement) (bool, error) {
+func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullServices, itemName, locale string, targets map[string][]model.Run, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc := services[locale]
 	if svc == nil || len(media) > 0 {
 		opts := host.ChangeServiceOptions{
@@ -169,14 +180,16 @@ func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullS
 		}
 		var err error
 		if svc, err = c.app.ChangeService(ctx, opts); err != nil {
-			return false, err
+			return false, nil, err
 		}
 		if len(media) == 0 {
 			services[locale] = svc
 		}
 	}
 	key := model.EditionKey{Locale: model.LocaleID(locale)}
+	// matches holds, for each operation, the match key of its translation.
 	var ops []change.Op
+	var matches []string
 	_, err := svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		match := targetMatchKey(b.Name, b.SourceText())
 		runs, ok := targets[match]
@@ -192,23 +205,42 @@ func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullS
 			op.Basis = r.Rev
 		}
 		ops = append(ops, op)
+		matches = append(matches, match)
 		return nil
 	})
-	if err != nil || len(ops) == 0 {
-		return false, err
-	}
-	set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}
-	res, err := svc.Apply(host.WithStatedBases(ctx, set), set, pullActor)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
-	if res.Status != change.SetApplied {
-		for _, r := range res.Ops {
-			if r.Status == change.OpRefused && r.Error != nil && r.At != nil {
-				return false, fmt.Errorf("block %s: %w", r.At.Block, r.Error)
-			}
+	var refused []refusedEdition
+	for len(ops) > 0 {
+		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}
+		res, err := svc.Apply(host.WithStatedBases(ctx, set), set, pullActor)
+		if err != nil {
+			return false, nil, err
 		}
-		return false, fmt.Errorf("the change set was %s", res.Status)
+		if res.Status == change.SetApplied {
+			return true, refused, nil
+		}
+		// A refused change set names each refused operation. When it names
+		// none, or does not answer for every operation, it did not land for
+		// another reason, such as an interrupted write. Each pass below takes
+		// at least one operation out, so the loop ends.
+		if len(res.Ops) != len(ops) {
+			return false, nil, fmt.Errorf("the change set was %s", res.Status)
+		}
+		var rest []change.Op
+		var restMatches []string
+		for i, r := range res.Ops {
+			if r.Status == change.OpRefused && r.Error != nil {
+				refused = append(refused, refusedEdition{match: matches[i], block: ops[i].At.Block, reason: r.Error})
+				continue
+			}
+			rest, restMatches = append(rest, ops[i]), append(restMatches, matches[i])
+		}
+		if len(rest) == len(ops) {
+			return false, nil, fmt.Errorf("the change set was %s", res.Status)
+		}
+		ops, matches = rest, restMatches
 	}
-	return true, nil
+	return false, refused, nil
 }

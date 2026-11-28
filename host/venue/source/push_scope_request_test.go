@@ -111,7 +111,7 @@ func scopeConnector(t *testing.T, srv *httptest.Server, projectID string) *Bowra
 	root := t.TempDir()
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
-	proj, err := bproject.InitProject(root, &bproject.Recipe{
+	proj, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
 		Collections: []coreproj.Collection{
 			{Name: "app", Content: []coreproj.ContentItem{{Path: "locales/en/*.json", Target: "locales/{lang}/{filename}", Format: &coreproj.FormatSpec{Name: "json"}}}},

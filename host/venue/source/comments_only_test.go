@@ -37,7 +37,7 @@ func TestScanLocalBlocksLeavesCommentsOnlyItemsOut(t *testing.T) {
 				{Name: "config", Content: []coreproj.ContentItem{{Path: "config/app.yaml", Comments: comments}}},
 			},
 		}
-		proj, err := bproject.InitProject(root, recipe)
+		proj, err := bproject.InitProject(t.Context(), root, recipe)
 		require.NoError(t, err)
 		for rel, body := range map[string]string{
 			"locales/en.json": `{"greeting":"Hello"}`,

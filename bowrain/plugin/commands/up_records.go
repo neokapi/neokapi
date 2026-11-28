@@ -7,6 +7,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
@@ -36,9 +37,13 @@ func emitRunStarted(stream *output.NDJSONStream, run *apiclient.ConvergenceRun, 
 // CI consumer reads lives in it. What a server run knows on top is who the run
 // was and whether this client saw all of it, and those are the venue's own
 // concern rather than the shared summary's.
-func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cli.ConvergeOutput, run *apiclient.ConvergenceRun, watch watchOutcome) error {
+func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cli.ConvergeOutput, run *apiclient.ConvergenceRun, watch watchOutcome, unwritten []connector.UnwrittenEdition) error {
 	if !flagBool(cmd, "json") {
-		return out.FormatText(cmd.OutOrStdout())
+		if err := out.FormatText(cmd.OutOrStdout()); err != nil {
+			return err
+		}
+		connector.WriteUnwritten(cmd.OutOrStdout(), unwritten)
+		return nil
 	}
 	if stream == nil {
 		stream = output.NewNDJSONStream(cmd.OutOrStdout())
@@ -54,7 +59,10 @@ func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cl
 		cli.ConvergeOutput
 		Run   *runRef       `json:"run,omitempty"`
 		Watch *watchOutcome `json:"watch,omitempty"`
-	}{Type: "result", ConvergeOutput: out, Run: ref, Watch: &watch})
+		// Unwritten lists the translations the pull could not write into
+		// their files. Every other translation was written.
+		Unwritten []connector.UnwrittenEdition `json:"unwritten,omitempty"`
+	}{Type: "result", ConvergeOutput: out, Run: ref, Watch: &watch, Unwritten: unwritten})
 	return stream.Report("kapi up --json")
 }
 

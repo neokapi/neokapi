@@ -394,9 +394,14 @@ func (s *session) own(k model.EditionKey) bool {
 		model.NormalizeLocale(k.Locale) == model.NormalizeLocale(s.doc.SourceLocale)
 }
 
+// Place says where edition k lives. An edition a file holds answers with what
+// that file's format keeps of a block's content (Place.Keeps): the document's
+// format for the document's own file, and for an edition's own file when it
+// is in the document's format, whose blocks the declaration is about. An
+// edition a keeper holds until its file is written has no file to ask.
 func (s *session) Place(k model.EditionKey) change.Place {
 	if s.own(k) {
-		return change.Place{Kind: change.PlaceInDocument}
+		return change.Place{Kind: change.PlaceInDocument, Keeps: s.caps.Keeps}
 	}
 	if s.doc.Editions == change.EditionsInFile {
 		// A bilingual file keys its translations by language alone.
@@ -404,13 +409,17 @@ func (s *session) Place(k model.EditionKey) change.Place {
 			return change.Place{Kind: change.PlaceNone,
 				Why: fmt.Sprintf("the %s format keeps one translation per language, and an edition with a tone or a channel has no place in %s", s.doc.Format.Name, s.doc.Ref)}
 		}
-		return change.Place{Kind: change.PlaceInDocument}
+		return change.Place{Kind: change.PlaceInDocument, Keeps: s.caps.Keeps}
 	}
 	if f, ok := s.editionFile(k); ok {
 		if f.Kept != nil {
 			return change.Place{Kind: change.PlaceOwnFile, File: f.Ref, Home: f.Kept.Name()}
 		}
-		return change.Place{Kind: change.PlaceOwnFile, File: f.Ref}
+		place := change.Place{Kind: change.PlaceOwnFile, File: f.Ref}
+		if f.Format.Name == s.doc.Format.Name {
+			place.Keeps = s.caps.Keeps
+		}
+		return place
 	}
 	return change.Place{Kind: change.PlaceNone, Why: s.doc.NoEditionFile}
 }
@@ -608,11 +617,37 @@ func acquireLockFile(ctx context.Context, path string) (*filelock.Lock, error) {
 	return filelock.Acquire(ctx, path)
 }
 
+// Lock takes the lock that orders the writers of the file at target
+// (LockFile) and returns it held, for a writer of a file the file home does
+// not commit, such as a checkout's sync state. It creates the lock directory
+// when it is not there. The caller unlocks and closes the lock.
+func Lock(ctx context.Context, target string) (*filelock.Lock, error) {
+	path, err := LockFile(target)
+	if err != nil {
+		return nil, err
+	}
+	return acquireLockFile(ctx, path)
+}
+
+// LockWait is Lock for a caller with no context to give, such as a Close: it
+// waits for the lock for as long as its holder keeps it.
+func LockWait(target string) (*filelock.Lock, error) {
+	path, err := LockFile(target)
+	if err != nil {
+		return nil, err
+	}
+	if err := ensureLockDir(filepath.Dir(path)); err != nil {
+		return nil, err
+	}
+	return filelock.AcquireWait(path)
+}
+
 // WithLock runs fn while holding the lock of the file at target, the one
 // every commit of that file takes (LockFile). A writer that reads the file
 // before it writes, such as the recipe's own save, then takes turns with the
-// commits of the same file. fn gets a context that carries the held lock, so
-// a commit of the file through a home with that context writes under it.
+// commits of the same file. fn gets a context that carries the held lock. A
+// commit of the file through a home with that context writes under it. fn
+// must not hand that context to a goroutine that outlives it (heldlock.Hold).
 func WithLock(ctx context.Context, target string, fn func(ctx context.Context) error) error {
 	key, err := LockFile(target)
 	if err != nil {

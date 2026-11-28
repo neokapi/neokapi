@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host/venue/schema"
 )
 
@@ -209,12 +210,17 @@ type PullOutput struct {
 	// Context sync. CollectionsObserved is how many collections the server
 	// reported; GovernanceDiverged names the recipe-owned ones the server
 	// governs differently, and GovernanceDivergence says which part of each
-	// differs — its point, its channel, its voice. A pull records all of it and
+	// differs: its point, its channel, its voice. A pull records all of it and
 	// applies none of it: kapi.yaml is the authority for recipe-owned
 	// governance, so a divergence is something to report and resolve in git.
 	CollectionsObserved  int      `json:"collections_observed,omitempty"`
 	GovernanceDiverged   []string `json:"governance_diverged,omitempty"`
 	GovernanceDivergence []string `json:"governance_divergence,omitempty"`
+
+	// Unwritten lists the translations the pull could not write into their
+	// files, each with its file, block, language and the reason. Every other
+	// translation was written, and the next pull tries these again.
+	Unwritten []connector.UnwrittenEdition `json:"unwritten,omitempty"`
 }
 
 func (o PullOutput) FormatText(w io.Writer) error {
@@ -246,6 +252,7 @@ func (o PullOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "%s %d governed concept(s), %d relation(s) into the local terms\n",
 			verb, o.ConceptsPulled, o.ConceptRelationsPulled)
 	}
+	connector.WriteUnwritten(w, o.Unwritten)
 	if len(o.GovernanceDiverged) > 0 {
 		// The detail names the differing part; the bare names are the fallback
 		// for a result that carries no detail (an older plugin over the daemon).
@@ -281,8 +288,8 @@ type PushOutput struct {
 	AssetsFailed int      `json:"assets_failed,omitempty"`
 	AssetErrors  []string `json:"asset_errors,omitempty"`
 
-	// Ingest is what the SERVER did with the upload — applied, queued, or
-	// unknown — as opposed to what the client sent it. The commit is answered
+	// Ingest is what the SERVER did with the upload (applied, queued, or
+	// unknown), as opposed to what the client sent it. The commit is answered
 	// with 202 and the content is stored by a worker afterwards, so "uploaded"
 	// is not "stored" and the report says which one it means.
 	Ingest string `json:"ingest,omitempty"`
@@ -399,8 +406,8 @@ func (o PushOutput) FormatSettings(w io.Writer) {
 	}
 }
 
-// formatAssets reports the media that travelled with the blocks, and — the
-// point of the line — the media that did not. Each asset upload is best-effort
+// formatAssets reports the media that travelled with the blocks, and the
+// media that did not, which is the point of the line. Each asset upload is best-effort
 // so one refused blob does not abandon the content already stored, but a
 // refusal that leaves no trace is an image the reader will never see and a
 // transcript that says the push succeeded.
@@ -452,8 +459,8 @@ func (o PushOutput) FormatVoice(w io.Writer) {
 }
 
 // formatUndeclared names the collections the server still holds under recipe
-// ownership that this push stopped declaring. It says what happened to them —
-// nothing — because the alternative reading of a silent line here is that they
+// ownership that this push stopped declaring. It says that nothing happened
+// to them, because the alternative reading of a silent line here is that they
 // were removed.
 func (o PushOutput) formatUndeclared(w io.Writer) {
 	if len(o.UndeclaredCollections) == 0 {
@@ -490,7 +497,7 @@ func plural(kind string, n int) string {
 
 // formatLoopStatus closes a real push with the loop hand-off: what the server
 // does next under the project's convergence policy, and where to follow the
-// work. Silent on dry runs and no-op pushes — nothing new entered the loop.
+// work. Silent on dry runs and no-op pushes: nothing new entered the loop.
 func (o PushOutput) formatLoopStatus(w io.Writer) {
 	if o.DryRun || o.UpToDate {
 		return
