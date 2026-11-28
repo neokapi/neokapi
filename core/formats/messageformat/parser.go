@@ -3,7 +3,6 @@ package messageformat
 import (
 	"fmt"
 	"strings"
-	"unicode"
 
 	"github.com/neokapi/neokapi/core/icu"
 	"github.com/neokapi/neokapi/core/model"
@@ -16,7 +15,7 @@ import (
 // one vocabulary with the reader that consumes it.
 type node = icu.Node
 
-// errPrefix is the error prefix used to match the Okapi bridge's error messages.
+// errPrefix is the error prefix, the one the Okapi bridge's error messages carry.
 // The capitalization matches Okapi Framework's convention.
 const errPrefix = "Error reading Message Format String"
 
@@ -32,39 +31,56 @@ func parse(pattern string) ([]node, error) {
 // segment represents a translatable segment extracted from the pattern.
 type segment struct {
 	// start and end are the byte offsets in the original pattern of the slot
-	// the segment's block is written into: a leaf branch body, or the whole
-	// line when the line has no picker. trim narrows them past the whitespace
-	// at the slot's edges, and lead and trail record how much it removed.
-	start, end  int
+	// the segment's block is written into. The slot is a leaf branch body, or
+	// the whole line when the line has no picker. trim narrows it past the
+	// line break characters at its edges.
+	start, end int
+	// lead and trail record how many bytes trim removed at each edge.
 	lead, trail int
-	path        string // Dot-delimited path (e.g., "count.one", "gender.male.count.other")
-	text        string // The plain text content of this segment, edges included
-	hash        bool   // Whether the segment contains # references
+	// path is the dot-delimited branch path, such as "count.one" or
+	// "gender.male.count.other".
+	path string
+	// text is the plain text content of the segment, edges included.
+	text string
+	// hash says the segment contains # references.
+	hash bool
 }
 
-// trim narrows the slot past the whitespace at its edges, which stays in the
-// file around the block. The block's content is trimmed by the same amounts
-// (trimmedText, trimRuns), so an edited value is written between that
-// whitespace instead of replacing it.
+// lineBreaks are the characters a block holds at neither end. A file is one
+// message per line, so a line break at an end of a slot belongs to the file
+// around the block (Writer.KeptRuns).
+const lineBreaks = "\r\n"
+
+// isLineBreak reports whether r is one of lineBreaks.
+func isLineBreak(r rune) bool { return r == '\r' || r == '\n' }
+
+// trim narrows the slot past the line break characters at its edges, which
+// stay in the file around the block. The block's content is trimmed by the
+// same amounts (trimmedText, trimRuns).
+//
+// Every other white space character at an edge is content. The MessageFormat
+// syntax ignores pattern white space between syntax elements "except between
+// the {curly braces} and their sub-message", so a space at an end of a
+// branch body or of a message is formatted with it.
 func (s *segment) trim(raw string) {
 	body := raw[s.start:s.end]
-	s.lead = len(body) - len(strings.TrimLeftFunc(body, unicode.IsSpace))
+	s.lead = len(body) - len(strings.TrimLeftFunc(body, isLineBreak))
 	if s.lead == len(body) {
 		return
 	}
-	s.trail = len(body) - len(strings.TrimRightFunc(body, unicode.IsSpace))
+	s.trail = len(body) - len(strings.TrimRightFunc(body, isLineBreak))
 	s.start += s.lead
 	s.end -= s.trail
 }
 
-// trimmedText returns the segment's text without the whitespace trim moved
-// into the skeleton.
+// trimmedText returns the segment's text without the line break characters
+// trim moved into the skeleton.
 func (s segment) trimmedText() string {
 	return trimEdges(s.text, s.lead, s.trail)
 }
 
-// trimRuns removes the whitespace trim moved into the skeleton from the first
-// and last runs, dropping a run it empties.
+// trimRuns removes the line break characters trim moved into the skeleton
+// from the first and last runs, dropping a run it empties.
 func (s segment) trimRuns(runs []model.Run) []model.Run {
 	if len(runs) > 0 && runs[0].Text != nil && s.lead > 0 {
 		runs[0].Text = &model.TextRun{Text: trimEdges(runs[0].Text.Text, s.lead, 0)}
@@ -82,11 +98,11 @@ func (s segment) trimRuns(runs []model.Run) []model.Run {
 }
 
 // trimEdges removes up to lead bytes of leading and trail bytes of trailing
-// whitespace from s, and never anything else.
+// line break characters from s, and never anything else.
 func trimEdges(s string, lead, trail int) string {
-	lead = min(lead, len(s)-len(strings.TrimLeftFunc(s, unicode.IsSpace)))
+	lead = min(lead, len(s)-len(strings.TrimLeftFunc(s, isLineBreak)))
 	s = s[lead:]
-	trail = min(trail, len(s)-len(strings.TrimRightFunc(s, unicode.IsSpace)))
+	trail = min(trail, len(s)-len(strings.TrimRightFunc(s, isLineBreak)))
 	return s[:len(s)-trail]
 }
 
@@ -143,7 +159,7 @@ func extractSegments(nodes []node, pathPrefix string) []segment {
 }
 
 // extractLiteralSiblings returns the literal text nodes that sit beside a
-// plural/select node — the sentence frame around a branch (e.g. "You have " and
+// plural/select node: the sentence frame around a branch (e.g. "You have " and
 // " in your cart." in "You have {count, plural, …} in your cart."). These are
 // dropped by extractSegments (which only recurses into branches), so they are
 // surfaced separately as non-translatable content. Whitespace-only siblings are

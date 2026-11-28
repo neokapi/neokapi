@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/change"
@@ -26,10 +27,41 @@ import (
 // when it reads back as given, or as the writer's KeptRuns gives it.
 
 // A fixture names the kinds of block that do not hold a cell in its unkept
-// map, each with what happens instead. The matrix asserts both directions. A
-// block of a kind the map does not name must hold. A kind the map names must
-// still fail, so an entry is taken out when the format keeps the edge or
-// declares what it keeps. The map can only get shorter.
+// map, each with the ways a block of the kind fails (lossKind) and why. The
+// matrix asserts both directions. A block must hold, or fail in a way the map
+// names for its kind. Each way the map names must still happen, so an entry
+// is taken out when the format keeps the edge or declares what it keeps. The
+// map can only get shorter.
+
+// lossKind is the way a block fails a kept-content cell.
+type lossKind string
+
+const (
+	// lossRefused: the writer refuses the document, and nothing is written.
+	lossRefused lossKind = "the writer refuses the document"
+	// lossUnreadable: the writer writes a document its reader fails on. No
+	// entry names it.
+	lossUnreadable lossKind = "the written document does not read"
+	// lossOtherBlocks: the written document reads as another number of
+	// blocks. No entry can name it.
+	lossOtherBlocks lossKind = "the written document reads as other blocks"
+	// lossEdge: the block reads back as it was before the edit, without the
+	// edge.
+	lossEdge lossKind = "the block reads back without the edge"
+	// lossOtherContent: the block reads back as content that is neither
+	// what it was given nor what it was before.
+	lossOtherContent lossKind = "the block reads back as other content"
+)
+
+// unkeptLoss is one way a kind of block is known to fail a cell, and why.
+type unkeptLoss struct {
+	how lossKind
+	why string
+}
+
+func refusesDocument(why string) []unkeptLoss  { return []unkeptLoss{{lossRefused, why}} }
+func readsBackWithout(why string) []unkeptLoss { return []unkeptLoss{{lossEdge, why}} }
+func readsBackOther(why string) []unkeptLoss   { return []unkeptLoss{{lossOtherContent, why}} }
 
 // contentEdge is white space added at one end of a block's content.
 type contentEdge struct {
@@ -102,9 +134,12 @@ func (fx opsFixture) tryRead(t *testing.T, data []byte, locale model.LocaleID) (
 	return blocks, err
 }
 
-// edgeLoss is one block that did not hold an edge.
+// edgeLoss is one block that did not hold an edge: the way it failed, and
+// what happened in words.
 type edgeLoss struct {
-	kind, block, what string
+	kind, block string
+	how         lossKind
+	what        string
 }
 
 // edgeLosses gives edge to each block of edition in turn and returns the
@@ -125,10 +160,10 @@ func (fx opsFixture) edgeLosses(t *testing.T, edition editionRole, edge contentE
 	before := fx.readEditable(t, doc.input, readLoc)
 
 	// give sets the block at index at to given, writes the document and
-	// reads it back. It reports what happened when the block did not read
-	// back as given or as the writer says the format keeps it, and whether
-	// the block took the edit at all.
-	give := func(at int, given []model.Run) (lost string, applied bool) {
+	// reads it back. It reports how the block failed and what happened when
+	// the block did not read back as given or as the writer says the format
+	// keeps it, and whether the block took the edit at all.
+	give := func(at int, given []model.Run) (how lossKind, lost string, applied bool) {
 		var holds []string
 		i := -1
 		out, werr := fx.editDocument(t, doc.input, readLoc, writeLoc, func(b *model.Block, env change.BlockEnv) {
@@ -149,23 +184,28 @@ func (fx opsFixture) edgeLosses(t *testing.T, edition editionRole, edge contentE
 			}
 		})
 		if holds == nil {
-			return "", false
+			return "", "", false
 		}
 		if werr != nil {
-			return fmt.Sprintf("the writer refuses the document: %v", werr), true
+			return lossRefused, fmt.Sprintf("the writer refuses the document: %v", werr), true
 		}
 		back, err := fx.tryRead(t, out, readLoc)
 		switch {
 		case err != nil:
-			return fmt.Sprintf("the document the writer wrote does not read: %v", err), true
+			return lossUnreadable, fmt.Sprintf("the document the writer wrote does not read: %v", err), true
 		case len(back) != len(before):
-			return fmt.Sprintf("the document reads back as %d blocks, not %d", len(back), len(before)), true
+			return lossOtherBlocks, fmt.Sprintf("the document reads back as %d blocks, not %d", len(back), len(before)), true
 		}
 		runs, _ := editionRuns(back[at], edition, readLoc)
-		if got := editionContent(runs); !slices.Contains(holds, got) {
-			return fmt.Sprintf("given %q, it reads back %q", holds[0], got), true
+		got := editionContent(runs)
+		if slices.Contains(holds, got) {
+			return "", "", true
 		}
-		return "", true
+		how = lossOtherContent
+		if was, _ := editionRuns(before[at], edition, readLoc); got == editionContent(was) {
+			how = lossEdge
+		}
+		return how, fmt.Sprintf("given %q, it reads back %q", holds[0], got), true
 	}
 
 	var losses []edgeLoss
@@ -175,7 +215,7 @@ func (fx opsFixture) edgeLosses(t *testing.T, edition editionRole, edge contentE
 		if !ok || !read.Translatable || len(runs) == 0 || model.HasStructuredRuns(runs) {
 			continue
 		}
-		if lost, applied := give(at, append(slices.Clone(runs), model.TextR("x"))); !applied || lost != "" {
+		if how, _, applied := give(at, append(slices.Clone(runs), model.TextR("x"))); !applied || how != "" {
 			continue
 		}
 		given := slices.Clone(runs)
@@ -186,12 +226,21 @@ func (fx opsFixture) edgeLosses(t *testing.T, edition editionRole, edge contentE
 			given = append(given, model.TextR(edge.after))
 		}
 		tried++
-		if lost, _ := give(at, given); lost != "" {
-			losses = append(losses, edgeLoss{kind: read.Type, block: read.ID, what: lost})
+		if how, lost, _ := give(at, given); how != "" {
+			losses = append(losses, edgeLoss{kind: read.Type, block: read.ID, how: how, what: lost})
 		}
 	}
 	require.Positive(t, tried, "the fixture holds no block that takes content")
 	return losses
+}
+
+// losses lists the ways an entry names, for a message.
+func losses(listed []unkeptLoss) string {
+	var hows []string
+	for _, u := range listed {
+		hows = append(hows, string(u.how))
+	}
+	return strings.Join(hows, "; ")
 }
 
 // TestOperationsMatrixKeepsContentOrDeclaresWhatItKeeps runs the kept-content
@@ -206,18 +255,30 @@ func TestOperationsMatrixKeepsContentOrDeclaresWhatItKeeps(t *testing.T) {
 					cells[cell] = true
 					t.Run(cell, func(t *testing.T) {
 						named := fx.unkept[cell]
-						lost := map[string]bool{}
+						type failure struct {
+							kind string
+							how  lossKind
+						}
+						found := map[failure]bool{}
 						for _, l := range fx.edgeLosses(t, edition, edge) {
-							lost[l.kind] = true
-							if _, ok := named[l.kind]; !ok {
+							found[failure{l.kind, l.how}] = true
+							listed := named[l.kind]
+							switch {
+							case len(listed) == 0:
 								t.Errorf("%s does not keep %s in %s (%s) and does not say so: %s.\nKeep the content, or implement format.ContentKeeper on the writer with what the format keeps",
 									fx.id(), cell, kindName(l.kind), l.block, l.what)
+							case !slices.ContainsFunc(listed, func(u unkeptLoss) bool { return u.how == l.how }):
+								t.Errorf("%s does not keep %s in %s (%s), in a way its entry does not name. The entry names: %s. Found: %s (%s).\nAn entry covers only the failure it names",
+									fx.id(), cell, kindName(l.kind), l.block, losses(listed), l.how, l.what)
 							}
 						}
 						for _, kind := range slices.Sorted(maps.Keys(named)) {
-							if !lost[kind] {
-								t.Errorf("%s lists %s as one that does not keep %s (%s), and every such block now reads back whole or as its writer's KeptRuns gives it: take the entry out",
-									fx.id(), kindName(kind), cell, named[kind])
+							require.NotEmpty(t, named[kind], "%s lists %s for %s with no failure", fx.id(), kindName(kind), cell)
+							for _, u := range named[kind] {
+								if !found[failure{kind, u.how}] {
+									t.Errorf("%s lists %s as one that does not keep %s (%s: %s), and no such block fails that way now: take the entry out",
+										fx.id(), kindName(kind), cell, u.how, u.why)
+								}
 							}
 						}
 					})

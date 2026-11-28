@@ -77,6 +77,34 @@ func RecordLedger(side, ledger string, migrations []Migration) error {
 	return nil
 }
 
+// RecordOrCheckLedger is what a package's TestMigrationLedgerRecord runs for
+// each migration list it owns, with the committed ledgers of its side.
+// `make migration-ledger` runs only those tests: with RecordLedgerEnv set it
+// records the list, which needs no database. In an ordinary test run it
+// checks that the committed ledger lists every migration of the list.
+func RecordOrCheckLedger(t testing.TB, side, ledger string, migrations []Migration, shipped ShippedLedgers) {
+	t.Helper()
+	ordered, err := ValidateMigrations(ledger, migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv(RecordLedgerEnv) != "" {
+		if err := RecordLedger(side, ledger, ordered); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if shipped[ledger] == nil {
+		t.Fatalf("the committed migration ledger has no %q; run make migration-ledger", ledger)
+	}
+	if err := ShippedCoverage(ledger, ordered, shipped[ledger]); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// CoreShippedLedgers is the committed ledger file of kapi's stores.
+func CoreShippedLedgers() ShippedLedgers { return shippedLedgers }
+
 // ShippedCoverage refuses, in a test binary, a migration of a ledger the
 // committed file holds that the file does not list yet: a new migration is
 // pinned before it merges (`make migration-ledger`). Outside tests, and while

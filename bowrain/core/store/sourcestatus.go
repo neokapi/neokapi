@@ -9,12 +9,26 @@ import (
 // PropSourceStatus is the reserved block-property key that carries a Block's
 // source-authoring status (written→established) through the store's
 // properties JSON. The ContentStore serializes only Block.Properties for a
-// block's source-side metadata — it has no SourceStatus column — so the
+// block's source-side metadata, and it has no SourceStatus column, so the
 // source-first convergence hold would lose the status it stamps unless the
 // stores fold it into properties on write and lift it back out on read. The key
 // is identical to the one core/venue uses on the wire, so the value
 // round-trips losslessly across push → store → read.
 const PropSourceStatus = "__source_status"
+
+// PropSettledRevision is the block-property key under which source settlement
+// records the revision of the source it judged (StoredBlock.SourceRevision).
+// The venue writes it and no producer does. A push must not carry it from the
+// stored row onto the block it stores: the store hashes a pushed block's
+// properties into its context hash, and a stamp the producer never had makes
+// that hash differ from the producer's on every later push.
+const PropSettledRevision = "__source_settled_revision"
+
+// VenueOwnedProperty reports whether key is a property the venue stamps on a
+// stored block, as opposed to one a producer reads from a document.
+func VenueOwnedProperty(key string) bool {
+	return key == PropSourceStatus || key == PropSettledRevision
+}
 
 // TranslateAfterProperty is the project Properties key that holds the recipe's
 // `defaults.translate_after` level (written | established | none). A push
