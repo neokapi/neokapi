@@ -21,9 +21,9 @@ import (
 // workspace's separation-of-duties policy passes. Both statements get the one
 // answer.
 //
-// A refused approval is not stored. The source lands unapproved and the push
+// A refused approval is not stored. The source lands unapproved, and the push
 // report counts the refusal and names no unit, so the producer keeps its
-// approval record and a later push by someone the venue accepts carries it.
+// approval record for a later push to carry.
 
 // sourceVerdict is the venue's answer about one unit's source approval.
 type sourceVerdict struct {
@@ -217,8 +217,11 @@ func (g *pushGovernor) vetSources(staged []stagedGroup) {
 			}
 			revision := venue.SourceRevision(b, g.source)
 			prior := g.priorSourceStatus[blockID]
-			if g.judgeSourceApproval(blockID, sourceUnit(group.ItemName, b), revision).allowed {
-				g.noteAccepted(blockID, group.ItemName, b.Name, string(g.source),
+			unit := sourceUnit(group.ItemName, b)
+			if g.judgeSourceApproval(blockID, unit, revision).allowed {
+				// Named by the durable unit, as the decision record names
+				// it, so the audit trail records the approval once.
+				g.noteAccepted(blockID, group.ItemName, unit.unit, string(g.source),
 					model.TargetStatus(prior), model.TargetStatus(model.SourceStatusEstablished))
 				continue
 			}
