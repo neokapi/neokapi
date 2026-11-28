@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -27,16 +28,45 @@ import (
 //     survives restarts, as the durable domain-event consumers need. An
 //     XAUTOCLAIM sweep reclaims entries a crashed consumer left unacknowledged,
 //     so no event is lost to a process dying mid-handler.
-//   - Subscribe / SubscribeAll → an independent tail read (XREAD from the current
-//     stream head): every such subscriber sees every event, correct fan-out for
-//     the SSE/gRPC relays, even across instances.
+//   - Subscribe / SubscribeAll → a tail read (XREAD from the current stream
+//     head): every such subscriber sees every event, correct fan-out for the
+//     SSE/gRPC relays, even across instances. One tail reader feeds every
+//     fan-out subscription of the process (bus_redis_fanout.go).
 //
-// Publish is a single XADD (capped with MAXLEN so the stream stays bounded);
-// both modes read the same stream.
+// Publish queues an XADD, capped with MAXLEN, for the bus's one publisher
+// (bus_redis_publish.go).
 type RedisEventBus struct {
-	client     *redis.Client
-	stream     string
-	consumerID string
+	// Connections. A blocking read holds its connection for the whole block
+	// time, so each consumer group, the fan-out tail and the publisher own one
+	// connection each. The commands that return at once (acknowledge, reclaim,
+	// group administration) share the command pool. A process holds at most
+	// commandPoolSize + groups + 2 connections, and no reader or command can
+	// keep a publish waiting.
+
+	// client is the command pool.
+	client *redis.Client
+	// connOptions builds the options of a client that holds one connection,
+	// named with the given prefix.
+	connOptions func(namePrefix string) *redis.Options
+	stream      string
+	consumerID  string
+
+	// publishTimeout bounds one write to the stream and one wait for room in
+	// a full queue. publishRetryMin is the first pause after a failed write.
+	// Both are fixed when the bus is built.
+	publishTimeout  time.Duration
+	publishRetryMin time.Duration
+	// queue holds the events waiting for the publisher. pubStop tells the
+	// publisher to write what is left and stop, and pubDone says it has.
+	queue   chan queuedEvent
+	pubStop chan struct{}
+	pubDone chan struct{}
+	// reports keeps a failure that repeats to one log line per interval.
+	reports *failureReport
+	// How many group readers and fan-out subscriptions are live. Each start
+	// and end is logged with both, so a subscription that never ends shows.
+	groupReaders atomic.Int64
+	fanoutSubs   atomic.Int64
 
 	// PEL reclaim tuning; production values by default, shortened in tests.
 	reclaimInterval time.Duration
@@ -44,7 +74,11 @@ type RedisEventBus struct {
 
 	mu     sync.Mutex
 	subs   map[string]*redisEventSub
+	tail   *redisEventSub // the fan-out tail reader, started by the first fan-out subscription
 	closed bool
+
+	fanMu  sync.Mutex
+	fanout map[string]*fanoutSub
 
 	// Entries this process is handling right now, keyed "group\x00id". The
 	// reclaim sweep claims to the SAME consumer as the read loop, so without
@@ -65,6 +99,21 @@ const (
 	eventStreamMaxLen  = 10000
 	eventReadBlock     = 5 * time.Second
 
+	// commandPoolSize is the ceiling of the command pool. Its commands each
+	// take one round trip, so a small pool serves many callers.
+	commandPoolSize = 16
+
+	// The connection names of a bus, each followed by its consumer id.
+	commandClientPrefix   = "bowrain-events-cmd-"
+	readerClientPrefix    = "bowrain-events-read-"
+	publisherClientPrefix = "bowrain-events-pub-"
+
+	defaultPublishTimeout = 5 * time.Second
+
+	// failureReportInterval is how often a failure that keeps repeating is
+	// logged.
+	failureReportInterval = time.Minute
+
 	// PEL reclaim: how often each group consumer sweeps for stranded pending
 	// entries, and how long an entry must sit unacknowledged before it is
 	// considered stranded. The min-idle threshold sits comfortably beyond any
@@ -82,6 +131,22 @@ const (
 
 // NewRedisEventBus connects to Redis and verifies the connection.
 func NewRedisEventBus(redisURL, password string) (*RedisEventBus, error) {
+	return newRedisEventBus(redisURL, password, publishTuning{
+		queue: publishQueueSize, timeout: defaultPublishTimeout, retryMin: publishRetryMin,
+	})
+}
+
+// publishTuning is what a test shortens: the publish queue's size, the
+// timeout of one write, and the first pause after a failed one.
+type publishTuning struct {
+	queue    int
+	timeout  time.Duration
+	retryMin time.Duration
+}
+
+// newRedisEventBus is NewRedisEventBus with the publisher's settings given.
+// They are fixed before the publisher starts.
+func newRedisEventBus(redisURL, password string, tune publishTuning) (*RedisEventBus, error) {
 	opts, err := redis.ParseURL(redisURL)
 	if err != nil {
 		return nil, fmt.Errorf("redis event bus: parse url: %w", err)
@@ -89,6 +154,32 @@ func NewRedisEventBus(redisURL, password string) (*RedisEventBus, error) {
 	if password != "" {
 		opts.Password = password
 	}
+	// Each connection carries a name that says which bus holds it and what
+	// for, so CLIENT LIST on the server accounts for every one.
+	consumerID := id.New()
+	// A reader and the publisher each own one connection that nothing else
+	// borrows. The URL parsed above, so it parses here.
+	connOptions := func(namePrefix string) *redis.Options {
+		co, _ := redis.ParseURL(redisURL)
+		if password != "" {
+			co.Password = password
+		}
+		co.PoolSize, co.MaxActiveConns, co.MinIdleConns = 1, 1, 0
+		co.ContextTimeoutEnabled = true
+		co.ClientName = namePrefix + consumerID
+		return co
+	}
+	// The ceiling is set on the pool: the URL's pool_size when it names one,
+	// commandPoolSize otherwise, and never a multiple of the CPU count.
+	if opts.PoolSize <= 0 {
+		opts.PoolSize = commandPoolSize
+	}
+	opts.MaxActiveConns = opts.PoolSize
+	// A command's context deadline bounds its wait for the reply as well as
+	// its wait for a connection.
+	opts.ContextTimeoutEnabled = true
+	opts.ClientName = commandClientPrefix + consumerID
+
 	client := redis.NewClient(opts)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -96,15 +187,40 @@ func NewRedisEventBus(redisURL, password string) (*RedisEventBus, error) {
 		_ = client.Close()
 		return nil, fmt.Errorf("redis event bus: ping: %w", err)
 	}
-	return &RedisEventBus{
+	b := &RedisEventBus{
 		client:          client,
+		connOptions:     connOptions,
 		stream:          defaultEventStream,
-		consumerID:      id.New(),
+		consumerID:      consumerID,
+		publishTimeout:  tune.timeout,
+		publishRetryMin: tune.retryMin,
+		queue:           make(chan queuedEvent, tune.queue),
+		pubStop:         make(chan struct{}),
+		pubDone:         make(chan struct{}),
+		reports:         newFailureReport(failureReportInterval),
 		reclaimInterval: defaultReclaimInterval,
 		reclaimMinIdle:  defaultReclaimMinIdle,
 		subs:            make(map[string]*redisEventSub),
+		fanout:          make(map[string]*fanoutSub),
 		inflight:        make(map[[2]string]struct{}),
-	}, nil
+	}
+	go b.runPublisher()
+	return b, nil
+}
+
+// newReader opens a client that holds the one connection of a blocking
+// reader, and closes it when ctx ends. Closing the connection is what ends a
+// read that is blocked on the server, so a reader stops at once and a shutdown
+// does not wait out the block time of every group in turn.
+func (b *RedisEventBus) newReader(ctx context.Context) *redis.Client {
+	reader := redis.NewClient(b.connOptions(readerClientPrefix))
+	context.AfterFunc(ctx, func() { _ = reader.Close() })
+	return reader
+}
+
+// logReaders logs one start or end of a reader with the live counts after it.
+func (b *RedisEventBus) logReaders(msg string, groups, fanouts int64, attrs ...any) {
+	slog.Info(msg, append(attrs, "group_readers", groups, "fanout_subscribers", fanouts)...)
 }
 
 // claimInflight marks one entry as being handled here, reporting false when it
@@ -124,32 +240,6 @@ func (b *RedisEventBus) claimInflight(group, msgID string) (release func(), ok b
 	}, true
 }
 
-// Publish appends the event to the stream. The MAXLEN cap keeps Redis bounded;
-// events are transient signals, not a durable log.
-func (b *RedisEventBus) Publish(ev platev.Event) {
-	if ev.ID == "" {
-		ev.ID = id.New()
-	}
-	if ev.Timestamp.IsZero() {
-		ev.Timestamp = time.Now().UTC()
-	}
-	data, err := json.Marshal(ev)
-	if err != nil {
-		slog.Warn("redis-event-bus: marshal error", "error", err)
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := b.client.XAdd(ctx, &redis.XAddArgs{
-		Stream: b.stream,
-		MaxLen: eventStreamMaxLen,
-		Approx: true,
-		Values: map[string]any{"data": data, "type": string(ev.Type)},
-	}).Err(); err != nil {
-		slog.Warn("redis-event-bus: publish error", "error", err)
-	}
-}
-
 // Subscribe delivers only events of the given type (fan-out).
 func (b *RedisEventBus) Subscribe(eventType platev.EventType, handler platev.EventHandler) *platev.Subscription {
 	return b.addFanout(eventType, handler)
@@ -158,67 +248,6 @@ func (b *RedisEventBus) Subscribe(eventType platev.EventType, handler platev.Eve
 // SubscribeAll delivers every event (fan-out).
 func (b *RedisEventBus) SubscribeAll(handler platev.EventHandler) *platev.Subscription {
 	return b.addFanout("", handler)
-}
-
-// addFanout resolves the current stream head synchronously before starting the
-// reader, so an event published the instant after this returns is not missed by
-// the "$" race.
-func (b *RedisEventBus) addFanout(eventType platev.EventType, handler platev.EventHandler) *platev.Subscription {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.closed {
-		return nil
-	}
-	sub := &platev.Subscription{ID: id.New(), EventType: eventType, Handler: handler}
-
-	lastID := "0"
-	if info, err := b.client.XInfoStream(context.Background(), b.stream).Result(); err == nil {
-		lastID = info.LastGeneratedID
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	rs := &redisEventSub{cancel: cancel, done: make(chan struct{})}
-	b.subs[sub.ID] = rs
-	go b.runFanout(ctx, rs, lastID, eventType, handler)
-	return sub
-}
-
-func (b *RedisEventBus) runFanout(ctx context.Context, rs *redisEventSub, lastID string, eventType platev.EventType, handler platev.EventHandler) {
-	defer close(rs.done)
-	for {
-		if ctx.Err() != nil {
-			return
-		}
-		res, err := b.client.XRead(ctx, &redis.XReadArgs{
-			Streams: []string{b.stream, lastID},
-			Count:   64,
-			Block:   eventReadBlock,
-		}).Result()
-		if err != nil {
-			if errors.Is(err, redis.Nil) {
-				continue // block timed out with nothing new
-			}
-			if ctx.Err() != nil {
-				return
-			}
-			slog.Warn("redis-event-bus: fanout read error", "error", err)
-			sleepCtx(ctx, time.Second)
-			continue
-		}
-		for _, st := range res {
-			for _, msg := range st.Messages {
-				lastID = msg.ID
-				ev, ok := decodeEvent(msg)
-				if !ok {
-					continue
-				}
-				if eventType != "" && ev.Type != eventType {
-					continue
-				}
-				dispatchFanout(handler, ev)
-			}
-		}
-	}
 }
 
 // SubscribeGroup joins a Redis Streams consumer group: one member of the group
@@ -234,7 +263,7 @@ func (b *RedisEventBus) SubscribeGroup(group string, handler platev.GroupHandler
 
 	// Create the group at the current head (idempotent). BUSYGROUP means it
 	// already exists, keep its persisted position rather than resetting it.
-	createCtx, cancelCreate := context.WithTimeout(context.Background(), 5*time.Second)
+	createCtx, cancelCreate := context.WithTimeout(context.Background(), b.publishTimeout)
 	err := b.client.XGroupCreateMkStream(createCtx, b.stream, group, "$").Err()
 	cancelCreate()
 	if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
@@ -250,6 +279,12 @@ func (b *RedisEventBus) SubscribeGroup(group string, handler platev.GroupHandler
 
 func (b *RedisEventBus) runGroup(ctx context.Context, rs *redisEventSub, group string, handler platev.GroupHandler) {
 	defer close(rs.done)
+	b.logReaders("redis-event-bus: group reader started", b.groupReaders.Add(1), b.fanoutSubs.Load(), "group", group)
+	defer func() {
+		b.logReaders("redis-event-bus: group reader ended", b.groupReaders.Add(-1), b.fanoutSubs.Load(), "group", group)
+	}()
+	// The group's blocking read holds this connection and no other.
+	reader := b.newReader(ctx)
 
 	// Companion PEL-reclaim sweep: XREADGROUP with ">" only ever sees
 	// never-delivered entries, so an event another consumer read but died
@@ -267,7 +302,7 @@ func (b *RedisEventBus) runGroup(ctx context.Context, rs *redisEventSub, group s
 		if ctx.Err() != nil {
 			return
 		}
-		res, err := b.client.XReadGroup(ctx, &redis.XReadGroupArgs{
+		res, err := reader.XReadGroup(ctx, &redis.XReadGroupArgs{
 			Group:    group,
 			Consumer: b.consumerID,
 			Streams:  []string{b.stream, ">"},
@@ -276,15 +311,17 @@ func (b *RedisEventBus) runGroup(ctx context.Context, rs *redisEventSub, group s
 		}).Result()
 		if err != nil {
 			if errors.Is(err, redis.Nil) {
+				b.reports.cleared("read:"+group, "redis-event-bus: group read error", "group", group)
 				continue
 			}
 			if ctx.Err() != nil {
 				return
 			}
-			slog.Warn("redis-event-bus: group read error", "group", group, "error", err)
+			b.reports.failed("read:"+group, "redis-event-bus: group read error", err, "group", group)
 			sleepCtx(ctx, time.Second)
 			continue
 		}
+		b.reports.cleared("read:"+group, "redis-event-bus: group read error", "group", group)
 		for _, st := range res {
 			for _, msg := range st.Messages {
 				b.handleGroupMessage(ctx, group, handler, msg, false)
@@ -324,8 +361,22 @@ func (b *RedisEventBus) handleGroupMessage(ctx context.Context, group string, ha
 			return
 		}
 	}
-	// Detach from ctx so a shutdown mid-batch still acks.
-	b.client.XAck(context.WithoutCancel(ctx), b.stream, group, msg.ID)
+	b.ack(ctx, group, msg.ID)
+}
+
+// ack acknowledges one entry, detached from ctx so a shutdown mid-batch still
+// acknowledges, and bounded so it cannot wait for good. An entry whose
+// acknowledgement fails stays pending and is delivered again, so a handler
+// runs twice for an event it had finished. The failure is reported.
+func (b *RedisEventBus) ack(ctx context.Context, group, msgID string) {
+	const msg = "redis-event-bus: acknowledge error; the entry will be delivered again"
+	ackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), b.publishTimeout)
+	defer cancel()
+	if err := b.client.XAck(ackCtx, b.stream, group, msgID).Err(); err != nil {
+		b.reports.failed("ack:"+group, msg, err, "group", group)
+		return
+	}
+	b.reports.cleared("ack:"+group, msg, "group", group)
 }
 
 // stillPending reports whether an entry the sweep claimed is pending now.
@@ -350,7 +401,7 @@ func (b *RedisEventBus) stillPending(ctx context.Context, group, msgID string) b
 	}).Result()
 	if err != nil {
 		if ctx.Err() == nil {
-			slog.Warn("redis-event-bus: pending check error", "group", group, "id", msgID, "error", err)
+			b.reports.failed("pending:"+group, "redis-event-bus: pending check error", err, "group", group)
 		}
 		return true
 	}
@@ -406,7 +457,7 @@ func (b *RedisEventBus) reclaimStranded(ctx context.Context, group string, handl
 		}).Result()
 		if err != nil {
 			if ctx.Err() == nil {
-				slog.Warn("redis-event-bus: reclaim error", "group", group, "error", err)
+				b.reports.failed("reclaim:"+group, "redis-event-bus: reclaim error", err, "group", group)
 			}
 			break
 		}
@@ -432,7 +483,7 @@ func (b *RedisEventBus) reclaimStranded(ctx context.Context, group string, handl
 			if retries[msg.ID] > poisonDeliveryCap {
 				slog.Error("redis-event-bus: dropping poison entry after repeated failed deliveries",
 					"group", group, "id", msg.ID, "deliveries", retries[msg.ID])
-				b.client.XAck(context.WithoutCancel(ctx), b.stream, group, msg.ID)
+				b.ack(ctx, group, msg.ID)
 				continue
 			}
 			b.handleGroupMessage(ctx, group, handler, msg, true)
@@ -463,7 +514,7 @@ func (b *RedisEventBus) pruneDeadConsumers(ctx context.Context, group string) {
 	consumers, err := b.client.XInfoConsumers(ctx, b.stream, group).Result()
 	if err != nil {
 		if ctx.Err() == nil {
-			slog.Warn("redis-event-bus: list consumers error", "group", group, "error", err)
+			b.reports.failed("consumers:"+group, "redis-event-bus: list consumers error", err, "group", group)
 		}
 		return
 	}
@@ -488,6 +539,9 @@ func (b *RedisEventBus) Unsubscribe(sub *platev.Subscription) {
 		delete(b.subs, sub.ID)
 	}
 	b.mu.Unlock()
+	b.fanMu.Lock()
+	delete(b.fanout, sub.ID)
+	b.fanMu.Unlock()
 	if ok {
 		rs.cancel()
 		<-rs.done
@@ -507,12 +561,26 @@ func (b *RedisEventBus) Close() {
 		subs = append(subs, rs)
 	}
 	b.subs = make(map[string]*redisEventSub)
+	if b.tail != nil {
+		subs = append(subs, b.tail)
+		b.tail = nil
+	}
 	b.mu.Unlock()
+	b.fanMu.Lock()
+	b.fanout = make(map[string]*fanoutSub)
+	b.fanMu.Unlock()
 
+	// Every reader is told to stop before any is waited for.
 	for _, rs := range subs {
 		rs.cancel()
+	}
+	for _, rs := range subs {
 		<-rs.done
 	}
+	// The handlers have stopped, so nothing publishes any more: the publisher
+	// writes what is queued and stops.
+	close(b.pubStop)
+	<-b.pubDone
 	_ = b.client.Close()
 }
 
