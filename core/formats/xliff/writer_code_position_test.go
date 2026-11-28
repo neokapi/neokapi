@@ -3,6 +3,7 @@ package xliff_test
 import (
 	"bytes"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -433,4 +434,90 @@ func TestWriter_AMoveThatKeepsTheCodesInOrderIsWritten(t *testing.T) {
 	})
 	assert.Contains(t, got, `<source><g id="1" ctype="bold">We use the </g>finest ingredients<x id="2"/></source>`)
 	assert.Contains(t, got, `<target><g id="1" ctype="bold">Nous employons les </g>meilleurs ingrédients<x id="2"/></target>`)
+}
+
+// An edit of the words of a unit whose codes take a shape the other tests do
+// not hold is either written so that it reads back as given, or refused by
+// name. It is never written short: a repeated code id, a code on one side
+// only, and a marker that is not a segment.
+func TestWriter_AnEditOfAnyCodeShapeReadsBackOrIsRefused(t *testing.T) {
+	const shapes = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="shapes.txt" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="repeated">
+        <source>Step <x id="1"/> then <x id="1"/> again</source>
+        <target>Étape <x id="1"/> puis <x id="1"/> encore</target>
+      </trans-unit>
+      <trans-unit id="source-only">
+        <source>Hello <ph id="2">%s</ph>, welcome</source>
+        <target>Bonjour, bienvenue</target>
+      </trans-unit>
+      <trans-unit id="target-only">
+        <source>Welcome back</source>
+        <target>Bon retour <ph id="3">%s</ph></target>
+      </trans-unit>
+      <trans-unit id="marker">
+        <source>Press <mrk mtype="protected">Ctrl</mrk> to copy</source>
+        <target>Appuyez sur <mrk mtype="protected">Ctrl</mrk> pour copier</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`
+
+	// upper edits every text run's words and keeps every code where it is.
+	upper := func(r []model.Run) []model.Run {
+		out := slices.Clone(r)
+		for i, run := range out {
+			if run.Text != nil {
+				out[i] = model.TextR(strings.ToUpper(run.Text.Text))
+			}
+		}
+		return out
+	}
+
+	// kept is an element of each unit's edited side the output still holds.
+	kept := map[string]map[string]string{
+		"repeated":    {"source": `<x id="1"/> THEN <x id="1"/>`, "target": `<x id="1"/> PUIS <x id="1"/>`},
+		"source-only": {"source": `<ph id="2">%s</ph>`, "target": `<target>BONJOUR, BIENVENUE</target>`},
+		"target-only": {"source": `<source>WELCOME BACK</source>`, "target": `<ph id="3">%s</ph>`},
+		"marker":      {"source": `<mrk mtype="protected">CTRL</mrk>`, "target": `<mrk mtype="protected">CTRL</mrk>`},
+	}
+
+	for _, unit := range []string{"repeated", "source-only", "target-only", "marker"} {
+		for _, side := range []string{"source", "target"} {
+			t.Run(unit+"/"+side, func(t *testing.T) {
+				var given string
+				out, err := tryWriteEdited(t, shapes, "fr", func(b *model.Block) {
+					if b.ID != unit {
+						return
+					}
+					if side == "source" {
+						runs := upper(b.SourceRuns())
+						given = model.RunsEditText(runs)
+						b.SetSourceRuns(runs)
+						return
+					}
+					runs := upper(b.TargetRuns("fr"))
+					given = model.RunsEditText(runs)
+					b.SetTargetRuns("fr", runs)
+				})
+				if err != nil {
+					refusal, ok := format.AsBlockRefusal(err)
+					require.True(t, ok, "a refusal names the unit: %v", err)
+					assert.Equal(t, unit, refusal.BlockID)
+					assert.Empty(t, out, "nothing is written")
+					t.Logf("refused: %v", err)
+					return
+				}
+				assert.Contains(t, out, kept[unit][side])
+				source, target := readEditions(t, out)
+				read := source[unit]
+				if side == "target" {
+					read = target[unit]
+				}
+				assert.Equal(t, given, read, "the edit reads back as given")
+			})
+		}
+	}
 }
