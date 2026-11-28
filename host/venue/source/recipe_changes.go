@@ -21,22 +21,23 @@ type RecipeChangeOutcome struct {
 	// a decision, and overwriting one silently would make the venue the author
 	// of a choice somebody made here.
 	Conflict string
-	// Err is a proposal that could not be applied at all — an unknown path, a
-	// derived axis, an unreadable value.
+	// Err is a proposal that could not be applied at all: an unknown path, a
+	// derived axis, an unreadable value, or a recipe that could not be written.
 	Err error
 }
 
 // applyPendingRecipeChanges writes the recipe fields an approval decided on the
-// venue into this working tree, and settles each on the server once it lands.
+// venue into this working tree, and settles each on the server once the
+// recipe holds it.
 //
 // This runs BEFORE content in a pull. A coordinate is minted by the recipe, so
 // content arriving at a point the recipe does not yet declare is the same
-// divergence the venue refuses on the other side — the recipe has to be able to
+// divergence the venue refuses on the other side. The recipe has to be able to
 // account for what the pull is about to write.
 //
 // A failure here never fails the pull. The recipe is a decision waiting to be
-// reviewed in git; content is the work. Losing the first for a moment is a
-// nuisance, losing the second is the pull not doing its job.
+// reviewed in git; content is the work. A change the recipe could not take
+// stays pending on the venue for the next pull.
 func (c *BowrainSourceConnector) applyPendingRecipeChanges(ctx context.Context) []RecipeChangeOutcome {
 	if c.client == nil || c.project == nil {
 		return nil
@@ -51,64 +52,77 @@ func (c *BowrainSourceConnector) applyPendingRecipeChanges(ctx context.Context) 
 		return nil
 	}
 
-	recipePath := c.project.Layout.RecipePath
-	proj, err := project.LoadWithOptions(recipePath, project.LoadOptions{SkipRequiresCheck: true})
-	if err != nil {
-		slog.WarnContext(ctx, "could not load the recipe to apply pending changes", "error", err)
-		return nil
-	}
-
+	// The changes are applied under one hold of the recipe's lock
+	// (project.Edit). An edit made to the recipe since the pull began is kept
+	// beside them. They are settled on the venue only once the recipe holds
+	// them, so a recipe that cannot be written leaves them pending.
 	var out []RecipeChangeOutcome
-	dirty := false
-	for _, ch := range pending {
-		res := RecipeChangeOutcome{Path: ch.Path}
+	var settle []settledChange
+	recipePath := c.project.Layout.RecipePath
+	_, err = project.Edit(ctx, recipePath, project.LoadOptions{SkipRequiresCheck: true}, func(proj *project.KapiProject) error {
+		out, settle = nil, nil
+		for _, ch := range pending {
+			res := RecipeChangeOutcome{Path: ch.Path}
 
-		// What the recipe says now, so a genuine disagreement can be named
-		// rather than overwritten.
-		if existing, ok := currentRecipeValue(proj, ch.Path); ok {
-			var proposed string
-			if err := json.Unmarshal(ch.Value, &proposed); err == nil && existing != "" && existing != proposed {
-				res.Conflict = existing
+			// What the recipe says now, so a genuine disagreement can be named
+			// rather than overwritten.
+			if existing, ok := currentRecipeValue(proj, ch.Path); ok {
+				var proposed string
+				if err := json.Unmarshal(ch.Value, &proposed); err == nil && existing != "" && existing != proposed {
+					res.Conflict = existing
+					out = append(out, res)
+					continue
+				}
+			}
+
+			if _, err := project.SetField(proj, ch.Path, ch.Value); err != nil {
+				res.Err = err
 				out = append(out, res)
 				continue
 			}
-		}
-
-		changed, err := project.SetField(proj, ch.Path, ch.Value)
-		if err != nil {
-			res.Err = err
+			// A change that matched what the recipe already said is taken
+			// too, and settled with the rest.
+			res.Applied = true
 			out = append(out, res)
-			continue
+			settle = append(settle, settledChange{ID: ch.ID, Path: ch.Path})
 		}
-		dirty = dirty || changed
-		res.Applied = true
-		out = append(out, res)
+		return nil
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "could not write the recipe; the venue's recipe changes stay pending", "error", err)
+		if out == nil {
+			for _, ch := range pending {
+				out = append(out, RecipeChangeOutcome{Path: ch.Path})
+			}
+		}
+		for i := range out {
+			if out[i].Err == nil && out[i].Conflict == "" {
+				out[i].Applied = false
+				out[i].Err = fmt.Errorf("write recipe: %w", err)
+			}
+		}
+		return out
+	}
 
-		// Settle it whether or not the value moved: a change that matched what
-		// the recipe already said is taken, not pending.
+	for _, ch := range settle {
 		if err := c.client.MarkRecipeChangeApplied(ctx, ch.ID); err != nil {
 			slog.WarnContext(ctx, "recipe change applied locally but not settled on the venue",
 				"path", ch.Path, "error", err)
 		}
 	}
-
-	if dirty {
-		if err := project.SaveContext(ctx, recipePath, proj); err != nil {
-			slog.WarnContext(ctx, "could not write the recipe", "error", err)
-			for i := range out {
-				if out[i].Applied {
-					out[i].Applied = false
-					out[i].Err = fmt.Errorf("write recipe: %w", err)
-				}
-			}
-		}
-	}
 	return out
+}
+
+// settledChange names a venue recipe change the working tree's recipe
+// now holds, to settle once the recipe is written.
+type settledChange struct {
+	ID   string
+	Path string
 }
 
 // currentRecipeValue reads what the recipe says at a settable path today, for
 // the paths where a disagreement is possible. It answers false for a path with
-// nothing set, which is not a conflict — it is the ordinary case.
+// nothing set, the ordinary case.
 func currentRecipeValue(proj *project.KapiProject, path string) (string, bool) {
 	if axis, ok := strings.CutPrefix(path, "defaults.coordinates."); ok {
 		v, present := proj.Defaults.Coordinates[axis]

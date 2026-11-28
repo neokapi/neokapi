@@ -1259,11 +1259,56 @@ func SaveDocument(ctx context.Context, path string, proj *KapiProject, doc any) 
 	return save(ctx, path, proj, doc)
 }
 
-// MarkRead records that p was read from data, the bytes of the recipe at
-// path, for a caller that reads the recipe into a type of its own: p's save
-// is then guarded as a loaded project's is (ErrRecipeChanged).
-func (p *KapiProject) MarkRead(path string, data []byte) {
-	p.basis = newBasis(path, data)
+// LoadDocument reads the recipe at path into doc and returns the bytes it
+// read. The doc is a type of its own that embeds proj, such as a platform's
+// view of the recipe with fields of its own at the top level. A save of proj
+// is then guarded as a loaded project's is (ErrRecipeChanged). Its basis is
+// the file as this read it, and nothing else can set one. The recipe is read
+// through its directory, so a link that leads out of the directory is
+// refused, as is anything that is not a regular file. The doc is decoded and
+// nothing more; the caller checks it.
+func LoadDocument(path string, proj *KapiProject, doc any) ([]byte, error) {
+	data, err := readRecipeFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read project file: %w", err)
+	}
+	if err := yaml.Unmarshal(data, doc); err != nil {
+		return nil, fmt.Errorf("parse project file %s: %w", path, RecipeYAMLError(err))
+	}
+	proj.basis = newBasis(path, data)
+	return data, nil
+}
+
+// EditDocument is Edit for a recipe held in a type of its own that embeds
+// proj (LoadDocument). It holds the file's lock throughout, so nothing changes
+// the file between the read and the write. Under it, the recipe is read into
+// doc, which holds nothing yet, and edit is called with the bytes read. The
+// project is then checked as LoadWithOptions checks a recipe, and doc is
+// written back. The edit function makes the change and checks the fields of
+// doc that proj does not hold. An error from it writes nothing.
+func EditDocument(ctx context.Context, path string, opts LoadOptions, proj *KapiProject, doc any, edit func(data []byte) error) error {
+	return filehome.WithLock(ctx, path, func(ctx context.Context) error {
+		data, err := readRecipeFile(path)
+		if err != nil {
+			return fmt.Errorf("read project file: %w", err)
+		}
+		if err := yaml.Unmarshal(data, doc); err != nil {
+			return fmt.Errorf("parse project file %s: %w", path, RecipeYAMLError(err))
+		}
+		if err := edit(data); err != nil {
+			return err
+		}
+		if proj.Version == "" {
+			proj.Version = CurrentVersion
+		}
+		if err := proj.validate(opts); err != nil {
+			return fmt.Errorf("invalid project file %s: %w", path, err)
+		}
+		if err := proj.checkPlaceShapes(filepath.Dir(path)); err != nil {
+			return fmt.Errorf("invalid project file %s: %w", path, err)
+		}
+		return writeRecipeLocked(ctx, path, proj, doc)
+	})
 }
 
 // SaveNew writes a new recipe at path where no file is, starting from the
@@ -1380,6 +1425,7 @@ func writeRecipeLocked(ctx context.Context, path string, proj *KapiProject, doc 
 		return fmt.Errorf("write project file: %w", err)
 	}
 	if exists && bytes.Equal(original, next) {
+		removeLeftoverStage(path)
 		proj.basis = newBasis(path, original)
 		return nil
 	}
@@ -1412,7 +1458,29 @@ func commitRecipeLocked(ctx context.Context, path, before string, next []byte) e
 	if err := produced.Commit(ctx); err != nil {
 		return fmt.Errorf("write project file: %w", err)
 	}
+	removeLeftoverStage(path)
 	return nil
+}
+
+// removeLeftoverStage removes <recipe>.tmp beside the recipe at path, the
+// name an earlier writer staged the recipe under and could leave behind, so
+// nobody commits it by accident. It removes only a regular file of that exact
+// name in the recipe's directory, through that directory (os.Root): a link,
+// a directory or anything else is left as it is, and no link is followed.
+// It runs under the recipe's lock. A removal that fails leaves the file where
+// it is and does not fail the save.
+func removeLeftoverStage(path string) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	name := filepath.Base(path) + ".tmp"
+	info, err := root.Lstat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	_ = root.Remove(name)
 }
 
 // Validate checks that the project file is well-formed. Equivalent to

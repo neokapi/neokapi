@@ -3,7 +3,6 @@ package project
 import (
 	"context"
 	"fmt"
-	"os"
 
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host/venue/schema"
@@ -96,27 +95,57 @@ type Recipe struct {
 }
 
 // LoadRecipe reads a *.kapi file and decodes both framework and bowrain
-// fields into a *Recipe.
+// fields into a *Recipe. The recipe is read through its directory
+// (coreproj.LoadDocument), so a link that leads out of the directory is
+// refused, and its save is guarded as a loaded project's is: it writes only
+// while the file still holds what this read.
 func LoadRecipe(path string) (*Recipe, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read recipe: %w", err)
-	}
 	var r Recipe
-	if err := yaml.Unmarshal(data, &r); err != nil {
-		return nil, fmt.Errorf("parse recipe: %w", coreproj.RecipeYAMLError(err))
+	data, err := coreproj.LoadDocument(path, &r.KapiProject, &r)
+	if err != nil {
+		return nil, fmt.Errorf("load recipe: %w", err)
 	}
+	if err := checkRecipe(data, &r); err != nil {
+		return nil, fmt.Errorf("invalid recipe: %w", err)
+	}
+	return &r, nil
+}
+
+// EditRecipe reads the recipe at path, applies edit to it, checks the result
+// as LoadRecipe checks a recipe, and writes it back, all under the lock every
+// write of the file takes, so nothing changes the file between the read and
+// the write (coreproj.EditDocument). It returns the recipe as written. A file
+// that cannot be read, an edit that returns an error and a result that fails
+// the checks write nothing.
+func EditRecipe(ctx context.Context, path string, edit func(*Recipe) error) (*Recipe, error) {
+	var r Recipe
+	err := coreproj.EditDocument(ctx, path, coreproj.LoadOptions{}, &r.KapiProject, &r, func(data []byte) error {
+		if err := edit(&r); err != nil {
+			return err
+		}
+		if r.Version == "" {
+			r.Version = coreproj.CurrentVersion
+		}
+		if err := checkRecipe(data, &r); err != nil {
+			return fmt.Errorf("invalid recipe: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("edit recipe: %w", err)
+	}
+	return &r, nil
+}
+
+// checkRecipe checks r, decoded from data, as a recipe load checks it.
+func checkRecipe(data []byte, r *Recipe) error {
 	// Recipe embeds KapiProject inline, so a top-level key no field matches is
 	// dropped rather than routed to Extras, and the registered decoder for a
 	// retired key never runs. Refuse it here.
 	if err := schema.CheckRetiredProjectKeys(data); err != nil {
-		return nil, fmt.Errorf("invalid recipe: %w", err)
+		return err
 	}
-	if err := r.Validate(); err != nil {
-		return nil, fmt.Errorf("invalid recipe: %w", err)
-	}
-	r.MarkRead(path, data)
-	return &r, nil
+	return r.Validate()
 }
 
 // SaveRecipe writes the recipe to path, encoding both framework and

@@ -2,12 +2,12 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	clivenue "github.com/neokapi/neokapi/cli/venue"
@@ -19,6 +19,7 @@ import (
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	"github.com/neokapi/neokapi/host/venue/project"
+	"github.com/neokapi/neokapi/host/venue/schema"
 	"github.com/spf13/cobra"
 )
 
@@ -202,21 +203,16 @@ Requires authentication (run 'kapi auth login' first).`,
 			return fmt.Errorf("decode claim response: %w", err)
 		}
 
-		// Update the recipe's `bowrain.url` to point at the workspace project.
+		// Point the recipe's `bowrain.url` at the workspace project.
 		proj, err := requireProject(cmd)
 		if err == nil && proj.Recipe.HasServer() {
-			proj.Recipe.Server.URL = project.FormatProjectURL(
-				proj.Recipe.Server.ServerURL(),
-				result.WorkspaceSlug,
-				result.ProjectID,
-			)
-			if saveErr := proj.Save(); saveErr != nil {
-				fmt.Fprintf(os.Stderr, "Warning: could not update recipe %s: %v\n", proj.RecipePath(), saveErr)
-			}
 			// The claim token in the sync cache is spent once the claim succeeds.
 			cache := project.LoadSyncCache(proj.Layout)
 			cache.ClaimToken = ""
 			_ = cache.Save(proj.Layout)
+			if err := pointRecipeAtClaim(cmd.Context(), proj.RecipePath(), proj.Recipe.Server.ServerURL(), result.WorkspaceSlug, result.ProjectID); err != nil {
+				return err
+			}
 		}
 
 		return output.Print(cmd, output.AuthClaimOutput{
@@ -224,6 +220,28 @@ Requires authentication (run 'kapi auth login' first).`,
 			WorkspaceSlug: result.WorkspaceSlug,
 		})
 	},
+}
+
+// pointRecipeAtClaim sets the recipe's server URL to the claimed project,
+// reading, changing and writing the recipe under one hold of its lock
+// (project.EditRecipe), so a change made to the recipe since the command read
+// it is kept rather than refused. The claim has already happened on the
+// server, so a recipe that still cannot be written fails the command and says
+// what the person must set by hand.
+func pointRecipeAtClaim(ctx context.Context, recipePath, serverURL, workspace, projectID string) error {
+	want := project.FormatProjectURL(serverURL, workspace, projectID)
+	_, err := project.EditRecipe(ctx, recipePath, func(r *project.Recipe) error {
+		if !r.HasServer() {
+			return fmt.Errorf("the recipe no longer has a %s.url", schema.VenueKey)
+		}
+		r.Server.URL = project.FormatProjectURL(r.Server.ServerURL(), workspace, projectID)
+		want = r.Server.URL
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("the project is claimed on the server, but %s could not be updated: %w; set %s.url in it to %s", recipePath, err, schema.VenueKey, want)
+	}
+	return nil
 }
 
 func init() {
