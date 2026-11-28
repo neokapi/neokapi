@@ -39,6 +39,9 @@ type watchOutcome struct {
 	Complete bool `json:"complete"`
 	// Reason is done, timeout or stream_error.
 	Reason string `json:"reason"`
+	// Stage is the loop phase of the last event this client saw, for a watch
+	// that ended early. It is empty when no event named one.
+	Stage string `json:"stage,omitempty"`
 	// Detail carries what went wrong when the state could not be re-read, so a
 	// reader knows the state beside it is the last one seen.
 	Detail string `json:"detail,omitempty"`
@@ -51,6 +54,9 @@ type runRef struct {
 	ID     string `json:"id"`
 	State  string `json:"state"`
 	Passes int    `json:"passes"`
+	// Stage is the loop phase the server reports the run in, and empty when
+	// it reports none, as for a run that has ended.
+	Stage string `json:"stage,omitempty"`
 }
 
 // watchResult reads a stream error as an outcome for the record, and an error

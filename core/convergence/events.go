@@ -96,6 +96,22 @@ const (
 	StageMaterialize  = "materialize"   // writing shippable output
 )
 
+// stageWords says what a run is doing in each loop phase.
+var stageWords = map[string]string{
+	StageSync:         "reading the source",
+	StageSettleSource: "settling the source",
+	StageDerive:       "measuring what is left to do",
+	StageRecycle:      "recycling from content memory",
+	StageAITranslate:  "translating",
+	StageChecks:       "running checks",
+	StageMaterialize:  "writing its output",
+}
+
+// StageWords says what a run is doing in the loop phase stage, for a sentence
+// a person reads: "settling the source". It is empty for a phase this build
+// has no words for, such as one a newer server names.
+func StageWords(stage string) string { return stageWords[stage] }
+
 // StallReason is the machine-readable cause a run did not converge, the label
 // that turns a silent stuck spinner into an actionable state (strategy
 // 2026-07-dogfood doc 06, theme C). It is set on the run row and carried on the

@@ -11,10 +11,12 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/ref"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
@@ -174,6 +176,9 @@ type StatusActiveRun struct {
 	ID     string `json:"id"`
 	State  string `json:"state"`
 	Passes int    `json:"passes"`
+	// Stage is the loop phase the server reports the run in, such as
+	// settle_source, and empty when it reports none.
+	Stage string `json:"stage,omitempty"`
 }
 
 // statusLadder is the column order for the human grid.
@@ -491,15 +496,36 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 	statusLabel(w, "content")
 	fmt.Fprintf(w, "%s · %d to push · %d to pull", url, s.PendingPush, s.PendingPull)
 	for _, r := range s.ActiveRuns {
-		passes := ""
-		if r.Passes > 0 {
-			passes = fmt.Sprintf(" (pass %d)", r.Passes)
-		}
-		fmt.Fprintf(w, " · run %s %s%s", r.ID, r.State, passes)
+		fmt.Fprintf(w, " · run %s %s%s", termtext.Plain(r.ID, runTextLimit), termtext.Plain(r.State, runTextLimit), activeRunPlace(r))
 	}
 	fmt.Fprintln(w)
 	writeGovernanceLine(w, s.Governance)
 	writeTermsLine(w, s.Terminology)
+}
+
+// runTextLimit is the longest a run's id, state or stage is printed, in
+// characters. All three are the server's text.
+const runTextLimit = 60
+
+// activeRunPlace says where an active run is: its pass and the phase the
+// server reports, in parentheses with a leading space, and empty when the
+// report gives neither. A phase with no words in this build is printed as the
+// server names it, quoted and plain (termtext.Quoted).
+func activeRunPlace(r StatusActiveRun) string {
+	var parts []string
+	if r.Passes > 0 {
+		parts = append(parts, fmt.Sprintf("pass %d", r.Passes))
+	}
+	switch words := convergence.StageWords(r.Stage); {
+	case words != "":
+		parts = append(parts, words)
+	case r.Stage != "":
+		parts = append(parts, "stage "+termtext.Quoted(r.Stage, runTextLimit))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }
 
 // writeGovernanceLine renders the governance axis: each identity component's

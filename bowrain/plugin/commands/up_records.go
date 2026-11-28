@@ -7,6 +7,8 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -29,6 +31,26 @@ func emitRunStarted(stream *output.NDJSONStream, run *apiclient.ConvergenceRun, 
 	}{Type: "run_started", ID: run.ID, Stream: streamName})
 }
 
+// emitWatchEnded records on the NDJSON document that this client stopped
+// watching the run before the run ended, when that happens. The closing result
+// says so too, and this record is there for a document the pull never lets
+// reach a result.
+func emitWatchEnded(stream *output.NDJSONStream, run *apiclient.ConvergenceRun, watch watchOutcome, pullSkipped bool) {
+	if stream == nil || run == nil {
+		return
+	}
+	stream.Emit(struct {
+		Type   string `json:"type"`
+		ID     string `json:"id"`
+		Reason string `json:"reason"`
+		Stage  string `json:"stage,omitempty"`
+		Detail string `json:"detail,omitempty"`
+		// PullSkipped says the run's results are not pulled, which is so
+		// under --fail-on-incomplete-watch.
+		PullSkipped bool `json:"pull_skipped,omitempty"`
+	}{Type: "watch_ended", ID: run.ID, Reason: watch.Reason, Stage: watch.Stage, Detail: watch.Detail, PullSkipped: pullSkipped})
+}
+
 // writeServerUpResult closes the document the way cli.PrintUpResultStream does,
 // with the run and the watch beside the result.
 //
@@ -43,6 +65,9 @@ func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cl
 			return err
 		}
 		connector.WriteUnwritten(cmd.OutOrStdout(), unwritten)
+		if line := watchClosingLine(watch, run, skipsPull(cmd, watch)); line != "" {
+			fmt.Fprintln(cmd.OutOrStdout(), line)
+		}
 		return nil
 	}
 	if stream == nil {
@@ -50,7 +75,7 @@ func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cl
 	}
 	var ref *runRef
 	if run != nil {
-		ref = &runRef{ID: run.ID, State: run.State, Passes: run.Passes}
+		ref = &runRef{ID: run.ID, State: run.State, Passes: run.Passes, Stage: run.CurrentStage}
 	}
 	// The record's own failure is carried by the stream; Report renders it with
 	// the count of what got through, for every path.
@@ -62,7 +87,10 @@ func writeServerUpResult(cmd *cobra.Command, stream *output.NDJSONStream, out cl
 		// Unwritten lists the translations the pull could not write into
 		// their files. Every other translation was written.
 		Unwritten []connector.UnwrittenEdition `json:"unwritten,omitempty"`
-	}{Type: "result", ConvergeOutput: out, Run: ref, Watch: &watch, Unwritten: unwritten})
+		// PullSkipped says the run's results were not pulled, which is so
+		// for a watch that ended early under --fail-on-incomplete-watch.
+		PullSkipped bool `json:"pull_skipped,omitempty"`
+	}{Type: "result", ConvergeOutput: out, Run: ref, Watch: &watch, Unwritten: unwritten, PullSkipped: skipsPull(cmd, watch)})
 	return stream.Report("kapi up --json")
 }
 
@@ -77,16 +105,79 @@ func incompleteWatchError(watch watchOutcome, failOnIncomplete bool) error {
 	if watch.Complete || !failOnIncomplete {
 		return nil
 	}
-	return fmt.Errorf("the run's event stream ended before the run did (%s); the run may still be going, and `kapi status` reports where it got to", watch.Reason)
+	return fmt.Errorf("the run's event stream ended before the run did (%s), and --fail-on-incomplete-watch is set, so nothing was pulled; the run may still be going, and `kapi status` reports where it got to", watch.Reason)
 }
 
 // watchEndedLine tells a person what to do with a run this command stopped
-// watching. A CI log is often the only thing a reader has.
-func watchEndedLine(watch watchOutcome, runID string) string {
-	switch watch.Reason {
-	case watchTimeout:
-		return fmt.Sprintf("Stopped waiting for run %s; pulling what landed. `kapi status` reports where it got to.", runID)
-	default:
-		return fmt.Sprintf("Lost the event stream for run %s; pulling what landed. The run goes on, and `kapi status` reports where it got to.", runID)
+// watching, and whether its results are pulled. A CI log is often the only
+// thing a reader has.
+func watchEndedLine(watch watchOutcome, runID string, pullSkipped bool) string {
+	lead := "Lost the event stream for run"
+	if watch.Reason == watchTimeout {
+		lead = "Stopped waiting for run"
 	}
+	pulling := "pulling what has landed"
+	if pullSkipped {
+		pulling = "pulling nothing, because --fail-on-incomplete-watch is set"
+	}
+	return fmt.Sprintf("%s %s%s; %s. The run goes on, and `kapi status` reports where it got to.",
+		lead, runName(runID), whileItWas(watch.Stage), pulling)
+}
+
+// The longest a run's id and an unknown stage's name are printed, in
+// characters. Both are the server's text.
+const (
+	runIDLimit = 80
+	stageLimit = 40
+)
+
+// runName is a run's id as a line of terminal output shows it.
+func runName(id string) string { return termtext.Plain(id, runIDLimit) }
+
+// watchClosingLine is the sentence beside the closing summary for a watch that
+// ended early, and empty for one that saw the run end. The summary's figures
+// are what had landed when the pull ran, so the sentence says whether the run
+// has ended since, and that nothing was pulled when the pull was skipped.
+func watchClosingLine(watch watchOutcome, run *apiclient.ConvergenceRun, pullSkipped bool) string {
+	if watch.Complete || run == nil {
+		return ""
+	}
+	ended := false
+	switch run.State {
+	case convergence.RunConverged, convergence.RunParked, convergence.RunFailed, convergence.RunCanceled:
+		ended = true
+	}
+	if pullSkipped {
+		const nothing = "Nothing was pulled, because --fail-on-incomplete-watch is set."
+		if ended {
+			return fmt.Sprintf("Run %s ended (%s) after this command stopped watching it. %s `kapi pull` brings what the run wrote.",
+				runName(run.ID), run.State, nothing)
+		}
+		return fmt.Sprintf("Run %s was still going when this command stopped watching it%s. %s "+
+			"`kapi status` reports where the run is, and a later `kapi up` or `kapi pull` brings what it writes.",
+			runName(run.ID), whileItWas(watch.Stage), nothing)
+	}
+	if ended {
+		return fmt.Sprintf("Run %s ended (%s) after this command stopped watching it. "+
+			"The pull may have run before the run's last translations landed; `kapi pull` brings any that did.",
+			runName(run.ID), run.State)
+	}
+	return fmt.Sprintf("Run %s was still going when this command stopped watching it%s. "+
+		"The figures above are what had landed by then. `kapi status` reports where the run is, "+
+		"and a later `kapi up` or `kapi pull` brings what it writes after this.",
+		runName(run.ID), whileItWas(watch.Stage))
+}
+
+// whileItWas is the clause that names the phase a run was in, with a leading
+// space, and empty when no phase is known. A phase with no words here is one a
+// newer server named, so its name is the server's text: it is printed quoted,
+// plain and cut short (termtext.Quoted).
+func whileItWas(stage string) string {
+	if stage == "" {
+		return ""
+	}
+	if words := convergence.StageWords(stage); words != "" {
+		return " while it was " + words
+	}
+	return " while it was at the stage " + termtext.Quoted(stage, stageLimit)
 }

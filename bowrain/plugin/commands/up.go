@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/project"
+	bconn "github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
 )
 
@@ -294,7 +295,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 		return fmt.Errorf("start server run: %w", err)
 	}
 	if !app.Quiet && !jsonOut {
-		fmt.Fprintf(stderr, "Server run %s started.\n", run.ID)
+		fmt.Fprintf(stderr, "Server run %s started.\n", runName(run.ID))
 	}
 	// The id travels as data too. A consumer that loses the stream still holds
 	// the handle `kapi status` takes, and it holds it from the start rather than
@@ -302,54 +303,36 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	emitRunStarted(jsonStream, run, client.Stream())
 
 	// Phase 3: subscribe to the run's event stream and re-emit it locally.
-	var sink func(convergence.Event)
-	if jsonOut {
-		sink = func(ev convergence.Event) { jsonStream.Emit(ev) }
-	} else if !app.Quiet {
-		sink = cli.NewConvergeEventRenderer(stderr, isatty.IsTerminal(os.Stderr.Fd()))
-	}
 	acc := newRunAccumulator()
-	onEvent := func(ev convergence.Event) {
-		acc.observe(ev)
-		if sink != nil {
-			sink(ev)
-		}
-	}
-
-	streamCtx := ctx
-	var cancel context.CancelFunc
-	if upTimeout > 0 {
-		streamCtx, cancel = context.WithTimeout(ctx, upTimeout)
-		defer cancel()
-	}
-	// Whether this client watched the run is a different question from whether
-	// the run happened, and the exit code answers the second. The caller's own
-	// --timeout has always meant "pull what landed", and a gateway closing an
-	// idle connection says as little about the run as that does, so both end the
-	// watch and nothing else. A person pressing Ctrl-C is the exception: they
-	// asked this command to stop.
-	watch, streamErr := watchResult(client.StreamConvergenceRunEvents(streamCtx, run.ID, onEvent))
+	watch, streamErr := watchServerRun(cmd, jsonStream, client, run, acc, upTimeout)
 	if streamErr != nil {
 		return streamErr
 	}
-	if !watch.Complete && !app.Quiet && !jsonOut {
-		fmt.Fprintln(stderr, watchEndedLine(watch, run.ID))
-	}
 
-	// Phase 4: transport. Pull the produced targets back down.
-	if !app.Quiet && !jsonOut {
-		fmt.Fprintln(stderr, "Pulling results...")
+	// Phases 4 and 5: pull the produced targets back down, and close with the
+	// result.
+	return concludeServerRun(cmd, jsonStream, client, run, acc, watch, func() ([]connector.UnwrittenEdition, error) {
+		return pullServerResults(cmd, proj, conn)
+	})
+}
+
+// pullServerResults is the transport back: it pulls the translations the
+// server holds into the project's files, then the terminology, and runs the
+// recipe's post-pull automations. It returns the translations the project
+// could not take into their files. Those do not fail the pull: every other
+// one is written, and the result names the ones that were not.
+func pullServerResults(cmd *cobra.Command, proj *project.Project, conn *bconn.BowrainSourceConnector) ([]connector.UnwrittenEdition, error) {
+	ctx := cmd.Context()
+	if !app.Quiet && !flagBool(cmd, "json") {
+		fmt.Fprintln(cmd.ErrOrStderr(), "Pulling results...")
 	}
-	// A translation the project cannot take into its file does not fail the
-	// pull: every other one is written, and the result names the ones that
-	// were not.
 	pull, err := transfer.Pull(ctx, conn, nil, false, false)
 	if err != nil {
-		return fmt.Errorf("pull: %w", err)
+		return nil, fmt.Errorf("pull: %w", err)
 	}
 	pulled, baseline, err := conceptPull(ctx, proj, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if baseline != nil {
 		conn.SetConceptBaseline(baseline)
@@ -361,13 +344,29 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	// Recipe post-pull automations run after the pull (sync parity: e.g.
 	// reformat/regenerate the pulled locale files).
 	if err := runLocalAutomations(cmd, proj, "post-pull"); err != nil {
-		return fmt.Errorf("post-pull automation: %w", err)
+		return nil, fmt.Errorf("post-pull automation: %w", err)
 	}
+	return pull.Unwritten, nil
+}
 
-	// Phase 5: final result. The run's own state, read again here so the record
-	// says what the server holds rather than the last frame this client saw.
-	final := runStateNow(ctx, client, run, &watch)
-	if err := writeServerUpResult(cmd, jsonStream, acc.output(final), final, watch, pull.Unwritten); err != nil {
+// concludeServerRun pulls what the run produced, through pull, and closes
+// with the result: the run's own state, read again so the record says what
+// the server holds rather than the last frame this client saw.
+//
+// A watch that ended before the run did is pulled all the same: what has
+// landed is finished work. Under --fail-on-incomplete-watch it is not
+// (skipsPull): the caller asked for all of the run or nothing, so nothing is
+// written and the command fails.
+func concludeServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.BowrainClient, run *apiclient.ConvergenceRun, acc *runAccumulator, watch watchOutcome, pull func() ([]connector.UnwrittenEdition, error)) error {
+	var unwritten []connector.UnwrittenEdition
+	if !skipsPull(cmd, watch) {
+		var err error
+		if unwritten, err = pull(); err != nil {
+			return err
+		}
+	}
+	final := runStateNow(cmd.Context(), client, run, &watch)
+	if err := writeServerUpResult(cmd, stream, acc.output(final), final, watch, unwritten); err != nil {
 		return err
 	}
 	// A run that ended failed/canceled is not ordinary parked work: surface it
@@ -378,12 +377,74 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	}
 	// Translations that could not be written are reported in the record, and
 	// fail the command only for a caller that asked for that.
-	if err := connector.UnwrittenError(pull.Unwritten, flagBool(cmd, "fail-on-unwritten")); err != nil {
+	if err := connector.UnwrittenError(unwritten, flagBool(cmd, "fail-on-unwritten")); err != nil {
 		return err
 	}
-	// A watch that ended early is reported in the record, and fails the command
-	// only for a caller that asked for that.
+	// A watch that ended early is reported in the record. It fails the command
+	// only for a caller that asked for that, and then nothing was pulled.
 	return incompleteWatchError(watch, flagBool(cmd, "fail-on-incomplete-watch"))
+}
+
+// skipsPull reports that this run's results are not pulled: the watch ended
+// before the run did, and the caller set --fail-on-incomplete-watch.
+func skipsPull(cmd *cobra.Command, watch watchOutcome) bool {
+	return !watch.Complete && flagBool(cmd, "fail-on-incomplete-watch")
+}
+
+// watchServerRun follows the run's event stream and re-emits it: as NDJSON on
+// stream under --json, and through the live renderer on standard error
+// otherwise. It returns when the run ends, when timeout passes, or when the
+// stream is lost.
+//
+// Whether this client watched the run is a different question from whether
+// the run happened, and the exit code answers the second. The caller's own
+// --timeout has always meant "pull what landed", and a gateway closing an
+// idle connection says as little about the run as that does, so both end the
+// watch and nothing else. A person pressing Ctrl-C is the exception: they
+// asked this command to stop.
+//
+// A watch that ended early is said when it ends, before the pull: as a
+// watch_ended record under --json, and on standard error in both modes, where
+// a person reading a log looks.
+func watchServerRun(cmd *cobra.Command, stream *output.NDJSONStream, client *apiclient.BowrainClient, run *apiclient.ConvergenceRun, acc *runAccumulator, timeout time.Duration) (watchOutcome, error) {
+	jsonOut := flagBool(cmd, "json")
+	quiet := app != nil && app.Quiet
+	stderr := cmd.ErrOrStderr()
+
+	var sink func(convergence.Event)
+	if jsonOut {
+		sink = func(ev convergence.Event) { stream.Emit(ev) }
+	} else if !quiet {
+		sink = cli.NewConvergeEventRenderer(stderr, isatty.IsTerminal(os.Stderr.Fd()))
+	}
+	onEvent := func(ev convergence.Event) {
+		acc.observe(ev)
+		if sink != nil {
+			sink(ev)
+		}
+	}
+
+	streamCtx := cmd.Context()
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		streamCtx, cancel = context.WithTimeout(streamCtx, timeout)
+		defer cancel()
+	}
+	watch, err := watchResult(client.StreamConvergenceRunEvents(streamCtx, run.ID, onEvent))
+	if err != nil {
+		return watchOutcome{}, err
+	}
+	if watch.Complete {
+		return watch, nil
+	}
+	watch.Stage = acc.stage
+	if jsonOut {
+		emitWatchEnded(stream, run, watch, skipsPull(cmd, watch))
+	}
+	if !quiet {
+		fmt.Fprintln(stderr, watchEndedLine(watch, run.ID, skipsPull(cmd, watch)))
+	}
+	return watch, nil
 }
 
 // reportVoicePush surfaces the voice profile result of up's push phase the way
@@ -488,7 +549,7 @@ func init() {
 	cli.AddUpFlags(upCmd)
 	upCmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return cli.UpFlagError(err) })
 	upCmd.Flags().BoolVar(&upLocal, "local", false, "run the loop on this machine instead of the server, then push the results")
-	upCmd.Flags().Bool("fail-on-incomplete-watch", false, "fail when the run's event stream ends before the run does, instead of reporting it and pulling what landed")
+	upCmd.Flags().Bool("fail-on-incomplete-watch", false, "when the run's event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready")
 	upCmd.Flags().Bool("fail-on-unwritten", false, "exit 1 when the pull could not write a translation, instead of reporting it and writing the rest")
 	upCmd.Flags().DurationVar(&upTimeout, "timeout", 15*time.Minute, "maximum time to wait for a server run to finish before pulling available results")
 	cli.RegisterCommandFactory(func(parent *cobra.Command, a *cli.App) {

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T10:08:42Z",
+  "generatedAt": "2026-11-28T16:49:20Z",
   "commands": [
     {
       "id": "add",
@@ -9738,7 +9738,7 @@
         },
         {
           "name": "fail-on-incomplete-watch",
-          "usage": "server venue: fail when the run's event stream ends before the run does, instead of reporting it and pulling what landed",
+          "usage": "server venue: when the run's event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready",
           "default": "false",
           "type": "bool"
         },

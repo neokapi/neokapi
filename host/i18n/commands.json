@@ -4576,7 +4576,7 @@
               "usage": "charset the input is read in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)"
             },
             "fail-on-incomplete-watch": {
-              "usage": "server venue: fail when the run's event stream ends before the run does, instead of reporting it and pulling what landed"
+              "usage": "server venue: when the run's event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready"
             },
             "fail-on-unknown": {
               "usage": "exit with error if any file cannot be processed (default: skip with a warning)"

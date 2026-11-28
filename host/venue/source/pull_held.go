@@ -51,10 +51,9 @@ func heldLock(l *filelock.Lock, err error) (func(), error) {
 	}, nil
 }
 
-// unwrittenOnDisk reads the translations the sync cache file holds for this
-// connector's server and project. A file written for another destination
-// holds none of them.
-func (c *BowrainSourceConnector) unwrittenOnDisk() map[string][]bproject.HeldEdition {
+// cacheOnDisk reads the checkout's sync cache file, and nil when the file
+// belongs to another server or project than this connector's.
+func (c *BowrainSourceConnector) cacheOnDisk() *bproject.SyncCache {
 	disk := bproject.LoadSyncCache(c.project.Layout)
 	sameServer := disk.ServerURL == "" || c.cache.ServerURL == "" ||
 		config.NormalizeServerURL(disk.ServerURL) == config.NormalizeServerURL(c.cache.ServerURL)
@@ -62,26 +61,49 @@ func (c *BowrainSourceConnector) unwrittenOnDisk() map[string][]bproject.HeldEdi
 	if !sameServer || !sameProject {
 		return nil
 	}
-	return disk.Unwritten
+	return disk
 }
 
-// readPulledState brings the kept translations and the stream's position up
-// to what the files hold, for a pull that holds the sync lock: another pull
-// may have saved both since this connector loaded them. The position only
-// moves forward.
-func (c *BowrainSourceConnector) readPulledState() {
-	c.cache.Unwritten = c.unwrittenOnDisk()
+// readSyncState brings this connector up to what the checkout's files hold,
+// for a caller that holds the sync lock. Another connector may have saved
+// them since this one loaded them.
+//
+// The kept translations are the cache file's: only a pull changes them, and a
+// pull reads them here first. The terms snapshot is the cache file's unless
+// this connector set one, because it belongs with the terms identity in the
+// ref file. Every field of the ref file is settled by its own rule
+// (refcache.Merge).
+func (c *BowrainSourceConnector) readSyncState() {
+	if disk := c.cacheOnDisk(); disk != nil {
+		c.cache.Unwritten = disk.Unwritten
+		if !c.baselineSet {
+			c.cache.ConceptBaseline = disk.ConceptBaseline
+		}
+	} else {
+		c.cache.Unwritten = nil
+	}
+	c.settleRefs()
+}
+
+// settleRefs replaces the refs this connector holds with the ones to save: a
+// field it did not change as the ref file holds it, and a field it changed by
+// that field's rule (refcache.Merge).
+func (c *BowrainSourceConnector) settleRefs() {
 	if c.refs == nil {
 		return
 	}
-	disk := refcache.Load(c.project.Layout, c.refs.ServerURL, c.refs.ProjectID)
-	if at := disk.Ref(c.stream).Content; at > c.refs.Ref(c.stream).Content {
-		c.refs.Consume(c.stream, at)
-	}
+	file := refcache.Load(c.project.Layout, c.refs.ServerURL, c.refs.ProjectID)
+	*c.refs = *refcache.Merge(c.refsRead, c.refs, file)
+	c.noteRefs()
 }
 
-// saveSyncState saves the sync cache and the refs under the sync lock, with
-// the kept translations the cache file holds.
+// noteRefs records the refs as this connector holds them now, which is what
+// it has just read from the ref file or saved to it.
+func (c *BowrainSourceConnector) noteRefs() {
+	c.refsRead = c.refs.Clone()
+}
+
+// saveSyncState saves the sync cache and the refs under the sync lock.
 func (c *BowrainSourceConnector) saveSyncState(ctx context.Context) error {
 	unlock, err := c.lockSyncState(ctx)
 	if err != nil {
@@ -103,9 +125,11 @@ func (c *BowrainSourceConnector) saveSyncStateOnClose() error {
 }
 
 // saveLocked saves the sync cache and the refs, for a caller that holds the
-// sync lock.
+// sync lock and is not a pull. It first brings this connector up to what the
+// files hold (readSyncState), so it saves what it changed and nothing it only
+// loaded.
 func (c *BowrainSourceConnector) saveLocked() error {
-	c.cache.Unwritten = c.unwrittenOnDisk()
+	c.readSyncState()
 	if err := c.cache.Save(c.project.Layout); err != nil {
 		return fmt.Errorf("save sync cache: %w", err)
 	}

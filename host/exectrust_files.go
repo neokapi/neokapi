@@ -17,6 +17,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -78,7 +79,7 @@ func execSurfaceOf(recipePath string, proj *project.KapiProject) (execSurface, e
 		for _, p := range site.NamedPaths() {
 			rel, state, err := hashNamedFile(root, p)
 			if err != nil {
-				return execSurface{}, fmt.Errorf("%s %s names %s: %w", site.Where, site.Name, p, err)
+				return execSurface{}, fmt.Errorf("%s %s names %s: %w", site.Where, site.Name, termtext.Plain(p, fileNameLimit), err)
 			}
 			if rel == "" {
 				continue
@@ -262,31 +263,44 @@ func siteNames(sites []project.ExecSite) []string {
 func formatExecCoverage(surface execSurface, key string) string {
 	var b strings.Builder
 	if names := sortedKeys(surface.Files); len(names) > 0 {
-		fmt.Fprintf(&b, "Checked, by content: %s\n", strings.Join(names, ", "))
+		fmt.Fprintf(&b, "Checked, by content: %s\n", plainJoin(names))
 	} else {
 		fmt.Fprintln(&b, "Checked, by content: no file; the commands name none in the project")
 	}
 	if len(surface.NotChecked) > 0 {
-		fmt.Fprintf(&b, "Named and not checked (directories): %s\n", strings.Join(surface.NotChecked, ", "))
+		fmt.Fprintf(&b, "Named and not checked (directories): %s\n", plainJoin(surface.NotChecked))
 	}
 	for _, s := range surface.Inline {
 		fmt.Fprintf(&b, "Runs code given inline, so kapi cannot see which files it uses: %s\n", s)
 	}
 	if added := addedExecSites(key, surface.Sites); len(added) > 0 {
-		fmt.Fprintf(&b, "Added since it was answered: %s\n", strings.Join(added, ", "))
+		fmt.Fprintf(&b, "Added since it was answered: %s\n", plainJoin(added))
 	}
 	if changed := changedExecFiles(key, surface.Files); len(changed) > 0 {
-		fmt.Fprintf(&b, "Changed since it was answered: %s\n", strings.Join(changed, ", "))
+		fmt.Fprintf(&b, "Changed since it was answered: %s\n", plainJoin(changed))
 	}
 	fmt.Fprintln(&b, execCheckLimit)
 	return b.String()
 }
 
+// plainJoin lists names for a line of terminal output. A file's name is the
+// project's text, so each is made plain and cut (termtext.Plain).
+func plainJoin(names []string) string {
+	plain := make([]string, len(names))
+	for i, name := range names {
+		plain[i] = termtext.Plain(name, fileNameLimit)
+	}
+	return strings.Join(plain, ", ")
+}
+
+// fileNameLimit is the longest a file's name is printed, in characters.
+const fileNameLimit = 200
+
 // coverageSummary is formatExecCoverage in one line, for kapi trust list.
 func coverageSummary(surface execSurface) string {
 	parts := []string{"checks " + pluralUnit(len(surface.Files), "file", "files")}
 	if len(surface.NotChecked) > 0 {
-		parts = append(parts, "not checked: "+strings.Join(surface.NotChecked, ", "))
+		parts = append(parts, "not checked: "+plainJoin(surface.NotChecked))
 	}
 	if len(surface.Inline) > 0 {
 		parts = append(parts, "code given inline: "+strings.Join(surface.Inline, ", "))

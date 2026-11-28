@@ -208,6 +208,43 @@ jobs:
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
 
+      # `kapi up` stops watching the server run at its `--timeout`, or when the
+      # event stream is lost, pulls what has landed and exits 0. The closing
+      # record says so under `watch`, with the stage the run was in, and gives
+      # the run's state after the pull. A delivery made then holds part of what
+      # the run writes, and its diff cannot show the rest, so the run and the
+      # pull request below say it. The run's id, stage and state are the
+      # server's text: each is one bounded piece with no control character and
+      # no backtick, and the annotation carries none of them.
+      - name: Say when the run was still going at the pull
+        id: watch
+        if: ${{ !inputs.plan }}
+        env:
+          UP_STREAM: ${{ runner.temp }}/kapi-up.ndjson
+        run: |
+          set -euo pipefail
+          note=""
+          if [ -s "$UP_STREAM" ]; then
+            note="$(jq -r 'def plain: tostring | gsub("[[:cntrl:]`]"; " ") | .[0:80];
+              select(.type == "result") | select(.watch.complete == false)
+              | "kapi up stopped watching the server run \(.run.id // "" | plain) before it ended"
+                + " (\(.watch.reason // "unknown" | plain)"
+                + (if (.watch.stage // "") != "" then ", at the stage \(.watch.stage | plain)" else "" end)
+                + "). After the pull the run was \(.run.state // "in a state the record does not give" | plain)."
+                + " This delivery holds what had landed by then, and a later run delivers the rest."' "$UP_STREAM" | tail -n 1)"
+          fi
+          if [ -n "$note" ]; then
+            echo "::warning title=Watch ended before the run::kapi up stopped watching the server run before it ended; the job summary says where the run was"
+            {
+              echo "## The watch ended before the run"
+              echo
+              echo '```'
+              printf '%s\n' "$note"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "note=${note}" >> "$GITHUB_OUTPUT"
+
       # The loop's return leg. `kapi up` pulls the server's ledger into the
       # project's decision ledger, and `kapi context sync` sends the operations
       # the run recorded to the Bowrain project, where the next run and every
@@ -276,6 +313,7 @@ jobs:
           WITHHELD_DETAIL: ${{ steps.gate.outputs.withheld_detail }}
           UNWRITTEN: ${{ steps.unwritten.outputs.count }}
           UNWRITTEN_DETAIL: ${{ steps.unwritten.outputs.detail }}
+          WATCH_NOTE: ${{ steps.watch.outputs.note }}
         run: |
           # Globbing off: the derived set carries git pathspec magic
           # (`:(glob)…`), which the shell must not expand against the tree.
@@ -311,6 +349,14 @@ jobs:
             # shellcheck disable=SC2016  # the fences are markdown for the body
             AUTO_PR_NOTE="$(printf '%s\n\n%s\n\n```\n%s\n```' \
               "$AUTO_PR_NOTE" "$unwritten" "$UNWRITTEN_DETAIL")"
+          fi
+          # A watch that ended before the run did makes this a delivery of part
+          # of the run's work. The sentence is fenced because the run's id,
+          # stage and state in it are the server's text.
+          if [ -n "${WATCH_NOTE:-}" ]; then
+            # shellcheck disable=SC2016  # the fences are markdown for the body
+            AUTO_PR_NOTE="$(printf '%s\n\n%s\n\n```\n%s\n```' \
+              "$AUTO_PR_NOTE" "The server run had not ended when \`kapi up\` pulled:" "$WATCH_NOTE")"
           fi
           export AUTO_PR_NOTE
           # shellcheck disable=SC2086  # the derived set is a list of pathspecs

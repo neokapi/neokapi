@@ -124,7 +124,7 @@ advisory: it never approves a block, and 'kapi status --review' lists it.`,
 	// Registered here as well as in the plumbing that acts on it: this command
 	// parses argv and forwards what the user set, so a flag only the plumbing
 	// declares is rejected as unknown before the plumbing ever runs.
-	cmd.Flags().Bool("fail-on-incomplete-watch", false, "server venue: fail when the run's event stream ends before the run does, instead of reporting it and pulling what landed")
+	cmd.Flags().Bool("fail-on-incomplete-watch", false, "server venue: when the run's event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready")
 	cmd.Flags().Bool("fail-on-unwritten", false, "server venue: exit 1 when the pull could not write a translation, instead of reporting it and writing the rest")
 	return cmd
 }
