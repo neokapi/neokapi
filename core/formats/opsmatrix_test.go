@@ -249,9 +249,7 @@ func opsMatrix() []opsFixture {
 			},
 		},
 		{format: "po", template: "po.po.tmpl", target: "fr"},
-		{format: "properties", template: "properties.properties.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"space_before@source": {untyped: readsBackWithout("the writer writes the space after the separator, where the reader skips it (#3882)")},
-		}},
+		{format: "properties", template: "properties.properties.tmpl"},
 		{format: "resx", template: "resx.resx.tmpl"},
 		{format: "srt", template: "srt.srt.tmpl", unkept: map[string]map[string][]unkeptLoss{
 			"line_break_after@source": {untyped: cueEndsAtBlankLine},

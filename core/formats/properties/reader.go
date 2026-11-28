@@ -571,7 +571,10 @@ func parseProperty(line string) (key, value, sep string) {
 }
 
 // decodeValueEscapes processes Java properties escape sequences in a value string:
-// \uXXXX (unicode), \n (newline), \t (tab), \r (CR), \\ (backslash).
+// \uXXXX (unicode), \n (newline), \t (tab), \r (CR), \\ (backslash), and a
+// backslash before a space, which is the space. java.util.Properties.store
+// writes a space that starts a value that way, because load skips the white
+// space after the separator.
 // Unknown escape sequences (e.g. \w) are kept as-is.
 func decodeValueEscapes(s string) string {
 	if !strings.Contains(s, "\\") {
@@ -594,7 +597,7 @@ func decodeValueEscapes(s string) string {
 						continue
 					}
 				}
-				// Invalid \u sequence — keep as-is
+				// An invalid \u sequence is kept as it is.
 				buf.WriteByte(s[i])
 				i++
 			case 'n':
@@ -606,11 +609,11 @@ func decodeValueEscapes(s string) string {
 			case 'r':
 				buf.WriteByte('\r')
 				i += 2
-			case '\\':
-				buf.WriteByte('\\')
+			case '\\', ' ':
+				buf.WriteByte(next)
 				i += 2
 			default:
-				// Unknown escape — keep as-is (e.g. \w -> \w)
+				// An unknown escape is kept as it is (\w stays \w).
 				buf.WriteByte(s[i])
 				buf.WriteByte(next)
 				i += 2
