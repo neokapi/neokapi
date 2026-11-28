@@ -12,12 +12,11 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// A producer cannot set the venue's own property keys, whichever write stores
-// its blocks: the store's two block writes, alone or inside a push's
-// transaction. A block that names the settle stamp or the source status as a
-// property is stored without them, with the status and the hash of the same
-// block sent without them. The venue's own write-back keeps the stamp.
-func TestProducerWritesDropVenueOwnedProperties(t *testing.T) {
+// A block cannot set its source status by naming the status as a property,
+// whichever write stores it: the store's two block writes, alone or inside a
+// push's transaction. The block is stored without the key, with no status and
+// with the hash of the same block sent without it.
+func TestStoreBlocksDropsASourceStatusNamedAsAProperty(t *testing.T) {
 	writes := map[string]func(ctx context.Context, s *PostgresStore, projectID, item string, blocks []*model.Block) error{
 		"StoreBlocksForItem": func(ctx context.Context, s *PostgresStore, projectID, item string, blocks []*model.Block) error {
 			return s.StoreBlocksForItem(ctx, projectID, "main", item, blocks)
@@ -48,7 +47,6 @@ func TestProducerWritesDropVenueOwnedProperties(t *testing.T) {
 				b := model.NewBlock("k", "Hello")
 				b.Properties = map[string]string{"level": "2"}
 				if claims {
-					b.Properties[platstore.PropSettledRevision] = "r:0000000000000000"
 					b.Properties[platstore.PropSourceStatus] = string(model.SourceStatusEstablished)
 				}
 				return b
@@ -69,24 +67,50 @@ func TestProducerWritesDropVenueOwnedProperties(t *testing.T) {
 				assert.Equal(t, plainHash, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision))
 			}
 
-			// A new row.
+			// A new row, and then the same block over the stored row.
 			require.NoError(t, write(ctx, s, p.ID, item, []*model.Block{block(true)}))
 			assertAsRead()
-
-			// The venue stamps the stored row through its own write, which
-			// keeps the stamp.
-			row := stored()
-			row.Block.Properties[platstore.PropSettledRevision] = row.SourceRevision
-			res, err := s.WriteBackBlocks(ctx, p.ID, "main", []*venue.StoredBlock{row})
-			require.NoError(t, err)
-			require.Equal(t, 1, res.Written)
-			require.Equal(t, row.SourceRevision, stored().Block.Properties[platstore.PropSettledRevision])
-
-			// A stored row: the producer's write of the same block over it.
 			again := block(true)
 			again.ID = stored().ID
 			require.NoError(t, write(ctx, s, p.ID, item, []*model.Block{again}))
 			assertAsRead()
 		})
 	}
+}
+
+// The status of a block's own edition is not a property and is stored. And a
+// writer that reads a row and stores it again carries the row's settle stamp:
+// settlement compares it with the source the row holds, so a source changed
+// under an approved status is checked again.
+func TestStoreBlocksKeepsTheEditionStatusAndTheSettleStamp(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	const item = "en.json"
+	b := model.NewBlock("k", "Hello")
+	b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
+	seedWriteBackItem(t, s, p.ID, item, b)
+
+	row := readItemByKey(t, s, p.ID, item)["k"]
+	require.NotNil(t, row)
+	src, _ := row.Block.Edition(row.Block.Authoritative(model.AuthorityPolicy{}))
+	require.Equal(t, model.Status(model.SourceStatusEstablished), src.Status)
+
+	// Settlement stamps the row, and a later writer edits its source in place.
+	if row.Block.Properties == nil {
+		row.Block.Properties = map[string]string{}
+	}
+	settledAt := row.SourceRevision
+	row.Block.Properties[platstore.PropSettledRevision] = settledAt
+	_, err := s.WriteBackBlocks(ctx, p.ID, "main", []*venue.StoredBlock{row})
+	require.NoError(t, err)
+
+	edited := readItemByKey(t, s, p.ID, item)["k"]
+	edited.Block.SetSourceText("Hello there")
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", item, []*model.Block{edited.Block}))
+
+	after := readItemByKey(t, s, p.ID, item)["k"]
+	assert.Equal(t, settledAt, after.Block.Properties[platstore.PropSettledRevision],
+		"the stamp still names the source the status was settled against")
+	assert.NotEqual(t, settledAt, after.SourceRevision, "which the row no longer holds")
 }

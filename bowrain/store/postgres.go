@@ -689,16 +689,16 @@ func (s *PostgresStore) GetItemByID(ctx context.Context, projectID, stream, item
 // Block storage
 // ---------------------------------------------------------------------------
 
-// StoreBlocks stores blocks a producer hands over. The venue's own property
-// keys come off them first (platstore.DropVenueOwnedProperties).
+// StoreBlocks stores the blocks it is handed. A source status named as a
+// property comes off them first (platstore.DropSourceStatusProperty).
 func (s *PostgresStore) StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error {
-	platstore.DropVenueOwnedProperties(blocks)
+	platstore.DropSourceStatusProperty(blocks)
 	return s.storeBlocks(ctx, projectID, stream, "", blocks, nil)
 }
 
 // StoreBlocksForItem is StoreBlocks for the blocks of one item.
 func (s *PostgresStore) StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error {
-	platstore.DropVenueOwnedProperties(blocks)
+	platstore.DropSourceStatusProperty(blocks)
 	return s.storeBlocks(ctx, projectID, stream, itemName, blocks, nil)
 }
 

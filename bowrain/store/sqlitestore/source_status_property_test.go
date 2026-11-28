@@ -10,10 +10,10 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// The SQLite store keeps the rule the PostgreSQL store keeps: a block a
-// producer hands to StoreBlocks or StoreBlocksForItem is stored without the
-// venue's own property keys.
-func TestProducerWritesDropVenueOwnedProperties(t *testing.T) {
+// The SQLite store keeps the rule the PostgreSQL store keeps: a block handed
+// to StoreBlocks or StoreBlocksForItem that names the source status as a
+// property is stored without the key and with no status.
+func TestStoreBlocksDropsASourceStatusNamedAsAProperty(t *testing.T) {
 	for _, withItem := range []bool{true, false} {
 		s := newTestStore(t)
 		ctx := t.Context()
@@ -23,9 +23,8 @@ func TestProducerWritesDropVenueOwnedProperties(t *testing.T) {
 
 		b := model.NewBlock("k", "Hello")
 		b.Properties = map[string]string{
-			"level":                       "2",
-			platstore.PropSettledRevision: "r:0000000000000000",
-			platstore.PropSourceStatus:    string(model.SourceStatusEstablished),
+			"level":                    "2",
+			platstore.PropSourceStatus: string(model.SourceStatusEstablished),
 		}
 		if withItem {
 			require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", item, []*model.Block{b}))

@@ -59,29 +59,30 @@ func TestPropsForStore_NoStatus(t *testing.T) {
 	assert.Equal(t, b.Properties, PropsForStore(b))
 }
 
-// The venue's keys come off alone. A block's other properties stay, a block
-// that names none of them is left as it is, a block they were the only
-// properties of ends with none, and the status of the block's own edition is
-// not a property and stays.
-func TestDropVenueOwnedProperties(t *testing.T) {
-	stamped := &model.Block{Properties: map[string]string{
+// The status key comes off alone. A block's other properties stay, the settle
+// stamp among them, a block that does not name the key is left as it is, a
+// block it was the only property of ends with none, and the status of the
+// block's own edition is not a property and stays.
+func TestDropSourceStatusProperty(t *testing.T) {
+	named := &model.Block{Properties: map[string]string{
 		"level": "2", PropSettledRevision: "r:1", PropSourceStatus: "established",
 	}}
-	only := &model.Block{Properties: map[string]string{PropSettledRevision: "r:1"}}
+	only := &model.Block{Properties: map[string]string{PropSourceStatus: "established"}}
 	plain := &model.Block{Properties: map[string]string{"level": "2"}}
 	empty := &model.Block{Properties: map[string]string{}}
 	none := &model.Block{}
-	approved := &model.Block{Properties: map[string]string{PropSettledRevision: "r:1"}}
+	approved := &model.Block{Properties: map[string]string{PropSourceStatus: "written"}}
 	approved.SetSourceText("Hello")
 	approved.SetEditionStatus(approved.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
 
-	DropVenueOwnedProperties([]*model.Block{stamped, only, plain, empty, none, nil, approved})
+	DropSourceStatusProperty([]*model.Block{named, only, plain, empty, none, nil, approved})
 
-	assert.Equal(t, map[string]string{"level": "2"}, stamped.Properties)
+	assert.Equal(t, map[string]string{"level": "2", PropSettledRevision: "r:1"}, named.Properties)
 	assert.Nil(t, only.Properties)
 	assert.Equal(t, map[string]string{"level": "2"}, plain.Properties)
-	assert.Equal(t, map[string]string{}, empty.Properties, "a block that named none of the keys is not touched")
+	assert.Equal(t, map[string]string{}, empty.Properties, "a block that did not name the key is not touched")
 	assert.Nil(t, none.Properties)
+	assert.Nil(t, approved.Properties)
 	src, _ := approved.Edition(approved.Authoritative(model.AuthorityPolicy{}))
 	assert.Equal(t, model.Status(model.SourceStatusEstablished), src.Status)
 }

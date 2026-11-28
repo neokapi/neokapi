@@ -30,29 +30,28 @@ func VenueOwnedProperty(key string) bool {
 	return key == PropSourceStatus || key == PropSettledRevision
 }
 
-// DropVenueOwnedProperties takes the venue's own keys off the properties of
-// blocks a producer hands to a store: a push, an upload or a flow run. A
-// store's StoreBlocks and StoreBlocksForItem call it, so no producer sets the
-// settle stamp, and none sets a source status by naming its property. A
-// block's source status travels as the status of its authoritative edition,
-// which this leaves alone. The venue writes its stamps through WriteBackBlocks
-// and the held block write, which do not call this.
+// DropSourceStatusProperty takes PropSourceStatus off the properties of blocks
+// handed to a store's StoreBlocks or StoreBlocksForItem: a push, an upload, a
+// flow run. A block's source status travels as the status of its authoritative
+// edition, which this leaves alone, and a block read from a store never holds
+// the key, so a block that names it is setting a status the store would read
+// back as the block's own. The key is deleted in place, and a block it was the
+// only property of is left with none.
 //
-// The keys are deleted in place. A block they were the only properties of is
-// left with none.
-func DropVenueOwnedProperties(blocks []*model.Block) {
+// The settle stamp is not dropped here. A writer that reads a row, changes its
+// source and stores it again must carry the stamp, or settlement cannot tell
+// that an approved source changed. The stamp comes off a pushed block where a
+// push is staged.
+func DropSourceStatusProperty(blocks []*model.Block) {
 	for _, b := range blocks {
 		if b == nil {
 			continue
 		}
-		dropped := false
-		for key := range b.Properties {
-			if VenueOwnedProperty(key) {
-				delete(b.Properties, key)
-				dropped = true
-			}
+		if _, named := b.Properties[PropSourceStatus]; !named {
+			continue
 		}
-		if dropped && len(b.Properties) == 0 {
+		delete(b.Properties, PropSourceStatus)
+		if len(b.Properties) == 0 {
 			b.Properties = nil
 		}
 	}

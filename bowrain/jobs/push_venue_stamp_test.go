@@ -111,6 +111,27 @@ func TestPushStoresTheHashTheClientComputesForABlockSettlementStamped(t *testing
 	assert.Contains(t, storedProps(), store.PropSettledRevision)
 }
 
+// The stamp comes off alone. A block's other properties stay, a block with no
+// stamp is left as it is, and a block the stamp was the only property of ends
+// with no properties, which is what a producer that read none sends.
+func TestDropSettleStampLeavesTheOtherProperties(t *testing.T) {
+	stamped := &model.Block{Properties: map[string]string{"level": "2", store.PropSettledRevision: "r:1"}}
+	dropSettleStamp(stamped)
+	assert.Equal(t, map[string]string{"level": "2"}, stamped.Properties)
+
+	only := &model.Block{Properties: map[string]string{store.PropSettledRevision: "r:1"}}
+	dropSettleStamp(only)
+	assert.Nil(t, only.Properties)
+
+	plain := &model.Block{Properties: map[string]string{"level": "2"}}
+	dropSettleStamp(plain)
+	assert.Equal(t, map[string]string{"level": "2"}, plain.Properties)
+
+	none := &model.Block{}
+	dropSettleStamp(none)
+	assert.Nil(t, none.Properties)
+}
+
 // A producer cannot mark a block settled. A pushed block that carries the
 // settle stamp is stored without it on every path a push takes: with an item
 // name and without one, as a new row and over a stored row the venue has
