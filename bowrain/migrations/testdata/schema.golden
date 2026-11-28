@@ -1912,6 +1912,7 @@ CREATE UNIQUE INDEX idx_assets_blob ON public.assets USING btree (project_id, bl
 CREATE UNIQUE INDEX idx_blocks_source_id ON public.blocks USING btree (project_id, stream, item_name, source_id) WHERE (source_id <> ''::text)
 CREATE UNIQUE INDEX idx_collections_default ON public.collections USING btree (project_id) WHERE (is_default = true)
 CREATE UNIQUE INDEX idx_convergence_runs_one_active ON public.convergence_runs USING btree (project_id) WHERE (state = 'running'::text)
+CREATE UNIQUE INDEX idx_extraction_jobs_held_once ON public.extraction_jobs USING btree (project_id, item_name, locale) WHERE (status = 'held'::text)
 CREATE UNIQUE INDEX idx_items_id ON public.items USING btree (project_id, stream, id)
 CREATE UNIQUE INDEX idx_items_stream_name ON public.items USING btree (project_id, stream, name)
 CREATE UNIQUE INDEX idx_pending_recipe_changes_path ON public.pending_recipe_changes USING btree (project_id, path) WHERE (status = 'pending'::text)

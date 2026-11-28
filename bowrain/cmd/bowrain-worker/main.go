@@ -635,6 +635,15 @@ func runWorker(dbURL string) error {
 		return extractionSweeper.Run(ctx)
 	})
 
+	// Extractions held while a workspace was over its AI usage limit are
+	// queued once the limit allows, also for a project nobody pushes again.
+	if heldReleaser := jobs.NewHeldExtractionReleaser(pgES, pgQS, extractionQueue, 0); heldReleaser != nil {
+		g.Go(func() error {
+			slog.Info("starting held-extraction releaser")
+			return heldReleaser.Run(ctx)
+		})
+	}
+
 	// Brand-scan worker (AI brand onboarding, epic 016). Scans run on the
 	// platform provider only and deduct credits via the same billing hooks as
 	// translation, so the wiring mirrors translationDeps: nil hooks (no
