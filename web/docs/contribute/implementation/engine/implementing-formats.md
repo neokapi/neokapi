@@ -608,10 +608,12 @@ dropped change and refuses it, on every attempt.
 
 The kept-content cells of the operations matrix
 (`core/formats/opsmatrix_kept_test.go`) add a space or a line break at an end of
-every block of the format's fixture, write the document and read it back. A
-cell holds when each block reads back whole or as `KeptRuns` gives it. Name a
-cell that does not hold in the fixture's `unkept` map, with what the format does
-instead.
+each block of the format's fixture in turn, write the document and read it back.
+A block holds when it reads back whole or as `KeptRuns` gives it. Give the
+fixture a block of every kind the format reads. A kind that does not hold is
+named in the fixture's `unkept` map with what the format does instead and the
+issue that tracks it. The matrix fails once a named kind holds, so the map only
+gets shorter.
 
 ## Registration
 

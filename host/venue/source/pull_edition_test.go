@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -318,5 +320,97 @@ func TestPull_ATranslationTheFormatDoesNotKeepWholeIsHeld(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestPull_AnEditionLeftUnchangedLeavesNothingToPush pins that a checkout is
+// at rest after a pull that left a translation unchanged because its file's
+// format keeps no more of it. The venue holds the French paragraph with a
+// space at its end, and the file holds it without. The pull writes nothing
+// and records no write of the translation. A push reads the source files and
+// the recorded writes of their translations, so it declares the tree the
+// venue already took and sends nothing: the file's wording does not travel
+// back to the venue as an edit. The same holds
+// when the venue's translation is the file's, character for character.
+func TestPull_AnEditionLeftUnchangedLeavesNothingToPush(t *testing.T) {
+	ctx := context.Background()
+	const (
+		source = "docs/en/guide.md"
+		french = "# Titre\n\nBonjour le monde.\n"
+	)
+	for _, tc := range []struct{ name, held string }{
+		{"the venue holds a space the file does not", "Bonjour le monde. "},
+		{"the venue holds what the file holds", "Bonjour le monde."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newRefServer(t, "proj1", ref.Ref{Content: 5})
+			srv.remembers = true
+			root := t.TempDir()
+			for name, body := range map[string]string{source: "# Title\n\nHello world today.\n", "docs/fr/guide.md": french} {
+				path := filepath.Join(root, filepath.FromSlash(name))
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				require.NoError(t, os.WriteFile(path, []byte(body), 0o644))
+			}
+			proj, err := bproject.InitProject(root, &bproject.Recipe{
+				Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
+				Collections: []coreproj.Collection{
+					{Path: source, Target: "docs/{lang}/guide.md", Format: &coreproj.FormatSpec{Name: "markdown"}},
+				},
+				Server: &bproject.ServerSpec{URL: srv.URL + "/projects/proj1", Stream: "main"},
+			})
+			require.NoError(t, err)
+			reg := registry.NewFormatRegistry()
+			formats.RegisterAll(reg)
+			client := apiclient.NewProjectBearerClient(srv.URL, "proj1", "test-token")
+			client.SetStream("main")
+			conn := &BowrainSourceConnector{
+				app: testApp(t), project: proj, client: client, formatReg: reg,
+				cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, config.NormalizeServerURL(srv.URL), "proj1"),
+				stream: "main", maxBatch: 1000,
+			}
+			defer conn.Close()
+
+			// The venue takes the source, as the push before any pull does.
+			_, err = conn.Push(ctx, bowrainconn.PushOptions{})
+			require.NoError(t, err)
+			commits, writes := srv.commits, srv.writesSent
+			hashes := maps.Clone(conn.cache.Files[source].Blocks)
+			require.NotEmpty(t, hashes, "the push recorded what the venue took of the source")
+
+			local, err := conn.readBlocks(ctx, filepath.Join(root, filepath.FromSlash(source)), "markdown")
+			require.NoError(t, err)
+			require.Len(t, local, 2)
+			local[0].SetTargetRuns("fr", []model.Run{model.TextR("Titre")})
+			local[1].SetTargetRuns("fr", []model.Run{model.TextR(tc.held)})
+			for _, b := range local {
+				srv.blocks = append(srv.blocks, apiclient.BlockToSyncBlock(b, source))
+			}
+			_, err = conn.Pull(ctx, bowrainconn.PullOptions{})
+			require.NoError(t, err)
+			got, err := os.ReadFile(filepath.Join(root, "docs", "fr", "guide.md"))
+			require.NoError(t, err)
+			require.Equal(t, french, string(got), "the pull left the file as it was")
+
+			// The pull recorded no write of the translation, so a push has no
+			// edition write to describe it with.
+			db, err := conn.app.ProjectDB(ctx, root)
+			require.NoError(t, err)
+			recorded, err := db.History().Empty(ctx)
+			require.NoError(t, err)
+			assert.True(t, recorded, "the project's block history holds no write")
+			assert.Equal(t, hashes, conn.cache.Files[source].Blocks, "the hashes a push compares are the source's, and the pull left them")
+
+			status, err := conn.Status(ctx)
+			require.NoError(t, err)
+			assert.Zero(t, status.PendingPush, "nothing waits to be pushed")
+
+			res, err := conn.Push(ctx, bowrainconn.PushOptions{})
+			require.NoError(t, err)
+			require.Len(t, srv.roots, 2)
+			assert.Equal(t, srv.roots[0], srv.roots[1], "the push declares the source tree the venue already took")
+			assert.Zero(t, res.BlocksUploaded, "so it uploads no block")
+			assert.Equal(t, commits, srv.commits, "and commits nothing")
+			assert.Equal(t, writes, srv.writesSent, "no write of a translation travels")
+		})
 	}
 }

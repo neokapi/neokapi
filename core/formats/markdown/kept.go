@@ -14,14 +14,15 @@ const edgeSpace = " \t\r\n"
 
 // proseTypes are the block types whose content holds no edgeSpace at its
 // ends. The empty type is a paragraph, in a block quote and an admonition as
-// elsewhere. jsx-text is the text child of a JSX element in MDX.
+// elsewhere. The text child of a JSX element in MDX (jsx-text) is not one of
+// them: a space at its end sits beside the element's tag in the file, where
+// JSX renders it.
 var proseTypes = map[string]bool{
 	"":                            true,
 	"heading":                     true,
 	"list-item":                   true,
 	"table-cell":                  true,
 	"docusaurus-admonition-title": true,
-	"jsx-text":                    true,
 }
 
 // KeptRuns implements format.ContentKeeper.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"testing"
 
@@ -20,10 +21,15 @@ import (
 // line break it was written with must say so (format.ContentKeeper), or the
 // change service refuses every later write of that content as dropped.
 
-// Each cell adds one edge to every block of a fixture, writes the document
-// and reads it back. It holds when every block reads back as given, or as the
-// writer's KeptRuns gives it. A fixture names a cell that does not hold in its
-// unkept map, and the matrix asserts that it still does not.
+// Each cell takes one edge and one block of a fixture: it adds the edge to
+// that block alone, writes the document and reads it back. The block holds
+// when it reads back as given, or as the writer's KeptRuns gives it.
+
+// A fixture names the kinds of block that do not hold a cell in its unkept
+// map, each with what happens instead. The matrix asserts both directions. A
+// block of a kind the map does not name must hold. A kind the map names must
+// still fail, so an entry is taken out when the format keeps the edge or
+// declares what it keeps. The map can only get shorter.
 
 // contentEdge is white space added at one end of a block's content.
 type contentEdge struct {
@@ -39,6 +45,18 @@ var contentEdges = []contentEdge{
 
 // key names the cell in a fixture's unkept map.
 func (e contentEdge) key(edition editionRole) string { return e.name + "@" + string(edition) }
+
+// untyped is the kind of a block its reader gives no type: a catalog value,
+// or a paragraph of a document format.
+const untyped = ""
+
+// kindName names a block kind in a message.
+func kindName(kind string) string {
+	if kind == untyped {
+		return "an untyped block"
+	}
+	return "a " + kind + " block"
+}
 
 // editions lists the editions a fixture's documents hold.
 func (fx opsFixture) editions() []editionRole {
@@ -84,10 +102,17 @@ func (fx opsFixture) tryRead(t *testing.T, data []byte, locale model.LocaleID) (
 	return blocks, err
 }
 
-// keepsEdge writes the fixture with edge added to every block of edition that
-// takes it and reports what, if anything, the format did not keep: "" when
-// every block read back whole or as the writer's KeptRuns gives it.
-func (fx opsFixture) keepsEdge(t *testing.T, edition editionRole, edge contentEdge) string {
+// edgeLoss is one block that did not hold an edge.
+type edgeLoss struct {
+	kind, block, what string
+}
+
+// edgeLosses gives edge to each block of edition in turn and returns the
+// blocks that did not hold it, with what happened instead. A block that does
+// not hold a letter added at its end either takes no edit of its own, as the
+// translation's copy of a source string in a string catalog does not, and is
+// left to the cells of the operations matrix.
+func (fx opsFixture) edgeLosses(t *testing.T, edition editionRole, edge contentEdge) []edgeLoss {
 	t.Helper()
 	doc := fx.render(t, nil)
 	var readLoc, writeLoc model.LocaleID
@@ -97,16 +122,61 @@ func (fx opsFixture) keepsEdge(t *testing.T, edition editionRole, edge contentEd
 		key = model.EditionKey{Locale: writeLoc}.Canonical()
 	}
 	_, keeper := fx.newPair(t)
+	before := fx.readEditable(t, doc.input, readLoc)
 
-	// want is, per block, the content it must read back with: nil for a block
-	// the cell leaves alone.
-	var want [][]string
-	edited := 0
-	out, werr := fx.editDocument(t, doc.input, readLoc, writeLoc, func(b *model.Block, env change.BlockEnv) {
-		want = append(want, nil)
-		runs, ok := editionRuns(b, edition, readLoc)
-		if !ok || !b.Translatable || len(runs) == 0 || model.HasStructuredRuns(runs) {
-			return
+	// give sets the block at index at to given, writes the document and
+	// reads it back. It reports what happened when the block did not read
+	// back as given or as the writer says the format keeps it, and whether
+	// the block took the edit at all.
+	give := func(at int, given []model.Run) (lost string, applied bool) {
+		var holds []string
+		i := -1
+		out, werr := fx.editDocument(t, doc.input, readLoc, writeLoc, func(b *model.Block, env change.BlockEnv) {
+			if i++; i != at {
+				return
+			}
+			res := change.ApplyBlock(b, []change.Op{{
+				Kind: change.KindSetContent, At: change.Ref{Doc: "opsmatrix", Block: b.ID, Edition: key},
+				IfMatch: change.AnyRevision, Body: &change.SetContent{Runs: given},
+			}}, env)
+			if res[0].Status != change.OpApplied {
+				return
+			}
+			set, _ := editionRuns(b, edition, readLoc)
+			holds = []string{editionContent(set)}
+			if k, ok := keeper.(format.ContentKeeper); ok {
+				holds = append(holds, editionContent(k.KeptRuns(b, set)))
+			}
+		})
+		if holds == nil {
+			return "", false
+		}
+		if werr != nil {
+			return fmt.Sprintf("the writer refuses the document: %v", werr), true
+		}
+		back, err := fx.tryRead(t, out, readLoc)
+		switch {
+		case err != nil:
+			return fmt.Sprintf("the document the writer wrote does not read: %v", err), true
+		case len(back) != len(before):
+			return fmt.Sprintf("the document reads back as %d blocks, not %d", len(back), len(before)), true
+		}
+		runs, _ := editionRuns(back[at], edition, readLoc)
+		if got := editionContent(runs); !slices.Contains(holds, got) {
+			return fmt.Sprintf("given %q, it reads back %q", holds[0], got), true
+		}
+		return "", true
+	}
+
+	var losses []edgeLoss
+	tried := 0
+	for at, read := range before {
+		runs, ok := editionRuns(read, edition, readLoc)
+		if !ok || !read.Translatable || len(runs) == 0 || model.HasStructuredRuns(runs) {
+			continue
+		}
+		if lost, applied := give(at, append(slices.Clone(runs), model.TextR("x"))); !applied || lost != "" {
+			continue
 		}
 		given := slices.Clone(runs)
 		if edge.before != "" {
@@ -115,42 +185,13 @@ func (fx opsFixture) keepsEdge(t *testing.T, edition editionRole, edge contentEd
 		if edge.after != "" {
 			given = append(given, model.TextR(edge.after))
 		}
-		res := change.ApplyBlock(b, []change.Op{{
-			Kind: change.KindSetContent, At: change.Ref{Doc: "opsmatrix", Block: b.ID, Edition: key},
-			IfMatch: change.AnyRevision, Body: &change.SetContent{Runs: given},
-		}}, env)
-		if res[0].Status != change.OpApplied {
-			return
-		}
-		set, _ := editionRuns(b, edition, readLoc)
-		holds := []string{editionContent(set)}
-		if k, ok := keeper.(format.ContentKeeper); ok {
-			holds = append(holds, editionContent(k.KeptRuns(b, set)))
-		}
-		want[len(want)-1] = holds
-		edited++
-	})
-	require.Positive(t, edited, "the fixture holds no block that takes content")
-	if werr != nil {
-		return fmt.Sprintf("the writer refuses the document: %v", werr)
-	}
-	back, err := fx.tryRead(t, out, readLoc)
-	if err != nil {
-		return fmt.Sprintf("the document the writer wrote does not read: %v", err)
-	}
-	if len(back) != len(want) {
-		return fmt.Sprintf("the document reads back as %d blocks, not %d", len(back), len(want))
-	}
-	for i, b := range back {
-		if want[i] == nil {
-			continue
-		}
-		runs, _ := editionRuns(b, edition, readLoc)
-		if got := editionContent(runs); !slices.Contains(want[i], got) {
-			return fmt.Sprintf("block %s was given %q and reads back %q", b.ID, want[i][0], got)
+		tried++
+		if lost, _ := give(at, given); lost != "" {
+			losses = append(losses, edgeLoss{kind: read.Type, block: read.ID, what: lost})
 		}
 	}
-	return ""
+	require.Positive(t, tried, "the fixture holds no block that takes content")
+	return losses
 }
 
 // TestOperationsMatrixKeepsContentOrDeclaresWhatItKeeps runs the kept-content
@@ -164,13 +205,20 @@ func TestOperationsMatrixKeepsContentOrDeclaresWhatItKeeps(t *testing.T) {
 					cell := edge.key(edition)
 					cells[cell] = true
 					t.Run(cell, func(t *testing.T) {
-						lost := fx.keepsEdge(t, edition, edge)
-						reason, declared := fx.unkept[cell]
-						switch {
-						case declared && lost == "":
-							t.Errorf("%s names %s as content it does not keep (%s), and it reads back whole or as its writer's KeptRuns gives it: take the entry out", fx.id(), cell, reason)
-						case !declared && lost != "":
-							t.Errorf("%s does not keep %s and does not say so: %s.\nKeep the content, or implement format.ContentKeeper on the writer with what the format keeps", fx.id(), cell, lost)
+						named := fx.unkept[cell]
+						lost := map[string]bool{}
+						for _, l := range fx.edgeLosses(t, edition, edge) {
+							lost[l.kind] = true
+							if _, ok := named[l.kind]; !ok {
+								t.Errorf("%s does not keep %s in %s (%s) and does not say so: %s.\nKeep the content, or implement format.ContentKeeper on the writer with what the format keeps",
+									fx.id(), cell, kindName(l.kind), l.block, l.what)
+							}
+						}
+						for _, kind := range slices.Sorted(maps.Keys(named)) {
+							if !lost[kind] {
+								t.Errorf("%s lists %s as one that does not keep %s (%s), and every such block now reads back whole or as its writer's KeptRuns gives it: take the entry out",
+									fx.id(), kindName(kind), cell, named[kind])
+							}
 						}
 					})
 				}
