@@ -68,51 +68,91 @@ func (r *HeldExtractionReleaser) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-ticker.C:
-			if _, err := r.ReleaseOnce(ctx); err != nil {
-				slog.WarnContext(ctx, "extraction jobs: releasing held files failed", "error", err)
-			}
+			// The round logs its own line, a failed one included.
+			_, _ = r.ReleaseOnce(ctx)
 		}
 	}
 }
 
+// heldReleaseRound counts what one round of the releaser did.
+type heldReleaseRound struct {
+	holding       int // workspaces that held extractions when the round began
+	overLimit     int // of those, still over their limit
+	checkFailed   int // of those, whose limit could not be read
+	releasedFrom  int // of those, with at least one file released
+	queued        int // files queued
+	enqueueFailed int // files released and then marked failed, because the queue refused them
+}
+
 // ReleaseOnce queues the held extractions of every workspace that is under its
 // limit, up to heldReleaseBatch each, and returns how many it queued. A
-// workspace still over its limit keeps what it holds. One line per workspace
-// says how many were released.
+// workspace still over its limit keeps what it holds, and so does one whose
+// limit could not be read.
+//
+// A round writes one log line, with counts and no workspace named. A round
+// that finds nothing held and does not fail writes none.
 func (r *HeldExtractionReleaser) ReleaseOnce(ctx context.Context) (int, error) {
+	var round heldReleaseRound
+	err := r.release(ctx, &round)
+	round.log(ctx, err)
+	return round.queued, err
+}
+
+func (r *HeldExtractionReleaser) release(ctx context.Context, round *heldReleaseRound) error {
 	workspaces, err := r.store.HeldExtractionWorkspaces(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	total := 0
+	round.holding = len(workspaces)
 	for _, slug := range workspaces {
 		remaining, err := r.quota.CheckQuota(ctx, slug)
 		if err != nil {
-			slog.WarnContext(ctx, "extraction jobs: usage-limit check failed; held files stay held",
-				"workspace", slug, "error", err)
+			round.checkFailed++
 			continue
 		}
 		if remaining <= 0 {
+			round.overLimit++
 			continue
 		}
 		jobs, err := r.store.ReleaseHeldExtractionJobsOfWorkspace(ctx, slug, heldReleaseBatch)
 		if err != nil {
-			return total, err
-		}
-		queued := 0
-		for _, job := range jobs {
-			if err := r.queue.Enqueue(ctx, job.ID); err != nil {
-				slog.WarnContext(ctx, "extraction jobs: could not enqueue a released file", "job_id", job.ID, "error", err)
-				_ = r.status.UpdateExtractionJobStatus(ctx, job.ID, ExtractionStatusFailed, "enqueue failed")
-				continue
-			}
-			queued++
+			return err
 		}
 		if len(jobs) > 0 {
-			slog.InfoContext(ctx, "extraction jobs: released files held while the workspace was over its AI usage limit",
-				"workspace", slug, "released", queued)
+			round.releasedFrom++
 		}
-		total += queued
+		for _, job := range jobs {
+			if err := r.queue.Enqueue(ctx, job.ID); err != nil {
+				_ = r.status.UpdateExtractionJobStatus(ctx, job.ID, ExtractionStatusFailed, "enqueue failed")
+				round.enqueueFailed++
+				continue
+			}
+			round.queued++
+		}
 	}
-	return total, nil
+	return nil
+}
+
+// log writes the round's one line. It is a warning when the round failed,
+// when a limit could not be read or when the queue refused a file.
+func (round heldReleaseRound) log(ctx context.Context, err error) {
+	if err == nil && round.holding == 0 {
+		return
+	}
+	attrs := []any{
+		"workspaces_holding", round.holding,
+		"workspaces_over_limit", round.overLimit,
+		"workspaces_limit_check_failed", round.checkFailed,
+		"workspaces_released", round.releasedFrom,
+		"files_queued", round.queued,
+		"files_enqueue_failed", round.enqueueFailed,
+	}
+	switch {
+	case err != nil:
+		slog.WarnContext(ctx, "extraction jobs: a round of releasing held files failed", append(attrs, "error", err)...)
+	case round.checkFailed > 0 || round.enqueueFailed > 0:
+		slog.WarnContext(ctx, "extraction jobs: a round of releasing held files left some held or failed", attrs...)
+	default:
+		slog.InfoContext(ctx, "extraction jobs: a round of releasing held files", attrs...)
+	}
 }

@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +11,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
+	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -110,45 +112,82 @@ func TestPushStoresTheHashTheClientComputesForABlockSettlementStamped(t *testing
 }
 
 // A producer cannot mark a block settled. A pushed block that carries the
-// settle stamp is stored without it, whether or not the item holds the block
-// already, and its hash is the one a producer without the stamp computes.
+// settle stamp is stored without it on every path a push takes: with an item
+// name and without one, as a new row and over a stored row the venue has
+// stamped. Its hash is the one a producer without the stamp computes. Each case
+// runs the worker's own push job, from the uploaded chunk to the stored row.
 func TestPushDropsASettleStampTheClientSent(t *testing.T) {
-	db := pgtest.NewTestDB(t)
-	cs, err := bstore.NewPostgresStoreFromDB(db)
-	require.NoError(t, err)
-	ctx := t.Context()
-	const project, stream, item = "p-forged", "main", "docs/guide.md"
-	require.NoError(t, cs.CreateProject(ctx, &store.Project{
-		ID: project, Name: "Forged", DefaultSourceLanguage: "en",
-		TargetLanguages: []model.LocaleID{"nb"}, WorkspaceID: "ws-1",
-	}))
-	require.NoError(t, cs.StoreItem(ctx, project, stream, &store.Item{Name: item, Format: "markdown", ItemType: "file"}))
-	deps := &WorkerDeps{ContentStore: cs}
-
-	block := func(stamp string) *model.Block {
-		b := model.NewBlock("b1", "Install the tool.")
-		b.Name = "p1"
-		b.Type = "paragraph"
-		b.Translatable = true
-		b.Properties = map[string]string{"level": "2"}
-		if stamp != "" {
-			b.Properties[store.PropSettledRevision] = stamp
-		}
-		return b
+	cases := []struct {
+		name string
+		item string
+	}{
+		{name: "a block with an item", item: "docs/guide.md"},
+		{name: "a block without an item", item: ""},
 	}
-	honest := venue.RecordHash(block(""), "en")
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			deps := newTestWorkerDeps(t)
+			ctx := t.Context()
+			cs := deps.ContentStore
+			project := fmt.Sprintf("p-forged-%d", i)
+			const stream = "main"
+			require.NoError(t, cs.CreateProject(ctx, &store.Project{
+				ID: project, Name: "Forged", DefaultSourceLanguage: "en",
+				TargetLanguages: []model.LocaleID{"nb"}, WorkspaceID: "ws-1",
+			}))
 
-	// Once for a new item, where there is no stored row to merge with, and
-	// once more over the stored row.
-	for range 2 {
-		arriving := []*model.Block{block("r:0000000000000000")}
-		keepUndeclaredProperties(ctx, deps, project, stream, item, arriving, []string{"level"})
-		require.NoError(t, cs.StoreBlocksForItem(ctx, project, stream, item, arriving))
+			block := func(stamp string) *model.Block {
+				b := model.NewBlock("b1", "Install the tool.")
+				b.Name = "p1"
+				b.Type = "paragraph"
+				b.Translatable = true
+				b.Properties = map[string]string{"level": "2"}
+				if stamp != "" {
+					b.Properties[store.PropSettledRevision] = stamp
+				}
+				return b
+			}
+			honest := venue.RecordHash(block(""), "en")
 
-		rows, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: project, Stream: stream, ItemName: item})
-		require.NoError(t, err)
-		require.Len(t, rows, 1)
-		assert.NotContains(t, rows[0].Block.Properties, store.PropSettledRevision)
-		assert.Equal(t, honest, model.ComputeRecordHash(rows[0].ContentHash, rows[0].ContextHash, rows[0].SourceRevision))
+			stored := func() *venue.StoredBlock {
+				rows, err := cs.GetBlocks(ctx, store.BlockQuery{ProjectID: project, Stream: stream})
+				require.NoError(t, err)
+				require.Len(t, rows, 1)
+				return rows[0]
+			}
+			push := func(jobID string) {
+				sent := venue.BlockToProto(block("r:0000000000000000"), tc.item)
+				require.Contains(t, sent.Properties, store.PropSettledRevision, "the chunk carries the stamp")
+				job := uploadPush(t, deps, jobID, project, []*pb.SyncBlock{sent},
+					map[string]any{"block_property_keys": []string{"level"}})
+				require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, job.ID))
+			}
+			assertStoredAsRead := func() {
+				row := stored()
+				assert.Equal(t, tc.item, row.ItemName)
+				assert.NotContains(t, row.Block.Properties, store.PropSettledRevision)
+				assert.Equal(t, "2", row.Block.Properties["level"], "the properties the producer read are stored")
+				assert.Equal(t, honest, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision))
+			}
+
+			// A new row: nothing is stored to merge with.
+			push(fmt.Sprintf("job-forged-%d-new", i))
+			assertStoredAsRead()
+
+			// The venue settles the stored row and stamps it, as source
+			// settlement does.
+			row := stored()
+			row.Block.Properties[store.PropSettledRevision] = row.SourceRevision
+			res, err := cs.WriteBackBlocks(ctx, project, stream, []*venue.StoredBlock{row})
+			require.NoError(t, err)
+			require.Equal(t, 1, res.Written)
+			require.Equal(t, row.SourceRevision, stored().Block.Properties[store.PropSettledRevision],
+				"the venue's own stamp is stored")
+
+			// A stored row: the push carries a stamp of its own choosing over
+			// the row the venue stamped.
+			push(fmt.Sprintf("job-forged-%d-stored", i))
+			assertStoredAsRead()
+		})
 	}
 }

@@ -197,11 +197,28 @@ func TestHeldExtractionsAreReleasedWithoutAPushWhenTheLimitReturns(t *testing.T)
 	releaser := jobs.NewHeldExtractionReleaser(h.jobs, h.s.QuotaStore, h.queue, 0)
 	require.NotNil(t, releaser)
 
+	// roundLines returns the lines the releaser has logged, one per round.
+	const roundLine = "extraction jobs: a round of releasing held files"
+	roundLines := func() []string {
+		var lines []string
+		for line := range strings.SplitSeq(h.logs.String(), "\n") {
+			if strings.Contains(line, roundLine) {
+				lines = append(lines, line)
+			}
+		}
+		return lines
+	}
+
 	n, err := releaser.ReleaseOnce(t.Context())
 	require.NoError(t, err)
 	assert.Zero(t, n, "a workspace still over its limit keeps what it holds")
 	assert.Empty(t, h.drain(t))
 	assert.Equal(t, map[string]int{"held": 3}, h.statuses(t))
+	lines := roundLines()
+	require.Len(t, lines, 1, "a round writes one line")
+	assert.Contains(t, lines[0], "workspaces_holding=1")
+	assert.Contains(t, lines[0], "workspaces_over_limit=1")
+	assert.Contains(t, lines[0], "files_queued=0")
 
 	h.restoreQuota(t)
 	n, err = releaser.ReleaseOnce(t.Context())
@@ -209,11 +226,24 @@ func TestHeldExtractionsAreReleasedWithoutAPushWhenTheLimitReturns(t *testing.T)
 	assert.Equal(t, 3, n)
 	assert.Len(t, h.drain(t), 3, "each held file is enqueued")
 	assert.Equal(t, map[string]int{"queued": 3}, h.statuses(t))
+	lines = roundLines()
+	require.Len(t, lines, 2, "the round that released three files writes one line too")
+	assert.Contains(t, lines[1], "workspaces_holding=1")
+	assert.Contains(t, lines[1], "workspaces_released=1")
+	assert.Contains(t, lines[1], "files_queued=3")
+	assert.Contains(t, lines[1], "files_enqueue_failed=0")
 
 	n, err = releaser.ReleaseOnce(t.Context())
 	require.NoError(t, err)
 	assert.Zero(t, n, "a released file is not released again")
 	assert.Empty(t, h.drain(t))
+	assert.Len(t, roundLines(), 2, "a round that finds nothing held writes no line")
+
+	// The lines carry counts. They name no workspace and no file.
+	for _, line := range roundLines() {
+		assert.NotContains(t, line, autoExtractWorkspace)
+		assert.NotContains(t, line, "docs/")
+	}
 }
 
 // A file is held once for each locale, whatever races to hold it: the rule is
