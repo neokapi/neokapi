@@ -246,6 +246,58 @@ func TestHandleTokenExchange_TheJWTActsAsTheToken(t *testing.T) {
 		})
 	}
 
+	// An exchanged JWT stands only while its token does: once the token is
+	// deleted or expired, or when the JWT names a token another member holds,
+	// the request is refused.
+	status := func(t *testing.T, bearer string) int {
+		t.Helper()
+		h := AuthMiddleware(srv.Config.JWTSecret, srv.AuthStore)(func(c *echo.Context) error {
+			return c.NoContent(http.StatusNoContent)
+		})
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		require.NoError(t, h(e.NewContext(req, rec)))
+		return rec.Code
+	}
+	mint := func(t *testing.T, name, plaintext string, expires *time.Time) (*platauth.APIToken, string) {
+		t.Helper()
+		hash := sha256.Sum256([]byte(plaintext))
+		tok := &platauth.APIToken{
+			UserID: user.ID, WorkspaceID: ws.ID, Name: name,
+			TokenPrefix: plaintext[:8], Scopes: `["*"]`, ExpiresAt: expires,
+		}
+		require.NoError(t, srv.AuthStore.CreateAPIToken(ctx, tok, hex.EncodeToString(hash[:])))
+		return tok, exchange(t, plaintext)
+	}
+	t.Run("a deleted token", func(t *testing.T) {
+		tok, jwt := mint(t, "deleted", "bwt_deleted3456789abcdef0123456789abcdef0123456789abcdef012345678", nil)
+		require.Equal(t, http.StatusNoContent, status(t, jwt))
+		require.NoError(t, srv.AuthStore.DeleteAPIToken(ctx, tok.ID))
+		assert.Equal(t, http.StatusUnauthorized, status(t, jwt))
+	})
+	t.Run("an expired token", func(t *testing.T) {
+		soon := time.Now().Add(time.Hour)
+		tok, jwt := mint(t, "expiring", "bwt_expiring456789abcdef0123456789abcdef0123456789abcdef012345678", &soon)
+		require.Equal(t, http.StatusNoContent, status(t, jwt))
+		past := time.Now().Add(-time.Minute)
+		tok.ExpiresAt = &past
+		require.NoError(t, srv.AuthStore.DeleteAPIToken(ctx, tok.ID))
+		hash := sha256.Sum256([]byte("bwt_expiring456789abcdef0123456789abcdef0123456789abcdef012345678"))
+		require.NoError(t, srv.AuthStore.CreateAPIToken(ctx, tok, hex.EncodeToString(hash[:])))
+		forged, err := platauth.GenerateExchangedToken(user, tok, srv.Config.JWTSecret, time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusUnauthorized, status(t, forged))
+	})
+	t.Run("a token another member holds", func(t *testing.T) {
+		tok, _ := mint(t, "theirs", "bwt_theirs3456789abcdef0123456789abcdef0123456789abcdef0123456789", nil)
+		other := &platauth.User{Email: "other@example.com", Name: "Other"}
+		require.NoError(t, srv.AuthStore.CreateUser(ctx, other))
+		forged, err := platauth.GenerateExchangedToken(other, tok, srv.Config.JWTSecret, time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusUnauthorized, status(t, forged))
+	})
+
 	// A session JWT that no token was exchanged for stays the member's.
 	plain, err := platauth.GenerateToken(user, srv.Config.JWTSecret, time.Hour)
 	require.NoError(t, err)

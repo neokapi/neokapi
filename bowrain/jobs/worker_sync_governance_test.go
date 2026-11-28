@@ -65,8 +65,11 @@ type governedPush struct {
 	decisions []venue.UnitDecision
 	writes    []venue.EditionWrite
 	// reach is what the committing request could review, as the commit
-	// handler records it. Nil is a push committed before the record existed.
+	// handler records it. Nil is a request holding review permission in
+	// every language, which the authority then narrows to the member.
 	reach *PushReviewReach
+	// noReach sends no reach: a push committed before the record existed.
+	noReach bool
 }
 
 // run puts the push through the worker and returns the job's outcome.
@@ -102,8 +105,12 @@ func (p governedPush) run(t *testing.T, deps *WorkerDeps, jobID string) error {
 		"decisions": json.RawMessage(decisions),
 		"writes":    json.RawMessage(writes),
 	}
-	if p.reach != nil {
+	switch {
+	case p.noReach:
+	case p.reach != nil:
 		manifest["actor_review"] = p.reach
+	default:
+		manifest["actor_review"] = PushReviewReach{Review: true}
 	}
 	manifestData, _ := json.Marshal(manifest)
 	ref, err := deps.BlobStore.Upload(ctx, manifestData, corestorage.UploadOptions{})

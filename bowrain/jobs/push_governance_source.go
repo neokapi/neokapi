@@ -86,11 +86,15 @@ func (a requestBound) AllowsLanguage(ctx context.Context, q review.Query) (bool,
 }
 
 // boundAuthority is authority narrowed to reach. A push with no recorded
-// reach was committed by a server older than the record, and is judged by the
-// authority alone.
+// reach was committed by a server older than the record, which did not say
+// what the request could review; it is judged as a request that could review
+// nothing, so its approvals are refused and its content is kept.
 func boundAuthority(authority review.Authority, reach *PushReviewReach) review.Authority {
-	if authority == nil || reach == nil {
-		return authority
+	if authority == nil {
+		return nil
+	}
+	if reach == nil {
+		return requestBound{Authority: authority}
 	}
 	return requestBound{Authority: authority, reach: *reach}
 }

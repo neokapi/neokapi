@@ -263,6 +263,17 @@ func TestPushedApprovals_AreBoundByWhatTheCommittingRequestCouldReview(t *testin
 		assert.Equal(t, model.TargetStatusEstablished, storedTarget(t, deps, pid, item, "fr"))
 	})
 
+	t.Run("a push committed before the request's reach was recorded", func(t *testing.T) {
+		deps, pid := sourceProject(t, member)
+		p := push(pid, "u-member", nil)
+		p.noReach = true
+		require.NoError(t, p.run(t, deps, "job-noreach"))
+
+		assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid))
+		assert.Equal(t, model.TargetStatusTranslated, storedTarget(t, deps, pid, item, "fr"))
+		assert.Len(t, jobGovernance(t, deps, "push-job-noreach").Refusals, 2)
+	})
+
 	t.Run("the request cannot grant what the member lacks", func(t *testing.T) {
 		deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{}})
 		require.NoError(t, push(pid, "u-member", &PushReviewReach{Review: true}).run(t, deps, "job-nomember"))
@@ -293,7 +304,7 @@ func TestPushedApprovals_AnAPITokenCarriesNone(t *testing.T) {
 			deps, pid := sourceProject(t, member)
 			b := reviewedBlock("greeting", "Hello", "fr", "Bonjour", model.TargetStatusEstablished)
 			b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
-			push := governedPush{projectID: pid, actor: "u-member", tool: tc.tool, reach: tc.reach, item: item,
+			push := governedPush{projectID: pid, actor: "u-member", tool: tc.tool, reach: tc.reach, noReach: tc.reach == nil, item: item,
 				blocks: []*model.Block{b},
 				decisions: []venue.UnitDecision{
 					sourceApproval(item, "greeting", "Hello", "u-member"),

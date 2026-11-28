@@ -64,7 +64,7 @@ func TestAPushCarryingNoRecordKeepsADecisionForAFileTheCheckoutDoesNotHold(t *te
 
 	blocks := []*pb.SyncBlock{{Id: "b1", ItemName: "en.json", SourceText: "Hello", Translatable: true}}
 	declaration := with(declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"en.json": blocks})),
-		map[string]any{"actor_id": "u-reviewer"})
+		map[string]any{"actor_id": "u-reviewer", "actor_review": PushReviewReach{Review: true}})
 
 	first := uploadPush(t, deps, "job-survives-1", projectID, blocks,
 		with(declaration, map[string]any{"decisions": approvalFor(t, "gone.json")}))
@@ -98,13 +98,13 @@ func TestARemovedFileKeepsItsDecisionsWhenItsContentReturns(t *testing.T) {
 	both := treeOf(map[string][]*pb.SyncBlock{"en.json": kept, "doomed.json": removed})
 
 	first := uploadPush(t, deps, "job-returns-1", projectID, append(append([]*pb.SyncBlock{}, kept...), removed...),
-		with(with(declaring([]string{"**"}, both), map[string]any{"actor_id": "u-reviewer"}),
+		with(with(declaring([]string{"**"}, both), map[string]any{"actor_id": "u-reviewer", "actor_review": PushReviewReach{Review: true}}),
 			map[string]any{"decisions": approvalFor(t, "doomed.json")}))
 	require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, first.ID))
 	require.Len(t, decisionsFor(t, deps, projectID, "doomed.json"), 1, "the approval is held")
 
 	withoutIt := with(declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"en.json": kept})),
-		map[string]any{"actor_id": "u-reviewer"})
+		map[string]any{"actor_id": "u-reviewer", "actor_review": PushReviewReach{Review: true}})
 	second := uploadPush(t, deps, "job-returns-2", projectID, nil, withoutIt)
 	require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, second.ID))
 
@@ -117,7 +117,7 @@ func TestARemovedFileKeepsItsDecisionsWhenItsContentReturns(t *testing.T) {
 		"and the approval the record still holds stays")
 
 	third := uploadPush(t, deps, "job-returns-3", projectID, removed,
-		with(declaring([]string{"**"}, both), map[string]any{"actor_id": "u-reviewer"}))
+		with(declaring([]string{"**"}, both), map[string]any{"actor_id": "u-reviewer", "actor_review": PushReviewReach{Review: true}}))
 	require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, third.ID))
 
 	back, err := deps.ContentStore.GetBlocks(ctx, store.BlockQuery{

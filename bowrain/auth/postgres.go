@@ -752,6 +752,23 @@ func (s *PostgresAuthStore) GetAPITokenByHash(ctx context.Context, tokenHash str
 	return &tok, nil
 }
 
+// GetAPITokenByID returns the token with id. A deleted token is not found.
+func (s *PostgresAuthStore) GetAPITokenByID(ctx context.Context, id string) (*platauth.APIToken, error) {
+	var tok platauth.APIToken
+	err := s.db.QueryRowContext(ctx,
+		`SELECT id, user_id, workspace_id, name, tool_name, token_prefix, scopes, last_used_at, expires_at, created_at
+		 FROM api_tokens WHERE id = $1`, id).
+		Scan(&tok.ID, &tok.UserID, &tok.WorkspaceID, &tok.Name, &tok.ToolName, &tok.TokenPrefix,
+			&tok.Scopes, &tok.LastUsedAt, &tok.ExpiresAt, &tok.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("get api token: %w", err)
+	}
+	if tok.IsTool() {
+		tok.IssuedBy = tok.UserID
+	}
+	return &tok, nil
+}
+
 // ListAPITokens lists a workspace's tokens, newest first, each with the
 // display name of the member it belongs to as IssuerName.
 func (s *PostgresAuthStore) ListAPITokens(ctx context.Context, workspaceID string) ([]*platauth.APIToken, error) {
