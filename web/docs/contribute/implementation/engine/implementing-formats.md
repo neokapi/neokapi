@@ -611,9 +611,12 @@ The kept-content cells of the operations matrix
 each block of the format's fixture in turn, write the document and read it back.
 A block holds when it reads back whole or as `KeptRuns` gives it. Give the
 fixture a block of every kind the format reads. A kind that does not hold is
-named in the fixture's `unkept` map with what the format does instead and the
-issue that tracks it. The matrix fails once a named kind holds, so the map only
-gets shorter.
+named in the fixture's `unkept` map with the way it fails, the reason and the
+issue that tracks it. The ways are: the writer refuses the document, the
+written document does not read, the block reads back without the edge, and the
+block reads back as other content. An entry covers only the way it names, so a
+block that starts to fail another way fails the matrix. The matrix also fails
+once no block fails the way an entry names, so the map only gets shorter.
 
 ## Registration
 
