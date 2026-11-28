@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,24 +31,41 @@ import (
 // keep as the wording keep gives, whatever translation the block holds: a
 // writer that drops a change. The change service refuses a change that leaves
 // its file as it was.
+//
+// It also refuses, for each key in refuse, the wording refuse gives as its
+// translation, as a writer refuses one block whose content its format cannot
+// hold (format.BlockRefusedError), and writes nothing then.
 type keepingWriter struct {
 	*jsonfmt.Writer
-	keep map[string]string
+	keep   map[string]string
+	refuse map[string]string
 }
 
+// errRefusedWording is the reason keepingWriter refuses a wording with.
+var errRefusedWording = errors.New("the value cannot hold this wording")
+
 func (w keepingWriter) Write(ctx context.Context, parts <-chan *model.Part) error {
-	kept := make(chan *model.Part)
-	go func() {
-		defer close(kept)
-		for p := range parts {
-			if b, ok := p.Resource.(*model.Block); ok && !w.Locale.IsEmpty() && b.HasTarget(w.Locale) {
-				if text, ok := w.keep[b.Name]; ok {
-					b.SetTargetRuns(w.Locale, []model.Run{model.TextR(text)})
-				}
+	var all []*model.Part
+	var refused error
+	for p := range parts {
+		if b, ok := p.Resource.(*model.Block); ok && !w.Locale.IsEmpty() && b.HasTarget(w.Locale) {
+			if text, ok := w.keep[b.Name]; ok {
+				b.SetTargetRuns(w.Locale, []model.Run{model.TextR(text)})
 			}
-			kept <- p
+			if wording, ok := w.refuse[b.Name]; ok && refused == nil && b.TargetText(w.Locale) == wording {
+				refused = format.RefuseBlock("json", w.Locale, b, errRefusedWording)
+			}
 		}
-	}()
+		all = append(all, p)
+	}
+	if refused != nil {
+		return refused
+	}
+	kept := make(chan *model.Part, len(all))
+	for _, p := range all {
+		kept <- p
+	}
+	close(kept)
 	return w.Writer.Write(ctx, kept)
 }
 
@@ -65,6 +83,9 @@ type unwrittenProject struct {
 	served []apiclient.SyncBlock
 	cursor int64
 	keep   map[string]string
+	// refuse names the keys the writer refuses a wording for, each with that
+	// wording.
+	refuse map[string]string
 }
 
 const (
@@ -74,7 +95,7 @@ const (
 
 func newUnwrittenProject(t *testing.T) *unwrittenProject {
 	t.Helper()
-	p := &unwrittenProject{root: t.TempDir(), cursor: 42, keep: map[string]string{"topic": "Premiers pas"}}
+	p := &unwrittenProject{root: t.TempDir(), cursor: 42, keep: map[string]string{"topic": "Premiers pas"}, refuse: map[string]string{}}
 	for name, body := range map[string]string{
 		"site/en.json": `{"title": "Welcome", "body": "Read this first", "last": "Done"}` + "\n",
 		"site/fr.json": `{"title": "Bienvenue", "body": "Read this first", "last": "Fini"}` + "\n",
@@ -91,7 +112,7 @@ func newUnwrittenProject(t *testing.T) *unwrittenProject {
 	app := testApp(t)
 	app.InitRegistries()
 	app.FormatReg.RegisterWriter("json", func() format.DataFormatWriter {
-		return keepingWriter{Writer: jsonfmt.NewWriter(), keep: p.keep}
+		return keepingWriter{Writer: jsonfmt.NewWriter(), keep: p.keep, refuse: p.refuse}
 	})
 
 	mux := http.NewServeMux()
@@ -222,6 +243,39 @@ func TestPull_WritesTheRestAndReportsAnEditionItCannotWrite(t *testing.T) {
 		res, err = p.conn.Pull(ctx, bowrainconn.PullOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, []bowrainconn.UnwrittenEdition{body}, res.Unwritten, "the other one is still held")
+	})
+}
+
+// TestPull_WritesTheRestAndReportsABlockTheWriterRefuses pins a pull that
+// meets a translation the format's writer refuses: content the format cannot
+// hold. The writer names the block, so the pull leaves that one translation
+// out, writes the other translation of the same file and every other file,
+// and reports the refused one with the writer's reason.
+func TestPull_WritesTheRestAndReportsABlockTheWriterRefuses(t *testing.T) {
+	ctx := context.Background()
+	p := newUnwrittenProject(t)
+	p.refuse["title"] = "Soyez les bienvenus"
+	p.serve(t, "site/en.json", map[string]string{"title": "Soyez les bienvenus", "last": "Terminé"})
+	p.serve(t, "faq/en.json", map[string]string{"why": "Pourquoi donc ?"})
+
+	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err, "a block the writer refuses does not stop the pull")
+	assert.Equal(t, `{"title": "Bienvenue", "body": "Read this first", "last": "Terminé"}`+"\n", p.read(t, "site/fr.json"),
+		"the other translation of the file is written, and the refused one is not")
+	assert.Equal(t, `{"why": "Pourquoi donc ?"}`+"\n", p.read(t, "faq/fr.json"), "the other file is written")
+	require.Len(t, res.Unwritten, 1)
+	title := res.Unwritten[0]
+	assert.Equal(t, bowrainconn.UnwrittenEdition{File: "site/fr.json", Block: "title", Language: "fr", Reason: title.Reason}, title)
+	assert.Contains(t, title.Reason, "the json writer cannot write block title")
+	assert.Contains(t, title.Reason, errRefusedWording.Error())
+	assert.EqualValues(t, 42, p.conn.refs.Ref("main").Content, "the position moves past what the server sent")
+
+	t.Run("it is written once the writer takes it", func(t *testing.T) {
+		delete(p.refuse, "title")
+		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		require.NoError(t, err)
+		assert.Empty(t, res.Unwritten)
+		assert.Contains(t, p.read(t, "site/fr.json"), `"title": "Soyez les bienvenus"`)
 	})
 }
 

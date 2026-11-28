@@ -25,7 +25,7 @@ import (
 //   - Mode 2 (no skeleton): a normalized projection used when no skeleton is
 //     wired (e.g. cross-format export). Blocks render with canonical AsciiDoc
 //     markers from their semantic role; non-translatable Data parts replay their
-//     raw bytes. This is intentionally NOT byte-exact — the byte-faithful path
+//     raw bytes. This is intentionally NOT byte-exact: the byte-faithful path
 //     is Mode 1.
 type Writer struct {
 	format.BaseFormatWriter
@@ -94,7 +94,7 @@ done:
 		return w.writeFromSkeleton(blocksByID)
 	}
 
-	// Mode 1b: byte-exact from the original source bytes — regenerate the
+	// Mode 1b: byte-exact from the original source bytes: regenerate the
 	// skeleton by re-reading the original, then splice translated runs in.
 	if len(w.original) > 0 {
 		if err := w.writeFromOriginal(ctx, blocksByID); err == nil {
@@ -181,6 +181,9 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block) error {
 // written as an attribute reference (spellEdgeSpaces).
 func (w *Writer) blockText(block *model.Block) (string, error) {
 	var text string
+	// locale is the edition being written, for a refusal: empty for the
+	// source.
+	var locale model.LocaleID
 	src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{}))
 	switch read, edited := block.SourceAsRead(); {
 	case !w.Locale.IsEmpty() && block.HasTarget(w.Locale):
@@ -188,6 +191,7 @@ func (w *Writer) blockText(block *model.Block) (string, error) {
 		if err != nil {
 			return "", w.altError(block, err)
 		}
+		locale = w.Locale
 		text = model.RenderRunsWithData(runs)
 	case edited:
 		runs, err := spellImageAlts(w.KeptRuns(block, src.Runs))
@@ -201,16 +205,22 @@ func (w *Writer) blockText(block *model.Block) (string, error) {
 	if block.Type == blockTypeAlt {
 		spelled, err := macroAttrValue(text, block.Properties[propAltQuoted] == "true", false)
 		if err != nil {
-			return "", w.altError(block, err)
+			return "", format.RefuseBlock("asciidoc", locale, block, err)
 		}
 		text = spelled
 	}
 	return spellEdgeSpaces(block.Type, text), nil
 }
 
-// altError names the block an alternative-text refusal belongs to.
+// altError refuses the block an inline image's alternative text belongs to.
+// The edition is the one being written: the translation when the block holds
+// one in the writer's locale.
 func (w *Writer) altError(block *model.Block, err error) error {
-	return fmt.Errorf("asciidoc writer: block %q: %w", block.ID, err)
+	var locale model.LocaleID
+	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
+		locale = w.Locale
+	}
+	return format.RefuseBlock("asciidoc", locale, block, err)
 }
 
 // blockTextNormalized renders a block's content for the normalized
@@ -249,7 +259,7 @@ func (w *Writer) writeFromEvents(events []*model.Part) error {
 			// A table is rendered as a unit from the shared assembly; its
 			// table-row groups and cells are consumed here, so the main loop
 			// skips to the matching GroupEnd. Other groups (lists, …) carry no
-			// AsciiDoc markup — their items render block-by-block.
+			// AsciiDoc markup: their items render block-by-block.
 			if g, _ := part.Resource.(*model.GroupStart); g != nil && g.Type == "table" {
 				end, err := w.writeTableNormalized(events, i, sep)
 				if err != nil {
@@ -292,7 +302,7 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	end, table := projection.AssembleTable(events, start)
 
 	// Emit a `cols` attribute so AsciiDoc groups the per-line cells into rows of
-	// the right width. Without it — and with each cell rendered on its own line —
+	// the right width. Without it, and with each cell rendered on its own line,
 	// AsciiDoc has no blank-line row boundary to infer the column count from, so
 	// it collapses the grid into a single column (the reported bug). Promote the
 	// first row to a header when it is one.
@@ -325,8 +335,8 @@ func (w *Writer) writeTableNormalized(events []*model.Part, start int, sep func(
 	return end, err
 }
 
-// tableColumnCount returns the table's logical column count — the widest row,
-// summing each cell's column span — for the AsciiDoc `cols=N` attribute.
+// tableColumnCount returns the table's logical column count, the widest row
+// summing each cell's column span, for the AsciiDoc `cols=N` attribute.
 func tableColumnCount(t projection.Table) int {
 	maxCols := 0
 	for _, row := range t.Rows {
