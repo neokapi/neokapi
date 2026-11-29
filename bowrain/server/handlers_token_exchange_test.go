@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -169,4 +170,137 @@ func TestHandleTokenExchange_ReturnedJWTWorksForAuth(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec2.Body.Bytes(), &meResp))
 	assert.Equal(t, "roundtrip@example.com", meResp["email"])
 	assert.Equal(t, "Roundtrip User", meResp["name"])
+}
+
+// A JWT exchanged for an API token is that token's request: the middleware
+// records the same token, scopes and tool for it as for the token itself, so a
+// push it commits carries no approval and its scopes still narrow it. A JWT
+// exchanged again keeps the token.
+func TestHandleTokenExchange_TheJWTActsAsTheToken(t *testing.T) {
+	srv, _, _ := newTokenTestServer(t)
+	e := srv.GetEcho()
+	ctx := t.Context()
+
+	user := &platauth.User{Email: "tool-issuer@example.com", Name: "Tool Issuer"}
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, user))
+	ws := &platauth.Workspace{Name: "Tool WS", Slug: "tool-ws"}
+	require.NoError(t, srv.AuthStore.CreateWorkspace(ctx, ws))
+	require.NoError(t, srv.AuthStore.AddMember(ctx, ws.ID, user.ID, platauth.RoleOwner))
+
+	exchange := func(t *testing.T, bearer string) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/token/exchange", nil)
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var resp TokenExchangeResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		return resp.AccessToken
+	}
+
+	type seen struct{ id, scopes, tool, author string }
+	observe := func(t *testing.T, bearer string) seen {
+		t.Helper()
+		var got seen
+		h := AuthMiddleware(srv.Config.JWTSecret, srv.AuthStore)(func(c *echo.Context) error {
+			got.id, _ = c.Get("api_token_id").(string)
+			got.scopes, _ = c.Get("api_token_scopes").(string)
+			got.tool, _ = c.Get(toolNameKey).(string)
+			got.author, _ = c.Get("author_identity").(string)
+			return c.NoContent(http.StatusNoContent)
+		})
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		require.NoError(t, h(e.NewContext(req, rec)))
+		require.Equal(t, http.StatusNoContent, rec.Code)
+		return got
+	}
+
+	for _, tc := range []struct {
+		name, plaintext, tool, scopes string
+	}{
+		{"a tool's scoped token", "bwt_toolexch3456789abcdef0123456789abcdef0123456789abcdef01234567", "ci-sync", `["sync:write"]`},
+		{"a personal full-access token", "bwt_personal456789abcdef0123456789abcdef0123456789abcdef01234567", "", `["*"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hash := sha256.Sum256([]byte(tc.plaintext))
+			tok := &platauth.APIToken{
+				UserID: user.ID, WorkspaceID: ws.ID, Name: tc.name,
+				TokenPrefix: tc.plaintext[:8], Scopes: tc.scopes, ToolName: tc.tool,
+			}
+			if tc.tool != "" {
+				tok.IssuedBy = user.ID
+			}
+			require.NoError(t, srv.AuthStore.CreateAPIToken(ctx, tok, hex.EncodeToString(hash[:])))
+
+			direct := observe(t, tc.plaintext)
+			require.Equal(t, tok.ID, direct.id)
+			assert.Equal(t, tc.scopes, direct.scopes)
+			assert.Equal(t, tc.tool, direct.tool)
+
+			once := exchange(t, tc.plaintext)
+			assert.Equal(t, direct, observe(t, once), "an exchanged JWT")
+			assert.Equal(t, direct, observe(t, exchange(t, once)), "a JWT exchanged again")
+		})
+	}
+
+	// An exchanged JWT stands only while its token does: once the token is
+	// deleted or expired, or when the JWT names a token another member holds,
+	// the request is refused.
+	status := func(t *testing.T, bearer string) int {
+		t.Helper()
+		h := AuthMiddleware(srv.Config.JWTSecret, srv.AuthStore)(func(c *echo.Context) error {
+			return c.NoContent(http.StatusNoContent)
+		})
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		require.NoError(t, h(e.NewContext(req, rec)))
+		return rec.Code
+	}
+	mint := func(t *testing.T, name, plaintext string, expires *time.Time) (*platauth.APIToken, string) {
+		t.Helper()
+		hash := sha256.Sum256([]byte(plaintext))
+		tok := &platauth.APIToken{
+			UserID: user.ID, WorkspaceID: ws.ID, Name: name,
+			TokenPrefix: plaintext[:8], Scopes: `["*"]`, ExpiresAt: expires,
+		}
+		require.NoError(t, srv.AuthStore.CreateAPIToken(ctx, tok, hex.EncodeToString(hash[:])))
+		return tok, exchange(t, plaintext)
+	}
+	t.Run("a deleted token", func(t *testing.T) {
+		tok, jwt := mint(t, "deleted", "bwt_deleted3456789abcdef0123456789abcdef0123456789abcdef012345678", nil)
+		require.Equal(t, http.StatusNoContent, status(t, jwt))
+		require.NoError(t, srv.AuthStore.DeleteAPIToken(ctx, tok.ID))
+		assert.Equal(t, http.StatusUnauthorized, status(t, jwt))
+	})
+	t.Run("an expired token", func(t *testing.T) {
+		soon := time.Now().Add(time.Hour)
+		tok, jwt := mint(t, "expiring", "bwt_expiring456789abcdef0123456789abcdef0123456789abcdef012345678", &soon)
+		require.Equal(t, http.StatusNoContent, status(t, jwt))
+		past := time.Now().Add(-time.Minute)
+		tok.ExpiresAt = &past
+		require.NoError(t, srv.AuthStore.DeleteAPIToken(ctx, tok.ID))
+		hash := sha256.Sum256([]byte("bwt_expiring456789abcdef0123456789abcdef0123456789abcdef012345678"))
+		require.NoError(t, srv.AuthStore.CreateAPIToken(ctx, tok, hex.EncodeToString(hash[:])))
+		forged, err := platauth.GenerateExchangedToken(user, tok, srv.Config.JWTSecret, time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusUnauthorized, status(t, forged))
+	})
+	t.Run("a token another member holds", func(t *testing.T) {
+		tok, _ := mint(t, "theirs", "bwt_theirs3456789abcdef0123456789abcdef0123456789abcdef0123456789", nil)
+		other := &platauth.User{Email: "other@example.com", Name: "Other"}
+		require.NoError(t, srv.AuthStore.CreateUser(ctx, other))
+		forged, err := platauth.GenerateExchangedToken(other, tok, srv.Config.JWTSecret, time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusUnauthorized, status(t, forged))
+	})
+
+	// A session JWT that no token was exchanged for stays the member's.
+	plain, err := platauth.GenerateToken(user, srv.Config.JWTSecret, time.Hour)
+	require.NoError(t, err)
+	assert.Equal(t, seen{}, observe(t, plain))
+	assert.Equal(t, seen{}, observe(t, exchange(t, plain)))
 }

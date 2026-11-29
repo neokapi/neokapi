@@ -15,6 +15,12 @@ type Claims struct {
 	jwt.RegisteredClaims
 	Email string `json:"email"`
 	Name  string `json:"name"`
+	// TokenID is set on a session JWT minted by exchanging an API token. The
+	// JWT then acts as that token, which the server loads again on each
+	// request: its scopes narrow the request, a tool token's work is recorded
+	// as the tool's, a push it commits carries no approval, and once the
+	// token is deleted or expired the JWT is refused.
+	TokenID string `json:"tid,omitempty"`
 }
 
 const (
@@ -47,7 +53,7 @@ var ErrEmptySecret = errors.New("jwt: empty signing secret")
 
 // generateToken mints a signed HS256 JWT with the Bowrain issuer and the given
 // audience.
-func generateToken(subject, email, name, secret, audience string, expiry time.Duration) (string, error) {
+func generateToken(subject, email, name, secret, audience, tokenID string, expiry time.Duration) (string, error) {
 	if secret == "" {
 		return "", ErrEmptySecret
 	}
@@ -60,6 +66,7 @@ func generateToken(subject, email, name, secret, audience string, expiry time.Du
 		ExpiresAt: jwt.NewNumericDate(now.Add(expiry)),
 		Email:     email,
 		Name:      name,
+		TokenID:   tokenID,
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 	if err != nil {
@@ -70,14 +77,23 @@ func generateToken(subject, email, name, secret, audience string, expiry time.Du
 
 // GenerateToken creates a signed user session JWT (audience bowrain-api).
 func GenerateToken(user *User, secret string, expiry time.Duration) (string, error) {
-	return generateToken(user.ID, user.Email, user.Name, secret, TokenAudience, expiry)
+	return generateToken(user.ID, user.Email, user.Name, secret, TokenAudience, "", expiry)
+}
+
+// GenerateExchangedToken creates a user session JWT that acts as the API token
+// t: a request it authenticates is the token's request, not the member's.
+func GenerateExchangedToken(user *User, t *APIToken, secret string, expiry time.Duration) (string, error) {
+	if t == nil || t.ID == "" {
+		return "", errors.New("exchange: no api token")
+	}
+	return generateToken(user.ID, user.Email, user.Name, secret, TokenAudience, t.ID, expiry)
 }
 
 // GenerateAdminToken creates a signed admin control-plane session JWT (audience
 // bowrain-admin). The identity comes from the admin-realm id_token (subject,
 // email, name), not the user store — admin identity is deliberately separate.
 func GenerateAdminToken(subject, email, name, secret string, expiry time.Duration) (string, error) {
-	return generateToken(subject, email, name, secret, TokenAudienceAdmin, expiry)
+	return generateToken(subject, email, name, secret, TokenAudienceAdmin, "", expiry)
 }
 
 // validateToken parses and validates an HS256 JWT, requiring the Bowrain issuer,
@@ -131,7 +147,7 @@ func GenerateSetupState(workspaceID, secret string, expiry time.Duration) (strin
 	if workspaceID == "" {
 		return "", errors.New("jwt: setup state requires a workspace")
 	}
-	return generateToken(workspaceID, "", "", secret, TokenAudienceSetupState, expiry)
+	return generateToken(workspaceID, "", "", secret, TokenAudienceSetupState, "", expiry)
 }
 
 // ValidateSetupState verifies setup state and returns the workspace it was

@@ -30,6 +30,33 @@ func VenueOwnedProperty(key string) bool {
 	return key == PropSourceStatus || key == PropSettledRevision
 }
 
+// DropSourceStatusProperty takes PropSourceStatus off the properties of blocks
+// handed to a store's StoreBlocks or StoreBlocksForItem: a push, an upload, a
+// flow run. A block's source status travels as the status of its authoritative
+// edition, which this leaves alone, and a block read from a store never holds
+// the key, so a block that names it is setting a status the store would read
+// back as the block's own. The key is deleted in place, and a block it was the
+// only property of is left with none.
+//
+// The settle stamp is not dropped here. A writer that reads a row, changes its
+// source and stores it again must carry the stamp, or settlement cannot tell
+// that an approved source changed. The stamp comes off a pushed block where a
+// push is staged.
+func DropSourceStatusProperty(blocks []*model.Block) {
+	for _, b := range blocks {
+		if b == nil {
+			continue
+		}
+		if _, named := b.Properties[PropSourceStatus]; !named {
+			continue
+		}
+		delete(b.Properties, PropSourceStatus)
+		if len(b.Properties) == 0 {
+			b.Properties = nil
+		}
+	}
+}
+
 // TranslateAfterProperty is the project Properties key that holds the recipe's
 // `defaults.translate_after` level (written | established | none). A push
 // carries the recipe's level and ApplyRecipeSettings writes it here; once

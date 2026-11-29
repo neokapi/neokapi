@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,9 +39,15 @@ type pushGovernor struct {
 	gate    *review.Gate
 	permits *review.LanguagePermits
 	actor   string
-	// tool is the tool whose token made the push. A tool's push carries no
-	// verdict: every approval, rejection and withdrawal in it is refused.
+	// tool is the tool whose token made the push, empty for any other push.
 	tool string
+	// viaToken reports that an API token made the push: a tool's token, or
+	// any other. Such a push carries no verdict. Every approval and withdrawal
+	// in it is refused whatever the token's scopes and its issuer's
+	// permissions, because a token does not show who approved. The refusal of
+	// an approval is counted under venue.RefusedTokenApproval and names no
+	// unit, so the producer keeps its approval records.
+	viaToken bool
 	// source is the project's source language, which the revision of a
 	// pushed block's source is taken under, as the store takes the revision
 	// of the source it holds (venue.SourceRevision).
@@ -82,6 +89,29 @@ type pushGovernor struct {
 	// approval of it as that person's, as it judges a person who edits and
 	// approves in one change in the editor.
 	writers map[unitVariantRef]string
+
+	// priorSourceStatus is the status each stored row's source holds now.
+	priorSourceStatus map[string]model.SourceStatus
+	// writesSource names the units whose source wording this push writes
+	// (indexPushedSources).
+	writesSource map[unitRef]bool
+	// sourceVerdicts is the answer about each source approval this push
+	// carries, and refusedSources the approvals it did not accept, in the
+	// order they were judged (push_governance_source.go).
+	sourceVerdicts map[unitRef]sourceVerdict
+	refusedSources []refusedSourceApproval
+	// unnamed counts the refusals the report names no unit for by design: a
+	// source approval, and an approval a token pushed. tokenRefused holds the
+	// units counted for the second.
+	unnamed      int
+	tokenRefused map[unitVariantRef]bool
+}
+
+// refusedSourceApprovals are the source approvals this push carried and the
+// venue did not accept, each with its pusher, its unit and the revision of the
+// source it blessed.
+func (g *pushGovernor) refusedSourceApprovals() []refusedSourceApproval {
+	return g.refusedSources
 }
 
 // noteWriters resolves who wrote by hand the translations this push's
@@ -261,6 +291,7 @@ func newPushGovernor(
 	projectID, stream, workspaceID string,
 	source model.LocaleID,
 	actor string,
+	reach *PushReviewReach,
 	staged []stagedGroup,
 	decisions []venue.UnitDecision,
 ) (*pushGovernor, error) {
@@ -268,6 +299,7 @@ func newPushGovernor(
 	g := &pushGovernor{
 		actor:          actor,
 		tool:           tool.Name,
+		viaToken:       tool.Name != "" || (reach != nil && reach.APIToken),
 		source:         source,
 		storedID:       map[string]string{},
 		unitID:         map[unitRef]string{},
@@ -278,6 +310,11 @@ func newPushGovernor(
 		counts:         map[refusalRef]int{},
 		accepted:       map[acceptedKey]acceptedRung{},
 		withdrawals:    map[unitVariantRef]int{},
+
+		priorSourceStatus: map[string]model.SourceStatus{},
+		writesSource:      map[unitRef]bool{},
+		sourceVerdicts:    map[unitRef]sourceVerdict{},
+		tokenRefused:      map[unitVariantRef]bool{},
 	}
 	if len(staged) == 0 && len(decisions) == 0 {
 		return g, nil
@@ -287,11 +324,13 @@ func newPushGovernor(
 	// to judge at all.
 	g.loadPriorRows(ctx, deps, projectID, stream, staged, decisions)
 	g.indexPushedTargets(staged)
-	if !carriesVerdict(staged, decisions) && !g.withdrawsAny(staged, decisions) {
+	g.indexPushedSources(staged)
+	approvesSource := g.approvesAnySource(staged)
+	if !carriesVerdict(staged, decisions) && !g.withdrawsAny(staged, decisions) && !approvesSource {
 		return g, nil // nothing to judge; no permission lookups, no gate
 	}
-	if g.tool != "" {
-		// A tool records no verdict, so no permission is looked up: every
+	if g.viaToken {
+		// A token records no verdict, so no permission is looked up: every
 		// verdict and withdrawal is refused (allow, allowWithdrawal) and the
 		// rest of the push lands, with or without a review authority.
 		gate, err := review.Open(ctx, review.Config{ProjectID: projectID, WorkspaceID: workspaceID, Stream: stream})
@@ -304,8 +343,15 @@ func newPushGovernor(
 	if deps.ReviewAuthority == nil {
 		return nil, errors.New("this deployment cannot resolve review permissions, so a push carrying approvals or withdrawing an approved translation is refused")
 	}
+	// The member's permissions, and no more than the request that committed
+	// the push could exercise.
+	authority := boundAuthority(deps.ReviewAuthority, reach)
 
 	locales := verdictLocales(staged, decisions)
+	if approvesSource && source != "" && !slices.Contains(locales, string(source)) {
+		locales = append(locales, string(source))
+		sort.Strings(locales)
+	}
 
 	blockIDs := make([]string, 0, len(g.storedID))
 	seen := map[string]bool{}
@@ -323,7 +369,7 @@ func newPushGovernor(
 	}
 	sort.Strings(blockIDs)
 
-	g.permits = review.NewLanguagePermits(ctx, deps.ReviewAuthority, review.Query{
+	g.permits = review.NewLanguagePermits(ctx, authority, review.Query{
 		ProjectID:   projectID,
 		WorkspaceID: workspaceID,
 		UserID:      actor,
@@ -336,7 +382,7 @@ func newPushGovernor(
 		Stream:      stream,
 		BlockIDs:    blockIDs,
 		Locales:     locales,
-		Policy:      deps.ReviewAuthority,
+		Policy:      authority,
 		Permits:     g.permits.Allows,
 		// One record for the push, filed with the count, rather than one per
 		// unit on a bus that drops what it cannot keep up with.
@@ -430,6 +476,9 @@ func (g *pushGovernor) indexRows(itemName string, rows []*venue.StoredBlock) {
 		}
 		g.priorSource[row.ID] = row.SourceRevision
 		auth := row.Block.Authoritative(model.AuthorityPolicy{})
+		if src, held := row.Block.Edition(auth); held {
+			g.priorSourceStatus[row.ID] = model.SourceStatus(src.Status)
+		}
 		for key, target := range row.Block.EachEdition {
 			if key == auth {
 				continue
@@ -545,12 +594,10 @@ func (g *pushGovernor) rowFor(b *model.Block) string {
 // the report; countRefusal is false when the caller counts it itself. A
 // translation somebody wrote by hand on their checkout is judged as theirs.
 func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind string, countRefusal bool) (bool, string) {
-	if g.tool != "" {
-		// A tool reviews nothing: its issuer reviews with their own sign-in.
-		if countRefusal {
-			g.counts[refusalRef{locale: locale, kind: kind, reason: venue.RefusedNoReviewPermission}]++
-		}
-		return false, venue.RefusedNoReviewPermission
+	if g.viaToken {
+		// A token reviews nothing: a person reviews with their own sign-in.
+		g.refuseForToken(at, locale, kind)
+		return false, venue.RefusedTokenApproval
 	}
 	key := gateKey(blockID, at.item, at.unit)
 	if author := g.writers[at]; author != "" {
@@ -571,9 +618,21 @@ func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind str
 	return false, reason
 }
 
+// refuseForToken counts an approval a token pushed, once for its unit: a push
+// states an approval on the block and in its decision record, and the report
+// says how many approvals the push could not carry.
+func (g *pushGovernor) refuseForToken(at unitVariantRef, locale, kind string) {
+	if g.tokenRefused[at] {
+		return
+	}
+	g.tokenRefused[at] = true
+	g.counts[refusalRef{locale: locale, kind: kind, reason: venue.RefusedTokenApproval}]++
+	g.unnamed++
+}
+
 // allowWithdrawal puts one language to the gate's withdrawal question.
 func (g *pushGovernor) allowWithdrawal(locale string) (bool, string) {
-	if g.tool != "" {
+	if g.viaToken {
 		return false, venue.RefusedEstablishedWithdrawal
 	}
 	err := g.gate.AllowWithdrawal(locale)
@@ -640,7 +699,14 @@ func (g *pushGovernor) noteAccepted(blockID, item, unit, locale string, from, to
 // noteUnit records which unit a refusal was about, up to the bound the report
 // carries, and reports its index in the list, or -1 when it made no list. The
 // counts stay exact whether or not the unit made the list.
+//
+// A refusal made because a token pushed names no unit. A producer retires the
+// approval record of a unit the report names, and an approval a token could
+// not carry stays in the producer's record for a person to push.
 func (g *pushGovernor) noteUnit(itemName, unit, variant, reason string) int {
+	if reason == venue.RefusedTokenApproval {
+		return -1
+	}
 	if unit == "" || len(g.units) >= venue.RefusedUnitLimit {
 		return -1
 	}
@@ -790,10 +856,24 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			continue
 		}
 
+		if g.isSourceDecision(d) {
+			// A source approval, which the block states too: one answer for
+			// both (push_governance_source.go).
+			out = g.vetSourceDecision(out, prior, inLedger, d)
+			continue
+		}
+
 		locale := decisionLocale(d)
 		kind := venue.VerdictApproval
 		refuse := func(reason string) {
-			g.counts[refusalRef{locale: refusalLocale(locale, d.Variant), kind: kind, reason: reason}]++
+			if g.viaToken {
+				// Whatever else is wrong with the record, a token carried
+				// it: one reason, counted once for the unit, no unit named.
+				reason = venue.RefusedTokenApproval
+				g.refuseForToken(ref, refusalLocale(locale, d.Variant), kind)
+			} else {
+				g.counts[refusalRef{locale: refusalLocale(locale, d.Variant), kind: kind, reason: reason}]++
+			}
 			if inLedger && prior.CarriesVerdict() {
 				// The venue holds a verdict of its own here. Writing the basis
 				// would erase it, which is how a refusal turns into the very
@@ -1096,9 +1176,10 @@ func (g *pushGovernor) report() venue.PushGovernance {
 		total += r.Count
 	}
 	return venue.PushGovernance{
-		Refusals:       refusals,
-		Units:          g.units,
-		UnitsTruncated: total > len(g.units),
+		Refusals: refusals,
+		Units:    g.units,
+		// A refusal that names no unit by design is not a truncated list.
+		UnitsTruncated: total-g.unnamed > len(g.units),
 	}
 }
 

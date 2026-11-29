@@ -131,6 +131,31 @@ Pushed 47 blocks (12 uploaded), 512 words (scanned 12 files)
 The last line shows the project's record updated to the server's answer, so
 the next push does not send the same refused verdicts again.
 
+An approval of the source follows the same rules, with the source language as
+the language you need review permission for. Without it the source is stored
+unapproved, and the push reports the approval it did not accept:
+
+```
+1 approval not accepted for en: approving the source needs review permission for the source language
+```
+
+Your project keeps its record of that approval. When a colleague who holds the
+permission pushes the same record, the server accepts the approval as theirs.
+A workspace whose policy blocks approving your own work accepts no source
+approval by push, because the server keeps no record of who wrote a source.
+
+A push made with an API token carries no approvals, whatever the token's scope.
+This is what a CI run does. The content is stored unapproved, the push reports
+how many approvals it did not carry, and the project's record keeps every one
+of them:
+
+```
+3 approvals not accepted for fr-FR: an API token carries no approvals: a person approves with their own sign-in
+```
+
+Those approvals reach the server when a reviewer pushes the same record with
+their own sign-in, or approves in the web app.
+
 Withdrawing an approval needs the same permission. A push that lowers a target
 the server holds as approved, with the translation and its source unchanged,
 withdraws the approval. The withdrawal applies only when you hold review

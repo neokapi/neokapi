@@ -59,6 +59,34 @@ func TestPropsForStore_NoStatus(t *testing.T) {
 	assert.Equal(t, b.Properties, PropsForStore(b))
 }
 
+// The status key comes off alone. A block's other properties stay, the settle
+// stamp among them, a block that does not name the key is left as it is, a
+// block it was the only property of ends with none, and the status of the
+// block's own edition is not a property and stays.
+func TestDropSourceStatusProperty(t *testing.T) {
+	named := &model.Block{Properties: map[string]string{
+		"level": "2", PropSettledRevision: "r:1", PropSourceStatus: "established",
+	}}
+	only := &model.Block{Properties: map[string]string{PropSourceStatus: "established"}}
+	plain := &model.Block{Properties: map[string]string{"level": "2"}}
+	empty := &model.Block{Properties: map[string]string{}}
+	none := &model.Block{}
+	approved := &model.Block{Properties: map[string]string{PropSourceStatus: "written"}}
+	approved.SetSourceText("Hello")
+	approved.SetEditionStatus(approved.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
+
+	DropSourceStatusProperty([]*model.Block{named, only, plain, empty, none, nil, approved})
+
+	assert.Equal(t, map[string]string{"level": "2", PropSettledRevision: "r:1"}, named.Properties)
+	assert.Nil(t, only.Properties)
+	assert.Equal(t, map[string]string{"level": "2"}, plain.Properties)
+	assert.Equal(t, map[string]string{}, empty.Properties, "a block that did not name the key is not touched")
+	assert.Nil(t, none.Properties)
+	assert.Nil(t, approved.Properties)
+	src, _ := approved.Edition(approved.Authoritative(model.AuthorityPolicy{}))
+	assert.Equal(t, model.Status(model.SourceStatusEstablished), src.Status)
+}
+
 func TestTranslateAfterFor(t *testing.T) {
 	assert.Equal(t, model.TranslateAfterWritten, TranslateAfterFor(nil), "nil project → default")
 	assert.Equal(t, model.TranslateAfterWritten, TranslateAfterFor(&Project{}), "unset → default")

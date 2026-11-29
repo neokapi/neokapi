@@ -83,17 +83,22 @@ func (a pushApply) StoreItem(ctx context.Context, projectID, stream string, item
 	return storeItemTx(ctx, a.tx, projectID, stream, item)
 }
 
+// StoreBlocks stores a push's blocks that name no item, without a source
+// status named as a property, as PostgresStore.StoreBlocks does.
 func (a pushApply) StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error {
 	if err := a.hold(ctx, projectID, stream); err != nil {
 		return err
 	}
+	platstore.DropSourceStatusProperty(blocks)
 	return storeBlocksTx(a.attributed(ctx), a.tx, projectID, stream, "", blocks, nil)
 }
 
+// StoreBlocksForItem is StoreBlocks for the blocks of one item.
 func (a pushApply) StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error {
 	if err := a.hold(ctx, projectID, stream); err != nil {
 		return err
 	}
+	platstore.DropSourceStatusProperty(blocks)
 	return storeBlocksTx(a.attributed(ctx), a.tx, projectID, stream, itemName, blocks, nil)
 }
 

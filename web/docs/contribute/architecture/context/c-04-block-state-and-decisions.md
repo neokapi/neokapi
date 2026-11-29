@@ -684,6 +684,11 @@ ends compute the same record, so the decision component of the freshness ref
 agrees again and the next push has nothing to send. Without that step the two
 folds differ for good, and every push re-sends the same refused approvals.
 
+A refused approval of a source is the exception. The venue stores the source
+unapproved, counts the refusal under a reason of its own and names no unit, and
+the project keeps its record. A later push by someone the venue accepts carries
+the same record, and the venue records the approval as theirs.
+
 The venue declines the other direction on the same terms. A push whose record
 takes back an established block the venue holds, over the same translation of the same
 source, is a withdrawal, and the venue applies it only for a pusher holding

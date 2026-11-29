@@ -24,6 +24,22 @@ const (
 	// RefusedSeparationOfDuties: the workspace policy refuses a verdict on work
 	// the decider wrote themselves.
 	RefusedSeparationOfDuties = "separation of duties"
+	// RefusedSourceApproval: the push approves a source, and the pusher does
+	// not hold review permission for the source language. The source is stored
+	// without the approval. The venue counts the refusal and names no unit for
+	// it, and the reason is its own, so a producer keeps its approval record:
+	// a later push by someone who holds the permission carries it. A refused
+	// source approval under the separation-of-duties policy is counted the
+	// same way, with no unit named.
+	RefusedSourceApproval = "approving the source needs review permission for the source language"
+	// RefusedTokenApproval: an API token made the push, and a push made with
+	// one carries no approval, of a source or of a translation, whatever the
+	// token's scopes. A token does not show who approved. The content is
+	// stored unapproved. The venue counts each approval once and names no unit
+	// for it, so a producer keeps its approval records untouched, and they
+	// reach the venue when a person pushes with their own sign-in or approves
+	// there.
+	RefusedTokenApproval = "an API token carries no approvals: a person approves with their own sign-in"
 	// RefusedEstablishedWithdrawal: the push lowers a target the venue holds
 	// at established, keeping the translation and the source the decision
 	// blessed, and the pusher does not hold review permission for that

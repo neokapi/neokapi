@@ -73,6 +73,8 @@ type AuthStore interface {
 	// API tokens
 	CreateAPIToken(ctx context.Context, token *platauth.APIToken, tokenHash string) error
 	GetAPITokenByHash(ctx context.Context, tokenHash string) (*platauth.APIToken, error)
+	// GetAPITokenByID returns the token with id, for a JWT exchanged for it.
+	GetAPITokenByID(ctx context.Context, id string) (*platauth.APIToken, error)
 	ListAPITokens(ctx context.Context, workspaceID string) ([]*platauth.APIToken, error)
 	DeleteAPIToken(ctx context.Context, id string) error
 	UpdateAPITokenLastUsed(ctx context.Context, id string) error

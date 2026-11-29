@@ -37,7 +37,7 @@ func TestAPushIsNotRefusedForADecisionItsOwnRemovalTakesAway(t *testing.T) {
 	}})
 	require.NoError(t, err)
 	declaration := with(declaring([]string{"**"}, treeOf(map[string][]*pb.SyncBlock{"en.json": blocks})),
-		map[string]any{"actor_id": "u-reviewer"})
+		map[string]any{"actor_id": "u-reviewer", "actor_review": PushReviewReach{Review: true}})
 
 	first := uploadPush(t, deps, "job-decision-order-1", projectID, blocks,
 		with(declaration, map[string]any{"decisions": json.RawMessage(approval)}))

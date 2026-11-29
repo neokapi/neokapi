@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -53,8 +54,21 @@ func validateSessionCookie(c *echo.Context, jwtSecret string) *platauth.Claims {
 }
 
 // setClaimsOnContext sets user claims on both the Echo context and the request
-// context (for actor attribution in events emitted by the ContentStore).
-func setClaimsOnContext(c *echo.Context, claims *platauth.Claims) {
+// context (for actor attribution in events emitted by the ContentStore). A JWT
+// exchanged for an API token is that token's request: the token is loaded
+// again, and a deleted or expired one, or one another member holds, refuses
+// the request: ok is false and err is what writing the refusal returned.
+func setClaimsOnContext(c *echo.Context, claims *platauth.Claims, authStore auth.AuthStore) (ok bool, err error) {
+	var apiToken *platauth.APIToken
+	if claims.TokenID != "" {
+		t, err := exchangedToken(c.Request().Context(), claims, authStore)
+		if err != nil {
+			slog.WarnContext(c.Request().Context(), "exchanged token refused",
+				"path", c.Path(), "reference", requestID(c), "token_id", claims.TokenID, "error", err)
+			return false, c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid token"})
+		}
+		apiToken = t
+	}
 	c.Set("user_id", claims.Subject)
 	c.Set("email", claims.Email)
 	c.Set("name", claims.Name)
@@ -67,8 +81,55 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims) {
 	// Attribution for content writes (block_history / change_log). The
 	// request id is the default correlation id; push/merge handlers override it.
 	ctx = bstore.WithChangeContext(ctx, bstore.ChangeContext{Actor: claims.Subject, CorrelationID: meta.RequestID})
+	if apiToken != nil {
+		ctx = setAPITokenOnContext(c, ctx, apiToken)
+	}
 	c.SetRequest(c.Request().WithContext(ctx))
+	return true, nil
 }
+
+// errExchangedToken is every reason an exchanged JWT's token no longer stands.
+var errExchangedToken = errors.New("the api token the jwt was exchanged for no longer stands")
+
+// exchangedToken loads the API token claims was exchanged for. With no store
+// it cannot be checked, and is refused.
+func exchangedToken(ctx context.Context, claims *platauth.Claims, authStore auth.AuthStore) (*platauth.APIToken, error) {
+	if authStore == nil {
+		return nil, fmt.Errorf("%w: no auth store", errExchangedToken)
+	}
+	t, err := authStore.GetAPITokenByID(ctx, claims.TokenID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errExchangedToken, err)
+	}
+	if t.UserID != claims.Subject {
+		return nil, fmt.Errorf("%w: held by another member", errExchangedToken)
+	}
+	if t.ExpiresAt != nil && time.Now().After(*t.ExpiresAt) {
+		return nil, fmt.Errorf("%w: expired", errExchangedToken)
+	}
+	return t, nil
+}
+
+// setAPITokenOnContext records on c the API token t that authenticated the
+// request, and returns ctx carrying the tool a tool token acts as.
+func setAPITokenOnContext(c *echo.Context, ctx context.Context, t *platauth.APIToken) context.Context {
+	c.Set(apiTokenKey, t)
+	c.Set("api_token_id", t.ID)
+	c.Set("api_token_scopes", t.Scopes)
+	// A tool token acts as the tool. user_id stays the member who issued it,
+	// who is accountable and whose membership resolves the permissions; the
+	// tool is recorded as who did the work. See requestActor.
+	if t.IsTool() {
+		c.Set("author_identity", t.AuthorIdentity())
+		c.Set(toolNameKey, t.ToolName)
+		ctx = platev.WithTool(ctx, platev.Tool{Name: t.ToolName, TokenID: t.ID})
+	}
+	return ctx
+}
+
+// apiTokenKey is the echo context key holding the *platauth.APIToken that
+// authenticated the request, directly or through an exchanged JWT.
+const apiTokenKey = "api_token"
 
 // requestMeta extracts audit-relevant request metadata from the echo context.
 func requestMeta(c *echo.Context) platev.RequestMeta {
@@ -117,7 +178,9 @@ func AuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.MiddlewareF
 				if authStore != nil {
 					ensureUserExists(c.Request().Context(), authStore, claims)
 				}
-				setClaimsOnContext(c, claims)
+				if ok, err := setClaimsOnContext(c, claims, authStore); !ok {
+					return err
+				}
 				return next(c)
 			}
 
@@ -127,7 +190,9 @@ func AuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.MiddlewareF
 				if err := enforceCSRFForCookie(c); err != nil {
 					return err
 				}
-				setClaimsOnContext(c, claims)
+				if ok, err := setClaimsOnContext(c, claims, authStore); !ok {
+					return err
+				}
 				return next(c)
 			}
 
@@ -176,16 +241,7 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 	c.Set("user_id", user.ID)
 	c.Set("email", user.Email)
 	c.Set("name", user.Name)
-	c.Set("api_token_id", apiToken.ID)
-	c.Set("api_token_scopes", apiToken.Scopes)
-	// A tool token acts as the tool. user_id stays the member who issued it,
-	// who is accountable and whose membership resolves the permissions; the
-	// tool is recorded as who did the work. See requestActor.
-	if apiToken.IsTool() {
-		c.Set("author_identity", apiToken.AuthorIdentity())
-		c.Set(toolNameKey, apiToken.ToolName)
-		ctx = platev.WithTool(ctx, platev.Tool{Name: apiToken.ToolName, TokenID: apiToken.ID})
-	}
+	ctx = setAPITokenOnContext(c, ctx, apiToken)
 	// Propagate actor into the request context for event attribution.
 	ctx = platev.WithActor(ctx, user.ID, user.Name)
 	ctx = platev.WithRequestMeta(ctx, requestMeta(c))
@@ -258,7 +314,9 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 						"path", c.Path(), "reference", requestID(c), "error", err)
 					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid token"})
 				}
-				setClaimsOnContext(c, claims)
+				if ok, err := setClaimsOnContext(c, claims, authStore); !ok {
+					return err
+				}
 				return next(c)
 			}
 
@@ -268,7 +326,9 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 				if err := enforceCSRFForCookie(c); err != nil {
 					return err
 				}
-				setClaimsOnContext(c, claims)
+				if ok, err := setClaimsOnContext(c, claims, authStore); !ok {
+					return err
+				}
 				return next(c)
 			}
 

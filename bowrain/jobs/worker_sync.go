@@ -32,10 +32,14 @@ type syncPushManifest struct {
 	ActorID   string          `json:"actor_id"`
 	// ActorTool and ActorTokenID name the tool and its token when a tool
 	// token made the push; ActorID is then the member who issued it.
-	ActorTool     string `json:"actor_tool"`
-	ActorTokenID  string `json:"actor_token_id"`
-	WorkspaceSlug string `json:"workspace_slug"`
-	ConnectorID   string `json:"connector_id"`
+	ActorTool    string `json:"actor_tool"`
+	ActorTokenID string `json:"actor_token_id"`
+	// ActorReview is what the request that committed the push could review,
+	// which the commit handler records and no client sets. Absent on a push
+	// committed by a server older than the record.
+	ActorReview   *PushReviewReach `json:"actor_review,omitempty"`
+	WorkspaceSlug string           `json:"workspace_slug"`
+	ConnectorID   string           `json:"connector_id"`
 	// Contexts is the context content type: the collections the recipe
 	// declares. It rides in the manifest so the structure lands in the same
 	// transaction as the items stored into it (see worker_context.go).
@@ -317,7 +321,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// hand, the workspace policy, and the pusher's review permission for each
 	// language a verdict or a withdrawn establishment names. A push that carries
 	// neither resolves no permission at all.
-	gov, gerr := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, staged, decisions)
+	gov, gerr := newPushGovernor(ctx, deps, projectID, stream, workspaceID, projectRow.DefaultSourceLanguage, manifest.ActorID, manifest.ActorReview, staged, decisions)
 	if gerr != nil {
 		markJobFailed(ctx, deps, job.ID, gerr.Error())
 		return gerr

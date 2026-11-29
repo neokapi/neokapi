@@ -551,11 +551,16 @@ func scanItem(row scanner) (*platstore.Item, error) {
 // Block storage
 // ---------------------------------------------------------------------------
 
+// StoreBlocks stores the blocks it is handed. A source status named as a
+// property comes off them first (platstore.DropSourceStatusProperty).
 func (s *SQLiteStore) StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error {
+	platstore.DropSourceStatusProperty(blocks)
 	return s.storeBlocks(ctx, projectID, stream, "", blocks, nil)
 }
 
+// StoreBlocksForItem is StoreBlocks for the blocks of one item.
 func (s *SQLiteStore) StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error {
+	platstore.DropSourceStatusProperty(blocks)
 	return s.storeBlocks(ctx, projectID, stream, itemName, blocks, nil)
 }
 
