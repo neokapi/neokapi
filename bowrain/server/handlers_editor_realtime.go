@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -133,6 +134,13 @@ type blockReviewInput struct {
 	// Ledger, when set, is the decision ledger a pass of many decisions writes
 	// through; nil opens one for the decision.
 	Ledger *reviewLedger
+	// Audit, when set, is the audit event of a decision that moves the
+	// target from one rung to another, or false for none. It is staged on
+	// the block write (bowrain/auditoutbox), so the record commits with the
+	// rung it records, and published once the write has committed. The
+	// record follows the rung: a change set that refuses a later operation
+	// keeps the rung this one moved, and its record.
+	Audit func(from, to model.TargetStatus) (auditEvent, bool)
 }
 
 // blockReviewOutcome reports what the review did to one block.
@@ -149,6 +157,9 @@ type blockReviewOutcome struct {
 	// idempotent re-approve advances nothing and neither does signing off a
 	// target that was already reviewed.
 	Approval bool
+	// Audited is true when the decision's audit event was staged on the
+	// block write and published (blockReviewInput.Audit).
+	Audited bool
 	// Changed is false when the call moved no rung: a re-approve of an
 	// established target, a rejection of a target already in draft, or an
 	// un-review with nothing to demote.
@@ -178,6 +189,12 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 	// lands on the wording that was judged. out is what the decision leaves.
 	var out blockReviewOutcome
 	clearedLegacy := false
+	var audit stagedAudit
+	if in.Audit != nil {
+		// The batch the store's write records its audit events from. The
+		// decision's event joins it once the write knows the rungs.
+		ctx, _ = auditoutbox.Ensure(ctx)
+	}
 	sb, err := s.ContentStore.UpdateBlock(ctx, in.ProjectID, in.Stream, in.BlockID, func(sb *venue.StoredBlock) error {
 		if err := checkBaseRevision(sb, loc, req.BaseRevision); err != nil {
 			return err
@@ -239,8 +256,16 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 		target.Status = model.Status(status)
 		sb.Block.SetTargetEdition(model.Variant(loc), target)
 		out = blockReviewOutcome{HadTarget: true, From: from, Status: status, Approval: approval, Changed: from != status}
+		if in.Audit != nil && out.Changed {
+			if ev, ok := in.Audit(from, status); ok {
+				_, audit = s.stageAudit(ctx, c, ev)
+			}
+		}
 		return nil
 	})
+	if err != nil {
+		audit.done(err)
+	}
 	switch {
 	case nothingToWrite(err):
 		// No rung moves, and the decision may still be new: a second
@@ -265,6 +290,10 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 	// ledger is what travels to the client on pull, where the same record
 	// lands in the project's committed state.
 	out.Recorded = s.recordReviewDecision(ctx, c, in.Ledger, in.ProjectID, in.Stream, sb, req.TargetLocale, out.Status, req, out.Changed)
+	if audit.in != nil {
+		audit.done(nil)
+		out.Audited = true
+	}
 	s.emitEditorBlockChange(c, in.ProjectID, in.BlockID, req.ItemName, in.Stream, "updated")
 
 	return out, nil

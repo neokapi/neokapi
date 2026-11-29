@@ -532,6 +532,11 @@
       "description": "event claims: one act per consumer and event",
       "identity": "2d6926472925fbb57a598b94c85d9b55",
       "names": ["event claims: one act per consumer and event"]
+    },
+    "69": {
+      "description": "the audit trail's outbox",
+      "identity": "e35581fc5e0548f5901b6fde1b5b50c0",
+      "names": ["the audit trail's outbox"]
     }
   },
   "tb_schema_migrations": {

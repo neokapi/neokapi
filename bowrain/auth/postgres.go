@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/id"
@@ -295,7 +296,7 @@ func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID s
 	if !platauth.ValidRoles[role] {
 		return fmt.Errorf("invalid role: %s", role)
 	}
-	_, err := s.db.ExecContext(ctx,
+	_, err := s.audited(ctx).ExecContext(ctx,
 		`INSERT INTO workspace_members (workspace_id, user_id, role, joined_at) VALUES ($1, $2, $3, $4)`,
 		workspaceID, userID, string(role), time.Now().UTC())
 	if err != nil {
@@ -305,7 +306,7 @@ func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID s
 }
 
 func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string) error {
-	res, err := s.db.ExecContext(ctx,
+	res, err := s.audited(ctx).ExecContext(ctx,
 		`DELETE FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
 		workspaceID, userID)
 	if err != nil {
@@ -322,7 +323,7 @@ func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID 
 	if !platauth.ValidRoles[role] {
 		return fmt.Errorf("invalid role: %s", role)
 	}
-	res, err := s.db.ExecContext(ctx,
+	res, err := s.audited(ctx).ExecContext(ctx,
 		`UPDATE workspace_members SET role=$1 WHERE workspace_id=$2 AND user_id=$3`,
 		string(role), workspaceID, userID)
 	if err != nil {
@@ -832,7 +833,7 @@ func (s *PostgresAuthStore) CreateRoleTemplate(ctx context.Context, rt *platauth
 		rt.CreatedAt = now
 	}
 	rt.UpdatedAt = now
-	_, err := s.db.ExecContext(ctx,
+	_, err := s.audited(ctx).ExecContext(ctx,
 		`INSERT INTO role_templates (id, workspace_id, name, display_name, description, permissions, is_builtin, position, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		rt.ID, rt.WorkspaceID, rt.Name, rt.DisplayName, rt.Description,
@@ -873,7 +874,7 @@ func (s *PostgresAuthStore) ListRoleTemplates(ctx context.Context, workspaceID s
 
 func (s *PostgresAuthStore) UpdateRoleTemplate(ctx context.Context, rt *platauth.RoleTemplate) error {
 	rt.UpdatedAt = time.Now().UTC()
-	res, err := s.db.ExecContext(ctx,
+	res, err := s.audited(ctx).ExecContext(ctx,
 		`UPDATE role_templates SET name=$1, display_name=$2, description=$3, permissions=$4, position=$5, updated_at=$6
 		 WHERE workspace_id=$7 AND id=$8`,
 		rt.Name, rt.DisplayName, rt.Description, int64(rt.Permissions), rt.Position, rt.UpdatedAt,
@@ -889,7 +890,7 @@ func (s *PostgresAuthStore) UpdateRoleTemplate(ctx context.Context, rt *platauth
 }
 
 func (s *PostgresAuthStore) DeleteRoleTemplate(ctx context.Context, workspaceID, roleID string) error {
-	res, err := s.db.ExecContext(ctx,
+	res, err := s.audited(ctx).ExecContext(ctx,
 		`DELETE FROM role_templates WHERE workspace_id=$1 AND id=$2 AND is_builtin = FALSE`,
 		workspaceID, roleID)
 	if err != nil {
@@ -933,7 +934,7 @@ func (s *PostgresAuthStore) AddProjectMember(ctx context.Context, pm *platauth.P
 	if billedTo == "" {
 		billedTo = pm.WorkspaceID
 	}
-	_, err := s.db.ExecContext(ctx,
+	_, err := s.audited(ctx).ExecContext(ctx,
 		`INSERT INTO project_members (project_id, user_id, role_id, workspace_id, languages, coordinates, billed_to_workspace_id, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		pm.ProjectID, pm.UserID, pm.RoleID, pm.WorkspaceID, langs,
@@ -978,7 +979,7 @@ func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *plataut
 	if len(pm.Languages) > 0 {
 		langs = marshalLanguages(pm.Languages)
 	}
-	res, err := s.db.ExecContext(ctx,
+	res, err := s.audited(ctx).ExecContext(ctx,
 		`UPDATE project_members SET role_id=$1, languages=$2, coordinates=$3 WHERE project_id=$4 AND user_id=$5`,
 		pm.RoleID, langs, platauth.MarshalCoordinates(pm.Coordinates), pm.ProjectID, pm.UserID)
 	if err != nil {
@@ -992,7 +993,7 @@ func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *plataut
 }
 
 func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, userID string) error {
-	res, err := s.db.ExecContext(ctx,
+	res, err := s.audited(ctx).ExecContext(ctx,
 		`DELETE FROM project_members WHERE project_id=$1 AND user_id=$2`,
 		projectID, userID)
 	if err != nil {
@@ -1184,4 +1185,39 @@ func scanProjectMemberPg(row scanner) (*platauth.ProjectMembership, error) {
 	pm.Languages = unmarshalLanguages(langsStr)
 	pm.Coordinates = platauth.UnmarshalCoordinates(coordsStr)
 	return &pm, nil
+}
+
+// audited is the executor of one single-statement membership or role write.
+// When ctx stages audit events (bowrain/auditoutbox), the statement and the
+// events' outbox rows run on one transaction, so the trail's intent commits
+// with the change; otherwise the statement runs on the pool.
+func (s *PostgresAuthStore) audited(ctx context.Context) storage.Execer {
+	if auditoutbox.From(ctx) == nil {
+		return s.db
+	}
+	return auditedExec{db: s.db}
+}
+
+type auditedExec struct{ db *storage.PgDB }
+
+// ExecContext runs the statement and the staged events on one transaction. A
+// statement that changed no row is rolled back with the events: the caller
+// reports it as not found, and there is no change to record.
+func (a auditedExec) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	tx, err := a.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin audited write: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return res, err
+	}
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
+		return nil, fmt.Errorf("commit audited write: %w", err)
+	}
+	return res, nil
 }

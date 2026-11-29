@@ -40,6 +40,9 @@ type pushApplyRecord struct {
 	TermsEvents []knowledge.MergeEvent     `json:"terms_events,omitempty"`
 	Digest      *knowledge.ChangeSetDigest `json:"digest,omitempty"`
 	SubmittedID string                     `json:"submitted_id,omitempty"`
+	// Correlation is the id the push's block history and change log rows
+	// carry, which the push.completed record names.
+	Correlation string `json:"correlation,omitempty"`
 }
 
 func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *contextReconcileResult, terms *termspush.Result) pushApplyRecord {
@@ -165,6 +168,9 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 			// on: the server keeps them and their content.
 			"undeclared_collections": strings.Join(rec.Undeclared, ","),
 			"workspace_slug":         manifest.WorkspaceSlug,
+			// The id the push's change log rows carry, so the audit trail
+			// names the content the push wrote.
+			"correlation_id": rec.Correlation,
 		}),
 	})
 }

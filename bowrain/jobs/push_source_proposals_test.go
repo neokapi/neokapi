@@ -78,6 +78,20 @@ func TestPushedSourceApproval_FilesOneProposal(t *testing.T) {
 		assert.Equal(t, "u-writer", events[0].Actor)
 		assert.Equal(t, "true", events[0].Data["new"])
 		assert.Equal(t, "job-first", events[0].Data["push_job_id"])
+		db := deps.ContentStore.(*bstore.PostgresStore).SQLDB()
+		var intents int
+		require.NoError(t, db.QueryRowContext(t.Context(),
+			`SELECT COUNT(*) FROM audit_outbox WHERE event_id = $1`, events[0].ID).Scan(&intents))
+		assert.Equal(t, 1, intents, "the proposal's audit intent committed with the push, under the id the bus carried")
+
+		// The push's own record names the correlation id its change log rows carry.
+		completed := publishedOf(bus, platev.EventPushCompleted)
+		require.Len(t, completed, 1)
+		var logged int
+		require.NoError(t, db.QueryRowContext(t.Context(),
+			`SELECT COUNT(*) FROM change_log WHERE project_id = $1 AND correlation_id = $2`,
+			pid, completed[0].Data["correlation_id"]).Scan(&logged))
+		assert.Positive(t, logged)
 
 		require.NoError(t, approved(pid, "u-writer").run(t, deps, "job-again"))
 		proposals = openApprovals(t, deps, pid)

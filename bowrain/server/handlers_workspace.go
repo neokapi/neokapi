@@ -360,16 +360,18 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	// is checked where a membership becomes custodial (HandleAddProjectMember).
 
 	role := platauth.Role(req.Role)
-	if err := s.AuthStore.AddMember(ctx, w.ID, req.UserID, role); err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
-	}
-	s.emitAudit(c, auditEvent{
+	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		WorkspaceID:  w.ID,
 		ResourceType: "workspace_member",
 		ResourceID:   req.UserID,
 		Data:         map[string]string{"role": string(role), "scope": "workspace"},
 	})
+	err = s.AuthStore.AddMember(ctx, w.ID, req.UserID, role)
+	audit.done(err)
+	if err != nil {
+		return apiErr(c, http.StatusBadRequest, err.Error())
+	}
 	return c.JSON(http.StatusCreated, map[string]string{"status": "added"})
 }
 
@@ -392,16 +394,18 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	}
 
 	role := platauth.Role(req.Role)
-	if err := s.AuthStore.UpdateRole(c.Request().Context(), w.ID, c.Param("uid"), role); err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
-	}
-	s.emitAudit(c, auditEvent{
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRoleChanged,
 		WorkspaceID:  w.ID,
 		ResourceType: "workspace_member",
 		ResourceID:   c.Param("uid"),
 		After:        map[string]string{"role": string(role), "scope": "workspace"},
 	})
+	err = s.AuthStore.UpdateRole(ctx, w.ID, c.Param("uid"), role)
+	audit.done(err)
+	if err != nil {
+		return apiErr(c, http.StatusBadRequest, err.Error())
+	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "updated"})
 }
 
@@ -416,16 +420,18 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 	if err != nil {
 		return apiErr(c, http.StatusNotFound, err.Error())
 	}
-	if err := s.AuthStore.RemoveMember(c.Request().Context(), w.ID, c.Param("uid")); err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
-	}
-	s.emitAudit(c, auditEvent{
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRemoved,
 		WorkspaceID:  w.ID,
 		ResourceType: "workspace_member",
 		ResourceID:   c.Param("uid"),
 		Data:         map[string]string{"scope": "workspace"},
 	})
+	err = s.AuthStore.RemoveMember(ctx, w.ID, c.Param("uid"))
+	audit.done(err)
+	if err != nil {
+		return apiErr(c, http.StatusNotFound, err.Error())
+	}
 	return c.NoContent(http.StatusNoContent)
 }
 

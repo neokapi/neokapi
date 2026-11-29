@@ -9,6 +9,7 @@ import (
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
 // ChainVerification reports the integrity of a hash chain.
@@ -47,16 +48,37 @@ func reMarshal(stored string) string {
 // hash from its stored columns, confirming the prev_hash links are intact. A
 // mismatch indicates the row (or an earlier one) was tampered with.
 func (a *AuditLogger) VerifyChain(ctx context.Context, chainKey string) (ChainVerification, error) {
-	result := ChainVerification{ChainKey: chainKey, Valid: true}
+	return verifyChain(ctx, a.db, chainKey)
+}
 
-	rows, err := a.db.QueryContext(ctx,
-		`SELECT id, event_type, actor, source, COALESCE(project_id,''), workspace_id,
+// verifyChain is VerifyChain on q.
+func verifyChain(ctx context.Context, q storage.Querier, chainKey string) (ChainVerification, error) {
+	v, _, err := verifyChainRange(ctx, q, chainKey, 0, 0)
+	return v, err
+}
+
+// verifyChainRange verifies at most limit rows of a chain (0 for no limit),
+// starting at the row with id fromID or the first after it, and returns the id
+// of the last row it verified. The first row read is the anchor, checked
+// against its own stored prev_hash, so a walk resumed at the last row an
+// earlier walk verified checks every link after it.
+func verifyChainRange(ctx context.Context, q storage.Querier, chainKey string, fromID int64, limit int) (ChainVerification, int64, error) {
+	result := ChainVerification{ChainKey: chainKey, Valid: true}
+	lastID := int64(0)
+
+	query := `SELECT id, event_type, actor, source, COALESCE(project_id,''), workspace_id,
 		        resource_type, resource_id, effect, data,
 		        COALESCE(before_state::text,''), COALESCE(after_state::text,''),
 		        request_id, ip, user_agent, causation_id, prev_hash, hash, created_at
-		 FROM audit_log WHERE chain_key = $1 ORDER BY id ASC`, chainKey)
+		 FROM audit_log WHERE chain_key = $1 AND id >= $2 ORDER BY id ASC`
+	args := []any{chainKey, fromID}
+	if limit > 0 {
+		query += ` LIMIT $3`
+		args = append(args, limit)
+	}
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return result, err
+		return result, lastID, err
 	}
 	defer rows.Close()
 
@@ -82,7 +104,7 @@ func (a *AuditLogger) VerifyChain(ctx context.Context, chainKey string) (ChainVe
 		if err := rows.Scan(&id, &etype, &ev.Actor, &ev.Source, &ev.ProjectID, &ev.WorkspaceID,
 			&ev.ResourceType, &ev.ResourceID, &ev.Effect, &dataJSON, &before, &after,
 			&ev.RequestID, &ev.IP, &ev.UserAgent, &ev.CausationID, &storedPv, &storedHs, &createdAt); err != nil {
-			return result, err
+			return result, lastID, err
 		}
 		ev.Type = platev.EventType(etype)
 		ev.Timestamp = createdAt
@@ -92,7 +114,7 @@ func (a *AuditLogger) VerifyChain(ctx context.Context, chainKey string) (ChainVe
 			result.Valid = false
 			result.BrokenAt = id
 			result.BrokenMsg = "prev_hash does not match preceding row (insertion, deletion, or reorder)"
-			return result, nil
+			return result, lastID, nil
 		}
 
 		canonical := canonicalPayload(ev, reMarshal(dataJSON), reMarshal(before), reMarshal(after))
@@ -102,21 +124,26 @@ func (a *AuditLogger) VerifyChain(ctx context.Context, chainKey string) (ChainVe
 			result.Valid = false
 			result.BrokenAt = id
 			result.BrokenMsg = "row hash does not match recomputed hash (tampered or schema drift)"
-			return result, nil
+			return result, lastID, nil
 		}
 		prevRowHash = storedHs
 		first = false
+		lastID = id
 	}
 	if err := rows.Err(); err != nil {
-		return result, err
+		return result, lastID, err
 	}
-	return result, nil
+	return result, lastID, nil
 }
 
 // ListChainKeys returns the distinct chains present, useful for a full audit
 // integrity sweep.
 func (a *AuditLogger) ListChainKeys(ctx context.Context) ([]string, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT DISTINCT chain_key FROM audit_log ORDER BY chain_key`)
+	return listChainKeys(ctx, a.db)
+}
+
+func listChainKeys(ctx context.Context, q storage.Querier) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT chain_key FROM audit_log ORDER BY chain_key`)
 	if err != nil {
 		return nil, err
 	}

@@ -2159,4 +2159,46 @@ var Migrations = []storage.Migration{
 				WHERE reported_at IS NULL AND (settled_at IS NULL OR error <> '');
 		`,
 	},
+	{
+		Version:     69,
+		Description: "the audit trail's outbox",
+		SQL: `
+			-- The audit event a change will publish, written on the change's
+			-- own transaction, so the intent to record it commits with the
+			-- change. The audit consumer deletes the row when it appends the
+			-- event to audit_log; a relay appends what is still here after a
+			-- grace period. So the table holds only intents not yet appended,
+			-- and an old row is a gap in the trail. created_at is the
+			-- database's clock, the one the relay and the gap report read.
+			-- payload is the event as JSON in a TEXT column: JSONB refuses an
+			-- escaped NUL, which would fail the change it records.
+			CREATE TABLE IF NOT EXISTS audit_outbox (
+				event_id     TEXT PRIMARY KEY,
+				event_type   TEXT NOT NULL,
+				project_id   TEXT NOT NULL DEFAULT '',
+				workspace_id TEXT NOT NULL DEFAULT '',
+				payload      TEXT NOT NULL,
+				created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				-- The relay's failed appends of this intent: how many, the
+				-- last error, when it may try again, and when it stopped
+				-- trying. A parked intent waits for a person and is listed
+				-- by the gap report; the relay passes over it.
+				attempts        INTEGER NOT NULL DEFAULT 0,
+				last_error      TEXT NOT NULL DEFAULT '',
+				next_attempt_at TIMESTAMPTZ,
+				parked_at       TIMESTAMPTZ
+			);
+			CREATE INDEX IF NOT EXISTS idx_audit_outbox_created ON audit_outbox (created_at);
+
+			-- The gap report asks, for each correlation id the change log
+			-- holds, whether an audit row names it by request id, causation
+			-- id or the correlation id in its data. Requests never write
+			-- audit_log: the audit consumer and the relay do, and an insert
+			-- that waits on the build is retried.
+			CREATE INDEX IF NOT EXISTS idx_audit_log_request ON audit_log (request_id) WHERE request_id <> '';
+			CREATE INDEX IF NOT EXISTS idx_audit_log_causation ON audit_log (causation_id) WHERE causation_id <> '';
+			CREATE INDEX IF NOT EXISTS idx_audit_log_correlation ON audit_log ((data->>'correlation_id'))
+				WHERE data ? 'correlation_id';
+		`,
+	},
 }
