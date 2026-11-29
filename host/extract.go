@@ -25,6 +25,7 @@ import (
 	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/version"
 	"github.com/neokapi/neokapi/host/output"
@@ -293,7 +294,7 @@ func (a *App) RunExtract(cmd Command) error {
 
 			sourceHash, err := project.HashFileIn(layout.Root, src.Path)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "extract: hash %s: %v\n", src.Path, err)
+				fmt.Fprintf(os.Stderr, "extract: hash %s: %s\n", termtext.Path(src.Path), termtext.Error(err))
 				failures++
 				continue
 			}
@@ -321,7 +322,7 @@ func (a *App) RunExtract(cmd Command) error {
 
 			revisions, err := interchangeRevisions(cmd.Context(), svc, filepath.ToSlash(src.Relative), tgt)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "extract: %s → %s: read the revisions its blocks carry: %v\n", src.Relative, tgt, err)
+				fmt.Fprintf(os.Stderr, "extract: %s → %s: read the revisions its blocks carry: %s\n", termtext.Path(src.Relative), termtext.Path(string(tgt)), termtext.Error(err))
 				failures++
 				continue
 			}
@@ -343,7 +344,7 @@ func (a *App) RunExtract(cmd Command) error {
 				revisions:      revisions,
 			})
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "extract: %s → %s: %v\n", src.Relative, tgt, err)
+				fmt.Fprintf(os.Stderr, "extract: %s → %s: %s\n", termtext.Path(src.Relative), termtext.Path(string(tgt)), termtext.Error(err))
 				failures++
 				continue
 			}

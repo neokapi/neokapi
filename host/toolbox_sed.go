@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/container"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/spf13/pflag"
 )
 
@@ -123,7 +124,7 @@ func (a *App) RunSed(ctx context.Context, cmd Command, args []string, prog sedPr
 	hadError := false
 	files, err := expandInputs(args, opts.Recursive, func(path string, err error) {
 		hadError = true
-		fmt.Fprintf(os.Stderr, "ksed: %s: %v\n", path, err)
+		fmt.Fprintf(os.Stderr, "ksed: %s: %s\n", termtext.Path(path), termtext.Error(err))
 	})
 	if err != nil {
 		return err
@@ -160,7 +161,7 @@ func (a *App) RunSed(ctx context.Context, cmd Command, args []string, prog sedPr
 				err = errBinaryStdout("use -i to edit the file in place, redirect stdout to a file, or pass --force")
 			}
 			hadError = true
-			fmt.Fprintf(os.Stderr, "ksed: %s: %v\n", DisplayName(file), err)
+			fmt.Fprintf(os.Stderr, "ksed: %s: %s\n", termtext.Path(DisplayName(file)), termtext.Error(err))
 		}
 	}
 	if opts.PrintOps {

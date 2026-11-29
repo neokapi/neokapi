@@ -11,27 +11,13 @@ import (
 	"github.com/neokapi/neokapi/core/translatability"
 )
 
-// content.go implements MDX-specific content surfacing (#928, treatment A). A
-// JSX element's text children are surfaced as content blocks — translatable
-// where the element's own classification allows it, visible to ingestion and
-// skipped by MT where it does not — while the surrounding structure (tags,
-// attributes, {expressions}, and all inter-token whitespace) stays in the
-// skeleton, so an untranslated read→write reproduces the source byte-for-byte.
-//
-// A child the MDX spec reads as block-level markdown, meaning one separated
-// from the markup around it by a blank line on both sides, goes to the markdown
-// reader instead (#2473), so a table inside a <TabItem> arrives as its cells.
-//
-// Each surfacing is SELF-VERIFYING: the splitter partitions the region into
-// segments whose concatenation must equal the region exactly. If it does not
-// (an ambiguous/unexpected shape), the splitter reports failure and the caller
-// falls back to emitting the whole region opaque — exactly as before — so the
-// byte-faithful round-trip (the primary acceptance bar) is never at risk.
-//
-// Surfacing is gated on BOTH r.cfg.ExtractNonTranslatableContent() (default
-// on; parity forces it off) AND the presence of a skeleton store (the faithful
-// write path). With the flag off the emitted part stream is byte-identical to
-// the opaque-only baseline.
+// content.go surfaces the text children and translatable attribute values of
+// a JSX element as content blocks (#928). The tags, expressions and white
+// space between them stay in the skeleton, so an unedited document is written
+// as it was read. A child separated from the markup by a blank line on both
+// sides is block-level markdown and goes to the markdown reader (#2473). The
+// segments must concatenate to the region, or the region stays opaque.
+// Surfacing needs ExtractNonTranslatableContent and a skeleton store.
 
 // contentSeg is one byte-contiguous slice of a region: either structural
 // skeleton (isChild=false) or a surfaceable non-translatable child text run
@@ -50,6 +36,9 @@ type contentSeg struct {
 	// blank line on both sides, which is where the MDX spec reads an element's
 	// children as block-level markdown rather than as text.
 	blockLevel bool
+	// attr names the attribute whose quoted value the segment is, or "" for
+	// a text child.
+	attr string
 }
 
 // blankLineIn reports whether a run of inter-token whitespace holds a blank
@@ -97,18 +86,6 @@ func segsReconstruct(segs []contentSeg, region []byte) bool {
 	return bytes.Equal(buf.Bytes(), region)
 }
 
-// splitJSXSegments partitions a block-level JSX region into structural
-// skeleton segments (tags, attributes, {expression} containers, and all
-// inter-tag whitespace) and surfaceable text-child segments (the trimmed prose
-// between tags). It returns ok=false if the region is not cleanly partitionable
-// (a stray `<`, an unbalanced construct, or a reconstruction mismatch), in
-// which case the caller preserves the region verbatim/opaque.
-//
-// A text child is trimmed of leading and trailing ASCII whitespace, with that
-// whitespace kept in the skeleton so round-trip stays byte-exact, and marked
-// blockLevel when a blank line separates it from the markup on both sides.
-// emitContentSegs sends a block-level child to the markdown reader and surfaces
-// the rest verbatim (a single run, no inline parse).
 // jsxTextTranslatable answers whether text directly inside element belongs to
 // the translator, from the W3C table the JSX transform uses.
 //
@@ -135,8 +112,16 @@ func jsxTextTranslatable(element string, promoted *[]string) bool {
 	}
 }
 
-// The second return names the elements promoted while splitting, so the
-// caller can report the inference.
+// splitJSXSegments partitions a block-level JSX region into skeleton
+// segments (tags, {expression} containers and the white space between them)
+// and child segments (a text child, or a translatable attribute value). It
+// returns ok=false when the region does not partition cleanly, and the caller
+// keeps the region opaque.
+//
+// A text child is trimmed of ASCII white space at its ends, which stays in
+// the skeleton, and is marked blockLevel when a blank line separates it from
+// the markup on both sides. The second return names the elements promoted
+// while splitting, so the caller can report the inference.
 func splitJSXSegments(span []byte) ([]contentSeg, []string, bool) {
 	var segs []contentSeg
 	n := len(span)
@@ -174,7 +159,7 @@ func splitJSXSegments(span []byte) ([]contentSeg, []string, bool) {
 			sc := &jsxScanner{body: span, pos: i}
 			tok, selfClosing := sc.consumeTag()
 			if tok == jsxOther || sc.pos <= i {
-				// Not a clean JSX tag (e.g. a literal `<` in text) — bail and
+				// Not a clean JSX tag (e.g. a literal `<` in text): bail and
 				// let the caller keep the region opaque.
 				return nil, nil, false
 			}
@@ -186,6 +171,7 @@ func splitJSXSegments(span []byte) ([]contentSeg, []string, bool) {
 					flushStruct(vs)
 					segs = append(segs, contentSeg{
 						text: span[vs:ve], isChild: true, element: name, translatable: true,
+						attr: av.name,
 					})
 					structStart = ve
 				}
@@ -224,7 +210,7 @@ func splitJSXSegments(span []byte) ([]contentSeg, []string, bool) {
 				ls++
 			}
 			if ls == i {
-				// Pure whitespace — leave it folded into the skeleton run.
+				// Pure whitespace stays in the skeleton run.
 				continue
 			}
 			te := i
@@ -264,13 +250,11 @@ func (r *Reader) emitContentSegs(ctx context.Context, ch chan<- model.PartResult
 		}
 		// A child the MDX spec reads as block-level markdown goes to the
 		// markdown reader, so a table arrives as its cells and a list as its
-		// items rather than as one string of markup. A translator handed the
-		// pipes and the delimiter row along with the words breaks the table by
-		// changing a column's width, and content memory keys on the markup
-		// (#2473). The byte-exact self-check decides whether the delegation
-		// holds; a child it cannot reconstruct falls through to the verbatim
-		// block below. An element whose text the translatability table rules
-		// out is markup rather than prose, so it is never delegated.
+		// items rather than as one string of markup (#2473). A child the
+		// byte-exact self-check cannot reconstruct falls through to the
+		// verbatim block below. An element whose text the translatability
+		// table rules out is markup rather than prose, so it is never
+		// delegated.
 		if s.blockLevel && s.translatable && r.skeletonStore != nil {
 			ok, err := r.emitMarkdownChild(ctx, ch, s.text, locale)
 			if err != nil {
@@ -297,8 +281,11 @@ func (r *Reader) emitContentSegs(ctx context.Context, ch chan<- model.PartResult
 		block.Translatable = s.translatable
 		block.PreserveWhitespace = true
 		// The segment is a byte slice of the region, so the writer must emit
-		// it unchanged — see BlockPropVerbatim.
+		// it unchanged. See BlockPropVerbatim.
 		block.Properties[BlockPropVerbatim] = "1"
+		if s.attr != "" {
+			block.Properties[BlockPropAttr] = s.attr
+		}
 		r.skelRef(id)
 		if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block}) {
 			return ctx.Err()
@@ -313,7 +300,7 @@ func (r *Reader) emitContentSegs(ctx context.Context, ch chan<- model.PartResult
 // what matters is that the bytes survive, and a run carrying its own delimiters
 // cannot have them separated from their content by a translator.
 //
-// Concatenating the result reproduces the input exactly — the invariant every
+// Concatenating the result reproduces the input exactly, the invariant every
 // surfaced segment in this file relies on. Text with no complete span comes
 // back as the single run it arrived as.
 //
@@ -401,9 +388,9 @@ func (r *Reader) emitJSX(ctx context.Context, ch chan<- model.PartResult, span [
 				r.notePromotion(el)
 			}
 			// The element is the structure its text children sit in, so it
-			// scopes their ordinals — as a list scopes its items.
+			// scopes their ordinals, as a list scopes its items.
 			defer r.naming.Push("jsx")()
-			return r.emitContentSegs(ctx, ch, segs, "jsx-text", "text", locale)
+			return r.emitContentSegs(ctx, ch, segs, blockTypeJSXText, "text", locale)
 		}
 	}
 	r.emitOpaque(ctx, ch, span, "jsx")

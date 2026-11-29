@@ -114,11 +114,17 @@ func (w *Writer) render(ctx context.Context, blocks map[string]*model.Block) err
 		}
 		// An email body has no inline-code syntax, so each code's original
 		// data is written back as text.
-		text := model.RenderRunsWithData(b.SourceRuns())
+		runs := b.SourceRuns()
 		var locale model.LocaleID
 		if !w.Locale.IsEmpty() && b.HasTarget(w.Locale) {
-			text, locale = model.RenderRunsWithData(b.TargetRuns(w.Locale)), w.Locale
-		} else if b.Name == "" && text == "" {
+			runs, locale = b.TargetRuns(w.Locale), w.Locale
+		}
+		if f.name == subjectField {
+			// A line break at an end of the subject is left out.
+			runs = w.KeptRuns(b, runs)
+		}
+		text := model.RenderRunsWithData(runs)
+		if locale.IsEmpty() && b.Name == "" && text == "" {
 			// A skeleton-only merge supplies a block ID and its available target.
 			continue
 		}
@@ -131,7 +137,7 @@ func (w *Writer) render(ctx context.Context, blocks map[string]*model.Block) err
 		if !utf8.ValidString(text) {
 			return fmt.Errorf("eml: %s edit is not UTF-8", f.name)
 		}
-		if f.name == "subject" {
+		if f.name == subjectField {
 			subject, err := encodeSubject(text, f.headers.newline)
 			if err != nil {
 				// A header value is one line: the subject block is refused,

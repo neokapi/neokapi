@@ -1,6 +1,7 @@
 package format_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -55,4 +56,58 @@ func TestTrimRunStartAndEnd(t *testing.T) {
 	assert.Equal(t, given, model.RunsEditText(runs), "the runs given are left as they were")
 	assert.Empty(t, format.TrimRunStart([]model.Run{model.TextR("\n\n")}, "\n"))
 	assert.Empty(t, format.TrimRunEnd([]model.Run{model.TextR("\n\n")}, "\n"))
+}
+
+// TestTrimEdgeLines pins the trim for a format that ends a block at its line:
+// the content is cut at a line break in the white space at an end, and white
+// space that reaches no line break stays.
+func TestTrimEdgeLines(t *testing.T) {
+	bold := []model.Run{model.PcOpenR(model.PcOpenRun{ID: "1"}), model.TextR("Hi\n"), model.PcCloseR(model.PcCloseRun{ID: "1"})}
+	for _, tc := range []struct {
+		name string
+		runs []model.Run
+		want string
+	}{
+		{"nothing at the ends", []model.Run{model.TextR(" Hello\tthere ")}, " Hello\tthere "},
+		{"a line break at the end", []model.Run{model.TextR("Hello\n")}, "Hello"},
+		{"a space before the line break stays", []model.Run{model.TextR("Hello \r\n")}, "Hello "},
+		{"white space after the line break goes", []model.Run{model.TextR("Hello"), model.TextR("\n "), model.TextR("\t")}, "Hello"},
+		{"a line break at the start", []model.Run{model.TextR("\nHello")}, "Hello"},
+		{"a space after the last line break stays", []model.Run{model.TextR(" \n"), model.TextR("\n Hello")}, " Hello"},
+		{"a line break inside stays", []model.Run{model.TextR("Hello\nthere")}, "Hello\nthere"},
+		{"the trim stops at an inline code", append(slices.Clone(bold), model.TextR("\n")), `<x id="1"/>Hi` + "\n" + `<x id="/1"/>`},
+		{"only white space keeps what follows the last line break", []model.Run{model.TextR(" \n ")}, " "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			given := model.RunsEditText(tc.runs)
+			got := format.TrimEdgeLines(tc.runs, " \t")
+			assert.Equal(t, tc.want, model.RunsEditText(got))
+			assert.Equal(t, given, model.RunsEditText(tc.runs), "the runs given are left as they were")
+			assert.Equal(t, tc.want, model.RunsEditText(format.TrimEdgeLines(got, " \t")), "a second trim changes nothing")
+		})
+	}
+}
+
+// TestTrimEdgesWithLineBreaks pins the trim for a format that drops white
+// space at an end whole when it holds a line break.
+func TestTrimEdgesWithLineBreaks(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		runs []model.Run
+		want string
+	}{
+		{"a space at each end stays", []model.Run{model.TextR(" Hello ")}, " Hello "},
+		{"white space with a line break at the end goes", []model.Run{model.TextR("Hello \n"), model.TextR(" ")}, "Hello"},
+		{"white space with a line break at the start goes", []model.Run{model.TextR(" "), model.TextR("\r Hello")}, "Hello"},
+		{"a line break inside stays", []model.Run{model.TextR("Hello \n there")}, "Hello \n there"},
+		{"only white space", []model.Run{model.TextR(" \n ")}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			given := model.RunsEditText(tc.runs)
+			got := format.TrimEdgesWithLineBreaks(tc.runs, " \t\f")
+			assert.Equal(t, tc.want, model.RunsEditText(got))
+			assert.Equal(t, given, model.RunsEditText(tc.runs), "the runs given are left as they were")
+			assert.Equal(t, tc.want, model.RunsEditText(format.TrimEdgesWithLineBreaks(got, " \t\f")), "a second trim changes nothing")
+		})
+	}
 }

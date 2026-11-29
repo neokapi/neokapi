@@ -114,6 +114,15 @@ integrity through a dedicated endpoint (`GET /:workspace/audit-log/verify`), whi
 walks the chain, recomputes each hash, and reports the first broken link if one
 exists. The log can also be forwarded to an external SIEM system.
 
+The entry for a block edit made on the platform, a membership or role change, a
+review decision, or a source approval a push sends for review is recorded on the
+same database transaction as the change itself. If the change
+commits and its entry has not reached the log a minute later, the server appends
+the entry from that record, so a restart or a lost message does not leave a change
+unrecorded. An instance administrator can read what the log is missing through a
+read-only report (`GET /api/admin/audit/gaps`): entries recorded but not yet
+appended, change sets that no entry names, and every chain that fails to verify.
+
 Content changes can be rolled back with history intact. A rollback restores a
 prior value as a new edit, so the record keeps both the mistake and its
 correction, and you can undo the restore too.

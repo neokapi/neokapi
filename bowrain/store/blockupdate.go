@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -47,7 +48,9 @@ func (s *PostgresStore) UpdateBlock(ctx context.Context, projectID, stream, bloc
 	if err := storeBlocksTx(ctx, tx, projectID, stream, "", []*model.Block{sb.Block}, nil); err != nil {
 		return sb, err
 	}
-	if err := tx.Commit(); err != nil {
+	// The audit events staged for this write, update's own among them,
+	// commit with it.
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
 		return sb, fmt.Errorf("commit block update: %w", err)
 	}
 	s.reportLapses(ctx, lapses)

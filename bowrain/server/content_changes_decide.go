@@ -193,6 +193,13 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		// Both were asked when the decision was prepared.
 		Elevate: func() error { return nil },
 		Ledger:  d.ledger,
+		// A decision that moves a rung records itself on the block write.
+		Audit: func(from, to model.TargetStatus) (auditEvent, bool) {
+			if d.quiet {
+				return auditEvent{}, false
+			}
+			return reviewDecisionAudit(d.proj.ID, d.stream, row.Block.ID, locale, from, to, req.Reviewed, req.Note, req.Reasons), true
+		},
 	})
 	if err != nil {
 		return "", decisionRefusal(err)
@@ -202,7 +209,7 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		// already stands.
 		return change.OpUnchanged, nil
 	}
-	if !d.quiet {
+	if !d.quiet && !out.Audited {
 		d.s.emitReviewDecisionAudit(d.c, d.proj.ID, d.stream, row.Block.ID, locale, out.From, out.Status, req.Reviewed, req.Note, req.Reasons)
 	}
 	d.applied++

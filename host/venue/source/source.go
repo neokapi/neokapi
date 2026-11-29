@@ -32,6 +32,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref/refcache"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
 	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
@@ -1496,7 +1497,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 					// every later translation behind a file that is never
 					// coming back. Skip it loudly and move on.
 					itemsRetired++
-					fmt.Fprintf(os.Stderr, "pull: skipping %s (%s): its source file is gone from this checkout, retired locally and still on the server\n", itemName, loc)
+					fmt.Fprintf(os.Stderr, "pull: skipping %s (%s): its source file is gone from this checkout, retired locally and still on the server\n", termtext.Path(itemName), termtext.Plain(loc, 0))
 					continue
 				}
 				formatName := c.detectFormat(absSource)

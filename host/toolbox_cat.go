@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // catBlock is one block in --json output.
@@ -30,7 +31,7 @@ func (a *App) RunCat(ctx context.Context, cmd Command, args []string, opts CatOp
 	hadError := false
 	files, err := expandInputs(args, opts.Recursive, func(path string, err error) {
 		hadError = true
-		fmt.Fprintf(os.Stderr, "kcat: %s: %v\n", path, err)
+		fmt.Fprintf(os.Stderr, "kcat: %s: %s\n", termtext.Path(path), termtext.Error(err))
 	})
 	if err != nil {
 		return err
@@ -61,9 +62,9 @@ func (a *App) RunCat(ctx context.Context, cmd Command, args []string, opts CatOp
 				return ferr
 			}
 			// Otherwise report the bad file and carry on, so one unparseable file
-			// doesn't abort the rest — matching kgrep/ksed and GNU `cat`.
+			// doesn't abort the rest, matching kgrep/ksed and GNU `cat`.
 			hadError = true
-			fmt.Fprintf(os.Stderr, "kcat: %s: %v\n", DisplayName(file), ferr)
+			fmt.Fprintf(os.Stderr, "kcat: %s: %s\n", termtext.Path(DisplayName(file)), termtext.Error(ferr))
 			continue
 		}
 	}

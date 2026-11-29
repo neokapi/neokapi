@@ -108,12 +108,32 @@ func (g *pushGovernor) proposedReport() []venue.ProposedApprovals {
 // proposal the push filed or refreshed, and one per proposal its source
 // writes lapsed. The server's source-approval summons reads the first to put
 // a new proposal in front of the people who may decide it.
+//
+// A push whose transaction recorded these events (stageAudit) publishes the
+// recorded ones instead, with the ids its outbox rows carry.
 func (g *pushGovernor) emitProposals(ctx context.Context, deps *WorkerDeps, projectID, stream string, lapses *platstore.SourceApprovalLapses) {
 	if deps.EventBus == nil {
 		return
 	}
+	if g.staged != nil {
+		for _, ev := range g.staged {
+			deps.EventBus.Publish(ev)
+		}
+		logLapses(ctx, lapses.All())
+		return
+	}
+	for _, ev := range g.proposalEvents(projectID, stream) {
+		deps.EventBus.Publish(ev)
+	}
+	EmitSourceApprovalLapses(ctx, deps.EventBus, "sync-worker", g.actor, lapses)
+}
+
+// proposalEvents are the source.approval.proposed records of the proposals
+// this push filed or refreshed.
+func (g *pushGovernor) proposalEvents(projectID, stream string) []platev.Event {
+	out := make([]platev.Event, 0, len(g.filed))
 	for _, f := range g.filed {
-		deps.EventBus.Publish(platev.Event{
+		out = append(out, platev.Event{
 			Type:         platev.EventSourceApprovalProposed,
 			Source:       "sync-worker",
 			ProjectID:    projectID,
@@ -135,7 +155,7 @@ func (g *pushGovernor) emitProposals(ctx context.Context, deps *WorkerDeps, proj
 			},
 		})
 	}
-	EmitSourceApprovalLapses(ctx, deps.EventBus, "sync-worker", g.actor, lapses)
+	return out
 }
 
 // EmitSourceApprovalLapses files one audit event per proposed approval a
@@ -150,11 +170,21 @@ func EmitLapsedSourceApprovals(ctx context.Context, bus platev.EventBus, source,
 	if bus == nil {
 		return
 	}
+	for _, ev := range LapsedSourceApprovalEvents(source, actor, lapsed) {
+		bus.Publish(ev)
+	}
+	logLapses(ctx, lapsed)
+}
+
+// LapsedSourceApprovalEvents are the source.approval.lapsed records of the
+// proposed approvals a write lapsed. actor is whoever made the write.
+func LapsedSourceApprovalEvents(source, actor string, lapsed []platstore.LapsedSourceApproval) []platev.Event {
 	if actor == "" {
 		actor = "system"
 	}
+	out := make([]platev.Event, 0, len(lapsed))
 	for _, l := range lapsed {
-		bus.Publish(platev.Event{
+		out = append(out, platev.Event{
 			Type:         platev.EventSourceApprovalLapsed,
 			Source:       source,
 			ProjectID:    l.ProjectID,
@@ -172,6 +202,12 @@ func EmitLapsedSourceApprovals(ctx context.Context, bus platev.EventBus, source,
 				"proposer":    l.Proposer,
 			},
 		})
+	}
+	return out
+}
+
+func logLapses(ctx context.Context, lapsed []platstore.LapsedSourceApproval) {
+	for _, l := range lapsed {
 		slog.InfoContext(ctx, "a proposed source approval lapsed: its source changed before anyone decided it",
 			"project", l.ProjectID, "proposal", l.ID, "unit", l.Unit)
 	}

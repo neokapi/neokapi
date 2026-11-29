@@ -122,39 +122,40 @@ func marshalOrEmpty(m map[string]string) string {
 // a gap no verification can find. Returning the error leaves the event pending
 // so a later delivery writes it.
 func (a *AuditLogger) handleEvent(ev platev.Event) error {
-	dataJSON, err := json.Marshal(ev.Data)
-	if err != nil || len(ev.Data) == 0 {
-		dataJSON = []byte("{}")
-	}
-	beforeJSON := marshalOrEmpty(ev.Before)
-	afterJSON := marshalOrEmpty(ev.After)
-
-	chainKey := chainKeyFor(ev)
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := a.insertChained(ctx, ev, chainKey, string(dataJSON), beforeJSON, afterJSON); err != nil {
+	dataJSON, beforeJSON, afterJSON := auditFields(ev)
+	if err := a.insertChained(ctx, ev, chainKeyFor(ev), dataJSON, beforeJSON, afterJSON); err != nil {
 		slog.Warn("audit logger failed to persist event", "event_id", ev.ID, "event_type", ev.Type, "error", err)
 		return err
 	}
 	return nil
 }
 
-// insertChained writes one audit row, linking it to the previous row in the same
-// chain via a SHA-256 hash chain. A per-chain advisory lock serializes writers
-// so the chain stays consistent under concurrency.
-//
-// The insert is keyed on the event id, so a redelivered event does not append a
-// second row for the same fact, which would break the chain's meaning as much
-// as a missing one. A conflicted insert commits as a no-op: the row is already
-// there, linked to whatever preceded it then.
+// auditFields is the JSON an audit row stores for the event's data, before and
+// after maps, in the form its hash is taken over.
+func auditFields(ev platev.Event) (dataJSON, beforeJSON, afterJSON string) {
+	data, err := json.Marshal(ev.Data)
+	if err != nil || len(ev.Data) == 0 {
+		data = []byte("{}")
+	}
+	return string(data), marshalOrEmpty(ev.Before), marshalOrEmpty(ev.After)
+}
+
 // auditChainInput is what an audit row's hash is taken over: the previous
 // row's hash and the row's canonical payload, joined with U+001E.
 func auditChainInput(prevHash, payload string) string {
 	return partjoin.Join(0x1e, partjoin.NULEscape, prevHash, payload)
 }
 
+// insertChained writes one audit row on a transaction of its own, and removes
+// the event's outbox intent (auditoutbox) on the same transaction, so a row
+// the bus delivered leaves nothing for the relay to append.
+//
+// The intent is deleted before the chain lock is taken. The relay takes the
+// intent's row lock first and the chain lock second, and the two orders must
+// agree or a delivery and a relay of the same event could deadlock.
 func (a *AuditLogger) insertChained(ctx context.Context, ev platev.Event, chainKey, dataJSON, beforeJSON, afterJSON string) error {
 	tx, err := a.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -162,22 +163,45 @@ func (a *AuditLogger) insertChained(ctx context.Context, ev platev.Event, chainK
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if ev.ID != "" {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM audit_outbox WHERE event_id = $1`, ev.ID); err != nil {
+			return fmt.Errorf("settle audit outbox intent: %w", err)
+		}
+	}
+	if _, err := appendChained(ctx, tx, ev, chainKey, dataJSON, beforeJSON, afterJSON); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// appendChained writes one audit row on tx, linking it to the previous row in
+// the same chain via a SHA-256 hash chain. A per-chain advisory lock, held
+// until tx ends, serializes writers so the chain stays consistent under
+// concurrency: every path that appends (the bus consumer and the outbox relay)
+// comes through here, so the chain has one writer at a time and rows link in
+// the order they commit.
+//
+// The insert is keyed on the event id, so a redelivered event does not append a
+// second row for the same fact, which would break the chain's meaning as much
+// as a missing one. A conflicted insert commits as a no-op: the row is already
+// there, linked to whatever preceded it then, and appendChained reports false.
+func appendChained(ctx context.Context, tx *sql.Tx, ev platev.Event, chainKey, dataJSON, beforeJSON, afterJSON string) (bool, error) {
 	// Serialize concurrent appends to this chain.
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('bowrain_audit'), hashtext($1))`, chainKey); err != nil {
-		return fmt.Errorf("acquire audit chain lock: %w", err)
+		return false, fmt.Errorf("acquire audit chain lock: %w", err)
 	}
 
 	var prevHash string
-	err = tx.QueryRowContext(ctx,
+	err := tx.QueryRowContext(ctx,
 		`SELECT hash FROM audit_log WHERE chain_key = $1 ORDER BY id DESC LIMIT 1`, chainKey).Scan(&prevHash)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("read prev hash: %w", err)
+		return false, fmt.Errorf("read prev hash: %w", err)
 	}
 
 	sum := sha256.Sum256([]byte(auditChainInput(prevHash, canonicalPayload(ev, dataJSON, beforeJSON, afterJSON))))
 	hash := hex.EncodeToString(sum[:])
 
-	_, err = tx.ExecContext(ctx,
+	res, err := tx.ExecContext(ctx,
 		`INSERT INTO audit_log
 			(event_id, chain_key, project_id, workspace_id, event_type, actor, source,
 			 resource_type, resource_id, effect, data, before_state, after_state,
@@ -189,10 +213,13 @@ func (a *AuditLogger) insertChained(ctx context.Context, ev platev.Event, chainK
 		ev.ResourceType, ev.ResourceID, ev.Effect, dataJSON, beforeJSON, afterJSON,
 		ev.RequestID, ev.IP, ev.UserAgent, ev.CausationID, prevHash, hash, ev.Timestamp)
 	if err != nil {
-		return fmt.Errorf("insert audit row: %w", err)
+		return false, fmt.Errorf("insert audit row: %w", err)
 	}
-
-	return tx.Commit()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("insert audit row: %w", err)
+	}
+	return n > 0, nil
 }
 
 // Close unsubscribes from the event bus.

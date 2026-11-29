@@ -167,7 +167,7 @@ export class ContextSync {
 
 /**
  * Diagnostic is one finding in a Report. It enriches the producer-agnostic
- * Finding with a STABLE rule id (the loop's primary key — an AI tracks it across
+ * Finding with a STABLE rule id (the loop's primary key: an AI tracks it across
  * iterations to confirm a fix and avoid regressions) and a block-level location
  * (so the AI knows exactly which block to revise).
  */

@@ -23,17 +23,26 @@ var errPushAlreadyApplied = errors.New("sync: this push job was already applied"
 // that applied it. A job redelivered after that transaction committed applies
 // nothing again; it finishes from this record, publishing the same events and
 // recording the same report as the run that applied it.
+//
+// Stored counts the blocks the apply wrote, and Unchanged the blocks the push
+// carried that the venue already held as they arrived. Pruned counts the
+// blocks removed because the declared tree no longer lists them.
 type pushApplyRecord struct {
 	Parts       venue.PushParts            `json:"parts"`
 	Governance  venue.PushGovernance       `json:"governance"`
 	Stored      int                        `json:"stored"`
 	Items       []string                   `json:"items,omitempty"`
 	Removed     int                        `json:"removed,omitempty"`
+	Unchanged   int                        `json:"unchanged,omitempty"`
+	Pruned      int                        `json:"pruned,omitempty"`
 	Collections int                        `json:"collections,omitempty"`
 	Undeclared  []string                   `json:"undeclared,omitempty"`
 	TermsEvents []knowledge.MergeEvent     `json:"terms_events,omitempty"`
 	Digest      *knowledge.ChangeSetDigest `json:"digest,omitempty"`
 	SubmittedID string                     `json:"submitted_id,omitempty"`
+	// Correlation is the id the push's block history and change log rows
+	// carry, which the push.completed record names.
+	Correlation string `json:"correlation,omitempty"`
 }
 
 func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *contextReconcileResult, terms *termspush.Result) pushApplyRecord {
@@ -43,6 +52,8 @@ func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *
 		rec.Stored = outcome.Stored
 		rec.Items = outcome.ItemNames
 		rec.Removed = outcome.Removed
+		rec.Unchanged = outcome.Unchanged
+		rec.Pruned = outcome.Pruned
 	}
 	if ctxResult != nil {
 		rec.Collections = ctxResult.total()
@@ -57,6 +68,11 @@ func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *
 	}
 	return rec
 }
+
+// changedBlocks reports whether the push wrote or pruned a block. A push whose
+// blocks the venue already held as they arrived changed no content, so it
+// leaves the diff cache as it is and announces nothing.
+func (r pushApplyRecord) changedBlocks() bool { return r.Stored > 0 || r.Pruned > 0 }
 
 // termsResult is the record's terminology part as Apply returned it, for the
 // events publishPushParts sends.
@@ -86,7 +102,7 @@ func finishReplayedPush(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	emitLog(deps, job.StepID, "info", "This push was already applied; finishing it", nil)
 	recordPushParts(ctx, deps, job.ID, rec.Parts)
 	recordPushGovernance(ctx, deps, job.ID, rec.Governance)
-	if rec.Stored > 0 && deps.SyncCache != nil {
+	if rec.changedBlocks() && deps.SyncCache != nil {
 		deps.SyncCache.InvalidateProject(ctx, job.ProjectID)
 	}
 	if err := deps.JobStore.UpdateJobStatus(ctx, job.ID, StatusCompleted, ""); err != nil {
@@ -117,15 +133,16 @@ func reclaimPushBlobs(ctx context.Context, deps *WorkerDeps, jobID, manifestKey 
 	}
 }
 
-// publishPushCompleted publishes EventPushCompleted for a push that stored
-// content or declared collections.
+// publishPushCompleted publishes EventPushCompleted for a push that wrote or
+// pruned a block, or declared collections. A push of blocks the venue already
+// held publishes nothing.
 //
 // A push that lands only context (a recipe declaring a new collection, moving
 // a point, renaming a channel) stores no blocks, and the consumers that care
 // are exactly the ones a context change is for: the workspace context graph,
 // and the channel-slug equivalence the workspace observes across its projects.
 func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, manifest *syncPushManifest, rec pushApplyRecord) {
-	if (rec.Stored == 0 && rec.Collections == 0) || deps.EventBus == nil {
+	if (!rec.changedBlocks() && rec.Collections == 0) || deps.EventBus == nil {
 		return
 	}
 	// The full item list rides on "items" because downstream consumers
@@ -151,6 +168,9 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 			// on: the server keeps them and their content.
 			"undeclared_collections": strings.Join(rec.Undeclared, ","),
 			"workspace_slug":         manifest.WorkspaceSlug,
+			// The id the push's change log rows carry, so the audit trail
+			// names the content the push wrote.
+			"correlation_id": rec.Correlation,
 		}),
 	})
 }

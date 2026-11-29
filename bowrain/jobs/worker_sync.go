@@ -350,6 +350,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	var contextResult *contextReconcileResult
 	var parts venue.PushParts
 	var termsResult *termspush.Result
+	// correlation is the id the push's change log rows carry.
+	var correlation string
 	apply := func(st PushStores) error {
 		tx := st.Content
 		claimed, cerr := tx.ClaimPushApply(ctx, job.ID)
@@ -391,7 +393,17 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			parts.Terms = termsResult.Outcome
 		}
 		parts.VoiceLeft = contextResult.VoiceLeft
-		record, merr := json.Marshal(newPushApplyRecord(parts, outcome, contextResult, termsResult))
+		// The audit trail of what the push decided, on the same transaction,
+		// so it commits with the push.
+		if err := gov.stageAudit(ctx, tx, deps, projectID, stream, lapses); err != nil {
+			return err
+		}
+		if pc, ok := tx.(pushCorrelation); ok {
+			correlation = pc.CorrelationID()
+		}
+		applied := newPushApplyRecord(parts, outcome, contextResult, termsResult)
+		applied.Correlation = correlation
+		record, merr := json.Marshal(applied)
 		if merr != nil {
 			return fmt.Errorf("record the push apply: %w", merr)
 		}
@@ -504,7 +516,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// this is not a staleness nicety: the next push inside the cache TTL is
 	// diffed against pre-apply hashes, concludes its changed blocks are already
 	// on the server, and silently uploads nothing.
-	if totalStored > 0 && deps.SyncCache != nil {
+	if outcome.changedBlocks() && deps.SyncCache != nil {
 		deps.SyncCache.InvalidateProject(ctx, projectID)
 	}
 
@@ -512,7 +524,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// content is already stored, and the next push will try again. A
 	// context-only push counts: it landed this project's collections on this
 	// stream, which is exactly what the field names.
-	if totalStored > 0 || contextResult.total() > 0 {
+	if totalStored+outcome.Unchanged > 0 || contextResult.total() > 0 {
 		_, _, err := deps.ContentStore.EditProject(ctx, projectID, func(proj *store.Project) (bool, error) {
 			if proj.DefaultStream != "" {
 				return false, nil
@@ -541,8 +553,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// the staging prefix) lives in bowrain-infra.
 	reclaimPushBlobs(ctx, deps, job.ID, manifestKey, manifest.Chunks)
 
-	publishPushCompleted(deps, projectID, stream, pushID, &manifest,
-		newPushApplyRecord(parts, outcome, contextResult, termsResult))
+	completed := newPushApplyRecord(parts, outcome, contextResult, termsResult)
+	completed.Correlation = correlation
+	publishPushCompleted(deps, projectID, stream, pushID, &manifest, completed)
 
 	// The concepts and change-set the terminology part touched, and the
 	// context change the ledger made, now that the push has committed.
@@ -582,7 +595,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 
 	emitLog(deps, job.StepID, "info",
-		fmt.Sprintf("Sync push completed: %d blocks across %d items", totalStored, len(allItemNames)),
+		fmt.Sprintf("Sync push completed: %d blocks written across %d items, %d unchanged",
+			totalStored, len(allItemNames), outcome.Unchanged),
 		nil)
 
 	return nil

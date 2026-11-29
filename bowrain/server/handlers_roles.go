@@ -6,6 +6,7 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/core/id"
 )
 
 // RoleTemplateRequest is the request body for creating or updating a role template.
@@ -79,16 +80,21 @@ func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 		Position:    req.Position,
 	}
 
-	if err := s.AuthStore.CreateRoleTemplate(c.Request().Context(), rt); err != nil {
-		return serverErr(c, err)
-	}
-	s.emitAudit(c, auditEvent{
+	// The id is minted here rather than by the store, so the audit event
+	// staged on the write can name it.
+	rt.ID = id.New()
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventRoleTemplateCreated,
 		ResourceType: "role_template",
 		ResourceID:   rt.ID,
 		Data:         map[string]string{"name": rt.Name},
 		After:        map[string]string{"permissions": rt.Permissions.String()},
 	})
+	err := s.AuthStore.CreateRoleTemplate(ctx, rt)
+	audit.done(err)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusCreated, rt)
 }
 
@@ -127,10 +133,7 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	}
 	rt.Position = req.Position
 
-	if err := s.AuthStore.UpdateRoleTemplate(ctx, rt); err != nil {
-		return serverErr(c, err)
-	}
-	s.emitAudit(c, auditEvent{
+	ctx, audit := s.stageAudit(ctx, c, auditEvent{
 		Type:         platev.EventRoleTemplateUpdated,
 		ResourceType: "role_template",
 		ResourceID:   rt.ID,
@@ -138,6 +141,11 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 		Before:       map[string]string{"permissions": beforePerms},
 		After:        map[string]string{"permissions": rt.Permissions.String()},
 	})
+	err = s.AuthStore.UpdateRoleTemplate(ctx, rt)
+	audit.done(err)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, rt)
 }
 
@@ -150,13 +158,15 @@ func (s *Server) HandleDeleteRoleTemplate(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	roleID := c.Param("rid")
 
-	if err := s.AuthStore.DeleteRoleTemplate(c.Request().Context(), workspaceID, roleID); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-	s.emitAudit(c, auditEvent{
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventRoleTemplateDeleted,
 		ResourceType: "role_template",
 		ResourceID:   roleID,
 	})
+	err := s.AuthStore.DeleteRoleTemplate(ctx, workspaceID, roleID)
+	audit.done(err)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	return c.NoContent(http.StatusNoContent)
 }

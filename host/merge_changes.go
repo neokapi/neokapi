@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/redaction"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workhome"
 )
 
@@ -26,7 +27,7 @@ import (
 // XLIFF 2 they are the unit's <mda:meta> of category kapi, in PO the entry's
 // kapi-if-match and kapi-basis comments, and in a .kpz the interchange task's
 // revisions.
-//
+
 // kapi merge compiles a returned file into one set_content per translated
 // unit, with those revisions as its if_match and basis, and applies them
 // through the change service under require_basis. A unit whose source changed
@@ -317,7 +318,7 @@ func (a *App) mergeReturned(ctx context.Context, task mergeTask, rf *returnedFil
 		}
 	}
 	for _, why := range reasons {
-		fmt.Fprintf(os.Stderr, "merge: %s: %s not merged: %s\n", filepath.Base(rf.input), blockList(byReason[why]), why)
+		fmt.Fprintf(os.Stderr, "merge: %s: %s not merged: %s\n", termtext.Path(filepath.Base(rf.input)), blockList(byReason[why]), why)
 	}
 	if stats.Refused > 0 && stats.Applied == 0 {
 		return stats, outcomes, fmt.Errorf("merge: nothing in %s was merged: %s", filepath.Base(rf.input), reasons[0])
@@ -347,10 +348,10 @@ func (a *App) mergeReturned(ctx context.Context, task mergeTask, rf *returnedFil
 
 // applyReturned applies ops, the set_content of each unit in units, as one
 // change set under the enforce gate, and notes each unit's outcome. A refused
-// unit is dropped and the rest sent again: a unit whose source moved is
-// stale, one the conflict policy keeps the project's translation for is
-// skipped, one the policy gives to the translator is sent again over the
-// revision the project now holds, and any other refusal, a translation that
+// unit is dropped and the rest sent again. A unit whose source moved is
+// stale. One the conflict policy keeps the project's translation for is
+// skipped. One the policy gives to the translator is sent again over the
+// revision the project now holds. Any other refusal, a translation that
 // breaks a rule governing it among them, is refused. It returns the units
 // that landed.
 func (a *App) applyReturned(ctx context.Context, svc *change.Service, task mergeTask, rf *returnedFile, ops []change.Op, units []*model.Block, note func(mergeOutcome)) ([]*model.Block, error) {
@@ -689,7 +690,7 @@ func blockList(ids []string) string {
 // otherwise as its original data, codes included, the way a returned file
 // carries the markup. A unit that names its basis (based) may also carry each
 // code as the code it is, the way an XLIFF extract does (a <pc> or <ph> with
-// its native form in originalData): the basis then answers for the codes'
+// its native form in originalData). The basis then answers for the codes'
 // data, and the change service refuses the unit as stale when the source
 // moved. A unit with no basis has nothing else to answer for that data, so a
 // source whose only change is a code's data, such as a link's address, is not

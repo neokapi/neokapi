@@ -221,6 +221,9 @@ type Server struct {
 
 	// AuditRetention prunes audit rows past the retention window. Nil when disabled.
 	AuditRetention *event.AuditRetentionCleaner
+	// AuditOutboxRelay appends the audit intents the bus did not deliver
+	// (bowrain/auditoutbox). Nil without PostgreSQL.
+	AuditOutboxRelay *event.AuditOutboxRelay
 
 	// deckSorter sorts the review decks in the background. Nil without PostgreSQL.
 	deckSorter *deckSorter
@@ -637,6 +640,8 @@ func NewServer(cfg Config) *Server {
 			// post-install setup endpoints gate on.
 			s.ForgeInstallationStore = bstore.NewForgeInstallationStore(pgSQL)
 			s.AuditLogger = event.NewAuditLogger(pgSQL, s.EventBus)
+			s.AuditOutboxRelay = event.NewAuditOutboxRelay(s.AuditLogger, 0, 0)
+			s.AuditOutboxRelay.Start()
 			if cfg.AuditRetentionDays > 0 {
 				s.AuditRetention = event.NewAuditRetentionCleaner(
 					s.AuditLogger, time.Duration(cfg.AuditRetentionDays)*24*time.Hour, 24*time.Hour)
@@ -1628,6 +1633,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 		adminGroup.GET("/metrics", s.HandleAdminGetMetrics)
 		adminGroup.GET("/health", s.HandleAdminHealth)
 		adminGroup.GET("/events", s.HandleAdminListEvents)
+		adminGroup.GET("/audit/gaps", s.HandleAdminAuditGaps)
 		adminGroup.GET("/upsells", s.HandleAdminGetUpsells)
 		adminGroup.GET("/overrides", s.HandleAdminListOverrides)
 		adminGroup.GET("/slug-reservations", s.HandleAdminListSlugReservations)
@@ -2317,6 +2323,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.AuditRetention != nil {
 		s.AuditRetention.Close()
+	}
+	if s.AuditOutboxRelay != nil {
+		s.AuditOutboxRelay.Close()
 	}
 	if s.deckSorter != nil {
 		s.deckSorter.Close()

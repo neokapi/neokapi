@@ -1,0 +1,12 @@
+WEBVTT
+
+STYLE
+::cue { color: red }
+
+chapter-1
+00:00:01.000 --> 00:00:04.000 line:0
+<c.loud>A styled cue</c>
+
+00:00:05.000 --> 00:00:08.000
+- First speaker
+- Second speaker

@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/preset"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // kconv reads any format kapi understands and writes it in another. Headings,
@@ -43,7 +44,7 @@ func (a *App) RunConv(ctx context.Context, args []string, opts ConvOptions) erro
 	hadError := false
 	files, err := expandInputs(args, opts.Recursive, func(path string, err error) {
 		hadError = true
-		fmt.Fprintf(os.Stderr, "kconv: %s: %v\n", path, err)
+		fmt.Fprintf(os.Stderr, "kconv: %s: %s\n", termtext.Path(path), termtext.Error(err))
 	})
 	if err != nil {
 		return err
@@ -73,7 +74,7 @@ func (a *App) RunConv(ctx context.Context, args []string, opts ConvOptions) erro
 			}
 			if derr != nil {
 				hadError = true
-				fmt.Fprintf(os.Stderr, "kconv: %s: %v\n", DisplayName(file), derr)
+				fmt.Fprintf(os.Stderr, "kconv: %s: %s\n", termtext.Path(DisplayName(file)), termtext.Error(derr))
 				continue
 			}
 			outPath = dest
@@ -98,7 +99,7 @@ func (a *App) RunConv(ctx context.Context, args []string, opts ConvOptions) erro
 			// Report the bad file and continue, so one failure doesn't abort the
 			// rest, as kgrep, ksed and kcat do.
 			hadError = true
-			fmt.Fprintf(os.Stderr, "kconv: %s: %v\n", DisplayName(file), cerr)
+			fmt.Fprintf(os.Stderr, "kconv: %s: %s\n", termtext.Path(DisplayName(file)), termtext.Error(cerr))
 			continue
 		}
 	}

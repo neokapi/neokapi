@@ -143,18 +143,22 @@ func (w *Writer) writeData(part *model.Part) error {
 }
 
 // blockText renders the block's runs. Plain text has no inline-code syntax, so
-// each code's original data is written back as text.
+// each code's original data is written back as text. A translation or an edit
+// is written as the format keeps it (KeptRuns).
 func (w *Writer) blockText(block *model.Block) string {
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return model.RenderRunsWithData(block.TargetRuns(w.Locale))
+		return model.RenderRunsWithData(w.KeptRuns(block, block.TargetRuns(w.Locale)))
+	}
+	if _, edited := block.SourceAsRead(); edited {
+		return model.RenderRunsWithData(w.KeptRuns(block, block.SourceRuns()))
 	}
 	return model.RenderRunsWithData(block.SourceRuns())
 }
 
 // renderText returns the bytes a block contributes to the output. For
 // blocks produced by splice mode (marked by the reader with splice
-// properties) it re-adds the continuation markers — using the stored
-// per-line endings — and the trailing-splicer marker the reader
+// properties) it re-adds the continuation markers, with the stored
+// per-line endings, and the trailing-splicer marker the reader
 // stripped, so the round-trip is byte-exact. Other blocks render their
 // text verbatim.
 func (w *Writer) renderText(block *model.Block) string {

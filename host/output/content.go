@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // AddEntry is a single pattern processed by `kapi add`.
@@ -134,7 +136,7 @@ func (o LsOutput) FormatText(w io.Writer) error {
 	t := NewTable(w).Accent(0).Headers(headers...)
 	s := t.Styles()
 	for _, f := range o.Files {
-		cells := []string{f.Path, s.Muted.Render(f.Format)}
+		cells := []string{termtext.Path(f.Path), s.Muted.Render(f.Format)}
 		if o.HasStats {
 			cells = append(cells, strconv.Itoa(f.Blocks), strconv.Itoa(f.Words))
 		}
