@@ -520,17 +520,18 @@ func TestPull_ReportsAKeptTranslationItCanNoLongerTry(t *testing.T) {
 }
 
 // refusedFileXLIFF is a bilingual XLIFF file of two units translated into
-// French. The reader gives the translation of note short, so the XLIFF writer
-// refuses an edit of it (TestWriter_AUnitReadShortIsKeptUneditedAndRefusedEdited
-// in core/formats/xliff); plain holds an ordinary translation.
+// French. The file holds note in two segments, and a translation the server
+// sends undivided cannot be written to them, so the XLIFF writer refuses it
+// by name (TestWriter_SegmentsThatLeaveOutTheSpaceBetweenAreRefused in
+// core/formats/xliff); plain holds an ordinary translation.
 const refusedFileXLIFF = `<?xml version="1.0" encoding="UTF-8"?>
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file original="note.txt" source-language="en" target-language="fr" datatype="plaintext">
     <body>
       <trans-unit id="note">
-        <source>This is one sentence.</source>
-        <seg-source><mrk mtype="seg" mid="1">This is one sentence.</mrk></seg-source>
-        <target><mrk mtype="seg" mid="1"><mrk mtype="x-comment" mid="c1">Ceci</mrk> est une phrase.</mrk></target>
+        <source>This is one. This is two.</source>
+        <seg-source><mrk mtype="seg" mid="1">This is one.</mrk> <mrk mtype="seg" mid="2">This is two.</mrk></seg-source>
+        <target><mrk mtype="seg" mid="1">Ceci est un.</mrk> <mrk mtype="seg" mid="2">Ceci est deux.</mrk></target>
       </trans-unit>
       <trans-unit id="plain">
         <source>Hello</source>
@@ -670,5 +671,5 @@ func TestPull_WritesTheOtherNewTranslationOfAFileThatExists(t *testing.T) {
 	written, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Contains(t, string(written), "<target>Salut</target>", "the other new translation is written")
-	assert.Contains(t, string(written), `<mrk mtype="x-comment" mid="c1">Ceci</mrk> est une phrase.`, "the refused unit keeps what the file held")
+	assert.Contains(t, string(written), `<mrk mtype="seg" mid="1">Ceci est un.</mrk> <mrk mtype="seg" mid="2">Ceci est deux.</mrk>`, "the refused unit keeps what the file held")
 }
