@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"sync"
 )
 
@@ -112,7 +113,11 @@ type SkeletonStore struct {
 	writer     *bufio.Writer
 	reader     *bufio.Reader
 	persistent bool // when true, Close() does not remove the backing file
-	entries    int  // count of entries written; lets callers detect a
+	// unlinked is true when the temp file's name was removed right after it
+	// was created, so the open descriptor is the only reference to it and
+	// Close has no name left to remove.
+	unlinked bool
+	entries  int // count of entries written; lets callers detect a
 	// reader that registered for skeleton emission but never actually
 	// wrote any (a stubbed implementation) so they can fall back to
 	// the writer's no-skeleton path instead of producing empty output.
@@ -269,27 +274,37 @@ func (s *SkeletonStore) Bytes() ([]byte, error) {
 	if s.file == nil {
 		return nil, errors.New("skeleton store: no backing storage")
 	}
-	// File-backed: read the whole file back from the start without disturbing
-	// any reader position the caller may rely on later.
-	data, err := os.ReadFile(s.file.Name())
+	// File-backed: read the whole file back from the start through the open
+	// descriptor, since a temp store's file has no name left (see
+	// NewSkeletonStore). ReadAt leaves any reader position the caller may rely
+	// on later where it was.
+	info, err := s.file.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("skeleton store: read bytes: %w", err)
+	}
+	data, err := io.ReadAll(io.NewSectionReader(s.file, 0, info.Size()))
 	if err != nil {
 		return nil, fmt.Errorf("skeleton store: read bytes: %w", err)
 	}
 	return data, nil
 }
 
-// NewSkeletonStore creates a new skeleton store backed by a temporary file.
-// The file is removed when Close is called. Use NewSkeletonStoreAt for a
-// store that survives Close() for later reuse (e.g. kapi extract capturing
-// a source-file skeleton for kapi merge).
+// unlinkOpenTempFiles reports whether the platform lets a file's name be
+// removed while the file is open. Everywhere but Windows it does, and the data
+// stays readable and writable through the descriptor until it is closed.
+const unlinkOpenTempFiles = runtime.GOOS != "windows"
+
+// NewSkeletonStore creates a new skeleton store backed by a temporary file,
+// which is gone once Close returns, and on most platforms once the process
+// exits by any route. Use NewSkeletonStoreAt for a store that survives Close
+// (kapi extract capturing a source-file skeleton for kapi merge).
 //
-// On a platform with no temp filesystem at all (js/wasm, see
-// tempFilesystemAvailable) the backing is in-memory *by design*: there is no
-// alternative there, and browser documents are small. On every platform that
-// does have one, a temp file that cannot be created is an operational fault and
-// is returned as an error, never replaced by an unbounded in-memory buffer.
-// A caller that discards the error degrades a faithful round-trip into a
-// reconstruction, so callers must propagate it: see NewWiredSkeleton.
+// On js/wasm (see tempFilesystemAvailable) the backing is in-memory by
+// design: there is no temp filesystem, and browser documents are small.
+// Everywhere else a temp file that cannot be created is an operational fault
+// and is returned as an error, never replaced by an unbounded in-memory
+// buffer. A caller that discards the error degrades a faithful round-trip
+// into a reconstruction, so callers must propagate it: see NewWiredSkeleton.
 func NewSkeletonStore() (*SkeletonStore, error) {
 	if !tempFilesystemAvailable {
 		return NewMemorySkeletonStore(), nil
@@ -298,10 +313,18 @@ func NewSkeletonStore() (*SkeletonStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("skeleton store: cannot create a temporary file in %s (set TMPDIR to a writable directory with free space): %w", os.TempDir(), err)
 	}
-	return &SkeletonStore{
+	store := &SkeletonStore{
 		file:   f,
 		writer: bufio.NewWriter(f),
-	}, nil
+	}
+	if unlinkOpenTempFiles {
+		// With its name removed, the file lives only as long as the descriptor,
+		// so a process that dies before Close (a test timeout, a kill) leaves
+		// nothing in the temp directory. A failed removal keeps the name, and
+		// Close removes it instead.
+		store.unlinked = os.Remove(f.Name()) == nil
+	}
+	return store, nil
 }
 
 // NewMemorySkeletonStore creates a skeleton store backed entirely by an
@@ -542,7 +565,7 @@ func (s *SkeletonStore) Next() (SkeletonEntry, error) {
 
 // Close flushes any pending writes and closes the backing file, reporting a
 // deferred write error or a failed flush as well as a failed close. For stores
-// created with NewSkeletonStore the temp file is removed; stores created with
+// created with NewSkeletonStore the temp file is gone once Close returns; stores created with
 // NewSkeletonStoreAt / OpenSkeletonStore leave the file in place for later
 // reuse. It always closes the file, even when it returns an error.
 //
@@ -574,7 +597,7 @@ func (s *SkeletonStore) Close() error {
 	}
 	name := s.file.Name()
 	err := s.file.Close()
-	if !s.persistent {
+	if !s.persistent && !s.unlinked {
 		_ = os.Remove(name)
 	}
 	// The write failure is the root cause; a close error is secondary noise.
