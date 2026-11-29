@@ -160,7 +160,7 @@ func TestRetireRefusedVerdicts_ReadsAUnitByTheKeyThePushSent(t *testing.T) {
 	source.Status = ""
 	source.SourceStatus = model.SourceStatusEstablished
 	c, _ := committedProject(t, a, source)
-	c.venueUnits = map[[2]string]string{{"locales/en.json", "u-0123456789abcdef"}: "greeting"}
+	c.venueUnits = map[[2]string][]string{{"locales/en.json", "u-0123456789abcdef"}: {"greeting"}}
 
 	retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
 		Refusals: []venue.DecisionRefusal{
@@ -174,4 +174,31 @@ func TestRetireRefusedVerdicts_ReadsAUnitByTheKeyThePushSent(t *testing.T) {
 	after, err := c.projectDecisions(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, after)
+}
+
+// Two reader keys resolved to one venue key, so the push sent two records
+// under it. A report naming that key cannot say which record it is about, and
+// the project keeps both.
+func TestRetireRefusedVerdicts_KeepsRecordsAnAmbiguousKeyNames(t *testing.T) {
+	a := &host.App{}
+	defer a.Shutdown()
+	first := approvedUnit("greeting", "en")
+	first.Status, first.SourceStatus = "", model.SourceStatusEstablished
+	second := approvedUnit("welcome", "en")
+	second.Status, second.SourceStatus = "", model.SourceStatusEstablished
+	c, _ := committedProject(t, a, first, second)
+	c.venueUnits = map[[2]string][]string{{"locales/en.json", "u-0123456789abcdef"}: {"greeting", "welcome"}}
+
+	retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
+		Refusals: []venue.DecisionRefusal{
+			{Locale: "en", Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApprovalDeclined, Count: 1},
+		},
+		Units: []venue.RefusedUnit{{ItemName: "locales/en.json", Unit: "u-0123456789abcdef", Variant: "en",
+			Reason: venue.RefusedSourceApprovalDeclined}},
+	})
+	require.NoError(t, err)
+	assert.Zero(t, retired)
+	after, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, after, 2, "both approval records stay")
 }

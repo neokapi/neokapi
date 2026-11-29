@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -79,11 +80,12 @@ func (s *pushedSources) index(item string, blocks []*model.Block, local map[*mod
 // A basis that names another source than the one the push reads travels as
 // it is: the venue grades it stale, as the checkout does.
 //
-// It returns the reader's key of each record it keyed anew, by the item and
+// It returns the reader's keys of the records it keyed anew, by the item and
 // the key it sent, so a report that names a unit by the venue's key reaches
-// the record it is about.
-func (s *pushedSources) keyDecisions(ctx context.Context, decisions []venue.UnitDecision) map[[2]string]string {
-	local := map[[2]string]string{}
+// the record it is about. Two reader keys can resolve to one venue key; both
+// are kept, and a report naming that key is ambiguous.
+func (s *pushedSources) keyDecisions(ctx context.Context, decisions []venue.UnitDecision) map[[2]string][]string {
+	local := map[[2]string][]string{}
 	for i := range decisions {
 		d := &decisions[i]
 		b := s.block(ctx, d.ItemName, d.Unit)
@@ -91,7 +93,10 @@ func (s *pushedSources) keyDecisions(ctx context.Context, decisions []venue.Unit
 			continue
 		}
 		if key := convergence.BlockKey(b); key != d.Unit {
-			local[[2]string{d.ItemName, key}] = d.Unit
+			k := [2]string{d.ItemName, key}
+			if !slices.Contains(local[k], d.Unit) {
+				local[k] = append(local[k], d.Unit)
+			}
 			d.Unit = key
 		}
 		if d.Basis != "" {

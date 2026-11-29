@@ -123,8 +123,9 @@ type BowrainSourceConnector struct {
 	pushContext *apiclient.PushContext
 	// venueUnits maps the key a push sent a decision under, by item, to the
 	// reader's key the checkout's record names the unit by
-	// (pushedSources.keyDecisions), for the report of that push.
-	venueUnits map[[2]string]string
+	// (pushedSources.keyDecisions), for the report of that push. A key that
+	// more than one reader key resolved to names no record unambiguously.
+	venueUnits map[[2]string][]string
 
 	// pushTerms and pushLedger are the terminology edits and context ledger
 	// objects this push carries beside its content. Set by SetPushParts.

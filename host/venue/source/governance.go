@@ -53,7 +53,13 @@ func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, repo
 	for _, u := range report.Units {
 		unit := u.Unit
 		if local, ok := c.venueUnits[[2]string{u.ItemName, u.Unit}]; ok {
-			unit = local // the report names the unit by the key the push sent
+			if len(local) != 1 {
+				// More than one record went out under this key, so the
+				// report cannot say which one it is about. Each record is
+				// kept, as a refusal that names no unit keeps it.
+				continue
+			}
+			unit = local[0] // the report names the unit by the key the push sent
 		}
 		key := unitKey{item: u.ItemName, unit: unit, variant: u.Variant}
 		if u.Reason == venue.RefusedEstablishedWithdrawal {
