@@ -24,6 +24,10 @@ type ContentKeeper interface {
 	// content of b, the block as the format's reader read it. Content the
 	// reader gave is kept whole, so KeptRuns returns it as it is, and
 	// KeptRuns of its own result is that result. It never changes runs.
+	//
+	// Where the file holds an inline code as text, the result holds that
+	// text: AsciiDoc writes a space at the start of a block as {sp} and
+	// reads it back as the space.
 	KeptRuns(b *model.Block, runs []model.Run) []model.Run
 }
 
@@ -32,6 +36,12 @@ type ContentKeeper interface {
 // keeps none there. Only text at an end is trimmed: an inline code, a plural
 // or a select there ends the trim. A text run the trim empties is left out.
 func TrimRunEdges(runs []model.Run, cutset string) []model.Run {
+	return TrimRunEnd(TrimRunStart(runs, cutset), cutset)
+}
+
+// TrimRunStart is TrimRunEdges for the start of the content alone, for a
+// format that keeps at the end of a block what it does not keep at its start.
+func TrimRunStart(runs []model.Run, cutset string) []model.Run {
 	out := slices.Clone(runs)
 	for len(out) > 0 && out[0].Text != nil {
 		if text := strings.TrimLeft(out[0].Text.Text, cutset); text != "" {
@@ -40,6 +50,12 @@ func TrimRunEdges(runs []model.Run, cutset string) []model.Run {
 		}
 		out = out[1:]
 	}
+	return out
+}
+
+// TrimRunEnd is TrimRunEdges for the end of the content alone.
+func TrimRunEnd(runs []model.Run, cutset string) []model.Run {
+	out := slices.Clone(runs)
 	for n := len(out); n > 0 && out[n-1].Text != nil; n = len(out) {
 		if text := strings.TrimRight(out[n-1].Text.Text, cutset); text != "" {
 			out[n-1] = withText(out[n-1], text)

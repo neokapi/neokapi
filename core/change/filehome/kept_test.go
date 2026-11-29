@@ -154,3 +154,51 @@ func TestFileHome_AnEditWithOtherWordsIsNotTakenForOneTheFormatKeeps(t *testing.
 	assert.Equal(t, change.OpApplied, res.Ops[0].Status)
 	assert.Contains(t, f.read(t, "de/guide.md"), "Lies dies zuerst.")
 }
+
+// TestFileHome_AnAsciiDocSpaceReferenceStoredAsACodeIsUnchanged covers a
+// translation stored when the AsciiDoc reader gave {sp} at the start of a
+// block as an inline code. The reader now gives the space, and the file of
+// the translation holds the same bytes either way. Set again, as every pull
+// sets it, the translation is unchanged, on the first run and on the next. A
+// translation with other words is written, with the reference where the
+// space is.
+func TestFileHome_AnAsciiDocSpaceReferenceStoredAsACodeIsUnchanged(t *testing.T) {
+	ctx := context.Background()
+	de := mustEdition(t, "de")
+	stored := func(text string) []model.Run {
+		return []model.Run{
+			{Ph: &model.PlaceholderRun{ID: "1", Type: "code:variable", SubType: "asciidoc:attribute-ref", Data: "{sp}", Equiv: "sp"}},
+			model.TextR(text),
+		}
+	}
+	set := func(at change.Ref, runs []model.Run) change.Set {
+		return change.Set{Ops: []change.Op{{
+			Kind: change.KindSetContent, At: at, IfMatch: change.AnyRevision, Body: &change.SetContent{Runs: runs},
+		}}}
+	}
+	for _, mode := range homeModes {
+		t.Run(mode.name, func(t *testing.T) {
+			const german = "{sp}Hallo Welt.\n"
+			f := newTargetFixture(t, map[string]string{
+				"guide.adoc":    "{sp}Hello world.\n",
+				"de/guide.adoc": german,
+			}, mode.opts)
+			body, at := blockEdition(t, f, "guide.adoc", " Hello world.", de)
+			require.Equal(t, " Hallo Welt.", body.Editions["de"].Text)
+
+			for round := 1; round <= 2; round++ {
+				res, err := f.svc.Apply(ctx, set(at, stored("Hallo Welt.")), person)
+				require.NoError(t, err)
+				require.Equal(t, change.SetApplied, res.Status, "round %d: %+v", round, res.Ops[0].Error)
+				assert.Equal(t, change.OpUnchanged, res.Ops[0].Status, "round %d", round)
+				assert.Equal(t, german, f.read(t, "de/guide.adoc"), "round %d", round)
+			}
+
+			res, err := f.svc.Apply(ctx, set(at, stored("Hallo, Welt.")), person)
+			require.NoError(t, err)
+			require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops[0].Error)
+			assert.Equal(t, change.OpApplied, res.Ops[0].Status)
+			assert.Equal(t, "{sp}Hallo, Welt.\n", f.read(t, "de/guide.adoc"))
+		})
+	}
+}

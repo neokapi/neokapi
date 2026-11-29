@@ -857,7 +857,7 @@ func (r *Reader) emitBlock(ctx context.Context, ch chan<- model.PartResult,
 	id := fmt.Sprintf("tu%d", r.blockCounter)
 	text := string(r.source[contentStart:contentEnd])
 
-	block := model.NewRunsBlock(id, parseInline(text))
+	block := model.NewRunsBlock(id, readEdgeSpaces(blockType, text))
 	block.Name = r.blockName(name)
 	block.Type = blockType
 	block.SourceLocale = r.locale

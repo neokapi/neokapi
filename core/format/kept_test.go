@@ -37,3 +37,22 @@ func TestTrimRunEdges(t *testing.T) {
 		})
 	}
 }
+
+// TestTrimRunStartAndEnd pins the one-sided trims: each leaves the other end
+// of the content as it is.
+func TestTrimRunStartAndEnd(t *testing.T) {
+	runs := []model.Run{model.TextR("\t"), model.TextR(" \nHello\t\n"), model.TextR("\n")}
+	given := model.RunsEditText(runs)
+
+	start := format.TrimRunStart(runs, "\t\n")
+	assert.Equal(t, " \nHello\t\n\n", model.RunsEditText(start), "the trim stops at the first character outside the set")
+	assert.Len(t, start, 2)
+
+	end := format.TrimRunEnd(runs, "\n")
+	assert.Equal(t, "\t \nHello\t", model.RunsEditText(end))
+	assert.Len(t, end, 2)
+
+	assert.Equal(t, given, model.RunsEditText(runs), "the runs given are left as they were")
+	assert.Empty(t, format.TrimRunStart([]model.Run{model.TextR("\n\n")}, "\n"))
+	assert.Empty(t, format.TrimRunEnd([]model.Run{model.TextR("\n\n")}, "\n"))
+}

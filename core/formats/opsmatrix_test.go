@@ -186,16 +186,7 @@ func opsMatrix() []opsFixture {
 				"tu5": arbFlattens, "tu6": arbFlattens, "tu7": arbFlattens,
 			}},
 		},
-		{format: "asciidoc", template: "asciidoc.adoc.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"line_break_after@source": {
-				"title": endsAtItsLine, "paragraph": endsAtItsLine, "list-item": endsAtItsLine,
-				"alt": refusesDocument("an image macro is one line (#3886)"),
-			},
-			"space_before@source": {
-				"title": afterTheMarker, "list-item": afterTheMarker,
-				"paragraph": readsBackOther("the writer writes the space at the start of the line, which makes the paragraph literal text (#3884)"),
-			},
-		}},
+		{format: "asciidoc", template: "asciidoc.adoc.tmpl"},
 		{format: "csv", template: "csv.csv.tmpl"},
 		{format: "designtokens", template: "designtokens.tokens.json.tmpl"},
 		{format: "eml", template: "eml.eml.tmpl", unkept: map[string]map[string][]unkeptLoss{
@@ -295,7 +286,6 @@ func opsMatrix() []opsFixture {
 // give the same reason. Each names the issue that takes the entry out.
 var (
 	endsAtItsLine      = readsBackWithout("the block ends at its line, and the reader gives it without the line break (#3886)")
-	afterTheMarker     = readsBackWithout("the space after the marker is not content (#3886)")
 	htmlCollapses      = readsBackWithout("HTML collapses white space at the ends of a block, and the reader gives it without the line break (#3886)")
 	cueEndsAtBlankLine = readsBackWithout("a cue ends at the blank line after its text, and the reader gives it without the line break (#3886)")
 	jsxTextEdge        = readsBackWithout("the writer writes it beside the tag, where JSX renders a space, and the reader gives the text without it (#3880)")
