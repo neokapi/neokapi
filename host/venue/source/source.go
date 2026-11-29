@@ -1541,8 +1541,10 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 				for _, r := range refused {
 					held.refuse(blocks, r, outPath, loc)
 				}
-				// A change set with a refused operation writes nothing, so a
-				// file whose every operation was refused is not written. When
+				// A change set with a refused operation writes nothing.
+				// pullEdition takes the refused operations out and sends the
+				// rest again, so it reports nothing written only when it
+				// refused every operation, and each of those is held above. When
 				// no earlier pull wrote it, the file is missing, and with it
 				// every other translation it holds.
 				if !wrote && len(refused) > 0 {
