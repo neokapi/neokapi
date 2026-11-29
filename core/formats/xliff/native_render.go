@@ -429,6 +429,19 @@ func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOp
 	if nc == nil {
 		return "", nil
 	}
+	if hasIgnorable(segs) {
+		// The segments come with the content between them, as the reader
+		// gives a segmented body.
+		if _, segmented := splitBody(nc); !segmented && len(contentSegments(segs)) == 1 {
+			// A body with no segment marker holds the whole content.
+			var runs []model.Run
+			for _, s := range segs {
+				runs = append(runs, s.Runs...)
+			}
+			return renderNativeWithRunsOpts(nc, runs, opts, lift)
+		}
+		return renderSegmentedBody(nc, segs, opts, lift)
+	}
 	// mrkCount counts the segment markers of the body, and mrks every
 	// top-level <mrk>: each takes one segment below.
 	mrkCount, mrks := 0, 0
@@ -445,6 +458,12 @@ func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOp
 	// per <mrk> otherwise. Content divided otherwise would have segments
 	// left out of the file, or left empty in it.
 	if want := max(mrks, 1); mrkCount == 0 && len(segs) > 1 || mrkCount > 0 && len(segs) != want {
+		return "", errSegmentsDiffer
+	}
+	if mrkCount > 0 && mrks < len(nc.Inlines) {
+		// The body holds content between or around its segments, which the
+		// reader gives as ignorable spans. Segments that come without them
+		// would read back with content they do not hold.
 		return "", errSegmentsDiffer
 	}
 	if mrkCount == 0 {

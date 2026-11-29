@@ -67,6 +67,21 @@ type SourceBodyNativeAnnotation struct {
 // AnnotationType identifies the annotation key.
 func (a *SourceBodyNativeAnnotation) TypeName() string { return "xliff:source-body" }
 
+// SegSourceBodyNativeAnnotation captures the full <seg-source> body native
+// IR: its <mrk mtype="seg"> markers and the content between them. The writer
+// writes an edit of the source into it, segment by segment, beside the
+// <source> body. Whether the source is as read is SourceBodyNativeAnnotation's
+// witness, which both bodies share.
+type SegSourceBodyNativeAnnotation struct {
+	Content *NativeContent
+	// ReadWhole says the source segments as the reader gave them write
+	// Content back as it was read (SourceBodyNativeAnnotation.ReadWhole).
+	ReadWhole bool
+}
+
+// AnnotationType identifies the annotation key.
+func (a *SegSourceBodyNativeAnnotation) TypeName() string { return "xliff:seg-source-body" }
+
 // TargetBodyNativeAnnotation captures the full <target> body native IR
 // for one locale, parallel to SourceBodyNativeAnnotation.
 type TargetBodyNativeAnnotation struct {
@@ -115,6 +130,9 @@ func init() {
 	})
 	model.RegisterPayload("xliff:source-body", func() model.Payload {
 		return &SourceBodyNativeAnnotation{Content: &NativeContent{}}
+	})
+	model.RegisterPayload("xliff:seg-source-body", func() model.Payload {
+		return &SegSourceBodyNativeAnnotation{Content: &NativeContent{}}
 	})
 	model.RegisterPayload("xliff:target-body", func() model.Payload {
 		return &TargetBodyNativeAnnotation{Content: &NativeContent{}}

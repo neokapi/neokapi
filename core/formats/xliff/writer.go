@@ -301,8 +301,11 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 			}
 			elemType := refSuffix
 
+			// A translation whose source segment an edit changed is written
+			// with its state marked, whatever else it holds.
+			review := elemType == "target" && targetNeedsReview(block, w.readTargetLocale(block))
 			if haveRead && ((elemType == "source" && sourceAsRead(block)) ||
-				(elemType == "target" && targetAsRead(block))) {
+				(elemType == "target" && !review && targetAsRead(block))) {
 				if _, err := out.Write(read); err != nil {
 					return err
 				}
@@ -315,6 +318,10 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				if text, err = w.sourceText(block); err != nil {
 					return format.RefuseBlock("xliff", "", block, err)
 				}
+			case "seg-source":
+				if text, err = w.segSourceText(block, read); err != nil {
+					return format.RefuseBlock("xliff", "", block, err)
+				}
 			case "target":
 				// elemPos for "target" now spans the FULL element
 				// (open tag + content + close tag), not just inner
@@ -323,7 +330,7 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				// (<target state="…" />) get a properly-nested
 				// translated body instead of having content land
 				// outside the element.
-				if text, err = w.fullTargetElement(block, targetLang, injectLang); err != nil {
+				if text, err = w.fullTargetElement(block, targetLang, injectLang, review); err != nil {
 					return format.RefuseBlock("xliff", targetLang, block, err)
 				}
 			case "target-inject":
@@ -368,7 +375,7 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				if len(segs) == 0 {
 					continue
 				}
-				if len(base) > 1 && len(segs) != len(base) {
+				if base := contentSegments(base); len(base) > 1 && len(contentSegments(segs)) != len(base) {
 					// One <mrk> is written per segment of the translation,
 					// each paired with a source segment by its place.
 					return format.RefuseBlock("xliff", targetLang, block, errSegmentsDiffer)
@@ -469,6 +476,11 @@ func targetSegmentsAsRead(block *model.Block, loc model.LocaleID) bool {
 		return true
 	}
 	for _, span := range seg.Spans {
+		if span.Ignorable() {
+			// The content between segments has no segment of its own; the
+			// text comparison covers it.
+			continue
+		}
 		nc := nativeFromBlock(block, targetSegNativeKey(loc, span.ID))
 		if nc == nil {
 			return false
@@ -710,7 +722,12 @@ func renderXliffRuns(runs []model.Run) string {
 // from the bytes read (targetAsRead). _ = injectLang signals we
 // intentionally don't synthesise an xml:lang the source didn't have,
 // okapi preserves source's attribute set verbatim too.
-func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang model.LocaleID) (string, error) {
+//
+// review says a source segment the translation pairs with was changed by an
+// edit, and the translation was not (targetNeedsReview): its state is then
+// written as needs-review-translation, unless the state already says the
+// translation is still to be made.
+func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang model.LocaleID, review bool) (string, error) {
 	_ = injectLang
 	inner, err := w.targetText(block, targetLang)
 	if err != nil {
@@ -718,26 +735,92 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 	}
 	var b strings.Builder
 	b.WriteString("<target")
+	writeAttr := func(attr Attr) {
+		b.WriteString(` `)
+		if attr.Space != "" {
+			b.WriteString(attr.Space)
+			b.WriteString(`:`)
+		}
+		b.WriteString(attr.Local)
+		b.WriteString(`="`)
+		b.WriteString(xmlesc.Attr(attr.Value))
+		b.WriteString(`"`)
+	}
+	hasState := false
 	if a, ok := block.Anno("xliff:target-attrs"); ok {
 		if ta, ok := a.(*TargetAttrsAnnotation); ok {
 			for _, attr := range ta.Attrs {
-				b.WriteString(` `)
-				if attr.Space != "" {
-					b.WriteString(attr.Space)
-					b.WriteString(`:`)
+				if attr.Space == "" && attr.Local == "state" {
+					hasState = true
+					if review && attr.Value != "new" && attr.Value != "needs-translation" {
+						attr.Value = stateNeedsReview
+					}
 				}
-				b.WriteString(attr.Local)
-				b.WriteString(`="`)
-				b.WriteString(xmlesc.Attr(attr.Value))
-				b.WriteString(`"`)
+				writeAttr(attr)
 			}
 		}
+	}
+	if review && !hasState {
+		writeAttr(Attr{Local: "state", Value: stateNeedsReview})
 	}
 	b.WriteString(`>`)
 	b.WriteString(inner)
 	b.WriteString(`</target>`)
 	return b.String(), nil
 }
+
+// stateNeedsReview is the XLIFF 1.2 state of a translation whose source has
+// changed since it was made. XLIFF 1.2 holds a state for the <target>, and
+// none for a <mrk>, so a segment's state is its target's.
+const stateNeedsReview = "needs-review-translation"
+
+// readTargetLocale gives the locale of the translation the reader read from
+// the unit's <target>, or empty when it read none.
+func (w *Writer) readTargetLocale(block *model.Block) model.LocaleID {
+	if a, ok := block.Anno("xliff:target-body"); ok {
+		if ta, ok := a.(*TargetBodyNativeAnnotation); ok && ta.Content != nil {
+			return ta.Locale
+		}
+	}
+	return ""
+}
+
+// segSourceText renders the block's <seg-source> body. A source as read is
+// written from the bytes read, under every okapi-compat flag. An edited source is written into the captured body
+// segment by segment, as Okapi writes the unit from its container
+// (XLIFFSkeletonWriter.getSegSourceOutput): each segment keeps its <mrk> and
+// mid, the content between them stays as read, and nothing is re-segmented. A
+// source divided otherwise than the file, a different number of segments
+// among them, is refused (renderBodyWithSegmentsOpts).
+func (w *Writer) segSourceText(block *model.Block, read []byte) (string, error) {
+	_, divergent := block.Anno("xliff:divergent-segsource")
+	if sourceAsRead(block) || divergent {
+		// Written as read, whatever okapi-compat sets for rendered content.
+		// A divergent seg-source is dropped from the output under okapi-compat.
+		return string(read), nil
+	}
+	var ssa *SegSourceBodyNativeAnnotation
+	if a, ok := block.Anno("xliff:seg-source-body"); ok {
+		ssa, _ = a.(*SegSourceBodyNativeAnnotation)
+	}
+	if ssa == nil || ssa.Content == nil {
+		return "", errSegSourceNotKept
+	}
+	compat := w.okapiCompat()
+	opts := renderOpts{
+		EncodableAs:     w.encoderForOkapiCompat(),
+		StripCREntities: compat.StripCDataCREntities,
+	}
+	segs, err := sourceSegViews(block)
+	if err != nil {
+		return "", err
+	}
+	return renderBodyWithSegmentsOpts(ssa.Content, segs, opts, false, ssa.ReadWhole)
+}
+
+// errSegSourceNotKept says the writer holds no <seg-source> body for a unit
+// whose source was edited, so the edit cannot be written to it.
+var errSegSourceNotKept = errors.New("its <seg-source> was not kept when it was read, so an edit cannot be written to it")
 
 // targetText returns the text to write for the block's <target> slot.
 // Prefers the writer's locale, falling back to any existing target
@@ -893,8 +976,21 @@ func concatSegments(segs []segView) (string, error) {
 // inline-code attributes survive).
 func wrapSegmentsAsMrk(segs, base []segView) (string, error) {
 	var b strings.Builder
+	// A segment pairs with the source segment at its place among the
+	// segments; the content between them pairs with nothing.
+	base = contentSegments(base)
+	k := 0
 	for i, s := range segs {
-		paired := baseAt(base, i)
+		if s.Ignorable {
+			text, err := renderSegment(s)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(text)
+			continue
+		}
+		paired := baseAt(base, k)
+		k++
 		text, err := renderSegmentWithBase(s, paired)
 		if err != nil {
 			return "", err

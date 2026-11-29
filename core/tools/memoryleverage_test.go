@@ -367,6 +367,36 @@ func segBlock(id, s1, s2 string) *model.Block {
 	return b
 }
 
+// TestMemoryLeverageSegmentedSkipsTheContentBetweenSegments covers a block
+// read with the space between its sentences as an ignorable span, as the
+// XLIFF 1.2 reader gives a <seg-source>. The space is no segment to look up:
+// it is kept in the target as it is, and the block is filled from its two
+// sentences.
+func TestMemoryLeverageSegmentedSkipsTheContentBetweenSegments(t *testing.T) {
+	t.Parallel()
+	provider := &mockMemoryProvider{exact: map[string]string{
+		"First.":  "Premier.",
+		"Second.": "Second.",
+	}}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	tl := tools.NewMemoryLeverageTool(cfg)
+
+	block := model.NewRunsBlock("tu1", []model.Run{model.TextR("First."), model.TextR(" "), model.TextR("Second.")})
+	block.SetSegmentation(model.EditionKey{}, []model.Span{
+		{ID: "s1", Range: model.SpanAnchor(model.RunPos{Run: 0}, model.RunPos{Run: 1})},
+		{Props: map[string]string{model.SpanPropIgnorable: "true"}, Range: model.SpanAnchor(model.RunPos{Run: 1}, model.RunPos{Run: 2})},
+		{ID: "s2", Range: model.SpanAnchor(model.RunPos{Run: 2}, model.RunPos{Run: 3})},
+	})
+	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: block})
+	rb := result.Resource.(*model.Block)
+
+	assert.Equal(t, "Premier. Second.", rb.TargetText(model.LocaleFrench))
+	tm, ok := model.AnnoAs[*tools.MemoryMatchAnnotation](rb, string(model.AnnoMemoryMatch))
+	require.True(t, ok)
+	assert.Equal(t, "segmented-exact", tm.Type)
+	assert.Equal(t, "3/3", tm.SegmentMatches)
+}
+
 func TestMemoryLeverageSegmentedAllExact(t *testing.T) {
 	t.Parallel()
 	provider := &mockMemoryProvider{exact: map[string]string{

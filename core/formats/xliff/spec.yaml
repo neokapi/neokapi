@@ -458,9 +458,9 @@ features:
       `<mrk mtype="seg" mid="…">…</mrk>` segments yields a Block whose
       Source carries one Segment per mrk. The corresponding
       `<target>` may carry the same mrk segmentation aligning to the
-      source segments. The spec runner concatenates segment text when
-      computing block text, so a 2-segment unit shows as one
-      concatenated block_text entry.
+      source segments. The content between segments is read as an
+      ignorable span, so the block text of a 2-segment unit reads as its
+      `<source>` does, space included.
     spec_refs:
       - "XLIFF 1.2 §3.4.4 seg-source / mrk segmentation"
     examples:
@@ -480,7 +480,7 @@ features:
             </file>
           </xliff>
         block_count: 1
-        first_block_text: "First sentence.Second sentence."
+        first_block_text: "First sentence. Second sentence."
     okapi_refs:
       - XLIFFFilterTest#testSegmentedSource1
       - XLIFFFilterTest#testSegmentedTarget
@@ -518,16 +518,8 @@ features:
               </body>
             </file>
           </xliff>
-        expected_fail: |
-          bridge default config does not expose ignore_input_segmentation
-          (Okapi XLIFFFilter rejects the property as Unknown), so the
-          bridge falls back to using <source> verbatim and yields
-          "Sentence one. Sentence two." (with the inter-segment space).
-          Native discards the segmentation and concatenates the seg-source
-          mrk contents directly to "Sentence one.Sentence two.". Both
-          legitimate; spec asserts native behavior.
         block_count: 1
-        first_block_text: "Sentence one.Sentence two."
+        first_block_text: "Sentence one. Sentence two."
     okapi_refs:
       - XLIFFFilterTest#testIgnoredSegmentedTarget
 

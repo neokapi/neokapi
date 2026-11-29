@@ -23,6 +23,9 @@ type segView struct {
 	// segmentation overlay (a <mrk mtype="seg"> mid as read), and false
 	// for the one view of unsegmented content, whose ID is the default.
 	Spanned bool
+	// Ignorable is true for the view of an ignorable span: content between
+	// segments, which no <mrk mtype="seg"> holds.
+	Ignorable bool
 }
 
 // Text returns the plain text of the segment's runs (TextRun content
@@ -130,15 +133,16 @@ func segmentViews(spans []model.Span, runs []model.Run, native func(id string) *
 			return nil, errSegmentsStale
 		}
 		id := spans[0].ID
-		return []segView{{ID: id, Runs: runs, Native: native(id), Spanned: true}}, nil
+		return []segView{{ID: id, Runs: runs, Native: native(id), Spanned: true, Ignorable: spans[0].Ignorable()}}, nil
 	}
 	out := make([]segView, len(spans))
 	for i, span := range spans {
 		out[i] = segView{
-			ID:      span.ID,
-			Runs:    span.Range.ExtractRuns(runs),
-			Native:  native(span.ID),
-			Spanned: true,
+			ID:        span.ID,
+			Runs:      span.Range.ExtractRuns(runs),
+			Native:    native(span.ID),
+			Spanned:   true,
+			Ignorable: span.Ignorable(),
 		}
 	}
 	return out, nil

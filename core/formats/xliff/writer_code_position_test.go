@@ -304,8 +304,6 @@ func TestWriter_CodesTheFileCannotHoldAreRefused(t *testing.T) {
 		name, unit string
 		edit       func(r []model.Run) []model.Run
 		reason     string
-		// sourceOnly says the case is about the source alone.
-		sourceOnly bool
 	}{
 		{
 			// [begin 1, text, end 1, text, begin 2, text, end 2]: pair 1
@@ -337,24 +335,9 @@ func TestWriter_CodesTheFileCannotHoldAreRefused(t *testing.T) {
 			edit:   func(r []model.Run) []model.Run { return []model.Run{r[3], r[0], r[1], r[2], r[3]} },
 			reason: "that code cannot be copied",
 		},
-		{
-			// The reader gives this unit's source as its two segments. The
-			// pair around them and the space between them are in the file
-			// and in no run, so an edit of the words is not written without
-			// them. The translation is read whole, and is written.
-			name: "a source whose pair stands around its segments", unit: "around",
-			edit: func(r []model.Run) []model.Run {
-				return append([]model.Run{model.TextR("So. ")}, r...)
-			},
-			reason:     "the file holds more for it than the content it was read as",
-			sourceOnly: true,
-		},
 	}
 	for _, tc := range edits {
 		for _, side := range []string{"source", "target"} {
-			if tc.sourceOnly && side == "target" {
-				continue
-			}
 			t.Run(tc.name+"/"+side, func(t *testing.T) {
 				var locale model.LocaleID
 				out, err := tryWriteEdited(t, movedCodesFixture, "fr", func(b *model.Block) {
@@ -380,13 +363,11 @@ func TestWriter_CodesTheFileCannotHoldAreRefused(t *testing.T) {
 	}
 }
 
-// TestWriter_AUnitReadShortIsKeptUneditedAndRefusedEdited covers a unit the
-// reader gives less of than the file holds: here a translation with a
-// comment marker nested in its segment, of which the reader gives the marked
-// word alone. Written from its runs, the translation would lose the rest.
-// Unedited, it is written as the bytes it was read from. Edited, the unit is
-// refused by name.
-func TestWriter_AUnitReadShortIsKeptUneditedAndRefusedEdited(t *testing.T) {
+// TestWriter_AMarkerNestedInASegmentIsReadAndWritten covers a translation
+// with a comment marker nested in its segment. The reader gives the whole
+// segment, marker included, so the unit is written as read when nobody edited
+// it, and an edit is written into the segment and reads back as given.
+func TestWriter_AMarkerNestedInASegmentIsReadAndWritten(t *testing.T) {
 	const commented = `<?xml version="1.0" encoding="UTF-8"?>
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file original="note.txt" source-language="en" target-language="fr" datatype="plaintext">
@@ -400,22 +381,17 @@ func TestWriter_AUnitReadShortIsKeptUneditedAndRefusedEdited(t *testing.T) {
   </file>
 </xliff>`
 	_, back := readEditions(t, commented)
-	require.Equal(t, `<x id="c1"/>Ceci<x id="/c1"/>`, back["note"],
-		"the reader gives the translation short; once it gives it whole, an edit can be written and this test changes")
+	require.Equal(t, `<x id="c1"/>Ceci<x id="/c1"/> est une phrase.`, back["note"])
 
 	assert.Equal(t, commented, writeEdited(t, commented, "fr", func(*model.Block) {}),
 		"a document nobody edited keeps the whole translation")
 
-	out, err := tryWriteEdited(t, commented, "fr", func(b *model.Block) {
+	got := writeEdited(t, commented, "fr", func(b *model.Block) {
 		b.SetTargetRuns("fr", append(b.TargetRuns("fr"), model.TextR(" !")))
 	})
-	require.Error(t, err)
-	refusal, ok := format.AsBlockRefusal(err)
-	require.True(t, ok, "the error names the unit: %v", err)
-	assert.Equal(t, "note", refusal.BlockID)
-	assert.Equal(t, model.LocaleID("fr"), refusal.Locale)
-	assert.Contains(t, err.Error(), "the file holds more for it than the content it was read as")
-	assert.Empty(t, out, "nothing is written")
+	assert.Contains(t, got, `<target><mrk mtype="seg" mid="1"><mrk mtype="x-comment" mid="c1">Ceci</mrk> est une phrase. !</mrk></target>`)
+	_, back = readEditions(t, got)
+	assert.Equal(t, `<x id="c1"/>Ceci<x id="/c1"/> est une phrase. !`, back["note"])
 }
 
 // TestWriter_AMoveThatKeepsTheCodesInOrderIsWritten covers text that changes

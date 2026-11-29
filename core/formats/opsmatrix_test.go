@@ -282,6 +282,10 @@ func opsMatrix() []opsFixture {
 					from: `&lt;/b&gt;</ept> <ph id="4">%s</ph></target>`, to: `&lt;/b></ept> <ph id="4">%s</ph></target>`,
 					edition: targetEdition, reason: xliffRendersEdited,
 				},
+				{
+					from: `<target><mrk mtype="seg" mid="1">Les cuisiniers`, to: `<target state="needs-review-translation"><mrk mtype="seg" mid="1">Les cuisiniers`,
+					edition: sourceEdition, reason: xliffMarksReview,
+				},
 			},
 		},
 		{format: "xliff2", template: "xliff2.xlf.tmpl", target: "fr"},
@@ -307,6 +311,11 @@ var (
 // tree, which keeps no record of a > written as &gt;. An element nothing
 // edited is written as it was read (#3906).
 const xliffRendersEdited = "the writer renders an edited element's code content from the parsed tree, which keeps no record of a > written as &gt;"
+
+// xliffMarksReview is why an edit of an XLIFF 1.2 source segment changes the
+// <target> beside it: the writer marks the translation paired with the
+// segment as needing review, since it no longer matches its source (#3900).
+const xliffMarksReview = "the writer sets the state of a translation whose source segment an edit changed to needs-review-translation"
 
 // arbFlattens is why set_content with an ARB message's edit text is refused
 // on a message holding a plural or select.

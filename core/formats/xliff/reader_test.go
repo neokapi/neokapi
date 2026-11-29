@@ -150,27 +150,37 @@ func findBlockContaining(blocks []*model.Block, substr string) *model.Block { //
 
 // sourceSegTexts returns the plain text of each source segment, derived
 // from the block's source segmentation overlay (or the whole source when
-// unsegmented). Mirrors the per-segment .Text() the old []*Segment model
-// exposed, so the migrated segmentation tests stay readable.
+// unsegmented). The content between segments, an ignorable span, is no
+// segment and is left out.
 func sourceSegTexts(b *model.Block) []string {
-	n := b.SourceSegmentCount()
-	out := make([]string, n)
-	for i := range n {
-		out[i] = model.RunsText(b.SourceSegmentRuns(i))
+	seg := b.SourceSegmentation()
+	if seg == nil {
+		if len(b.SourceRuns()) == 0 {
+			return []string{}
+		}
+		return []string{model.RunsText(b.SourceRuns())}
+	}
+	out := []string{}
+	for _, s := range seg.Spans {
+		if !s.Ignorable() {
+			out = append(out, model.RunsText(s.Range.ExtractRuns(b.SourceRuns())))
+		}
 	}
 	return out
 }
 
 // sourceSegIDs returns the span id of each source segment span (empty
-// when the block is unsegmented).
+// when the block is unsegmented), leaving out the content between segments.
 func sourceSegIDs(b *model.Block) []string {
 	seg := b.SourceSegmentation()
 	if seg == nil {
 		return nil
 	}
-	out := make([]string, len(seg.Spans))
-	for i, s := range seg.Spans {
-		out[i] = s.ID
+	out := []string{}
+	for _, s := range seg.Spans {
+		if !s.Ignorable() {
+			out = append(out, s.ID)
+		}
 	}
 	return out
 }
@@ -188,9 +198,11 @@ func targetSegTexts(b *model.Block, loc model.LocaleID) []string {
 	if seg == nil {
 		return []string{model.RunsText(runs)}
 	}
-	out := make([]string, len(seg.Spans))
-	for i, s := range seg.Spans {
-		out[i] = model.RunsText(s.Range.ExtractRuns(runs))
+	out := []string{}
+	for _, s := range seg.Spans {
+		if !s.Ignorable() {
+			out = append(out, model.RunsText(s.Range.ExtractRuns(runs)))
+		}
 	}
 	return out
 }
@@ -1161,10 +1173,12 @@ func TestExtract_Segmentation(t *testing.T) {
 	blocks := readXLIFFBlocks(t, xlf)
 	require.NotEmpty(t, blocks)
 	b := blocks[0]
-	require.GreaterOrEqual(t, b.SourceSegmentCount(), 2)
-	for i, id := range sourceSegIDs(b) {
+	require.Len(t, sourceSegIDs(b), 2)
+	for _, id := range sourceSegIDs(b) {
 		assert.NotEmpty(t, id)
-		assert.NotEmpty(t, b.SourceSegmentRuns(i))
+	}
+	for _, text := range sourceSegTexts(b) {
+		assert.NotEmpty(t, text)
 	}
 }
 
@@ -1184,7 +1198,7 @@ func TestExtract_SegmentedTarget(t *testing.T) {
 	blocks := readXLIFFBlocks(t, xlf)
 	require.NotEmpty(t, blocks)
 	b := blocks[0]
-	assert.GreaterOrEqual(t, b.SourceSegmentCount(), 2)
+	assert.Len(t, sourceSegIDs(b), 2)
 	assert.True(t, b.HasTarget("fr"))
 }
 
@@ -1202,7 +1216,7 @@ func TestExtract_SegmentedEntry(t *testing.T) {
 		`</trans-unit>`)
 	blocks := readXLIFFBlocks(t, xlf)
 	require.NotEmpty(t, blocks)
-	require.Equal(t, 2, blocks[0].SourceSegmentCount())
+	require.Len(t, sourceSegIDs(blocks[0]), 2)
 	assert.Equal(t, []string{"t1.", "t2"}, sourceSegTexts(blocks[0]))
 }
 
@@ -1217,7 +1231,7 @@ func TestExtract_SegmentedSource1(t *testing.T) {
 		`</trans-unit>`)
 	blocks := readXLIFFBlocks(t, xlf)
 	require.NotEmpty(t, blocks)
-	require.Equal(t, 2, blocks[0].SourceSegmentCount())
+	require.Len(t, sourceSegIDs(blocks[0]), 2)
 	assert.Equal(t, []string{"t1.", "t2"}, sourceSegTexts(blocks[0]))
 }
 
@@ -1272,7 +1286,7 @@ func TestExtract_SegmentedEntryOutput(t *testing.T) {
 	blocks := testutil.FilterBlocks(testutil.CollectParts(t, reader.Read(ctx)))
 	reader.Close()
 	require.NotEmpty(t, blocks)
-	require.Equal(t, 2, blocks[0].SourceSegmentCount())
+	require.Len(t, sourceSegIDs(blocks[0]), 2)
 	assert.Equal(t, []string{"t1.", "t2"}, sourceSegTexts(blocks[0]))
 	require.True(t, blocks[0].HasTarget("fr"))
 	assert.Equal(t, []string{"tt1.", "tt2"}, targetSegTexts(blocks[0], "fr"))
@@ -2618,7 +2632,7 @@ func TestExtract_ThreeSegments(t *testing.T) {
       </trans-unit>`)
 	blocks := readXLIFFBlocks(t, xlf)
 	require.NotEmpty(t, blocks)
-	assert.GreaterOrEqual(t, blocks[0].SourceSegmentCount(), 3)
+	assert.Len(t, sourceSegIDs(blocks[0]), 3)
 	assert.Equal(t, []string{"s1", "s2", "s3"}, sourceSegIDs(blocks[0]))
 }
 

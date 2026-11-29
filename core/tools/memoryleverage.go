@@ -477,6 +477,13 @@ func leverageSegments(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 		i := seg.Index()
 		segRuns := seg.SourceRuns()
 		segTexts[i] = model.RunsText(segRuns)
+		if seg.Ignorable() {
+			// The content between segments (white space, a code around them)
+			// is kept as it is in the target, and is not looked up.
+			translations[i] = segTexts[i]
+			matched++
+			continue
+		}
 		if segTexts[i] == "" {
 			// An empty segment (e.g. a span of only ignorable runs) is treated
 			// as a trivial match so it never blocks assembly; nothing to record.

@@ -13,7 +13,8 @@ import (
 )
 
 // threeSegments is a unit whose source and target are each written as three
-// <mrk mtype="seg"> segments, read as three target runs under three spans.
+// <mrk mtype="seg"> segments with a space between each two, read as three
+// segment spans and two ignorable spans.
 const threeSegments = `<?xml version="1.0" encoding="UTF-8"?>
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file original="three.txt" source-language="en" target-language="fr" datatype="plaintext">
@@ -42,7 +43,9 @@ func readTargetSegments(t *testing.T, input string) (string, map[string]string) 
 	segs := map[string]string{}
 	if ov := unit.TargetSegmentation("fr"); ov != nil {
 		for _, s := range ov.Spans {
-			segs[s.ID] = model.RunsEditText(s.Range.ExtractRuns(runs))
+			if !s.Ignorable() {
+				segs[s.ID] = model.RunsEditText(s.Range.ExtractRuns(runs))
+			}
 		}
 	}
 	return model.RunsEditText(runs), segs
@@ -71,6 +74,24 @@ func spansAt(runs []model.Run, cuts ...int) []model.Span {
 	spans := make([]model.Span, len(bounds)-1)
 	for i := range spans {
 		spans[i] = model.Span{ID: strconv.Itoa(i + 1), Range: model.RangeAnchor(runs, bounds[i], bounds[i+1])}
+	}
+	return spans
+}
+
+// gapSpans divides runs at the given rune offsets as threeSegments is
+// divided: segment, the space between, segment, and so on. Every second span
+// is ignorable; the others are segments mid 1, 2, 3, ...
+func gapSpans(runs []model.Run, cuts ...int) []model.Span {
+	spans := spansAt(runs, cuts...)
+	mid := 0
+	for i := range spans {
+		if i%2 == 1 {
+			spans[i].ID = ""
+			spans[i].Props = map[string]string{model.SpanPropIgnorable: "true"}
+			continue
+		}
+		mid++
+		spans[i].ID = strconv.Itoa(mid)
 	}
 	return spans
 }
@@ -116,9 +137,10 @@ func TestWriter_AnEditThatLeavesTheSegmentsBehindIsRefused(t *testing.T) {
 }
 
 // TestWriter_AnEditThatCarriesItsSegmentsIsWritten is the same set of edits
-// with spans that divide the new runs. The writer places each segment's runs
-// in the <mrk> of its mid, whatever the run count, and the file reads back
-// as given.
+// with spans that divide the new runs as the file is divided: three segments
+// and the space between each two. The writer places each segment's runs in
+// the <mrk> of its mid, whatever the run count, and the file reads back as
+// given.
 func TestWriter_AnEditThatCarriesItsSegmentsIsWritten(t *testing.T) {
 	ph := targetCode(t)
 	code := model.RunsEditText([]model.Run{ph})
@@ -130,40 +152,55 @@ func TestWriter_AnEditThatCarriesItsSegmentsIsWritten(t *testing.T) {
 	}{
 		{
 			name: "a run added to the last segment",
-			runs: []model.Run{model.TextR("Un."), model.TextR("Deux "), ph, model.TextR("."), model.TextR("Trois."), model.TextR(" Quatre.")},
-			cuts: []int{3, 9},
+			runs: []model.Run{model.TextR("Un."), model.TextR(" "), model.TextR("Deux "), ph, model.TextR("."), model.TextR(" "), model.TextR("Trois."), model.TextR(" Quatre.")},
+			cuts: []int{3, 4, 10, 11},
 			want: map[string]string{"1": "Un.", "2": "Deux " + code + ".", "3": "Trois. Quatre."},
 		},
 		{
 			name: "runs merged across a boundary",
-			runs: []model.Run{model.TextR("Un!Deux "), ph, model.TextR(".Trois!")},
-			cuts: []int{3, 9},
+			runs: []model.Run{model.TextR("Un! Deux "), ph, model.TextR(". Trois!")},
+			cuts: []int{3, 4, 10, 11},
 			want: map[string]string{"1": "Un!", "2": "Deux " + code + ".", "3": "Trois!"},
 		},
 		{
 			name: "a text run split",
-			runs: []model.Run{model.TextR("U"), model.TextR("n!"), model.TextR("Deux "), ph, model.TextR("."), model.TextR("Trois.")},
-			cuts: []int{3, 9},
+			runs: []model.Run{model.TextR("U"), model.TextR("n!"), model.TextR(" "), model.TextR("Deux "), ph, model.TextR("."), model.TextR(" "), model.TextR("Trois.")},
+			cuts: []int{3, 4, 10, 11},
 			want: map[string]string{"1": "Un!", "2": "Deux " + code + ".", "3": "Trois."},
 		},
 		{
 			name: "a boundary moved",
 			runs: []model.Run{model.TextR("Un. Deux "), ph, model.TextR(". Trois.")},
-			cuts: []int{4, 11},
-			want: map[string]string{"1": "Un. ", "2": "Deux " + code + ". ", "3": "Trois."},
+			cuts: []int{8, 9, 10, 11},
+			want: map[string]string{"1": "Un. Deux", "2": code + ".", "3": "Trois."},
 		},
 	}
 	for _, tc := range edits {
 		t.Run(tc.name, func(t *testing.T) {
 			got := writeEdited(t, threeSegments, "fr", func(b *model.Block) {
 				b.SetTargetRuns("fr", tc.runs)
-				b.SetTargetSegmentation("fr", spansAt(tc.runs, tc.cuts...))
+				b.SetTargetSegmentation("fr", gapSpans(tc.runs, tc.cuts...))
 			})
 			whole, segs := readTargetSegments(t, got)
 			assert.Equal(t, model.RunsEditText(tc.runs), whole)
 			assert.Equal(t, tc.want, segs)
 		})
 	}
+}
+
+// TestWriter_SegmentsThatLeaveOutTheSpaceBetweenAreRefused covers spans that
+// divide the runs into the file's three segments with nothing between them.
+// Written, the file would read back with the spaces it holds between its
+// segments, which the edit does not hold. The writer refuses the unit by name.
+func TestWriter_SegmentsThatLeaveOutTheSpaceBetweenAreRefused(t *testing.T) {
+	ph := targetCode(t)
+	runs := []model.Run{model.TextR("Un."), model.TextR("Deux "), ph, model.TextR("."), model.TextR("Trois.")}
+	out, err := tryWriteEdited(t, threeSegments, "fr", func(b *model.Block) {
+		b.SetTargetRuns("fr", runs)
+		b.SetTargetSegmentation("fr", spansAt(runs, 3, 9))
+	})
+	requireRefused(t, out, err)
+	assert.Contains(t, err.Error(), "not divided into the segments the file holds for it")
 }
 
 // TestWriter_AnySegmentedTargetEditReadsBackOrIsRefused edits the target of a
@@ -183,16 +220,21 @@ func TestWriter_AnySegmentedTargetEditReadsBackOrIsRefused(t *testing.T) {
 			stale bool
 		)
 		out, err := tryWriteEdited(t, threeSegments, "fr", func(b *model.Block) {
-			runs = editRuns(rng, b.TargetRuns("fr"), words)
-			b.SetTargetRuns("fr", runs)
-			switch rng.IntN(3) {
+			switch rng.IntN(4) {
 			case 0:
 				stale = true // the spans the reader put
-			case 1:
-				spans = randomSpans(rng, runs, 3)
+				runs = editRuns(rng, b.TargetRuns("fr"), words)
+			case 1, 2:
+				// Each segment edited on its own, and now and then the
+				// space between two.
+				runs, spans = editSegments(rng, b, words)
 			default:
-				spans = randomSpans(rng, runs, 2+2*rng.IntN(2)) // 2 or 4
+				// Divided otherwise: 2 or 4 segments, or 3 with nothing
+				// between them.
+				runs = editRuns(rng, b.TargetRuns("fr"), words)
+				spans = randomSpans(rng, runs, 2+rng.IntN(3))
 			}
+			b.SetTargetRuns("fr", runs)
 			if !stale {
 				b.SetTargetSegmentation("fr", spans)
 			}
@@ -212,7 +254,9 @@ func TestWriter_AnySegmentedTargetEditReadsBackOrIsRefused(t *testing.T) {
 		if !stale {
 			want := map[string]string{}
 			for _, s := range spans {
-				want[s.ID] = model.RunsEditText(s.Range.ExtractRuns(runs))
+				if !s.Ignorable() {
+					want[s.ID] = model.RunsEditText(s.Range.ExtractRuns(runs))
+				}
 			}
 			require.Equal(t, want, segs, "%s: each segment reads back as given\n%s", desc, out)
 		}
@@ -220,6 +264,25 @@ func TestWriter_AnySegmentedTargetEditReadsBackOrIsRefused(t *testing.T) {
 	t.Logf("%d written, %d refused", written, refused)
 	assert.Positive(t, written, "some edits are written")
 	assert.Positive(t, refused, "some edits are refused")
+}
+
+// editSegments edits each span of the translation as the reader gave it:
+// every segment, and the space between two segments one time in five. It
+// returns the new runs and spans that divide them as the edit left them.
+func editSegments(rng *rand.Rand, b *model.Block, words []string) ([]model.Run, []model.Span) {
+	read := b.TargetRuns("fr")
+	var runs []model.Run
+	var spans []model.Span
+	for _, s := range b.TargetSegmentation("fr").Spans {
+		part := s.Range.ExtractRuns(read)
+		if !s.Ignorable() || rng.IntN(5) == 0 {
+			part = editRuns(rng, part, words)
+		}
+		start := len(runs)
+		runs = append(runs, part...)
+		spans = append(spans, model.Span{ID: s.ID, Props: s.Props, Range: model.SpanAnchor(model.RunPos{Run: start}, model.RunPos{Run: len(runs)})})
+	}
+	return runs, spans
 }
 
 // editRuns applies one to three random edits to a copy of runs.

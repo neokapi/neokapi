@@ -269,6 +269,5 @@ func targetReadsWhole(nc *NativeContent, segs []segView) bool {
 		}
 		segs = make([]segView, max(mrks, 1))
 	}
-	text, err := renderBodyWithSegmentsOpts(nc, segs, renderOpts{}, false, false)
-	return err == nil && text == renderNativeVerbatimOpts(nc, renderOpts{})
+	return bodyReadsWhole(nc, segs)
 }
