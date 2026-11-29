@@ -16,7 +16,7 @@ import (
 var milestones = []int{25, 50, 75, 100}
 
 // maxSeenEntries caps the in-memory milestone dedup map. When exceeded, the
-// map is reset — a few duplicate notifications are acceptable vs unbounded growth.
+// map is reset, a few duplicate notifications are acceptable vs unbounded growth.
 const maxSeenEntries = 10_000
 
 // ProgressTracker subscribes to batch events (push, flow completion) and
@@ -60,11 +60,10 @@ func (pt *ProgressTracker) Close() {
 // handleEvent re-derives the project's coverage and announces any milestone it
 // has crossed. It always acknowledges.
 //
-// Nothing here is a record: the milestone is a function of the block stats at
-// the time of reading, so a later event re-derives whatever this delivery
-// missed, and a redelivery would announce a milestone already announced —
-// deduplicated only by an in-memory set that a restart forgets. Redelivering is
-// the wrong trade for a congratulation.
+// The milestone is a function of the block stats at the time of reading, so a
+// later event re-derives whatever this delivery missed. Each member hears of a
+// milestone once: the notification is keyed on it (dispatchMilestone), and the
+// in-memory set only spares the store a write it would refuse.
 func (pt *ProgressTracker) handleEvent(ev platev.Event) error {
 	// Only check progress after batch operations that change translation state.
 	switch ev.Type {
@@ -144,13 +143,17 @@ func (pt *ProgressTracker) checkProject(ctx context.Context, ev platev.Event) {
 					continue
 				}
 
-				pt.dispatchMilestone(ctx, proj, loc, milestone, ev)
+				pt.dispatchMilestone(ctx, proj, loc, milestone, key, ev)
 			}
 		}
 	}
 }
 
-func (pt *ProgressTracker) dispatchMilestone(ctx context.Context, proj *store.Project, locale string, milestone int, ev platev.Event) {
+// dispatchMilestone tells the project's members that a language reached a
+// milestone. The notification is keyed on the milestone, so each member is
+// told once: a redelivered event, another instance and a restarted process,
+// which has forgotten the in-memory set, all find the row and tell nobody.
+func (pt *ProgressTracker) dispatchMilestone(ctx context.Context, proj *store.Project, locale string, milestone int, key string, ev platev.Event) {
 	if pt.dispatcher == nil {
 		return
 	}
@@ -162,5 +165,8 @@ func (pt *ProgressTracker) dispatchMilestone(ctx context.Context, proj *store.Pr
 		ProjectID: proj.ID,
 		Category:  string(bstore.CategoryProject),
 		Priority:  "normal",
+		// SourceEventID keys the row per member; the milestone, not the
+		// event, is what a member is told about once.
+		SourceEventID: "milestone:" + key,
 	})
 }
