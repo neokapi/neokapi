@@ -1,0 +1,3 @@
+A spliced \
+line.
+Plain line.

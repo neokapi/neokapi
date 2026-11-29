@@ -1,0 +1,8 @@
+1
+00:00:01,000 --> 00:00:04,000
+A cue with CRLF
+line endings
+
+2
+00:00:05,000 --> 00:00:08,000
+<font color="red">Coloured</font> text

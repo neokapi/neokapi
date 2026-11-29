@@ -195,15 +195,9 @@ func opsMatrix() []opsFixture {
 		{format: "asciidoc", template: "asciidoc.adoc.tmpl"},
 		{format: "csv", template: "csv.csv.tmpl"},
 		{format: "designtokens", template: "designtokens.tokens.json.tmpl"},
-		{format: "eml", template: "eml.eml.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"line_break_after@source": {untyped: refusesDocument("a header value is one line (#3886)")},
-		}},
-		{format: "epub", template: "epub.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"line_break_after@source": {"title": htmlCollapses, "heading": htmlCollapses, "paragraph": htmlCollapses},
-		}},
-		{format: "html", template: "html.html.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"line_break_after@source": {"title": htmlCollapses, "heading": htmlCollapses, "paragraph": htmlCollapses, "listitem": htmlCollapses},
-		}},
+		{format: "eml", template: "eml.eml.tmpl"},
+		{format: "epub", template: "epub.tmpl"},
+		{format: "html", template: "html.html.tmpl"},
 		{format: "i18next", template: "i18next.json.tmpl"},
 		// Strings in an array are not extracted by default. An edited value
 		// keeps the spelling of every character the edit kept, so the escaped
@@ -227,9 +221,6 @@ func opsMatrix() []opsFixture {
 		},
 		{
 			format: "plaintext", template: "plaintext.txt.tmpl",
-			unkept: map[string]map[string][]unkeptLoss{
-				"line_break_after@source": {untyped: endsAtItsLine},
-			},
 			refuse: map[string]map[string]string{
 				"set_content@source": {
 					// The line holds the characters <x id="1"/> as text. Edit text
@@ -244,9 +235,7 @@ func opsMatrix() []opsFixture {
 		{format: "po", template: "po.po.tmpl", target: "fr"},
 		{format: "properties", template: "properties.properties.tmpl"},
 		{format: "resx", template: "resx.resx.tmpl"},
-		{format: "srt", template: "srt.srt.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"line_break_after@source": {untyped: cueEndsAtBlankLine},
-		}},
+		{format: "srt", template: "srt.srt.tmpl"},
 		{
 			format: "tmx", template: "tmx.tmx.tmpl", target: "fr",
 			respelled: []respelling{{
@@ -258,9 +247,7 @@ func opsMatrix() []opsFixture {
 		// The word is in both forms; replace_text edits each form by its path.
 		{format: "ts", name: "numerus", template: "ts-numerus.ts.tmpl", target: "fr", respelled: tsPrologue},
 		{format: "tsv", template: "tsv.tsv.tmpl"},
-		{format: "vtt", template: "vtt.vtt.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"line_break_after@source": {untyped: cueEndsAtBlankLine},
-		}},
+		{format: "vtt", template: "vtt.vtt.tmpl"},
 		{format: "xcstrings", template: "xcstrings.xcstrings.tmpl", target: "fr"},
 		{
 			format: "xliff", template: "xliff.xlf.tmpl", target: "fr",
@@ -291,14 +278,6 @@ func opsMatrix() []opsFixture {
 		{format: "yaml", template: "yaml.yaml.tmpl"},
 	}
 }
-
-// Why a kind of block does not hold a kept-content cell, where several rows
-// give the same reason. Each names the issue that takes the entry out.
-var (
-	endsAtItsLine      = readsBackWithout("the block ends at its line, and the reader gives it without the line break (#3886)")
-	htmlCollapses      = readsBackWithout("HTML collapses white space at the ends of a block, and the reader gives it without the line break (#3886)")
-	cueEndsAtBlankLine = readsBackWithout("a cue ends at the blank line after its text, and the reader gives it without the line break (#3886)")
-)
 
 // xliffRendersEdited is why the XLIFF 1.2 writer respells a code's content in
 // an element an operation edited: it renders that element from the parsed

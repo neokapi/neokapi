@@ -59,9 +59,7 @@ type unkeptLoss struct {
 	why string
 }
 
-func refusesDocument(why string) []unkeptLoss  { return []unkeptLoss{{lossRefused, why}} }
-func readsBackWithout(why string) []unkeptLoss { return []unkeptLoss{{lossEdge, why}} }
-func readsBackOther(why string) []unkeptLoss   { return []unkeptLoss{{lossOtherContent, why}} }
+func readsBackOther(why string) []unkeptLoss { return []unkeptLoss{{lossOtherContent, why}} }
 
 // contentEdge is white space added at one end of a block's content.
 type contentEdge struct {
