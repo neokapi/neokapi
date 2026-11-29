@@ -23,7 +23,7 @@ import (
 // already declares a server: block is left untouched, so re-running `kapi init`
 // on a connected project is a no-op.
 //
-// It is hidden from the user-facing command surface — users run `kapi init`,
+// It is hidden from the user-facing command surface: users run `kapi init`,
 // not `kapi init-connect`.
 
 var (
@@ -108,9 +108,9 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 			return fmt.Errorf("create anonymous project on %s: %w", serverURL, err)
 		}
 		setServerURL(recipe, project.FormatProjectURL(serverURL, "", projectID))
-		cache := project.LoadSyncCache(proj.Layout)
-		cache.ClaimToken = claimToken
-		if err := cache.Save(proj.Layout); err != nil {
+		if err := project.UpdateSyncCache(ctx, proj.Layout, func(c *project.SyncCache) {
+			c.StoreClaimToken(serverURL, projectID, claimToken)
+		}); err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not save claim token: %v\n", err)
 		}
 		fmt.Printf("Connected to %s\n  project: %s\n  claim:   %s/claim/%s\n",

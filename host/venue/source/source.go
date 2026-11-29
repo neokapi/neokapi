@@ -105,6 +105,11 @@ type BowrainSourceConnector struct {
 	// (noteRefs). A field of refs that still equals it is one this connector
 	// did not change, and is saved as the file holds it (settleRefs).
 	refsRead *refcache.Cache
+	// cacheRead is the sync cache as this connector last read it or saved it
+	// (noteCache). A field of cache that still equals it is one this
+	// connector did not change, and is saved as the file holds it
+	// (bproject.MergeSyncCache).
+	cacheRead *SyncCache
 	// baselineSet reports that this connector set the terms snapshot itself
 	// (SetConceptBaseline), so its own is the one to save.
 	baselineSet bool
@@ -164,6 +169,10 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 	}
 
 	cache := LoadSyncCache(project.Layout)
+	// What the file holds, before the connector settles what it sends. A
+	// change below (a token it will not send, a cache for another
+	// destination) is this connector's, and its save carries it.
+	cacheRead := cache.Clone()
 
 	// A claim token is sent only to the server and project it was recorded
 	// with. One the cache records no server for is not sent anywhere.
@@ -243,6 +252,7 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 		client:    client,
 		formatReg: formatReg,
 		cache:     cache,
+		cacheRead: cacheRead,
 		refs:      refs,
 		stream:    stream,
 		maxBatch:  1000,
@@ -261,6 +271,7 @@ func NewLocalConnector(ctx context.Context, app *host.App, project *Project, for
 		project:   project,
 		formatReg: formatReg,
 		cache:     cache,
+		cacheRead: cache.Clone(),
 		refs:      &refcache.Cache{},
 	}, nil
 }
@@ -1618,6 +1629,7 @@ func (c *BowrainSourceConnector) Pull(ctx context.Context, opts bowrainconn.Pull
 	if err := c.refs.Save(c.project.Layout); err != nil {
 		return nil, fmt.Errorf("save freshness refs: %w", err)
 	}
+	c.noteCache()
 	c.noteRefs()
 
 	return &bowrainconn.PullResult{

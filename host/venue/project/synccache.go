@@ -2,16 +2,21 @@ package project
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/neokapi/neokapi/core/atomicfile"
+	"github.com/neokapi/neokapi/core/change/filehome"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/host/venue/config"
 )
 
 // SyncCacheFilename is the file written under <state-dir>/sync/ that tracks
@@ -164,7 +169,12 @@ func LoadSyncCache(layout coreproj.Layout) *SyncCache {
 // Save persists the sync cache to <state-dir>/sync/sync-cache.json, owner-only,
 // creating the directory if missing, and removes a copy left at the path the
 // cache had before. It writes nothing when the file already holds what it
-// would write.
+// would write. The bytes go to a temporary file that is renamed into place, so
+// a write cut off part-way leaves the file as it was rather than one that does
+// not parse, which LoadSyncCache would read as an empty cache.
+//
+// The file has several writers. A caller holds the sync lock and saves a merge
+// (MergeSyncCache), or changes the file through UpdateSyncCache.
 func (c *SyncCache) Save(layout coreproj.Layout) error {
 	if _, err := coreproj.EnsureLocalDir(layout, coreproj.SyncDirName); err != nil {
 		return fmt.Errorf("project: %w", err)
@@ -176,12 +186,46 @@ func (c *SyncCache) Save(layout coreproj.Layout) error {
 	// A file that already holds these bytes is left as it is, so a connector
 	// that changed nothing writes nothing.
 	if held, err := rootpath.ReadFile(layout.Root, SyncCachePathFor(layout)); err != nil || !bytes.Equal(held, data) {
-		if err := os.WriteFile(SyncCachePathFor(layout), data, 0o600); err != nil {
+		if err := writeStaged(SyncCachePathFor(layout), data); err != nil {
 			return err
 		}
 	}
 	_ = os.Remove(legacySyncCachePath(layout))
 	return nil
+}
+
+// writeStaged writes data to path owner-only, through a temporary file in
+// path's directory that is renamed onto it.
+func writeStaged(path string, data []byte) error {
+	s, err := atomicfile.StageWithinMode(filepath.Dir(path), path, 0o600, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return s.Commit()
+}
+
+// UpdateSyncCache changes the checkout's sync cache under the sync lock: it
+// loads the file, applies change, and saves it, so the change lands on what
+// the last writer saved. A command that sets one field, such as a claim
+// token, writes through it.
+func UpdateSyncCache(ctx context.Context, layout coreproj.Layout, change func(*SyncCache)) error {
+	if _, err := coreproj.EnsureLocalDir(layout, coreproj.SyncDirName); err != nil {
+		return fmt.Errorf("project: %w", err)
+	}
+	l, err := filehome.Lock(ctx, SyncCachePathFor(layout))
+	if err != nil {
+		return fmt.Errorf("take the lock on the checkout's sync state: %w", err)
+	}
+	defer func() {
+		l.Unlock()
+		_ = l.Close()
+	}()
+	cache := LoadSyncCache(layout)
+	change(cache)
+	return cache.Save(layout)
 }
 
 // NewEmptySyncCache returns a cache describing nothing yet synced. Callers use
@@ -192,4 +236,18 @@ func NewEmptySyncCache() *SyncCache { return newEmptySyncCache() }
 
 func newEmptySyncCache() *SyncCache {
 	return &SyncCache{Files: map[string]*FileCache{}}
+}
+
+// StoreClaimToken records token as the claim token of the anonymous project
+// projectID on serverURL. The token is sent only to the server and project it
+// was issued for, so both are recorded with it. A cache that described another
+// destination starts again empty: nothing it records is true of this one.
+func (c *SyncCache) StoreClaimToken(serverURL, projectID, token string) {
+	serverURL = config.NormalizeServerURL(serverURL)
+	if (c.ServerURL != "" && config.NormalizeServerURL(c.ServerURL) != serverURL) || (c.ProjectID != "" && c.ProjectID != projectID) {
+		*c = *newEmptySyncCache()
+	}
+	c.ServerURL = serverURL
+	c.ProjectID = projectID
+	c.ClaimToken = token
 }
