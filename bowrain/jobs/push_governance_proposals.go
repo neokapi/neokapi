@@ -141,10 +141,19 @@ func (g *pushGovernor) emitProposals(ctx context.Context, deps *WorkerDeps, proj
 // EmitSourceApprovalLapses files one audit event per proposed approval a
 // committed write lapsed. actor is whoever made the write.
 func EmitSourceApprovalLapses(ctx context.Context, bus platev.EventBus, source, actor string, lapses *platstore.SourceApprovalLapses) {
+	EmitLapsedSourceApprovals(ctx, bus, source, actor, lapses.All())
+}
+
+// EmitLapsedSourceApprovals is EmitSourceApprovalLapses over a list, as the
+// store hands one to its OnSourceApprovalsLapsed hook.
+func EmitLapsedSourceApprovals(ctx context.Context, bus platev.EventBus, source, actor string, lapsed []platstore.LapsedSourceApproval) {
 	if bus == nil {
 		return
 	}
-	for _, l := range lapses.All() {
+	if actor == "" {
+		actor = "system"
+	}
+	for _, l := range lapsed {
 		bus.Publish(platev.Event{
 			Type:         platev.EventSourceApprovalLapsed,
 			Source:       source,

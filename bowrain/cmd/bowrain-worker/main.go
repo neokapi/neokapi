@@ -361,6 +361,12 @@ func runWorker(dbURL string) error {
 		}
 	}
 
+	// A source write that collects no lapses of its own (an ingest) records
+	// the proposed approvals it lapsed once it commits.
+	pgCS.OnSourceApprovalsLapsed(func(ctx context.Context, actor string, lapsed []store.LapsedSourceApproval) {
+		jobs.EmitLapsedSourceApprovals(ctx, translationDeps.EventBus, "worker", actor, lapsed)
+	})
+
 	// The same Redis holds the server's sync diff cache (Bowrain AD-009). The
 	// worker is the process that changes stored source content, so it carries
 	// the invalidation half of that cache: without it, a push applied here

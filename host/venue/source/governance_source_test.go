@@ -202,3 +202,19 @@ func TestRetireRefusedVerdicts_KeepsRecordsAnAmbiguousKeyNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, after, 2, "both approval records stay")
 }
+
+// One record's reader key is the venue key, and another record's reader key
+// resolves to the same venue key. Both are noted under it, so a report that
+// names the key is seen to be ambiguous.
+func TestKeyDecisions_NotesARecordWhoseKeyIsUnchanged(t *testing.T) {
+	same := &model.Block{ID: "b1", Name: "greeting", Key: "greeting"}
+	moved := &model.Block{ID: "b2", Name: "welcome", Key: "greeting"}
+	s := &pushedSources{items: map[string]blockIndex{}}
+	s.index("locales/en.json", []*model.Block{same, moved}, map[*model.Block]string{same: "greeting", moved: "welcome"})
+
+	local := s.keyDecisions(t.Context(), []venue.UnitDecision{
+		{ItemName: "locales/en.json", Unit: "greeting", Variant: "en"},
+		{ItemName: "locales/en.json", Unit: "welcome", Variant: "en"},
+	})
+	assert.ElementsMatch(t, []string{"greeting", "welcome"}, local[[2]string{"locales/en.json", "greeting"}])
+}

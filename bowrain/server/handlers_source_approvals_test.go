@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sync"
 	"testing"
@@ -349,4 +350,96 @@ func TestReviewInbox_CountsProposedSourceApprovals(t *testing.T) {
 	addInboxUser(t, h.s, h.wsID, "fr-reviewer", platauth.RoleMember)
 	grantProjectRole(t, h.s, h.wsID, h.projID, "fr-reviewer", "reviewer", []string{"fr"})
 	assert.Empty(t, readInbox(t, h.s, "fr-reviewer").Sources, "a reviewer of French does not decide the English source")
+}
+
+// openTask opens the source-review task a push's proposal opens, and returns
+// a function that reports whether it is still open.
+func (h *approvalHarness) openTask(t *testing.T, p *bstore.ProposedSourceChange) func() bool {
+	t.Helper()
+	h.s.summonForSourceApproval(t.Context(), platev.Event{Type: platev.EventSourceApprovalProposed, ProjectID: h.projID,
+		Data: map[string]string{"proposal_id": p.ID, "block_id": p.BlockID, "stream": "main", "new": "true"}})
+	proj, err := h.s.ContentStore.GetProject(t.Context(), h.projID)
+	require.NoError(t, err)
+	isOpen := func() bool { return h.s.sourceProposalTaskOpen(context.Background(), proj, p.ID) }
+	require.True(t, isOpen(), "the proposal has its task")
+	return isOpen
+}
+
+// A block write with no collector of its own (the editor's UpdateBlock)
+// lapses an open proposal. The lapse is recorded with the writer the change
+// context names, and the proposal's task closes.
+func TestSourceApprovalProposal_AWriteWithNoCollectorRecordsItsLapse(t *testing.T) {
+	h := newApprovalHarness(t)
+	h.s.recordSourceApprovalLapses()
+	p := h.propose(t, "writer-1", h.revision(t), false)
+	taskOpen := h.openTask(t, p)
+
+	ctx := bstore.WithChangeContext(t.Context(), bstore.ChangeContext{Actor: "editor-1"})
+	_, err := h.s.ContentStore.UpdateBlock(ctx, h.projID, "main", h.blockID, func(sb *venue.StoredBlock) error {
+		sb.Block.SetSourceText("Hello there")
+		return nil
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, bstore.SourceProposalLapsed, h.status(t, p))
+	lapsed := h.events.wait(t, platev.EventSourceApprovalLapsed, 1)
+	assert.Equal(t, "editor-1", lapsed[0].Actor, "the lapse names who wrote the source")
+	require.Eventually(t, func() bool { return !taskOpen() }, 5*time.Second, 20*time.Millisecond,
+		"the lapsed proposal's task closes")
+}
+
+// A proposal decided or lapsed elsewhere answers a decision with 409 and
+// closes the task still waiting on it.
+func TestSourceApprovalProposal_ADecidedProposalClosesItsTask(t *testing.T) {
+	h := newApprovalHarness(t)
+	p := h.propose(t, "writer-1", h.revision(t), false)
+	taskOpen := h.openTask(t, p)
+	_, err := h.s.SourceProposalStore.Resolve(t.Context(), p.ID, bstore.SourceProposalLapsed, "system", "")
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusConflict, h.decide(t, p, h.ownerID, `{"decision":"approve"}`))
+	assert.False(t, taskOpen())
+}
+
+// An accept and a decline race. Exactly one wins. When the decline wins, the
+// block is not approved and no accept is recorded.
+func TestSourceApprovalProposal_AcceptAndDeclineRaceToOneOutcome(t *testing.T) {
+	for i := range 3 {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			h := newApprovalHarness(t)
+			p := h.propose(t, "writer-1", h.revision(t), false)
+			var wg sync.WaitGroup
+			codes := make([]int, 3)
+			bodies := []string{`{"decision":"approve"}`, `{"decision":"reject"}`, `{"decision":"approve"}`}
+			users := []string{h.ownerID, "reviewer-2", "reviewer-3"}
+			for j := range bodies {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermReview|platauth.PermViewContent, users[j], bodies[j])
+					_ = h.s.HandleDecideSourceProposal(c)
+					codes[j] = rec.Code
+				}()
+			}
+			wg.Wait()
+
+			wins := 0
+			for _, code := range codes {
+				if code == http.StatusOK {
+					wins++
+				}
+			}
+			require.Equal(t, 1, wins, "codes %v", codes)
+			established := sourceStatusOf(h.stored(t).Block) == model.SourceStatusEstablished
+			if codes[1] == http.StatusOK {
+				assert.Equal(t, bstore.SourceProposalRejected, h.status(t, p))
+				assert.False(t, established, "a declined approval approves nothing")
+				assert.Empty(t, h.events.of(platev.EventSourceApprovalAccepted))
+			} else {
+				assert.Equal(t, bstore.SourceProposalApproved, h.status(t, p))
+				assert.True(t, established)
+				assert.Len(t, h.events.wait(t, platev.EventSourceApprovalAccepted, 1), 1)
+			}
+		})
+	}
 }

@@ -27,6 +27,9 @@ import (
 type PostgresStore struct {
 	db     *storage.PgDB
 	cipher *crypto.Cipher // seals connector_config at rest; nil = plaintext
+	// onLapsed hears the proposed source approvals a committed block write
+	// lapsed, when the caller collected none itself (OnSourceApprovalsLapsed).
+	onLapsed func(ctx context.Context, actor string, lapsed []platstore.LapsedSourceApproval)
 }
 
 // SetSecretsCipher enables encryption-at-rest for secret columns (connector
@@ -899,6 +902,7 @@ func setBlockOrderTx(ctx context.Context, tx Runner, projectID, stream, itemName
 }
 
 func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block, wb *storeutil.WriteBack) error {
+	ctx, lapses := s.collectLapses(ctx)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -913,7 +917,11 @@ func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, item
 	if err := storeBlocksTx(ctx, tx, projectID, stream, itemName, blocks, wb); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.reportLapses(ctx, lapses)
+	return nil
 }
 
 // storeBlocksTx is the work, on whatever executor the caller brings.

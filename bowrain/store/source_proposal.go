@@ -170,6 +170,22 @@ func (s *SourceProposalStore) Resolve(ctx context.Context, proposalID string, st
 	return n > 0, err
 }
 
+// Release reopens a proposal decidedBy approved, for an accept that claimed
+// it and was then refused. It reports whether the proposal was reopened.
+func (s *SourceProposalStore) Release(ctx context.Context, proposalID, decidedBy string) (bool, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE proposed_source_changes
+		 SET status = 'open', decided_by = '', decision_reason = '', decided_at = NULL, updated_at = $1
+		 WHERE id = $2 AND status = 'approved' AND decided_by = $3`,
+		now, proposalID, decidedBy)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // CountOpenApprovals counts the open proposed approvals of a project's
 // source in one stream.
 func (s *SourceProposalStore) CountOpenApprovals(ctx context.Context, projectID, stream string) (int, error) {

@@ -25,6 +25,7 @@ func (s *PostgresStore) ReplaceItemBlocks(ctx context.Context, projectID, stream
 		return 0, errors.New("replace item blocks: no item name")
 	}
 	stream = storeutil.DefaultStream(stream)
+	ctx, lapses := s.collectLapses(ctx)
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -42,6 +43,7 @@ func (s *PostgresStore) ReplaceItemBlocks(ctx context.Context, projectID, stream
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit block replacement for item %q: %w", itemName, err)
 	}
+	s.reportLapses(ctx, lapses)
 	return n, nil
 }
 
@@ -59,6 +61,7 @@ func (s *PostgresStore) ReplaceItem(ctx context.Context, projectID, stream strin
 		return 0, errors.New("replace item: no item name")
 	}
 	stream = storeutil.DefaultStream(stream)
+	ctx, lapses := s.collectLapses(ctx)
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -87,6 +90,7 @@ func (s *PostgresStore) ReplaceItem(ctx context.Context, projectID, stream strin
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit item replacement for %q: %w", item.Name, err)
 	}
+	s.reportLapses(ctx, lapses)
 	return n, nil
 }
 

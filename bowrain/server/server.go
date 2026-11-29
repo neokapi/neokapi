@@ -850,6 +850,7 @@ func NewServer(cfg Config) *Server {
 	// A source approval a push sent for review opens a task for the people
 	// who may decide it, notified when the dispatcher is wired.
 	s.subscribeSourceApprovalProposals()
+	s.recordSourceApprovalLapses()
 
 	// Wire up digest workers (Bowrain AD-014).
 	if s.DigestStore != nil && s.Mailer != nil {

@@ -12,6 +12,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/review"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
@@ -43,6 +44,8 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "deciding a proposed source approval takes the review permission for " + source})
 	}
 	if p.Status != bstore.SourceProposalOpen {
+		// A proposal decided or lapsed elsewhere leaves nothing to wait on.
+		s.completeSourceProposalTasks(context.WithoutCancel(ctx), p, "system")
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already " + string(p.Status)})
 	}
 	if req.SourceRevision != "" && req.SourceRevision != p.SourceRevision {
@@ -85,6 +88,22 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 		IfMatch: model.EditionRevision(sb.Block, model.EditionKey{}),
 		Body:    &change.Decide{Outcome: change.OutcomeEstablish},
 	}}}
+	// The accept claims the proposal before it writes anything, so a decline
+	// or a second accept racing it finds the proposal decided and writes
+	// nothing. A refused apply gives the claim back.
+	claimed, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalApproved, decider, req.Reason)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if !claimed {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already decided"})
+	}
+	release := func() {
+		if _, err := s.SourceProposalStore.Release(context.WithoutCancel(ctx), p.ID, decider); err != nil {
+			slog.ErrorContext(ctx, "source approval: could not reopen a proposal whose accept was refused",
+				"project", p.ProjectID, "proposal", p.ID, "error", err)
+		}
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	sender := requestSender(c)
 	sc := s.newStreamChange(ctx, c, proj, stream, wsID, c.Param("ws"), sender)
@@ -94,9 +113,11 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 	sc.decide.via = "proposal"
 	res, err := sc.apply(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sender.userID})
 	if err != nil {
+		release()
 		return serverErr(c, err)
 	}
 	if refusal := firstRefusal(res); refusal != nil {
+		release()
 		if refusal.Code == change.CodeStale {
 			s.lapseSourceApproval(c, p, decider)
 			if current, gerr := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID); gerr == nil && current != nil {
@@ -105,13 +126,7 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 		}
 		return c.JSON(refusal.Code.HTTPStatus(), ErrorResponse{Error: refusal.Message})
 	}
-	resolved, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalApproved, decider, req.Reason)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	if resolved {
-		s.emitSourceApprovalDecision(c, platev.EventSourceApprovalAccepted, p, req.Reason)
-	}
+	s.emitSourceApprovalDecision(c, platev.EventSourceApprovalAccepted, p, req.Reason)
 	s.completeSourceProposalTasks(context.WithoutCancel(ctx), p, decider)
 	return c.JSON(http.StatusOK, map[string]any{"ok": true, "status": "approved"})
 }
@@ -178,6 +193,42 @@ func (s *Server) emitSourceApprovalDecision(c *echo.Context, typ platev.EventTyp
 		ResourceType: "source_proposal",
 		ResourceID:   p.ID,
 		Data:         data,
+	})
+}
+
+// recordSourceApprovalLapses files the lapse of a proposed approval that a
+// block write with no collector of its own made (the editor, an entity edit,
+// a flow), with the writer the request's change context names, and closes the
+// task of each lapsed proposal, whoever lapsed it.
+func (s *Server) recordSourceApprovalLapses() {
+	cs := s.ContentStore
+	for {
+		w, wraps := cs.(interface{ Unwrap() platstore.ContentStore })
+		if !wraps {
+			break
+		}
+		cs = w.Unwrap()
+	}
+	if pg, ok := cs.(*bstore.PostgresStore); ok {
+		pg.OnSourceApprovalsLapsed(func(ctx context.Context, actor string, lapsed []platstore.LapsedSourceApproval) {
+			jobs.EmitLapsedSourceApprovals(ctx, s.EventBus, "server", actor, lapsed)
+		})
+	}
+	if s.EventBus == nil {
+		return
+	}
+	s.EventBus.SubscribeGroup("source-approval-lapse-tasks", func(ev platev.Event) error {
+		if ev.Type != platev.EventSourceApprovalLapsed || s.SourceProposalStore == nil {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		p, err := s.SourceProposalStore.Get(ctx, ev.Data["proposal_id"])
+		if err != nil {
+			return nil
+		}
+		s.completeSourceProposalTasks(ctx, p, "system")
+		return nil
 	})
 }
 

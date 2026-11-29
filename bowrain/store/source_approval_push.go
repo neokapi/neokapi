@@ -119,6 +119,34 @@ func fileSourceApprovals(ctx context.Context, tx Runner, proposals []platstore.S
 	return out, nil
 }
 
+// OnSourceApprovalsLapsed sets what hears the proposed source approvals a
+// committed block write lapsed, with the actor its change context names. A
+// caller that collects them itself (platstore.WithSourceApprovalLapses), as a
+// push does on its transaction, records them and fn hears nothing of them.
+func (s *PostgresStore) OnSourceApprovalsLapsed(fn func(ctx context.Context, actor string, lapsed []platstore.LapsedSourceApproval)) {
+	s.onLapsed = fn
+}
+
+// collectLapses installs a collector on ctx when the caller brought none, and
+// returns it, or nil when the caller collects.
+func (s *PostgresStore) collectLapses(ctx context.Context) (context.Context, *platstore.SourceApprovalLapses) {
+	if platstore.SourceApprovalLapsesFrom(ctx) != nil {
+		return ctx, nil
+	}
+	l := &platstore.SourceApprovalLapses{}
+	return platstore.WithSourceApprovalLapses(ctx, l), l
+}
+
+// reportLapses hands what a committed write lapsed to onLapsed.
+func (s *PostgresStore) reportLapses(ctx context.Context, l *platstore.SourceApprovalLapses) {
+	if l == nil || s.onLapsed == nil {
+		return
+	}
+	if lapsed := l.All(); len(lapsed) > 0 {
+		s.onLapsed(context.WithoutCancel(ctx), ChangeContextFromContext(ctx).Actor, lapsed)
+	}
+}
+
 // lapseSourceApprovalsPg lapses the open proposed approvals of a block's unit
 // that bless another revision than the one the write stored. Runs inside the
 // block write's transaction, beside the decision projections the same change
