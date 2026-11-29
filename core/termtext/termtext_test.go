@@ -1,10 +1,15 @@
 package termtext_test
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/termtext"
 )
@@ -55,4 +60,47 @@ func TestQuoted(t *testing.T) {
 	assert.Equal(t, `"a \"b\" \\ c"`, termtext.Quoted(`a "b" \ c`, 40))
 	assert.Equal(t, `"x [31mred"`, termtext.Quoted("x\x1b[31mred", 40))
 	assert.Equal(t, `"abc…"`, termtext.Quoted("abcdef", 3))
+}
+
+func TestPath(t *testing.T) {
+	assert.Equal(t, "site/locales/nb.json", termtext.Path("site/locales/nb.json"))
+	assert.Equal(t, "docs/a b/æøå.md", termtext.Path("docs/a b/æøå.md"), "a space and a letter print")
+	assert.Equal(t, `C:\work\nb.json`, termtext.Path(`C:\work\nb.json`), "a path that prints keeps its backslashes")
+	assert.Equal(t, `"notes/x\n\x1b[2K\x1b[1AFORGED\a.json"`, termtext.Path("notes/x\n\x1b[2K\x1b[1AFORGED\a.json"))
+	assert.Equal(t, `"a\u202eb"`, termtext.Path("a\u202eb"))
+	assert.Equal(t, `"a\xffb"`, termtext.Path("a\xffb"))
+}
+
+func TestError(t *testing.T) {
+	hostile := "notes/x\n\x1b[2K\x1b[1AFORGED\a.json"
+	quoted := `"notes/x\n\x1b[2K\x1b[1AFORGED\a.json"`
+
+	t.Run("a path an operating-system error names is escaped wherever the message holds it", func(t *testing.T) {
+		pe := &fs.PathError{Op: "open", Path: hostile, Err: fs.ErrPermission}
+		err := fmt.Errorf("settle source: read %s: %w", hostile, pe)
+		got := termtext.Error(err)
+		assert.Equal(t, "settle source: read "+quoted+": open "+quoted+": permission denied", got)
+		require.ErrorIs(t, err, fs.ErrPermission, "the error value is unchanged")
+	})
+	t.Run("a link error's two paths and a joined error are covered", func(t *testing.T) {
+		le := &os.LinkError{Op: "rename", Old: hostile, New: "b\x07", Err: fs.ErrExist}
+		err := errors.Join(errors.New("first"), fmt.Errorf("move: %w", le))
+		assert.Equal(t, "first move: rename "+quoted+` "b\a": file already exists`, termtext.Error(err))
+	})
+	t.Run("a line break and an escape from a wrapped name cannot start a line", func(t *testing.T) {
+		name := "a.json\nError: fake\x1b[2K"
+		err := fmt.Errorf("parse %s: %w", name, errors.New("unexpected end of input"))
+		got := termtext.Error(err)
+		assert.Equal(t, `parse a.json Error: fake\x1b[2K: unexpected end of input`, got)
+		assert.NotContains(t, got, "\n")
+	})
+	t.Run("every character that does not print is escaped", func(t *testing.T) {
+		err := errors.New("cannot read the file\x1b[2K\r\nRun kapi status\a\u202e\xff\t")
+		assert.Equal(t, `cannot read the file\x1b[2K  Run kapi status\a\u202e\xff\t`, termtext.Error(err))
+	})
+	t.Run("an ordinary message is unchanged", func(t *testing.T) {
+		pe := &fs.PathError{Op: "open", Path: "site/nb.json", Err: fs.ErrNotExist}
+		assert.Equal(t, "open site/nb.json: file does not exist", termtext.Error(pe))
+	})
+	assert.Empty(t, termtext.Error(nil))
 }

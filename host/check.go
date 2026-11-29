@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/termtext"
 	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/terms"
@@ -193,9 +194,9 @@ func renderFindingsTable(w io.Writer, diags []check.Diagnostic) {
 	t := output.NewTable(w).Accent(1).Headers("outcome", "rule", "location", "message")
 	s := t.Styles()
 	for _, d := range diags {
-		loc := d.Location.Block
+		loc := termtext.Plain(d.Location.Block, 0)
 		if d.Location.File != "" {
-			loc = d.Location.File + ":" + loc
+			loc = termtext.Path(d.Location.File) + ":" + loc
 		}
 		if l := d.Location.Lines; l != nil {
 			loc += fmt.Sprintf(" L%d", l.First)
@@ -203,9 +204,9 @@ func renderFindingsTable(w io.Writer, diags []check.Diagnostic) {
 				loc += fmt.Sprintf("-%d", l.Last)
 			}
 		}
-		t.Row(outcomeCell(s, d.Fails), d.Rule, s.Dim(loc), d.Message)
+		t.Row(outcomeCell(s, d.Fails), d.Rule, s.Dim(loc), termtext.Plain(d.Message, 0))
 		if d.Suggestion != "" {
-			t.Row("", "", "", s.Muted.Render("↳ "+d.Suggestion))
+			t.Row("", "", "", s.Muted.Render("↳ "+termtext.Plain(d.Suggestion, 0)))
 		}
 	}
 	t.Render()
@@ -390,7 +391,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 			Command:  "kapi check",
 			Fallback: FallbackNone,
 			OnSkip: func(path string, serr error) {
-				fmt.Fprintf(cmd.ErrOrStderr(), "kapi check: %s: %v\n", path, serr)
+				fmt.Fprintf(cmd.ErrOrStderr(), "kapi check: %s: %s\n", termtext.Path(path), termtext.Error(serr))
 			},
 			OnFound: func(path string) {
 				if found == nil {

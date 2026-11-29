@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/termtext"
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	neokapiconfig "github.com/neokapi/neokapi/core/config"
@@ -464,7 +465,7 @@ func (a *App) Init() error {
 			if _, seen := warned.LoadOrStore([3]string{projectDir, "unreadable", u.Relative}, true); seen {
 				continue
 			}
-			fmt.Fprintf(os.Stderr, "warning: %s matches the recipe's content but cannot be read, so it is left out: %v\n", u.Relative, u.Err)
+			fmt.Fprintf(os.Stderr, "warning: %s matches the recipe's content but cannot be read, so it is left out: %s\n", termtext.Path(u.Relative), termtext.Error(u.Err))
 		}
 	}
 

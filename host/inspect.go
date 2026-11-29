@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	yamlv3 "gopkg.in/yaml.v3"
 )
 
@@ -43,7 +44,7 @@ func (a *App) RunInspect(ctx context.Context, cmd Command, args []string, outFor
 	hadError := false
 	report := func(path string, err error) {
 		hadError = true
-		fmt.Fprintf(cmd.ErrOrStderr(), "kapi inspect: %s: %v\n", path, err)
+		fmt.Fprintf(cmd.ErrOrStderr(), "kapi inspect: %s: %s\n", termtext.Path(path), termtext.Error(err))
 	}
 	// A source a .kpz carries (work.kpz!guide.md) is read through the KPZ's
 	// workspace home; every other argument names files.

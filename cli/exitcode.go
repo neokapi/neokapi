@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/credentials"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/spf13/cobra"
@@ -115,7 +116,7 @@ func PrintCommandError(cmd *cobra.Command, err error, code int) {
 		output.PrintError(cmd, err, ErrorCodeString(code))
 		return
 	}
-	fmt.Fprintf(os.Stderr, "Error: %s\n", err)
+	fmt.Fprintf(os.Stderr, "Error: %s\n", termtext.Error(err))
 }
 
 // ErrorCodeString maps a process exit code to the stable machine-readable

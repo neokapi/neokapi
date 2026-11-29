@@ -15,6 +15,7 @@ import (
 	"github.com/itchyny/gojq"
 	"github.com/mattn/go-isatty"
 	reflowtruncate "github.com/muesli/reflow/truncate"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/spf13/pflag"
 	"gopkg.in/yaml.v3"
 )
@@ -283,7 +284,7 @@ func PrintError(cmd Command, err error, code string) {
 		e := Error{Error: err.Error(), Code: code}
 		_ = printJSON(w, e)
 	} else {
-		fmt.Fprintf(w, "Error: %v\n", err)
+		fmt.Fprintf(w, "Error: %s\n", termtext.Error(err))
 	}
 }
 

@@ -27,6 +27,7 @@ import (
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
 	"github.com/neokapi/neokapi/core/safeio"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tool"
 	"golang.org/x/sync/errgroup"
 )
@@ -874,7 +875,7 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 		// path's progress gating). The result file is the artifact; this line
 		// is a diagnostic. --quiet and the progress bar suppress it too.
 		if !a.Quiet && progress == nil && isatty.IsTerminal(os.Stderr.Fd()) {
-			fmt.Fprintf(os.Stderr, "%s → %s\n", filePath, outputPath)
+			fmt.Fprintf(os.Stderr, "%s → %s\n", termtext.Path(filePath), termtext.Path(outputPath))
 		}
 		return nil
 	}
