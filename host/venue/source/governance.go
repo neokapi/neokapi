@@ -51,7 +51,11 @@ func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, repo
 	staleRejections := map[unitKey]bool{}
 	declined := map[unitKey]bool{}
 	for _, u := range report.Units {
-		key := unitKey{item: u.ItemName, unit: u.Unit, variant: u.Variant}
+		unit := u.Unit
+		if local, ok := c.venueUnits[[2]string{u.ItemName, u.Unit}]; ok {
+			unit = local // the report names the unit by the key the push sent
+		}
+		key := unitKey{item: u.ItemName, unit: unit, variant: u.Variant}
 		if u.Reason == venue.RefusedEstablishedWithdrawal {
 			// A withdrawal the venue refused without saying what it holds
 			// leaves nothing to write: the local record cannot invent the
@@ -86,10 +90,9 @@ func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, repo
 	if err != nil {
 		return 0, fmt.Errorf("open project state: %w", err)
 	}
-	docPaths := map[string]string{}
-	if m, derr := st.DocumentPaths(ctx); derr == nil {
-		docPaths = m
-	}
+	// Each record's item as the push named it (projectDecisions), which is
+	// how the venue's report names it back.
+	docPaths := c.itemPaths(ctx, st)
 	// The push sent every decision this checkout holds, so the venue's report
 	// covers all of them.
 	all, err := st.All(ctx)

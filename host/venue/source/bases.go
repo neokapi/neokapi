@@ -78,18 +78,27 @@ func (s *pushedSources) index(item string, blocks []*model.Block, local map[*mod
 //
 // A basis that names another source than the one the push reads travels as
 // it is: the venue grades it stale, as the checkout does.
-func (s *pushedSources) keyDecisions(ctx context.Context, decisions []venue.UnitDecision) {
+//
+// It returns the reader's key of each record it keyed anew, by the item and
+// the key it sent, so a report that names a unit by the venue's key reaches
+// the record it is about.
+func (s *pushedSources) keyDecisions(ctx context.Context, decisions []venue.UnitDecision) map[[2]string]string {
+	local := map[[2]string]string{}
 	for i := range decisions {
 		d := &decisions[i]
 		b := s.block(ctx, d.ItemName, d.Unit)
 		if b == nil {
 			continue
 		}
-		d.Unit = convergence.BlockKey(b)
+		if key := convergence.BlockKey(b); key != d.Unit {
+			local[[2]string{d.ItemName, key}] = d.Unit
+			d.Unit = key
+		}
 		if d.Basis != "" {
 			d.Basis = venue.Basis(b, s.source, d.Basis)
 		}
 	}
+	return local
 }
 
 // block is the block a record keyed unit in item names: the block the

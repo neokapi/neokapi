@@ -330,3 +330,23 @@ func (a *srcAuthStore) GetMembership(_ context.Context, _, userID string) (*plat
 func (a *srcAuthStore) ResolveDenies(context.Context, string, string, string, platauth.Role) (platauth.Permission, error) {
 	return 0, nil
 }
+
+// The review inbox counts the open proposed approvals of a project's source
+// for a person who may review the source language, and for nobody else.
+func TestReviewInbox_CountsProposedSourceApprovals(t *testing.T) {
+	h := newApprovalHarness(t)
+	h.propose(t, "writer-1", h.revision(t), false)
+	declined := h.propose(t, "writer-1", "r:another", false)
+	_, err := h.s.SourceProposalStore.Resolve(t.Context(), declined.ID, bstore.SourceProposalRejected, h.ownerID, "")
+	require.NoError(t, err)
+
+	inbox := readInbox(t, h.s, h.ownerID)
+	require.Len(t, inbox.Sources, 1)
+	assert.Equal(t, h.projID, inbox.Sources[0].Project)
+	assert.Equal(t, "en", inbox.Sources[0].Locale)
+	assert.Equal(t, 1, inbox.Sources[0].Proposals, "a decided proposal is not waiting")
+
+	addInboxUser(t, h.s, h.wsID, "fr-reviewer", platauth.RoleMember)
+	grantProjectRole(t, h.s, h.wsID, h.projID, "fr-reviewer", "reviewer", []string{"fr"})
+	assert.Empty(t, readInbox(t, h.s, "fr-reviewer").Sources, "a reviewer of French does not decide the English source")
+}

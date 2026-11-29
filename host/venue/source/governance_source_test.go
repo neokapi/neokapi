@@ -148,3 +148,30 @@ func TestRetireRefusedVerdicts_DropsADeclinedSourceApproval(t *testing.T) {
 	}
 	assert.Equal(t, []string{"fr"}, variants, "the declined source approval is gone, and the translation's stays")
 }
+
+// The push sends a decision under the key the venue files its block by, and
+// the venue's report names the unit by that key. The project's record names
+// it by the reader's key, and the declined approval it holds is still the one
+// dropped.
+func TestRetireRefusedVerdicts_ReadsAUnitByTheKeyThePushSent(t *testing.T) {
+	a := &host.App{}
+	defer a.Shutdown()
+	source := approvedUnit("greeting", "en")
+	source.Status = ""
+	source.SourceStatus = model.SourceStatusEstablished
+	c, _ := committedProject(t, a, source)
+	c.venueUnits = map[[2]string]string{{"locales/en.json", "u-0123456789abcdef"}: "greeting"}
+
+	retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
+		Refusals: []venue.DecisionRefusal{
+			{Locale: "en", Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApprovalDeclined, Count: 1},
+		},
+		Units: []venue.RefusedUnit{{ItemName: "locales/en.json", Unit: "u-0123456789abcdef", Variant: "en",
+			Reason: venue.RefusedSourceApprovalDeclined}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, retired)
+	after, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, after)
+}
