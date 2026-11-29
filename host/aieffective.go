@@ -363,14 +363,23 @@ func (a *App) stepMissingCredential(toolName string, requires []string, cfg map[
 	return credentials.MissingCredential(a.Credentials, toolName, requires, cfg)
 }
 
-// ConvergeAISetup is ProjectFlowAISetup for a convergence run (`kapi up`, the
-// desktop's Translate and Catch up), asked only when the run would call a
-// provider: the dry-run plan the run's first pass works from (the plan `kapi
-// up --plan` prints) must hold units left for the AI step. A project that is
-// up to date, or whose remaining work the content memory answers, needs no
-// model and no key, whatever the recipe names. The CLI and Kapi Desktop both
-// ask this function.
-func (a *App) ConvergeAISetup(ctx context.Context, proj *project.KapiProject, projectPath string, runConfig map[string]any) (AISetupNeed, error) {
+// ConvergeAISetup is ProjectFlowAISetup for a convergence run that an
+// embedded surface starts through RunUpDispatch (the desktop's Translate and
+// Catch up). It answers only for a run that would call a provider on this
+// machine. venue is the run's venue options (UpOptions.VenueOptions), so the
+// check resolves the venue RunUpDispatch resolves. A run whose loop the server
+// executes, on its own provider and keys, needs nothing here. A run on this
+// machine, --local in a connected project included, needs a model or a key
+// only when the dry-run plan its first pass works from (the plan `kapi up
+// --plan` prints) holds units left for the AI step. A project that is up to
+// date, or whose remaining work the content memory answers, needs no model
+// and no key, whatever the recipe names. `kapi up` makes the local half of
+// this check in ExecuteUp, which a server run never reaches.
+func (a *App) ConvergeAISetup(ctx context.Context, proj *project.KapiProject, projectPath string, venue UpVenueOptions, runConfig map[string]any) (AISetupNeed, error) {
+	onServer, err := a.upLoopRunsOnServer(projectPath, venue)
+	if err != nil || onServer {
+		return AISetupNeed{}, err
+	}
 	return a.convergeAISetup(ctx, proj, projectPath, planRun{}, runConfig)
 }
 

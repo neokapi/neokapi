@@ -97,6 +97,19 @@ func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDe
 	return dec, nil
 }
 
+// upLoopRunsOnServer reports whether an `up` run with opts runs its loop on
+// the server: the run dispatches to the server venue, and --local does not
+// keep the loop on this machine. It reads ResolveUpVenue, the decision
+// RunUpDispatch and `kapi up` dispatch on, so a check made before the run
+// (ConvergeAISetup) cannot disagree with where the run goes.
+func (a *App) upLoopRunsOnServer(projectPath string, opts UpVenueOptions) (bool, error) {
+	dec, err := a.ResolveUpVenue(projectPath, opts)
+	if err != nil {
+		return false, err
+	}
+	return dec.Venue == UpVenueServer && !opts.Local, nil
+}
+
 // serverUpCommand is the hidden plumbing command a venue plugin contributes to
 // own the server half of `kapi up`.
 const serverUpCommand = "server-up"

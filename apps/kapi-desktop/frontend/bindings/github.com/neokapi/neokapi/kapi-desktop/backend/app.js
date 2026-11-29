@@ -401,6 +401,7 @@ export function ChannelMap(tabID) {
  * resolves. Kind "missing_credential" means a provider the run names has no
  * key, which only a key for it fixes. An empty flow name asks about a
  * convergence run, which needs nothing when it has no work for the AI step.
+ * A convergence run that goes to the project's server needs nothing here.
  * opts is the provider, credential or model RunFlowWith and BringUpToDateWith
  * start the run with, applied as `kapi up --provider` applies it. The frontend
  * asks before launching. An empty Kind means the flow can run.

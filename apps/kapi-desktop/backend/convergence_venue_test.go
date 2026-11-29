@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/credentials/providerenv"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/venue/schema"
@@ -18,8 +19,8 @@ import (
 )
 
 // "Bring up to date" is the desktop's `kapi up`, and a project whose recipe
-// binds a convergence venue runs it there — pushed, converged on the org's
-// keys against the shared content memory and terminology, streamed back,
+// binds a convergence venue runs it there: pushed, converged on the org's
+// keys against the shared content memory and terminology, streamed back and
 // pulled. Converging such a project locally instead spends the user's own
 // provider and leaves the server holding the state the team reviews from.
 
@@ -283,4 +284,35 @@ func TestBringUpToDate_VenueEventsSurviveTheBridge(t *testing.T) {
 	assert.Equal(t, 2, back.Done)
 	assert.Equal(t, 1, back.ViaMemory)
 	assert.Equal(t, 1, back.ViaAI)
+}
+
+// Catch up in a connected project goes to the server, which translates with
+// its own provider, so the setup check asks for no model here. The same
+// project with no bound venue converges here and still needs one.
+func TestCheckAISetup_ConnectedProjectNeedsNoLocalModel(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		connected bool
+		want      host.AISetupKind
+	}{
+		{name: "connected", connected: true, want: host.AISetupNone},
+		{name: "not connected", connected: false, want: host.AISetupChooseModel},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			venueStubPlugin(t)
+			for _, names := range providerenv.Vars {
+				for _, n := range names {
+					t.Setenv(n, "")
+				}
+			}
+			t.Setenv("KAPI_AI_PROVIDER", "")
+			app := NewApp()
+			tab, _ := newVenueProject(t, app, tc.connected)
+			// The built-in convergence flow translates with no provider named,
+			// so only a model choice answers it on this machine.
+			app.getOpenProject(tab.ID).Project.Defaults.Flow = ""
+
+			assert.Equal(t, tc.want, app.CheckAISetup(tab.ID, "", RunAIOptions{}).Kind)
+		})
+	}
 }

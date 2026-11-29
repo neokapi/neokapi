@@ -401,3 +401,59 @@ func TestConvergeOutputReportsWhereToReviewAProposal(t *testing.T) {
 		})
 	}
 }
+
+// TestConvergeAISetup_FollowsTheVenue pins the setup check to the dispatch: a
+// run whose loop the server executes uses the server's provider and keys, so
+// it needs no model and no key on this machine. The same project run here,
+// under --local or with no plumbing to dispatch to, still needs them.
+func TestConvergeAISetup_FollowsTheVenue(t *testing.T) {
+	const (
+		noProvider = "provider: demo"
+		anthropic  = "provider: anthropic"
+	)
+	cases := []struct {
+		name      string
+		connected bool
+		plumbing  bool
+		local     bool
+		step      string
+		want      AISetupKind
+	}{
+		{name: "server run needs no model", connected: true, plumbing: true, step: noProvider, want: AISetupNone},
+		{name: "server run needs no key", connected: true, plumbing: true, step: anthropic, want: AISetupNone},
+		{name: "local run in a connected project needs a model", connected: true, plumbing: true, local: true, step: noProvider, want: AISetupChooseModel},
+		{name: "local run in a connected project needs the key", connected: true, plumbing: true, local: true, step: anthropic, want: AISetupMissingCredential},
+		{name: "connected project without plumbing runs here", connected: true, step: noProvider, want: AISetupChooseModel},
+		{name: "project with no venue needs a model", plumbing: true, step: noProvider, want: AISetupChooseModel},
+		{name: "project with no venue needs the key", plumbing: true, step: anthropic, want: AISetupMissingCredential},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recipe := newVenueTestProject(t, tc.connected)
+			clearProviderEnv(t)
+			raw, err := os.ReadFile(recipe)
+			require.NoError(t, err)
+			step := tc.step
+			if step == noProvider {
+				// A translate step that names no provider: only a model
+				// choice answers it.
+				step = "{}"
+				raw = bytes.Replace(raw, []byte("config:\n          provider: demo"), []byte("config: "+step), 1)
+			} else {
+				raw = bytes.Replace(raw, []byte(noProvider), []byte(step), 1)
+			}
+			require.NoError(t, os.WriteFile(recipe, raw, 0o644))
+			proj, err := project.Load(recipe)
+			require.NoError(t, err)
+
+			a := &App{}
+			a.SourceLang = "en"
+			if tc.plumbing {
+				a.PluginHost = newServerUpStub(t).host
+			}
+			need, err := a.ConvergeAISetup(context.Background(), proj, recipe, UpOptions{Local: tc.local}.VenueOptions(), nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, need.Kind)
+		})
+	}
+}
