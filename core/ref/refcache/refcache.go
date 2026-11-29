@@ -20,10 +20,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/neokapi/neokapi/core/atomicfile"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/ref"
 )
@@ -284,7 +286,7 @@ func (c *Cache) Save(layout coreproj.Layout) error {
 	// A file that already holds these bytes is left as it is, so a holder
 	// that changed nothing writes nothing.
 	if held, err := os.ReadFile(PathFor(layout)); err != nil || !bytes.Equal(held, data) {
-		if err := os.WriteFile(PathFor(layout), data, 0o600); err != nil {
+		if err := writeStaged(PathFor(layout), data); err != nil {
 			return err
 		}
 	}
@@ -311,4 +313,19 @@ func normalizeStream(stream string) string {
 		return ref.DefaultStream
 	}
 	return stream
+}
+
+// writeStaged writes data to path owner-only, through a temporary file in
+// path's directory that is renamed onto it. A write cut off part-way leaves
+// the file as it was, rather than one that does not parse and that Load would
+// read as an empty cache.
+func writeStaged(path string, data []byte) error {
+	s, err := atomicfile.StageWithinMode(filepath.Dir(path), path, 0o600, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return s.Commit()
 }

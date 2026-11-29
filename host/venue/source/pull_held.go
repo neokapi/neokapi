@@ -14,7 +14,6 @@ import (
 	"github.com/neokapi/neokapi/core/storage/filelock"
 	bowrainconn "github.com/neokapi/neokapi/core/venue/connector"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
-	"github.com/neokapi/neokapi/host/venue/config"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 )
 
@@ -32,6 +31,9 @@ import (
 // Only a pull changes the list. Every other save writes the list the file
 // holds (saveSyncState), which a pull by another connector may have written
 // after this one loaded its cache.
+
+// Every other field of the sync cache is saved the same way: as the file
+// holds it unless this connector changed it (bproject.MergeSyncCache).
 
 // heldStream names a stream among the held translations.
 func heldStream(stream string) string { return cmp.Or(stream, "main") }
@@ -57,38 +59,31 @@ func heldLock(l *filelock.Lock, err error) (func(), error) {
 	}, nil
 }
 
-// cacheOnDisk reads the checkout's sync cache file, and nil when the file
-// belongs to another server or project than this connector's.
-func (c *BowrainSourceConnector) cacheOnDisk() *bproject.SyncCache {
+// readSyncState brings this connector up to what the checkout's files hold,
+// for a caller that holds the sync lock. Another connector, or a command such
+// as kapi auth claim, may have saved them since this one loaded them.
+//
+// Every field of the sync cache is settled by bproject.MergeSyncCache: a
+// field this connector did not change as the file holds it. The kept
+// translations are therefore the file's unless this connector's pull changed
+// them, and a pull reads them here first. The terms snapshot this connector
+// set is its own, because it belongs with the terms identity in the ref file.
+// Every field of the ref file is settled by its own rule (refcache.Merge).
+func (c *BowrainSourceConnector) readSyncState() {
 	disk := bproject.LoadSyncCache(c.project.Layout)
-	sameServer := disk.ServerURL == "" || c.cache.ServerURL == "" ||
-		config.NormalizeServerURL(disk.ServerURL) == config.NormalizeServerURL(c.cache.ServerURL)
-	sameProject := disk.ProjectID == "" || c.cache.ProjectID == "" || disk.ProjectID == c.cache.ProjectID
-	if !sameServer || !sameProject {
-		return nil
+	merged := bproject.MergeSyncCache(c.cacheRead, c.cache, disk)
+	if c.baselineSet {
+		merged.ConceptBaseline = c.cache.ConceptBaseline
 	}
-	return disk
+	*c.cache = *merged
+	c.noteCache()
+	c.settleRefs()
 }
 
-// readSyncState brings this connector up to what the checkout's files hold,
-// for a caller that holds the sync lock. Another connector may have saved
-// them since this one loaded them.
-//
-// The kept translations are the cache file's: only a pull changes them, and a
-// pull reads them here first. The terms snapshot is the cache file's unless
-// this connector set one, because it belongs with the terms identity in the
-// ref file. Every field of the ref file is settled by its own rule
-// (refcache.Merge).
-func (c *BowrainSourceConnector) readSyncState() {
-	if disk := c.cacheOnDisk(); disk != nil {
-		c.cache.Unwritten = disk.Unwritten
-		if !c.baselineSet {
-			c.cache.ConceptBaseline = disk.ConceptBaseline
-		}
-	} else {
-		c.cache.Unwritten = nil
-	}
-	c.settleRefs()
+// noteCache records the sync cache as this connector holds it now, which is
+// what it has just read from the file or saved to it.
+func (c *BowrainSourceConnector) noteCache() {
+	c.cacheRead = c.cache.Clone()
 }
 
 // settleRefs replaces the refs this connector holds with the ones to save: a

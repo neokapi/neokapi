@@ -329,6 +329,7 @@ func TestPull_AFailureThatIsNoRefusalStillStopsThePull(t *testing.T) {
 func (p *unwrittenProject) second(cache *bproject.SyncCache) *BowrainSourceConnector {
 	c := *p.conn
 	c.cache = cache
+	c.noteCache()
 	c.refs = refcache.Load(p.conn.project.Layout, p.conn.refs.ServerURL, p.conn.refs.ProjectID)
 	c.noteRefs()
 	c.baselineSet = false
