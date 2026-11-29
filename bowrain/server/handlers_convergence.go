@@ -13,7 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/convergence"
 )
 
-// convergenceRunView is the REST shape of a run — the JSON the kapi-bowrain
+// convergenceRunView is the REST shape of a run: the JSON the kapi-bowrain
 // client (host/venue/client.ConvergenceRun) decodes. It renames the stored
 // `standing` to `locales` and carries RFC3339 timestamps.
 type convergenceRunView struct {
@@ -24,7 +24,7 @@ type convergenceRunView struct {
 	Passes        int                                `json:"passes"`
 	Locales       []bstore.ConvergenceLocaleStanding `json:"locales,omitempty"`
 	FailingChecks int                                `json:"failing_checks,omitempty"`
-	// Error is the terminal cause for a failed/canceled run — the message the
+	// Error is the terminal cause for a failed/canceled run, the message the
 	// CLI prints so `kapi up` explains why it didn't converge. Empty otherwise.
 	Error string `json:"error,omitempty"`
 	// StallReason is the machine-readable cause a run did not converge
@@ -75,11 +75,11 @@ func toConvergenceRunView(r *bstore.ConvergenceRun) convergenceRunView {
 
 // Convergence run scope (roadmap epic 019, theme B2): the explicit translation
 // scope the pre-flight consent picks, so a large run is never started blind.
-// The translate_after hold is orthogonal to scope — source-held blocks never translate
-// regardless — so "all" and "ready-only" both honor the hold; the difference is
+// The translate_after hold is orthogonal to scope. Source-held blocks never translate
+// regardless, so "all" and "ready-only" both honor the hold; the difference is
 // only whether the caller consented to the full estimate.
 const (
-	// ConvergenceScopeAll translates every pending locale over the ready source —
+	// ConvergenceScopeAll translates every pending locale over the ready source,
 	// the full estimate the consent dialog priced. The default when no scope is
 	// given (preserving the pre-019 on-push/CLI behavior).
 	ConvergenceScopeAll = "all"
@@ -101,15 +101,15 @@ const (
 type startConvergenceRunRequest struct {
 	Trigger string   `json:"trigger"`
 	Locales []string `json:"locales,omitempty"`
-	// Stream scopes the run's derivation and produce. Empty means "main" —
+	// Stream scopes the run's derivation and produce. Empty means "main",
 	// the pre-stream behavior every existing caller keeps. In the body rather
 	// than the route because the runs collection predates ref-scoped routes;
 	// moving it is a route-vocabulary change for another day.
 	Stream string `json:"stream,omitempty"`
 	// Scope is the translation scope the consent picked: all | ready-only | none.
-	// Empty defaults to "all". "none" is transport-only — no run is started.
+	// Empty defaults to "all". "none" is transport-only: no run is started.
 	Scope string `json:"scope,omitempty"`
-	// Confirmed records that the caller explicitly confirmed the estimate — carried
+	// Confirmed records that the caller explicitly confirmed the estimate, carried
 	// for analytics/audit. The client owns the gate; the server never starts a run
 	// for Scope "none" but does not otherwise refuse an unconfirmed run.
 	Confirmed bool `json:"confirmed,omitempty"`
@@ -172,7 +172,7 @@ func (s *Server) HandleListConvergenceRuns(c *echo.Context) error {
 
 // runForProject fetches the :runID run and enforces that it belongs to the
 // authorized project (the :id the access middleware validated). A run owned by
-// another project reports not-found so the caller answers 404 — never 403, so
+// another project reports not-found so the caller answers 404, never 403, so
 // run existence across projects is not leaked (F1: cross-project IDOR).
 func (s *Server) runForProject(c *echo.Context) (*bstore.ConvergenceRun, bool) {
 	run, err := s.ConvergenceRunStore.GetRun(c.Request().Context(), c.Param("runID"))
@@ -253,13 +253,17 @@ func resumeSeq(c *echo.Context) int {
 // shortest of those puts four frames in every window, so one lost frame still
 // leaves the connection open.
 //
+// The client relies on the frames as well: it treats three intervals of
+// silence as a dead connection and resumes (runStreamIdleBound in
+// host/venue/client), so lengthening this interval means lengthening that bound.
+//
 // A var, so a test can shorten it.
 var convergenceHeartbeatEvery = 15 * time.Second
 
 // HandleConvergenceRunSSE streams a run's convergence.Event feed: it replays
 // the persisted events (from the client's resume point, or the beginning),
 // then follows live until the terminal done event (or the client disconnects).
-// Each frame is `id: <seq>\ndata: <Event JSON>` — the exact event protocol the
+// Each frame is `id: <seq>\ndata: <Event JSON>`, the exact event protocol the
 // CLI renders a local run from, with the persisted seq as the resumable id.
 // GET /…/projects/:id/convergence/runs/:runID/events
 func (s *Server) HandleConvergenceRunSSE(c *echo.Context) error {
@@ -283,7 +287,7 @@ func (s *Server) HandleConvergenceRunSSE(c *echo.Context) error {
 
 	// Resume point: a reconnecting client resumes past the last event it saw
 	// (Last-Event-ID header, or ?after=<seq>), so a reconnect never re-delivers
-	// seen events — which is also what keeps a native-EventSource web consumer
+	// seen events. That is also what keeps a native-EventSource web consumer
 	// from double-folding the stream.
 	lastSeq := resumeSeq(c)
 
@@ -297,7 +301,7 @@ func (s *Server) HandleConvergenceRunSSE(c *echo.Context) error {
 			return false // already delivered (or before the resume point)
 		}
 		lastSeq = seq
-		// The SSE id is the persisted, monotonic seq — the value a client echoes
+		// The SSE id is the persisted, monotonic seq: the value a client echoes
 		// back as Last-Event-ID to resume exactly where it left off.
 		if _, err := fmt.Fprintf(c.Response(), "id: %d\ndata: %s\n\n", seq, payload); err != nil {
 			return false
@@ -306,7 +310,7 @@ func (s *Server) HandleConvergenceRunSSE(c *echo.Context) error {
 		return isTerminalEvent(payload)
 	}
 
-	// drainStore delivers any persisted events past lastSeq — the source of
+	// drainStore delivers any persisted events past lastSeq, the source of
 	// truth. It is the recovery path for a frame the hub dropped (a full/slow
 	// subscriber channel), so a subscriber that stays connected to a finished
 	// run always receives the terminal done frame. Returns true once done is
