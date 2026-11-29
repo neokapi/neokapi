@@ -42,6 +42,10 @@ type BowrainClient struct {
 	stream    string // active stream name; empty or "main" means default
 
 	compressor *compression.Pool // optional zstd compressor for chunk upload
+
+	// streamIdleBound overrides runStreamIdleBound for a run's event stream.
+	// Zero means the default; a test sets it to keep its wait short.
+	streamIdleBound time.Duration
 }
 
 // NewWorkspaceBowrainClient creates a client that uses workspace-scoped routes with auth.
@@ -101,13 +105,13 @@ func (c *BowrainClient) ref() string {
 }
 
 // streamPrefix returns the URL prefix for sync-scoped endpoints.
-// Bowrain AD-011: resource-first ref pattern — /:ws/:pid/sync/:ref
+// Bowrain AD-011: resource-first ref pattern: /:ws/:pid/sync/:ref
 func (c *BowrainClient) streamPrefix() string {
 	return c.projectPrefix() + "/sync/" + c.ref()
 }
 
 // assetPrefix returns the URL prefix for asset-scoped endpoints.
-// Bowrain AD-011: resource-first ref pattern — /:ws/:pid/assets/:ref
+// Bowrain AD-011: resource-first ref pattern: /:ws/:pid/assets/:ref
 func (c *BowrainClient) assetPrefix() string {
 	return c.projectPrefix() + "/assets/" + c.ref()
 }
@@ -153,7 +157,7 @@ type ItemMeta struct {
 	PreviewHTML string `json:"preview_html,omitempty"`     // pre-rendered editor preview HTML
 
 	// Collection names the recipe collection whose glob claims this item's
-	// path — the linkage that gives the item a place in the project's declared
+	// path: the linkage that gives the item a place in the project's declared
 	// structure. Empty when no collection claims it: an ad-hoc file syncs
 	// ungrouped, governed by the project's default point.
 	Collection string `json:"collection,omitempty"`
@@ -177,12 +181,12 @@ type SyncPushResponse struct {
 
 	// UndeclaredCollections carries forward what the init negotiation reported:
 	// recipe-owned collections the server holds that this push no longer
-	// declares. Not a server field on the commit response — Push copies it here
+	// declares. Not a server field on the commit response. Push copies it here
 	// so one return value carries the whole push's outcome.
 	UndeclaredCollections []string `json:"-"`
 
 	// BlocksUploaded and ChunkCount are what this push actually put on the
-	// wire after diff negotiation — filled in by Push, not by the server.
+	// wire after diff negotiation, filled in by Push, not by the server.
 	// Distinct from the caller's changed-block count: a push that carried 75k
 	// candidate blocks and uploaded none is a bug the changed count hides.
 	BlocksUploaded int `json:"-"`
@@ -523,7 +527,7 @@ func CreateAuthenticatedProject(ctx context.Context, serverURL, token string, p 
 	// AD-011: authenticated projects are created under the workspace-scoped
 	// collection (POST /api/v1/:ws/projects). There is no flat /api/v1/projects
 	// create route, so resolve the caller's workspace when one isn't supplied
-	// (single workspace → use it; otherwise the first — callers may pass an
+	// (single workspace → use it; otherwise the first; callers may pass an
 	// explicit slug to target a specific one).
 	if workspace == "" {
 		wss, werr := ListWorkspaces(ctx, serverURL, token)
@@ -1171,7 +1175,7 @@ func (c *BowrainClient) DownloadBlob(ctx context.Context, downloadURL string) ([
 	//
 	// The two are genuinely different things. A pre-signed object-storage URL
 	// IS the grant, and attaching an Authorization header to it tells the
-	// object store something it has no business seeing — some backends reject
+	// object store something it has no business seeing, and some backends reject
 	// the request outright. Our own streaming route, which a store that cannot
 	// pre-sign falls back to, is an ordinary authorized API call.
 	if path, ours := c.ownAPIPath(downloadURL); ours {

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/neokapi/neokapi/core/convergence"
@@ -24,7 +25,7 @@ import (
 // entity + SSE endpoint live on the server (bowrain/server); this is the
 // transport for them.
 
-// ConvergenceRun is the server's view of one convergence run — the JSON the
+// ConvergenceRun is the server's view of one convergence run: the JSON the
 // REST endpoints return. It mirrors the run entity persisted server-side; the
 // per-locale standing rolls up the same convergence.Event stream the run
 // emitted.
@@ -51,7 +52,7 @@ type ConvergenceRun struct {
 	FinishedAt      *time.Time `json:"finished_at,omitempty"`
 }
 
-// ConvergenceLocaleStanding is one locale's standing within a run — the final
+// ConvergenceLocaleStanding is one locale's standing within a run: the final
 // (or latest) per-locale rollup. It is the framework's standing type: the
 // server persists what core/convergence.Standing folds out of the event
 // stream, and this is the same shape coming back over the wire.
@@ -254,12 +255,14 @@ func (c *BowrainClient) CancelConvergenceRun(ctx context.Context, runID string) 
 // onEvent for each convergence.Event until the terminal EventDone. A run is
 // long-lived, so the underlying connection can drop mid-run (proxy idle
 // timeout, LB reset, brief network blip) with a CLEAN EOF and no terminal
-// frame — treating that as success would make `kapi up` pull partial results
-// and report a still-running run as finished. So this reconnects on a
-// premature close, resuming from the last seen SSE id (Last-Event-ID) so the
-// server replays only events after it and no event is delivered twice; it
-// returns only on the terminal frame, a hard error, an HTTP error, or ctx
-// cancellation.
+// frame. Treating that as success would make `kapi up` pull partial results
+// and report a still-running run as finished.
+//
+// So this reconnects on a premature close, and on a connection silent for
+// longer than runStreamIdleBound. Each reconnect resumes from the last seen SSE
+// id (Last-Event-ID), so the server replays only the events after it and none
+// is delivered twice. It returns only on the terminal frame, a hard error, an
+// HTTP error, or ctx cancellation.
 func (c *BowrainClient) StreamConvergenceRunEvents(ctx context.Context, runID string, onEvent func(convergence.Event)) error {
 	var lastID string
 	backoff := 500 * time.Millisecond
@@ -287,7 +290,7 @@ func (c *BowrainClient) StreamConvergenceRunEvents(ctx context.Context, runID st
 			//
 			// Bounded, because a gateway that answers this way forever is a
 			// fault to report rather than to wait on, and said out loud, because
-			// a log that simply stops is what made this hard to see.
+			// a log that stops without a word is what made this hard to see.
 			var status *StatusError
 			if !errors.As(err, &status) || !transientStreamStatus(status.StatusCode) {
 				return err
@@ -335,14 +338,38 @@ func transientStreamStatus(code int) bool {
 
 // streamOnce reads one SSE connection to exhaustion. It returns done=true when
 // the terminal EventDone arrived, the last SSE id it saw (for resume), and a
-// non-nil err only for a hard/terminal failure — a clean EOF with no terminal
-// frame returns (false, lastID, nil) so the caller reconnects and resumes.
+// non-nil err only for a hard/terminal failure. A clean EOF with no terminal
+// frame, or a connection silent past the idle bound, returns (false, lastID,
+// nil) so the caller reconnects and resumes.
 func (c *BowrainClient) streamOnce(ctx context.Context, runID, lastID string, onEvent func(convergence.Event)) (bool, string, error) {
 	url := c.convergencePrefix() + "/" + runID + "/events"
 	if lastID != "" {
 		url += "?after=" + lastID
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	// connCtx belongs to this one connection. The idle watchdog cancels it, and
+	// every ctx.Err() check below reads the caller's ctx, so a watchdog cancel
+	// reads as a dropped connection and never as the caller giving up.
+	connCtx, cancelConn := context.WithCancel(ctx)
+	defer cancelConn()
+	bound := c.runStreamIdle()
+	var silent atomic.Bool
+	idle := time.AfterFunc(bound, func() {
+		silent.Store(true)
+		cancelConn()
+	})
+	defer idle.Stop()
+	// reconnect is the answer for a connection that ended before the terminal
+	// frame. It names a silent one in the log, because a reconnect nobody can
+	// see is how a dead connection went unexplained.
+	reconnect := func() (bool, string, error) {
+		if silent.Load() {
+			slog.Warn("the run's event stream was silent past its bound; reconnecting",
+				"run", runID, "bound", bound, "resume_from", lastID)
+		}
+		return false, lastID, nil
+	}
+
+	req, err := http.NewRequestWithContext(connCtx, http.MethodGet, url, nil)
 	if err != nil {
 		return false, lastID, fmt.Errorf("create request: %w", err)
 	}
@@ -356,11 +383,11 @@ func (c *BowrainClient) streamOnce(ctx context.Context, runID, lastID string, on
 	resp, err := streamClient.Do(req)
 	if err != nil {
 		// A transport error mid-run is a droppable connection, not a hard
-		// failure — reconnect and resume (unless ctx was cancelled).
+		// failure. Reconnect and resume, unless ctx was cancelled.
 		if ctx.Err() != nil {
 			return false, lastID, ctx.Err()
 		}
-		return false, lastID, nil
+		return reconnect()
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -373,6 +400,9 @@ func (c *BowrainClient) streamOnce(ctx context.Context, runID, lastID string, on
 	// for a large pending-locale list.
 	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for scanner.Scan() {
+		// Any line counts as the connection being alive: an event, a heartbeat
+		// comment, or the blank line that ends a frame.
+		idle.Reset(bound)
 		line := scanner.Text()
 		if id, ok := strings.CutPrefix(line, "id:"); ok {
 			lastID = strings.TrimSpace(id)
@@ -401,7 +431,30 @@ func (c *BowrainClient) streamOnce(ctx context.Context, runID, lastID string, on
 		if ctx.Err() != nil {
 			return false, lastID, ctx.Err()
 		}
-		return false, lastID, nil // read error mid-stream → reconnect and resume
+		return reconnect() // read error mid-stream, or the idle bound passed
 	}
-	return false, lastID, nil // clean EOF before terminal → reconnect and resume
+	return reconnect() // clean EOF before the terminal frame
+}
+
+// runStreamIdleBound is how long a run's event stream may stay silent before
+// this client treats its connection as dropped and resumes from the last event
+// id.
+//
+// A connection can die without a FIN or a reset, and a read on it never
+// returns. The server sends a comment frame every 15 seconds while
+// a run is quiet (convergenceHeartbeatEvery in bowrain/server), so three missed
+// heartbeats mean the connection has gone. The bound also stays under the
+// 60 second idle timeout of the CloudFront origin and the load balancer.
+//
+// The bound applies from the moment the request is sent, not only after a
+// first heartbeat, so a connection that dies in its first 15 seconds is bounded
+// too. Against a server that sends no heartbeat, a stage quiet for longer than
+// the bound costs a reconnect, and the resume replays nothing twice.
+const runStreamIdleBound = 45 * time.Second
+
+func (c *BowrainClient) runStreamIdle() time.Duration {
+	if c.streamIdleBound > 0 {
+		return c.streamIdleBound
+	}
+	return runStreamIdleBound
 }
