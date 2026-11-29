@@ -76,8 +76,8 @@ func (g *pushGovernor) fileProposals(ctx context.Context, tx platstore.PushAppli
 		}
 		proposals = append(proposals, platstore.SourceApprovalProposal{
 			WorkspaceID: g.workspaceID, ProjectID: projectID, Stream: stream,
-			SourceApprovalKey: platstore.SourceApprovalKey{ItemName: r.ItemName, Unit: r.Unit, Revision: r.Revision},
-			Proposer:          r.Pusher, PushJobID: jobID, WroteSource: r.WroteSource,
+			ItemName: r.ItemName, Unit: r.Unit, Revision: r.Revision,
+			Proposer: r.Pusher, PushJobID: jobID, WroteSource: r.WroteSource,
 		})
 	}
 	if len(proposals) == 0 {
