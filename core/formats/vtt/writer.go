@@ -126,11 +126,13 @@ func (w *Writer) writeData(part *model.Part) error {
 	return nil
 }
 
+// blockText renders a cue's text from its runs. An inline code writes its
+// data, so a translation that holds codes keeps its markup.
 func (w *Writer) blockText(block *model.Block) string {
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return block.TargetText(w.Locale)
+		return model.RenderRunsWithData(block.TargetRuns(w.Locale))
 	}
-	return block.SourceText()
+	return model.RenderRunsWithData(block.SourceRuns())
 }
 
 func (w *Writer) writeBlock(part *model.Part) error {

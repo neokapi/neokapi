@@ -277,17 +277,14 @@ func (w *Writer) sourceEntry(name string) ([]byte, bool) {
 	return data, ok
 }
 
-// fallbackChildText concatenates block source/target texts when no sub-writer is available.
+// fallbackChildText concatenates the blocks' rendered content when no
+// sub-writer is available.
 func (w *Writer) fallbackChildText(parts []*model.Part) string {
 	var sb strings.Builder
 	for _, p := range parts {
 		if p.Type == model.PartBlock {
 			if block, ok := p.Resource.(*model.Block); ok {
-				text := block.SourceText()
-				if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-					text = block.TargetText(w.Locale)
-				}
-				sb.WriteString(text)
+				sb.WriteString(w.renderBlockText(block))
 			}
 		}
 	}
@@ -431,17 +428,28 @@ func writeMimetype(zw *zip.Writer, zr *zip.Reader) error {
 	return err
 }
 
-// renderBlockText returns the translated (or source) text for a block.
+// renderBlockText renders the translated (or source) content of a block as
+// XHTML: text is escaped, and each inline code writes its data.
 func (w *Writer) renderBlockText(block *model.Block) string {
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
 		if runs := block.TargetRuns(w.Locale); len(runs) > 0 {
-			return xmlEscape(model.RunsText(runs))
+			return renderXHTMLRuns(runs)
 		}
 	}
 	if src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{})); len(src.Runs) > 0 {
-		return xmlEscape(model.RunsText(src.Runs))
+		return renderXHTMLRuns(src.Runs)
 	}
 	return ""
+}
+
+// renderXHTMLRuns renders runs with each text run escaped for XHTML character
+// data and each inline code written as its data.
+func renderXHTMLRuns(runs []model.Run) string {
+	var b strings.Builder
+	model.RenderRunsWith(&b, runs, &model.RunRenderer{
+		Text: func(b *strings.Builder, text string) { b.WriteString(xmlEscape(text)) },
+	})
+	return b.String()
 }
 
 func (w *Writer) writeEPUB(parts []*model.Part, childLayerValues map[string]string) error {
@@ -555,7 +563,11 @@ func replaceXHTMLText(content []byte, blocks []*model.Block, locale model.Locale
 	// byte for byte outside the replaced spans, the same "keep the original,
 	// overwrite only what changed" discipline the other package writers follow.
 
-	// Build a map from the text as read to the text to write.
+	// Build a map from the text as read to the text to write. The splice
+	// writes text only: the entry's inline markup keeps its own bytes in
+	// place, so a block's codes are not rendered here. A spine item read
+	// through the HTML sub-format is written by replayMember, which renders
+	// codes; this path serves an entry with no member skeleton.
 	replacements := make(map[string]string)
 	for _, block := range blocks {
 		asRead, ok := format.VerbatimText(block, propXHTMLText)
