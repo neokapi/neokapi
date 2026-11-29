@@ -250,3 +250,47 @@ func TestErrorClass(t *testing.T) {
 	assert.Equal(t, "start_run", ErrorClass(wrapped))
 	assert.Equal(t, "outer: boom", wrapped.Error(), "the class adds nothing to the text")
 }
+
+// A failed SIEM export logs the error class, the status and the sink's scheme
+// and host, and nothing of a URL that carries credentials.
+func TestSIEMExporter_ExportFailureLogsNoURL(t *testing.T) {
+	claims, _ := newClaimsDB(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+	const user, pass, pathToken = "siemuser", "s3cretPass", "tok-path-9f8e7d6c"
+	sinkURL := strings.Replace(srv.URL, "http://", "http://"+user+":"+pass+"@", 1) + "/ingest/" + pathToken + "?key=qk-123"
+
+	// A refused connection: the Go client's error embeds the full URL.
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closedURL := strings.Replace(closed.URL, "http://", "http://"+user+":"+pass+"@", 1) + "/ingest/" + pathToken
+	closed.Close()
+
+	var buf syncBuffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	for i, u := range []string{sinkURL, closedURL} {
+		bus := NewChannelEventBus()
+		exp := NewSIEMExporter(bus, &HTTPSink{URL: u}, claims)
+		ev := platev.Event{ID: fmt.Sprintf("evt-siem-fail-%d", i), Type: platev.EventPushCompleted}
+		require.NoError(t, exp.enqueue(ev))
+		require.Eventually(t, func() bool {
+			_, prior, err := claims.Claim(context.Background(), SIEMConsumer, ev.ID)
+			return err == nil && prior != nil && prior.Settled
+		}, 15*time.Second, 10*time.Millisecond)
+		exp.Close()
+		bus.Close()
+	}
+
+	logged := buf.String()
+	require.Contains(t, logged, "evt-siem-fail-0")
+	require.Contains(t, logged, "evt-siem-fail-1")
+	assert.Contains(t, logged, "error_class=siem_export")
+	assert.Contains(t, logged, "status=403", "the sink's answer is named")
+	for _, secret := range []string{user, pass, pathToken, "qk-123", "/ingest/"} {
+		assert.NotContains(t, logged, secret)
+	}
+}

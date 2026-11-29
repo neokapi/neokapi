@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -49,10 +50,30 @@ func (s *HTTPSink) Export(ctx context.Context, ndjson []byte) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("siem sink returned status %d", resp.StatusCode)
+		return &SIEMStatusError{Status: resp.StatusCode}
 	}
 	return nil
 }
+
+// Target is the sink's scheme and host, the part of its URL that is safe to
+// log. The rest (user information, path, query) can carry a credential.
+func (s *HTTPSink) Target() string {
+	u, err := url.Parse(s.URL)
+	if err != nil || u.Host == "" {
+		return "unparseable"
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// SIEMStatusError is a sink's answer with a non-success HTTP status.
+type SIEMStatusError struct{ Status int }
+
+func (e *SIEMStatusError) Error() string {
+	return fmt.Sprintf("siem sink returned status %d", e.Status)
+}
+
+// siemTarget is implemented by a sink that can name where it sends, safely.
+type siemTarget interface{ Target() string }
 
 // SIEMConsumer is the consumer group, and the claim consumer name, of the SIEM
 // exporter.
@@ -140,12 +161,28 @@ func (e *SIEMExporter) loop() {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			err = e.sink.Export(ctx, line)
 			if err != nil {
-				slog.Info("siem-exporter: export failed", "event_type", ev.Type, "error", err)
+				e.logExportFailure(ev, err)
 			}
 			cancel()
 			SettleEvent(context.Background(), e.claims, SIEMConsumer, ev, ClassError("siem_export", err))
 		}
 	}
+}
+
+// logExportFailure reports a failed export without the error's text: an HTTP
+// client error embeds the request URL, and a sink URL can carry a credential
+// in its user information, path or query. The line names the error class, the
+// HTTP status when the sink answered, and the sink's scheme and host. The full
+// text is kept on the event's claim.
+func (e *SIEMExporter) logExportFailure(ev platev.Event, err error) {
+	attrs := []any{"event_id", ev.ID, "event_type", ev.Type, "error_class", "siem_export"}
+	if status, ok := errors.AsType[*SIEMStatusError](err); ok {
+		attrs = append(attrs, "status", status.Status)
+	}
+	if t, ok := e.sink.(siemTarget); ok {
+		attrs = append(attrs, "sink", t.Target())
+	}
+	slog.Info("siem-exporter: export failed; full error in event_claims", attrs...)
 }
 
 // Close unsubscribes and stops the worker.
