@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-22T21:58:31Z",
+  "generatedAt": "2026-11-29T18:19:42Z",
   "kind": "format",
   "entries": [
     {
@@ -1542,7 +1542,6 @@
             "id": "output",
             "label": "Utdata",
             "fields": [
-              "use_java_escapes",
               "escape_extended_chars"
             ]
           },
@@ -1621,12 +1620,6 @@
             "type": "boolean",
             "title": "Aktiver gjenkjenning av innebygde koder",
             "description": "Aktiver gjenkjenning av innebygd kode i egenskapsverdier ved hjelp av regulære uttrykk",
-            "default": false
-          },
-          "use_java_escapes": {
-            "type": "boolean",
-            "title": "Behold Java-escape-sekvenser",
-            "description": "Behold escape-sekvenser i Java-egenskaper (\\: \\= \\# \\!) i den ekstraherte teksten i stedet for å tolke dem",
             "default": false
           },
           "use_key_condition": {

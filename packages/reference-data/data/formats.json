@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-22T21:58:31Z",
+  "generatedAt": "2026-11-29T18:19:42Z",
   "kind": "format",
   "entries": [
     {
@@ -1544,7 +1544,6 @@
             "id": "output",
             "label": "Output",
             "fields": [
-              "use_java_escapes",
               "escape_extended_chars"
             ]
           },
@@ -1625,12 +1624,6 @@
             "description": "Enable regex-based inline code detection within property values",
             "default": false
           },
-          "use_java_escapes": {
-            "type": "boolean",
-            "title": "Retain Java Escapes",
-            "description": "Keep Java property escape sequences (\\: \\= \\# \\!) in extracted text instead of resolving them",
-            "default": false
-          },
           "use_key_condition": {
             "type": "boolean",
             "title": "Enable Key Condition",
@@ -1640,7 +1633,7 @@
         }
       },
       "doc": {
-        "overview": "The **Java Properties** format reads `.properties` resource bundles,\nextracts the value of each entry as a translatable block, and writes the\ntranslations back while preserving keys, comments, and layout. It is the\nstandard format for translatable resources in Java applications and\nlibraries.\n\nEach line is a `key=value` (or `key:value`) entry; comment lines begin with\n`#` or `!`. By default every value is extracted. You can restrict extraction\nto entries whose keys match a pattern, treat comments as translator notes,\nretain or resolve Java escape sequences, and control non-ASCII escaping in\nthe output.\n",
+        "overview": "The **Java Properties** format reads `.properties` resource bundles,\nextracts the value of each entry as a translatable block, and writes the\ntranslations back while preserving keys, comments, and layout. It is the\nstandard format for translatable resources in Java applications and\nlibraries.\n\nEach line is a `key=value` (or `key:value`) entry; comment lines begin with\n`#` or `!`. By default every value is extracted. You can restrict extraction\nto entries whose keys match a pattern, treat comments as translator notes,\nand control non-ASCII escaping in the output.\n\nA value is read as Java's `Properties.load` reads it, so the extracted text\nis the text the application shows: `before \\{1\\} after` reads as\n`before {1} after`, and `C:\\\\temp` as `C:\\temp`. An edited value is written\nso that `Properties.load` reads it back as edited, and an unedited value\nkeeps its bytes.\n",
         "parameters": {
           "code_finder_rules": {
             "description": "Regex patterns that match inline codes within values.",
@@ -1703,11 +1696,6 @@
             "help": "Enables regex-based detection of inline codes within property values.\nThe patterns are supplied via `code_finder_rules`.\n",
             "values": "`true` / `false` (default `false`)"
           },
-          "use_java_escapes": {
-            "description": "Retain Java escape sequences in extracted text.",
-            "help": "When enabled, Java property escape sequences (`\\:`, `\\=`, `\\#`, `\\!`)\nare kept verbatim in the extracted text instead of being resolved to\ntheir literal characters. By default they are resolved.\n",
-            "values": "`true` / `false` (default `false`)"
-          },
           "use_key_condition": {
             "description": "Enable key-based extraction filtering.",
             "help": "When enabled, entries are filtered for extraction based on the\n`key_condition` regular expression and the `extract_only_matching_key`\ndirection. When disabled (the default), every entry is extracted.\n",
@@ -1719,7 +1707,9 @@
         ],
         "processingNotes": [
           "Each entry's value becomes a translatable block; keys, separators, and comments form the non-translatable skeleton.",
-          "Multi-line values continued with a trailing backslash are joined per the properties format."
+          "Multi-line values continued with a trailing backslash are joined per the properties format.",
+          "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they name, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash.",
+          "The writer doubles a backslash that is part of the text, writes a line feed, tab, carriage return or form feed as its escape, and writes a backslash before a space, `:` or `=` that starts a value. It writes no other backslash."
         ],
         "examples": [
           {

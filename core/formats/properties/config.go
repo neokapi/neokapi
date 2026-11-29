@@ -11,10 +11,6 @@ type Config struct {
 	// Separator is the key-value separator character. Default is '='.
 	Separator string
 
-	// UseJavaEscapes enables additional Java escape decoding: \: \= \# \!
-	// in property values are decoded to their literal characters.
-	UseJavaEscapes bool
-
 	// UseKeyCondition enables key-based extraction filtering.
 	// When true, entries are filtered based on KeyCondition.
 	UseKeyCondition bool
@@ -99,12 +95,6 @@ func (c *Config) ApplyMap(values map[string]any) error {
 				return fmt.Errorf("separator: expected string, got %T", val)
 			}
 			c.Separator = s
-		case "use_java_escapes":
-			b, ok := val.(bool)
-			if !ok {
-				return fmt.Errorf("use_java_escapes: expected bool, got %T", val)
-			}
-			c.UseJavaEscapes = b
 		case "use_key_condition":
 			b, ok := val.(bool)
 			if !ok {

@@ -9,7 +9,8 @@ import (
 	"io"
 	"iter"
 	"strings"
-	"unicode/utf8"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -119,7 +120,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	// Bound the streamed read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
-	// across CLI/server/WASM — see core/safeio).
+	// across CLI/server/WASM; see core/safeio).
 	bom, body, err := format.SplitBOMReader(safeio.DefaultBudget().Reader(r.Doc.Reader))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("properties: reading: %w", err)}
@@ -132,7 +133,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	dataID := 0
 	var pendingNote string // accumulated comment text for comments_are_notes
 
-	// A property's key IS its identity — the author controls it, and it does not
+	// A property's key IS its identity: the author controls it, and it does not
 	// move when an entry above it is deleted. One builder per document read; it
 	// only ever appends an ordinal for a key the file genuinely repeats (Java
 	// takes the last such entry, but a reader that silently gave both blocks the
@@ -183,7 +184,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			if !r.emit(ctx, ch, &model.Part{Type: model.PartData, Resource: data}) {
 				return
 			}
-			// Localization directives — okapi-compatible. Recognised
+			// Localization directives, as Okapi reads them. Recognised
 			// before the comments-as-notes accumulation so directive
 			// markers don't leak into translator notes.
 			switch directiveKind(line.content) {
@@ -223,9 +224,6 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		// Parse key=value
 		key, value, sep := parseProperty(line.content)
 		value = decodeValueEscapes(value)
-		if r.cfg.UseJavaEscapes {
-			value = decodeJavaEscapes(value)
-		}
 
 		// Determine extraction. Single-line `#_text`/`#_skip`
 		// directives override the surrounding block state for exactly
@@ -245,7 +243,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				// Block so ingestion/LLM consumers see it, while MT still
 				// skips it (Translatable=false). The key+separator prefix
 				// stays skeleton and the value rides as a ref, so the
-				// byte-exact round-trip is preserved. No inline parse — the
+				// byte-exact round-trip is preserved. No inline parse: the
 				// value is a single verbatim run.
 				blockID++
 				blockIDStr := fmt.Sprintf("tu%d", blockID)
@@ -270,8 +268,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				}
 				continue
 			}
-			// Surfacing off: keep the prior byte-identical behavior — the
-			// value stays skeleton and a Data part carries only the key.
+			// Surfacing off: the value stays skeleton, byte for byte, and a Data part carries only the key.
 			r.skelText(r.rawLineText(line))
 			dataID++
 			data := &model.Data{
@@ -300,7 +297,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		nameEntry(block, &names, key)
 		block.Properties["separator"] = sep
 		// Store the raw value bytes for byte-exact skeleton reconstruction,
-		// together with the text they decode to — the writer needs that text to
+		// together with the text they decode to. The writer needs that text to
 		// tell "this entry was not edited" from "this entry's text equals its
 		// source" (#1473). See core/format.RecordVerbatim.
 		if r.skeletonStore != nil {
@@ -308,8 +305,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		}
 
 		// Attach the pending developer comment to the entry. It rides as a
-		// semantic NoteAnnotation (parity-safe — not in the canonical block
-		// stream) and is mirrored on Properties["note"] for existing
+		// semantic NoteAnnotation (parity-safe, since it is not in the canonical
+		// block stream) and is mirrored on Properties["note"] for existing
 		// consumers. The comment's raw text already round-trips via its own
 		// Data{comment} part + skeleton, so this carries context only.
 		if pendingNote != "" {
@@ -335,15 +332,15 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 }
 
 // PropKey names the property under which an entry's raw key is recorded when it
-// differs from the block's name — that is, only for a key the file repeats,
+// differs from the block's name, that is, only for a key the file repeats,
 // where the name carries a disambiguating ordinal. The writer emits the key
 // from here, so a duplicated key round-trips as itself rather than as the name
 // that tells the two entries apart.
 const PropKey = "key"
 
 // nameEntry gives a block the structural name a properties file already
-// supplies: its key. The ordinal only appears for a key that genuinely repeats
-// — Java takes the last such entry, but two blocks sharing one name would
+// supplies: its key. The ordinal only appears for a key that genuinely repeats.
+// Java takes the last such entry, but two blocks sharing one name would
 // silently share one identity downstream, so they are told apart here.
 func nameEntry(block *model.Block, names *model.NameBuilder, key string) {
 	name := names.Name(key)
@@ -355,8 +352,8 @@ func nameEntry(block *model.Block, names *model.NameBuilder, key string) {
 
 // logicalLines streams the file's logical lines, joining continuation lines
 // (backslash at EOL), one at a time. It is a range-over-func iterator so the
-// reader emits each line as it is parsed — only the in-progress continuation is
-// held, never the whole file — which is what lets the properties format declare
+// reader emits each line as it is parsed. Only the in-progress continuation is
+// held, never the whole file, which is what lets the properties format declare
 // the StreamingReader capability. It preserves raw line text and line endings
 // for skeleton reconstruction.
 func (r *Reader) logicalLines() iter.Seq[logicalLine] {
@@ -418,7 +415,7 @@ func (r *Reader) logicalLines() iter.Seq[logicalLine] {
 				continue
 			}
 
-			// Comment line (# or !) — and optionally ; or // when ExtraComments is enabled
+			// Comment line (# or !), and optionally ; or // when ExtraComments is enabled
 			trimmed := strings.TrimLeft(content, " \t")
 			if len(trimmed) > 0 && r.isCommentStart(trimmed) {
 				if !yield(logicalLine{
@@ -466,7 +463,7 @@ func (r *Reader) logicalLines() iter.Seq[logicalLine] {
 }
 
 // readPhysicalLine reads one physical line from br, recognising LF ("\n"),
-// CR ("\r") and CRLF ("\r\n") as line terminators — matching upstream
+// CR ("\r") and CRLF ("\r\n") as line terminators, matching upstream
 // Okapi's PropertiesFilter, which reads via BufferedReader.readLine()
 // (LF/CR/CRLF per the Java contract). It returns the line content (without
 // the terminator), the terminator bytes that followed it (or "" for the
@@ -497,7 +494,7 @@ func readPhysicalLine(br *bufio.Reader) (content, ending string, eof bool) {
 			if next == '\n' {
 				return buf.String(), "\r\n", false
 			}
-			// Not part of a CRLF — push the byte back for the next read.
+			// Not part of a CRLF: push the byte back for the next read.
 			_ = br.UnreadByte()
 			return buf.String(), "\r", false
 		default:
@@ -570,12 +567,16 @@ func parseProperty(line string) (key, value, sep string) {
 	return key, "", sep
 }
 
-// decodeValueEscapes processes Java properties escape sequences in a value string:
-// \uXXXX (unicode), \n (newline), \t (tab), \r (CR), \\ (backslash), and a
-// backslash before a space, which is the space. java.util.Properties.store
-// writes a space that starts a value that way, because load skips the white
-// space after the separator.
-// Unknown escape sequences (e.g. \w) are kept as-is.
+// decodeValueEscapes reads the escape sequences of a value as
+// java.util.Properties.load does. \uXXXX is the character with that code.
+// \t, \n, \r and \f are a tab, a line feed, a carriage return and a form
+// feed. A backslash before any other character is dropped: \\ is one
+// backslash, a backslash and a space is a space, \: is a colon and \w is w.
+// Each sequence is read once: the backslash \\ yields is never the start of
+// another escape.
+//
+// A \u with no four hex digits after it, which load rejects, is kept as it
+// is, and so is half of a surrogate pair with no other half.
 func decodeValueEscapes(s string) string {
 	if !strings.Contains(s, "\\") {
 		return s
@@ -584,69 +585,53 @@ func decodeValueEscapes(s string) string {
 	var buf strings.Builder
 	i := 0
 	for i < len(s) {
-		if s[i] == '\\' && i+1 < len(s) {
-			next := s[i+1]
-			switch next {
-			case 'u':
-				if i+5 < len(s) {
-					hex := s[i+2 : i+6]
-					r, ok := parseHexRune(hex)
-					if ok {
+		if s[i] != '\\' || i+1 >= len(s) {
+			buf.WriteByte(s[i])
+			i++
+			continue
+		}
+		next := s[i+1]
+		switch next {
+		case 'u':
+			if i+5 < len(s) {
+				if r, ok := parseHexRune(s[i+2 : i+6]); ok {
+					if !utf16.IsSurrogate(r) {
 						buf.WriteRune(r)
 						i += 6
 						continue
 					}
+					// A character beyond the Basic Multilingual Plane is
+					// written as two escapes, one per UTF-16 unit.
+					if i+11 < len(s) && s[i+6] == '\\' && s[i+7] == 'u' {
+						if lo, ok := parseHexRune(s[i+8 : i+12]); ok {
+							if pair := utf16.DecodeRune(r, lo); pair != unicode.ReplacementChar {
+								buf.WriteRune(pair)
+								i += 12
+								continue
+							}
+						}
+					}
 				}
-				// An invalid \u sequence is kept as it is.
-				buf.WriteByte(s[i])
-				i++
-			case 'n':
-				buf.WriteByte('\n')
-				i += 2
-			case 't':
-				buf.WriteByte('\t')
-				i += 2
-			case 'r':
-				buf.WriteByte('\r')
-				i += 2
-			case '\\', ' ':
-				buf.WriteByte(next)
-				i += 2
-			default:
-				// An unknown escape is kept as it is (\w stays \w).
-				buf.WriteByte(s[i])
-				buf.WriteByte(next)
-				i += 2
 			}
+			// A \u with no four hex digits after it, or a surrogate with
+			// no other half, stays as it is.
+			buf.WriteByte(s[i])
+			i++
 			continue
+		case 'n':
+			buf.WriteByte('\n')
+		case 't':
+			buf.WriteByte('\t')
+		case 'r':
+			buf.WriteByte('\r')
+		case 'f':
+			buf.WriteByte('\f')
+		default:
+			// The backslash is dropped. A character of several bytes
+			// follows whole: the next rounds copy its other bytes.
+			buf.WriteByte(next)
 		}
-		buf.WriteByte(s[i])
-		i++
-	}
-	return buf.String()
-}
-
-// decodeJavaEscapes additionally decodes \: \= \# \! in property values.
-// This is controlled by the useJavaEscapes config option.
-func decodeJavaEscapes(s string) string {
-	if !strings.Contains(s, "\\") {
-		return s
-	}
-
-	var buf strings.Builder
-	i := 0
-	for i < len(s) {
-		if s[i] == '\\' && i+1 < len(s) {
-			next := s[i+1]
-			switch next {
-			case ':', '=', '#', '!':
-				buf.WriteByte(next)
-				i += 2
-				continue
-			}
-		}
-		buf.WriteByte(s[i])
-		i++
+		i += 2
 	}
 	return buf.String()
 }
@@ -669,9 +654,6 @@ func parseHexRune(hex string) (rune, bool) {
 		default:
 			return 0, false
 		}
-	}
-	if !utf8.ValidRune(r) {
-		return 0, false
 	}
 	return r, true
 }
@@ -881,7 +863,7 @@ func directiveKind(content string) directiveType {
 	if len(trimmed) == 0 {
 		return dirNone
 	}
-	// Strip the comment marker (# or ! ; not extending to ExtraComments —
+	// Strip the comment marker (# or ! ; not extending to ExtraComments:
 	// okapi only recognises directives on `#` lines).
 	if trimmed[0] != '#' {
 		return dirNone
