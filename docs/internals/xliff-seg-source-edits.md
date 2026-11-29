@@ -130,3 +130,11 @@ Tests that would prove it, in `core/formats/xliff`:
    segment (its `state`), or leave that to the tool that made the edit?
 4. Should the stale-overlay target loss and the `mid="0"` on a new target
    (both noted above and in the issue) be filed as separate issues?
+
+## Decisions
+
+Recorded with the founder on 2026-11-29.
+
+1. **Refuse first, then write both.** A source edit to a segmented unit is refused by name until the writer can write it to `<source>` and `<seg-source>` together, keeping each `mid` and never re-segmenting, as Okapi writes the unit. Segmented units whose source text changes get new content keys; stored content for them is reset rather than migrated.
+2. **A change in the number of segments is refused by name.** The writer keeps the segments it read. A person re-segments deliberately.
+3. **The paired target segment is marked.** When a source segment changes, the writer sets the paired target segment's `state` to `needs-review-translation`, so a tool reading the file sees that the translation no longer matches its source.
