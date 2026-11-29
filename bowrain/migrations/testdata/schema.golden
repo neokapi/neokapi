@@ -478,7 +478,9 @@ email_change_requests.user_id text NOT NULL
 event_claims.claimed_at timestamp with time zone NOT NULL DEFAULT now()
 event_claims.consumer text NOT NULL
 event_claims.error text NOT NULL DEFAULT ''::text
+event_claims.error_class text NOT NULL DEFAULT ''::text
 event_claims.event_id text NOT NULL
+event_claims.reported_at timestamp with time zone NULL
 event_claims.settled_at timestamp with time zone NULL
 extraction_jobs.attempts integer NOT NULL DEFAULT 0
 extraction_jobs.claim_epoch bigint NOT NULL DEFAULT 0
@@ -1711,6 +1713,7 @@ CREATE INDEX idx_deny_rules_workspace ON public.deny_rules USING btree (workspac
 CREATE INDEX idx_email_change_expires ON public.email_change_requests USING btree (expires_at)
 CREATE INDEX idx_email_change_user ON public.email_change_requests USING btree (user_id)
 CREATE INDEX idx_event_claims_claimed_at ON public.event_claims USING btree (claimed_at)
+CREATE INDEX idx_event_claims_unreported ON public.event_claims USING btree (claimed_at) WHERE ((reported_at IS NULL) AND ((settled_at IS NULL) OR (error <> ''::text)))
 CREATE INDEX idx_extraction_jobs_processing_updated ON public.extraction_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_extraction_jobs_project ON public.extraction_jobs USING btree (project_id)
 CREATE INDEX idx_extraction_jobs_push_id ON public.extraction_jobs USING btree (push_id)

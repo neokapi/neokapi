@@ -119,3 +119,24 @@ func TestReviewCompletion_RedeliveryStartsOneRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, runs, 1, "the redelivery starts no second run")
 }
+
+// A change-set the summons cannot read settles its claim with the error, so
+// the sweeper reports it, rather than as a success with nothing summoned.
+func TestPushedChangeSet_UnreadableSettlesWithError(t *testing.T) {
+	h := newSummonsHarness(t)
+	h.srv.EventClaims = newTestEventClaims(t)
+
+	ev := knowledge.PlatformEvent(knowledge.MergeEvent{
+		Type: knowledge.EventChangeSetSubmitted, WorkspaceID: summonsWSID, ChangesetID: "cs-missing", Actor: "author",
+	}, pushWorkerSource, summonsWSSlug, "author", nil, time.Now())
+	ev.ID = "evt-cs-missing"
+
+	require.NoError(t, h.srv.handlePushedChangeSet(ev), "the claim was taken, so the event is acknowledged")
+	assert.Empty(t, h.openTasks(t))
+
+	_, prior, err := h.srv.EventClaims.Claim(context.Background(), pushChangeSetGroup, ev.ID)
+	require.NoError(t, err)
+	require.NotNil(t, prior)
+	assert.True(t, prior.Settled)
+	assert.Contains(t, prior.Error, "cs-missing", "the claim records why nothing was summoned")
+}

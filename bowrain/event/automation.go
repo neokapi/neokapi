@@ -209,7 +209,7 @@ func (e *AutomationEngine) handleEvent(event platev.Event) error {
 				errs = append(errs, fmt.Errorf("%s %s: %w", action.Name, action.Type, err))
 			}
 		}
-		return errors.Join(errs...)
+		return ClassError("automation_action", errors.Join(errs...))
 	})
 	return err
 }

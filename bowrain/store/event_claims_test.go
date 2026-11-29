@@ -36,12 +36,13 @@ func TestEventClaimStore_OneClaimPerConsumerAndEvent(t *testing.T) {
 	require.NotNil(t, prior)
 	assert.False(t, prior.Settled, "the act has not ended")
 
-	require.NoError(t, s.Settle(ctx, "automations", "evt-1", errors.New("webhook returned 500")))
+	require.NoError(t, s.Settle(ctx, "automations", "evt-1", "start_run", errors.New("webhook returned 500")))
 	_, prior, err = s.Claim(ctx, "automations", "evt-1")
 	require.NoError(t, err)
 	require.NotNil(t, prior)
 	assert.True(t, prior.Settled)
 	assert.Equal(t, "webhook returned 500", prior.Error)
+	assert.Equal(t, "start_run", prior.ErrorClass)
 
 	taken, _, err = s.Claim(ctx, "siem-exporter", "evt-1")
 	require.NoError(t, err)
@@ -61,37 +62,49 @@ func TestEventClaimStore_Release(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, taken)
 
-	require.NoError(t, s.Settle(ctx, "siem-exporter", "evt-1", nil))
+	require.NoError(t, s.Settle(ctx, "siem-exporter", "evt-1", "", nil))
 	require.NoError(t, s.Release(ctx, "siem-exporter", "evt-1"))
 	taken, _, err = s.Claim(ctx, "siem-exporter", "evt-1")
 	require.NoError(t, err)
 	assert.False(t, taken, "an act that ended keeps its claim")
 }
 
-// Unsettled names the acts that stopped part way; DeleteOlderThan prunes by
-// age.
-func TestEventClaimStore_UnsettledAndPrune(t *testing.T) {
+// TakeUnreported reports, once each, the acts that stopped part way and the
+// acts that ended in an error; an act that succeeded is never reported.
+// DeleteOlderThan prunes by age.
+func TestEventClaimStore_TakeUnreportedAndPrune(t *testing.T) {
 	s := newTestEventClaimStore(t)
 	ctx := t.Context()
 
-	for _, id := range []string{"evt-stopped", "evt-done"} {
+	for _, id := range []string{"evt-stopped", "evt-done", "evt-failed", "evt-running"} {
 		_, _, err := s.Claim(ctx, "forge-delivery", id)
 		require.NoError(t, err)
 	}
-	require.NoError(t, s.Settle(ctx, "forge-delivery", "evt-done", nil))
-	_, err := s.db.ExecContext(ctx, `UPDATE event_claims SET claimed_at = NOW() - INTERVAL '2 hours'`)
+	require.NoError(t, s.Settle(ctx, "forge-delivery", "evt-done", "", nil))
+	require.NoError(t, s.Settle(ctx, "forge-delivery", "evt-failed", "forge_delivery", errors.New("connector conn1: push rejected")))
+	_, err := s.db.ExecContext(ctx, `UPDATE event_claims SET claimed_at = NOW() - INTERVAL '2 hours' WHERE event_id <> 'evt-running'`)
 	require.NoError(t, err)
 
-	stopped, err := s.Unsettled(ctx, time.Hour, 10)
+	due, err := s.TakeUnreported(ctx, time.Hour, 10)
 	require.NoError(t, err)
-	require.Len(t, stopped, 1)
-	assert.Equal(t, "evt-stopped", stopped[0].EventID)
-	assert.Equal(t, "forge-delivery", stopped[0].Consumer)
+	require.Len(t, due, 2, "the stopped act and the failed one; not the success, nor the act still in its window")
+	byID := map[string]EventClaim{}
+	for _, c := range due {
+		byID[c.EventID] = c
+	}
+	assert.False(t, byID["evt-stopped"].Settled)
+	assert.True(t, byID["evt-failed"].Settled)
+	assert.Equal(t, "connector conn1: push rejected", byID["evt-failed"].Error)
+	assert.Equal(t, "forge_delivery", byID["evt-failed"].ErrorClass)
+
+	again, err := s.TakeUnreported(ctx, time.Hour, 10)
+	require.NoError(t, err)
+	assert.Empty(t, again, "each claim is reported once")
 
 	n, err := s.DeleteOlderThan(ctx, 3*time.Hour)
 	require.NoError(t, err)
 	assert.Zero(t, n)
 	n, err = s.DeleteOlderThan(ctx, time.Hour)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), n)
+	assert.Equal(t, int64(3), n)
 }

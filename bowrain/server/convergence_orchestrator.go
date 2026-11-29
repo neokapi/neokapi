@@ -225,7 +225,7 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 		if err != nil {
 			slog.Warn("convergence: on-push start failed", "project", ev.ProjectID, "error", err)
 		}
-		return err
+		return event.ClassError("start_run", err)
 	})
 }
 

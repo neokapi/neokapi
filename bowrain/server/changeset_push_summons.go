@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
 
@@ -48,8 +50,7 @@ func (s *Server) handlePushedChangeSet(ev platev.Event) error {
 	switch ev.Type {
 	case knowledge.EventChangeSetSubmitted:
 		return s.actOnce(pushChangeSetGroup, ev, func() error {
-			s.summonPushedChangeSet(ev)
-			return nil
+			return s.summonPushedChangeSet(ev)
 		})
 	case knowledge.EventChangeSetSuperseded:
 		if id := ev.Data["changeset_id"]; id != "" {
@@ -60,26 +61,32 @@ func (s *Server) handlePushedChangeSet(ev platev.Event) error {
 }
 
 // summonPushedChangeSet opens the review task for a change-set a push
-// submitted, notifies its reviewers, and records its blast radius.
-func (s *Server) summonPushedChangeSet(ev platev.Event) {
+// submitted, notifies its reviewers, and records its blast radius. It answers
+// why no summons was made when the change-set could not be read, so the claim
+// records the failure.
+func (s *Server) summonPushedChangeSet(ev platev.Event) error {
 	ctx := context.Background()
 	wsSlug, csID := ev.Data["workspace_slug"], ev.Data["changeset_id"]
 	if ev.WorkspaceID == "" || csID == "" {
-		return
+		return nil
 	}
 	cs, err := s.KnowledgeStore.GetChangeSet(ctx, ev.WorkspaceID, csID)
-	if err != nil || cs == nil {
+	if err == nil && cs == nil {
+		err = fmt.Errorf("change-set %s not found", csID)
+	}
+	if err != nil {
 		slog.Warn("push change-set summons skipped: change-set unreadable",
 			"workspace_id", ev.WorkspaceID, "change_set_id", csID, "error", err)
-		return
+		return event.ClassError("read_changeset", fmt.Errorf("read change-set %s: %w", csID, err))
 	}
 	ops, err := s.KnowledgeStore.ListOps(ctx, ev.WorkspaceID, csID)
 	if err != nil {
 		slog.Warn("push change-set summons skipped: operations unreadable",
 			"workspace_id", ev.WorkspaceID, "change_set_id", csID, "error", err)
-		return
+		return event.ClassError("read_changeset", fmt.Errorf("read operations of change-set %s: %w", csID, err))
 	}
 	governed, _ := knowledge.ChangeSetIsGoverned(changeSetOpValues(ops))
 	s.summonChangeSetReviewersIn(ctx, wsSlug, strings.TrimSuffix(s.Config.AppPublicURL, "/"), cs, len(ops), governed)
 	s.recordChangeSetImpact(ctx, wsSlug, ev.WorkspaceID, csID)
+	return nil
 }

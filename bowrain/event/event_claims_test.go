@@ -2,18 +2,24 @@ package event
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
@@ -163,4 +169,84 @@ func TestProgressTracker_MilestoneOncePerMember(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, rows, len(milestones), "one row per milestone")
 	assert.Equal(t, len(milestones), sender.count(), "one push per milestone")
+}
+
+// The sweeper reports a stopped act and a failed one once each, as a warning
+// and in bowrain_event_claims_reported_total.
+func TestEventClaimSweeper_ReportsStoppedAndFailedOnce(t *testing.T) {
+	claims, _ := newClaimsDB(t)
+	ctx := t.Context()
+	stopped := platev.Event{ID: "evt-sweep-stopped"}
+	failed := platev.Event{ID: "evt-sweep-failed"}
+	ok, err := ClaimEvent(ctx, claims, "sweep-test", stopped)
+	require.NoError(t, err)
+	require.True(t, ok)
+	_, err = ActOnce(ctx, claims, "sweep-test", failed, func() error { return errors.New("run start failed") })
+	require.NoError(t, err)
+
+	stoppedCount := func() float64 {
+		return testutil.ToFloat64(observe.EventClaimsReportedTotal.WithLabelValues("sweep-test", "stopped"))
+	}
+	failedCount := func() float64 {
+		return testutil.ToFloat64(observe.EventClaimsReportedTotal.WithLabelValues("sweep-test", "failed"))
+	}
+	beforeStopped, beforeFailed := stoppedCount(), failedCount()
+
+	// stale of zero: the unsettled claim is already past its window.
+	w := &EventClaimSweeper{store: claims, maxAge: 24 * time.Hour, stale: 0}
+	w.Sweep(ctx)
+	assert.Equal(t, beforeStopped+1, stoppedCount())
+	assert.Equal(t, beforeFailed+1, failedCount())
+
+	w.Sweep(ctx)
+	assert.Equal(t, beforeStopped+1, stoppedCount(), "a claim is reported once")
+	assert.Equal(t, beforeFailed+1, failedCount(), "a claim is reported once")
+}
+
+// The sweeper's warning carries a failed act's error class and no part of its
+// text, which can hold a credential; the claim's row keeps the full text.
+func TestEventClaimSweeper_LogsNoErrorText(t *testing.T) {
+	claims, _ := newClaimsDB(t)
+	ctx := t.Context()
+	actErr := errors.New("connector conn1: git push: unable to access " +
+		"'https://x-access-token:ghs_s3cretInstallationToken@github.com/acme/site.git/' sk-live-12345 eyJhbGciOi.payload.sig")
+	ev := platev.Event{ID: "evt-sweep-redact"}
+	_, err := ActOnce(ctx, claims, "redact-test", ev, func() error { return ClassError("forge_delivery", actErr) })
+	require.NoError(t, err)
+
+	var buf syncBuffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	w := &EventClaimSweeper{store: claims, maxAge: 24 * time.Hour, stale: time.Hour}
+	w.Sweep(ctx)
+
+	var line string
+	for l := range strings.SplitSeq(buf.String(), "\n") {
+		if strings.Contains(l, "evt-sweep-redact") {
+			line = l
+		}
+	}
+	require.NotEmpty(t, line, "the failed act is reported")
+	assert.Contains(t, line, "error_class=forge_delivery")
+	assert.Contains(t, line, "full error in event_claims")
+	for word := range strings.FieldsSeq(actErr.Error()) {
+		assert.NotContains(t, line, word, "no part of the error text reaches the log")
+	}
+
+	_, prior, err := claims.Claim(ctx, "redact-test", ev.ID)
+	require.NoError(t, err)
+	require.NotNil(t, prior)
+	assert.Equal(t, actErr.Error(), prior.Error, "the row keeps the full text")
+	assert.Equal(t, "forge_delivery", prior.ErrorClass)
+}
+
+func TestErrorClass(t *testing.T) {
+	assert.Empty(t, ErrorClass(nil))
+	require.NoError(t, ClassError("start_run", nil))
+	assert.Equal(t, "unclassified", ErrorClass(errors.New("boom")))
+	wrapped := fmt.Errorf("outer: %w", ClassError("start_run", errors.New("boom")))
+	assert.Equal(t, "start_run", ErrorClass(wrapped))
+	assert.Equal(t, "outer: boom", wrapped.Error(), "the class adds nothing to the text")
 }

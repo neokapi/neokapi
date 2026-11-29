@@ -2139,16 +2139,24 @@ var Migrations = []storage.Migration{
 			-- acts, and a delivery that finds the row skips the act. The
 			-- settled time is written once the act has ended; a row that has
 			-- none is an act that stopped part way, which is reported rather
-			-- than repeated. A new table, so no existing row is touched.
+			-- than repeated. An act that ended in an error is reported too:
+			-- error holds its full text and error_class a short code the act
+			-- set, which is all a log line carries. reported_at is set when
+			-- the sweeper has reported a row, so each is reported once. A new
+			-- table, so no existing row is touched.
 			CREATE TABLE IF NOT EXISTS event_claims (
-				consumer   TEXT NOT NULL,
-				event_id   TEXT NOT NULL,
-				claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-				settled_at TIMESTAMPTZ,
-				error      TEXT NOT NULL DEFAULT '',
+				consumer    TEXT NOT NULL,
+				event_id    TEXT NOT NULL,
+				claimed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				settled_at  TIMESTAMPTZ,
+				error       TEXT NOT NULL DEFAULT '',
+				error_class TEXT NOT NULL DEFAULT '',
+				reported_at TIMESTAMPTZ,
 				PRIMARY KEY (consumer, event_id)
 			);
 			CREATE INDEX IF NOT EXISTS idx_event_claims_claimed_at ON event_claims(claimed_at);
+			CREATE INDEX IF NOT EXISTS idx_event_claims_unreported ON event_claims(claimed_at)
+				WHERE reported_at IS NULL AND (settled_at IS NULL OR error <> '');
 		`,
 	},
 }

@@ -2,10 +2,12 @@ package event
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/observe"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -19,8 +21,9 @@ type EventClaims interface {
 	// Claim takes consumer's claim on eventID. taken is false when the claim
 	// was already held, and prior then describes it.
 	Claim(ctx context.Context, consumer, eventID string) (taken bool, prior *bstore.EventClaim, err error)
-	// Settle records that the act behind a claim has ended, with its error.
-	Settle(ctx context.Context, consumer, eventID string, actErr error) error
+	// Settle records that the act behind a claim has ended, with its error
+	// and the error's class.
+	Settle(ctx context.Context, consumer, eventID, class string, actErr error) error
 	// Release drops a claim whose act never started.
 	Release(ctx context.Context, consumer, eventID string) error
 }
@@ -71,9 +74,46 @@ func SettleEvent(ctx context.Context, claims EventClaims, consumer string, ev pl
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), claimTimeout)
 	defer cancel()
-	if err := claims.Settle(ctx, consumer, ev.ID, actErr); err != nil {
+	if err := claims.Settle(ctx, consumer, ev.ID, ErrorClass(actErr), actErr); err != nil {
 		slog.Warn("event claim: could not record the end of an act", "consumer", consumer, "event_id", ev.ID, "error", err)
 	}
+}
+
+// unclassifiedError is the class of an act error that carries none.
+const unclassifiedError = "unclassified"
+
+// classedError is an act's error with a short code for its kind.
+type classedError struct {
+	class string
+	err   error
+}
+
+func (c classedError) Error() string { return c.err.Error() }
+func (c classedError) Unwrap() error { return c.err }
+
+// ClassError gives an act's error a class: a short fixed code such as
+// "start_run" or "forge_delivery" that names the kind of failure. The claim
+// keeps the error's full text in its row, and a log line carries only the
+// class, because the text can hold a credential or an upstream body. A nil
+// err stays nil.
+func ClassError(class string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return classedError{class: class, err: err}
+}
+
+// ErrorClass is the class ClassError gave err, "unclassified" for an error
+// with none, and empty for nil.
+func ErrorClass(err error) string {
+	if err == nil {
+		return ""
+	}
+	var c classedError
+	if errors.As(err, &c) && c.class != "" {
+		return c.class
+	}
+	return unclassifiedError
 }
 
 // ReleaseEvent drops consumer's claim on ev when the act never started, so a
@@ -105,12 +145,14 @@ func ActOnce(ctx context.Context, claims EventClaims, consumer string, ev platev
 // EventClaimSweeperStore is the part of bstore.EventClaimStore the sweeper
 // uses.
 type EventClaimSweeperStore interface {
-	Unsettled(ctx context.Context, age time.Duration, limit int) ([]bstore.EventClaim, error)
+	TakeUnreported(ctx context.Context, stale time.Duration, limit int) ([]bstore.EventClaim, error)
 	DeleteOlderThan(ctx context.Context, age time.Duration) (int64, error)
 }
 
-// EventClaimSweeper reports the claims whose act stopped part way and removes
-// claims old enough that their event has left the bus.
+// EventClaimSweeper reports, once each, the claims whose act stopped part way
+// and the ones whose act ended in an error, and removes claims old enough that
+// their event has left the bus. Each report is a warning and a count in
+// bowrain_event_claims_reported_total.
 type EventClaimSweeper struct {
 	store    EventClaimSweeperStore
 	maxAge   time.Duration
@@ -155,20 +197,32 @@ func (w *EventClaimSweeper) loop() {
 	}
 }
 
-// unsettledReportLimit bounds how many stopped acts one sweep names.
-const unsettledReportLimit = 50
+// claimReportLimit bounds how many claims one sweep reports. The rest are
+// reported by the next sweep.
+const claimReportLimit = 50
 
-// Sweep reports the stopped acts and prunes the old claims once.
+// Sweep reports the claims due for a report and prunes the old claims once.
 func (w *EventClaimSweeper) Sweep(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	stopped, err := w.store.Unsettled(ctx, w.stale, unsettledReportLimit)
+	due, err := w.store.TakeUnreported(ctx, w.stale, claimReportLimit)
 	if err != nil {
-		slog.Warn("event claims: could not list unsettled claims", "error", err)
+		slog.Warn("event claims: could not list the claims to report", "error", err)
 	}
-	for _, c := range stopped {
-		slog.Warn("event claims: an act was claimed and never ended; it is not repeated",
-			"consumer", c.Consumer, "event_id", c.EventID, "claimed_at", c.ClaimedAt)
+	for _, c := range due {
+		if !c.Settled {
+			observe.EventClaimsReportedTotal.WithLabelValues(c.Consumer, "stopped").Inc()
+			slog.Warn("event claims: an act was claimed and never ended; it is not repeated",
+				"consumer", c.Consumer, "event_id", c.EventID, "claimed_at", c.ClaimedAt)
+			continue
+		}
+		observe.EventClaimsReportedTotal.WithLabelValues(c.Consumer, "failed").Inc()
+		// The error's text can hold a credential or an upstream body, and
+		// this line reaches the log sinks and the error tracker, so it
+		// carries only the class. The text is in the claim's row.
+		slog.Warn("event claims: an act ended in an error; it is not repeated; full error in event_claims",
+			"consumer", c.Consumer, "event_id", c.EventID, "claimed_at", c.ClaimedAt,
+			"error_class", c.ErrorClass)
 	}
 	n, err := w.store.DeleteOlderThan(ctx, w.maxAge)
 	if err != nil {

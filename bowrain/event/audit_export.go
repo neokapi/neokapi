@@ -133,7 +133,7 @@ func (e *SIEMExporter) loop() {
 		case ev := <-e.queue:
 			line, err := json.Marshal(ev)
 			if err != nil {
-				SettleEvent(context.Background(), e.claims, SIEMConsumer, ev, err)
+				SettleEvent(context.Background(), e.claims, SIEMConsumer, ev, ClassError("siem_encode", err))
 				continue
 			}
 			line = append(line, '\n')
@@ -143,7 +143,7 @@ func (e *SIEMExporter) loop() {
 				slog.Info("siem-exporter: export failed", "event_type", ev.Type, "error", err)
 			}
 			cancel()
-			SettleEvent(context.Background(), e.claims, SIEMConsumer, ev, err)
+			SettleEvent(context.Background(), e.claims, SIEMConsumer, ev, ClassError("siem_export", err))
 		}
 	}
 }

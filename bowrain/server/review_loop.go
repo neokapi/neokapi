@@ -8,6 +8,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -284,6 +285,6 @@ func (s *Server) startReviewCompletionRun(ev platev.Event) error {
 		if err != nil {
 			slog.Warn("review loop: completing run start failed", "project", ev.ProjectID, "error", err)
 		}
-		return err
+		return event.ClassError("start_run", err)
 	})
 }

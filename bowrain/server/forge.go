@@ -372,7 +372,8 @@ func (s *Server) handleForgeDelivery(ev platev.Event) error {
 		return err
 	}
 	go func() {
-		event.SettleEvent(ctx, s.eventClaims(), forgeDeliveryGroup, ev, s.deliverToForges(ctx, ev))
+		err := event.ClassError("forge_delivery", s.deliverToForges(ctx, ev))
+		event.SettleEvent(ctx, s.eventClaims(), forgeDeliveryGroup, ev, err)
 	}()
 	return nil
 }
