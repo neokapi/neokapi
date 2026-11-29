@@ -42,6 +42,11 @@ const (
 	// round-trips byte-for-byte while an edited block keeps the normalized
 	// join that extraction parity depends on.
 	//
+	// The XLIFF 1.2 reader emits one before every `<source>` body and
+	// `<target>` element with an empty rendered half: its writer decides from
+	// the block's editions, not from what it renders, whether the unit is as it
+	// was read.
+	//
 	// Payload: EncodeSkeletonPair(rendered, original).
 	SkeletonOriginal SkeletonEntryType = 3
 	// SkeletonTrimmed carries source bytes a reader trimmed off the trailing

@@ -43,7 +43,7 @@ func NewWriter() *Writer {
 	}
 }
 
-// SetConfig replaces the writer's config — used to enable
+// SetConfig replaces the writer's config, used to enable
 // OkapiCompatConfig flags from parity tests.
 func (w *Writer) SetConfig(cfg *Config) {
 	if cfg != nil {
@@ -77,7 +77,7 @@ func (w *Writer) okapiCompat() OkapiCompatConfig {
 // position rather than by ID is required because XLIFF allows duplicate
 // trans-unit ids across the document (SF-12-Test03 has two trans-units
 // with id="1"), and the strip rule must apply per-occurrence based on
-// each trans-unit's own source target presence — not on whether ANY
+// each trans-unit's own source target presence, not on whether ANY
 // trans-unit with that id had a target.
 //
 // Used by the StripApprovedWhenNoSourceTarget post-process. The reader
@@ -201,8 +201,8 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 
 	// injectLang is what we write into synthesized <target xml:lang="…">
 	// and into the <file target-language="…"> patch. okapi keeps the
-	// file's existing target-language verbatim on round-trip — even when
-	// the runtime target differs — so prefer the file's target-language
+	// file's existing target-language verbatim on round-trip, even when
+	// the runtime target differs, so prefer the file's target-language
 	// when present and fall back to the writer locale otherwise.
 	injectLang := w.targetLang
 	if injectLang.IsEmpty() {
@@ -253,6 +253,15 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 	// so this keeps native canonical-equal on round-trip.
 	out := newFileTagInjector(w.Output, string(injectLang))
 
+	// asRead holds the bytes the reader read for the next ref, from the
+	// SkeletonOriginal entry before it. A unit nothing edited is written from
+	// them (#3906); see sourceAsRead and targetAsRead for what counts as an
+	// edit. A skeleton from a build that recorded none leaves haveAsRead false,
+	// and every unit is rendered from its parsed body.
+	var asRead []byte
+	haveAsRead := false
+	replay := w.replaysAsRead()
+
 	for {
 		entry, err := w.skeletonStore.Next()
 		if errors.Is(err, io.EOF) {
@@ -271,7 +280,11 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 			if _, err := out.Write(data); err != nil {
 				return err
 			}
+		case format.SkeletonOriginal:
+			_, asRead, haveAsRead = format.DecodeSkeletonPair(entry.Data)
 		case format.SkeletonRef:
+			read, haveRead := asRead, haveAsRead && replay
+			asRead, haveAsRead = nil, false
 			refID := string(entry.Data)
 			// Ref ID is "blockIdx:elemType"
 			idxStr, refSuffix, ok := strings.Cut(refID, ":")
@@ -287,6 +300,14 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				return err
 			}
 			elemType := refSuffix
+
+			if haveRead && ((elemType == "source" && sourceAsRead(block)) ||
+				(elemType == "target" && targetAsRead(block))) {
+				if _, err := out.Write(read); err != nil {
+					return err
+				}
+				continue
+			}
 
 			var text string
 			switch elemType {
@@ -306,12 +327,13 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 					return format.RefuseBlock("xliff", targetLang, block, err)
 				}
 			case "target-inject":
-				// No <target> element existed in the source; synthesize
-				// a complete one. okapi's filter writes a target on
-				// round-trip even when the source has only <source>.
-				// Only inject when an explicit writer locale is set
-				// (translation mode); skip for pure passthrough.
-				if w.Locale.IsEmpty() {
+				// No <target> element existed in the source; synthesize a
+				// complete one to hold the translation the writer was given
+				// for its locale. A unit with no translation is written as it
+				// was read. Okapi's merge writes the source into a new target
+				// there (XLIFFSkeletonWriter.getContent); an unedited unit
+				// keeps its bytes instead (#3906).
+				if w.Locale.IsEmpty() || !block.HasTarget(targetLang) {
 					continue
 				}
 				inj, err := w.targetText(block, targetLang)
@@ -333,12 +355,10 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				continue
 			case "target-inject-seg":
 				// Same as target-inject but the trans-unit had a
-				// <seg-source> with no sibling <target>; okapi
-				// synthesizes a *segmented* target wrapping each
-				// segment in <mrk mtype="seg" mid="…"> matching the
-				// seg-source mids (XLIFFFilter.java emits this when
-				// alignSeg/segmentation produces target=null).
-				if w.Locale.IsEmpty() {
+				// <seg-source> with no sibling <target>: the new target
+				// wraps each segment in <mrk mtype="seg" mid="…">
+				// matching the seg-source mids, as okapi's does.
+				if w.Locale.IsEmpty() || !block.HasTarget(targetLang) {
 					continue
 				}
 				segs, base := w.pickTargetSegments(block, targetLang)
@@ -372,12 +392,71 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 	return out.Flush()
 }
 
+// replaysAsRead reports whether the writer may write an unedited unit from the
+// bytes the reader read. It may not while an okapi-compat flag changes how the
+// writer spells content it renders (entity escapes for an encoding that cannot
+// hold a character, CR entities dropped from CDATA): those flags ask for
+// Okapi's spelling of every unit, edited or not.
+func (w *Writer) replaysAsRead() bool {
+	return w.encoderForOkapiCompat() == nil && !w.okapiCompat().StripCDataCREntities
+}
+
+// sourceAsRead reports whether the block's source is as the reader read it,
+// so its `<source>` body can be written from the bytes read.
+func sourceAsRead(block *model.Block) bool {
+	a, ok := block.Anno("xliff:source-body")
+	if !ok {
+		return false
+	}
+	sa, ok := a.(*SourceBodyNativeAnnotation)
+	return ok && sa.Content != nil && sourceBodyIsCurrent(sa, block)
+}
+
+// targetAsRead reports whether the block holds the translations the reader
+// read and no other, so its `<target>` element can be written from the bytes
+// read. The element as read is written whatever it held: an empty or
+// self-closing target stays empty, because nothing supplied a translation for
+// it. Filling it with the source, as Okapi's writer does for an entry with no
+// translation, happens only on the rendering path, which a unit reaches when
+// its translation was edited or a translation was supplied where the document
+// had none.
+func targetAsRead(block *model.Block) bool {
+	var (
+		readLoc model.LocaleID
+		read    string
+		held    bool
+	)
+	if a, ok := block.Anno("xliff:target-body"); ok {
+		if ta, ok := a.(*TargetBodyNativeAnnotation); ok && ta.Content != nil {
+			readLoc, read, held = ta.Locale, ta.TargetAsRead, true
+		}
+	}
+	if held && read != "" && !block.HasTarget(readLoc) {
+		// The translation the document held was removed.
+		return false
+	}
+	for _, loc := range block.TargetLocales() {
+		runs := block.TargetRuns(loc)
+		if held && model.NormalizeLocale(loc) == model.NormalizeLocale(readLoc) {
+			if model.RunsEditText(runs) != read {
+				return false
+			}
+			continue
+		}
+		if len(runs) > 0 {
+			// A translation the document did not hold.
+			return false
+		}
+	}
+	return true
+}
+
 // fileTagInjector wraps an io.Writer to ensure the first `<file ...>`
 // start tag in the stream carries a `target-language="..."` attribute.
 // okapi's xliff writer always emits target-language; native preserves
 // the source skeleton, so files without that attribute diverge from
 // okapi's output on round-trip. The injector buffers bytes only while
-// it is inside the opening `<file` tag — once the tag is emitted (or
+// it is inside the opening `<file` tag, once the tag is emitted (or
 // confirmed absent at EOF), bytes pass through directly.
 type fileTagInjector struct {
 	out        io.Writer
@@ -504,14 +583,11 @@ func injectTargetLanguage(tag []byte, targetLang string) []byte {
 // preserving every byte of the original <source> element (inline-code
 // attributes, attribute order, inter-element whitespace).
 //
-// The premise this used to rest on — "tools mutate the target, not the
-// source" — is not true: a source-transform tool rewrites the source
-// (AD-006's Transform stage), which is how `kapi ksed -i`, `kapi apply`
-// and the desktop's "apply fix" work. Emitting the captured body
-// unconditionally wrote the pre-edit <source> back and exited 0 (#1473).
-// So the captured body is used only while its text still equals the
-// block's; once it does not, the block's runs are substituted into the
-// same IR — exactly what targetText does — so an edited source reaches the
+// A source-transform tool rewrites the source (AD-006's Transform stage):
+// `kapi ksed -i`, `kapi apply` and the desktop's "apply fix" do. So the
+// captured body is used only while its text still equals the block's
+// (#1473). Once it does not, the block's runs are substituted into the
+// same IR, exactly what targetText does, so an edited source reaches the
 // file with the inline-code fidelity still intact.
 //
 // Falls back to per-segment concatenation when no body annotation
@@ -592,11 +668,12 @@ func renderXliffRuns(runs []model.Run) string {
 
 // fullTargetElement renders the complete <target ...>...</target>
 // element, using stored source attrs (state, state-qualifier, xml:lang,
-// custom-namespace) verbatim. okapi's xliff writer always emits the
-// full element on round-trip; this matches that behaviour and
-// survives empty/self-closing source targets (where inner-content
-// injection would land outside the tag). _ = injectLang signals we
-// intentionally don't synthesise an xml:lang the source didn't have —
+// custom-namespace) verbatim, so a translation written into an empty or
+// self-closing target lands inside the element. It renders only a target
+// whose translation was edited or supplied, or every target while an
+// okapi-compat flag sets the spelling (replaysAsRead); any other is written
+// from the bytes read (targetAsRead). _ = injectLang signals we
+// intentionally don't synthesise an xml:lang the source didn't have,
 // okapi preserves source's attribute set verbatim too.
 func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang model.LocaleID) (string, error) {
 	_ = injectLang
@@ -630,8 +707,10 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 // targetText returns the text to write for the block's <target> slot.
 // Prefers the writer's locale, falling back to any existing target
 // (non-matching languages round-trip verbatim) and finally to the
-// source body (matches okapi for translate="no" or untranslated
-// entries).
+// source body, as okapi's writer does for an entry with no translation.
+// The source fallback is reached only on the rendering path: a unit with no
+// translation that nothing edited is written from the bytes read, so an
+// empty <target> stays empty.
 //
 // When a block-level target body annotation exists, the writer walks
 // it to reconstruct mrk segmentation, between-mrk whitespace, and
@@ -757,7 +836,7 @@ func concatSegments(segs []segView) (string, error) {
 
 // wrapSegmentsAsMrk emits each segment wrapped in
 // <mrk mid="…" mtype="seg">…</mrk>. Used for <target> when the source
-// carried <seg-source> — okapi's writer mirrors that segmentation
+// carried <seg-source>, okapi's writer mirrors that segmentation
 // onto the target. base supplies the structural native IR when the
 // segment slice itself lacks one (pseudo-translated targets are
 // text-only; we re-use the source segment's inline structure so
