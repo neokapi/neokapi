@@ -77,3 +77,96 @@ func withText(r model.Run, text string) model.Run {
 	r.Text = &t
 	return r
 }
+
+// lineBreaks are the characters that end a line.
+const lineBreaks = "\r\n"
+
+// TrimEdgeLines returns a copy of runs without the line breaks at the ends
+// of the content and the white space beyond them, for a ContentKeeper whose
+// format ends a block at its line. At the end, the content is cut at the
+// first line break of its trailing white space; at the start, after the last
+// line break of its leading white space. White space in space that does not
+// reach a line break is kept: "Hello \n" keeps the space, "Hello\n " keeps
+// neither. As in TrimRunEdges, only text at an end is trimmed.
+func TrimEdgeLines(runs []model.Run, space string) []model.Run {
+	set := space + lineBreaks
+	out := runs
+	if head := edgeText(out, false, set); strings.ContainsAny(head, lineBreaks) {
+		out = cutRuns(out, strings.LastIndexAny(head, lineBreaks)+1, false)
+	}
+	if tail := edgeText(out, true, set); strings.ContainsAny(tail, lineBreaks) {
+		out = cutRuns(out, len(tail)-strings.IndexAny(tail, lineBreaks), true)
+	}
+	return slices.Clone(out)
+}
+
+// TrimEdgesWithLineBreaks returns a copy of runs without the white space at
+// an end of the content when that white space holds a line break, for a
+// ContentKeeper whose format drops such white space whole: "Hello \n" and
+// "Hello\n " both keep "Hello", and "Hello " keeps the space. As in
+// TrimRunEdges, only text at an end is trimmed.
+func TrimEdgesWithLineBreaks(runs []model.Run, space string) []model.Run {
+	set := space + lineBreaks
+	out := runs
+	if head := edgeText(out, false, set); strings.ContainsAny(head, lineBreaks) {
+		out = cutRuns(out, len(head), false)
+	}
+	if tail := edgeText(out, true, set); strings.ContainsAny(tail, lineBreaks) {
+		out = cutRuns(out, len(tail), true)
+	}
+	return slices.Clone(out)
+}
+
+// edgeText returns the characters of set at the start of the content, or at
+// its end, across the text runs there.
+func edgeText(runs []model.Run, atEnd bool, set string) string {
+	var edge string
+	for i := range runs {
+		r := runs[i]
+		if atEnd {
+			r = runs[len(runs)-1-i]
+		}
+		if r.Text == nil {
+			break
+		}
+		text := r.Text.Text
+		var kept string
+		if atEnd {
+			kept = text[len(strings.TrimRight(text, set)):]
+			edge = kept + edge
+		} else {
+			kept = text[:len(text)-len(strings.TrimLeft(text, set))]
+			edge += kept
+		}
+		if len(kept) < len(text) {
+			break
+		}
+	}
+	return edge
+}
+
+// cutRuns returns runs without n bytes of text at the start, or at the end.
+// The bytes are in the text runs there (edgeText); a run the cut empties is
+// left out. runs itself is not changed.
+func cutRuns(runs []model.Run, n int, atEnd bool) []model.Run {
+	out := slices.Clone(runs)
+	for n > 0 && len(out) > 0 {
+		at := 0
+		if atEnd {
+			at = len(out) - 1
+		}
+		text := out[at].Text.Text
+		if len(text) <= n {
+			n -= len(text)
+			out = slices.Delete(out, at, at+1)
+			continue
+		}
+		if atEnd {
+			out[at] = withText(out[at], text[:len(text)-n])
+		} else {
+			out[at] = withText(out[at], text[n:])
+		}
+		n = 0
+	}
+	return out
+}

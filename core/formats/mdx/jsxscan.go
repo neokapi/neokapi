@@ -8,7 +8,7 @@ type jsxTagToken int
 
 const (
 	jsxOther         jsxTagToken = iota // consumed text / expression / whitespace
-	jsxStartTag                         // <Tag …>  or  <Tag … />
+	jsxStartTag                         // <Tag …> or <Tag … />
 	jsxEndTag                           // </Tag>
 	jsxFragmentOpen                     // <>
 	jsxFragmentClose                    // </>
@@ -17,7 +17,11 @@ const (
 
 // attrValue is the byte range of one attribute's quoted value, relative to the
 // start of the tag it was found in.
-type attrValue struct{ start, end int }
+// attrValue is the quoted value of the attribute name, at tag[start:end].
+type attrValue struct {
+	name       string
+	start, end int
+}
 
 // jsxTranslatableAttrValues returns the quoted values in tag whose attribute
 // names carry user-visible text on this element, in source order.
@@ -72,7 +76,7 @@ func jsxTranslatableAttrValues(tag []byte, element string) []attrValue {
 				return out
 			}
 			if valStart < i && translatability.IsTranslatableAttribute(name, element) {
-				out = append(out, attrValue{start: valStart, end: i})
+				out = append(out, attrValue{name: name, start: valStart, end: i})
 			}
 			i++
 		case '{':
@@ -134,7 +138,7 @@ func jsxTagNameAt(body []byte, pos int) string {
 //     brackets nested in JS don't desync the tag depth;
 //   - quoted attribute-value strings;
 //   - JS-style comments;
-//   - Markdown code in the children — fenced blocks and inline code spans
+//   - Markdown code in the children: fenced blocks and inline code spans
 //     (see fence.go), whose angle brackets are code, not tags;
 //   - JSX text between tags.
 //
@@ -154,7 +158,7 @@ func newJSXScanner(body []byte, start int) *jsxScanner {
 // and (for start tags) whether it was self-closing. Non-tag bytes between
 // tags are consumed and reported as jsxOther so the caller can detect
 // stray content. Expression containers `{ … }` and the children's Markdown
-// code — fenced blocks and inline code spans — are skipped wholesale.
+// code (fenced blocks and inline code spans) are skipped wholesale.
 func (s *jsxScanner) nextTag() (jsxTagToken, bool) {
 	for s.pos < len(s.body) {
 		// Markdown children may hold fenced code, and a fence is opaque to
@@ -226,8 +230,8 @@ func (s *jsxScanner) consumeTag() (jsxTagToken, bool) {
 	}
 
 	// A start tag must begin with a letter, `_`, or `$` (component or HTML
-	// element). Anything else (e.g. `< 3` in prose) is not a JSX tag —
-	// consume the `<` as ordinary content.
+	// element). Anything else (e.g. `< 3` in prose) is not a JSX tag, so
+	// the `<` is consumed as ordinary content.
 	if !isTagNameStart(next) {
 		s.pos++
 		return jsxOther, false
