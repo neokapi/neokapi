@@ -262,11 +262,21 @@ func TestPushOutput_FormatText_RefusedVerdicts(t *testing.T) {
 			},
 		},
 		{
+			name: "source approvals sent to a reviewer are counted, not refused",
+			out: PushOutput{
+				BlocksPushed:            3,
+				SourceApprovalsProposed: []venue.ProposedApprovals{{Locale: "en", Count: 1}},
+			},
+			contains: []string{"1 source approval sent for review"},
+			absent:   []string{"not accepted"},
+		},
+		{
 			name: "a push the platform accepted whole says nothing about it",
 			out:  PushOutput{BlocksPushed: 47},
 			absent: []string{
 				"not accepted",
 				"now match the platform",
+				"sent for review",
 			},
 		},
 	}

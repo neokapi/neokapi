@@ -24,7 +24,7 @@ import (
 // retireRefusedVerdicts brings the project's committed record into line with
 // what the venue accepted, and reports how many records it changed.
 //
-// Four rules, because the venue reports refusals four ways. A refusal for
+// Five rules, because the venue reports refusals five ways. A refusal for
 // want of review permission is about the language: the pusher holds none, so
 // every verdict this push carried for that language was refused, whether or not
 // the venue's bounded per-unit list happens to name it. A refused withdrawal of
@@ -32,8 +32,10 @@ import (
 // written back as it is. A refused rejection of a translation the venue has
 // since replaced is about the unit as well: the project takes the record the
 // venue sends back, or keeps the basis without the rejection when the venue
-// holds none. Every other refusal is about the unit, and applies to the units
-// the venue named.
+// holds none. A source approval a reviewer declined is about the unit too: the
+// project drops its approval record, so the source is unapproved here as it is
+// on the venue and the approval is not sent again. Every other refusal is
+// about the unit, and applies to the units the venue named.
 func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, report *venue.PushGovernance) (int, error) {
 	if report == nil || report.Empty() {
 		return 0, nil
@@ -48,6 +50,7 @@ func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, repo
 	held := map[unitKey]venue.UnitDecision{}
 	kept := map[unitKey]venue.UnitDecision{}
 	staleRejections := map[unitKey]bool{}
+	declined := map[unitKey]bool{}
 	for _, u := range report.Units {
 		key := unitKey{item: u.ItemName, unit: u.Unit, variant: u.Variant}
 		if u.Reason == venue.RefusedEstablishedWithdrawal {
@@ -63,6 +66,10 @@ func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, repo
 			// The decision stays as the person made it; they record it
 			// again within the bounds. Retiring it to a basis would drop
 			// the verdict without anyone deciding that.
+			continue
+		}
+		if u.Reason == venue.RefusedSourceApprovalDeclined {
+			declined[key] = true
 			continue
 		}
 		if u.Reason == venue.RefusedStaleRejection {
@@ -112,6 +119,13 @@ func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, repo
 		if h, ok := kept[key]; ok {
 			if err := recordVenueAnswer(ctx, st, u, asVenueRecord(u, h), h.DecidedBy); err != nil {
 				return retired, fmt.Errorf("take the venue's record for %s/%s: %w", u.Unit, variant, err)
+			}
+			retired++
+			continue
+		}
+		if declined[key] && u.SourceStatus == model.SourceStatusEstablished {
+			if err := st.Delete(ctx, u.Key()); err != nil {
+				return retired, fmt.Errorf("drop the declined source approval %s/%s: %w", u.Unit, variant, err)
 			}
 			retired++
 			continue

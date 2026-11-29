@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host"
 )
@@ -114,4 +115,36 @@ func TestRetireRefusedVerdicts_KeepsWhatATokenCouldNotCarry(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, sent, after, "the next push sends the same approvals")
 	assert.Equal(t, before, projectFiles(t, c.project.Root), "no file of the project changed")
+}
+
+// A reviewer declined the approval of a source that the project still holds
+// approved. The venue names the unit in the report of the next push, and the
+// project drops its approval record, so the source is unapproved here too and
+// the approval is not sent again. The approval of the translation stays.
+func TestRetireRefusedVerdicts_DropsADeclinedSourceApproval(t *testing.T) {
+	a := &host.App{}
+	defer a.Shutdown()
+	source := approvedUnit("greeting", "en")
+	source.Status = ""
+	source.SourceStatus = model.SourceStatusEstablished
+	c, _ := committedProject(t, a, source, approvedUnit("greeting", "fr"))
+
+	retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
+		Refusals: []venue.DecisionRefusal{
+			{Locale: "en", Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApprovalDeclined, Count: 1},
+		},
+		Units: []venue.RefusedUnit{
+			{ItemName: "locales/en.json", Unit: "greeting", Variant: "en", Reason: venue.RefusedSourceApprovalDeclined},
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, retired)
+
+	after, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	var variants []string
+	for _, d := range after {
+		variants = append(variants, d.Variant)
+	}
+	assert.Equal(t, []string{"fr"}, variants, "the declined source approval is gone, and the translation's stays")
 }
