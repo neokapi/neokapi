@@ -5,7 +5,7 @@ import { Eye, CircleCheck, Sparkles, ShieldCheck, ArrowRight, Lock, ListChecks }
 export interface ReviewInboxProject {
   projectId: string;
   projectName: string;
-  /** The project's default stream — where its review session lives. */
+  /** The project's default stream, where its review session lives. */
   stream: string;
   /** Project-locales awaiting review (pending ship state). */
   pending: number;
@@ -19,7 +19,7 @@ export interface ReviewInboxProject {
 export interface ReviewInboxTask {
   id: string;
   title: string;
-  /** Task type — "review_terms" is a governed change-set review. */
+  /** Task type: "review_terms" is a governed change-set review. */
   type: string;
   /** Set on change-set review tasks; links straight to the change-set. */
   changesetId?: string;
@@ -38,11 +38,21 @@ export interface ReviewInboxRules {
   assigned: number;
 }
 
+/** One project's source approvals a push sent for review, waiting for the caller. */
+export interface ReviewInboxSourceApprovals {
+  projectId: string;
+  projectName: string;
+  stream: string;
+  /** The source language. */
+  locale: string;
+  proposals: number;
+}
+
 export interface ReviewInboxProps {
   /** Projects with pending review, most-pending first. */
   projects: ReviewInboxProject[];
   /**
-   * The user's open review tasks — the same set the dashboard counts as
+   * The user's open review tasks: the same set the dashboard counts as
    * "open review task(s) for you". The dashboard's card links here, so a
    * task that is counted there must be visible here.
    */
@@ -55,6 +65,10 @@ export interface ReviewInboxProps {
   rules?: ReviewInboxRules[];
   /** Open a project's Rules page. */
   onOpenRules?: (projectId: string, stream: string) => void;
+  /** Projects with source approvals waiting for the caller. */
+  sourceApprovals?: ReviewInboxSourceApprovals[];
+  /** Open a project's source approvals. */
+  onOpenSourceApprovals?: (projectId: string, stream: string) => void;
   loading?: boolean;
   /** Coverage note when the rollup counts only some projects. */
   coverageNote?: string;
@@ -74,13 +88,21 @@ export function ReviewInbox({
   onOpenTask,
   rules = [],
   onOpenRules,
+  sourceApprovals = [],
+  onOpenSourceApprovals,
   loading,
   coverageNote,
 }: ReviewInboxProps) {
   const withPending = projects.filter((p) => p.pending > 0);
   const withRules = rules.filter((r) => r.waiting > 0);
   const rulesWaiting = withRules.reduce((sum, r) => sum + r.waiting, 0);
-  const empty = withPending.length === 0 && tasks.length === 0 && withRules.length === 0;
+  const withApprovals = sourceApprovals.filter((s) => s.proposals > 0);
+  const approvalsWaiting = withApprovals.reduce((sum, s) => sum + s.proposals, 0);
+  const empty =
+    withPending.length === 0 &&
+    tasks.length === 0 &&
+    withRules.length === 0 &&
+    withApprovals.length === 0;
 
   return (
     <PageContainer width="wide" data-testid="review-inbox">
@@ -181,6 +203,46 @@ export function ReviewInbox({
                           )}
                         </div>
                         {onOpenRules && (
+                          <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        )}
+                      </CardContent>
+                    </Card>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {withApprovals.length > 0 && (
+            <section className="mb-4 space-y-2" data-testid="review-inbox-source-approvals">
+              <h2 className="flex items-baseline gap-2 text-sm font-medium text-muted-foreground">
+                Source approvals
+                <span
+                  className="tabular-nums text-foreground"
+                  data-testid="review-inbox-source-approvals-count"
+                >
+                  {approvalsWaiting}
+                </span>
+              </h2>
+              <ul className="space-y-2">
+                {withApprovals.map((a) => (
+                  <li key={a.projectId}>
+                    <Card
+                      className={cn(
+                        onOpenSourceApprovals &&
+                          "cursor-pointer transition-colors hover:border-primary/40",
+                      )}
+                      onClick={() => onOpenSourceApprovals?.(a.projectId, a.stream)}
+                      data-testid={`review-inbox-source-approvals-${a.projectId}`}
+                    >
+                      <CardContent className="flex items-center gap-4 py-3">
+                        <span className="text-2xl font-semibold tabular-nums leading-none text-primary">
+                          {a.proposals}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">{a.projectName}</p>
+                          <p className="text-xs text-muted-foreground">{a.locale}</p>
+                        </div>
+                        {onOpenSourceApprovals && (
                           <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                         )}
                       </CardContent>

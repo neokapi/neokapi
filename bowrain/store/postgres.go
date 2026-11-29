@@ -27,6 +27,9 @@ import (
 type PostgresStore struct {
 	db     *storage.PgDB
 	cipher *crypto.Cipher // seals connector_config at rest; nil = plaintext
+	// onLapsed hears the proposed source approvals a committed block write
+	// lapsed, when the caller collected none itself (OnSourceApprovalsLapsed).
+	onLapsed func(ctx context.Context, actor string, lapsed []platstore.LapsedSourceApproval)
 }
 
 // SetSecretsCipher enables encryption-at-rest for secret columns (connector
@@ -674,6 +677,14 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 		projectID, stream, itemID, newName); err != nil {
 		return fmt.Errorf("relabel decisions of %q: %w", newName, err)
 	}
+	// A proposed source approval is addressed by the item's path, as the
+	// checkout that pushed it names the unit.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE proposed_source_changes SET item_name=$5
+		 WHERE project_id=$1 AND stream=$2 AND (item_id=$3 OR (item_id='' AND item_name=$4))`,
+		projectID, stream, itemID, oldName, newName); err != nil {
+		return fmt.Errorf("relabel the source proposals of %q: %w", newName, err)
+	}
 	return nil
 }
 
@@ -891,6 +902,7 @@ func setBlockOrderTx(ctx context.Context, tx Runner, projectID, stream, itemName
 }
 
 func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block, wb *storeutil.WriteBack) error {
+	ctx, lapses := s.collectLapses(ctx)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin tx: %w", err)
@@ -905,7 +917,11 @@ func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, item
 	if err := storeBlocksTx(ctx, tx, projectID, stream, itemName, blocks, wb); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.reportLapses(ctx, lapses)
+	return nil
 }
 
 // storeBlocksTx is the work, on whatever executor the caller brings.
@@ -1263,6 +1279,11 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				// source, and that history is what lets a restored source find
 				// its approval without a re-review.
 				if err := settleDecisionProjectionsPg(ctx, tx, projectID, stream, internalID, sourceRevision); err != nil {
+					return err
+				}
+				// A proposed approval blesses one revision of the source, so
+				// the open ones for any other revision lapse with the write.
+				if err := lapseSourceApprovalsPg(ctx, tx, projectID, stream, internalID, sourceRevision); err != nil {
 					return err
 				}
 			}

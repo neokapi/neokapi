@@ -63,6 +63,9 @@ webhook delivery live in `bowrain/event`.
 | `review.completed`           | A project's review queue is emptied            |
 | `review.decided`             | One block's target is approved, rejected, or un-reviewed |
 | `review.bulk_approved`       | An approve-passing pass promotes a language's passing targets |
+| `source.approval.proposed`   | A push carries a source approval the pusher may not make, and it is sent to a reviewer |
+| `source.approval.accepted` / `source.approval.declined` | A reviewer accepts or declines a proposed source approval |
+| `source.approval.lapsed`     | The source of a proposed approval changes before anyone decides it |
 | `content.changed`            | A change set lands on a stream: who sent it, from which surface, and the correlation id of its history rows |
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that governs who may edit it |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |

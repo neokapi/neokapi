@@ -16,36 +16,13 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// This file adds the back-to-source lane (RV-F), the one direction the review
-// loop lacked: every other review effect is target/locale-scoped ("reviewing
-// French never touches German"), so a reviewer who catches a source-TEXT problem
-// while reviewing one locale had no governed way to fix it. Now they PROPOSE a
-// source change (any reviewer, PermReview); a source owner (PermEditSource)
-// APPROVES it — which applies the fix to the block's source and re-drafts EVERY
-// locale — or rejects it. The proposal is the reviewed hand-off between the two
-// permissions.
-//
-// The re-draft fan-out is the crux. On approve, applySourceProposal writes the
-// new source and KEEPS every locale's translation. The write itself demotes
-// them: a block whose source revision moves re-derives each target's
-// projection against the decision ledger inside storeBlocks
-// (store.settleDecisionProjectionsPg), so an approval made for the old wording
-// drops to the presence baseline and files a decision.stale event.
-//
-// The translation stays because it is worth something. It is what the content
-// memory recycles from and what a reviewer compares the new draft against, and
-// the producers can now tell it apart from a current one: each translation
-// records the source it was made from on its edition (model.Edition.Derived,
-// stamped by the stream home when it is written), a decision records the
-// source it blessed (unit_decisions.basis), and the recycle pass and the
-// estimate both partition on that basis (jobs.decisionLedger.needsDraft)
-// rather than on whether a target exists. The tally grades the same fields
-// (store.TallyDecisionBasis).
-//
-// This is the local loop's shape, arrived at by the same route: the write that
-// left a translation records the source it was translated from, a rewrite
-// reads as drift against that basis, and the unit is re-drafted with the old
-// wording still on disk.
+// The back-to-source lane (RV-F). Every other review effect is scoped to one
+// language, so a reviewer who catches a problem in the source while reviewing
+// one language proposes a change to it (PermReview). A source owner
+// (PermEditSource) approves it, which writes the source and re-drafts every
+// language (applySourceProposal), or rejects it. A proposed approval of the
+// source as it reads, filed by a push, is decided on the review permission for
+// the source language instead (handlers_source_approvals.go).
 
 // CreateSourceProposalRequest proposes a change to a block's source. Sent from
 // the review session by any reviewer.
@@ -58,15 +35,20 @@ type CreateSourceProposalRequest struct {
 	FoundInLocale  string `json:"found_in_locale,omitempty"`
 }
 
-// DecideSourceProposalRequest approves or rejects a proposal. Gated on
-// PermEditSource — the existing source-authoring permission.
+// DecideSourceProposalRequest approves or rejects a proposal. A change to the
+// wording is gated on PermEditSource, the source-authoring permission; a
+// proposed approval on the review permission for the source language.
 type DecideSourceProposalRequest struct {
 	Decision string `json:"decision"` // "approve" | "reject"
 	Reason   string `json:"reason,omitempty"`
+	// SourceRevision is the revision of the source the reviewer read, for a
+	// proposed approval. When it is given and is not the one the proposal
+	// approves, the decision is refused as stale.
+	SourceRevision string `json:"source_revision,omitempty"`
 }
 
 // HandleListSourceProposals returns the open source-change proposals for a
-// project — the source owner's review surface.
+// project: the source owner's review surface.
 //
 // GET /:ws/:id/source-proposals
 func (s *Server) HandleListSourceProposals(c *echo.Context) error {
@@ -88,7 +70,7 @@ func (s *Server) HandleListSourceProposals(c *echo.Context) error {
 }
 
 // HandleCreateSourceProposal records a reviewer's proposed source change and
-// surfaces it to source owners as a source-review task. It applies nothing — a
+// surfaces it to source owners as a source-review task. It applies nothing: a
 // PermEditSource owner must approve first.
 //
 // POST /:ws/:id/source-proposals
@@ -184,15 +166,14 @@ func (s *Server) fileSourceProposal(ctx context.Context, c *echo.Context, proj *
 	return proposal, nil
 }
 
-// HandleDecideSourceProposal approves or rejects an open proposal. Approval is
-// governed on PermEditSource — the source-authoring permission — because it
-// changes the source and fans out to every locale.
+// HandleDecideSourceProposal approves or rejects an open proposal. A change
+// to the source's wording is governed on PermEditSource, the source-authoring
+// permission, because it changes the source and fans out to every locale. A
+// proposed approval (kind approve) leaves the wording alone and is governed on
+// the review permission for the source language (decideSourceApproval).
 //
 // POST /:ws/:id/source-proposals/:pid/decide
 func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermEditSource); err != nil {
-		return err
-	}
 	if s.SourceProposalStore == nil || s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "source proposals not configured"})
 	}
@@ -216,6 +197,12 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 	if proposal.ProjectID != pid {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "proposal not found"})
 	}
+	if proposal.Kind == bstore.SourceProposalApprove {
+		return s.decideSourceApproval(c, proposal, req)
+	}
+	if err := s.requirePermission(c, platauth.PermEditSource); err != nil {
+		return err
+	}
 	if proposal.Status != bstore.SourceProposalOpen {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already " + string(proposal.Status)})
 	}
@@ -223,7 +210,7 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 	decider, _ := c.Get("user_id").(string)
 
 	if req.Decision == "reject" {
-		if err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalRejected, decider, req.Reason); err != nil {
+		if _, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalRejected, decider, req.Reason); err != nil {
 			return serverErr(c, err)
 		}
 		s.completeSourceProposalTasks(context.WithoutCancel(ctx), proposal, decider)
@@ -242,7 +229,7 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		}
 		return serverErr(c, fmt.Errorf("apply source change: %w", err))
 	}
-	if err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalApproved, decider, req.Reason); err != nil {
+	if _, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalApproved, decider, req.Reason); err != nil {
 		return serverErr(c, err)
 	}
 	s.completeSourceProposalTasks(context.WithoutCancel(ctx), proposal, decider)
@@ -325,8 +312,8 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	// do-not-translate so the re-draft leaves it untranslated.
 	//
 	// This is the one write a mark-dnt proposal exists for. Losing it makes the
-	// operation do the opposite of what was asked — the source changes and the
-	// string is re-translated anyway — so it is logged rather than dropped.
+	// operation do the opposite of what was asked: the source changes and the
+	// string is re-translated anyway. So it is logged rather than dropped.
 	if p.Kind == bstore.SourceProposalMarkDNT && s.ReviewQueueStore != nil {
 		if err := s.ReviewQueueStore.AddDNTEntry(ctx, p.ProjectID, p.ProposedSource, "", p.FoundInLocale, "source-proposal"); err != nil {
 			slog.ErrorContext(ctx, "source-proposal: failed to record do-not-translate entry; the new source will be re-translated",
@@ -352,8 +339,8 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 
 // createSourceProposalTask surfaces a proposal to the project's source owners
 // as a source-review task: one task, assigned to the first eligible owner so it
-// has a name on it, and a notification to every one of them (sourceOwners —
-// same reach the change-set summons computes, at project scope). Data carries
+// has a name on it, and a notification to every one of them (sourceOwners,
+// the same reach the change-set summons computes, at project scope). Data carries
 // the proposal id so the decision path can close the task.
 //
 // The reviewers whose approvals the change would undo are told too. Approving

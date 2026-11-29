@@ -30,7 +30,8 @@ const (
 	// it, and the reason is its own, so a producer keeps its approval record:
 	// a later push by someone who holds the permission carries it. A refused
 	// source approval under the separation-of-duties policy is counted the
-	// same way, with no unit named.
+	// same way, with no unit named. A venue that records proposed approvals
+	// counts such an approval under PushGovernance.Proposed instead.
 	RefusedSourceApproval = "approving the source needs review permission for the source language"
 	// RefusedTokenApproval: an API token made the push, and a push made with
 	// one carries no approval, of a source or of a translation, whatever the
@@ -40,6 +41,11 @@ const (
 	// reach the venue when a person pushes with their own sign-in or approves
 	// there.
 	RefusedTokenApproval = "an API token carries no approvals: a person approves with their own sign-in"
+	// RefusedSourceApprovalDeclined: the push approves a source at a revision
+	// a reviewer already declined as a proposed approval. The source is stored
+	// without the approval, and the venue names the unit, so a producer drops
+	// its approval record and does not send the approval again.
+	RefusedSourceApprovalDeclined = "a reviewer declined this source approval"
 	// RefusedEstablishedWithdrawal: the push lowers a target the venue holds
 	// at established, keeping the translation and the source the decision
 	// blessed, and the pusher does not hold review permission for that
@@ -117,6 +123,17 @@ type PushGovernance struct {
 	// exact either way.
 	Units          []RefusedUnit `json:"units,omitempty"`
 	UnitsTruncated bool          `json:"units_truncated,omitempty"`
+	// Proposed counts, per language, the approvals the venue did not accept
+	// from the pusher and recorded as proposals for a reviewer to accept or
+	// decline. A producer keeps its approval record for each: the reviewer's
+	// answer reaches it in the report of a later push.
+	Proposed []ProposedApprovals `json:"proposed,omitempty"`
+}
+
+// ProposedApprovals counts one language's approvals a push sent for review.
+type ProposedApprovals struct {
+	Locale string `json:"locale"`
+	Count  int    `json:"count"`
 }
 
 // RefusedUnitLimit bounds the per-unit list a venue sends back. The report is
@@ -125,8 +142,9 @@ type PushGovernance struct {
 // job record.
 const RefusedUnitLimit = 5000
 
-// Empty reports whether any verdict was refused.
-func (g PushGovernance) Empty() bool { return len(g.Refusals) == 0 }
+// Empty reports whether the venue refused no verdict and sent none for
+// review.
+func (g PushGovernance) Empty() bool { return len(g.Refusals) == 0 && len(g.Proposed) == 0 }
 
 // AsBasis returns the record a venue keeps when it refuses the verdict the
 // record carried: the basis, without the verdict.

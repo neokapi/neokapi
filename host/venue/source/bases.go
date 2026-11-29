@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/convergence"
@@ -11,14 +12,12 @@ import (
 	"github.com/neokapi/neokapi/host"
 )
 
-// A checkout records a basis under the key its reader filed the source by: the
+// A checkout records a basis under the key its reader filed the source by. The
 // change service and a flow keep the language a format declares (an ARB file's
-// @@locale, an XLIFF file's source language), a project read files the source
-// under the project's language, and a format that declares none files it under
-// no language. The checkout accepts a basis taken under any of them. A venue
-// takes the revision of a source under the project's language alone and grades
-// a basis by equality with it, so a push sends each basis as the venue takes
-// it (venue.Basis), read off the source the push reads.
+// @@locale). A project read files the source under the project's language, and
+// a format that declares none files it under no language. A venue takes the
+// revision under the project's language alone and grades a basis by equality,
+// so a push sends each basis as the venue takes it (venue.Basis).
 
 // pushedSources finds the block a record names as the push reads it.
 type pushedSources struct {
@@ -69,27 +68,38 @@ func (s *pushedSources) index(item string, blocks []*model.Block, local map[*mod
 // keyDecisions names each decision's unit as the venue files it and carries
 // its basis as the venue takes it.
 //
-// The checkout's records name a block by the key its reader gave it, and the
-// push resolves every block to a durable key against what the venue holds
-// (host.ResolveIdentity), minting one for content the venue has never seen. A
-// decision sent under the reader's key would land on no unit the venue holds,
-// so it is sent under the key the push filed its block under. A record whose
-// block the push cannot find travels as it is.
+// The checkout's records name a block by its reader's key, and the push
+// resolves every block to a durable key (host.ResolveIdentity). A decision is
+// sent under the key the push filed its block under; one whose block the push
+// cannot find travels as it is. A basis naming another source travels as it
+// is, and the venue grades it stale.
 //
-// A basis that names another source than the one the push reads travels as
-// it is: the venue grades it stale, as the checkout does.
-func (s *pushedSources) keyDecisions(ctx context.Context, decisions []venue.UnitDecision) {
+// It returns the reader's keys of the records it keyed, by the item and the
+// key it sent, so a report naming a unit by the venue's key reaches its
+// record. Two reader keys can share one venue key; a report naming it is then
+// ambiguous.
+func (s *pushedSources) keyDecisions(ctx context.Context, decisions []venue.UnitDecision) map[[2]string][]string {
+	local := map[[2]string][]string{}
 	for i := range decisions {
 		d := &decisions[i]
 		b := s.block(ctx, d.ItemName, d.Unit)
 		if b == nil {
 			continue
 		}
-		d.Unit = convergence.BlockKey(b)
+		// Every record is noted under the key it is sent by, its reader's key
+		// included when the two agree, so a key two records share is seen to
+		// be ambiguous however they came to share it.
+		key := convergence.BlockKey(b)
+		k := [2]string{d.ItemName, key}
+		if !slices.Contains(local[k], d.Unit) {
+			local[k] = append(local[k], d.Unit)
+		}
+		d.Unit = key
 		if d.Basis != "" {
 			d.Basis = venue.Basis(b, s.source, d.Basis)
 		}
 	}
+	return local
 }
 
 // block is the block a record keyed unit in item names: the block the

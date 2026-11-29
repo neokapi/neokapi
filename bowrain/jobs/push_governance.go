@@ -105,6 +105,17 @@ type pushGovernor struct {
 	// units counted for the second.
 	unnamed      int
 	tokenRefused map[unitVariantRef]bool
+
+	// The proposed source approvals (push_governance_proposals.go). proposing
+	// is set when the push's transaction records them; declined names the
+	// approvals a reviewer already declined; proposed counts, per language,
+	// the approvals this push sends for review; filed is what the
+	// transaction recorded.
+	proposing   bool
+	workspaceID string
+	declined    map[platstore.SourceApprovalKey]bool
+	proposed    map[string]int
+	filed       []platstore.FiledSourceApproval
 }
 
 // refusedSourceApprovals are the source approvals this push carried and the
@@ -231,6 +242,9 @@ func (g *pushGovernor) summary() string {
 		return ""
 	}
 	parts := make([]string, 0, len(report.Refusals))
+	for _, p := range report.Proposed {
+		parts = append(parts, fmt.Sprintf("%d source approval(s) for %s sent for review", p.Count, p.Locale))
+	}
 	for _, r := range report.Refusals {
 		parts = append(parts, fmt.Sprintf("%d %s(s) for %s (%s)", r.Count, r.Kind, r.Locale, r.Reason))
 	}
@@ -298,6 +312,7 @@ func newPushGovernor(
 	tool, _ := platev.ToolFromContext(ctx)
 	g := &pushGovernor{
 		actor:          actor,
+		workspaceID:    workspaceID,
 		tool:           tool.Name,
 		viaToken:       tool.Name != "" || (reach != nil && reach.APIToken),
 		source:         source,
@@ -315,6 +330,8 @@ func newPushGovernor(
 		writesSource:      map[unitRef]bool{},
 		sourceVerdicts:    map[unitRef]sourceVerdict{},
 		tokenRefused:      map[unitVariantRef]bool{},
+		declined:          map[platstore.SourceApprovalKey]bool{},
+		proposed:          map[string]int{},
 	}
 	if len(staged) == 0 && len(decisions) == 0 {
 		return g, nil
@@ -1154,7 +1171,7 @@ func verdictLocales(staged []stagedGroup, decisions []venue.UnitDecision) []stri
 // hands back to the producer.
 func (g *pushGovernor) report() venue.PushGovernance {
 	if len(g.counts) == 0 {
-		return venue.PushGovernance{}
+		return venue.PushGovernance{Proposed: g.proposedReport()}
 	}
 	refusals := make([]venue.DecisionRefusal, 0, len(g.counts))
 	for ref, count := range g.counts {
@@ -1180,6 +1197,7 @@ func (g *pushGovernor) report() venue.PushGovernance {
 		Units:    g.units,
 		// A refusal that names no unit by design is not a truncated list.
 		UnitsTruncated: total-g.unnamed > len(g.units),
+		Proposed:       g.proposedReport(),
 	}
 }
 

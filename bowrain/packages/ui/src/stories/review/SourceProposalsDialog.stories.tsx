@@ -39,6 +39,47 @@ const sampleProposals: SourceProposal[] = [
   },
 ];
 
+const sampleApprovals: SourceProposal[] = [
+  {
+    id: "sa-1",
+    workspace_id: "ws",
+    project_id: "proj-1",
+    stream: "main",
+    item_name: "locales/en/account.json",
+    block_id: "b3",
+    kind: "approve",
+    original_source: "Reset your password",
+    proposed_source: "",
+    finder_user: "writer-1",
+    unit: "reset",
+    source_revision: "r:0123456789abcdef",
+    push_job_id: "job-42",
+    wrote_source: true,
+    status: "open",
+    created_at: now,
+    updated_at: now,
+  },
+  {
+    id: "sa-2",
+    workspace_id: "ws",
+    project_id: "proj-1",
+    stream: "main",
+    item_name: "locales/en/billing.json",
+    block_id: "b9",
+    kind: "approve",
+    original_source:
+      "Your plan renews on the first day of each month. You can change or cancel it at any time from the billing page, and the change applies at the next renewal.",
+    proposed_source: "",
+    finder_user: "writer-2",
+    unit: "renewal",
+    source_revision: "r:fedcba9876543210",
+    push_job_id: "job-43",
+    status: "open",
+    created_at: now,
+    updated_at: now,
+  },
+];
+
 const meta: Meta<typeof SourceProposalsDialog> = {
   title: "Review/SourceProposalsDialog",
   component: SourceProposalsDialog,
@@ -67,6 +108,24 @@ export const Empty: Story = {
   decorators: [
     createProvidersDecorator(undefined, {
       listSourceProposals: async () => [],
+    }),
+  ],
+};
+
+/** Source approvals a push sent for review, beside a wording proposal. */
+export const WithSourceApprovals: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      listSourceProposals: async () => [...sampleApprovals, sampleProposals[0]],
+    }),
+  ],
+};
+
+/** One source approval and nothing else. */
+export const OneSourceApproval: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      listSourceProposals: async () => [sampleApprovals[0]],
     }),
   ],
 };

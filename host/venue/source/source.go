@@ -121,6 +121,11 @@ type BowrainSourceConnector struct {
 	// governance. Set by SetPushContext before Push; nil means the caller is
 	// pushing content without making any claim about the declared context.
 	pushContext *apiclient.PushContext
+	// venueUnits maps the key a push sent a decision under, by item, to the
+	// reader's key the checkout's record names the unit by
+	// (pushedSources.keyDecisions), for the report of that push. A key that
+	// more than one reader key resolved to names no record unambiguously.
+	venueUnits map[[2]string][]string
 
 	// pushTerms and pushLedger are the terminology edits and context ledger
 	// objects this push carries beside its content. Set by SetPushParts.
@@ -797,7 +802,7 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	// each basis as the venue takes it, so the record the venue grades is the
 	// one this checkout reads as current.
 	sources := c.pushedSources(blockMap, localKeys, priors)
-	sources.keyDecisions(ctx, decisions)
+	c.venueUnits = sources.keyDecisions(ctx, decisions)
 	decisionsHash := venue.DecisionRecordsHash(decisions)
 	recordChangedHere := decisionsHash != c.cache.DecisionsSynced
 	// A record that decides nothing has nothing to tell a venue about, so what

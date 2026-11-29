@@ -64,6 +64,7 @@ func (s *Server) commitTo(c *echo.Context, proj *store.Project, stream, wsID str
 	return func(ctx context.Context, tool string, drafts []changes.Draft) ([]string, error) {
 		sc := s.newStreamChange(ctx, c, proj, stream, wsID, "", changeSender{})
 		ctx, _ = changes.WithChange(ctx, "")
+		ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
 		res, _, landed, err := changes.CommitDrafts(ctx, sc.home, sc.toolService(), tool, drafts)
 		if err != nil {
 			return nil, err

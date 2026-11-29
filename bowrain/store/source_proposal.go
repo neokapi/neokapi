@@ -9,11 +9,11 @@ import (
 )
 
 // This is the durable store behind back-to-source review (RV-F). Today no review
-// action can change the source — every review effect is target/locale-scoped
+// action can change the source: every review effect is target/locale-scoped
 // ("reviewing French never touches German"). A reviewer who catches a source-TEXT
 // problem (a typo, wrong wording, missing DNT) while reviewing ONE locale records
-// a ProposedSourceChange here; a source owner (PermEditSource) later approves it —
-// applying the fix to the block's source, which re-drafts EVERY locale — or
+// a ProposedSourceChange here; a source owner (PermEditSource) later approves it,
+// applying the fix to the block's source, which re-drafts EVERY locale, or
 // rejects it. The proposal is the reviewed hand-off between "any reviewer may
 // propose" and "only a source owner may change the source".
 
@@ -26,6 +26,11 @@ const (
 	// SourceProposalMarkDNT marks the source string do-not-translate in addition
 	// to writing the proposed source.
 	SourceProposalMarkDNT SourceProposalKind = "mark-dnt"
+	// SourceProposalApprove approves the source at one revision, leaving its
+	// wording alone. A push files it for an approval the venue did not accept
+	// from the pusher, and a reviewer with review permission for the source
+	// language accepts or declines it.
+	SourceProposalApprove SourceProposalKind = "approve"
 )
 
 // SourceProposalStatus tracks the proposal lifecycle.
@@ -35,6 +40,9 @@ const (
 	SourceProposalOpen     SourceProposalStatus = "open"
 	SourceProposalApproved SourceProposalStatus = "approved"
 	SourceProposalRejected SourceProposalStatus = "rejected"
+	// SourceProposalLapsed closes an approval whose source changed before
+	// anybody decided it: it approves a revision the block no longer holds.
+	SourceProposalLapsed SourceProposalStatus = "lapsed"
 )
 
 // ProposedSourceChange is a reviewer's proposal to change a block's source. It is
@@ -51,9 +59,17 @@ type ProposedSourceChange struct {
 	ProposedSource string             `json:"proposed_source"`
 	Rationale      string             `json:"rationale,omitempty"`
 	// FoundInLocale is the target locale the finder was reviewing when they caught
-	// the source problem — the attribution "found while reviewing fr".
-	FoundInLocale  string               `json:"found_in_locale,omitempty"`
-	FinderUser     string               `json:"finder_user,omitempty"`
+	// the source problem: the attribution "found while reviewing fr".
+	FoundInLocale string `json:"found_in_locale,omitempty"`
+	FinderUser    string `json:"finder_user,omitempty"`
+	// Unit, SourceRevision, PushJobID and WroteSource describe a proposed
+	// approval (kind approve): the durable unit, the revision of the source
+	// it blesses, the push that carried it, and whether that push wrote the
+	// wording.
+	Unit           string               `json:"unit,omitempty"`
+	SourceRevision string               `json:"source_revision,omitempty"`
+	PushJobID      string               `json:"push_job_id,omitempty"`
+	WroteSource    bool                 `json:"wrote_source,omitempty"`
 	Status         SourceProposalStatus `json:"status"`
 	DecidedBy      string               `json:"decided_by,omitempty"`
 	DecisionReason string               `json:"decision_reason,omitempty"`
@@ -98,14 +114,14 @@ func (s *SourceProposalStore) Create(ctx context.Context, p *ProposedSourceChang
 		`INSERT INTO proposed_source_changes (id, workspace_id, project_id, stream,
 		 item_name, block_id, kind, original_source, proposed_source, rationale,
 		 found_in_locale, finder_user, status, decided_by, decision_reason,
-		 created_at, updated_at, decided_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+		 created_at, updated_at, decided_at, unit, source_revision, push_job_id, wrote_source)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
 		p.ID, p.WorkspaceID, p.ProjectID, p.Stream,
 		p.ItemName, p.BlockID, string(p.Kind), p.OriginalSource, p.ProposedSource, p.Rationale,
 		p.FoundInLocale, p.FinderUser, string(p.Status), p.DecidedBy, p.DecisionReason,
 		p.CreatedAt.UTC().Format(time.RFC3339Nano),
 		p.UpdatedAt.UTC().Format(time.RFC3339Nano),
-		nil)
+		nil, p.Unit, p.SourceRevision, p.PushJobID, p.WroteSource)
 	return err
 }
 
@@ -136,22 +152,55 @@ func (s *SourceProposalStore) ListOpen(ctx context.Context, projectID string) ([
 	return out, rows.Err()
 }
 
-// Resolve moves an open proposal to approved or rejected, stamping who decided it
-// and (optionally) why. It is a no-op if the proposal is already resolved, so a
-// duplicate decide races to exactly one terminal outcome.
-func (s *SourceProposalStore) Resolve(ctx context.Context, proposalID string, status SourceProposalStatus, decidedBy, reason string) error {
+// Resolve moves an open proposal to approved, rejected or lapsed, stamping who
+// decided it and (optionally) why. It is a no-op if the proposal is already
+// resolved, so a duplicate decide races to exactly one terminal outcome, and
+// it reports whether this call was the one that resolved it.
+func (s *SourceProposalStore) Resolve(ctx context.Context, proposalID string, status SourceProposalStatus, decidedBy, reason string) (bool, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`UPDATE proposed_source_changes
 		 SET status = $1, decided_by = $2, decision_reason = $3, decided_at = $4, updated_at = $4
 		 WHERE id = $5 AND status = 'open'`,
 		string(status), decidedBy, reason, now, proposalID)
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// Release reopens a proposal decidedBy approved, for an accept that claimed
+// it and was then refused. It reports whether the proposal was reopened.
+func (s *SourceProposalStore) Release(ctx context.Context, proposalID, decidedBy string) (bool, error) {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE proposed_source_changes
+		 SET status = 'open', decided_by = '', decision_reason = '', decided_at = NULL, updated_at = $1
+		 WHERE id = $2 AND status = 'approved' AND decided_by = $3`,
+		now, proposalID, decidedBy)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// CountOpenApprovals counts the open proposed approvals of a project's
+// source in one stream.
+func (s *SourceProposalStore) CountOpenApprovals(ctx context.Context, projectID, stream string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM proposed_source_changes
+		 WHERE project_id = $1 AND stream = $2 AND kind = 'approve' AND status = 'open'`,
+		projectID, stream).Scan(&n)
+	return n, err
 }
 
 const sourceProposalSelect = `SELECT id, workspace_id, project_id, stream, item_name,
 	 block_id, kind, original_source, proposed_source, rationale, found_in_locale,
-	 finder_user, status, decided_by, decision_reason, created_at, updated_at, decided_at
+	 finder_user, status, decided_by, decision_reason, created_at, updated_at, decided_at,
+	 unit, source_revision, push_job_id, wrote_source
 	 FROM proposed_source_changes`
 
 func scanSourceProposal(row scanner) (*ProposedSourceChange, error) {
@@ -163,6 +212,7 @@ func scanSourceProposal(row scanner) (*ProposedSourceChange, error) {
 		&p.ID, &p.WorkspaceID, &p.ProjectID, &p.Stream, &p.ItemName,
 		&p.BlockID, &kind, &p.OriginalSource, &p.ProposedSource, &p.Rationale, &p.FoundInLocale,
 		&p.FinderUser, &status, &p.DecidedBy, &p.DecisionReason, &p.CreatedAt, &p.UpdatedAt, &decidedAt,
+		&p.Unit, &p.SourceRevision, &p.PushJobID, &p.WroteSource,
 	)
 	if err != nil {
 		return nil, err

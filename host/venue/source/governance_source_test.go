@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host"
 )
@@ -114,4 +115,106 @@ func TestRetireRefusedVerdicts_KeepsWhatATokenCouldNotCarry(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, sent, after, "the next push sends the same approvals")
 	assert.Equal(t, before, projectFiles(t, c.project.Root), "no file of the project changed")
+}
+
+// A reviewer declined the approval of a source that the project still holds
+// approved. The venue names the unit in the report of the next push, and the
+// project drops its approval record, so the source is unapproved here too and
+// the approval is not sent again. The approval of the translation stays.
+func TestRetireRefusedVerdicts_DropsADeclinedSourceApproval(t *testing.T) {
+	a := &host.App{}
+	defer a.Shutdown()
+	source := approvedUnit("greeting", "en")
+	source.Status = ""
+	source.SourceStatus = model.SourceStatusEstablished
+	c, _ := committedProject(t, a, source, approvedUnit("greeting", "fr"))
+
+	retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
+		Refusals: []venue.DecisionRefusal{
+			{Locale: "en", Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApprovalDeclined, Count: 1},
+		},
+		Units: []venue.RefusedUnit{
+			{ItemName: "locales/en.json", Unit: "greeting", Variant: "en", Reason: venue.RefusedSourceApprovalDeclined},
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, retired)
+
+	after, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	var variants []string
+	for _, d := range after {
+		variants = append(variants, d.Variant)
+	}
+	assert.Equal(t, []string{"fr"}, variants, "the declined source approval is gone, and the translation's stays")
+}
+
+// The push sends a decision under the key the venue files its block by, and
+// the venue's report names the unit by that key. The project's record names
+// it by the reader's key, and the declined approval it holds is still the one
+// dropped.
+func TestRetireRefusedVerdicts_ReadsAUnitByTheKeyThePushSent(t *testing.T) {
+	a := &host.App{}
+	defer a.Shutdown()
+	source := approvedUnit("greeting", "en")
+	source.Status = ""
+	source.SourceStatus = model.SourceStatusEstablished
+	c, _ := committedProject(t, a, source)
+	c.venueUnits = map[[2]string][]string{{"locales/en.json", "u-0123456789abcdef"}: {"greeting"}}
+
+	retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
+		Refusals: []venue.DecisionRefusal{
+			{Locale: "en", Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApprovalDeclined, Count: 1},
+		},
+		Units: []venue.RefusedUnit{{ItemName: "locales/en.json", Unit: "u-0123456789abcdef", Variant: "en",
+			Reason: venue.RefusedSourceApprovalDeclined}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, retired)
+	after, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, after)
+}
+
+// Two reader keys resolved to one venue key, so the push sent two records
+// under it. A report naming that key cannot say which record it is about, and
+// the project keeps both.
+func TestRetireRefusedVerdicts_KeepsRecordsAnAmbiguousKeyNames(t *testing.T) {
+	a := &host.App{}
+	defer a.Shutdown()
+	first := approvedUnit("greeting", "en")
+	first.Status, first.SourceStatus = "", model.SourceStatusEstablished
+	second := approvedUnit("welcome", "en")
+	second.Status, second.SourceStatus = "", model.SourceStatusEstablished
+	c, _ := committedProject(t, a, first, second)
+	c.venueUnits = map[[2]string][]string{{"locales/en.json", "u-0123456789abcdef"}: {"greeting", "welcome"}}
+
+	retired, err := c.retireRefusedVerdicts(t.Context(), &venue.PushGovernance{
+		Refusals: []venue.DecisionRefusal{
+			{Locale: "en", Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApprovalDeclined, Count: 1},
+		},
+		Units: []venue.RefusedUnit{{ItemName: "locales/en.json", Unit: "u-0123456789abcdef", Variant: "en",
+			Reason: venue.RefusedSourceApprovalDeclined}},
+	})
+	require.NoError(t, err)
+	assert.Zero(t, retired)
+	after, err := c.projectDecisions(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, after, 2, "both approval records stay")
+}
+
+// One record's reader key is the venue key, and another record's reader key
+// resolves to the same venue key. Both are noted under it, so a report that
+// names the key is seen to be ambiguous.
+func TestKeyDecisions_NotesARecordWhoseKeyIsUnchanged(t *testing.T) {
+	same := &model.Block{ID: "b1", Name: "greeting", Key: "greeting"}
+	moved := &model.Block{ID: "b2", Name: "welcome", Key: "greeting"}
+	s := &pushedSources{items: map[string]blockIndex{}}
+	s.index("locales/en.json", []*model.Block{same, moved}, map[*model.Block]string{same: "greeting", moved: "welcome"})
+
+	local := s.keyDecisions(t.Context(), []venue.UnitDecision{
+		{ItemName: "locales/en.json", Unit: "greeting", Variant: "en"},
+		{ItemName: "locales/en.json", Unit: "welcome", Variant: "en"},
+	})
+	assert.ElementsMatch(t, []string{"greeting", "welcome"}, local[[2]string{"locales/en.json", "greeting"}])
 }

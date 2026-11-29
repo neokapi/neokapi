@@ -502,16 +502,18 @@ func reportPushGovernance(cmd *cobra.Command, stream *output.NDJSONStream, pr *t
 	out := output.PushOutput{VerdictsRetired: pr.VerdictsRetired}
 	if pr.Governance != nil {
 		out.VerdictsRefused = pr.Governance.Refusals
+		out.SourceApprovalsProposed = pr.Governance.Proposed
 	}
 	if jsonOut {
 		if stream == nil {
 			stream = output.NewNDJSONStream(cmd.OutOrStdout())
 		}
 		return stream.Encode(struct {
-			Type    string                  `json:"type"`
-			Refused []venue.DecisionRefusal `json:"verdicts_refused,omitempty"`
-			Retired int                     `json:"verdicts_retired,omitempty"`
-		}{Type: "governance", Refused: out.VerdictsRefused, Retired: out.VerdictsRetired})
+			Type     string                    `json:"type"`
+			Refused  []venue.DecisionRefusal   `json:"verdicts_refused,omitempty"`
+			Retired  int                       `json:"verdicts_retired,omitempty"`
+			Proposed []venue.ProposedApprovals `json:"source_approvals_proposed,omitempty"`
+		}{Type: "governance", Refused: out.VerdictsRefused, Retired: out.VerdictsRetired, Proposed: out.SourceApprovalsProposed})
 	}
 	out.FormatGovernance(cmd.ErrOrStderr())
 	return nil

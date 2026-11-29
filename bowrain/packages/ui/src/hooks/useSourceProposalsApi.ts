@@ -45,8 +45,13 @@ export function useDecideSourceProposal(projectId: string) {
   const ws = activeWorkspace?.slug ?? "";
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { proposalId: string; decision: "approve" | "reject"; reason?: string }) =>
-      api.decideSourceProposal(projectId, v.proposalId, v.decision, v.reason),
+    mutationFn: (v: {
+      proposalId: string;
+      decision: "approve" | "reject";
+      reason?: string;
+      /** For a proposed approval: the revision of the source the reviewer read. */
+      sourceRevision?: string;
+    }) => api.decideSourceProposal(projectId, v.proposalId, v.decision, v.reason, v.sourceRevision),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: proposalsKey(ws, projectId) });
       // Approving a source change rewrites the source and demotes every

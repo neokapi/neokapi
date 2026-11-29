@@ -806,11 +806,15 @@ proposed_source_changes.kind text NOT NULL DEFAULT 'text-fix'::text
 proposed_source_changes.original_source text NOT NULL DEFAULT ''::text
 proposed_source_changes.project_id text NOT NULL
 proposed_source_changes.proposed_source text NOT NULL DEFAULT ''::text
+proposed_source_changes.push_job_id text NOT NULL DEFAULT ''::text
 proposed_source_changes.rationale text NOT NULL DEFAULT ''::text
+proposed_source_changes.source_revision text NOT NULL DEFAULT ''::text
 proposed_source_changes.status text NOT NULL DEFAULT 'open'::text
 proposed_source_changes.stream text NOT NULL DEFAULT 'main'::text
+proposed_source_changes.unit text NOT NULL DEFAULT ''::text
 proposed_source_changes.updated_at timestamp with time zone NOT NULL DEFAULT now()
 proposed_source_changes.workspace_id text NOT NULL
+proposed_source_changes.wrote_source boolean NOT NULL DEFAULT false
 provider_configs.api_key_sealed bytea NULL
 provider_configs.base_url text NOT NULL DEFAULT ''::text
 provider_configs.created_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1745,6 +1749,7 @@ CREATE INDEX idx_review_items_project_type ON public.review_items USING btree (p
 CREATE INDEX idx_runner_usage_workspace ON public.runner_usage USING btree (workspace_id, created_at)
 CREATE INDEX idx_ship_verdicts_scope ON public.ship_verdicts USING btree (project_id, stream, locale)
 CREATE INDEX idx_slug_reservations_until ON public.workspace_slug_reservations USING btree (reserved_until)
+CREATE INDEX idx_source_proposals_approval_unit ON public.proposed_source_changes USING btree (project_id, stream, item_name, unit) WHERE (kind = 'approve'::text)
 CREATE INDEX idx_source_proposals_project_status ON public.proposed_source_changes USING btree (project_id, status)
 CREATE INDEX idx_stream_tags_project_kind ON public.stream_tags USING btree (project_id, kind)
 CREATE INDEX idx_stream_tags_stream ON public.stream_tags USING btree (project_id, stream)
@@ -1917,6 +1922,7 @@ CREATE UNIQUE INDEX idx_items_id ON public.items USING btree (project_id, stream
 CREATE UNIQUE INDEX idx_items_stream_name ON public.items USING btree (project_id, stream, name)
 CREATE UNIQUE INDEX idx_pending_recipe_changes_path ON public.pending_recipe_changes USING btree (project_id, path) WHERE (status = 'pending'::text)
 CREATE UNIQUE INDEX idx_provider_configs_ws_name ON public.provider_configs USING btree (workspace_id, name)
+CREATE UNIQUE INDEX idx_source_proposals_open_approval ON public.proposed_source_changes USING btree (project_id, stream, item_name, unit, source_revision) WHERE ((kind = 'approve'::text) AND (status = 'open'::text))
 CREATE UNIQUE INDEX idx_stream_tags_unique ON public.stream_tags USING btree (project_id, stream, name)
 CREATE UNIQUE INDEX item_check_tallies_pkey ON public.item_check_tallies USING btree (project_id, stream, item_id)
 CREATE UNIQUE INDEX items_pkey ON public.items USING btree (project_id, stream, id)

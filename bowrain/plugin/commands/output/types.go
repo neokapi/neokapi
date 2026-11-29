@@ -345,6 +345,10 @@ type PushOutput struct {
 	// with that answer.
 	VerdictsRefused []venue.DecisionRefusal `json:"verdicts_refused,omitempty"`
 	VerdictsRetired int                     `json:"verdicts_retired,omitempty"`
+	// SourceApprovalsProposed counts, per language, the source approvals the
+	// platform did not accept from the pusher and sent to a reviewer instead.
+	// The local approval records stay until the reviewer decides.
+	SourceApprovalsProposed []venue.ProposedApprovals `json:"source_approvals_proposed,omitempty"`
 
 	// SettingsApplied are the recipe-owned project settings this push changed
 	// on the server. SettingsRefused are the ones the server kept at its own
@@ -476,6 +480,13 @@ func (o PushOutput) formatUndeclared(w io.Writer) {
 // to the one person in a position to notice otherwise. Exported so `kapi up`'s
 // push phase renders the same lines.
 func (o PushOutput) FormatGovernance(w io.Writer) {
+	for _, p := range o.SourceApprovalsProposed {
+		noun := "source approvals"
+		if p.Count == 1 {
+			noun = "source approval"
+		}
+		fmt.Fprintf(w, "%d %s sent for review\n", p.Count, noun)
+	}
 	for _, r := range o.VerdictsRefused {
 		fmt.Fprintf(w, "%d %s not accepted for %s: %s\n",
 			r.Count, plural(r.Kind, r.Count), r.Locale, venue.ReasonLabel(r.Reason))

@@ -24,11 +24,11 @@ import (
 //
 //   - establish moves the translation to established, under the workspace's
 //     separation-of-duties policy. A change set that also writes the
-//     translation it establishes is judged as the sender's own work.
-//     Refusing that approval keeps the correction.
-//   - reject moves it to draft, so it re-enters the work queue; withdraw moves
-//     it to translated. Moving an established translation takes the review
-//     permission for its language.
+//     translation is judged as the sender's own work, and a refusal keeps the
+//     correction.
+//   - reject moves it to draft, back into the work queue; withdraw moves it to
+//     translated. Moving an established translation takes review permission.
+//   - establish on the source approves it (content_changes_decide_source.go).
 //   - prereview records a pre-review: the score and reasons an agent gives the
 //     translation, which the review queue shows beside it while it stands at
 //     the revision judged (prereviews.go). It moves no status.
@@ -61,6 +61,14 @@ type streamDecisions struct {
 	// block id and locale. The correction lands, and Apply refuses the
 	// decision.
 	heldForSecondReviewer map[[2]string]error
+
+	// sourceAuthors names, by block id, whom separation of duties judges an
+	// approval of the block's source against: the proposer of the approval
+	// being accepted (content_changes_decide_source.go).
+	sourceAuthors map[string]string
+	// via names how a decision arrived when it is not a person's own on the
+	// changes route, for the audit trail: "proposal" for an accepted proposal.
+	via string
 }
 
 func heldKey(blockID, locale string) [2]string { return [2]string{blockID, locale} }
@@ -77,8 +85,7 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 	case target == nil:
 		return &change.Error{Code: change.CodeNotFound, Field: "at", Message: "the decision names no edition"}
 	case target.Role == change.RoleAuthoritative:
-		return &change.Error{Code: change.CodeUnsupported, Capability: "decide",
-			Message: "a stream records review decisions on translations; the source is reviewed where it is written"}
+		return d.prepareSource(ctx, body, target)
 	case target.Ref.Edition.Tone != "" || target.Ref.Edition.Channel != "":
 		return &change.Error{Code: change.CodeUnsupported, Capability: "decide",
 			Message: "a stream records review decisions on a language's translation, not on a tone or channel edition"}
@@ -144,6 +151,9 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 
 func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *change.Set, op change.Op, target *change.DecisionTarget) (change.OpStatus, *change.Error) {
 	body := op.Body.(*change.Decide)
+	if target != nil && target.Role == change.RoleAuthoritative {
+		return d.applySource(ctx, set, target)
+	}
 	if body.Outcome == change.OutcomePrereview {
 		return d.recordAdvice(ctx, actor, body, target)
 	}

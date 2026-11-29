@@ -81,12 +81,19 @@ func (s *PostgresStore) BeginBlockWrite(ctx context.Context, projectID, stream s
 		_ = tx.Rollback()
 		return nil, err
 	}
-	return &pgBlockWrite{tx: tx, projectID: projectID, stream: stream, held: map[string]heldRow{}}, nil
+	w := &pgBlockWrite{s: s, tx: tx, projectID: projectID, stream: stream, held: map[string]heldRow{}}
+	w.ctx, w.lapses = s.collectLapses(ctx)
+	return w, nil
 }
 
 // pgBlockWrite is a BlockWrite on one PostgreSQL transaction.
 type pgBlockWrite struct {
-	tx        *sql.Tx
+	s  *PostgresStore
+	tx *sql.Tx
+	// ctx is the write's context, and lapses the proposed approvals its
+	// stores lapsed when the caller collects none (collectLapses).
+	ctx       context.Context
+	lapses    *platstore.SourceApprovalLapses
 	projectID string
 	stream    string
 	held      map[string]heldRow // row id → what the row held when Hold read it
@@ -140,6 +147,9 @@ func (w *pgBlockWrite) Store(ctx context.Context, blocks []*venue.StoredBlock) e
 	wb, bs := storeutil.NewWriteBack(blocks)
 	if len(bs) == 0 {
 		return nil
+	}
+	if w.lapses != nil {
+		ctx = platstore.WithSourceApprovalLapses(ctx, w.lapses)
 	}
 	if err := storeBlocksTx(ctx, w.tx, w.projectID, w.stream, "", bs, wb); err != nil {
 		return err
@@ -211,6 +221,7 @@ func (w *pgBlockWrite) Commit() error {
 	if err := w.tx.Commit(); err != nil {
 		return fmt.Errorf("commit block write: %w", err)
 	}
+	w.s.reportLapses(w.ctx, w.lapses)
 	return nil
 }
 

@@ -176,6 +176,40 @@ describe("SourceProposalsDialog", () => {
     });
   });
 
+  it("lists a source approval a push sent for review and accepts it at its revision", async () => {
+    const user = userEvent.setup();
+    const adapter = createMockAdapter([]);
+    adapter.sourceProposals.push({
+      ...proposal,
+      id: "sp-approve",
+      kind: "approve",
+      original_source: "Reset your password",
+      proposed_source: "",
+      finder_user: "writer-1",
+      unit: "reset",
+      source_revision: "r:0123456789abcdef",
+      push_job_id: "job-42",
+    });
+
+    withProviders(
+      adapter,
+      <SourceProposalsDialog open onOpenChange={() => {}} projectId="proj-1" />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId("source-approval-item")).toBeInTheDocument());
+    expect(screen.queryByTestId("source-proposal-item")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("source-proposals-empty")).not.toBeInTheDocument();
+    expect(screen.getByTestId("source-approval-push")).toHaveTextContent("job-42");
+
+    await user.click(screen.getByTestId("source-approval-accept"));
+    await waitFor(() => expect(adapter.decideSourceProposalCalls).toHaveLength(1));
+    expect(adapter.decideSourceProposalCalls[0]).toMatchObject({
+      proposalId: "sp-approve",
+      decision: "approve",
+      sourceRevision: "r:0123456789abcdef",
+    });
+  });
+
   it("shows an empty state when there are no proposals", async () => {
     const adapter = createMockAdapter([]);
     withProviders(

@@ -90,10 +90,10 @@ func TestPushedSourceApproval_TakesReviewPermission(t *testing.T) {
 
 			assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid), "the source lands unapproved")
 			report := jobGovernance(t, deps, "push-job-no")
-			assert.Equal(t, []venue.DecisionRefusal{{
-				Locale: sourceLang, Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApproval, Count: 1,
-			}}, report.Refusals)
+			assert.Empty(t, report.Refusals, "the approval is sent for review rather than refused")
+			assert.Equal(t, []venue.ProposedApprovals{{Locale: sourceLang, Count: 1}}, report.Proposed)
 			assert.Empty(t, report.Units, "the report names no unit, so the checkout keeps its approval record")
+			require.Len(t, openApprovals(t, deps, pid), 1)
 		})
 	}
 }
@@ -118,10 +118,11 @@ func TestPushedSourceApproval_TheDecisionRecordGetsTheSameAnswer(t *testing.T) {
 		assert.Empty(t, d.ReviewState, "a decider the payload names decides nothing")
 		assert.Empty(t, d.DecidedBy)
 		report := jobGovernance(t, deps, "push-job-both-no")
-		require.Len(t, report.Refusals, 1)
-		assert.Equal(t, 1, report.Refusals[0].Count, "one approval, stated twice, is refused once")
-		assert.Equal(t, venue.RefusedSourceApproval, report.Refusals[0].Reason)
+		assert.Empty(t, report.Refusals)
+		assert.Equal(t, []venue.ProposedApprovals{{Locale: sourceLang, Count: 1}}, report.Proposed,
+			"one approval, stated twice, is sent for review once")
 		assert.Empty(t, report.Units)
+		require.Len(t, openApprovals(t, deps, pid), 1)
 	})
 
 	t.Run("accepted: the decider is the pusher", func(t *testing.T) {
@@ -165,10 +166,12 @@ func TestPushedSourceApproval_SeparationOfDuties(t *testing.T) {
 
 		assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid))
 		report := jobGovernance(t, deps, "push-job-own")
-		require.Len(t, report.Refusals, 1)
-		assert.Equal(t, venue.RefusedSeparationOfDuties, report.Refusals[0].Reason)
-		assert.Equal(t, 1, report.Refusals[0].Count)
+		assert.Empty(t, report.Refusals)
+		assert.Equal(t, []venue.ProposedApprovals{{Locale: sourceLang, Count: 1}}, report.Proposed)
 		assert.Empty(t, report.Units)
+		proposals := openApprovals(t, deps, pid)
+		require.Len(t, proposals, 1)
+		assert.True(t, proposals[0].WroteSource, "the push wrote the wording it approves")
 		d, held := heldDecision(t, deps, pid, "greeting", sourceLang)
 		require.True(t, held)
 		assert.Empty(t, d.ReviewState)
@@ -182,8 +185,12 @@ func TestPushedSourceApproval_SeparationOfDuties(t *testing.T) {
 
 			assert.NotEqual(t, model.SourceStatusEstablished, storedSourceStatus(t, deps, pid))
 			report := jobGovernance(t, deps, "push-job-second")
-			require.Len(t, report.Refusals, 1)
-			assert.Equal(t, venue.RefusedSeparationOfDuties, report.Refusals[0].Reason)
+			assert.Empty(t, report.Refusals)
+			assert.Equal(t, []venue.ProposedApprovals{{Locale: sourceLang, Count: 1}}, report.Proposed)
+			proposals := openApprovals(t, deps, pid)
+			require.Len(t, proposals, 1)
+			assert.False(t, proposals[0].WroteSource, "the push did not write the wording")
+			assert.Equal(t, second, proposals[0].FinderUser)
 		})
 	}
 
@@ -221,7 +228,7 @@ func TestPushedSourceApproval_AnApprovalTheVenueHoldsIsNotJudgedAgain(t *testing
 	require.NoError(t, governedPush{projectID: pid, actor: "u-writer", item: item,
 		blocks: []*model.Block{sourceBlock("greeting", "Hello there", true)}}.run(t, deps, "job-edited"))
 	assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid), "an approval of new wording is a new approval")
-	assert.Equal(t, venue.RefusedSourceApproval, jobGovernance(t, deps, "push-job-edited").Refusals[0].Reason)
+	assert.Equal(t, []venue.ProposedApprovals{{Locale: sourceLang, Count: 1}}, jobGovernance(t, deps, "push-job-edited").Proposed)
 }
 
 // The worker accepts a verdict only where the member's own permissions and the
@@ -243,7 +250,9 @@ func TestPushedApprovals_AreBoundByWhatTheCommittingRequestCouldReview(t *testin
 
 		assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid))
 		assert.Equal(t, model.TargetStatusTranslated, storedTarget(t, deps, pid, item, "fr"))
-		assert.Len(t, jobGovernance(t, deps, "push-job-contribute").Refusals, 2)
+		report := jobGovernance(t, deps, "push-job-contribute")
+		assert.Len(t, report.Refusals, 1, "the translation's approval is refused")
+		assert.Len(t, report.Proposed, 1, "the source's is sent for review")
 	})
 
 	t.Run("a request that could review one language", func(t *testing.T) {
@@ -271,7 +280,9 @@ func TestPushedApprovals_AreBoundByWhatTheCommittingRequestCouldReview(t *testin
 
 		assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid))
 		assert.Equal(t, model.TargetStatusTranslated, storedTarget(t, deps, pid, item, "fr"))
-		assert.Len(t, jobGovernance(t, deps, "push-job-noreach").Refusals, 2)
+		report := jobGovernance(t, deps, "push-job-noreach")
+		assert.Len(t, report.Refusals, 1)
+		assert.Len(t, report.Proposed, 1)
 	})
 
 	t.Run("the request cannot grant what the member lacks", func(t *testing.T) {
@@ -326,6 +337,7 @@ func TestPushedApprovals_AnAPITokenCarriesNone(t *testing.T) {
 				{Locale: sourceLang, Kind: venue.VerdictApproval, Reason: venue.RefusedTokenApproval, Count: 1},
 				{Locale: "fr", Kind: venue.VerdictApproval, Reason: venue.RefusedTokenApproval, Count: 1},
 			}}, jobGovernance(t, deps, "push-job-token"))
+			assert.Empty(t, openApprovals(t, deps, pid), "a token's approval is not proposed")
 		})
 	}
 }
@@ -405,7 +417,7 @@ func TestPushGovernor_KeepsTheSourceApprovalsItRefused(t *testing.T) {
 
 	assert.Equal(t, []refusedSourceApproval{{
 		Pusher: "u-writer", ItemName: "en.json", Unit: "greeting",
-		Revision: revision, Reason: venue.RefusedSourceApproval,
+		Revision: revision, Reason: venue.RefusedSourceApproval, WroteSource: true,
 	}}, g.refusedSourceApprovals())
 	assert.False(t, claimsSourceApproval(b), "the refused approval is off the block")
 }

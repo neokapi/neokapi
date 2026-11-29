@@ -17,6 +17,7 @@ import (
 // block as it is written.
 func (s *PostgresStore) UpdateBlock(ctx context.Context, projectID, stream, blockID string, update func(*venue.StoredBlock) error) (*venue.StoredBlock, error) {
 	stream = storeutil.DefaultStream(stream)
+	ctx, lapses := s.collectLapses(ctx)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin tx: %w", err)
@@ -49,5 +50,6 @@ func (s *PostgresStore) UpdateBlock(ctx context.Context, projectID, stream, bloc
 	if err := tx.Commit(); err != nil {
 		return sb, fmt.Errorf("commit block update: %w", err)
 	}
+	s.reportLapses(ctx, lapses)
 	return sb, nil
 }

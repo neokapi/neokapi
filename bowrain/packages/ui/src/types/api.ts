@@ -722,10 +722,15 @@ export interface ApprovePassingResult {
 }
 
 /** What a back-to-source proposal asks for (RV-F). */
-export type SourceProposalKind = "text-fix" | "mark-dnt";
+/**
+ * What a source proposal asks for: a change to the wording (`text-fix`,
+ * `mark-dnt`), or an approval of the source as it reads (`approve`), filed by a
+ * push whose approval the platform did not accept from the pusher.
+ */
+export type SourceProposalKind = "text-fix" | "mark-dnt" | "approve";
 
 /** Lifecycle of a back-to-source proposal. */
-export type SourceProposalStatus = "open" | "approved" | "rejected";
+export type SourceProposalStatus = "open" | "approved" | "rejected" | "lapsed";
 
 /**
  * A reviewer's proposed change to a block's SOURCE text (back-to-source review,
@@ -747,6 +752,14 @@ export interface SourceProposal {
   /** The target locale the finder was reviewing when they caught the problem. */
   found_in_locale?: string;
   finder_user?: string;
+  /** For a proposed approval: the durable unit it approves. */
+  unit?: string;
+  /** For a proposed approval: the revision of the source it approves. */
+  source_revision?: string;
+  /** For a proposed approval: the push job that carried it. */
+  push_job_id?: string;
+  /** For a proposed approval: the push also wrote the wording. */
+  wrote_source?: boolean;
   status: SourceProposalStatus;
   decided_by?: string;
   decision_reason?: string;
@@ -764,6 +777,21 @@ export interface CreateSourceProposalRequest {
   rationale?: string;
   found_in_locale?: string;
   stream?: string;
+}
+
+/**
+ * One project's proposed source approvals waiting for the caller, from the
+ * review inbox (`GET /auth/me/review`, `sources`).
+ */
+export interface SourceApprovalsWaiting {
+  workspace: string;
+  workspace_name: string;
+  project: string;
+  project_name: string;
+  stream: string;
+  /** The source language. */
+  locale: string;
+  proposals: number;
 }
 
 /** Result of approving/rejecting a source proposal. */

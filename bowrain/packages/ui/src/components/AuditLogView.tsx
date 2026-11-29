@@ -81,7 +81,7 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "voice.check.completed": "Voice check completed",
   "voice.profile.updated": "Updated voice profile",
   // The audit log is hash-chained over the event type, so rows recorded before
-  // the rename keep their spelling — rewriting them would read as tampering,
+  // the rename keep their spelling: rewriting them would read as tampering,
   // which is what the chain exists to detect. Both spellings are labelled so a
   // reader sees an event rather than a raw type.
   "brand.voice.check.completed": "Voice check completed",
@@ -104,6 +104,10 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "authz.denied": "Access denied",
   "review.decided": "Decided a review",
   "review.bulk_approved": "Approved everything passing",
+  "source.approval.proposed": "Sent a source approval for review",
+  "source.approval.accepted": "Accepted a source approval",
+  "source.approval.declined": "Declined a source approval",
+  "source.approval.lapsed": "Source changed before its approval was decided",
   "sod.violation": "Acted on own work",
   "rollback.performed": "Rolled back changes",
   "content.changed": "Changed content",

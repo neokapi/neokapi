@@ -6,7 +6,7 @@ import { projectQueryOptions, translationDashboardQueryOptions } from "../../que
 import type { WorkspaceRouteContext } from "..";
 
 /**
- * ReviewSessionRoute is the project-level governed review session — the
+ * ReviewSessionRoute is the project-level governed review session: the
  * dedicated surface (not a mode of the translation editor) that walks every
  * pending block across the project's items and locales in one focused,
  * keyboard-first flow. Every "review" entry point (run hand-off, dashboard
@@ -15,7 +15,11 @@ import type { WorkspaceRouteContext } from "..";
 export function ReviewSessionRoute() {
   const navigate = useNavigate();
   const { workspace, projectId, stream } = useParams({ strict: false });
-  const search = useSearch({ strict: false }) as { collection?: string; ungrouped?: boolean };
+  const search = useSearch({ strict: false }) as {
+    collection?: string;
+    ungrouped?: boolean;
+    proposals?: boolean;
+  };
   const adapter = useApi();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const ws = activeWorkspace.slug;
@@ -51,6 +55,7 @@ export function ReviewSessionRoute() {
         dashboardStats={stats}
         stream={streamParam}
         initialFilter={initialFilter}
+        initialShowProposals={search.proposals}
         onBack={() => navigate({ to: "/$workspace/p/$projectId/s/$stream", params: baseParams })}
         onOpenDelivery={() =>
           navigate({ to: "/$workspace/p/$projectId/s/$stream", params: baseParams })

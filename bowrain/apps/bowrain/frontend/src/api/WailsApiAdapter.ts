@@ -2071,6 +2071,10 @@ export class WailsApiAdapter implements ApiAdapter {
     throw new Error("source proposals are not available in the desktop app");
   }
 
+  async getSourceApprovalsWaiting(): Promise<never> {
+    throw new Error("source proposals are not available in the desktop app");
+  }
+
   async promoteEntityToConcept(): Promise<never> {
     throw new Error("entity-to-concept promotion is not available in the desktop app");
   }
