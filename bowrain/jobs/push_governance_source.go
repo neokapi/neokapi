@@ -15,20 +15,15 @@ import (
 
 // A pushed source approval.
 //
-// A person approves a source on their checkout, and the approval travels by
-// push twice: as the status of the block's own edition, and as a decision
+// A person approves a source on their checkout, and the push states the
+// approval twice: as the status of the block's own edition, and as a decision
 // record under the source language. The venue asks once per unit whether the
-// pusher holds review permission for the source language and whether the
-// workspace's separation-of-duties policy passes. Both statements get the one
-// answer.
+// pusher holds review permission for the source language and whether
+// separation of duties passes, and both statements get that answer.
 //
-// A refused approval is not stored. The source lands unapproved. Where the
-// push's transaction records proposals, a person's refused approval becomes
-// one, for a reviewer to accept or decline, and the push report counts it as
-// sent for review. Elsewhere the report counts the refusal. Either way it
-// names no unit, so the producer keeps its approval record. An approval a
-// reviewer declined at the same revision is refused again and named, so the
-// producer drops its record (push_governance_proposals.go).
+// A refused approval is not stored, and the report names no unit for it, so
+// the producer keeps its record. A person's refused approval is sent for
+// review as a proposal (push_governance_proposals.go).
 
 // sourceVerdict is the venue's answer about one unit's source approval.
 type sourceVerdict struct {

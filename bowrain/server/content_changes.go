@@ -16,6 +16,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -122,6 +123,7 @@ func (sc *streamChange) recorder() changes.Recorder {
 // wrote, and an approval continues the review loop.
 func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
+	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
 	res, err := sc.service().Apply(ctx, set, actor)
 	if err != nil {
 		return nil, err
@@ -137,6 +139,7 @@ func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.
 // out.
 func (sc *streamChange) applyEach(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, []change.Op, []changes.Refusal, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
+	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
 	res, ops, refused, err := changes.ApplyEach(ctx, sc.service(), set, actor)
 	if err != nil {
 		return nil, nil, refused, err
@@ -147,11 +150,13 @@ func (sc *streamChange) applyEach(ctx context.Context, set change.Set, actor cha
 
 // landed does what a change set that landed asks of the rest of the server.
 // It reports whether an approval emptied the project's review queue and handed
-// off to a completing run.
+// off to a completing run. The proposed source approvals the change set's
+// source writes lapsed, collected on ctx, go to the audit trail.
 func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 	if res == nil || (res.Status != change.SetApplied && res.Status != change.SetPartial) {
 		return false
 	}
+	jobs.EmitSourceApprovalLapses(ctx, sc.s.EventBus, "server", sc.sender.userID, store.SourceApprovalLapsesFrom(ctx))
 	sc.mu.Lock()
 	written := maps.Clone(sc.written)
 	sc.mu.Unlock()

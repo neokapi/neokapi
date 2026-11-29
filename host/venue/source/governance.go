@@ -24,18 +24,17 @@ import (
 // retireRefusedVerdicts brings the project's committed record into line with
 // what the venue accepted, and reports how many records it changed.
 //
-// Five rules, because the venue reports refusals five ways. A refusal for
-// want of review permission is about the language: the pusher holds none, so
-// every verdict this push carried for that language was refused, whether or not
-// the venue's bounded per-unit list happens to name it. A refused withdrawal of
-// an approval is about the unit and carries the record the venue kept, which is
-// written back as it is. A refused rejection of a translation the venue has
-// since replaced is about the unit as well: the project takes the record the
-// venue sends back, or keeps the basis without the rejection when the venue
-// holds none. A source approval a reviewer declined is about the unit too: the
-// project drops its approval record, so the source is unapproved here as it is
-// on the venue and the approval is not sent again. Every other refusal is
-// about the unit, and applies to the units the venue named.
+// The venue reports refusals in five ways:
+//
+//   - No review permission is about the language. Every verdict this push
+//     carried for it was refused, whether or not the bounded unit list names it.
+//   - A refused withdrawal of an approval carries the record the venue kept,
+//     which is written back as it is.
+//   - A refused rejection of a replaced translation takes the venue's record,
+//     or keeps the basis without the rejection when the venue holds none.
+//   - A declined source approval drops the project's approval record, so the
+//     source is unapproved here too and the approval is not sent again.
+//   - Every other refusal applies to the units the venue named.
 func (c *BowrainSourceConnector) retireRefusedVerdicts(ctx context.Context, report *venue.PushGovernance) (int, error) {
 	if report == nil || report.Empty() {
 		return 0, nil

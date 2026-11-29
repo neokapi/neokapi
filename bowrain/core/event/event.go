@@ -228,7 +228,7 @@ const (
 	EventSourceReviewCompleted    EventType = "source.review.completed"
 
 	// EventReviewCompleted fires when a governed project's open review queue
-	// empties — the last pending per-locale review was approved, via the editor
+	// empties: the last pending per-locale review was approved, via the editor
 	// review endpoint or the bulk approve-passing endpoint. The durable
 	// review-completion subscription turns it into a completing convergence run
 	// so the now-approved content flows straight to delivery with no extra user
@@ -328,8 +328,8 @@ type Event struct {
 	UserAgent    string            `json:"user_agent,omitempty"`    // client user-agent
 }
 
-// EventHandler processes an event. Fan-out delivery is best-effort — a
-// subscriber reading the tail has nothing to redeliver from — so it reports
+// EventHandler processes an event. Fan-out delivery is best-effort: a
+// subscriber reading the tail has nothing to redeliver from, so it reports
 // nothing.
 type EventHandler func(Event)
 
@@ -337,7 +337,7 @@ type EventHandler func(Event)
 // whether the delivery is finished.
 //
 // A nil return acknowledges the event. A non-nil return leaves it pending, so a
-// durable bus redelivers it — which is the only reason a group differs from a
+// durable bus redelivers it. That is the only reason a group differs from a
 // tail read. Return an error exactly when the side effect MUST happen and did
 // not; a handler that returns an error for work it merely chose not to do turns
 // its consumer group into a redelivery loop.

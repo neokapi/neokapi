@@ -370,12 +370,24 @@ func TestDecide_RejectMovesToDraft(t *testing.T) {
 	rec, res := decideOn(t, srv, cs, pid, bid, "fr", change.OutcomePrereview)
 	assert.Equal(t, change.CodeNotPermitted.HTTPStatus(), rec.Code, rec.Body.String())
 	assert.Equal(t, change.CodeNotPermitted, res.Ops[0].Error.Code)
-	rec, res = sendChanges(t, srv, pid, fullCaller, change.Set{Ops: []change.Op{
-		decide(at("greetings.txt", bid, ""), sourceRev(t, cs, pid, bid), change.OutcomeEstablish)}})
-	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
-	assert.Equal(t, change.CodeUnsupported, res.Ops[0].Error.Code)
 	assert.Equal(t, model.TargetStatusDraft, targetStatusOf(t, getStoredBlock(t, cs, pid, bid), "fr"),
 		"refused decisions do not change stored state")
+
+	// A decision on the source approves the source and leaves the
+	// translations where they are.
+	rec, res = sendChanges(t, srv, pid, fullCaller, change.Set{Ops: []change.Op{
+		decide(at("greetings.txt", bid, ""), sourceRev(t, cs, pid, bid), change.OutcomeEstablish)}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, change.OpApplied, res.Ops[0].Status)
+	got = getStoredBlock(t, cs, pid, bid)
+	assert.Equal(t, model.SourceStatusEstablished, sourceStatusOf(got), "the source is approved")
+	assert.Equal(t, model.TargetStatusDraft, targetStatusOf(t, got, "fr"), "the translation stays where it was")
+
+	// The stream approves a source; it takes no other decision on one.
+	rec, res = sendChanges(t, srv, pid, fullCaller, change.Set{Ops: []change.Op{
+		decide(at("greetings.txt", bid, ""), sourceRev(t, cs, pid, bid), change.OutcomeReject)}})
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+	assert.Equal(t, change.CodeUnsupported, res.Ops[0].Error.Code)
 }
 
 // Editing an established translation invalidates the approval: the decision

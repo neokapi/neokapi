@@ -67,12 +67,6 @@ func setSourceStatus(b *model.Block, status model.SourceStatus) {
 	b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(status))
 }
 
-// sourceStatusOf reads the status of b's authoritative edition.
-func sourceStatusOf(b *model.Block) model.SourceStatus {
-	src, _ := b.Edition(b.Authoritative(model.AuthorityPolicy{}))
-	return model.SourceStatus(src.Status)
-}
-
 // storeSourceBlock upserts one translatable source block as its own item.
 func storeSourceBlock(t *testing.T, cs *sqlitestore.SQLiteStore, projectID, item, id, text string, status model.SourceStatus) {
 	t.Helper()

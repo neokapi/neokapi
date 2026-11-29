@@ -9,11 +9,11 @@ import (
 )
 
 // This is the durable store behind back-to-source review (RV-F). Today no review
-// action can change the source — every review effect is target/locale-scoped
+// action can change the source: every review effect is target/locale-scoped
 // ("reviewing French never touches German"). A reviewer who catches a source-TEXT
 // problem (a typo, wrong wording, missing DNT) while reviewing ONE locale records
-// a ProposedSourceChange here; a source owner (PermEditSource) later approves it —
-// applying the fix to the block's source, which re-drafts EVERY locale — or
+// a ProposedSourceChange here; a source owner (PermEditSource) later approves it,
+// applying the fix to the block's source, which re-drafts EVERY locale, or
 // rejects it. The proposal is the reviewed hand-off between "any reviewer may
 // propose" and "only a source owner may change the source".
 
@@ -59,7 +59,7 @@ type ProposedSourceChange struct {
 	ProposedSource string             `json:"proposed_source"`
 	Rationale      string             `json:"rationale,omitempty"`
 	// FoundInLocale is the target locale the finder was reviewing when they caught
-	// the source problem — the attribution "found while reviewing fr".
+	// the source problem: the attribution "found while reviewing fr".
 	FoundInLocale string `json:"found_in_locale,omitempty"`
 	FinderUser    string `json:"finder_user,omitempty"`
 	// Unit, SourceRevision, PushJobID and WroteSource describe a proposed

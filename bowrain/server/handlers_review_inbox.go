@@ -66,6 +66,9 @@ type reviewInboxResponse struct {
 	// the context a translation is checked against is reviewed first.
 	Context   []contextInboxEntry   `json:"context"`
 	Languages []reviewInboxLanguage `json:"languages"`
+	// Sources lists the projects whose source has approvals a push sent for
+	// review that the caller may decide, under the source language.
+	Sources []sourceInboxEntry `json:"sources"`
 	// Projects lists the projects with work waiting for the caller, and the
 	// ones where the caller has saved followed languages, most waiting
 	// first, each with the languages the caller follows and the plan in
@@ -95,6 +98,19 @@ type reviewInboxProject struct {
 	// snapshot, and carried when work waits or is held, or when the plan
 	// names a next step or a step that only waits.
 	Plan *planSummaryDTO `json:"plan,omitempty"`
+}
+
+// sourceInboxEntry is one project's proposed source approvals waiting for a
+// reviewer of its source language.
+type sourceInboxEntry struct {
+	Workspace     string `json:"workspace"`
+	WorkspaceName string `json:"workspace_name"`
+	Project       string `json:"project"`
+	ProjectName   string `json:"project_name"`
+	Stream        string `json:"stream"`
+	Locale        string `json:"locale"`
+	// Proposals is how many approvals of the source are open.
+	Proposals int `json:"proposals"`
 }
 
 // HandleReviewInbox answers, for the signed-in person, every language they may
@@ -145,6 +161,7 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 	out := reviewInboxResponse{
 		Context:   []contextInboxEntry{},
 		Languages: []reviewInboxLanguage{},
+		Sources:   []sourceInboxEntry{},
 		Projects:  []reviewInboxProject{},
 	}
 	for _, ws := range workspaces {
@@ -167,6 +184,15 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 			if ok {
 				out.Context = append(out.Context, entry)
 				proj.Waiting += entry.Waiting
+			}
+			if n, err := s.sourceApprovalsWaiting(ctx, userID, ws, p, scopes); err != nil {
+				return serverErr(c, err)
+			} else if n > 0 {
+				out.Sources = append(out.Sources, sourceInboxEntry{
+					Workspace: ws.Slug, WorkspaceName: ws.Name, Project: p.ID, ProjectName: p.Name,
+					Stream: reviewInboxStream, Locale: string(p.DefaultSourceLanguage), Proposals: n,
+				})
+				proj.Waiting += n
 			}
 			locales := s.reviewableLocales(ctx, userID, ws, p, scopes)
 			if saved, isSaved := followed[p.ID]; isSaved {
@@ -233,6 +259,9 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 	slices.SortStableFunc(out.Context, func(a, b contextInboxEntry) int {
 		return cmp.Or(cmp.Compare(b.Waiting, a.Waiting), cmp.Compare(a.ProjectName, b.ProjectName))
 	})
+	slices.SortStableFunc(out.Sources, func(a, b sourceInboxEntry) int {
+		return cmp.Or(cmp.Compare(b.Proposals, a.Proposals), cmp.Compare(a.ProjectName, b.ProjectName))
+	})
 	slices.SortStableFunc(out.Languages, func(a, b reviewInboxLanguage) int {
 		return cmp.Or(
 			cmp.Compare(b.Waiting, a.Waiting),
@@ -273,6 +302,37 @@ func (s *Server) inboxProjectAccess(ctx context.Context, userID string, ws *plat
 // the review permission as resolveProjectAccess resolves it, narrowed by an
 // API token's scopes, then by the languages the permission reaches.
 func (s *Server) reviewableLocales(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) []string {
+	may, languages := s.reviewReach(ctx, userID, ws, p, scopes)
+	if !may {
+		return nil
+	}
+	var out []string
+	for _, l := range p.TargetLanguages {
+		if len(languages) == 0 || slices.Contains(languages, string(l)) {
+			out = append(out, string(l))
+		}
+	}
+	return out
+}
+
+// sourceApprovalsWaiting counts the open proposed approvals of the project's
+// source the user may decide: none unless they may review the source
+// language.
+func (s *Server) sourceApprovalsWaiting(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (int, error) {
+	if s.SourceProposalStore == nil || p.DefaultSourceLanguage == "" {
+		return 0, nil
+	}
+	may, languages := s.reviewReach(ctx, userID, ws, p, scopes)
+	if !may || (len(languages) > 0 && !slices.Contains(languages, string(p.DefaultSourceLanguage))) {
+		return 0, nil
+	}
+	return s.SourceProposalStore.CountOpenApprovals(ctx, p.ID, reviewInboxStream)
+}
+
+// reviewReach reports whether the user holds the review permission in the
+// project, as resolveProjectAccess resolves it and an API token's scopes
+// narrow it, and the languages it reaches (empty: every language).
+func (s *Server) reviewReach(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (bool, []string) {
 	access := s.resolveProjectAccess(ctx, accessRequest{
 		userID: userID, projectID: p.ID, workspaceID: ws.ID, role: ws.Role, plan: ws.Plan,
 	})
@@ -289,14 +349,5 @@ func (s *Server) reviewableLocales(ctx context.Context, userID string, ws *plata
 			}
 		}
 	}
-	if !perms.Has(platauth.PermReview) {
-		return nil
-	}
-	var out []string
-	for _, l := range p.TargetLanguages {
-		if len(languages) == 0 || slices.Contains(languages, string(l)) {
-			out = append(out, string(l))
-		}
-	}
-	return out
+	return perms.Has(platauth.PermReview), languages
 }
