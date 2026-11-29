@@ -1,45 +1,18 @@
 # ICU MessageFormat specification.
 #
-# Single-variant filter — no variants block. Inputs are inline ICU
-# MessageFormat patterns (input_xml is reused for any text snippet; the
-# field is named for XML historically but holds raw text bytes for any
-# text format). Each line of the input is treated as one independent
-# pattern; blank lines and trailing newlines round-trip as skeleton.
+# Single-variant filter. Each line of an inline input is one pattern;
+# blank lines and trailing newlines round-trip as skeleton.
 #
-# Block-text assertions reflect what the native reader actually emits.
-# `BlockTexts` (used by both runners) joins text-only runs and drops
-# placeholders, so a pattern like `Hello {0} world` extracts as a
-# single block whose joined text is `"Hello  world"` (the empty gap
-# where `{0}` lived is preserved as adjacent spaces). Plural / select
-# bodies extract as one block per leaf branch; the surrounding
-# scaffolding ("Text … End", "He has …") stays in the skeleton. Its
-# prose part — the literal text framing a picker — is surfaced as a
-# *non-translatable* content block (default on, opt out via
-# `extract_non_translatable_content`). `BlockTexts` counts only
-# translatable blocks, so these framing blocks are not asserted on here
-# and parity (which forces the flag off) is unaffected.
+# `BlockTexts` drops placeholders, so `Hello {0} world` asserts as
+# "Hello  world". Plural and select bodies give one block per leaf
+# branch. The text framing a picker becomes a non-translatable block
+# (opt out via `extract_non_translatable_content`), which `BlockTexts`
+# does not count.
 #
-# The spec-declared config surface is intentionally empty. Upstream
-# Okapi exposes `addPluralForms`, `normalize`, `prettyPrint`, and an
-# `inlineCodes` group, but these shape upstream output — they don't
-# change the extraction contract verified here, the native reader
-# doesn't honour them, and the bridge ships no composite schema for
-# okf_messageformat yet (versions.json carries an empty list).
-# Declaring those keys would either fail native ApplyMap or fail
-# bridge-schema drift; leaving the spec surface empty keeps both
-# runners green. The native reader's lone parameter,
-# `extractNonTranslatableContent`, is a neokapi-only ingestion toggle
-# (not an Okapi param), so it lives in the native schema only and is
-# deliberately not declared here.
-#
-# okapi_refs are pinned to the upstream class+method names. Drift
-# detection asserts each ref still exists in the bridge's pinned
-# Okapi 1.47.0 surefire output. The MessageFormatToFormattedTest /
-# MessageFormatPluralTest / MessageFormatNormalizerTest classes test
-# upstream-only output behaviours (toFormatted, addPluralForms,
-# normalize) that aren't part of the extraction contract — they're
-# referenced where the same input pattern exercises an extraction-side
-# behaviour, otherwise omitted.
+# The spec declares no config keys: the Okapi options shape output
+# only, the native reader ignores them, and the bridge ships no schema
+# for okf_messageformat. okapi_refs name upstream class+method pairs
+# that drift detection checks against the pinned surefire output.
 
 format: okf_messageformat
 kind: subfilter
@@ -587,9 +560,9 @@ features:
           - " item"
           - " items"
         origin: "authored: mixes a literal-text line with a plural-picker line on the next line"
-    # Per-line splitting is a neokapi/Okapi reader contract — TR35 #9
-    # describes a single message body, not multi-line file framing — so
-    # no spec_refs here.
+    # Per-line splitting is a neokapi/Okapi reader contract. TR35 #9
+    # describes a single message body, not multi-line file framing, so
+    # there are no spec_refs here.
     okapi_refs:
       - MessageFormatFilterTest#testLineBreaks_LF
       - MessageFormatFilterTest#testineBreaks_CRLF
@@ -656,27 +629,22 @@ features:
       Okapi and the native reader at parse time.
     examples:
       - name: choice_format_rejected
+        class: invalid
         input_xml: "{0,choice,0#zero|1#one|2#two}"
-        # Both Okapi and native raise an error on Open. The native
-        # spec runner converts the read failure into a t.Fatal,
-        # which is the desired behaviour. We pin block_count_min: 0
-        # so the assertion vocabulary covers the case where the
-        # reader returns no parts (rare but possible if a future
-        # implementation chooses to skip the line).
-        expected_fail: |
-          choice format raises a parse error before any blocks are
-          emitted; this example documents the contract but produces
-          no extractable blocks. Recorded as expected_fail so the
-          runner notes the divergence between "no blocks" and the
-          assertion's implicit "at least one block".
-        block_count: 0
+        # Both Okapi and native raise an error on Open, so the case is a
+        # rejection contract with no extracted blocks.
+        expected:
+          error:
+            category: unsupported
+            message_contains: "choice format is deprecated"
         origin: "authored: Java's deprecated `choice` format must be rejected — TR35 #9 omits it from `argType`"
       - name: unterminated_picker
+        class: invalid
         input_xml: "{unterminated, plural,"
-        expected_fail: |
-          Syntactically broken pickers raise a parse error before any
-          blocks are emitted; same pattern as choice_format_rejected.
-        block_count: 0
+        expected:
+          error:
+            category: syntax
+            message_contains: "unterminated plural expression"
         origin: "authored: truncated picker has no closing brace — verifies syntactic-error path"
     spec_refs:
       - "Unicode TR35 §9 MessageFormat — `argType` enumeration omits `choice`; well-formedness implies parse errors on truncated patterns (https://www.unicode.org/reports/tr35/tr35-messageFormat.html)"

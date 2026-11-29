@@ -477,6 +477,7 @@ func run() error {
 			grpc.ChainStreamInterceptor(server.GRPCAuthStreamInterceptor(cfg.JWTSecret)),
 		)
 	}
+	grpcOpts = append(grpcOpts, server.GRPCKeepaliveOptions()...)
 	grpcSrv := grpc.NewServer(grpcOpts...)
 	pb.RegisterNeokapiServiceServer(grpcSrv, server.NewGRPCServer(srv))
 	srv.GRPCServer = grpcSrv

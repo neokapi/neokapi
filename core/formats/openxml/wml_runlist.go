@@ -116,7 +116,7 @@ func mergeRuns(runs []textRun) []textRun {
 		r := runs[i]
 		// Don't merge sentinel markers or line breaks
 		if isSentinel(current.text) || isSentinel(r.text) ||
-			current.text == "\n" || r.text == "\n" {
+			current.lineBreak || r.lineBreak {
 			merged = append(merged, current)
 			current = r
 			continue
@@ -408,7 +408,7 @@ func runToXML(r textRun) string {
 		}
 	case r.text == "":
 		buf.WriteString("<w:tab/>")
-	case r.text == "\n":
+	case r.lineBreak:
 		// Prefer the captured br element (r.data) so any
 		// w:type="page" / w:type="column" / w:clear attribute
 		// survives the round-trip. Per ECMA-376-1 §17.3.3.1

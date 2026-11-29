@@ -1,4 +1,4 @@
-// Package spec defines the format-specification model used to describe
+// Package spec defines the format-specification model that describes
 // what a neokapi DataFormat does, exercised through executable examples.
 //
 // A Spec is the canonical authored description of a format: its config
@@ -29,7 +29,7 @@ type Spec struct {
 	Format string `yaml:"format"`
 
 	// Kind classifies the filter's role. Empty (the default) is treated
-	// as KindTopLevel — a standalone filter the bridge dispatches by
+	// as KindTopLevel, a standalone filter the bridge dispatches by
 	// MIME type or extension. KindSubfilter marks filters that are only
 	// invoked through a parent filter's content (e.g. ICU MessageFormat
 	// inside a Java Properties value, or HTML embedded in a Markdown
@@ -46,7 +46,7 @@ type Spec struct {
 
 	// Description is human-readable markdown prose describing what this
 	// format is for. Rendered on the docs site and in the app UIs through
-	// the shared Markdown primitive — see
+	// the shared Markdown primitive; see
 	// web/docs/contribute/implementation/repo/markdown-in-ui.md.
 	Description string `yaml:"description,omitempty"`
 
@@ -66,7 +66,7 @@ type Spec struct {
 	// the manifest id as Format (e.g. "okf_dita") for the dashboard join,
 	// but dispatch to the base filter on the bridge (e.g. "okf_xmlstream")
 	// plus BridgeConfigID. Empty = dispatch to Format. This replaces the
-	// hand-maintained FormatSpec.BridgeFilterClass parity-table field —
+	// hand-maintained FormatSpec.BridgeFilterClass parity-table field,
 	// spec.yaml is now the single source of truth (#852). Use BridgeClass()
 	// to read the effective value.
 	BridgeFilterClass string `yaml:"bridge_filter_class,omitempty"`
@@ -92,7 +92,7 @@ type Spec struct {
 	// SkipTikal parity-table fields (#852). Nil = no parity skips. The
 	// always-on native runner and the per-example expectations mechanisms
 	// (bridge_only / expected_fail / parity_strict, §7) are unaffected by
-	// this block — it only steers the legacy filter-level parity runner.
+	// this block; it only steers the legacy filter-level parity runner.
 	Parity *ParitySpec `yaml:"parity,omitempty"`
 
 	// Features are the named behaviors this format implements. Each
@@ -101,7 +101,7 @@ type Spec struct {
 	Features []Feature `yaml:"features"`
 
 	// dir is the source directory of the loaded spec file (set by Load),
-	// used to resolve Example.InputFile relative paths. Unexported so
+	// against which Example.InputFile relative paths resolve. Unexported so
 	// the YAML unmarshaller leaves it alone.
 	dir string
 }
@@ -113,14 +113,14 @@ type Variant struct {
 	Name      string `yaml:"name"`
 	Extension string `yaml:"extension"`
 	MimeType  string `yaml:"mime_type"`
-	// Description is markdown — see markdown-in-ui.md.
+	// Description is markdown; see markdown-in-ui.md.
 	Description string `yaml:"description,omitempty"`
 }
 
 // TikalSpec configures the tikal parity reference corner (Spec.Tikal).
 type TikalSpec struct {
 	// Ext is the file extension tikal receives (e.g. ".properties"). It is
-	// the gating field — a TikalSpec is meaningless without it.
+	// the gating field: a TikalSpec is meaningless without it.
 	Ext string `yaml:"ext"`
 	// Config is the optional `-fc` filter-configuration id passed to tikal
 	// (e.g. "okf_properties"). Empty lets tikal pick by extension.
@@ -128,7 +128,7 @@ type TikalSpec struct {
 }
 
 // ParitySpec carries filter-level parity-runner skip directives (Spec.Parity).
-// These are transport/implementation facts, never spec contract — the corpus
+// These are transport/implementation facts, never spec contract; the corpus
 // stays implementation-agnostic (format-spec-cases.md §7). The reasons are
 // recorded so the parity dashboard surfaces the gap.
 type ParitySpec struct {
@@ -174,7 +174,7 @@ type ConfigKey struct {
 	Key     string `yaml:"key"`
 	Type    string `yaml:"type"` // "boolean" | "string" | "string_list" | "int" | "string_map"
 	Default any    `yaml:"default"`
-	// Description is markdown (config key help) — see markdown-in-ui.md.
+	// Description is markdown (config key help); see markdown-in-ui.md.
 	Description string   `yaml:"description"`
 	AppliesTo   []string `yaml:"applies_to,omitempty"` // variant ids; empty = all
 	OkapiParam  string   `yaml:"okapi_param,omitempty"`
@@ -184,7 +184,7 @@ type ConfigKey struct {
 type Feature struct {
 	ID   string `yaml:"id"`
 	Name string `yaml:"name"`
-	// Description is markdown — see markdown-in-ui.md.
+	// Description is markdown; see markdown-in-ui.md.
 	Description string   `yaml:"description"`
 	AppliesTo   []string `yaml:"applies_to,omitempty"` // variant ids; empty = all
 
@@ -208,7 +208,7 @@ type Feature struct {
 	// SpecRefs cites the format specification(s) this feature asserts
 	// against. When the bridge diverges from native, the upstream
 	// conversation is "your filter violates <cited spec>" rather than
-	// "your filter behaves differently from ours" — much harder to push
+	// "your filter behaves differently from ours", which is much harder to push
 	// back on. Free-text lines like "CommonMark §6.7" or
 	// "YAML 1.2 §8.1.1.1" or "Java SE Properties spec (Properties.load)".
 	// Empty when the feature is a behavioral convention with no formal
@@ -223,22 +223,19 @@ type Feature struct {
 // (required when Spec.Variants is non-empty and the input shape is
 // ambiguous, e.g. a raw XML snippet).
 //
-// Fixture sourcing rule (binary formats — idml, archive, openxml, rtf,
+// Fixture sourcing rule (binary formats such as idml, archive, openxml, rtf,
 // pdf, mif, icml, epub, txml, transtable, vignette, etc.):
 //   - PREFER `input_file: okapi:okapi/filters/<name>/src/test/resources/<file>`
 //     so both the bridge and the native reader exercise real upstream
-//     test fixtures. Synthetic minimal fixtures (`gen-*-fixtures`
-//     scripts emitting `testdata/*.idml` etc.) routinely omit attributes
-//     that real authoring tools always emit; the bridge null-derefs and
-//     the divergence reads as a "bridge bug" (e.g. #482) when in fact
-//     the fixture is malformed.
-//   - Synthetic fixtures are acceptable only when no upstream file
-//     covers the feature. In that case, note the justification in the
-//     spec.yaml header comment.
+//     test fixtures. Synthetic minimal fixtures often omit attributes
+//     that real authoring tools emit, and the bridge then fails on a
+//     malformed fixture rather than a bridge bug (e.g. #482).
+//   - Use a synthetic fixture only when no upstream file covers the
+//     feature, and justify it in the spec.yaml header comment.
 //
-// Text-based formats (json, yaml, properties, po, html, markdown, xml,
-// xliff, …) may continue to use `input_xml` / `input_bytes` inline —
-// the failure mode above doesn't apply to handwritten text snippets.
+// Text-based formats (json, yaml, po, html, markdown, xliff, …) may use
+// `input_xml` / `input_bytes` inline: handwritten text snippets do not
+// fail that way.
 type Example struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description,omitempty"`
@@ -251,7 +248,7 @@ type Example struct {
 	// returns ID when set, else falls back to Name.
 	ID string `yaml:"id,omitempty"`
 
-	// Class is the validity class (§3): "valid" (default — the input
+	// Class is the validity class (§3): "valid" (default: the input
 	// parses and extraction produces the asserted model), "invalid"
 	// (the input must be rejected cleanly, one fault per case), or
 	// "operation" (an in-out pair). Empty means "valid". Use
@@ -276,12 +273,12 @@ type Example struct {
 	// blocks (the §4 event dump), extracted (today's source-text
 	// Assertions), roundtrip (writer output), and error (invalid-class
 	// rejection). When nil, the inline top-level Assertions below remain
-	// the (extracted) view — full YAML back-compat for the ~41 existing
+	// the (extracted) view, keeping YAML back-compat for the ~41 existing
 	// specs. Use ExtractedAssertions() to read the effective extracted
 	// view regardless of which form a case uses.
 	Expected *Expected `yaml:"expected,omitempty"`
 
-	// Input shape — pick one. For binary formats, prefer
+	// Input shape: pick one. For binary formats, prefer
 	// `input_file: okapi:...` over synthetic `testdata/*` fixtures
 	// (see Example doc comment).
 	InputFile  string `yaml:"input_file,omitempty"`  // path relative to spec.yaml dir, or `okapi:<path-under-okapi-testdata>`
@@ -294,12 +291,12 @@ type Example struct {
 	// skips such examples; the parity bridge runner still uses them.
 	BridgeOnly bool `yaml:"bridge_only,omitempty"`
 
-	// ExpectedFail documents a known divergence between the spec
-	// contract and one of the implementations. When set, assertion
-	// failures are logged + recorded but don't fail the test.
-	// Surfaces in the dashboard as "expected_fail" with this reason.
-	// If the assertion unexpectedly PASSES, the test logs a warning
-	// (the divergence has been fixed — remove this tag).
+	// ExpectedFail documents a known difference between the native
+	// reader and the okapi-bridge. Only the parity runner, which compares
+	// the two, reads it: there the bridge side's mismatch is logged
+	// instead of failing. The native runner ignores the tag, so a native
+	// result that disagrees with the spec always fails. Surfaces in the
+	// dashboard as "expected_fail" with this reason.
 	ExpectedFail string `yaml:"expected_fail,omitempty"`
 
 	// DivergenceKind optionally attributes WHICH side is at fault for an
@@ -310,23 +307,23 @@ type Example struct {
 	// ExpectedFail reason text; an explicit value here always wins over
 	// the heuristic. Recognised values:
 	//
-	//   native-bug     — the neokapi reader is wrong (should be ~0).
-	//   bridge-gap     — okapi-bridge can't receive neokapi's config/rules
+	//   native-bug: the neokapi reader is wrong (should be ~0).
+	//   bridge-gap: okapi-bridge can't receive neokapi's config/rules
 	//                    over gRPC; native is correct.
-	//   okapi-bug      — upstream Okapi is wrong; native is correct.
-	//   scope-diff     — the Okapi filter has a different feature scope
+	//   okapi-bug: upstream Okapi is wrong; native is correct.
+	//   scope-diff: the Okapi filter has a different feature scope
 	//                    (e.g. Trados-tagged RTF only); native is correct.
-	//   default-diff   — Okapi's default config differs; same semantic
+	//   default-diff: Okapi's default config differs; same semantic
 	//                    config → same result; native is correct.
-	//   missing-filter — the bridge doesn't ship the okf_ filter; native
+	//   missing-filter: the bridge doesn't ship the okf_ filter; native
 	//                    is correct.
-	//   fixture        — a test-infra / synthetic-fixture artefact.
-	//   contract       — a parse-error-by-design (no blocks).
+	//   fixture: a test-infra / synthetic-fixture artefact.
+	//   contract: a parse-error-by-design (no blocks).
 	DivergenceKind string `yaml:"divergence_kind,omitempty"`
 
 	// ParityStrict promotes bridge↔native bytewise mismatch to a
 	// hard failure, even when both sides individually satisfy the
-	// spec assertions. Default false — divergent representations
+	// spec assertions. Default false: divergent representations
 	// (e.g. inline-formatting markers) record as parity_warn instead.
 	ParityStrict bool `yaml:"parity_strict,omitempty"`
 
@@ -336,24 +333,22 @@ type Example struct {
 	// Origin documents where the example's input came from. Helps
 	// reviewers (and upstream maintainers when a bridge bug gets filed)
 	// trace the provenance of any failure. Three canonical forms:
-	//   - "authored: <reason>" — input crafted by the spec author to
+	//   - "authored: <reason>": input crafted by the spec author to
 	//     exercise a specific spec contract (most common; pair with the
 	//     feature's SpecRefs to point at the spec section being exercised).
-	//   - "okapi-fixture: <ref>" — input copied from an Okapi @Test
+	//   - "okapi-fixture: <ref>": input copied from an Okapi @Test
 	//     fixture (cite the test class + method).
-	//   - "real-world: <source>" — input excerpted from a real-world
+	//   - "real-world: <source>": input excerpted from a real-world
 	//     document (e.g. "Excalidraw locales/en.json"). Useful when
 	//     real fixtures expose subtle layout the synthetic ones miss.
 	// Free-text after the kind tag is welcome; the form is for grep
 	// not for parsing.
 	//
 	// The structured `origin: {kind: okapi-fixture, ...}` form
-	// (format-spec-cases.md §9) is the target shape for the harvested
-	// fixtures the parity table in okapi-bridge still carries inline in Go
-	// (parity/formats/fixtures_*_generated.go). Folding those bulk
-	// fixtures into spec.yaml as informational cases is deferred (#852
-	// took the lighter touch); the field is recognised here so the fold
-	// is a data move, not a grammar change.
+	// (format-spec-cases.md §9) is the shape for the harvested fixtures
+	// the okapi-bridge parity table carries inline in Go
+	// (parity/formats/fixtures_*_generated.go), so moving them into
+	// spec.yaml needs no grammar change.
 	Origin string `yaml:"origin,omitempty"`
 
 	// Informational marks an exploratory case: it is recorded and reported
@@ -394,7 +389,7 @@ const (
 )
 
 // Expected is the multi-view expected model for a case (§5). Every view is
-// optional; an absent view is simply not checked. The legacy inline
+// optional; an absent view is not checked. The legacy inline
 // Assertions on Example remain the extracted view when Expected is nil.
 type Expected struct {
 	// Blocks is the canonical block-event dump (§4) the read parts must
@@ -427,7 +422,7 @@ type Roundtrip struct {
 	// Mode is byte_exact | idempotent | normalized.
 	Mode string `yaml:"mode"`
 	// OutputContains optionally asserts substrings present in the writer
-	// output, independent of Mode — a lightweight signal when an exact
+	// output, independent of Mode: a lightweight signal when an exact
 	// fixture is overkill.
 	OutputContains []string `yaml:"output_contains,omitempty"`
 	// OutputFile names the committed normalized fixture for mode:
@@ -503,7 +498,7 @@ type Assertions struct {
 type Kind string
 
 const (
-	// KindTopLevel is the default — the filter is dispatched by the
+	// KindTopLevel is the default: the filter is dispatched by the
 	// bridge based on MIME type / extension, has its own composite
 	// JSON Schema, and is exercised standalone by the parity runner.
 	KindTopLevel Kind = "top_level"

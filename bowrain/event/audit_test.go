@@ -21,8 +21,8 @@ import (
 // newAuditTestLogger provisions a real PostgreSQL-backed AuditLogger: an
 // isolated schema migrated to create the append-only, hash-chained audit_log
 // table (plus its tamper-evidence trigger) and an in-process event bus. It
-// returns the logger, the bus, and the raw *sql.DB used to simulate direct
-// tampering and to inspect stored rows.
+// returns the logger, the bus, and the raw *sql.DB that simulates direct
+// tampering and inspects stored rows.
 func newAuditTestLogger(t *testing.T) (*AuditLogger, *ChannelEventBus, *sql.DB) {
 	t.Helper()
 	pdb := pgtest.NewTestDB(t)
@@ -360,7 +360,7 @@ func TestSIEMExporterForwardsEventsAsNDJSON(t *testing.T) {
 	bus := NewChannelEventBus()
 	t.Cleanup(bus.Close)
 	sink := &captureSink{}
-	exp := NewSIEMExporter(bus, sink)
+	exp := NewSIEMExporter(bus, sink, nil)
 	require.NotNil(t, exp)
 	t.Cleanup(exp.Close)
 
@@ -388,8 +388,8 @@ func TestSIEMExporterForwardsEventsAsNDJSON(t *testing.T) {
 // TestNewSIEMExporterNilGuards pins that a nil sink or bus disables export and
 // that Close is nil-safe.
 func TestNewSIEMExporterNilGuards(t *testing.T) {
-	assert.Nil(t, NewSIEMExporter(NewChannelEventBus(), nil))
-	assert.Nil(t, NewSIEMExporter(nil, &captureSink{}))
+	assert.Nil(t, NewSIEMExporter(NewChannelEventBus(), nil, nil))
+	assert.Nil(t, NewSIEMExporter(nil, &captureSink{}, nil))
 
 	var e *SIEMExporter
 	assert.NotPanics(t, e.Close, "Close on a nil exporter is a no-op")

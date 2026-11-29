@@ -12,14 +12,23 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
+// PushTrackerConsumer is the consumer group, and the claim consumer name, of
+// the push completion tracker.
+const PushTrackerConsumer = "push-tracker"
+
 // PushCompletionTracker monitors automation jobs triggered by pushes and
 // emits EventPushAutomationsCompleted when all jobs for a push_id finish.
+//
+// With claims, it emits once per push.completed event: a redelivered event
+// registers the push again, and the claim taken when the summary is published
+// keeps the second registration from publishing it again.
 type PushCompletionTracker struct {
 	bus          platev.EventBus
 	jobStore     jobs.JobStore
 	extractStore jobs.ExtractionJobStore
 	contentStore platstore.ContentStore
 	runStore     *bstore.AutomationRunStore // optional; enables DB-based push discovery for multi-instance
+	claims       EventClaims
 	sub          *platev.Subscription
 
 	mu      sync.Mutex
@@ -31,6 +40,10 @@ type PushCompletionTracker struct {
 }
 
 type pendingPush struct {
+	// eventID is the id of the push.completed event that registered the push,
+	// the key the summary is claimed under. Empty for a push read from the
+	// database, which has no event.
+	eventID      string
 	projectID    string
 	items        string
 	wsSlug       string
@@ -44,6 +57,12 @@ type PushTrackerOption func(*PushCompletionTracker)
 // WithPollInterval sets the poll interval (default 5s).
 func WithPollInterval(d time.Duration) PushTrackerOption {
 	return func(t *PushCompletionTracker) { t.pollInterval = d }
+}
+
+// WithEventClaims makes the tracker publish one summary per push.completed
+// event however often the bus delivers it.
+func WithEventClaims(c EventClaims) PushTrackerOption {
+	return func(t *PushCompletionTracker) { t.claims = c }
 }
 
 // NewPushCompletionTracker creates a tracker that subscribes to push events
@@ -89,7 +108,7 @@ func (t *PushCompletionTracker) Close() {
 // handlePush registers a push for completion tracking. It always acknowledges:
 // registration is keyed on the push id and cannot fail, and an instance that
 // misses the event picks the push up from the database on its next poll
-// (ingestFromDB) — which is also how a push that arrived on another instance is
+// (ingestFromDB), which is also how a push that arrived on another instance is
 // discovered.
 func (t *PushCompletionTracker) handlePush(ev platev.Event) error {
 	if ev.Type != platev.EventPushCompleted {
@@ -108,6 +127,7 @@ func (t *PushCompletionTracker) handlePush(ev platev.Event) error {
 	}
 
 	t.pending[pushID] = &pendingPush{
+		eventID:      ev.ID,
 		projectID:    ev.ProjectID,
 		items:        ev.Data["items"],
 		wsSlug:       ev.Data["workspace_slug"],
@@ -188,19 +208,29 @@ func (t *PushCompletionTracker) checkPending() {
 				translationStatus = "timeout"
 			}
 
-			t.bus.Publish(platev.Event{
-				Type:      platev.EventPushAutomationsCompleted,
-				Source:    "push_completion_tracker",
-				ProjectID: pp.projectID,
-				Actor:     pp.actor,
-				Data: map[string]string{
-					"push_id":            pushID,
-					"items":              pp.items,
-					"workspace_slug":     pp.wsSlug,
-					"translation_status": translationStatus,
-					"extraction_status":  extractionStatus,
-				},
+			trigger := platev.Event{ID: pp.eventID, Type: platev.EventPushCompleted}
+			_, err := ActOnce(ctx, t.claims, PushTrackerConsumer, trigger, func() error {
+				t.bus.Publish(platev.Event{
+					Type:      platev.EventPushAutomationsCompleted,
+					Source:    "push_completion_tracker",
+					ProjectID: pp.projectID,
+					Actor:     pp.actor,
+					Data: map[string]string{
+						"push_id":            pushID,
+						"items":              pp.items,
+						"workspace_slug":     pp.wsSlug,
+						"translation_status": translationStatus,
+						"extraction_status":  extractionStatus,
+					},
+				})
+				return nil
 			})
+			if err != nil {
+				// The claim could not be taken; keep the push and try on the
+				// next poll.
+				slog.Warn("push-tracker: cannot claim the push summary", "push_id", pushID, "error", err)
+				continue
+			}
 
 			t.mu.Lock()
 			delete(t.pending, pushID)

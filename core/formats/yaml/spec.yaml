@@ -1,31 +1,17 @@
 # YAML format specification.
 #
-# Single-variant filter — no variants block. Inputs are inline YAML
-# snippets (input_xml carries raw bytes for any text format). The
-# native reader walks gopkg.in/yaml.v3 nodes; the upstream Java filter
-# is built on SnakeYAML, but the public extraction contract is the
-# same: scalar string values become translatable Blocks, with the
-# nested key path recorded as the Block name.
+# Single-variant filter. Inputs are inline YAML snippets. The native
+# reader walks gopkg.in/yaml.v3 nodes and the upstream Java filter uses
+# SnakeYAML; in both, scalar string values become translatable Blocks
+# named by their nested key path.
 #
-# spec.config keys mirror the bridge composite schema's leaf names
-# (extractAll, includeIsolatedStrings, useAsName, useFullPath,
-# escapeNonAscii, wrap, subFilterProcessLiteralAsBlock) so drift
-# detection lines up against the okf_yaml v10 schema. okapi_param
-# carries the underlying Java field name (extract_all_pairs,
-# extract_isolated_strings, use_key_as_name, use_full_key_path, …).
-#
-# The native YAML reader's ApplyMap currently accepts only its own
-# native parameter spellings (extract_non_strings, use_code_finder,
-# key_path_patterns, code_finder_rules, subfilter); none of those are in
-# the bridge composite top-level property set (use_code_finder lives
-# under a `$ref` that the contract-audit walker doesn't follow, and
-# extractNonStrings / keyPathPatterns have no Okapi counterpart at
-# all). To keep drift detection at zero this initial spec demonstrates
-# only the always-on defaults — every example runs with the reader's
-# default config. Config-driven features (inline code finder,
-# extract_non_strings opt-in, key-path filtering) are tracked by the
-# always-on Go tests in reader_test.go and will land in the spec
-# alongside a follow-up bridge-name alias pass on Config.ApplyMap.
+# spec.config keys mirror the bridge composite schema's leaf names so
+# drift detection lines up against the okf_yaml schema; okapi_param
+# carries the Java field name. The native ApplyMap accepts only its own
+# spellings (extract_non_strings, use_code_finder, key_path_patterns,
+# code_finder_rules, subfilter, translate_urls), so every example here
+# runs on the default config. reader_test.go covers the config-driven
+# features.
 
 format: okf_yaml
 mime_type: application/yaml
@@ -262,7 +248,7 @@ features:
         block_count: 2
         block_texts: ["Alice", "Developer"]
       - name: flow_strings_only
-        # `age: 33` is a number — non-string scalars are skipped at
+        # `age: 33` is a number. Non-string scalars are skipped at
         # the reader's default config, so only the name flows through.
         origin: "authored: flow mapping with mixed string + numeric scalars"
         input_xml: "person: {name: John Smith, age: 33}\n"
@@ -355,7 +341,10 @@ features:
     examples:
       - name: scalar_anchor_alias
         origin: "authored: YAML 1.2.2 §3.2.2.2 scalar anchor + alias"
-        input_xml: "base_url: &url https://example.com\napi_url: *url\n"
+        # The anchored value is prose: a value that is one absolute URL
+        # is non-translatable by default (translate_urls), which would
+        # hide both Blocks from the assertions.
+        input_xml: "greeting: &msg Welcome back\nbanner: *msg\n"
         expected_fail: |
           bridge segments anchor/alias references at coarser
           granularity than native — Okapi YmlFilter exposes the
@@ -365,8 +354,8 @@ features:
           Both legitimate; spec asserts native behavior.
         block_count: 2
         block_texts:
-          - "https://example.com"
-          - "https://example.com"
+          - "Welcome back"
+          - "Welcome back"
     okapi_refs:
       # YmlFilterTest#testAnchorsAndAlias exists upstream but is
       # @Ignore'd ("very strange even pyyaml doesn't like it") and
@@ -440,7 +429,7 @@ features:
       as plain text under default config. Source text is identical
       either way; only the inline-code annotation differs.
     # `{{...}}` placeholders are an application-layer convention
-    # (Mustache/Handlebars), not part of the YAML spec — no spec_refs.
+    # (Mustache/Handlebars) outside the YAML spec, so it has no spec_refs.
     examples:
       - name: mustache_placeholder
         origin: "authored: scalar with mustache-style `{{count}}` placeholder"

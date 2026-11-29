@@ -53,6 +53,7 @@ type stubForgeConnector struct {
 	mu        sync.Mutex
 	published []*platconn.ContentItem
 	pubOpts   platconn.PublishOptions
+	publishes int
 }
 
 func (f *stubForgeConnector) ID() string                               { return f.id }
@@ -82,7 +83,15 @@ func (f *stubForgeConnector) Publish(ctx context.Context, items []*platconn.Cont
 	defer f.mu.Unlock()
 	f.published = items
 	f.pubOpts = opts
+	f.publishes++
 	return nil
+}
+
+// Publishes counts the calls to Publish, guarded like Published.
+func (f *stubForgeConnector) Publishes() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.publishes
 }
 
 // Published returns the items handed to the most recent Publish. Reads are
@@ -117,7 +126,7 @@ func newForgeTestServer(t *testing.T, cfgID, projectID, secret string) (*Server,
 	reg.Register("forge", venueconn.CategoryCode, func(config map[string]string) (platconn.IntegrationConnector, error) {
 		// The shared stub serves the harness's pinned connector; anything else
 		// (e.g. a setup-flow bind) gets its own identity, mirroring how the
-		// real constructor derives ids — a pinned-id stub would collide with
+		// real constructor derives ids, a pinned-id stub would collide with
 		// the pre-seeded config row.
 		if config["id"] == "" && config["name"] != "" {
 			return &stubForgeConnector{id: "forge-" + config["name"]}, nil
@@ -156,7 +165,7 @@ func newForgeTestServer(t *testing.T, cfgID, projectID, secret string) (*Server,
 	_, err = s.Services.Connector.AddConnector("ws1", "forge", map[string]string{"id": cfgID})
 	require.NoError(t, err)
 
-	// The project the connector feeds — block storage enforces the FK. It
+	// The project the connector feeds, block storage enforces the FK. It
 	// belongs to ws1, the workspace every request in these tests is scoped to:
 	// binding a repository into a project checks that ownership too.
 	require.NoError(t, cs.CreateProject(context.Background(), &platstore.Project{
@@ -215,7 +224,7 @@ func TestForgeWebhook_VerifiesAndTriggersPush(t *testing.T) {
 	}
 	assert.Equal(t, 1, stub.fetched)
 
-	// A push to the delivery branch is acknowledged and ignored — that is the
+	// A push to the delivery branch is acknowledged and ignored, that is the
 	// loop guard for the connector's own pushes.
 	other := `{"ref":"refs/heads/bowrain/translations","repository":{"full_name":"acme/site"}}`
 	rec = postForgeWebhook(s, "conn1", other, map[string]string{"X-Hub-Signature-256": githubSign("s3cret", []byte(other))})
@@ -243,10 +252,10 @@ func TestForgeDelivery_MaterializesPerLocaleAndPublishes(t *testing.T) {
 	b.SetEditionStatus(model.Variant("fr"), model.Status(model.TargetStatusEstablished))
 	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, "proj1", "main", "locales/en/app.txt", []*model.Block{b}))
 
-	s.deliverToForges(ctx, platev.Event{
+	require.NoError(t, s.deliverToForges(ctx, platev.Event{
 		Type: platev.EventConvergenceRunCompleted, ProjectID: "proj1",
 		Data: map[string]string{"run_id": "run1", "state": bstore.ConvergenceRunConverged, "passes": "2"},
-	})
+	}))
 
 	published := stub.Published()
 	require.Len(t, published, 1, "only fr has translations; de must not deliver empty")
@@ -304,7 +313,7 @@ func TestGitHubAppWebhook_RoutesByRepo(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 
 	// An installation payload carrying no installation id is acknowledged
-	// without action — there is nothing to record.
+	// without action, there is nothing to record.
 	rec = post(`{"action":"created"}`, map[string]string{
 		"X-GitHub-Event": "installation", "X-Hub-Signature-256": githubSign("app-secret", []byte(`{"action":"created"}`))})
 	assert.Equal(t, http.StatusAccepted, rec.Code)
@@ -393,7 +402,7 @@ func (m *memJobStore) count() int {
 
 // TestForgeWebhook_EnqueuesDurableIngestJob pins the durable path from the
 // production drill: with the job system wired, a verified push webhook is
-// acked 202 only after the ingest is safely enqueued for bowrain-worker —
+// acked 202 only after the ingest is safely enqueued for bowrain-worker,
 // never run as a fire-and-forget goroutine that dies with a draining task.
 func TestForgeWebhook_EnqueuesDurableIngestJob(t *testing.T) {
 	s, stub := newForgeTestServer(t, "conn1", "proj1", "s3cret")
@@ -439,7 +448,7 @@ func TestForgeWebhook_EnqueuesDurableIngestJob(t *testing.T) {
 }
 
 // TestForgeWebhook_FallsBackInProcessWhenEnqueueFails pins the degradation
-// path: a broken broker must not drop the push — the server falls back to the
+// path: a broken broker must not drop the push, the server falls back to the
 // previous in-process ingest and rolls back the orphaned job row.
 func TestForgeWebhook_FallsBackInProcessWhenEnqueueFails(t *testing.T) {
 	s, stub := newForgeTestServer(t, "conn1", "proj1", "s3cret")

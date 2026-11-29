@@ -55,20 +55,24 @@ type textRun struct {
 	// instead of it: `data` is what the skeleton write path replays,
 	// `attrs` is what core/projection reads.
 	attrs map[string]string
-	// srcRunStart is true when this textRun is the FIRST content
-	// emitted from a fresh source <w:r>. The flag survives mergeRuns
-	// (mergeRuns never crosses sentinels or "\n" line breaks, so the
-	// first textRun of each source run is preserved). buildBlock
-	// consults this flag for <w:br/> textRuns so the writer can keep
-	// the source-run boundary visible: upstream Okapi RunBuilder
-	// (okapi/filters/openxml/RunBuilder.java:73-188) keeps tab/break
-	// chunks INSIDE their source <w:r> rather than fusing across
-	// run boundaries, so a <w:br/> that began a new <w:r> must NOT
-	// be inlined into the preceding text's run on the way out. Per
-	// ECMA-376-1 §17.3.3.1, <w:br/> is a run child whose containing
-	// <w:r> defines its rPr context; reusing the previous <w:r> for
-	// a break that originated in a different source <w:r> changes
-	// the wire-level structure (1421-line-break.docx).
+	// lineBreak is true for a run read from a break element (<w:br/>,
+	// <a:br/>). Such a run carries text "\n", and so does a <w:t> that
+	// holds only a line feed, which is a character of the text
+	// (ECMA-376-1 §17.3.3.1 makes the br element the line break). The
+	// flag tells the two apart.
+	lineBreak bool
+	// srcRunStart is true when this textRun is the first content
+	// emitted from a fresh source <w:r>. The flag survives mergeRuns,
+	// which never crosses sentinels or line breaks, so the first
+	// textRun of each source run is kept. buildBlock reads the flag on
+	// a <w:br/> textRun so the writer keeps the source-run boundary.
+	// Upstream Okapi RunBuilder (okapi/filters/openxml/RunBuilder.java:73-188)
+	// keeps tab and break chunks inside their source <w:r>. A <w:br/>
+	// that began a new <w:r> is therefore never inlined into the
+	// preceding text's run on the way out. Per ECMA-376-1 §17.3.3.1,
+	// the containing <w:r> of a <w:br/> defines its rPr context.
+	// Reusing the previous <w:r> for a break from another source <w:r>
+	// changes the wire-level structure (1421-line-break.docx).
 	srcRunStart bool
 	// inFieldDisplay is true when this textRun was emitted while the
 	// reader was inside the display-text region of an extractable

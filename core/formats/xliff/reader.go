@@ -24,7 +24,7 @@ import (
 // ISO-8859-1, etc.) parse without rejecting the prolog. The reader's
 // raw-byte skeleton path requires offsets that line up with the input
 // string, so we transcode the file to UTF-8 *before* feeding it to the
-// decoder (see transcodeToUTF8) — at that point the declared charset
+// decoder (see transcodeToUTF8), at that point the declared charset
 // is already UTF-8, but the decoder still re-reads the prolog and
 // invokes this hook. Returning the input verbatim keeps the byte
 // offsets stable.
@@ -41,7 +41,7 @@ func xmlCharsetReader(charset string, input io.Reader) (io.Reader, error) {
 // (empty if the file was already UTF-8 or had no declaration).
 //
 // When no declaration is present and the bytes are not valid UTF-8,
-// fall back to Windows-1252 (a Latin-1 superset) — this matches okapi's
+// fall back to Windows-1252 (a Latin-1 superset), this matches okapi's
 // tolerant behavior for legacy XLIFF files like
 // integration-tests/.../xliff/generalstructure.xlf.
 //
@@ -56,7 +56,7 @@ func transcodeToUTF8(raw []byte) (string, string, error) {
 			return sanitizeXMLControlChars(string(raw)), decl, nil
 		}
 		// Fallback: undeclared file with non-UTF-8 bytes. Decode as
-		// Windows-1252 — covers ISO-8859-1 too since 0x80-0x9F differ
+		// Windows-1252, covers ISO-8859-1 too since 0x80-0x9F differ
 		// only in unprintable region. Marks the result as if the file
 		// declared "windows-1252" so SimulateBrokenWindows1252Read can
 		// pick it up downstream.
@@ -88,7 +88,7 @@ func transcodeToUTF8(raw []byte) (string, string, error) {
 // §2.2 forbids these in well-formed documents; the encoding/xml decoder
 // rejects them even with Strict=false. Some real-world fixtures (e.g.
 // okapi's invalid_xml_entity.xlf with literal U+0003 AND `&#x03;`
-// references) expect tolerant handling — replacing keeps the rest of
+// references) expect tolerant handling, replacing keeps the rest of
 // the document parseable, matching okapi's `XLIFFFilter` behavior.
 func sanitizeXMLControlChars(s string) string {
 	out := s
@@ -288,7 +288,7 @@ type elemPos struct {
 func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
-	// across CLI/server/WASM — see core/safeio). The transcode below operates
+	// across CLI/server/WASM, see core/safeio). The transcode below operates
 	// on these budget-bounded bytes, so it is bounded too.
 	raw, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
 	if err != nil {
@@ -322,7 +322,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// directly. After a non-UTF-8 transcode this differs from the
 	// on-disk bytes. We keep a single full copy of the UTF-8 text here:
 	// the decoder reads from a bytes.Reader over it, per-unit bodies are
-	// sliced out of it, and the skeleton text is sliced from it too — so
+	// sliced out of it, and the skeleton text is sliced from it too, so
 	// there is no separate `[]byte(rawText)` duplicate.
 	content := []byte(rawText)
 
@@ -347,8 +347,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// pendingLayer holds the current <file>'s Layer until we leave the
 	// <header> (at <body> or </file>), so any <header> <note> elements
 	// can be attached to it as annotations before it is emitted. The
-	// emitted part stream is unchanged — the LayerStart still precedes
-	// every group/block in the body — only its emission point moves from
+	// emitted part stream is unchanged, the LayerStart still precedes
+	// every group/block in the body, only its emission point moves from
 	// the <file> start tag to the first body element.
 	var pendingLayer *model.Layer
 
@@ -584,6 +584,11 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				r.skelText(string(content[skelPos:ep.startOffset]))
 			}
 			refID := fmt.Sprintf("%d:%s", ep.blockIdx, ep.elemType)
+			if ep.endOffset > ep.startOffset {
+				// The bytes the ref stands in for, which the writer replays
+				// for a unit nothing edited (Writer.writeFromSkeleton).
+				r.skelOriginal(content[ep.startOffset:ep.endOffset])
+			}
 			r.skelRef(refID)
 			skelPos = ep.endOffset
 		}
@@ -616,21 +621,18 @@ func xmlSpaceAttr(attrs []xml.Attr) string {
 // gate at XLIFFFilter.java:2309: when xml:space="preserve", okapi
 // skips the `unwrap()` pre-pass and treats every inner space as
 // significant; otherwise it collapses runs of ASCII whitespace into
-// single spaces. Working from the raw seg-source bytes (segSourceRaw)
-// rather than the parsed segment list preserves the inter-mrk text
-// that participates in okapi's joinAll comparison — important for
-// fixtures whose mrks have no inter-mrk whitespace and whose source
-// has no joining whitespace either (e.g. about_the.htm.xlf id=3,
-// where the parsed segments alone would falsely match).
+// single spaces. The raw seg-source bytes (segSourceRaw) keep the
+// inter-mrk text that takes part in okapi's joinAll comparison. The
+// parsed segments alone would falsely match where neither the mrks nor
+// the source have joining whitespace (about_the.htm.xlf id=3).
 //
-// Used to gate the reader's "fall back to un-segmented source"
-// behavior under okapi-compat (matches okapi's "log error and use
-// source" decision when seg-source is inconsistent with source).
+// It gates the reader's fall back to the un-segmented source under
+// okapi-compat, as okapi logs an error and uses the source.
 func segSourceMatchesSource(segSourceRaw, source string, preserveWS bool) bool {
 	left := decodeBasicXMLEntities(stripInlineTags(segSourceRaw))
 	right := decodeBasicXMLEntities(stripInlineTags(source))
 	if preserveWS {
-		// xml:space="preserve" — every inner space is significant.
+		// xml:space="preserve", every inner space is significant.
 		return strings.TrimSpace(left) == strings.TrimSpace(right)
 	}
 	return collapseWS(left) == collapseWS(right)
@@ -748,7 +750,7 @@ type parsedAltTrans struct {
 // skeleton tracking is active), and any tokenizer error that abandoned the
 // unit half-read.
 //
-// content is the full input file's bytes — used to slice raw inner XML
+// content is the full input file's bytes, used to slice raw inner XML
 // for <source>/<target>/<seg-source> bodies. Slicing the raw input
 // preserves namespace prefixes (encoding/xml resolves them to URIs,
 // which loses the source's prefix mapping), original entity escaping,
@@ -790,14 +792,10 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 		preOff := int(decoder.InputOffset())
 		tok, err := decoder.Token()
 		if err != nil {
-			// Propagate. This loop abandons a half-read trans-unit, and the
-			// only reason the failure ever reached the caller was that the
-			// caller's own decoder.Token() re-reported the same latched
-			// error on its next iteration — an encoding/xml implementation
-			// detail, not a contract, and one that stripped the error of the
-			// context that says WHICH unit was lost. Naming the unit is the
-			// difference between "this file is malformed somewhere" and a
-			// pointer at the trans-unit whose content went missing.
+			// Propagate, naming the trans-unit this loop abandons half-read.
+			// The caller's own decoder.Token() would re-report the latched
+			// error, but that is an encoding/xml implementation detail, and
+			// its error does not say which unit was lost.
 			return nil, nil, fmt.Errorf("trans-unit %q: %w", tu.id, err)
 		}
 
@@ -897,7 +895,7 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 				segSrcEnd := int(decoder.InputOffset())
 				// Capture the raw inner-XML bytes so the okapi-compat
 				// "drop divergent seg-source" rule can compare source
-				// vs seg-source body-by-body — the parsed segment list
+				// vs seg-source body-by-body, the parsed segment list
 				// loses inter-mrk whitespace that participates in
 				// okapi's joined-content compare. The slice runs from
 				// the byte just past the opening `>` of <seg-source> to
@@ -931,7 +929,7 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 				// Harvest prose context entries (paramnotes,
 				// elementtitle, recordtitle) as note context. Identifier
 				// context-types (sourcefile, linenumber, …) are left in
-				// the skeleton — only human-readable prose is surfaced.
+				// the skeleton, only human-readable prose is surfaced.
 				tu.contexts = append(tu.contexts, parseContextGroup(decoder)...)
 				depth--
 			default:
@@ -950,19 +948,16 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 	}
 
 	// When the trans-unit has a <source> but no <target>, emit a
-	// synthetic position so the writer can inject a complete <target>.
-	// okapi places the new target right before the next sibling
-	// element after </source> (alt-trans, note, or </trans-unit> when
-	// nothing else follows), preserving any inter-element whitespace
-	// as the target's leading indent. Mirror that placement so the
-	// surrounding skeleton bytes match byte-for-byte.
+	// synthetic position where the writer can add a <target> for a
+	// translation it is given. okapi places the new target right before
+	// the next sibling element after </source> (alt-trans, note, or
+	// </trans-unit> when nothing else follows). Any inter-element
+	// whitespace stays as the target's leading indent, so the
+	// surrounding skeleton bytes match okapi's byte for byte.
 	//
-	// Two flavors based on segmentation state:
-	//   - target-inject:        unsegmented body (the typical case).
-	//   - target-inject-seg:    seg-source is present, so the body
-	//     wraps each segment in <mrk mtype="seg" mid="…"> matching
-	//     the source segmentation (what okapi emits in segmented
-	//     trans-units that still need a synthesized target).
+	// target-inject is the unsegmented form. target-inject-seg is for a
+	// unit with a seg-source, whose new target wraps each segment in
+	// <mrk mtype="seg" mid="…"> as the seg-source does.
 	if r.skeletonStore != nil && !hasTarget && sourceAfterClose >= 0 {
 		injectAt := nextSiblingStart
 		if injectAt < 0 {
@@ -988,11 +983,10 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 
 // readInnerXML reads all content until the matching end element. It
 // returns the inner XML as a string plus the byte offset (in the
-// decoder's input stream) where the matching close tag begins —
-// captured *before* consuming the EndElement token, so the caller can
-// build a skeleton-ref range that doesn't include the close tag (and
-// works for prefixed namespaces like `</x:source>` where the close-tag
-// length isn't `len("</source>")`).
+// decoder's input stream) where the matching close tag begins. The
+// offset is captured *before* consuming the EndElement token, so the
+// caller can build a skeleton-ref range that excludes the close tag,
+// also for a prefixed close tag like `</x:source>`.
 func readInnerXML(decoder *xml.Decoder) (string, int) {
 	var buf strings.Builder
 	depth := 1
@@ -1052,7 +1046,7 @@ func readInnerXML(decoder *xml.Decoder) (string, int) {
 //
 // DELIBERATELY not xmlesc.Text, which escapes every `>`. This narrower
 // reading is what keeps xliff output byte-identical to okapi's XLIFFWriter,
-// and the parity suite asserts those bytes — pointing this at the shared
+// and the parity suite asserts those bytes, pointing this at the shared
 // helper would move the goldens.
 func xmlEscapeText(s string) string {
 	s = strings.ReplaceAll(s, "&", "&amp;")
@@ -1098,7 +1092,7 @@ func parseSegSource(decoder *xml.Decoder) []segment {
 					buf.Reset()
 					currentSeg = &segment{mid: mid}
 				} else if currentSeg != nil {
-					// Non-seg mrk — write it as inline content
+					// Non-seg mrk, write it as inline content
 					buf.WriteString("<mrk")
 					for _, a := range t.Attr {
 						buf.WriteString(" ")
@@ -1155,7 +1149,7 @@ func parseSegSource(decoder *xml.Decoder) []segment {
 			if currentSeg != nil {
 				// CharData is already decoded (`&lt;b>` → `<b>`). The
 				// buffer is re-parsed downstream as XML, so re-escape
-				// here — otherwise text like `<b>` reads as a start tag
+				// here, otherwise text like `<b>` reads as a start tag
 				// and the inner text disappears from the native IR.
 				buf.WriteString(xmlEscapeText(string(t)))
 			}
@@ -1300,7 +1294,7 @@ func parseContextGroup(decoder *xml.Decoder) []parsedContext {
 
 // isProseContextType reports whether an XLIFF 1.2 context-type carries
 // human-readable prose worth surfacing as translator context. The
-// identifier types (sourcefile, linenumber, …) are excluded — they are
+// identifier types (sourcefile, linenumber, …) are excluded, they are
 // locations/keys, not prose, and stay in the skeleton.
 func isProseContextType(ctype string) bool {
 	switch ctype {
@@ -1338,7 +1332,7 @@ func readInnerXMLCharData(decoder *xml.Decoder) string {
 // with even where they repeat.
 //
 // XLIFF 1.2 requires `trans-unit/@id` to be unique within a `<file>`, and
-// documents in the wild repeat it — okapi's own PAS conformance corpus does.
+// documents in the wild repeat it, okapi's own PAS conformance corpus does.
 // model.IDBuilder is what separates them and model.DocumentID is what reads this
 // back; the rule and the reason are stated once, in core/model/blockid.go.
 const TransUnitIDProperty = model.PropDocumentID
@@ -1377,26 +1371,19 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 	useSegSource := len(tu.segSource) > 0
 	segSourceDivergent := false
 	if useSegSource && r.cfg != nil && r.cfg.OkapiCompat.UnwrapSingleSegMrk {
-		// Mirror okapi XLIFFFilter.java:2278 — when seg-source content
-		// disagrees with <source> content (CODE_DATA_ONLY compare with
-		// the same `unwrap()` pre-pass okapi runs on both containers),
-		// okapi LOGS an error and falls back to the un-segmented
-		// <source>. The seg-source segmentation is treated as
-		// inconsistent and dropped. The downstream writer post-pass
-		// (unwrapSingleSegMrkWhenSourceDiffers) drops the seg-source
-		// bytes; mirroring the same decision at read-time means the
-		// source segments and any synthesized target match the
-		// un-segmented source rather than the divergent segmentation.
-		// Without this, RB-12-Test02.xlf's id="11withWarning" emits a
-		// concatenation of the divergent seg-source segments instead
-		// of the single-segment source. The preserveWS flag mirrors
-		// XLIFFFilter.java:2309 — okapi only collapses whitespace via
-		// unwrap when xml:space ≠ "preserve"; in preserve mode every
-		// inner space is significant, so a fixture like
-		// about_the.htm.xlf (declares xml:space="preserve") that has
-		// "About the  Agent" (two spaces) in source vs
-		// "About the Agent" (one space) in seg-source is correctly
-		// flagged as divergent.
+		// Mirror okapi XLIFFFilter.java:2278. When seg-source content
+		// disagrees with <source> content (CODE_DATA_ONLY compare after
+		// the `unwrap()` pre-pass), okapi logs an error and falls back to
+		// the un-segmented <source>, dropping the segmentation. The
+		// writer post-pass (unwrapSingleSegMrkWhenSourceDiffers) drops
+		// the seg-source bytes, and the same decision here makes the
+		// source segments and any new target match the un-segmented
+		// source (RB-12-Test02.xlf, id="11withWarning").
+		//
+		// preserveWS mirrors XLIFFFilter.java:2309: okapi collapses
+		// whitespace only when xml:space is not "preserve". So
+		// about_the.htm.xlf, with "About the  Agent" in source and
+		// "About the Agent" in seg-source, is divergent.
 		if !segSourceMatchesSource(tu.segSourceRaw, tu.source, preserveWS) {
 			useSegSource = false
 			segSourceDivergent = true
@@ -1453,7 +1440,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 	// Mark the block when the reader dropped seg-source under okapi-
 	// compat so the writer post-process knows to strip the seg-source
 	// bytes (which still come through from the literal skeleton).
-	// When the reader kept seg-source, no marker is set — the writer
+	// When the reader kept seg-source, no marker is set, the writer
 	// preserves it untouched, matching okapi's "use the segmented
 	// content" branch (XLIFFFilter.java:2281-2291).
 	if segSourceDivergent {
@@ -1508,7 +1495,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		})
 	}
 	if hasTargetElem {
-		// Whether target was populated, empty, or self-closing —
+		// Whether target was populated, empty, or self-closing,
 		// preserve its attributes (state, state-qualifier, xml:lang,
 		// custom-namespace) so the writer can re-emit the complete
 		// element verbatim.
@@ -1527,7 +1514,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 
 	// Surface prose <context-group> entries (paramnotes, elementtitle,
 	// recordtitle) as block notes keyed by context-type. These are
-	// translator context, not translatable content — they ride in the
+	// translator context, not translatable content, they ride in the
 	// round-trip skeleton untouched; the note annotation makes them
 	// visible to ingestion without entering the MT payload.
 	for _, c := range tu.contexts {
@@ -1603,7 +1590,7 @@ func copyTargetAttrs(in []xml.Attr) []xml.Attr {
 // newTargetAttrsAnnotation converts an xml.Attr slice (from the
 // parser) into the wire-friendly Attr form. encoding/xml resolves
 // namespace prefixes to URIs in Name.Space, so we map the well-known
-// URIs back to their conventional prefixes (xml, xmlns) — otherwise
+// URIs back to their conventional prefixes (xml, xmlns), otherwise
 // the writer would emit `http://www.w3.org/XML/1998/namespace:lang`
 // which is invalid XML.
 func newTargetAttrsAnnotation(in []xml.Attr) *TargetAttrsAnnotation {
@@ -1704,7 +1691,7 @@ func parseInlineContent(innerXML string) []model.Run {
 				}})
 				// One text run per nested <sub> sub-flow, in tree order.
 				// The writer's IR walk re-encounters the sub during ph
-				// inner traversal and consumes these texts there — so
+				// inner traversal and consumes these texts there, so
 				// pseudo-translate / AI-translate transformations on the
 				// run text propagate into <sub>.
 				for _, sub := range subTexts {
@@ -1785,7 +1772,7 @@ func parseInlineContent(innerXML string) []model.Run {
 				depth--
 
 			default:
-				// Unknown inline element — skip content.
+				// Unknown inline element, skip content.
 			}
 
 		case xml.EndElement:
@@ -1847,21 +1834,21 @@ func readElementText(decoder *xml.Decoder) string {
 // readInlineCodeContent reads the content of an inline code element
 // (bpt/ept/ph/it) until its end tag, returning two things in parallel:
 //
-//   - data: the raw text content (the "native code" payload — e.g.
+//   - data: the raw text content (the "native code" payload, e.g.
 //     "<b>" inside `<bpt>`), for use as PlaceholderRun.Data and the
 //     downconversion path consumed by tools that don't see the native
 //     IR.
-//   - subTexts: one entry per translatable text node inside nested
+//   - subTexts: one entry per text node inside nested
 //     `<sub>` sub-flow elements, in the same tree order the writer
 //     will encounter them. The IR's Sub.Children has a separate Text
 //     node for each CharData chunk between nested elements (e.g.
 //     `[nested<ph>x</ph>still in sub]` is three children: Text("[nested"),
 //     Ph, Text("still in sub]")), so we must emit one subTexts entry
-//     per such Text node — not one concatenated string per sub — for
+//     per such Text node, not one concatenated string per sub, for
 //     the writer's run-substitution to align.
 //
 // Text inside nested code elements (ph/bpt/ept/it) within the sub is
-// treated as opaque native code, not a translatable sub-flow text.
+// treated as opaque native code, not sub-flow text.
 func readInlineCodeContent(decoder *xml.Decoder) (data string, subTexts []string) {
 	var dataBuf strings.Builder
 	var pending strings.Builder
@@ -2021,6 +2008,20 @@ func parseMrkSegmentsFromString(targetXML string) []segment {
 func (r *Reader) skelText(s string) {
 	if r.skeletonStore != nil && s != "" {
 		r.skelBuf.WriteString(s)
+	}
+}
+
+// skelOriginal flushes buffered text and records the source bytes the next
+// ref stands in for. The rendered half of the pair is empty: the XLIFF 1.2
+// writer decides from the block whether the unit is as it was read, rather
+// than by comparing what it renders.
+func (r *Reader) skelOriginal(original []byte) {
+	if r.skeletonStore != nil {
+		if r.skelBuf.Len() > 0 {
+			r.skeletonStore.WriteText(r.skelBuf.Bytes())
+			r.skelBuf.Reset()
+		}
+		r.skeletonStore.WriteOriginal(nil, original)
 	}
 }
 

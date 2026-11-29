@@ -61,7 +61,7 @@ const openxmlSourceRPrAnnotationKey = "openxml-source-rpr"
 // Fields["fragments"] holding a []string. Each entry is the
 // children-only XML of one source run's <w:rPr> (no <w:rPr>
 // wrapper), in the same order as the text-bearing entries of
-// `runs []textRun` (i.e. excluding sentinels and lone "\n" line
+// `runs []textRun` (i.e. excluding sentinels and line
 // breaks — see `commonRPrChildren` for the exact filtering rule).
 // An entry is the empty string when the corresponding run had no
 // rPr children at all.
@@ -108,14 +108,14 @@ const openxmlPerRunSrcRunStartAnnotationKey = "openxml-per-run-src-run-start"
 // run, aligned with perRunRPrFragments. The boolean is true when
 // the run was the FIRST textRun emitted from a fresh source <w:r>.
 // Same filtering rule as perRunRPrFragments (skip sentinels and
-// "\n" line breaks).
+// line breaks).
 func perRunSrcRunStartFlags(runs []textRun) []bool {
 	var out []bool
 	for _, r := range runs {
 		if isSentinel(r.text) {
 			continue
 		}
-		if r.text == "\n" {
+		if r.lineBreak {
 			continue
 		}
 		out = append(out, r.srcRunStart)
@@ -146,14 +146,14 @@ const openxmlPerRunInFieldDisplayAnnotationKey = "openxml-per-run-in-field-displ
 
 // perRunInFieldDisplayFlags returns one bool per text-bearing source
 // run, aligned with perRunRPrFragments. Same filtering rule as
-// perRunRPrFragments (skip sentinels and "\n" line breaks).
+// perRunRPrFragments (skip sentinels and line breaks).
 func perRunInFieldDisplayFlags(runs []textRun) []bool {
 	var out []bool
 	for _, r := range runs {
 		if isSentinel(r.text) {
 			continue
 		}
-		if r.text == "\n" {
+		if r.lineBreak {
 			continue
 		}
 		out = append(out, r.inFieldDisplay)
@@ -178,14 +178,14 @@ const openxmlPerRunSourceHadRPrAnnotationKey = "openxml-per-run-source-had-rpr"
 
 // perRunSourceHadRPrFlags returns one bool per text-bearing source
 // run, aligned with perRunRPrFragments. Same filtering rule as
-// perRunRPrFragments (skip sentinels and "\n" line breaks).
+// perRunRPrFragments (skip sentinels and line breaks).
 func perRunSourceHadRPrFlags(runs []textRun) []bool {
 	var out []bool
 	for _, r := range runs {
 		if isSentinel(r.text) {
 			continue
 		}
-		if r.text == "\n" {
+		if r.lineBreak {
 			continue
 		}
 		out = append(out, r.sourceHadRPr)
@@ -198,7 +198,7 @@ func perRunSourceHadRPrFlags(runs []textRun) []bool {
 //
 // The filtering rule mirrors `commonRPrChildren`: sentinel runs
 // (tab/image/footnoteRef/hyperlink wrappers/paragraph-level
-// opaque/field markup) and lone "\n" line breaks are skipped — they
+// opaque/field markup) and line breaks are skipped — they
 // don't carry text the writer reuses a per-run rPr for. The result
 // length therefore equals the number of text-bearing source runs.
 //
@@ -221,7 +221,7 @@ func perRunRPrFragments(runs []textRun) []string {
 		if isSentinel(r.text) {
 			continue
 		}
-		if r.text == "\n" {
+		if r.lineBreak {
 			continue
 		}
 		out = append(out, joinRPrChildren(r.props.rPrChildren))
@@ -276,7 +276,7 @@ func commonRPrChildren(runs []textRun) []rPrChild {
 		if isSentinel(r.text) {
 			continue
 		}
-		if r.text == "\n" {
+		if r.lineBreak {
 			continue
 		}
 		// A text-bearing run with no rPr at all clears the common

@@ -489,9 +489,10 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				// it into a synthesised pStyle, which the parity
 				// comparator resolves).
 				runs = append(runs, textRun{
-					text:  "\n",
-					props: props,
-					data:  brXML.String(),
+					text:      "\n",
+					props:     props,
+					data:      brXML.String(),
+					lineBreak: true,
 				})
 				if err := skipElement(d); err != nil {
 					return nil, err

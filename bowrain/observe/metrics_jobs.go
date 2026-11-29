@@ -8,9 +8,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-// Background-job and business metrics. These are the worker's golden signals —
-// the server exposes only HTTP metrics, so without these the entire async
-// pipeline (translation, extraction, brand-scan, convergence) is unobservable.
+// Background-job and business metrics: the worker's golden signals, and the
+// server's event-claim reports. Without them the async pipeline (translation,
+// extraction, brand-scan, convergence) is unobservable.
 
 var (
 	// JobsProcessedTotal counts terminal job outcomes by queue and result.
@@ -56,7 +56,7 @@ var (
 
 	// ConvergenceRunsTotal counts convergence-loop run outcomes.
 	// outcome ∈ {completed, parked, failed, canceled}. This is the core product
-	// loop — a rising failed/parked rate is a direct product-health signal.
+	// loop; a rising failed or parked rate is a direct product-health signal.
 	// PromQL: sum by (outcome) (rate(bowrain_convergence_runs_total[15m]))
 	ConvergenceRunsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -79,8 +79,8 @@ func ObserveJob(queue, outcome string, started time.Time) {
 // RegisterDBStats exposes a database/sql pool's live stats as gauges. Call once
 // per pool (name distinguishes multiple pools). Cheap: read on scrape.
 //
-// PromQL: bowrain_db_pool_in_use / bowrain_db_pool_open  (saturation)
-// Alert:  bowrain_db_pool_wait_count increasing → pool too small
+// PromQL: bowrain_db_pool_in_use / bowrain_db_pool_open (saturation)
+// Alert: bowrain_db_pool_wait_count increasing → pool too small
 func RegisterDBStats(db *sql.DB, name string) {
 	labels := prometheus.Labels{"pool": name}
 	factory := promauto.With(prometheus.DefaultRegisterer)
@@ -101,3 +101,18 @@ func RegisterDBStats(db *sql.DB, name string) {
 		Help: "Total number of connections waited for (monotonic).",
 	}, func() float64 { return float64(db.Stats().WaitCount) })
 }
+
+// EventClaimsReportedTotal counts the event claims the claim sweeper
+// reported, by consumer and kind: "stopped" for an act that was claimed and
+// never ended, "failed" for one that ended in an error. Neither is repeated,
+// so each needs a person. consumer is a fixed consumer-group name.
+// PromQL: sum by (consumer, kind) (increase(bowrain_event_claims_reported_total[1h]))
+var EventClaimsReportedTotal = promauto.NewCounterVec(
+	prometheus.CounterOpts{
+		Namespace: "bowrain",
+		Subsystem: "event_claims",
+		Name:      "reported_total",
+		Help:      "Event claims reported by the sweeper, by consumer and kind (stopped|failed).",
+	},
+	[]string{"consumer", "kind"},
+)

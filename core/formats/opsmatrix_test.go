@@ -74,9 +74,15 @@ var (
 	targetWord = substitution{from: "employons", to: "utilisons"}
 )
 
-// respelling is a byte sequence a writer spells its own way on every write,
-// edited or not.
-type respelling struct{ from, to, reason string }
+// respelling is a byte sequence a writer spells its own way. With no edition
+// it is respelled on every write, edited or not. With an edition it is
+// respelled only by an operation on that edition: the writer writes an element
+// nothing edited as it was read, and spells its own way only the elements it
+// renders, so from names bytes inside that edition's element.
+type respelling struct {
+	from, to, reason string
+	edition          editionRole
+}
 
 // opsFixture is one row of the matrix: a format and its template.
 type opsFixture struct {
@@ -215,9 +221,6 @@ func opsMatrix() []opsFixture {
 		{format: "odf", template: "odf.tmpl"},
 		{
 			format: "openxml", template: "openxml.tmpl",
-			unkept: map[string]map[string][]unkeptLoss{
-				"line_break_after@source": {"paragraph": readsBackOther("the writer writes the line break as a break, which reads back as an inline code (#3885)")},
-			},
 			normalized: map[string]string{
 				"word/document.xml": "the writer re-serializes the document part from the skeleton on every write " +
 					"(see containerMemberNormalised in sourceedit_test.go)",
@@ -264,12 +267,20 @@ func opsMatrix() []opsFixture {
 			format: "xliff", template: "xliff.xlf.tmpl", target: "fr",
 			respelled: []respelling{
 				{
-					from: "&lt;b&gt;</bpt>", to: "&lt;b></bpt>",
-					reason: "the writer renders a code's content from the parsed tree, which keeps no record of a > written as &gt;",
+					from: `we <bpt id="3">&lt;b&gt;</bpt>`, to: `we <bpt id="3">&lt;b></bpt>`,
+					edition: sourceEdition, reason: xliffRendersEdited,
 				},
 				{
-					from: "&lt;/b&gt;</ept>", to: "&lt;/b></ept>",
-					reason: "the writer renders a code's content from the parsed tree, which keeps no record of a > written as &gt;",
+					from: `&lt;/b&gt;</ept> <ph id="4">%s</ph></source>`, to: `&lt;/b></ept> <ph id="4">%s</ph></source>`,
+					edition: sourceEdition, reason: xliffRendersEdited,
+				},
+				{
+					from: `nous <bpt id="3">&lt;b&gt;</bpt>`, to: `nous <bpt id="3">&lt;b></bpt>`,
+					edition: targetEdition, reason: xliffRendersEdited,
+				},
+				{
+					from: `&lt;/b&gt;</ept> <ph id="4">%s</ph></target>`, to: `&lt;/b></ept> <ph id="4">%s</ph></target>`,
+					edition: targetEdition, reason: xliffRendersEdited,
 				},
 			},
 		},
@@ -290,6 +301,12 @@ var (
 	cueEndsAtBlankLine = readsBackWithout("a cue ends at the blank line after its text, and the reader gives it without the line break (#3886)")
 	jsxTextEdge        = readsBackWithout("the writer writes it beside the tag, where JSX renders a space, and the reader gives the text without it (#3880)")
 )
+
+// xliffRendersEdited is why the XLIFF 1.2 writer respells a code's content in
+// an element an operation edited: it renders that element from the parsed
+// tree, which keeps no record of a > written as &gt;. An element nothing
+// edited is written as it was read (#3906).
+const xliffRendersEdited = "the writer renders an edited element's code content from the parsed tree, which keeps no record of a > written as &gt;"
 
 // arbFlattens is why set_content with an ARB message's edit text is refused
 // on a message holding a plural or select.
@@ -350,6 +367,9 @@ func (fx opsFixture) render(t *testing.T, op *matrixOp) opsDocument {
 			out = op.want(tmpl)
 		}
 		for _, r := range fx.respelled {
+			if r.edition != "" && (op == nil || op.edition != r.edition) {
+				continue
+			}
 			out = strings.ReplaceAll(out, r.from, r.to)
 		}
 		return out

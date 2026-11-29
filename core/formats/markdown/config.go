@@ -35,8 +35,9 @@ type Config struct {
 	// Default true (nonTranslatableBlockQuotes=false).
 	nonTranslatableBlockQuotes bool
 
-	// TranslateHTMLBlocks controls whether HTML blocks are translatable.
-	// Default false = emitted as Data.
+	// TranslateHTMLBlocks makes each HTML block one translatable Block
+	// holding its raw markup. Default false: the HTML subfilter reads the
+	// block, so tags stay skeleton and the text between them is extracted.
 	TranslateHTMLBlocks bool
 
 	// UnescapeBackslashCharacters controls whether backslash-escaped

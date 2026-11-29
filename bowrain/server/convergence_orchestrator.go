@@ -28,7 +28,7 @@ import (
 
 // This file is the server venue of the convergence loop (strategy
 // 2026-07-kapi-up doc 03): it drives the SAME venue-neutral
-// core/convergence.Loop the CLI drives, wired with server-backed IO —
+// core/convergence.Loop the CLI drives, wired with server-backed IO,
 // coverage derived from the block store, production via the translation job
 // queue. Every emitted convergence.Event is persisted (SSE replay) and fanned
 // out live to subscribers. The run entity + REST/SSE live alongside.
@@ -128,7 +128,7 @@ func (o *convergenceOrchestrator) addRunTokens(runID string, tokens int) {
 	o.tokens[runID] += tokens
 }
 
-// takeRunTokens reads and clears a run's accumulated AI token usage — called
+// takeRunTokens reads and clears a run's accumulated AI token usage, called
 // once, at the terminal state, so the map never grows past the in-flight runs.
 func (o *convergenceOrchestrator) takeRunTokens(runID string) int {
 	o.mu.Lock()
@@ -152,28 +152,29 @@ const convergeOnPushGroup = "convergence-onpush"
 // Manual projects run only on demand.
 //
 // A durable consumer group preserves its acknowledged position across restarts
-// and assigns each event to one instance. Replayed events may start an extra run;
-// already-converged state produces no work. StartRun's active-run guard joins an
-// existing run when replay races with one in progress.
+// and assigns each event to one instance. Each event starts at most one run: the
+// start is claimed by event id, so a redelivery after the run has ended starts
+// no second one (whose completion would deliver to the forge again). StartRun's
+// active-run guard joins an existing run when two events race.
 func (s *Server) subscribeConvergeOnPush() {
 	if s.EventBus == nil || s.convergence == nil {
 		return
 	}
 	// One group subscription dispatching on event type: a group handler
-	// receives every event (no bus-side type filter — the same shape as the
+	// receives every event (no bus-side type filter, the same shape as the
 	// audit/notifications/automations group consumers). Two SubscribeGroup
 	// calls with the same name would be competing consumers splitting the
 	// stream between them, not two filtered feeds.
 	//
-	// The handler always acknowledges. Everything it can fail at is logged and
-	// re-derivable — a run that could not start over already-converged state
-	// would find nothing pending anyway — and a redelivery is a second attempt
-	// at the same run, which StartRun's active-run guard collapses.
+	// Everything the start can fail at is logged and re-derivable: a run that
+	// could not start over already-converged state would find nothing pending
+	// anyway. The one failure returned is a claim that could not be taken, so
+	// the event is delivered again with no run started.
 	s.EventBus.SubscribeGroup(convergeOnPushGroup, func(ev platev.Event) error {
 		switch ev.Type {
 		case platev.EventPushCompleted:
 			// A completed push starts a run for on-push projects.
-			s.startOnPushRun(ev, "push")
+			return s.startOnPushRun(ev, "push")
 		case platev.EventProjectUpdated:
 			// Adding a target locale is also new work the on-push policy should
 			// absorb: the old auto-translate-new-locale automation was removed,
@@ -184,15 +185,16 @@ func (s *Server) subscribeConvergeOnPush() {
 			if ev.Data["new_locales"] == "" {
 				return nil // only a locale addition warrants a run
 			}
-			s.startOnPushRun(ev, "push")
+			return s.startOnPushRun(ev, "push")
 		}
 		return nil
 	})
 }
 
 // startOnPushRun starts a convergence run for the event's project when its
-// policy is on-push. Shared by the push-completed and new-locale triggers.
-func (s *Server) startOnPushRun(ev platev.Event, trigger string) {
+// policy is on-push, once per event id. Shared by the push-completed and
+// new-locale triggers. The error is the claim's.
+func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	// Receipt + every exit reason logged: a silently dropped push event is
 	// indistinguishable from a bus delivery failure without these lines.
 	slog.Info("convergence: push event received",
@@ -200,7 +202,7 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) {
 	if ev.ProjectID == "" || s.ContentStore == nil || s.convergence == nil {
 		slog.Warn("convergence: on-push skipped",
 			"reason", "missing project id or orchestrator wiring", "project", ev.ProjectID)
-		return
+		return nil
 	}
 	// Event-bus callback: a run is the project's own clock and must outlive
 	// the request that published the event, so no request context applies.
@@ -209,18 +211,22 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) {
 	if err != nil {
 		slog.Warn("convergence: on-push skipped",
 			"reason", "project lookup failed", "project", ev.ProjectID, "error", err)
-		return
+		return nil
 	}
 	if platstore.NormalizeConvergePolicy(proj.ConvergePolicy) != platstore.ConvergePolicyOnPush {
 		slog.Info("convergence: on-push skipped",
 			"reason", "policy is manual", "project", ev.ProjectID, "policy", proj.ConvergePolicy)
-		return // manual: no run
+		return nil // manual: no run
 	}
 	// The push event names the stream its content landed on; the run it
 	// triggers derives and produces on that same stream.
-	if _, _, err := s.convergence.StartRun(ctx, ev.ProjectID, ev.Data["stream"], trigger, nil); err != nil {
-		slog.Warn("convergence: on-push start failed", "project", ev.ProjectID, "error", err)
-	}
+	return s.actOnce(convergeOnPushGroup, ev, func() error {
+		_, _, err := s.convergence.StartRun(ctx, ev.ProjectID, ev.Data["stream"], trigger, nil)
+		if err != nil {
+			slog.Warn("convergence: on-push start failed", "project", ev.ProjectID, "error", err)
+		}
+		return event.ClassError("start_run", err)
+	})
 }
 
 // SweepInterruptedRuns reconciles zombie runs on startup: any run left in
@@ -245,7 +251,7 @@ func (o *convergenceOrchestrator) SweepInterruptedRuns(ctx context.Context) {
 // project. The returned bool reports whether a NEW run was started (false when
 // an existing running run was returned, so the handler can answer 200 vs 201).
 // StartRun starts (or joins) a run scoped to one stream. An empty stream means
-// "main" — the pre-stream behavior every existing caller keeps.
+// "main", the pre-stream behavior every existing caller keeps.
 func (o *convergenceOrchestrator) StartRun(ctx context.Context, projectID, stream, trigger string, locales []string) (*bstore.ConvergenceRun, bool, error) {
 	store := o.server.ConvergenceRunStore
 	if store == nil {
@@ -288,7 +294,7 @@ func (o *convergenceOrchestrator) StartRun(ctx context.Context, projectID, strea
 
 // Cancel stops a run. It signals the in-process loop when this replica owns it,
 // and ALWAYS persists a terminal state on the DB row when the run is still
-// running — so a run adopted from another replica or orphaned by a restart is
+// running, so a run adopted from another replica or orphaned by a restart is
 // reconciled rather than left 'running' (F3). The bool reports whether a live
 // loop was signaled.
 func (o *convergenceOrchestrator) Cancel(ctx context.Context, run *bstore.ConvergenceRun) (bool, error) {
@@ -375,7 +381,7 @@ func (o *convergenceOrchestrator) awaitPushApplies(ctx context.Context, run *bst
 }
 
 // runSettleSource is the server run's source-first phase (epic 019): it settles
-// the source once at the start of a run — before any target locale is produced —
+// the source once at the start of a run, before any target locale is produced,
 // stamps each source block's source status, and reports how many blocks remain
 // below the translate_after level. It emits a settle_source stage event so a surface can show the
 // run "settling your source" and records the blocked-on-source count on the run
@@ -385,7 +391,7 @@ func (o *convergenceOrchestrator) awaitPushApplies(ctx context.Context, run *bst
 func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bstore.ConvergenceRun, emit *convergence.Emitter) settleResult {
 	// Announce the phase BEFORE the work: first-run settlement over a large
 	// corpus reads and rewrites every source block, which can take tens of
-	// minutes — and a run whose current_stage stays empty for that long is
+	// minutes, and a run whose current_stage stays empty for that long is
 	// indistinguishable from a dead one. The level is resolved up front only to
 	// keep an opted-out project event-free.
 	if cs := o.server.ContentStore; cs != nil {
@@ -430,7 +436,7 @@ func (o *convergenceOrchestrator) runSettleSource(ctx context.Context, run *bsto
 func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.ConvergenceRun, funcs convergence.LoopFuncs) {
 	// A convergence run has no HTTP request ID, but the run ID is the handle the
 	// user sees (it is in the run URL). Seed it as the correlation ID so every
-	// *Context log line during this run — and any Sentry event — carries
+	// *Context log line during this run, and any Sentry event, carries
 	// request_id=<run.ID>, unifying the background-run and per-request ID spaces.
 	ctx = observe.WithRequestID(ctx, run.ID)
 
@@ -461,7 +467,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 		seq, err := store.AppendEvent(context.WithoutCancel(ctx), run.ID, payload)
 		if err != nil {
 			// The persisted log is the source of truth for SSE replay. If the
-			// event didn't persist, do NOT broadcast a frame{seq:0} — every
+			// event didn't persist, do NOT broadcast a frame{seq:0}, every
 			// subscriber's dedupe would drop it and it would be absent from
 			// replay too (F4). Subscribers heal from the store on the next
 			// reconcile tick once persistence recovers.
@@ -506,12 +512,11 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// run (cancellation surfaces as a loop error too, so it is checked first and
 	// gets a clean message rather than "context canceled").
 	//
-	// A typed stall (e.g. a credit refusal) is NOT a hard failure: the loop
-	// returns it as an error because Produce could not advance, but the correct
-	// outcome is a PARKED run with a machine-readable stall_reason and a human
-	// message — work so far is saved, and the UI/analytics can offer the next
-	// action (buy credits / add a key). So the stall sentinel is matched before
-	// the generic failed branch (theme C).
+	// A typed stall (e.g. a credit refusal) is not a hard failure. The loop
+	// returns it as an error because Produce could not advance, but the run
+	// parks with a machine-readable stall_reason and a message. Work so far is
+	// saved, and the app can offer the next action (buy credits, add a key).
+	// So the stall sentinel is matched before the generic failed branch.
 	run.StallReason = convergence.StallNone
 	var stall *stallError
 	switch {
@@ -550,7 +555,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 
 	// Emit the terminal done event (venue policy, after the loop) so every
 	// subscriber sees the same closing frame the CLI venue emits. State carries
-	// the REAL outcome — converged | parked | canceled | failed — so a caller
+	// the REAL outcome, converged | parked | canceled | failed, so a caller
 	// never mistakes a failed/canceled run for parked work and exits 0 (F2); the
 	// stall_reason rides the same frame so the UI can label WHY a parked run
 	// stopped without a second round-trip. The store's state strings are exactly
@@ -565,7 +570,7 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	run.Standing = standing.Locales()
 	// The last write the run makes, and the one that moves it out of "running".
 	// Losing it leaves the row running forever, and the active-run guard then
-	// refuses every new run for that project — a silent stop, not a slow one.
+	// refuses every new run for that project, a silent stop, not a slow one.
 	// Nothing here can retry it, but it must not go unrecorded.
 	if err := store.UpdateRun(context.WithoutCancel(ctx), run); err != nil {
 		slog.ErrorContext(ctx, "convergence: failed to write the final run row; the run may stay marked running",
@@ -574,8 +579,8 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 
 	// Hold-on-source is a first-class outcome (epic 019): when the run parked
 	// because the source is below the translate_after level, create the source-review task(s) for
-	// the un-ready source — reusing the existing create_source_review automation
-	// — so the user has a clear next action ("settle your source first") instead
+	// the un-ready source, reusing the existing create_source_review automation
+	// so the user has a clear next action ("settle your source first") instead
 	// of a silent hold. Only for the source-not-ready reason; other parks route
 	// to the translation review queue below.
 	if run.State == bstore.ConvergenceRunParked && run.StallReason == convergence.StallSourceNotReady {
@@ -603,16 +608,14 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 
 	// Announce the terminal state on the bus: the forge delivery tier, the
 	// activity recorder, and any future subscriber react to finished runs
-	// without polling the run store. Published for every terminal state —
+	// without polling the run store. Published for every terminal state,
 	// subscribers filter; a canceled or failed run must be as observable as a
 	// converged one.
 	//
 	// The frame carries the workspace and the run's outcome, not just its id.
-	// The activity recorder files every entry under the workspace SLUG, so an
-	// event that named only the project landed in the feed under no workspace
-	// at all — the same omission the knowledge events had (publishKnowledgeEvents)
-	// — and the standing counts are what let the feed line say what the run did
-	// rather than merely that it ended.
+	// The activity recorder files every entry under the workspace slug, so an
+	// event naming only the project would land under no workspace. The
+	// standing counts let the feed line say what the run did.
 	if o.server.EventBus != nil {
 		wsID := o.projectWorkspaceID(context.WithoutCancel(ctx), run.ProjectID)
 		locales, produced := runOutcomeCounts(run)
@@ -645,33 +648,20 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 }
 
 // deriveFunc builds the server venue's Derive: coverage from the block store,
-// gated on full block coverage AND the project's bound checks — the same
-// two conditions the local venue applies (F6). A locale reaches its gate only
-// when every translatable block has a target AND none fails the checks; a
-// failing block demotes its unit below the gate, so a connected `kapi up`
-// parks on failing terminology/length checks exactly like local `up` rather
-// than silently claiming converged.
+// gated on full block coverage and the project's bound checks, as the local
+// venue does. A locale reaches its gate only when every translatable block has
+// a target and none fails the checks.
 //
-// A target is counted only while it translates the source the block holds AND
-// nobody has turned it down. The ledger grades every recorded basis against the
-// current source in one grouped query (tallyDecisionBasis), and a unit whose
-// basis is stale and that the platform has not yet drafted against the current
-// source is withheld from the produced count, which is what the local venue's
-// coverage does with AddStale (host/coverage.go). So a run started by a source
-// change has pending work and calls Produce for the re-draft. A stale unit the
-// platform HAS drafted against the current source counts as produced again: its
-// decision stays withdrawn until a person re-reviews the draft, and that is the
-// reviewer's work, not the loop's. It keeps the locale's ship state pending
-// (applyShipStates, DeriveShipState) without keeping the run pending on
-// production, so a decided unit is drafted once per source change rather than
-// once per pass.
+// A target counts only while it translates the block's current source and
+// nobody has turned it down. A stale unit the platform has not drafted against the current
+// source is withheld, as AddStale does locally (host/coverage.go), so a source
+// change gives the run work. A stale unit already drafted counts as produced:
+// its re-review is a person's work, and it keeps the ship state pending
+// without keeping the run producing.
 //
-// A REJECTION is withheld on the same terms and read from the same mark. It
-// moves neither hash, so the stale grading cannot see it, and the tally counts
-// it separately (DecisionBasisTally.RejectedOwed, disjoint from Owed). The
-// rejection clears the draft mark, which buys the unit exactly one more draft:
-// once the pass has stamped the mark again the unit counts as produced and
-// waits on the next verdict, and a second rejection owes a second draft.
+// A rejection is withheld from the same mark and counted apart
+// (DecisionBasisTally.RejectedOwed). It clears the draft mark, which buys the
+// unit one more draft; a second rejection owes a second draft.
 func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFilter []string) func(context.Context) (convergence.PassState, error) {
 	s := o.server
 	filter := map[string]bool{}
@@ -712,8 +702,8 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 		// Coverage first, and only for the locales the dashboard stats cannot
 		// answer for. The stats are ITEM-scoped (GetBlockStats scopes its block
 		// query to the stream's item rows), so blocks ingested without item
-		// bookkeeping — the historical connector-fetch path stored blocks
-		// item-less — are invisible to them and the locale would false-read as
+		// bookkeeping, the historical connector-fetch path stored blocks
+		// item-less, are invisible to them and the locale would false-read as
 		// at-gate ("Up to date") over real pending work. The block store is the
 		// truth for pending-work derivation: a translatable block lacking a
 		// target for a CONFIGURED locale is pending, item rows or not.
@@ -741,7 +731,7 @@ func (o *convergenceOrchestrator) deriveFunc(projectID, stream string, localeFil
 			return convergence.PassState{}, fmt.Errorf("grade decision basis: %w", err)
 		}
 
-		// Resolve each locale's totals, then check only the fully covered ones —
+		// Resolve each locale's totals, then check only the fully covered ones,
 		// a check pass is pointless below full coverage, the locale is pending
 		// regardless.
 		type localeState struct {
@@ -819,7 +809,7 @@ type coverageCounts struct {
 
 // blockCoverage derives coverage directly from the stored blocks for every
 // locale asked about. It is the item-bookkeeping-free fallback the derive uses
-// when the dashboard stats see zero units — the pending-work question ("does a
+// when the dashboard stats see zero units, the pending-work question ("does a
 // translatable block lack a target for a configured locale?") must never depend
 // on item rows existing.
 //
@@ -869,7 +859,7 @@ func blockCoverage(
 }
 
 // countFailingBlocks runs the project's checks over each locale's translated
-// blocks and returns how many carry an error-severity finding — the units the
+// blocks and returns how many carry an error-severity finding, the units the
 // gate must demote. At full coverage every translatable block has a target for
 // the locale, so the check tool always reads a real translation.
 //
@@ -916,13 +906,14 @@ func countFailingBlocks(
 
 // produceFunc builds the server venue's Produce: enqueue the missing-block
 // translation jobs for one locale, wait for the job queue to drain them, and
-// stream progress. Progress (Done) is counted in BLOCKS — the translated-block
-// count for the locale — to match the block-count Units denominator the loop's
-// locale_start carries. Job counts (one job per item) would render e.g. 3/500
-// for a 3-item, 500-block locale (F9).
-// runID scopes the pass's reported AI token usage to the run, so the terminal
-// event can report what the run ACTUALLY spent (grant sizing); it may be empty
-// (tests driving a bare produce), which simply reports no usage.
+// stream progress. Progress (Done) is counted in blocks, the locale's
+// translated-block count. That matches the block-count Units denominator the
+// loop's locale_start carries. Job counts (one job per item) would render
+// 3/500 for a 3-item, 500-block locale.
+//
+// runID scopes the pass's AI token usage to the run, so the terminal event
+// reports what the run spent. It is empty in tests that drive a bare produce,
+// which report no usage.
 func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) func(context.Context, string, int, *convergence.Emitter) (convergence.PassProduction, error) {
 	s := o.server
 	return func(ctx context.Context, locale string, pass int, emit *convergence.Emitter) (convergence.PassProduction, error) {
@@ -952,12 +943,12 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		}
 
 		// Source-first convergence: before spawning translation jobs, drop
-		// any item whose source blocks are ALL below the translate_after level — those hold on
+		// any item whose source blocks are ALL below the translate_after level, those hold on
 		// source rather than translating an unsettled source. A partially-ready
 		// item stays (the worker translates only its ready blocks). When the
 		// whole locale has nothing producible AND some source is held, terminate
 		// with source_not_ready so the run parks on source review instead of
-		// spinning — no AI spend, no discarded work.
+		// spinning, no AI spend, no discarded work.
 		producible, blockedItems, gErr := o.gateItemsBySource(ctx, projectID, itemNames)
 		if gErr != nil {
 			return convergence.PassProduction{}, gErr
@@ -974,7 +965,7 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// A credit refusal returns errStallNeedsCredits (not a silent empty
 		// list): propagate it so driveWith labels the run's stall_reason
 		// (needs_credits) instead of parking with no reason (theme C). Work so
-		// far is untouched — the refusal spawns nothing, it discards nothing.
+		// far is untouched, the refusal spawns nothing, it discards nothing.
 		// The orchestrator's derivation (stats, pending work, gates) is
 		// main-scoped throughout, so its produce step stays on main too;
 		// stream-scoped convergence arrives with the orchestrator, not here.
@@ -988,11 +979,11 @@ func (o *convergenceOrchestrator) produceFunc(projectID, stream, runID string) f
 		// Job completion is the "this pass is done producing" signal; the
 		// translated-BLOCK count is the reported progress. Each poll refreshes
 		// the run's last_activity from the newest job updated_at so a "slow but
-		// alive" run is distinguishable from a stalled one (theme D). content memory-first
-		// convergence (theme A2): each translation job records how many blocks it
-		// filled from the project content memory (recycled) vs. sent to the AI translator; we
-		// sum those splits across the locale's jobs so the run reports a truthful
-		// "content memory N · AI M" instead of attributing everything to AI.
+		// alive" run is distinguishable from a stalled one. Each translation
+		// job records how many blocks it recycled from the project's content
+		// memory and how many it sent to the AI translator. The splits are
+		// summed across the locale's jobs, so the run reports both counts
+		// instead of attributing everything to AI.
 		translated := 0
 		// A sibling locale that stopped the run on a provider limit cancels
 		// this context too; this locale's queued jobs would meet the same
@@ -1099,8 +1090,8 @@ func (o *convergenceOrchestrator) workspaceSlug(ctx context.Context, proj *plats
 // run should fan out, reusing the retired create-review-tasks automation's
 // logic (on by default; a project opting out via workflow_enabled=false
 // creates none; deduped per locale). The synthetic
-// event carries the linkage the old rule carried — run_id plus the run's items
-// — so each task points back at the work that produced it (F11).
+// event carries the linkage the old rule carried, run_id plus the run's items
+// so each task points back at the work that produced it (F11).
 func (o *convergenceOrchestrator) createCompletionReviewTasks(ctx context.Context, run *bstore.ConvergenceRun) {
 	items := ""
 	if o.server.ContentStore != nil {
@@ -1125,8 +1116,8 @@ func (o *convergenceOrchestrator) createCompletionReviewTasks(ctx context.Contex
 // parks because the source is below the translate_after level, it fans out the "Review source
 // content before translation" task by reusing the existing create_source_review
 // automation (Bowrain AD-014). The synthetic event carries the run/items linkage
-// and the blocked-on-source count so the task — and the source review queue it
-// lands in — points back at the run that held. It also publishes
+// and the blocked-on-source count so the task, and the source review queue it
+// lands in, points back at the run that held. It also publishes
 // EventSourceReviewCompleted's counterpart trigger so any subscriber wired to
 // source review reacts. A settled source (or a lowered translate_after level) lets the next run
 // translate.
@@ -1251,7 +1242,7 @@ func (o *convergenceOrchestrator) skipQueuedJobs(ctx context.Context, pushID str
 // refused to produce (a zero-credit workspace). Work so far is saved; add
 // credits and resume. Credits are a platform concept, so this reason lives with
 // the server rather than in the framework's open StallReason vocabulary. The
-// wire value is fixed — it is carried on run events and persisted on run rows.
+// wire value is fixed, it is carried on run events and persisted on run rows.
 const StallNeedsCredits convergence.StallReason = "needs_credits"
 
 // errStallNeedsCredits is the typed refusal a zero-credit platform-key
@@ -1291,7 +1282,7 @@ var errStallNoTargetLocales = &stallError{
 // would translate is below the translate_after level: rather than fan an unsettled,
 // non-compliant, un-term-checked source out to N locales (only to redo it when the
 // source changes), the run HOLDS on source and routes to source review. This is
-// a first-class outcome — no AI is spent, no work is discarded — distinct from
+// a first-class outcome, no AI is spent, no work is discarded, distinct from
 // an out-of-credits stall (strategy 2026-07-dogfood doc 07 / roadmap epic 019).
 var errStallSourceNotReady = &stallError{
 	reason:  convergence.StallSourceNotReady,
@@ -1303,8 +1294,8 @@ var errStallSourceNotReady = &stallError{
 // no_progress (genuine pending work the flow cannot advance unaided). This is
 // the "real pending review" case, distinct from an out-of-credits block.
 //
-// It deliberately does NOT return source_not_ready: a partial run — one that
-// translated the ready items and left only the source-held remainder pending —
+// It deliberately does NOT return source_not_ready: a partial run, one that
+// translated the ready items and left only the source-held remainder pending,
 // still produced real translations that must enter the translation review
 // queue. Labeling it source_not_ready would route it to source review and skip
 // the completion tasks (driveWith), stranding the translated work. A PURE hold
@@ -1340,8 +1331,8 @@ func (o *convergenceOrchestrator) trackRunStarted(ctx context.Context, run *bsto
 // coarse content memory/AI attribution + duration so the fleet-wide "where do runs stall"
 // question is answerable (theme D / D3). Never carries content.
 //
-// It also carries the run's bucketed MAGNITUDE — what it actually spent, and
-// how much of its work TM covered for free — plus the first-run cohort marker,
+// It also carries the run's bucketed MAGNITUDE, what it actually spent, and
+// how much of its work TM covered for free, plus the first-run cohort marker,
 // so "how big must the new-workspace grant be to cover a first project?" is
 // answerable from realized spend rather than from a yes/no coverage flag.
 func (o *convergenceOrchestrator) trackRunCompleted(ctx context.Context, run *bstore.ConvergenceRun, standing *convergence.Standing) {
@@ -1356,8 +1347,8 @@ func (o *convergenceOrchestrator) trackRunCompleted(ctx context.Context, run *bs
 }
 
 // runCompletedProps builds the convergence_run_completed payload. Split out of
-// the capture so the taxonomy — every value bucketed, nothing carrying content
-// — is directly testable. tokens is the AI token usage the run's translation
+// the capture so the taxonomy, every value bucketed, nothing carrying content
+// is directly testable. tokens is the AI token usage the run's translation
 // jobs reported; firstRun is the cold-start cohort marker.
 func runCompletedProps(run *bstore.ConvergenceRun, standing *convergence.Standing, workspaceID string, tokens int, firstRun bool) map[string]any {
 	viaMemory, viaAI := 0, 0
@@ -1383,7 +1374,7 @@ func runCompletedProps(run *bstore.ConvergenceRun, standing *convergence.Standin
 	// Grant sizing: what the run ACTUALLY cost (the tokens its translation jobs
 	// reported, priced at the platform's 1 token ≈ 1 credit rate) and how much of
 	// its produced work TM covered for free. Realized spend is censored by the
-	// balance — a run that ran out parks with needs_credits — so it is read
+	// balance, a run that ran out parks with needs_credits, so it is read
 	// together with the uncensored demand on convergence_estimate_computed.
 	props[analytics.PropConsumedCreditsBucket] = analytics.CreditBucket(billing.TokensToCredits(tokens))
 	props[analytics.PropMemoryLeveragePctBucket] = analytics.SharePercentBucket(viaMemory, viaMemory+viaAI)
@@ -1392,12 +1383,12 @@ func runCompletedProps(run *bstore.ConvergenceRun, standing *convergence.Standin
 }
 
 // isFirstConvergenceRun reports whether no convergence run precedes the given
-// one anywhere in the workspace — the cold-start cohort marker (`first_run`).
+// one anywhere in the workspace, the cold-start cohort marker (`first_run`).
 // Scope is the WORKSPACE, not the project: the question the one-time grant has
 // to answer is "does a brand-new workspace's first project fit inside it", and
 // a second project's first run is no longer cold-start. It degrades to project
 // scope when the workspace is unknown (anonymous/self-hosted projects), and to
-// false when the run store is unavailable — analytics never fail an operation.
+// false when the run store is unavailable, analytics never fail an operation.
 //
 // runID is excluded from the probe (the row usually already exists), so the
 // answer is identical whether it is asked at start or at the terminal state.
@@ -1422,7 +1413,7 @@ func (s *Server) isFirstConvergenceRun(ctx context.Context, workspaceID, project
 	return !had
 }
 
-// workspaceProjectIDs lists the workspace's project ids (nil when unknown) —
+// workspaceProjectIDs lists the workspace's project ids (nil when unknown),
 // the scope of the workspace-wide first-run probe. It reads the project list
 // the loop rollup already reads; projects are few per workspace and the list is
 // a single store call.
@@ -1456,7 +1447,7 @@ func (o *convergenceOrchestrator) projectWorkspaceID(ctx context.Context, projec
 }
 
 // workspaceSlugFor resolves a workspace id to the slug the activity feed and
-// the notification preferences are keyed on. Empty when unresolvable — which
+// the notification preferences are keyed on. Empty when unresolvable, which
 // only costs the entry its workspace filter, never the entry itself, because
 // the recorder falls back to the workspace id.
 func (o *convergenceOrchestrator) workspaceSlugFor(ctx context.Context, workspaceID string) string {
@@ -1497,7 +1488,7 @@ func runOutcomeCounts(run *bstore.ConvergenceRun) (locales []string, produced in
 }
 
 // convergenceDistinctID picks the PostHog distinct-id for a run's system events
-// (no user in scope): the workspace, falling back to the project — the same
+// (no user in scope): the workspace, falling back to the project, the same
 // convention service-layer system events use.
 func convergenceDistinctID(workspaceID, projectID string) string {
 	if workspaceID != "" {
