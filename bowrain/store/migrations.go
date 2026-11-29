@@ -2105,4 +2105,29 @@ var Migrations = []storage.Migration{
 			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS rejection_count INTEGER NOT NULL DEFAULT 0;
 		`,
 	},
+	{
+		Version:     67,
+		Description: "source approvals proposed by push",
+		SQL: `
+			-- A source approval a push carried and the venue did not accept
+			-- from the pusher is kept as a proposal of kind 'approve': the
+			-- durable unit, the revision of the source it blessed, the push
+			-- that carried it and whether that push wrote the wording. A
+			-- constant default is a catalog change, and no row is rewritten.
+			ALTER TABLE proposed_source_changes ADD COLUMN IF NOT EXISTS unit            TEXT NOT NULL DEFAULT '';
+			ALTER TABLE proposed_source_changes ADD COLUMN IF NOT EXISTS source_revision TEXT NOT NULL DEFAULT '';
+			ALTER TABLE proposed_source_changes ADD COLUMN IF NOT EXISTS push_job_id     TEXT NOT NULL DEFAULT '';
+			ALTER TABLE proposed_source_changes ADD COLUMN IF NOT EXISTS wrote_source    BOOLEAN NOT NULL DEFAULT FALSE;
+			-- One open approval per unit and revision: a push that carries
+			-- the same approval again refreshes the row it filed.
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_source_proposals_open_approval
+				ON proposed_source_changes(project_id, stream, item_name, unit, source_revision)
+				WHERE kind = 'approve' AND status = 'open';
+			-- A push asks which of its approvals a reviewer declined, and a
+			-- write of a new source revision lapses the open ones, by unit.
+			CREATE INDEX IF NOT EXISTS idx_source_proposals_approval_unit
+				ON proposed_source_changes(project_id, stream, item_name, unit)
+				WHERE kind = 'approve';
+		`,
+	},
 }

@@ -1,0 +1,164 @@
+package jobs
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
+)
+
+// A source approval the venue does not accept from the pusher becomes a
+// proposal for a reviewer. These tests push through the worker on PostgreSQL
+// and read the proposals and the push reports afterwards.
+
+// proposalStore is the store the worker files proposals in.
+func proposalStore(t *testing.T, deps *WorkerDeps) *bstore.SourceProposalStore {
+	t.Helper()
+	pg, ok := deps.ContentStore.(*bstore.PostgresStore)
+	require.True(t, ok)
+	return bstore.NewSourceProposalStore(pg.SQLDB())
+}
+
+// openApprovals lists the open proposed approvals of a project's source.
+func openApprovals(t *testing.T, deps *WorkerDeps, projectID string) []bstore.ProposedSourceChange {
+	t.Helper()
+	all, err := proposalStore(t, deps).ListOpen(t.Context(), projectID)
+	require.NoError(t, err)
+	var out []bstore.ProposedSourceChange
+	for _, p := range all {
+		if p.Kind == bstore.SourceProposalApprove {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func publishedOf(bus *recordingBus, typ platev.EventType) []platev.Event {
+	var out []platev.Event
+	for _, ev := range bus.published() {
+		if ev.Type == typ {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+func TestPushedSourceApproval_FilesOneProposal(t *testing.T) {
+	const item = "en.json"
+	approved := func(pid, actor string) governedPush {
+		return governedPush{projectID: pid, actor: actor, item: item,
+			blocks: []*model.Block{sourceBlock("greeting", "Hello", true)}}
+	}
+	revision := venue.SourceRevision(sourceBlock("greeting", "Hello", false), sourceLang)
+
+	t.Run("a person's refused approval files one, and a repeated push refreshes it", func(t *testing.T) {
+		deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{}})
+		bus := &recordingBus{}
+		deps.EventBus = bus
+		require.NoError(t, approved(pid, "u-writer").run(t, deps, "job-first"))
+
+		proposals := openApprovals(t, deps, pid)
+		require.Len(t, proposals, 1)
+		first := proposals[0]
+		assert.Equal(t, item, first.ItemName)
+		assert.Equal(t, "greeting", first.Unit)
+		assert.Equal(t, revision, first.SourceRevision)
+		assert.Equal(t, "u-writer", first.FinderUser)
+		assert.Equal(t, "job-first", first.PushJobID)
+		assert.Equal(t, "Hello", first.OriginalSource)
+		assert.NotEmpty(t, first.BlockID, "the proposal names the row the unit landed in")
+
+		events := publishedOf(bus, platev.EventSourceApprovalProposed)
+		require.Len(t, events, 1)
+		assert.Equal(t, "u-writer", events[0].Actor)
+		assert.Equal(t, "true", events[0].Data["new"])
+		assert.Equal(t, "job-first", events[0].Data["push_job_id"])
+
+		require.NoError(t, approved(pid, "u-writer").run(t, deps, "job-again"))
+		proposals = openApprovals(t, deps, pid)
+		require.Len(t, proposals, 1, "the same approval files no second proposal")
+		assert.Equal(t, first.ID, proposals[0].ID)
+		assert.Equal(t, "job-again", proposals[0].PushJobID, "the proposal names the push that carried it last")
+		assert.Equal(t, []venue.ProposedApprovals{{Locale: sourceLang, Count: 1}},
+			jobGovernance(t, deps, "push-job-again").Proposed)
+		events = publishedOf(bus, platev.EventSourceApprovalProposed)
+		require.Len(t, events, 2)
+		assert.Equal(t, "false", events[1].Data["new"], "a refreshed proposal opens no second task")
+	})
+
+	t.Run("an API token's push files none", func(t *testing.T) {
+		deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{sourceLang: true}})
+		push := approved(pid, "u-member")
+		push.reach = &PushReviewReach{Review: true, APIToken: true}
+		require.NoError(t, push.run(t, deps, "job-token"))
+
+		assert.Empty(t, openApprovals(t, deps, pid))
+		report := jobGovernance(t, deps, "push-job-token")
+		assert.Empty(t, report.Proposed)
+		require.Len(t, report.Refusals, 1)
+		assert.Equal(t, venue.RefusedTokenApproval, report.Refusals[0].Reason)
+	})
+}
+
+// A reviewer declined a proposed approval. The next push of the same approval
+// files no proposal and names the unit, so the checkout drops its record. An
+// approval of other wording is a new approval.
+func TestPushedSourceApproval_ADeclinedApprovalIsNamed(t *testing.T) {
+	const item = "en.json"
+	deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{}})
+	push := func(text string) governedPush {
+		return governedPush{projectID: pid, actor: "u-writer", item: item,
+			blocks: []*model.Block{sourceBlock("greeting", text, true)}}
+	}
+	require.NoError(t, push("Hello").run(t, deps, "job-propose"))
+	proposals := openApprovals(t, deps, pid)
+	require.Len(t, proposals, 1)
+	resolved, err := proposalStore(t, deps).Resolve(t.Context(), proposals[0].ID, bstore.SourceProposalRejected, "u-reviewer", "")
+	require.NoError(t, err)
+	require.True(t, resolved)
+
+	require.NoError(t, push("Hello").run(t, deps, "job-repush"))
+	assert.Empty(t, openApprovals(t, deps, pid), "a declined approval is not proposed again")
+	report := jobGovernance(t, deps, "push-job-repush")
+	assert.Empty(t, report.Proposed)
+	assert.Equal(t, []venue.DecisionRefusal{{
+		Locale: sourceLang, Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApprovalDeclined, Count: 1,
+	}}, report.Refusals)
+	assert.Equal(t, []venue.RefusedUnit{{
+		ItemName: item, Unit: "greeting", Variant: sourceLang, Reason: venue.RefusedSourceApprovalDeclined,
+	}}, report.Units, "the unit is named, so the checkout retires its approval record")
+	assert.Equal(t, model.SourceStatusNew, storedSourceStatus(t, deps, pid))
+
+	require.NoError(t, push("Hello there").run(t, deps, "job-reworded"))
+	assert.Len(t, openApprovals(t, deps, pid), 1, "an approval of new wording is proposed")
+}
+
+// An approval blesses one revision of the source. A push that writes another
+// revision lapses the open proposal, and the lapse is recorded.
+func TestPushedSourceApproval_ANewSourceRevisionLapsesTheProposal(t *testing.T) {
+	const item = "en.json"
+	deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{}})
+	bus := &recordingBus{}
+	deps.EventBus = bus
+	require.NoError(t, governedPush{projectID: pid, actor: "u-writer", item: item,
+		blocks: []*model.Block{sourceBlock("greeting", "Hello", true)}}.run(t, deps, "job-propose"))
+	proposals := openApprovals(t, deps, pid)
+	require.Len(t, proposals, 1)
+
+	require.NoError(t, governedPush{projectID: pid, actor: "u-colleague", item: item,
+		blocks: []*model.Block{sourceBlock("greeting", "Hello there", false)}}.run(t, deps, "job-reword"))
+
+	assert.Empty(t, openApprovals(t, deps, pid))
+	lapsed, err := proposalStore(t, deps).Get(t.Context(), proposals[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, bstore.SourceProposalLapsed, lapsed.Status)
+	events := publishedOf(bus, platev.EventSourceApprovalLapsed)
+	require.Len(t, events, 1)
+	assert.Equal(t, proposals[0].ID, events[0].Data["proposal_id"])
+	assert.Equal(t, "u-colleague", events[0].Actor, "the lapse is the writer's")
+}

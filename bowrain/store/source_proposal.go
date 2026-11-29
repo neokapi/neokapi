@@ -26,6 +26,11 @@ const (
 	// SourceProposalMarkDNT marks the source string do-not-translate in addition
 	// to writing the proposed source.
 	SourceProposalMarkDNT SourceProposalKind = "mark-dnt"
+	// SourceProposalApprove approves the source at one revision, leaving its
+	// wording alone. A push files it for an approval the venue did not accept
+	// from the pusher, and a reviewer with review permission for the source
+	// language accepts or declines it.
+	SourceProposalApprove SourceProposalKind = "approve"
 )
 
 // SourceProposalStatus tracks the proposal lifecycle.
@@ -35,6 +40,9 @@ const (
 	SourceProposalOpen     SourceProposalStatus = "open"
 	SourceProposalApproved SourceProposalStatus = "approved"
 	SourceProposalRejected SourceProposalStatus = "rejected"
+	// SourceProposalLapsed closes an approval whose source changed before
+	// anybody decided it: it approves a revision the block no longer holds.
+	SourceProposalLapsed SourceProposalStatus = "lapsed"
 )
 
 // ProposedSourceChange is a reviewer's proposal to change a block's source. It is
@@ -52,8 +60,16 @@ type ProposedSourceChange struct {
 	Rationale      string             `json:"rationale,omitempty"`
 	// FoundInLocale is the target locale the finder was reviewing when they caught
 	// the source problem — the attribution "found while reviewing fr".
-	FoundInLocale  string               `json:"found_in_locale,omitempty"`
-	FinderUser     string               `json:"finder_user,omitempty"`
+	FoundInLocale string `json:"found_in_locale,omitempty"`
+	FinderUser    string `json:"finder_user,omitempty"`
+	// Unit, SourceRevision, PushJobID and WroteSource describe a proposed
+	// approval (kind approve): the durable unit, the revision of the source
+	// it blesses, the push that carried it, and whether that push wrote the
+	// wording.
+	Unit           string               `json:"unit,omitempty"`
+	SourceRevision string               `json:"source_revision,omitempty"`
+	PushJobID      string               `json:"push_job_id,omitempty"`
+	WroteSource    bool                 `json:"wrote_source,omitempty"`
 	Status         SourceProposalStatus `json:"status"`
 	DecidedBy      string               `json:"decided_by,omitempty"`
 	DecisionReason string               `json:"decision_reason,omitempty"`
@@ -98,14 +114,14 @@ func (s *SourceProposalStore) Create(ctx context.Context, p *ProposedSourceChang
 		`INSERT INTO proposed_source_changes (id, workspace_id, project_id, stream,
 		 item_name, block_id, kind, original_source, proposed_source, rationale,
 		 found_in_locale, finder_user, status, decided_by, decision_reason,
-		 created_at, updated_at, decided_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+		 created_at, updated_at, decided_at, unit, source_revision, push_job_id, wrote_source)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
 		p.ID, p.WorkspaceID, p.ProjectID, p.Stream,
 		p.ItemName, p.BlockID, string(p.Kind), p.OriginalSource, p.ProposedSource, p.Rationale,
 		p.FoundInLocale, p.FinderUser, string(p.Status), p.DecidedBy, p.DecisionReason,
 		p.CreatedAt.UTC().Format(time.RFC3339Nano),
 		p.UpdatedAt.UTC().Format(time.RFC3339Nano),
-		nil)
+		nil, p.Unit, p.SourceRevision, p.PushJobID, p.WroteSource)
 	return err
 }
 
@@ -136,22 +152,39 @@ func (s *SourceProposalStore) ListOpen(ctx context.Context, projectID string) ([
 	return out, rows.Err()
 }
 
-// Resolve moves an open proposal to approved or rejected, stamping who decided it
-// and (optionally) why. It is a no-op if the proposal is already resolved, so a
-// duplicate decide races to exactly one terminal outcome.
-func (s *SourceProposalStore) Resolve(ctx context.Context, proposalID string, status SourceProposalStatus, decidedBy, reason string) error {
+// Resolve moves an open proposal to approved, rejected or lapsed, stamping who
+// decided it and (optionally) why. It is a no-op if the proposal is already
+// resolved, so a duplicate decide races to exactly one terminal outcome, and
+// it reports whether this call was the one that resolved it.
+func (s *SourceProposalStore) Resolve(ctx context.Context, proposalID string, status SourceProposalStatus, decidedBy, reason string) (bool, error) {
 	now := time.Now().UTC().Format(time.RFC3339Nano)
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`UPDATE proposed_source_changes
 		 SET status = $1, decided_by = $2, decision_reason = $3, decided_at = $4, updated_at = $4
 		 WHERE id = $5 AND status = 'open'`,
 		string(status), decidedBy, reason, now, proposalID)
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// CountOpenApprovals counts the open proposed approvals of a project's
+// source in one stream.
+func (s *SourceProposalStore) CountOpenApprovals(ctx context.Context, projectID, stream string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM proposed_source_changes
+		 WHERE project_id = $1 AND stream = $2 AND kind = 'approve' AND status = 'open'`,
+		projectID, stream).Scan(&n)
+	return n, err
 }
 
 const sourceProposalSelect = `SELECT id, workspace_id, project_id, stream, item_name,
 	 block_id, kind, original_source, proposed_source, rationale, found_in_locale,
-	 finder_user, status, decided_by, decision_reason, created_at, updated_at, decided_at
+	 finder_user, status, decided_by, decision_reason, created_at, updated_at, decided_at,
+	 unit, source_revision, push_job_id, wrote_source
 	 FROM proposed_source_changes`
 
 func scanSourceProposal(row scanner) (*ProposedSourceChange, error) {
@@ -163,6 +196,7 @@ func scanSourceProposal(row scanner) (*ProposedSourceChange, error) {
 		&p.ID, &p.WorkspaceID, &p.ProjectID, &p.Stream, &p.ItemName,
 		&p.BlockID, &kind, &p.OriginalSource, &p.ProposedSource, &p.Rationale, &p.FoundInLocale,
 		&p.FinderUser, &status, &p.DecidedBy, &p.DecisionReason, &p.CreatedAt, &p.UpdatedAt, &decidedAt,
+		&p.Unit, &p.SourceRevision, &p.PushJobID, &p.WroteSource,
 	)
 	if err != nil {
 		return nil, err

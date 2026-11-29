@@ -254,6 +254,12 @@ func applyStagedPush(
 ) (*pushOutcome, error) {
 	out := &pushOutcome{}
 
+	// The source approvals a reviewer already declined, read on this
+	// transaction before the gate judges the approvals this push carries.
+	if err := gov.prepareProposals(ctx, tx, projectID, stream, staged, decisions); err != nil {
+		return nil, err
+	}
+
 	// Review governance, before anything is written. Every rung above
 	// translated this payload claims, and every established unit it takes back, is put
 	// to the platform's own gate, and what fails it is settled here rather
@@ -392,6 +398,11 @@ func applyStagedPush(
 	// verdicts, to send again once the venue can answer; landing it would
 	// discard an approval the pusher may well have been entitled to make.
 	if err := gov.err(); err != nil {
+		return nil, err
+	}
+	// The source approvals sent for review, once the blocks they approve are
+	// stored, on the same transaction.
+	if err := gov.fileProposals(ctx, tx, projectID, stream, job.ID); err != nil {
 		return nil, err
 	}
 	out.Governance = gov.report()

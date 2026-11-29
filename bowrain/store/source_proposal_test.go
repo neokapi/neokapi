@@ -58,7 +58,9 @@ func TestSourceProposalStore_CRUD(t *testing.T) {
 	assert.Len(t, open, 1, "ListOpen is scoped to the project")
 
 	// Resolve moves it to approved and stamps the decider.
-	require.NoError(t, store.Resolve(ctx, p.ID, SourceProposalApproved, "owner-1", "looks right"))
+	resolved, err := store.Resolve(ctx, p.ID, SourceProposalApproved, "owner-1", "looks right")
+	require.NoError(t, err)
+	assert.True(t, resolved)
 	got, err = store.Get(ctx, p.ID)
 	require.NoError(t, err)
 	assert.Equal(t, SourceProposalApproved, got.Status)
@@ -72,7 +74,9 @@ func TestSourceProposalStore_CRUD(t *testing.T) {
 	assert.Empty(t, open)
 
 	// Resolving an already-resolved proposal is a no-op (stays approved).
-	require.NoError(t, store.Resolve(ctx, p.ID, SourceProposalRejected, "owner-2", ""))
+	resolved, err = store.Resolve(ctx, p.ID, SourceProposalRejected, "owner-2", "")
+	require.NoError(t, err)
+	assert.False(t, resolved, "a second decision resolves nothing")
 	got, err = store.Get(ctx, p.ID)
 	require.NoError(t, err)
 	assert.Equal(t, SourceProposalApproved, got.Status, "resolve only acts on an open proposal")

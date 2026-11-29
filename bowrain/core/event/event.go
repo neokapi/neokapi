@@ -247,6 +247,16 @@ const (
 	// per-block record of who approved what is the decision ledger.
 	EventReviewBulkApproved EventType = "review.bulk_approved"
 
+	// The proposed source approvals. A push files one for a source approval
+	// the venue did not accept from the pusher (Actor: the proposer); a
+	// reviewer accepts or declines it (Actor: the reviewer); a write of
+	// another source revision lapses it. Data carries the proposal, the item,
+	// the unit, the revision it approves and, for a proposal, the push job.
+	EventSourceApprovalProposed EventType = "source.approval.proposed"
+	EventSourceApprovalAccepted EventType = "source.approval.accepted"
+	EventSourceApprovalDeclined EventType = "source.approval.declined"
+	EventSourceApprovalLapsed   EventType = "source.approval.lapsed"
+
 	// Agent events (Bowrain AD-016)
 	EventAgentConversationCreated EventType = "agent.conversation.created"
 	EventAgentMessageSent         EventType = "agent.message.sent"

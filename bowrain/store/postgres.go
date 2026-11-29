@@ -674,6 +674,14 @@ func renameItemTx(ctx context.Context, tx Runner, projectID, stream, itemID, new
 		projectID, stream, itemID, newName); err != nil {
 		return fmt.Errorf("relabel decisions of %q: %w", newName, err)
 	}
+	// A proposed source approval is addressed by the item's path, as the
+	// checkout that pushed it names the unit.
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE proposed_source_changes SET item_name=$5
+		 WHERE project_id=$1 AND stream=$2 AND (item_id=$3 OR (item_id='' AND item_name=$4))`,
+		projectID, stream, itemID, oldName, newName); err != nil {
+		return fmt.Errorf("relabel the source proposals of %q: %w", newName, err)
+	}
 	return nil
 }
 
@@ -1263,6 +1271,11 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				// source, and that history is what lets a restored source find
 				// its approval without a re-review.
 				if err := settleDecisionProjectionsPg(ctx, tx, projectID, stream, internalID, sourceRevision); err != nil {
+					return err
+				}
+				// A proposed approval blesses one revision of the source, so
+				// the open ones for any other revision lapse with the write.
+				if err := lapseSourceApprovalsPg(ctx, tx, projectID, stream, internalID, sourceRevision); err != nil {
 					return err
 				}
 			}

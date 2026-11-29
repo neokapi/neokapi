@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/review"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
@@ -21,9 +22,13 @@ import (
 // workspace's separation-of-duties policy passes. Both statements get the one
 // answer.
 //
-// A refused approval is not stored. The source lands unapproved, and the push
-// report counts the refusal and names no unit, so the producer keeps its
-// approval record for a later push to carry.
+// A refused approval is not stored. The source lands unapproved. Where the
+// push's transaction records proposals, a person's refused approval becomes
+// one, for a reviewer to accept or decline, and the push report counts it as
+// sent for review. Elsewhere the report counts the refusal. Either way it
+// names no unit, so the producer keeps its approval record. An approval a
+// reviewer declined at the same revision is refused again and named, so the
+// producer drops its record (push_governance_proposals.go).
 
 // sourceVerdict is the venue's answer about one unit's source approval.
 type sourceVerdict struct {
@@ -44,6 +49,8 @@ type refusedSourceApproval struct {
 	// Revision is the revision of the source the approval blessed.
 	Revision string
 	Reason   string
+	// WroteSource reports that the same push wrote the source's wording.
+	WroteSource bool
 }
 
 // PushReviewReach is what the request that committed a push could review, as
@@ -163,15 +170,31 @@ func (g *pushGovernor) judgeSourceApproval(blockID string, unit unitRef, revisio
 		return v
 	}
 	v := g.askSourceApproval(blockID, unit)
-	g.sourceVerdicts[unit] = v
-	if !v.allowed {
-		g.counts[refusalRef{locale: string(g.source), kind: venue.VerdictApproval, reason: v.reason}]++
-		g.unnamed++
-		g.refusedSources = append(g.refusedSources, refusedSourceApproval{
-			Pusher: g.actor, ItemName: unit.item, Unit: unit.unit,
-			BlockID: blockID, Revision: revision, Reason: v.reason,
-		})
+	if !v.allowed && v.reason != venue.RefusedTokenApproval &&
+		g.declined[platstore.SourceApprovalKey{ItemName: unit.item, Unit: unit.unit, Revision: revision}] {
+		v.reason = venue.RefusedSourceApprovalDeclined
 	}
+	g.sourceVerdicts[unit] = v
+	if v.allowed {
+		return v
+	}
+	locale := string(g.source)
+	switch {
+	case v.reason == venue.RefusedSourceApprovalDeclined:
+		g.counts[refusalRef{locale: locale, kind: venue.VerdictApproval, reason: v.reason}]++
+		g.noteUnit(unit.item, unit.unit, locale, v.reason)
+		return v
+	case g.proposing && v.reason != venue.RefusedTokenApproval:
+		g.proposed[locale]++
+	default:
+		g.counts[refusalRef{locale: locale, kind: venue.VerdictApproval, reason: v.reason}]++
+		g.unnamed++
+	}
+	g.refusedSources = append(g.refusedSources, refusedSourceApproval{
+		Pusher: g.actor, ItemName: unit.item, Unit: unit.unit,
+		BlockID: blockID, Revision: revision, Reason: v.reason,
+		WroteSource: g.writesSource[unit],
+	})
 	return v
 }
 

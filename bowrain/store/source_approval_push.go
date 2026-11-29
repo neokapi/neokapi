@@ -1,0 +1,161 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"time"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
+	"github.com/neokapi/neokapi/core/id"
+	"github.com/neokapi/neokapi/core/model"
+)
+
+// Proposed source approvals, on a push's transaction and on every block write.
+//
+// A push files a proposal for each source approval the venue did not accept
+// from the pusher (kind approve in proposed_source_changes). A write that
+// stores another revision of a unit's source lapses every open proposal for
+// the unit, inside the same transaction as the write, whoever made it: a
+// push, the editor, an ingest.
+
+var _ platstore.SourceApprovalFiler = pushApply{}
+
+// DeclinedSourceApprovals reports which of keys a reviewer declined.
+func (a pushApply) DeclinedSourceApprovals(ctx context.Context, projectID, stream string, keys []platstore.SourceApprovalKey) (map[platstore.SourceApprovalKey]bool, error) {
+	return declinedSourceApprovals(ctx, a.tx, projectID, stream, keys)
+}
+
+// FileSourceApprovals records each proposed approval on the push's
+// transaction. See platstore.SourceApprovalFiler.
+func (a pushApply) FileSourceApprovals(ctx context.Context, proposals []platstore.SourceApprovalProposal) ([]platstore.FiledSourceApproval, error) {
+	return fileSourceApprovals(ctx, a.tx, proposals)
+}
+
+func declinedSourceApprovals(ctx context.Context, tx Runner, projectID, stream string, keys []platstore.SourceApprovalKey) (map[platstore.SourceApprovalKey]bool, error) {
+	out := map[platstore.SourceApprovalKey]bool{}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	stream = storeutil.DefaultStream(stream)
+	want := map[platstore.SourceApprovalKey]bool{}
+	units := make([]string, 0, len(keys))
+	seen := map[string]bool{}
+	for _, k := range keys {
+		want[k] = true
+		if !seen[k.Unit] {
+			seen[k.Unit] = true
+			units = append(units, k.Unit)
+		}
+	}
+	sort.Strings(units)
+	rows, err := tx.QueryContext(ctx,
+		`SELECT item_name, unit, source_revision FROM proposed_source_changes
+		 WHERE project_id = $1 AND stream = $2 AND kind = 'approve' AND status = 'rejected'
+		   AND unit = ANY($3)`,
+		projectID, stream, units)
+	if err != nil {
+		return nil, fmt.Errorf("read the declined source approvals: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k platstore.SourceApprovalKey
+		if err := rows.Scan(&k.ItemName, &k.Unit, &k.Revision); err != nil {
+			return nil, err
+		}
+		if want[k] {
+			out[k] = true
+		}
+	}
+	return out, rows.Err()
+}
+
+func fileSourceApprovals(ctx context.Context, tx Runner, proposals []platstore.SourceApprovalProposal) ([]platstore.FiledSourceApproval, error) {
+	out := make([]platstore.FiledSourceApproval, 0, len(proposals))
+	now := time.Now().UTC()
+	for _, p := range proposals {
+		stream := storeutil.DefaultStream(p.Stream)
+		p.Stream = stream
+		// The row the unit landed in, and its source as stored, for a
+		// reviewer to read. A unit the store holds no row for is filed with
+		// neither, and its proposal lapses at the first write of its source.
+		var blockID, sourceJSON, itemID string
+		err := tx.QueryRowContext(ctx,
+			`SELECT b.id, b.source_json, b.item_id FROM blocks b
+			 WHERE b.project_id = $1 AND b.stream = $2 AND b.item_name = $3 AND b.source_id = $4
+			 LIMIT 1`,
+			p.ProjectID, stream, p.ItemName, p.Unit).Scan(&blockID, &sourceJSON, &itemID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("read the block of the proposed approval of %s: %w", p.Unit, err)
+		}
+		text := model.RunsText(UnmarshalSourceRuns(sourceJSON))
+		var (
+			proposalID string
+			inserted   bool
+		)
+		err = tx.QueryRowContext(ctx,
+			`INSERT INTO proposed_source_changes (id, workspace_id, project_id, stream, item_name, item_id,
+				block_id, kind, original_source, finder_user, status, unit, source_revision,
+				push_job_id, wrote_source, created_at, updated_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, 'approve', $8, $9, 'open', $10, $11, $12, $13, $14, $14)
+			 ON CONFLICT (project_id, stream, item_name, unit, source_revision)
+				WHERE kind = 'approve' AND status = 'open'
+			 DO UPDATE SET push_job_id = EXCLUDED.push_job_id, block_id = EXCLUDED.block_id,
+				original_source = EXCLUDED.original_source, updated_at = EXCLUDED.updated_at
+			 RETURNING id, (xmax = 0)`,
+			id.New(), p.WorkspaceID, p.ProjectID, stream, p.ItemName, itemID,
+			blockID, text, p.Proposer, p.Unit, p.Revision,
+			p.PushJobID, p.WroteSource, now).Scan(&proposalID, &inserted)
+		if err != nil {
+			return nil, fmt.Errorf("file the proposed approval of %s: %w", p.Unit, err)
+		}
+		out = append(out, platstore.FiledSourceApproval{
+			ID: proposalID, BlockID: blockID, SourceApprovalProposal: p, New: inserted,
+		})
+	}
+	return out, nil
+}
+
+// lapseSourceApprovalsPg lapses the open proposed approvals of a block's unit
+// that bless another revision than the one the write stored. Runs inside the
+// block write's transaction, beside the decision projections the same change
+// re-derives. Each lapsed proposal is added to the collector ctx carries.
+func lapseSourceApprovalsPg(ctx context.Context, tx Runner, projectID, stream, blockID, sourceRevision string) error {
+	var itemName, unit string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT item_name, source_id FROM blocks WHERE project_id=$1 AND stream=$2 AND id=$3`,
+		projectID, stream, blockID).Scan(&itemName, &unit); err != nil {
+		return fmt.Errorf("look up the unit of block %s: %w", blockID, err)
+	}
+	if unit == "" {
+		return nil
+	}
+	now := time.Now().UTC()
+	rows, err := tx.QueryContext(ctx,
+		`UPDATE proposed_source_changes
+		 SET status = 'lapsed', decided_by = 'system', decision_reason = 'source content changed',
+			decided_at = $6, updated_at = $6
+		 WHERE project_id = $1 AND stream = $2 AND item_name = $3 AND unit = $4
+		   AND kind = 'approve' AND status = 'open' AND source_revision <> $5
+		 RETURNING id, source_revision, finder_user`,
+		projectID, stream, itemName, unit, sourceRevision, now)
+	if err != nil {
+		return fmt.Errorf("lapse the proposed approvals of block %s: %w", blockID, err)
+	}
+	defer rows.Close()
+	lapses := platstore.SourceApprovalLapsesFrom(ctx)
+	for rows.Next() {
+		l := platstore.LapsedSourceApproval{
+			ProjectID: projectID, Stream: stream, ItemName: itemName, Unit: unit,
+			BlockID: blockID, Current: sourceRevision,
+		}
+		if err := rows.Scan(&l.ID, &l.Revision, &l.Proposer); err != nil {
+			return err
+		}
+		lapses.Add(l)
+	}
+	return rows.Err()
+}
