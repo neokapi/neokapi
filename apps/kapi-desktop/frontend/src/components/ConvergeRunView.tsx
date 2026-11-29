@@ -48,6 +48,12 @@ export function ConvergeRunView({ events, running, canceled, onOpenReview }: Con
               blocked_on_source: result.blocked_on_source,
               translate_after: result.translate_after,
               stall_reason: result.stall_reason,
+              // What a server run says on top. The host returns it and this
+              // only passes it on.
+              run: result.run,
+              watch: result.watch,
+              unwritten: result.unwritten,
+              pull_skipped: result.pull_skipped,
             }
           : undefined
       }

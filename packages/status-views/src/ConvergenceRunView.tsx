@@ -272,9 +272,36 @@ function ConvergeOutcomeBlock({
   onOpenReview?: (scope: { collection?: string; locale?: string }) => void;
 }) {
   const parked = result.parked_scopes ?? [];
+  const unwritten = result.unwritten ?? [];
+  // A watch that ended before the run did leaves a result of what had landed
+  // by then. While the run is still going it has no verdict, so neither the
+  // up-to-date line nor the waiting-for-review line is shown.
+  const watchEnded = result.watch !== undefined && !result.watch.complete;
+  const stillRunning = watchEnded && result.run?.state === "running";
   return (
     <div className="border-t border-border pt-2" data-slot="converge-result">
-      {result.converged ? (
+      {watchEnded && (
+        <div
+          className="mb-2 rounded-md border border-warning/40 bg-warning/5 px-2 py-1.5"
+          data-slot="convergence-watch-ended"
+          data-run-state={result.run?.state ?? ""}
+        >
+          <p className="flex items-center gap-1.5 text-xs text-warning-ink">
+            <Loader2 size={13} />
+            {stillRunning
+              ? t("The run is still running on the server.")
+              : t("The run ended after the watch on it did.")}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {result.pull_skipped
+              ? t("Nothing was pulled. Run it again to bring its work.")
+              : t(
+                  "These results are what had landed when the watch ended. Run it again for the rest.",
+                )}
+          </p>
+        </div>
+      )}
+      {stillRunning ? null : result.converged ? (
         <p className="flex items-center gap-1.5 text-xs text-green-600 dark:text-green-500">
           <CheckCircle2 size={13} />
           {upToDateLine(result)}
@@ -338,6 +365,38 @@ function ConvergeOutcomeBlock({
                   "Their translations were held in every language. Settle them in the Review page's source lane.",
                 )}
           </p>
+        </div>
+      )}
+      {unwritten.length > 0 && (
+        <div
+          className="mt-2 rounded-md border border-warning/40 bg-warning/5 px-2 py-1.5"
+          data-slot="convergence-unwritten"
+        >
+          <p className="text-[11px] text-warning-ink">
+            {t(
+              "{count, plural, one {# translation was not written} other {# translations were not written}}. Every other translation was written.",
+              { count: unwritten.length },
+            )}
+          </p>
+          <ul className="mt-1 space-y-1">
+            {unwritten.map((u, i) => (
+              <li
+                key={`${u.file}-${u.language}-${u.block}-${i}`}
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px]"
+                data-slot="convergence-unwritten-row"
+                data-language={u.language}
+              >
+                <LocalePill locale={u.language} />
+                <span className="font-mono" translate="no">
+                  {u.file}
+                </span>
+                <span className="text-muted-foreground" translate="no">
+                  {u.block}
+                </span>
+                <span className="basis-full text-muted-foreground">{u.reason}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {(result.materialized_files ?? 0) > 0 && (

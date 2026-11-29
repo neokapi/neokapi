@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
@@ -33,31 +34,13 @@ const (
 // another long wait.
 const runStateDeadline = 10 * time.Second
 
-// watchOutcome is what happened to this client's view of the run.
-type watchOutcome struct {
-	// Complete reports that the stream reached the run's terminal event.
-	Complete bool `json:"complete"`
-	// Reason is done, timeout or stream_error.
-	Reason string `json:"reason"`
-	// Stage is the loop phase of the last event this client saw, for a watch
-	// that ended early. It is empty when no event named one.
-	Stage string `json:"stage,omitempty"`
-	// Detail carries what went wrong when the state could not be re-read, so a
-	// reader knows the state beside it is the last one seen.
-	Detail string `json:"detail,omitempty"`
-}
-
-// runRef names a run the way `kapi status --json` names one, so the two
-// surfaces agree and a consumer that lost the stream can look this run up or
-// resume it.
-type runRef struct {
-	ID     string `json:"id"`
-	State  string `json:"state"`
-	Passes int    `json:"passes"`
-	// Stage is the loop phase the server reports the run in, and empty when
-	// it reports none, as for a run that has ended.
-	Stage string `json:"stage,omitempty"`
-}
+// watchOutcome is what happened to this client's view of the run, and runRef
+// names the run. Both are the shared result's own types, so the record this
+// plugin writes and the result an embedded caller reads are spelled once.
+type (
+	watchOutcome = host.RunWatch
+	runRef       = host.ServerRun
+)
 
 // watchResult reads a stream error as an outcome for the record, and an error
 // only when the command itself must stop.
