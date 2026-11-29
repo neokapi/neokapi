@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/ref/refcache"
@@ -167,6 +168,43 @@ type heldEditions struct {
 	// no longer reads. The pull cannot try them again, so it reports each one
 	// and holds it no longer.
 	lost []bproject.HeldEdition
+	// withheld are the translations of a file the pull did not write because
+	// it refused another translation of the file, and the file is missing.
+	// Each is written with the file once the refused one can be, so none is
+	// held.
+	withheld []bowrainconn.UnwrittenEdition
+}
+
+// withhold reports the translation into locale of each block in keys as
+// unwritten, except the ones the pull refused: file is missing because the
+// pull refused the translations in refused, and every other translation the
+// file holds is missing with it.
+func (h *heldEditions) withhold(keys []string, refused []refusedEdition, file, locale string) {
+	names := make([]string, 0, len(refused))
+	for _, r := range refused {
+		names = append(names, r.block)
+	}
+	reason := fmt.Sprintf("%s was not written, because the translation of %s could not be written; it is written with this translation once that one can be",
+		file, blockList(names))
+	for _, k := range keys {
+		if slices.Contains(names, k) {
+			continue
+		}
+		h.withheld = append(h.withheld, bowrainconn.UnwrittenEdition{File: file, Block: k, Language: locale, Reason: reason})
+	}
+}
+
+// blockList names the blocks in keys for a reason: "block note", or
+// "blocks note and title", or "blocks a, b and c".
+func blockList(keys []string) string {
+	switch len(keys) {
+	case 1:
+		return "block " + keys[0]
+	case 2:
+		return "blocks " + keys[0] + " and " + keys[1]
+	default:
+		return "blocks " + strings.Join(keys[:len(keys)-1], ", ") + " and " + keys[len(keys)-1]
+	}
 }
 
 // newHeldEditions sorts what was held into what a pull of locales tries
@@ -223,13 +261,14 @@ const lostReason = "; kept from an earlier pull without the block the server sen
 	"The server sends it again when it changes, or on a pull that replays the feed (kapi pull --force)"
 
 // unwritten reports the translations the pull could not write, in order of
-// file, block and language: the ones it refused, and the ones it held and
-// can no longer try.
+// file, block and language: the ones it refused, the ones it held and can no
+// longer try, and the other translations of a file it did not write.
 func (h *heldEditions) unwritten() []bowrainconn.UnwrittenEdition {
-	if len(h.refused) == 0 && len(h.lost) == 0 {
+	if len(h.refused) == 0 && len(h.lost) == 0 && len(h.withheld) == 0 {
 		return nil
 	}
-	out := make([]bowrainconn.UnwrittenEdition, 0, len(h.refused)+len(h.lost))
+	out := make([]bowrainconn.UnwrittenEdition, 0, len(h.refused)+len(h.lost)+len(h.withheld))
+	out = append(out, h.withheld...)
 	for _, e := range h.refused {
 		out = append(out, bowrainconn.UnwrittenEdition{File: e.File, Block: e.Key, Language: e.Language, Reason: e.Reason})
 	}

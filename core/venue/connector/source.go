@@ -146,8 +146,10 @@ type PullResult struct {
 
 	// Unwritten lists the translations the pull could not write into their
 	// files, in order of file, block and language. Every other translation
-	// was written. The pull keeps each one and tries it again on every later
-	// pull of its language.
+	// was written. The pull keeps each one its file's writer refused and tries
+	// it again on every later pull of its language. A file whose every new
+	// translation was refused is not written, and when it does not exist the
+	// list also names each other translation it holds.
 	Unwritten []UnwrittenEdition
 }
 

@@ -114,6 +114,13 @@ pulled 12 blocks across 1 locales; wrote 3 files
 record, under `unwritten`: one object per translation, with `file`, `block`,
 `language` and `reason`.
 
+A file is written only when its writer takes every new translation of it.
+When the writer refuses every one, the file stays as it was. A file no earlier
+pull wrote then does not exist, so the list also names each other translation
+it would hold, with the reason that the file was not written. Those are written
+with the file once the refused translation can be, and only the refused one is
+kept.
+
 A kept translation whose block was not kept with it cannot be tried again. The
 next pull lists it once more, says so, and stops keeping it.
 

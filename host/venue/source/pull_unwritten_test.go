@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -515,4 +516,158 @@ func TestPull_ReportsAKeptTranslationItCanNoLongerTry(t *testing.T) {
 			assert.Empty(t, res.Unwritten, "it was listed once, as it left")
 		})
 	}
+}
+
+// refusedFileXLIFF is a bilingual XLIFF file of two units translated into
+// French. The reader gives the translation of note short, so the XLIFF writer
+// refuses an edit of it (TestWriter_AUnitReadShortIsKeptUneditedAndRefusedEdited
+// in core/formats/xliff); plain holds an ordinary translation.
+const refusedFileXLIFF = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="note.txt" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="note">
+        <source>This is one sentence.</source>
+        <seg-source><mrk mtype="seg" mid="1">This is one sentence.</mrk></seg-source>
+        <target><mrk mtype="seg" mid="1"><mrk mtype="x-comment" mid="c1">Ceci</mrk> est une phrase.</mrk></target>
+      </trans-unit>
+      <trans-unit id="plain">
+        <source>Hello</source>
+        <target>Bonjour</target>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>
+`
+
+// refusedFilePull is a project of refusedFileXLIFF with the target
+// out/{lang}/{path}.xlf, connected to a server that answers a pull with the
+// blocks in served at cursor 7.
+type refusedFilePull struct {
+	root   string
+	conn   *BowrainSourceConnector
+	served []apiclient.SyncBlock
+}
+
+func newRefusedFilePull(t *testing.T) *refusedFilePull {
+	t.Helper()
+	p := &refusedFilePull{root: t.TempDir()}
+	require.NoError(t, os.WriteFile(filepath.Join(p.root, "note.xlf"), []byte(refusedFileXLIFF), 0o644))
+	app := testApp(t)
+	app.InitRegistries()
+
+	const cursor = 7
+	mux := http.NewServeMux()
+	metaPath := "/api/v1/projects/proj123"
+	mux.HandleFunc(metaPath, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(apiclient.ProjectMetadata{ID: "proj123", DefaultSourceLanguage: "en", TargetLanguages: []string{"fr"}})
+	})
+	mux.HandleFunc(metaPath+"/sync/main/pull", func(w http.ResponseWriter, r *http.Request) {
+		blocks := p.served
+		if at, _ := strconv.ParseInt(r.URL.Query().Get("cursor"), 10, 64); at >= cursor {
+			blocks = nil
+		}
+		_ = json.NewEncoder(w).Encode(apiclient.RichPullResponse{Cursor: cursor, Blocks: blocks})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	proj, err := bproject.InitProject(t.Context(), p.root, &bproject.Recipe{
+		Defaults:    coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}},
+		Collections: []coreproj.Collection{{Path: "note.xlf", Target: "out/{lang}/{path}.xlf"}},
+		Server:      &bproject.ServerSpec{URL: srv.URL + "/projects/proj123", Stream: "main"},
+	})
+	require.NoError(t, err)
+	client := apiclient.NewProjectBearerClient(srv.URL, "proj123", "test-token")
+	client.SetStream("main")
+	p.conn = &BowrainSourceConnector{
+		app: app, project: proj, client: client, formatReg: app.FormatReg,
+		cache: bproject.LoadSyncCache(proj.Layout), refs: refcache.Load(proj.Layout, config.NormalizeServerURL(srv.URL), "proj123"),
+		stream: "main", maxBatch: 1000,
+	}
+	t.Cleanup(func() { _ = p.conn.Close() })
+	return p
+}
+
+// serve makes the server hold french as the translation of each unit, for
+// the next pull.
+func (p *refusedFilePull) serve(t *testing.T, french map[string]string) {
+	t.Helper()
+	blocks, err := p.conn.readBlocks(context.Background(), filepath.Join(p.root, "note.xlf"), "xliff")
+	require.NoError(t, err)
+	for _, b := range blocks {
+		if text, ok := french[b.ID]; ok {
+			b.SetTargetRuns("fr", []model.Run{model.TextR(text)})
+			p.served = append(p.served, apiclient.BlockToSyncBlock(b, "note.xlf"))
+		}
+	}
+	require.Len(t, p.served, len(french))
+}
+
+// TestPull_ReportsEveryTranslationOfAFileItDidNotWrite pins the report of a
+// file the pull could not write at all. The server sends a new translation of
+// note, which the XLIFF writer refuses, so the file's change set writes
+// nothing and out/fr/note.xlf is not created. The translation of plain the
+// file would hold is missing with it, so the report lists both translations,
+// and its summary sentence holds: every translation it leaves out was
+// written.
+func TestPull_ReportsEveryTranslationOfAFileItDidNotWrite(t *testing.T) {
+	ctx := context.Background()
+	p := newRefusedFilePull(t)
+	p.serve(t, map[string]string{"note": "Voici une phrase."})
+	target := filepath.Join(p.root, "out", "fr", "note.xlf")
+
+	check := func(t *testing.T, res *bowrainconn.PullResult) {
+		t.Helper()
+		assert.NoFileExists(t, target, "the file is not written")
+		assert.Zero(t, res.FilesWritten)
+		require.Len(t, res.Unwritten, 2, "both translations of the file are reported: %+v", res.Unwritten)
+		note, plain := res.Unwritten[0], res.Unwritten[1]
+		assert.Equal(t, bowrainconn.UnwrittenEdition{File: "out/fr/note.xlf", Block: "note", Language: "fr", Reason: note.Reason}, note)
+		assert.Contains(t, note.Reason, "the xliff writer cannot write block note")
+		assert.Equal(t, bowrainconn.UnwrittenEdition{File: "out/fr/note.xlf", Block: "plain", Language: "fr", Reason: plain.Reason}, plain)
+		assert.Contains(t, plain.Reason, "out/fr/note.xlf was not written, because the translation of block note could not be written")
+
+		var text strings.Builder
+		bowrainconn.WriteUnwritten(&text, res.Unwritten)
+		assert.Contains(t, text.String(), "2 translations were not written.")
+		assert.Contains(t, text.String(), "out/fr/note.xlf (fr), block plain: out/fr/note.xlf was not written")
+	}
+
+	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.BlocksPulled)
+	check(t, res)
+
+	t.Run("the next pull tries the held one again and reports the file the same way", func(t *testing.T) {
+		res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+		require.NoError(t, err)
+		assert.Zero(t, res.BlocksPulled, "the server sends nothing twice")
+		check(t, res)
+		require.Len(t, bproject.LoadSyncCache(p.conn.project.Layout).Unwritten["main"], 1, "only the refused translation is held")
+	})
+}
+
+// TestPull_WritesTheOtherNewTranslationOfAFileThatExists pins the case
+// beside it: out/fr/note.xlf exists, and one pull brings new translations of
+// both units. The writer refuses note's, so the pull sends plain's again
+// without it (pullEdition), and plain's is written. The report lists note
+// alone, and its summary sentence holds.
+func TestPull_WritesTheOtherNewTranslationOfAFileThatExists(t *testing.T) {
+	ctx := context.Background()
+	p := newRefusedFilePull(t)
+	target := filepath.Join(p.root, "out", "fr", "note.xlf")
+	require.NoError(t, os.MkdirAll(filepath.Dir(target), 0o755))
+	require.NoError(t, os.WriteFile(target, []byte(refusedFileXLIFF), 0o644))
+	p.serve(t, map[string]string{"note": "Voici une phrase.", "plain": "Salut"})
+
+	res, err := p.conn.Pull(ctx, bowrainconn.PullOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, res.FilesWritten)
+	require.Len(t, res.Unwritten, 1, "only the refused translation is reported: %+v", res.Unwritten)
+	assert.Equal(t, "note", res.Unwritten[0].Block)
+	written, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Contains(t, string(written), "<target>Salut</target>", "the other new translation is written")
+	assert.Contains(t, string(written), `<mrk mtype="x-comment" mid="c1">Ceci</mrk> est une phrase.`, "the refused unit keeps what the file held")
 }

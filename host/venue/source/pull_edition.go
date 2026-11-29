@@ -149,6 +149,32 @@ type refusedEdition struct {
 	reason       *change.Error
 }
 
+// editionBlocks names the blocks of itemName that hold a translation into
+// locale, by the key the change service names each block by: the
+// translations a written file of that language holds.
+func (c *BowrainSourceConnector) editionBlocks(ctx context.Context, services pullServices, itemName, locale string) ([]string, error) {
+	svc := services[locale]
+	if svc == nil {
+		var err error
+		svc, err = c.app.ChangeService(ctx, host.ChangeServiceOptions{
+			Project: c.project.RecipePath(), Origin: history.OriginPull, TargetLocale: model.LocaleID(locale), Materialize: true,
+		})
+		if err != nil {
+			return nil, err
+		}
+		services[locale] = svc
+	}
+	key := model.EditionKey{Locale: model.LocaleID(locale)}
+	var keys []string
+	_, err := svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
+		if e, ok := b.Edition(key); ok && hasText(e.Runs) {
+			keys = append(keys, r.Ref.Block)
+		}
+		return nil
+	})
+	return keys, err
+}
+
 // pullEdition gives the translation of itemName into locale the runs targets
 // holds for its blocks, through the change service. It reports whether the
 // change service applied any, and the ones it refused. A change set with a
