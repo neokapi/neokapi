@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/auditoutbox"
@@ -14,24 +15,27 @@ import (
 // AuditOutboxRelay appends the audit intents the bus did not deliver.
 //
 // A write that stages its audit event (package auditoutbox) leaves a row in
-// audit_outbox on its own transaction. The bus consumer deletes that row when
-// it appends the event. A row still there after the grace period belongs to an
-// event whose publish was lost, or whose delivery never finished, and the relay
-// appends it through the same chained insert the consumer uses.
+// audit_outbox, which the bus consumer deletes when it appends the event. A
+// row still there after the grace period lost its publish or its delivery, and
+// the relay appends it through the consumer's chained insert.
 //
-// Each intent is relayed on a transaction of its own that locks the outbox row
+// Each intent is relayed on its own transaction, which locks the outbox row
 // (FOR UPDATE SKIP LOCKED) before the chain, appends the row and deletes the
-// intent. A consumer delivering the same event at that moment waits on the
-// row lock and then finds nothing to delete, and its insert conflicts on the
-// event id. So the row is written once, and server instances running the
-// relay side by side never take the same intent.
+// intent. A consumer delivering the same event waits on that lock and then
+// conflicts on the event id, so the row is written once, and two relays never
+// take the same intent.
+//
+// An intent the relay cannot append is retried with a growing delay and
+// parked after maxAttempts, so it never holds back the intents behind it.
 type AuditOutboxRelay struct {
-	logger   *AuditLogger
-	grace    time.Duration
-	interval time.Duration
-	batch    int
-	done     chan struct{}
-	stopped  chan struct{}
+	logger      *AuditLogger
+	grace       time.Duration
+	interval    time.Duration
+	batch       int
+	maxAttempts int
+	backoff     time.Duration // the first retry's delay; each later one doubles, up to maxBackoff
+	done        chan struct{}
+	stopped     chan struct{}
 }
 
 // Defaults for the relay. The grace period gives the bus time to deliver an
@@ -41,6 +45,9 @@ const (
 	DefaultAuditOutboxGrace    = time.Minute
 	DefaultAuditOutboxInterval = 30 * time.Second
 	defaultAuditOutboxBatch    = 200
+	defaultAuditOutboxAttempts = 10
+	defaultAuditOutboxBackoff  = 30 * time.Second
+	maxAuditOutboxBackoff      = time.Hour
 )
 
 // NewAuditOutboxRelay returns a relay over logger's database. Start runs it.
@@ -51,7 +58,10 @@ func NewAuditOutboxRelay(logger *AuditLogger, grace, interval time.Duration) *Au
 	if interval <= 0 {
 		interval = DefaultAuditOutboxInterval
 	}
-	return &AuditOutboxRelay{logger: logger, grace: grace, interval: interval, batch: defaultAuditOutboxBatch}
+	return &AuditOutboxRelay{
+		logger: logger, grace: grace, interval: interval, batch: defaultAuditOutboxBatch,
+		maxAttempts: defaultAuditOutboxAttempts, backoff: defaultAuditOutboxBackoff,
+	}
 }
 
 // Start runs the relay on its interval until Close.
@@ -105,8 +115,9 @@ func (r *AuditOutboxRelay) RelayOnce(ctx context.Context) (int, error) {
 	for _, eventID := range ids {
 		ok, err := r.relay(ctx, eventID)
 		if err != nil {
-			slog.Warn("audit outbox relay: could not append an intent", "event_id", eventID, "error", err)
-			errs = append(errs, err)
+			parked, ferr := r.recordFailure(ctx, eventID, err)
+			slog.Warn("audit outbox relay: could not append an intent", "event_id", eventID, "parked", parked, "error", err)
+			errs = append(errs, errors.Join(err, ferr))
 			continue
 		}
 		if ok {
@@ -116,12 +127,15 @@ func (r *AuditOutboxRelay) RelayOnce(ctx context.Context) (int, error) {
 	return relayed, errors.Join(errs...)
 }
 
-// due lists the intents past the grace period, oldest first. The age is
-// measured on the database's clock, the clock that stamped created_at.
+// due lists the intents past the grace period, oldest first, leaving out
+// parked intents and those waiting out a retry delay. Every time is the
+// database's clock, the clock that stamped created_at.
 func (r *AuditOutboxRelay) due(ctx context.Context) ([]string, error) {
 	rows, err := r.logger.db.QueryContext(ctx,
 		`SELECT event_id FROM audit_outbox
-		 WHERE created_at < NOW() - make_interval(secs => $1)
+		 WHERE parked_at IS NULL
+		   AND created_at < NOW() - make_interval(secs => $1)
+		   AND (next_attempt_at IS NULL OR next_attempt_at <= NOW())
 		 ORDER BY created_at, event_id LIMIT $2`,
 		r.grace.Seconds(), r.batch)
 	if err != nil {
@@ -178,4 +192,40 @@ func (r *AuditOutboxRelay) relay(ctx context.Context, eventID string) (bool, err
 		return false, fmt.Errorf("commit relayed audit intent: %w", err)
 	}
 	return appended, nil
+}
+
+// recordFailure notes a failed append on the intent: one more attempt, the
+// error, and the time of the next try, doubling from the first delay. The
+// attempt that reaches maxAttempts parks the intent. It reports whether the
+// intent is now parked.
+func (r *AuditOutboxRelay) recordFailure(ctx context.Context, eventID string, cause error) (bool, error) {
+	var parked bool
+	err := r.logger.db.QueryRowContext(ctx,
+		`UPDATE audit_outbox SET
+			attempts = attempts + 1,
+			last_error = $2,
+			next_attempt_at = NOW() + LEAST(
+				make_interval(secs => $3 * power(2, LEAST(attempts, 30))),
+				make_interval(secs => $4)),
+			parked_at = CASE WHEN attempts + 1 >= $5 THEN NOW() END
+		 WHERE event_id = $1
+		 RETURNING parked_at IS NOT NULL`,
+		eventID, failureText(cause), r.backoff.Seconds(), maxAuditOutboxBackoff.Seconds(), r.maxAttempts).Scan(&parked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("record failed audit intent %s: %w", eventID, err)
+	}
+	return parked, nil
+}
+
+// failureText is an error as the outbox row keeps it: no NUL, which a TEXT
+// column refuses, and at most 2000 bytes.
+func failureText(err error) string {
+	s := strings.ReplaceAll(err.Error(), "\x00", "")
+	if len(s) > 2000 {
+		s = s[:2000]
+	}
+	return s
 }

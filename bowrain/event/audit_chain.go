@@ -51,19 +51,34 @@ func (a *AuditLogger) VerifyChain(ctx context.Context, chainKey string) (ChainVe
 	return verifyChain(ctx, a.db, chainKey)
 }
 
-// verifyChain is VerifyChain on q, so a read-only report can walk the chain on
-// its own transaction.
+// verifyChain is VerifyChain on q.
 func verifyChain(ctx context.Context, q storage.Querier, chainKey string) (ChainVerification, error) {
-	result := ChainVerification{ChainKey: chainKey, Valid: true}
+	v, _, err := verifyChainRange(ctx, q, chainKey, 0, 0)
+	return v, err
+}
 
-	rows, err := q.QueryContext(ctx,
-		`SELECT id, event_type, actor, source, COALESCE(project_id,''), workspace_id,
+// verifyChainRange verifies at most limit rows of a chain (0 for no limit),
+// starting at the row with id fromID or the first after it, and returns the id
+// of the last row it verified. The first row read is the anchor, checked
+// against its own stored prev_hash, so a walk resumed at the last row an
+// earlier walk verified checks every link after it.
+func verifyChainRange(ctx context.Context, q storage.Querier, chainKey string, fromID int64, limit int) (ChainVerification, int64, error) {
+	result := ChainVerification{ChainKey: chainKey, Valid: true}
+	lastID := int64(0)
+
+	query := `SELECT id, event_type, actor, source, COALESCE(project_id,''), workspace_id,
 		        resource_type, resource_id, effect, data,
 		        COALESCE(before_state::text,''), COALESCE(after_state::text,''),
 		        request_id, ip, user_agent, causation_id, prev_hash, hash, created_at
-		 FROM audit_log WHERE chain_key = $1 ORDER BY id ASC`, chainKey)
+		 FROM audit_log WHERE chain_key = $1 AND id >= $2 ORDER BY id ASC`
+	args := []any{chainKey, fromID}
+	if limit > 0 {
+		query += ` LIMIT $3`
+		args = append(args, limit)
+	}
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return result, err
+		return result, lastID, err
 	}
 	defer rows.Close()
 
@@ -89,7 +104,7 @@ func verifyChain(ctx context.Context, q storage.Querier, chainKey string) (Chain
 		if err := rows.Scan(&id, &etype, &ev.Actor, &ev.Source, &ev.ProjectID, &ev.WorkspaceID,
 			&ev.ResourceType, &ev.ResourceID, &ev.Effect, &dataJSON, &before, &after,
 			&ev.RequestID, &ev.IP, &ev.UserAgent, &ev.CausationID, &storedPv, &storedHs, &createdAt); err != nil {
-			return result, err
+			return result, lastID, err
 		}
 		ev.Type = platev.EventType(etype)
 		ev.Timestamp = createdAt
@@ -99,7 +114,7 @@ func verifyChain(ctx context.Context, q storage.Querier, chainKey string) (Chain
 			result.Valid = false
 			result.BrokenAt = id
 			result.BrokenMsg = "prev_hash does not match preceding row (insertion, deletion, or reorder)"
-			return result, nil
+			return result, lastID, nil
 		}
 
 		canonical := canonicalPayload(ev, reMarshal(dataJSON), reMarshal(before), reMarshal(after))
@@ -109,15 +124,16 @@ func verifyChain(ctx context.Context, q storage.Querier, chainKey string) (Chain
 			result.Valid = false
 			result.BrokenAt = id
 			result.BrokenMsg = "row hash does not match recomputed hash (tampered or schema drift)"
-			return result, nil
+			return result, lastID, nil
 		}
 		prevRowHash = storedHs
 		first = false
+		lastID = id
 	}
 	if err := rows.Err(); err != nil {
-		return result, err
+		return result, lastID, err
 	}
-	return result, nil
+	return result, lastID, nil
 }
 
 // ListChainKeys returns the distinct chains present, useful for a full audit

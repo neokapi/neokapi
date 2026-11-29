@@ -194,9 +194,13 @@ audit_log.resource_type text NOT NULL DEFAULT ''::text
 audit_log.source text NOT NULL DEFAULT ''::text
 audit_log.user_agent text NOT NULL DEFAULT ''::text
 audit_log.workspace_id text NOT NULL DEFAULT ''::text
+audit_outbox.attempts integer NOT NULL DEFAULT 0
 audit_outbox.created_at timestamp with time zone NOT NULL DEFAULT now()
 audit_outbox.event_id text NOT NULL
 audit_outbox.event_type text NOT NULL
+audit_outbox.last_error text NOT NULL DEFAULT ''::text
+audit_outbox.next_attempt_at timestamp with time zone NULL
+audit_outbox.parked_at timestamp with time zone NULL
 audit_outbox.payload text NOT NULL
 audit_outbox.project_id text NOT NULL DEFAULT ''::text
 audit_outbox.workspace_id text NOT NULL DEFAULT ''::text
@@ -1670,8 +1674,11 @@ CREATE INDEX idx_api_tokens_user ON public.api_tokens USING btree (user_id)
 CREATE INDEX idx_api_tokens_workspace ON public.api_tokens USING btree (workspace_id)
 CREATE INDEX idx_assets_project_item ON public.assets USING btree (project_id, item_name)
 CREATE INDEX idx_audit_log_actor ON public.audit_log USING btree (actor, created_at DESC)
+CREATE INDEX idx_audit_log_causation ON public.audit_log USING btree (causation_id) WHERE (causation_id <> ''::text)
 CREATE INDEX idx_audit_log_chain ON public.audit_log USING btree (chain_key, id)
+CREATE INDEX idx_audit_log_correlation ON public.audit_log USING btree (((data ->> 'correlation_id'::text))) WHERE (data ? 'correlation_id'::text)
 CREATE INDEX idx_audit_log_project ON public.audit_log USING btree (project_id, created_at DESC)
+CREATE INDEX idx_audit_log_request ON public.audit_log USING btree (request_id) WHERE (request_id <> ''::text)
 CREATE INDEX idx_audit_log_type ON public.audit_log USING btree (workspace_id, event_type, created_at DESC)
 CREATE INDEX idx_audit_log_workspace ON public.audit_log USING btree (workspace_id, created_at DESC)
 CREATE INDEX idx_audit_outbox_created ON public.audit_outbox USING btree (created_at)

@@ -460,3 +460,166 @@ func TestAuditGapReport_FindsGapsAndTamperAndWritesNothing(t *testing.T) {
 	assert.Len(t, capped.UndeliveredIntents, 1)
 	assert.True(t, capped.UndeliveredIntentsTruncated)
 }
+
+// An intent the trail refuses (an escaped NUL, which audit_log's JSONB data
+// rejects and the outbox's TEXT payload accepts) is retried with a delay and
+// parked, and the intents behind it are appended meanwhile.
+func TestAuditOutbox_PoisonIntentIsParkedAndOthersProceed(t *testing.T) {
+	h := newOutboxHarness(t)
+	ctx := t.Context()
+	h.relay.batch = 2
+	h.relay.maxAttempts = 2
+	h.relay.backoff = time.Millisecond
+
+	poison := auditoutbox.Stamp(platev.Event{Type: platev.EventMemberAdded, WorkspaceID: "ws-poison",
+		Data: map[string]string{"name": "nul\x00byte"}})
+	require.NoError(t, auditoutbox.WriteEvents(ctx, h.db, poison))
+	good := make([]platev.Event, 3)
+	for i := range good {
+		good[i] = auditoutbox.Stamp(auditEvent("ws-poison", platev.EventMemberAdded, fmt.Sprintf("u%d", i), time.Now()))
+		require.NoError(t, auditoutbox.WriteEvents(ctx, h.db, good[i]))
+	}
+
+	for range 6 {
+		_, _ = h.relay.RelayOnce(ctx)
+		if h.intents(t) == 1 && h.count(t, `SELECT COUNT(*) FROM audit_outbox WHERE parked_at IS NOT NULL`) == 1 {
+			break
+		}
+		// The retry delay is a millisecond; the next pass must see it pass.
+		require.Eventually(t, func() bool {
+			return h.count(t, `SELECT COUNT(*) FROM audit_outbox WHERE next_attempt_at > NOW()`) == 0
+		}, time.Second, time.Millisecond)
+	}
+	assert.Equal(t, 3, countAuditRows(t, h.db, "ws-poison"), "the intents behind the poison were appended")
+	var attempts int
+	var lastError string
+	var parked bool
+	require.NoError(t, h.db.QueryRowContext(ctx,
+		`SELECT attempts, last_error, parked_at IS NOT NULL FROM audit_outbox WHERE event_id = $1`, poison.ID).
+		Scan(&attempts, &lastError, &parked))
+	assert.Equal(t, 2, attempts)
+	assert.NotEmpty(t, lastError)
+	assert.True(t, parked)
+
+	// A parked intent is left alone, and the report lists it as parked.
+	n, err := h.relay.RelayOnce(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	rep, err := h.al.GapReport(ctx, AuditGapQuery{OlderThan: time.Nanosecond})
+	require.NoError(t, err)
+	require.Len(t, rep.ParkedIntents, 1)
+	assert.Equal(t, poison.ID, rep.ParkedIntents[0].EventID)
+	assert.Equal(t, 2, rep.ParkedIntents[0].Attempts)
+	assert.NotNil(t, rep.ParkedIntents[0].ParkedAt)
+	assert.Empty(t, rep.UndeliveredIntents)
+	assert.False(t, rep.Complete)
+}
+
+// failingCommit is a transaction whose commit fails: it rolls back instead.
+type failingCommit struct{ *sql.Tx }
+
+func (f failingCommit) Commit() error {
+	_ = f.Rollback()
+	return errors.New("the commit failed")
+}
+
+// A write that fails before or at its commit leaves its intents pending, so a
+// retry on the same context writes them.
+func TestAuditOutbox_RetryAfterRollbackWritesTheIntent(t *testing.T) {
+	h := newOutboxHarness(t)
+	ctx, in := auditoutbox.Stage(t.Context(), platev.Event{Type: platev.EventMemberAdded, WorkspaceID: "ws-retry"})
+
+	// The write's transaction aborts before the intent is written.
+	tx, err := h.db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, `SELECT 1/0`)
+	require.Error(t, err)
+	require.Error(t, auditoutbox.Commit(ctx, tx))
+	_ = tx.Rollback()
+	assert.False(t, in.Written())
+
+	// The intent is written and the commit fails.
+	tx, err = h.db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	require.Error(t, auditoutbox.Commit(ctx, failingCommit{tx}))
+	assert.False(t, in.Written())
+	assert.Equal(t, 0, h.intents(t))
+
+	// The retry lands it, once.
+	tx, err = h.db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	require.NoError(t, auditoutbox.Commit(ctx, tx))
+	assert.True(t, in.Written())
+	assert.Equal(t, 1, h.intents(t))
+
+	// A later write on the same context writes it no more.
+	tx, err = h.db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	require.NoError(t, auditoutbox.Commit(ctx, tx))
+	assert.Equal(t, 1, h.intents(t))
+}
+
+// Chain verification is bounded per call and resumes from a cursor, finding
+// a tampered row past the first call's budget.
+func TestAuditGapReport_VerifiesChainsInBoundedSteps(t *testing.T) {
+	h := newOutboxHarness(t)
+	ctx := t.Context()
+	base := time.Now().UTC().Truncate(time.Microsecond)
+	for i := range 5 {
+		appendAudit(t, h.al, auditEvent("ws-a", platev.EventMemberRoleChanged, "alice", base.Add(time.Duration(i)*time.Second)))
+	}
+	for i := range 3 {
+		appendAudit(t, h.al, auditEvent("ws-b", platev.EventMemberRoleChanged, "bob", base.Add(time.Duration(i)*time.Second)))
+	}
+	rowsA := fetchChain(t, h.db, "ws-a")
+	bypassAppendOnly(t, h.db, func() {
+		_, err := h.db.ExecContext(ctx, `UPDATE audit_log SET actor = 'mallory' WHERE id = $1`, rowsA[4].id)
+		require.NoError(t, err)
+	})
+
+	var broken []ChainVerification
+	cursor, calls := "", 0
+	for {
+		rep, err := h.al.GapReport(ctx, AuditGapQuery{MaxChainRows: 3, Cursor: cursor})
+		require.NoError(t, err)
+		calls++
+		require.LessOrEqual(t, rep.RowsVerified, 3, "a call verifies no more rows than asked")
+		broken = append(broken, rep.BrokenChains...)
+		if len(rep.BrokenChains) > 0 {
+			assert.False(t, rep.Complete, "a broken chain leaves the call incomplete")
+		}
+		cursor = rep.NextCursor
+		if cursor == "" {
+			break
+		}
+		assert.False(t, rep.Complete, "a call with more to verify is not complete")
+		require.Less(t, calls, 10)
+	}
+	assert.GreaterOrEqual(t, calls, 3)
+	require.Len(t, broken, 1)
+	assert.Equal(t, "ws-a", broken[0].ChainKey)
+	assert.Equal(t, rowsA[4].id, broken[0].BrokenAt)
+
+	_, err := h.al.GapReport(ctx, AuditGapQuery{Cursor: "not-a-cursor"})
+	require.ErrorIs(t, err, ErrBadGapCursor)
+}
+
+// The change log read is capped, and the report says when the cap cut the
+// window short.
+func TestAuditGapReport_ChangeLogReadIsCapped(t *testing.T) {
+	h := newOutboxHarness(t)
+	ctx := t.Context()
+	projectID := h.project(t)
+	_, err := h.db.ExecContext(ctx,
+		`INSERT INTO change_log (project_id, block_id, change_type, stream, correlation_id, logged_at)
+		 SELECT $1, 'b' || g, 'source_updated', 'main', 'cid-bulk', NOW() - INTERVAL '10 minutes'
+		 FROM generate_series(1, $2) g`, projectID, maxGapChangeLogRows+1)
+	require.NoError(t, err)
+
+	rep, err := h.al.GapReport(ctx, AuditGapQuery{})
+	require.NoError(t, err)
+	assert.True(t, rep.ChangeLogScanCapped)
+	require.Len(t, rep.UnrecordedChangeSets, 1)
+	assert.Equal(t, maxGapChangeLogRows, rep.UnrecordedChangeSets[0].Changes, "the read stopped at the cap")
+	assert.False(t, rep.Complete)
+}

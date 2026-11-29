@@ -1216,10 +1216,7 @@ func (a auditedExec) ExecContext(ctx context.Context, query string, args ...any)
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return res, err
 	}
-	if err := auditoutbox.Write(ctx, tx); err != nil {
-		return nil, err
-	}
-	if err := tx.Commit(); err != nil {
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
 		return nil, fmt.Errorf("commit audited write: %w", err)
 	}
 	return res, nil

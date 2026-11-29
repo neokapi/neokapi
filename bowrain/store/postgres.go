@@ -918,10 +918,7 @@ func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, item
 	if err := storeBlocksTx(ctx, tx, projectID, stream, itemName, blocks, wb); err != nil {
 		return err
 	}
-	if err := auditoutbox.Write(ctx, tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
 		return err
 	}
 	s.reportLapses(ctx, lapses)
@@ -1838,11 +1835,7 @@ func (s *PostgresStore) DeleteBlock(ctx context.Context, projectID, stream, bloc
 	if err := logChange(ctx, tx, projectID, stream, blockID, "source_removed", "", ""); err != nil {
 		return fmt.Errorf("log change for deleted block %s: %w", blockID, err)
 	}
-	if err := auditoutbox.Write(ctx, tx); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return auditoutbox.Commit(ctx, tx)
 }
 
 // ---------------------------------------------------------------------------

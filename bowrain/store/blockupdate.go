@@ -50,10 +50,7 @@ func (s *PostgresStore) UpdateBlock(ctx context.Context, projectID, stream, bloc
 	}
 	// The audit events staged for this write, update's own among them,
 	// commit with it.
-	if err := auditoutbox.Write(ctx, tx); err != nil {
-		return sb, err
-	}
-	if err := tx.Commit(); err != nil {
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
 		return sb, fmt.Errorf("commit block update: %w", err)
 	}
 	s.reportLapses(ctx, lapses)

@@ -16,6 +16,13 @@
 // keyed on the event id, so the row is written once whichever path reaches it
 // first.
 //
+// An intent records a change that committed, never one that rolled back: it
+// is written only on the change's transaction (Commit), and a write that
+// fails before its commit leaves it pending for a retry on the same context.
+// Each audited write is one transaction, so a caller never sees an error for
+// a change whose intent committed, except when the database never answered
+// the COMMIT itself (see Commit).
+//
 // A store that has no transaction hook leaves the staged events unwritten, and
 // the writer publishes them as it always has: the outbox adds durability where
 // it is wired and changes nothing where it is not.
@@ -38,17 +45,17 @@ import (
 // store itself), so a layer can stage an event the transaction learns about
 // before it commits.
 type Batch struct {
-	mu      sync.Mutex
-	pending []*Intent
+	mu     sync.Mutex
+	staged []*Intent
 }
 
 // Intent is one staged event.
 type Intent struct {
 	batch *Batch
 	ev    platev.Event
-	// written is set once a transaction has written the intent's row, and
-	// settled once the writer no longer wants it written (published or
-	// dropped).
+	// written is set once a committed transaction has written the
+	// intent's row, and settled once the writer no longer wants it written
+	// (published or dropped).
 	written bool
 	settled bool
 }
@@ -94,7 +101,7 @@ func Stage(ctx context.Context, ev platev.Event) (context.Context, *Intent) {
 func (b *Batch) Stage(ev platev.Event) *Intent {
 	in := &Intent{batch: b, ev: Stamp(ev)}
 	b.mu.Lock()
-	b.pending = append(b.pending, in)
+	b.staged = append(b.staged, in)
 	b.mu.Unlock()
 	return in
 }
@@ -102,9 +109,8 @@ func (b *Batch) Stage(ev platev.Event) *Intent {
 // Event is the staged event, with the id and time its outbox row carries.
 func (in *Intent) Event() platev.Event { return in.ev }
 
-// Written reports whether a transaction wrote the intent's outbox row. A
-// transaction that wrote it and then failed to commit leaves it reported as
-// written; the writer sees the failure and drops the intent.
+// Written reports whether a committed transaction wrote the intent's outbox
+// row.
 func (in *Intent) Written() bool {
 	in.batch.mu.Lock()
 	defer in.batch.mu.Unlock()
@@ -120,37 +126,67 @@ func (in *Intent) Settle() {
 	in.batch.mu.Unlock()
 }
 
-// take returns the intents still to be written, marks them written and empties
-// the batch.
-func (b *Batch) take() []*Intent {
+// pending returns the intents still to be written. They stay pending until a
+// transaction that wrote them commits (Commit), so a write that rolls back and
+// is retried on the same context writes them again.
+func (b *Batch) pending() []*Intent {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var out []*Intent
-	for _, in := range b.pending {
+	keep := b.staged[:0]
+	for _, in := range b.staged {
 		if in.settled || in.written {
 			continue
 		}
-		in.written = true
 		out = append(out, in)
+		keep = append(keep, in)
 	}
-	b.pending = nil
+	b.staged = keep
 	return out
 }
 
-// Write writes the events staged on ctx into audit_outbox, on ex. Call it on
-// the transaction that makes the change, before it commits. It writes nothing
-// when ctx carries no batch.
-func Write(ctx context.Context, ex storage.Execer) error {
-	b := From(ctx)
-	if b == nil {
+// committed marks intents written once the transaction that wrote them has
+// committed.
+func (b *Batch) committed(intents []*Intent) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, in := range intents {
+		in.written = true
+	}
+}
+
+// Tx is the transaction a store commits a change on.
+type Tx interface {
+	storage.Execer
+	Commit() error
+}
+
+// Commit writes the events staged on ctx into audit_outbox on tx and commits
+// tx. Call it in place of tx.Commit on the transaction that makes the change.
+// The intents count as written only once the commit succeeds; a transaction
+// that fails before or at its commit leaves them pending for a retry on the
+// same context. A commit whose outcome the database never reported (the
+// connection dropped during COMMIT) can still have landed. Its intent then
+// landed with it, and the relay records a change the caller saw fail, which
+// is the change that happened.
+func Commit(ctx context.Context, tx Tx) error {
+	var intents []*Intent
+	if b := From(ctx); b != nil {
+		intents = b.pending()
+		evs := make([]platev.Event, len(intents))
+		for i, in := range intents {
+			evs[i] = in.ev
+		}
+		if err := WriteEvents(ctx, tx, evs...); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		b.committed(intents)
 		return nil
 	}
-	intents := b.take()
-	evs := make([]platev.Event, len(intents))
-	for i, in := range intents {
-		evs[i] = in.ev
-	}
-	return WriteEvents(ctx, ex, evs...)
+	return tx.Commit()
 }
 
 // WriteEvents writes evs into audit_outbox on ex. Each must already be stamped

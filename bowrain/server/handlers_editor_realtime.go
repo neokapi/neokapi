@@ -137,7 +137,9 @@ type blockReviewInput struct {
 	// Audit, when set, is the audit event of a decision that moves the
 	// target from one rung to another, or false for none. It is staged on
 	// the block write (bowrain/auditoutbox), so the record commits with the
-	// rung it records, and published once the write has committed.
+	// rung it records, and published once the write has committed. The
+	// record follows the rung: a change set that refuses a later operation
+	// keeps the rung this one moved, and its record.
 	Audit func(from, to model.TargetStatus) (auditEvent, bool)
 }
 

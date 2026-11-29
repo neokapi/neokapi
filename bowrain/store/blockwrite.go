@@ -221,11 +221,8 @@ func (w *pgBlockWrite) Commit() error {
 	w.done = true
 	// The audit events staged on the write's context while it held its rows
 	// commit with them.
-	if err := auditoutbox.Write(w.ctx, w.tx); err != nil {
+	if err := auditoutbox.Commit(w.ctx, w.tx); err != nil {
 		_ = w.tx.Rollback()
-		return err
-	}
-	if err := w.tx.Commit(); err != nil {
 		return fmt.Errorf("commit block write: %w", err)
 	}
 	w.s.reportLapses(w.ctx, w.lapses)

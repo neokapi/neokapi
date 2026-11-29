@@ -121,7 +121,7 @@ func TestHandleAdminAuditGaps(t *testing.T) {
 		return rec
 	}
 
-	rec := call("?older_than=1m&window=48h&limit=10")
+	rec := call("?older_than=1m&window=48h&limit=10&max_chain_rows=500")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var rep bevent.AuditGapReport
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &rep))
@@ -130,7 +130,7 @@ func TestHandleAdminAuditGaps(t *testing.T) {
 	assert.NotNil(t, rep.UndeliveredIntents)
 	assert.NotNil(t, rep.BrokenChains)
 
-	for _, bad := range []string{"?older_than=soon", "?window=-1h", "?limit=0"} {
+	for _, bad := range []string{"?older_than=soon", "?window=-1h", "?limit=0", "?max_chain_rows=-3", "?cursor=not-a-cursor"} {
 		assert.Equal(t, http.StatusBadRequest, call(bad).Code, bad)
 	}
 }
