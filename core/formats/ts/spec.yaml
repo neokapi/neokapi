@@ -1,24 +1,17 @@
 # Qt Linguist TS format specification.
 #
-# Single-variant filter — Qt Linguist Translation Source (.ts), the
-# bilingual XML format Qt's lupdate / lrelease tools use to ship UI
-# translations. Inputs are inline TS snippets via input_xml plus a
-# packaged file under testdata/ for the default-config baseline.
+# Single-variant filter for Qt Linguist Translation Source (.ts), the
+# bilingual XML format of Qt's lupdate / lrelease tools. Inputs are
+# inline TS snippets plus a testdata/ file for the default baseline.
 #
-# Authoring notes:
-#   - Config keys mirror Okapi's TsFilter Parameters (decodeByteValues,
-#     escape_gt) plus the bridge composite schema's grouped inlineCodes
-#     leaves. okapi_param records the upstream Java field name.
-#   - The native Config struct currently exposes no knobs — its
-#     ApplyMap rejects every key. The keys below are documented for
-#     parity with Okapi and the bridge schema; examples in this spec
-#     run on the default config of both implementations.
-#   - The spec runner's BlockTexts helper SKIPS non-translatable
-#     blocks when computing block_count / first_block_text /
-#     block_texts. That matters for `<translation type="obsolete">` —
-#     Okapi drops the entry altogether ("treated as unused"); the
-#     native reader emits the Block with Translatable=false. Both
-#     paths yield the same observable count after BlockTexts filters.
+# Config keys mirror Okapi's TsFilter Parameters and the bridge
+# schema's grouped inlineCodes leaves; okapi_param names the Java field.
+# The native ApplyMap rejects every key, so examples run on the default
+# config of both implementations.
+#
+# BlockTexts skips non-translatable blocks. Okapi drops an obsolete
+# `<translation>` and native emits it with Translatable=false, so both
+# count the same.
 
 format: okf_ts
 mime_type: application/x-ts
@@ -365,31 +358,25 @@ features:
               </message>
           </context>
           </TS>
+        # Native and Okapi both apply the TsFilter default inline-code
+        # rules, which make `%n` a placeholder, so the source text is
+        # " file(s)".
         expected_fail: |
-          Two divergences from the spec on the bridge side:
-            1. Okapi TsFilter emits one StartGroup followed by one TU
-               per `<numerusform>` (so two translatable text units for
-               an en→fr two-form numerus message), while the native
-               reader emits a single Block carrying both forms in
-               numerusform:N properties. Both representations are
-               legitimate; the divergence is in the part-stream shape.
-            2. Okapi's default code-finder rules (regex from the
-               Default Inline Code Pattern) strip `%n` from the source
-               text yielding " file(s)" instead of "%n file(s)". The
-               native reader treats `%n` as literal text under the
-               default config. Both legitimate.
-          Spec asserts the native single-Block / literal-source view.
+          Okapi TsFilter emits one StartGroup followed by one TU per
+          `<numerusform>` (so two translatable text units for an en→fr
+          two-form numerus message), while the native reader emits a
+          single Block carrying both forms in numerusform:N properties.
+          Both representations are legitimate; the divergence is in the
+          part-stream shape. Spec asserts the native single-Block view.
         block_count: 1
-        first_block_text: "%n file(s)"
+        first_block_text: " file(s)"
       - name: file_with_plurals
         origin: "authored: minimal Qt Linguist .ts to exercise file-path read of numerus/plural-form messages"
         input_file: testdata/plurals.ts
         expected_fail: |
           Same numerus-stream divergence as `two_forms` — Okapi emits
           one TU per numerusform (2 translatable units), native emits
-          one Block. The bridge also strips `%n` from the source via
-          its default code-finder, so its first block text is " file(s)"
-          rather than "%n file(s)". Spec asserts the native view.
+          one Block. Spec asserts the native view.
         block_count: 1
         has_block_with_text: ["file"]
     okapi_refs:
