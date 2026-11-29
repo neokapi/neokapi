@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -41,7 +42,7 @@ func NewWriter() *Writer {
 	}
 }
 
-// SetConfig replaces the writer's config — used to apply serialization
+// SetConfig replaces the writer's config. It is used to apply serialization
 // knobs such as escape_extended_chars from parity tests, CLI introspection,
 // and .kapi recipe loading.
 func (w *Writer) SetConfig(cfg *Config) {
@@ -143,16 +144,14 @@ func (w *Writer) renderRef(block *model.Block) ([]byte, error) {
 
 // blockValue returns the appropriate value text for skeleton output.
 // If the block has a target translation, it encodes it. Otherwise it
-// re-emits the line's original value bytes — byte-exact for an entry
-// nothing touched — but only while those bytes still spell exactly the
+// re-emits the line's original value bytes, byte-exact for an entry
+// nothing touched, but only while those bytes still spell exactly the
 // source being written.
 //
-// That last condition is the fix for #1473: this used to return the
-// captured bytes whenever no target was set, so a SOURCE edit
-// (`kapi ksed -i`, `kapi apply`, the desktop's "apply fix") was written
-// back as the pre-edit line and the command exited 0. The bytes cannot be
-// decoded back to text here — a .properties value carries \uXXXX escapes
-// and backslash line continuations — so the test is against the text the
+// That condition makes a source edit (`kapi ksed -i`, `kapi apply`, the
+// desktop's "apply fix") reach the file (#1473). The bytes cannot be
+// decoded back to text here, because a .properties value carries \uXXXX
+// escapes and backslash line continuations, so the test is against the text the
 // reader recorded with them. See core/format.VerbatimFor.
 //
 // Inline-code Ph runs (created by the reader's codeFinder for HTML tags
@@ -251,20 +250,19 @@ func (w *Writer) writeLine() {
 	w.firstLine = false
 }
 
-// encodePropertyValue encodes special characters in a property value:
-// non-ASCII -> \uXXXX (when escapeExtended), newline -> \n, tab -> \t,
-// CR -> \r, backslash -> \\. Leading `:` / `=` are escaped because the
-// Java properties parser would otherwise treat them as a second separator
-// marker (okapi mirrors this).
+// encodePropertyValue writes a value so that java.util.Properties.load reads
+// it back as s. A backslash is doubled. A line feed, a tab, a carriage return
+// and a form feed are written as \n, \t, \r and \f, as Properties.store
+// writes them. A character beyond ASCII is written as \uXXXX when
+// escapeExtended is set, and as itself otherwise, as Okapi's
+// setEscapeExtendedChars(false) does.
 //
-// A space that starts the value is written with a backslash before it, as
-// java.util.Properties.store writes it: a reader skips the white space after
-// the separator, so a bare space there is not part of the value. Only the
-// first space needs one. The reader stops skipping at the backslash.
-//
-// When escapeExtended is false, non-ASCII characters are emitted verbatim
-// (the output is no longer ISO-8859-1 safe but preserves the raw bytes),
-// matching Okapi's setEscapeExtendedChars(false).
+// A space, ':' or '=' that starts the value takes a backslash, as store
+// writes it: load skips the white space after the separator, and takes a
+// ':' or '=' there for the separator when the line's separator is a space.
+// Store also escapes ':', '=', '#' and '!' elsewhere in a value; load needs
+// no escape for them there, so the writer writes them as they are and
+// writes no other backslash.
 func encodePropertyValue(s string, escapeExtended bool) string {
 	var buf strings.Builder
 	for i, r := range s {
@@ -277,8 +275,15 @@ func encodePropertyValue(s string, escapeExtended bool) string {
 			buf.WriteString("\\t")
 		case r == '\r':
 			buf.WriteString("\\r")
+		case r == '\f':
+			buf.WriteString("\\f")
+		case r > 0xFFFF && escapeExtended:
+			// \uXXXX holds one UTF-16 unit, so a character beyond the
+			// Basic Multilingual Plane is written as its surrogate pair.
+			hi, lo := utf16.EncodeRune(r)
+			fmt.Fprintf(&buf, "\\u%04x\\u%04x", hi, lo)
 		case r > 127 && escapeExtended:
-			buf.WriteString(fmt.Sprintf("\\u%04x", r))
+			fmt.Fprintf(&buf, "\\u%04x", r)
 		case (r == ' ' || r == ':' || r == '=') && i == 0:
 			buf.WriteByte('\\')
 			buf.WriteRune(r)

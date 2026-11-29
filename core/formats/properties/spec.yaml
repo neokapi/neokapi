@@ -1,18 +1,20 @@
 # Java Properties format specification.
 #
-# Single-variant filter — no variants block. Inputs are inline text
+# Single-variant filter, with no variants block. Inputs are inline text
 # snippets (input_xml field carries raw bytes for any text format) or
 # upstream test files referenced as okapi:filters/properties/.../...
 # which the runner skips cleanly when the okapi-testdata corpus isn't
 # fetched.
-#
+
 # Config keys are the snake_case spellings of the Okapi parameter names
 # (extract_only_matching_key, use_key_condition, key_condition,
-# extra_comments, comments_are_notes, escape_extended_chars,
-# use_java_escapes). The bridge composite schema also exposes
-# convertLFandTab, idLikeResname, useLd and localizeOutside, which the
-# native reader does not take.
-#
+# extra_comments, comments_are_notes, escape_extended_chars). The
+# bridge composite schema also exposes convertLFandTab, idLikeResname,
+# useLd, localizeOutside and useJavaEscapes, which the native reader
+# does not take. The native reader reads every escape as
+# java.util.Properties.load does, so useJavaEscapes has no native
+# counterpart.
+
 # Inline-code detection (use_code_finder / code_finder_rules) is exercised
 # through the message-placeholder feature but is NOT declared as a
 # spec.config key. The bridge composite schema represents it as a
@@ -34,8 +36,10 @@ description: |
   of the form `key=value`, `key:value`, or `key value` (whitespace
   separator). Lines starting with `#` or `!` are comments; an entry's
   trailing comments attach as translator notes. Backslash at end of
-  line continues the value onto the next physical line. Values may
-  embed `\uXXXX`, `\n`, `\t`, `\r`, `\\` escape sequences.
+  line continues the value onto the next physical line. A backslash
+  in a value is read as java.util.Properties.load reads it: `\uXXXX`,
+  `\n`, `\t`, `\r` and `\f` are escape sequences, and a backslash
+  before any other character is dropped.
 
 config:
   # ── Extraction filtering (extraction.* in bridge schema) ──────────
@@ -93,15 +97,6 @@ config:
       to keep output ISO-8859-1 safe. Reader-side this flag has no
       effect — it shapes the writer's output only.
     okapi_param: escapeExtendedChars
-
-  - key: use_java_escapes
-    type: boolean
-    default: false
-    description: |
-      Decode the additional Java property escape sequences
-      `\:`, `\=`, `\#`, `\!` in values. Default off — the Okapi
-      filter only enables this when explicitly configured.
-    okapi_param: useJavaEscapes
 
 features:
   # ── Basic key/value extraction ────────────────────────────────────
@@ -233,7 +228,7 @@ features:
       lines parse as ordinary entries (with `;` or `/` as part of
       the key).
     # `;` / `//` markers are an Okapi-side extension; the Java spec
-    # only recognises `#` and `!` — no spec_refs.
+    # only recognises `#` and `!`, so there are no spec_refs.
     examples:
       - name: semicolon_off_treated_as_entry
         origin: "authored: `;` line under default extra_comments=false (parses as entry)"
@@ -276,6 +271,11 @@ features:
         input_xml: "greeting=\\u0048\\u0065\\u006C\\u006C\\u006F"
         block_count: 1
         first_block_text: "Hello"
+      - name: surrogate_pair
+        origin: "authored: a character beyond the BMP as two \\uXXXX escapes, as Properties.store writes it"
+        input_xml: "smile=\\ud83d\\ude00"
+        block_count: 1
+        first_block_text: "\U0001F600"
     okapi_refs:
       - PropertiesFilterTest#testEscapes
     native_refs:
@@ -284,27 +284,32 @@ features:
 
   # ── Backslash escapes in values (\n \t \r \\) ─────────────────────
   - id: backslash_escape_decoding
-    name: Decode \\n \\t \\r \\\\ escape sequences
+    name: Decode backslash escape sequences
     description: |
-      Standard Java property escapes `\n`, `\t`, `\r`, `\\` in
-      values decode to their literal characters. Unknown escapes
-      (e.g. `\w`) are kept verbatim. Controlled by convertLFandTab
-      for `\n` / `\t`; the others are always decoded.
+      A value is read as java.util.Properties.load reads it. `\n`,
+      `\t`, `\r` and `\f` are a line feed, a tab, a carriage return
+      and a form feed. A backslash before any other character is
+      dropped and the character stays, so `\\` is one backslash and
+      `\w` is `w`. The writer doubles a backslash that is content, so
+      an edited value loads with the same text.
     spec_refs:
-      - "Java SE Properties spec — \\t \\n \\r \\\\ special escapes (https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Properties.html)"
+      - "Java SE Properties spec — Properties.load: \\t \\n \\r \\f escapes, and a backslash before any other character is dropped (https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Properties.html#load(java.io.Reader))"
     examples:
       - name: mixed_escapes
-        origin: "authored: value containing every supported backslash escape"
+        origin: "okapi-fixture: PropertiesFilterTest#testSpecialChars"
         input_xml: "Key1:Text1\\n=lf, \\t=tab, \\w=w, \\r=cr, \\\\=bs\n"
+        # java.util.Properties.load reads this value as
+        # "Text1<LF>=lf, <TAB>=tab, w=w, <CR>=cr, \=bs".
+        # Okapi's testSpecialChars expects `\w`, `\r` and `\\` kept as
+        # written: Okapi keeps an unknown escape, does not decode `\r`,
+        # and keeps `\\` as two backslashes with useJavaEscapes off.
         expected_fail: |
-          bridge bug — Okapi PropertiesFilter loses the literal `\r`
-          escape (returns empty in its place) and double-escapes the
-          trailing `\\`, producing "Text1\n=lf, \t=tab, \\w=w, =cr,
-          \\\\=bs". Native correctly decodes per Java property spec
-          to "Text1\n=lf, \t=tab, \\w=w, \r=cr, \\=bs". Tracked
-          separately as a bridge escape-decoding bug.
+          bridge side only: Okapi keeps `\w`, `\r` and `\\` as written,
+          where java.util.Properties.load reads w, a carriage return
+          and one backslash. The native reader reads them as load does.
+        divergence_kind: okapi-bug
         block_count: 1
-        first_block_text: "Text1\n=lf, \t=tab, \\w=w, \r=cr, \\=bs"
+        first_block_text: "Text1\n=lf, \t=tab, w=w, \r=cr, \\=bs"
     okapi_refs:
       - PropertiesFilterTest#testSpecialChars
       - PropertiesFilterTest#testSpecialCharsOutput
@@ -315,30 +320,23 @@ features:
   - id: java_extra_escapes
     name: "Decode Java property escapes (\\: \\= \\# \\!)"
     description: |
-      With use_java_escapes=true, the additional Java property escape
-      sequences `\:`, `\=`, `\#`, `\!` in values are decoded to
-      their literal characters. Default off — by default these stay
-      escaped in the extracted text.
+      `\:`, `\=`, `\#` and `\!` in a value read as the character
+      after the backslash, as java.util.Properties.load reads them.
+      Properties.store writes these escapes in every value it saves.
+      A doubled backslash is one backslash, read once: `\\:` is a
+      backslash and a colon.
     spec_refs:
       - "Java SE Properties spec — escaped key terminators \\: \\= (https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Properties.html)"
     examples:
-      - name: default_off_keeps_escapes
-        origin: "authored: value with every \\: \\= \\# \\! escape, use_java_escapes off"
+      - name: escapes_decoded
+        origin: "okapi-fixture: PropertiesFilterTest#testJavaEscapeChars"
         input_xml: "key1=Listen\\: here's the \\#1 thing to remember\\: a \\!\\= b \\\\ c"
         expected_fail: |
-          bridge bug — with useJavaEscapes off, Okapi PropertiesFilter
-          keeps the `\\` doubled instead of decoding it once, yielding
-          "...a \\!\\= b \\\\ c". Native (and the Java property spec)
-          treats `\\` as always-decoded to a single backslash regardless
-          of the use_java_escapes flag. Tracked separately as a bridge
-          escape-decoding bug.
-        block_count: 1
-        first_block_text: "Listen\\: here's the \\#1 thing to remember\\: a \\!\\= b \\ c"
-      - name: enabled_decodes_escapes
-        origin: "authored: same value with use_java_escapes=true (escapes decoded)"
-        input_xml: "key1=Listen\\: here's the \\#1 thing to remember\\: a \\!\\= b \\\\ c"
-        config:
-          use_java_escapes: true
+          bridge side only: with useJavaEscapes off, its default, Okapi
+          keeps `\:`, `\=`, `\#` and `\!` as written and keeps `\\` as
+          two backslashes. java.util.Properties.load reads the escapes
+          as the native reader does.
+        divergence_kind: okapi-bug
         block_count: 1
         first_block_text: "Listen: here's the #1 thing to remember: a != b \\ c"
     okapi_refs:
@@ -355,7 +353,8 @@ features:
       direction: true keeps matching entries; false drops them.
       Mirrors the upstream Test02 / Test03 fprm configurations.
     # Key-condition filtering is an Okapi-side extraction policy,
-    # not part of the Java Properties format spec — no spec_refs.
+    # not part of the Java Properties format spec, so there are no
+    # spec_refs.
     config:
       use_key_condition: true
       key_condition: ".*text.*"
@@ -393,7 +392,7 @@ features:
       annotation differs.
     # `{n}` placeholders are an ICU MessageFormat convention layered
     # on Properties values; the Java Properties spec itself has no
-    # placeholder syntax — no spec_refs.
+    # placeholder syntax, so there are no spec_refs.
     examples:
       - name: numbered_placeholders
         origin: "authored: value with `{1}...{2}` MessageFormat-style placeholders"
@@ -408,12 +407,17 @@ features:
         block_count: 1
         first_block_text: "{1}Text1{2}"
       - name: escaped_placeholders
-        origin: "authored: value with escaped braces `\\{...\\}` (unknown-escape passthrough)"
+        origin: "authored: value with escaped braces `\\{...\\}`"
         input_xml: "Key1=before \\{1\\} after"
+        # java.util.Properties.load drops a backslash before a character
+        # that needs no escape, and reads this value as
+        # "before {1} after". So does the native reader.
+        expected_fail: |
+          bridge side only: Okapi keeps an unknown escape as written,
+          with useJavaEscapes on or off, and reads `before \{1\} after`.
+        divergence_kind: okapi-bug
         block_count: 1
-        # Native reader leaves `\{` as `\{` (unknown escape) and
-        # likewise for `\}` — both round-trip verbatim in source text.
-        first_block_text: "before \\{1\\} after"
+        first_block_text: "before {1} after"
     okapi_refs:
       - PropertiesFilterTest#testMessagePlaceholders
       - PropertiesFilterTest#testMessagePlaceholdersEscaped

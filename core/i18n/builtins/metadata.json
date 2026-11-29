@@ -2338,10 +2338,6 @@
           "title": "Enable Inline Code Detection",
           "description": "Enable regex-based inline code detection within property values"
         },
-        "use_java_escapes": {
-          "title": "Retain Java Escapes",
-          "description": "Keep Java property escape sequences (\\: \\= \\# \\!) in extracted text instead of resolving them"
-        },
         "use_key_condition": {
           "title": "Enable Key Condition",
           "description": "Filter entries for extraction based on a regex condition applied to their keys"

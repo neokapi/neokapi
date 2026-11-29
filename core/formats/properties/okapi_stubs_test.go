@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---- PropertiesFilterTest — implemented native tests ----
+// ---- PropertiesFilterTest: implemented native tests ----
 
 // okapi: PropertiesFilterTest#testDefaultInfo
 func TestRead_DefaultInfo(t *testing.T) {
@@ -223,15 +223,14 @@ func TestRead_HtmlOutput(t *testing.T) {
 
 // okapi: PropertiesFilterTest#testJavaEscapeChars
 func TestRead_JavaEscapeChars(t *testing.T) {
-	// With useJavaEscapes, \: \= \# \! are decoded to their literal characters.
+	// \: \= \# \! read as the character after the backslash, as
+	// java.util.Properties.load reads them. Okapi reads them so only with
+	// useJavaEscapes on. A doubled backslash is one backslash, read once.
 	ctx := t.Context()
 
 	reader := properties.NewReader()
-	err := reader.Config().ApplyMap(map[string]any{"use_java_escapes": true})
-	require.NoError(t, err)
 	input := "key1=Listen\\: here's the \\#1 thing to remember\\: a \\!\\= b \\\\ c"
-	err = reader.Open(ctx, testutil.RawDocFromString(input, model.LocaleEnglish))
-	require.NoError(t, err)
+	require.NoError(t, reader.Open(ctx, testutil.RawDocFromString(input, model.LocaleEnglish)))
 	defer reader.Close()
 
 	blocks := testutil.CollectBlocks(t, reader.Read(ctx))

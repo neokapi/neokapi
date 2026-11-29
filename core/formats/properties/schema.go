@@ -44,7 +44,7 @@ func (c *Config) Schema() *schema.FormatSchema {
 				ID:    "output",
 				Label: "Output",
 				Fields: []string{
-					"use_java_escapes", "escape_extended_chars",
+					"escape_extended_chars",
 				},
 			},
 			{
@@ -100,12 +100,6 @@ func (c *Config) Schema() *schema.FormatSchema {
 				Default:     true,
 				Title:       "Comments as Notes",
 				Description: "Treat comments as translator notes attached to the following entry",
-			}),
-			"use_java_escapes": schema.Prop(coreschema.PropertySchema{
-				Type:        "boolean",
-				Default:     false,
-				Title:       "Retain Java Escapes",
-				Description: "Keep Java property escape sequences (\\: \\= \\# \\!) in extracted text instead of resolving them",
 			}),
 			"escape_extended_chars": schema.Prop(coreschema.PropertySchema{
 				Type:        "boolean",

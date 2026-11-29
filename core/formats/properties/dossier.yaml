@@ -1,4 +1,4 @@
-# Knowledge dossier — contract: docs/internals/format-maturity.md §2.4.
+# Knowledge dossier. Contract: docs/internals/format-maturity.md §2.4.
 # spec_sources ids resolve against specs/catalog.yaml.
 format: properties
 spec_sources:
@@ -23,6 +23,7 @@ learning_materials:
   - web/docs/reference/formats/properties.mdx
   - scripts/gen-refs/nativedocs/formats/properties.yaml
 divergences:
-  - core/formats/properties/spec.yaml — expected_fail entries (bridge
-    escape-handling divergences around use_java_escapes/convertLFandTab;
-    "tracked separately", no issue numbers recorded)
+  - The expected_fail entries in core/formats/properties/spec.yaml are
+    on the bridge side only. The native reader reads a backslash as
+    java.util.Properties.load does (#3909); Okapi keeps an unknown
+    escape as written, and keeps `\\` doubled with useJavaEscapes off.

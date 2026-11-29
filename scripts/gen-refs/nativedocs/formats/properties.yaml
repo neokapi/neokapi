@@ -12,8 +12,13 @@ overview: |
   Each line is a `key=value` (or `key:value`) entry; comment lines begin with
   `#` or `!`. By default every value is extracted. You can restrict extraction
   to entries whose keys match a pattern, treat comments as translator notes,
-  retain or resolve Java escape sequences, and control non-ASCII escaping in
-  the output.
+  and control non-ASCII escaping in the output.
+
+  A value is read as Java's `Properties.load` reads it, so the extracted text
+  is the text the application shows: `before \{1\} after` reads as
+  `before {1} after`, and `C:\\temp` as `C:\temp`. An edited value is written
+  so that `Properties.load` reads it back as edited, and an unedited value
+  keeps its bytes.
 parameters:
   separator:
     description: Key/value separator character.
@@ -63,13 +68,6 @@ parameters:
       to the entry that follows it. Disable it to keep comments purely as
       non-translatable skeleton.
     values: "`true` / `false` (default `true`)"
-  use_java_escapes:
-    description: Retain Java escape sequences in extracted text.
-    help: |
-      When enabled, Java property escape sequences (`\:`, `\=`, `\#`, `\!`)
-      are kept verbatim in the extracted text instead of being resolved to
-      their literal characters. By default they are resolved.
-    values: "`true` / `false` (default `false`)"
   escape_extended_chars:
     description: Escape non-ASCII characters in output.
     help: |
@@ -100,6 +98,8 @@ limitations:
 processingNotes:
   - Each entry's value becomes a translatable block; keys, separators, and comments form the non-translatable skeleton.
   - Multi-line values continued with a trailing backslash are joined per the properties format.
+  - "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they name, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash."
+  - The writer doubles a backslash that is part of the text, writes a line feed, tab, carriage return or form feed as its escape, and writes a backslash before a space, `:` or `=` that starts a value. It writes no other backslash.
 examples:
   - title: Translate only label keys
     description: Extract only entries whose keys contain "label".
