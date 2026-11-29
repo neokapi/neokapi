@@ -28,7 +28,7 @@ type DigestEmailer interface {
 // Separate from DigestEmailer because it is a different message, not a
 // different priority of the same one: SendImmediate renders the generic
 // notification template from a title and a body, while an assignment has a task
-// behind it — a description, an assigner, a queue to open. The dispatcher
+// behind it, a description, an assigner, a queue to open. The dispatcher
 // decides whether to send; the implementation resolves the recipient, the
 // workspace, and the link.
 type TaskAssignmentEmailer interface {
@@ -37,7 +37,7 @@ type TaskAssignmentEmailer interface {
 
 // WorkspaceSlugResolver maps a workspace id to its slug.
 //
-// The two are not interchangeable and the split is load-bearing: tasks are keyed
+// The two are not interchangeable: tasks are keyed
 // by workspace id, notification preferences by slug (that is what the
 // preferences API writes). A preference check that passed a task's WorkspaceID
 // straight through would match no stored row and silently read as "default".
@@ -124,7 +124,7 @@ func (d *NotificationDispatcher) isQuietHours(ctx context.Context, userID, works
 // whether the inbox rows landed.
 //
 // Every delivery is keyed on the event, so the redelivery this error return
-// enables — and the ones a deploy rollover produces anyway — writes one inbox
+// enables, and the ones a deploy rollover produces anyway, writes one inbox
 // row per user and sends one email. A row that was already there suppresses
 // both the push and the mail: the person has been told, and being told twice
 // about one thing is how an inbox stops being read.
@@ -204,8 +204,8 @@ func (d *NotificationDispatcher) mapEventToNotification(ev platev.Event) *bstore
 	}
 
 	switch ev.Type {
-	// flow.failed is deliberately absent. It has a dedicated consumer —
-	// server.subscribeJobFailures — because the recipients are not the ones this
+	// flow.failed is deliberately absent. It has a dedicated consumer,
+	// server.subscribeJobFailures, because the recipients are not the ones this
 	// function's caller resolves: it takes every member of ev.ProjectID, and a
 	// failed job goes to the person who asked for the work, falling back to the
 	// workspace's owners. Handling it here as well would summon the whole
@@ -337,7 +337,7 @@ func (d *NotificationDispatcher) DispatchDeadlineApproaching(ctx context.Context
 		d.sender.NotifyUser(task.AssigneeID, n)
 	}
 
-	// Deadline notifications are always high-priority — send immediate email.
+	// Deadline notifications are always high-priority, send immediate email.
 	if d.mailer != nil {
 		if err := d.mailer.SendImmediate(ctx, task.AssigneeID, n); err != nil {
 			slog.Warn("failed to send deadline email for user", "id", task.AssigneeID, "error", err)
@@ -375,7 +375,7 @@ func (d *NotificationDispatcher) DispatchTaskNotification(ctx context.Context, t
 	d.mailTaskAssignment(ctx, task)
 }
 
-// mailTaskAssignment sends the assignment email — but only for a task marked
+// mailTaskAssignment sends the assignment email, but only for a task marked
 // high or urgent.
 //
 // Routine assignments stay in-app and on the badge. A queue that mails on every
@@ -451,7 +451,8 @@ func (d *NotificationDispatcher) DispatchToProject(ctx context.Context, projectI
 }
 
 // DispatchToUsers creates and pushes one copy of a prototype notification per
-// named user. It is the project-free half of DispatchToProject: a workspace-scoped
+// named user. A prototype with SourceEventID set reaches each user once: a user
+// who already holds it is neither written to nor pushed. It is the project-free half of DispatchToProject: a workspace-scoped
 // summons (a governed change-set waiting on its reviewers) has an explicit
 // recipient list and no project to resolve members from, so it names the users
 // directly rather than going through the project target function.
@@ -465,9 +466,13 @@ func (d *NotificationDispatcher) DispatchToUsers(ctx context.Context, userIDs []
 		}
 		n := prototype
 		n.UserID = userID
-		if _, err := d.store.Create(ctx, &n); err != nil {
+		created, err := d.store.Create(ctx, &n)
+		if err != nil {
 			slog.Warn("failed to create notification for user", "id", userID, "error", err)
 			continue
+		}
+		if !created {
+			continue // a prototype with SourceEventID that this user already holds
 		}
 		if d.sender != nil {
 			d.sender.NotifyUser(userID, &n)

@@ -527,6 +527,11 @@
       "description": "source approvals proposed by push",
       "identity": "d098d21a75bfba0563ae7e23ce360983",
       "names": ["source approvals proposed by push"]
+    },
+    "68": {
+      "description": "event claims: one act per consumer and event",
+      "identity": "0d4c51c95d2608ebabd2ee16d5dd25b0",
+      "names": ["event claims: one act per consumer and event"]
     }
   },
   "tb_schema_migrations": {

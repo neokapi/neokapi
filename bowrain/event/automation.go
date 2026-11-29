@@ -1,6 +1,8 @@
 package event
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -73,11 +75,16 @@ type AutomationRule struct {
 // ActionExecutor is called when an automation rule fires.
 type ActionExecutor func(action AutomationAction, event platev.Event) error
 
+// AutomationConsumer is the consumer group, and the claim consumer name, of
+// the automation engine.
+const AutomationConsumer = "automations"
+
 // AutomationEngine subscribes to events and evaluates automation rules.
 type AutomationEngine struct {
 	bus           platev.EventBus
 	rules         []AutomationRule
 	executor      ActionExecutor
+	claims        EventClaims
 	maxChainDepth int
 	paused        atomic.Bool
 	sub           *platev.Subscription
@@ -91,8 +98,16 @@ func NewAutomationEngine(bus platev.EventBus, executor ActionExecutor) *Automati
 		executor:      executor,
 		maxChainDepth: MaxChainDepth,
 	}
-	e.sub = bus.SubscribeGroup("automations", e.handleEvent)
+	e.sub = bus.SubscribeGroup(AutomationConsumer, e.handleEvent)
 	return e
+}
+
+// SetEventClaims makes the engine run an event's actions once however often
+// the bus delivers the event. Without claims, each delivery runs them.
+func (e *AutomationEngine) SetEventClaims(c EventClaims) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.claims = c
 }
 
 // AddRule registers an automation rule.
@@ -139,27 +154,32 @@ func (e *AutomationEngine) Close() {
 	}
 }
 
-// handleEvent runs every rule the event matches. It always acknowledges.
+// handleEvent runs every rule the event matches, once per event id.
 //
-// An executor failure is the executor's to record — it owns the run row that
-// says what was attempted and how it ended. Redelivering the event would start
-// the matched actions again from the top, including the ones that succeeded, so
-// a webhook that half-fired would fire again.
+// An event that matches a rule is claimed before any action runs, so a
+// redelivery finds the claim and runs nothing. A claim that cannot be taken is
+// the one failure reported to the bus: no action has run, and the event is
+// delivered again. An executor failure is the executor's to record, since it
+// owns the run row that says what was attempted and how it ended, and it is
+// kept on the claim. Redelivering after that would start the matched actions
+// again from the top, including the ones that succeeded.
 func (e *AutomationEngine) handleEvent(event platev.Event) error {
 	if e.paused.Load() {
 		return nil
 	}
 
+	e.mu.RLock()
 	// Check causation chain depth.
 	if depth := chainDepth(event.CausationID); depth >= e.maxChainDepth {
+		e.mu.RUnlock()
 		return nil // Prevent infinite loops.
 	}
-
-	e.mu.RLock()
 	rules := make([]AutomationRule, len(e.rules))
 	copy(rules, e.rules)
+	claims := e.claims
 	e.mu.RUnlock()
 
+	var actions []AutomationAction
 	for _, rule := range rules {
 		if rule.EventType != "" && rule.EventType != event.Type {
 			continue
@@ -174,12 +194,24 @@ func (e *AutomationEngine) handleEvent(event platev.Event) error {
 			// Annotate with the rule's identity for run tracking.
 			action.Name = rule.Name
 			action.RuleID = rule.ID
-			if e.executor != nil {
-				_ = e.executor(action, event)
-			}
+			actions = append(actions, action)
 		}
 	}
-	return nil
+	if len(actions) == 0 || e.executor == nil {
+		// Nothing to do, so nothing to claim: most events match no rule.
+		return nil
+	}
+
+	_, err := ActOnce(context.Background(), claims, AutomationConsumer, event, func() error {
+		var errs []error
+		for _, action := range actions {
+			if err := e.executor(action, event); err != nil {
+				errs = append(errs, fmt.Errorf("%s %s: %w", action.Name, action.Type, err))
+			}
+		}
+		return errors.Join(errs...)
+	})
+	return err
 }
 
 func matchConditions(conditions []AutomationCondition, event platev.Event) bool {

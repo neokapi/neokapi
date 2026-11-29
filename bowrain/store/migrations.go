@@ -2130,4 +2130,25 @@ var Migrations = []storage.Migration{
 				WHERE kind = 'approve';
 		`,
 	},
+	{
+		Version:     68,
+		Description: "event claims: one act per consumer and event",
+		SQL: `
+			-- The event bus delivers an event at least once. A consumer whose
+			-- act cannot be repeated safely inserts its row here before it
+			-- acts, and a delivery that finds the row skips the act. The
+			-- settled time is written once the act has ended; a row that has
+			-- none is an act that stopped part way, which is reported rather
+			-- than repeated. A new table, so no existing row is touched.
+			CREATE TABLE IF NOT EXISTS event_claims (
+				consumer   TEXT NOT NULL,
+				event_id   TEXT NOT NULL,
+				claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				settled_at TIMESTAMPTZ,
+				error      TEXT NOT NULL DEFAULT '',
+				PRIMARY KEY (consumer, event_id)
+			);
+			CREATE INDEX IF NOT EXISTS idx_event_claims_claimed_at ON event_claims(claimed_at);
+		`,
+	},
 }

@@ -29,27 +29,34 @@ func (s *Server) subscribePushChangeSets() {
 	if s.EventBus == nil || s.KnowledgeStore == nil {
 		return
 	}
-	s.EventBus.SubscribeGroup(pushChangeSetGroup, func(ev platev.Event) error {
-		s.handlePushedChangeSet(ev)
-		return nil
-	})
+	s.EventBus.SubscribeGroup(pushChangeSetGroup, s.handlePushedChangeSet)
 }
 
 // handlePushedChangeSet acts on one event the push worker published about a
 // change-set. Events from any other source are the REST routes', which summon
 // in the request.
-func (s *Server) handlePushedChangeSet(ev platev.Event) {
+//
+// A summons opens a task, writes notifications and sends mail, none of which
+// a second delivery may repeat, so it runs once per event id. The error is the
+// claim's: no summons was made, and the event is delivered again. Closing a
+// superseded change-set's tasks is safe to repeat, since a closed task is not
+// listed again.
+func (s *Server) handlePushedChangeSet(ev platev.Event) error {
 	if ev.Source != pushWorkerSource {
-		return
+		return nil
 	}
 	switch ev.Type {
 	case knowledge.EventChangeSetSubmitted:
-		s.summonPushedChangeSet(ev)
+		return s.actOnce(pushChangeSetGroup, ev, func() error {
+			s.summonPushedChangeSet(ev)
+			return nil
+		})
 	case knowledge.EventChangeSetSuperseded:
 		if id := ev.Data["changeset_id"]; id != "" {
 			s.closeChangeSetReviewTasks(context.Background(), ev.WorkspaceID, id, ev.Actor)
 		}
 	}
+	return nil
 }
 
 // summonPushedChangeSet opens the review task for a change-set a push

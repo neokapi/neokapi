@@ -54,45 +54,71 @@ func (s *HTTPSink) Export(ctx context.Context, ndjson []byte) error {
 	return nil
 }
 
+// SIEMConsumer is the consumer group, and the claim consumer name, of the SIEM
+// exporter.
+const SIEMConsumer = "siem-exporter"
+
 // SIEMExporter subscribes to all events and forwards them to a sink. It buffers
 // events on a channel and forwards them from a single worker so it never blocks
-// the event bus; on overflow it drops (and logs) rather than stall the system.
+// the event bus; on overflow it leaves the event pending rather than stall the
+// system.
+//
+// With claims, each event is exported once however often the bus delivers it:
+// the event is claimed before it is queued, and the claim is settled with the
+// export's outcome. An event that was queued and never exported (the process
+// exited first) keeps an unsettled claim, which the claim sweeper reports.
 type SIEMExporter struct {
 	bus    platev.EventBus
 	sub    *platev.Subscription
 	sink   SIEMSink
+	claims EventClaims
 	queue  chan platev.Event
 	done   chan struct{}
 	closed chan struct{}
 }
 
 // NewSIEMExporter starts an exporter forwarding all events to sink. A nil sink
-// disables export (returns nil).
-func NewSIEMExporter(bus platev.EventBus, sink SIEMSink) *SIEMExporter {
+// disables export (returns nil). claims may be nil, and each delivery is then
+// exported.
+func NewSIEMExporter(bus platev.EventBus, sink SIEMSink, claims EventClaims) *SIEMExporter {
 	if bus == nil || sink == nil {
 		return nil
 	}
 	e := &SIEMExporter{
 		bus:    bus,
 		sink:   sink,
+		claims: claims,
 		queue:  make(chan platev.Event, 1024),
 		done:   make(chan struct{}),
 		closed: make(chan struct{}),
 	}
-	e.sub = bus.SubscribeGroup("siem-exporter", e.enqueue)
+	e.sub = bus.SubscribeGroup(SIEMConsumer, e.enqueue)
 	go e.loop()
 	return e
 }
 
-// enqueue hands the event to the forwarding worker, and reports a full queue as
-// a failure so the event stays pending rather than being dropped. Back-pressure
-// on the group is the right answer to a sink that cannot keep up: the alternative
-// is an export stream with holes in it and no record of where they are.
+// enqueue claims the event and hands it to the forwarding worker. An event
+// already claimed was exported, or is being exported, by an earlier delivery,
+// and is not queued again. A claim that cannot be taken, and a full queue, are
+// reported as failures so the event stays pending rather than being dropped.
+// Back-pressure on the group is the right answer to a sink that cannot keep
+// up: the alternative is an export stream with holes in it and no record of
+// where they are.
 func (e *SIEMExporter) enqueue(ev platev.Event) error {
+	ctx := context.Background()
+	ok, err := ClaimEvent(ctx, e.claims, SIEMConsumer, ev)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
 	select {
 	case e.queue <- ev:
 		return nil
 	default:
+		// Nothing was sent, so the claim goes and the redelivery exports.
+		ReleaseEvent(ctx, e.claims, SIEMConsumer, ev)
 		slog.Warn("siem-exporter: queue full, leaving event pending", "event_id", ev.ID, "event_type", ev.Type)
 		return errors.New("siem export queue is full")
 	}
@@ -107,14 +133,17 @@ func (e *SIEMExporter) loop() {
 		case ev := <-e.queue:
 			line, err := json.Marshal(ev)
 			if err != nil {
+				SettleEvent(context.Background(), e.claims, SIEMConsumer, ev, err)
 				continue
 			}
 			line = append(line, '\n')
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			if err := e.sink.Export(ctx, line); err != nil {
+			err = e.sink.Export(ctx, line)
+			if err != nil {
 				slog.Info("siem-exporter: export failed", "event_type", ev.Type, "error", err)
 			}
 			cancel()
+			SettleEvent(context.Background(), e.claims, SIEMConsumer, ev, err)
 		}
 	}
 }

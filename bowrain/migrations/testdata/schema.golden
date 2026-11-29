@@ -475,6 +475,11 @@ email_change_requests.id text NOT NULL
 email_change_requests.new_email text NOT NULL
 email_change_requests.token_hash text NOT NULL
 email_change_requests.user_id text NOT NULL
+event_claims.claimed_at timestamp with time zone NOT NULL DEFAULT now()
+event_claims.consumer text NOT NULL
+event_claims.error text NOT NULL DEFAULT ''::text
+event_claims.event_id text NOT NULL
+event_claims.settled_at timestamp with time zone NULL
 extraction_jobs.attempts integer NOT NULL DEFAULT 0
 extraction_jobs.claim_epoch bigint NOT NULL DEFAULT 0
 extraction_jobs.created_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1455,6 +1460,7 @@ edition_writers edition_writers_project_id_fkey FOREIGN KEY (project_id) REFEREN
 email_change_requests email_change_requests_pkey PRIMARY KEY (id)
 email_change_requests email_change_requests_token_hash_key UNIQUE (token_hash)
 email_change_requests email_change_requests_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+event_claims event_claims_pkey PRIMARY KEY (consumer, event_id)
 extraction_jobs extraction_jobs_pkey PRIMARY KEY (id)
 extraction_schema_migrations extraction_schema_migrations_pkey PRIMARY KEY (version)
 feature_overrides feature_overrides_pkey PRIMARY KEY (id)
@@ -1704,6 +1710,7 @@ CREATE INDEX idx_credit_ledger_workspace ON public.credit_ledger USING btree (wo
 CREATE INDEX idx_deny_rules_workspace ON public.deny_rules USING btree (workspace_id)
 CREATE INDEX idx_email_change_expires ON public.email_change_requests USING btree (expires_at)
 CREATE INDEX idx_email_change_user ON public.email_change_requests USING btree (user_id)
+CREATE INDEX idx_event_claims_claimed_at ON public.event_claims USING btree (claimed_at)
 CREATE INDEX idx_extraction_jobs_processing_updated ON public.extraction_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_extraction_jobs_project ON public.extraction_jobs USING btree (project_id)
 CREATE INDEX idx_extraction_jobs_push_id ON public.extraction_jobs USING btree (push_id)
@@ -1902,6 +1909,7 @@ CREATE UNIQUE INDEX dnt_entries_pkey ON public.dnt_entries USING btree (project_
 CREATE UNIQUE INDEX edition_writers_pkey ON public.edition_writers USING btree (project_id, stream, item_name, unit, variant)
 CREATE UNIQUE INDEX email_change_requests_pkey ON public.email_change_requests USING btree (id)
 CREATE UNIQUE INDEX email_change_requests_token_hash_key ON public.email_change_requests USING btree (token_hash)
+CREATE UNIQUE INDEX event_claims_pkey ON public.event_claims USING btree (consumer, event_id)
 CREATE UNIQUE INDEX extraction_jobs_pkey ON public.extraction_jobs USING btree (id)
 CREATE UNIQUE INDEX extraction_schema_migrations_pkey ON public.extraction_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX feature_overrides_pkey ON public.feature_overrides USING btree (id)

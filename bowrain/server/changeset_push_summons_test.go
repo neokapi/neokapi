@@ -27,10 +27,10 @@ func TestPushedChangeSetSummonsReviewers(t *testing.T) {
 			Type: t, WorkspaceID: summonsWSID, ChangesetID: id, Actor: "author",
 		}, source, summonsWSSlug, "author", nil, time.Now())
 	}
-	h.srv.handlePushedChangeSet(event(knowledge.EventChangeSetSubmitted, "knowledge"))
+	require.NoError(t, h.srv.handlePushedChangeSet(event(knowledge.EventChangeSetSubmitted, "knowledge")))
 	assert.Empty(t, h.openTasks(t), "a submit through the route summons in the request, not here")
 
-	h.srv.handlePushedChangeSet(event(knowledge.EventChangeSetSubmitted, pushWorkerSource))
+	require.NoError(t, h.srv.handlePushedChangeSet(event(knowledge.EventChangeSetSubmitted, pushWorkerSource)))
 	tasks := h.openTasks(t)
 	require.Len(t, tasks, 1, "the pushed change-set opens one review task")
 	assert.Equal(t, "owner", tasks[0].AssigneeID, "assigned to a reviewer, never the author")
@@ -38,6 +38,6 @@ func TestPushedChangeSetSummonsReviewers(t *testing.T) {
 	require.Len(t, h.sends.messages(), 1)
 	assert.Equal(t, "owner@acme.test", h.sends.messages()[0].to)
 
-	h.srv.handlePushedChangeSet(event(knowledge.EventChangeSetSuperseded, pushWorkerSource))
+	require.NoError(t, h.srv.handlePushedChangeSet(event(knowledge.EventChangeSetSuperseded, pushWorkerSource)))
 	assert.Empty(t, h.openTasks(t), "a superseded change-set's review task closes")
 }
