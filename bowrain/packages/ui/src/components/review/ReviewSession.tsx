@@ -71,6 +71,8 @@ export interface ReviewSessionProps {
    * item and locale filters narrow the loaded slice in place.
    */
   initialFilter?: ReviewQueueFilter;
+  /** Open the source proposals when the session opens. */
+  initialShowProposals?: boolean;
   /** Navigate to the delivery dashboard (completion CTA + delivery link). */
   onOpenDelivery?: () => void;
   /** Navigate to the runs page (watch the delivering run). */
@@ -205,6 +207,7 @@ export function ReviewSession({
   dashboardStats,
   stream,
   initialFilter,
+  initialShowProposals,
   onOpenDelivery,
   onOpenRuns,
   onOpenChangeset,
@@ -382,7 +385,7 @@ export function ReviewSession({
     itemName: string;
     locale: string;
   } | null>(null);
-  const [showProposals, setShowProposals] = useState(false);
+  const [showProposals, setShowProposals] = useState(initialShowProposals ?? false);
   const { data: openProposals = [] } = useSourceProposals(project.id);
   const localeCount = project.target_languages?.length ?? 0;
 

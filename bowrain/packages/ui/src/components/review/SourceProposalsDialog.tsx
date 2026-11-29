@@ -10,6 +10,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { useSourceProposals, useDecideSourceProposal } from "../../hooks/useSourceProposalsApi";
 import { ErrorNotice } from "../../errors";
+import { SourceApprovalsPane } from "./SourceApprovalsPane";
 import { Check, X, CircleCheck } from "../icons";
 import type { SourceProposal } from "../../types/api";
 
@@ -26,7 +27,9 @@ export interface SourceProposalsDialogProps {
  * proposals (RV-F). It lists the open proposals with the original beside the
  * proposed source, the finder and the language they were reviewing, and the
  * rationale, and it lets a PermEditSource owner approve each one (apply, then
- * re-draft every language) or reject it.
+ * re-draft every language) or reject it. The source approvals a push sent for
+ * review sit above them (SourceApprovalsPane), for a reviewer of the source
+ * language to accept or decline.
  * Approval is gated server-side, so a non-owner viewing this surface gets a clear
  * error rather than a silent apply.
  */
@@ -37,19 +40,26 @@ export function SourceProposalsDialog({
   localeName,
   onDone,
 }: SourceProposalsDialogProps) {
-  const { data: proposals = [], isLoading } = useSourceProposals(projectId, open);
+  const { data: all = [], isLoading } = useSourceProposals(projectId, open);
+  const approvals = all.filter((p) => p.kind === "approve");
+  const proposals = all.filter((p) => p.kind !== "approve");
   const decide = useDecideSourceProposal(projectId);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const act = (p: SourceProposal, decision: "approve" | "reject") => {
     setPendingId(p.id);
+    const approval = p.kind === "approve";
     decide.mutate(
-      { proposalId: p.id, decision },
+      { proposalId: p.id, decision, sourceRevision: approval ? p.source_revision : undefined },
       {
         onSuccess: () => {
+          if (approval) {
+            onDone?.(decision === "approve" ? "Source approved." : "Source approval declined.");
+            return;
+          }
           onDone?.(
             decision === "approve"
-              ? "Source change approved — re-drafting the affected locales."
+              ? "Source change approved. The affected locales are re-drafted."
               : "Source change rejected.",
           );
         },
@@ -60,7 +70,10 @@ export function SourceProposalsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl" data-testid="source-proposals-dialog">
+      <DialogContent
+        className={approvals.length > 0 ? "max-w-4xl" : "max-w-2xl"}
+        data-testid="source-proposals-dialog"
+      >
         <DialogHeader>
           <DialogTitle>Source change proposals</DialogTitle>
           <DialogDescription>
@@ -73,10 +86,14 @@ export function SourceProposalsDialog({
           <ErrorNotice error={decide.error} title="Couldn't apply the decision" variant="inline" />
         )}
 
+        {approvals.length > 0 && (
+          <SourceApprovalsPane approvals={approvals} pendingId={pendingId} onDecide={act} />
+        )}
+
         <div className="max-h-[60vh] space-y-3 overflow-auto">
           {isLoading ? (
             <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
-          ) : proposals.length === 0 ? (
+          ) : proposals.length === 0 && approvals.length > 0 ? null : proposals.length === 0 ? (
             <div
               className="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground"
               data-testid="source-proposals-empty"

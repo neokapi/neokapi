@@ -137,6 +137,7 @@ import type {
   SourceProposal,
   CreateSourceProposalRequest,
   DecideSourceProposalResult,
+  SourceApprovalsWaiting,
   ContextScanRequest,
   ContextScanUploadResult,
   ContextScanJob,
@@ -1900,11 +1901,22 @@ export class RestApiAdapter implements ApiAdapter {
     proposalId: string,
     decision: "approve" | "reject",
     reason?: string,
+    sourceRevision?: string,
   ): Promise<DecideSourceProposalResult> {
     return this.fetchJSON(
       `${this.projectEp(workspaceSlug, projectId)}/source-proposals/${encodeURIComponent(proposalId)}/decide`,
-      { method: "POST", body: JSON.stringify({ decision, reason }) },
+      {
+        method: "POST",
+        body: JSON.stringify({ decision, reason, source_revision: sourceRevision }),
+      },
     );
+  }
+
+  async getSourceApprovalsWaiting(): Promise<SourceApprovalsWaiting[]> {
+    const res = await this.fetchJSON<{ sources?: SourceApprovalsWaiting[] | null }>(
+      "/api/v1/auth/me/review",
+    );
+    return res.sources ?? [];
   }
 
   // ── The project screens ────────────────────────────────────────────────

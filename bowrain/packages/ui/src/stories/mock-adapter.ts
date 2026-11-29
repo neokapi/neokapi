@@ -24,6 +24,7 @@ import type {
   ApprovePassingRequest,
   ApprovePassingResult,
   SourceProposal,
+  SourceApprovalsWaiting,
   CreateSourceProposalRequest,
   BlockInfo,
   ReviewRung,
@@ -268,7 +269,14 @@ export interface MockAdapter extends ApiAdapter {
   /** `createSourceProposal` invocations in call order. */
   createSourceProposalCalls: CreateSourceProposalRequest[];
   /** `decideSourceProposal` invocations in call order. */
-  decideSourceProposalCalls: { proposalId: string; decision: string; reason?: string }[];
+  decideSourceProposalCalls: {
+    proposalId: string;
+    decision: string;
+    reason?: string;
+    sourceRevision?: string;
+  }[];
+  /** What `getSourceApprovalsWaiting` answers (seed to preload the inbox). */
+  sourceApprovalsWaiting: SourceApprovalsWaiting[];
   /** `promoteEntityToConcept` invocations in call order. */
   promoteEntityToConceptCalls: { itemName: string; blockId: string; entityKey: string }[];
   /** Backing store for source proposals (seed to preload the review surface). */
@@ -615,7 +623,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
   const _notes: BlockNote[] = sampleBlockNotes.map((n) => ({ ...n }));
   const approvePassingReviewCalls: ApprovePassingRequest[] = [];
   const createSourceProposalCalls: CreateSourceProposalRequest[] = [];
-  const decideSourceProposalCalls: { proposalId: string; decision: string; reason?: string }[] = [];
+  const decideSourceProposalCalls: MockAdapter["decideSourceProposalCalls"] = [];
   const promoteEntityToConceptCalls: { itemName: string; blockId: string; entityKey: string }[] =
     [];
   const recordVoiceCorrectionCalls: VoiceCorrectionRequest[] = [];
@@ -643,6 +651,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     approvePassingReviewCalls,
     createSourceProposalCalls,
     decideSourceProposalCalls,
+    sourceApprovalsWaiting: [],
     promoteEntityToConceptCalls,
     sourceProposals: [],
     recordVoiceCorrectionCalls,
@@ -1194,8 +1203,9 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       return proposal;
     },
     listSourceProposals: async () => adapter.sourceProposals.filter((p) => p.status === "open"),
-    decideSourceProposal: async (_ws, _projectId, proposalId, decision, reason) => {
-      decideSourceProposalCalls.push({ proposalId, decision, reason });
+    getSourceApprovalsWaiting: async () => adapter.sourceApprovalsWaiting,
+    decideSourceProposal: async (_ws, _projectId, proposalId, decision, reason, sourceRevision) => {
+      decideSourceProposalCalls.push({ proposalId, decision, reason, sourceRevision });
       const p = adapter.sourceProposals.find((x) => x.id === proposalId);
       if (p) p.status = decision === "approve" ? "approved" : "rejected";
       return {

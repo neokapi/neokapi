@@ -710,9 +710,11 @@ const reviewSessionRoute = createRoute({
   // translating between vocabularies.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { collection?: string; ungrouped?: boolean } => ({
+  ): { collection?: string; ungrouped?: boolean; proposals?: boolean } => ({
     collection: typeof search.collection === "string" ? search.collection : undefined,
     ungrouped: search.ungrouped === true || search.ungrouped === "true" ? true : undefined,
+    // Opens the source proposals, as the review inbox's source approvals do.
+    proposals: search.proposals === true || search.proposals === "true" ? true : undefined,
   }),
   loader: async ({ context: { queryClient, api, activeWorkspace }, params }) => {
     await Promise.all([

@@ -64,3 +64,28 @@ describe("ReviewInbox rules waiting", () => {
     expect(screen.getByTestId("review-inbox-empty")).toBeInTheDocument();
   });
 });
+
+describe("ReviewInbox source approvals", () => {
+  const approvals = [
+    { projectId: "p1", projectName: "Fernwell", stream: "main", locale: "en", proposals: 2 },
+    { projectId: "p2", projectName: "Docs site", stream: "main", locale: "en", proposals: 1 },
+    { projectId: "p3", projectName: "Help Center", stream: "main", locale: "en", proposals: 0 },
+  ];
+
+  it("counts the source approvals waiting, by project, and opens a project's", () => {
+    const onOpen = vi.fn();
+    render(
+      <ReviewInbox
+        projects={[]}
+        sourceApprovals={approvals}
+        onOpenReview={() => {}}
+        onOpenSourceApprovals={onOpen}
+      />,
+    );
+    expect(screen.queryByTestId("review-inbox-empty")).toBeNull();
+    expect(screen.getByTestId("review-inbox-source-approvals-count")).toHaveTextContent("3");
+    expect(screen.queryByTestId("review-inbox-source-approvals-p3")).toBeNull();
+    fireEvent.click(screen.getByTestId("review-inbox-source-approvals-p2"));
+    expect(onOpen).toHaveBeenCalledWith("p2", "main");
+  });
+});

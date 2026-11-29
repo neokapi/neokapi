@@ -234,6 +234,7 @@ export type {
   ReviewInboxProps,
   ReviewInboxProject,
   ReviewInboxRules,
+  ReviewInboxSourceApprovals,
   ReviewInboxTask,
 } from "./components/review/ReviewInbox";
 export { MarkSourceTermDialog } from "./components/review/MarkSourceTermDialog";

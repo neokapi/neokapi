@@ -122,6 +122,7 @@ import type {
   SourceProposal,
   CreateSourceProposalRequest,
   DecideSourceProposalResult,
+  SourceApprovalsWaiting,
   ContextScanRequest,
   ContextScanUploadResult,
   ContextScanJob,
@@ -870,7 +871,11 @@ export interface ApiAdapter {
     proposalId: string,
     decision: "approve" | "reject",
     reason?: string,
+    /** For a proposed approval: the revision of the source the reviewer read. */
+    sourceRevision?: string,
   ): Promise<DecideSourceProposalResult>;
+  /** The caller's proposed source approvals waiting, by project, across workspaces. */
+  getSourceApprovalsWaiting(): Promise<SourceApprovalsWaiting[]>;
 
   /**
    * Promote a marked source entity to a real terms concept (RV-F piece 3).

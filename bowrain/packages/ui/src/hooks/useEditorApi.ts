@@ -228,7 +228,8 @@ export function useEditorApi() {
       proposalId: string,
       decision: "approve" | "reject",
       reason?: string,
-    ) => api.decideSourceProposal(ws, projectId, proposalId, decision, reason),
+      sourceRevision?: string,
+    ) => api.decideSourceProposal(ws, projectId, proposalId, decision, reason, sourceRevision),
     [api, ws],
   );
 

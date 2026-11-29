@@ -88,3 +88,21 @@ export const RulesWaiting: Story = {
     ],
   },
 };
+
+/** Source approvals a push sent for review in two projects. */
+export const SourceApprovalsWaiting: Story = {
+  args: {
+    onOpenSourceApprovals: fn(),
+    sourceApprovals: [
+      {
+        projectId: "p1",
+        projectName: "Marketing Website",
+        stream: "main",
+        locale: "en",
+        proposals: 4,
+      },
+      { projectId: "p2", projectName: "Mobile App", stream: "main", locale: "en-US", proposals: 1 },
+    ],
+    projects: [],
+  },
+};

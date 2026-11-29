@@ -6,6 +6,7 @@ import {
   useApi,
   type ReviewInboxProject,
   type ReviewInboxRules,
+  type ReviewInboxSourceApprovals,
   type ReviewInboxTask,
 } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
@@ -26,8 +27,8 @@ export function rulesSearch(
 /**
  * ReviewInboxRoute is the workspace-level roll-up of pending review: every
  * project awaiting review, most-pending first, each linking into its focused
- * review session. It reads the loop rollup's per-project ship standing —
- * project-scoped, not assignee-scoped — so pooled and owner-assigned review is
+ * review session. It reads the loop rollup's per-project ship standing,
+ * project-scoped and not assignee-scoped, so pooled and owner-assigned review is
  * visible, not only what's assigned to the current user.
  */
 export function ReviewInboxRoute() {
@@ -91,6 +92,22 @@ export function ReviewInboxRoute() {
     assigned: q.assigned,
   }));
 
+  // The source approvals a push sent for review, in this workspace.
+  const { data: waiting } = useQuery({
+    queryKey: ["sourceApprovalsWaiting"],
+    queryFn: () => adapter.getSourceApprovalsWaiting(),
+    staleTime: 30_000,
+  });
+  const sourceApprovals: ReviewInboxSourceApprovals[] = (waiting ?? [])
+    .filter((w) => w.workspace === ws)
+    .map((w) => ({
+      projectId: w.project,
+      projectName: w.project_name || w.project,
+      stream: w.stream || "main",
+      locale: w.locale,
+      proposals: w.proposals,
+    }));
+
   const ship = rollup?.ship;
   const coverageNote =
     ship && ship.counted_projects < ship.total_projects
@@ -120,6 +137,14 @@ export function ReviewInboxRoute() {
           to: "/$workspace/p/$projectId/s/$stream/rules",
           params: { workspace: wsParam, projectId, stream },
           search: rulesSearch(rules, projectId),
+        })
+      }
+      sourceApprovals={sourceApprovals}
+      onOpenSourceApprovals={(projectId, stream) =>
+        navigate({
+          to: "/$workspace/p/$projectId/s/$stream/review",
+          params: { workspace: wsParam, projectId, stream },
+          search: { proposals: true },
         })
       }
       loading={isLoading}
