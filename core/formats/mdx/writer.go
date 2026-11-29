@@ -30,6 +30,14 @@ const BlockPropLinePrefix = "md:line-prefix"
 // backslash and break the byte round-trip.
 const BlockPropVerbatim = "mdx:verbatim"
 
+// BlockPropAttr names the JSX attribute whose quoted value a block is. A
+// block of type jsx-text without it is a text child of an element.
+const BlockPropAttr = "mdx:attr"
+
+// blockTypeJSXText is the type of a JSX text child and of a JSX attribute
+// value.
+const blockTypeJSXText = "jsx-text"
+
 // Writer implements DataFormatWriter for MDX files.
 //
 // It replays the MDX skeleton (built by the reader from the spliced
@@ -171,6 +179,9 @@ func (w *Writer) blockText(block *model.Block) string {
 	}
 	usesSource := w.Locale.IsEmpty() || !block.HasTarget(w.Locale) || len(block.TargetRuns(w.Locale)) == 0
 	if read, edited := block.SourceAsRead(); usesSource && edited {
+		if isJSXTextChild(block) {
+			return format.RenderEditedRuns(w.KeptRuns(block, runs), read, editSyntax)
+		}
 		rendered := markdown.RenderEditedSource(block, read, editSyntax)
 		if block.Properties[BlockPropVerbatim] != "" {
 			return rendered
@@ -178,7 +189,7 @@ func (w *Writer) blockText(block *model.Block) string {
 		return markdown.FinishBlockContent(block, rendered)
 	}
 	if block.Properties[BlockPropVerbatim] != "" {
-		return model.RenderRunsWithData(runs)
+		return model.RenderRunsWithData(w.KeptRuns(block, runs))
 	}
 	// Shared with the markdown writer and the reader's faithfulness
 	// check: original-data rendering, front matter quoting, line-prefix.
@@ -201,8 +212,26 @@ func (w *Writer) blockRuns(block *model.Block) []model.Run {
 
 var _ format.ContentKeeper = (*Writer)(nil)
 
+// jsxEdgeSpace is the white space the reader leaves in the skeleton at the
+// ends of a JSX text child.
+const jsxEdgeSpace = " \t\r\n"
+
 // KeptRuns implements format.ContentKeeper. MDX reads its prose through the
 // Markdown reader, so a block of prose holds what Markdown keeps of it.
+//
+// A JSX text child holds no white space at its ends. The reader leaves the
+// white space between a tag and the text beside it in the skeleton, so the
+// space of `Click <Link>` stays when the text is translated, and the writer
+// writes a translation or an edit without white space at its ends. A JSX
+// attribute value is kept whole: its quotes hold every character.
 func (w *Writer) KeptRuns(b *model.Block, runs []model.Run) []model.Run {
+	if isJSXTextChild(b) {
+		return format.TrimRunEdges(runs, jsxEdgeSpace)
+	}
 	return markdown.KeptRuns(b, runs)
+}
+
+// isJSXTextChild reports whether b is the text child of a JSX element.
+func isJSXTextChild(b *model.Block) bool {
+	return b != nil && b.Type == blockTypeJSXText && b.Properties[BlockPropAttr] == ""
 }

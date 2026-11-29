@@ -14,9 +14,7 @@ const edgeSpace = " \t\r\n"
 
 // proseTypes are the block types whose content holds no edgeSpace at its
 // ends. The empty type is a paragraph, in a block quote and an admonition as
-// elsewhere. The text child of a JSX element in MDX (jsx-text) is not one of
-// them: a space at its end sits beside the element's tag in the file, where
-// JSX renders it.
+// elsewhere. The MDX writer answers for its own JSX blocks (jsx-text).
 var proseTypes = map[string]bool{
 	"":                            true,
 	"heading":                     true,

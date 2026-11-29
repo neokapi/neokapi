@@ -18,15 +18,18 @@ func TestWriterIsSkeletonBound(t *testing.T) {
 	var _ format.SkeletonStoreConsumer = w
 }
 
-// The MDX writer declares what Markdown keeps of a block of prose. It declares
-// nothing for the text child of a JSX element: a space at its end is written
-// beside the tag, where JSX renders it, so the format does not drop it.
-func TestWriterKeepsAJSXTextChildWhole(t *testing.T) {
+// The MDX writer declares what Markdown keeps of a block of prose. A JSX
+// text child holds no white space at its ends either: the reader leaves the
+// white space beside a tag in the skeleton (#3880). An attribute value holds
+// what its quotes hold.
+func TestWriterKeepsAJSXAttributeValueWhole(t *testing.T) {
 	w := NewWriter()
 	padded := []model.Run{model.TextR(" Click ")}
-	kept := func(typ string) string {
-		return model.RunsEditText(w.KeptRuns(&model.Block{Type: typ}, padded))
+	kept := func(b *model.Block) string {
+		return model.RunsEditText(w.KeptRuns(b, padded))
 	}
-	assert.Equal(t, "Click", kept(""), "a paragraph holds no white space at its ends")
-	assert.Equal(t, " Click ", kept("jsx-text"))
+	attr := &model.Block{Type: "jsx-text", Properties: map[string]string{BlockPropAttr: "label"}}
+	assert.Equal(t, "Click", kept(&model.Block{}), "a paragraph holds no white space at its ends")
+	assert.Equal(t, "Click", kept(&model.Block{Type: "jsx-text"}), "a text child holds no white space at its ends")
+	assert.Equal(t, " Click ", kept(attr))
 }

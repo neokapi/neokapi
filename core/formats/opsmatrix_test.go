@@ -210,11 +210,7 @@ func opsMatrix() []opsFixture {
 		// slash of the edited value stays \/.
 		{format: "json", template: "json.json.tmpl"},
 		{format: "markdown", template: "markdown.md.tmpl"},
-		{format: "mdx", template: "mdx.mdx.tmpl", unkept: map[string]map[string][]unkeptLoss{
-			"space_after@source":      {"jsx-text": jsxTextEdge},
-			"line_break_after@source": {"jsx-text": jsxTextEdge},
-			"space_before@source":     {"jsx-text": jsxTextEdge},
-		}},
+		{format: "mdx", template: "mdx.mdx.tmpl"},
 		// Each plural and select branch is a block of its own; the prose
 		// framing a select is read as non-translatable, so its word stays.
 		{format: "messageformat", template: "messageformat.mf.tmpl"},
@@ -302,7 +298,6 @@ var (
 	endsAtItsLine      = readsBackWithout("the block ends at its line, and the reader gives it without the line break (#3886)")
 	htmlCollapses      = readsBackWithout("HTML collapses white space at the ends of a block, and the reader gives it without the line break (#3886)")
 	cueEndsAtBlankLine = readsBackWithout("a cue ends at the blank line after its text, and the reader gives it without the line break (#3886)")
-	jsxTextEdge        = readsBackWithout("the writer writes it beside the tag, where JSX renders a space, and the reader gives the text without it (#3880)")
 )
 
 // xliffRendersEdited is why the XLIFF 1.2 writer respells a code's content in
