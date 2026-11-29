@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -92,7 +93,11 @@ func (w *Writer) renderRef(block *model.Block) ([]byte, error) {
 	if block == nil {
 		return nil, nil
 	}
-	return []byte(w.blockText(block)), nil
+	text, err := w.blockText(block)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(text), nil
 }
 
 func (w *Writer) writePart(part *model.Part) error {
@@ -126,11 +131,48 @@ func (w *Writer) writeData(part *model.Part) error {
 	return nil
 }
 
-func (w *Writer) blockText(block *model.Block) string {
+// blockText renders a cue's text from its runs. An inline code writes the
+// bytes of the code with its id in the source as read, so a translation keeps
+// the source's markup and adds none of its own. The writer refuses a cue that
+// holds a code the source does not, or text that would end the cue: the
+// string "-->", which WebVTT cue text may not hold, or a blank line followed
+// by more text.
+func (w *Writer) blockText(block *model.Block) (string, error) {
+	runs, locale := block.SourceRuns(), model.LocaleID("")
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return block.TargetText(w.Locale)
+		runs, locale = block.TargetRuns(w.Locale), w.Locale
 	}
-	return block.SourceText()
+	asRead, _ := block.SourceAsRead()
+	text, err := format.RenderWithSourceCodes(runs, asRead, nil)
+	if err != nil {
+		return "", format.RefuseBlock("vtt", locale, block, err)
+	}
+	if text == model.RenderRunsWithData(asRead) {
+		return text, nil
+	}
+	if err := checkCueText(text); err != nil {
+		return "", format.RefuseBlock("vtt", locale, block, err)
+	}
+	return text, nil
+}
+
+// checkCueText reports text that a reader would not read back as one cue.
+func checkCueText(text string) error {
+	if strings.Contains(text, "-->") {
+		return errors.New(`cue text may not hold "-->"`)
+	}
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text), "\n")
+	blank := false
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			blank = true
+			continue
+		}
+		if blank {
+			return errors.New("a blank line inside a cue would end it")
+		}
+	}
+	return nil
 }
 
 func (w *Writer) writeBlock(part *model.Part) error {
@@ -139,7 +181,10 @@ func (w *Writer) writeBlock(part *model.Part) error {
 		return errors.New("vtt writer: expected Block resource")
 	}
 
-	text := w.blockText(block)
+	text, err := w.blockText(block)
+	if err != nil {
+		return err
+	}
 
 	// Cue timing is the format-agnostic TimingAnnotation (AD-002); format it to
 	// VTT syntax. Fall back to a legacy timecode property if no anchor is set.

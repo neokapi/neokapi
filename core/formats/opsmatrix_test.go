@@ -221,9 +221,6 @@ func opsMatrix() []opsFixture {
 		{format: "odf", template: "odf.tmpl"},
 		{
 			format: "openxml", template: "openxml.tmpl",
-			unkept: map[string]map[string][]unkeptLoss{
-				"line_break_after@source": {"paragraph": readsBackOther("the writer writes the line break as a break, which reads back as an inline code (#3885)")},
-			},
 			normalized: map[string]string{
 				"word/document.xml": "the writer re-serializes the document part from the skeleton on every write " +
 					"(see containerMemberNormalised in sourceedit_test.go)",

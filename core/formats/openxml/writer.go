@@ -2662,8 +2662,8 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 	// emit their own <w:r> wrapper. They reuse the paragraph-common
 	// sourceRPr (NOT a per-text-run slot) because they are not
 	// text-bearing and don't consume a sidecar slot; the sidecar
-	// is aligned to text runs only (perRunRPrFragments skips lone
-	// "\n" line breaks and sentinel runs by construction; see
+	// is aligned to text runs only (perRunRPrFragments skips line
+	// breaks and sentinel runs by construction; see
 	// source_rpr.go).
 	emitNonTextRPr := func() {
 		if sourceRPr == "" && runProps == "" {
