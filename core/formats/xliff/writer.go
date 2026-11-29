@@ -361,7 +361,10 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 				if w.Locale.IsEmpty() || !block.HasTarget(targetLang) {
 					continue
 				}
-				segs, base := w.pickTargetSegments(block, targetLang)
+				segs, base, err := w.pickTargetSegments(block, targetLang)
+				if err != nil {
+					return format.RefuseBlock("xliff", targetLang, block, err)
+				}
 				if len(segs) == 0 {
 					continue
 				}
@@ -438,13 +441,39 @@ func targetAsRead(block *model.Block) bool {
 	for _, loc := range block.TargetLocales() {
 		runs := block.TargetRuns(loc)
 		if held && model.NormalizeLocale(loc) == model.NormalizeLocale(readLoc) {
-			if model.RunsEditText(runs) != read {
+			if model.RunsEditText(runs) != read || !targetSegmentsAsRead(block, loc) {
 				return false
 			}
 			continue
 		}
 		if len(runs) > 0 {
 			// A translation the document did not hold.
+			return false
+		}
+	}
+	return true
+}
+
+// targetSegmentsAsRead reports whether the translation's segments hold what
+// the reader read into each of them, so that a translation with its text as
+// read is also divided as read. An edit that moved a boundary and kept every
+// word is written into the segments it names. Spans that no longer divide
+// the runs say nothing about the division, and the text decides alone.
+func targetSegmentsAsRead(block *model.Block, loc model.LocaleID) bool {
+	seg := block.TargetSegmentation(loc)
+	if seg == nil {
+		return true
+	}
+	runs := block.TargetRuns(loc)
+	if !model.SpansTile(seg.Spans, runs) {
+		return true
+	}
+	for _, span := range seg.Spans {
+		nc := nativeFromBlock(block, targetSegNativeKey(loc, span.ID))
+		if nc == nil {
+			return false
+		}
+		if model.RunsEditText(span.Range.ExtractRuns(runs)) != model.RunsEditText(nativeToRuns(nc)) {
 			return false
 		}
 	}
@@ -614,7 +643,13 @@ func (w *Writer) sourceText(block *model.Block) (string, error) {
 			return renderNativeWithRunsOpts(sa.Content, format.AuthoritativeRuns(block), opts, true)
 		}
 	}
-	return concatSegments(sourceSegViews(block))
+	segs, err := sourceSegViews(block)
+	if err != nil {
+		// <source> holds no segment boundaries, so a source whose spans
+		// no longer divide it is written whole.
+		segs = []segView{{Runs: format.AuthoritativeRuns(block)}}
+	}
+	return concatSegments(segs)
 }
 
 // renderXliffRuns serializes a Run sequence into xliff 1.2 inline
@@ -721,7 +756,10 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 // Falls back to per-segment rendering when no body annotation exists
 // (synthetic targets created by tools).
 func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) (string, error) {
-	tgtSegs, _ := w.pickTargetSegments(block, targetLang)
+	tgtSegs, srcSegs, err := w.pickTargetSegments(block, targetLang)
+	if err != nil {
+		return "", err
+	}
 	if len(tgtSegs) == 0 {
 		return "", nil
 	}
@@ -751,7 +789,7 @@ func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) (stri
 	if a, ok := block.Anno("xliff:target-body"); ok {
 		if ta, ok := a.(*TargetBodyNativeAnnotation); ok && ta.Content != nil {
 			if own != "" {
-				if ta.Locale == own && ta.TargetAsRead != "" && model.RunsEditText(block.TargetRuns(own)) == ta.TargetAsRead {
+				if ta.Locale == own && ta.TargetAsRead != "" && model.RunsEditText(block.TargetRuns(own)) == ta.TargetAsRead && targetSegmentsAsRead(block, own) {
 					// The translation is as it was read: its bytes are too.
 					return renderNativeVerbatimOpts(ta.Content, opts), nil
 				}
@@ -794,7 +832,7 @@ func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) (stri
 		return "", refused
 	}
 	if blockIsSegmented(block) {
-		return wrapSegmentsAsMrk(tgtSegs, sourceSegViews(block))
+		return wrapSegmentsAsMrk(tgtSegs, srcSegs)
 	}
 	return concatSegments(tgtSegs)
 }
@@ -803,20 +841,32 @@ func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) (stri
 // <target> output, plus a "base" slice that supplies the structural
 // native IR when the chosen segments lack one (typical for pseudo-
 // translated targets that were synthesised from the source). Returns
-// (nil, nil) when neither an existing target nor a source-derived
-// fallback is usable.
-func (w *Writer) pickTargetSegments(block *model.Block, targetLang model.LocaleID) ([]segView, []segView) {
-	src := sourceSegViews(block)
-	if block.HasTarget(targetLang) {
-		return targetSegViews(block, targetLang), src
+// (nil, nil, nil) when neither an existing target nor a source-derived
+// fallback is usable, and errSegmentsStale when the target's or the
+// source's spans no longer divide its runs.
+func (w *Writer) pickTargetSegments(block *model.Block, targetLang model.LocaleID) ([]segView, []segView, error) {
+	// The source segments pair each target segment with its source
+	// segment by place, so a source whose spans no longer divide it is
+	// refused too.
+	src, err := sourceSegViews(block)
+	if err != nil {
+		return nil, nil, err
 	}
-	if loc := anyTargetLocale(block); loc != "" {
-		return targetSegViews(block, loc), src
+	loc := targetLang
+	if !block.HasTarget(loc) {
+		loc = anyTargetLocale(block)
+	}
+	if loc != "" {
+		tgt, err := targetSegViews(block, loc)
+		if err != nil {
+			return nil, nil, err
+		}
+		return tgt, src, nil
 	}
 	if len(src) > 0 {
-		return src, src
+		return src, src, nil
 	}
-	return nil, nil
+	return nil, nil, nil
 }
 
 // concatSegments joins all segments' rendered content with no
@@ -844,11 +894,12 @@ func concatSegments(segs []segView) (string, error) {
 func wrapSegmentsAsMrk(segs, base []segView) (string, error) {
 	var b strings.Builder
 	for i, s := range segs {
-		text, err := renderSegmentWithBase(s, baseAt(base, i))
+		paired := baseAt(base, i)
+		text, err := renderSegmentWithBase(s, paired)
 		if err != nil {
 			return "", err
 		}
-		mid := midForSegView(s, i)
+		mid := midForSegView(s, paired, i)
 		b.WriteString(`<mrk mid="`)
 		b.WriteString(xmlesc.Attr(mid))
 		b.WriteString(`" mtype="seg">`)

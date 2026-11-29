@@ -1487,11 +1487,12 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		// Attach body-level native IR for <target>. Walking this lets
 		// the writer reconstruct mrk wrappers and between-mrk
 		// whitespace exactly as the source file had them.
+		readSegs, segErr := targetSegViews(block, effectiveTargetLang)
 		block.SetAnno("xliff:target-body", &TargetBodyNativeAnnotation{
 			Locale:       effectiveTargetLang,
 			Content:      targetNative,
 			TargetAsRead: model.RunsEditText(block.TargetRuns(effectiveTargetLang)),
-			ReadWhole:    targetReadsWhole(targetNative, targetSegViews(block, effectiveTargetLang)),
+			ReadWhole:    segErr == nil && targetReadsWhole(targetNative, readSegs),
 		})
 	}
 	if hasTargetElem {

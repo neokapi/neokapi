@@ -1,6 +1,7 @@
 package xliff
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -18,6 +19,10 @@ type segView struct {
 	ID     string
 	Runs   []model.Run
 	Native *NativeContent
+	// Spanned is true when ID is the id of a span of the block's
+	// segmentation overlay (a <mrk mtype="seg"> mid as read), and false
+	// for the one view of unsegmented content, whose ID is the default.
+	Spanned bool
 }
 
 // Text returns the plain text of the segment's runs (TextRun content
@@ -51,50 +56,51 @@ func nativeFromBlock(block *model.Block, key string) *NativeContent {
 	return nil
 }
 
+// errSegmentsStale is why the writer refuses content whose segmentation no
+// longer describes it: an edit changed the runs and left the spans where the
+// reader put them. The runs alone do not say where one <mrk mtype="seg"> ends
+// and the next begins, and written by the old spans the content would lose the
+// words that fall outside them.
+var errSegmentsStale = errors.New("its segments no longer divide its content, so where each of the file's segments begins cannot be told from it")
+
 // sourceSegViews reconstructs the source segment views of a block. When
 // the block carries a source segmentation overlay each span becomes one
 // view (id = span id, runs = the span's runs); otherwise the whole
 // source is one view with id "s1". Per-span native IR is looked up via
-// segNativeKey.
-func sourceSegViews(block *model.Block) []segView {
+// segNativeKey. It returns errSegmentsStale when the overlay's spans no
+// longer divide the source (segmentViews).
+func sourceSegViews(block *model.Block) ([]segView, error) {
 	if block == nil {
-		return nil
+		return nil, nil
 	}
 	source := format.AuthoritativeRuns(block)
 	seg := block.SourceSegmentation()
 	if seg == nil {
 		if len(source) == 0 {
-			return nil
+			return nil, nil
 		}
 		return []segView{{
 			ID:     "s1",
 			Runs:   source,
 			Native: nativeFromBlock(block, segNativeKey("s1")),
-		}}
+		}}, nil
 	}
-	out := make([]segView, len(seg.Spans))
-	for i, span := range seg.Spans {
-		id := span.ID
-		out[i] = segView{
-			ID:     id,
-			Runs:   span.Range.ExtractRuns(source),
-			Native: nativeFromBlock(block, segNativeKey(id)),
-		}
-	}
-	return out
+	return segmentViews(seg.Spans, source, func(id string) *NativeContent {
+		return nativeFromBlock(block, segNativeKey(id))
+	})
 }
 
 // targetSegViews reconstructs the target segment views of a block for a
 // locale. Mirrors sourceSegViews but reads the target runs and a
 // target-side segmentation overlay; per-span native IR is looked up via
 // targetSegNativeKey.
-func targetSegViews(block *model.Block, loc model.LocaleID) []segView {
+func targetSegViews(block *model.Block, loc model.LocaleID) ([]segView, error) {
 	if block == nil {
-		return nil
+		return nil, nil
 	}
 	runs := block.TargetRuns(loc)
 	if runs == nil {
-		return nil
+		return nil, nil
 	}
 	seg := block.TargetSegmentation(loc)
 	if seg == nil {
@@ -102,18 +108,40 @@ func targetSegViews(block *model.Block, loc model.LocaleID) []segView {
 			ID:     "s1",
 			Runs:   runs,
 			Native: nativeFromBlock(block, targetSegNativeKey(loc, "s1")),
-		}}
+		}}, nil
 	}
-	out := make([]segView, len(seg.Spans))
-	for i, span := range seg.Spans {
-		id := span.ID
+	return segmentViews(seg.Spans, runs, func(id string) *NativeContent {
+		return nativeFromBlock(block, targetSegNativeKey(loc, id))
+	})
+}
+
+// segmentViews gives one view per span, holding the runs the span covers.
+// The spans must divide the runs (model.SpansTile), so every run lands in
+// exactly one segment. Spans that do not were left behind by an edit that
+// changed the runs: a run added after the last span, or a span past the end
+// of runs that lost one. A single span stands for the whole content, which
+// has no boundary to place. Any other stale division is errSegmentsStale.
+func segmentViews(spans []model.Span, runs []model.Run, native func(id string) *NativeContent) ([]segView, error) {
+	if len(spans) == 0 {
+		return nil, nil
+	}
+	if !model.SpansTile(spans, runs) {
+		if len(spans) > 1 {
+			return nil, errSegmentsStale
+		}
+		id := spans[0].ID
+		return []segView{{ID: id, Runs: runs, Native: native(id), Spanned: true}}, nil
+	}
+	out := make([]segView, len(spans))
+	for i, span := range spans {
 		out[i] = segView{
-			ID:     id,
-			Runs:   span.Range.ExtractRuns(runs),
-			Native: nativeFromBlock(block, targetSegNativeKey(loc, id)),
+			ID:      span.ID,
+			Runs:    span.Range.ExtractRuns(runs),
+			Native:  native(span.ID),
+			Spanned: true,
 		}
 	}
-	return out
+	return out, nil
 }
 
 // anyTargetLocale returns a locale that has a committed target on the
@@ -149,10 +177,16 @@ func blockIsSegmented(block *model.Block) bool {
 	return false
 }
 
-// midForSegView derives the mrk mid for the i-th segment view, matching
-// the old wrapSegmentsAsMrk behaviour: use the segment's id unless it is
-// empty or the default "s1", in which case fall back to the index.
-func midForSegView(s segView, i int) string {
+// midForSegView derives the mrk mid for the i-th segment view. A target
+// <mrk> pairs with the source segment at its place, so it takes that
+// segment's mid when the source is segmented (base, from the source's
+// overlay, whose ids are the <seg-source> mids). Otherwise it uses the
+// segment's own id unless that is empty or the default "s1", and falls back
+// to the index.
+func midForSegView(s, base segView, i int) string {
+	if base.Spanned && base.ID != "" {
+		return base.ID
+	}
 	mid := s.ID
 	if mid == "" || mid == "s1" {
 		mid = strconv.Itoa(i)

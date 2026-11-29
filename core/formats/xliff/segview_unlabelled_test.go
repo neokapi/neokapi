@@ -20,7 +20,8 @@ func TestTargetSegViewsOfATranslationUnderNoLanguage(t *testing.T) {
 	})
 	b.SetTargetRuns("", []model.Run{model.TextR("Eins. Zwei.")})
 
-	views := targetSegViews(b, "")
+	views, err := targetSegViews(b, "")
+	require.NoError(t, err)
 	require.Len(t, views, 1)
 	assert.Equal(t, "s1", views[0].ID)
 	assert.Equal(t, "Eins. Zwei.", model.RunsText(views[0].Runs))
