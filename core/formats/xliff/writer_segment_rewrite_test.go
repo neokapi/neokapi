@@ -115,7 +115,35 @@ func TestWriter_AWholeTranslationForTwoUntranslatedSegmentsIsRefused(t *testing.
 	assert.Contains(t, err.Error(), "it is not divided into the segments the file holds for it")
 	assert.Empty(t, out, "nothing is written")
 
-	// With no translation given, the source stands in, segment by segment.
+	// With no translation given, the unit is written as it was read. Okapi's
+	// merge writes the source into a new <target> here
+	// (XLIFFSkeletonWriter.getContent falls back to the source container);
+	// the writer adds a <target> only to hold a translation it was given.
 	got := writeEdited(t, untranslated, "fr", func(*model.Block) {})
-	assert.Contains(t, got, `<mrk mid="1" mtype="seg">First.</mrk><mrk mid="2" mtype="seg">Second.</mrk>`)
+	assert.Equal(t, untranslated, got)
+}
+
+// TestWriter_ATranslationForTwoSegmentsIsWrittenIntoANewTarget is the
+// counterpart: a translation divided as the source is gets a <target> of its
+// own, one <mrk> per segment.
+func TestWriter_ATranslationForTwoSegmentsIsWrittenIntoANewTarget(t *testing.T) {
+	const untranslated = `<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file original="two.txt" source-language="en" target-language="fr" datatype="plaintext">
+    <body>
+      <trans-unit id="1">
+        <source>First. Second.</source>
+        <seg-source><mrk mtype="seg" mid="1">First.</mrk> <mrk mtype="seg" mid="2">Second.</mrk></seg-source>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>`
+	got := writeEdited(t, untranslated, "fr", func(b *model.Block) {
+		b.SetTargetRuns("fr", []model.Run{model.TextR("Un."), model.TextR("Deux.")})
+		b.SetTargetSegmentation("fr", []model.Span{
+			{ID: "1", Range: model.SpanAnchor(model.RunPos{Run: 0}, model.RunPos{Run: 1})},
+			{ID: "2", Range: model.SpanAnchor(model.RunPos{Run: 1}, model.RunPos{Run: 2})},
+		})
+	})
+	assert.Contains(t, got, `<target xml:lang="fr"><mrk mid="1" mtype="seg">Un.</mrk><mrk mid="2" mtype="seg">Deux.</mrk></target>`)
 }
