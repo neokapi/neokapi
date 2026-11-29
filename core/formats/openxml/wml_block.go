@@ -661,7 +661,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 		// 1421-line-break.docx is the canonical fixture: three
 		// source runs <r>text</r><r>br</r><r>br+text</r> must
 		// round-trip as three output runs, not collapse into one.
-		if run.text == "\n" {
+		if run.lineBreak {
 			// When the br started a fresh source <w:r> AND its source
 			// rPr toggles (b/i/u/strike/vertAlign) differ from
 			// activeProps, close the active toggles BEFORE emitting

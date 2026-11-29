@@ -27,30 +27,30 @@ type keptEdgeFixture struct {
 	fx opsFixture
 	// file is the document under testdata/kept, or "" for the matrix fixture.
 	file string
-	// startBreaks says the fixture is given a line break at the start of a
-	// block. The SRT and WebVTT writers write one there as given, and the
-	// blank line it makes ends the cue, so their rows are not: the writers
-	// declare that a cue keeps none there (#3944).
-	startBreaks bool
+	// refusesStartBreaks says the writer refuses a block given a line break
+	// at its start, naming the block. The SRT and WebVTT writers do: the
+	// blank line it would make ends the cue. They declare that a cue keeps
+	// no line break there.
+	refusesStartBreaks bool
 }
 
 func keptEdgeFixtures() []keptEdgeFixture {
 	paragraphs := map[string]any{"paragraphs": true}
 	spliced := map[string]any{"splice_lines": true}
 	return []keptEdgeFixture{
-		{fx: opsFixture{format: "html"}, file: "edges.html", startBreaks: true},
-		{fx: opsFixture{format: "html"}, file: "edges-crlf.html", startBreaks: true},
-		{fx: opsFixture{format: "html", template: "html.html.tmpl"}, startBreaks: true},
-		{fx: opsFixture{format: "epub", template: "epub.tmpl"}, startBreaks: true},
-		{fx: opsFixture{format: "plaintext"}, file: "edges.txt", startBreaks: true},
-		{fx: opsFixture{format: "plaintext", config: paragraphs}, file: "edges.txt", startBreaks: true},
-		{fx: opsFixture{format: "plaintext", config: spliced}, file: "edges-spliced.txt", startBreaks: true},
-		{fx: opsFixture{format: "srt", template: "srt.srt.tmpl"}},
-		{fx: opsFixture{format: "srt"}, file: "edges.srt"},
-		{fx: opsFixture{format: "vtt", template: "vtt.vtt.tmpl"}},
-		{fx: opsFixture{format: "vtt"}, file: "edges.vtt"},
-		{fx: opsFixture{format: "eml", template: "eml.eml.tmpl"}, startBreaks: true},
-		{fx: opsFixture{format: "eml"}, file: "edges.eml", startBreaks: true},
+		{fx: opsFixture{format: "html"}, file: "edges.html"},
+		{fx: opsFixture{format: "html"}, file: "edges-crlf.html"},
+		{fx: opsFixture{format: "html", template: "html.html.tmpl"}},
+		{fx: opsFixture{format: "epub", template: "epub.tmpl"}},
+		{fx: opsFixture{format: "plaintext"}, file: "edges.txt"},
+		{fx: opsFixture{format: "plaintext", config: paragraphs}, file: "edges.txt"},
+		{fx: opsFixture{format: "plaintext", config: spliced}, file: "edges-spliced.txt"},
+		{fx: opsFixture{format: "srt", template: "srt.srt.tmpl"}, refusesStartBreaks: true},
+		{fx: opsFixture{format: "srt"}, file: "edges.srt", refusesStartBreaks: true},
+		{fx: opsFixture{format: "vtt", template: "vtt.vtt.tmpl"}, refusesStartBreaks: true},
+		{fx: opsFixture{format: "vtt"}, file: "edges.vtt", refusesStartBreaks: true},
+		{fx: opsFixture{format: "eml", template: "eml.eml.tmpl"}},
+		{fx: opsFixture{format: "eml"}, file: "edges.eml"},
 	}
 }
 
@@ -112,9 +112,6 @@ func TestKeptEdgesReadBackAsTheWriterKeepsThem(t *testing.T) {
 			}
 
 			for _, edge := range keptEdges {
-				if !kf.startBreaks && edge.before != "" && edge.before != " " && edge.before != "\t" {
-					continue
-				}
 				t.Run(edge.name, func(t *testing.T) {
 					for at, read := range before {
 						runs := read.SourceRuns()
@@ -139,6 +136,12 @@ func TestKeptEdgesReadBackAsTheWriterKeepsThem(t *testing.T) {
 								b.EditSourceRuns(slices.Clone(given))
 							}
 						})
+						if kf.refusesStartBreaks && strings.ContainsAny(edge.before, "\r\n") {
+							var refused *format.BlockRefusedError
+							require.ErrorAs(t, err, &refused, "block %s (%s) given %q", read.ID, read.Type, editionContent(given))
+							assert.Equal(t, read.ID, refused.BlockID)
+							continue
+						}
 						require.NoError(t, err, "block %s (%s): the writer refuses %q", read.ID, read.Type, editionContent(given))
 						back, err := fx.tryRead(t, out, "")
 						require.NoError(t, err, "block %s (%s)", read.ID, read.Type)

@@ -8,6 +8,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -27,7 +28,7 @@ import (
 // (HandleApprovePassing).
 
 // targetApproved reports whether a block's target for a locale carries a review
-// decision — established on the model.TargetStatus ladder. Governed
+// decision, established on the model.TargetStatus ladder. Governed
 // delivery ships only these.
 func targetApproved(b *model.Block, loc model.LocaleID) bool {
 	t, ok := b.TargetEdition(loc)
@@ -36,8 +37,8 @@ func targetApproved(b *model.Block, loc model.LocaleID) bool {
 
 // targetPendingReview reports whether a block's target for a locale is awaiting
 // human review: it has committed, non-empty content that has not yet reached the
-// established rung (i.e. draft or translated). An established target — or a
-// block with no non-empty target for the locale — is not pending. This is the
+// established rung (i.e. draft or translated). An established target, or a
+// block with no non-empty target for the locale, is not pending. This is the
 // per-block "still needs a reviewer" predicate the review-loop continuation and
 // the bulk approve-passing endpoint both key on.
 func targetPendingReview(b *model.Block, loc model.LocaleID) bool {
@@ -114,7 +115,7 @@ func pendingReviewLocales(
 var errWalkSatisfied = errors.New("walk satisfied")
 
 // anyPending reports whether the project still has ANY translated-but-unreviewed
-// target block for a configured target locale — the block-derived,
+// target block for a configured target locale, the block-derived,
 // assignment-independent definition of "pending review" that the review-session
 // UI and the ship gate already reason about. It is the completion condition for
 // the review loop: zero pending-review blocks means the loop can continue to
@@ -150,8 +151,8 @@ func (s *Server) advanceReviewLoop(ctx context.Context, proj *platstore.Project,
 		return false
 	}
 
-	// Both questions below are folds over the corpus — "is anything still
-	// pending for this locale" — so the corpus is walked a batch at a time and
+	// Both questions below are folds over the corpus, "is anything still
+	// pending for this locale", so the corpus is walked a batch at a time and
 	// what survives each batch is a set of locale flags. Reading it whole is
 	// what OOM-killed the server once; this runs on every approval, which is
 	// the worst place to have kept doing it.
@@ -238,47 +239,33 @@ func (s *Server) completeLocaleReviewTasks(ctx context.Context, proj *platstore.
 // resume position on the Redis bus is keyed by this name.
 const reviewCompletionGroup = "review-completion"
 
-// subscribeReviewCompletion wires the second half of the governed review loop:
-// when a project's open review queue empties (the last pending review approved),
-// review.completed fires and this starts a *completing* convergence run so the
-// now-approved content flows straight to delivery — no extra user action.
+// subscribeReviewCompletion wires the second half of the governed review loop.
+// When a project's open review queue empties, review.completed fires and this
+// starts a completing convergence run, so the approved content reaches delivery
+// with no further action.
 //
-// Durability: like convergence-on-push and forge delivery (#1376), this is a
-// state-advancing trigger — a review.completed dropped during a deploy rollover
-// would strand approved content that never ships — so it joins a durable
-// consumer group (SubscribeGroup → XREADGROUP): the group's acknowledged
-// position survives restarts and exactly one instance in the group handles each
-// event.
+// A dropped review.completed would strand approved content, so the trigger is
+// a durable consumer group: its position survives restarts and one instance
+// handles each event.
 //
-// Idempotency / anti-loop (the load-bearing argument):
-//
-//   - The completing run derives coverage over content that is now fully
-//     approved. Every block already carries a established target, so the
-//     derive finds 0 pending locales, the loop runs 0 production passes
-//     (LoopResult.Passes == 0), converges immediately, and emits
-//     run.completed(converged). RV-A's approval-gated materializeDelivery then
-//     ships exactly the approved content.
-//   - Because the run ran 0 passes, driveWith's completion fan-out
-//     (createCompletionReviewTasks, gated on run.Passes > 0) creates NO new
-//     review tasks. The open review queue stays empty, so nothing re-publishes
-//     review.completed. review → run → review therefore cannot loop.
-//   - A replayed review.completed (startup drain / redelivery) at worst starts
-//     one extra already-converged run: 0 pending → 0 passes → converges → no
-//     tasks. StartRun's active-run guard collapses a replay racing a live run.
+// The loop cannot repeat itself. The completing run finds every block
+// approved, runs no production pass and converges, and a run with no pass
+// opens no review task (createCompletionReviewTasks), so review.completed is
+// not published again. A redelivered review.completed starts nothing, because
+// the start is claimed by event id. StartRun's active-run guard collapses two
+// events racing a live run.
 func (s *Server) subscribeReviewCompletion() {
 	if s.EventBus == nil || s.convergence == nil {
 		return
 	}
 	//
-	// The handler always acknowledges: the run it starts is already
-	// replay-collapsing, and a redelivery would at worst start another
-	// already-converged one.
+	// The one failure returned is a claim that could not be taken, so the
+	// event is delivered again with no run started.
 	s.EventBus.SubscribeGroup(reviewCompletionGroup, func(ev platev.Event) error {
 		if ev.Type != platev.EventReviewCompleted {
 			return nil // group handlers see every event; only review completions matter here
 		}
-		s.startReviewCompletionRun(ev)
-		return nil
+		return s.startReviewCompletionRun(ev)
 	})
 }
 
@@ -288,13 +275,16 @@ func (s *Server) subscribeReviewCompletion() {
 // finish and deliver, so even a manual-policy governed project ships its
 // approved content. The run outlives the request that approved the last block,
 // so a fresh background context is correct here (matching startOnPushRun).
-func (s *Server) startReviewCompletionRun(ev platev.Event) {
+func (s *Server) startReviewCompletionRun(ev platev.Event) error {
 	if ev.ProjectID == "" || s.convergence == nil {
-		return
+		return nil
 	}
-	slog.Info("review loop: starting completing convergence run", "project", ev.ProjectID)
-	ctx := context.Background()
-	if _, _, err := s.convergence.StartRun(ctx, ev.ProjectID, ev.Data["stream"], "review", nil); err != nil {
-		slog.Warn("review loop: completing run start failed", "project", ev.ProjectID, "error", err)
-	}
+	return s.actOnce(reviewCompletionGroup, ev, func() error {
+		slog.Info("review loop: starting completing convergence run", "project", ev.ProjectID)
+		_, _, err := s.convergence.StartRun(context.Background(), ev.ProjectID, ev.Data["stream"], "review", nil)
+		if err != nil {
+			slog.Warn("review loop: completing run start failed", "project", ev.ProjectID, "error", err)
+		}
+		return event.ClassError("start_run", err)
+	})
 }

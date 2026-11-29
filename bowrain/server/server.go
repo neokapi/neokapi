@@ -232,6 +232,15 @@ type Server struct {
 	// SIEMExporter forwards events to an external SIEM/log sink. Nil when disabled.
 	SIEMExporter *event.SIEMExporter
 
+	// EventClaims records which event consumers have acted on which events, so
+	// a consumer whose act must not repeat acts once on an event the bus
+	// delivers more than once. Nil without PostgreSQL, and each delivery then
+	// acts.
+	EventClaims *bstore.EventClaimStore
+	// eventClaimSweeper reports claimed acts that never ended and prunes old
+	// claims. Nil without EventClaims.
+	eventClaimSweeper *event.EventClaimSweeper
+
 	// mcpServer is the MCP protocol server for voice. Nil when voice store is not configured.
 	mcpServer *mcpserver.MCPServer
 
@@ -632,8 +641,10 @@ func NewServer(cfg Config) *Server {
 				s.AuditRetention = event.NewAuditRetentionCleaner(
 					s.AuditLogger, time.Duration(cfg.AuditRetentionDays)*24*time.Hour, 24*time.Hour)
 			}
+			s.EventClaims = bstore.NewEventClaimStore(pgSQL)
+			s.eventClaimSweeper = event.NewEventClaimSweeper(s.EventClaims, eventClaimMaxAge, eventClaimStale, 6*time.Hour)
 			if cfg.AuditSIEMWebhookURL != "" {
-				s.SIEMExporter = event.NewSIEMExporter(s.EventBus, &event.HTTPSink{URL: cfg.AuditSIEMWebhookURL})
+				s.SIEMExporter = event.NewSIEMExporter(s.EventBus, &event.HTTPSink{URL: cfg.AuditSIEMWebhookURL}, s.eventClaims())
 			}
 			s.AutomationRuleStore = event.NewRuleStore(pgSQL)
 			s.FlowDefStore = bstore.NewFlowDefStore(pgSQL)
@@ -722,6 +733,7 @@ func NewServer(cfg Config) *Server {
 
 	s.runManager = s.newRunManager()
 	s.AutomationEngine = event.NewAutomationEngine(s.EventBus, s.runManager.Execute)
+	s.AutomationEngine.SetEventClaims(s.eventClaims())
 	s.registerDefaultAutomations()
 
 	// Server-side convergence (strategy 2026-07-kapi-up doc 03): the run engine
@@ -896,6 +908,7 @@ func NewServer(cfg Config) *Server {
 	if s.EventBus != nil && s.JobStore != nil {
 		s.pushCompletionTracker = event.NewPushCompletionTracker(
 			s.EventBus, s.JobStore, s.ExtractionJobStore, s.ContentStore,
+			event.WithEventClaims(s.eventClaims()),
 		)
 		if s.AutomationRunStore != nil {
 			s.pushCompletionTracker.SetRunStore(s.AutomationRunStore)
@@ -2311,6 +2324,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	if s.SIEMExporter != nil {
 		s.SIEMExporter.Close()
 	}
+	s.eventClaimSweeper.Close()
 	if s.AuditLogger != nil {
 		s.AuditLogger.Close()
 	}

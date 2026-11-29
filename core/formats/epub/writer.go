@@ -215,12 +215,12 @@ collected:
 	}
 
 	if w.resolver == nil {
-		return w.fallbackChildText(childParts), nil
+		return w.fallbackChildText(childParts)
 	}
 
 	subWriter, err := w.resolver.ResolveWriter(layer.Format)
 	if err != nil {
-		return w.fallbackChildText(childParts), nil
+		return w.fallbackChildText(childParts)
 	}
 
 	var buf bytes.Buffer
@@ -277,21 +277,22 @@ func (w *Writer) sourceEntry(name string) ([]byte, bool) {
 	return data, ok
 }
 
-// fallbackChildText concatenates block source/target texts when no sub-writer is available.
-func (w *Writer) fallbackChildText(parts []*model.Part) string {
+// fallbackChildText concatenates the blocks' rendered content when no
+// sub-writer is available.
+func (w *Writer) fallbackChildText(parts []*model.Part) (string, error) {
 	var sb strings.Builder
 	for _, p := range parts {
 		if p.Type == model.PartBlock {
 			if block, ok := p.Resource.(*model.Block); ok {
-				text := block.SourceText()
-				if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-					text = block.TargetText(w.Locale)
+				text, err := w.renderBlockText(block)
+				if err != nil {
+					return "", err
 				}
 				sb.WriteString(text)
 			}
 		}
 	}
-	return sb.String()
+	return sb.String(), nil
 }
 
 // writeFromSkeleton reconstructs translatable XHTML parts using the skeleton store.
@@ -351,7 +352,11 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block, childLayerVal
 						currentBuf.WriteString(val)
 					}
 				} else if block, ok := blocks[refID]; ok {
-					currentBuf.WriteString(w.renderBlockText(block))
+					text, err := w.renderBlockText(block)
+					if err != nil {
+						return err
+					}
+					currentBuf.WriteString(text)
 				}
 			}
 		}
@@ -431,17 +436,32 @@ func writeMimetype(zw *zip.Writer, zr *zip.Reader) error {
 	return err
 }
 
-// renderBlockText returns the translated (or source) text for a block.
-func (w *Writer) renderBlockText(block *model.Block) string {
+// renderBlockText renders the translated (or source) content of a block as
+// XHTML. Text is escaped, and each inline code writes the bytes of the code
+// with its id in the source as read, so the output holds only markup the
+// book already held. A block holding a code the source does not is refused:
+// a translation could otherwise put a <script> element into the book.
+func (w *Writer) renderBlockText(block *model.Block) (string, error) {
+	var runs []model.Run
+	var locale model.LocaleID
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		if runs := block.TargetRuns(w.Locale); len(runs) > 0 {
-			return xmlEscape(model.RunsText(runs))
-		}
+		runs, locale = block.TargetRuns(w.Locale), w.Locale
 	}
-	if src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{})); len(src.Runs) > 0 {
-		return xmlEscape(model.RunsText(src.Runs))
+	if len(runs) == 0 {
+		src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{}))
+		runs, locale = src.Runs, ""
 	}
-	return ""
+	if len(runs) == 0 {
+		return "", nil
+	}
+	asRead, _ := block.SourceAsRead()
+	text, err := format.RenderWithSourceCodes(runs, asRead, func(b *strings.Builder, s string) {
+		b.WriteString(xmlEscape(s))
+	})
+	if err != nil {
+		return "", format.RefuseBlock("epub", locale, block, err)
+	}
+	return text, nil
 }
 
 func (w *Writer) writeEPUB(parts []*model.Part, childLayerValues map[string]string) error {
@@ -555,7 +575,11 @@ func replaceXHTMLText(content []byte, blocks []*model.Block, locale model.Locale
 	// byte for byte outside the replaced spans, the same "keep the original,
 	// overwrite only what changed" discipline the other package writers follow.
 
-	// Build a map from the text as read to the text to write.
+	// Build a map from the text as read to the text to write. The splice
+	// writes text only: the entry's inline markup keeps its own bytes in
+	// place, so a block's codes are not rendered here. A spine item read
+	// through the HTML sub-format is written by replayMember, which renders
+	// codes; this path serves an entry with no member skeleton.
 	replacements := make(map[string]string)
 	for _, block := range blocks {
 		asRead, ok := format.VerbatimText(block, propXHTMLText)

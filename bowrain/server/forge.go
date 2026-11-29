@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -29,12 +31,12 @@ const maxForgeWebhookBody = 1 << 20
 // persisted forge connector: POST /api/webhooks/forge/:configID.
 //
 // The route is unauthenticated (forges cannot log in) and verified instead by
-// the connector's webhook secret — GitHub signs the body (X-Hub-Signature-256,
+// the connector's webhook secret, GitHub signs the body (X-Hub-Signature-256,
 // HMAC-SHA256), GitLab echoes the secret (X-Gitlab-Token). A verified push to
 // the connector's tracked branch re-ingests the source and publishes
 // EventPushCompleted, which starts a convergence run under the project's
-// normal on-push policy. Pushes to any other branch — including the
-// connector's own delivery branch — are acknowledged and ignored, which is
+// normal on-push policy. Pushes to any other branch, including the
+// connector's own delivery branch, are acknowledged and ignored, which is
 // what keeps delivery pushes from re-triggering the loop.
 func (s *Server) HandleForgeWebhook(c *echo.Context) error {
 	if s.ConnectorConfigStore == nil || s.Services == nil || s.Services.Connector == nil || s.EventBus == nil {
@@ -90,25 +92,21 @@ func (s *Server) HandleForgeWebhook(c *echo.Context) error {
 	return c.NoContent(http.StatusAccepted)
 }
 
-// forgeIngest hands a connector's source ingest off the calling request — a
-// fetch clones/pulls a repository, which is far too slow for a webhook
-// response (forges time webhooks out in seconds) or a bind response.
+// forgeIngest hands a connector's source ingest off the calling request. A
+// fetch clones or pulls a repository, which is too slow for a webhook response
+// (forges time webhooks out in seconds) or a bind response.
 //
-// The primary path is a **durable job** on the translation queue, executed by
-// bowrain-worker: the previous fire-and-forget goroutine died with the server
-// process (a DRAINING ECS task mid-deploy acked the webhook 202 and then lost
-// the work until a manual redelivery — the production drill this fixes). The
-// job row + broker message survive the process, and the worker's lease/retry/
-// sweeper machinery delivers at-least-once; re-ingest is idempotent (see
-// jobs.ForgeIngest).
+// The primary path is a durable job on the translation queue, run by
+// bowrain-worker. The job row and broker message survive a server process
+// that stops mid-deploy, and the worker delivers at least once; re-ingest is
+// idempotent (see jobs.ForgeIngest).
 //
-// Deployments without the job system wired (desktop/in-memory, tests, dev
-// without a broker) fall back to the same in-process goroutine as before,
-// running the identical shared ingest core. Either way: on success the
-// connector's last-sync time is stamped and EventPushCompleted goes out (which
-// starts a convergence run under the project's on-push policy); on failure the
-// error is recorded on the connector row so the status path surfaces it — the
-// connector stays bound either way.
+// A deployment without the job system (desktop, tests, development without a
+// broker) runs the same ingest core in an in-process goroutine. On success the
+// connector's last-sync time is stamped and EventPushCompleted goes out, which
+// starts a run under the project's on-push policy. On failure the error is
+// recorded on the connector row for the status path. The connector stays bound
+// either way.
 func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev forge.PushEvent, source string) {
 	projectID := cfg.Config["project_id"]
 	workspaceID := cfg.WorkspaceID
@@ -140,7 +138,7 @@ func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev
 	go func() {
 		// Detach from the request's cancellation (this goroutine outlives the
 		// webhook handler that spawned it) while still carrying forward
-		// whatever the request context held — e.g. trace/log context — rather
+		// whatever the request context held, e.g. trace/log context, rather
 		// than starting a fresh context.Background().
 		gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 		defer cancel()
@@ -158,7 +156,7 @@ func (s *Server) forgeIngest(ctx context.Context, cfg bstore.ConnectorConfig, ev
 // HandleGitHubAppWebhook receives push webhooks for every repository the
 // server's GitHub App is installed on: POST /api/webhooks/github-app.
 //
-// One endpoint serves the whole app — GitHub routes all installation events
+// One endpoint serves the whole app, GitHub routes all installation events
 // here, signed with the app's webhook secret. A push to a repository is
 // matched to the forge connector tracking it (by repository path); everything
 // downstream is the same flow as the per-connector webhook. Installation
@@ -180,7 +178,7 @@ func (s *Server) HandleGitHubAppWebhook(c *echo.Context) error {
 		return s.recordInstallationEvent(c, body, event)
 	}
 	if event != "push" {
-		// ping, and every other type GitHub delivers to the one app hook —
+		// ping, and every other type GitHub delivers to the one app hook,
 		// acknowledged; nothing downstream acts on them.
 		slog.InfoContext(c.Request().Context(), "github app webhook: acknowledged without action",
 			"reason", "event type is not acted on",
@@ -202,7 +200,7 @@ func (s *Server) HandleGitHubAppWebhook(c *echo.Context) error {
 	cfg, ok := s.forgeConfigByRepo(c.Request().Context(), ev.RepoPath)
 	if !ok {
 		// The app is installed on repositories that aren't connected projects;
-		// their pushes are simply not ours.
+		// their pushes are not ours.
 		slog.InfoContext(c.Request().Context(), "github app webhook: acknowledged without action",
 			"reason", "no forge connector tracks this repository",
 			"repo", ev.RepoPath, "branch", ev.Branch,
@@ -230,18 +228,17 @@ func (s *Server) HandleGitHubAppWebhook(c *echo.Context) error {
 // app-level "installation" and "installation_repositories" deliveries.
 //
 // These are the only authentic notice the server gets that an installation of
-// its app exists, changed scope, or is gone — GitHub signs them with the app's
+// its app exists, changed scope, or is gone. GitHub signs them with the app's
 // webhook secret, which HandleGitHubAppWebhook has already verified. What they
 // do NOT carry is a workspace: the delivery is anonymous, so it can only ever
 // RECORD an installation, never attribute one. Attribution comes from the
 // signed setup state redeemed through HandleClaimInstallation, and a recorded
 // installation is reachable from no workspace until it does.
 //
-// A deleted installation is forgotten immediately. An uninstall on GitHub
-// withdraws the app's access there and then, and the record must not outlive
-// it: leaving the row would keep the setup endpoints willing to act on an
-// installation the workspace no longer holds, and would let a later re-install
-// of the same id inherit the old claim.
+// A deleted installation is forgotten at once: an uninstall withdraws the
+// app's access, and the record must not outlive it. A row left behind would keep the setup endpoints willing to act on an
+// installation the workspace no longer holds. It would also let a later
+// re-install of the same id inherit the old claim.
 func (s *Server) recordInstallationEvent(c *echo.Context, body []byte, event string) error {
 	ctx := c.Request().Context()
 	delivery := c.Request().Header.Get("X-GitHub-Delivery")
@@ -310,7 +307,7 @@ func (s *Server) forgeConfigByRepo(ctx context.Context, repoPath string) (bstore
 }
 
 // forgeConfigByID finds a persisted forge connector config by id across
-// workspaces — the webhook route carries no workspace, and config ids are
+// workspaces, the webhook route carries no workspace, and config ids are
 // globally unique.
 func (s *Server) forgeConfigByID(ctx context.Context, configID string) (bstore.ConnectorConfig, bool) {
 	if configID == "" {
@@ -339,46 +336,59 @@ const forgeDeliveryGroup = "forge-delivery"
 // the produced translations as a pull/merge request. Failed and canceled runs
 // deliver nothing.
 //
-// Durability: delivery is state-advancing — a run-completed event missed
-// during a deploy rollover means the converged translations silently never
-// reach the forge as a PR — so it joins a consumer group (resume position
-// survives restarts) rather than tailing with Subscribe. The group also gives
-// exactly-one-instance handling, so multiple replicas do not each publish the
-// same delivery. Replay-safe: ForgeConnector.Publish recreates the single
-// delivery branch from the tracked tip on every call and touches nothing when
-// the produced files already match the tracked branch, so redelivering an old
-// completion event re-publishes the project's current content at worst.
+// A run-completed event missed during a deploy would leave the translations
+// off the forge, so delivery is a durable consumer group, handled by one
+// instance per event.
+//
+// Each event delivers once. A delivery commits, force-pushes the delivery
+// branch and edits the pull request, and repeating it pushes a new commit that
+// reruns the repository's checks. So the handler claims the event first and
+// the delivery settles the claim when it ends. A delivery that stopped part
+// way keeps an unsettled claim, which is reported and not repeated.
 func (s *Server) subscribeForgeDelivery() {
 	if s.EventBus == nil || s.Services == nil || s.Services.Connector == nil || s.ConnectorConfigStore == nil {
 		return
 	}
 	//
-	// The handler always acknowledges: the delivery it starts outlives the
-	// dispatch, so its outcome is not the handler's to report, and the publish
-	// it performs is already replay-safe.
-	s.EventBus.SubscribeGroup(forgeDeliveryGroup, func(ev platev.Event) error {
-		if ev.Type != platev.EventConvergenceRunCompleted {
-			return nil // group handlers see every event; only run completions matter here
-		}
-		state := ev.Data["state"]
-		if state != bstore.ConvergenceRunConverged && state != bstore.ConvergenceRunParked {
-			return nil
-		}
-		go s.deliverToForges(context.WithoutCancel(context.Background()), ev)
+	// The delivery outlives the dispatch, so its outcome is not the handler's
+	// to report. The handler's one failure is a claim that could not be
+	// taken: nothing has been delivered, and the event comes again.
+	s.EventBus.SubscribeGroup(forgeDeliveryGroup, s.handleForgeDelivery)
+}
+
+// handleForgeDelivery claims a delivering run completion and starts its
+// delivery in the background.
+func (s *Server) handleForgeDelivery(ev platev.Event) error {
+	if ev.Type != platev.EventConvergenceRunCompleted {
+		return nil // group handlers see every event; only run completions matter here
+	}
+	state := ev.Data["state"]
+	if state != bstore.ConvergenceRunConverged && state != bstore.ConvergenceRunParked {
 		return nil
-	})
+	}
+	ctx := context.WithoutCancel(context.Background())
+	ok, err := event.ClaimEvent(ctx, s.eventClaims(), forgeDeliveryGroup, ev)
+	if err != nil || !ok {
+		return err
+	}
+	go func() {
+		err := event.ClassError("forge_delivery", s.deliverToForges(ctx, ev))
+		event.SettleEvent(ctx, s.eventClaims(), forgeDeliveryGroup, ev, err)
+	}()
+	return nil
 }
 
 // deliverToForges materializes the project's translated content and hands it
-// to each bound forge connector as per-locale target files.
-func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) {
+// to each bound forge connector as per-locale target files. It answers the
+// failures, one per connector that did not take the delivery.
+func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
 	configs, err := s.ConnectorConfigStore.ListAll(ctx)
 	if err != nil {
 		slog.Warn("forge delivery: config list failed", "error", err)
-		return
+		return fmt.Errorf("list connectors: %w", err)
 	}
 	var bound []bstore.ConnectorConfig
 	for _, cfg := range configs {
@@ -387,28 +397,31 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) {
 		}
 	}
 	if len(bound) == 0 {
-		return
+		return nil
 	}
 
 	proj, err := s.ContentStore.GetProject(ctx, ev.ProjectID)
 	if err != nil {
 		slog.Warn("forge delivery: project lookup failed", "project", ev.ProjectID, "error", err)
-		return
+		return fmt.Errorf("read project: %w", err)
 	}
 	items, err := s.materializeDelivery(ctx, proj)
 	if err != nil {
 		slog.Warn("forge delivery: materialize failed", "project", ev.ProjectID, "error", err)
-		return
+		return fmt.Errorf("materialize: %w", err)
 	}
 	if len(items) == 0 {
-		return
+		return nil
 	}
+
+	var failed []error
 
 	title, bodyText := forgeDeliveryReport(ev, proj)
 	for _, cfg := range bound {
 		conn, err := s.Services.Connector.Connector(cfg.WorkspaceID, cfg.ID)
 		if err != nil {
 			slog.Warn("forge delivery: connector not live", "connector", cfg.ID, "error", err)
+			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))
 			continue
 		}
 		err = conn.Publish(ctx, items, platconn.PublishOptions{
@@ -420,10 +433,12 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) {
 		})
 		if err != nil {
 			slog.Warn("forge delivery: publish failed", "connector", cfg.ID, "project", ev.ProjectID, "error", err)
+			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))
 			continue
 		}
 		slog.Info("forge delivery: delivered", "connector", cfg.ID, "project", ev.ProjectID, "run", ev.Data["run_id"])
 	}
+	return errors.Join(failed...)
 }
 
 // materializeDelivery turns the project's stored blocks into per-locale target
@@ -436,8 +451,8 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) {
 // Governed projects (workflow_enabled != "false") ship only APPROVED
 // translations (RV-A): a established target is a person's decision
 // to ship; a draft/translated one is not, so unreviewed drafts are withheld
-// until approved. A non-governed project keeps the kapi-drafts-ship semantics —
-// any committed target delivers — so this path stays byte-for-byte identical
+// until approved. A non-governed project keeps the kapi-drafts-ship semantics,
+// any committed target delivers, so this path stays byte-for-byte identical
 // for it.
 func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Project) ([]*platconn.ContentItem, error) {
 	storeItems, err := s.ContentStore.ListItems(ctx, proj.ID, "main")
@@ -477,7 +492,7 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 				// id on ingest and keeps the reader's id in SourceID). Faithful
 				// re-parse delivery re-reads the source and binds each skeleton ref
 				// to the reviewed target by id, so the delivered block must carry the
-				// id the freshly-parsed source assigns — the reader's id — not the
+				// id the freshly-parsed source assigns, the reader's id, not the
 				// internal one.
 				if sb.SourceID != "" {
 					cp.ID = sb.SourceID
@@ -505,11 +520,11 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 }
 
 // targetPathFor derives the target file path for a locale from the source
-// item's path by the locale-segment convention: a path segment equal to the
+// item's path by the locale-segment convention. A path segment equal to the
 // source language becomes the target language (locales/en/app.json →
-// locales/fr/app.json); else a filename stem equal to the source language is
-// swapped (content/en.json → content/fr.json); else the locale is suffixed to
-// the stem (app.json → app.fr.json).
+// locales/fr/app.json). Failing that, a filename stem equal to the source
+// language is swapped (content/en.json → content/fr.json). Otherwise the
+// locale is suffixed to the stem (app.json → app.fr.json).
 func targetPathFor(sourcePath, sourceLang, lang string) string {
 	if sourceLang != "" {
 		segs := strings.Split(sourcePath, "/")
