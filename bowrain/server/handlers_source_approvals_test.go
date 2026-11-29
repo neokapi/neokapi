@@ -3,8 +3,8 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -405,7 +405,7 @@ func TestSourceApprovalProposal_ADecidedProposalClosesItsTask(t *testing.T) {
 // block is not approved and no accept is recorded.
 func TestSourceApprovalProposal_AcceptAndDeclineRaceToOneOutcome(t *testing.T) {
 	for i := range 3 {
-		t.Run(fmt.Sprint(i), func(t *testing.T) {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			h := newApprovalHarness(t)
 			p := h.propose(t, "writer-1", h.revision(t), false)
 			var wg sync.WaitGroup
@@ -413,13 +413,11 @@ func TestSourceApprovalProposal_AcceptAndDeclineRaceToOneOutcome(t *testing.T) {
 			bodies := []string{`{"decision":"approve"}`, `{"decision":"reject"}`, `{"decision":"approve"}`}
 			users := []string{h.ownerID, "reviewer-2", "reviewer-3"}
 			for j := range bodies {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
+				wg.Go(func() {
 					c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermReview|platauth.PermViewContent, users[j], bodies[j])
 					_ = h.s.HandleDecideSourceProposal(c)
 					codes[j] = rec.Code
-				}()
+				})
 			}
 			wg.Wait()
 
