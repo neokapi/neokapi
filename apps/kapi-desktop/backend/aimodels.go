@@ -192,6 +192,7 @@ func (a *App) ListAIModels() []AIModelOption {
 // resolves. Kind "missing_credential" means a provider the run names has no
 // key, which only a key for it fixes. An empty flow name asks about a
 // convergence run, which needs nothing when it has no work for the AI step.
+// A convergence run that goes to the project's server needs nothing here.
 // opts is the provider, credential or model RunFlowWith and BringUpToDateWith
 // start the run with, applied as `kapi up --provider` applies it. The frontend
 // asks before launching. An empty Kind means the flow can run.
@@ -204,9 +205,11 @@ func (a *App) CheckAISetup(tabID, flowName string, opts RunAIOptions) host.AISet
 	var need host.AISetupNeed
 	var err error
 	if flowName == "" {
-		// A convergence run needs a model or a key only when it has work for
-		// the AI step, as `kapi up` decides.
-		need, err = engine.ConvergeAISetup(context.Background(), op.Project, op.Path, opts.toolConfig())
+		// A convergence run needs a model or a key only when it runs on this
+		// machine and has work for the AI step. A project that converges on
+		// its server needs neither here.
+		need, err = engine.ConvergeAISetup(context.Background(), op.Project, op.Path,
+			convergeRunOptions(opts).VenueOptions(), opts.toolConfig())
 	} else {
 		need, err = engine.ProjectFlowAISetup(op.Project, op.Path, flowName, opts.toolConfig())
 	}

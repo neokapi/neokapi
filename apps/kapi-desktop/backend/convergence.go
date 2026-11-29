@@ -156,6 +156,14 @@ func (a *App) BringUpToDateWith(tabID string, opts RunAIOptions) error {
 	return nil
 }
 
+// convergeRunOptions are the options a desktop convergence run dispatches
+// with, before its event and log sinks are attached. CheckAISetup reads the
+// venue off the same options, so the setup check asks about the venue the run
+// goes to.
+func convergeRunOptions(opts RunAIOptions) host.UpOptions {
+	return host.UpOptions{UntilGate: true, RunConfig: opts.toolConfig()}
+}
+
 func (a *App) executeConvergeRun(ctx context.Context, op *openProject, projectPath, flowName, sourceLang string, opts RunAIOptions) {
 	defer a.runState.release()
 
@@ -168,9 +176,10 @@ func (a *App) executeConvergeRun(ctx context.Context, op *openProject, projectPa
 	ctx = withAIScope(ctx, AIActivityScope{Surface: "convergence", Action: flowName})
 
 	capp := a.newProjectEngine(op)
+	run := convergeRunOptions(opts)
 	out, err := capp.RunUpDispatch(ctx, projectPath, sourceLang, host.UpOptions{
-		UntilGate: true,
-		RunConfig: opts.toolConfig(),
+		UntilGate: run.UntilGate,
+		RunConfig: run.RunConfig,
 		// OnEvent is the stream the live run view renders from: one typed event
 		// per pass/locale transition. Log events degrade to the existing
 		// progress lines (auto-extract notes) so the generic job feed and
