@@ -183,17 +183,24 @@ func TestPushDropsASettleStampTheClientSent(t *testing.T) {
 					map[string]any{"block_property_keys": []string{"level"}})
 				require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, job.ID))
 			}
-			assertStoredAsRead := func() {
+			// assertStoredAsRead checks the stored row holds what the producer
+			// read, with the settle stamp the venue wrote (none for a new row)
+			// and never the one the push carried.
+			assertStoredAsRead := func(venueStamp string) {
 				row := stored()
 				assert.Equal(t, tc.item, row.ItemName)
-				assert.NotContains(t, row.Block.Properties, store.PropSettledRevision)
+				if venueStamp == "" {
+					assert.NotContains(t, row.Block.Properties, store.PropSettledRevision)
+				} else {
+					assert.Equal(t, venueStamp, row.Block.Properties[store.PropSettledRevision])
+				}
 				assert.Equal(t, "2", row.Block.Properties["level"], "the properties the producer read are stored")
 				assert.Equal(t, honest, model.ComputeRecordHash(row.ContentHash, row.ContextHash, row.SourceRevision))
 			}
 
 			// A new row: nothing is stored to merge with.
 			push(fmt.Sprintf("job-forged-%d-new", i))
-			assertStoredAsRead()
+			assertStoredAsRead("")
 
 			// The venue settles the stored row and stamps it, as source
 			// settlement does.
@@ -206,9 +213,24 @@ func TestPushDropsASettleStampTheClientSent(t *testing.T) {
 				"the venue's own stamp is stored")
 
 			// A stored row: the push carries a stamp of its own choosing over
-			// the row the venue stamped.
+			// the row the venue stamped. The block is otherwise the one the
+			// venue holds, so the push writes nothing, and the row keeps the
+			// venue's stamp rather than taking the push's.
+			venueStamp := row.SourceRevision
 			push(fmt.Sprintf("job-forged-%d-stored", i))
-			assertStoredAsRead()
+			assertStoredAsRead(venueStamp)
+
+			// The same forged stamp on an edited block: the block is written,
+			// as the producer read it, and neither stamp is stored.
+			edited := block("r:0000000000000000")
+			edited.SetSourceText("Install the tool first.")
+			job := uploadPush(t, deps, fmt.Sprintf("job-forged-%d-edited", i), project,
+				[]*pb.SyncBlock{venue.BlockToProto(edited, tc.item)},
+				map[string]any{"block_property_keys": []string{"level"}})
+			require.NoError(t, ProcessSyncPushJobForTest(ctx, deps, job.ID))
+			row = stored()
+			assert.NotContains(t, row.Block.Properties, store.PropSettledRevision)
+			assert.Equal(t, "Install the tool first.", row.Block.SourceText())
 		})
 	}
 }

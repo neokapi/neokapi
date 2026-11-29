@@ -504,7 +504,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// this is not a staleness nicety: the next push inside the cache TTL is
 	// diffed against pre-apply hashes, concludes its changed blocks are already
 	// on the server, and silently uploads nothing.
-	if totalStored > 0 && deps.SyncCache != nil {
+	if outcome.changedBlocks() && deps.SyncCache != nil {
 		deps.SyncCache.InvalidateProject(ctx, projectID)
 	}
 
@@ -512,7 +512,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// content is already stored, and the next push will try again. A
 	// context-only push counts: it landed this project's collections on this
 	// stream, which is exactly what the field names.
-	if totalStored > 0 || contextResult.total() > 0 {
+	if totalStored+outcome.Unchanged > 0 || contextResult.total() > 0 {
 		_, _, err := deps.ContentStore.EditProject(ctx, projectID, func(proj *store.Project) (bool, error) {
 			if proj.DefaultStream != "" {
 				return false, nil
@@ -582,7 +582,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 
 	emitLog(deps, job.StepID, "info",
-		fmt.Sprintf("Sync push completed: %d blocks across %d items", totalStored, len(allItemNames)),
+		fmt.Sprintf("Sync push completed: %d blocks written across %d items, %d unchanged",
+			totalStored, len(allItemNames), outcome.Unchanged),
 		nil)
 
 	return nil
