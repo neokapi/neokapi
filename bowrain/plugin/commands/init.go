@@ -464,9 +464,9 @@ func runInitAnonymous(ctx context.Context, cwd string, recipe *project.Recipe, s
 	// Store claim token in the sync cache (gitignored), not in the recipe.
 	proj, err := project.Load(cwd)
 	if err == nil {
-		cache := project.LoadSyncCache(proj.Layout)
-		cache.ClaimToken = claimToken
-		if saveErr := cache.Save(proj.Layout); saveErr != nil {
+		if saveErr := project.UpdateSyncCache(ctx, proj.Layout, func(c *project.SyncCache) {
+			c.StoreClaimToken(serverURL, projectID, claimToken)
+		}); saveErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: could not save claim token to sync cache: %v\n", saveErr)
 		}
 	} else {

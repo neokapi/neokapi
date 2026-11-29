@@ -207,9 +207,9 @@ Requires authentication (run 'kapi auth login' first).`,
 		proj, err := requireProject(cmd)
 		if err == nil && proj.Recipe.HasServer() {
 			// The claim token in the sync cache is spent once the claim succeeds.
-			cache := project.LoadSyncCache(proj.Layout)
-			cache.ClaimToken = ""
-			_ = cache.Save(proj.Layout)
+			if err := project.UpdateSyncCache(cmd.Context(), proj.Layout, func(c *project.SyncCache) { c.ClaimToken = "" }); err != nil {
+				fmt.Fprintf(cmd.ErrOrStderr(), "Warning: the spent claim token is still in the sync state: %v\n", err)
+			}
 			if err := pointRecipeAtClaim(cmd.Context(), proj.RecipePath(), proj.Recipe.Server.ServerURL(), result.WorkspaceSlug, result.ProjectID); err != nil {
 				return err
 			}

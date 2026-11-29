@@ -77,6 +77,8 @@ var allowed = map[string]string{
 	"host/apply_comment.go:write":                           "writes the code comments kapi apply edits, which the file home does not write yet",
 	"bowrain/connector/file.go:publishFile":                 "publishes a document to a connector's file destination",
 	"examples/go-quickstart/main.go:run":                    "writes the example's bilingual output",
+	"core/ref/refcache/refcache.go:writeStaged":             "records a checkout's sync refs (refs.json), state that is not a content file",
+	"host/venue/project/synccache.go:writeStaged":           "records a checkout's sync cache (sync-cache.json), state that is not a content file",
 }
 
 func main() {
