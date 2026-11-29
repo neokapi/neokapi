@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // ANSI colours matching grep's default GREP_COLORS scheme.
@@ -82,7 +83,7 @@ func (m *Matcher) Test(s string) bool {
 }
 
 // findAll returns every matched substring across all patterns (for -o). Invert
-// is not applied — there are no "matched substrings" in an inverted search.
+// is not applied: there are no "matched substrings" in an inverted search.
 func (m *Matcher) findAll(s string) []string {
 	var out []string
 	for _, re := range m.res {
@@ -119,7 +120,7 @@ func (a *App) RunGrep(ctx context.Context, args []string, m *Matcher, opts GrepO
 	hadError := false
 	files, err := expandInputs(args, opts.Recursive, func(path string, err error) {
 		hadError = true
-		fmt.Fprintf(os.Stderr, "kgrep: %s: %v\n", path, err)
+		fmt.Fprintf(os.Stderr, "kgrep: %s: %s\n", termtext.Path(path), termtext.Error(err))
 	})
 	if err != nil {
 		return err
@@ -148,7 +149,7 @@ func (a *App) RunGrep(ctx context.Context, args []string, m *Matcher, opts GrepO
 			fileCount++
 
 			if opts.Quiet || opts.FilesWith || opts.FilesWithout || opts.Count {
-				return nil // counting / existence only — no per-line output
+				return nil // counting / existence only, no per-line output
 			}
 			// Attribute matches inside an archive to `<archive>!<entry>`.
 			label := entryLabel(DisplayName(file), b)
@@ -170,7 +171,7 @@ func (a *App) RunGrep(ctx context.Context, args []string, m *Matcher, opts GrepO
 				return ferr
 			}
 			hadError = true
-			fmt.Fprintf(os.Stderr, "kgrep: %s: %v\n", DisplayName(file), ferr)
+			fmt.Fprintf(os.Stderr, "kgrep: %s: %s\n", termtext.Path(DisplayName(file)), termtext.Error(ferr))
 			continue
 		}
 

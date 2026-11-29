@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/kpz"
 )
 
@@ -21,8 +22,8 @@ const workspaceExt = ".kpz"
 
 // A .kpz now carries the FULL project recipe (core/project.KapiProject), one
 // source of truth for intent (AD-025 §6). The helpers below centralize the
-// few fields the kpz workspace flow reads — source locale, target locales,
-// and the kpz output layout (a kpz-owned recipe Extras key) — so callers don't
+// few fields the kpz workspace flow reads (source locale, target locales,
+// and the kpz output layout, a kpz-owned recipe Extras key), so callers don't
 // reach into the recipe shape directly.
 
 // recipeSourceLang returns the recipe's source language, or "" when unset.
@@ -122,13 +123,13 @@ func (a *App) projectBlocksAutocommit(db *projectdb.DB) blockstore.Store {
 
 // openProjectBlockStore opens (creating dirs as needed) the active
 // project's block cache, inside the project store. Returns nil
-// when there is no project context or the store can't be opened — callers
+// when there is no project context or the store can't be opened. Callers
 // fall back to the ephemeral in-memory store, so a failure here never
 // breaks a run, it only forgoes overlay caching.
 //
 // Wiring this into a project run is what makes re-running a flow skip
 // already-done per-block work (SessionTools hydrate from the cached
-// overlays) — the resume story for projects, with no extra CLI surface.
+// overlays). That is how a project resumes, with no extra CLI surface.
 func (a *App) openProjectBlockStore(ctx context.Context) blockstore.Store {
 	if a.ProjectContext == nil || a.ProjectContext.ProjectDir == "" {
 		return nil
@@ -142,7 +143,7 @@ func (a *App) openProjectBlockStore(ctx context.Context) blockstore.Store {
 		return nil
 	}
 	// Autocommit sessions: flow runs open one session per file-run, and a
-	// convergence pass runs locales concurrently — run-long transactions on
+	// convergence pass runs locales concurrently, and run-long transactions on
 	// one database would deadlock (see sqlitestore.NewAutocommit).
 	// Overlays are idempotent per key, so per-write durability is the
 	// intended semantics here.
@@ -150,8 +151,8 @@ func (a *App) openProjectBlockStore(ctx context.Context) blockstore.Store {
 }
 
 // LoadWorkspace reads and validates a .kpz package from disk. It is the single
-// ingest point for every packaged workspace this binary opens — merge, unpack,
-// info, and the shadow cache all come through here — which is why the recipe is
+// ingest point for every packaged workspace this binary opens: merge, unpack,
+// info and the shadow cache all come through here. That is why the recipe is
 // made inert here rather than at each caller.
 //
 // kpz.Unmarshal has already refused any package naming a path outside the
@@ -173,7 +174,7 @@ func LoadWorkspace(path string) (*kpz.Package, error) {
 		sanitized, removed := kpz.SanitizeRecipe(pkg.Recipe)
 		pkg.Recipe = sanitized
 		for _, r := range removed {
-			fmt.Fprintf(os.Stderr, "Warning: %s: ignoring %s carried by the package\n", filepath.Base(path), r)
+			fmt.Fprintf(os.Stderr, "Warning: %s: ignoring %s carried by the package\n", termtext.Path(filepath.Base(path)), termtext.Path(r))
 		}
 	}
 	return pkg, nil

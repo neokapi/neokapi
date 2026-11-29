@@ -28,6 +28,7 @@ import (
 	"github.com/neokapi/neokapi/core/redaction"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workhome"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
@@ -194,7 +195,7 @@ func (a *App) RunMerge(cmd Command) error {
 			noRestore: noRestore,
 		})
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "merge: %s: %v\n", rel, err)
+			fmt.Fprintf(os.Stderr, "merge: %s: %s\n", termtext.Path(rel), termtext.Error(err))
 			failures++
 			res.Files = append(res.Files, output.MergeFileOutput{Input: rel, Error: err.Error()})
 			continue

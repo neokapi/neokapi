@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/termtext"
 
 	"github.com/neokapi/neokapi/core/blockstore/exporter"
 	"github.com/neokapi/neokapi/core/kbf"
@@ -59,17 +60,17 @@ func (a *App) RunPack(cmd Command) error {
 		sanitized, removed := kpz.SanitizeRecipe(recipe)
 		pkg.Recipe = sanitized
 		for _, r := range removed {
-			fmt.Fprintf(os.Stderr, "Note: pack: %s stays behind, because a package travels inert\n", r)
+			fmt.Fprintf(os.Stderr, "Note: pack: %s stays behind, because a package travels inert\n", termtext.Path(r))
 		}
 	} else {
-		fmt.Fprintf(os.Stderr, "Warning: pack: load recipe %s: %v (packing content only)\n", projectPath, lerr)
+		fmt.Fprintf(os.Stderr, "Warning: pack: load recipe %s: %s (packing content only)\n", termtext.Path(projectPath), termtext.Error(lerr))
 	}
 
 	// Source identity + per-source skeletons collected from the project's
 	// extraction manifests (deduped by source hash). Raw bytes only with
 	// --with-source.
 	if err := a.collectProjectSources(pkg, layout, projectPath, withSource); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: pack: collect sources: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Warning: pack: collect sources: %s\n", termtext.Error(err))
 	}
 
 	// The three stores a snapshot carries all live in the one project store now,
@@ -139,7 +140,7 @@ func (a *App) RunPack(cmd Command) error {
 	// nothing worth packing; its intent is the .kapi recipe, which is shared via
 	// git, not a .kpz.
 	if !pkg.HasContent() {
-		return fmt.Errorf("pack: %s has no extracted content, content memory, or terminology yet, so there is nothing to pack; run `kapi extract` (and translate) first, or share the kapi.yaml recipe directly", filepath.Base(projectPath))
+		return fmt.Errorf("pack: %s has no extracted content, content memory, or terminology yet, so there is nothing to pack; run `kapi extract` (and translate) first, or share the kapi.yaml recipe directly", termtext.Path(filepath.Base(projectPath)))
 	}
 
 	if err := saveWorkspace(pkg, outPath); err != nil {
@@ -244,7 +245,7 @@ func (a *App) RunUnpack(cmd Command, snapshotPath string) error {
 	// broken chain warns rather than blocks: the content is what matters.
 	if len(pkg.History) > 0 {
 		if verr := kpz.VerifyHistory(pkg.History); verr != nil {
-			fmt.Fprintf(os.Stderr, "Warning: snapshot provenance log is broken: %v\n", verr)
+			fmt.Fprintf(os.Stderr, "Warning: snapshot provenance log is broken: %s\n", termtext.Error(verr))
 		}
 	}
 	ctx := cmd.Context()
@@ -431,10 +432,10 @@ func restoreSources(pkg *kpz.Package, root string) error {
 			continue // the working tree already has this source
 		}
 		if serr != nil && !errors.Is(serr, fs.ErrNotExist) {
-			return fmt.Errorf("unpack: source %s: %w", rel, serr)
+			return fmt.Errorf("unpack: source %s: %w", termtext.Path(rel), serr)
 		}
 		if err := stageContentWithin(absRoot, dst, doc.Content); err != nil {
-			return fmt.Errorf("unpack: write source %s: %w", rel, err)
+			return fmt.Errorf("unpack: write source %s: %w", termtext.Path(rel), err)
 		}
 	}
 	return nil

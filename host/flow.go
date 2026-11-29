@@ -34,6 +34,7 @@ import (
 	"github.com/neokapi/neokapi/core/safeio"
 	"github.com/neokapi/neokapi/core/schema"
 	"github.com/neokapi/neokapi/core/storage"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/host/flowdef"
 	"github.com/neokapi/neokapi/host/output"
@@ -954,10 +955,10 @@ func (a *App) runMultipleFiles(ctx context.Context, cmd Command, flowName string
 	}
 	if len(skipped) > 0 {
 		warnf(nil, "Warning: skipped %d file(s) with no registered format: %s\n",
-			len(skipped), strings.Join(shortList(skipped, 3), ", "))
+			len(skipped), strings.Join(plainPaths(shortList(skipped, 3)), ", "))
 	}
 	for _, u := range unnamed {
-		warnf(nil, "Warning: no target was written for %s. Rename the file to give it one\n", u)
+		warnf(nil, "Warning: no target was written for %s. Rename the file to give it one\n", termtext.Path(u))
 	}
 	// A truncated progress feed is reported after the result, so the deliverable
 	// still lands and the consumer still learns its feed was incomplete.
@@ -979,7 +980,7 @@ func failOnUnknown(cmd Command) bool {
 // only "skipped 1 file" leaves a reader unable to tell an unreadable format
 // from a file that was never there.
 func wrapSkip(path string, cause error) error {
-	return fmt.Errorf("%w: %s: %w", errSkippedFile, path, cause)
+	return fmt.Errorf("%w: %s: %w", errSkippedFile, termtext.Path(path), cause)
 }
 
 // shortList keeps a warning readable when a batch skips many files.
@@ -988,6 +989,16 @@ func shortList(xs []string, n int) []string {
 		return xs
 	}
 	return append(append([]string{}, xs[:n]...), fmt.Sprintf("and %d more", len(xs)-n))
+}
+
+// plainPaths writes each of paths as termtext.Path writes it, for a line of
+// terminal output.
+func plainPaths(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = termtext.Path(p)
+	}
+	return out
 }
 
 // errSkippedFile reports that a file was passed over rather than processed, and

@@ -9,6 +9,7 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // ReportSchema is the stable contract id for the check Report shape. Consumers
@@ -16,7 +17,7 @@ import (
 // without silently breaking them. Bump it only on a breaking shape change.
 const ReportSchema = "kapi.check/v2"
 
-// Report is the canonical, machine-consumable result of a `kapi check` run — the
+// Report is the canonical, machine-consumable result of a `kapi check` run: the
 // unit an AI assistant or CI reads, acts on, and re-runs against, the way a test
 // runner reports. The CLI and MCP check entry points produce this shape;
 // embedded surfaces may retain their own DTOs over the shared findings.
@@ -130,7 +131,7 @@ type Summary struct {
 }
 
 // Diagnostic is one finding in a Report. It enriches the producer-agnostic
-// Finding with a STABLE rule id (the loop's primary key — an AI tracks it across
+// Finding with a STABLE rule id (the loop's primary key: an AI tracks it across
 // iterations to confirm a fix and avoid regressions) and a block-level location
 // (so the AI knows exactly which block to revise).
 type Diagnostic struct {
@@ -200,8 +201,8 @@ func RuleID(checkFamily, category string) string {
 // snippet are carried through only when the checker populated them.
 //
 // An empty checkFamily means the caller does not know the family and is reading
-// findings the checkers left behind — the finding's own Check stamp answers
-// instead. A caller that passes a family keeps it: `kapi check` groups findings
+// findings the checkers left behind, and the finding's own Check stamp is
+// used instead. A caller that passes a family keeps it: `kapi check` groups findings
 // into families of its own naming, and its rule ids are a stable contract.
 func DiagnosticFrom(f Finding, checkFamily string, loc Location) Diagnostic {
 	if checkFamily == "" {
@@ -233,13 +234,15 @@ func DiagnosticFrom(f Finding, checkFamily string, loc Location) Diagnostic {
 const RuleUnreadable = "structure.unreadable"
 
 // DiagnosticUnreadable is the failing RuleUnreadable finding on file, with the
-// error that ended the read as its message.
+// error that ended the read as its message. The message names the file as
+// termtext.Error writes it, so a path that holds a line break or an escape is
+// shown escaped wherever the finding is printed.
 func DiagnosticUnreadable(file string, err error) Diagnostic {
 	return Diagnostic{
 		Rule:     RuleUnreadable,
 		Check:    "structure",
 		Fails:    true,
-		Message:  err.Error(),
+		Message:  termtext.Error(err),
 		Location: Location{File: file},
 	}
 }

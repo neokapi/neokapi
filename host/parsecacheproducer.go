@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // formatProducer names what produces the parse of a file read as fmtName, for
@@ -72,7 +74,7 @@ var (
 func (a *App) noteParseCacheOff(err error) {
 	a.parseCacheOff = err.Error()
 	parseCacheOffTold.Do(func() {
-		fmt.Fprintf(os.Stderr, "kapi: the parse cache is off for this run, so every file is parsed again: %v\n", err)
+		fmt.Fprintf(os.Stderr, "kapi: the parse cache is off for this run, so every file is parsed again: %s\n", termtext.Error(err))
 	})
 }
 

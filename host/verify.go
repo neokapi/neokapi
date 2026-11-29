@@ -27,6 +27,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tool"
 	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/host/output"
@@ -174,22 +175,22 @@ func (o verifyOutput) FormatText(w io.Writer) error {
 		t := output.NewTable(w).Headers("outcome", "location", "message")
 		s := t.Styles()
 		for _, f := range g.Findings {
-			loc := f.File
+			loc := termtext.Path(f.File)
 			if f.Block != "" {
 				if loc != "" {
 					loc += ":"
 				}
-				loc += f.Block
+				loc += termtext.Plain(f.Block, 0)
 			}
 			if f.Locale != "" {
 				if loc != "" {
 					loc += " "
 				}
-				loc += "[" + f.Locale + "]"
+				loc += "[" + termtext.Plain(f.Locale, 0) + "]"
 			}
-			t.Row(outcomeCell(s, f.Fails), s.Dim(loc), f.Message)
+			t.Row(outcomeCell(s, f.Fails), s.Dim(loc), termtext.Plain(f.Message, 0))
 			if f.Suggestion != "" {
-				t.Row("", "", s.Muted.Render("↳ "+f.Suggestion))
+				t.Row("", "", s.Muted.Render("↳ "+termtext.Plain(f.Suggestion, 0)))
 			}
 		}
 		t.Render()
@@ -214,7 +215,7 @@ func (o verifyOutput) FormatText(w io.Writer) error {
 		}
 		fmt.Fprintf(w, "  %s (%s)\n", sentence, o.DidNotRunCause)
 		for _, reason := range o.DidNotRun {
-			fmt.Fprintf(w, "  did not run: %s\n", reason)
+			fmt.Fprintf(w, "  did not run: %s\n", termtext.Plain(reason, 0))
 		}
 	}
 	writeWarnings(w, o.Warnings)
@@ -962,7 +963,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 				skipped = append(skipped, display)
 				continue
 			}
-			return nil, fmt.Errorf("voice: read %s: %w", f, rerr)
+			return nil, fmt.Errorf("voice: read %s: %w", termtext.Path(f), rerr)
 		}
 		// Set only once a file has been read, so a gate that read nothing is
 		// never reported as one that scored content.
@@ -983,7 +984,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 			for _, b := range group.blocks {
 				findings, verr := runVoiceVocabOnBlock(ctx, vocab, b)
 				if verr != nil {
-					return nil, fmt.Errorf("voice: %s: %w", f, verr)
+					return nil, fmt.Errorf("voice: %s: %w", termtext.Path(f), verr)
 				}
 				for _, fd := range findings {
 					finding := voiceFindingToVerify(display, blockKey(b), fd)
@@ -1005,7 +1006,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 			allFindings = append(allFindings, docFindings...)
 			canary, cerr := probeVoiceRules(ctx, vocab, voice)
 			if cerr != nil {
-				return nil, fmt.Errorf("voice: %s: %w", f, cerr)
+				return nil, fmt.Errorf("voice: %s: %w", termtext.Path(f), cerr)
 			}
 			mark := execution.analyzerCount()
 			execution.completed("voice.rules", display, len(gate.Findings)-before, start, canary, false)
@@ -1562,7 +1563,7 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 		start, before := time.Now(), len(gate.Findings)
 		for _, b := range blocks {
 			if cerr := RunCheckTool(ctx, tc, b); cerr != nil {
-				return gate, governed, fmt.Errorf("terminology gate %s (%s): %w", u.DisplayPath, u.Locale, cerr)
+				return gate, governed, fmt.Errorf("terminology gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 			}
 			// A rule fails the gate unless it is advisory: the tool has already
 			// sorted the violations into the two properties, so an advisory
@@ -1591,7 +1592,7 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 			return termCheckFindings(b), nil
 		})
 		if cerr != nil {
-			return gate, governed, fmt.Errorf("terminology gate %s (%s): %w", u.DisplayPath, u.Locale, cerr)
+			return gate, governed, fmt.Errorf("terminology gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 		}
 		execution.completed("terms.target", u.DisplayPath, len(gate.Findings)-before, start, canary, false)
 	}
@@ -1779,7 +1780,7 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 		start, before := time.Now(), len(gate.Findings)
 		for _, b := range blocks {
 			if cerr := RunCheckTool(ctx, checker, b); cerr != nil {
-				return gate, fmt.Errorf("checks gate %s (%s): %w", u.DisplayPath, u.Locale, cerr)
+				return gate, fmt.Errorf("checks gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 			}
 			for _, f := range check.Findings(tool.NewBlockViewWithContext(ctx, b)) {
 				if identical.suppresses(f, u.SourcePath, b, u.Locale) {
@@ -1805,7 +1806,7 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 		canaries, uncheckable := coretools.RuleCheckCanaries(cfg)
 		canary, cerr := probeTool(ctx, checker, canaries, uncheckable)
 		if cerr != nil {
-			return gate, fmt.Errorf("checks gate %s (%s): %w", u.DisplayPath, u.Locale, cerr)
+			return gate, fmt.Errorf("checks gate %s (%s): %w", termtext.Path(u.DisplayPath), u.Locale, cerr)
 		}
 		execution.completed("checks.target", u.DisplayPath, len(gate.Findings)-before, start, canary, true)
 	}
@@ -1926,12 +1927,12 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 			}
 			return nil, true, nil
 		}
-		return nil, false, fmt.Errorf("stat %s: %w", u.TargetPath, err)
+		return nil, false, fmt.Errorf("stat %s: %w", termtext.Path(u.TargetPath), err)
 	}
 
 	sourceBlocks, err := a.readSource(ctx, u)
 	if err != nil {
-		return nil, false, fmt.Errorf("read source %s: %w", u.SourcePath, err)
+		return nil, false, fmt.Errorf("read source %s: %w", termtext.Path(u.SourcePath), err)
 	}
 
 	// When source == target (monolingual arg fallback), the file's own blocks
@@ -1948,7 +1949,7 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 			// the caller with a typed error: coverage falls back to file-presence
 			// and the quality/review paths skip the unit, rather than the whole
 			// command failing on one unmeasurable collection.
-			return nil, false, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.TargetPath, err)
+			return nil, false, fmt.Errorf("%w: %s: %w", errTargetUnreadable, termtext.Path(u.TargetPath), err)
 		}
 	}
 
@@ -2122,7 +2123,7 @@ func (a *App) recordAndCollectBlocks(ctx context.Context, root, path, fmtName st
 	// A file beneath the project is read through its root (rootpath.ReadFile).
 	content, err := rootpath.ReadFile(root, path)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, fmt.Errorf("read %s: %w", termtext.Path(path), err)
 	}
 	doc := &model.RawDocument{
 		URI:          path,
@@ -2225,7 +2226,7 @@ func (a *App) readBlocksValidated(ctx context.Context, root, path, fmtName strin
 	// A file beneath the project is read through its root (rootpath.ReadFile).
 	content, err := rootpath.ReadFile(root, path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, nil, fmt.Errorf("read %s: %w", termtext.Path(path), err)
 	}
 	declaredEnc := a.InputEncoding()
 

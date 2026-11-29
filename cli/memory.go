@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/memory"
@@ -236,7 +237,7 @@ Examples:
 			for i, path := range files {
 				rel, _ := filepath.Rel(dir, path)
 				if !a.Quiet {
-					fmt.Fprintf(os.Stderr, "[%d/%d] %s ", i+1, len(files), rel)
+					fmt.Fprintf(os.Stderr, "[%d/%d] %s ", i+1, len(files), termtext.Path(rel))
 				}
 				c, err := ImportTMXFile(host.CmdContext(cmd), tm, host.TMXImport{
 					Path: path, Named: srcLocale, StoreSource: storeSrc, Target: tgtLocale,
@@ -246,7 +247,7 @@ Examples:
 					total.Add(c)
 					failed++
 					if !a.Quiet {
-						fmt.Fprintf(os.Stderr, "FAILED: %v\n", err)
+						fmt.Fprintf(os.Stderr, "FAILED: %s\n", termtext.Error(err))
 					}
 					continue
 				}

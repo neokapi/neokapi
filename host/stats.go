@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -99,7 +100,7 @@ func (a *App) RunStats(cmd Command, args []string) error {
 		Command: "kapi stats",
 		OnSkip: func(path string, err error) {
 			hadError = true
-			fmt.Fprintf(cmd.ErrOrStderr(), "kapi stats: %s: %v\n", path, err)
+			fmt.Fprintf(cmd.ErrOrStderr(), "kapi stats: %s: %s\n", termtext.Path(path), termtext.Error(err))
 		},
 	})
 	if err != nil {
@@ -110,7 +111,7 @@ func (a *App) RunStats(cmd Command, args []string) error {
 	defer prog.Done()
 	out, err := a.computeStats(ctx, files, prog, func(file string, ferr error) {
 		hadError = true
-		fmt.Fprintf(cmd.ErrOrStderr(), "kapi stats: %s: %v\n", DisplayName(file), ferr)
+		fmt.Fprintf(cmd.ErrOrStderr(), "kapi stats: %s: %s\n", termtext.Path(DisplayName(file)), termtext.Error(ferr))
 	})
 	prog.Done()
 	if err != nil {
@@ -127,7 +128,7 @@ func (a *App) RunStats(cmd Command, args []string) error {
 }
 
 // ComputeStats streams each file and aggregates the per-file records plus the
-// grand total — the compute path shared by `kapi stats` and the stats MCP tool.
+// grand total. `kapi stats` and the stats MCP tool share this compute path.
 // When onError is non-nil a failing file is reported through it and skipped;
 // with a nil onError the first failure is fatal. Context cancellation is
 // always fatal.
@@ -135,9 +136,9 @@ func (a *App) ComputeStats(ctx context.Context, files []string, onError func(fil
 	return a.computeStats(ctx, files, nil, onError)
 }
 
-// computeStats is ComputeStats with an optional progress reporter — reading a
-// large content set is exactly the multi-second work the progress convention
-// exists for.
+// computeStats is ComputeStats with an optional progress reporter. Reading a
+// large content set is the multi-second work the progress convention exists
+// for.
 func (a *App) computeStats(ctx context.Context, files []string, prog *Progress, onError func(file string, err error)) (StatsOutput, error) {
 	out := StatsOutput{Total: StatsRecord{ByRole: map[string]int{}}}
 	for _, file := range files {
