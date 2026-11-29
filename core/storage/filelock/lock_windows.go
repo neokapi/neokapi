@@ -9,20 +9,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Supported reports that this platform has a blocking advisory lock.
+// Supported reports that this platform has an advisory lock between processes.
 const Supported = true
-
-// lockFile takes an exclusive LockFileEx over the whole file, blocking until it
-// is held. Without LOCKFILE_FAIL_IMMEDIATELY the call waits, which is the
-// property a waiting lock holder relies on.
-func lockFile(f *os.File) error {
-	return windows.LockFileEx(
-		windows.Handle(f.Fd()),
-		windows.LOCKFILE_EXCLUSIVE_LOCK,
-		0, ^uint32(0), ^uint32(0),
-		new(windows.Overlapped),
-	)
-}
 
 // unlockFile drops the lock over the whole file.
 func unlockFile(f *os.File) error {

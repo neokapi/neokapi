@@ -4,9 +4,10 @@
 // CLI run and Kapi Desktop, each its own process. When two of them write the
 // same thing (a SQLite database, a document in a working tree), something has
 // to put them in order. A Lock does it with the kernel's advisory lock
-// (flock(2) on Unix, LockFileEx on Windows) on a lock file of its own: a
-// writer that finds the lock held blocks in the kernel and is woken when the
-// holder releases it.
+// (flock(2) on Unix, LockFileEx on Windows) on a lock file of its own. A
+// writer that finds the lock held tries again after a short pause, a longer
+// one each time up to maxBackoff, until it holds the lock or its context is
+// done, so a caller that gives up stops waiting at once.
 //
 // The lock is advisory and same-machine. It orders the processes that take
 // it, and nothing else: an editor saving the same file never asks.
@@ -24,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 )
 
 // Lock is an advisory lock on one lock file. A nil *Lock is a lock that does
@@ -59,37 +61,69 @@ func (l *Lock) Path() string {
 	return l.path
 }
 
-// Lock blocks until this Lock holds the lock, or ctx is done.
+// Lock blocks until this Lock holds the lock, or ctx is done, and then
+// returns ctx's error.
 //
-// The kernel wait cannot be cancelled, so cancellation is honoured before the
-// wait begins and again when it ends. A holder keeps the lock for the length
-// of one write, so a caller whose context expired during someone else's write
-// learns so as soon as that write ends.
+// The wait is a loop of attempts that never block: the lock is tried, and
+// while someone else holds it the next try comes after a pause that starts at
+// firstBackoff and doubles up to maxBackoff. A cancelled context ends the
+// pause, so a waiter stops waiting as soon as its caller gives up, whatever
+// the holder does. An uncontended lock is taken by the first try.
 func (l *Lock) Lock(ctx context.Context) error {
-	return l.lock(ctx.Err)
+	return l.lock(stopWith(ctx))
 }
 
-// lock blocks until this Lock holds the lock. done reports why the caller no
-// longer wants it, asked before the wait begins and again when it ends.
-func (l *Lock) lock(done func() error) error {
+// stop says when a waiter no longer wants the lock: done is closed then, and
+// err says why, or is nil while the waiter still wants it.
+type stop struct {
+	done <-chan struct{}
+	err  func() error
+}
+
+// stopWith is the stop of a context.
+func stopWith(ctx context.Context) stop { return stop{done: ctx.Done(), err: ctx.Err} }
+
+// lock is Lock, waiting until s says to stop.
+func (l *Lock) lock(s stop) error {
 	if l == nil || l.file == nil {
 		return nil
 	}
-	if err := done(); err != nil {
+	if err := s.err(); err != nil {
 		return err
 	}
-	l.mu.Lock()
-	if err := lockFile(l.file); err != nil {
-		l.mu.Unlock()
-		return fmt.Errorf("take the lock on %s: %w", l.path, err)
+	pause := firstBackoff
+	var timer *time.Timer
+	for {
+		held, err := l.tryLock()
+		if err != nil {
+			return fmt.Errorf("take the lock on %s: %w", l.path, err)
+		}
+		if held {
+			return nil
+		}
+		if timer == nil {
+			timer = time.NewTimer(pause)
+			defer timer.Stop()
+		} else {
+			timer.Reset(pause)
+		}
+		select {
+		case <-s.done:
+			return s.err()
+		case <-timer.C:
+		}
+		pause = min(2*pause, maxBackoff)
 	}
-	if err := done(); err != nil {
-		_ = unlockFile(l.file)
-		l.mu.Unlock()
-		return err
-	}
-	return nil
 }
+
+// The pause between two tries of a held lock starts at firstBackoff and
+// doubles up to maxBackoff. A waiter then learns of a release within
+// maxBackoff, and a lock held for a long write costs its waiters a few
+// system calls a second. A test lengthens them to show which waits pause.
+var (
+	firstBackoff = time.Millisecond
+	maxBackoff   = 50 * time.Millisecond
+)
 
 // Unlock gives the lock back. It is safe on a nil Lock, so every caller writes
 // it once.

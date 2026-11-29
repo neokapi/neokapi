@@ -1251,23 +1251,32 @@ func SaveContext(ctx context.Context, path string, proj *KapiProject) error {
 	return save(ctx, path, proj, proj)
 }
 
-// SaveDocument is SaveContext for a recipe held in a type of its own that
-// embeds proj, such as a platform's view of the recipe with fields of its own
-// at the top level: doc is what is written, and proj's basis guards the
-// write as it guards Save.
-func SaveDocument(ctx context.Context, path string, proj *KapiProject, doc any) error {
-	return save(ctx, path, proj, doc)
+// Document is a recipe held in a type of its own, such as a platform's view
+// of the recipe with fields of its own at the top level. A type is a Document
+// by embedding KapiProject; the project it embeds is the one whose basis
+// guards the type's save, so a caller cannot pair a document with another
+// project.
+type Document interface {
+	recipeProject() *KapiProject
+}
+
+// recipeProject is the project a Document embeds.
+func (p *KapiProject) recipeProject() *KapiProject { return p }
+
+// SaveDocument is SaveContext for a Document: doc is what is written, and
+// the basis of the project it embeds guards the write as it guards Save.
+func SaveDocument(ctx context.Context, path string, doc Document) error {
+	return save(ctx, path, doc.recipeProject(), doc)
 }
 
 // LoadDocument reads the recipe at path into doc and returns the bytes it
-// read. The doc is a type of its own that embeds proj, such as a platform's
-// view of the recipe with fields of its own at the top level. A save of proj
-// is then guarded as a loaded project's is (ErrRecipeChanged). Its basis is
-// the file as this read it, and nothing else can set one. The recipe is read
+// read. A save of doc is then guarded as a loaded project's is
+// (ErrRecipeChanged). The basis of the project doc embeds is the file as this
+// read it, and nothing else can set one. The recipe is read
 // through its directory, so a link that leads out of the directory is
 // refused, as is anything that is not a regular file. The doc is decoded and
 // nothing more; the caller checks it.
-func LoadDocument(path string, proj *KapiProject, doc any) ([]byte, error) {
+func LoadDocument(path string, doc Document) ([]byte, error) {
 	data, err := readRecipeFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read project file: %w", err)
@@ -1275,18 +1284,18 @@ func LoadDocument(path string, proj *KapiProject, doc any) ([]byte, error) {
 	if err := yaml.Unmarshal(data, doc); err != nil {
 		return nil, fmt.Errorf("parse project file %s: %w", path, RecipeYAMLError(err))
 	}
-	proj.basis = newBasis(path, data)
+	doc.recipeProject().basis = newBasis(path, data)
 	return data, nil
 }
 
-// EditDocument is Edit for a recipe held in a type of its own that embeds
-// proj (LoadDocument). It holds the file's lock throughout, so nothing changes
+// EditDocument is Edit for a Document. It holds the file's lock throughout, so nothing changes
 // the file between the read and the write. Under it, the recipe is read into
 // doc, which holds nothing yet, and edit is called with the bytes read. The
 // project is then checked as LoadWithOptions checks a recipe, and doc is
 // written back. The edit function makes the change and checks the fields of
-// doc that proj does not hold. An error from it writes nothing.
-func EditDocument(ctx context.Context, path string, opts LoadOptions, proj *KapiProject, doc any, edit func(data []byte) error) error {
+// doc that its project does not hold. An error from it writes nothing.
+func EditDocument(ctx context.Context, path string, opts LoadOptions, doc Document, edit func(data []byte) error) error {
+	proj := doc.recipeProject()
 	return filehome.WithLock(ctx, path, func(ctx context.Context) error {
 		data, err := readRecipeFile(path)
 		if err != nil {

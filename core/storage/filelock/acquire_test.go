@@ -289,9 +289,10 @@ func TestAcquire_TwoGoroutinesWaitForEachOther(t *testing.T) {
 	require.NoError(t, second.Close())
 }
 
-// TestAcquireWait_WaitsForTheHolder pins that a caller with no context waits
-// for a held lock as Acquire does, and takes it once it is released.
-func TestAcquireWait_WaitsForTheHolder(t *testing.T) {
+// TestAcquireWithin_WaitsForTheHolder pins that a caller with no context
+// waits for a held lock as Acquire does, and takes it once it is released
+// within the bound.
+func TestAcquireWithin_WaitsForTheHolder(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "doc.lock")
 	first, err := filelock.Acquire(context.Background(), path)
 	require.NoError(t, err)
@@ -299,7 +300,7 @@ func TestAcquireWait_WaitsForTheHolder(t *testing.T) {
 	got := make(chan error, 1)
 	var second *filelock.Lock
 	go func() {
-		l, err := filelock.AcquireWait(path)
+		l, err := filelock.AcquireWithin(path, time.Minute)
 		second = l
 		got <- err
 	}()
@@ -318,6 +319,119 @@ func TestAcquireWait_WaitsForTheHolder(t *testing.T) {
 	}
 	second.Unlock()
 	require.NoError(t, second.Close())
+}
+
+// TestAcquireWithin_ReturnsAtItsBound pins that a caller with no context
+// stops waiting for a lock someone else still holds once its bound runs out,
+// with an error that says so.
+func TestAcquireWithin_ReturnsAtItsBound(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "doc.lock")
+	first, err := filelock.Acquire(context.Background(), path)
+	require.NoError(t, err)
+	defer first.Close()
+	defer first.Unlock()
+
+	const bound = 100 * time.Millisecond
+	got := make(chan error, 1)
+	start := time.Now()
+	go func() {
+		l, err := filelock.AcquireWithin(path, bound)
+		if l != nil {
+			l.Unlock()
+			_ = l.Close()
+		}
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		require.ErrorIs(t, err, filelock.ErrStillHeld)
+		assert.GreaterOrEqual(t, time.Since(start), bound)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the bounded wait never returned")
+	}
+}
+
+// TestAcquire_ACancelledWaiterReturnsWhileTheHolderHolds pins that the wait
+// itself honours the context: a waiter whose context is cancelled returns at
+// once, though the holder still holds the lock and the waiter's next pause
+// would last an hour.
+func TestAcquire_ACancelledWaiterReturnsWhileTheHolderHolds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "doc.lock")
+	first, err := filelock.Acquire(context.Background(), path)
+	require.NoError(t, err)
+	defer first.Close()
+	defer first.Unlock()
+	defer filelock.SetBackoff(time.Hour)()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	got := make(chan error, 1)
+	go func() {
+		l, err := filelock.Acquire(ctx, path)
+		if l != nil {
+			l.Unlock()
+			_ = l.Close()
+		}
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		t.Fatalf("the waiter returned before it was cancelled: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	cancelled := time.Now()
+	cancel()
+	select {
+	case err := <-got:
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Less(t, time.Since(cancelled), 5*time.Second)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the cancelled waiter kept waiting for the holder")
+	}
+}
+
+// TestAcquire_AnUncontendedLockIsTakenWithoutAPause pins that a lock no one
+// holds is taken by the first try: with every pause an hour long, it is still
+// taken at once.
+func TestAcquire_AnUncontendedLockIsTakenWithoutAPause(t *testing.T) {
+	defer filelock.SetBackoff(time.Hour)()
+	path := filepath.Join(t.TempDir(), "doc.lock")
+	got := make(chan error, 1)
+	go func() {
+		for range 100 {
+			l, err := filelock.Acquire(context.Background(), path)
+			if err != nil {
+				got <- err
+				return
+			}
+			l.Unlock()
+			if err := l.Close(); err != nil {
+				got <- err
+				return
+			}
+		}
+		got <- nil
+	}()
+	select {
+	case err := <-got:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("an uncontended lock waited")
+	}
+}
+
+// BenchmarkAcquire_Uncontended measures taking and giving back a lock no one
+// else holds.
+func BenchmarkAcquire_Uncontended(b *testing.B) {
+	path := filepath.Join(b.TempDir(), "doc.lock")
+	for b.Loop() {
+		l, err := filelock.Acquire(context.Background(), path)
+		if err != nil {
+			b.Fatal(err)
+		}
+		l.Unlock()
+		_ = l.Close()
+	}
 }
 
 // TestSweep_ReachesEveryFileInTurn pins that sweeps bounded by a limit start

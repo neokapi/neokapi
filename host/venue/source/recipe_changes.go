@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -52,73 +53,55 @@ func (c *BowrainSourceConnector) applyPendingRecipeChanges(ctx context.Context) 
 		return nil
 	}
 
-	// The changes are applied under one hold of the recipe's lock
-	// (project.Edit). An edit made to the recipe since the pull began is kept
-	// beside them. They are settled on the venue only once the recipe holds
-	// them, so a recipe that cannot be written leaves them pending.
-	var out []RecipeChangeOutcome
-	var settle []settledChange
+	// Each change is applied on its own, in the order it was decided, by one
+	// project.Edit: the recipe as it stands is read, changed, checked and
+	// written under one hold of its lock, so an edit made since the pull began
+	// is kept. A change the recipe cannot take writes nothing, is reported and
+	// stays pending on the venue, and the changes after it still apply. A
+	// change is settled on the venue only once the recipe holds it.
 	recipePath := c.project.Layout.RecipePath
-	_, err = project.Edit(ctx, recipePath, project.LoadOptions{SkipRequiresCheck: true}, func(proj *project.KapiProject) error {
-		out, settle = nil, nil
-		for _, ch := range pending {
-			res := RecipeChangeOutcome{Path: ch.Path}
-
+	out := make([]RecipeChangeOutcome, 0, len(pending))
+	for _, ch := range pending {
+		res := RecipeChangeOutcome{Path: ch.Path}
+		_, err := project.Edit(ctx, recipePath, project.LoadOptions{SkipRequiresCheck: true}, func(proj *project.KapiProject) error {
 			// What the recipe says now, so a genuine disagreement can be named
 			// rather than overwritten.
 			if existing, ok := currentRecipeValue(proj, ch.Path); ok {
 				var proposed string
 				if err := json.Unmarshal(ch.Value, &proposed); err == nil && existing != "" && existing != proposed {
 					res.Conflict = existing
-					out = append(out, res)
-					continue
+					return errConflict
 				}
 			}
-
 			if _, err := project.SetField(proj, ch.Path, ch.Value); err != nil {
 				res.Err = err
-				out = append(out, res)
-				continue
+				return err
 			}
-			// A change that matched what the recipe already said is taken
-			// too, and settled with the rest.
-			res.Applied = true
-			out = append(out, res)
-			settle = append(settle, settledChange{ID: ch.ID, Path: ch.Path})
-		}
-		return nil
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "could not write the recipe; the venue's recipe changes stay pending", "error", err)
-		if out == nil {
-			for _, ch := range pending {
-				out = append(out, RecipeChangeOutcome{Path: ch.Path})
-			}
-		}
-		for i := range out {
-			if out[i].Err == nil && out[i].Conflict == "" {
-				out[i].Applied = false
-				out[i].Err = fmt.Errorf("write recipe: %w", err)
-			}
-		}
-		return out
-	}
-
-	for _, ch := range settle {
-		if err := c.client.MarkRecipeChangeApplied(ctx, ch.ID); err != nil {
-			slog.WarnContext(ctx, "recipe change applied locally but not settled on the venue",
+			return nil
+		})
+		switch {
+		case res.Conflict != "" || res.Err != nil:
+			// The outcome already says why; the change stays pending.
+		case err != nil:
+			res.Err = fmt.Errorf("write recipe: %w", err)
+			slog.WarnContext(ctx, "could not apply a recipe change from the venue; it stays pending",
 				"path", ch.Path, "error", err)
+		default:
+			// A change that matched what the recipe already said is taken too.
+			res.Applied = true
+			if err := c.client.MarkRecipeChangeApplied(ctx, ch.ID); err != nil {
+				slog.WarnContext(ctx, "recipe change applied locally but not settled on the venue",
+					"path", ch.Path, "error", err)
+			}
 		}
+		out = append(out, res)
 	}
 	return out
 }
 
-// settledChange names a venue recipe change the working tree's recipe
-// now holds, to settle once the recipe is written.
-type settledChange struct {
-	ID   string
-	Path string
-}
+// errConflict stops an edit whose change disagrees with what the recipe
+// already says, so nothing is written; the outcome names the conflict.
+var errConflict = errors.New("the recipe already says something else here")
 
 // currentRecipeValue reads what the recipe says at a settable path today, for
 // the paths where a disagreement is possible. It answers false for a path with
