@@ -282,7 +282,7 @@ type elemPos struct {
 	startOffset int    // byte offset after opening tag
 	endOffset   int    // byte offset before closing tag
 	blockIdx    int    // 0-based block index
-	elemType    string // "source" or "target"
+	elemType    string // "source", "seg-source", "target", or a target insertion point
 }
 
 func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
@@ -906,6 +906,16 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 					closeTag := []byte("</seg-source>")
 					if end := bytes.Index(content[segSrcStart:segSrcEnd], closeTag); end >= 0 {
 						tu.segSourceRaw = string(content[segSrcStart : segSrcStart+end])
+						if r.skeletonStore != nil {
+							// The body is a ref of its own, so an edit of the
+							// source is written to it as to <source>.
+							positions = append(positions, elemPos{
+								startOffset: segSrcStart,
+								endOffset:   segSrcStart + end,
+								blockIdx:    blockIdx,
+								elemType:    "seg-source",
+							})
+						}
 					}
 				}
 				depth--
@@ -1368,7 +1378,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 	}
 
 	// Build source segments
-	useSegSource := len(tu.segSource) > 0
+	useSegSource := len(tu.segSource) > 0 && tu.segSourceRaw != ""
 	segSourceDivergent := false
 	if useSegSource && r.cfg != nil && r.cfg.OkapiCompat.UnwrapSingleSegMrk {
 		// Mirror okapi XLIFFFilter.java:2278. When seg-source content
@@ -1390,32 +1400,44 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		}
 	}
 	if useSegSource {
-		// Use seg-source segments. Concatenate every segment's runs into
-		// a flat block.Source and lay a source segmentation overlay over
-		// the run-index boundaries (one Span per <mrk mtype="seg">, Span.ID
-		// = the segment mid). Each segment's xliff-native IR is stored
-		// block-level under segNativeKey(mid).
-		var srcRuns []model.Run
-		spans := make([]model.Span, len(tu.segSource))
-		for i, seg := range tu.segSource {
-			nc := parseNativeContent(seg.text)
-			runs := nativeToRuns(nc)
-			start := len(srcRuns)
-			srcRuns = append(srcRuns, runs...)
-			spans[i] = model.Span{ID: seg.mid, Range: model.SpanAnchor(model.RunPos{Run: start}, model.RunPos{Run: len(srcRuns)})}
-			block.SetAnno(segNativeKey(seg.mid), &SegmentNativeAnnotation{Content: nc})
+		// Use seg-source segments. The block's source is the content of
+		// <seg-source>: each <mrk mtype="seg"> is one span of the source
+		// segmentation overlay (Span.ID = the segment mid), and the content
+		// between, around, before or after the segments is an ignorable
+		// span, as Okapi reads it into a text part of the unit's container.
+		// The source then reads as <source> does. Each segment's
+		// xliff-native IR is stored block-level under segNativeKey(mid).
+		segBody := parseNativeContent(tu.segSourceRaw)
+		read, ok := readSegmented(segBody)
+		if !ok {
+			// The <seg-source> holds no segment marker outside a code, and
+			// its content is one segment.
+			runs := nativeToRuns(segBody)
+			read = segmentedContent{
+				Runs:    runs,
+				Spans:   []model.Span{{ID: "s1", Range: model.SpanAnchor(model.RunPos{}, model.RunPos{Run: len(runs)})}},
+				Natives: []*NativeContent{segBody},
+				Mids:    []string{"s1"},
+			}
 		}
-		block.SetSourceRuns(srcRuns)
-		block.SetSegmentation(model.EditionKey{}, spans)
-		// Attach body-level native IR for <source>: parsed from the
-		// raw <source> body (which is unsegmented but mirrors the
-		// inline-code structure). Falls back to building it from the
-		// segments + reasonable separators when <source> wasn't present.
+		for i, mid := range read.Mids {
+			block.SetAnno(segNativeKey(mid), &SegmentNativeAnnotation{Content: read.Natives[i]})
+		}
+		block.SetSourceRuns(read.Runs)
+		block.SetSegmentation(model.EditionKey{}, read.Spans)
+		// Attach the body-level native IR of <source>, which holds the same
+		// content unsegmented, and of <seg-source>, so an edit is written to
+		// both (Writer.segSourceText).
 		sourceBody := parseNativeContent(tu.source)
 		block.SetAnno("xliff:source-body", &SourceBodyNativeAnnotation{
 			Content:      sourceBody,
 			SourceAsRead: model.RunsEditText(block.SourceRuns()),
-			ReadWhole:    sourceReadsWhole(sourceBody, srcRuns),
+			ReadWhole:    sourceReadsWhole(sourceBody, read.Runs),
+		})
+		views, viewErr := sourceSegViews(block)
+		block.SetAnno("xliff:seg-source-body", &SegSourceBodyNativeAnnotation{
+			Content:   segBody,
+			ReadWhole: viewErr == nil && bodyReadsWhole(segBody, views),
 		})
 	} else {
 		// Use <source> content. The single segment and the body
@@ -1463,22 +1485,16 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		// between-mrk whitespace exactly) and, in the unsegmented case,
 		// is shared with the single target segment to avoid re-decoding.
 		targetNative := parseNativeContent(targetContent)
-		// Check if target has mrk segments
-		targetSegs := parseMrkSegmentsFromString(targetContent)
-		if len(targetSegs) > 0 {
-			var tgtRuns []model.Run
-			spans := make([]model.Span, len(targetSegs))
-			for i, seg := range targetSegs {
-				nc := parseNativeContent(seg.text)
-				runs := nativeToRuns(nc)
-				start := len(tgtRuns)
-				tgtRuns = append(tgtRuns, runs...)
-				spans[i] = model.Span{ID: seg.mid, Range: model.SpanAnchor(model.RunPos{Run: start}, model.RunPos{Run: len(tgtRuns)})}
-				block.SetAnno(targetSegNativeKey(effectiveTargetLang, seg.mid), &SegmentNativeAnnotation{Content: nc})
+		// A target with segment markers is read as the seg-source is: one
+		// span per <mrk mtype="seg">, and an ignorable span for the content
+		// between.
+		if read, ok := readSegmented(targetNative); ok {
+			for i, mid := range read.Mids {
+				block.SetAnno(targetSegNativeKey(effectiveTargetLang, mid), &SegmentNativeAnnotation{Content: read.Natives[i]})
 			}
-			block.SetTargetRuns(effectiveTargetLang, tgtRuns)
+			block.SetTargetRuns(effectiveTargetLang, read.Runs)
 			block.MarkNative(model.Variant(effectiveTargetLang))
-			block.SetTargetSegmentation(effectiveTargetLang, spans)
+			block.SetTargetSegmentation(effectiveTargetLang, read.Spans)
 		} else {
 			block.SetTargetRuns(effectiveTargetLang, nativeToRuns(targetNative))
 			block.MarkNative(model.Variant(effectiveTargetLang))
@@ -1939,70 +1955,6 @@ func ctypeToSpanType(ctype string) string {
 	default:
 		return "xliff:" + ctype
 	}
-}
-
-// parseMrkSegmentsFromString parses mrk mtype="seg" elements from a target string.
-func parseMrkSegmentsFromString(targetXML string) []segment {
-	var segs []segment
-	wrapped := "<root>" + targetXML + "</root>"
-	decoder := xml.NewDecoder(strings.NewReader(wrapped))
-	decoder.Strict = false
-
-	depth := 0
-	var currentSeg *segment
-	var buf strings.Builder
-
-	for {
-		tok, err := decoder.Token()
-		if err != nil {
-			break
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			depth++
-			if t.Name.Local == "mrk" && depth == 2 {
-				mtype := attrVal(t.Attr, "mtype")
-				mid := attrVal(t.Attr, "mid")
-				if mtype == "seg" {
-					buf.Reset()
-					currentSeg = &segment{mid: mid}
-					continue
-				}
-			}
-			if currentSeg != nil {
-				// Inline element inside mrk
-				buf.WriteString("<")
-				buf.WriteString(t.Name.Local)
-				for _, a := range t.Attr {
-					buf.WriteString(" ")
-					buf.WriteString(a.Name.Local)
-					buf.WriteString(`="`)
-					buf.WriteString(xmlesc.Attr(a.Value))
-					buf.WriteString(`"`)
-				}
-				buf.WriteString(">")
-			}
-		case xml.EndElement:
-			depth--
-			if t.Name.Local == "mrk" && currentSeg != nil {
-				currentSeg.text = buf.String()
-				segs = append(segs, *currentSeg)
-				currentSeg = nil
-			} else if currentSeg != nil {
-				buf.WriteString("</")
-				buf.WriteString(t.Name.Local)
-				buf.WriteString(">")
-			}
-		case xml.CharData:
-			if currentSeg != nil {
-				// CharData arrives decoded; the buffer is re-parsed as
-				// XML downstream, so re-escape so `<b>` doesn't read
-				// back as a start tag and lose the inline text.
-				buf.WriteString(xmlEscapeText(string(t)))
-			}
-		}
-	}
-	return segs
 }
 
 // skelText appends text to the skeleton buffer if active.

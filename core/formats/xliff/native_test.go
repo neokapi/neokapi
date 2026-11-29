@@ -183,12 +183,23 @@ func TestRenderBodyWithSegments_PreservesBetweenMrkText(t *testing.T) {
 	nc := parseNativeContent(src)
 	segs := []segView{
 		{ID: "0", Runs: []model.Run{{Text: &model.TextRun{Text: "Segment one."}}}},
+		{Ignorable: true, Runs: []model.Run{{Text: &model.TextRun{Text: " "}}}},
 		{ID: "1", Runs: []model.Run{{Text: &model.TextRun{Text: "Segment two."}}}},
 	}
 	got, err := renderBodyWithSegments(nc, segs)
 	want := `<mrk mid="0" mtype="seg">Segment one.</mrk> <mrk mid="1" mtype="seg">Segment two.</mrk>`
 	if err != nil || got != want {
 		t.Errorf("\ngot  %q, %v\nwant %q", got, err, want)
+	}
+	// Segments that come without the content between them would read back
+	// with content they do not hold.
+	if _, err := renderBodyWithSegments(nc, []segView{segs[0], segs[2]}); !errors.Is(err, errSegmentsDiffer) {
+		t.Errorf("segments without the space between them: got %v, want errSegmentsDiffer", err)
+	}
+	// The space between them is written as it was read, and only as that.
+	edited := []segView{segs[0], {Ignorable: true, Runs: []model.Run{{Text: &model.TextRun{Text: "  "}}}}, segs[2]}
+	if _, err := renderBodyWithSegments(nc, edited); !errors.Is(err, errBetweenSegmentsEdited) {
+		t.Errorf("an edited space between segments: got %v, want errBetweenSegmentsEdited", err)
 	}
 }
 
