@@ -215,12 +215,12 @@ collected:
 	}
 
 	if w.resolver == nil {
-		return w.fallbackChildText(childParts), nil
+		return w.fallbackChildText(childParts)
 	}
 
 	subWriter, err := w.resolver.ResolveWriter(layer.Format)
 	if err != nil {
-		return w.fallbackChildText(childParts), nil
+		return w.fallbackChildText(childParts)
 	}
 
 	var buf bytes.Buffer
@@ -279,16 +279,20 @@ func (w *Writer) sourceEntry(name string) ([]byte, bool) {
 
 // fallbackChildText concatenates the blocks' rendered content when no
 // sub-writer is available.
-func (w *Writer) fallbackChildText(parts []*model.Part) string {
+func (w *Writer) fallbackChildText(parts []*model.Part) (string, error) {
 	var sb strings.Builder
 	for _, p := range parts {
 		if p.Type == model.PartBlock {
 			if block, ok := p.Resource.(*model.Block); ok {
-				sb.WriteString(w.renderBlockText(block))
+				text, err := w.renderBlockText(block)
+				if err != nil {
+					return "", err
+				}
+				sb.WriteString(text)
 			}
 		}
 	}
-	return sb.String()
+	return sb.String(), nil
 }
 
 // writeFromSkeleton reconstructs translatable XHTML parts using the skeleton store.
@@ -348,7 +352,11 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block, childLayerVal
 						currentBuf.WriteString(val)
 					}
 				} else if block, ok := blocks[refID]; ok {
-					currentBuf.WriteString(w.renderBlockText(block))
+					text, err := w.renderBlockText(block)
+					if err != nil {
+						return err
+					}
+					currentBuf.WriteString(text)
 				}
 			}
 		}
@@ -429,27 +437,31 @@ func writeMimetype(zw *zip.Writer, zr *zip.Reader) error {
 }
 
 // renderBlockText renders the translated (or source) content of a block as
-// XHTML: text is escaped, and each inline code writes its data.
-func (w *Writer) renderBlockText(block *model.Block) string {
+// XHTML. Text is escaped, and each inline code writes the bytes of the code
+// with its id in the source as read, so the output holds only markup the
+// book already held. A block holding a code the source does not is refused:
+// a translation could otherwise put a <script> element into the book.
+func (w *Writer) renderBlockText(block *model.Block) (string, error) {
+	var runs []model.Run
+	var locale model.LocaleID
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		if runs := block.TargetRuns(w.Locale); len(runs) > 0 {
-			return renderXHTMLRuns(runs)
-		}
+		runs, locale = block.TargetRuns(w.Locale), w.Locale
 	}
-	if src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{})); len(src.Runs) > 0 {
-		return renderXHTMLRuns(src.Runs)
+	if len(runs) == 0 {
+		src, _ := block.Edition(block.Authoritative(model.AuthorityPolicy{}))
+		runs, locale = src.Runs, ""
 	}
-	return ""
-}
-
-// renderXHTMLRuns renders runs with each text run escaped for XHTML character
-// data and each inline code written as its data.
-func renderXHTMLRuns(runs []model.Run) string {
-	var b strings.Builder
-	model.RenderRunsWith(&b, runs, &model.RunRenderer{
-		Text: func(b *strings.Builder, text string) { b.WriteString(xmlEscape(text)) },
+	if len(runs) == 0 {
+		return "", nil
+	}
+	asRead, _ := block.SourceAsRead()
+	text, err := format.RenderWithSourceCodes(runs, asRead, func(b *strings.Builder, s string) {
+		b.WriteString(xmlEscape(s))
 	})
-	return b.String()
+	if err != nil {
+		return "", format.RefuseBlock("epub", locale, block, err)
+	}
+	return text, nil
 }
 
 func (w *Writer) writeEPUB(parts []*model.Part, childLayerValues map[string]string) error {

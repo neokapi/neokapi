@@ -14,11 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A spine item read without the HTML sub-format is written from the
-// skeleton, a block's text at each reference. A translation that holds inline
-// codes, as one from another format can, keeps them: each code writes its data
-// and the text between them is escaped (#3913).
-func TestNativeSkeletonWriteKeepsInlineCodesOfATarget(t *testing.T) {
+// writeNativeHeading reads the inline EPUB without the HTML sub-format, so
+// its spine item is written from the skeleton, gives the heading a
+// translation and writes the book. It returns the written chapter and the
+// writer's error.
+func writeNativeHeading(t *testing.T, target []model.Run) (string, error) {
+	t.Helper()
 	ctx := t.Context()
 	data := makeInlineEPUB(t)
 	fr := model.LocaleID("fr")
@@ -34,13 +35,7 @@ func TestNativeSkeletonWriteKeepsInlineCodesOfATarget(t *testing.T) {
 	set := false
 	for _, p := range parts {
 		if b, ok := p.Resource.(*model.Block); ok && b.SourceText() == "Why we utilize fresh produce" {
-			b.SetTargetRuns(fr, []model.Run{
-				model.TextR("Des produits "),
-				model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt", Data: "<b>"}),
-				model.TextR("frais"),
-				model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt", Data: "</b>"}),
-				model.TextR(" & sains"),
-			})
+			b.SetTargetRuns(fr, target)
 			set = true
 		}
 	}
@@ -52,8 +47,11 @@ func TestNativeSkeletonWriteKeepsInlineCodesOfATarget(t *testing.T) {
 	writer.SetSkeletonStore(store)
 	writer.SetLocale(fr)
 	require.NoError(t, writer.SetOutputWriter(&buf))
-	require.NoError(t, writer.Write(ctx, testutil.PartsToChannel(parts)))
-	require.NoError(t, writer.Close())
+	werr := writer.Write(ctx, testutil.PartsToChannel(parts))
+	_ = writer.Close()
+	if werr != nil {
+		return "", werr
+	}
 
 	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	require.NoError(t, err)
@@ -66,8 +64,32 @@ func TestNativeSkeletonWriteKeepsInlineCodesOfATarget(t *testing.T) {
 		out, err := io.ReadAll(rc)
 		require.NoError(t, rc.Close())
 		require.NoError(t, err)
-		assert.Contains(t, string(out), "<h1>Des produits <b>frais</b> &amp; sains</h1>")
-		return
+		return string(out), nil
 	}
 	t.Fatal("OEBPS/chapter1.xhtml is missing from the written EPUB")
+	return "", nil
+}
+
+// The text of a translation is escaped for XHTML, so markup spelled in it
+// is written as characters (#3913).
+func TestNativeSkeletonWriteEscapesText(t *testing.T) {
+	out, err := writeNativeHeading(t, []model.Run{model.TextR(`Des produits <script>alert(1)</script> & sains`)})
+	require.NoError(t, err)
+	assert.Contains(t, out, "<h1>Des produits &lt;script&gt;alert(1)&lt;/script&gt; &amp; sains</h1>")
+	assert.NotContains(t, out, "<script>")
+}
+
+// An inline code is written only with the bytes the book held for it. A
+// translation's code that the source does not hold is refused by name, and
+// nothing is written (#3913).
+func TestNativeSkeletonWriteRefusesACodeTheSourceDoesNotHold(t *testing.T) {
+	_, err := writeNativeHeading(t, []model.Run{
+		model.TextR("Des produits "),
+		model.PhR(model.PlaceholderRun{ID: "1", Type: "x", Data: `<script>alert(1)</script>`}),
+	})
+	require.Error(t, err)
+	r, ok := format.AsBlockRefusal(err)
+	require.True(t, ok, "a refusal of the block, got %v", err)
+	assert.Equal(t, model.LocaleID("fr"), r.Locale)
+	assert.Contains(t, r.Reason.Error(), "ph:1")
 }

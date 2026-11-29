@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -103,7 +104,11 @@ func (w *Writer) renderRef(block *model.Block) ([]byte, error) {
 	if block == nil {
 		return nil, nil
 	}
-	return []byte(w.blockText(block)), nil
+	text, err := w.blockText(block)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(text), nil
 }
 
 func (w *Writer) writePart(part *model.Part) error {
@@ -121,7 +126,10 @@ func (w *Writer) writeBlock(part *model.Part) error {
 		return errors.New("srt writer: expected Block resource")
 	}
 
-	text := w.blockText(block)
+	text, err := w.blockText(block)
+	if err != nil {
+		return err
+	}
 
 	// Assign the sequence number at output. An inserted cue shifts the
 	// numbers after it without changing the identity of those blocks.
@@ -160,11 +168,48 @@ func (w *Writer) writeBlock(part *model.Part) error {
 	return nil
 }
 
-// blockText renders a cue's text from its runs. An inline code writes its
-// data, so a translation that holds codes keeps its markup.
-func (w *Writer) blockText(block *model.Block) string {
+// blockText renders a cue's text from its runs. An inline code writes the
+// bytes of the code with its id in the source as read, so a translation keeps
+// the source's markup and adds none of its own. The writer refuses a cue that
+// holds a code the source does not, or text that would end the cue and start
+// another: a blank line followed by more text, or a timecode line.
+func (w *Writer) blockText(block *model.Block) (string, error) {
+	runs, locale := block.SourceRuns(), model.LocaleID("")
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-		return model.RenderRunsWithData(block.TargetRuns(w.Locale))
+		runs, locale = block.TargetRuns(w.Locale), w.Locale
 	}
-	return model.RenderRunsWithData(block.SourceRuns())
+	asRead, _ := block.SourceAsRead()
+	text, err := format.RenderWithSourceCodes(runs, asRead, nil)
+	if err != nil {
+		return "", format.RefuseBlock("srt", locale, block, err)
+	}
+	if text == model.RenderRunsWithData(asRead) {
+		return text, nil
+	}
+	if err := checkCueText(text); err != nil {
+		return "", format.RefuseBlock("srt", locale, block, err)
+	}
+	return text, nil
+}
+
+// checkCueText reports text that a reader would not read back as one cue.
+// A cue ends at a blank line, so a blank line with text after it would start
+// a new entry. A timecode line inside a cue is refused too, since a lenient
+// player reads it as the start of a cue.
+func checkCueText(text string) error {
+	lines := strings.Split(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text), "\n")
+	blank := false
+	for _, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			blank = true
+			continue
+		}
+		if blank {
+			return errors.New("a blank line inside a cue would end it")
+		}
+		if _, _, ok := parseSRTTimecode(line); ok {
+			return fmt.Errorf("the line %q is a timecode, which would start a new cue", line)
+		}
+	}
+	return nil
 }
