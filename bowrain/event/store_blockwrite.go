@@ -2,8 +2,10 @@ package event
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/venue"
@@ -28,21 +30,25 @@ func (s *EventEmittingStore) BeginBlockWrite(ctx context.Context, projectID, str
 	if !ok {
 		return nil, fmt.Errorf("content store %T keeps no held block writes", s.inner)
 	}
+	// The write's own batch: each block it stores stages its block.updated
+	// there, and the write's transaction records them when it commits.
+	ctx, batch := auditoutbox.Ensure(ctx)
 	w, err := ws.BeginBlockWrite(ctx, projectID, stream)
 	if err != nil {
 		return nil, err
 	}
-	return &eventBlockWrite{inner: w, store: s, ctx: ctx, projectID: projectID}, nil
+	return &eventBlockWrite{inner: w, store: s, batch: batch, projectID: projectID}, nil
 }
 
 // eventBlockWrite publishes block.updated for each block a committed write
-// stored.
+// stored, after staging each on the write's batch (auditoutbox) so the events
+// commit with the blocks.
 type eventBlockWrite struct {
 	inner     store.BlockWrite
 	store     *EventEmittingStore
-	ctx       context.Context //nolint:containedctx // the commit's events carry the actor of the write that began it
+	batch     *auditoutbox.Batch
 	projectID string
-	stored    []string
+	stored    staged
 }
 
 func (w *eventBlockWrite) Hold(ctx context.Context, itemName string, keys []string) ([]*venue.StoredBlock, error) {
@@ -55,26 +61,29 @@ func (w *eventBlockWrite) Store(ctx context.Context, blocks []*venue.StoredBlock
 	}
 	for _, sb := range blocks {
 		if sb != nil && sb.Block != nil {
-			w.stored = append(w.stored, sb.Block.ID)
+			w.stored = append(w.stored, w.batch.Stage(w.store.enrich(ctx, platev.Event{
+				Type:      platev.EventBlockUpdated,
+				Source:    "store",
+				ProjectID: w.projectID,
+				Data:      map[string]string{"block_id": sb.Block.ID},
+			})))
 		}
 	}
 	return nil
 }
 
 func (w *eventBlockWrite) Commit() error {
-	if err := w.inner.Commit(); err != nil {
-		return err
-	}
-	for _, id := range w.stored {
-		w.store.publish(w.ctx, platev.Event{
-			Type:      platev.EventBlockUpdated,
-			Source:    "store",
-			ProjectID: w.projectID,
-			Data:      map[string]string{"block_id": id},
-		})
-	}
+	err := w.inner.Commit()
+	w.store.settle(w.stored, err)
 	w.stored = nil
-	return nil
+	return err
 }
 
-func (w *eventBlockWrite) Rollback() error { return w.inner.Rollback() }
+func (w *eventBlockWrite) Rollback() error {
+	w.store.settle(w.stored, errBlockWriteRolledBack)
+	w.stored = nil
+	return w.inner.Rollback()
+}
+
+// errBlockWriteRolledBack settles a rolled-back write's events unpublished.
+var errBlockWriteRolledBack = errors.New("block write rolled back")

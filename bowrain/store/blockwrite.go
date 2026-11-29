@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/model"
@@ -218,6 +219,12 @@ func (w *pgBlockWrite) Commit() error {
 		return nil
 	}
 	w.done = true
+	// The audit events staged on the write's context while it held its rows
+	// commit with them.
+	if err := auditoutbox.Write(w.ctx, w.tx); err != nil {
+		_ = w.tx.Rollback()
+		return err
+	}
 	if err := w.tx.Commit(); err != nil {
 		return fmt.Errorf("commit block write: %w", err)
 	}

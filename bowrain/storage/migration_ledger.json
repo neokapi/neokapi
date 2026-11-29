@@ -527,6 +527,11 @@
       "description": "source approvals proposed by push",
       "identity": "d098d21a75bfba0563ae7e23ce360983",
       "names": ["source approvals proposed by push"]
+    },
+    "68": {
+      "description": "the audit trail's outbox",
+      "identity": "d6c001d9630b65e23d85a8e4265bce54",
+      "names": ["the audit trail's outbox"]
     }
   },
   "tb_schema_migrations": {

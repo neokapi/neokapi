@@ -173,10 +173,7 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 		Coordinates: coords,
 	}
 
-	if err := s.AuthStore.AddProjectMember(c.Request().Context(), pm); err != nil {
-		return serverErr(c, err)
-	}
-	s.emitAudit(c, auditEvent{
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberAdded,
 		ProjectID:    projectID,
 		ResourceType: "project_member",
@@ -190,6 +187,11 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 			"coordinates": coords.String(),
 		},
 	})
+	err = s.AuthStore.AddProjectMember(ctx, pm)
+	audit.done(err)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusCreated, pm)
 }
 
@@ -236,10 +238,7 @@ func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 		Coordinates: coords,
 	}
 
-	if err := s.AuthStore.UpdateProjectMember(c.Request().Context(), pm); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
-	}
-	s.emitAudit(c, auditEvent{
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRoleChanged,
 		ProjectID:    projectID,
 		ResourceType: "project_member",
@@ -250,6 +249,11 @@ func (s *Server) HandleUpdateProjectMember(c *echo.Context) error {
 			"coordinates": coords.String(),
 		},
 	})
+	err = s.AuthStore.UpdateProjectMember(ctx, pm)
+	audit.done(err)
+	if err != nil {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	}
 	return c.JSON(http.StatusOK, pm)
 }
 
@@ -262,15 +266,17 @@ func (s *Server) HandleRemoveProjectMember(c *echo.Context) error {
 	projectID := projectParam(c)
 	userID := c.Param("uid")
 
-	if err := s.AuthStore.RemoveProjectMember(c.Request().Context(), projectID, userID); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
-	}
-	s.emitAudit(c, auditEvent{
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventMemberRemoved,
 		ProjectID:    projectID,
 		ResourceType: "project_member",
 		ResourceID:   userID,
 		Data:         map[string]string{"scope": "project"},
 	})
+	err := s.AuthStore.RemoveProjectMember(ctx, projectID, userID)
+	audit.done(err)
+	if err != nil {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
+	}
 	return c.NoContent(http.StatusNoContent)
 }

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/bowrain/observe"
@@ -915,6 +916,9 @@ func (s *PostgresStore) storeBlocks(ctx context.Context, projectID, stream, item
 		return err
 	}
 	if err := storeBlocksTx(ctx, tx, projectID, stream, itemName, blocks, wb); err != nil {
+		return err
+	}
+	if err := auditoutbox.Write(ctx, tx); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1833,6 +1837,9 @@ func (s *PostgresStore) DeleteBlock(ctx context.Context, projectID, stream, bloc
 
 	if err := logChange(ctx, tx, projectID, stream, blockID, "source_removed", "", ""); err != nil {
 		return fmt.Errorf("log change for deleted block %s: %w", blockID, err)
+	}
+	if err := auditoutbox.Write(ctx, tx); err != nil {
+		return err
 	}
 
 	return tx.Commit()

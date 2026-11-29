@@ -1,7 +1,10 @@
 package server
 
 import (
+	"context"
+
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 )
 
@@ -26,11 +29,49 @@ type auditEvent struct {
 // authenticated caller, enriched with request metadata. It is best-effort: a
 // nil bus (e.g. in unit tests without a bus) is a no-op, and the event is
 // fire-and-forget so it never blocks or fails the request.
+//
+// It publishes after the change has committed. A change whose store writes the
+// audit outbox stages its event instead (stageAudit), so the event commits
+// with the change.
 func (s *Server) emitAudit(c *echo.Context, ev auditEvent) {
 	if s.EventBus == nil {
 		return
 	}
+	s.EventBus.Publish(s.auditEventOf(c, ev))
+}
 
+// stagedAudit is an audit event staged on the write that makes the change it
+// records (bowrain/auditoutbox).
+type stagedAudit struct {
+	s  *Server
+	in *auditoutbox.Intent
+}
+
+// stageAudit stages ev for the write the returned context is passed to: a
+// store that writes the audit outbox records it on the change's transaction.
+// Call done once the write has returned. With no bus, nothing is staged.
+func (s *Server) stageAudit(ctx context.Context, c *echo.Context, ev auditEvent) (context.Context, stagedAudit) {
+	if s.EventBus == nil {
+		return ctx, stagedAudit{}
+	}
+	ctx, in := auditoutbox.Stage(ctx, s.auditEventOf(c, ev))
+	return ctx, stagedAudit{s: s, in: in}
+}
+
+// done publishes the staged event when the write succeeded and drops it when
+// it failed.
+func (a stagedAudit) done(err error) {
+	if a.in == nil {
+		return
+	}
+	a.in.Settle()
+	if err == nil {
+		a.s.EventBus.Publish(a.in.Event())
+	}
+}
+
+// auditEventOf is ev as the bus carries it, attributed to the caller.
+func (s *Server) auditEventOf(c *echo.Context, ev auditEvent) platev.Event {
 	actor, _ := c.Get("user_id").(string)
 	name, _ := c.Get("name").(string)
 
@@ -54,7 +95,7 @@ func (s *Server) emitAudit(c *echo.Context, ev auditEvent) {
 
 	meta := requestMeta(c)
 
-	s.EventBus.Publish(platev.Event{
+	return platev.Event{
 		Type:         ev.Type,
 		Source:       "server",
 		ProjectID:    ev.ProjectID,
@@ -69,7 +110,7 @@ func (s *Server) emitAudit(c *echo.Context, ev auditEvent) {
 		RequestID:    meta.RequestID,
 		IP:           meta.IP,
 		UserAgent:    meta.UserAgent,
-	})
+	}
 }
 
 // emitAuthEvent records an identity event (login/logout/failed) for an explicit

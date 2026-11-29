@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
@@ -52,6 +54,16 @@ type pushApply struct {
 
 func newPushApply(s *PostgresStore, tx Runner) pushApply {
 	return pushApply{s: s, tx: tx, held: map[string]struct{}{}, correlation: id.New()}
+}
+
+// CorrelationID is the id every block history and change log row this push
+// writes carries, so the push's audit event can name its rows.
+func (a pushApply) CorrelationID() string { return a.correlation }
+
+// WriteAuditIntents records audit events on the push's transaction
+// (auditoutbox), so the trail's intent commits with the push.
+func (a pushApply) WriteAuditIntents(ctx context.Context, evs []platev.Event) error {
+	return auditoutbox.WriteEvents(ctx, a.tx, evs...)
 }
 
 // attributed is ctx carrying the push's correlation, for the rows the push's

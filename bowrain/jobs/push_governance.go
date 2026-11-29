@@ -116,6 +116,12 @@ type pushGovernor struct {
 	declined    map[platstore.SourceApprovalKey]bool
 	proposed    map[string]int
 	filed       []platstore.FiledSourceApproval
+
+	// staged are the audit events written on the push's transaction
+	// (push_governance_audit.go), published once it has committed; the
+	// accepted rungs among them are named in stagedRungs.
+	staged      []platev.Event
+	stagedRungs map[acceptedKey]bool
 }
 
 // refusedSourceApprovals are the source approvals this push carried and the
@@ -1226,18 +1232,11 @@ func (g *pushGovernor) emitAudit(ctx context.Context, deps *WorkerDeps, projectI
 	if deps.EventBus == nil {
 		return
 	}
-	keys := make([]acceptedKey, 0, len(g.accepted))
-	for key := range g.accepted {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].ref() != keys[j].ref() {
-			return keys[i].ref() < keys[j].ref()
-		}
-		return keys[i].locale < keys[j].locale
-	})
 	rows := map[string]map[string]string{}
-	for _, key := range keys {
+	for _, key := range g.acceptedKeys() {
+		if g.stagedRungs[key] {
+			continue // published with the push's staged events
+		}
 		a := g.accepted[key]
 		if a.blockID == "" {
 			a.blockID = resolveStoredBlock(ctx, deps, projectID, stream, a.item, a.unit, rows)
@@ -1251,22 +1250,44 @@ func (g *pushGovernor) emitAudit(ctx context.Context, deps *WorkerDeps, projectI
 				"locale", a.locale, "actor", g.actor)
 			continue
 		}
-		deps.EventBus.Publish(platev.Event{
-			Type:         platev.EventReviewDecided,
-			Source:       "sync-worker",
-			ProjectID:    projectID,
-			Actor:        g.actor,
-			ResourceType: "block",
-			ResourceID:   a.blockID,
-			Data: map[string]string{
-				"locale":   a.locale,
-				"stream":   stream,
-				"decision": review.DecisionName(a.to.Rank() > a.from.Rank(), a.to),
-				"via":      "push",
-			},
-			Before: map[string]string{"status": string(a.from)},
-			After:  map[string]string{"status": string(a.to)},
-		})
+		deps.EventBus.Publish(g.rungEvent(projectID, stream, a))
+	}
+}
+
+// acceptedKeys are the rungs this push moved, in the order the trail files
+// them.
+func (g *pushGovernor) acceptedKeys() []acceptedKey {
+	keys := make([]acceptedKey, 0, len(g.accepted))
+	for key := range g.accepted {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].ref() != keys[j].ref() {
+			return keys[i].ref() < keys[j].ref()
+		}
+		return keys[i].locale < keys[j].locale
+	})
+	return keys
+}
+
+// rungEvent is the review.decided record of one rung the push moved on a
+// named row.
+func (g *pushGovernor) rungEvent(projectID, stream string, a acceptedRung) platev.Event {
+	return platev.Event{
+		Type:         platev.EventReviewDecided,
+		Source:       "sync-worker",
+		ProjectID:    projectID,
+		Actor:        g.actor,
+		ResourceType: "block",
+		ResourceID:   a.blockID,
+		Data: map[string]string{
+			"locale":   a.locale,
+			"stream":   stream,
+			"decision": review.DecisionName(a.to.Rank() > a.from.Rank(), a.to),
+			"via":      "push",
+		},
+		Before: map[string]string{"status": string(a.from)},
+		After:  map[string]string{"status": string(a.to)},
 	}
 }
 

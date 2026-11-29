@@ -9,6 +9,7 @@ import (
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
 // ChainVerification reports the integrity of a hash chain.
@@ -47,9 +48,15 @@ func reMarshal(stored string) string {
 // hash from its stored columns, confirming the prev_hash links are intact. A
 // mismatch indicates the row (or an earlier one) was tampered with.
 func (a *AuditLogger) VerifyChain(ctx context.Context, chainKey string) (ChainVerification, error) {
+	return verifyChain(ctx, a.db, chainKey)
+}
+
+// verifyChain is VerifyChain on q, so a read-only report can walk the chain on
+// its own transaction.
+func verifyChain(ctx context.Context, q storage.Querier, chainKey string) (ChainVerification, error) {
 	result := ChainVerification{ChainKey: chainKey, Valid: true}
 
-	rows, err := a.db.QueryContext(ctx,
+	rows, err := q.QueryContext(ctx,
 		`SELECT id, event_type, actor, source, COALESCE(project_id,''), workspace_id,
 		        resource_type, resource_id, effect, data,
 		        COALESCE(before_state::text,''), COALESCE(after_state::text,''),
@@ -116,7 +123,11 @@ func (a *AuditLogger) VerifyChain(ctx context.Context, chainKey string) (ChainVe
 // ListChainKeys returns the distinct chains present, useful for a full audit
 // integrity sweep.
 func (a *AuditLogger) ListChainKeys(ctx context.Context) ([]string, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT DISTINCT chain_key FROM audit_log ORDER BY chain_key`)
+	return listChainKeys(ctx, a.db)
+}
+
+func listChainKeys(ctx context.Context, q storage.Querier) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT chain_key FROM audit_log ORDER BY chain_key`)
 	if err != nil {
 		return nil, err
 	}

@@ -2130,4 +2130,28 @@ var Migrations = []storage.Migration{
 				WHERE kind = 'approve';
 		`,
 	},
+	{
+		Version:     68,
+		Description: "the audit trail's outbox",
+		SQL: `
+			-- The audit event a change will publish, written on the change's
+			-- own transaction, so the intent to record it commits with the
+			-- change. The audit consumer deletes the row when it appends the
+			-- event to audit_log; a relay appends what is still here after a
+			-- grace period. So the table holds only intents not yet appended,
+			-- and an old row is a gap in the trail. created_at is the
+			-- database's clock, the one the relay and the gap report read.
+			-- payload is the event as JSON in a TEXT column: JSONB refuses an
+			-- escaped NUL, which would fail the change it records.
+			CREATE TABLE IF NOT EXISTS audit_outbox (
+				event_id     TEXT PRIMARY KEY,
+				event_type   TEXT NOT NULL,
+				project_id   TEXT NOT NULL DEFAULT '',
+				workspace_id TEXT NOT NULL DEFAULT '',
+				payload      TEXT NOT NULL,
+				created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+			);
+			CREATE INDEX IF NOT EXISTS idx_audit_outbox_created ON audit_outbox (created_at);
+		`,
+	},
 }

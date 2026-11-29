@@ -6,8 +6,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -31,6 +33,13 @@ func NewEventEmittingStore(inner store.ContentStore, bus platev.EventBus) *Event
 func (s *EventEmittingStore) Unwrap() store.ContentStore { return s.inner }
 
 func (s *EventEmittingStore) publish(ctx context.Context, ev platev.Event) {
+	s.bus.Publish(s.enrich(ctx, ev))
+}
+
+// enrich fills in what the write's context says about the event: the actor,
+// the tool, the request, and the correlation id the write's change log rows
+// carry when it is not the request's own id (which the event names already).
+func (s *EventEmittingStore) enrich(ctx context.Context, ev platev.Event) platev.Event {
 	if ev.Actor == "" {
 		ev.Actor = platev.ActorFromContext(ctx)
 	}
@@ -42,7 +51,8 @@ func (s *EventEmittingStore) publish(ctx context.Context, ev platev.Event) {
 		}
 	}
 	ev.Data = platev.StampTool(ctx, ev.Data)
-	if meta := platev.RequestMetaFromContext(ctx); meta != (platev.RequestMeta{}) {
+	meta := platev.RequestMetaFromContext(ctx)
+	if meta != (platev.RequestMeta{}) {
 		if ev.RequestID == "" {
 			ev.RequestID = meta.RequestID
 		}
@@ -53,7 +63,42 @@ func (s *EventEmittingStore) publish(ctx context.Context, ev platev.Event) {
 			ev.UserAgent = meta.UserAgent
 		}
 	}
-	s.bus.Publish(ev)
+	if cid := bstore.ChangeContextFromContext(ctx).CorrelationID; cid != "" && cid != ev.RequestID {
+		if ev.Data == nil {
+			ev.Data = map[string]string{}
+		}
+		if _, ok := ev.Data["correlation_id"]; !ok {
+			ev.Data["correlation_id"] = cid
+		}
+	}
+	return ev
+}
+
+// staged is the audit events one write stages before it runs (auditoutbox):
+// the store writes them on the write's transaction, and they are published
+// once it returns.
+type staged []*auditoutbox.Intent
+
+// stage enriches evs and stages them on ctx's batch. Pass the returned
+// context to the write.
+func (s *EventEmittingStore) stage(ctx context.Context, evs ...platev.Event) (context.Context, staged) {
+	ctx, b := auditoutbox.Ensure(ctx)
+	out := make(staged, len(evs))
+	for i, ev := range evs {
+		out[i] = b.Stage(s.enrich(ctx, ev))
+	}
+	return ctx, out
+}
+
+// settle ends the staged events once the write has returned: published when
+// it succeeded, dropped when it failed.
+func (s *EventEmittingStore) settle(in staged, err error) {
+	for _, i := range in {
+		i.Settle()
+		if err == nil {
+			s.bus.Publish(i.Event())
+		}
+	}
 }
 
 func (s *EventEmittingStore) CreateProject(ctx context.Context, p *store.Project) error {
@@ -404,33 +449,36 @@ func (s *EventEmittingStore) GetItemByID(ctx context.Context, projectID, stream,
 
 // --- Blocks (stream-scoped) ---
 
+// StoreBlocks stages one block.updated per block, so the events commit with
+// the blocks (auditoutbox).
 func (s *EventEmittingStore) StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error {
-	if err := s.inner.StoreBlocks(ctx, projectID, stream, blocks); err != nil {
-		return err
-	}
+	evs := make([]platev.Event, 0, len(blocks))
 	for _, b := range blocks {
-		s.publish(ctx, platev.Event{
+		evs = append(evs, platev.Event{
 			Type:      platev.EventBlockUpdated,
 			Source:    "store",
 			ProjectID: projectID,
 			Data:      map[string]string{"block_id": b.ID},
 		})
 	}
-	return nil
+	ctx, in := s.stage(ctx, evs...)
+	err := s.inner.StoreBlocks(ctx, projectID, stream, blocks)
+	s.settle(in, err)
+	return err
 }
 
+// UpdateBlock stages its block.updated, so the event commits with the block.
+// An event update stages on ctx's batch commits with it too.
 func (s *EventEmittingStore) UpdateBlock(ctx context.Context, projectID, stream, blockID string, update func(*venue.StoredBlock) error) (*venue.StoredBlock, error) {
-	sb, err := s.inner.UpdateBlock(ctx, projectID, stream, blockID, update)
-	if err != nil {
-		return sb, err
-	}
-	s.publish(ctx, platev.Event{
+	ctx, in := s.stage(ctx, platev.Event{
 		Type:      platev.EventBlockUpdated,
 		Source:    "store",
 		ProjectID: projectID,
 		Data:      map[string]string{"block_id": blockID},
 	})
-	return sb, nil
+	sb, err := s.inner.UpdateBlock(ctx, projectID, stream, blockID, update)
+	s.settle(in, err)
+	return sb, err
 }
 
 func (s *EventEmittingStore) WriteBackBlocks(ctx context.Context, projectID, stream string, reads []*venue.StoredBlock) (store.WriteBackResult, error) {
@@ -457,18 +505,19 @@ func (s *EventEmittingStore) WriteBackBlocks(ctx context.Context, projectID, str
 }
 
 func (s *EventEmittingStore) StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error {
-	if err := s.inner.StoreBlocksForItem(ctx, projectID, stream, itemName, blocks); err != nil {
-		return err
-	}
+	evs := make([]platev.Event, 0, len(blocks))
 	for _, b := range blocks {
-		s.publish(ctx, platev.Event{
+		evs = append(evs, platev.Event{
 			Type:      platev.EventBlockUpdated,
 			Source:    "store",
 			ProjectID: projectID,
 			Data:      map[string]string{"block_id": b.ID, "item_name": itemName},
 		})
 	}
-	return nil
+	ctx, in := s.stage(ctx, evs...)
+	err := s.inner.StoreBlocksForItem(ctx, projectID, stream, itemName, blocks)
+	s.settle(in, err)
+	return err
 }
 
 // SetBlockOrder emits one event for the item: the subject of a reorder is the
@@ -525,16 +574,15 @@ func (s *EventEmittingStore) ListPendingReview(ctx context.Context, query store.
 }
 
 func (s *EventEmittingStore) DeleteBlock(ctx context.Context, projectID, stream, blockID string) error {
-	if err := s.inner.DeleteBlock(ctx, projectID, stream, blockID); err != nil {
-		return err
-	}
-	s.publish(ctx, platev.Event{
+	ctx, in := s.stage(ctx, platev.Event{
 		Type:      platev.EventBlockDeleted,
 		Source:    "store",
 		ProjectID: projectID,
 		Data:      map[string]string{"block_id": blockID},
 	})
-	return nil
+	err := s.inner.DeleteBlock(ctx, projectID, stream, blockID)
+	s.settle(in, err)
+	return err
 }
 
 // --- Versions (stream-scoped) ---

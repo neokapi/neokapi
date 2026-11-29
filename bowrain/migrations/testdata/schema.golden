@@ -194,6 +194,12 @@ audit_log.resource_type text NOT NULL DEFAULT ''::text
 audit_log.source text NOT NULL DEFAULT ''::text
 audit_log.user_agent text NOT NULL DEFAULT ''::text
 audit_log.workspace_id text NOT NULL DEFAULT ''::text
+audit_outbox.created_at timestamp with time zone NOT NULL DEFAULT now()
+audit_outbox.event_id text NOT NULL
+audit_outbox.event_type text NOT NULL
+audit_outbox.payload text NOT NULL
+audit_outbox.project_id text NOT NULL DEFAULT ''::text
+audit_outbox.workspace_id text NOT NULL DEFAULT ''::text
 auth_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 auth_schema_migrations.description text NOT NULL
 auth_schema_migrations.identity text NOT NULL DEFAULT ''::text
@@ -1406,6 +1412,7 @@ asset_variants asset_variants_pkey PRIMARY KEY (asset_id, locale)
 assets assets_pkey PRIMARY KEY (id)
 assets assets_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 audit_log audit_log_pkey PRIMARY KEY (id)
+audit_outbox audit_outbox_pkey PRIMARY KEY (event_id)
 auth_schema_migrations auth_schema_migrations_pkey PRIMARY KEY (version)
 automation_history automation_history_pkey PRIMARY KEY (id)
 automation_logs automation_logs_pkey PRIMARY KEY (id)
@@ -1667,6 +1674,7 @@ CREATE INDEX idx_audit_log_chain ON public.audit_log USING btree (chain_key, id)
 CREATE INDEX idx_audit_log_project ON public.audit_log USING btree (project_id, created_at DESC)
 CREATE INDEX idx_audit_log_type ON public.audit_log USING btree (workspace_id, event_type, created_at DESC)
 CREATE INDEX idx_audit_log_workspace ON public.audit_log USING btree (workspace_id, created_at DESC)
+CREATE INDEX idx_audit_outbox_created ON public.audit_outbox USING btree (created_at)
 CREATE INDEX idx_automation_history_project ON public.automation_history USING btree (project_id)
 CREATE INDEX idx_automation_history_rule ON public.automation_history USING btree (rule_id)
 CREATE INDEX idx_automation_logs_run ON public.automation_logs USING btree (run_id, "timestamp")
@@ -1866,6 +1874,7 @@ CREATE UNIQUE INDEX asset_variants_pkey ON public.asset_variants USING btree (as
 CREATE UNIQUE INDEX assets_pkey ON public.assets USING btree (id)
 CREATE UNIQUE INDEX audit_log_event_id ON public.audit_log USING btree (event_id) WHERE (event_id <> ''::text)
 CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)
+CREATE UNIQUE INDEX audit_outbox_pkey ON public.audit_outbox USING btree (event_id)
 CREATE UNIQUE INDEX auth_schema_migrations_pkey ON public.auth_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX automation_history_pkey ON public.automation_history USING btree (id)
 CREATE UNIQUE INDEX automation_logs_pkey ON public.automation_logs USING btree (id)

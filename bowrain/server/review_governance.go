@@ -386,6 +386,11 @@ func reviewGateFor(approving bool) platauth.Permission {
 // The decision ledger carries the same verdict for the content pipeline; this
 // is the security trail, and it is written for every rung change a person makes.
 func (s *Server) emitReviewDecisionAudit(c *echo.Context, projectID, stream, blockID, locale string, from, to model.TargetStatus, approved bool, note string, reasons []string) {
+	s.emitAudit(c, reviewDecisionAudit(projectID, stream, blockID, locale, from, to, approved, note, reasons))
+}
+
+// reviewDecisionAudit is the audit event of one review decision.
+func reviewDecisionAudit(projectID, stream, blockID, locale string, from, to model.TargetStatus, approved bool, note string, reasons []string) auditEvent {
 	data := map[string]string{
 		"locale":   locale,
 		"stream":   stream,
@@ -405,7 +410,7 @@ func (s *Server) emitReviewDecisionAudit(c *echo.Context, projectID, stream, blo
 			data["reasons"] = string(b)
 		}
 	}
-	s.emitAudit(c, auditEvent{
+	return auditEvent{
 		Type:         platev.EventReviewDecided,
 		ProjectID:    projectID,
 		ResourceType: "block",
@@ -413,7 +418,7 @@ func (s *Server) emitReviewDecisionAudit(c *echo.Context, projectID, stream, blo
 		Data:         data,
 		Before:       map[string]string{"status": string(from)},
 		After:        map[string]string{"status": string(to)},
-	})
+	}
 }
 
 // mode is the workspace policy this pass was judged under, for the single
