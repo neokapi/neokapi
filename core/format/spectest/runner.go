@@ -27,15 +27,15 @@ import (
 // verifies the Go reader honors that.
 //
 // It evaluates the multi-view expected model (format-spec-cases.md §5):
-//   - expected.extracted (or a legacy example's inline Assertions) — the
+//   - expected.extracted (or a legacy example's inline Assertions): the
 //     source-text view, always checked;
-//   - expected.blocks — the canonical block-event dump, compared structurally;
-//   - expected.roundtrip — writer output (byte_exact | idempotent | normalized),
+//   - expected.blocks: the canonical block-event dump, compared structurally;
+//   - expected.roundtrip: writer output (byte_exact | idempotent | normalized),
 //     checked only when NewWriter is wired;
-//   - class: invalid — asserts the reader surfaces a clean error (no panic).
+//   - class: invalid: asserts the reader surfaces a clean error (no panic).
 //
-// A view that is absent on a case is simply not checked, so existing specs
-// (inline assertions only) behave exactly as before.
+// A view that is absent on a case is not checked, so a spec with inline
+// assertions only checks those.
 type NativeRunner struct {
 	Spec *spec.Spec
 
@@ -82,8 +82,8 @@ func (r *NativeRunner) runExample(t *testing.T, feat spec.Feature, ex spec.Examp
 	}
 	input, err := spec.ResolveInput(r.Spec, ex)
 	if err != nil {
-		// Skip cleanly when an upstream-testdata fixture isn't fetched
-		// — the spec itself is fine, the corpus just isn't available.
+		// Skip cleanly when an upstream-testdata fixture isn't fetched.
+		// The spec is fine; the corpus is not available.
 		if strings.HasPrefix(ex.InputFile, "okapi:") {
 			t.Skipf("input not available: %v", err)
 			return
@@ -91,50 +91,38 @@ func (r *NativeRunner) runExample(t *testing.T, feat spec.Feature, ex spec.Examp
 		t.Fatalf("resolve input: %v", err)
 	}
 
-	// class: invalid takes a distinct path — the reader must reject the
+	// class: invalid takes a distinct path: the reader must reject the
 	// input cleanly. Never reaches the assertion/blocks/roundtrip views.
 	if ex.CaseClass() == spec.ClassInvalid {
 		r.runInvalid(t, ex, input)
 		return
 	}
 
+	// expected_fail names a difference between the native reader and the
+	// okapi-bridge, and only the parity runner compares the two. This
+	// runner checks the native side alone, so the tag never downgrades a
+	// failure here: a native result that disagrees with the spec fails.
 	parts, err := r.read(feat, ex, input)
 	if err != nil {
-		if ex.ExpectedFail != "" {
-			t.Logf("expected_fail (%s): read error %v", ex.ExpectedFail, err)
-			return
-		}
 		t.Fatalf("read: %v", err)
 	}
 
-	// Collect failures across every applicable view, then apply the
-	// expected_fail downgrade uniformly.
 	var failed []string
 
-	// extracted view — today's source-text assertions (inline or
+	// extracted view: the source-text assertions (inline or
 	// expected.extracted). Always evaluated; empty assertions check nothing.
 	failed = append(failed, spec.EvalAssertions(parts, ex.ExtractedAssertions())...)
 
-	// blocks view — the canonical block-event dump.
+	// blocks view: the canonical block-event dump.
 	if ex.Expected != nil && ex.Expected.Blocks != "" {
 		failed = append(failed, r.checkBlocks(t, ex, parts)...)
 	}
 
-	// roundtrip view — writer output.
+	// roundtrip view: writer output.
 	if ex.Expected != nil && ex.Expected.Roundtrip != nil {
 		failed = append(failed, r.checkRoundtrip(t, feat, ex, input, parts)...)
 	}
 
-	if ex.ExpectedFail != "" {
-		if len(failed) == 0 {
-			t.Logf("expected_fail (%s): assertions now pass. Remove the expected_fail tag", ex.ExpectedFail)
-			return
-		}
-		for _, msg := range failed {
-			t.Logf("expected_fail (%s): %s", ex.ExpectedFail, msg)
-		}
-		return
-	}
 	for _, msg := range failed {
 		t.Errorf("%s", msg)
 	}
@@ -173,7 +161,7 @@ func (r *NativeRunner) runInvalid(t *testing.T, ex spec.Example, input []byte) {
 		}
 	}
 
-	// Guard against a reader panic on hostile input — convert it into a
+	// Guard against a reader panic on hostile input: convert it into a
 	// clean failure rather than crashing the test binary.
 	var (
 		parts   []*model.Part
@@ -189,12 +177,7 @@ func (r *NativeRunner) runInvalid(t *testing.T, ex spec.Example, input []byte) {
 	}()
 
 	if readErr == nil {
-		msg := fmt.Sprintf("class: invalid case %q: reader accepted malformed input (%d parts), expected a clean error", ex.CaseID(), len(parts))
-		if ex.ExpectedFail != "" {
-			t.Logf("expected_fail (%s): %s", ex.ExpectedFail, msg)
-			return
-		}
-		t.Errorf("%s", msg)
+		t.Errorf("class: invalid case %q: reader accepted malformed input (%d parts), expected a clean error", ex.CaseID(), len(parts))
 		return
 	}
 	if strings.Contains(readErr.Error(), "panicked") {
@@ -205,12 +188,7 @@ func (r *NativeRunner) runInvalid(t *testing.T, ex spec.Example, input []byte) {
 	// Clean rejection. Optionally assert the message substring.
 	if ex.Expected != nil && ex.Expected.Error != nil && ex.Expected.Error.MessageContains != "" {
 		if !strings.Contains(readErr.Error(), ex.Expected.Error.MessageContains) {
-			msg := fmt.Sprintf("class: invalid case %q: error %q does not contain %q", ex.CaseID(), readErr.Error(), ex.Expected.Error.MessageContains)
-			if ex.ExpectedFail != "" {
-				t.Logf("expected_fail (%s): %s", ex.ExpectedFail, msg)
-				return
-			}
-			t.Errorf("%s", msg)
+			t.Errorf("class: invalid case %q: error %q does not contain %q", ex.CaseID(), readErr.Error(), ex.Expected.Error.MessageContains)
 			return
 		}
 	}

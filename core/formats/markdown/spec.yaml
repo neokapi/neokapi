@@ -1,8 +1,7 @@
 # Markdown format specification.
 #
-# Single-variant filter — no variants block. Inputs are inline
-# Markdown snippets (input_xml is reused for any text snippet; the
-# field is named for XML historically but holds raw text bytes for any
+# Single-variant filter with no variants block. Inputs are inline
+# Markdown snippets (the input_xml field holds raw text bytes for any
 # text format). The reader walks a goldmark AST with GFM extensions
 # enabled (tables, strikethrough); the upstream Java filter is built on
 # Flexmark, but the public extraction contract is the same.
@@ -107,8 +106,8 @@ features:
       - name: emphasis_across_soft_break
         # Soft line break inside a paragraph round-trips as the
         # literal `\n` (plus any blockquote/indent continuation
-        # prefix). Matches okapi MarkdownFilter — required so the
-        # writer can reproduce the source byte-for-byte rather than
+        # prefix). Matches okapi MarkdownFilter, which lets the
+        # writer reproduce the source byte-for-byte rather than
         # collapsing per CommonMark §6.7.
         origin: "authored: okapi MarkdownFilter soft-break + emphasis case"
         input_xml: "Here comes _emphasized part of text that\nincludes a soft line break_."
@@ -165,15 +164,13 @@ features:
       - name: bullet_list
         origin: "authored: bullet list with soft-break inside item"
         input_xml: "* First\nelement\n\n* Second element\n\n* Third element\n\n"
-        expected_fail: |
-          bridge bug — same soft-break handling as emphasis_across_soft_break.
-          Inside a list item, Okapi MarkdownFilter preserves the literal `\n`
-          ("First\nelement") instead of collapsing it to a space. Native
-          collapses per CommonMark. Tracked separately as a bridge soft-break
-          handling bug.
+        # A soft break inside a list item keeps its literal `\n`, as in
+        # a paragraph (emphasis_across_soft_break). Okapi
+        # MarkdownFilterTest#testBulletList asserts the same text unit,
+        # "First\nelement".
         block_count: 3
         block_texts:
-          - "First element"
+          - "First\nelement"
           - "Second element"
           - "Third element"
       - name: ordered_list
@@ -269,14 +266,12 @@ features:
       - name: autolink_in_text
         origin: "authored: CommonMark §6.5 autolink inside paragraph"
         input_xml: "Visit <https://example.com> now"
-        expected_fail: |
-          bridge default config strips autolink URLs from the source
-          text (treats `<url>` as inline code with no translatable
-          content), yielding "Visit  now". Native keeps the URL as
-          part of the source text per CommonMark autolink semantics.
-          Both legitimate; spec asserts native behavior.
+        # The autolink is an inline placeholder that carries the full
+        # `<url>`, so it adds no text to the Block and the two spaces
+        # around it remain. Okapi MarkdownFilterTest#testAutoLink keeps
+        # an autolink out of the text units in the same way.
         block_count: 1
-        first_block_text: "Visit https://example.com now"
+        first_block_text: "Visit  now"
     okapi_refs:
       - MarkdownFilterTest#testLink
       - MarkdownFilterTest#testImage
@@ -413,7 +408,7 @@ features:
       non-translatable Data by default — only the markdown body
       yields Blocks. Verifies the default contract matches Okapi.
     # YAML front matter is a community convention layered on top of
-    # CommonMark, not part of the formal CommonMark spec — no spec_refs.
+    # CommonMark, outside the formal CommonMark spec, so it has no spec_refs.
     examples:
       - name: header_with_body
         origin: "authored: YAML front matter + heading body, default config"
@@ -469,32 +464,27 @@ features:
 
   # ── HTML inside Markdown ──────────────────────────────────────────
   - id: html_block_default
-    name: HTML block as non-translatable Data by default
+    name: HTML block text extracted through the HTML subfilter by default
     description: |
-      A standalone HTML block (`<div>…</div>` between blank lines) is
-      Data by default — the surrounding markdown paragraphs are still
-      extracted as Blocks. With no `subfilter` configured the HTML
-      stays opaque.
+      A standalone HTML block (`<div>…</div>` between blank lines) goes
+      through the in-process HTML subfilter by default. Tags stay in the
+      skeleton and the text between them becomes a Block of its own,
+      beside the Blocks of the surrounding paragraphs.
     spec_refs:
       - "CommonMark §4.6 HTML blocks (https://spec.commonmark.org/0.31.2/#html-blocks)"
     examples:
       - name: html_block_between_paragraphs
         origin: "authored: HTML block between two paragraphs, no subfilter"
         input_xml: "Text before\n\n<div>HTML content</div>\n\nText after\n"
-        expected_fail: |
-          bridge default config descends into HTML blocks (extracts
-          "HTML content" as a third translatable Block) instead of
-          treating them as opaque Data. Native skips HTML blocks
-          when no subfilter is configured. Both legitimate;
-          spec asserts native behavior. Could be reconciled by
-          explicitly disabling HTML extraction in the bridge config.
-        block_count: 2
-        block_texts: ["Text before", "Text after"]
-        no_block_with_text: ["HTML content"]
+        # Okapi MarkdownFilterTest#testHtmlBlockWithMarkdown extracts the
+        # text inside an HTML block and keeps the tag names out of it.
+        block_count: 3
+        block_texts: ["Text before", "HTML content", "Text after"]
+        no_block_with_text: ["div"]
     okapi_refs:
       - MarkdownFilterTest#testHtmlBlockWithMarkdown
     native_refs:
-      - markdown.TestReadHTMLBlockAsData
+      - markdown.TestReadHTMLBlockSubfilter
 
   - id: inline_html_in_paragraph
     name: Inline HTML preserved as inline codes

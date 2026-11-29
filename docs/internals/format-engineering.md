@@ -87,9 +87,9 @@ thin/internal.
 | `reader.go` | `Reader{BaseFormatReader + *Config + state}`; `NewReader()` seeds base fields + a `cfg` alias + `cfg.Reset()`. |
 | `writer.go` | Drains parts into `map[blockID]*Block` (capturing the root `Layer` / original bytes), reconstructs on channel close. |
 | `config.go` | `DataFormatConfig` (`FormatName`/`Reset`/`Validate`/`ApplyMap`); `ApplyMap` is a key switch whose `default` **rejects unknown keys** (or `format.ApplyMapViaJSON` with `DisallowUnknownFields`). |
-| `schema.go` (27 formats) | `Schema() *FormatSchema` with `Groups` + `Properties` + conditional `Visible(ConditionExpr)`. Feeds CLI introspection, UI forms, and generated reference docs. |
-| `transform.go` (14 formats) | Okapi config-kind transformer registered in `init()`; maps Okapi param names → native config keys. Only formats with an Okapi-bridge counterpart. |
-| `spec.yaml` + `spec_test.go` (41) | Executable spec; see §3. |
+| `schema.go` | `Schema() *FormatSchema` with `Groups` + `Properties` + conditional `Visible(ConditionExpr)`. Feeds CLI introspection, UI forms, and generated reference docs. |
+| `transform.go` | Okapi config-kind transformer registered in `init()`; maps Okapi param names → native config keys. Only formats with an Okapi-bridge counterpart. |
+| `spec.yaml` + `spec_test.go` | Executable spec; see §3. |
 | `scanner.go`/`parse.go`/`catalog.go`/`encode.go`/`rewrite.go`/`path.go` | The byte-faithful tokenizer family used by re-tokenize formats (xcstrings/arb/json). |
 
 **Three round-trip strategies (the main axis of divergence):**
@@ -125,8 +125,8 @@ applies_to?, okapi_param?}` maps its `key` **1:1** to an `ApplyMap` key;
 (Class#method), native_refs? (pkg.TestFunc), spec_refs? (RFC/W3C/Java-SE)}`. Each
 example carries one input (`input_xml` inline / `input_file` relative or
 `okapi:<path>` / `input_bytes` base64) plus `variant`, `bridge_only`,
-`expected_fail` (downgrades a failure to a log; warns if it *unexpectedly
-passes*), `divergence_kind`
+`expected_fail` (names a difference between native and the okapi-bridge; only
+the parity runner reads it, and a native mismatch always fails), `divergence_kind`
 (`native-bug`|`bridge-gap`|`okapi-bug`|`scope-diff`|`default-diff`|`missing-filter`|`fixture`|`contract`),
 `parity_strict`, `origin`, and inline `Assertions` (`block_count`/`_min`/`_max`,
 `first_block_text`, `block_texts` exact-ordered, `has_block_with_text`
@@ -135,10 +135,10 @@ source text; there is no round-trip / writer-output assertion type.**
 
 **Three consumers of `spec.yaml`:**
 
-1. **Native runner** (`core/format/spec/runner.go`, always-on via
+1. **Native runner** (`core/format/spectest/runner.go`, always-on via
    `spec_test.go`): `Load` + `NewReader`; skips `bridge_only`; cleanly skips
    unavailable `okapi:` fixtures; `MergeConfig`; reads `src=en trg=fr`;
-   `expected_fail` → `t.Logf`.
+   ignores `expected_fail`, so every native mismatch fails.
 2. **Parity runner** (okapi-bridge `parity/spec/runner.go`, build tag
    `parity`): the same examples through native **and** the okapi-bridge daemon;
    bridge-satisfies / native-satisfies / bridge==native. Optional `BridgeConfig`
