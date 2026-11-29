@@ -304,23 +304,37 @@ func applyStagedPush(
 	out.Renamed = len(plan.Renames)
 
 	for _, g := range staged {
+		// Governance has judged every staged block above, and the declared
+		// tree below orders and prunes the item whatever is written here. The
+		// compare only decides which blocks reach the store.
+		changed, err := blocksToWrite(ctx, tx, projectID, stream, g)
+		if err != nil {
+			return nil, err
+		}
+		out.Unchanged += len(g.Blocks) - len(changed)
+		out.Stored += len(changed)
+
 		if g.ItemName == "" {
-			if err := tx.StoreBlocks(ctx, projectID, stream, g.Blocks); err != nil {
-				return nil, fmt.Errorf("store blocks: %w", err)
+			if len(changed) > 0 {
+				if err := tx.StoreBlocks(ctx, projectID, stream, changed); err != nil {
+					return nil, fmt.Errorf("store blocks: %w", err)
+				}
 			}
-			out.Stored += len(g.Blocks)
 			continue
 		}
 
-		if err := tx.StoreBlocksForItem(ctx, projectID, stream, g.ItemName, g.Blocks); err != nil {
-			return nil, fmt.Errorf("store blocks for %s: %w", g.ItemName, err)
+		if len(changed) > 0 {
+			if err := tx.StoreBlocksForItem(ctx, projectID, stream, g.ItemName, changed); err != nil {
+				return nil, fmt.Errorf("store blocks for %s: %w", g.ItemName, err)
+			}
 		}
 		item := stagedItemRow(ctx, tx, projectID, stream, g)
 		if err := tx.StoreItem(ctx, projectID, stream, item); err != nil {
 			return nil, fmt.Errorf("store item %s: %w", g.ItemName, err)
 		}
-		out.Stored += len(g.Blocks)
-		out.ItemNames = append(out.ItemNames, g.ItemName)
+		if len(changed) > 0 {
+			out.ItemNames = append(out.ItemNames, g.ItemName)
+		}
 
 		// Pushed targets do not seed the content memory. A push moves content
 		// and approves none of it. The content memory takes wording only from
@@ -331,9 +345,11 @@ func applyStagedPush(
 	// Removals land after every chunk's blocks, and inside the same
 	// transaction. A push is chunked, so no single chunk knows an item's whole
 	// content: pruning against one would delete everything the others carried.
-	if _, err := pruneDeclaredItems(ctx, tx, deps, job, projectID, stream, declared.BlockKeys()); err != nil {
+	pruned, err := pruneDeclaredItems(ctx, tx, deps, job, projectID, stream, declared.BlockKeys())
+	if err != nil {
 		return nil, err
 	}
+	out.Pruned = pruned
 
 	// Document order, from the same declaration, for the same reason: a push
 	// carries only the blocks that changed, so its chunks say nothing about
@@ -412,7 +428,13 @@ func applyStagedPush(
 // pushOutcome is what a landed transition did, for the logs, events and
 // analytics that run after it committed.
 type pushOutcome struct {
+	// Stored counts the blocks the apply wrote, and Unchanged the blocks the
+	// push carried that the venue already held as they arrived.
 	Stored    int
+	Unchanged int
+	// Pruned counts the blocks removed because the declared tree no longer
+	// lists them.
+	Pruned    int
 	ItemNames []string
 	Removed   int
 	Renamed   int
@@ -428,8 +450,27 @@ type pushOutcome struct {
 	Governance venue.PushGovernance
 }
 
-// stagedItemRow is the item row a group writes, with its collection binding
-// resolved against this transition's own writes.
+// blocksToWrite is the part of a staged group the store does not already hold
+// as it arrived (PushApplier.UnchangedBlocks). A block left out writes no block
+// row, no block history or change log row, and no audit record: nothing it
+// carries differs from what the venue holds.
+func blocksToWrite(ctx context.Context, tx store.PushApplier, projectID, stream string, g stagedGroup) ([]*model.Block, error) {
+	if len(g.Blocks) == 0 {
+		return nil, nil
+	}
+	unchanged, err := tx.UnchangedBlocks(ctx, projectID, stream, g.ItemName, g.Blocks)
+	if err != nil {
+		return nil, fmt.Errorf("compare the pushed blocks of %q with the stored ones: %w", g.ItemName, err)
+	}
+	changed := make([]*model.Block, 0, len(g.Blocks))
+	for i, b := range g.Blocks {
+		if !unchanged[i] {
+			changed = append(changed, b)
+		}
+	}
+	return changed, nil
+}
+
 // recordDeclaredOrder writes each declared item's document order, in path
 // order so two applies over one tree write the same statements.
 func recordDeclaredOrder(
@@ -458,6 +499,11 @@ func recordDeclaredOrder(
 	return nil
 }
 
+// changedBlocks reports whether the transition wrote or pruned a block.
+func (o *pushOutcome) changedBlocks() bool { return o.Stored > 0 || o.Pruned > 0 }
+
+// stagedItemRow is the item row a group writes, with its collection binding
+// resolved against this transition's own writes.
 func stagedItemRow(ctx context.Context, tx store.PushApplier, projectID, stream string, g stagedGroup) *store.Item {
 	item := &store.Item{
 		Name:     g.ItemName,

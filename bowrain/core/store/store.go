@@ -32,9 +32,9 @@ type ProjectStore interface {
 
 // StreamStore manages streams and their locks, tags and membership.
 //
-// Branching is NOT here — see StreamBranchStore. What remains is the surface a
-// store keeps whether or not it can branch: naming streams, listing them,
-// locking one, tagging it.
+// Branching lives in StreamBranchStore. This is the surface a store keeps
+// whether or not it can branch: naming streams, listing them, locking one,
+// tagging it.
 type StreamStore interface {
 	GetStream(ctx context.Context, projectID, name string) (*Stream, error)
 	ListStreams(ctx context.Context, projectID string, includeArchived bool) ([]*Stream, error)
@@ -59,10 +59,10 @@ type StreamStore interface {
 // branch, comparing it with its parent, and merging it back.
 //
 // Optional because branching is a SERVER concern. The desktop app keeps a local
-// store for offline and cached editing and works on one stream — it hardcodes
-// "main" at every call site and calls no stream verb at all — so carrying a
-// branch implementation there would be code no caller can reach, kept in step
-// with a model it never exercises.
+// store for offline and cached editing and works on one stream. It hardcodes
+// "main" at every call site and calls no stream verb. A branch implementation
+// there would be code no caller can reach, kept in step with a model it never
+// exercises.
 //
 // Assert for it rather than for a concrete store type: a concrete-type
 // assertion dies the moment the store is wrapped, which is how the access
@@ -107,15 +107,14 @@ type BlockStore interface {
 	// StoredBlock carries the block to write and, as SourceRevision, the
 	// revision of the source the caller read. A block lands only on the row it
 	// was read from, and only while that row still holds that source revision,
-	// so a push that removed the row or changed its source after the read, an
-	// inline code included, is never undone. Blocks that do not land are
+	// so a push that removed the row or changed its source after the read
+	// (an inline code included) is never undone. Blocks that do not land are
 	// reported in the result. It creates no row and no item.
 	//
-	// It keeps each row's stored context hash. That hash is the producer's: a
-	// push stores it and the producer's next push compares against it, while the
-	// properties a server step records, such as the source settlement stamp, are
-	// the server's own bookkeeping. Recomputing it over them made every settled
-	// block read as changed to the next push.
+	// It keeps each row's stored context hash, which is the producer's: the
+	// producer's next push compares against it. The properties a server step
+	// records, such as the source settlement stamp, are the server's own, and
+	// a hash over them would make every settled block read as changed.
 	WriteBackBlocks(ctx context.Context, projectID, stream string, reads []*venue.StoredBlock) (WriteBackResult, error)
 	// UpdateBlock changes one block the way a single interactive write does. It
 	// reads the block, holds its row until the write ends, passes the block to
@@ -137,36 +136,34 @@ type BlockStore interface {
 	// PruneItemBlocks removes the blocks of one item whose keys `keep` does not
 	// name, and reports how many went.
 	//
-	// It is what makes a push able to say a string is GONE. A push carries only
-	// what changed, so a deleted paragraph or a removed `t()` call sends
-	// nothing at all: storing what arrives and pruning nothing left the block
-	// in place for good — counted in the item's totals, listed in its content,
-	// queued for review, dragging the coverage a ship gate reads. The producer
-	// declares what each item it read now holds (core/venue.ItemBlockKeys) and
-	// this removes the rest.
+	// A push carries only what changed, so a deleted paragraph or a removed
+	// `t()` call sends nothing. The producer declares what each item it read
+	// now holds (core/venue.ItemBlockKeys), and this removes the rest. Without
+	// it a deleted block would stay in the item's totals, its content, the
+	// review queue and the coverage a ship gate reads.
 	//
-	// `keep` holds producer keys — the ids a caller sends, which the store maps
-	// to its own — and an empty slice is a real answer: an item whose last
-	// translatable string was deleted keeps none. Callers that mean "say
-	// nothing" must not call at all.
+	// `keep` holds producer keys, the ids a caller sends, which the store maps
+	// to its own. An empty slice is a real answer: an item whose last
+	// translatable string was deleted keeps none. A caller that means "say
+	// nothing" does not call.
 	//
 	// Scoped to one stream. A branch holding the same item at the same ids is
-	// untouched, which is what makes a prune safe to run on a branch at all.
+	// untouched, so a prune is safe to run on a branch.
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	GetBlock(ctx context.Context, projectID, stream, blockID string) (*venue.StoredBlock, error)
 	GetBlocks(ctx context.Context, query BlockQuery) ([]*venue.StoredBlock, error)
 	// CountBlocks answers a BlockQuery's totals and its per-locale status
-	// histogram in SQL, hydrating nothing. Limit and Offset are ignored — the
-	// counts describe the whole matching set — and so is Status, which is the
-	// histogram the call reports.
+	// histogram in SQL, hydrating nothing. Limit and Offset are ignored, since
+	// the counts describe the whole matching set, and so is Status, which is
+	// the histogram the call reports.
 	CountBlocks(ctx context.Context, query BlockQuery) (BlockCounts, error)
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// ListPendingReview pages the (block, locale) pairs awaiting a review
 	// decision: translatable blocks whose stored target has text and a status
 	// still below reviewed. Ordered by item then block so a session walks the
 	// project in a stable, file-grouped order. Total counts the whole queue the
-	// query scopes — with a collection filter, that collection's queue, so a
-	// caller paging a collection is never told the project's total.
+	// query scopes. With a collection filter that is the collection's queue,
+	// so a caller paging a collection is never told the project's total.
 	ListPendingReview(ctx context.Context, query PendingReviewQuery) ([]PendingReviewRef, int, error)
 	// RecordPreReview stores an agent's advice on one translation in place of
 	// any advice recorded on it before.
@@ -239,9 +236,9 @@ type ContentStore interface {
 }
 
 // PushApplier is the write surface one push performs, every call landing in
-// the same transaction. It is deliberately small — the verbs a push actually
-// uses, and no others — so that what a push can do inside a transition is a
-// readable list rather than the whole store.
+// the same transaction. It holds the verbs a push uses and no others, so what a
+// push can do inside a transition is a readable list rather than the whole
+// store.
 //
 // The reads on it are here for one reason: a push must see what the push has
 // already written. An item's collection binding is decided against items this
@@ -253,6 +250,11 @@ type PushApplier interface {
 	StoreItem(ctx context.Context, projectID, stream string, item *Item) error
 	StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error
 	StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error
+	// UnchangedBlocks reports, for each block, whether the stream already
+	// holds it exactly as StoreBlocksForItem (or StoreBlocks, for an empty
+	// itemName) would write it, read on the push's transaction. A push writes
+	// only the blocks it reports false for.
+	UnchangedBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) ([]bool, error)
 	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 	PruneItemBlocks(ctx context.Context, projectID, stream, itemName string, keep []string) (int, error)
 	UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error)
@@ -306,10 +308,10 @@ type PushApplier interface {
 	ClaimPushApply(ctx context.Context, jobID string) (bool, error)
 	RecordPushApply(ctx context.Context, jobID string, record []byte) error
 
-	// The identity verbs. A push declares a tree; which document each entry IS
-	// is resolved against what the venue holds, and acted on before any content
-	// lands — so a renamed file's blocks are written to the item that already
-	// carries its approvals rather than to a freshly minted one.
+	// The identity verbs. A push declares a tree, and the document each entry
+	// names is resolved against what the venue holds and acted on before any
+	// content lands. A renamed file's blocks are then written to the item that
+	// already carries its approvals rather than to a freshly minted one.
 	//
 	// RenameItem moves an item to a new path, keeping its id and everything
 	// hanging from it. DeleteItem removes an item the declared scope covers and
@@ -324,7 +326,7 @@ type PushApplier interface {
 // what it managed to write.
 //
 // It is asserted for by interface rather than required of ContentStore because
-// the offline SQLite store on the desktop has no push to apply — it is the
+// the offline SQLite store on the desktop has no push to apply. It is the
 // thing being pushed FROM.
 type PushApplyStore interface {
 	// ApplyPush runs fn against one transaction and commits it. An error from
