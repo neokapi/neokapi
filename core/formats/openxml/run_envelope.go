@@ -75,7 +75,7 @@ func simpleRunChild(r textRun) bool {
 	switch {
 	case r.text == sentinelTab:
 		return true
-	case r.text == "\n":
+	case r.lineBreak:
 		return true
 	case strings.HasPrefix(r.text, sentinelNoteRefPfx):
 		return true
@@ -124,7 +124,7 @@ func emitRunEnvelopes(runs []textRun) string {
 		buf.WriteString(serializeFullRPrXML(runs[i].props))
 		buf.WriteString(runChildXMLViaStrip(runs[i]))
 		envProps := runs[i].props
-		lastWasBreak := runs[i].text == "\n"
+		lastWasBreak := runs[i].lineBreak
 		j := i + 1
 		for j < len(runs) && simpleRunChild(runs[j]) {
 			cont := !runs[j].srcRunStart
@@ -145,7 +145,7 @@ func emitRunEnvelopes(runs []textRun) string {
 				break
 			}
 			buf.WriteString(runChildXMLViaStrip(runs[j]))
-			lastWasBreak = runs[j].text == "\n"
+			lastWasBreak = runs[j].lineBreak
 			j++
 		}
 		buf.WriteString("</w:r>")
@@ -158,5 +158,5 @@ func emitRunEnvelopes(runs []textRun) string {
 // sentinel, not a line break). Used to gate cross-source break→text
 // fusion in emitRunEnvelopes.
 func isPlainTextRun(r textRun) bool {
-	return !isSentinel(r.text) && r.text != "\n"
+	return !isSentinel(r.text) && !r.lineBreak
 }

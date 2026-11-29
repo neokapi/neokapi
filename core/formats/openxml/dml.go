@@ -667,7 +667,7 @@ func (p *dmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				if err != nil {
 					return err
 				}
-				runs = append(runs, textRun{text: "\n", props: runProps{}, data: raw})
+				runs = append(runs, textRun{text: "\n", props: runProps{}, data: raw, lineBreak: true})
 				runsStart, runsEnd = spanGrow(runsStart, childStart, d.EndOffset())
 
 			default:
@@ -872,7 +872,7 @@ func (p *dmlParser) buildBlock(id string, runs []textRun, partPath string) *mode
 	}
 
 	for _, run := range runs {
-		if run.text == "\n" {
+		if run.lineBreak {
 			closeActive()
 			data := run.data
 			if data == "" {
