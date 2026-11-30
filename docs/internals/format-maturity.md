@@ -861,7 +861,7 @@ Prose    P1 : TestProseP1_<subject> passes (spans, line ranges, directives, corp
 ```
 
 <!-- BEGIN: gap-analysis report (generated) -->
-## Maturity report (snapshot: 2026-11-23)
+## Maturity report (snapshot: 2026-11-30)
 
 The repository audit measures the format axes. The Prose probe runs the rung tests.
 The [dashboard](/format-maturity) shows the measurements and support declarations.
@@ -871,8 +871,8 @@ The [dashboard](/format-maturity) shows the measurements and support declaration
 - **Engine**: L0:6 · L1:9 · L2:18 · L3:5 · L4:0
 - **Vocabulary**: V0:33 · V1:5 · V2:0 · V3:0
 - **Editor**: E0:35 · E1:3 · E2:0 · E3:0 · E4:0
-- **Knowledge**: K0:8 · K1:16 · K2:14 · K3:0
-- **Corpus**: C0:24 · C1:14 · C2:0 · C3:0
+- **Knowledge**: K0:8 · K1:14 · K2:16 · K3:0
+- **Corpus**: C0:23 · C1:15 · C2:0 · C3:0
 - **Security**: S0:7 · S1:26 · S2:5 · S3:0 · S4:0
 - **Structure & Geometry**: G0:24 · G1:1 · G2:6 · G3:4 · G4:3
 - **Prose**: P0:27 · P1:0 · P2:11 · P3:0 · P4:0
@@ -899,7 +899,7 @@ The [dashboard](/format-maturity) shows the measurements and support declaration
 | `json` | maintained | L2 | V0 | E0 | K2 | C0 | S2 | G0 | P0 | review the matching release evidence from okapi-bridge |
 | `markdown` | available | L2 | V1 | E1 | K1 | C0 | S2 | G3 | P2 | review the matching release evidence from okapi-bridge |
 | `mdx` | available | L1 | V0 | E1 | K2 | C0 | S1 | G2 | P2 | test the reader with malformed input |
-| `messageformat` | maintained | L2 | V0 | E0 | K1 | C1 | S1 | G0 | P0 | review the matching release evidence from okapi-bridge |
+| `messageformat` | maintained | L2 | V0 | E0 | K2 | C1 | S1 | G0 | P0 | review the matching release evidence from okapi-bridge |
 | `mo` | available | L0 | V0 | E0 | K2 | C0 | S0 | G0 | P0 | exercise the reader and writer with a fidelity test |
 | `odf` | available | L2 | V0 | E0 | K2 | C0 | S1 | G2 | P0 | review the matching release evidence from okapi-bridge |
 | `openxml` | maintained | L2 | V1 | E0 | K1 | C0 | S1 | G4 | P0 | review the matching release evidence from okapi-bridge |
@@ -915,7 +915,7 @@ The [dashboard](/format-maturity) shows the measurements and support declaration
 | `video` | available | L0 | V0 | E0 | K0 | C0 | S0 | G0 | P0 | declare the format configuration |
 | `vtt` | maintained | L2 | V0 | E0 | K1 | C1 | S1 | G0 | P0 | review the matching release evidence from okapi-bridge |
 | `xcstrings` | maintained | L3 | V0 | E0 | K2 | C0 | S1 | G0 | P0 | none |
-| `xliff` | maintained | L2 | V1 | E0 | K1 | C0 | S2 | G2 | P0 | review the matching release evidence from okapi-bridge |
+| `xliff` | maintained | L2 | V1 | E0 | K2 | C1 | S2 | G2 | P0 | review the matching release evidence from okapi-bridge |
 | `xliff2` | maintained | L2 | V0 | E0 | K1 | C0 | S1 | G2 | P0 | review the matching release evidence from okapi-bridge |
 | `xml` | maintained | L2 | V0 | E0 | K2 | C1 | S1 | G0 | P2 | review the matching release evidence from okapi-bridge |
 | `yaml` | maintained | L2 | V0 | E0 | K1 | C1 | S1 | G0 | P2 | review the matching release evidence from okapi-bridge |
