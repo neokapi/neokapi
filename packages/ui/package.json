@@ -48,7 +48,7 @@
   },
   "devDependencies": {
     "@lexical/react": "^0.53.0",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "lexical": "^0.53.0"
   },
