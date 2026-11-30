@@ -16,6 +16,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/service"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -155,12 +156,15 @@ func TestSyncPushCommit_AnAPITokenReachesTheWorkerWithItsScopes(t *testing.T) {
 	assert.False(t, reach.Review, "and that this request could not review")
 }
 
-// The pre-check names a refused source approval by its own reason, as the
-// worker does, so a producer that acts on the pre-check keeps its approval
-// record. A refused approval of a translation keeps the reason it had.
-func TestSyncPushCommit_VerdictPrecheckNamesASourceApproval(t *testing.T) {
+// The pre-check counts a source approval the pusher may not make as sent for
+// review, once per unit, as the worker does, so a producer that acts on the
+// pre-check keeps its approval record. A refused approval of a translation
+// keeps the reason it had.
+func TestSyncPushCommit_VerdictPrecheckSendsASourceApprovalForReview(t *testing.T) {
 	srv, token := newTestServer(t)
 	pid := createProject(t, srv, token) // source language: en
+	// The proposal store the server opens on PostgreSQL in production.
+	srv.SourceProposalStore = bstore.NewSourceProposalStore(srv.ContentStore.(*bstore.PostgresStore).SQLDB())
 
 	source := venue.UnitDecision{
 		ItemName: "en.json", Unit: "b1", Variant: "en",
@@ -172,12 +176,27 @@ func TestSyncPushCommit_VerdictPrecheckNamesASourceApproval(t *testing.T) {
 		Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
 		Updated: "2026-11-28T10:00:00Z",
 	}
+	again := source
+	again.Updated = "2026-11-28T10:05:00Z"
 	rec := commitWithDecisions(t, srv, pid,
 		platauth.PermManageFiles|platauth.PermTranslate|platauth.PermViewContent, nil,
-		[]venue.UnitDecision{source, french})
+		[]venue.UnitDecision{source, again, french})
 
+	report := commitGovernance(t, rec)
+	assert.Equal(t, []venue.ProposedApprovals{{Locale: "en", Count: 1}}, report.Proposed,
+		"two records of one unit are one approval sent for review")
+	assert.Equal(t, []venue.DecisionRefusal{
+		{Locale: "fr", Kind: venue.VerdictApproval, Reason: venue.RefusedNoReviewPermission, Count: 1},
+	}, report.Refusals)
+
+	// A server that records no proposals refuses it, by its own reason.
+	srv.SourceProposalStore = nil
+	rec = commitWithDecisions(t, srv, pid,
+		platauth.PermManageFiles|platauth.PermTranslate|platauth.PermViewContent, nil,
+		[]venue.UnitDecision{source})
+	report = commitGovernance(t, rec)
+	assert.Empty(t, report.Proposed)
 	assert.Equal(t, []venue.DecisionRefusal{
 		{Locale: "en", Kind: venue.VerdictApproval, Reason: venue.RefusedSourceApproval, Count: 1},
-		{Locale: "fr", Kind: venue.VerdictApproval, Reason: venue.RefusedNoReviewPermission, Count: 1},
-	}, commitGovernance(t, rec).Refusals)
+	}, report.Refusals)
 }

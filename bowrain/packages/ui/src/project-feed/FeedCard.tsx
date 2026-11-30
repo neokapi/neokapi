@@ -234,6 +234,9 @@ export function FeedPreview({
               })}
             </Chip>
           ) : null}
+          {c.source_proposed ? (
+            <Chip>{countText({ key: "source_proposed", n: c.source_proposed }, locale)}</Chip>
+          ) : null}
         </div>
       );
     case "convergence_run": {
@@ -321,6 +324,18 @@ export function FeedPreview({
                 value: c.unreviewed ?? 0,
                 colour: "bg-prism-2",
                 label: t("Sent back", "review split"),
+              },
+              {
+                key: "source_accepted",
+                value: c.source_accepted ?? 0,
+                colour: "bg-prism-4",
+                label: t("Source accepted", "review split"),
+              },
+              {
+                key: "source_declined",
+                value: c.source_declined ?? 0,
+                colour: "bg-prism-5",
+                label: t("Source declined", "review split"),
               },
             ]}
           />

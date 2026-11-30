@@ -217,6 +217,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Counts = countsOf(ev.Data, map[string]string{
 			"files": "files_count", "blocks": "blocks_count",
 			"files_removed": "files_removed", "collections": "collections_count",
+			"source_proposed": "source_proposed",
 		})
 	case platev.EventPullCompleted:
 		a.Type = bstore.ActivityItemPulled
@@ -330,7 +331,9 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 	// Review decisions: rolled up into one row per actor, language and hour
 	// (handleEvent), so a reviewer who approves 300 blocks in a morning files
 	// a few rows rather than 300.
-	case platev.EventReviewDecided, platev.EventReviewBulkApproved:
+	// An accepted or declined source approval a push sent for review counts
+	// in the same row, under the source language.
+	case platev.EventReviewDecided, platev.EventReviewBulkApproved, platev.EventSourceApprovalDeclined:
 		locale := ev.Data["locale"]
 		if locale == "" {
 			return nil
@@ -348,13 +351,20 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		if a.Stream != "" {
 			a.Data["stream"] = a.Stream
 		}
-		if ev.Type == platev.EventReviewBulkApproved {
+		switch {
+		case ev.Type == platev.EventReviewBulkApproved:
 			n := atoiOr(ev.Data["approved"], 0)
 			if n <= 0 {
 				return nil
 			}
 			a.Counts = map[string]int{"bulk_approved": n}
-		} else {
+		case ev.Type == platev.EventSourceApprovalDeclined:
+			a.Counts = map[string]int{"source_declined": 1}
+		case ev.Data["via"] == "proposal":
+			// The accept's own decision: the approval is counted once, as
+			// the proposal it answers.
+			a.Counts = map[string]int{"source_accepted": 1}
+		default:
 			decision := ev.Data["decision"]
 			if decision == "" {
 				return nil

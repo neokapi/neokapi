@@ -53,6 +53,9 @@ describe("feed", () => {
       key: "decisions",
       n: 12,
     });
+    expect(
+      mainCount(entry("review_summary", at, { source_accepted: 2, source_declined: 1 })),
+    ).toEqual({ key: "decisions", n: 3 });
     expect(mainCount(entry("context_change", at, { term_rule: 6, add: 6 }))).toEqual({
       key: "term_rule",
       n: 6,

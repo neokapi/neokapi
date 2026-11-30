@@ -482,13 +482,37 @@ describe("client", () => {
     expect(await answering({ context: [entry], languages: [] }).reviewHome()).toEqual({
       context: [entry],
       languages: [],
+      sources: [],
       projects: [],
     });
     expect(await answering({ languages: [] }).reviewHome()).toEqual({
       context: [],
       languages: [],
+      sources: [],
       projects: [],
     });
+  });
+
+  it("reads the source approvals waiting in the inbox, and an older server's answer as none", async () => {
+    const source = {
+      workspace: "ws",
+      workspace_name: "WS",
+      project: "p",
+      project_name: "Site",
+      stream: "main",
+      locale: "en",
+      proposals: 2,
+    };
+    const answering = (body: object) =>
+      createBowrainClient({
+        baseUrl: "http://server",
+        getAccessToken: () => "t",
+        fetch: (async () => new Response(JSON.stringify(body), { status: 200 })) as typeof fetch,
+      });
+    expect((await answering({ languages: [], sources: [source] }).reviewHome())?.sources).toEqual([
+      source,
+    ]);
+    expect((await answering({ languages: [], sources: null }).reviewHome())?.sources).toEqual([]);
   });
 
   it("pages the context deck and sends a decision", async () => {

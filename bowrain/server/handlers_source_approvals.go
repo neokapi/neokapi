@@ -65,7 +65,7 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 		if !resolved {
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already decided"})
 		}
-		s.emitSourceApprovalDecision(c, platev.EventSourceApprovalDeclined, p, req.Reason)
+		s.emitSourceApprovalDecision(c, platev.EventSourceApprovalDeclined, p, source, req.Reason)
 		s.completeSourceProposalTasks(context.WithoutCancel(ctx), p, decider)
 		return c.JSON(http.StatusOK, map[string]any{"ok": true, "status": "rejected"})
 	}
@@ -78,7 +78,7 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 	// The approval blesses one revision. A block that holds another lapses
 	// the proposal, and the reviewer gets the block as it is now.
 	if venue.SourceRevision(sb.Block, proj.DefaultSourceLanguage) != p.SourceRevision {
-		s.lapseSourceApproval(c, p, decider)
+		s.lapseSourceApproval(c, p, source, decider)
 		return s.answerBlockChanged(c, p.ProjectID, &blockChangedError{current: sb}, "")
 	}
 
@@ -119,14 +119,14 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 	if refusal := firstRefusal(res); refusal != nil {
 		release()
 		if refusal.Code == change.CodeStale {
-			s.lapseSourceApproval(c, p, decider)
+			s.lapseSourceApproval(c, p, source, decider)
 			if current, gerr := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID); gerr == nil && current != nil {
 				return s.answerBlockChanged(c, p.ProjectID, &blockChangedError{current: current}, "")
 			}
 		}
 		return c.JSON(refusal.Code.HTTPStatus(), ErrorResponse{Error: refusal.Message})
 	}
-	s.emitSourceApprovalDecision(c, platev.EventSourceApprovalAccepted, p, req.Reason)
+	s.emitSourceApprovalDecision(c, platev.EventSourceApprovalAccepted, p, source, req.Reason)
 	s.completeSourceProposalTasks(context.WithoutCancel(ctx), p, decider)
 	return c.JSON(http.StatusOK, map[string]any{"ok": true, "status": "approved"})
 }
@@ -157,7 +157,7 @@ func firstRefusal(res *change.Result) *change.Error {
 
 // lapseSourceApproval closes a proposal whose source moved before it was
 // decided.
-func (s *Server) lapseSourceApproval(c *echo.Context, p *bstore.ProposedSourceChange, decider string) {
+func (s *Server) lapseSourceApproval(c *echo.Context, p *bstore.ProposedSourceChange, source, decider string) {
 	ctx := context.WithoutCancel(c.Request().Context())
 	resolved, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalLapsed, "system", "source content changed")
 	if err != nil {
@@ -166,15 +166,17 @@ func (s *Server) lapseSourceApproval(c *echo.Context, p *bstore.ProposedSourceCh
 		return
 	}
 	if resolved {
-		s.emitSourceApprovalDecision(c, platev.EventSourceApprovalLapsed, p, "source content changed")
+		s.emitSourceApprovalDecision(c, platev.EventSourceApprovalLapsed, p, source, "source content changed")
 	}
 	s.completeSourceProposalTasks(ctx, p, decider)
 }
 
 // emitSourceApprovalDecision records a reviewer's answer to a proposed
-// approval in the audit trail.
-func (s *Server) emitSourceApprovalDecision(c *echo.Context, typ platev.EventType, p *bstore.ProposedSourceChange, reason string) {
+// approval in the audit trail. source is the project's source language, under
+// which the feed counts the answer.
+func (s *Server) emitSourceApprovalDecision(c *echo.Context, typ platev.EventType, p *bstore.ProposedSourceChange, source, reason string) {
 	data := map[string]string{
+		"locale":      source,
 		"proposal_id": p.ID,
 		"block_id":    p.BlockID,
 		"item":        p.ItemName,

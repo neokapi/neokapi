@@ -518,21 +518,19 @@ func viaAPIToken(c *echo.Context) bool {
 
 // precheckPushVerdicts answers, in the request, the half of the review gate a
 // request can answer: whether the pusher holds review permission for each
-// language whose verdicts this push carries.
+// language whose verdicts this push carries. The worker checks it again, with
+// the separation-of-duties policy, where the write lands. This one tells a
+// waiting `kapi push` at once rather than after a queue.
 //
-// The worker checks it again, and checks the workspace separation-of-duties
-// policy besides, because the worker is where the write actually lands. This
-// one exists so a waiting `kapi push` is told at once rather than after a
-// queue, the same "checked here, and again in the worker" the expected-ref
-// assertion uses.
+// A missing permission is reported in the response, never a 403 for the push:
+// the content is not in question, and the pusher can be granted the
+// permission afterwards.
 //
-// A missing permission is a refusal of those verdicts, reported in the
-// response. It is not a 403 for the push: the content is not in question, and
-// refusing to store it would lose work over a permission the pusher can be
-// granted afterwards.
-//
-// A verdict under sourceLanguage is refused as venue.RefusedSourceApproval,
-// and every verdict of an API token's request as venue.RefusedTokenApproval.
+// A verdict under sourceLanguage is counted as sent for review
+// (PushGovernance.Proposed), once per unit, as the worker files it as a
+// proposal for a reviewer. A server that records no proposals refuses it as
+// venue.RefusedSourceApproval. Every verdict of an API token's request is
+// refused as venue.RefusedTokenApproval.
 func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage, sourceLanguage string) venue.PushGovernance {
 	if len(raw) == 0 {
 		return venue.PushGovernance{}
@@ -542,13 +540,19 @@ func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage, sour
 		return venue.PushGovernance{} // the worker fails a payload it cannot read
 	}
 	token := viaAPIToken(c)
+	proposing := !token && s.SourceProposalStore != nil
 	counts := map[[3]string]int{}
+	proposed := map[[2]string]bool{}
 	for _, d := range decisions {
 		if !d.CarriesVerdict() {
 			continue
 		}
 		locale := decisionLocale(d)
 		if !token && locale != "" && allowsLanguage(c, platauth.PermReview, locale) {
+			continue
+		}
+		if proposing && locale != "" && locale == sourceLanguage {
+			proposed[[2]string{d.ItemName, d.Unit}] = true
 			continue
 		}
 		reason := venue.RefusedNoReviewPermission
@@ -563,8 +567,12 @@ func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage, sour
 		}
 		counts[[3]string{locale, venue.VerdictApproval, reason}]++
 	}
+	var report venue.PushGovernance
+	if len(proposed) > 0 {
+		report.Proposed = []venue.ProposedApprovals{{Locale: sourceLanguage, Count: len(proposed)}}
+	}
 	if len(counts) == 0 {
-		return venue.PushGovernance{}
+		return report
 	}
 	refusals := make([]venue.DecisionRefusal, 0, len(counts))
 	for key, count := range counts {
@@ -578,7 +586,8 @@ func (s *Server) precheckPushVerdicts(c *echo.Context, raw json.RawMessage, sour
 		}
 		return strings.Compare(a.Kind, b.Kind)
 	})
-	return venue.PushGovernance{Refusals: refusals}
+	report.Refusals = refusals
+	return report
 }
 
 // decisionLocale reads the language out of a decision's variant, or empty when

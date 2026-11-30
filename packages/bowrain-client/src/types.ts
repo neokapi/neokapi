@@ -99,12 +99,30 @@ export interface ContextInboxEntry {
 }
 
 /**
- * The review inbox: the context waiting first, then the languages, and the
- * projects with the languages the person follows and each plan in brief.
+ * One project whose source has approvals a push sent for review that the
+ * caller may decide (sourceInboxEntry). `locale` is the source language and
+ * `proposals` the approvals waiting.
+ */
+export interface SourceInboxEntry {
+  workspace: string;
+  workspace_name: string;
+  project: string;
+  project_name: string;
+  stream: string;
+  locale: string;
+  proposals: number;
+}
+
+/**
+ * The review inbox: the context waiting first, then the languages, the source
+ * approvals a push sent for review, and the projects with the languages the
+ * person follows and each plan in brief.
  */
 export interface ReviewHome {
   context: ContextInboxEntry[];
   languages: ReviewInboxLanguage[];
+  /** Empty from a server that does not count them. */
+  sources: SourceInboxEntry[];
   projects: ReviewInboxProject[];
 }
 

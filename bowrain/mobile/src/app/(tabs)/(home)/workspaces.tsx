@@ -20,6 +20,7 @@ import {
 } from "../../../components/home/parts";
 import { useAuth } from "../../../lib/auth";
 import {
+  anyWaiting,
   countsNotice,
   hasAnswered,
   homeStep,
@@ -107,12 +108,7 @@ export default function Workspaces() {
         onMore={() => router.navigate("/review")}
       />
     );
-  } else if (
-    inbox.isSuccess &&
-    inbox.data &&
-    !summary.total.context &&
-    !summary.total.translations
-  ) {
+  } else if (inbox.isSuccess && inbox.data && !anyWaiting(summary.total)) {
     hero = <CaughtUpCard />;
   }
 
