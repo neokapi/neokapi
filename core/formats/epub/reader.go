@@ -134,7 +134,7 @@ type opfPackage struct {
 
 // opfMetadata captures the Dublin Core bibliographic fields the reader
 // surfaces as non-translatable context blocks (visible to ingestion/LLM
-// consumers, skipped by MT). dc:identifier is intentionally NOT captured —
+// consumers, skipped by MT). dc:identifier is intentionally NOT captured,
 // it is an opaque ID, not prose, and stays buried in skeleton.
 type opfMetadata struct {
 	Title       []string `xml:"http://purl.org/dc/elements/1.1/ title"`
@@ -180,7 +180,7 @@ const (
 
 // propXHTMLText names the capture under which the reader records a block's text
 // exactly as it stood in the original XHTML. Only the witness is recorded (via
-// format.RecordVerbatimText) — there are no separate verbatim bytes, because the
+// format.RecordVerbatimText), there are no separate verbatim bytes, because the
 // bytes the writer preserves are the surrounding XHTML entry, not the block.
 //
 // The package-rewrite write path (Writer.writeEPUB, taken when no skeleton store
@@ -525,8 +525,8 @@ func (r *Reader) emitOPFMetadata(ctx context.Context, ch chan<- model.PartResult
 		{"dc:creator", "", meta.Creator},
 		{"dc:subject", "", meta.Subject},
 	}
-	// A Dublin Core field is a natural key, and it is the name. Repeats — two
-	// creators, several subjects — are ordinaled within their own field, so
+	// A Dublin Core field is a natural key, and it is the name. Repeats, two
+	// creators, several subjects, are ordinaled within their own field, so
 	// adding a subject cannot rename a creator.
 	for _, g := range groups {
 		for i, t := range g.texts {
@@ -551,7 +551,7 @@ func isNCXEntry(name string, manifest map[string]opfItem) bool {
 	return false
 }
 
-// isNavEntry reports whether a ZIP entry is an EPUB3 navigation document —
+// isNavEntry reports whether a ZIP entry is an EPUB3 navigation document,
 // an XHTML manifest item carrying the `nav` property.
 func isNavEntry(name string, manifest map[string]opfItem) bool {
 	it, ok := manifest[name]
@@ -562,7 +562,7 @@ func isNavEntry(name string, manifest map[string]opfItem) bool {
 }
 
 // emitNCXLabels surfaces NCX <navLabel><text> labels as non-translatable
-// context blocks. Best-effort: a parse error simply yields no blocks.
+// context blocks. Best-effort: a parse error yields no blocks.
 func (r *Reader) emitNCXLabels(ctx context.Context, ch chan<- model.PartResult,
 	content []byte, entry string, blockCounter *int) bool {
 
@@ -673,8 +673,8 @@ func (r *Reader) emitNavLabels(ctx context.Context, ch chan<- model.PartResult,
 	return true
 }
 
-// extractAndEmitXHTML parses XHTML content and extracts translatable text,
-// writing skeleton data (structure) and emitting blocks (translatable text).
+// extractAndEmitXHTML parses XHTML content and extracts its text,
+// writing skeleton data (structure) and emitting blocks (text).
 func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartResult, content []byte, itemPath string, blockCounter *int) {
 	decoder := xml.NewDecoder(bytes.NewReader(content))
 	decoder.Strict = false
@@ -687,7 +687,7 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 	depth := 0
 
 	// path addresses each block by spine item plus its position in this
-	// document's markup — see structural_name.go.
+	// document's markup, see structural_name.go.
 	path := newXHTMLPath(itemPath)
 
 	// Pending tokens for skeleton reconstruction within a block
@@ -706,7 +706,7 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 	// they appear standalone, i.e. not inside a translatable block). When
 	// ExtractNonTranslatableContent() is on we surface their text body as a
 	// non-translatable RoleCode content block instead of burying it in opaque
-	// skeleton — visible to ingestion/LLM consumers, skipped by MT.
+	// skeleton, visible to ingestion/LLM consumers, skipped by MT.
 	verbatimElements := map[string]bool{
 		"pre": true, "code": true, "kbd": true, "samp": true,
 	}
@@ -728,35 +728,7 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 		if r.skeletonStore == nil {
 			return
 		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			skelBuf.WriteString("<")
-			writeXMLName(&skelBuf, t.Name)
-			for _, a := range t.Attr {
-				skelBuf.WriteString(" ")
-				writeXMLName(&skelBuf, a.Name)
-				skelBuf.WriteString(`="`)
-				skelBuf.WriteString(xmlEscapeAttr(a.Value))
-				skelBuf.WriteString(`"`)
-			}
-			skelBuf.WriteString(">")
-		case xml.EndElement:
-			skelBuf.WriteString("</")
-			writeXMLName(&skelBuf, t.Name)
-			skelBuf.WriteString(">")
-		case xml.CharData:
-			skelBuf.WriteString(xmlEscape(string(t)))
-		case xml.ProcInst:
-			skelBuf.WriteString("<?" + t.Target)
-			if len(t.Inst) > 0 {
-				skelBuf.WriteString(" " + string(t.Inst))
-			}
-			skelBuf.WriteString("?>")
-		case xml.Comment:
-			skelBuf.WriteString("<!--" + string(t) + "-->")
-		case xml.Directive:
-			skelBuf.WriteString("<!" + string(t) + ">")
-		}
+		skelBuf.WriteString(xmlTokenString(tok))
 	}
 
 	flushBlock := func() {
@@ -770,36 +742,25 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 				block.Properties["entry"] = itemPath
 				format.RecordVerbatimText(block, propXHTMLText, text)
 
+				frame := splitBlockFrame(pendingTokens)
+				block.SetSourceRuns(frame.runs)
 				if r.skeletonStore != nil {
-					// Write skeleton: open tags from pending tokens, ref, close tags
-					// We reconstruct the element wrappers around the ref.
-					var openTokens []xml.Token
-					var closeTokens []xml.Token
-					for _, tok := range pendingTokens {
-						switch tok.(type) {
-						case xml.StartElement:
-							openTokens = append(openTokens, tok)
-						case xml.EndElement:
-							closeTokens = append(closeTokens, tok)
-						}
-					}
-					for _, tok := range openTokens {
-						writeSkelToken(tok)
-					}
-					// Flush accumulated skeleton text, then write ref
+					// The block element's tags, and any element wrapping all
+					// of its content, frame the ref; the markup inside it
+					// rides in the runs as inline codes, so it stays where
+					// the text has it.
+					skelBuf.WriteString(frame.lead)
 					if skelBuf.Len() > 0 {
 						r.skeletonStore.WriteText(skelBuf.Bytes())
 						skelBuf.Reset()
 					}
 					r.skeletonStore.WriteRef(blockID)
-					for _, tok := range closeTokens {
-						writeSkelToken(tok)
-					}
+					skelBuf.WriteString(frame.trail)
 				}
 
 				r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 			} else {
-				// Empty block — write all pending tokens as skeleton text
+				// Empty block, write all pending tokens as skeleton text
 				for _, tok := range pendingTokens {
 					writeSkelToken(tok)
 				}
@@ -807,7 +768,7 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 			textBuf.Reset()
 			pendingTokens = nil
 		} else {
-			// No text accumulated — write any pending tokens as skeleton text
+			// No text accumulated, write any pending tokens as skeleton text
 			for _, tok := range pendingTokens {
 				writeSkelToken(tok)
 			}
@@ -815,17 +776,13 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 		}
 	}
 
-	// consumeVerbatim handles a standalone verbatim element (<pre>/<code>/
-	// <kbd>/<samp> when not already inside a translatable block and the
-	// surfacing flag is on). It consumes the element subtree and, when the
-	// content is a clean text body wrapped only in opening/closing delimiter
-	// tags, surfaces that body as a single non-translatable RoleCode content
-	// block: the delimiter tags stay in skeleton and the body rides as a Ref,
-	// so the round-trip is byte-identical to the prior skeleton-only path.
-	// Mixed/nested non-text markup, comments, an unterminated element, or an
-	// unexpected block element inside fall back to the exact prior behavior
-	// (serialize every token to skeleton) without ever swallowing a
-	// translatable block.
+	// consumeVerbatim handles a standalone verbatim element (<pre>, <code>,
+	// <kbd> or <samp> outside a translatable block, with the surfacing flag
+	// on). It consumes the element's subtree. A clean text body inside only
+	// delimiter tags becomes one non-translatable RoleCode content block:
+	// the tags stay in the skeleton and the body rides as a Ref. Mixed
+	// markup, comments, an unterminated element or a block element inside
+	// write every token to the skeleton, and no translatable block is lost.
 	consumeVerbatim := func(start xml.StartElement, step string) {
 		consumed := []xml.Token{xml.CopyToken(start)}
 		opens := []xml.Token{consumed[0]}
@@ -838,7 +795,7 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 		for elemDepth > 0 {
 			tok, err := decoder.Token()
 			if err != nil {
-				// Unterminated — fall back without swallowing any siblings.
+				// Unterminated, fall back without swallowing any siblings.
 				for _, c := range consumed {
 					writeSkelToken(c)
 				}
@@ -887,7 +844,7 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 					shapeOK = false
 				}
 			default:
-				// ProcInst/Comment/Directive inside — not a clean body.
+				// ProcInst/Comment/Directive inside, not a clean body.
 				consumed = append(consumed, xml.CopyToken(tok))
 				shapeOK = false
 			}
@@ -923,7 +880,7 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 			return
 		}
 
-		// Mixed content — preserve the exact prior skeleton-only behavior.
+		// Mixed content, preserve the exact prior skeleton-only behavior.
 		for _, c := range consumed {
 			writeSkelToken(c)
 		}
@@ -992,7 +949,7 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 			localName := t.Name.Local
 			if blockElements[localName] {
 				// Flush the enclosing element's pending text FIRST, while it
-				// is still the innermost open element — the block being
+				// is still the innermost open element, the block being
 				// flushed belongs to it, not to the one now opening.
 				if inBlock && textBuf.Len() > 0 {
 					flushBlock()
@@ -1128,18 +1085,15 @@ func (r *Reader) emitSubfiltered(ctx context.Context, ch chan<- model.PartResult
 			}
 		}
 		// Record the as-read text and owning entry on every block the
-		// sub-reader produced, the same witnesses the direct-extraction path
-		// records. The writer splices translated text into the entry's original
-		// bytes by matching on the as-read text; without the witness an edited
-		// block no longer matches anything in those bytes and the edit is
-		// silently dropped. The sub-reader cannot record either — it does not
-		// know it is inside a container.
+		// sub-reader produced, as the direct-extraction path does. The writer
+		// splices translated text into the entry's bytes by matching the
+		// as-read text, so without it an edit would be lost. The sub-reader
+		// does not know it is inside a container, so it records neither.
 		//
-		// It cannot know its ids belong to a shared space either: the html
-		// reader is a fresh instance per spine item and counts from one, so
-		// every chapter's first paragraph arrives as `tu1`. The direct-extraction
-		// path threads this book's one counter through every item; qualifying by
-		// the item's layer keeps the delegated path in that same id space.
+		// The html reader is a fresh instance per spine item and counts from
+		// one, so every chapter's first paragraph arrives as `tu1`. Qualifying
+		// ids by the item's layer keeps them in the book's one id space, as
+		// the direct-extraction path's shared counter does.
 		if pr.Part.Type == model.PartBlock {
 			if b, ok := pr.Part.Resource.(*model.Block); ok {
 				model.QualifyMemberID(b, childLayer.ID)
@@ -1199,6 +1153,41 @@ func (r *Reader) Close() error {
 	return nil
 }
 
+// xmlTokenString serializes a token as skeleton-format XML text.
+func xmlTokenString(tok xml.Token) string {
+	var buf bytes.Buffer
+	switch t := tok.(type) {
+	case xml.StartElement:
+		buf.WriteString("<")
+		writeXMLName(&buf, t.Name)
+		for _, a := range t.Attr {
+			buf.WriteString(" ")
+			writeXMLName(&buf, a.Name)
+			buf.WriteString(`="`)
+			buf.WriteString(xmlEscapeAttr(a.Value))
+			buf.WriteString(`"`)
+		}
+		buf.WriteString(">")
+	case xml.EndElement:
+		buf.WriteString("</")
+		writeXMLName(&buf, t.Name)
+		buf.WriteString(">")
+	case xml.CharData:
+		buf.WriteString(xmlEscape(string(t)))
+	case xml.ProcInst:
+		buf.WriteString("<?" + t.Target)
+		if len(t.Inst) > 0 {
+			buf.WriteString(" " + string(t.Inst))
+		}
+		buf.WriteString("?>")
+	case xml.Comment:
+		buf.WriteString("<!--" + string(t) + "-->")
+	case xml.Directive:
+		buf.WriteString("<!" + string(t) + ">")
+	}
+	return buf.String()
+}
+
 // writeXMLName writes an xml.Name as a prefixed string (e.g. "ns:local").
 func writeXMLName(buf *bytes.Buffer, name xml.Name) {
 	if name.Space != "" {
@@ -1217,7 +1206,7 @@ func writeXMLName(buf *bytes.Buffer, name xml.Name) {
 //
 // DELIBERATELY not core/xmlesc.Text. It escapes the same three
 // characters, but this pair walks runes, so invalid UTF-8 in the input becomes
-// U+FFFD rather than passing through byte-for-byte — a real difference for a
+// U+FFFD rather than passing through byte-for-byte, a real difference for a
 // reader that carries raw bytes out of a zip entry.
 func xmlEscape(s string) string {
 	var buf strings.Builder
@@ -1237,7 +1226,7 @@ func xmlEscape(s string) string {
 }
 
 // xmlEscapeAttr escapes text for XML attribute values. Rune-walking, so
-// U+FFFD-substituting on invalid UTF-8 — see xmlEscape above.
+// U+FFFD-substituting on invalid UTF-8, see xmlEscape above.
 func xmlEscapeAttr(s string) string {
 	var buf strings.Builder
 	for _, r := range s {

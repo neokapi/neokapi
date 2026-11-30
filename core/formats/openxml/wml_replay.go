@@ -15,30 +15,22 @@ import (
 	"strings"
 )
 
-// The reader brackets a paragraph's skeleton with marker refs, the device the
-// part boundaries already use (skelPartStartPrefix), so the writer can put the
-// paragraph's source bytes back in place of what it rendered. A ref that names
-// no block is inert to a writer that does not know the marker.
+// The reader brackets a paragraph's skeleton with marker refs, as the part
+// boundaries do (skelPartStartPrefix), so the writer can put the paragraph's
+// source bytes back in place of what it rendered.
 //
-//   - skelWMLRegionStart: opens a replay region ahead of a paragraph the
-//     reader holds back until it knows where a complex field ends, so the
-//     region also covers the skeleton written between that paragraph and
-//     the next while it was held.
-//   - skelWMLParaPrefix + span: the paragraph whose skeleton follows was read
-//     from these source bytes. Opens a replay region when none is open.
-//   - skelWMLParaBlockPrefix + span: the same, for a paragraph whose skeleton
-//     is its frame around one block ref; the writer can also replay the
-//     paragraph's unchanged children into a rendered block.
-//   - skelWMLRegionEnd: closes the region. The writer replays the span of the
-//     single paragraph in it when every block inside rendered to what its
-//     source runs render to.
-//   - skelWMLRegionEndSpanPrefix + span: closes a region holding several
-//     paragraphs, which a complex field crossing paragraph boundaries makes,
-//     with the source bytes of the whole stretch.
-//   - skelWMLRegionSkip: closes the region with no replay, because a paragraph
-//     in it holds revision markup the writer accepts, holds a <w:t> whose
-//     whitespace the writer repairs, was merged into a neighbour, or was
-//     dropped.
+//   - skelWMLRegionStart: opens a region ahead of a paragraph held back until
+//     a complex field ends, covering the skeleton written while it was held.
+//   - skelWMLParaPrefix + span: the following paragraph's source bytes. Opens
+//     a region when none is open.
+//   - skelWMLParaBlockPrefix + span: the same, for a paragraph framing one
+//     block ref, whose unchanged children the writer can also replay.
+//   - skelWMLRegionEnd: closes the region, replaying its one paragraph when
+//     every block rendered as its source runs do.
+//   - skelWMLRegionEndSpanPrefix + span: closes a region of several
+//     paragraphs that a complex field crosses, with the whole stretch's bytes.
+//   - skelWMLRegionSkip: closes the region with no replay. A paragraph in it
+//     holds accepted revisions or a repaired <w:t>, or was merged or dropped.
 const (
 	skelWMLRegionStart         = "@@SKEL_REGION_START@@"
 	skelWMLParaPrefix          = "@@SKEL_PARA@@"
@@ -195,11 +187,11 @@ func (p *wmlParser) replayRegionEnd(d *rawDecoder) {
 	}
 }
 
-// wmlReplayState is the writer's side of the markers: where the open region
-// began in the part buffer, whether any block inside rendered differently
-// from its source runs, the span to replay, and the spans already replayed in
-// the part, which stand in the buffer as placeholders until the part's
-// post-passes have run.
+// wmlReplayState is the writer's side of the markers. It holds where the open
+// region began in the part buffer, whether a block inside rendered unlike its
+// source runs, and the span to replay. It also holds the spans already
+// replayed, which stand in the buffer as placeholders until the part's
+// post-passes run.
 type wmlReplayState struct {
 	open      bool
 	mark      int
@@ -358,9 +350,11 @@ func wmlParagraphChildren(data []byte) ([]wmlChild, bool) {
 // replayUnchangedChildren returns rendered, the content of a paragraph the
 // writer produced from its target runs, with every direct child that rendered
 // the same from the source runs replaced by the bytes the source wrote it
-// with. The three child lists must align one to one by position and by name;
-// when they do not, which is what a run the reader merged with its neighbour
-// or a wrapper it unwrapped produces, the rendered content comes back as is.
+// with. The three child lists must align one to one by position and by name.
+// Runs the reader merged with their neighbours are matched by their text
+// (replaySplitRuns). When the lists align neither way, which is what a
+// wrapper the reader unwrapped produces, the rendered content comes back as
+// is.
 func replayUnchangedChildren(rendered, sourceRendered string, span []byte) string {
 	src, ok := wmlParagraphChildren(span)
 	if !ok || len(src) == 0 {
@@ -368,6 +362,13 @@ func replayUnchangedChildren(rendered, sourceRendered string, span []byte) strin
 	}
 	const open, close = "<w:p>", "</w:p>"
 	got, ok := wmlParagraphChildren([]byte(open + rendered + close))
+	if ok && len(got) < len(src) {
+		// The reader read some source runs as one; match them by text.
+		if out, ok := replaySplitRuns(rendered, sourceRendered, span, src); ok {
+			return out
+		}
+		return rendered
+	}
 	if !ok || len(got) != len(src) {
 		return rendered
 	}

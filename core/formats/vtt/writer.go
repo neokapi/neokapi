@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/internal/cuetext"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -133,7 +134,9 @@ func (w *Writer) writeData(part *model.Part) error {
 
 // blockText renders a cue's text from its runs. An inline code writes the
 // bytes of the code with its id in the source as read, so a translation keeps
-// the source's markup and adds none of its own. The writer refuses a cue that
+// the source's markup and adds none of its own. Text that renders as the
+// source was read is written unchanged; other text has '&', '<' and '>'
+// escaped, so it reads back as the same text. The writer refuses a cue that
 // holds a code the source does not, or text that would end the cue: the
 // string "-->", which WebVTT cue text may not hold, or a blank line followed
 // by more text.
@@ -143,14 +146,18 @@ func (w *Writer) blockText(block *model.Block) (string, error) {
 		runs, locale = block.TargetRuns(w.Locale), w.Locale
 	}
 	asRead, _ := block.SourceAsRead()
-	text, err := format.RenderWithSourceCodes(runs, asRead, nil)
+	text, unchanged, err := cuetext.Render(runs, asRead, cuetext.WebVTT)
 	if err != nil {
 		return "", format.RefuseBlock("vtt", locale, block, err)
 	}
-	if text == model.RenderRunsWithData(asRead) {
+	if unchanged {
 		return text, nil
 	}
-	if err := checkCueText(text); err != nil {
+	plain, err := cuetext.Unescaped(runs, asRead)
+	if err != nil {
+		return "", format.RefuseBlock("vtt", locale, block, err)
+	}
+	if err := checkCueText(plain); err != nil {
 		return "", format.RefuseBlock("vtt", locale, block, err)
 	}
 	return text, nil

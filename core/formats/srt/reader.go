@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/internal/cuetext"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -135,7 +136,7 @@ func (r *Reader) readContentSimple(ctx context.Context, ch chan<- model.PartResu
 
 		// Emit subtitle text as Block
 		blockCounter++
-		block := model.NewBlock(fmt.Sprintf("tu%d", blockCounter), entry.text)
+		block := model.NewRunsBlock(fmt.Sprintf("tu%d", blockCounter), cuetext.Parse(entry.text, cuetext.SRT))
 		block.Name = cueName(&names, entry.timecode)
 		block.Properties["timecode"] = entry.timecode
 		setBlockTiming(block, entry.timecode)
@@ -206,7 +207,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 		lastEnding := textLines[len(textLines)-1].lineEnding
 		r.skelText(lastEnding)
 
-		block := model.NewBlock(blockIDStr, sb.String())
+		block := model.NewRunsBlock(blockIDStr, cuetext.Parse(sb.String(), cuetext.SRT))
 		block.Name = cueName(&names, timecode)
 		block.Properties["timecode"] = timecode
 		setBlockTiming(block, timecode)
@@ -221,7 +222,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 		switch st {
 		case stateSequence:
 			if l.content == "" {
-				// Blank line between entries or leading blank lines — skeleton only
+				// Blank line between entries or leading blank lines, skeleton only
 				r.skelText(l.lineEnding)
 				continue
 			}
@@ -239,7 +240,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 
 		case stateText:
 			if strings.TrimSpace(l.content) == "" {
-				// End of entry — finish block, then write blank-line ending as skeleton
+				// End of entry, finish block, then write blank-line ending as skeleton
 				if !finishEntry() {
 					return
 				}
