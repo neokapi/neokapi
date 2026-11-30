@@ -9,19 +9,21 @@ import (
 
 // parseNativeContent walks the inner XML of a <source>/<target>/
 // <seg-source> body and builds the xliff-native IR. Unknown elements
-// are dropped (their text content is kept) — okapi's reader behaves
-// the same way.
+// are dropped (their text content is kept), as okapi's reader drops
+// them. Each element keeps its tags as read and each text node
+// its bytes as read (Spelling, Text.Raw), so an edited body keeps the
+// spelling of what the edit did not change.
 func parseNativeContent(innerXML string) *NativeContent {
 	if innerXML == "" {
 		return &NativeContent{}
 	}
 	wrapped := "<root>" + innerXML + "</root>"
-	dec := xml.NewDecoder(strings.NewReader(wrapped))
-	dec.Strict = false
+	p := &nativeParser{dec: xml.NewDecoder(strings.NewReader(wrapped)), src: wrapped}
+	p.dec.Strict = false
 
 	// Skip the root start.
 	for {
-		tok, err := dec.Token()
+		tok, err := p.dec.Token()
 		if err != nil {
 			return &NativeContent{}
 		}
@@ -29,42 +31,83 @@ func parseNativeContent(innerXML string) *NativeContent {
 			break
 		}
 	}
-	inls := parseInlines(dec, "root")
+	inls := p.parseInlines()
 	return &NativeContent{Inlines: inls}
 }
 
-// parseInlines reads tokens until the matching EndElement for parent.
-// It coalesces consecutive CharData into a single Text node.
-func parseInlines(dec *xml.Decoder, parent string) []Inline {
+// nativeParser reads one body. src is the decoder's input, so the decoder's
+// offsets slice the bytes of each token from it.
+type nativeParser struct {
+	dec *xml.Decoder
+	src string
+	// start is the offset of the last token read.
+	start int
+}
+
+// token returns the next token and records where it starts.
+func (p *nativeParser) token() (xml.Token, error) {
+	p.start = int(p.dec.InputOffset())
+	return p.dec.Token()
+}
+
+// read returns the bytes of the last token read.
+func (p *nativeParser) read() string {
+	end := int(p.dec.InputOffset())
+	if p.start < 0 || end < p.start || end > len(p.src) {
+		return ""
+	}
+	return p.src[p.start:end]
+}
+
+// parseInlines reads tokens until the end element of the element being
+// read. It coalesces consecutive CharData into a single Text node, whose
+// Raw is the bytes from its first character data to its last when they
+// decode to its content.
+func (p *nativeParser) parseInlines() []Inline {
 	var out []Inline
 	var buf strings.Builder
+	rawStart, rawEnd := -1, -1
+	spelled := true
 	flush := func() {
 		if buf.Len() > 0 {
-			out = append(out, Inline{Text: &Text{Content: buf.String()}})
+			text := &Text{Content: buf.String()}
+			if spelled && rawStart >= 0 {
+				if raw := p.src[rawStart:rawEnd]; decodesTo(raw, text.Content) {
+					text.Raw = raw
+				}
+			}
+			out = append(out, Inline{Text: text})
 			buf.Reset()
 		}
+		rawStart, rawEnd, spelled = -1, -1, true
 	}
 	for {
-		tok, err := dec.Token()
+		tok, err := p.token()
 		if err != nil {
 			flush()
 			return out
 		}
 		switch t := tok.(type) {
 		case xml.CharData:
+			if rawStart < 0 {
+				rawStart = p.start
+			}
+			rawEnd = int(p.dec.InputOffset())
 			buf.Write(t)
 		case xml.StartElement:
 			flush()
-			if in, ok := startElementToInline(dec, t); ok {
+			if in, ok := p.startElementToInline(t); ok {
 				out = append(out, in)
 			} else {
-				// Unknown element — drop the wrapper, keep the text.
-				inner := parseInlines(dec, t.Name.Local)
+				// Unknown element: drop the wrapper, keep the text. The
+				// text keeps no spelling: its bytes hold the wrapper.
+				inner := p.parseInlines()
 				for _, child := range inner {
 					if child.Text != nil {
 						buf.WriteString(child.Text.Content)
 					}
 				}
+				spelled = false
 				flush()
 			}
 		case xml.EndElement:
@@ -83,58 +126,92 @@ func parseInlines(dec *xml.Decoder, parent string) []Inline {
 // the writer round-trips every attribute, including custom-namespace
 // ones like cms:translate that the well-known semantic fields don't
 // surface.
-func startElementToInline(dec *xml.Decoder, t xml.StartElement) (Inline, bool) {
+func (p *nativeParser) startElementToInline(t xml.StartElement) (Inline, bool) {
 	attrs := copyAttrs(t.Attr)
+	open := p.read()
 	switch t.Name.Local {
 	case "g":
 		g := &G{Attrs: attrs}
-		g.Children = parseInlines(dec, "g")
+		g.Children = p.parseInlines()
+		g.Tag = Spelling{Open: open, Close: p.read()}
 		return Inline{G: g}, true
 
 	case "x":
-		// Self-closing or empty — drain any end token.
-		drainToEnd(dec, "x")
-		return Inline{X: &X{Attrs: attrs}}, true
+		// Self-closing or empty: drain any end token.
+		return Inline{X: &X{Attrs: attrs, Tag: p.drainToEnd(open)}}, true
 
 	case "bx":
-		drainToEnd(dec, "bx")
-		return Inline{Bx: &Bx{Attrs: attrs}}, true
+		return Inline{Bx: &Bx{Attrs: attrs, Tag: p.drainToEnd(open)}}, true
 
 	case "ex":
-		drainToEnd(dec, "ex")
-		return Inline{Ex: &Ex{Attrs: attrs}}, true
+		return Inline{Ex: &Ex{Attrs: attrs, Tag: p.drainToEnd(open)}}, true
 
 	case "bpt":
 		bpt := &Bpt{Attrs: attrs}
-		bpt.Inner = parseInlines(dec, "bpt")
+		bpt.Inner = p.parseInlines()
+		bpt.Tag = Spelling{Open: open, Close: p.read()}
 		return Inline{Bpt: bpt}, true
 
 	case "ept":
 		ept := &Ept{Attrs: attrs}
-		ept.Inner = parseInlines(dec, "ept")
+		ept.Inner = p.parseInlines()
+		ept.Tag = Spelling{Open: open, Close: p.read()}
 		return Inline{Ept: ept}, true
 
 	case "ph":
 		ph := &Ph{Attrs: attrs}
-		ph.Inner = parseInlines(dec, "ph")
+		ph.Inner = p.parseInlines()
+		ph.Tag = Spelling{Open: open, Close: p.read()}
 		return Inline{Ph: ph}, true
 
 	case "it":
 		it := &It{Attrs: attrs}
-		it.Inner = parseInlines(dec, "it")
+		it.Inner = p.parseInlines()
+		it.Tag = Spelling{Open: open, Close: p.read()}
 		return Inline{It: it}, true
 
 	case "mrk":
 		mrk := &Mrk{Attrs: attrs}
-		mrk.Children = parseInlines(dec, "mrk")
+		mrk.Children = p.parseInlines()
+		mrk.Tag = Spelling{Open: open, Close: p.read()}
 		return Inline{Mrk: mrk}, true
 
 	case "sub":
 		sub := &Sub{Attrs: attrs}
-		sub.Children = parseInlines(dec, "sub")
+		sub.Children = p.parseInlines()
+		sub.Tag = Spelling{Open: open, Close: p.read()}
 		return Inline{Sub: sub}, true
 	}
 	return Inline{}, false
+}
+
+// drainToEnd consumes tokens until the EndElement that closes the
+// just-opened element. encoding/xml emits an end token for self-closing
+// elements too, so this handles both `<x/>` and `<x></x>` forms. It
+// returns the element's tags as read when the element held nothing, and
+// no spelling otherwise: the writer writes such an element empty.
+func (p *nativeParser) drainToEnd(open string) Spelling {
+	depth := 1
+	empty := true
+	for depth > 0 {
+		tok, err := p.token()
+		if err != nil {
+			return Spelling{}
+		}
+		switch tok.(type) {
+		case xml.StartElement:
+			depth++
+			empty = false
+		case xml.EndElement:
+			depth--
+		default:
+			empty = false
+		}
+	}
+	if !empty {
+		return Spelling{}
+	}
+	return Spelling{Open: open, Close: p.read()}
 }
 
 // copyAttrs converts encoding/xml's attribute slice into our
@@ -150,38 +227,18 @@ func copyAttrs(in []xml.Attr) []Attr {
 	return out
 }
 
-// drainToEnd consumes tokens until the EndElement that closes the
-// just-opened element. encoding/xml emits an end token for self-closing
-// elements too, so this handles both `<x/>` and `<x></x>` forms.
-func drainToEnd(dec *xml.Decoder, name string) {
-	depth := 1
-	for depth > 0 {
-		tok, err := dec.Token()
-		if err != nil {
-			return
-		}
-		switch tok.(type) {
-		case xml.StartElement:
-			depth++
-		case xml.EndElement:
-			depth--
-		}
-	}
-}
-
 // nativeToRuns downconverts a native xliff inline tree to the generic
 // model.Run sequence consumed by tools that don't speak xliff. It
 // produces byte-identical output to parseInlineContent walking the same
-// source XML, but reuses the already-parsed *NativeContent so each
-// <source>/<target>/<seg-source> body is decoded only once (the reader
-// no longer spins up a second xml.Decoder per segment just to build the
-// generic Runs).
+// source XML. It reuses the already-parsed *NativeContent, so each
+// <source>/<target>/<seg-source> body is decoded once and no second
+// xml.Decoder runs per segment to build the generic Runs.
 //
-// The mapping is the same lossy one parseInlineContent applied: <g>/<mrk>
-// become a PcOpen…PcClose pair, paired bpt/ept and singleton ph/x/it map
+// The mapping is the same lossy one parseInlineContent applied. <g>/<mrk>
+// become a PcOpen…PcClose pair. Paired bpt/ept and singleton ph/x/it map
 // to a single inline-code run carrying the recovered native code Data and
-// equiv-text, and translatable <sub> sub-flow text rides through as
-// trailing Text runs (one per sub Text node, in tree order).
+// equiv-text. Translatable <sub> sub-flow text rides through as trailing
+// Text runs (one per sub Text node, in tree order).
 func nativeToRuns(nc *NativeContent) []model.Run {
 	if nc == nil || len(nc.Inlines) == 0 {
 		return nil

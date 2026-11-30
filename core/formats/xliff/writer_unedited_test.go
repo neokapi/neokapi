@@ -126,7 +126,7 @@ func TestEditedUnitIsRendered(t *testing.T) {
 			b.SetTargetRuns("fr", []model.Run{model.TextR("<p>x & y</p>")})
 		})
 		assert.Contains(t, got, `<source><![CDATA[<p>a & b</p>]]></source>`, "the source is as read")
-		assert.Contains(t, got, `<target>&lt;p>x &amp; y&lt;/p></target>`)
+		assert.Contains(t, got, `<target><![CDATA[<p>x & y</p>]]></target>`, "the edit is written into the section it was made in")
 	})
 
 	t.Run("a source edited beside an empty target", func(t *testing.T) {

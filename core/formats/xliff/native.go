@@ -108,6 +108,11 @@ func (a *TargetBodyNativeAnnotation) TypeName() string { return "xliff:target-bo
 // element, so we replace the whole element instead.
 type TargetAttrsAnnotation struct {
 	Attrs []Attr
+	// Open and Close are the element's start and end tags as read, so an
+	// edited target keeps its qualified name (`<xlf:target>`) and the
+	// spelling of its attributes. Close is empty for a self-closing target.
+	Open  string `json:",omitempty"`
+	Close string `json:",omitempty"`
 }
 
 // AnnotationType identifies the annotation key.
@@ -175,27 +180,47 @@ type Attr struct {
 // Text is a plain text node. Content is the unescaped text.
 type Text struct {
 	Content string
+	// Raw is the node's bytes as read (entity and character references,
+	// CDATA sections, comments), when they decode to Content. The writer
+	// writes the parts of Raw an edit left unchanged (respell), so a
+	// reference the document used is not respelled. Empty when the reader
+	// kept no spelling, and the text is then escaped.
+	Raw string `json:",omitempty"`
+}
+
+// Spelling holds an element's start and end tags as the reader read them:
+// its qualified name, its attributes with their quotes and the white space
+// between them. Close is empty for a self-closing element. The zero value
+// says the reader kept no spelling, and the writer renders the tags from
+// the element's name and attributes.
+type Spelling struct {
+	Open  string `json:",omitempty"`
+	Close string `json:",omitempty"`
 }
 
 // G is the <g> generic group element. Wraps inline children.
 type G struct {
 	Attrs    []Attr
+	Tag      Spelling `json:",omitzero"`
 	Children []Inline
 }
 
 // X is the standalone <x> placeholder (no children, no data).
 type X struct {
 	Attrs []Attr
+	Tag   Spelling `json:",omitzero"`
 }
 
 // Bx is the begin-half of a paired placeholder with no data content.
 type Bx struct {
 	Attrs []Attr
+	Tag   Spelling `json:",omitzero"`
 }
 
 // Ex is the end-half of a paired placeholder with no data content.
 type Ex struct {
 	Attrs []Attr
+	Tag   Spelling `json:",omitzero"`
 }
 
 // Bpt is the begin-half of a paired placeholder. Inner contains the
@@ -203,18 +228,21 @@ type Ex struct {
 // translatable sub-flows.
 type Bpt struct {
 	Attrs []Attr
+	Tag   Spelling `json:",omitzero"`
 	Inner []Inline
 }
 
 // Ept is the end-half of a paired placeholder.
 type Ept struct {
 	Attrs []Attr
+	Tag   Spelling `json:",omitzero"`
 	Inner []Inline
 }
 
 // Ph is the standalone placeholder with native code data inside.
 type Ph struct {
 	Attrs []Attr
+	Tag   Spelling `json:",omitzero"`
 	Inner []Inline
 }
 
@@ -222,18 +250,21 @@ type Ph struct {
 // the other half lives in a different segment.
 type It struct {
 	Attrs []Attr
+	Tag   Spelling `json:",omitzero"`
 	Inner []Inline
 }
 
 // Mrk is the <mrk> annotation marker.
 type Mrk struct {
 	Attrs    []Attr
+	Tag      Spelling `json:",omitzero"`
 	Children []Inline
 }
 
 // Sub is a translatable sub-flow nested inside an inline code.
 type Sub struct {
 	Attrs    []Attr
+	Tag      Spelling `json:",omitzero"`
 	Children []Inline
 }
 

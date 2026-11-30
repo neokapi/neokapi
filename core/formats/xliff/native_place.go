@@ -207,20 +207,16 @@ func writeFromRuns(b *strings.Builder, inls []Inline, runs []model.Run, opts ren
 			}
 			open = open[:len(open)-1]
 			if in.G != nil {
-				b.WriteString("</g>")
+				opts.writeEndTag(b, "g", in.G.Tag)
 			} else {
-				b.WriteString("</mrk>")
+				opts.writeEndTag(b, "mrk", in.Mrk.Tag)
 			}
 		case in.G != nil:
 			open = append(open, in)
-			b.WriteString("<g")
-			writeAttrs(b, in.G.Attrs)
-			b.WriteString(">")
+			opts.writeStartTag(b, "g", in.G.Attrs, in.G.Tag)
 		case in.Mrk != nil:
 			open = append(open, in)
-			b.WriteString("<mrk")
-			writeAttrs(b, in.Mrk.Attrs)
-			b.WriteString(">")
+			opts.writeStartTag(b, "mrk", in.Mrk.Attrs, in.Mrk.Tag)
 		default:
 			// A code that stands alone, written whole. The text runs after
 			// it fill the sub-flows inside it, as the reader gave them.

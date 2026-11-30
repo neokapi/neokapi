@@ -250,22 +250,6 @@ func opsMatrix() []opsFixture {
 			format: "xliff", template: "xliff.xlf.tmpl", target: "fr",
 			respelled: []respelling{
 				{
-					from: `we <bpt id="3">&lt;b&gt;</bpt>`, to: `we <bpt id="3">&lt;b></bpt>`,
-					edition: sourceEdition, reason: xliffRendersEdited,
-				},
-				{
-					from: `&lt;/b&gt;</ept> <ph id="4">%s</ph></source>`, to: `&lt;/b></ept> <ph id="4">%s</ph></source>`,
-					edition: sourceEdition, reason: xliffRendersEdited,
-				},
-				{
-					from: `nous <bpt id="3">&lt;b&gt;</bpt>`, to: `nous <bpt id="3">&lt;b></bpt>`,
-					edition: targetEdition, reason: xliffRendersEdited,
-				},
-				{
-					from: `&lt;/b&gt;</ept> <ph id="4">%s</ph></target>`, to: `&lt;/b></ept> <ph id="4">%s</ph></target>`,
-					edition: targetEdition, reason: xliffRendersEdited,
-				},
-				{
 					from: `<target><mrk mtype="seg" mid="1">Les cuisiniers`, to: `<target state="needs-review-translation"><mrk mtype="seg" mid="1">Les cuisiniers`,
 					edition: sourceEdition, reason: xliffMarksReview,
 				},
@@ -279,12 +263,6 @@ func opsMatrix() []opsFixture {
 		{format: "yaml", template: "yaml.yaml.tmpl"},
 	}
 }
-
-// xliffRendersEdited is why the XLIFF 1.2 writer respells a code's content in
-// an element an operation edited: it renders that element from the parsed
-// tree, which keeps no record of a > written as &gt;. An element nothing
-// edited is written as it was read (#3906).
-const xliffRendersEdited = "the writer renders an edited element's code content from the parsed tree, which keeps no record of a > written as &gt;"
 
 // xliffMarksReview is why an edit of an XLIFF 1.2 source segment changes the
 // <target> beside it: the writer marks the translation paired with the
