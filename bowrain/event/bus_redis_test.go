@@ -3,8 +3,11 @@ package event
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,42 +21,107 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-// startRedis starts a throwaway Redis and returns its URL. Each test gets its
-// own container so streams and consumer groups stay isolated. Exercises real
+// startRedis returns the URL of a Redis with nothing in it. Exercises real
 // Redis Streams (XADD/XREAD/XREADGROUP), the same code path as ElastiCache in
 // production, per the no-mocks rule.
+//
+// Every test in the package shares one server, started by the first test that
+// asks and stopped by TestMain, and each test empties it first. The tests here
+// do not run in parallel, so emptying the server isolates them as a container
+// each did. One start per package is one request to the container runtime,
+// where a container per test made two dozen, each a chance for a loaded
+// machine to miss the startup deadline.
+//
+// An already-running Redis opts in through BOWRAIN_TEST_REDIS_URL, the way
+// pgtest's BOWRAIN_TEST_POSTGRES_URL does, so these run on a machine with no
+// container runtime.
 func startRedis(t *testing.T) string {
 	t.Helper()
-	// An already-running Redis opts in, the way pgtest's
-	// BOWRAIN_TEST_POSTGRES_URL does, so these run on a machine with no
-	// container runtime. Each test flushes it, since they share one instance
-	// where a container per test would isolate them.
-	if url := os.Getenv("BOWRAIN_TEST_REDIS_URL"); url != "" {
-		opts, err := redis.ParseURL(url)
-		require.NoError(t, err)
-		client := redis.NewClient(opts)
-		require.NoError(t, client.FlushAll(context.Background()).Err())
-		require.NoError(t, client.Close())
-		return url
+	url := os.Getenv("BOWRAIN_TEST_REDIS_URL")
+	if url == "" {
+		if testing.Short() {
+			t.Skip("skipping Redis container test in -short mode")
+		}
+		sharedRedis.once.Do(startSharedRedis)
+		require.NoError(t, sharedRedis.err, "start the package's Redis container")
+		url = sharedRedis.url
 	}
-	if testing.Short() {
-		t.Skip("skipping Redis container test in -short mode")
-	}
+	opts, err := redis.ParseURL(url)
+	require.NoError(t, err)
+	client := redis.NewClient(opts)
+	defer func() { _ = client.Close() }()
+	require.NoError(t, client.FlushAll(context.Background()).Err())
+	return url
+}
+
+// sharedRedis is the package's one Redis container.
+var sharedRedis struct {
+	once      sync.Once
+	container testcontainers.Container
+	url       string
+	err       error
+}
+
+// startSharedRedis starts the package's Redis container. A start that fails
+// says why: what the runtime answered, how long it took, and the container's
+// state and log.
+func startSharedRedis() {
 	ctx := context.Background()
+	begun := time.Now()
 	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		Image:        testimage.Redis,
 		ExposedPorts: []string{"6379/tcp"},
-		WaitingFor:   wait.ForLog("Ready to accept connections").WithStartupTimeout(30 * time.Second),
-		Started:      true,
+		// The server logs that it is ready before the runtime may forward the
+		// mapped port, so the wait also needs a connection through that port
+		// to be answered.
+		WaitingFor: wait.ForAll(
+			wait.ForLog("Ready to accept connections"),
+			wait.ForListeningPort("6379/tcp"),
+		).WithDeadline(time.Minute),
+		Started: true,
 	})
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = container.Terminate(context.Background()) })
-
+	sharedRedis.container = container
+	if err != nil {
+		sharedRedis.err = fmt.Errorf("after %s: %w%s", time.Since(begun).Round(time.Millisecond), err, containerReport(container))
+		return
+	}
 	host, err := container.Host(ctx)
-	require.NoError(t, err)
+	if err != nil {
+		sharedRedis.err = err
+		return
+	}
 	port, err := container.MappedPort(ctx, "6379/tcp")
-	require.NoError(t, err)
-	return "redis://" + host + ":" + port.Port()
+	if err != nil {
+		sharedRedis.err = err
+		return
+	}
+	sharedRedis.url = "redis://" + host + ":" + port.Port()
+}
+
+// containerReport is the state and log of a container that did not start.
+func containerReport(c testcontainers.Container) string {
+	if c == nil {
+		return " (no container was created)"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var out strings.Builder
+	if st, err := c.State(ctx); err == nil {
+		fmt.Fprintf(&out, "\ncontainer state: %s, exit code %d, error %q", st.Status, st.ExitCode, st.Error)
+	}
+	if r, err := c.Logs(ctx); err == nil {
+		logs, _ := io.ReadAll(r)
+		_ = r.Close()
+		fmt.Fprintf(&out, "\ncontainer log:\n%s", logs)
+	}
+	return out.String()
+}
+
+// stopSharedRedis stops the package's Redis container, if a test started it.
+func stopSharedRedis() {
+	if sharedRedis.container != nil {
+		_ = sharedRedis.container.Terminate(context.Background())
+	}
 }
 
 // newRedisBus starts a throwaway Redis and returns an event bus on it.

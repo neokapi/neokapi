@@ -363,35 +363,56 @@ func TestRedisFanoutStuckSubscriberDoesNotDelayTheOthers(t *testing.T) {
 	url := startRedis(t)
 	bus := newRedisBusAt(t, url)
 
+	// The stuck subscriber takes one event and never returns from it, so its
+	// buffer then fills and stays full.
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	bus.SubscribeAll(func(platev.Event) { <-release })
+	took := make(chan struct{}, 1)
+	stuck := bus.SubscribeAll(func(platev.Event) {
+		select {
+		case took <- struct{}{}:
+		default:
+		}
+		<-release
+	})
 	var got atomic.Int64
 	bus.SubscribeAll(func(platev.Event) { got.Add(1) })
+	bus.Publish(platev.Event{Type: "test.stuck"})
+	select {
+	case <-took:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stuck subscriber never received its first event")
+	}
 
-	// Enough events to fill the stuck subscriber's buffer twice over.
+	// Enough events to fill the stuck subscriber's buffer twice over. The
+	// tail's waits for it are counted rather than timed, so a loaded machine
+	// can neither hide a wait nor pass a slow round trip off as one.
 	const events = 2*fanoutBuffer + 100
-	start := time.Now()
 	for range events {
 		bus.Publish(platev.Event{Type: "test.stuck"})
 	}
-	require.Eventually(t, func() bool { return got.Load() == events }, 10*time.Second, 5*time.Millisecond,
+	require.Eventually(t, func() bool { return got.Load() == events+1 }, 10*time.Second, 5*time.Millisecond,
 		"the subscriber that reads receives every event")
-	assert.Less(t, time.Since(start), 10*fanoutWait+time.Second,
-		"the stuck subscriber was waited for once, not once per event")
+	assert.EqualValues(t, 1, fanoutWaits(bus, stuck), "the stuck subscriber was waited for once, not once per event")
 
 	// Subscribing and unsubscribing do not wait on the stuck subscriber.
-	start = time.Now()
+	start := time.Now()
 	other := bus.Subscribe("test.other", func(platev.Event) {})
 	bus.Unsubscribe(other)
 	assert.Less(t, time.Since(start), time.Second)
 
 	// The events keep arriving for the one that reads.
 	before := got.Load()
-	start = time.Now()
 	bus.Publish(platev.Event{Type: "test.stuck"})
 	require.Eventually(t, func() bool { return got.Load() == before+1 }, 5*time.Second, time.Millisecond)
-	assert.Less(t, time.Since(start), fanoutWait, "a subscriber that is behind is not waited for again")
+	assert.EqualValues(t, 1, fanoutWaits(bus, stuck), "a subscriber that is behind is not waited for again")
+}
+
+// fanoutWaits is how many times the tail waited for room in sub's buffer.
+func fanoutWaits(bus *RedisEventBus, sub *platev.Subscription) int64 {
+	bus.fanMu.Lock()
+	defer bus.fanMu.Unlock()
+	return bus.fanout[sub.ID].waits.Load()
 }
 
 // streamEventIDs reads the ids of the events the stream holds.
@@ -430,8 +451,13 @@ func TestRedisPublishRacingCloseLosesNothingInSilence(t *testing.T) {
 			}
 		}()
 	}
-	// The close lands while the publishers are part way through.
-	require.Eventually(t, func() bool { return len(streamEventIDs(t, admin)) > 0 }, 5*time.Second, time.Millisecond)
+	// The close lands while the publishers are part way through, once the
+	// first event is on the stream. The blocking read returns when that write
+	// lands, and the publisher gives one write publishTimeout.
+	_, err = admin.XRead(context.Background(), &redis.XReadArgs{
+		Streams: []string{defaultEventStream, "0"}, Count: 1, Block: bus.publishTimeout,
+	}).Result()
+	require.NoError(t, err, "no event reached the stream within one write's timeout; the bus logged:\n%s", logs.String())
 	bus.Close()
 	done.Wait()
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -40,6 +41,8 @@ type fanoutSub struct {
 	// behind says the tail waited for room in ch in vain. The tail alone
 	// reads and writes it.
 	behind bool
+	// waits counts the times the tail waited for room in ch.
+	waits atomic.Int64
 }
 
 // addFanout registers a fan-out subscription and starts the tail reader when
@@ -176,6 +179,7 @@ func (b *RedisEventBus) deliverFanout(ctx context.Context, msgID string, ev plat
 	wait, cancel := context.WithTimeout(ctx, fanoutWait)
 	defer cancel()
 	for _, fs := range full {
+		fs.waits.Add(1)
 		select {
 		case fs.ch <- ev:
 		case <-wait.Done():
