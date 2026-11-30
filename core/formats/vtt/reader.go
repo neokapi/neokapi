@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/internal/cuetext"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
 )
@@ -198,7 +199,7 @@ func (r *Reader) readContentSimple(ctx context.Context, ch chan<- model.PartResu
 
 		// Emit cue text as Block
 		blockCounter++
-		block := model.NewBlock(fmt.Sprintf("tu%d", blockCounter), cue.text)
+		block := model.NewRunsBlock(fmt.Sprintf("tu%d", blockCounter), cuetext.Parse(cue.text, cuetext.WebVTT))
 		block.Name = cueName(&names, cue.identifier, cue.timecode)
 		block.Properties["timecode"] = cue.timecode
 		setBlockTiming(block, cue.timecode)
@@ -207,7 +208,7 @@ func (r *Reader) readContentSimple(ctx context.Context, ch chan<- model.PartResu
 		}
 		// No positional `index` property: nothing reads it, the writer does not
 		// need it, and Block.Properties is hashed into the context signal
-		// (model.ComputeContextHash) — so a reader-invented counter there would
+		// (model.ComputeContextHash), so a reader-invented counter there would
 		// undo the naming above and make every cue after a deletion look changed.
 		if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block}) {
 			return
@@ -219,7 +220,7 @@ func (r *Reader) readContentSimple(ctx context.Context, ch chan<- model.PartResu
 func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartResult, locale model.LocaleID) {
 	// Read the full content to preserve exact bytes, bounded by the shared
 	// safeio byte budget so an unbounded/oversized stream fails with a typed
-	// error (identical limit across CLI/server/WASM — see core/safeio).
+	// error (identical limit across CLI/server/WASM, see core/safeio).
 	data, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("vtt: reading: %w", err)}
@@ -396,7 +397,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 
 		// Emit cue text as Block. See the simple walk for why there is no
 		// positional `index` property.
-		block := model.NewBlock(blockIDStr, cue.text)
+		block := model.NewRunsBlock(blockIDStr, cuetext.Parse(cue.text, cuetext.WebVTT))
 		block.Name = cueName(&names, cue.identifier, cue.timecode)
 		block.Properties["timecode"] = cue.timecode
 		setBlockTiming(block, cue.timecode)
@@ -409,8 +410,8 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 	}
 }
 
-// emitStyleBlockSkeleton consumes a WebVTT STYLE block — the "STYLE" keyword
-// line followed by embedded CSS up to the next blank line / EOF — and surfaces
+// emitStyleBlockSkeleton consumes a WebVTT STYLE block, the "STYLE" keyword
+// line followed by embedded CSS up to the next blank line / EOF, and surfaces
 // the CSS body as a single non-translatable RoleCode content block. The STYLE
 // keyword line stays in the skeleton and the CSS body rides as a skeleton ref,
 // so the block round-trips byte-exact. It returns the next line index and
@@ -473,7 +474,7 @@ func isStyleHeader(line string) bool {
 //
 // A STYLE block has no key of its own: WebVTT gives it a keyword and a body and
 // nothing else. It is named "style", and the shared NameBuilder appends an
-// ordinal only for a second one in the same file — which is both rare and the
+// ordinal only for a second one in the same file, which is both rare and the
 // smallest scope available. What it is not is a count that also advances for
 // cues, so a STYLE block cannot shift the name of the cue after it.
 func newStyleBlock(id, css string, locale model.LocaleID, names *model.NameBuilder) *model.Block {
@@ -487,9 +488,9 @@ func newStyleBlock(id, css string, locale model.LocaleID, names *model.NameBuild
 	return block
 }
 
-// emitNoteBlockSkeleton consumes a WebVTT NOTE comment block — the "NOTE"
+// emitNoteBlockSkeleton consumes a WebVTT NOTE comment block, the "NOTE"
 // keyword line (optionally with inline comment text) followed by any
-// continuation lines up to the next blank line / EOF — and carries its comment
+// continuation lines up to the next blank line / EOF, and carries its comment
 // text on a single non-translatable Data part. Every raw line of the block is
 // written to the skeleton verbatim, so it round-trips byte-exact, and the
 // adjacent cue is no longer mis-parsed. It returns the next line index and
@@ -529,8 +530,8 @@ func isNoteHeader(line string) bool {
 
 // noteText builds the comment text carried on a NOTE Data part: the inline text
 // after the "NOTE" keyword (if any) joined with the continuation lines. The form
-// is purely informational metadata — the block round-trips from the verbatim
-// skeleton bytes, not from this text — so a simple newline join is sufficient.
+// is purely informational metadata, the block round-trips from the verbatim
+// skeleton bytes, not from this text, so a simple newline join is sufficient.
 func noteText(firstContent string, bodyLines []string) string {
 	var parts []string
 	if inline := strings.TrimLeft(strings.TrimPrefix(firstContent, "NOTE"), " \t"); inline != "" {
@@ -605,7 +606,7 @@ func splitRawLines(data []byte) []rawLine {
 func (r *Reader) parseCues() ([]*vttCue, string) {
 	// Bound the streamed read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
-	// across CLI/server/WASM — see core/safeio); the cues accumulate in
+	// across CLI/server/WASM, see core/safeio); the cues accumulate in
 	// memory, so this is a whole-document read.
 	scanner := bufio.NewScanner(safeio.DefaultBudget().Reader(r.Doc.Reader))
 	var cues []*vttCue

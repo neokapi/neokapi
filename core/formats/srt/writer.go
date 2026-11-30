@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/internal/cuetext"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -170,20 +171,22 @@ func (w *Writer) writeBlock(part *model.Part) error {
 
 // blockText renders a cue's text from its runs. An inline code writes the
 // bytes of the code with its id in the source as read, so a translation keeps
-// the source's markup and adds none of its own. The writer refuses a cue that
-// holds a code the source does not, or text that would end the cue and start
-// another: a blank line followed by more text, or a timecode line.
+// the source's markup and adds none of its own. SRT has no escape, so the
+// writer refuses text that would read back as markup, such as a typed "<b>".
+// It also refuses a cue that holds a code the source does not, or text that
+// would end the cue and start another: a blank line followed by more text, or
+// a timecode line.
 func (w *Writer) blockText(block *model.Block) (string, error) {
 	runs, locale := block.SourceRuns(), model.LocaleID("")
 	if !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
 		runs, locale = block.TargetRuns(w.Locale), w.Locale
 	}
 	asRead, _ := block.SourceAsRead()
-	text, err := format.RenderWithSourceCodes(runs, asRead, nil)
+	text, unchanged, err := cuetext.Render(runs, asRead, cuetext.SRT)
 	if err != nil {
 		return "", format.RefuseBlock("srt", locale, block, err)
 	}
-	if text == model.RenderRunsWithData(asRead) {
+	if unchanged {
 		return text, nil
 	}
 	if err := checkCueText(text); err != nil {

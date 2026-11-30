@@ -1,6 +1,6 @@
 # WebVTT format specification.
 #
-# Single-variant filter — no variants block. WebVTT subtitle files are
+# Single-variant filter, no variants block. WebVTT subtitle files are
 # plain text with a "WEBVTT" header followed by cue blocks: an optional
 # cue identifier line, a timecode line ("HH:MM:SS.mmm --> HH:MM:SS.mmm"
 # with optional settings), and one or more text lines terminated by a
@@ -10,13 +10,13 @@
 # Format id `okf_vtt` matches the bridge composite schema. Upstream
 # Okapi 1.47.0 ships the filter under okapi/filters/subtitles/ and
 # exercises it through three test classes:
-#   - VTTFilterTest (7 @Test methods) — extraction behavior
-#   - VTTSkeletonWriterTest (21 @Test methods) — writer / line wrapping
-#   - RoundTripVttIT + VttXliffCompareIT (3 @Test methods) — IT roundtrip
+#   - VTTFilterTest (7 @Test methods), extraction behavior
+#   - VTTSkeletonWriterTest (21 @Test methods), writer / line wrapping
+#   - RoundTripVttIT + VttXliffCompareIT (3 @Test methods), IT roundtrip
 # This spec groups them into 7 user-facing features capturing what the
 # native reader actually produces. Output-side line wrapping (split
 # words, max chars per line, CJK handling) is documented as config keys
-# only — those are writer-time behaviors that the reader-only
+# only, those are writer-time behaviors that the reader-only
 # assertion vocabulary in this spec cannot express.
 #
 # Authoring notes:
@@ -26,7 +26,7 @@
 #     line cues therefore carry literal "\n" between text lines.
 #   - The native reader does NOT merge captions by sentence (Okapi's
 #     mergeCaptions=true default behavior). Every cue produces its own
-#     Block. The features below reflect this divergence — each cue is
+#     Block. The features below reflect this divergence, each cue is
 #     a separate Block, no example asserts merged-cue text.
 #   - Config keys mirror Okapi's VTTParameters / SubtitleParameters
 #     (also exposed by the bridge composite schema's `extraction` /
@@ -133,7 +133,7 @@ features:
       carries the verbatim timecode line. The WEBVTT header and any
       cue identifiers flow out as Data parts and are not translatable.
     spec_refs:
-      - "W3C WebVTT §4.1 WebVTT file structure — cue block (https://www.w3.org/TR/webvtt1/#webvtt-cue-block)"
+      - "W3C WebVTT §4.1 WebVTT file structure, cue block (https://www.w3.org/TR/webvtt1/#webvtt-cue-block)"
     examples:
       - name: single_cue
         origin: "authored: minimal WEBVTT file with one cue"
@@ -142,13 +142,13 @@ features:
         first_block_text: "Hello world"
       - name: two_cues_in_sequence
         origin: "authored: two cues without sentence-terminating punctuation (mergeCaptions trigger)"
-        # bridge bug — Okapi VTTFilter defaults to mergeCaptions=true,
+        # bridge bug, Okapi VTTFilter defaults to mergeCaptions=true,
         # joining adjacent cues whose first cue does not end with
         # sentence-terminating punctuation into a single TextUnit. Native
         # reader emits one Block per cue unconditionally per spec
         # semantics. Tracked separately.
         expected_fail: |
-          bridge bug — Okapi VTTFilter defaults to mergeCaptions=true and
+          bridge bug, Okapi VTTFilter defaults to mergeCaptions=true and
           merges the two cues into a single block because the first cue
           text lacks sentence-terminating punctuation. Native emits one
           Block per cue per spec semantics. Tracked separately.
@@ -181,14 +181,14 @@ features:
     examples:
       - name: chapter_numbers
         origin: "authored: two numbered cues (chapter-style identifiers `1` and `2`)"
-        # bridge bug — Okapi VTTFilter defaults to mergeCaptions=true,
+        # bridge bug, Okapi VTTFilter defaults to mergeCaptions=true,
         # collapsing the two chapter-numbered cues into a single block,
         # and additionally joins intra-cue lines with spaces rather than
         # preserving newlines. Native emits one Block per cue with
         # original line endings preserved per spec semantics. Tracked
         # separately.
         expected_fail: |
-          bridge bug — Okapi VTTFilter defaults to mergeCaptions=true and
+          bridge bug, Okapi VTTFilter defaults to mergeCaptions=true and
           joins intra-cue lines with spaces, so the two chapter cues
           collapse to a single block whose text has spaces where newlines
           should be. Native emits one Block per cue with line endings
@@ -218,19 +218,19 @@ features:
       WebVTT cue settings (alignment, position, line, size, region
       identifier) appear after the time range on the timecode line.
       The native reader treats the entire timecode line as one opaque
-      string — settings are preserved verbatim on the Block's
+      string, settings are preserved verbatim on the Block's
       `timecode` Property. Cue text is extracted unchanged.
     spec_refs:
       - "W3C WebVTT §4.1 cue settings (alignment, line, position, size, region) (https://www.w3.org/TR/webvtt1/)"
     examples:
       - name: align_and_line
         origin: "authored: two cues with align:middle line:84% settings"
-        # bridge bug — Okapi VTTFilter defaults to mergeCaptions=true and
+        # bridge bug, Okapi VTTFilter defaults to mergeCaptions=true and
         # joins intra-cue lines with spaces, so the two cue-settings cues
         # collapse to a single block. Native emits one Block per cue with
         # line endings preserved per spec semantics. Tracked separately.
         expected_fail: |
-          bridge bug — Okapi VTTFilter defaults to mergeCaptions=true and
+          bridge bug, Okapi VTTFilter defaults to mergeCaptions=true and
           joins intra-cue lines with spaces, so the two cues with
           align/line settings collapse to a single block. Native emits
           one Block per cue with line endings preserved per spec
@@ -262,16 +262,16 @@ features:
       text contains literal newlines between segments. This preserves
       author-intended line breaks for downstream MT and review.
     spec_refs:
-      - "W3C WebVTT §4.1 cue payload — line breaks honored within a cue"
+      - "W3C WebVTT §4.1 cue payload, line breaks honored within a cue"
     examples:
       - name: three_line_cue
         origin: "authored: single cue spanning three text lines"
-        # bridge bug — Okapi VTTFilter joins intra-cue lines with single
+        # bridge bug, Okapi VTTFilter joins intra-cue lines with single
         # spaces rather than preserving the original line endings.
         # Native reader keeps literal newlines between cue lines per
         # spec semantics. Tracked separately.
         expected_fail: |
-          bridge bug — Okapi VTTFilter joins intra-cue lines with spaces
+          bridge bug, Okapi VTTFilter joins intra-cue lines with spaces
           ("Line one Line two Line three.") rather than preserving the
           original newlines. Native keeps literal "\n" between lines per
           spec semantics. Tracked separately.
@@ -280,14 +280,14 @@ features:
         first_block_text: "Line one\nLine two\nLine three."
       - name: two_line_cues_with_punctuation
         origin: "authored: two two-line cues, both ending with sentence punctuation"
-        # bridge bug — Okapi VTTFilter joins intra-cue lines with single
+        # bridge bug, Okapi VTTFilter joins intra-cue lines with single
         # spaces rather than preserving the original line endings. Both
         # cues end with sentence punctuation so mergeCaptions does not
         # collapse them, but each block's text has spaces where newlines
         # should be. Native preserves "\n" between lines per spec
         # semantics. Tracked separately.
         expected_fail: |
-          bridge bug — Okapi VTTFilter joins intra-cue lines with spaces
+          bridge bug, Okapi VTTFilter joins intra-cue lines with spaces
           rather than preserving newlines, so each block's text reads
           "Thanks everyone for joining us today." instead of carrying
           a literal "\n" between lines. Native preserves line endings
@@ -309,43 +309,44 @@ features:
 
   # ── Inline markup preserved verbatim ───────────────────────────────
   - id: inline_markup_preserved
-    name: Voice spans and inline markup preserved as text
+    name: Voice spans and inline markup read as inline codes
     description: |
-      WebVTT inline markup — voice spans (<v Speaker>...</v>), class
-      tags, italic / bold / underline tags, language tags — is
-      preserved verbatim in the cue text. The native reader does not
-      attempt to parse VTT inline tags into Spans; the raw markup
-      reaches translators inside the Block source so the round-trip
-      writer can re-emit it unchanged.
+      WebVTT inline markup (voice spans (<v Speaker>...</v>), class
+      tags, italic, bold and underline tags, language tags, ruby,
+      timestamp tags, character references, and tags of names WebVTT
+      does not define) is read as inline codes, so the block text holds
+      the cue's words. Each code keeps the markup's bytes, and the
+      writer re-emits them unchanged.
     spec_refs:
-      - "W3C WebVTT §4.1 cue payload — voice spans and inline markup"
+      - "W3C WebVTT §4.1 cue payload, voice spans and inline markup"
     examples:
       - name: voice_spans
         origin: "authored: two cues using <v0>...</v> and <v1>...</v> voice spans"
-        # bridge bug — Okapi VTTFilter joins intra-cue lines with spaces
+        # bridge bug, Okapi VTTFilter joins intra-cue lines with spaces
         # rather than preserving newlines. The voice span markup itself
         # passes through verbatim, but the literal "\n" between lines is
         # collapsed to a space. Native preserves line endings per spec
         # semantics. Tracked separately.
         expected_fail: |
-          bridge bug — Okapi VTTFilter joins intra-cue lines with spaces
-          rather than preserving newlines. Markup passes through but
-          "\n" inside <v> spans collapses to a space. Native preserves
-          line endings per spec semantics. Tracked separately.
+          bridge bug, Okapi VTTFilter joins intra-cue lines with spaces
+          rather than preserving newlines, so "\n" inside <v> spans
+          collapses to a space, and with no code finder configured it
+          keeps the voice tags as text. Native preserves line endings per
+          spec semantics and reads the tags as codes. Tracked separately.
         input_xml: "WEBVTT\n\n00:00:02.680 --> 00:00:04.720\n<v0>Thanks everyone\nfor joining us today.</v>\n\n00:00:04.800 --> 00:00:06.960\n<v1>I am so excited\nto be with you.</v>"
         block_count: 2
         block_texts:
-          - "<v0>Thanks everyone\nfor joining us today.</v>"
-          - "<v1>I am so excited\nto be with you.</v>"
+          - "Thanks everyone\nfor joining us today."
+          - "I am so excited\nto be with you."
       - name: quoted_text
         origin: "authored: two cues with single-quoted multi-line content"
-        # bridge bug — Okapi VTTFilter joins intra-cue lines with spaces
+        # bridge bug, Okapi VTTFilter joins intra-cue lines with spaces
         # rather than preserving newlines. The surrounding single quotes
         # pass through verbatim, but the literal "\n" between lines is
         # collapsed to a space. Native preserves line endings per spec
         # semantics. Tracked separately.
         expected_fail: |
-          bridge bug — Okapi VTTFilter joins intra-cue lines with spaces
+          bridge bug, Okapi VTTFilter joins intra-cue lines with spaces
           rather than preserving newlines, so quoted multi-line cues
           read with a space where the original newline should be.
           Native preserves line endings per spec semantics. Tracked
@@ -368,22 +369,22 @@ features:
     description: |
       A cue with a timecode but no text lines (timecode followed
       immediately by a blank line) is silently passed over for
-      translation purposes — the spec runner's `block_count` reflects
+      translation purposes, the spec runner's `block_count` reflects
       translatable Blocks only and excludes empty-source blocks.
       Subsequent non-empty cues continue to extract normally; the
       empty cue does not break the parse.
-    # No formal spec authority — the empty-cue tolerance is a
+    # No formal spec authority, the empty-cue tolerance is a
     # behavioral robustness convention.
     examples:
       - name: empty_then_text
         origin: "authored: timecode-only cue followed by a normal cue"
-        # bridge bug — Okapi VTTFilter joins intra-cue lines with spaces
+        # bridge bug, Okapi VTTFilter joins intra-cue lines with spaces
         # rather than preserving newlines, so the surviving cue's text
         # reads "I am so excited to be with you." instead of carrying
         # the literal "\n". Native preserves line endings per spec
         # semantics. Tracked separately.
         expected_fail: |
-          bridge bug — Okapi VTTFilter joins intra-cue lines with spaces
+          bridge bug, Okapi VTTFilter joins intra-cue lines with spaces
           rather than preserving newlines, so the non-empty cue's text
           reads with a space where the original "\n" should be. Native
           preserves line endings per spec semantics. Tracked separately.
@@ -408,7 +409,7 @@ features:
       Output-side wrapping rules (cjk_chars_per_line, split_words) are
       writer-only and don't affect extraction.
     spec_refs:
-      - "W3C WebVTT — UTF-8 text encoding requirement (§4.1 file structure)"
+      - "W3C WebVTT, UTF-8 text encoding requirement (§4.1 file structure)"
     examples:
       - name: chinese_text
         origin: "authored: cue containing Simplified Chinese characters"
@@ -469,10 +470,10 @@ features:
 # which is what the cue_settings feature above asserts; the writer
 # parameter behavior cannot be expressed without roundtrip assertions.
 #
-# Inline code finder (use_code_finder, code_finder_rules — inherited from
+# Inline code finder (use_code_finder, code_finder_rules, inherited from
 # SubtitleParameters) is a Java-side regex that converts inline VTT
-# markup into Codes. The native reader preserves inline markup
-# verbatim in the Block source instead (see inline_markup_preserved).
+# markup into Codes. The native reader reads inline markup as inline
+# codes itself (see inline_markup_preserved).
 # Neither parameter is exposed by the bridge composite schema's
 # top-level properties (the schema only surfaces extraction +
 # output groups), so they are intentionally absent from spec.config.

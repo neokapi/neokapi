@@ -140,7 +140,7 @@ func escapeSweepFormats() []escapeSweepEntry {
 		{id: "xcstrings", source: xcstringsSource},
 		{id: "resx", source: resxSource},
 		{id: "srt", source: "1\n00:00:01,000 --> 00:00:02,000\nHello\n\n"},
-		{id: "vtt", source: "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n"},
+		{id: "vtt", source: "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n", textOf: webVTTText},
 		{id: "tmx", source: tmxSource, rejects: notRepresentableInXML},
 		{id: "ts", source: tsSource, rejects: notRepresentableInXML},
 		{id: "xliff", source: xliffSource, rejects: notRepresentableInXML},
@@ -240,6 +240,13 @@ const xliff2Source = `<?xml version="1.0" encoding="UTF-8"?>
   </file>
 </xliff>
 `
+
+// webVTTText reads WebVTT cue runs as a viewer sees them. The reader keeps
+// each character reference as a code that holds its bytes. The viewer shows
+// the character the reference stands for.
+func webVTTText(runs []model.Run) string {
+	return html.UnescapeString(model.RenderRunsWithData(runs))
+}
 
 // commonMarkText reads Markdown text runs as CommonMark shows them: a
 // backslash before ASCII punctuation is the punctuation, and a character
