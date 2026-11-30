@@ -776,17 +776,13 @@ func (r *Reader) extractAndEmitXHTML(ctx context.Context, ch chan<- model.PartRe
 		}
 	}
 
-	// consumeVerbatim handles a standalone verbatim element (<pre>/<code>/
-	// <kbd>/<samp> when not already inside a translatable block and the
-	// surfacing flag is on). It consumes the element subtree and, when the
-	// content is a clean text body wrapped only in opening/closing delimiter
-	// tags, surfaces that body as a single non-translatable RoleCode content
-	// block: the delimiter tags stay in skeleton and the body rides as a Ref,
-	// so the round-trip is byte-identical to the prior skeleton-only path.
-	// Mixed/nested non-text markup, comments, an unterminated element, or an
-	// unexpected block element inside fall back to the exact prior behavior
-	// (serialize every token to skeleton) without ever swallowing a
-	// translatable block.
+	// consumeVerbatim handles a standalone verbatim element (<pre>, <code>,
+	// <kbd> or <samp> outside a translatable block, with the surfacing flag
+	// on). It consumes the element's subtree. A clean text body inside only
+	// delimiter tags becomes one non-translatable RoleCode content block:
+	// the tags stay in the skeleton and the body rides as a Ref. Mixed
+	// markup, comments, an unterminated element or a block element inside
+	// write every token to the skeleton, and no translatable block is lost.
 	consumeVerbatim := func(start xml.StartElement, step string) {
 		consumed := []xml.Token{xml.CopyToken(start)}
 		opens := []xml.Token{consumed[0]}
@@ -1089,18 +1085,15 @@ func (r *Reader) emitSubfiltered(ctx context.Context, ch chan<- model.PartResult
 			}
 		}
 		// Record the as-read text and owning entry on every block the
-		// sub-reader produced, the same witnesses the direct-extraction path
-		// records. The writer splices translated text into the entry's original
-		// bytes by matching on the as-read text; without the witness an edited
-		// block no longer matches anything in those bytes and the edit is
-		// silently dropped. The sub-reader cannot record either, it does not
-		// know it is inside a container.
+		// sub-reader produced, as the direct-extraction path does. The writer
+		// splices translated text into the entry's bytes by matching the
+		// as-read text, so without it an edit would be lost. The sub-reader
+		// does not know it is inside a container, so it records neither.
 		//
-		// It cannot know its ids belong to a shared space either: the html
-		// reader is a fresh instance per spine item and counts from one, so
-		// every chapter's first paragraph arrives as `tu1`. The direct-extraction
-		// path threads this book's one counter through every item; qualifying by
-		// the item's layer keeps the delegated path in that same id space.
+		// The html reader is a fresh instance per spine item and counts from
+		// one, so every chapter's first paragraph arrives as `tu1`. Qualifying
+		// ids by the item's layer keeps them in the book's one id space, as
+		// the direct-extraction path's shared counter does.
 		if pr.Part.Type == model.PartBlock {
 			if b, ok := pr.Part.Resource.(*model.Block); ok {
 				model.QualifyMemberID(b, childLayer.ID)

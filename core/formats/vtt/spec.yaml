@@ -1,40 +1,32 @@
 # WebVTT format specification.
 #
-# Single-variant filter, no variants block. WebVTT subtitle files are
-# plain text with a "WEBVTT" header followed by cue blocks: an optional
-# cue identifier line, a timecode line ("HH:MM:SS.mmm --> HH:MM:SS.mmm"
-# with optional settings), and one or more text lines terminated by a
-# blank line. The native reader emits one Block per cue, the WEBVTT
-# header as a Data part, and each cue identifier as its own Data part.
-#
-# Format id `okf_vtt` matches the bridge composite schema. Upstream
-# Okapi 1.47.0 ships the filter under okapi/filters/subtitles/ and
-# exercises it through three test classes:
-#   - VTTFilterTest (7 @Test methods), extraction behavior
-#   - VTTSkeletonWriterTest (21 @Test methods), writer / line wrapping
-#   - RoundTripVttIT + VttXliffCompareIT (3 @Test methods), IT roundtrip
-# This spec groups them into 7 user-facing features capturing what the
-# native reader actually produces. Output-side line wrapping (split
-# words, max chars per line, CJK handling) is documented as config keys
-# only, those are writer-time behaviors that the reader-only
-# assertion vocabulary in this spec cannot express.
-#
+# Single-variant filter, no variants block. A WebVTT file is plain text: a
+# "WEBVTT" header, then cue blocks of an optional identifier line, a
+# timecode line ("HH:MM:SS.mmm --> HH:MM:SS.mmm" with optional settings) and
+# text lines up to a blank line. The native reader emits one Block per cue,
+# and the header and each cue identifier as Data parts.
+
+# Format id `okf_vtt` matches the bridge composite schema. Upstream Okapi
+# 1.47.0 ships the filter under okapi/filters/subtitles/ with three test
+# classes: VTTFilterTest (extraction), VTTSkeletonWriterTest (writer and line
+# wrapping), and RoundTripVttIT with VttXliffCompareIT (round trip). This
+# spec groups them into the features the native reader produces. Line
+# wrapping is a writer behavior the reader-only assertions cannot express, so
+# it appears only as config keys.
+
 # Authoring notes:
-#   - All assertion values were verified against the live native reader
-#     before being written. Cue text follows the native reader's "join
-#     intra-cue lines with the original line ending" convention; multi-
-#     line cues therefore carry literal "\n" between text lines.
-#   - The native reader does NOT merge captions by sentence (Okapi's
-#     mergeCaptions=true default behavior). Every cue produces its own
-#     Block. The features below reflect this divergence, each cue is
-#     a separate Block, no example asserts merged-cue text.
-#   - Config keys mirror Okapi's VTTParameters / SubtitleParameters
-#     (also exposed by the bridge composite schema's `extraction` /
-#     `output` groupings). The schema walker collapses nested groups
-#     so all leaf names resolve at the flat level the audit checks.
-#   - okapi_refs are pinned to upstream class+method names. Drift
-#     detection asserts each ref still exists in the bridge's pinned
-#     Okapi 1.47.0 surefire output.
+#   - Every assertion was checked against the native reader. A multi-line
+#     cue joins its lines with their original line endings.
+#   - The native reader does not merge captions by sentence (Okapi's
+#     mergeCaptions=true default), so each cue is its own Block.
+
+# More authoring notes:
+#   - Config keys mirror Okapi's VTTParameters and SubtitleParameters, as
+#     the bridge composite schema's `extraction` and `output` groups expose
+#     them. The schema walker flattens nested groups.
+#   - okapi_refs name upstream classes and methods. Drift detection checks
+#     each one still exists in the bridge's pinned Okapi 1.47.0 surefire
+#     output.
 
 format: okf_vtt
 mime_type: text/vtt
@@ -443,45 +435,33 @@ features:
 
 # ── Intentionally under-specified ─────────────────────────────────────
 #
-# Caption merging by sentence (Okapi's mergeCaptions=true default
-# behavior) is NOT implemented in the native reader. The Java filter
-# joins adjacent cues whose first cue does not end with sentence-
-# terminating punctuation into a single TextUnit; the native reader
-# emits one Block per cue unconditionally. VTTFilterTest#testMergeCaptions,
-# testMergeCaptionsWithChapters, and testMergeCaptionsWithCueSettings
-# upstream assert merged behavior; the spec maps them to features that
-# verify both cues are extracted with their original text, leaving the
-# merge step to a future native-reader iteration.
-#
-# Output-side line wrapping (max_chars_per_line, max_lines_per_caption,
-# cjk_chars_per_line, split_words) is exercised upstream by 12+
-# VTTSkeletonWriterTest#testProcessTextUnit* methods. These are writer-
-# time behaviors that the reader-only assertion vocabulary in this
-# spec cannot express. The config keys are declared above so they
-# match the bridge composite schema; native writer tests
-# (vtt.TestWriter_*) cover the read → write path with default-zero
-# limits (no wrapping). A future spec iteration can add roundtrip-
-# output assertions to cover the wrapping rules here.
-#
-# Cue settings rewrite (discardCues, cueSettings) is exercised
-# upstream by VTTSkeletonWriterTest#testProcessTextUnitDiscardCues /
-# OverwriteCues. These are writer-time behaviors. The native reader
-# preserves cue settings verbatim on the Block's timecode Property,
-# which is what the cue_settings feature above asserts; the writer
-# parameter behavior cannot be expressed without roundtrip assertions.
-#
-# Inline code finder (use_code_finder, code_finder_rules, inherited from
-# SubtitleParameters) is a Java-side regex that converts inline VTT
-# markup into Codes. The native reader reads inline markup as inline
-# codes itself (see inline_markup_preserved).
-# Neither parameter is exposed by the bridge composite schema's
-# top-level properties (the schema only surfaces extraction +
-# output groups), so they are intentionally absent from spec.config.
-#
-# Roundtrip integration tests (RoundTripVttIT#vttFiles /
-# vttSerializedFiles, VttXliffCompareIT#vttXliffCompareFiles) exercise
-# the read → write → re-read path on bundled .vtt corpora. The
-# multiline_cue_text feature references vttFiles; serialization and
-# XLIFF round-trip are writer-side behaviors that the reader-only
-# assertion vocabulary cannot express directly. Native equivalents
-# (vtt.TestRoundTrip_*) exercise the same path.
+# The native reader does not merge captions by sentence (Okapi's
+# mergeCaptions=true default), and emits one Block per cue. The Java filter
+# joins a cue that does not end a sentence with the next. The spec maps
+# VTTFilterTest#testMergeCaptions, testMergeCaptionsWithChapters and
+# testMergeCaptionsWithCueSettings to features that check both cues keep
+# their own text.
+
+# Output line wrapping (max_chars_per_line, max_lines_per_caption,
+# cjk_chars_per_line, split_words) is tested upstream by the
+# VTTSkeletonWriterTest#testProcessTextUnit* methods. It is a writer
+# behavior the reader-only assertions cannot express. The config keys are
+# declared to match the bridge composite schema, and vtt.TestWriter_* cover
+# the read and write path with no wrapping.
+
+# Cue settings rewrite (discardCues, cueSettings) is tested upstream by
+# VTTSkeletonWriterTest#testProcessTextUnitDiscardCues and OverwriteCues,
+# also writer behavior. The native reader keeps cue settings on the
+# Block's timecode Property, which the cue_settings feature asserts.
+
+# The inline code finder (use_code_finder, code_finder_rules, from
+# SubtitleParameters) is a Java regex that makes VTT markup into Codes. The
+# native reader reads inline markup as codes itself (see
+# inline_markup_preserved). The bridge composite schema exposes neither
+# parameter, so spec.config leaves them out.
+
+# The round-trip integration tests (RoundTripVttIT#vttFiles and
+# vttSerializedFiles, VttXliffCompareIT#vttXliffCompareFiles) run read,
+# write and read again over bundled .vtt files. The multiline_cue_text
+# feature references vttFiles. vtt.TestRoundTrip_* cover the same path
+# natively.
