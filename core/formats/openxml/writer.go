@@ -1036,8 +1036,10 @@ type Writer struct {
 
 	// fromSource makes preferredRuns answer with a block's source runs, so a
 	// block can be rendered as it would be with nothing translated and
-	// compared with its rendering for the target.
+	// compared with its rendering for the target. asRead makes it answer with
+	// the source runs the reader read, before any edit.
 	fromSource bool
+	asRead     bool
 	// changed names the blocks whose rendering can differ from the
 	// rendering of the runs the reader emitted: a block with target runs for
 	// the locale, a block whose source runs were edited in place, and a block
@@ -5251,6 +5253,12 @@ const xmlWhitespace = " \t\r\n"
 // runs of the authoritative edition. Returns nil if neither is available,
 // matching the earlier getFragment contract.
 func (w *Writer) preferredRuns(block *model.Block) []model.Run {
+	if w.asRead {
+		if runs, _ := block.SourceAsRead(); len(runs) > 0 {
+			return runs
+		}
+		return nil
+	}
 	if !w.fromSource && !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
 		if runs := block.TargetRuns(w.Locale); len(runs) > 0 {
 			return runs
@@ -5325,13 +5333,22 @@ func (w *Writer) renderBlockFromSource(block *model.Block, dt docType) string {
 	return w.renderBlock(block, dt)
 }
 
+// renderBlockAsRead renders a block from the source runs the reader read,
+// before any edit in place.
+func (w *Writer) renderBlockAsRead(block *model.Block, dt docType) string {
+	w.asRead = true
+	defer func() { w.asRead = false }()
+	return w.renderBlock(block, dt)
+}
+
 // replayInRegion compares a block's rendering for the target with its
 // rendering from the source runs while a replay region is open. A block that
 // renders the same leaves the region eligible. One that differs closes the
 // door on replaying the region whole, and keeps what it can: every direct
 // child of the paragraph that rendered the same goes back as the source wrote
-// it. A block whose source runs were edited in place has no rendering that
-// stands for what the reader read, so it is rendered whole.
+// it. A block whose source runs were edited in place is compared with the
+// runs the reader read, when the block kept them, so the runs an edit leaves
+// alone keep their bytes and their split (replayUnchangedChildren).
 func (w *Writer) replayInRegion(s *wmlReplayState, block *model.Block, dt docType, rendered string) string {
 	blockSpan := s.blockSpan
 	s.blockSpan = nil
@@ -5340,7 +5357,10 @@ func (w *Writer) replayInRegion(s *wmlReplayState, block *model.Block, dt docTyp
 	}
 	if w.edited[block.ID] {
 		s.mismatch = true
-		return rendered
+		if _, edited := block.SourceAsRead(); !edited || blockSpan == nil || !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
+			return rendered
+		}
+		return replayUnchangedChildren(rendered, w.renderBlockAsRead(block, dt), blockSpan)
 	}
 	src := w.renderBlockFromSource(block, dt)
 	if src == rendered {

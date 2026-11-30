@@ -358,9 +358,11 @@ func wmlParagraphChildren(data []byte) ([]wmlChild, bool) {
 // replayUnchangedChildren returns rendered, the content of a paragraph the
 // writer produced from its target runs, with every direct child that rendered
 // the same from the source runs replaced by the bytes the source wrote it
-// with. The three child lists must align one to one by position and by name;
-// when they do not, which is what a run the reader merged with its neighbour
-// or a wrapper it unwrapped produces, the rendered content comes back as is.
+// with. The three child lists must align one to one by position and by name.
+// Runs the reader merged with their neighbours are matched by their text
+// (replaySplitRuns). When the lists align neither way, which is what a
+// wrapper the reader unwrapped produces, the rendered content comes back as
+// is.
 func replayUnchangedChildren(rendered, sourceRendered string, span []byte) string {
 	src, ok := wmlParagraphChildren(span)
 	if !ok || len(src) == 0 {
@@ -368,6 +370,13 @@ func replayUnchangedChildren(rendered, sourceRendered string, span []byte) strin
 	}
 	const open, close = "<w:p>", "</w:p>"
 	got, ok := wmlParagraphChildren([]byte(open + rendered + close))
+	if ok && len(got) < len(src) {
+		// The reader read some source runs as one; match them by text.
+		if out, ok := replaySplitRuns(rendered, sourceRendered, span, src); ok {
+			return out
+		}
+		return rendered
+	}
 	if !ok || len(got) != len(src) {
 		return rendered
 	}
