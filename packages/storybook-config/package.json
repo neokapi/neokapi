@@ -11,25 +11,25 @@
   },
   "devDependencies": {
     "@neokapi/i18n-react": "*",
-    "@storybook/addon-themes": "^10.6.7",
-    "@storybook/react-vite": "^10.6.7",
+    "@storybook/addon-themes": "^10.6.9",
+    "@storybook/react-vite": "^10.6.9",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "^1.170.46",
     "@types/react": "^19.3.3",
     "react": "^19.3.1",
-    "storybook": "^10.6.7",
+    "storybook": "^10.6.9",
     "typescript": "^7.0.2"
   },
   "peerDependencies": {
     "@neokapi/i18n-react": "*",
-    "@storybook/addon-themes": "^10.6.7",
-    "@storybook/react-vite": "^10.6.7",
+    "@storybook/addon-themes": "^10.6.9",
+    "@storybook/react-vite": "^10.6.9",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "^1.170.46",
     "react": "^19.3.1",
-    "storybook": "^10.6.7"
+    "storybook": "^10.6.9"
   },
   "peerDependenciesMeta": {
     "@neokapi/i18n-react": {
