@@ -96,3 +96,21 @@ A deletable formatting span (bold, italic, a link) that is emptied collapses, so
 ksed leaves no empty `<b></b>` behind. A non-deletable code (a line break, a
 variable, a placeholder, a subblock reference) is always kept, even when the text
 around it is replaced.
+
+## Character references
+
+HTML, Markdown and WebVTT can spell a character as a reference, such as
+`&eacute;` for *é* or `&amp;` for *&*. The pattern matches the character a
+reference stands for, so `s/café/coffee/` matches `caf&eacute;`, and
+`s/caf ouvre/X/` does not match `caf&eacute; ouvre`.
+
+A reference inside a match is part of the matched text:
+
+- The replacement takes its place: `s/café/coffee/` turns `caf&eacute;` into
+  `coffee`.
+- Where the replacement still holds the reference's character, ksed keeps the
+  reference in that place: `s/Le café/La café/` writes `La caf&eacute;`.
+
+A reference outside the match is kept as it is spelled. ksed leaves a match
+alone when it starts or ends on a reference and also spans another inline code,
+because no position in the block's text reaches that reference.

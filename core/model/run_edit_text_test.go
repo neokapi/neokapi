@@ -175,3 +175,18 @@ func TestRenderRunsWith(t *testing.T) {
 	RenderRunsWith(&plain, runs, nil)
 	require.Equal(t, RenderRunsWithData(runs), plain.String())
 }
+
+// RunsReadText is the text a reader sees: a character reference reads as its
+// character, and every other code as nothing.
+func TestRunsReadText(t *testing.T) {
+	runs := []Run{
+		TextR("caf"),
+		{Ph: &PlaceholderRun{ID: "1", Type: "code:entity", Data: "&eacute;"}},
+		TextR(" "),
+		{Ph: &PlaceholderRun{ID: "2", Type: "code:html", Data: "<br/>"}},
+		{Ph: &PlaceholderRun{ID: "3", Type: "code:entity", Data: "&unknownname;"}},
+		TextR("ouvre"),
+	}
+	assert.Equal(t, "café ouvre", RunsReadText(runs))
+	assert.Equal(t, "caf ouvre", RunsText(runs))
+}

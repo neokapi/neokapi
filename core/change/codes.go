@@ -121,20 +121,17 @@ func resolveTextCodes(parsed, ref, restorable []model.Run, report bool) ([]model
 
 // reconcileRuns gives each code of a runs payload its native form. A code
 // that names no data takes it from the code of the same id in the reference,
-// and must agree with that code's type and attributes: an attribute changes
-// through set_attribute, so a payload that changes one is refused rather than
-// written as the old native form. A subblock reference is looked up by its id
-// the same way, and a ref it names must be the one the reference holds. A code
-// that names its data, which only an in-process caller can send, is kept as it
-// is.
+// and must agree with that code's type and attributes: a payload that changes
+// an attribute is refused, since set_attribute changes them. A subblock
+// reference is looked up by its id the same way, and must name the ref the
+// reference holds. A code that names its data, which only an in-process caller
+// can send, is kept as it is.
 //
-// A new paired code with no data, of a vocabulary type the format declares it
-// can write (caps), is spelled by the format's writer for where it sits, with
-// the attributes the format writes for the type. Any other new code with no
-// data has no native form, so it is refused as unsupported. Under report it is
-// kept as sent, with no native form, and named in a finding: a translation
-// that names a placeholder the source lacks lands, and the placeholder checks
-// flag it.
+// A new paired code with no data, of a type the format can write (caps), is
+// spelled by the format's writer. Any other new code with no data is refused
+// as unsupported. Under report it is kept as sent and named in a finding, so
+// a translation that names a placeholder the source lacks lands, and the
+// placeholder checks flag it.
 func reconcileRuns(runs, ref, restorable []model.Run, report bool, se synthEnv) ([]model.Run, []Finding, *Error) {
 	if spelled(runs) {
 		return runs, nil, nil
@@ -162,7 +159,7 @@ type reconciler struct {
 	findings        []Finding
 	// caps is what the format can write; pending are the ids of the new
 	// paired codes it will spell. opened are the ids of the new codes that
-	// open in the sequence being reconciled: each plural form and select case
+	// open in the sequence being reconciled. Each plural form and select case
 	// is a sequence of its own, so a new code may open once in each.
 	caps    Capabilities
 	pending map[string]bool
@@ -435,7 +432,8 @@ func codeOrder(runs []model.Run) []codeKey {
 
 // constraints returns the editing constraints of the code at k, read from the
 // run or, when it carries none, from the vocabulary by type. A closing code
-// takes its opening code's. A subblock reference may move and nothing else.
+// takes its opening code's. A subblock reference may move and nothing else. A
+// character reference may always be deleted.
 func (w *workset) constraints(k codeKey, idx map[codeKey]model.Run) model.RunConstraints {
 	r := idx[k]
 	if k.kind == model.RunKindPcClose {
@@ -443,6 +441,18 @@ func (w *workset) constraints(k codeKey, idx map[codeKey]model.Run) model.RunCon
 			r = open
 		}
 	}
+	c := w.declaredConstraints(r)
+	if r.Ph != nil && isCharacterReference(r.Ph) {
+		// A character reference stands for characters: content that leaves
+		// them out leaves it out, as it may any other text.
+		c.Deletable = true
+	}
+	return c
+}
+
+// declaredConstraints returns the constraints a code's run carries, or, when
+// it carries none, the vocabulary's for its type.
+func (w *workset) declaredConstraints(r model.Run) model.RunConstraints {
 	switch {
 	case r.Ph != nil && r.Ph.Constraints != nil:
 		return *r.Ph.Constraints
@@ -461,11 +471,18 @@ func (w *workset) constraints(k codeKey, idx map[codeKey]model.Run) model.RunCon
 	return model.RunConstraints{}
 }
 
-// checkCodes compares the codes of new content with the reference it replaces:
-// a code may be dropped only when deletable, repeated only when cloneable
-// (or restored up to the count the authoritative edition holds), moved past
-// another code only when reorderable, and paired codes stay as well formed as
-// the reference's. A violation refuses the operation, or under a report
+// isCharacterReference reports whether a placeholder is a character
+// reference, such as &eacute;.
+func isCharacterReference(p *model.PlaceholderRun) bool {
+	_, ok := model.CharacterReference(p)
+	return ok
+}
+
+// checkCodes compares the codes of new content with the reference it replaces.
+// A code may be dropped only when deletable, and repeated only when cloneable
+// or restored up to the count the authoritative edition holds. It may move
+// past another code only when reorderable, and paired codes stay as well
+// formed as the reference's. A violation refuses the operation, or under a report
 // disposition lands it with the violation among the result's findings.
 func (w *workset) checkCodes(ref, out, restorable []model.Run, res *OpResult) *Error {
 	if sameCodeKeys(ref, out) {

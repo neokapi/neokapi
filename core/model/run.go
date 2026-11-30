@@ -85,8 +85,8 @@ func (r Run) Translatable() bool {
 // Canonical, format-neutral attribute keys for the Attrs map carried by
 // link/image runs (PcOpenRun, PlaceholderRun). A reader populates these from
 // the source markup so a writer for a *different* format can re-synthesize the
-// construct natively — markdown `[text](href "title")`, HTML `<a href title>`,
-// AsciiDoc `link:href[text]` — without parsing the source format's literal
+// construct natively (markdown `[text](href "title")`, HTML `<a href title>`,
+// AsciiDoc `link:href[text]`) without parsing the source format's literal
 // Data. The set is open; these are the canonical keys.
 const (
 	AttrHref  = "href"  // a link:hyperlink target URL
@@ -95,7 +95,7 @@ const (
 	AttrTitle = "title" // a link or image title/tooltip
 )
 
-// PlaceholderRun is a self-closing placeholder run — a variable, a
+// PlaceholderRun is a self-closing placeholder run: a variable, a
 // conditional JSX expression, a <br/>, a redaction, an icon, etc.
 type PlaceholderRun struct {
 	ID          string            `json:"id"`
@@ -248,7 +248,7 @@ func cloneBranches[K comparable](branches map[K][]Run) map[K][]Run {
 }
 
 // Intention-revealing constructors for the seven Run kinds. Each returns a
-// Run with exactly one discriminator set — the only valid shape — so callers
+// Run with exactly one discriminator set, the only valid shape, so callers
 // build inline content without hand-writing the union:
 //
 //	[]model.Run{model.TextR("Hello "), model.PhR(model.PlaceholderRun{ID: "1", Equiv: "name"})}
@@ -274,7 +274,7 @@ func PluralR(p PluralRun) Run { return Run{Plural: &p} }
 // SelectR returns a select Run holding s.
 func SelectR(s SelectRun) Run { return Run{Select: &s} }
 
-// Valid reports whether the Run has exactly one discriminator set — the
+// Valid reports whether the Run has exactly one discriminator set: the
 // invariant every constructor establishes and the JSON codec enforces on the
 // wire. The zero Run is invalid.
 func (r Run) Valid() bool {
@@ -432,18 +432,15 @@ func (r Run) MarshalJSON() ([]byte, error) {
 	case "":
 		return nil, errors.New("model: run has no discriminator")
 	case RunKindText:
-		// Per Framework AD-002 §Block contents: text runs serialize flat —
-		// `{"text":"literal"}` — not as a nested object. Every
-		// other run kind nests its struct under its discriminator
-		// key; text is the exception the spec calls out explicitly.
+		// Per Framework AD-002 §Block contents: text runs serialize flat,
+		// as `{"text":"literal"}`, not as a nested object. Every other run
+		// kind nests its struct under its discriminator key.
 		//
-		// NoTranslate rides alongside `text` rather than nesting, so the flat
-		// shape holds. It is emitted only when set, which keeps every document
-		// without a protected run byte-identical to what earlier versions
-		// wrote. Omitting it entirely was how a code span lost its marking on
-		// any JSON hop — the parse cache and the block store both round-trip
-		// through here, so a project run handed the tools plain text and
-		// `kapi check --ship` reached the docs site as `ķàþî çĥéçķ --šĥîþ`.
+		// NoTranslate rides alongside `text`, so the flat shape holds. It is
+		// emitted only when set, so a document without a protected run
+		// serializes byte for byte as before. The parse cache and the block
+		// store both round-trip through here, so a run that dropped the flag
+		// would hand the tools a code span as plain text to translate.
 		if r.Text.NoTranslate {
 			return marshalRunNoEscapeHTML(struct {
 				Text        string `json:"text"`
@@ -540,8 +537,8 @@ func FlattenRuns(runs []Run) string {
 // branch present). Sub runs emit their Ref string.
 //
 // This is the canonical rendering path for format writers that only
-// need to splice opaque inline markup back into a flat string — HTML,
-// XML, and markdown writers all use this helper.
+// need to splice opaque inline markup back into a flat string. The HTML,
+// XML and markdown writers all use this helper.
 func RenderRunsWithData(runs []Run) string {
 	var b strings.Builder
 	RenderRunsWith(&b, runs, nil)
@@ -704,7 +701,7 @@ func runsDisplayTextTo(buf *strings.Builder, runs []Run) {
 // renders {equiv} for placeholders.
 //
 // It drops inline code entirely, which makes it the wrong basis for any
-// judgement about the *shape* of the content — whitespace at the boundaries,
+// judgement about the *shape* of the content: whitespace at the boundaries,
 // adjacency, emptiness. Use [RunsHygieneText] for those; see its doc for why.
 func RunsText(runs []Run) string {
 	var buf strings.Builder
@@ -712,27 +709,49 @@ func RunsText(runs []Run) string {
 	return buf.String()
 }
 
-func runsTextTo(buf *strings.Builder, runs []Run) {
+func runsTextTo(buf *strings.Builder, runs []Run) { runsTextOf(buf, runs, false) }
+
+// RunsReadText is RunsText with each character reference (`&eacute;`,
+// `&amp;`) written as the characters it stands for: the text a reader of the
+// page sees. The HTML, Markdown and WebVTT readers keep a reference as an
+// inline code, so RunsText reads `caf&eacute;` as "caf"; RunsReadText reads
+// it as "café". Every other inline code contributes nothing, as in RunsText.
+func RunsReadText(runs []Run) string {
+	var buf strings.Builder
+	runsTextOf(&buf, runs, true)
+	return buf.String()
+}
+
+// runsTextOf writes the text of runs to buf, with each character reference
+// as its characters when refs is set.
+func runsTextOf(buf *strings.Builder, runs []Run, refs bool) {
 	for _, r := range runs {
 		switch r.Kind() {
 		case RunKindText:
 			buf.WriteString(r.Text.Text)
+		case RunKindPh:
+			if !refs {
+				continue
+			}
+			if chars, ok := CharacterReference(r.Ph); ok {
+				buf.WriteString(chars)
+			}
 		case RunKindPlural:
 			if form, ok := r.Plural.Forms[PluralOther]; ok {
-				runsTextTo(buf, form)
+				runsTextOf(buf, form, refs)
 				continue
 			}
 			for _, form := range r.Plural.Forms {
-				runsTextTo(buf, form)
+				runsTextOf(buf, form, refs)
 				break
 			}
 		case RunKindSelect:
 			if form, ok := r.Select.Cases["other"]; ok {
-				runsTextTo(buf, form)
+				runsTextOf(buf, form, refs)
 				continue
 			}
 			for _, form := range r.Select.Cases {
-				runsTextTo(buf, form)
+				runsTextOf(buf, form, refs)
 				break
 			}
 		}
