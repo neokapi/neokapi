@@ -134,15 +134,20 @@ func reclaimPushBlobs(ctx context.Context, deps *WorkerDeps, jobID, manifestKey 
 }
 
 // publishPushCompleted publishes EventPushCompleted for a push that wrote or
-// pruned a block, or declared collections. A push of blocks the venue already
-// held publishes nothing.
+// pruned a block, or declared collections. A push that did neither and sent
+// source approvals for review publishes EventPushSentForReview instead, so
+// the feed still counts them. A push that did none of these publishes nothing.
 //
 // A push that lands only context (a recipe declaring a new collection, moving
 // a point, renaming a channel) stores no blocks, and the consumers that care
 // are exactly the ones a context change is for: the workspace context graph,
 // and the channel-slug equivalence the workspace observes across its projects.
 func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, manifest *syncPushManifest, rec pushApplyRecord) {
-	if (!rec.changedBlocks() && rec.Collections == 0) || deps.EventBus == nil {
+	if deps.EventBus == nil {
+		return
+	}
+	if !rec.changedBlocks() && rec.Collections == 0 {
+		publishPushSentForReview(deps, projectID, stream, pushID, manifest, rec)
 		return
 	}
 	// The full item list rides on "items" because downstream consumers
@@ -177,6 +182,30 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 		ProjectID: projectID,
 		Actor:     manifest.ActorID,
 		Data:      manifest.tool().Stamp(data),
+	})
+}
+
+// publishPushSentForReview publishes EventPushSentForReview for a push that
+// changed no content and sent source approvals for review. It is a separate
+// event because the consumers of EventPushCompleted start work on new
+// content, and this push brought none.
+func publishPushSentForReview(deps *WorkerDeps, projectID, stream, pushID string, manifest *syncPushManifest, rec pushApplyRecord) {
+	n := proposedCount(rec.Governance)
+	if n == 0 {
+		return
+	}
+	deps.EventBus.Publish(platev.Event{
+		Type:      platev.EventPushSentForReview,
+		Source:    "sync-worker",
+		ProjectID: projectID,
+		Actor:     manifest.ActorID,
+		Data: manifest.tool().Stamp(map[string]string{
+			"stream":          stream,
+			"push_id":         pushID,
+			"workspace_slug":  manifest.WorkspaceSlug,
+			"correlation_id":  rec.Correlation,
+			"source_proposed": strconv.Itoa(n),
+		}),
 	})
 }
 

@@ -307,7 +307,16 @@ export function actionText(e: FeedEntry, locale: string): string {
   const c = e.counts ?? {};
   switch (e.kind) {
     case "push": {
-      if (c.blocks === undefined) return t("synced the repository");
+      if (c.blocks === undefined) {
+        // A push that stored nothing and sent source approvals for review.
+        if (c.source_proposed) {
+          return t(
+            "{count, plural, one {sent # source approval for review} other {sent # source approvals for review}}",
+            { count: c.source_proposed },
+          );
+        }
+        return t("synced the repository");
+      }
       return e.stream
         ? t(
             "{count, plural, one {pushed # block to {stream}} other {pushed # blocks to {stream}}}",

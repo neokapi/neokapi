@@ -105,6 +105,31 @@ func TestPushedSourceApproval_FilesOneProposal(t *testing.T) {
 		events = publishedOf(bus, platev.EventSourceApprovalProposed)
 		require.Len(t, events, 2)
 		assert.Equal(t, "false", events[1].Data["new"], "a refreshed proposal opens no second task")
+
+		// The repeated push stored no block, so it starts no work on content,
+		// and its feed record carries the approval it sent for review.
+		assert.Len(t, publishedOf(bus, platev.EventPushCompleted), 1,
+			"a push that stored nothing publishes no push.completed")
+		sent := publishedOf(bus, platev.EventPushSentForReview)
+		require.Len(t, sent, 1)
+		assert.Equal(t, "1", sent[0].Data["source_proposed"])
+		assert.Equal(t, "u-writer", sent[0].Actor)
+		assert.Equal(t, "main", sent[0].Data["stream"])
+		assert.NotEmpty(t, sent[0].Data["push_id"])
+	})
+
+	t.Run("a push that stores nothing and proposes nothing files no record", func(t *testing.T) {
+		deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{}})
+		bus := &recordingBus{}
+		deps.EventBus = bus
+		plain := governedPush{projectID: pid, actor: "u-writer", item: item,
+			blocks: []*model.Block{sourceBlock("greeting", "Hello", false)}}
+		require.NoError(t, plain.run(t, deps, "job-store"))
+		require.Len(t, publishedOf(bus, platev.EventPushCompleted), 1)
+
+		require.NoError(t, plain.run(t, deps, "job-unchanged"))
+		assert.Len(t, publishedOf(bus, platev.EventPushCompleted), 1)
+		assert.Empty(t, publishedOf(bus, platev.EventPushSentForReview))
 	})
 
 	t.Run("an API token's push files none", func(t *testing.T) {

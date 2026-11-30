@@ -684,6 +684,8 @@
       "pushNoStream_one": "pushed {{count, number}} block",
       "pushNoStream_other": "pushed {{count, number}} blocks",
       "pushSync": "synced the repository",
+      "pushSentForReview_one": "sent {{count, number}} source approval for review",
+      "pushSentForReview_other": "sent {{count, number}} source approvals for review",
       "runDrafted_one": "drafted {{count, number}} translation in {{languages}}",
       "runDrafted_other": "drafted {{count, number}} translations in {{languages}}",
       "runReady_one": "drafted {{count, number}} translation in {{languages}} for review",

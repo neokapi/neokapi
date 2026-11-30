@@ -231,7 +231,12 @@ function actionIn(e: FeedEntry, t: TFunction, uiLanguage: string): string {
   const c = e.counts ?? {};
   switch (e.kind) {
     case "push": {
-      if (c.blocks === undefined) return t("feed.action.pushSync");
+      if (c.blocks === undefined) {
+        // A push that stored nothing and sent source approvals for review.
+        if (c.source_proposed)
+          return t("feed.action.pushSentForReview", { count: c.source_proposed });
+        return t("feed.action.pushSync");
+      }
       return e.stream
         ? t("feed.action.push", { count: c.blocks, stream: e.stream })
         : t("feed.action.pushNoStream", { count: c.blocks });

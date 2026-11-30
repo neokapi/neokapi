@@ -159,7 +159,7 @@ remain in block history (default, open to change).
 
 | Kind | Source event | Emitter | Counts | Opens |
 | --- | --- | --- | --- | --- |
-| `push` | `connector.push.completed` | existing | `files`, `blocks` (in the event today as `files_count`, `blocks_count`); `source_proposed`, the source approvals the push sent for review; `blocks_added`, `blocks_changed`, `blocks_removed` to add | the stream at that push |
+| `push` | `connector.push.completed`; `connector.push.sent_for_review` for a push that stores nothing and sends source approvals for review (it carries only `source_proposed`) | existing | `files`, `blocks` (in the event today as `files_count`, `blocks_count`); `source_proposed`, the source approvals the push sent for review; `blocks_added`, `blocks_changed`, `blocks_removed` to add | the stream at that push |
 | `convergence_run` | `convergence.run.completed` | existing | `state` and `passes` (in the event today); `failing_checks` and the per-locale `standing` from `ConvergenceRun` to add | the run (`/convergence/runs/:runID`) |
 | `review_summary` | `review.decided`, `review.bulk_approved`, `source.approval.declined` | existing, rolled up | `approved`, `fixed`, `rejected`, `bulk_approved`, per locale; `source_accepted` and `source_declined` under the source language, for the source approvals a push sent for review (an accept's `review.decided` carries `via: proposal` and counts as `source_accepted` only) | the review deck for that language |
 | `recipe_change` | new `recipe.changed`, and `project.setting_changed` | push handler | `collections_added`, `collections_removed`, `coordinates_changed`, `targets_added`, `targets_removed`, `settings_changed` | the recipe diff |
