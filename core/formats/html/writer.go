@@ -44,7 +44,7 @@ func NewWriter() *Writer {
 	}
 }
 
-// SetConfig replaces the writer's config — used to control the semantic
+// SetConfig replaces the writer's config, used to control the semantic
 // (cross-format) export path's pretty-printing (CompactOutput, IndentString).
 func (w *Writer) SetConfig(cfg *Config) {
 	if cfg != nil {
@@ -72,7 +72,7 @@ func (w *Writer) SetOriginalContent(content []byte) {
 func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 	// Collect an ordered event stream of blocks and group brackets (for the
 	// semantic block-only mode) and capture source locale. The by-ID index is
-	// built only for the modes that look blocks up in it — the skeleton and
+	// built only for the modes that look blocks up in it, the skeleton and
 	// reparse paths, both decidable here. The cross-format path renders the
 	// stream in order and never asks, so on a spreadsheet the index would be an
 	// entry per cell that nothing reads.
@@ -154,7 +154,7 @@ done:
 	//
 	// lang/xml:lang attribute declarations are stored as typed SkeletonLang
 	// entries carrying the source-locale value (#604). The writer retargets
-	// them structurally in writeFromSkeleton — no post-serialization regex,
+	// them structurally in writeFromSkeleton, no post-serialization regex,
 	// no output buffering.
 	if w.skeletonStore != nil {
 		if err := w.skeletonStore.Flush(); err != nil {
@@ -165,7 +165,7 @@ done:
 
 	// Modes 2 and 3 build a golang.org/x/net/html node tree (or render
 	// blocks directly), so they rewrite lang/xml:lang structurally on the
-	// DOM before html.Render — no post-serialization regex, no buffering.
+	// DOM before html.Render, no post-serialization regex, no buffering.
 	if content, err := w.loadOriginalContent(); err != nil {
 		return err
 	} else if content != nil {
@@ -174,7 +174,7 @@ done:
 		return w.writeReparse(content, blocks, sourceLocale)
 	}
 	// Mode 3: Block-only output. Reconstructs HTML from the content model +
-	// the structural layer (role-driven semantic export, WS6) — this is the
+	// the structural layer (role-driven semantic export, WS6), this is the
 	// cross-format path (DocLang/Docling/DOCX → clean HTML). Same-format HTML
 	// blocks carrying a fragment skeleton keep their captured surrounding
 	// markup. The body is wrapped in a full HTML5 document scaffold whose
@@ -198,18 +198,17 @@ func (w *Writer) loadOriginalContent() ([]byte, error) {
 	return nil, nil
 }
 
-// writeFromSkeleton reads skeleton entries and fills in block content.
-// This produces byte-exact output — only translated text (and, when
-// retargeting, lang/xml:lang declarations) differ from the original.
+// writeFromSkeleton reads skeleton entries and fills in block content. Only
+// translated text, and lang/xml:lang declarations when retargeting, differ
+// from the original.
 //
 // sourceLocale is the document's declared source locale; needsLangRewrite is
-// true when the writer targets a different locale. SkeletonLang entries carry
-// the original source-locale lang value: when retargeting and the stored
-// value is the same LANGUAGE as the source locale (region/script-insensitive,
-// mirroring writerVisitor.retargetLangAttr and Okapi's sameLanguageAs), the
-// target locale is emitted; otherwise the stored value is emitted verbatim so
-// unrelated declarations (e.g. lang="de" in an en→fr document) and the
-// no-target case stay byte-exact.
+// true when the writer targets a different locale. A SkeletonLang entry
+// carries the source's lang value. When retargeting, a value of the same
+// language as the source locale (region and script aside, as
+// writerVisitor.retargetLangAttr and Okapi's sameLanguageAs compare) becomes
+// the target locale. Any other value, such as lang="de" in an en→fr
+// document, is written as stored, and so is every value with no target.
 func (w *Writer) writeFromSkeleton(store *format.SkeletonStore, blocks map[string]*model.Block, sourceLocale model.LocaleID, needsLangRewrite bool) error {
 	// pendingOriginal holds the source bytes of the SkeletonOriginal entry the
 	// next ref may replay, alongside the rendering that entry expects while the
@@ -262,6 +261,9 @@ func (w *Writer) writeFromSkeleton(store *format.SkeletonStore, blocks map[strin
 				lastTextByte = entry.Data[n-1]
 			}
 		case format.SkeletonOriginal:
+			// An original writes nothing, so the byte before the ref it
+			// precedes is still the attribute value's opening quote.
+			lastTextByte = quote
 			rendered, original, ok := format.DecodeSkeletonPair(entry.Data)
 			if !ok {
 				continue
@@ -296,8 +298,8 @@ func (w *Writer) writeFromSkeleton(store *format.SkeletonStore, blocks map[strin
 					// nothing has edited it since: replay the bytes the
 					// document held rather than the normalized join, so an
 					// untouched document round-trips byte-for-byte. Attribute
-					// refs still substitute — a translated title= inside an
-					// inline tag belongs in the replayed span — but the
+					// refs still substitute, a translated title= inside an
+					// inline tag belongs in the replayed span, but the
 					// encoding pass does not run, because the original bytes
 					// are already the document's own.
 					replay, replayOK := replayOriginal(text, expected, original)
@@ -332,7 +334,7 @@ func (w *Writer) writeFromSkeleton(store *format.SkeletonStore, blocks map[strin
 				}
 				// Non-translatable content (a <noscript> fallback subtree, a
 				// JSON data island) was surfaced verbatim; write its bytes back
-				// untouched so the round-trip stays byte-exact — quote-escaping,
+				// untouched so the round-trip stays byte-exact, quote-escaping,
 				// whitespace-collapse, or ref substitution would corrupt JSON or
 				// markup bodies.
 				if _, err := io.WriteString(w.Output, text); err != nil {
@@ -407,7 +409,7 @@ func sourceEdited(block *model.Block) bool {
 //     bare quotes in these contexts.
 //   - For blocks that don't preserve whitespace (i.e. not <pre>/<textarea>
 //     and not flagged via Config.PreserveWhitespace), runs of HTML
-//     whitespace outside `<…>` placeholders collapse to a single space —
+//     whitespace outside `<…>` placeholders collapse to a single space,
 //     mirroring okapi's HTML5 whitespace normalisation on text-units that
 //     mix text and inline tags.
 func htmlEncodeBlockText(s string, block *model.Block) string {
@@ -515,7 +517,9 @@ func scanTagName(s string, i int) string {
 }
 
 // substituteBlockRefs replaces every `\x00BLOCK:tuN\x00` sentinel in s
-// with the named block's translated text. Reader-side
+// with the named block's translated text. A sentinel that carries the value's
+// bytes (`\x00BLOCK:tuN\x01raw\x00`) is replaced with them while nothing
+// edited or translated the block. Reader-side
 // rewriteInlineTagWithRefs embeds these sentinels into inline-element
 // placeholder data so attribute values get substituted with translations
 // at write time. Sentinels survive pseudo-translation because tools treat
@@ -549,13 +553,19 @@ func (w *Writer) substituteBlockRefs(s string, blocks map[string]*model.Block) s
 			b.WriteString(s[i:])
 			return b.String()
 		}
-		blockID := before
+		blockID, raw, hasRaw := strings.Cut(before, blockRefRawSep)
 		if blk, ok := blocks[blockID]; ok {
 			var quote byte
 			if i > 0 {
 				quote = s[i-1]
 			}
-			b.WriteString(encodeAttrValue(w.getBlockText(blk), quote, "&#34;"))
+			if hasRaw && !sourceEdited(blk) && w.writesSourceAsRead(blk) {
+				// The value as the file spelled it: the tokenizer decoded
+				// its character references and line endings.
+				b.WriteString(raw)
+			} else {
+				b.WriteString(encodeAttrValue(w.getBlockText(blk), quote, "&#34;"))
+			}
 		}
 		s = after
 	}
@@ -568,12 +578,11 @@ func (w *Writer) substituteBlockRefs(s string, blocks map[string]*model.Block) s
 // A double quote is spelled dq (okapi writes `&quot;` in a block element's
 // attribute and `&#34;` in an inline one's). A single quote is escaped only
 // inside single quotes, so an apostrophe in a double-quoted value keeps its
-// bytes. An unquoted value carrying a character that would end it
-// (whitespace, a quote, '=', '<', '>' or '`'), or an empty one, is wrapped in
-// double quotes; the value the reader left never carries one, so an untouched
-// value keeps its bytes. '<' and '>' are text inside quotes, and the block's
-// rendering has already escaped every '&' of an edited value
-// (renderSourceRuns).
+// bytes. An empty unquoted value, or one holding a character that would end
+// it (white space, a quote, '=', '<', '>' or '`'), is wrapped in double
+// quotes. The value the reader left holds none, so an untouched value keeps
+// its bytes. '<' and '>' are text inside quotes, and the block's rendering
+// has already escaped every '&' of an edited value (renderSourceRuns).
 func encodeAttrValue(v string, quote byte, dq string) string {
 	switch quote {
 	case '"':
@@ -592,7 +601,7 @@ func encodeAttrValue(v string, quote byte, dq string) string {
 // sourceLocale is the document's declared source locale (may be empty). When
 // the writer targets a different locale, lang/xml:lang attributes carrying the
 // source locale are rewritten to the target locale structurally on the DOM
-// (see writerVisitor.onData) before html.Render — no post-serialization regex.
+// (see writerVisitor.onData) before html.Render, no post-serialization regex.
 func (w *Writer) writeReparse(content []byte, blocks map[string]*model.Block, sourceLocale model.LocaleID) error {
 	doc, err := html.Parse(strings.NewReader(string(content)))
 	if err != nil {
@@ -603,13 +612,12 @@ func (w *Writer) writeReparse(content []byte, blocks map[string]*model.Block, so
 	walker := newDOMWalker(w.cfg, visitor)
 	walker.walk(doc)
 
-	// A fragment goes back a fragment. html.Parse promotes any input to a full
-	// document tree (§13.2 tree construction inserts html, head and body
-	// whether or not the input spelled them), so rendering that tree around
-	// content that arrived as `<p>…</p>` would wrap it in a shell the source
-	// never had — which is what an HTML value inside another document, an XML
-	// element or a JSON string, actually is. When the source declared none of
-	// the shell, only the body's children are rendered.
+	// A fragment goes back a fragment. html.Parse makes any input a full
+	// document tree: §13.2 tree construction inserts html, head and body.
+	// Rendering that tree would wrap content read as `<p>…</p>` in a shell
+	// the source never had. An HTML value inside an XML element or a JSON
+	// string is such a fragment. When the source declared none of the
+	// shell, only the body's children are rendered.
 	if isFragmentSource(content) {
 		if body := findBodyNode(doc); body != nil {
 			for n := body.FirstChild; n != nil; n = n.NextSibling {
@@ -625,7 +633,7 @@ func (w *Writer) writeReparse(content []byte, blocks map[string]*model.Block, so
 }
 
 // isFragmentSource reports whether content declared none of the document shell
-// — no doctype, no <html>, <head> or <body> start tag.
+// , no doctype, no <html>, <head> or <body> start tag.
 func isFragmentSource(content []byte) bool {
 	lower := strings.ToLower(string(content))
 	for _, marker := range []string{"<!doctype", "<html", "<head", "<body"} {
@@ -667,7 +675,7 @@ func (v *writerVisitor) onData(dataID string, n *html.Node, dataName string, pro
 	// lang/xml:lang declarations surface here with props["language"] set
 	// (see domWalker.extractLangAttribute). When retargeting to a different
 	// locale, rewrite the declaration structurally on the node so the
-	// rendered document reports the output language — mirroring okapi's
+	// rendered document reports the output language, mirroring okapi's
 	// behaviour without touching serialized bytes.
 	if props != nil && props["language"] != "" {
 		v.retargetLangAttr(n)
@@ -708,7 +716,7 @@ func sameLanguage(a, b string) bool {
 	return strings.EqualFold(primaryLanguageSubtag(a), primaryLanguageSubtag(b))
 }
 
-// primaryLanguageSubtag returns the primary language subtag of a BCP-47 tag —
+// primaryLanguageSubtag returns the primary language subtag of a BCP-47 tag,
 // the portion before the first '-' or '_' separator (BCP-47 §2.2.1).
 func primaryLanguageSubtag(tag string) string {
 	if i := strings.IndexAny(tag, "-_"); i >= 0 {
@@ -840,7 +848,7 @@ func (w *Writer) getBlockValue(block *model.Block) string {
 // runs, splicing inline-code Data back into the output.
 //
 // TextRun content is escaped, inline-code Data is not. The reader models every
-// markup construct — tags and character references alike — as a code run
+// markup construct, tags and character references alike, as a code run
 // carrying its source bytes, so what remains in a TextRun is plain text: a `&`
 // or `<` there came from a tool, and writing it raw would be read back as
 // markup. The source path deliberately skips the escape so an untouched block
@@ -916,11 +924,10 @@ func writeEscapedHTMLText(b *strings.Builder, s string) {
 // or a textarea that HTML reads as text.
 //
 // A block an edit rewrote (`kapi apply`, `ksed`, MCP apply_edits; see
-// model.Block.SourceAsRead) holds wording, which is text: inline codes
-// travel as their own runs, so every '<' and '&' in a text run is a
-// character, and each is written as a reference. Element content, a title and
-// a textarea decode references, so the page shows the character typed. An
-// attribute value has its '&' escaped here and its quotes by encodeAttrValue.
+// model.Block.SourceAsRead) holds wording. Its codes travel as their own
+// runs, so each '<' and '&' in a text run is a character, written as a
+// reference that the page shows as the character typed. An attribute value
+// has its '&' escaped here and its quotes by encodeAttrValue.
 //
 // A non-translatable content block (a <noscript> fallback, a JSON data island)
 // carries its markup verbatim in one run and is written back as it was read.

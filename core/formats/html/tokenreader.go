@@ -33,7 +33,7 @@ type tokenReaderState struct {
 	// leafBlockTag is the tag name of the leaf block currently being
 	// processed by processLeafBlock (e.g. "body", "p"). Empty when no
 	// leaf block is active. Used by collectInlineTokens to recognise
-	// an end-tag that closes the enclosing leaf block — e.g. an
+	// an end-tag that closes the enclosing leaf block, e.g. an
 	// unmatched `<sub>` should not swallow `</body>`. When seen, the
 	// raw bytes are stashed in deferredLeafEndTagRaw and the recursion
 	// unwinds.
@@ -72,11 +72,10 @@ type tokenReaderState struct {
 	// consumer, which may read or edit it at once.
 	held []*model.Part
 	// content is the entire input document. forwardScanForBlockChildren
-	// uses this for lookahead because tokenizer.Buffered() only returns
-	// what is currently in the bufio buffer — after a giant <script>
-	// body, the buffered window may stop short of the next `</td>`,
-	// causing forwardScan to exhaust its scanner and default to
-	// container, mis-classifying TEXTUNIT-typed parents (td/li/dd/…).
+	// uses it for lookahead, because tokenizer.Buffered() returns only what
+	// is in the bufio buffer. After a large <script> body that window may
+	// stop short of the next `</td>`. The scan then runs out of input and
+	// reads a text-unit parent (td, li, dd) as a container.
 	content []byte
 	// pathStack holds the elements that are still OPEN, so the nested emit
 	// paths (leaf blocks, attribute blocks, raw bodies) can address a block by
@@ -94,13 +93,11 @@ type tokenReaderState struct {
 	// processStartTag reserves it before descending into processLeafBlock,
 	// which runs before the element is pushed onto the stack.
 	currentStep string
-	// consumed is the number of bytes of content already consumed by the
-	// main tokenizer. It is advanced by len(tokenizer.Raw()) after every
-	// Next() call (via next()). golang.org/x/net/html's Raw() returns the
-	// exact source bytes of each token, and consecutive Raw() slices
-	// concatenate to the input byte-for-byte, so the running sum is an
-	// exact, O(1) cursor — replacing the former O(n) bytes.Index scan from
-	// byte 0 in remainingContent (#608, N1).
+	// consumed is the number of bytes of content the main tokenizer has
+	// read. next() adds len(tokenizer.Raw()) after every Next() call.
+	// Raw() returns the source bytes of each token, and consecutive Raw()
+	// slices join to the input byte for byte. The running sum is therefore
+	// an exact cursor that costs O(1) (#608, N1).
 	consumed int
 }
 
@@ -108,7 +105,7 @@ type tokenReaderState struct {
 // cursor. Every read from the document tokenizer must go through this so that
 // remainingContent can locate the tokenizer's position in O(1). Tokens that
 // are replayed from stashed raw bytes (deferredStart/deferredLeafEndTagRaw)
-// must NOT be re-counted — they were already consumed (and counted) when first
+// must NOT be re-counted, they were already consumed (and counted) when first
 // read, and replaying them does not call Next().
 func (s *tokenReaderState) next(tokenizer *html.Tokenizer) html.TokenType {
 	tt := tokenizer.Next()
@@ -119,17 +116,15 @@ func (s *tokenReaderState) next(tokenizer *html.Tokenizer) html.TokenType {
 // remainingContent returns the input bytes that have not yet been
 // processed by the tokenizer, with a fallback to tokenizer.Buffered().
 //
-// The tokenizer's current position is tracked exactly and cheaply by the
-// consumed-byte cursor (s.consumed), advanced by len(Raw()) after every
-// Next() in next(). golang.org/x/net/html's Raw() returns the verbatim
-// source of each token and consecutive tokens' Raw() slices concatenate to
-// the input, so s.consumed is precisely the offset of the byte following the
-// last-read token — equivalent to where tokenizer.Buffered() begins, but in
-// O(1) rather than the former O(n) bytes.Index scan from byte 0 (#608, N1).
+// The consumed-byte cursor (s.consumed) tracks the tokenizer's position:
+// next() adds len(Raw()) after every Next(). Raw() returns the source of
+// each token, and consecutive tokens' Raw() slices join to the input. So
+// s.consumed is the offset of the byte after the last token read, where
+// tokenizer.Buffered() begins, found in O(1) (#608, N1).
 //
-// When the cursor is unavailable (content not saved, e.g. older callers /
-// tests) we fall back to tokenizer.Buffered(): only the bytes currently in
-// the bufio window, which is still a safe input for forward-scan lookahead.
+// When the content was not saved, as for some callers and tests, the
+// function falls back to tokenizer.Buffered(). That gives only the bytes in
+// the bufio window, which is still safe input for forward-scan lookahead.
 func (s *tokenReaderState) remainingContent(tokenizer *html.Tokenizer) []byte {
 	if len(s.content) == 0 {
 		return tokenizer.Buffered()
@@ -226,29 +221,26 @@ func (s *tokenReaderState) trimTrailingWSOfLastTextBlock() string {
 	return dropped
 }
 
-// onStructuralEvent is called immediately before writing a top-level
-// structural event (block-level tag, comment, doctype, script/style) to
-// the skeleton. It applies Okapi's text-unit-adjacency trimming: if we
-// just exited a text-unit, drop pendingWS and trim trailing whitespace of
-// the last text-block; otherwise flush pendingWS (it sits between two
-// structural events and is preserved).
+// onStructuralEvent runs just before a top-level structural event (a
+// block-level tag, comment, doctype, script or style) goes to the skeleton.
+// It applies Okapi's text-unit-adjacency trimming. Right after a text unit,
+// it drops pendingWS and trims the last text block's trailing white space.
+// Otherwise it flushes pendingWS, which sits between two structural events.
 //
-// The trimming settles what the text unit contains; it must not also decide
-// what the document contains. The bytes it removes therefore go to the
-// skeleton as a SkeletonTrimmed entry, which the writer emits only while
-// nothing has edited that block — so an untouched document keeps the source
-// formatting between a text unit and the tag that follows it, and an edited
-// one still joins the new text straight to the tag the way extraction parity
-// requires.
+// The trimming settles what the text unit holds, not what the document
+// holds. The trimmed bytes go to the skeleton as a SkeletonTrimmed entry.
+// The writer emits it only while nothing has edited the block. An untouched
+// document keeps its formatting before the next tag, and an edited one
+// joins the new text to the tag as extraction parity requires.
 //
-// The trim is the last change the reader makes to the block, so the block
-// and the parts held behind it are sent here.
+// The trim is the reader's last change to the block, so the block and the
+// parts held behind it are sent here.
 func (s *tokenReaderState) onStructuralEvent(ctx context.Context, ch chan<- model.PartResult) {
 	if s.lastTextBlock != nil {
 		block := s.lastTextBlock
 		// The block's own trailing whitespace sits immediately after its ref;
 		// restoring it is only positionally sound while the ref is still the
-		// last entry written (nothing — an inline close tag, say — has since
+		// last entry written (nothing, an inline close tag, say, has since
 		// come between them).
 		refIsLastEntry := s.store.EntriesWritten() == s.lastTextBlockEntries
 		dropped := s.trimTrailingWSOfLastTextBlock()
@@ -306,7 +298,7 @@ func (s *tokenReaderState) writeTrailingWSBeforeInline() {
 // emitting Parts to the channel.
 func (s *tokenReaderState) run(content []byte, ctx context.Context, ch chan<- model.PartResult) {
 	// Pre-scan: detect whether the document needs an injected
-	// Content-Type meta. Okapi's HtmlFilter mirrors this logic — if a
+	// Content-Type meta. Okapi's HtmlFilter mirrors this logic, if a
 	// <head> exists but no charset declaration is present, the writer
 	// inserts <meta http-equiv="Content-Type" …> right after <head>.
 	s.needsCharsetMeta = scanNeedsCharsetMeta(content)
@@ -369,7 +361,7 @@ func scanNeedsCharsetMeta(content []byte) bool {
 // a preceding large element (#151).
 //
 // `head` is included so empty `<head></head>` doesn't get classified as
-// a leaf block — leaf-block processing trims leading-newline whitespace
+// a leaf block, leaf-block processing trims leading-newline whitespace
 // from the runs, which would drop the source's `<head>\n</head>` newline
 // and emit `<head><meta>...</head>` instead of okapi's `<head><meta>...\n</head>`.
 var knownContainerElements = map[atom.Atom]bool{
@@ -394,16 +386,14 @@ var knownLeafElements = map[atom.Atom]bool{
 	atom.Address: true,
 }
 
-// pImplicitClosers lists the block-level start tags that implicitly close
-// an open `<p>` per HTML5 §13.2.6.4.7 ("in body" insertion mode). When
-// processLeafBlock is collecting `<p>` content and sees one of these, it
-// stops collecting and bounces the start tag back to the main loop so the
-// element is processed at the parent scope (mirrors the auto-close NekoHTML
-// performs and that okapi's HtmlFilter relies on).
+// pImplicitClosers lists the block-level start tags that close an open
+// `<p>` (HTML5 §13.2.6.4.7, "in body" insertion mode). When
+// processLeafBlock meets one while collecting `<p>` content, it stops and
+// hands the start tag back to the main loop. The element is then processed
+// at the parent scope, as NekoHTML's auto-close does for Okapi's HtmlFilter.
 //
-// HTML5 §13.2.6.4.7 enumerates the start tags that, when seen in "in body"
-// insertion mode while a `<p>` is in button scope, first emit an end tag
-// for the open `<p>`: address, article, aside, blockquote, center, details,
+// HTML5 §13.2.6.4.7 lists the start tags that close an open `<p>` in
+// button scope: address, article, aside, blockquote, center, details,
 // dialog, dir, div, dl, fieldset, figcaption, figure, footer, h1-h6, header,
 // hgroup, main, menu, nav, ol, p, plaintext, pre, section, summary, ul, hr,
 // form, table, listing, xmp.
@@ -442,12 +432,11 @@ var pImplicitClosers = map[atom.Atom]bool{
 	atom.Xmp:     true,
 }
 
-// implicitlyClosesLeaf reports whether childAtom (a block-level start tag
-// just seen inside the leaf currently being collected by processLeafBlock)
-// auto-closes that leaf per HTML5 parsing rules. Currently only `<p>` has
-// implicit-close handling; the other knownLeafElements (`<title>`, `<pre>`,
-// `<h1-6>`, etc.) cannot legally contain block children and historically
-// emitted their bytes inline anyway.
+// implicitlyClosesLeaf reports whether childAtom, a block-level start tag
+// inside the leaf processLeafBlock is collecting, closes that leaf by the
+// HTML5 parsing rules. Only `<p>` is closed this way. The other
+// knownLeafElements (`<title>`, `<pre>`, `<h1-6>`) cannot hold block
+// children, and their bytes are written inline.
 func implicitlyClosesLeaf(leafAtom, childAtom atom.Atom) bool {
 	if leafAtom == atom.P {
 		return pImplicitClosers[childAtom]
@@ -568,22 +557,16 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 				preserveWS = stack[len(stack)-1].preserveWS
 			}
 			if !translateNo && hasNonWhitespace(text) {
-				// Bare text node outside a block context — emit as text
-				// block. Drop the leading HTML whitespace bytes that
-				// precede the first non-whitespace rune; okapi's html
-				// filter trims that prefix off the start of the text-unit.
-				// Pending pure-WS buffered before this text-block is also
-				// adjacent to a text-unit, so drop it. Inside preserve-
-				// whitespace elements (pre/textarea), keep the raw text
-				// intact (and don't touch pendingWS).
+				// A bare text node outside a block is a text block. Its
+				// leading HTML white space is dropped, as Okapi's HTML
+				// filter trims it, and so is the pending white space
+				// before it. Inside pre and textarea the text and
+				// pendingWS stay as they are.
 				//
-				// HTML entities (`&amp;`, `&nbsp;`, …) are peeled into
-				// inline placeholder runs so they survive pseudo-translation
-				// as opaque codes rather than having their letters
-				// substituted (e.g. `&amp;` → `&àmƥ;`). This mirrors okapi's
-				// HtmlFilter, which treats entity references as inline
-				// `<code>` pairs. Same logic as addTextWithEntities in the
-				// leaf-block / inline-collection paths.
+				// Character references (`&amp;`, `&nbsp;`) become
+				// placeholder runs, so pseudo-translation leaves their
+				// letters alone. Okapi's HtmlFilter does the same, and so
+				// does addTextWithEntities on the other paths.
 				if preserveWS {
 					blockID := s.nextBlockID()
 					s.store.WriteRef(blockID)
@@ -603,7 +586,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 					// text-unit. When `lastTextBlock` is set, this text is
 					// the continuation of an existing unit (split across an
 					// inline boundary like `</i>`), and the leading space is
-					// intra-unit content — okapi preserves it. Mirrors
+					// intra-unit content, okapi preserves it. Mirrors
 					// HtmlFilter's behaviour of trimming the unit's leading
 					// whitespace once and treating subsequent text-runs as
 					// part of the same unit.
@@ -723,7 +706,7 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 		a:           a,
 		translateNo: *translateNo,
 	}
-	// Reserve this element's sibling ordinal here — once, in document order,
+	// Reserve this element's sibling ordinal here, once, in document order,
 	// before any branch below can emit or descend. The step is stashed on the
 	// state because processLeafBlock runs while the element is not yet an open
 	// ancestor of anything, and still needs to name itself.
@@ -827,17 +810,12 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 		if knownContainerElements[a] {
 			hasBlockKids = true
 		} else if !knownLeafElements[a] {
-			// Prefer scanning the full remaining content rather than
-			// just tokenizer.Buffered(): after a giant <script> body
-			// the buffered window may stop short of the next `</td>`,
-			// causing forwardScan to exhaust and default to container,
-			// which mis-classifies TEXTUNIT-typed parents and loses
-			// translatable inline content (e.g. dropped whitespace
-			// between text and `<input>` because the parent is a
-			// container, not a leaf — its inline child becomes a
-			// bare-text block whose trailing WS is then trimmed by
-			// trimTrailingWSOfLastTextBlock when the input self-
-			// closing tag follows).
+			// Scan the whole remaining content, not just
+			// tokenizer.Buffered(). After a large <script> body the
+			// buffered window may stop short of the next `</td>`. The
+			// scan would then read a text-unit parent as a container,
+			// and its inline child would become a bare text block that
+			// loses the white space before an `<input>`.
 			remaining := s.remainingContent(tokenizer)
 			hasBlockKids = s.forwardScanForBlockChildren(remaining, tag)
 		}
@@ -1043,7 +1021,7 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				}
 				goto leafClosed
 			} else {
-				// Nested block element inside a "leaf" — shouldn't happen
+				// Nested block element inside a "leaf", shouldn't happen
 				// if forward scan is correct, but handle gracefully.
 				depth++
 			}
@@ -1058,10 +1036,10 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				}
 				continue
 			}
-			// Stray end-tag inside a leaf block — preserve the original
+			// Stray end-tag inside a leaf block, preserve the original
 			// bytes as an inline-code placeholder so they round-trip
 			// verbatim. Mirrors okapi's HtmlFilter, which captures any
-			// markup that doesn't match a translatable text path as an
+			// markup that doesn't match a text path as an
 			// inline `<code>` (e.g. `</br></br>` is preserved literally
 			// in merged_codes.html). Per the HTML5 parsing algorithm an
 			// end-tag for a void element like `</br>` is reinterpreted
@@ -1087,7 +1065,7 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 			)
 			// For truly-unknown elements (atom == 0, e.g. </pub>), okapi's
 			// HtmlFilter swallows any whitespace immediately following the
-			// orphan close tag — peel it from the next text token to match.
+			// orphan close tag, peel it from the next text token to match.
 			// Known-element stray closes (</br>, </font>, …) keep their
 			// trailing whitespace because okapi treats them as recognised
 			// inline codes with normal spacing.
@@ -1127,35 +1105,18 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 	}
 leafClosed:
 
-	// In skeleton mode, skip whitespace normalization entirely.
-	// The skeleton ref will be filled from the fragment's raw text,
-	// preserving original whitespace for byte-exact roundtrip.
-	// The block's PreserveWhitespace flag tells downstream tools whether
-	// they need to normalize the text for translation.
+	// Skeleton mode keeps the fragment's white space. The DOM reader
+	// (reader.go) normalizes it with collapseWhitespaceRuns instead.
 	//
-	// NOTE: collapseWhitespaceRuns / trimWhitespaceRuns are applied in
-	// the DOM-based reader path (reader.go) which does not use skeleton.
+	// Two normalizations follow Okapi's HtmlFilter. Edge white space that
+	// holds a newline is peeled off the first and last text runs, so the
+	// writer joins text to the element's tags. Internal white space that
+	// holds a newline collapses to one space, so a multi-line paragraph
+	// reads as one line. Space and tab runs without a newline stay.
 	//
-	// Exception 1: peel leading/trailing whitespace runs that look like
-	// source formatting (containing a newline) off the very first and
-	// last text runs. Mirrors okapi's HtmlFilter behavior — text inside
-	// a leaf block has its inter-element edge whitespace dropped on
-	// extraction, and the writer joins translated text directly with the
-	// element's tags (e.g. <body>\nText...</body> → <body>Pseudo(Text)...</body>).
-	//
-	// Exception 2: collapse internal whitespace runs that contain a
-	// newline (i.e. source line breaks within translatable text) to a
-	// single space. Mirrors okapi's HtmlFilter behavior — multi-line
-	// source paragraphs come out single-line. Pure space/tab whitespace
-	// runs without a newline are preserved (okapi keeps multi-space
-	// formatting inside `<title>` and similar; matching that exactly
-	// is too strict for a normalizer-friendly fix).
-	//
-	// Both normalizations rewrite bytes the document actually held, so the
-	// pre-normalization rendering goes to the skeleton as a SkeletonOriginal:
-	// the writer replays it whenever nothing edited the block, which keeps an
-	// untouched round-trip byte-for-byte without weakening the extraction the
-	// normalizations exist to produce.
+	// Both rewrite the document's bytes, so the rendering before them goes
+	// to the skeleton as a SkeletonOriginal for the writer to replay while
+	// nothing edits the block.
 	if !preserveWS {
 		original := model.RenderRunsWithData(b.Runs())
 		s.peelEdgeNewlinesFromRuns(b)
@@ -1256,7 +1217,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 				// treated as inline placeholders so their start/end
 				// tags survive the round-trip verbatim. Mirrors okapi's
 				// HtmlFilter, which preserves any unrecognised markup
-				// inside translatable text as inline `<code>` pairs.
+				// inside text as inline `<code>` pairs.
 				semType := htmlSemanticType(childTag)
 				subType := "html:" + childTag
 
@@ -1310,22 +1271,17 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 					}
 				}
 			} else {
-				// Block-level start tag inside an inline span. HTML5
-				// §13.2.6.4.7 "in body" insertion mode + adoption agency:
-				// any flow-content block start (`<h1-6>`, `<p>`, `<table>`,
-				// `<div>`, …) implicitly closes the open phrasing-content
-				// element (`<a>`, `<font>`, `<b>`, …) and the enclosing
-				// leaf block. NekoHTML follows this; without the unwind
-				// our reader silently dropped the block start tag and
-				// turned its end tag into a stray-Ph (e.g.
-				// `<a><h3>title</h3></a>` lost the `<h3>` opener and
-				// emitted an orphan `</h3>` placeholder).
+				// A block-level start tag inside an inline span. By
+				// HTML5 §13.2.6.4.7 and the adoption agency, a flow-content
+				// block start (`<h1-6>`, `<p>`, `<table>`, `<div>`) closes
+				// the open phrasing element (`<a>`, `<font>`, `<b>`) and the
+				// enclosing leaf block, as NekoHTML does. Without this,
+				// `<a><h3>title</h3></a>` would lose its `<h3>` opener.
 				//
-				// Defer the block start back to the main loop and
-				// synthesize an empty close for this inline run so the
-				// emitted runs stay balanced (the close has empty Data
-				// so the writer renders nothing — matches NekoHTML's
-				// "close-and-reopen" effect for the immediate output).
+				// The block start goes back to the main loop, and this
+				// inline run gets an empty close so the runs stay
+				// balanced. The close's Data is empty, so the writer
+				// renders nothing for it.
 				s.deferredStart = &deferredStartTag{
 					raw:   tokenRaw,
 					tag:   childTag,
@@ -1364,7 +1320,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 				s.deferredLeafEndTagRaw = tokenRaw
 				return
 			}
-			// Stray end-tag inside an inline run — same treatment as
+			// Stray end-tag inside an inline run, same treatment as
 			// processLeafBlock: preserve the original close-tag bytes
 			// as a Ph so they survive the round-trip verbatim.
 			endSemType := htmlSemanticType(endTag)
@@ -1455,7 +1411,7 @@ func findOpeningRunID(b *runBuilder, semType string) string {
 // while treating a container as a leaf loses structural tags entirely (#151).
 func (s *tokenReaderState) forwardScanForBlockChildren(remaining []byte, parentTag string) bool {
 	if len(remaining) == 0 {
-		return true // buffer exhausted — assume container to avoid losing structure
+		return true // buffer exhausted, assume container to avoid losing structure
 	}
 	scanner := html.NewTokenizer(bytes.NewReader(remaining))
 	scanner.SetMaxBuf(0)
@@ -1464,7 +1420,7 @@ func (s *tokenReaderState) forwardScanForBlockChildren(remaining []byte, parentT
 	for {
 		tt := scanner.Next()
 		if tt == html.ErrorToken {
-			return true // buffer exhausted — assume container
+			return true // buffer exhausted, assume container
 		}
 
 		switch tt {
@@ -1491,12 +1447,12 @@ func (s *tokenReaderState) forwardScanForBlockChildren(remaining []byte, parentT
 			// of nested-inline depth: HTML5 §13.2.6.4.7 "in body" insertion
 			// mode treats unclosed inline phrasing-content (e.g. an open
 			// `<font>` when `</td>` arrives) as implicitly closed by the
-			// adoption agency algorithm — the `</td>` does belong to the
+			// adoption agency algorithm, the `</td>` does belong to the
 			// parent, not to the open inline. Without this, sources with
 			// unclosed inline tags (`<td><font>text </td>`) cause the
 			// scanner to keep walking past `</td>`, exhaust the buffer,
-			// and misclassify the parent as a container — collapsing the
-			// translatable text into a sequence of raw skeleton tags.
+			// and misclassify the parent as a container, collapsing the
+			// text into a sequence of raw skeleton tags.
 			if endTag == parentTag {
 				return false
 			}
@@ -1540,7 +1496,7 @@ func (s *tokenReaderState) consumeUntilClose(tokenizer *html.Tokenizer, tag stri
 // emitNonTranslatableContent surfaces a renderable non-translatable element's
 // body (a <noscript> fallback subtree, a JSON data island) as a
 // Block{Translatable:false} carrying a single verbatim run with the given
-// semantic role — visible to ingestion/LLM consumers, skipped by MT. The start
+// semantic role, visible to ingestion/LLM consumers, skipped by MT. The start
 // tag and close tag stay in skeleton and the body rides a skeleton ref, so the
 // element round-trips byte-exact. An empty body falls back to the opaque path
 // (delimiters only, no block). startTagRaw is the element's already-read start
@@ -1579,7 +1535,7 @@ func (s *tokenReaderState) emitNonTranslatableContent(tokenizer *html.Tokenizer,
 
 // consumeRawBody consumes tokens until the matching close tag, returning the
 // inner body bytes (everything before the close tag) and the close tag bytes
-// separately — so a non-translatable content block can ride the body via a
+// separately, so a non-translatable content block can ride the body via a
 // skeleton ref while the close tag stays skeleton. Nested same-name tags are
 // balanced; an unterminated element returns a nil close tag (body holds the
 // remaining bytes).
@@ -1682,7 +1638,7 @@ func (s *tokenReaderState) handleMetaToken(raw []byte, attrs []html.Attribute, c
 		// normalizes this content attribute to Property.LANGUAGE
 		// (HtmlFilter.normalizeAttributeName) and GenericSkeletonWriter
 		// retargets it to the output locale, so splice the content value out
-		// as a SkeletonLang entry rather than writing it verbatim — otherwise
+		// as a SkeletonLang entry rather than writing it verbatim, otherwise
 		// the declaration would keep the stale source locale on translation.
 		s.writeStartTagSkeleton(raw, nil, []string{"content"})
 		s.emit(ctx, ch, &model.Part{
@@ -1701,7 +1657,7 @@ func (s *tokenReaderState) handleMetaToken(raw []byte, attrs []html.Attribute, c
 		if isTranslatable {
 			// Translatable meta: write skeleton with ref for content attribute.
 			blockID := s.nextBlockID()
-			s.writeAttrRefSkeleton(raw, "content", blockID)
+			s.writeAttrRefSkeleton(raw, "content", content, blockID)
 
 			block := model.NewBlock(blockID, content)
 			block.Name = metaName
@@ -1729,7 +1685,7 @@ func (s *tokenReaderState) handleMetaToken(raw []byte, attrs []html.Attribute, c
 // part carrying the declared language. The skeleton write for the start tag
 // happens elsewhere (extractTokenAttrs / writeStartTagSkeleton); those paths
 // splice the lang value out as a typed SkeletonLang entry so the writer can
-// retarget the document language structurally — see langAttrKeys.
+// retarget the document language structurally, see langAttrKeys.
 func (s *tokenReaderState) extractLangFromToken(raw []byte, tag string, attrs []html.Attribute, ctx context.Context, ch chan<- model.PartResult) {
 	lang := getTokenAttr(attrs, "lang")
 	if lang == "" {
@@ -1785,7 +1741,7 @@ func (s *tokenReaderState) extractTokenAttrs(raw []byte, tag, elemName string, a
 	}
 
 	if alt := getTokenAttrLastNonEmpty(attrs, "alt"); alt != "" {
-		// okapi okf_html: alt is per-element only — img, area (no
+		// okapi okf_html: alt is per-element only, img, area (no
 		// condition) and input (NOT_EQUALS [file, hidden, image,
 		// Password]). See nonwellformedConfiguration.yml lines 41
 		// (img), 81 (area), 263 (input).
@@ -1935,12 +1891,13 @@ func rewriteInlineTagWithRefs(raw []byte, transAttrs []transAttrEntry) []byte {
 		offset  int
 		length  int
 		blockID string
+		raw     string
 	}
 	repls := make([]replacement, 0, len(transAttrs))
 	for _, a := range transAttrs {
 		offset, length := findAttrValueRange(raw, a.key)
 		if offset >= 0 {
-			repls = append(repls, replacement{offset, length, a.blockID})
+			repls = append(repls, replacement{offset, length, a.blockID, attrRawToKeep(raw[offset:offset+length], a.value)})
 		}
 	}
 	if len(repls) == 0 {
@@ -1955,6 +1912,10 @@ func rewriteInlineTagWithRefs(raw []byte, transAttrs []transAttrEntry) []byte {
 		buf.Write(raw[pos:r.offset])
 		buf.WriteString(blockRefSentinelStart)
 		buf.WriteString(r.blockID)
+		if r.raw != "" {
+			buf.WriteString(blockRefRawSep)
+			buf.WriteString(r.raw)
+		}
 		buf.WriteString(blockRefSentinelEnd)
 		pos = r.offset + r.length
 	}
@@ -1969,6 +1930,23 @@ func rewriteInlineTagWithRefs(raw []byte, transAttrs []transAttrEntry) []byte {
 const blockRefSentinelStart = "\x00BLOCK:"
 const blockRefSentinelEnd = "\x00"
 
+// blockRefRawSep follows the block id in a sentinel whose attribute value the
+// tokenizer decoded to something other than its bytes (a character reference,
+// a CR): `\x00BLOCK:tuN\x01raw\x00`. The writer replays raw while nothing
+// edited or translated the value.
+const blockRefRawSep = "\x01"
+
+// attrRawToKeep returns an attribute value's bytes when they differ from the
+// value the tokenizer decoded, which the block holds: a character reference
+// or a CR reads as another character. It returns "" when the bytes are the
+// value, and when they hold a NUL or a \x01, which a sentinel cannot carry.
+func attrRawToKeep(raw []byte, value string) string {
+	if string(raw) == value || bytes.ContainsAny(raw, blockRefSentinelEnd+blockRefRawSep) {
+		return ""
+	}
+	return string(raw)
+}
+
 func (s *tokenReaderState) emitAttrBlock(blockID, elemName, attrKey, value string, ctx context.Context, ch chan<- model.PartResult) {
 	block := model.NewBlock(blockID, value)
 	block.Name = elemName + "@" + attrKey
@@ -1979,10 +1957,10 @@ func (s *tokenReaderState) emitAttrBlock(blockID, elemName, attrKey, value strin
 
 // writeAttrRefSkeleton writes a tag's raw bytes to skeleton, replacing one
 // attribute value with a block reference. The raw byte range of the value is
-// looked up afresh — using the decoded value's len here would be wrong for
+// looked up afresh, using the decoded value's len here would be wrong for
 // entity-bearing values whose decoded length differs from their raw byte
 // length, and would corrupt the skeleton tail.
-func (s *tokenReaderState) writeAttrRefSkeleton(raw []byte, attrKey, blockID string) {
+func (s *tokenReaderState) writeAttrRefSkeleton(raw []byte, attrKey, value, blockID string) {
 	offset, length := findAttrValueRange(raw, attrKey)
 	if offset < 0 {
 		// Fallback: write whole tag then ref.
@@ -1992,9 +1970,19 @@ func (s *tokenReaderState) writeAttrRefSkeleton(raw []byte, attrKey, blockID str
 
 	// Write up to the attribute value.
 	s.store.WriteText(raw[:offset])
+	s.writeAttrOriginal(raw[offset:offset+length], value)
 	s.store.WriteRef(blockID)
 	// Write after the attribute value.
 	s.store.WriteText(raw[offset+length:])
+}
+
+// writeAttrOriginal records an attribute value's bytes as a SkeletonOriginal
+// when the tokenizer decoded them to another value (a character reference, a
+// CR), so the writer replays the bytes while nothing edits the value.
+func (s *tokenReaderState) writeAttrOriginal(raw []byte, value string) {
+	if string(raw) != value {
+		s.store.WriteOriginal([]byte(value), raw)
+	}
 }
 
 // skelSpliceKind distinguishes how a spliced-out attribute-value byte range
@@ -2014,6 +2002,7 @@ type skelSplice struct {
 	length  int
 	kind    skelSpliceKind
 	payload string // blockID for spliceRef, source lang value for spliceLang
+	value   string // the decoded attribute value, for spliceRef
 }
 
 // writeStartTagSkeleton writes a start tag's raw bytes to skeleton, splicing
@@ -2031,13 +2020,13 @@ func (s *tokenReaderState) writeStartTagSkeleton(raw []byte, transAttrs []transA
 	for _, a := range transAttrs {
 		offset, length := findAttrValueRange(raw, a.key)
 		if offset >= 0 {
-			splices = append(splices, skelSplice{offset, length, spliceRef, a.blockID})
+			splices = append(splices, skelSplice{offset, length, spliceRef, a.blockID, a.value})
 		}
 	}
 	for _, langKey := range langKeys {
 		offset, length := findAttrValueRange(raw, langKey)
 		if offset >= 0 {
-			splices = append(splices, skelSplice{offset, length, spliceLang, string(raw[offset : offset+length])})
+			splices = append(splices, skelSplice{offset, length, spliceLang, string(raw[offset : offset+length]), ""})
 		}
 	}
 
@@ -2057,6 +2046,7 @@ func (s *tokenReaderState) writeStartTagSkeleton(raw []byte, transAttrs []transA
 		s.store.WriteText(raw[pos:sp.offset])
 		switch sp.kind {
 		case spliceRef:
+			s.writeAttrOriginal(raw[sp.offset:sp.offset+sp.length], sp.value)
 			s.store.WriteRef(sp.payload)
 		case spliceLang:
 			s.store.WriteLang(sp.payload)
@@ -2066,22 +2056,18 @@ func (s *tokenReaderState) writeStartTagSkeleton(raw []byte, transAttrs []transA
 	s.store.WriteText(raw[pos:])
 }
 
-// findAttrValueRange returns the byte offset and length of an attribute's value
-// in raw tag bytes (i.e., the slice raw[off:off+length] is the original
-// undecoded attribute-value text between the surrounding quotes, or the bare
-// unquoted token). Returns -1, 0 if the attribute can't be located.
+// findAttrValueRange returns the byte offset and length of an attribute's
+// value in raw tag bytes: raw[off:off+length] is the undecoded value between
+// its quotes, or the bare unquoted token. It returns -1, 0 when the attribute
+// is not there.
 //
-// Skeleton writers must use this length (not the decoded attribute string's
-// len) when stitching skeleton text around the value — otherwise entity-bearing
-// values like `&#x20000;` (1 decoded rune, 9 raw bytes) yield mismatched
-// before/after slices that duplicate or drop trailing raw bytes.
-// findAttrValueRange returns the (offset, length) of the value slot for
-// attribute `attrKey` in raw. When the attribute appears multiple times
-// (tag-soup duplicates like `alt="" alt="real"`), it returns the LAST
-// occurrence whose value is non-empty — mirroring getTokenAttrLastNonEmpty
-// so the substitute-translation pass writes into the same slot the
-// extraction pass picked. Falls back to the first occurrence when every
-// duplicate is empty.
+// A skeleton writer uses this length, not the decoded value's, around the
+// value. A value such as `&#x20000;` decodes to one rune from nine bytes, and
+// the decoded length would duplicate or drop bytes after it.
+//
+// For an attribute that appears more than once (`alt="" alt="real"`), it
+// returns the last occurrence with a non-empty value, as
+// getTokenAttrLastNonEmpty picks, or the first when every one is empty.
 func findAttrValueRange(raw []byte, attrKey string) (int, int) {
 	keyBytes := []byte(strings.ToLower(attrKey))
 
@@ -2148,7 +2134,7 @@ func findAttrValueRange(raw []byte, attrKey string) (int, int) {
 			firstStart, firstLen = start, end-start
 		}
 		if end > start {
-			// Non-empty value — prefer this slot (last non-empty wins).
+			// Non-empty value, prefer this slot (last non-empty wins).
 			bestStart, bestLen = start, end-start
 		}
 	}
@@ -2225,7 +2211,7 @@ func getTokenAttr(attrs []html.Attribute, key string) string {
 // `key` with a non-empty value. When all occurrences are empty, falls back
 // to the first occurrence (so callers see "" for "no real value present").
 //
-// Tag-soup HTML — common in scraped pages — frequently emits duplicate
+// Tag-soup HTML, common in scraped pages, frequently emits duplicate
 // translatable attributes (e.g. `<img alt="" alt="Real text" />`) where
 // the meaningful content sits in the second slot. HTML5 §13.2.2.1 says
 // duplicates after the first are tokenizer errors, but golang.org/x/net/html
@@ -2234,7 +2220,7 @@ func getTokenAttr(attrs []html.Attribute, key string) string {
 // translation unit. Use this helper for translatable attributes (alt,
 // title, placeholder, value, label, accesskey) so the extraction picks
 // the same slot Okapi did. The skeleton-write side still preserves the
-// raw bytes of all duplicates verbatim — only the extraction target
+// raw bytes of all duplicates verbatim, only the extraction target
 // changes.
 func getTokenAttrLastNonEmpty(attrs []html.Attribute, key string) string {
 	out := ""
@@ -2379,7 +2365,7 @@ func containsNewline(s string) bool {
 // collapseInternalNewlineRuns collapses any whitespace run inside a
 // TextRun that contains a newline character to a single space. Mirrors
 // okapi's HtmlFilter behavior of joining multi-line source paragraphs
-// onto a single line of translatable text.
+// onto a single line of text.
 func (s *tokenReaderState) collapseInternalNewlineRuns(b *runBuilder) {
 	for i := range b.runs {
 		if b.runs[i].Text == nil {
