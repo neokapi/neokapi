@@ -233,7 +233,8 @@ function actionIn(e: FeedEntry, t: TFunction, uiLanguage: string): string {
     case "push": {
       if (c.blocks === undefined) {
         // A push that stored nothing and sent source approvals for review.
-        if (c.source_proposed) return t("feed.action.pushSentForReview", { count: c.source_proposed });
+        if (c.source_proposed)
+          return t("feed.action.pushSentForReview", { count: c.source_proposed });
         return t("feed.action.pushSync");
       }
       return e.stream
