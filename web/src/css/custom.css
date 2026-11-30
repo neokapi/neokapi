@@ -117,3 +117,12 @@
     display: none;
   }
 }
+
+/* A ```text block holds command output and prose, which kapi prints as one
+   line per paragraph and a terminal wraps. Wrap it at the column here too, so
+   the end of a long line is shown rather than cut off. Code blocks of a
+   language keep their lines and scroll. */
+.theme-code-block.language-text pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
