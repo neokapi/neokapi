@@ -605,15 +605,16 @@ func (r *Reader) scanReferenceVisibility(doc ast.Node) {
 		// A reference and its definition match by the normalized label
 		// (CommonMark 6.6): case folded, with the whitespace runs inside it,
 		// line endings included, as one space. "[0][" over "0]" refers to
-		// the definition of "[ 0]", and keyed by the spelling the title
-		// block of a definition the rebuild spelled on one line was gone.
+		// the definition of "[ 0]". Keyed by its spelling, the title block
+		// of a definition the rebuild spelled on one line was gone.
+		// Visibility keeps the label's case (visibleRefKey).
 		switch node := n.(type) {
 		case *ast.Link:
 			if ref := node.Reference; ref != nil {
 				label := string(ref.Value)
 				r.usedRefs[normalizeRefLabel(label)] = true
 				if ref.Type == ast.ReferenceLinkShortcut || ref.Type == ast.ReferenceLinkCollapsed {
-					r.visibleRefs[normalizeRefLabel(label)] = true
+					r.visibleRefs[visibleRefKey(label)] = true
 				}
 			}
 		case *ast.Image:
@@ -621,7 +622,7 @@ func (r *Reader) scanReferenceVisibility(doc ast.Node) {
 				label := string(ref.Value)
 				r.usedRefs[normalizeRefLabel(label)] = true
 				if ref.Type == ast.ReferenceLinkShortcut || ref.Type == ast.ReferenceLinkCollapsed {
-					r.visibleRefs[normalizeRefLabel(label)] = true
+					r.visibleRefs[visibleRefKey(label)] = true
 				}
 			}
 		}
@@ -676,7 +677,7 @@ func (r *Reader) emitLinkReferenceDefinition(ctx context.Context, ch chan<- mode
 	r.skelAdvance(defEnd)
 
 	label := string(n.Label)
-	labelVisible := r.visibleRefs[normalizeRefLabel(label)]
+	labelVisible := r.visibleRefs[visibleRefKey(label)]
 
 	def := r.source[defStart:defEnd]
 	// A whole definition of a label settles the references to it, whatever
@@ -4081,6 +4082,17 @@ func (r *Reader) untranslatedAltText(n *ast.Image, source []byte) string {
 	var buf strings.Builder
 	r.collectInlineText(&buf, n, source)
 	return buf.String()
+}
+
+// visibleRefKey keys a label for visibleRefs: its whitespace runs collapsed to
+// one space and the ends trimmed, with its case kept. A definition's label is a
+// block only when a shortcut or collapsed reference shows the same spelling, as
+// Okapi's MarkdownParser decides. "[John Gruber]" over "[john gruber]: /x"
+// resolves, but the definition's label is skeleton: a block of its own let a
+// translation of it drift from the reference's text, which then had no
+// definition.
+func visibleRefKey(label string) string {
+	return strings.Join(strings.Fields(label), " ")
 }
 
 // normalizeRefLabel folds a link label the way labels are matched (CommonMark
