@@ -19,12 +19,13 @@ import { ReviewMix } from "./ReviewMix";
 const CARD =
   "bg-card border-border mx-4 mb-3 flex-row items-center gap-3 rounded-3xl border p-4 active:opacity-80";
 
-/** What waits, in a line: "12 translations · 3 context items". */
+/** What waits, in a line: "12 translations · 3 context items · 1 source approval". */
 export function waitingSummary(w: Waiting | undefined, t: TFunction, unknown = false): string {
   if (unknown) return t("home.countsUnavailable");
   const parts: string[] = [];
   if (w?.translations) parts.push(t("home.translations", { count: w.translations }));
   if (w?.context) parts.push(t("home.contextItems", { count: w.context }));
+  if (w?.sources) parts.push(t("home.sourceApprovals", { count: w.sources }));
   return parts.length ? parts.join(" · ") : t("home.nothingWaiting");
 }
 
@@ -47,7 +48,7 @@ export const WorkspaceCard = memo(function WorkspaceCard({
 }) {
   const { t } = useTranslation();
   const summary = waitingSummary(waiting, t, unknown);
-  const count = (waiting?.translations ?? 0) + (waiting?.context ?? 0);
+  const count = (waiting?.translations ?? 0) + (waiting?.context ?? 0) + (waiting?.sources ?? 0);
   return (
     <Pressable
       testID={`workspace-${workspace.slug}`}
@@ -189,6 +190,8 @@ export function ContextEntryCard({
   detail,
   detailLines = 2,
   trailing,
+  icon: iconName = "sparkles",
+  hint,
   onPress,
   testID = "project-context",
 }: {
@@ -200,6 +203,10 @@ export function ContextEntryCard({
   detailLines?: number;
   /** Shown before the chevron, such as the count of what waits. */
   trailing?: React.ReactNode;
+  /** The icon in the tile, sparkles for context. */
+  icon?: React.ComponentProps<typeof Ionicons>["name"];
+  /** What a tap does, when it leaves the app. */
+  hint?: string;
   onPress: () => void;
   testID?: string;
 }) {
@@ -217,7 +224,7 @@ export function ContextEntryCard({
       importantForAccessibility="no-hide-descendants"
       className="from-prism-4 to-prism-5 h-11 w-11 items-center justify-center rounded-xl bg-linear-to-br"
     >
-      <Ionicons name="sparkles" size={22} color="#ffffff" />
+      <Ionicons name={iconName} size={22} color="#ffffff" />
     </View>
   );
   const text = (
@@ -248,6 +255,7 @@ export function ContextEntryCard({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={[heading, detail].filter(Boolean).join(", ")}
+      accessibilityHint={hint}
       onPress={onPress}
       className={large ? CARD_STACKED : CARD}
     >

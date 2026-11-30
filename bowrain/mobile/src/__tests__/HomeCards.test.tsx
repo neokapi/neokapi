@@ -242,7 +242,7 @@ describe("WorkspaceCard", () => {
     await render(
       <WorkspaceCard
         workspace={ws}
-        waiting={{ translations: 12, context: 4, languages: 1 }}
+        waiting={{ translations: 12, context: 4, sources: 0, languages: 1 }}
         onPress={onPress}
       />,
     );
@@ -254,9 +254,12 @@ describe("WorkspaceCard", () => {
 
 describe("ProjectCard", () => {
   it("puts the languages with work waiting first and folds the rest", async () => {
-    const waiting = summarize({ context: [], languages: [nb], projects: [] }).byProject.get(
-      projectKey("acme", "p1"),
-    );
+    const waiting = summarize({
+      context: [],
+      languages: [nb],
+      sources: [],
+      projects: [],
+    }).byProject.get(projectKey("acme", "p1"));
     await render(<ProjectCard project={project} waiting={waiting} onPress={() => {}} />);
     const badges = screen
       .getAllByText(/^[A-Z]{2}(-[A-Z]{2})?$/, { includeHiddenElements: true })

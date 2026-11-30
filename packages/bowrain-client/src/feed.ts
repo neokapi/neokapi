@@ -85,7 +85,15 @@ export function groupFeedByDay(entries: readonly FeedEntry[], now: Date = new Da
 const CONTEXT_OPERATIONS = ["add", "edit", "retire", "keep", "drop", "attest"];
 
 /** The review decisions a review summary counts. */
-const REVIEW_COUNTS = ["approved", "rejected", "unreviewed", "fixed", "bulk_approved"];
+const REVIEW_COUNTS = [
+  "approved",
+  "rejected",
+  "unreviewed",
+  "fixed",
+  "bulk_approved",
+  "source_accepted",
+  "source_declined",
+];
 
 /** One count and what it counts, such as `{ key: "blocks", n: 40 }`. */
 export interface FeedCount {

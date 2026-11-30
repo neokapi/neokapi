@@ -89,6 +89,9 @@ const UNITS = new Set([
   "unreviewed",
   "fixed",
   "bulk_approved",
+  "source_proposed",
+  "source_accepted",
+  "source_declined",
   "collections_added",
   "collections_removed",
   "coordinates_changed",
@@ -255,6 +258,12 @@ function actionIn(e: FeedEntry, t: TFunction, uiLanguage: string): string {
       if (c.fixed) parts.push(t("feed.action.fixed", { count: c.fixed }));
       if (c.rejected) parts.push(t("feed.action.rejected", { count: c.rejected }));
       if (c.unreviewed) parts.push(t("feed.action.sentBack", { count: c.unreviewed }));
+      if (c.source_accepted) {
+        parts.push(t("feed.action.sourceAccepted", { count: c.source_accepted }));
+      }
+      if (c.source_declined) {
+        parts.push(t("feed.action.sourceDeclined", { count: c.source_declined }));
+      }
       const language = e.locales?.[0] ? languageLabel(e.locales[0], uiLanguage) : "";
       return t("feed.action.review", { parts: listOf(parts, t, uiLanguage), language });
     }

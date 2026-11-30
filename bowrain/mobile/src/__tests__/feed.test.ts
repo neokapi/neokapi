@@ -76,6 +76,17 @@ describe("feed card sentences", () => {
       ),
     ).toBe("approved 1,120 and rejected 14 in Norwegian Bokmål");
     expect(
+      actionOf(
+        entry({
+          kind: "review_summary",
+          locales: ["en"],
+          counts: { source_accepted: 2, source_declined: 1 },
+        }),
+        t,
+        "en",
+      ),
+    ).toBe("accepted 2 source approvals and declined 1 source approval in English");
+    expect(
       actionOf(entry({ kind: "change_set", state: "merged", name: "Checkout terms" }), t, "en"),
     ).toBe("merged Checkout terms");
   });

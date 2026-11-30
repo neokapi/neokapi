@@ -87,6 +87,8 @@ func TestPushedSourceApproval_FilesOneProposal(t *testing.T) {
 		// The push's own record names the correlation id its change log rows carry.
 		completed := publishedOf(bus, platev.EventPushCompleted)
 		require.Len(t, completed, 1)
+		assert.Equal(t, "1", completed[0].Data["source_proposed"],
+			"the push's feed entry counts the approval it sent for review")
 		var logged int
 		require.NoError(t, db.QueryRowContext(t.Context(),
 			`SELECT COUNT(*) FROM change_log WHERE project_id = $1 AND correlation_id = $2`,

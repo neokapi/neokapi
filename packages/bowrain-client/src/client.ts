@@ -607,6 +607,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
         return {
           context: body.context ?? [],
           languages: body.languages ?? [],
+          sources: body.sources ?? [],
           projects: (body.projects ?? []).map(inboxProjectFromServer),
         };
       } catch (err) {

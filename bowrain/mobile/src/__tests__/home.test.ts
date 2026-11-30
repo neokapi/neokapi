@@ -31,6 +31,7 @@ function lang(
 
 const home: ReviewHome = {
   projects: [],
+  sources: [],
   context: [
     {
       workspace: "acme",
@@ -52,9 +53,19 @@ const home: ReviewHome = {
 describe("summarize", () => {
   it("totals what waits per workspace and per project", () => {
     const s = summarize(home);
-    expect(s.total).toEqual({ translations: 20, context: 4, languages: 3 });
-    expect(s.byWorkspace.get("acme")).toEqual({ translations: 17, context: 4, languages: 2 });
-    expect(s.byWorkspace.get("beta")).toEqual({ translations: 3, context: 0, languages: 1 });
+    expect(s.total).toEqual({ translations: 20, context: 4, sources: 0, languages: 3 });
+    expect(s.byWorkspace.get("acme")).toEqual({
+      translations: 17,
+      context: 4,
+      sources: 0,
+      languages: 2,
+    });
+    expect(s.byWorkspace.get("beta")).toEqual({
+      translations: 3,
+      context: 0,
+      sources: 0,
+      languages: 1,
+    });
     const p1 = s.byProject.get(projectKey("acme", "p1"));
     expect(p1?.translations).toBe(17);
     expect([...(p1?.byLocale.keys() ?? [])]).toEqual(["nb", "de"]);
@@ -64,7 +75,12 @@ describe("summarize", () => {
   });
 
   it("reads a missing inbox as nothing waiting", () => {
-    expect(summarize(null).total).toEqual({ translations: 0, context: 0, languages: 0 });
+    expect(summarize(null).total).toEqual({
+      translations: 0,
+      context: 0,
+      sources: 0,
+      languages: 0,
+    });
   });
 });
 
@@ -180,13 +196,13 @@ describe("homeStep", () => {
       locales: ["de"],
     };
     idle.plan!.waiting = [others];
-    const n = homeStep({ context: [], languages: [], projects: [idle] });
+    const n = homeStep({ context: [], languages: [], sources: [], projects: [idle] });
     expect(n).toMatchObject({ kind: "waiting", waiting: [others], more: 0 });
   });
 
   it("offers nothing when nothing waits", () => {
     expect(homeStep(withProjects(proj("acme", "p1")))).toBeNull();
-    expect(homeStep({ context: [], languages: [], projects: [] })).toBeNull();
+    expect(homeStep({ context: [], languages: [], sources: [], projects: [] })).toBeNull();
     expect(homeStep(null)).toBeNull();
   });
 });

@@ -148,31 +148,46 @@ func publishPushCompleted(deps *WorkerDeps, projectID, stream, pushID string, ma
 	// The full item list rides on "items" because downstream consumers
 	// (per-locale automations in server/automation.go) fan out by item name.
 	// The activity summary is built from the structured counts.
+	data := map[string]string{
+		"stream":       stream,
+		"items":        strings.Join(rec.Items, ","),
+		"items_sample": strings.Join(sampleItemNames(rec.Items, 3), ","),
+		"files_count":  strconv.Itoa(len(rec.Items)),
+		"blocks_count": strconv.Itoa(rec.Stored),
+		// Files the source no longer has, which the push removed, and the
+		// collections the recipe declared.
+		"files_removed":     strconv.Itoa(rec.Removed),
+		"collections_count": strconv.Itoa(rec.Collections),
+		"push_id":           pushID,
+		// Collections the recipe stopped declaring. Reported, never acted
+		// on: the server keeps them and their content.
+		"undeclared_collections": strings.Join(rec.Undeclared, ","),
+		"workspace_slug":         manifest.WorkspaceSlug,
+		// The id the push's change log rows carry, so the audit trail
+		// names the content the push wrote.
+		"correlation_id": rec.Correlation,
+	}
+	// The source approvals the push sent for review rather than applying.
+	if n := proposedCount(rec.Governance); n > 0 {
+		data["source_proposed"] = strconv.Itoa(n)
+	}
 	deps.EventBus.Publish(platev.Event{
 		Type:      platev.EventPushCompleted,
 		Source:    "sync-worker",
 		ProjectID: projectID,
 		Actor:     manifest.ActorID,
-		Data: manifest.tool().Stamp(map[string]string{
-			"stream":       stream,
-			"items":        strings.Join(rec.Items, ","),
-			"items_sample": strings.Join(sampleItemNames(rec.Items, 3), ","),
-			"files_count":  strconv.Itoa(len(rec.Items)),
-			"blocks_count": strconv.Itoa(rec.Stored),
-			// Files the source no longer has, which the push removed, and the
-			// collections the recipe declared.
-			"files_removed":     strconv.Itoa(rec.Removed),
-			"collections_count": strconv.Itoa(rec.Collections),
-			"push_id":           pushID,
-			// Collections the recipe stopped declaring. Reported, never acted
-			// on: the server keeps them and their content.
-			"undeclared_collections": strings.Join(rec.Undeclared, ","),
-			"workspace_slug":         manifest.WorkspaceSlug,
-			// The id the push's change log rows carry, so the audit trail
-			// names the content the push wrote.
-			"correlation_id": rec.Correlation,
-		}),
+		Data:      manifest.tool().Stamp(data),
 	})
+}
+
+// proposedCount is how many source approvals a push sent for review, over
+// every language.
+func proposedCount(g venue.PushGovernance) int {
+	n := 0
+	for _, p := range g.Proposed {
+		n += p.Count
+	}
+	return n
 }
 
 // tool is the tool whose token made the push, the zero value for a person's

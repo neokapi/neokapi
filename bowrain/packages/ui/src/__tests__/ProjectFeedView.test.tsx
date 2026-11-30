@@ -98,6 +98,43 @@ describe("ProjectFeedView", () => {
     );
   });
 
+  it("counts the source approvals a push sent for review, and their answers", async () => {
+    const at = new Date().toISOString();
+    renderFeed(
+      vi.fn().mockResolvedValue({
+        entries: [
+          {
+            id: "e-push-src",
+            kind: "push",
+            at,
+            actor: { id: "u-ada", kind: "person", name: "Ada Lindqvist" },
+            counts: { files: 1, blocks: 4, source_proposed: 2 },
+            stream: "main",
+            link: { screen: "stream", id: "push-9", stream: "main" },
+          },
+          {
+            id: "e-review-src",
+            kind: "review_summary",
+            at,
+            actor: { id: "u-bo", kind: "person", name: "Bo Berg" },
+            counts: { source_accepted: 1, source_declined: 1 },
+            locales: ["en"],
+            stream: "main",
+            link: { screen: "review_deck", locale: "en", stream: "main" },
+          },
+        ],
+      }),
+    );
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    const [push, review] = cards().map((c) => c.textContent ?? "");
+    expect(push).toContain("2 source approvals sent for review");
+    expect(review).toContain(
+      "Bo Berg accepted 1 source approval and declined 1 source approval in English",
+    );
+    expect(review).toContain("Source accepted 1");
+    expect(review).toContain("Source declined 1");
+  });
+
   it("says when the project has no activity", async () => {
     renderFeed(vi.fn().mockResolvedValue({ entries: [] }));
     expect(await screen.findByText("No activity yet")).toBeTruthy();

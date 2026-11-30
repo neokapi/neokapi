@@ -13,7 +13,7 @@ export const feedEveryKind: FeedEntry[] = [
     kind: "push",
     at: minutesAgo(4),
     actor: ada,
-    counts: { files: 3, blocks: 40, collections: 2, files_removed: 1 },
+    counts: { files: 3, blocks: 40, collections: 2, files_removed: 1, source_proposed: 2 },
     stream: "main",
     link: { screen: "stream", id: "push-1", stream: "main" },
   },

@@ -14,6 +14,7 @@ import { ProjectCard } from "../../../../components/home/HomeCards";
 import { CountsNotice, EmptyState, SkeletonCards } from "../../../../components/home/parts";
 import { useAuth } from "../../../../lib/auth";
 import {
+  anyWaiting,
   countsNotice,
   hasAnswered,
   inboxCounts,
@@ -57,7 +58,7 @@ function ProjectList({ ws }: { ws: string }) {
     const list = projects.data ?? [];
     const waits = (p: Project) => {
       const w = summary.byProject.get(projectKey(ws, p.id));
-      return (w?.translations ?? 0) + (w?.context ?? 0) > 0 ? 1 : 0;
+      return anyWaiting(w) ? 1 : 0;
     };
     // Array.prototype.sort is stable, so the server's order holds within each part.
     return [...list].sort((a, b) => waits(b) - waits(a));

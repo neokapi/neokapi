@@ -131,18 +131,19 @@ Pushed 47 blocks (12 uploaded), 512 words (scanned 12 files)
 The last line shows the project's record updated to the server's answer, so
 the next push does not send the same refused verdicts again.
 
-An approval of the source follows the same rules, with the source language as
-the language you need review permission for. Without it the source is stored
-unapproved, and the push reports the approval it did not accept:
+An approval of the source needs review permission for the source language.
+Without it the source is stored unapproved, and the server sends your approval
+to a reviewer of the source language, who accepts or declines it:
 
 ```
-1 approval not accepted for en: approving the source needs review permission for the source language
+1 source approval sent for review
 ```
 
-Your project keeps its record of that approval. When a colleague who holds the
-permission pushes the same record, the server accepts the approval as theirs.
-A workspace whose policy blocks approving your own work accepts no source
-approval by push, because the server keeps no record of who wrote a source.
+Your project keeps its record of that approval while it waits. When the
+reviewer accepts it, the source is approved on the server. When the reviewer
+declines it, the next push names the unit and kapi removes the record, so the
+source is unapproved in your project too. A workspace whose policy blocks
+approving your own work does not let you accept an approval you sent.
 
 A push made with an API token carries no approvals, whatever the token's scope.
 This is what a CI run does. The content is stored unapproved, the push reports

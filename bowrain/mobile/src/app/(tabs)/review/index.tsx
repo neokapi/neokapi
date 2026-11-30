@@ -1,14 +1,16 @@
 // The review inbox: each followed project's plan as five rings, the projects
-// whose context waits for the person's review, then every language they
-// follow, across projects and workspaces, where translations are waiting,
-// most waiting first. The server lists all three, counts them as each deck
-// counts them and orders them (GET /auth/me/review); the app shows the lists
-// as they come. A ring opens its step of the plan, a language its
-// collections. The header chip names the languages followed and opens their
-// settings.
-import type { ReviewInboxLanguage } from "@neokapi/bowrain-client";
+// whose context waits for the person's review, the projects whose source has
+// approvals a push sent for review, then every language they follow, across
+// projects and workspaces, where translations are waiting, most waiting first.
+// The server lists them, counts them as each deck counts them and orders them
+// (GET /auth/me/review); the app shows the lists as they come. A ring opens
+// its step of the plan, a language its collections. Source approvals are
+// decided on the web, so their row opens the project's review there. The
+// header chip names the languages followed and opens their settings.
+import type { ReviewInboxLanguage, SourceInboxEntry } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useCallback } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -18,12 +20,13 @@ import { ContextEntryCard, LanguageCard } from "../../../components/home/HomeCar
 import { EmptyState, SkeletonCards } from "../../../components/home/parts";
 import { PlanCard } from "../../../components/home/PlanCard";
 import { QueryState } from "../../../components/List";
+import { useAuth } from "../../../lib/auth";
 import { useReviewHome } from "../../../lib/home";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { languageLabel } from "../../../lib/feed";
 import { followedChipLabel } from "../../../lib/languages";
 import { setRecentProject } from "../../../lib/recentProject";
-import { openContext, openSetup, openStep } from "../../../lib/reviewNav";
+import { openContext, openSetup, openStep, sourceApprovalsUrl } from "../../../lib/reviewNav";
 
 /** Where an inbox entry sits: its project, and its workspace when the list spans several. */
 function whereOf(
@@ -57,6 +60,7 @@ export function FollowChip({ label, onPress }: { label: string; onPress: () => v
 export default function ReviewInbox() {
   const { t, i18n } = useTranslation();
   const inbox = useReviewHome();
+  const { session } = useAuth();
   const { refetch } = inbox;
   const pull = usePullRefresh(refetch);
 
@@ -69,11 +73,14 @@ export default function ReviewInbox() {
 
   const languages = inbox.data?.languages ?? [];
   const context = inbox.data?.context ?? [];
+  // A cache written before the inbox carried sources has none.
+  const sources = (inbox.data?.sources ?? []).filter((s) => s.proposals > 0);
   const projects = inbox.data?.projects ?? [];
   const showWorkspace =
     new Set([
       ...languages.map((l) => l.workspace),
       ...context.map((c) => c.workspace),
+      ...sources.map((s) => s.workspace),
       ...projects.map((p) => p.workspace),
     ]).size > 1;
   const chipLabel = followedChipLabel(
@@ -99,6 +106,9 @@ export default function ReviewInbox() {
       params: { ws: item.workspace, project: item.project, locale: item.locale },
     });
   }, []);
+  const openSourceApprovals = (s: SourceInboxEntry) => {
+    if (session) void WebBrowser.openBrowserAsync(sourceApprovalsUrl(session.serverUrl, s));
+  };
   const renderItem = useCallback(
     ({ item }: { item: ReviewInboxLanguage }) => (
       <LanguageCard
@@ -119,7 +129,12 @@ export default function ReviewInbox() {
     empty = (
       <EmptyState icon="server" title={t("inbox.unsupported")} body={t("inbox.unsupportedBody")} />
     );
-  } else if (inbox.isSuccess && context.length === 0 && projects.length === 0) {
+  } else if (
+    inbox.isSuccess &&
+    context.length === 0 &&
+    sources.length === 0 &&
+    projects.length === 0
+  ) {
     empty = (
       <EmptyState icon="checkmark-done" title={t("inbox.emptyTitle")} body={t("inbox.emptyBody")} />
     );
@@ -142,7 +157,7 @@ export default function ReviewInbox() {
         contentContainerClassName="pt-2 pb-8"
         renderItem={renderItem}
         ListHeaderComponent={
-          context.length > 0 || projects.length > 0 ? (
+          context.length > 0 || sources.length > 0 || projects.length > 0 ? (
             <View testID="inbox-context">
               {projects.map((p) => (
                 <PlanCard
@@ -168,6 +183,18 @@ export default function ReviewInbox() {
                     }),
                   ].join("\n")}
                   onPress={() => openContext(c)}
+                />
+              ))}
+              {sources.map((s) => (
+                <ContextEntryCard
+                  key={`source/${s.workspace}/${s.project}`}
+                  testID={`inbox-source-${s.project}`}
+                  icon="checkmark-circle"
+                  count={s.proposals}
+                  title={t("inbox.sourceTitle", { count: s.proposals })}
+                  detail={[whereOf(s, showWorkspace), t("inbox.sourceDetail")].join("\n")}
+                  hint={t("inbox.sourceHint")}
+                  onPress={() => openSourceApprovals(s)}
                 />
               ))}
             </View>

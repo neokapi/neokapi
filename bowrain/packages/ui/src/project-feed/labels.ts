@@ -97,6 +97,21 @@ export function unitLabel(key: string, count: number): string {
       return t("fixed", "review count");
     case "bulk_approved":
       return t("approved in bulk", "review count");
+    case "source_proposed":
+      return t(
+        "{count, plural, one {source approval sent for review} other {source approvals sent for review}}",
+        { count },
+      );
+    case "source_accepted":
+      return t(
+        "{count, plural, one {source approval accepted} other {source approvals accepted}}",
+        { count },
+      );
+    case "source_declined":
+      return t(
+        "{count, plural, one {source approval declined} other {source approvals declined}}",
+        { count },
+      );
     case "collections_added":
       return t("{count, plural, one {collection added} other {collections added}}", { count });
     case "collections_removed":
@@ -328,6 +343,22 @@ export function actionText(e: FeedEntry, locale: string): string {
       if (c.fixed) parts.push(t("fixed {count}", { count: c.fixed }));
       if (c.rejected) parts.push(t("rejected {count}", { count: c.rejected }));
       if (c.unreviewed) parts.push(t("sent back {count}", { count: c.unreviewed }));
+      if (c.source_accepted) {
+        parts.push(
+          t(
+            "{count, plural, one {accepted # source approval} other {accepted # source approvals}}",
+            { count: c.source_accepted },
+          ),
+        );
+      }
+      if (c.source_declined) {
+        parts.push(
+          t(
+            "{count, plural, one {declined # source approval} other {declined # source approvals}}",
+            { count: c.source_declined },
+          ),
+        );
+      }
       const language = e.locales?.[0] ? languageName(e.locales[0], locale) : "";
       return t("{parts} in {language}", { parts: listOf(parts, locale), language });
     }

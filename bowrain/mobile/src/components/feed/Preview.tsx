@@ -37,6 +37,9 @@ function PushPreview({ entry }: PreviewProps) {
       {c.files_removed ? (
         <Chip tone="removed">{t("feed.chip.filesRemoved", { count: c.files_removed })}</Chip>
       ) : null}
+      {c.source_proposed ? (
+        <Chip>{t("feed.chip.sourceProposed", { count: c.source_proposed })}</Chip>
+      ) : null}
     </ChipRow>
   );
 }
@@ -116,6 +119,18 @@ function ReviewPreview({ entry, onOpenLanguage }: PreviewProps) {
             value: c.unreviewed ?? 0,
             colour: "bg-prism-2",
             label: t("feed.split.sentBack"),
+          },
+          {
+            key: "source_accepted",
+            value: c.source_accepted ?? 0,
+            colour: "bg-prism-4",
+            label: t("feed.split.sourceAccepted"),
+          },
+          {
+            key: "source_declined",
+            value: c.source_declined ?? 0,
+            colour: "bg-prism-5",
+            label: t("feed.split.sourceDeclined"),
           },
         ]}
       />

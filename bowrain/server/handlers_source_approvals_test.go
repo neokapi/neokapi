@@ -15,6 +15,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bevent "github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -440,4 +441,30 @@ func TestSourceApprovalProposal_AcceptAndDeclineRaceToOneOutcome(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The feed's review roll-up counts the answers to proposed source approvals
+// under the source language: a decline as source_declined, and an accept as
+// source_accepted, once, though the accept files a review decision as well.
+func TestSourceApprovalProposal_TheFeedCountsTheAnswers(t *testing.T) {
+	h := newApprovalHarness(t)
+	activities := bstore.NewActivityStore(h.s.ContentStore.(*bstore.PostgresStore).SQLDB())
+	recorder := bevent.NewActivityRecorder(activities, h.s.EventBus)
+
+	revision := h.revision(t)
+	declined := h.propose(t, "writer-1", revision, false)
+	require.Equal(t, http.StatusOK, h.decide(t, declined, h.ownerID, `{"decision":"reject"}`))
+	accepted := h.propose(t, "writer-1", revision, false)
+	require.Equal(t, http.StatusOK, h.decide(t, accepted, h.ownerID, `{"decision":"approve"}`))
+	// Close returns once the recorder has filed every event already delivered.
+	recorder.Close()
+
+	result, err := activities.List(t.Context(), bstore.ActivityQuery{
+		WorkspaceID: h.wsID, ProjectID: h.projID, Kinds: []bstore.FeedKind{bstore.FeedKindReviewSummary},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.Activities, 1, "one reviewer, one language, one hour: one row")
+	row := result.Activities[0]
+	assert.Equal(t, []string{"en"}, row.Locales)
+	assert.Equal(t, map[string]int{"source_accepted": 1, "source_declined": 1}, row.Counts)
 }

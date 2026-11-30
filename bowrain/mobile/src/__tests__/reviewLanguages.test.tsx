@@ -94,7 +94,12 @@ describe("the Review tab plan card", () => {
   beforeEach(() => jest.clearAllMocks());
 
   it("shows one next step, the later steps and the held translations", async () => {
-    mockHome.mockResolvedValue({ context: [], languages: [], projects: [project(true)] });
+    mockHome.mockResolvedValue({
+      context: [],
+      languages: [],
+      sources: [],
+      projects: [project(true)],
+    });
     await render(withTestProviders(<ReviewInbox />));
     expect(await screen.findByTestId("plan-card-p")).toBeTruthy();
     expect(screen.getByText("Step 2 of 5")).toBeTruthy();
@@ -134,7 +139,7 @@ describe("the Review tab plan card", () => {
       done: false,
       changed: 1,
     };
-    mockHome.mockResolvedValue({ context: [], languages: [], projects: [p] });
+    mockHome.mockResolvedValue({ context: [], languages: [], sources: [], projects: [p] });
     await render(withTestProviders(<ReviewInbox />));
     expect(await screen.findByText("Step 1 of 5")).toBeTruthy();
     expect(screen.getByText("1 change since the last confirmation")).toBeTruthy();
@@ -147,7 +152,12 @@ describe("the Review tab plan card", () => {
   });
 
   it("opens the setup first while no languages are saved", async () => {
-    mockHome.mockResolvedValue({ context: [], languages: [], projects: [project(false)] });
+    mockHome.mockResolvedValue({
+      context: [],
+      languages: [],
+      sources: [],
+      projects: [project(false)],
+    });
     await render(withTestProviders(<ReviewInbox />));
     await fireEvent.press(await screen.findByTestId("plan-card-p-interfaces"));
     expect(router.push).toHaveBeenCalledWith({

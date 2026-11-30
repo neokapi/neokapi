@@ -11,6 +11,7 @@ import {
   type ReviewHome,
   type ReviewInboxLanguage,
   type ReviewInboxProject,
+  type SourceInboxEntry,
 } from "@neokapi/bowrain-client";
 import { useQuery } from "@tanstack/react-query";
 
@@ -77,6 +78,8 @@ export interface Waiting {
   translations: number;
   /** Context items waiting. */
   context: number;
+  /** Source approvals a push sent for review, waiting for the person. */
+  sources: number;
   /** Languages with a translation waiting. */
   languages: number;
 }
@@ -85,6 +88,7 @@ export interface Waiting {
 export interface ProjectWaiting extends Waiting {
   byLocale: Map<string, ReviewInboxLanguage>;
   contextEntry?: ContextInboxEntry;
+  sourceEntry?: SourceInboxEntry;
 }
 
 export interface HomeSummary {
@@ -94,7 +98,12 @@ export interface HomeSummary {
   byProject: Map<string, ProjectWaiting>;
 }
 
-const none = (): Waiting => ({ translations: 0, context: 0, languages: 0 });
+const none = (): Waiting => ({ translations: 0, context: 0, sources: 0, languages: 0 });
+
+/** Whether anything waits: translations, context or source approvals. */
+export function anyWaiting(w: Waiting | undefined): boolean {
+  return (w?.translations ?? 0) + (w?.context ?? 0) + (w?.sources ?? 0) > 0;
+}
 
 export const projectKey = (ws: string, project: string) => `${ws}/${project}`;
 
@@ -134,6 +143,13 @@ export function summarize(home: ReviewHome | null | undefined): HomeSummary {
     const p = proj(c.workspace, c.project);
     for (const w of [total, ws(c.workspace), p]) w.context += c.waiting;
     p.contextEntry = c;
+  }
+  // A cache written before the inbox carried sources has none.
+  for (const s of home?.sources ?? []) {
+    if (s.proposals <= 0) continue;
+    const p = proj(s.workspace, s.project);
+    for (const w of [total, ws(s.workspace), p]) w.sources += s.proposals;
+    p.sourceEntry = s;
   }
   return { total, byWorkspace, byProject };
 }

@@ -60,3 +60,16 @@ export function openDeck(e: ReviewInboxLanguage) {
     params: { ws: e.workspace, project: e.project, locale: e.locale },
   });
 }
+
+/**
+ * The web page where a project's proposed source approvals are decided: the
+ * project's review with the proposals open. The app has no screen for them.
+ */
+export function sourceApprovalsUrl(
+  serverUrl: string,
+  e: { workspace: string; project: string; stream: string },
+): string {
+  const base = serverUrl.replace(/\/+$/, "");
+  const stream = e.stream || "main";
+  return `${base}/${encodeURIComponent(e.workspace)}/p/${encodeURIComponent(e.project)}/s/${encodeURIComponent(stream)}/review?proposals=true`;
+}
