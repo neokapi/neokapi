@@ -758,6 +758,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Make the records directory
+        # The scanner and the SBOM step write into records/, which they do not
+        # create; rebuild-release-images.yml makes it the same way.
+        run: mkdir -p records
+
       - name: Scan the published image
         # master as of 2026-11-05 (#595), with the scanner version set below.
         uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
