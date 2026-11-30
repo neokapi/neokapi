@@ -48,30 +48,20 @@ func SequenceText(runs []Run) string {
 // Edits must be sorted by Start and be non-overlapping; malformed input returns
 // the runs unchanged.
 //
-// Inline-code preservation follows the vocabulary editing constraints carried
-// on each code (RunConstraints.Deletable, resolved from the span vocabulary
-// when a run carries none of its own — see vocabulary.go). This mirrors the
-// Okapi Framework, where a Code is deleteable or not and a translator may drop
-// only the deleteable ones:
+// A code survives by its Deletable constraint (runDeletable), as an Okapi
+// translator may drop only a deleteable Code:
 //
-//   - A paired code (PcOpen/PcClose) is a span over the text. After the edit its
-//     endpoints are remapped: if the span still covers text it is kept and stays
-//     balanced; if it collapses to nothing it is removed when deletable (an
-//     emptied bold span disappears rather than leaving an empty <b></b>) and
-//     kept (empty) only when non-deletable.
-//   - A standalone code (Ph/Sub) that falls strictly inside a replaced range is
-//     removed when deletable and kept (at the range boundary) when not — so a
-//     line break, a variable, or a subblock reference survives an edit that
-//     deletes the text around it. A plural or a select is a standalone code
-//     that is never deletable.
-//   - Codes outside every edited range are shifted but otherwise untouched. Text
-//     inside a span is editable and the span follows it; text replacing a span's
-//     whole content keeps the span around the new text.
+//   - A paired code keeps its span over the text. A span the edit empties is
+//     removed when deletable, so no empty <b></b> is left, and kept empty
+//     otherwise.
+//   - A standalone code strictly inside a replaced range is removed when
+//     deletable and kept at the range boundary otherwise. A plural or a select
+//     is never deletable.
+//   - Codes outside every edited range are shifted and otherwise untouched.
 //
-// Run flags survive. Text the edits leave alone keeps its TextRun.NoTranslate,
-// and rebuilt text runs split where the flag changes. Replacement text is
-// marked NoTranslate when every code point it replaces was; an insertion that
-// replaces nothing is marked when the code points on both sides of it are.
+// Untouched text keeps its TextRun.NoTranslate. Replacement text is marked
+// when every code point it replaces was, an insertion when both its
+// neighbours are.
 func ApplyTextEdits(runs []Run, edits []TextEdit) []Run {
 	if len(edits) == 0 {
 		return runs
@@ -282,13 +272,18 @@ func (ix textEditIndex) strictlyInside(p int) bool {
 }
 
 // runDeletable reports whether an inline-code run may be removed when the text
-// it applies to is edited away. It reads the run's own RunConstraints when set,
-// otherwise resolves the default from the vocabulary by semantic type. Sub runs
-// reference a subblock and are never deletable, nor is a plural or a select;
-// text runs are not codes.
+// it applies to is edited away. A character reference stands for characters,
+// so an edit that replaces them removes it, whatever its constraints say.
+// Otherwise it reads the run's own RunConstraints when set, or resolves the
+// default from the vocabulary by semantic type. Sub runs reference a subblock
+// and are never deletable, nor is a plural or a select; text runs are not
+// codes.
 func runDeletable(r Run) bool {
 	switch {
 	case r.Ph != nil:
+		if _, ok := CharacterReference(r.Ph); ok {
+			return true
+		}
 		if r.Ph.Constraints != nil {
 			return r.Ph.Constraints.Deletable
 		}
@@ -327,7 +322,7 @@ func mergeAdjacentRuns(runs []Run) []Run {
 	return out
 }
 
-// defaultEditVocab is the process-wide default vocabulary used to resolve a
+// defaultEditVocab is the process-wide default vocabulary, which resolves a
 // code's editing constraints when a run carries none of its own. It is the
 // shared DefaultVocabulary registry.
 func defaultEditVocab() *VocabularyRegistry { return DefaultVocabulary() }

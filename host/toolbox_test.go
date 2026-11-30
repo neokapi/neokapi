@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -261,4 +262,48 @@ func TestReadContentFile(t *testing.T) {
 	got, err := readContent(ctx, path)
 	require.NoError(t, err)
 	assert.Equal(t, "hello", string(got))
+}
+
+// HTML and WebVTT keep a character reference as an inline code. kcat prints
+// the character it stands for, and ksed matches that character: a reference
+// inside a match is replaced with it, kept where the replacement still holds
+// its character, and a reference outside the match is kept as it is spelled.
+func TestToolboxReadsCharacterReferencesAsTheirCharacters(t *testing.T) {
+	formats := []struct {
+		name, file, src string
+	}{
+		{"html", "menu.html", "<!DOCTYPE html>\n<html><head><title>Menu</title></head>\n<body>\n<p>Le caf&eacute; ouvre.</p>\n</body></html>\n"},
+		{"webvtt", "menu.vtt", "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nLe caf&eacute; ouvre.\n"},
+	}
+	edits := []struct {
+		script, want string
+	}{
+		{"s/café/coffee/", "Le coffee ouvre."},
+		{"s/Le café/La café/", "La caf&eacute; ouvre."},
+		{"s/ouvre/ferme/", "Le caf&eacute; ferme."},
+		{"s/caf ouvre/X/", "Le caf&eacute; ouvre."},
+	}
+	for _, f := range formats {
+		t.Run(f.name, func(t *testing.T) {
+			app := newToolboxApp(t)
+			path := filepath.Join(t.TempDir(), f.file)
+			require.NoError(t, os.WriteFile(path, []byte(f.src), 0o644))
+
+			out, err := captureStdout(t, func() error {
+				return app.RunCat(context.Background(), NewEnvCommand(context.Background(), "test"), []string{path}, CatOptions{})
+			})
+			require.NoError(t, err)
+			assert.Contains(t, out, "Le café ouvre.\n")
+
+			for _, e := range edits {
+				prog, err := ParseSedProgram([]string{e.script})
+				require.NoError(t, err)
+				out, err := captureStdout(t, func() error {
+					return app.RunSed(context.Background(), sedCommand(), []string{path}, prog, SedOptions{})
+				})
+				require.NoError(t, err, e.script)
+				assert.Equal(t, strings.Replace(f.src, "Le caf&eacute; ouvre.", e.want, 1), out, e.script)
+			}
+		})
+	}
 }

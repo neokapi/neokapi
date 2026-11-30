@@ -229,3 +229,26 @@ func TestApplyBlock_FindOverManyNamedCodes(t *testing.T) {
 		})
 	}
 }
+
+// A character reference stands for characters, so content that leaves the
+// characters out may leave the reference out, though the reader marked it,
+// as the HTML reader does, with constraints that delete no code.
+func TestApplyBlock_AReferenceGoesWithItsCharacters(t *testing.T) {
+	runs := func() []model.Run {
+		return []model.Run{model.TextR("the caf"),
+			{Ph: &model.PlaceholderRun{ID: "1", Type: "code:entity", Data: "&eacute;", Constraints: &model.RunConstraints{}}},
+			model.TextR(" opens")}
+	}
+	b := model.NewRunsBlock("b", runs())
+	requireApplied(t, change.ApplyBlock(b, []change.Op{replace("", sourceRev(b), find("café", "coffee"))}, person))
+	assert.Equal(t, "the coffee opens", model.RunsPlaceholderText(b.SourceRuns()))
+
+	b = model.NewRunsBlock("b", runs())
+	requireApplied(t, change.ApplyBlock(b, []change.Op{replace("", sourceRev(b), find("café", "cafés"))}, person))
+	assert.Equal(t, `the caf<x id="1/"/>s opens`, model.RunsPlaceholderText(b.SourceRuns()), "a replacement that keeps the character keeps the reference")
+
+	// A code that is no reference keeps its constraints.
+	b = model.NewRunsBlock("b", []model.Run{model.TextR("a"),
+		{Ph: &model.PlaceholderRun{ID: "1", Type: "code:html", Data: "<br/>", Constraints: &model.RunConstraints{}}}, model.TextR("b")})
+	requireRefused(t, change.ApplyBlock(b, []change.Op{replace("", sourceRev(b), find(`a<x id="1/"/>b`, "ab"))}, person)[0], change.CodeGuard)
+}

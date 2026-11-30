@@ -107,13 +107,19 @@ hatch because it short-circuits detection entirely.
 format, and calls back for each block in order. `kcat` prints each block's source
 text, or a `--target LOCALE` translation, one block per line; `kgrep` matches
 each block's text against the pattern. Markup and non-translatable structure
-never reach the projection.
+never reach the projection. The text is the one a reader sees
+(`model.RunsReadText`): a character reference the reader kept as an inline
+code, such as `&eacute;`, reads as its character.
 
 **Edit path** (`ksed`). `ksed` reads the document through the change service
 ([E-09](../engine/e-09-the-change-contract.md)) and compiles each substitution
 into `replace_text` operations: the regex runs over each edition's text with its
 inline codes left out, and over each branch of a plural or select on its own, so
-the codes around a change stay and a match never swallows a plural. Each
+the codes around a change stay and a match never swallows a plural. A character
+reference reads as the character it stands for, as in the read path. A match
+that holds one names its text by a find whose tokens name the references, so
+the service replaces each with the text, or keeps it where the replacement
+still holds its character. Each
 operation carries the revision `ksed` read as `if_match`, and the service applies
 them through the file home, which writes through the format's writer with the
 skeleton wired, so a faithful format round-trips its structure while only the

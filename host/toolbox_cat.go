@@ -86,16 +86,17 @@ func (a *App) RunCat(ctx context.Context, cmd Command, args []string, opts CatOp
 
 // blockScopeText returns the text for the requested locale scope: the source
 // when targetLoc is empty, otherwise that target. ok is false when there is no
-// such text (e.g. a block with no translation for the locale).
+// such text (e.g. a block with no translation for the locale). It is the text
+// a reader sees, so a character reference shows as its character.
 func blockScopeText(b *model.Block, targetLoc model.LocaleID) (string, bool) {
 	if targetLoc == "" {
-		s := b.SourceText()
+		s := model.RunsReadText(b.SourceRuns())
 		return s, s != ""
 	}
 	if !b.HasTarget(targetLoc) {
 		return "", false
 	}
-	return b.TargetText(targetLoc), true
+	return model.RunsReadText(b.TargetRuns(targetLoc)), true
 }
 
 func printCatLine(w *os.File, n int, id, text string, opts CatOptions) {

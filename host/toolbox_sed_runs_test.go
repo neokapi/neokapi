@@ -411,3 +411,72 @@ func withStdin(t *testing.T, content string) {
 	os.Stdin = r
 	t.Cleanup(func() { os.Stdin = orig; _ = r.Close() })
 }
+
+// refRun is a character reference as the HTML reader keeps it: a placeholder
+// whose data is the reference, with constraints that would not let any other
+// code be deleted.
+func refRun(id, ref string) model.Run {
+	return model.Run{Ph: &model.PlaceholderRun{ID: id, Type: "code:entity", SubType: "html:entity", Data: ref, Constraints: &model.RunConstraints{}}}
+}
+
+// ksed matches the text a reader sees: a character reference reads as the
+// character it stands for. A reference inside a match is replaced with the
+// matched text, and kept where the replacement still holds its character; a
+// reference outside the match is kept as it is.
+func TestSedMatchesTheCharacterAReferenceStandsFor(t *testing.T) {
+	cafe := func() []model.Run {
+		return []model.Run{model.TextR("le caf"), refRun("1", "&eacute;"), model.TextR(" ouvre")}
+	}
+	tests := []struct {
+		name   string
+		script string
+		runs   []model.Run
+		want   string // sigRuns of the result
+	}{
+		{name: "a match ending on the reference replaces it", script: "s/café/coffee/", runs: cafe(), want: "le coffee ouvre"},
+		{name: "a replacement that keeps the character keeps the reference", script: "s/le café/la café/", runs: cafe(), want: "la caf{1} ouvre"},
+		{name: "a reference outside the match is kept", script: "s/ouvre/ferme/", runs: cafe(), want: "le caf{1} ferme"},
+		{name: "a match starting on the reference", script: "s/é o/e-o/", runs: cafe(), want: "le cafe-ouvre"},
+		{
+			name: "three references in one match", script: "s/A.&.B/A and B/",
+			runs: []model.Run{model.TextR("A"), refRun("1", "&nbsp;"), refRun("2", "&amp;"), refRun("3", "&nbsp;"), model.TextR("B")},
+			want: "A and B",
+		},
+		{
+			name: "a reference strictly inside a match that spans another code", script: "s/café au lait/coffee/",
+			runs: []model.Run{
+				model.TextR("caf"), refRun("1", "&eacute;"), model.TextR(" au "),
+				{Ph: &model.PlaceholderRun{ID: "2", Type: "struct:break", Constraints: &model.RunConstraints{}}},
+				model.TextR("lait!"),
+			},
+			want: "{2}coffee!",
+		},
+		{name: "every match with g", script: "s/é/e/g", runs: []model.Run{model.TextR("caf"), refRun("1", "&eacute;"), model.TextR(" & caf"), refRun("2", "&eacute;")}, want: "cafe & cafe"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, got := sedOn(t, tt.runs, tt.script)
+			assert.Equal(t, tt.want, sigRuns(got))
+		})
+	}
+}
+
+// Text the reader does not see together is not a match: the words on either
+// side of a reference are not adjacent, and half a reference's characters
+// cannot be replaced.
+func TestSedDoesNotMatchAcrossTheCharacterAReferenceStandsFor(t *testing.T) {
+	cafe := []model.Run{model.TextR("le caf"), refRun("1", "&eacute;"), model.TextR(" ouvre")}
+	ops, got := sedOn(t, cafe, "s/caf ouvre/X/")
+	assert.Empty(t, ops, "the reader sees café ouvre")
+	assert.Equal(t, "le caf{1} ouvre", sigRuns(got))
+
+	// A reference at the edge of a match that also spans another code has no
+	// offset that reaches it, so that match is left alone.
+	edge := []model.Run{
+		model.TextR("x "),
+		{Ph: &model.PlaceholderRun{ID: "2", Type: "struct:break", Constraints: &model.RunConstraints{}}},
+		model.TextR("caf"), refRun("1", "&eacute;"),
+	}
+	ops, _ = sedOn(t, edge, "s/x café/y/")
+	assert.Empty(t, ops)
+}

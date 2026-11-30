@@ -655,36 +655,35 @@ func applySed(runs []model.Run, op change.Op) ([]model.Run, error) {
 }
 
 // edits are the text edits the substitution makes in seq, the run sequence
-// path reaches, and in the branches of every plural and select it holds. A
-// match is found in the sequence's own text, in which inline codes, plurals
-// and selects have no width, so a match may span an inline code and the
-// codes around a change are kept; a match that would swallow a plural or a
-// select is left alone. Without g, only the first match is replaced; first
-// says whether it is still to come.
+// path reaches, and in the branches of every plural and select it holds.
+//
+// A match is found in the text a reader sees (readerText): a character
+// reference reads as the character it stands for, and every other inline
+// code, plural and select has no width. So `s/café/coffee/` matches
+// `caf&eacute;`, a match may span an inline code, and the codes around a
+// change are kept. A match that would swallow a plural or a select is left
+// alone. Without g, only the first match is replaced; first says whether it
+// is still to come.
+//
+// The replacement takes the place of a reference inside a match, and the
+// reference is kept where the replacement still holds its character:
+// `s/le café/la café/` leaves `caf&eacute;` as it was spelled.
 func (c sedCmd) edits(seq []model.Run, path model.RunPath, first *bool) []change.TextEdit {
 	if !c.global && !*first {
 		return nil
 	}
-	text := model.SequenceText(seq)
+	st := newReaderText(seq)
+	text := st.text
 	var matches [][]int
 	if c.global {
 		matches = c.re.FindAllStringSubmatchIndex(text, -1)
 	} else if m := c.re.FindStringSubmatchIndex(text); m != nil {
 		matches = [][]int{m}
 	}
-	var structures []int
-	off := 0
-	for _, r := range seq {
-		switch {
-		case r.Text != nil:
-			off += utf8.RuneCountInString(r.Text.Text)
-		case r.Plural != nil, r.Select != nil:
-			structures = append(structures, off)
-		}
-	}
 	src := []byte(text)
 	var out []change.TextEdit
-	// The matches are byte offsets; a text edit counts code points.
+	// The matches are byte offsets; the reader's text is indexed by code
+	// point.
 	byteAt, runeAt := 0, 0
 	toRunes := func(b int) int {
 		runeAt += utf8.RuneCount(src[byteAt:b])
@@ -697,11 +696,12 @@ func (c sedCmd) edits(seq []model.Run, path model.RunPath, first *bool) []change
 		if repl == text[m[0]:m[1]] {
 			continue
 		}
-		if slices.ContainsFunc(structures, func(at int) bool { return start < at && at < end }) {
+		e, ok := st.edit(seq, start, end, repl)
+		if !ok {
 			continue
 		}
-		s, e := start, end
-		out = append(out, change.TextEdit{Path: slices.Clone(path), Start: &s, End: &e, Text: repl})
+		e.Path = slices.Clone(path)
+		out = append(out, e)
 		*first = false
 	}
 	for i, r := range seq {
@@ -720,6 +720,125 @@ func (c sedCmd) edits(seq []model.Run, path model.RunPath, first *bool) []change
 		}
 	}
 	return out
+}
+
+// readerText is the text a reader sees of a run sequence, which ksed matches:
+// the text of its text runs, with each character reference written as the
+// characters it stands for. Every other run has no width.
+type readerText struct {
+	text  string
+	runes []rune
+	// own is, for each code point of text and one past its end, the offset
+	// in the sequence's own text (model.SequenceText) where it sits.
+	own []int
+	// run is the index of the run each code point of text comes from.
+	run []int
+	// ref says whether a character reference spells the code point.
+	ref []bool
+	// at is, for each run, the offset in the sequence's own text where it
+	// starts.
+	at []int
+	// isRef says whether each run is a character reference.
+	isRef []bool
+}
+
+func newReaderText(seq []model.Run) readerText {
+	var st readerText
+	var b strings.Builder
+	own := 0
+	for _, r := range seq {
+		var chars string
+		isRef := false
+		switch {
+		case r.Text != nil:
+			chars = r.Text.Text
+		case r.Ph != nil:
+			chars, isRef = model.CharacterReference(r.Ph)
+		}
+		st.at = append(st.at, own)
+		st.isRef = append(st.isRef, isRef)
+		for range utf8.RuneCountInString(chars) {
+			st.own = append(st.own, own)
+			st.run = append(st.run, len(st.at)-1)
+			st.ref = append(st.ref, isRef)
+			if !isRef {
+				own++
+			}
+		}
+		b.WriteString(chars)
+	}
+	st.own = append(st.own, own)
+	st.text = b.String()
+	st.runes = []rune(st.text)
+	return st
+}
+
+// edit is the text edit that replaces the code points [start, end) of the
+// reader's text with repl. It reports false for a match that cannot be
+// replaced: one that swallows a plural or a select, or begins or ends partway
+// through the characters of one reference.
+//
+// A match that holds no reference names its text by offsets into the
+// sequence's own text. One that holds a reference names it by a find whose
+// tokens name the references, and the change service replaces each with the
+// text. A find replaces every run it covers, so a match that also spans
+// another inline code names its text by offsets, which keep that code and
+// remove the references strictly inside them. Such a match with a reference
+// at either end is left alone: no offset reaches that reference.
+func (st readerText) edit(seq []model.Run, start, end int, repl string) (change.TextEdit, bool) {
+	splits := func(at int) bool {
+		return at > 0 && at < len(st.run) && st.ref[at] && st.run[at-1] == st.run[at]
+	}
+	if splits(start) || splits(end) {
+		return change.TextEdit{}, false
+	}
+	ownStart, ownEnd := st.own[start], st.own[end]
+	byOffsets := func() (change.TextEdit, bool) {
+		s, e := ownStart, ownEnd
+		return change.TextEdit{Start: &s, End: &e, Text: repl}, true
+	}
+	var refs []int
+	otherCode := false
+	for i := start; i < end; i++ {
+		if st.ref[i] && (len(refs) == 0 || refs[len(refs)-1] != st.run[i]) {
+			refs = append(refs, st.run[i])
+		}
+	}
+	for i, r := range seq {
+		inside := ownStart < st.at[i] && st.at[i] < ownEnd
+		if end > start && st.run[start] < i && i < st.run[end-1] {
+			inside = true
+		}
+		switch {
+		case !inside, r.Text != nil, st.isRef[i]:
+		case r.Plural != nil, r.Select != nil:
+			return change.TextEdit{}, false
+		default:
+			otherCode = true
+		}
+	}
+	if len(refs) == 0 {
+		return byOffsets()
+	}
+	if otherCode {
+		for _, i := range refs {
+			if st.at[i] <= ownStart || st.at[i] >= ownEnd {
+				return change.TextEdit{}, false
+			}
+		}
+		return byOffsets()
+	}
+	var find strings.Builder
+	for i := start; i < end; i++ {
+		switch {
+		case !st.ref[i]:
+			find.WriteRune(st.runes[i])
+		case i == start || st.run[i-1] != st.run[i]:
+			find.WriteString(model.PhPlaceholderTag(seq[st.run[i]].Ph.ID))
+		}
+	}
+	f := find.String()
+	return change.TextEdit{Find: &f, Text: repl}, true
 }
 
 func ParseSedProgram(scripts []string) (sedProgram, error) {

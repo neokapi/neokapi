@@ -80,13 +80,24 @@ func TestInspectAddressesTheBlocksApplyWrites(t *testing.T) {
 			keep:     `<html><body>`,
 		},
 		{
-			// The HTML reader keeps each character reference as an inline
-			// code it does not mark deletable, so a rewrite that drops them
-			// is refused as a guard and writes nothing.
+			// A character reference stands for characters, so a rewrite that
+			// leaves the characters out leaves the references out, though the
+			// HTML reader marks no code it keeps deletable.
 			name:     "a rewrite that drops the character references",
 			src:      "<html><body><p>Don&rsquo;t pay&nbsp;more &mdash; it&#39;s &copy; 2026</p></body></html>\n",
 			readText: "Don’t pay more — it's © 2026",
 			edit:     func(string) string { return "Pay less today." },
+			want:     `<p>Pay less today.</p>`,
+			keep:     `<html><body>`,
+		},
+		{
+			// A code that is no reference keeps its constraints: a rewrite
+			// that drops the line break the HTML reader keeps is refused as a
+			// guard and writes nothing.
+			name:     "a rewrite that drops a line break",
+			src:      "<html><body><p>First line<br>second line</p></body></html>\n",
+			readText: `First line<x id="1/"/>second line`,
+			edit:     func(string) string { return "One line" },
 			guard:    true,
 		},
 	}
