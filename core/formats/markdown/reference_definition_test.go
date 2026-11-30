@@ -104,3 +104,32 @@ func TestReferenceDefinitionAtomsTranslate(t *testing.T) {
 	assert.Equal(t, "See [R] here.\n\n[R]:\n  /x\n  'U'\n",
 		roundtripTranslated(t, src, model.LocaleGerman, translate))
 }
+
+// TestReferenceDefinitionLabelInAnotherCaseStaysSkeleton covers #3966, the
+// shape of Okapi's example5.md: a shortcut reference "[John Gruber]" whose
+// definition spells its label "[john gruber]". The two match under case
+// folding, so the link resolves, but Okapi's MarkdownParser extracts a
+// definition's label only when a shortcut or collapsed reference shows the
+// same spelling. The definition's label stays skeleton, and the paragraph is
+// the only block.
+func TestReferenceDefinitionLabelInAnotherCaseStaysSkeleton(t *testing.T) {
+	t.Parallel()
+	in := "Markdown is a lightweight markup language based on the formatting conventions that people naturally use in email.  " +
+		"As [John Gruber] writes on the [Markdown site][df1]\n\n" +
+		"   [dill]: <https://github.com/joemccann/dillinger>\n" +
+		"   [john gruber]: <http://daringfireball.net>\n" +
+		"   [df1]: <http://daringfireball.net/projects/markdown/>\n"
+	require.Equal(t, in, roundtripWithSkeleton(t, in), "skeleton path is not byte-exact")
+	assert.Equal(t, []string{
+		"Markdown is a lightweight markup language based on the formatting conventions that people naturally use in email.  " +
+			"As John Gruber writes on the Markdown site",
+	}, readBlockTexts(t, in))
+	assertRebuildKeepsItsBlocks(t, in)
+
+	// The same spelling shows the label, and the definition's label is a
+	// block, as before; a label spread over lines matches it too.
+	assert.Equal(t, []string{"See John Gruber here.", "John Gruber"},
+		readBlockTexts(t, "See [John Gruber] here.\n\n[John Gruber]: /x\n"))
+	assert.Equal(t, []string{"See John Gruber here.", "John\nGruber"},
+		readBlockTexts(t, "See [John Gruber] here.\n\n[John\nGruber]: /x\n"))
+}

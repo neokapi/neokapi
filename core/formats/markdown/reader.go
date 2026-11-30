@@ -605,15 +605,16 @@ func (r *Reader) scanReferenceVisibility(doc ast.Node) {
 		// A reference and its definition match by the normalized label
 		// (CommonMark 6.6): case folded, with the whitespace runs inside it,
 		// line endings included, as one space. "[0][" over "0]" refers to
-		// the definition of "[ 0]", and keyed by the spelling the title
-		// block of a definition the rebuild spelled on one line was gone.
+		// the definition of "[ 0]". Keyed by its spelling, the title block
+		// of a definition the rebuild spelled on one line was gone.
+		// Visibility keeps the label's case (visibleRefKey).
 		switch node := n.(type) {
 		case *ast.Link:
 			if ref := node.Reference; ref != nil {
 				label := string(ref.Value)
 				r.usedRefs[normalizeRefLabel(label)] = true
 				if ref.Type == ast.ReferenceLinkShortcut || ref.Type == ast.ReferenceLinkCollapsed {
-					r.visibleRefs[normalizeRefLabel(label)] = true
+					r.visibleRefs[visibleRefKey(label)] = true
 				}
 			}
 		case *ast.Image:
@@ -621,7 +622,7 @@ func (r *Reader) scanReferenceVisibility(doc ast.Node) {
 				label := string(ref.Value)
 				r.usedRefs[normalizeRefLabel(label)] = true
 				if ref.Type == ast.ReferenceLinkShortcut || ref.Type == ast.ReferenceLinkCollapsed {
-					r.visibleRefs[normalizeRefLabel(label)] = true
+					r.visibleRefs[visibleRefKey(label)] = true
 				}
 			}
 		}
@@ -676,7 +677,7 @@ func (r *Reader) emitLinkReferenceDefinition(ctx context.Context, ch chan<- mode
 	r.skelAdvance(defEnd)
 
 	label := string(n.Label)
-	labelVisible := r.visibleRefs[normalizeRefLabel(label)]
+	labelVisible := r.visibleRefs[visibleRefKey(label)]
 
 	def := r.source[defStart:defEnd]
 	// A whole definition of a label settles the references to it, whatever
@@ -1830,11 +1831,16 @@ func (r *Reader) emitParagraph(ctx context.Context, ch chan<- model.PartResult, 
 // text would be its only content, and no rebuild reads them back as a block.
 func whitespaceParagraph(n ast.Node, source []byte) bool {
 	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
-		if _, html := child.(*ast.RawHTML); html {
-			// Inline HTML is markup with no text of its own, which the
-			// rebuild drops: a quote of a vertical tab over a marked line
-			// holding a tag had the marker as its only content once the tag
-			// was gone.
+		if html, ok := child.(*ast.RawHTML); ok {
+			// Inline HTML is markup, which the rebuild drops: a quote of a
+			// vertical tab over a marked line holding a tag had the marker
+			// as its only content once the tag was gone. A tag that carries
+			// a translatable attribute value or a CDATA body has text of its
+			// own, as "<a href=x><img alt=y></a>" on a line has its alt
+			// text, and the paragraph is not whitespace.
+			if rawHTMLHasText(rawHTMLSpan(html, source)) {
+				return false
+			}
 			continue
 		}
 		t, ok := child.(*ast.Text)
@@ -4078,6 +4084,17 @@ func (r *Reader) untranslatedAltText(n *ast.Image, source []byte) string {
 	return buf.String()
 }
 
+// visibleRefKey keys a label for visibleRefs: its whitespace runs collapsed to
+// one space and the ends trimmed, with its case kept. A definition's label is a
+// block only when a shortcut or collapsed reference shows the same spelling, as
+// Okapi's MarkdownParser decides. "[John Gruber]" over "[john gruber]: /x"
+// resolves, but the definition's label is skeleton: a block of its own let a
+// translation of it drift from the reference's text, which then had no
+// definition.
+func visibleRefKey(label string) string {
+	return strings.Join(strings.Fields(label), " ")
+}
+
 // normalizeRefLabel folds a link label the way labels are matched (CommonMark
 // 4.7): case-folded, with its whitespace runs collapsed to one space and the
 // ends trimmed.
@@ -4257,16 +4274,18 @@ func rawHTMLSpan(n *ast.RawHTML, source []byte) string {
 	return string(source[start:stop])
 }
 
-// emitInlineHTMLWithAttrs detects translatable attributes on an inline
-// HTML tag and splits the raw bytes so attribute values become inline
-// TextRuns surrounded by opaque PlaceholderRuns. Returns false for
-// closing tags, comments, processing instructions, or tags that carry
-// no translatable attributes — in those cases the caller falls back to
-// emitting the whole tag as one opaque placeholder.
-func (r *Reader) emitInlineHTMLWithAttrs(b *runBuilder, tag string, idCounter *int) bool {
-	raw := []byte(tag)
+// htmlAttrValue is the byte range of one attribute value inside a tag.
+type htmlAttrValue struct {
+	start, end int
+}
+
+// htmlTranslatableAttrValues returns the ranges of the translatable attribute
+// values an opening tag carries (img alt, a title, ...) that hold more than
+// whitespace, in source order. It returns nil for a closing tag, a comment, a
+// processing instruction, or a tag with no such value.
+func htmlTranslatableAttrValues(raw []byte) []htmlAttrValue {
 	if len(raw) < 2 || raw[0] != '<' || raw[1] == '/' || raw[1] == '!' || raw[1] == '?' {
-		return false
+		return nil
 	}
 	// Locate tag name to look up its translatable-attribute set.
 	idx := 1
@@ -4282,13 +4301,10 @@ func (r *Reader) emitInlineHTMLWithAttrs(b *runBuilder, tag string, idCounter *i
 	tagName := strings.ToLower(string(raw[idx:end]))
 	transAttrs := htmlTranslatableAttrs[tagName]
 	if len(transAttrs) == 0 {
-		return false
+		return nil
 	}
 
-	type valueRange struct {
-		start, end int
-	}
-	var values []valueRange
+	var values []htmlAttrValue
 	for _, m := range htmlAttrRE.FindAllSubmatchIndex(raw, -1) {
 		nameStart, nameEnd := m[2], m[3]
 		if nameStart < end {
@@ -4312,8 +4328,30 @@ func (r *Reader) emitInlineHTMLWithAttrs(b *runBuilder, tag string, idCounter *i
 		if vs < 0 || vs >= ve || !hasNonWhitespace(raw[vs:ve]) {
 			continue
 		}
-		values = append(values, valueRange{vs, ve})
+		values = append(values, htmlAttrValue{vs, ve})
 	}
+	return values
+}
+
+// rawHTMLHasText reports whether an inline HTML tag carries text the reader
+// extracts from it: a translatable attribute value or a CDATA section's body.
+func rawHTMLHasText(tag string) bool {
+	if len(htmlTranslatableAttrValues([]byte(tag))) > 0 {
+		return true
+	}
+	_, body, _, ok := splitCDATA([]byte(tag))
+	return ok && hasNonWhitespace(body)
+}
+
+// emitInlineHTMLWithAttrs detects translatable attributes on an inline
+// HTML tag and splits the raw bytes so attribute values become inline
+// TextRuns surrounded by opaque PlaceholderRuns. Returns false for
+// closing tags, comments, processing instructions, or tags that carry
+// no translatable attributes. In those cases the caller falls back to
+// emitting the whole tag as one opaque placeholder.
+func (r *Reader) emitInlineHTMLWithAttrs(b *runBuilder, tag string, idCounter *int) bool {
+	raw := []byte(tag)
+	values := htmlTranslatableAttrValues(raw)
 	if len(values) == 0 {
 		return false
 	}
