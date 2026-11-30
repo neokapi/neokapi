@@ -198,18 +198,17 @@ func (w *Writer) loadOriginalContent() ([]byte, error) {
 	return nil, nil
 }
 
-// writeFromSkeleton reads skeleton entries and fills in block content.
-// This produces byte-exact output, only translated text (and, when
-// retargeting, lang/xml:lang declarations) differ from the original.
+// writeFromSkeleton reads skeleton entries and fills in block content. Only
+// translated text, and lang/xml:lang declarations when retargeting, differ
+// from the original.
 //
 // sourceLocale is the document's declared source locale; needsLangRewrite is
-// true when the writer targets a different locale. SkeletonLang entries carry
-// the original source-locale lang value: when retargeting and the stored
-// value is the same LANGUAGE as the source locale (region/script-insensitive,
-// mirroring writerVisitor.retargetLangAttr and Okapi's sameLanguageAs), the
-// target locale is emitted; otherwise the stored value is emitted verbatim so
-// unrelated declarations (e.g. lang="de" in an en→fr document) and the
-// no-target case stay byte-exact.
+// true when the writer targets a different locale. A SkeletonLang entry
+// carries the source's lang value. When retargeting, a value of the same
+// language as the source locale (region and script aside, as
+// writerVisitor.retargetLangAttr and Okapi's sameLanguageAs compare) becomes
+// the target locale. Any other value, such as lang="de" in an en→fr
+// document, is written as stored, and so is every value with no target.
 func (w *Writer) writeFromSkeleton(store *format.SkeletonStore, blocks map[string]*model.Block, sourceLocale model.LocaleID, needsLangRewrite bool) error {
 	// pendingOriginal holds the source bytes of the SkeletonOriginal entry the
 	// next ref may replay, alongside the rendering that entry expects while the
@@ -579,12 +578,11 @@ func (w *Writer) substituteBlockRefs(s string, blocks map[string]*model.Block) s
 // A double quote is spelled dq (okapi writes `&quot;` in a block element's
 // attribute and `&#34;` in an inline one's). A single quote is escaped only
 // inside single quotes, so an apostrophe in a double-quoted value keeps its
-// bytes. An unquoted value carrying a character that would end it
-// (whitespace, a quote, '=', '<', '>' or '`'), or an empty one, is wrapped in
-// double quotes; the value the reader left never carries one, so an untouched
-// value keeps its bytes. '<' and '>' are text inside quotes, and the block's
-// rendering has already escaped every '&' of an edited value
-// (renderSourceRuns).
+// bytes. An empty unquoted value, or one holding a character that would end
+// it (white space, a quote, '=', '<', '>' or '`'), is wrapped in double
+// quotes. The value the reader left holds none, so an untouched value keeps
+// its bytes. '<' and '>' are text inside quotes, and the block's rendering
+// has already escaped every '&' of an edited value (renderSourceRuns).
 func encodeAttrValue(v string, quote byte, dq string) string {
 	switch quote {
 	case '"':
@@ -614,13 +612,12 @@ func (w *Writer) writeReparse(content []byte, blocks map[string]*model.Block, so
 	walker := newDOMWalker(w.cfg, visitor)
 	walker.walk(doc)
 
-	// A fragment goes back a fragment. html.Parse promotes any input to a full
-	// document tree (§13.2 tree construction inserts html, head and body
-	// whether or not the input spelled them), so rendering that tree around
-	// content that arrived as `<p>…</p>` would wrap it in a shell the source
-	// never had, which is what an HTML value inside another document, an XML
-	// element or a JSON string, actually is. When the source declared none of
-	// the shell, only the body's children are rendered.
+	// A fragment goes back a fragment. html.Parse makes any input a full
+	// document tree: §13.2 tree construction inserts html, head and body.
+	// Rendering that tree would wrap content read as `<p>…</p>` in a shell
+	// the source never had. An HTML value inside an XML element or a JSON
+	// string is such a fragment. When the source declared none of the
+	// shell, only the body's children are rendered.
 	if isFragmentSource(content) {
 		if body := findBodyNode(doc); body != nil {
 			for n := body.FirstChild; n != nil; n = n.NextSibling {
@@ -927,11 +924,10 @@ func writeEscapedHTMLText(b *strings.Builder, s string) {
 // or a textarea that HTML reads as text.
 //
 // A block an edit rewrote (`kapi apply`, `ksed`, MCP apply_edits; see
-// model.Block.SourceAsRead) holds wording, which is text: inline codes
-// travel as their own runs, so every '<' and '&' in a text run is a
-// character, and each is written as a reference. Element content, a title and
-// a textarea decode references, so the page shows the character typed. An
-// attribute value has its '&' escaped here and its quotes by encodeAttrValue.
+// model.Block.SourceAsRead) holds wording. Its codes travel as their own
+// runs, so each '<' and '&' in a text run is a character, written as a
+// reference that the page shows as the character typed. An attribute value
+// has its '&' escaped here and its quotes by encodeAttrValue.
 //
 // A non-translatable content block (a <noscript> fallback, a JSON data island)
 // carries its markup verbatim in one run and is written back as it was read.
