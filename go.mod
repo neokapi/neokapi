@@ -4,7 +4,7 @@ go 1.27.1
 
 require (
 	github.com/beevik/etree v1.8.1
-	github.com/bmatcuk/doublestar/v4 v4.10.4
+	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/dop251/goja v0.0.0-20261121162556-79d6ad37b976
 	github.com/gabriel-vasile/mimetype v1.4.16
@@ -26,7 +26,7 @@ require (
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.63.0
 )
 
 require (
