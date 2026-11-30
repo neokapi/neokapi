@@ -58,8 +58,8 @@ func (c *RedisHashCache) InvalidateProject(ctx context.Context, projectID string
 	current := genPrefix(projectID, gen)
 	iter := c.client.Scan(ctx, 0, "sync:"+projectID+":g*", 100).Iterator()
 	var stale []string
-	for iter.Next(ctx) {
-		if key := iter.Val(); key != genKey(projectID) && !strings.HasPrefix(key, current) {
+	for key := range iter.Vals(ctx) {
+		if key != genKey(projectID) && !strings.HasPrefix(key, current) {
 			stale = append(stale, key)
 		}
 	}
