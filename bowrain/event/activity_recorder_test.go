@@ -145,3 +145,38 @@ func TestActivityRecorder_QualityGateEventsNameTheGateAndLocale(t *testing.T) {
 	assert.Equal(t, "quality gate translated failed for nb", summaries[bstore.ActivityGateFailed])
 	assert.Equal(t, "quality gate translated passed for nb", summaries[bstore.ActivityGatePassed])
 }
+
+// A push that changed no content and sent source approvals for review files a
+// push entry that carries only the count it sent.
+func TestActivityRecorder_APushSentForReviewIsAPushEntry(t *testing.T) {
+	bus := NewChannelEventBus()
+	defer bus.Close()
+
+	store := newTestActivityStore(t)
+	recorder := NewActivityRecorder(store, bus)
+
+	bus.Publish(platev.Event{
+		Type:      platev.EventPushSentForReview,
+		ProjectID: "proj-1",
+		Actor:     "user-1",
+		Data: map[string]string{
+			"stream":          "main",
+			"push_id":         "push-1",
+			"workspace_slug":  "ws-1",
+			"source_proposed": "2",
+		},
+	})
+	recorder.Close()
+
+	result, err := store.List(t.Context(), bstore.ActivityQuery{
+		WorkspaceID: "ws-1", Kinds: []bstore.FeedKind{bstore.FeedKindPush},
+	})
+	require.NoError(t, err)
+	require.Len(t, result.Activities, 1)
+	a := result.Activities[0]
+	assert.Equal(t, bstore.ActivityItemPushed, a.Type)
+	assert.Equal(t, "push-1", a.EntityID)
+	assert.Equal(t, "main", a.Stream)
+	assert.Equal(t, map[string]int{"source_proposed": 2}, a.Counts)
+	assert.Equal(t, "sent 2 source approvals for review", a.Summary)
+}

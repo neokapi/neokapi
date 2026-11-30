@@ -219,6 +219,16 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 			"files_removed": "files_removed", "collections": "collections_count",
 			"source_proposed": "source_proposed",
 		})
+	case platev.EventPushSentForReview:
+		// A push that changed no content and sent source approvals for
+		// review: a push entry carrying only the count it sent.
+		a.Type = bstore.ActivityItemPushed
+		a.EntityType = "item"
+		a.EntityID = ev.Data["push_id"]
+		a.Kind = bstore.FeedKindPush
+		a.Stream = ev.Data["stream"]
+		a.Counts = countsOf(ev.Data, map[string]string{"source_proposed": "source_proposed"})
+		a.Summary = "sent " + pluralCount(a.Counts["source_proposed"], "source approval") + " for review"
 	case platev.EventPullCompleted:
 		a.Type = bstore.ActivityItemPulled
 		a.EntityType = "item"

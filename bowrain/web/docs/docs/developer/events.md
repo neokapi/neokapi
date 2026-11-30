@@ -51,6 +51,7 @@ webhook delivery live in `bowrain/event`.
 | `item.created` / `item.deleted` | An item is added or removed                 |
 | `connector.pull.completed`   | A pull from a connector completes              |
 | `connector.push.completed`   | A push completes                               |
+| `connector.push.sent_for_review` | A push stores no content and sends source approvals for review |
 | `connector.sync.completed`   | A connector sync completes                     |
 | `push.automations.completed` | Every automation for a push has completed      |
 | `convergence.run.completed`  | A run finishes                                 |

@@ -110,7 +110,10 @@ after.
   source language counting open proposals.
 - **Feed** (`bowrain/server/handlers_feed.go`, kinds in
   `bowrain/store/activity.go`): the `push` entry gains a `source_proposed`
-  count, and the `review_summary` roll-up gains `source_accepted` and
+  count. A push that stores no content and only sends approvals for review
+  publishes `connector.push.sent_for_review` rather than
+  `connector.push.completed`, and files a `push` entry with that count alone;
+  and the `review_summary` roll-up gains `source_accepted` and
   `source_declined`.
 - **kapi** (`bowrain/plugin/commands/output/types.go`, which prints
   `VerdictsRefused`): `PushGovernance` gains a proposal count per language,

@@ -135,6 +135,29 @@ describe("ProjectFeedView", () => {
     expect(review).toContain("Source declined 1");
   });
 
+  it("says a push that stored nothing sent source approvals for review", async () => {
+    renderFeed(
+      vi.fn().mockResolvedValue({
+        entries: [
+          {
+            id: "e-push-review-only",
+            kind: "push",
+            at: new Date().toISOString(),
+            actor: { id: "u-ada", kind: "person", name: "Ada Lindqvist" },
+            counts: { source_proposed: 1 },
+            stream: "main",
+            link: { screen: "stream", id: "push-10", stream: "main" },
+          },
+        ],
+      }),
+    );
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    const text = cards()[0].textContent ?? "";
+    expect(text).toContain("Ada Lindqvist sent 1 source approval for review");
+    expect(text).toContain("1 source approval sent for review");
+    expect(text).not.toContain("synced the repository");
+  });
+
   it("says when the project has no activity", async () => {
     renderFeed(vi.fn().mockResolvedValue({ entries: [] }));
     expect(await screen.findByText("No activity yet")).toBeTruthy();

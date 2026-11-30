@@ -150,6 +150,13 @@ const (
 	EventPullCompleted EventType = "connector.pull.completed"
 	EventPushCompleted EventType = "connector.push.completed"
 
+	// EventPushSentForReview records a push that stored no block and
+	// declared no collection, and sent source approvals for review. It is
+	// the push's feed record: EventPushCompleted goes out only for a push
+	// that changed content, because it starts convergence runs, automations
+	// and scans. Data carries stream, push_id and source_proposed.
+	EventPushSentForReview EventType = "connector.push.sent_for_review"
+
 	// EventConvergenceRunCompleted fires when a server-side convergence run
 	// reaches a terminal state. Data carries run_id, state (converged | parked
 	// | canceled | failed), and passes; ProjectID is the converged project.

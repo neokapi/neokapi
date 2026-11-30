@@ -91,6 +91,13 @@ describe("feed card sentences", () => {
     ).toBe("merged Checkout terms");
   });
 
+  it("says a push that stored nothing sent source approvals for review", () => {
+    expect(actionOf(entry({ counts: { source_proposed: 2 } }), t, "en")).toBe(
+      "sent 2 source approvals for review",
+    );
+    expect(actionOf(entry({ counts: {} }), t, "en")).toBe("synced the repository");
+  });
+
   it("words a parked run from why it stopped", () => {
     const parked = (stall_reason?: string) =>
       actionOf(
