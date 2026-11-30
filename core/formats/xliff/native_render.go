@@ -25,6 +25,11 @@ type renderOpts struct {
 	// StripCREntities post-processes emitted text to drop &#xD; entity
 	// sequences (matching okapi's CR-loss behavior).
 	StripCREntities bool
+	// KeepSpelling writes each element's tags and the unchanged parts of
+	// each text node as the reader read them (Spelling, Text.Raw). It is
+	// off while an okapi-compat flag asks for Okapi's spelling of every
+	// unit, and for bodies that carry no spelling.
+	KeepSpelling bool
 }
 
 func (o renderOpts) escapeText(s string) string {
@@ -296,94 +301,68 @@ func emitInlinesOpts(b *strings.Builder, inls []Inline, cur *runCursor, translat
 		switch {
 		case in.Text != nil:
 			if cur == nil || !translatable {
-				b.WriteString(opts.escapeText(in.Text.Content))
+				b.WriteString(opts.respell(in.Text, in.Text.Content))
 				continue
 			}
 			if text, ok := cur.next(); ok {
-				b.WriteString(opts.escapeText(text))
+				b.WriteString(opts.respell(in.Text, text))
 			}
 		case in.G != nil:
 			cur.code(b, opts)
-			b.WriteString("<g")
-			writeAttrs(b, in.G.Attrs)
-			b.WriteString(">")
-			emitInlinesOpts(b, in.G.Children, cur, translatable, opts)
-			cur.code(b, opts)
-			b.WriteString("</g>")
+			var inner strings.Builder
+			emitInlinesOpts(&inner, in.G.Children, cur, translatable, opts)
+			cur.code(&inner, opts)
+			opts.writeElement(b, "g", in.G.Attrs, in.G.Tag, inner.String())
 		case in.X != nil:
 			cur.code(b, opts)
-			b.WriteString("<x")
-			writeAttrs(b, in.X.Attrs)
-			b.WriteString("/>")
+			opts.writeEmptyElement(b, "x", in.X.Attrs, in.X.Tag)
 		case in.Bx != nil:
 			cur.code(b, opts)
-			b.WriteString("<bx")
-			writeAttrs(b, in.Bx.Attrs)
-			b.WriteString("/>")
+			opts.writeEmptyElement(b, "bx", in.Bx.Attrs, in.Bx.Tag)
 		case in.Ex != nil:
 			cur.code(b, opts)
-			b.WriteString("<ex")
-			writeAttrs(b, in.Ex.Attrs)
-			b.WriteString("/>")
+			opts.writeEmptyElement(b, "ex", in.Ex.Attrs, in.Ex.Tag)
 		case in.Bpt != nil:
 			cur.code(b, opts)
-			b.WriteString("<bpt")
-			writeAttrs(b, in.Bpt.Attrs)
-			b.WriteString(">")
-			emitCodeContent(b, in.Bpt.Inner, cur, opts)
-			b.WriteString("</bpt>")
+			opts.writeElement(b, "bpt", in.Bpt.Attrs, in.Bpt.Tag, codeContent(in.Bpt.Inner, cur, opts))
 		case in.Ept != nil:
 			cur.code(b, opts)
-			b.WriteString("<ept")
-			writeAttrs(b, in.Ept.Attrs)
-			b.WriteString(">")
-			emitCodeContent(b, in.Ept.Inner, cur, opts)
-			b.WriteString("</ept>")
+			opts.writeElement(b, "ept", in.Ept.Attrs, in.Ept.Tag, codeContent(in.Ept.Inner, cur, opts))
 		case in.Ph != nil:
 			cur.code(b, opts)
-			b.WriteString("<ph")
-			writeAttrs(b, in.Ph.Attrs)
-			b.WriteString(">")
-			emitCodeContent(b, in.Ph.Inner, cur, opts)
-			b.WriteString("</ph>")
+			opts.writeElement(b, "ph", in.Ph.Attrs, in.Ph.Tag, codeContent(in.Ph.Inner, cur, opts))
 		case in.It != nil:
 			cur.code(b, opts)
-			b.WriteString("<it")
-			writeAttrs(b, in.It.Attrs)
-			b.WriteString(">")
-			emitCodeContent(b, in.It.Inner, cur, opts)
-			b.WriteString("</it>")
+			opts.writeElement(b, "it", in.It.Attrs, in.It.Tag, codeContent(in.It.Inner, cur, opts))
 		case in.Mrk != nil:
 			cur.code(b, opts)
-			b.WriteString("<mrk")
-			writeAttrs(b, in.Mrk.Attrs)
-			b.WriteString(">")
-			emitInlinesOpts(b, in.Mrk.Children, cur, translatable, opts)
-			cur.code(b, opts)
-			b.WriteString("</mrk>")
+			var inner strings.Builder
+			emitInlinesOpts(&inner, in.Mrk.Children, cur, translatable, opts)
+			cur.code(&inner, opts)
+			opts.writeElement(b, "mrk", in.Mrk.Attrs, in.Mrk.Tag, inner.String())
 		case in.Sub != nil:
-			b.WriteString("<sub")
-			writeAttrs(b, in.Sub.Attrs)
-			b.WriteString(">")
 			// <sub> wraps a translatable sub-flow nested inside an
 			// inline code. Even though the parent ph/bpt/it set
 			// translatable=false, sub re-enables substitution for its
 			// own children.
-			emitInlinesOpts(b, in.Sub.Children, cur, true, opts)
-			b.WriteString("</sub>")
+			var inner strings.Builder
+			emitInlinesOpts(&inner, in.Sub.Children, cur, true, opts)
+			opts.writeElement(b, "sub", in.Sub.Attrs, in.Sub.Tag, inner.String())
 		}
 	}
 }
 
-// emitCodeContent emits the content of a bpt, ept, ph or it. It is native
+// codeContent writes the content of a bpt, ept, ph or it. It is native
 // code, which the runs hold as the code's data, and its elements are no codes
 // of the runs.
-func emitCodeContent(b *strings.Builder, inner []Inline, cur *runCursor, opts renderOpts) {
+func codeContent(inner []Inline, cur *runCursor, opts renderOpts) string {
 	if cur != nil {
 		cur.inCode++
 		defer func() { cur.inCode-- }()
 	}
-	emitInlinesOpts(b, inner, cur, false, opts)
+	var b strings.Builder
+	emitInlinesOpts(&b, inner, cur, false, opts)
+	return b.String()
 }
 
 // writeAttrs emits each attribute as ` ns:local="escaped-value"`,
@@ -500,19 +479,17 @@ func renderBodyWithSegmentsOpts(nc *NativeContent, segs []segView, opts renderOp
 	mrkIdx := 0
 	for _, in := range nc.Inlines {
 		if in.Mrk != nil {
-			b.WriteString("<mrk")
-			writeAttrs(&b, in.Mrk.Attrs)
-			b.WriteString(">")
 			var segRuns []model.Run
 			if mrkIdx < len(segs) {
 				segRuns = segs[mrkIdx].Runs
 			}
 			// Text a tool added past the segment's captured shape belongs inside
 			// the segment's own mrk, not after the last one.
-			if err := renderInlines(&b, in.Mrk.Children, segRuns, opts, lift); err != nil {
+			var inner strings.Builder
+			if err := renderInlines(&inner, in.Mrk.Children, segRuns, opts, lift); err != nil {
 				return "", err
 			}
-			b.WriteString("</mrk>")
+			opts.writeElement(&b, "mrk", in.Mrk.Attrs, in.Mrk.Tag, inner.String())
 			mrkIdx++
 			continue
 		}

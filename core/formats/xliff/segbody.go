@@ -178,48 +178,42 @@ func renderSegmentedBody(nc *NativeContent, segs []segView, opts renderOpts, lif
 		}
 	}
 	content := contentSegments(segs)
-	var b strings.Builder
 	next := 0
-	var walk func(inls []Inline) error
-	walk = func(inls []Inline) error {
+	var walk func(b *strings.Builder, inls []Inline) error
+	walk = func(b *strings.Builder, inls []Inline) error {
 		for _, in := range inls {
 			switch {
 			case in.Mrk != nil && mrkAttrIsSeg(in.Mrk):
 				if next >= len(content) {
 					return errSegmentsDiffer
 				}
-				b.WriteString("<mrk")
-				writeAttrs(&b, in.Mrk.Attrs)
-				b.WriteString(">")
-				if err := renderInlines(&b, in.Mrk.Children, content[next].Runs, opts, lift); err != nil {
+				var inner strings.Builder
+				if err := renderInlines(&inner, in.Mrk.Children, content[next].Runs, opts, lift); err != nil {
 					return err
 				}
-				b.WriteString("</mrk>")
+				opts.writeElement(b, "mrk", in.Mrk.Attrs, in.Mrk.Tag, inner.String())
 				next++
 			case in.Mrk != nil && len(segmentMarkers(in.Mrk.Children)) > 0:
-				b.WriteString("<mrk")
-				writeAttrs(&b, in.Mrk.Attrs)
-				b.WriteString(">")
-				if err := walk(in.Mrk.Children); err != nil {
+				var inner strings.Builder
+				if err := walk(&inner, in.Mrk.Children); err != nil {
 					return err
 				}
-				b.WriteString("</mrk>")
+				opts.writeElement(b, "mrk", in.Mrk.Attrs, in.Mrk.Tag, inner.String())
 			case in.G != nil && len(segmentMarkers(in.G.Children)) > 0:
-				b.WriteString("<g")
-				writeAttrs(&b, in.G.Attrs)
-				b.WriteString(">")
-				if err := walk(in.G.Children); err != nil {
+				var inner strings.Builder
+				if err := walk(&inner, in.G.Children); err != nil {
 					return err
 				}
-				b.WriteString("</g>")
+				opts.writeElement(b, "g", in.G.Attrs, in.G.Tag, inner.String())
 			default:
 				// Content between segments, as it was read.
-				emitInlinesOpts(&b, []Inline{in}, nil, true, opts)
+				emitInlinesOpts(b, []Inline{in}, nil, true, opts)
 			}
 		}
 		return nil
 	}
-	if err := walk(nc.Inlines); err != nil {
+	var b strings.Builder
+	if err := walk(&b, nc.Inlines); err != nil {
 		return "", err
 	}
 	if next != len(content) {

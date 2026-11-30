@@ -24,10 +24,9 @@ import (
 // ISO-8859-1, etc.) parse without rejecting the prolog. The reader's
 // raw-byte skeleton path requires offsets that line up with the input
 // string, so we transcode the file to UTF-8 *before* feeding it to the
-// decoder (see transcodeToUTF8), at that point the declared charset
-// is already UTF-8, but the decoder still re-reads the prolog and
-// invokes this hook. Returning the input verbatim keeps the byte
-// offsets stable.
+// decoder (see transcodeToUTF8). The prolog still names the declared
+// charset, so the decoder invokes this hook, and returning the input
+// verbatim keeps the byte offsets stable.
 func xmlCharsetReader(charset string, input io.Reader) (io.Reader, error) {
 	return input, nil
 }
@@ -35,8 +34,8 @@ func xmlCharsetReader(charset string, input io.Reader) (io.Reader, error) {
 // transcodeToUTF8 inspects the XML declaration's encoding attribute on
 // the leading bytes of the file and, if it names a non-UTF-8 charset
 // (windows-1252, ISO-8859-1, …), decodes the entire input to UTF-8.
-// The XML declaration is rewritten to encoding="UTF-8" so the parser's
-// own prolog read agrees with the bytes that follow. Returns the
+// The XML declaration is kept as read, so the skeleton holds it and the
+// writer writes the document back in the charset it names. Returns the
 // (possibly transcoded) UTF-8 text and the original detected charset
 // (empty if the file was already UTF-8 or had no declaration).
 //
@@ -78,8 +77,7 @@ func transcodeToUTF8(raw []byte) (string, string, error) {
 	if err != nil {
 		return string(raw), decl, fmt.Errorf("xliff: transcoding %q to UTF-8: %w", decl, err)
 	}
-	rewritten := rewriteXMLEncodingToUTF8(string(decoded))
-	return sanitizeXMLControlChars(rewritten), decl, nil
+	return sanitizeXMLControlChars(string(decoded)), decl, nil
 }
 
 // sanitizeXMLControlChars replaces C0 control characters (U+0000-U+001F
@@ -179,35 +177,13 @@ func xmlEncodingFromProlog(raw []byte) string {
 	return before
 }
 
-// rewriteXMLEncodingToUTF8 normalizes the encoding attribute in the
-// `<?xml … ?>` declaration to UTF-8 after a transcode. Leaves the rest
-// of the prolog (version, standalone, whitespace) untouched.
-func rewriteXMLEncodingToUTF8(s string) string {
-	end := strings.Index(s, "?>")
-	if end < 0 {
-		return s
+// readCharset names the charset a document was read in: the one its
+// declaration or the ingestion seam settled, and UTF-8 when neither named one.
+func readCharset(name string) string {
+	if name == "" {
+		return "UTF-8"
 	}
-	prolog := s[:end]
-	rest := s[end:]
-	before, after, ok := strings.Cut(prolog, "encoding")
-	if !ok {
-		return s
-	}
-	tail := after
-	trimmed := strings.TrimLeft(tail, " \t=")
-	if len(trimmed) == 0 {
-		return s
-	}
-	quote := trimmed[0]
-	if quote != '"' && quote != '\'' {
-		return s
-	}
-	q := strings.IndexByte(trimmed[1:], quote)
-	if q < 0 {
-		return s
-	}
-	consumed := len(tail) - len(trimmed) + 1 + q + 1
-	return before + `encoding="UTF-8"` + tail[consumed:] + rest
+	return name
 }
 
 // Reader implements DataFormatReader for XLIFF 1.2 files.
@@ -429,19 +405,19 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 					Name:           fi.original,
 					Format:         "xliff",
 					Locale:         sourceLang,
-					Encoding:       "UTF-8",
+					Encoding:       readCharset(srcCharset),
 					IsMultilingual: true,
 					Properties: map[string]string{
 						"datatype":        fi.datatype,
 						"target-language": string(targetLang),
 					},
 				}
-				// Record the source XML declaration's encoding so the
-				// writer can replicate okapi's encoding-conditional
-				// entity escaping (XMLEncoder skips entity escaping when
-				// encoding is UTF-8/16, otherwise escapes anything not
-				// representable in the declared charset). Empty when the
-				// source had no declaration or was already UTF-8.
+				// Record the charset the document was read in when it is
+				// not UTF-8. The writer writes the document back in it, and
+				// okapi-compat replicates okapi's encoding-conditional
+				// entity escaping by it (XMLEncoder skips entity escaping
+				// when encoding is UTF-8/16, otherwise escapes anything not
+				// representable in the declared charset).
 				if srcCharset != "" && !strings.EqualFold(srcCharset, "UTF-8") && !strings.EqualFold(srcCharset, "UTF8") {
 					layer.Properties["xliff:source-encoding"] = srcCharset
 				}
@@ -706,6 +682,8 @@ type parsedTransUnit struct {
 	targetLang   string     // xml:lang attribute on <target> (when <file> has no target-language)
 	hasTarget    bool       // true when the source had a <target> element (even empty/self-closing)
 	targetAttrs  []xml.Attr // <target>'s own attributes (state, xml:lang, etc.) for round-trip
+	targetOpen   string     // <target>'s start tag as read, prefix and spelling included
+	targetClose  string     // <target>'s end tag as read, empty for a self-closing one
 	segSource    []segment  // parsed <seg-source> segments
 	segSourceRaw string     // raw inner XML of <seg-source> (with mrk wrappers and inter-mrk text)
 
@@ -881,6 +859,10 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 				hasTarget = true
 				tu.hasTarget = true
 				targetTagEnd := int(decoder.InputOffset())
+				if content != nil && targetTagStart >= 0 && targetTagStart <= startOff && closeOff <= targetTagEnd && targetTagEnd <= len(content) {
+					tu.targetOpen = string(content[targetTagStart:startOff])
+					tu.targetClose = string(content[closeOff:targetTagEnd])
+				}
 				if r.skeletonStore != nil {
 					positions = append(positions, elemPos{
 						startOffset: targetTagStart,
@@ -1516,7 +1498,9 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		// preserve its attributes (state, state-qualifier, xml:lang,
 		// custom-namespace) so the writer can re-emit the complete
 		// element verbatim.
-		block.SetAnno("xliff:target-attrs", newTargetAttrsAnnotation(tu.targetAttrs))
+		ta := newTargetAttrsAnnotation(tu.targetAttrs)
+		ta.Open, ta.Close = tu.targetOpen, tu.targetClose
+		block.SetAnno("xliff:target-attrs", ta)
 	}
 
 	// Add notes (one note collection, not numbered keys).

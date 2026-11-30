@@ -27,6 +27,9 @@ type Writer struct {
 	sourceLang    model.LocaleID
 	targetLang    model.LocaleID
 	fileName      string
+	// outCharset is the charset the document is written in, settled when
+	// the skeleton write begins (outputCharset).
+	outCharset string
 }
 
 // Ensure Writer implements SkeletonStoreConsumer.
@@ -148,6 +151,58 @@ func (w *Writer) encoderForOkapiCompat() *encoding.Encoder {
 	return nil
 }
 
+// documentCharset names the charset the reader read the document in when it
+// is not UTF-8 (the layer's `xliff:source-encoding`), and is empty otherwise.
+func (w *Writer) documentCharset() string {
+	for _, part := range w.parts {
+		if part.Type != model.PartLayerStart {
+			continue
+		}
+		if layer, ok := part.Resource.(*model.Layer); ok && layer != nil {
+			return layer.Properties["xliff:source-encoding"]
+		}
+	}
+	return ""
+}
+
+// outputCharset names the charset the document is written in, and reports
+// whether the writer encodes it itself rather than the output chain the
+// base writer wraps around the output.
+//
+// A charset the run or the output options name wins: the chain encodes
+// in it. With neither naming one other than UTF-8, the document is
+// written in the charset it was read in, so a document declared
+// windows-1252 comes back in windows-1252 (#3906); `output.encoding:
+// UTF-8` asks for UTF-8 instead. Under an okapi-compat flag the document
+// is written in UTF-8 and declared so, and the flags shape the rest.
+func (w *Writer) outputCharset() (name string, encodeHere bool) {
+	if enc := w.EffectiveOutputOptions().Encoding; !isUTF8(enc) {
+		return enc, false
+	}
+	if w.OutputOpts.Encoding == "" && w.keepsSpelling() {
+		if doc := w.documentCharset(); doc != "" {
+			return doc, true
+		}
+	}
+	return "UTF-8", false
+}
+
+// renderOpts gives the options the writer renders an edited element with.
+// A character the output charset cannot hold is written as a character
+// reference, which XML 1.0 allows wherever the writer renders text
+// (section 4.1), as Okapi's XMLEncoder does.
+func (w *Writer) renderOpts() renderOpts {
+	enc := w.encoderForOkapiCompat()
+	if enc == nil {
+		enc = encoderForCharset(w.outCharset)
+	}
+	return renderOpts{
+		EncodableAs:     enc,
+		StripCREntities: w.okapiCompat().StripCDataCREntities,
+		KeepSpelling:    w.keepsSpelling(),
+	}
+}
+
 // SetSkeletonStore sets the skeleton store for byte-exact output.
 func (w *Writer) SetSkeletonStore(store *format.SkeletonStore) {
 	w.skeletonStore = store
@@ -216,6 +271,9 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 	// unit is written, so a unit the writer refuses leaves nothing behind.
 	// The okapi-compat post-processing passes rewrite the buffer first.
 	compat := w.okapiCompat()
+	charset, encodeHere := w.outputCharset()
+	w.outCharset = charset
+	readIn := readCharset(w.documentCharset())
 	finalOut := w.Output
 	postBuf := &bytes.Buffer{}
 	w.Output = postBuf
@@ -240,6 +298,17 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 		}
 		if compat.StripApprovedWhenNoSourceTarget {
 			rewritten = stripApprovedFromTransUnits(rewritten, w.transUnitsWithoutSourceTarget())
+		}
+		if !sameCharset(readIn, charset) {
+			rewritten = withDeclaredEncoding(rewritten, charset)
+		}
+		if encodeHere {
+			encoded, err := encodeIn(rewritten, charset)
+			if err != nil {
+				retErr = err
+				return
+			}
+			rewritten = encoded
 		}
 		// Surface a failed terminal write.
 		if _, err := finalOut.Write(rewritten); err != nil {
@@ -409,6 +478,15 @@ func (w *Writer) writeFromSkeleton() (retErr error) {
 // Okapi's spelling of every unit, edited or not.
 func (w *Writer) replaysAsRead() bool {
 	return w.encoderForOkapiCompat() == nil && !w.okapiCompat().StripCDataCREntities
+}
+
+// keepsSpelling reports whether the writer keeps the document's spelling in
+// what it renders (renderOpts.KeepSpelling) and its declared charset
+// (outputCharset). It does while no okapi-compat flag is set: the flags ask
+// for Okapi's output, and the Okapi-parity configuration they make up writes
+// rendered elements as Okapi spells them.
+func (w *Writer) keepsSpelling() bool {
+	return w.okapiCompat() == OkapiCompatConfig{}
 }
 
 // sourceAsRead reports whether the block's source is as the reader read it,
@@ -634,11 +712,7 @@ func injectTargetLanguage(tag []byte, targetLang string) []byte {
 // Falls back to per-segment concatenation when no body annotation
 // exists (synthetic blocks created by tools, for example).
 func (w *Writer) sourceText(block *model.Block) (string, error) {
-	compat := w.okapiCompat()
-	opts := renderOpts{
-		EncodableAs:     w.encoderForOkapiCompat(),
-		StripCREntities: compat.StripCDataCREntities,
-	}
+	opts := w.renderOpts()
 	if a, ok := block.Anno("xliff:source-body"); ok {
 		if sa, ok := a.(*SourceBodyNativeAnnotation); ok && sa.Content != nil {
 			if sourceBodyIsCurrent(sa, block) {
@@ -733,8 +807,23 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 	if err != nil {
 		return "", err
 	}
+	var ta *TargetAttrsAnnotation
+	if a, ok := block.Anno("xliff:target-attrs"); ok {
+		ta, _ = a.(*TargetAttrsAnnotation)
+	}
+	keep := w.keepsSpelling() && ta != nil && ta.Open != ""
+	if keep && !review && (ta.Close != "" || inner == "") {
+		// The element's tags as read: its prefix, its attributes and their
+		// spelling. A target read self-closing is written so while it is empty.
+		return ta.Open + inner + ta.Close, nil
+	}
+	name := "target"
+	if keep {
+		name = tagName(ta.Open, name)
+	}
 	var b strings.Builder
-	b.WriteString("<target")
+	b.WriteString("<")
+	b.WriteString(name)
 	writeAttr := func(attr Attr) {
 		b.WriteString(` `)
 		if attr.Space != "" {
@@ -747,17 +836,15 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 		b.WriteString(`"`)
 	}
 	hasState := false
-	if a, ok := block.Anno("xliff:target-attrs"); ok {
-		if ta, ok := a.(*TargetAttrsAnnotation); ok {
-			for _, attr := range ta.Attrs {
-				if attr.Space == "" && attr.Local == "state" {
-					hasState = true
-					if review && attr.Value != "new" && attr.Value != "needs-translation" {
-						attr.Value = stateNeedsReview
-					}
+	if ta != nil {
+		for _, attr := range ta.Attrs {
+			if attr.Space == "" && attr.Local == "state" {
+				hasState = true
+				if review && attr.Value != "new" && attr.Value != "needs-translation" {
+					attr.Value = stateNeedsReview
 				}
-				writeAttr(attr)
 			}
+			writeAttr(attr)
 		}
 	}
 	if review && !hasState {
@@ -765,7 +852,9 @@ func (w *Writer) fullTargetElement(block *model.Block, targetLang, injectLang mo
 	}
 	b.WriteString(`>`)
 	b.WriteString(inner)
-	b.WriteString(`</target>`)
+	b.WriteString(`</`)
+	b.WriteString(name)
+	b.WriteString(`>`)
 	return b.String(), nil
 }
 
@@ -806,11 +895,7 @@ func (w *Writer) segSourceText(block *model.Block, read []byte) (string, error) 
 	if ssa == nil || ssa.Content == nil {
 		return "", errSegSourceNotKept
 	}
-	compat := w.okapiCompat()
-	opts := renderOpts{
-		EncodableAs:     w.encoderForOkapiCompat(),
-		StripCREntities: compat.StripCDataCREntities,
-	}
+	opts := w.renderOpts()
 	segs, err := sourceSegViews(block)
 	if err != nil {
 		return "", err
@@ -846,11 +931,7 @@ func (w *Writer) targetText(block *model.Block, targetLang model.LocaleID) (stri
 	if len(tgtSegs) == 0 {
 		return "", nil
 	}
-	compat := w.okapiCompat()
-	opts := renderOpts{
-		EncodableAs:     w.encoderForOkapiCompat(),
-		StripCREntities: compat.StripCDataCREntities,
-	}
+	opts := w.renderOpts()
 	// The segmented form is written here. UnwrapSingleSegMrk is a pass over
 	// the finished output (unwrapSingleSegMrkWhenSourceDiffers), where it
 	// can compare `<source>` with `<seg-source>` (XLIFFFilter.java:2278).

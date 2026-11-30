@@ -18,9 +18,9 @@ import (
 
 // A declared document encoding selects the codec the engine reads and writes
 // by. format.OpenDocument decodes the bytes to UTF-8 before a reader sees them,
-// and the writer encodes its text back in the same charset, so a legacy
-// single-byte file reaches the content model as valid UTF-8 and leaves as the
-// bytes it arrived in. Tracked in https://github.com/neokapi/neokapi/issues/1714.
+// and the writer encodes its text back in the same charset. A legacy
+// single-byte file thus reaches the content model as valid UTF-8 and leaves as
+// the bytes it arrived in. Tracked in https://github.com/neokapi/neokapi/issues/1714.
 
 // encodingProbe pairs a charset with a word it can carry; the probe word is
 // what a decoded block must read as.
@@ -98,7 +98,7 @@ func roundTripDeclared(t *testing.T, reg *registry.FormatRegistry, id string, sr
 }
 
 // TestDeclaredEncodingSelectsTheCodec reads a legacy single-byte and a
-// double-byte document through a line-oriented format and an XML one. The
+// double-byte document through a line-oriented format and two XML ones. The
 // declaration decodes the bytes on the way in and encodes them on the way out.
 func TestDeclaredEncodingSelectsTheCodec(t *testing.T) {
 	reg := registry.NewFormatRegistry()
@@ -113,6 +113,11 @@ func TestDeclaredEncodingSelectsTheCodec(t *testing.T) {
 		}},
 		{id: "xml", source: func(word, charset string) string {
 			return `<?xml version="1.0" encoding="` + charset + `"?>` + "\n<root><p>" + word + "</p></root>\n"
+		}},
+		{id: "xliff", source: func(word, charset string) string {
+			return `<?xml version="1.0" encoding="` + charset + `"?>` + "\n" +
+				`<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file original="a.txt" source-language="de" datatype="plaintext"><body>` +
+				`<trans-unit id="1"><source>` + word + "</source></trans-unit></body></file></xliff>\n"
 		}},
 	}
 	for _, fam := range families {
