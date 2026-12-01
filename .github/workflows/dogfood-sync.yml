@@ -84,8 +84,8 @@ jobs:
           # `/push/init` and `/push/commit` posts to `/push/diff` and gets 404s.
           # The pair must also read the catalogs `make l10n-extract` writes; the
           # step after extraction stops the run when it cannot.
-          version: 1.4.0-rc5
-          plugins: bowrain@1.4.0-rc5
+          version: 1.4.0
+          plugins: bowrain@1.4.0
           auth-token: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
 
       # The one thing kapi cannot do for itself. Five collections declare
