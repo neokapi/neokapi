@@ -112,7 +112,7 @@ export function Coordinates() {
           </div>
           <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
             {t("Content has coordinates.")}{" "}
-            <span className="prism-text">{t("Rules follow them.")}</span>
+            <span className="prism-text">{t("Rules apply by coordinate.")}</span>
           </h2>
           <p className="mt-3 text-muted-foreground">
             {t(
@@ -190,9 +190,9 @@ export function Coordinates() {
               <div className="mt-1 text-muted-foreground">
                 {t("Voice")} <span className="text-foreground">{point.voice}</span>.
               </div>
-              <div className="mt-3 text-muted-foreground">## {t("Rule in force")}</div>
+              <div className="mt-3 text-muted-foreground">## {t("Rule that applies")}</div>
               <div className="mt-1">{point.rule}</div>
-              <div className="mt-3 text-muted-foreground">## {t("Terms in force")}</div>
+              <div className="mt-3 text-muted-foreground">## {t("Terms that apply")}</div>
               <div className="mt-1">{point.term}</div>
             </div>
           </div>

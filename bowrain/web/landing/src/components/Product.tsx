@@ -27,7 +27,7 @@ const CAPABILITIES = [
     icon: Fingerprint,
     title: t("Writing guidance and findings"),
     body: t(
-      "A voice profile holds writing guidance and wording rules for its scope. Inspect the findings from the configured checks. A score covers only the checks performed.",
+      "A voice profile contains writing guidance and wording rules for its scope. Inspect the findings from the configured checks. A score covers only the checks performed.",
     ),
     detail: [t("Configured checks"), t("Drift detection"), t("Rules from corrections")],
   },
@@ -66,7 +66,7 @@ export function Product() {
       <div ref={ref} className="reveal">
         <div className="mx-auto max-w-3xl text-center">
           <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-            {t("What the workspace")} <span className="prism-text">{t("holds.")}</span>
+            {t("What the workspace")} <span className="prism-text">{t("contains.")}</span>
           </h2>
           <p className="mt-3 text-muted-foreground">
             {t(

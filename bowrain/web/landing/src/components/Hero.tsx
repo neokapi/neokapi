@@ -62,7 +62,7 @@ export function Hero() {
 
         <p className="animate-fade-in-up-delay-2 mx-auto mt-6 max-w-xl text-lg text-muted-foreground md:text-xl">
           Share terms, writing guidance and review decisions across projects, so people and AI
-          agents know what applies to each piece of content.
+          agents can look up what applies to each piece of content.
         </p>
 
         <div className="animate-fade-in-up-delay-3 mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
