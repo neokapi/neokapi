@@ -10,13 +10,13 @@ import { AxisLadderDiagram } from "@neokapi/docs-shared";
 
 # How Bowrain and kapi fit together
 
-Every project carries a [content context](/getting-started/the-context-graph):
-the coordinates that fix voice, terms and rules for a particular audience,
+Each project has a [content context](/getting-started/the-context-graph):
+the coordinates that set voice, terms and rules for a particular audience,
 surface, market and moment. Both products resolve that context and apply it to
 real files. They differ in how many projects share it.
 
-> **kapi holds the context graph for one project. Bowrain holds the same graph
-> across projects.**
+> **kapi stores the context graph for one project. Bowrain stores the same graph
+> for many projects.**
 
 ## What each product does
 
@@ -37,10 +37,11 @@ voice profiles, terms and content memory. Bowrain also provides:
 
 ## From one machine to a workspace
 
-Kapi Desktop shows how far a project's context reaches as three rungs in the
-project's **Share** section. Every rung holds the same context: rules, terms,
-voice profiles, content memory and the suggestions assistants recorded. The
-rungs differ in who reads the context and where people decide it.
+Kapi Desktop shows where a project's context is shared, as three rungs in the
+project's **Share** section. Every rung stores the same kinds of context: rules,
+terms, voice profiles, content memory and the suggestions assistants recorded.
+The rungs differ in who can read the context and where people make decisions
+about it.
 
 <AxisLadderDiagram
   rungs={[
@@ -51,29 +52,30 @@ rungs differ in who reads the context and where people decide it.
   caption="The same context, read by more people at each rung."
 />
 
-- **On this Mac.** kapi keeps the context in a workspace on your machine. Every
-  clone and worktree of the project there reads it, and nobody else does.
-- **Shared with your team.** The recipe names a place: a git ref in the
-  project's own repository, a folder, or an S3 bucket. `kapi context sync`
-  takes in what others shared and shares what your machine recorded, so every
-  machine that syncs reads the same context. Each person still decides on
-  their own machine.
-- **Managed on Bowrain.** A Bowrain workspace holds every project's context in
-  one place, on the server. A project reaches it through the `bowrain:` block
-  in its recipe and the kapi-bowrain plugin, and Kapi Desktop then names the
-  server and the project there.
+- **On this Mac.** kapi stores the context in a workspace on your machine.
+  Every clone and worktree of the project on that machine reads it. No other
+  machine does.
+- **Shared with your team.** The recipe sets a shared location: a git ref in
+  the project's own repository, a folder, or an S3 bucket. `kapi context sync`
+  downloads what others shared and uploads what your machine recorded, so every
+  machine that syncs reads the same context. Each person still makes decisions
+  on their own machine.
+- **Managed on Bowrain.** A Bowrain workspace stores every project's context in
+  one place, on the server. A project connects to it through the `bowrain:`
+  block in its recipe and the kapi-bowrain plugin. Kapi Desktop then shows the
+  server and the project's name there.
 
-A shared place gives every machine the same context. A workspace also gives
-the team one place to decide it, and adds what a shared place cannot hold:
+A shared location gives every machine the same context. A workspace also gives
+the team one place to make decisions about it, and adds the following:
 
 - **Roles.** Who may review, approve and change the context is set per member.
   See [Members and roles](/server/members-and-roles).
 - **Review on the record.** A named reviewer approves, and the decision stays
   in the audit trail. See [Review](/server/review).
 - **Connectors.** Content from content platforms, design tools and
-  repositories meets the same context as your checkouts. See
+  repositories is checked against the same context as your checkouts. See
   [Connectors](/server/connectors).
-- **Server automation.** Rules respond to events across the workspace, for
+- **Server automation.** Rules run on events across the workspace, for
   content from any connector. See [Automation](/server/automation).
 - **The loop on the server.** `kapi up` on a connected project runs the loop
   on the server, on the organization's keys and its shared content memory and
@@ -91,10 +93,11 @@ the team one place to decide it, and adds what a shared place cannot hold:
 
 ## Where each one writes
 
-**kapi owns the local files and the project configuration.** The `kapi.yaml`
+**kapi writes the local files and the project configuration.** The `kapi.yaml`
 recipe, with its content collections, flows, plugins, languages, coordinates,
-voice binding and `bowrain:` block, lives in the repository and is versioned
-with everything else. Bowrain changes it only through you. When a person
+voice binding and `bowrain:` block, is stored in the repository and versioned
+with everything else. Changes from Bowrain are applied in your working tree,
+for you to commit. When a person
 approves an axis that a [context scan](/server/context-scan) proposed, the next
 `kapi pull` edits `defaults.coordinates` in your working tree, and you review
 and commit the change like any other.
@@ -110,7 +113,7 @@ server runs on.
 
 | | **kapi** | **Bowrain** |
 | --- | --- | --- |
-| Reach of the graph | One project | Every project in the workspace |
+| Scope of the graph | One project | Every project in the workspace |
 | Shape | A CLI + desktop app you install | A server + web, desktop and mobile clients |
 | Who decides | You, in a commit | A reviewer, on the record |
 | Where context is stored | A local workspace, shared by project checkouts | On the server, with a desktop cache |

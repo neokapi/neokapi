@@ -2,7 +2,7 @@
 sidebar_position: 3
 title: Keeping content caught up
 slug: /the-loop
-description: How a Bowrain project stays current. A connector sync, a push, or a developer's command starts a server run that drafts, checks, and gates; review promotes what needs a person; the ship gate releases. Formally, the model is convergence.
+description: How a Bowrain project stays current. A connector sync, a push or a developer's command starts a server run that drafts and checks content. Items that need a person go to review, and the ship gate controls release. The formal name for the model is convergence.
 keywords: [convergence, catch up, bowrain, server run, converge on push, ship gate, review, runs, waiting for review, connectors]
 ---
 
@@ -12,8 +12,8 @@ import { PhaseFlow, LanesDiagram, GatedLoopDiagram, ThemedVideo, KapiLink } from
 
 When source content changes, translations and previous check results may need
 updating. A Bowrain **run** reuses eligible content memory, drafts the remaining
-text and checks the results. Work that needs a reviewer **waits for review** in
-the team's review queue.
+text and checks the results. Work that needs a reviewer is marked **waiting for
+review** and added to the team's review queue.
 
 Runs execute on the server using the configured AI credentials and the
 workspace's shared terms, content memory and voice profiles. Content imported
@@ -48,15 +48,15 @@ Each of the three steps happens in its own place:
       edge: "gate met",
     },
   ]}
-  caption="A server run produces; review in the app promotes what a machine can't decide; the ship gate releases."
+  caption="A server run produces content. A person reviews the items that need a decision in the app. The ship gate controls release."
 />
 
 - **Produce: a run.** A server-side flow over connector content, a push under
   the `bowrain.converge` policy, or a developer's `kapi up` takes each block as
   far up its lifecycle as a flow can without a person.
-- **Promote: review.** Items a run holds back appear in the project's
+- **Promote: review.** Items that a run sets aside appear in the project's
   [review session](/server/review). There a person, or several people sharing
-  the decisions, approves each translation a machine could not decide.
+  the decisions, approves each translation that needs a person's decision.
 - **Release: the ship gate.** [`kapi check --ship`](/cli/use-cases/brand-terminology-ci)
   reports whether a scope is shippable. You add it to a pipeline as the
   enforcement point for a release. An ordinary build passes when target
@@ -72,7 +72,7 @@ vocabulary. On the kapi site the same model is named *the kapi loop*.
 ## Source first
 
 A run **settles the source first**. It checks source content and translates it
-only once it reaches the configured `translate_after` level. A source problem
+only once its status meets the configured `translate_after` level. A source problem
 fixed before translation is fixed once, instead of once in each target language.
 You can set the gate to require a person's approval.
 
@@ -104,7 +104,7 @@ You can set the gate to require a person's approval.
     },
     { kind: "done", label: "converged" },
   ]}
-  caption="A server run settles the source, holds each block until its source reaches translate_after, then translates the source that has. Work that needs review is added to the review queue."
+  caption="A server run checks the source first. It translates a block only when its source status meets translate_after. Work that needs review is added to the review queue."
 />
 
 - **Settle the source.** A server run's first pass covers the source locale
@@ -114,17 +114,17 @@ You can set the gate to require a person's approval.
   (*written → approved*).
 - **Hold the source.** The project's `defaults.translate_after` (default
   `written`) is the source-side counterpart of
-  the ship gate. Source that
-  has not cleared its bar **holds**: the run stops with the reason
+  the ship gate. Source below that level is **held**: the run stops with the reason
   `source_not_ready`, opens a **source-review task** in the team's queue (see
   [Review](/server/review)), and reports how many blocks are blocked on source.
   Set `translate_after: none` to translate without holding the source.
 - **Translate source that meets the gate.** The run processes settled source
-  per locale, memory first. It reuses what the shared memory already has,
+  per locale, memory first. It reuses matches from the shared content memory,
   translates the remainder with AI, and checks the result. Protected terms stay
   unchanged.
 - **Hold at the target ship-gate.** A locale that clears its `ship_gate` is
-  shippable. Anything a machine cannot decide **waits for review**.
+  shippable. Items that need a person's decision are marked **waiting for
+  review**.
 
 Editing a source block re-opens the hold for the changed segments, and the next
 run checks and regenerates them. The kapi site documents the ladders and gate
@@ -146,7 +146,7 @@ A connector, push policy or explicit command can start a server run:
       title: "A push policy",
       sub: "bowrain.converge: on-push",
       role: "qa",
-      steps: ["a push arrives", "the server catches up", "results wait for pull"],
+      steps: ["a push is received", "the server runs", "results are ready to pull"],
     },
     {
       title: "A developer",
@@ -161,7 +161,7 @@ A connector, push policy or explicit command can start a server run:
 - **From a connector, with no checkout.** For content connected server-side,
   such as a content platform or a design tool, a
   [server-side flow](/server/flows) or automation rule runs over the content
-  where it lives and publishes the results back to it. A
+  in its source system and publishes the results back to it. A
   [repository connector](/server/connectors/github) turns a push webhook into a
   run and delivers the results as a pull request. The repository needs no
   pipeline.

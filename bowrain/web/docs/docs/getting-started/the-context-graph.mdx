@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: The context graph
-description: Every project carries a content context, the coordinates that fix voice and tone for a specific time, place and audience. Profiles bundle those coordinates, collections declare them, and rules scoped by them inherit down a path and expire on a date.
+description: Each project has a content context, the coordinates that set voice and tone for a specific time, place and audience. A profile groups coordinates, a collection declares them, and rules scoped by them are inherited along a path and can expire on a date.
 keywords: [context graph, profile, coordinates, axes, collections, context discovery, governance, validity, bowrain]
 ---
 
@@ -46,15 +46,15 @@ A context is a set of **coordinates**:
 | Validity | **From when until when** |
 
 A **profile** groups coordinates under a name such as *developer reference*,
-*end-user help*, *regulated disclosure* or *launch campaign*. Rules use these
-coordinates to determine where they apply.
+*end-user help*, *regulated disclosure* or *launch campaign*. A rule's
+coordinates set where it applies.
 
 The same scope resolution supports guidance lookups, content checks and reuse of
 approved wording.
 
 ### The axes a recipe declares
 
-A project answers the five questions with named **axes**. Two come from the
+A project defines the five coordinates with named **axes**. Two come from the
 recipe's structure: `product` is the profile a collection belongs to, and
 `channel` is the surface it ships on. Both are derived from a collection's
 `channel:` key.
@@ -65,8 +65,8 @@ point in the Diátaxis sense: tutorial, how-to, reference, explanation. Any
 other axis your content varies along goes under `defaults.coordinates`. A
 language is an axis too.
 
-Validity is set on a rule, not on a point: a rule can start and stop on a
-date. See the [project model](/cli/project-model) for the recipe keys.
+Validity is a property of a rule. A rule can start and stop on a date. See the
+[project model](/cli/project-model) for the recipe keys.
 
 ## Where to declare coordinates
 
