@@ -362,7 +362,7 @@ Two views of the same recipe follow:
 
 A surface reporting what the recipe *says* wants the first. Every run takes the
 second. `ProfileWindows()` lists the profiles that bound anything, for surfaces
-that report which governance is in force and until when.
+that report which governance applies and until when.
 
 ### The resolved point is what travels
 
@@ -434,7 +434,7 @@ recipe where no collection binds a channel runs unsplit, exactly as one that has
 never heard of the context space.
 
 A gate is the exception: `kapi check` reads rather than writes, so it resolves
-per file and holds each one to the voice **and the vocabulary** in force where
+per file and checks each one against the voice **and the vocabulary** that apply where
 it sits. For a file whose comments sit apart it resolves per block: each comment
 is held to its own point and each other block to the file's, and every finding
 and every recorded context names the point its block was checked at. Both halves resolve through the same point, so a profile that binds its

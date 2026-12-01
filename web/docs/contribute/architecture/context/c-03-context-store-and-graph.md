@@ -944,10 +944,10 @@ sets `$KAPI_DATA_DIR` as part of the isolation contract.
 
 - **Clones share project context.** A second
   clone of a project with an `id:` opens with its terms, its voice profiles, its
-  content memory and its decisions already in force, and re-extracts its own
+  content memory and its decisions already applied, and re-extracts its own
   projection.
 - **Worktrees share the decision ledger.** Decisions recorded in
-  one are in force in the other, and switching branches moves no authored
+  one apply in the other, and switching branches moves no authored
   context.
 - **Cross-subsystem questions are one query within a pool, and one join across
   them.** Term coverage per collection, the blocks behind a coordinate, the

@@ -123,7 +123,7 @@ earlier in the file.
 A third value is derived rather than stored beside the pair.
 `model.ComputeRecordHash` folds both halves and the revision of the block's
 source (`model.RunsRevision`, which covers the inline codes with their data and
-attributes), and it is what decides **transfer**: whether a far side already
+attributes), and it determines **transfer**: whether a far side already
 holds what a block currently is. A revision covers the key it is taken under, so
 both sides of a transfer take it under the project's source language
 (`venue.RecordHash`).
@@ -133,8 +133,8 @@ other than the text moving: it is the identity a decision, a memory entry and a
 store key are all filed under. But a block is persisted with more than its text:
 its name, its type, and the properties a reader recorded about it. A reader that
 starts recording something new leaves the text untouched, so a comparison made on
-the content hash reports the block unchanged and the new field never arrives. Not
-on the next transfer: never, because the text is the same forever.
+the content hash reports the block unchanged and the new field is never sent,
+on the next transfer or any later one, because the text does not change.
 
 Folding the context half in is what makes an ordinary transfer deliver it, per
 block, with nothing declared and no version bumped. The cost that would otherwise
@@ -145,8 +145,8 @@ for inline codes: a link whose target moved leaves the text, and so the content
 hash, as it was, and a far side that never received the new link would go on
 grading a decision against the old one.
 
-The consequence for readers: a field this hash cannot see is a field that never
-reaches content already stored elsewhere. Anything a block is persisted with
+The consequence for readers: a field this hash does not cover is never
+copied to content already stored elsewhere. Anything a block is persisted with
 belongs in one half or the other, and anything computed rather than read belongs
 behind the advisory prefix.
 
@@ -157,7 +157,7 @@ change or a decision is about one of them. `model.EditionRevision(block, key)`
 names an edition's content: `r:` and the first 16 hex digits of the SHA-256 of
 the edition key's canonical text, a zero byte, and the edition's runs as
 canonical JSON (`model.RunsRevision`, `model.CanonicalRunsJSON`). Every key that
-reaches an edition gives the same revision, and an edition the block does not
+addresses an edition gives the same revision, and an edition the block does not
 hold reads as `absent` (`model.AbsentRevision`).
 
 What the revision covers is chosen for the questions it answers:
@@ -177,15 +177,15 @@ held: a file, a server row or a store. A change set names the revision it read i
 each operation's `if_match` and lands only while the edition still has it
 ([E-09](../engine/e-09-the-change-contract.md#addressing-and-revisions)). A
 recorded decision pairs two revisions, the edition it blesses (`Revision`) and the
-authoritative edition that edition was made from (`Basis`), and answers for the
+authoritative edition that edition was made from (`Basis`), and applies to the
 block exactly where that pairing holds
 ([C-04](../context/c-04-block-state-and-decisions.md)). Readers of one document
 file its source under different keys, so `Block.SourceRevisions` lists the
 source's revision under each, and a basis taken under any of them matches.
 
 The revision and the identity pair answer different questions. The content hash
-and the context hash say which block a read is, and stay the keys sync, the
-content memory and reconciliation match on; the revision says which content of
+and the context hash identify which block a read is, and stay the keys sync, the
+content memory and reconciliation match on. The revision identifies which content of
 which edition a write or a decision was made against.
 
 ### Two producers, two vintages
@@ -201,9 +201,9 @@ Two mechanisms answer it, and they divide by what can be merged.
 property keys its readers emit, computed over every block it read rather than the
 ones it sent. The far side is authoritative about those keys and leaves the rest
 of a stored block's properties alone, so a note deleted in the source is deleted
-here, while a key this producer has never heard of survives. A producer that
-declares nothing knows nothing: it adds and updates, and removes nothing. No
-version is involved: a reader that learns to record something new needs no
+here, while a key this producer does not declare is kept. A producer that
+declares nothing adds and updates, and removes nothing. No
+version is involved: a reader that starts to record something new needs no
 coordination at all.
 
 **Structure is versioned, and a downgrade is refused.** Segmentation, the run
@@ -307,8 +307,8 @@ sharing boilerplate merge.
 
 Readers are unaffected by all of this. Their positional names remain exactly what
 they were and are consumed as the context signal. Reconciliation sits beside the
-readers rather than inside them so that readers keep reporting what the format
-actually says.
+readers rather than inside them so that readers keep reporting what the file
+actually contains.
 
 #### Where the key lands
 
@@ -327,7 +327,7 @@ nothing is ever re-keyed.
 #### Identity across languages
 
 Everything above answers "is this the same block as before?" within one language.
-Pairing a source file with its translation asks a different question, and a
+Pairing a source file with its translation is a different question, and a
 structural name cannot answer it. Ancestors' text is a legitimate naming input
 (it is what makes `getting-started/install/p` readable to the translator who opens
 the extracted file), but it is written in the document's own language, so the
@@ -354,7 +354,7 @@ guard, which is the last resort for formats that compose no address.
 
 ### The store key
 
-Reconciled identity says which block is which. The block-addressed store
+Reconciled identity determines which block is which. The block-addressed store
 (`core/blockstore`) needs a second thing: one string that keys a block and its
 overlays within a project, stable across re-reads.
 
@@ -395,7 +395,7 @@ Every change to a project's context is an operation in the workspace's log
 has two identities. Its **id** is time-ordered with a random suffix
 (`workspace.NewOpID`), so logs from two machines merge by union and sort into one
 order; a person types its first characters, the way a commit is named. Its
-optional **content address** names what it says: an operation whose address a
+optional **content address** identifies its content: an operation whose address a
 log already holds is the one already there. A decision's operation
 (`decision.record`) carries the ledger entry's own content address ([C-04](../context/c-04-block-state-and-decisions.md)),
 scoped by project, and the large payloads operations name are blobs addressed by

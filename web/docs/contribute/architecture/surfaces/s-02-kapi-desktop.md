@@ -166,7 +166,7 @@ words by the text the finding quotes, and is offered only while those words are
 plain text in the text as it stands. The
 Review page lists the edition's recorded changes under its provenance, read from
 the block history through `History`, and its provenance names the person or the
-agent whose recorded change produced the text in force.
+agent whose recorded change produced the current text.
 
 ### The app opens on the workspace
 
@@ -181,7 +181,7 @@ tooltip.
 
 `host.App.ContextStandings` answers the counts, What's new and each project
 row's rules column from one fold of the log over every registered project. A
-`ContextProjectStanding` carries the project's rules in force, the suggestions
+`ContextProjectStanding` carries the project's established rules, the suggestions
 waiting, the conflicts, the concepts in its terms store, what is new since the
 person's marker (below), and the latest session's activity as a
 `ContextActivity`: its actor, what it recorded and corrected, what is new by
@@ -205,7 +205,7 @@ Decide while there is a conflict and Review otherwise, which opens the
 project's tab on Decide. A working session adds a chip with a live dot.
 
 Each project row is one line of aligned columns: the voice profile governing
-the project's default point, the rules in force, an icon and one word for where
+the project's default point, the established rules, an icon and one word for where
 its context is shared (`ProjectSharing`, under [Sharing and the ladder of
 reach](#sharing-and-the-ladder-of-reach)) and the last activity. Open opens the
 first checkout still present; the row's menu holds the other checkouts, Copy
@@ -480,7 +480,7 @@ quotation. Evidence is on the card rather than behind a disclosure for
 anything awaiting a decision, so reviewers can assess the supporting text.
 
 **Deciding goes through the host API and nothing else.** Keep, keep with an
-edit, drop a suggestion or a rule in force, widen, and reset the context to
+edit, drop a suggestion or an established rule, widen, and reset the context to
 before a session are the backend's `KeepContextSuggestion`,
 `DropContextSuggestion`, `WidenContextRule` and `ResetContext`, which call
 `host.App.KeepContextOperation` and the host's other context operations. A
@@ -570,7 +570,7 @@ every operation.
 A tab with no checkout on this machine has no source to count uses in. Its
 Decide section shows the digest instead (`host.App.ContextDigest`, the call
 `kapi context review` lists): the conflicts, the suggestions by theme, the
-rules in force and the drift, without the decisions. Rules already in force are
+established rules and the drift, without the decisions. Rules already established are
 dropped and widened from Sessions.
 
 ### Sharing and the ladder of reach
@@ -792,7 +792,7 @@ sits at `market: oslo, age: 13-17`, with its pick-up page at Grünerløkka. Five
 of the notes have a point: Japan, Germany, the Nordics, ages 13 to 17, and the
 campaign's city and age together. Three have windows set relative to the day
 the sample is created. Whenever the sample is opened, one of those windows is
-in force, one has ended and one has not yet started.
+open, one has ended and one has not yet started.
 
 Seeding is idempotent: it runs only when the project's log holds no agent
 session, read from the ledger, so reopening or resetting the sample records

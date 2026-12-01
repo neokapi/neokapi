@@ -422,7 +422,7 @@ framework assigns tags no meaning, leaving the vocabulary to the caller.
 
 It is the **same temporal model** a governing profile's window uses
 ([C-02](c-02-coordinates-and-governance.md)) and the same one the context graph's
-edges carry ([C-03](c-03-context-store-and-graph.md)), so *what was in force
+edges carry ([C-03](c-03-context-store-and-graph.md)), so *what applied
 then* reads identically wherever it is asked.
 
 ### Status transitions

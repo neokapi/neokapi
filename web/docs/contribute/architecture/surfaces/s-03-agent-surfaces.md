@@ -677,7 +677,7 @@ arguments, so it is a **tool** (`context_search`). Asking what applies at a
 
 | Address | Answers |
 | --- | --- |
-| `context://{+path}{?format,project}` | what applies at a project-relative location: the voice in force, the words to use and to avoid there, and what has been suggested but not yet established |
+| `context://{+path}{?format,project}` | what applies at a project-relative location: the voice that applies, the words to use and to avoid there, and what has been suggested but not yet established |
 | `context://profile/{name}{?format,project}` | the same, addressed by governance profile name, for a caller with no file in hand |
 
 Both render markdown by default, the brief a writer reads and nothing about how
@@ -757,7 +757,7 @@ between revising content and troubleshooting the command.
   because the habits are in the two places an assistant reads before it acts:
   the skill body and the server's instructions. Checks report what it records
   and never fail on it, so a session that records the wrong thing costs a person one
-  decision rather than a bad rule in force.
+  decision rather than a bad established rule.
 
 ## Related
 

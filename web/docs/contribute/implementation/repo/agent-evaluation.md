@@ -53,7 +53,7 @@ A cell is one host working one task, in its own copy of the fixture with its own
 kapi roots. Every cell is prepared the same way: the fixture under git, the real
 `kapi init --agents all` run over it by the binary under test, and the content
 mapping its scaffold leaves for a person. A Measure 1 cell also has the planted
-conventions put in force by a person before the agent starts. The commit created after preparation is the cell's baseline.
+conventions a person established before the agent starts. The commit created after preparation is the cell's baseline.
 
 Cells are generated outside this repository. An agent host walks up from its
 working directory looking for `CLAUDE.md`, and kapi walks up looking for
@@ -146,8 +146,7 @@ YAML file, and the next report records the answers.
 
 ## Where the product's vocabulary lives
 
-The evaluation measures kapi as it stands when it runs. How a person puts a rule
-in force, what a held rule's status is called and which severities fail are in
+The evaluation measures kapi as it stands when it runs. How a person establishes a rule, what a held rule's status is called and which severities fail are in
 `eval_product.go`. How each MCP tool counts (asking, recording, checking or
 writing) is one table in `eval_transcript.go`. Preparation reports a server tool
 that table cannot place, so a renamed tool shows up before a run rather than as

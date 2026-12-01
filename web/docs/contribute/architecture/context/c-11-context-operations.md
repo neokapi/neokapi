@@ -24,7 +24,7 @@ never fail a check. A suggestion is **established** when at least one signal
 from a person backs it and nothing open contradicts it: a person keeping it, a
 correction toward it, or the change reaching the default branch. Settling is a
 function of the log alone, so every machine holding the same operations
-reaches the same answer. An established rule fails a check unless it is marked
+computes the same result. An established rule fails a check unless it is marked
 advisory, and is written into the subsystem that already reads it: the terms
 store or the content memory. The log is the history and the source of
 suggestions; established rules live in the stores.
@@ -80,7 +80,7 @@ type Record struct {
     Subject       Subject              // a term rule, a content-memory pair, a note
     Correction    *Correction          // the wording before and the wording after
     Evidence      []Evidence           // file, unit, quotation: where this was seen
-    Basis         Basis                // the governance in force when it was recorded
+    Basis         Basis                // the governance that applied when it was recorded
     Scope         Scope                // where it applies, and for how long
     Target        string               // the operation this one acts on
     Before        string               // the first operation a reset sets aside
@@ -143,7 +143,7 @@ subsequent operations to each subject:
 | `established` | a person kept, imported or wrote it, or a person's signal settled it | fails a check unless advisory |
 | `contested` | it disagrees with another rule, named in `ContestedBy` | reported |
 | `withdrawn` | its author took it back in the session that recorded it | silent |
-| `dropped` | a person set it aside, as a suggestion or as a rule in force | silent |
+| `dropped` | a person set it aside, as a suggestion or as an established rule | silent |
 | `reset` | a reset set it aside | silent |
 
 ### An observation states a term rule by its forms
@@ -285,13 +285,13 @@ The fold marks a disagreement `contested` and names the other side in
   `host.App.ChooseContextSide` (`kapi context review --choose`) drops the
   rivals and keeps the chosen side, one operation per step.
 - A suggestion that contradicts an established rule is contested by the rule,
-  and the rule stays in force.
+  and the rule stays established.
 - A person's correction that reverses an established rule contests the rule,
   and the rule contests the correction. The rule is taken out of the terms
   store and reports instead of failing, until a person keeps it again or drops
   the correction, so a person's own edit never fails their build. Keeping the
-  correction is a choice like any other side's: `review --keep` refuses it and
-  names the rule, and `review --choose` drops the rule and keeps the
+  correction is a choice like any other side's: `review --keep` rejects it and
+  prints the rule, and `review --choose` drops the rule and keeps the
   correction.
 
 `kapi context review --session <id> --keep all` keeps everything one session
@@ -304,13 +304,13 @@ side.
 (`ContextReviewRequest`: `Keep`, `Drop`, `Choose`, `Session`, `WidenTo`,
 `Replacement`, `Advisory`, `ValidFrom`, `ValidTo`, `Note`) and records them in a fixed order: the
 choice, then the drops, then the keeps, so a keep never meets a rival the same
-round drops. `kapi context review` reaches it two ways. In a terminal it walks
-the digest one item at a time and asks; elsewhere it prints the digest, and
-the decisions arrive as flags. Both record the same operations.
+round drops. `kapi context review` works in two modes. In a terminal it walks
+the digest one item at a time and prompts for each; elsewhere it prints the digest, and
+the decisions are passed as flags. Both record the same operations.
 
-A digest item says what a person may do with it: `Droppable` holds for a
-suggestion and for a rule in force, and `Widenable` for a rule in force that
-can apply more widely. Dropping a rule in force records a `drop` and takes the
+A digest item lists what a person may do with it: `Droppable` holds for a
+suggestion and for an established rule, and `Widenable` for an established rule that
+can apply more widely. Dropping an established rule records a `drop` and takes the
 rule back out of the stores keeping wrote it to
 (`host.App.DropContextOperation`). There is no undo for a single decision:
 changing your mind about a rule is a new decision, recorded beside the one it
@@ -352,7 +352,7 @@ replay into the stores.
 
 A call that writes a rule to a store, removes one, or keeps or drops a note
 also refreshes the project's rules files when it ends. The `AGENTS.md` and
-`CLAUDE.md` an agent loads then list the rules and notes in force
+`CLAUDE.md` an agent loads then list the rules and notes that apply
 ([C-06](c-06-retrieval.md#rules-files)).
 
 `kapi apply` records one `edit` operation for each term or content-memory
@@ -361,7 +361,7 @@ who ran the command. The transport stamps the actor and a change set has no
 field for one: `kapi
 apply` stamps the actor the environment names, as every `kapi context` command
 does, and `apply_edits` stamps the calling agent and the server's session. The
-policy refuses a term, content-memory or recipe entry from an agent before
+policy rejects a term, content-memory or recipe entry from an agent before
 anything is written, so an agent records a note instead.
 
 ### Reading a checkout's context files is an operation too
@@ -373,16 +373,16 @@ person, carrying the
 file's project-relative path and the SHA-256 of the bytes it read as evidence.
 `kapi context log` then shows an import beside every other change to the
 project's context, and a reader can tell which rules came from a file and which
-from a decision somebody took. What the file held travels in the log as well:
+from a decision somebody took. The file's content is stored in the log as well:
 each file is read as one projector batch, recorded as one store operation per
-store it reaches, with the parsed concepts, entries or profile in a blob when
+store it writes to, with the parsed concepts, entries or profile in a blob when
 they are large. A second machine replaying the log therefore gets the imported
 content, and needs neither the file nor its bytes.
 
-A person runs it. The policy function below refuses an agent's import, naming
-the command for the person to run, because reading a checkout's files puts them
-in force for everyone working in the project. `kapi voice edit` records one
-`edit` operation whose note says the profile was edited whole.
+A person runs it. The policy function below rejects an agent's import and prints
+the command for the person to run, because importing a checkout's files applies them
+to everyone working in the project. `kapi voice edit` records one
+`edit` operation whose note states that the profile was edited whole.
 
 The skip stamps live in the workspace, keyed by the normalized checkout path and
 the file's project-relative path, so two checkouts of one project never skip
@@ -403,12 +403,12 @@ configuration warning that affects neither scores nor verdicts.
 An operation is scoped to the point its evidence was seen at: the coordinates
 `ResolveGovernanceFor` resolves for the file it was seen in
 ([C-02](c-02-coordinates-and-governance.md)), which for a new project with no
-declared axes is that project. A rule answers where its scope covers the point
-being checked, so a rule seen in one product's reference pages says nothing
-about another product's tutorials.
+declared axes is that project. A rule applies where its scope covers the point
+being checked, so a rule seen in one product's reference pages does not apply
+to another product's tutorials.
 
 A rule lands in the terms store at its point too. Keeping or settling a rule
-whose evidence was seen where a profile governs writes its concept with that
+whose evidence was seen where a profile applies writes its concept with that
 profile in `terms.PropProfile` and the point's coordinates in
 `terms.PropCoordinates` (`channel=app,product=quickcast`). `kapi store import`
 scopes the word rules in a profile's own voice or terms file under
@@ -416,7 +416,7 @@ scopes the word rules in a profile's own voice or terms file under
 like every other store write. `projectConcepts` keeps, at a point, the concepts
 that hold there (`terms.AtPoint`): scoped to no profile or to the profile
 governing there, and to no coordinates or to coordinates the point sits at. A
-rule kept from an app's strings therefore says nothing about the same
+rule kept from an app's strings therefore does not apply to the same
 product's documentation, and checks, retrieval and the translation tools all
 read the same filter. The project-wide answer, asked with no point, lists every
 concept.
@@ -430,7 +430,7 @@ point too.
 
 Keeping is also the moment a person may **widen**, with
 `kapi context review --keep <id> --widen-to <where>`; the same flags on a rule
-already in force record a `widen`. The steps nest:
+already established record a `widen`. The steps nest:
 
 | `--widen-to` | What the rule's scope drops | Where it then holds |
 | --- | --- | --- |
@@ -451,10 +451,10 @@ reports a workspace rule beside the project's terms, marked as holding across
 the workspace.
 
 A widened rule is written through the projector as a `rules.write` operation
-recorded under the project that decided it, so it travels like every other
-operation of the project: a push carries it, a pull or an import applies it to
+recorded under the project where it was decided, so it is synced like every other
+operation of the project: a push sends it, a pull or an import applies it to
 the receiving machine's workspace, and a checkpoint holds the project's widened
-rules. Narrowing it, by dropping the rule or contesting it, travels the same
+rules. Narrowing it, by dropping the rule or contesting it, is synced the same
 way.
 
 ### Coverage reads the project's typed axes
@@ -604,7 +604,7 @@ suggested, importing, writing a rule directly, dropping a suggestion or a rule,
 widening, and resetting.
 
 `drop` and `withdraw` both set something aside, with different permissions. A
-person drops a suggestion or a rule in force, and a dropped rule leaves the
+person drops a suggestion or an established rule, and a dropped rule leaves the
 stores. Its author withdraws a suggestion, and only while it is still one.
 
 Widening is a property of the transition rather than of the verb, so the check
@@ -627,9 +627,9 @@ to the first operation set aside, and the `reset` operation records it in
 `Before`. `ContextResetScope` answers the same request without recording
 anything, which is `--dry-run`.
 
-`workspace.SetAside` decides what a reset sets aside, and both readers of the
-log call it, so they agree. It reads a project's operations newest first, in id
-order. A reset still in force sets aside every operation of a context kind in
+`workspace.SetAside` determines what a reset sets aside, and both readers of the
+log call it, so they return the same result. It reads a project's operations newest first, in id
+order. A reset that is still active sets aside every operation of a context kind in
 its project from the operation it names up to itself: the `context.*`
 operations, and the `terms.write`, `memory.write`, `voice.write` and
 `rules.write` operations that fill the stores. Reading resumes below that
@@ -736,7 +736,7 @@ Operations are what travel between machines. `host.App.SyncProjectContext`
 (`kapi context sync`) pulls another machine's operations from the backend
 `context.backend` in `kapi.yaml` declares and merges them by id, settles a
 merge when `--merged` names one, and pushes this machine's operations, unless
-`--no-push` asks it only to read. The recipe is the only place the backend is
+`--no-push` limits it to reading. The recipe is the only place the backend is
 set. `kapi store export` carries the
 operations in one file, and `kapi store import` merges such a file the same
 way ([C-03](c-03-context-store-and-graph.md)). A suggestion recorded on one
@@ -753,17 +753,17 @@ Keeping, dropping, widening and resetting are reserved for people and are
 excluded from the agent tool set ([S-03](../surfaces/s-03-agent-surfaces.md)).
 
 The server assigns the actor identity. An MCP tool takes no actor
-argument and refuses one: the kind is `agent`, the name comes from the client's
+argument and rejects one: the kind is `agent`, the name comes from the client's
 own `initialize`, and the session is minted once per server process, so
 operations from one run can be read together, and the context reset to before
 them. Shell commands use
 environment-based actor detection to distinguish people from supported agent
 hosts. A person is named by their git identity (`user.email`, or `user.name`
 when no email is set), so two people on two machines of one team are two
-actors: `kapi context log --actor` tells them apart, and the digest shows a
+actors: `kapi context log --actor` distinguishes them, and the digest shows a
 teammate's operation under the teammate's name and the reader's own as "you".
 A machine with no git identity records the person unnamed.
 
-Evidence is required where a rule is stated. `context_note` refuses a term
+Evidence is required where a rule is stated. `context_note` rejects a term
 rule or a person's change that names neither a `path` nor a `quote`, so recorded rules have
 traceable evidence.

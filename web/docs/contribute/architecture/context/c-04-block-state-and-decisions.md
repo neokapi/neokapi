@@ -46,7 +46,7 @@ The stored value of that rung is `established`, in the state store, on the
 wire, in JSON and in the recipe's gate keys. User surfaces show it as
 **approved** (`model.StatusLabel`, `venue.ReasonLabel`, and `statusWord` in
 `@neokapi/ui-primitives` map the value to the word at display), because
-*established* also names a rule in force ([C-11](c-11-context-operations.md)),
+*established* is also the status of a kept rule ([C-11](c-11-context-operations.md)),
 and a person reads the two differently.
 
 The source ladder is not merely reported: it gates the loop symmetrically with
@@ -234,7 +234,7 @@ backend or a transfer file ([C-03](c-03-context-store-and-graph.md)).
 
 **Import.** `kapi store import` reads the shards into the ledger, and a
    person runs it ([C-11](c-11-context-operations.md)). A line the
-   ledger already holds costs nothing, and a line older than the entry in force at
+   ledger already holds costs nothing, and a line older than the current entry at
    its pairing (by the `Updated` stamp both ends write) is left out, which is the
    same last-writer-wins rule a venue pull follows. A fresh clone picks up the
    project's decisions this way when its store has never held them. A record read
@@ -430,7 +430,7 @@ and `basis_from`), and the history endpoint serves it with the entry.
 **Only an approval re-stamps the basis.** What clears a stale block is the next
 decision on it, and one kind of decision: a reviewer looking at the re-drafted
 translation and saying it stands, on the source in front of them and under the
-governance in force where they are deciding. That verdict binds both halves of
+governance that applies where they are deciding. That verdict binds both halves of
 the basis, the source and the governing fingerprint, and the readers that
 grade the block compare against it, so the block reads current on the source axis
 and clears the staleness gate on the governance axis
@@ -529,7 +529,7 @@ its unanswered blocks are no work and its exact lookups are not asked.
 Whether the price is a provider call is the drafting step's own question. The
 step serves a stored draft when the project block store holds a translation of
 the same source made under its current configuration fingerprint and the
-governing context in force (`blockstore.TargetOverlay.ReusableFor`), and the
+governing context that applies (`blockstore.TargetOverlay.ReusableFor`), and the
 plan puts that question to a producer built the way a pass builds one
 (`tool.StoredTargetReuser`), so the two answer it from one function. A block the
 step would serve this way is counted as a **stored draft** at no tokens; a
@@ -608,7 +608,7 @@ basis is unknown there too, counted and never stale.
 
 A record also carries **what governed the answer it is about**:
 `governingFingerprint`, the fingerprint of the voice guidance and the term rules
-in force at the block's governance point for its locale
+that apply at the block's governance point for its locale
 ([C-05](c-05-freshness.md)). It is the value every translation producer stamps
 on a target's `Origin.ContextFingerprint`, computed by the one function all of
 them share (`core/profile.GovernanceContext`), so a decision and a produced
@@ -616,7 +616,7 @@ target are comparable against the same context.
 
 Two writers set it. A **decision** (`kapi apply`, the desktop's approve action,
 an agent's pre-review, an approval made in a connected venue)
-resolves the context in force where the decider is deciding and records it
+resolves the context that applies where the decider is deciding and records it
 beside the verdict. Each decider resolves it from what it has: a project reads
 the recipe's bindings at the block's point, a venue reads the voice profile its
 own ladder resolves and the term rules its workspace holds, and both fold the

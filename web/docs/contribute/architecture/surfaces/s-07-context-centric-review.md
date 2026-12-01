@@ -76,12 +76,12 @@ answers that already exist and serves it unchanged to every client.
 | Neighbourhood | the block's key, and the blocks before and after it in document order, each with its source and the text in the locale under review | the file's blocks as the reader returns them |
 | History | the prior approved version (source and target, and whether the context it was approved under still applies); the content-memory match with its wording and score, and its answer's runs when the answer holds a code or a plural, which a surface that uses the match saves | the version chain, `memory.Lookup` |
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
-| Provenance | origin of the current target; the decision in force, with identity, time and note; whether that decision was recorded against source wording that has since changed | `core/state` |
+| Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has since changed | `core/state` |
 
 Provenance is named provenance. A card labelled Context that holds only this row
 is mislabelled.
 
-Provenance carries the decision **in force**. `core/state` records each
+Provenance carries the **current** decision. `core/state` records each
 decision as an entry in an append-only, content-addressed ledger, keyed by the
 block, the edition and the pairing it blessed (the source and translation
 revisions), and a checkout's view points at the entry for the pairing its files
@@ -163,8 +163,8 @@ whole, with the rows only the platform holds beside it: the block's own address
 there, the positioned term hits its document surface marks, the block's notes,
 and the block's voice score against its profile's bar. Where the two venues
 hold the same fact, one spelling and one scale carry it: the memory match is an
-integer percent on both, a neighbour carries its rung on both, and the decision
-in force carries its rung on both. The conversions the venues share (the match
+integer percent on both, a neighbour carries its rung on both, and the current
+decision carries its rung on both. The conversions the venues share (the match
 percent, the prior version judged against the fingerprint of the context the
 current target was produced under, the term rules led by the ones bearing on
 the wording) are functions in `core/review`, and a test in the server holds
@@ -334,7 +334,7 @@ never from a hand-written map. Eight fields carry context into the translate too
 rules, profile, memory, point, reuse, DNT, context, context window), and an
 equality test holds the review path to the flow path over all eight. The AI
 pre-review judge scores against the same assembly, so it judges the block against
-the voice and vocabulary in force rather than against a bare pair of strings.
+the voice and vocabulary that apply rather than against a bare pair of strings.
 
 ### Source review is review, in the source language
 
@@ -430,7 +430,7 @@ the function every producer stamps with
 ([C-04](../context/c-04-block-state-and-decisions.md)). It writes to the ledger,
 the content memory the approval promotes to, and the project's record on the
 next pull, so a decision made in either place answers the staleness question
-against one definition of the context in force.
+against one definition of the context that applies.
 
 A verdict that fails the gate is withheld, not the content: the translation
 lands at translated, the verdict is kept as the basis it carries, and the
@@ -480,7 +480,7 @@ quotation it was seen in, its standing as plain counts and who noticed it.
 
 The actions are the context operations a person already has, and each is an
 operation in the log, recorded through `host.App.DecideContextReview`: keep,
-keep with a changed form (`--use`), drop a suggestion or a rule in force, apply
+keep with a changed form (`--use`), drop a suggestion or an established rule, apply
 a rule more widely (`--widen-to`), and choose a side of a conflict
 (`host.App.ChooseContextSide`, `kapi context review --choose`), which drops
 each rival, takes a rival established rule back out of the stores, and keeps
