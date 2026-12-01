@@ -16,7 +16,7 @@ as a machine-readable profile and runs it as **one checkset over the same
 [content-verification engine](/framework/checks)** that powers terminology,
 do-not-translate, and placeholder integrity: every checker emits the same
 findings into the same `Block` annotation, so voice is one check among
-many. The Go library lives in `core/profile/`.
+many. The Go library is in `core/profile/`.
 
 Used this way, a voice profile keeps an AI assistant on-voice the way a test keeps
 code correct: load the profile into context (or expose it over
@@ -42,7 +42,7 @@ kapi voice show --pack friendly-dtc
 kapi voice check --profile-file voice.yaml release-notes.md
 
 # Rewrite off-voice content: deterministic substitution of the terms the
-# profile's file carries, no model. A rule with no replacement is reported
+# profile's file contains, no model. A rule with no replacement is reported
 # under "skipped" rather than applied.
 kapi voice rewrite --profile-file voice.yaml --input-text "Leverage our solution"
 
@@ -117,7 +117,7 @@ Profiles support **locale overrides** (e.g. `formal` and third-person POV for
 `ja`), **channel overrides** (e.g. casual, frequent humor for
 `social_media`) and **persona overrides** (an individual author's voice).
 Channel and persona overrides replace whole Tone/Style sections; locale
-overrides merge individual fields. No override carries word rules.
+overrides merge individual fields. No override contains word rules.
 
 Three rule fields do most of the work beyond the example above:
 

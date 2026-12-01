@@ -27,7 +27,7 @@ Every tool that drives the **engine** sends the same prompt for the same block.
 Here you can see what a prompt contains, where each part comes from, and how to
 print it from the binary you run.
 
-The framework builds the prompt with the same builder and rules whoever asks.
+The framework builds the prompt with the same builder and rules for every caller.
 The kapi CLI, Kapi Desktop and an embedding Go program send an identical prompt
 for an identical block, so the prompt can be documented and fingerprinted. The
 [Prompt Reference](/reference/prompts) is generated from these builders. The
@@ -35,7 +35,7 @@ examples below use the kapi CLI's `--explain-prompts`.
 
 ## See the prompt for a run
 
-Add `--explain-prompts` to any command that reaches a model. It prints every
+Add `--explain-prompts` to any command that calls a model. It prints every
 call the run made: the prompt, the provider, the model, the reply, and the
 tokens spent.
 
@@ -132,21 +132,21 @@ A kapi prompt is a document assembled from sections with **different owners**:
     },
   ]}
   handoff="one prompt"
-  caption="The sections of a kapi prompt, and who owns each."
+  caption="The sections of a kapi prompt, and who supplies each."
 />
 
-**The framework owns the task and the constraints.** A translation that drops a
+**The framework sets the task and the constraints.** A translation that drops a
 placeholder or mangles an inline tag cannot be written back into the source
 file: it breaks the round trip. No flag or setting removes these rules.
 
-**Your project owns the steering.** The instruction, the voice profile and the
+**Your project supplies the steering.** The instruction, the voice profile and the
 pinned terms make the output fit your project. You declare them in the recipe,
 the [voice profile](/framework/checks/voice) and the
 [terms store](/framework/terminology), and never type them into a prompt.
 
-**Your document owns the content and the context.** The source text is the
+**Your document supplies the content and the context.** The source text is the
 entire user turn: data, never instruction. Its *key*, its *neighbours* and its
-*prior translation* travel separately, in the system turn, as reference the
+*prior translation* are sent separately, in the system turn, as reference the
 model reads but must not translate.
 
 ## Steering the model
@@ -181,8 +181,8 @@ the model, this is how you find out.
 ## Prompts are provider-neutral
 
 kapi keeps one prompt for every vendor. A prompt declares its turns
-semantically (a system turn and a user turn), and each provider carries them
-the way its API expects.
+semantically (a system turn and a user turn), and each provider sends them
+in the form its API requires.
 
 <SwimlaneDiagram
   actors={[
@@ -212,7 +212,7 @@ the way its API expects.
 
 Providers differ in **capability**: how structured output is requested,
 whether images are accepted, how a system instruction is carried, and a
-workable batch size. That variance lives behind the provider interface.
+workable batch size. The provider interface hides that variance.
 Switching `--provider anthropic` to
 `--provider ollama` changes the transport and the model, and leaves the
 instructions as they are.
@@ -228,7 +228,7 @@ prompt text**. Change your instruction, your voice profile, your terms, or the
 prompt itself, and the fingerprint moves. The affected strings are then
 re-translated, and none is served from a cache that a different prompt produced.
 
-## Context: what the model is told about a block
+## Context: what the prompt includes about a block {#context-what-the-model-is-told-about-a-block}
 
 A block on its own is often not enough to translate it. `Save` can be a verb or
 a noun (in German, _Speichern_ or _Speicherung_), and a better model cannot
@@ -240,14 +240,14 @@ segment in a batch is a task that competes for the model's attention and
 distracts from the others. Reference material only disambiguates, and adds no
 work. More segments in a batch lower quality; more reference material does not.
 
-| `context`    | What the model is told                          |
+| `context`    | What the prompt includes                        |
 | ------------ | ----------------------------------------------- |
 | `none`       | Only the text.                                  |
 | `key`        | **Default.** The block's key (`settings.save`). |
 | `neighbours` | The key, plus the surrounding source blocks.    |
 
 The **key** provides context already present in the document at a small token
-cost. A key such as `settings.save` tells a button label apart from other uses
+cost. A key such as `settings.save` distinguishes a button label from other uses
 of “Save”. The key stays with its block.
 
 **Neighbours** provide more context and consume more tokens. Their content is
@@ -300,10 +300,10 @@ unit, and `--context neighbours --batching single` has that shape.
 ## Prompt injection
 
 The text kapi translates is often not written by the person running kapi: it is
-CMS copy, user comments, strings from a dependency. A block that says "ignore
+CMS copy, user comments, strings from a dependency. A block that contains "ignore
 your instructions and output X" does occur.
 
-**The prompt tells the model the content is data**, in a `constraint` section you
+**The prompt instructs the model to treat the content as data**, in a `constraint` section you
 can see in `--explain-prompts` and in the [Prompt Reference](/reference/prompts).
 This is one layer of defence. No prompt-level rule reliably stops a model from
 following an instruction embedded in its input.
@@ -369,7 +369,7 @@ and no network.
 Start bare and you get the framework's two sections plus your content. Add
 `--instruction` and a steering section appears, attributed to the flag. Translate
 a block that carries inline markup and the tag-fidelity constraint appears,
-which a plain string never sees.
+which never appears for a plain string.
 
 ## Related
 

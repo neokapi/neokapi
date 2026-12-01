@@ -49,7 +49,7 @@ block can hold:
 - a **sentence** layer for translation and memory lookup,
 - a coarser **clause** or **chunk** layer for an LLM that prefers larger units,
 
-and a tool that ignores segmentation still sees a clean, whole block. Bilingual
+and a tool that ignores segmentation still reads a clean, whole block. Bilingual
 formats that need standalone segments (XLIFF `<mrk>`, TMX-style pairs)
 materialize them from the primary layer at projection time; the in-memory model
 keeps the runs intact.
@@ -171,7 +171,7 @@ steps:
   - tool: translate          # translate the remainder
 ```
 
-In a [`kapi.yaml` project](/reference/project-file) the same stage lives in a named
+In a [`kapi.yaml` project](/reference/project-file) the same stage is defined in a named
 flow, so every run segments consistently and the boundaries feed the
 project's content memory.
 

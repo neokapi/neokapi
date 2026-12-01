@@ -70,7 +70,7 @@ the `kapi telemetry` command group itself is never reported.
 
 ## Turning it off
 
-Telemetry is disabled when **any** of the following holds; a single switch is
+Telemetry is disabled when **any** of the following is true; a single switch is
 enough:
 
 | Switch | Scope |

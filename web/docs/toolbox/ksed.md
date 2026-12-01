@@ -29,7 +29,7 @@ By default the edited document is written to standard output, like `sed`. Use
 file, or when the file is `-`, standard input is read.
 
 Editing a binary document produces a binary document: a `.docx` goes back out as
-a zip. When standard output is a terminal, ksed refuses to write those bytes
+a zip. When standard output is a terminal, ksed does not write those bytes
 to it. Use `-i`, redirect stdout to a file, or pass `--force` to ask for the
 bytes anyway. Redirected and piped output is never inspected, so `ksed … >
 out.docx` and `ksed … | kcat -` write the document as usual. `gzip` and `xz`
@@ -108,9 +108,9 @@ A reference inside a match is part of the matched text:
 
 - The replacement takes its place: `s/café/coffee/` turns `caf&eacute;` into
   `coffee`.
-- Where the replacement still holds the reference's character, ksed keeps the
+- Where the replacement still contains the reference's character, ksed keeps the
   reference in that place: `s/Le café/La café/` writes `La caf&eacute;`.
 
 A reference outside the match is kept as it is spelled. ksed leaves a match
 alone when it starts or ends on a reference and also spans another inline code,
-because no position in the block's text reaches that reference.
+because no position in the block's text maps to that reference.

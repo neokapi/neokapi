@@ -26,10 +26,10 @@ Implemented in Go at
 
 ## Ledger storage and snapshots {#the-ledger-records-a-snapshot-writes-it-out}
 
-A decision is appended to the project's **decision ledger**, which lives in the
+A decision is appended to the project's **decision ledger**, which is stored in the
 [project store](/kapi/project-store), and it is durable the moment it is
 recorded. Every local checkout reads the ledger and applies the decisions made
-on the source and translation it holds now: by their revisions where a decision
+on the source and translation it currently has: by their revisions where a decision
 records them, and by the source and target hashes where it was recorded before
 revisions.
 
@@ -42,7 +42,7 @@ This has four consequences:
 
 - The two directions agree. A snapshot writes the shards and an import reads
   them, so a clone that runs the import picks up what the shards carry.
-- Reading a shard twice costs nothing. A line the ledger already holds is left
+- Reading a shard twice costs nothing. A line already in the ledger is left
   alone, and a line older than what applies at its pairing is left out.
 - A snapshot leaves unchanged shards untouched, which keeps a CI step from
   producing an empty commit.
@@ -123,20 +123,20 @@ Five fields need more explanation:
 identify the content the review was made against, so an edit to the
 translation makes the approval stale. The revision covers
 the inline codes as well as the words, so a changed link counts as an edit. The
-translation itself lives in the deliverable; this record only blesses it.
+translation itself is stored in the deliverable; this record only approves it.
 
 **`basis` and `contentHash` bind the decision to its source.** An approval is
 about a pairing, this rendering *of this source*, so the record keeps the
 revision of the source, and the hash of its wording, as the decision's basis.
-Edit the source and the block reads as stale until someone decides the new
+Edit the source and the block reads as stale until a person approves the new
 pairing; restore the source and the decision applies again. The content hash is
 also what lets a block removed in one revision and restored in a later one come
 back to its own history, with no re-translation.
 
 **A record made before revisions is read by its hashes.** It carries no
 `revision` or `basis`, applies while the text of both halves matches, and keeps
-answering that way until the block is decided again. Once a decision with
-revisions is recorded for the same text, the older record no longer answers.
+applying that way until a new decision is recorded for the block. Once a decision with
+revisions is recorded for the same text, the older record no longer applies.
 
 **`contextHash` binds the target to the governance it was produced under.** The
 staleness gate reads it: a target written under a voice profile or a terms
@@ -151,12 +151,12 @@ approval remain distinguishable in the record.
 
 ## What the shards leave out
 
-- **The translations themselves.** Only their hashes. The content lives in the
+- **The translations themselves.** Only their hashes. The content is stored in the
   deliverable or in a [content bundle](/reference/serialization/content-bundle).
 - **Anything derivable.** Coverage percentages and review queues are computed
   from these shards and the content.
 - **A decision this checkout does not hold.** The shards are what this checkout
-  holds now; the ledger keeps the rest, including the history of a block that has
+  contains now; the ledger keeps the rest, including the history of a block that has
   been decided more than once.
 
 ## See also

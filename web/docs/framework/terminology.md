@@ -111,7 +111,7 @@ a **scope** (a point in time and a set of tags) and only edges and terms whose
 validity matches the scope are returned. A nil validity is unbounded (it matches
 every scope); a nil scope applies no filtering.
 
-With validity, one terms store answers scope-dependent questions: which terms were
+With validity, one terms store can answer scope-dependent queries: which terms were
 preferred *as of* last quarter, or which relations hold *within* a given market.
 Tags are open-ended (the framework assigns them no meaning); a caller chooses a
 tag vocabulary (for example a `market` key) and uses it consistently.
@@ -223,8 +223,8 @@ Three pipeline tools bring terminology into the flow:
 - **`dnt-check`** (do-not-translate) fails a target where a term listed under
   `--terms` (product names, trademarks, code identifiers) was translated,
   transliterated or dropped. The translate step masks those spans, so the model
-  never sees them and cannot translate them. A concept the terms store marks
-  do-not-translate travels a different route: the translate step asks for it in
+  never receives them and cannot translate them. A concept the terms store marks
+  do-not-translate is handled differently: the translate step lists it in
   the prompt as a term to keep verbatim, and `term-check` fails a target that
   does not keep it.
 - **`term-extract`** surfaces candidate terms from the source, for a curator to
@@ -387,12 +387,12 @@ err = terms.ExportCSV(tb, writer, "en", "fr", true)
 
 CSV columns are `source,target,domain` (domain optional). With a header, a
 `concept_id` column gives each row's concept its id; `ExportCSV` writes one. A
-concept whose file names no id takes the id of its source term
+concept with no id in the file takes the id of its source term
 (`terms.ImportID`), so importing the same file twice writes the same concepts.
-Two rows with the same source term name the same concept; give them different
+Two rows with the same source term refer to the same concept; give them different
 `concept_id` values when they mean different things. `terms.ParseCSV`,
 `ParseJSON` and `ParseTBX` return the rows without writing them, for a store
-that decides each row itself. JSON carries the full concept structure, and a
+that processes each row itself. JSON carries the full concept structure, and a
 file exported from a store that keeps revisions may also carry `revisions`,
 the version of each concept at the export. Importing the file back applies
 each concept as an edit at that version:
@@ -425,7 +425,7 @@ systems that answer different questions:
   knowledge units).
 
 Both write to the `Block` annotation system, so any downstream tool or editor
-sees memory matches and term matches.
+can read memory matches and term matches.
 
 ## Related
 

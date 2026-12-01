@@ -14,7 +14,7 @@ and settled? Is it segmented into the units a translator or model should work
 on? Are the terms and named entities recognized, so they can be enforced,
 protected or reused? Has the content been checked?
 
-neokapi answers them in one **content-preparation pass**: a sequence of stages
+neokapi handles them in one **content-preparation pass**: a sequence of stages
 that annotate the source and keep it intact. Each stage adds a run-anchored
 [stand-off overlay](/framework/content-model) to the same canonical block. The
 source runs are written once, settled, and then read by every later stage.
@@ -88,7 +88,7 @@ or an assistant's fix-loop acts on the findings.
 
 ## What later stages read
 
-Every stage writes overlays on one block, so **every later reader sees the same
+Every stage writes overlays on one block, so **every later reader reads the same
 canonical source**:
 
 - [Content memory](/framework/content-memory) matches on the segment

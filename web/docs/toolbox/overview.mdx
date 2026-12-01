@@ -28,7 +28,7 @@ it reports which blocks are still untranslated.
 
 A fifth utility, [`kconv`](kconv.md), has no classic Unix analog: it *converts*
 between formats (a `.docx` to clean Markdown, a DocLang document to HTML, or any
-supported format to DocLang), and carries the document's structure across.
+supported format to DocLang), and preserves the document's structure.
 
 The video below shows the whole loop on a sales team's collateral: a Markdown
 pitch, a Word proposal, and an Excel price list. `kcat` prints the text inside
@@ -58,11 +58,11 @@ toolbox operates on those blocks:
 - `kgrep` reports one matching block per line, and `-n` prefixes the block's
   ordinal position. For genuinely line-oriented formats such as plain text, one
   block is one line, so `-n` reads exactly like `grep -n`.
-- `ksed` rewrites a block's text and asks the format writer to reconstruct the
+- `ksed` rewrites a block's text and calls the format writer to reconstruct the
   document, so structure is preserved.
 - `kdiff` aligns the blocks of two files (by key for catalogs, by content for
   prose) and reports added, removed, changed and moved blocks.
-- `kconv` hands the blocks, and the role each one carries (heading, list item,
+- `kconv` hands the blocks, and the role of each one (heading, list item,
   table cell), to a *different* format's writer, projecting the document's
   structure into the target format.
 

@@ -41,7 +41,7 @@ findings** overlays, the **source ↔ target** editions, the document **structur
 ## The Part is the streaming unit
 
 A document flows through the [pipeline](/framework/pipeline) as a stream of
-**Parts**, the indivisible unit that travels over the channels between stages.
+**Parts**, the indivisible unit that is sent over the channels between stages.
 Each Part carries a type discriminator and a resource payload: a layer start or
 end, a block, non-translatable structural data, or media. A reader emits Parts as it parses;
 tools transform the Parts they care about and relay the rest; a writer
@@ -77,7 +77,7 @@ keeps memory bounded and lets stages run concurrently. The mechanics are in
 
 ## The resource types
 
-The payload a Part carries is one of a few resource types. Together they describe
+The payload of a Part is one of a few resource types. Together they describe
 both the content you read, edit, or translate and the structure that surrounds it.
 
 <TypeDiagram
@@ -200,7 +200,7 @@ interpretation has a position:
   onto the new runs and drops any span that overlaps a rewritten range.
 - **Annotations** (`Block.Annotations`) are **block-scoped**: typed metadata keyed
   by type name, with no position. A source rewrite does not invalidate them.
-  Multiplicity lives inside the value, never in numbered keys: every alternative
+  Multiplicity is stored inside the value, never in numbered keys: every alternative
   translation is one `AltTranslations` collection under the single
   `alt-translation` key, not `alt-translation-1`, `-2`, and so on.
 
@@ -276,7 +276,7 @@ Source runs:
 ```
 
 A tool can project the runs to plain text (`block.SourceText()` returns
-`"Click here for info"`); a translation engine sees text with opaque tokens it
+`"Click here for info"`); a translation engine receives text with opaque tokens it
 must preserve; and the writer re-emits each run's `Data` at its position to
 reconstruct the source faithfully, attributes and all. Because the same `<b>`,
 Markdown `**`, and DOCX `<w:b/>` all reduce to a `PcOpen`/`PcClose` pair of the

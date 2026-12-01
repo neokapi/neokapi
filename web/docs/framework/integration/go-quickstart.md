@@ -217,7 +217,7 @@ wrote messages.xlf
 </xliff>
 ```
 
-This exact program lives in the repository under
+This exact program is in the repository under
 [`examples/go-quickstart/`](https://github.com/neokapi/neokapi/tree/main/examples/go-quickstart)
 and is built as part of the framework module.
 
@@ -243,7 +243,7 @@ The program uses each core concept of the framework:
   projects the runs of the edition the block was read in to plain text;
   `block.SetTargetText(locale, …)` and `block.TargetText(locale)` read and write
   the edition of a locale, and `block.Edition(key)` reads any edition by key. Inline markup (HTML tags,
-  ICU placeholders) lives in `Run`s, not in the text, so a tool can edit words
+  ICU placeholders) is stored in `Run`s, not in the text, so a tool can edit words
   without disturbing the markup.
 - **The tool** ([`core/tools`](/framework/tools)) is a stage that satisfies the
   `Process(ctx, in, out)` contract: it consumes Parts, transforms the ones it

@@ -72,7 +72,7 @@ The rule is uniform: **any inline element with at least one child becomes a pair
 | `<Icon/>` (no children)         | `"{=m0}"` (no matching `{/=m0}` close)  |
 | `<br/>` (no children)           | `"{=m0}"` (no matching `{/=m0}` close)  |
 
-JSX-element tokens always read `{=m<N>}`; the runtime tells standalone from paired by looking for a matching `{/=m<N>}` close in the same scope. Variable tokens (`{userName}`, `{count}`) carry the JS identifier directly.
+JSX-element tokens always read `{=m<N>}`; the runtime distinguishes standalone from paired by looking for a matching `{/=m<N>}` close in the same scope. Variable tokens (`{userName}`, `{count}`) contain the JS identifier directly.
 
 ### The explicit space
 
@@ -260,7 +260,7 @@ out of the catalog:
 `translate="yes"` on the span opts its text back in, inside a sentence or on its
 own.
 
-The compiled call site carries these answers, so the runtime knows them too:
+The compiled call site records these markings, so the runtime applies them too:
 [runtime pseudo mode](./modes.md#runtime-pseudo-translation) accents the prose
 and leaves the command alone, matching what a `qps` catalog holds.
 
@@ -344,7 +344,7 @@ carry its words:
 The paragraph extracts as `"Saved {=m0} just now"` with `{=m0}` standing for the
 whole conditional, and the badge extracts as a second block reading
 `"with changes pending"`. The translator gets both, and the badge is rendered
-through its own lookup, so a translation reaches the reader whether or not the
+through its own lookup, so the reader gets a translation whether or not the
 condition holds.
 
 This covers every expression that can carry JSX: `&&`, `||`, `??`, a ternary
@@ -383,7 +383,7 @@ The `<div>` is one block reading
 `"{progressSegments}{=m0}{progress}% ({done}/{total} translated){/=m0}"`. Four
 placeholders and one paired marker, all movable.
 
-The runtime decides what each placeholder holds at render time.
+The runtime fills each placeholder at render time.
 `{progress}` is a number, `{progressSegments}` is a `<div>` of coloured bars,
 and both are plain identifiers in the source, so the runtime checks the value:
 React content renders as itself wherever its token sits, and everything else
@@ -445,7 +445,7 @@ The extractor and every lint rule in `@neokapi/i18n-react-lint` walk up the ance
 
 Use `translate="no"` also when you render an already-translated value on purpose (see "Module-level `t()` gotcha" below), or when the content is code-like and should not be flagged as a missing translation.
 
-Inside a sentence, a marked child is kept whole. Its text stays out of the message and the element travels as one placeholder, so a translator sees the sentence around it and the reader sees the element exactly as you wrote it:
+Inside a sentence, a marked child is kept whole. Its text stays out of the message and the element is passed as one placeholder, so a translator sees the sentence around it and the reader sees the element exactly as you wrote it:
 
 ```tsx
 <div>
@@ -511,7 +511,7 @@ Caught by the `prefer-t-for-label-props` lint rule (off by default; opt in via `
 
 ### Dynamic label expressions
 
-The render-side mirror of the above: `{obj.label}` / `{item.title}` rendered as JSX text. The extractor sees an expression container and emits a placeholder; the string it resolves to at runtime never becomes a translation unit.
+The render-side mirror of the above: `{obj.label}` / `{item.title}` rendered as JSX text. The extractor finds an expression container and emits a placeholder; the string it resolves to at runtime never becomes a translation unit.
 
 ```tsx
 // ✗ meta.label is invisible to extraction
@@ -578,7 +578,7 @@ This shows up in pseudo-translation. If you render a `t()`-resolved string as a 
 // Pseudo renders: ▒ ▒ Utility ▒ (32) ▒   ← two layers of wrapping
 ```
 
-Fix: mark the outer element `translate="no"` so the inner `t()` call owns the translation.
+Fix: mark the outer element `translate="no"` so the inner `t()` call supplies the translation.
 
 ```tsx
 <Button translate="no">

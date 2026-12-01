@@ -33,7 +33,7 @@ translation needed, and returns one stable, machine-readable
 per **stable rule id** (`length.max-chars-exceeded`, `hygiene.doubled-word`, …)
 anchored to the exact **block**. The [Check reference](/reference/checks)
 documents every rule id the source checks report and what fixes each. Each
-finding either fails or reports, as the rule that raised it says (see [What
+finding either fails or reports, as set by the rule that raised it (see [What
 fails](#what-fails)). The command **exits
 non-zero when a finding fails**, so CI or an AI assistant's fix-loop catches a
 regression the way it catches a failing test. The fix-loop:
@@ -67,9 +67,9 @@ rule's `replacement`, carries a `fix`: the `replace_text` operation of a
 `kapi.change/v1` change set that puts the replacement in place of the words the
 finding objects to, addressed to the block and naming the revision the check
 read. Each fix names its words by their place in the text the check read, so
-the fixes for one block travel as one operation, their edits together; a second
-operation on the same block would see the text the first one left. The command
-below applies every fix in a report. kapi refuses a fix whose block changed
+the fixes for one block are sent as one operation, their edits together; a second
+operation on the same block would read the text the first one left. The command
+below applies every fix in a report. kapi rejects a fix whose block changed
 since the check as stale:
 
 ```bash
@@ -127,7 +127,7 @@ An analyzer that misses its canary has status `invalid`, and the run did not
 run, whatever else it reported. An analyzer whose configuration gives it nothing
 to catch, such as a voice profile with no deterministic rules, has status
 `did_not_run`; when the invocation asked for it by name, the run did not run
-either. A voice profile that holds comment limits and no term or pattern gives
+either. A voice profile that contains comment limits and no term or pattern gives
 `voice.rules` no rule for a file's comments, and the comment analyzers check
 them against those limits. `voice.rules` then has status `not_applicable`, with
 the reason, and never counts as a pass, so the comment analyzers decide the
@@ -169,11 +169,11 @@ under, apart from the findings about content. Each entry has a stable `code`, a
 `message`, the `source` it came from (a profile file's path, or `pack:<name>` or
 `store:<name>`) and, when the warning concerns one key, its dotted `key`. A run
 reports the warnings of each voice profile it loads once, however many files the
-profile governs:
+profile applies to:
 
 - `voice.unknown_key`: a key the voice profile model does not define. The
   profile loads without it, so whatever the key was meant to state applies
-  nowhere. `kapi voice validate` refuses the same key.
+  nowhere. `kapi voice validate` rejects the same key.
 - `voice.unfamiliar_value`: a tone value outside the usual set, kept and
   rendered into the voice guide as written.
 - `voice.override_drops_pattern`: a base style pattern that stops applying where
@@ -202,7 +202,7 @@ results can be interpreted later from logs and reports:
   project's stable identity, `name` the label a person recognises, and
   `revision` the position the workspace's operation log had reached. Two results
   carrying one revision were checked against one state of the context. `stale`
-  and `stale_reason` report that the blocks kapi holds were read from files that
+  and `stale_reason` report that the blocks kapi stores were read from files that
   have since changed. A check of files outside any project carries no `context`
   at all, and neither does a `check_text` draft with no `context_path`, which no
   project governed.
@@ -223,7 +223,7 @@ record. `kapi check --ship` reports gates rather than a Report and carries the
 same record once, at the top level of its output, for the whole run: `analyzers`
 covers what every gate recorded, and `plugins` names every plugin any gate
 reached. The ship gate is the form of the check that runs in CI, where a verdict
-is read later against a context that has moved on, so the record says which
+is read later against a context that has changed since, so the record states which
 project, which revision and which build the gates were evaluated against.
 
 For a project file, omit MCP `profile_file` and `profile_pack` to retain its
@@ -251,10 +251,10 @@ runs `git diff` against the revision, read-only, treats untracked files as
 wholly new, and reads each changed file once. `kapi check --staged` checks what
 a commit made now would record: the staged changes, with each file read from the
 index. An unstaged edit or an untracked file leaves the result unchanged, and a
-finding's lines are the lines the index holds. Inside a project, a staged file
+finding's lines are the lines in the index. Inside a project, a staged file
 is content when the recipe declares its path, whether or not the working tree
-still holds it. An index holding an unresolved merge conflict is refused.
-`--diff-file <path>` reads a unified diff you already hold, or standard input
+still contains it. An index with an unresolved merge conflict is rejected.
+`--diff-file <path>` reads a unified diff you already have, or standard input
 with `-`. Named files narrow the scope.
 
 `kapi check --diff-range A..B` checks the change between two commits, and
@@ -262,14 +262,14 @@ with `-`. Named files narrow the scope.
 request check uses (`origin/main...HEAD`). An empty side names `HEAD`, as it
 does to git. Each file is read from B and nothing from the working tree, so
 untracked files and uncommitted edits never count, a finding's lines are the
-lines B holds, and the range checks the same from any checkout, including one
+lines in B, and the range checks the same from any checkout, including one
 at another commit.
 
-Every diff check is governed by the recipe, voice profiles and terms on disk
-where kapi runs. For a range, those are the rules in force now, never the
-versions B holds, so each commit in a range is held to today's rules. A pull
+Every diff check uses the recipe, voice profiles and terms on disk
+where kapi runs. For a range, those are the current rules, never the
+versions in B, so each commit in a range is checked against today's rules. A pull
 request check needs that, and so does a search of history for the commit where
-a file first broke a rule. Inside a project, a file B holds is
+a file first broke a rule. Inside a project, a file in B is
 content when that recipe declares its path.
 [Check changes in git](/kapi/recipes/verify-content#check-changes-in-git) has a
 pre-commit hook, a pull request check, a sweep for the commits that added
@@ -435,7 +435,7 @@ against its source):
 - **Placeholder integrity**: catch a dropped `{count}` or a corrupted `<b>` in
   the translation.
 - **Do-not-translate**: terms that must survive verbatim into the target.
-- **Target terms**: the `terms.target` analyzer holds a translation to the
+- **Target terms**: the `terms.target` analyzer checks a translation against the
   renderings the project [terms store](/framework/terminology) requires, through
   the `term-check` tool.
 

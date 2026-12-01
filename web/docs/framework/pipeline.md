@@ -50,7 +50,7 @@ runs the real `kapi` engine in your browser via WebAssembly.
 
 The reader emits Parts as it parses, and those Parts flow downstream while the
 reader is still working. Each tool processes a Part as
-soon as it arrives and forwards it, so the writer can begin emitting output
+soon as it receives it and forwards it, so the writer can begin emitting output
 before the reader has finished reading. Memory use stays bounded by the size of
 the channel buffers and the Parts in flight, not by the size of the document.
 

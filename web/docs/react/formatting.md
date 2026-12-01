@@ -7,7 +7,7 @@ keywords: [formatting, dates, numbers, currency, ICU, Intl API, date-fns, Luxon,
 
 # Formatting dates, numbers, currency
 
-A number, date or currency is formatted in one of two places, and the place decides who controls the format:
+A number, date or currency is formatted in one of two places, and the place determines who controls the format:
 
 - **Inside a translated string**: `You have {n, number} unread messages`. The runtime formats the value through `Intl`, in the active locale, as part of resolving the string. The translator controls the format, with no code change.
 - **Outside a translated string**: a price in a table cell, a timestamp in a log view. Your code formats it: neokapi-i18n gives you the locale, and you choose the formatter.
@@ -20,7 +20,7 @@ A placeholder can carry an ICU format, and the runtime resolves it against the a
 <p>You have {count} unread messages.</p>
 ```
 
-The extracted template is `You have {count} unread messages.`, with a bare placeholder that is interpolated verbatim. A translator can *upgrade* it in the target, because the format lives in the string:
+The extracted template is `You have {count} unread messages.`, with a bare placeholder that is interpolated verbatim. A translator can *upgrade* it in the target, because the format is part of the string:
 
 ```
 Du hast {count, number} ungelesene Nachrichten.

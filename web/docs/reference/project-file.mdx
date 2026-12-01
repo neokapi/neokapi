@@ -1,13 +1,13 @@
 ---
 sidebar_position: 2
 title: Project file
-description: "Reference for the kapi.yaml project file: a portable YAML recipe capturing the content a project governs, the voice, terms and coordinates that govern it, its languages, flows, plugin requirements and processing defaults, plus how kapi discovers it."
+description: "Reference for the kapi.yaml project file: a portable YAML recipe capturing the content in a project, the voice, terms and coordinates that apply to it, its languages, flows, plugin requirements and processing defaults, plus how kapi discovers it."
 keywords: [kapi project, kapi.yaml, project file, YAML recipe, flows, defaults, discovery]
 ---
 
 # Project file
 
-A kapi project is a portable `kapi.yaml` recipe at a project's root that captures a content workflow: which files count as content, the voice profile, terms and coordinates that govern them, source and target languages, tool pipelines (flows), plugin requirements, and processing defaults. It carries no credentials or state, so it is always safe to commit. For when to use a project versus an ad-hoc run, see [Projects](/kapi/projects).
+A kapi project is a portable `kapi.yaml` recipe at a project's root that captures a content workflow: which files count as content, the voice profile, terms and coordinates that apply to them, source and target languages, tool pipelines (flows), plugin requirements, and processing defaults. It contains no credentials or state, so it is always safe to commit. For when to use a project versus an ad-hoc run, see [Projects](/kapi/projects).
 
 ## Discovery
 
@@ -84,13 +84,13 @@ defaults:
 | Field      | Type           | Description                                                                                                  |
 | ---------- | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `id`       | string         | The project's stable identity (see [Project identity](#project-identity))                                   |
-| `collections` | Collection[] | The content this project governs (see [Collections](#collections))                                          |
+| `collections` | Collection[] | The content in this project (see [Collections](#collections))                                          |
 | `profiles` | map            | Governance bound per product, keyed by profile name (see [Profiles and channels](#profiles-and-channels))    |
 | `places`   | map            | The project's own places, such as a city, a district or a sales territory, keyed by place id. A geo axis takes these in addition to the built-in places (see [Places](#places)) |
 | `axes`     | map            | The kind of each declared axis, keyed by axis name: geo, range, ordered or a closed category (see [Typed axes](#typed-axes)) |
 | `preset`   | string         | A framework preset name (see [`kapi init`](/reference/commands/init) `--list-presets`) (e.g., `nextjs`, `react-intl`) applied to formats    |
 | `plugins`  | map            | Plugin requirements keyed by name (e.g., `okapi: "^1.47.0"`). The long form takes `version`, `framework_version` and `format_priority` (see [Format engines](#format-engines)) |
-| `requires` | map            | Plugin name → semver constraint that gates loading; the recipe refuses to load without a registered plugin  |
+| `requires` | map            | Plugin name → semver constraint that gates loading; the recipe fails to load without a registered plugin  |
 | `flows`    | map            | Named flow definitions (see [Flow Steps](#flow-steps))                                                       |
 | `flows_dir` | string        | A directory, relative to the recipe, holding one YAML file per flow (see [Flow files](#flow-files)). No default |
 | `defaults` | Defaults       | Processing defaults (see [Defaults](#defaults); source/target languages live here)                          |
@@ -134,7 +134,7 @@ collections:
   - path: "src/locales/en/*.json"
     target: "src/locales/{lang}"
 
-  # Named collection: a name, the directory it lives in, its items.
+  # Named collection: a name, its directory, its items.
   - name: docs
     channel: sdk/docs
     base: web
@@ -146,15 +146,15 @@ collections:
 | Field              | Type            | Description                                                                                              |
 | ------------------ | --------------- | -------------------------------------------------------------------------------------------------------- |
 | `name`             | string          | Collection name. Required to bind a `channel:`, and what a ship-gate rule's `collections:` selector matches |
-| `base`             | string          | The directory this collection lives in; every `path`, `target` and item `base` below is written relative to it |
+| `base`             | string          | The directory of this collection; every `path`, `target` and item `base` below is written relative to it |
 | `channel`          | string          | The point in the context space this collection's content sits at, always `profile/channel` (see [Profiles and channels](#profiles-and-channels)) |
 | `coordinates`      | map             | Declared axes (`brand`, `mode`) the collection sits at, overlaid per axis on `defaults.coordinates`; product and channel come from `channel:` and are rejected here (see [Declared axes](#declared-axes)) |
 | `content`          | ContentItem[]   | The collection's content items                                                                            |
 | `source_language`  | string          | Overrides `defaults.source_language` for this collection                                                  |
 | `target_languages` | string[]        | Overrides `defaults.target_languages` for this collection                                                 |
-| `source_only`      | bool            | The collection has no target language: `kapi up` skips it and target-coverage gates exclude it. Rejected if the collection or any item also carries a target |
+| `source_only`      | bool            | The collection has no target language: `kapi up` skips it and target-coverage gates exclude it. Rejected if the collection or any item also sets a target |
 | `priority`         | string          | Review priority: `high`, `normal` or `low`. Overrides `defaults.priority`. A review queue deals high collections first and low ones last |
-| `redaction`        | RedactionSpec   | The redaction policy for the files this collection holds, on a named collection or a bare entry. It replaces `defaults.redaction` for those files (see [redaction](#redaction)) |
+| `redaction`        | RedactionSpec   | The redaction policy for the files in this collection, on a named collection or a bare entry. It replaces `defaults.redaction` for those files (see [redaction](#redaction)) |
 | `path`             | string          | Bare entries only: the glob, written instead of `content:`                                                |
 | `format`           | string or map   | Bare entries only                                                                                         |
 | `target`           | string          | Bare entries only                                                                                          |
@@ -185,9 +185,9 @@ intent, and loading fails if the collection contradicts it. See
 
 #### base
 
-A collection's `base` is **where the collection lives**. Every `path`, `target`
+A collection's `base` is **the collection's directory**. Every `path`, `target`
 and item `base` beneath it is written relative to that directory and joined onto
-it, so a collection reads as the tree it governs, with no prefix repeated on
+it, so a collection reads as the tree it covers, with no prefix repeated on
 every line:
 
 ```yaml
@@ -201,7 +201,7 @@ collections:
 
 An item's own `base` is the separate, narrower thing: the directory a matched
 file's path is made relative to, which drives the `{relpath}` / `{path}` /
-`{dir}` tokens. An item that declares none keeps none, and the tokens then
+`{dir}` tokens. An item that declares none has none, and the tokens then
 relativize against the joined pattern's own fixed prefix.
 
 ### Source and target paths
@@ -320,23 +320,23 @@ collections:
 | Field        | Type              | Description                                                                                       |
 | ------------ | ----------------- | -------------------------------------------------------------------------------------------------- |
 | `channels`   | Channel[]         | The surfaces this product ships on. A slug, or `{id, concept}` in long form                        |
-| `voice`      | VoiceBinding      | The voice profile governing this product's content, in the same forms as `defaults.voice`. Unset keeps `defaults.voice` |
-| `termstore`  | string            | The name of a terms store governing this product's content: a store `kapi terms` keeps, the name `--termstore` takes. A path or a file name (`.db`, `.json`) is a load error. Unset, the project's own terms govern |
+| `voice`      | VoiceBinding      | The voice profile for this product's content, in the same forms as `defaults.voice`. Unset keeps `defaults.voice` |
+| `termstore`  | string            | The name of a terms store for this product's content: a store `kapi terms` manages, the name `--termstore` takes. A path or a file name (`.db`, `.json`) is a load error. Unset, the project's own terms apply |
 | `concept`    | string            | The concept that names this product, for display. Carried and shape-checked, never resolved during matching |
 | `valid_from` | string            | Date (`YYYY-MM-DD`) or RFC3339 instant this profile starts governing, inclusive. Unset is unbounded (see [Profile validity](#profile-validity)) |
 | `valid_to`   | string            | Date or RFC3339 instant it stops, exclusive. Unset is unbounded                                    |
 
 The map key is the profile's name: the product-axis value its collections carry,
-and the name the project's voice store answers under when the profile binds no
+and the name the project's voice store uses when the profile binds no
 `voice:` of its own. A profile that binds neither a voice nor a vocabulary is
-still a profile, governed by the project defaults.
+still a profile, and the project defaults apply to it.
 
 Profile names and channels are slugs: lowercase letters, digits and hyphens,
 starting with a letter or digit. They are machine identifiers (stable, never
 translated, comparable byte for byte), which is why a profile or a channel may
 *carry* a concept for display but resolution never looks at it.
 
-A collection's `channel:` is always written `profile/channel`: the product owns
+A collection's `channel:` is always written `profile/channel`: the product contains
 the surface, and the binding reads as one. A bare channel name is a load error
 that spells out the qualified form(s), even when exactly one profile declares it.
 Binding a channel requires a named collection. A
@@ -363,7 +363,7 @@ collection's point, most specific first:
 
 | Store | Order                                                                                   |
 | ----- | --------------------------------------------------------------------------------------- |
-| voice | `profiles.<name>.voice` → the profile the store holds under `<name>` → `defaults.voice` |
+| voice | `profiles.<name>.voice` → the profile stored under `<name>` → `defaults.voice` |
 | terms | `--termstore` → `profiles.<name>.termstore` → the project's own terms |
 
 Resolution reads stored context by name. Use
@@ -415,9 +415,9 @@ reports this point, and a connected project sends it to the server.
 #### Typed axes
 
 The top-level `axes:` block sets how a declared axis compares its values. A
-rule or a term scoped to one value then holds at every value inside it. A rule
-kept for `market: nordics` holds for content at `market: no`, and one kept for
-`age: 13-17` holds at `age: 14-16`.
+rule or a term scoped to one value then applies at every value inside it. A rule
+kept for `market: nordics` applies to content at `market: no`, and one kept for
+`age: 13-17` applies at `age: 14-16`.
 
 ```yaml
 places:
@@ -456,7 +456,7 @@ defaults:
 
 An axis takes no other key. A misspelt key fails the load.
 
-| Kind       | Values | A value holds at |
+| Kind       | Values | A value applies at |
 | ---------- | ------ | ---------------- |
 | `category` | any slug, or the declared `values` | the same value |
 | `ordered`  | the declared `values`, in order | the same value |
@@ -557,7 +557,7 @@ matches, followed by the `kapi context places` command for the value.
 #### Profile validity
 
 `valid_from` and `valid_to` bound a profile's governance in time, the same
-half-open window a term carries, with `valid_from` inclusive and `valid_to`
+half-open window of a term, with `valid_from` inclusive and `valid_to`
 exclusive, so a `valid_to` date excludes that whole day. A bound is a date
 (`YYYY-MM-DD`) or an RFC3339 instant; an unparseable bound or an inverted range
 fails at load.
@@ -595,7 +595,7 @@ bounded profile against the current time and labels it `active`, `upcoming` or
 | `memory`           | MemoryDefaults      | Content-memory pre-fill on `kapi extract` and write-back on `kapi merge` (see [memory](#memory))                         |
 | `segmentation`     | SegmentationDefaults | Opt-in sentence-level segmentation overlay applied on extract (see [segmentation](#segmentation))                       |
 | `redaction`        | RedactionSpec       | Replace sensitive content with protected placeholders before processing and restore it afterwards (see [redaction](#redaction)) |
-| `annotations`      | AnnotationDefaults  | `write:` lists the annotation types a writer draws into the document as inline marks, out of what the format declares it can carry. Empty draws every type the format supports; naming a type a format cannot carry asks for nothing there |
+| `annotations`      | AnnotationDefaults  | `write:` lists the annotation types a writer draws into the document as inline marks, out of what the format declares it supports. Empty draws every type the format supports; naming a type a format does not support has no effect there |
 | `comments`         | map                 | `directives`: markers your own tools read at the start of a comment line, set aside wherever kapi reads the project's comments. `channel`: the point, a qualified `profile/channel`, at which every declared item's comments sit unless the item names its own (see [Comments in source code](/kapi/recipes/verify-content#comments-in-source-code)) |
 | `voice`            | VoiceBinding        | Bind a voice profile as standing project context (see [voice](#voice)). A profile's own `voice:` overrides it for that product's content |
 | `coordinates`      | map                 | The project's default point on the declared axes (`brand`, `mode`), inherited by every collection; `product` and `channel` are derived from `channel:` and rejected here (see [Declared axes](#declared-axes)) |
@@ -612,11 +612,11 @@ A collection and a content item can each declare a `redaction:` of their own (se
 #### translate_after {#defaults-translate-after}
 
 `defaults.translate_after` is the source status a block must reach before the
-loop translates it. The loop holds each block's fan-out until its source gets
+loop translates it. The loop delays each block's fan-out until its source gets
 there. It is a separate setting from the top-level [`source_gate`](#source_gate)
 coverage bar that `kapi check --ship` evaluates. Source-first convergence
-settles the source (terminology, voice, source checks) and holds the fan-out on
-it, so an unsettled, non-compliant source is translated into every locale once
+settles the source (terminology, voice, source checks) and delays the fan-out until
+it is settled, so an unsettled, non-compliant source is translated into every locale once
 it is ready rather than redone when it changes. See
 [Convergence: source first](/kapi/convergence#source-first).
 
@@ -635,7 +635,7 @@ defaults:
 | `established` | A person approved the source (voice-critical or regulated content)     |
 | `none`        | Deliberate opt-out: translate without settling the source first         |
 
-On a connected project, a source below this level **holds** the convergence run
+On a connected project, a source below this level **pauses** the convergence run
 (`source_not_ready`) and opens a source-review task rather than translating; the
 source-side coverage bar and this convergence level are independent controls.
 
@@ -684,7 +684,7 @@ formats.
 
 A format engine is a provider of formats: `native` (the formats kapi ships) or a
 plugin, named as the recipe declares it (`okapi-bridge`). When a built-in format
-and a plugin's format claim the same extension, the engine order decides which
+and a plugin's format claim the same extension, the engine order determines which
 reads the file. The order, first to last:
 
 1. The engine `defaults.formats.<name>.engine` pins for the extension.
@@ -716,7 +716,7 @@ defaults:
 ```
 
 A format named outright, with `--format`, `--map` or a content item's
-`format:`, is read by that format whatever the engine order says, and its
+`format:`, is read by that format regardless of the engine order, and its
 writer comes from the same engine. To name the format of one engine for a
 file several engines read, add the engine to the reference: `html@okapi-bridge`
 is the bridge's HTML format and `okf_html@native` the built-in one. Under a
@@ -725,7 +725,7 @@ engine's format. The version and preset parts keep their places:
 `name[@engine][@version][:preset]`.
 
 `kapi formats` lists each format with its engine and marks an extension more
-than one engine claims. `kapi formats explain <file>` says which format reads
+than one engine claims. `kapi formats explain <file>` prints which format reads
 a file, from which engine and by which rule, under the recipe in scope.
 
 #### merge
@@ -749,7 +749,7 @@ a file, from which engine and by which rule, under the recipe in scope.
 
 #### redaction
 
-The sensitive term list lives in a separate rules file referenced by `rules` (so it can be gitignored); this spec points at it and selects detection backends.
+The sensitive term list is stored in a separate rules file referenced by `rules` (so it can be gitignored); this spec points at it and selects detection backends.
 
 A policy can be declared in three places: `defaults.redaction`, `redaction:` on
 a collection, and `redaction:` on a content item. Each file is redacted under
@@ -784,16 +784,16 @@ The short form is the id alone: `voice: fernwell` reads as
 
 #### Context files
 
-A recipe names no context file. A project's voice profiles, terms and content
-memory live in its store, and the recipe binds a voice or a terms store by name.
-Files carrying context (a `voice.yaml`, a `terms.json`, content-memory bundles)
+A recipe does not reference context files. A project's voice profiles, terms and content
+memory are stored in its store, and the recipe binds a voice or a terms store by name.
+Files containing context (a `voice.yaml`, a `terms.json`, content-memory bundles)
 are read into the store by
 [`kapi store import`](/reference/commands/store-import), from the project's
 `.kapi/` directory or from a directory you name, such as a sample's `context/`.
 An edit to one of those files takes effect when you import it again.
 
 When the import brings a voice profile into a project whose recipe binds no voice
-under `defaults:`, it adds the binding to `kapi.yaml` and says so:
+under `defaults:`, it adds the binding to `kapi.yaml` and prints a message:
 
 ```
 Bound voice Fernwell in kapi.yaml (defaults.voice.profile: fernwell).
@@ -817,10 +817,10 @@ that reads the file and the binding to write instead. The retired keys are
 `defaults.terms_source`, `defaults.memory_source`, `voice: {profile_file: …}`, a
 `voice:` that is a path, and a `termstore:` that is a path or a file name.
 
-A recipe that binds a voice the store does not hold, on a machine where the
-project's context has not been imported or pulled, says which binding it is and
-the command that brings it: `kapi context sync` when the project shares its
-context, or `kapi store import` in a checkout carrying the profile. See
+When a recipe binds a voice that is not in the store, on a machine where the
+project's context has not been imported or pulled, kapi prints which binding it is and
+the command that imports it: `kapi context sync` when the project shares its
+context, or `kapi store import` in a checkout that contains the profile. See
 [Moving context](/kapi/context-portability).
 
 ### Flow Steps
@@ -846,7 +846,7 @@ A `qa` step selects its backend with `mode`: `rules` (the default) runs the
 deterministic checks, and `ai` runs the AI review with the step's `provider`.
 A `qa` step or preset that sets `provider` must also set `mode`, and the recipe
 fails to load otherwise. A `mode` other than `rules` or `ai` also stops the
-load. A `qa` config that holds `checkTerminology` also fails
+load. A `qa` config that contains `checkTerminology` also fails
 to load: the rule checks read no terms, so remove the key and run `term-check`
 to check translations against the terms store.
 
@@ -878,7 +878,7 @@ steps:
       terms: [Acme Cloud]
 ```
 
-A flow file holds the same steps as an entry under `flows:`, plus an optional `description:`. Its steps name no input or output paths: `kapi run` takes the files from the recipe's collections, or from `--input`.
+A flow file contains the same steps as an entry under `flows:`, plus an optional `description:`. Its steps name no input or output paths: `kapi run` takes the files from the recipe's collections, or from `--input`.
 
 A flow name runs the most specific definition: the entry under `flows:`, then the file of that name, then the built-in flow of that name. So a recipe that declares `translate` runs its own with `kapi run translate` and as `defaults.flow`, and `kapi flows` lists it in place of the built-in. The `kapi translate` and `kapi pseudo-translate` commands always run the built-in flow.
 
@@ -886,7 +886,7 @@ kapi reads no flow files from `.kapi/flows/`. When it finds some there, it print
 
 ### Term rules
 
-`term_rules:` in a step's `config:`, in a flow file or under `defaults.tools` gives the step the wording a translation must use. The terminology gate holds the translations to the same rules, beside the terms bound where the content sits, so `kapi check --ship`, `kapi status` and `kapi up` treat every language the rules name as governed. A rule on a flow step or under `defaults.tools` applies to every target language; a rule under `defaults.locales.<lang>.tools` applies to that language. A miss fails the gate unless the rule is marked `advisory: true`, which reports it. Where a recipe rule and a stored term name the same term, the recipe's rule applies.
+`term_rules:` in a step's `config:`, in a flow file or under `defaults.tools` gives the step the wording a translation must use. The terminology gate checks the translations against the same rules, beside the terms bound where the content sits, so `kapi check --ship`, `kapi status` and `kapi up` treat every language the rules list as covered. A rule on a flow step or under `defaults.tools` applies to every target language; a rule under `defaults.locales.<lang>.tools` applies to that language. A miss fails the gate unless the rule is marked `advisory: true`, which reports it. Where a recipe rule and a stored term name the same term, the recipe's rule applies.
 
 ```yaml
 flows:
@@ -909,7 +909,7 @@ The fields are in the [voice profile reference](/reference/serialization/voice-p
 
 ### Context backend
 
-`context:` says where the project's context is shared, so every checkout of the
+`context:` sets where the project's context is shared, so every checkout of the
 project, on every machine, shares the same place through
 [`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend):
 
@@ -926,7 +926,7 @@ context:
 | `remote` | `git` | The git remote fetched from and pushed to. Default `origin` |
 | `path` | `file` | The directory the context is kept in, such as a mounted team share. A relative path is read against the recipe's directory |
 | `bucket` | `s3` | The bucket. Required |
-| `prefix` | `s3` | A key prefix, so one bucket holds several projects |
+| `prefix` | `s3` | A key prefix, so one bucket can store several projects |
 | `region` | `s3` | The bucket's region, when the AWS configuration names another |
 | `endpoint` | `s3` | The base URL of an S3-compatible service other than AWS |
 
@@ -963,11 +963,11 @@ when it clears its ship gate but not an approval gate. `kapi status` and
 `kapi up` print these words; `kapi status --ship` and the ship-aware language
 picker spell the approved state `established`. With neither `established_gate`
 nor `established_gates` set, no scope ships approved. A project that delivers
-only approved content says so in its ship gate, e.g. `ship_gate: { established: 100 }`.
+only approved content sets that in its ship gate, e.g. `ship_gate: { established: 100 }`.
 
 A locale no ship gate rule matches is *not gated*. `kapi status` and `kapi up`
 name it not gated rather than shippable, and `kapi status --ship` records
-`"state": "not_gated"` for its locale. Nothing holds a not-gated locale back on
+`"state": "not_gated"` for its locale. No coverage check holds back a not-gated locale on
 coverage, so `kapi up` delivers it under `materialize: on-converge` and a
 language picker offers it. Stale wording, a translation a reviewer turned down,
 a failing check, or terms that were not checked withhold a scope whether or not
@@ -977,7 +977,7 @@ a gate matches it. Each scope reads as one of three
 | State       | When                                                                                                   |
 | ----------- | ------------------------------------------------------------------------------------------------------ |
 | `shippable` | A ship gate matches the scope and the scope clears it, with nothing withholding it                     |
-| `withheld`  | The scope is short of a matching gate, or stale, rejected, failing or unchecked content holds it back |
+| `withheld`  | The scope is short of a matching gate, or stale, rejected, failing or unchecked content blocks it |
 | `not_gated` | No ship gate matches the scope, and nothing withholds it                                               |
 
 ### Gate and thresholds
@@ -1065,8 +1065,8 @@ ordinary build.
 
 [`defaults.translate_after`](#defaults-translate-after) is a separate setting:
 the level (`written` / `established` / `none`) a block's source must reach before
-the loop translates it. The coverage bar answers *is the
-source shippable?*; the convergence level answers *may this source be translated
+the loop translates it. The coverage bar measures *is the
+source shippable?*; the convergence level controls *may this source be translated
 yet?*.
 
 ## Key Properties

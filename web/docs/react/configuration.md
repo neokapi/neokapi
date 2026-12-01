@@ -72,7 +72,7 @@ neokapi({
 });
 ```
 
-Before it reads this option, the plugin **resolves mappings itself** for every non-relative import it sees. It looks in three places, in order:
+Before it reads this option, the plugin **resolves mappings itself** for every non-relative import it finds. It looks in three places, in order:
 
 1. **Library-shipped manifest**: `<package>/i18n-manifest.json`. This source comes first, and it is the one to use if you author a library; see [Authoring i18n manifests](#authoring-i18n-manifests-for-libraries).
 2. **Community manifest directory**: `<communityManifestDir>/<package-name>.json`, if you've configured one.
@@ -339,7 +339,7 @@ frame.contentWindow.postMessage(
 
 The story replies with `{ type: "neokapi-i18n-ready" }` once it can accept one. The keys are the message keys the extractor records (the block's `hash`).
 
-With `markKeys: true`, the runtime brackets every message it renders with invisible key marks, so the tool can find the element that renders a message by its key instead of by searching for its text. A mark opens with U+2064, the key spelled in Unicode tag characters (U+E0000 plus each character's ASCII code) and U+E007F, and closes with U+2063. These characters have no width and draw nothing. `readKeyMarks` and `stripKeyMarks` in `@neokapi/i18n-react/runtime` read and remove them. Marks are off unless a host asks for them.
+With `markKeys: true`, the runtime brackets every message it renders with invisible key marks, so the tool can find the element that renders a message by its key instead of by searching for its text. A mark opens with U+2064, the key spelled in Unicode tag characters (U+E0000 plus each character's ASCII code) and U+E007F, and closes with U+2063. These characters have no width and draw nothing. `readKeyMarks` and `stripKeyMarks` in `@neokapi/i18n-react/runtime` read and remove them. Marks are off unless a host enables them.
 
 ## HTML `lang` and `dir` attributes
 

@@ -7,7 +7,7 @@ keywords: [content memory, reuse, leverage, fuzzy matching, runs, inline markup,
 
 # Content memory
 
-neokapi's **content memory** lives in the `memory/` package. It works with the
+neokapi's **content memory** is implemented in the `memory/` package. It works with the
 full content model: each entry holds multilingual variants as `Run` sequences
 (text plus inline markup) and is matched in three tiers with entity-aware
 adaptation. The same engine backs the `kapi memory` commands, the `recycle`
@@ -141,10 +141,10 @@ they are on the paths that run without a translate step.
 
 ## Governed prior-version reuse
 
-Recycle answers by *source text*: the same sentence, or one close to it, gets
-the same translation. The translate step asks a second question by *block*: what
+Recycle matches by *source text*: the same sentence, or one close to it, gets
+the same translation. The translate step also looks up by *block*: what
 was the last approved translation of this block, before its source was
-edited? The answer goes into the prompt as reference, so the model redrafts
+edited? That translation goes into the prompt as reference, so the model redrafts
 from wording a person already accepted.
 
 The read is gated on governance. A `VersionRequest` names the block (the block's
@@ -302,7 +302,7 @@ match it.
 Content memory and [terminology](/framework/terminology) are separate systems
 with different data shapes: memory stores segment pairs, terminology stores
 multi-locale concepts. Both write to the `Block` annotation system, so any
-downstream tool or editor sees both kinds of match.
+downstream tool or editor can read both kinds of match.
 
 ## Related
 

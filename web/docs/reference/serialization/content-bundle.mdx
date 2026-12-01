@@ -49,7 +49,7 @@ shared golden fixtures:
 
 - **Go, canonical.**
   [`core/kbf`](https://github.com/neokapi/neokapi/tree/main/core/kbf) in the
-  framework module. Where the two differ, the Go source governs.
+  framework module. Where the two differ, the Go source is authoritative.
 - **TypeScript, mirror.**
   [`@neokapi/kapi-format`](https://github.com/neokapi/neokapi/tree/main/packages/kapi-format),
   used by the React extractor and the in-browser tooling.
@@ -63,7 +63,7 @@ both implementations in your browser.
 A `.kbf.json` file is auto-detected by its extension and by sniffing the
 document for the magic string `"kapi-bundle"`. The compound suffix is
 deliberate: the file is JSON, so the `.json` tail lets `jq`, GitHub, and an
-editor treat it as JSON, while the `.kbf` segment still says which JSON it is.
+editor treat it as JSON, while the `.kbf` segment still identifies which JSON it is.
 The [overview](/reference/serialization/overview#the-compound-suffix-convention)
 covers the convention, and the `filepath.Ext` caveat it creates.
 
@@ -427,8 +427,8 @@ untranslated in that language, and a writer leaves out any edition other than
 the source that holds no runs, whatever status it records.
 
 A key carries a language, then at most one tone and one channel, each with a
-value. A key with a dimension a reader does not know, such as one a later minor
-version adds, or a key that names no language, names an edition that reader
+value. A key with a dimension a reader does not support, such as one a later minor
+version adds, or a key with no language, refers to an edition that reader
 cannot hold. kapi reads every other edition of the block, never files that one
 under the shorter key its text would leave (`nb;audience=kids` is never `nb`),
 and writes it back unchanged when it rewrites the bundle.
@@ -450,7 +450,7 @@ and writes it back unchanged when it rewrites the bundle.
 | `from` | string | yes      | Key of the edition this one was made from: `""` for the source, whatever its language. A key in the source language names a same-language edition beside the source. |
 | `rev`  | string | yes      | That edition's revision when this one was made, `r:` and 16 hex digits of a hash of its key and runs. |
 
-Comparing `rev` with the current revision of the edition named in `from` tells
+Comparing `rev` with the current revision of the edition named in `from` shows
 whether the derived edition is stale. A revision of the source is taken under
 the language a reader files it by, which may be the bundle's source language,
 the source language of the project that read it, or none. The runs are the
@@ -514,7 +514,7 @@ must preserve every required placeholder from the source.
 
 A translation that a reader filed under no language, such as an xcstrings
 entry keyed by the empty string, has no key of its own, because the
-empty key names the source. It travels in the block's `unlabelled` field, with
+empty key refers to the source. It is stored in the block's `unlabelled` field, with
 the same shape as any other edition.
 
 ## Validation

@@ -8,7 +8,7 @@ keywords: [t(), escape hatch, extraction, non-JSX strings, neokapi-i18n, i18n, R
 
 # The `t()` escape hatch
 
-`t()` marks a string for extraction when it lives outside JSX: a button-label array fed into a `.map`, an error message returned from a reducer, a tooltip stored in a ref. The extractor can't see a string behind an expression, and `t()` gives it a block with placeholders and context, like any JSX text.
+`t()` marks a string for extraction when it is outside JSX: a button-label array fed into a `.map`, an error message returned from a reducer, a tooltip stored in a ref. The extractor can't read a string behind an expression, and `t()` gives it a block with placeholders and context, like any JSX text.
 
 ## The pattern
 
@@ -45,7 +45,7 @@ In dev mode (plugin not active) `t` returns the source text verbatim, with `{nam
 
 ## Why a separate marker?
 
-JSX needs no wrappers, because the element tells the extractor what it holds. In a JS data structure, nothing in the syntax marks `label: "English"` as copy; it could as well be an ID, an enum value or a CSS class.
+JSX needs no wrappers, because the element marks its content for the extractor. In a JS data structure, nothing in the syntax marks `label: "English"` as copy; it could as well be an ID, an enum value or a CSS class.
 
 `t()` marks it as copy, with one function call per string, and JSX stays free of wrappers.
 
@@ -122,7 +122,7 @@ finished calling `loadTranslations()`, so it keeps the
 fallback-language text for the life of the page:
 
 ```tsx
-// ✗ Frozen at load time. "Utility" still says "Utility" in pseudo.
+// ✗ Frozen at load time. "Utility" still reads "Utility" in pseudo.
 const categoryMeta = {
   utility: { label: t("Utility") },
   pipeline: { label: t("Pipeline") },
@@ -154,8 +154,8 @@ function Chip({ cat }: { cat: string }) {
 **Why the `translate="no"`?** If the parent would extract on its own
 (it has static text, inline children and so on), it would wrap the
 already-translated `meta.label` in a _second_ translation layer,
-showing `▒ ▒ Utility ▒ ▒` in pseudo. `translate="no"` tells the
-extractor that the inner `t()` owns the translation for this subtree. See [Writing components → Double-translation](./writing-components#double-translation-already-translated-values-inside-translatable-blocks).
+showing `▒ ▒ Utility ▒ ▒` in pseudo. `translate="no"` marks for the
+extractor that the inner `t()` supplies the translation for this subtree. See [Writing components → Double-translation](./writing-components#double-translation-already-translated-values-inside-translatable-blocks).
 
 ## Ternary children with string literals
 
@@ -209,7 +209,7 @@ const THEMES = [
 Heuristics:
 
 - **3 items or fewer, and the render is a simple `.map`** → unrolling is usually clearer and removes the `t()` calls.
-- **Data lives in a module other than the one rendering it, or is assembled dynamically** → use `t()`.
+- **Data is defined in a module other than the one rendering it, or is assembled dynamically** → use `t()`.
 - **The data already carries non-string metadata (icons, callbacks, IDs)** → keep it as data, use `t()` for labels.
 
 ## Runtime fallback behaviour

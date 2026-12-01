@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: MCP Server
-description: kapi exposes its format-aware content engine as an MCP server, so Claude, Cursor, GitHub Copilot and other MCP-compatible assistants can read the content inside real files, ask what the project's context says, edit and check it, and write it back byte-for-byte. The tool tables are generated from the running server.
+description: kapi exposes its format-aware content engine as an MCP server, so Claude, Cursor, GitHub Copilot and other MCP-compatible assistants can read the content inside real files, look up the project's context, edit and check it, and write it back byte-for-byte. The tool tables are generated from the running server.
 keywords: [MCP, Model Context Protocol, kapi mcp, AI tools, Claude, Cursor, context, voice profile, apply_edits]
 ---
 
@@ -18,7 +18,7 @@ import {
 kapi exposes its format-aware content engine as an
 [MCP](https://modelcontextprotocol.io/) (Model Context Protocol) server. An
 assistant connected to it can read the content inside a `.docx`, a JSON catalog
-or a Markdown file, ask what the project's own context says about a phrase,
+or a Markdown file, look up what the project's own context records about a phrase,
 edit the content, verify it against the project's checks, and write it back
 byte-for-byte. Each step is a structured tool call, so the assistant never
 edits the file's bytes directly.
@@ -192,12 +192,12 @@ MCP server, not one per plugin.
 
 A plugin contributes the tools its manifest declares. A plugin that is not
 installed adds nothing, one that fails to start is left off with a note on
-stderr while the rest of the surface keeps working, and a plugin tool whose name
-kapi already uses is skipped so the kapi tool keeps the name.
+stderr while the rest of the surface continues to work, and a plugin tool whose name
+kapi already uses is skipped so the name stays with the kapi tool.
 
 ### Widening the surface
 
-Two flags on `kapi mcp` add tools no set holds, for debugging and for callers
+Two flags on `kapi mcp` add tools that are in no set, for debugging and for callers
 who really are assembling a pipeline by hand:
 
 - `kapi mcp --all-tools` adds every CLI-visible processing tool, plus the
@@ -220,18 +220,18 @@ so it is a **resource**:
 
 <McpResourceList />
 
-The two addresses are one primitive. A path answers *what applies here*; a
-profile name answers the same question for a caller with no file in hand (an
+The two addresses are one primitive. A path returns *what applies here*; a
+profile name returns the same for a caller with no file in hand (an
 ad-hoc run, or a starter pack). The markdown is the brief a writer reads: the
 voice, one list of words to use and to avoid, and what has been suggested but
 not yet established, as [`kapi context <path>`](/kapi/context#what-applies-here)
 prints it. The JSON adds the point the location resolved to, the full voice
 guide, the terms, the governance windows and the provenance.
 
-The `suggestions` list is reported apart from everything in force. Each entry
-carries its status, `suggested` or `contested` (with `contested_by` naming the
+The `suggestions` list is reported apart from the established rules. Each entry
+has its status, `suggested` or `contested` (with `contested_by` naming the
 other side), the rule or note it states, who suggested it, in which session and
-the evidence behind it, with the operation id a person keeps it by. A check
+the evidence behind it, with the operation id a person uses to keep it. A check
 reports every suggestion and fails on none of them.
 
 The server offers these addresses as resource templates, and many clients list
@@ -253,7 +253,7 @@ context://profile/marketing            # a named profile, no location needed
 
 The CLI half is [`kapi context <path>`](/reference/commands/context), which
 calls the same host function and prints the same markdown. A conformance test
-holds the two surfaces to the same answer.
+asserts that the two surfaces return the same result.
 
 ## Example conversations
 
@@ -268,19 +268,19 @@ with word, block, character, and segment counts.
 
 > Is "sign-in" the term we use, and how do we say it in French?
 
-The assistant calls `context_search`. One question reaches every store the
+The assistant calls `context_search`. One query searches every store the
 project binds (its terms, its content memory, its voice profile) and the
-answer says what the project calls the thing, whether it is discouraged and
-what to say instead, and any wording already approved. Asking before writing is
+result shows what the project calls the thing, whether it is discouraged and
+what to use instead, and any wording already approved. Asking before writing is
 cheaper than learning the same fact from a failing check afterwards.
 
-Every answer carries `notes`, and the first of them says whether the context,
+Every result includes `notes`, and the first of them states whether the context,
 the terms or the decisions moved since this session last read them. What a
 person must act on, such as a checkout whose context nobody has imported, is also in
-`attention`, and it is the part of the notes the text answer shows. The
-comparison is against what the project last observed of its server, held on
-disk, so it costs a small file read and no round trip, and it reports rather
-than resolves: an assistant told the terms moved asks again before continuing,
+`attention`, and it is the part of the notes the text result shows. The
+comparison is against the server state the project last recorded, stored on
+disk, so it costs a small file read and no round trip, and it reports changes
+without resolving them: when the terms changed, an assistant should query again before continuing,
 because the wording it had settled on was chosen against a context that has
 since changed.
 
@@ -313,24 +313,24 @@ the blocks missing a target, the content-memory leverage, the remaining AI work
 and a rough token estimate. Nothing is written and no provider is called. `up`
 then does the work: re-extract what drifted, reuse the content memory, translate
 the rest, run the project's checks, and loop until every gated locale is
-shippable or waits for review.
+shippable or ready for review.
 
 ### "Review this translation"
 
 > Show me the French blocks waiting for review, and pre-review them for me
 
 The assistant calls `review_queue`, reads each candidate with `review_block`
-using the `ref` its row carries (the result holds the block's text, status and
+using the `ref` in its row (the result contains the block's text, status and
 review context under `block`), and records a pre-review through
 `apply_edits`: a `decide` operation at that `ref`, with `if_match` set to the
 `rev` `review_block` returned, outcome `prereview`, a score from 0 to 100 and its
 reasons. The pre-review is bound to the wording the assistant read and
 recorded under the identity `agent/<client>`, so a later edit drops it. It
-decides nothing: the block stays in the queue until a person approves or
+approves nothing: the block stays in the queue until a person approves or
 rejects it, and an assistant's `establish` is refused.
 
 `review_queue` returns one queue across the project's languages. Each row
-carries `language` and, when that language is the project's source, `isSource:
+has `language` and, when that language is the project's source, `isSource:
 true` and a `status` on the authoring ladder; `languages` counts the pending
 blocks per language, so an assistant can narrow with the `language` argument to
 one that has work. `review_block` reads a source-language block the same way it
@@ -349,7 +349,7 @@ suggested but not yet established. kapi's section of `AGENTS.md` and
 file no section covers, or when it needs the full answer. It returns exactly
 the text the `context://<path>` resource returns, for a client that lists no
 resources from a template. `path` is project-relative, or
-`profile/<name>` for a named profile; `comments` answers for the comments in the
+`profile/<name>` for a named profile; `comments` returns the guidance for the comments in the
 file instead of its content.
 
 <McpToolParams name="context_read" />
@@ -374,8 +374,8 @@ with an id this session recorded to take that note back; a person handles
 established rules and notes from other sessions.
 
 The result is a **suggestion**: every check reports it, and none fails on it
-until a person keeps it in `kapi context review`. It holds only where the
-assistant saw it, the part of the project `path` belongs to, until a person
+until a person keeps it in `kapi context review`. It applies only where the
+assistant found it, the part of the project `path` belongs to, until a person
 applies it more widely. It is the same recording as
 `kapi context note` on the command line.
 
@@ -407,9 +407,9 @@ records a note under its own.
 
 Without `session`, the tool summarizes the session whose latest check run is
 the project's most recent, so a note written after a hook run leaves the run's
-outcomes in view. When no session holds a check run, it summarizes the session
+outcomes in view. When no session has a check run, it summarizes the session
 that recorded last. `chosen` names the session, the rule that applied and when
-the session last recorded. When the log holds no session's operations, the
+the session last recorded. When the log has no session's operations, the
 answer is one line in `report` saying that the edit hook records one each time
 it checks an edited file, and the Stop hook each time it runs the project's
 checks. Pass `session` to read another session.
@@ -423,13 +423,13 @@ excluded from the MCP tools. See
 
 ### read_blocks
 
-Read a document's blocks, a page at a time. Each block carries `ref`, the
+Read a document's blocks, a page at a time. Each block has `ref`, the
 reference an operation names (`doc`, `block` and, for a translation,
 `edition`), and `rev`, the revision of the edition the read showed, which an
-operation sends as `if_match`. `text` holds the content with inline codes as
+operation sends as `if_match`. `text` contains the content with inline codes as
 `<x id="…"/>` placeholders, which an edit keeps; `codes` names what each
 placeholder stands for, and `structures` lists the branches of a plural or a
-select with the `path` that reaches each. Pass `next` back as `cursor` for the
+select with the `path` to each. Pass `next` back as `cursor` for the
 following page. Inside a project, `doc` is a path relative to the project's
 root, and the file of a translation reads that edition of its source. The
 format is the one the project's recipe binds to the file, or the one kapi
@@ -457,8 +457,8 @@ plus the per-call `project`.
 | `delete_block` | removes a key from such a catalog and from each translation's file |
 | `decide` | a pre-review: outcome `prereview`, with a score and reasons |
 
-`describe_format` lists what each format supports; an operation the format
-refuses is refused as `unsupported` and writes nothing.
+`describe_format` lists what each format supports; an operation the format does not support
+is refused as `unsupported` and writes nothing.
 
 ```json
 {
@@ -475,20 +475,20 @@ refuses is refused as `unsupported` and writes nothing.
 ```
 
 A refused change set writes nothing. An edition that changed since it was
-read is refused as `stale`, and the refusal carries its current revision and
+read is refused as `stale`, and the refusal includes its current revision and
 text, so the assistant can rebase without another read. An edit that drops,
 invents or unbalances an inline code, or flattens a plural or select, is
 refused as `guard`. A reference that names no block is `not_found`, and so is
 a `find` that matches nothing, with the text it searched. A block the format
 reads as not translatable, such as a code block, is `unsupported`. Each
-document in `docs` carries the findings the edit introduced, failing or not, an
-empty list when the check found nothing; a failing one refuses the change as
-`gate_failed`, and the finding names the wording a term rule asks for.
+document in `docs` lists the findings the edit introduced, failing or not, an
+empty list when the check found nothing; a failing one causes the change to be refused as
+`gate_failed`, and the finding gives the wording a term rule requires.
 Every other operation of a refused change set reports `not_applied`, and the
 result is an error. The status `partial` is an error too: some of the change
 set landed. Either a write stopped after some files were written, and `docs`
 names them, or the content was written and a decision recorded after it was
-refused, and that operation carries the error. The assistant reads the
+refused, and that operation contains the error. The assistant reads the
 documents again before it sends more. `mode: "preview"` computes the result
 and a diff per document and writes nothing. A source edit lists the
 translations it made stale under `invalidates`.
@@ -496,7 +496,7 @@ translations it made stale under `invalidates`.
 `apply_edits` sends every change set as the calling agent in the server's
 session; a change set has no field that names its sender. Writing a term, a
 content-memory pair or a field of `kapi.yaml` is a person's decision, so a
-change set holding a `term`, `memory` or `recipe` operation, an `if_match` of
+change set with a `term`, `memory` or `recipe` operation, an `if_match` of
 `*` or `gate: "report"` is refused as `not_permitted` and writes nothing. The assistant records a term rule as a
 suggestion with `context_note`, with `from` and `to` for wording it changed,
 and a person keeps it. A review decision is a person's too: an
@@ -505,9 +505,9 @@ A person sends the same operations with `kapi apply` in a terminal.
 
 ### describe_format
 
-What `apply_edits` can do in a format: whether the format keeps a document's
+What `apply_edits` can do in a format: whether the format stores a document's
 translations in one file (`in-file`) or one per file (`one-per-file`), and for
-each operation what it accepts, or `null` where the format refuses it.
+each operation what it accepts, or `null` where the format does not support it.
 
 <McpToolParams name="describe_format" />
 
@@ -560,5 +560,5 @@ the same credential store the CLI uses (`kapi credentials add`).
 
 - [Use the Kapi Agent Skills](/kapi/get-started/use-with-claude): the agent-skills path.
 - [Kapi CLI guides](/kapi/cli)
-- [Context retrieval](/contribute/architecture/context/c-06-retrieval): why one question reaches every store.
+- [Context retrieval](/contribute/architecture/context/c-06-retrieval): why one query searches every store.
 - [Command reference](/commands)

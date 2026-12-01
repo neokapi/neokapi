@@ -12,7 +12,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 # Flows
 
 A **flow** is a named, ordered composition of [tools](/framework/tools): a plan
-that says "read the document, run these steps in this order, write the result."
+that reads as "read the document, run these steps in this order, write the result."
 A tool does one thing. A flow assembles several into an end-to-end workflow
 (leverage from memory, look up terminology, translate the remainder, check
 quality) and gives it a name, so you can run it again and share it.
@@ -94,7 +94,7 @@ above becomes this chain, with the ends bound when you run it:
   ]}
 />
 
-A flow carries only
+A flow contains only
 its steps. *Where content comes from and goes to* is a binding you choose when
 you run it (see [Source and sink](#source-and-sink-the-flows-ends)).
 
