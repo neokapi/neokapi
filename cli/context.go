@@ -10,7 +10,7 @@ import (
 // The context surface (AD C-11), CLI half.
 //
 // `kapi context` is split by audience. A person meets what applies to a file
-// (`kapi context <path>`), what the project says about a word (search), the
+// (`kapi context <path>`), a search of the project's terms and approved wording (search), the
 // suggestions waiting for a decision (review), sharing (sync) and going back
 // to an earlier state (reset). An assistant records its suggestions (note) and
 // reads back what its session did (log), listed apart under "For assistants".
@@ -147,17 +147,16 @@ the rest of the team with sync, and go back to an earlier state with reset.`,
 func newContextSearchCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "search <query>",
-		Short: "Ask what the project says about a word or phrase",
-		Long: `Ask one question and get the answer from everything the project keeps:
-what this is called and whether it is discouraged, and wording the project has
-already approved.
+		Short: "Search the project's terms and approved wording for a word or phrase",
+		Long: `Search the project's terms store and content memory for a word or phrase.
+The results show the approved term, whether a term is discouraged, and
+wording the project has already approved.
 
-Results are grouped by kind rather than merged into one ranked list, because a
-match on a term and a match on approved wording are not scored on comparable
-things.
+Results are grouped by kind. Term matches and approved-wording matches use
+different scores, so they are not merged into one ranked list.
 
-Each term also reports how often the project's content uses it. The count is
-as of the last "kapi up" rather than of the working tree: a term added since
+Each term also shows how often the project's content uses it. The count comes
+from the last "kapi up", not from the working tree, so a term added since
 then shows no uses until the next run.`,
 		Example: "  kapi context search widget\n" +
 			"  kapi context search \"sign in\" --locale en\n" +
