@@ -5,8 +5,8 @@ title: Custom Flows
 
 # Creating Custom Flows
 
-Define your own workflows as YAML files, one per flow, in a directory your
-recipe names with `flows_dir:`:
+Define your own workflows as YAML files, one per flow, in a directory set by
+your recipe's `flows_dir:` key:
 
 ```yaml
 # kapi.yaml
@@ -147,10 +147,10 @@ steps:
 ## The wording constraint
 
 `term-check`, `translate` and `recycle` take one key for the wording
-constraint, `term_rules:`, a list of rules naming a term, what to use instead,
-and whether a violation fails a check. Inside a project you rarely write it by hand: the
-voice profile's `vocabulary:` and the bound terms store supply the rules in
-force at each block's point. See [Project model](/cli/project-model#tool-configuration).
+constraint, `term_rules:`, a list of rules, each giving a term, what to use
+instead, and whether a violation fails a check. Inside a project you rarely
+write it by hand: the voice profile's `vocabulary:` and the bound terms store
+supply the rules that apply at each block's point. See [Project model](/cli/project-model#tool-configuration).
 
 ## Variable substitution
 

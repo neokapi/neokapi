@@ -5,10 +5,10 @@ sidebar_label: Website Translation
 
 # Use case: a website in several languages
 
-Carry a website's content into several languages from its repository with
+Translate a website's content into several languages from its repository with
 kapi and the bowrain plugin, and, if you want reviewers in the browser, review
 the drafts in a Bowrain workspace. A language is one more coordinate, so the
-context that governs the source governs each target too.
+context that applies to the source applies to each target too.
 
 ## Overview
 
@@ -97,7 +97,7 @@ kapi tools and flows run on your local files:
 - **`kapi exec translate`**: draft with an AI provider
 - **`kapi exec recycle`**: pre-fill targets from content memory
 - **`kapi exec qa`**: rule-based quality checks (whitespace, punctuation, placeholders)
-- **`kapi exec term-check`**: check the terms in force at each block's point
+- **`kapi exec term-check`**: check the terms that apply at each block's point
 - **`kapi run <flow>`**: execute a composed or custom multi-tool flow
 
 Tools and flows process every file that matches your recipe's `collections:`.
@@ -116,9 +116,9 @@ ship state shows what can go out today.
 
 ### Using terms
 
-1. Import terms (TBX, CSV, JSON) with `kapi terms import`; they land in the project's terms store
+1. Import terms (TBX, CSV, JSON) with `kapi terms import`; they are stored in the project's terms store
 2. Every run and check reads the project's terms store with nothing bound; `kapi store import` reads a terms bundle into it
-3. Add `term-check` to your flow to check each target against the terms in force
+3. Add `term-check` to your flow to check each target against the terms that apply
 4. In a workspace, the editor's context panel shows matched terms per block
 
 ## Step 4: sync with a Bowrain workspace (optional)
@@ -154,7 +154,7 @@ kapi declares its tree on every push, so only changed blocks transfer over the n
 
 - **Initialize projects with `kapi init`** to write a `kapi.yaml` recipe and the checkout's `.kapi/` cache
 - **Bind a voice profile and a terms store** in `defaults:` so drafts and checks read the same context
-- **Define custom flows** in the directory `flows_dir:` names, for your specific workflow
+- **Define custom flows** in the directory set by `flows_dir:`, for your specific workflow
 - **Put `recycle` before `translate`** to reuse approved wording before spending credits
 - **Run `kapi pseudo-translate`** first to identify potential UI truncation issues
 - **Use local automations** to run the checks before pushing to a workspace

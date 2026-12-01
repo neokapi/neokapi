@@ -36,10 +36,10 @@ The gate enforces exactly what the hub shows.
 
 ## Prerequisites
 
-- The project is claimed into a workspace (its `kapi.yaml` recipe carries a
+- The project is claimed into a workspace (its `kapi.yaml` recipe has a
   [`bowrain:` block](/cli/project-model)).
-- The project has run `kapi pull` at least once, so its terms store holds the
-  governed concepts.
+- The project has run `kapi pull` at least once, so its terms store contains
+  the governed concepts.
 - The runner is authenticated. In CI, set `BOWRAIN_AUTH_TOKEN`; locally, run
   [`kapi auth login`](/cli/commands/auth).
 
@@ -55,7 +55,7 @@ kapi check --ship
 
 `kapi check --ship` runs every gate the project binds (voice, terms,
 checks) plus its ship/source coverage gates. The terms gate runs because the
-project's terms store holds the concepts `kapi pull` snapshotted, so it needs
+project's terms store contains the concepts `kapi pull` snapshotted, so it needs
 no extra configuration.
 
 Scope the check to one locale with `--locale`, or point the terms gate at a
@@ -101,7 +101,7 @@ jobs:
 ```
 
 The `auth-token` input exports `BOWRAIN_AUTH_TOKEN`, which `kapi pull` uses to
-reach the workspace; the `server` input (exported as `BOWRAIN_SERVER_URL`) is
+access the workspace; the `server` input (exported as `BOWRAIN_SERVER_URL`) is
 only needed for a self-hosted server, since the hosted service is the default.
 A failing gate exits non-zero and fails the job.
 
@@ -121,7 +121,7 @@ fix them. Pass `--no-fail` to exit `0` for a failed gate (report mode). That
 suits an assistant fix-loop that reads the findings and re-runs. Leave it out
 for CI gating, which uses the non-zero exit status to stop delivery. Exit `4`
 is never a pass, and `--no-fail` leaves it unchanged. The result's
-`did_not_run_cause` says whether a checker is broken or the gate had nothing
+`did_not_run_cause` shows whether a checker is broken or the gate had nothing
 to check.
 
 Add `--json` to feed the structured findings to another tool:

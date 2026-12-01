@@ -15,7 +15,7 @@ from the browser or the desktop app.
 
 `kapi up` runs [the kapi loop](/the-loop). It treats the recipe as the desired
 state and runs the project's default flow over all content in every target
-language, looping until every gated locale is shippable or waits for review.
+language, looping until every gated locale is shippable or is waiting for review.
 
 On a **server-connected** project (the recipe declares a `bowrain:` block),
 `kapi up` runs the loop **on the Bowrain server** by default:
@@ -28,8 +28,8 @@ On a **server-connected** project (the recipe declares a `bowrain:` block),
 `kapi up --local` runs the loop on this machine and pushes the results instead.
 
 The push phase reports the verdicts the server did not accept, per language, in
-the lines [`kapi push`](/cli/commands/push) prints. With `--json` they arrive as
-one `governance` record in the stream.
+the lines [`kapi push`](/cli/commands/push) prints. With `--json` they are
+written as one `governance` record in the stream.
 
 `kapi push` and `kapi pull` only move project state and never translate. There
 is no `kapi sync`: a connected `kapi up` pushes, catches up, then pulls.
@@ -83,33 +83,33 @@ writes its records after it: a `changeset` record when it proposed terminology
 edits, a `voice_profile` record when the recipe binds a voice profile, and a
 `governance` record when the server did not accept a verdict.
 
-On the server venue the stream opens with a `run_started` record carrying the
-run's `id`, and the `result` record carries `run` (`id`, `state`, `passes` and,
+On the server venue the stream opens with a `run_started` record containing the
+run's `id`, and the `result` record contains `run` (`id`, `state`, `passes` and,
 while the run is going, its `stage`, as
 [`kapi status --json`](/cli/commands/status) reports them) beside `watch`, which
-says whether this client saw the whole run and what ended it (`done`, `timeout`
-or `stream_error`). A consumer that loses the stream still holds the run's id,
+shows whether this client received the whole run and what ended it (`done`,
+`timeout` or `stream_error`). A consumer that loses the stream still has the run's id,
 and `kapi status` reports where that run got to.
 
 When the watch ends before the run does, `up` writes a `watch_ended` record at
-that moment, before it pulls. The record carries the run's `id`, the `reason`
+that moment, before it pulls. The record contains the run's `id`, the `reason`
 (`timeout` or `stream_error`) and the `stage` the run was in, such as
 `settle_source` or `ai_translate`. The `result` record repeats that `stage`
 under `watch`. Its `run` is read from the server after the pull, so `run.state`
-and `run.stage` say where the run is by then. A `state` of `running` beside
-`"complete": false` means the pull took what had landed so far and the run is
-still writing.
+and `run.stage` show where the run is by then. A `state` of `running` beside
+`"complete": false` means the pull took what had been written so far and the
+run is still writing.
 
-`up` also says so on standard error, with or without `--json`, and the text
-summary ends with a sentence that names the run and tells you whether it has
+`up` also reports this on standard error, with or without `--json`, and the
+text summary ends with a sentence that gives the run's id and whether it has
 ended since.
 
 With `--fail-on-incomplete-watch` you get all of the run or nothing. When the
 watch ends before the run does, `up` pulls nothing, so no file in the project
-changes, and exits `1`. The `watch_ended` and `result` records carry
-`"pull_skipped": true`. The run goes on at the server, and a later `kapi up` or
-[`kapi pull`](/cli/commands/pull) brings its work. Without the flag, `up` pulls
-what is ready and tells you the run was still going.
+changes, and exits `1`. The `watch_ended` and `result` records contain
+`"pull_skipped": true`. The run continues on the server, and a later `kapi up`
+or [`kapi pull`](/cli/commands/pull) downloads its results. Without the flag,
+`up` pulls what is ready and reports that the run was still going.
 
 When the pull at the end of a server run could not write a translation, the
 `result` record lists it under `unwritten`, with its `file`, `block`,
@@ -124,7 +124,7 @@ Each pass re-derives coverage from the working tree, runs the flow only for the
 locales still short of their gate, then runs the project's bound checks over what
 was produced. The loop stops when every gated locale is shippable, a pass makes no
 progress, or the pass cap is reached. Anything a flow cannot advance without a
-person **waits for review**: `kapi up` reports it as awaiting a person and exits
+person is marked **waiting for review**: `kapi up` reports it as awaiting a person and exits
 0. Target languages that are behind never fail the build.
 
 Locales are caught up concurrently within a pass (`--jobs`, default 4). Before
@@ -150,8 +150,9 @@ venue.
 ## Exit Codes
 
 The exit code reports whether the work happened. A server run continues if the
-connection watching it drops. When the stream ends early, `up` says so, pulls
-what landed, and reports the run's state as the server holds it.
+connection watching it drops. When the stream ends early, `up` reports that,
+pulls what has been written, and reports the run's state as stored on the
+server.
 
 - `0`: caught up, work waiting for review reported (target drift is never a failure), the
   run went on after the event stream ended early, or the pull wrote every

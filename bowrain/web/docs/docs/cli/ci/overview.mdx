@@ -17,7 +17,7 @@ releases. An ordinary build passes while target languages are behind.
 On a project connected to a Bowrain server, a CI run of `kapi up` executes on
 the **server venue**. The job pushes the drift, the server runs the loop with
 the organization's AI keys, shared content memory and terms, and the results
-come back to the working tree. The runner holds a server token and no
+are pulled into the working tree. The runner has a server token and no
 provider keys.
 
 The sections below list the CI surfaces and the exit codes they share. The kapi
@@ -52,7 +52,7 @@ reporting on GitHub and GitLab:
       sub: "forge connector · Bowrain GitHub App",
       role: "io",
       steps: [
-        "a push webhook reaches the server",
+        "a push webhook is sent to the server",
         "the server re-ingests and converges",
         "one PR/MR, updated in place",
       ],
@@ -106,7 +106,7 @@ kapi auth token create --name "ci" --expire-days 90
 ```
 
 The token (`bwt_…`) is shown once, so store it as a CI secret right away. On
-the runner, `BOWRAIN_AUTH_TOKEN` carries the credential, and the CLI checks
+the runner, `BOWRAIN_AUTH_TOKEN` contains the credential, and the CLI checks
 it before any stored login:
 
 ```bash
@@ -124,7 +124,7 @@ tokens with `kapi auth token list` and `kapi auth token delete`.
 
 What a job needs beyond the server token depends on its venue:
 
-- **Server venue** (a connected project): nothing. The server holds the AI
+- **Server venue** (a connected project): nothing. The server stores the AI
   keys; the job only pushes, watches, and pulls.
 - **Local venue** (`kapi up --local`, or a project with no `bowrain:` block):
   the loop runs inside the job and needs a provider key, for example

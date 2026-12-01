@@ -25,7 +25,8 @@ through the tools in order. With no `-o`, it commits the results to the project
 store as overlays (a *process-only* run), and `kapi merge` then writes the
 target files. Pass `-o` to write a file directly instead. You then
 [`kapi push`](/cli/commands/push) the changes to the server like any other
-edit. The flow runs locally and reaches the server only when you push.
+edit. The flow runs locally, and its results are sent to the server only when
+you push.
 
 Day to day, [`kapi up`](/cli/commands/up) runs the project's default flow for
 you, on the server when the project is connected. Run a named flow yourself
@@ -65,8 +66,8 @@ kapi run translate-qa
 
 ## Custom flows
 
-Define a flow as a YAML file in the directory your recipe names with
-`flows_dir:` (here `flows_dir: flows`), composing the tools you need.
+Define a flow as a YAML file in the directory set by your recipe's
+`flows_dir:` key (here `flows_dir: flows`), composing the tools you need.
 Step config keys are the tool's own schema keys, in camelCase, as the
 [tool reference](https://neokapi.github.io/reference/tools/translate) lists
 them; an unrecognized key is ignored.

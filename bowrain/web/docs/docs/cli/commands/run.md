@@ -23,7 +23,7 @@ kapi flows
 
 Multiple input files can be processed in parallel. Use `--explain` to print the resolved `source → sink` without running.
 
-**Project-based flows**: If a `.kapi` project exists (a `kapi.yaml` recipe found by walking up the tree), flows are loaded from inline `flows:` on the recipe and from the YAML files in the directory the recipe names with `flows_dir:`. This is the primary mode for the bowrain plugin.
+**Project-based flows**: If a `.kapi` project exists (a `kapi.yaml` recipe found by walking up the tree), flows are loaded from inline `flows:` on the recipe and from the YAML files in the directory set by the recipe's `flows_dir:` key. This is the primary mode for the bowrain plugin.
 
 **Built-in composed flows**: Multi-tool pipelines like `translate-qa` are available as built-in flows.
 
