@@ -344,7 +344,7 @@ carry its words:
 The paragraph extracts as `"Saved {=m0} just now"` with `{=m0}` standing for the
 whole conditional, and the badge extracts as a second block reading
 `"with changes pending"`. The translator gets both, and the badge is rendered
-through its own lookup, so a translation reaches the reader whether or not the
+through its own lookup, so the reader gets a translation whether or not the
 condition holds.
 
 This covers every expression that can carry JSX: `&&`, `||`, `??`, a ternary

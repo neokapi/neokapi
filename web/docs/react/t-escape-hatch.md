@@ -122,7 +122,7 @@ finished calling `loadTranslations()`, so it keeps the
 fallback-language text for the life of the page:
 
 ```tsx
-// ✗ Frozen at load time. "Utility" still says "Utility" in pseudo.
+// ✗ Frozen at load time. "Utility" still reads "Utility" in pseudo.
 const categoryMeta = {
   utility: { label: t("Utility") },
   pipeline: { label: t("Pipeline") },
