@@ -10,33 +10,34 @@ import (
 func NewStateCmd(a *App) *cobra.Command {
 	stateCmd := &cobra.Command{
 		Use:     "state",
-		Short:   "Show where a checkout's state lives, and bring state into it",
+		Short:   "Show where a checkout's state is stored, and import state into it",
 		GroupID: "advanced",
 		// Reached from the message that names the exact command after an
 		// upgrade or a move, not from the root help.
 		Hidden: true,
-		Long: `Show where a checkout's own state lives, and bring state into it.
+		Long: `Show where a checkout's state is stored, and import state into it.
 
-kapi keeps each checkout's state outside the checkout, in a directory of its
-own under the data root: the project store and caches, which kapi rebuilds,
-and the redaction vault, the sync state and the saved filters, which it
-cannot. The directory is found by the checkout's location and the identity of
-its folder, never by anything the checkout contains, so a repository cannot
-reach another project's state, and kapi reads nothing a checkout carries as
-state.
+kapi stores each checkout's state outside the checkout, in a directory under
+the data root. The directory holds the project store and caches, which kapi
+can rebuild, and the redaction vault, the sync state and the saved filters,
+which it cannot rebuild. kapi locates the directory from the checkout's path
+and the identity of its folder, never from files inside the checkout. A
+repository therefore cannot point kapi at another project's state, and kapi
+never reads state from inside a checkout.
 
-A checkout moved or renamed on its volume keeps its state. Any other move,
-a restored backup, or a fresh clone starts without it; kapi rebuilds what it
-can, and a person brings the rest across:
+A checkout that is moved or renamed on the same volume keeps its state. Any
+other move, a restored backup or a fresh clone starts without it. kapi
+rebuilds what it can, and you import the rest:
 
-  kapi state import   takes the state an earlier kapi left inside the
+  kapi state import   copies the state an earlier kapi left inside the
                       checkout's .kapi/ folder
-  kapi state relink   takes the state kapi recorded for another location
+  kapi state relink   copies the state kapi recorded for another location
   kapi state path     prints the checkout's state directory and its parse cache
 
-Both import and relink show every file they would take, with its size and
-the server any sync state was issued by, ask at the terminal (or take --yes),
-and take exactly what they showed. An agent or an MCP call cannot run them.`,
+Both import and relink list every file they would copy, with its size and the
+server that issued any sync state. They prompt for confirmation at the
+terminal (or accept --yes) and copy only the files they listed. An agent or
+an MCP call cannot run them.`,
 		Example: `  kapi state path -p ./app
   kapi state import -p ./app
   kapi state relink --from ~/old/app -p ./app`,

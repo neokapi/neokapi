@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T10:08:42Z",
+  "generatedAt": "2026-12-01T20:06:25Z",
   "commands": [
     {
       "id": "add",
@@ -8325,8 +8325,8 @@
         "state"
       ],
       "use": "state",
-      "short": "Show where a checkout's state lives, and bring state into it",
-      "long": "Show where a checkout's own state lives, and bring state into it.\n\nkapi keeps each checkout's state outside the checkout, in a directory of its\nown under the data root: the project store and caches, which kapi rebuilds,\nand the redaction vault, the sync state and the saved filters, which it\ncannot. The directory is found by the checkout's location and the identity of\nits folder, never by anything the checkout contains, so a repository cannot\nreach another project's state, and kapi reads nothing a checkout carries as\nstate.\n\nA checkout moved or renamed on its volume keeps its state. Any other move,\na restored backup, or a fresh clone starts without it; kapi rebuilds what it\ncan, and a person brings the rest across:\n\n  kapi state import   takes the state an earlier kapi left inside the\n                      checkout's .kapi/ folder\n  kapi state relink   takes the state kapi recorded for another location\n  kapi state path     prints the checkout's state directory and its parse cache\n\nBoth import and relink show every file they would take, with its size and\nthe server any sync state was issued by, ask at the terminal (or take --yes),\nand take exactly what they showed. An agent or an MCP call cannot run them.",
+      "short": "Show where a checkout's state is stored, and import state into it",
+      "long": "Show where a checkout's state is stored, and import state into it.\n\nkapi stores each checkout's state outside the checkout, in a directory under\nthe data root. The directory holds the project store and caches, which kapi\ncan rebuild, and the redaction vault, the sync state and the saved filters,\nwhich it cannot rebuild. kapi locates the directory from the checkout's path\nand the identity of its folder, never from files inside the checkout. A\nrepository therefore cannot point kapi at another project's state, and kapi\nnever reads state from inside a checkout.\n\nA checkout that is moved or renamed on the same volume keeps its state. Any\nother move, a restored backup or a fresh clone starts without it. kapi\nrebuilds what it can, and you import the rest:\n\n  kapi state import   copies the state an earlier kapi left inside the\n                      checkout's .kapi/ folder\n  kapi state relink   copies the state kapi recorded for another location\n  kapi state path     prints the checkout's state directory and its parse cache\n\nBoth import and relink list every file they would copy, with its size and the\nserver that issued any sync state. They prompt for confirmation at the\nterminal (or accept --yes) and copy only the files they listed. An agent or\nan MCP call cannot run them.",
       "groupID": "advanced",
       "examples": [
         "kapi state path -p ./app",
