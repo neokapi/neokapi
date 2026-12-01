@@ -50,12 +50,12 @@ form `kapi apply` and the `apply_edits` tool take (see [Change
 sets](https://neokapi.github.io/reference/cli-contract#change-sets-kapi-apply)).
 Each operation addresses one edition of one block as `{doc, block, edition}`:
 `doc` is the item's path in the stream, `block` is the block's key, its name or
-its id, and an empty `edition` is the source. Each operation carries `if_match`,
-the revision the sender read. The answer is a `kapi.change-result/v1` document.
+its id, and an empty `edition` is the source. Each operation includes `if_match`,
+the revision the sender read. The response is a `kapi.change-result/v1` document.
 
-A change set that applied, previewed or partly landed is answered `200` with
-its status. A refused change set writes nothing, and its status code is the one
-its first refusal's code maps to:
+A change set that applied, previewed or was partly committed returns `200` with
+its status. A rejected change set writes nothing, and its status code is the one
+its first rejection's code maps to:
 
 | Code | Status |
 | --- | --- |
@@ -67,47 +67,47 @@ its first refusal's code maps to:
 | `guard`, `gate_failed`, `unsupported` | 422 |
 | `unreachable` | 503 |
 
-A `stale` refusal carries the edition's current revision and text, so the
-sender decides again on the wording that stands. A revision covers an
+A `stale` rejection includes the edition's current revision and text, so the
+sender can decide again on the current wording. A revision covers an
 edition's content, inline codes included; a source edit or a review decision
 leaves a translation's revision where it was. The editor's blocks payload
-carries each served translation's revision in `target_revisions`, and the
+includes each served translation's revision in `target_revisions`, and the
 `get_block` tool returns the same values as `revisions`.
 
 The web editor, the review surfaces and the desktop app send every save and
 decision with the revision they rendered from `target_revisions`
-(`bowrain/packages/ui/src/api/contentChanges.ts`). On a `stale` refusal the
-surface shows the person the translation as it stands and sends the operation
-again on the refusal's revision only when they choose to. On a `gate_failed`
-refusal of a save it lists the operation's failing findings and, when the
+(`bowrain/packages/ui/src/api/contentChanges.ts`). On a `stale` rejection the
+surface shows the person the current translation and sends the operation
+again on the rejection's revision only when they choose to. On a `gate_failed`
+rejection of a save it lists the operation's failing findings and, when the
 person chooses to save anyway, sends the same change set again with
-`gate: "report"`, which the server admits from a person and records with the
+`gate: "report"`, which the server accepts from a person and records with the
 overridden findings. A translation is always sent as `runs`: a plural as one
 plural run with its forms, a content-memory match as the `target_runs` the
 match lookup serves, and an inserted term appended to the translation's runs,
-so inline codes and plural structure travel with the edit. Notes and entity
+so inline codes and plural structure are sent with the edit. Notes and entity
 marks are `annotate` and `unannotate` operations on the source edition, anchored
 at run positions in `source_runs`, which the blocks route serves for any source
 that is more than one run. The
 desktop sends its change sets through `editorclient.ApplyChanges`; with the
 server out of reach it applies one to its local cache and queues it unchanged in
-its offline outbox, so the server judges each `if_match` on replay and a queued
-edit to a translation that moved meanwhile is refused and marked failed.
+its offline outbox, so the server checks each `if_match` on replay, and a queued
+edit to a translation that changed meanwhile is rejected and marked failed.
 
-The server holds each operation to what the sender may do on the project:
+The server checks each operation against what the sender may do on the project:
 
 - `set_content`, `replace_text` and `remove_edition` on a translation take the
   `translate` permission for its language. On the source they take
   `edit_source`, and the source of an item a connector syncs is edited at the
-  connector. A block whose access is restricted takes an edit from its owner or
+  connector. A block whose access is restricted accepts an edit from its owner or
   a reviewer of the language, and a published block from a project manager.
   The access route moves a block along that ladder (`open`, `restricted`,
   `published`) and is recorded as `content.access_changed`: restricting or
   publishing takes `review`, un-publishing takes `manage_project`, and a
-  publish is held to the workspace's separation-of-duties policy for every
+  publish is subject to the workspace's separation-of-duties policy for every
   language it publishes.
 - `decide` records a review decision. `establish` takes the `review`
-  permission for the language and is held to the workspace's
+  permission for the language and is subject to the workspace's
   separation-of-duties policy; a change set that also writes the translation
   it approves is approving the sender's own wording. `reject` returns the translation to draft and
   `withdraw` to translated; moving an approved translation takes `review`.
@@ -116,67 +116,69 @@ The server holds each operation to what the sender may do on the project:
   `score` (required, 0 to 100) and `reasons` an agent gives the translation,
   filed under `agent/<client>` against the revision in `if_match`. It moves no
   status and takes `translate` for the language. Only an agent sends it, over
-  the server MCP; the changes route refuses a person's `prereview` with
+  the server MCP; the changes route rejects a person's `prereview` with
   `not_permitted`, because the queue shows a pre-review as AI advice. Each
-  entry of the pending-review queue carries it as `pre_review`, and the review
+  entry of the pending-review queue includes it as `pre_review`, and the review
   context as the judgement's `ai_score`, `ai_model` and `ai_findings`, while
-  the translation stands at that revision.
+  the translation is at that revision.
 - A note is an `annotate` of type `note` on the source, which anyone who may
   read the content leaves; the server stamps it with its author and the time
-  it landed. An `annotate` under an existing note's id rewrites it and an
+  it was stored. An `annotate` under an existing note's id rewrites it and an
   `unannotate` removes it, each sent by its author or a project manager. A
-  note on a translation is refused. An entity is an annotation of type
+  note on a translation is rejected. An entity is an annotation of type
   `entity` on the source, and takes `edit_source`.
 - An agent may neither send `gate: report` nor write without the revision it
   read, and records no review decision other than a pre-review (`prereview`).
-  The server MCP holds an agent to the permissions the project access
+  The server MCP limits an agent to the permissions the project access
   middleware resolves for the user it acts for, with the same resolver; when
   the workspace or the user's membership cannot be read, the call fails and
   the agent can try again.
 
-Before a change set lands, the server checks each edition it changes against
-the checks in force where the item sits, resolved as the editor's check routes
-and the ship gate resolve them. A translation meets the rule checks, with
-placeholder integrity against its source, the protected terms and the term
-gate. The source meets the voice profile's rules and the workspace's retired,
-forbidden and competitor terms. A failing finding refuses the change set with
+Before a change set is committed, the server checks each edition it changes
+against the checks that apply where the item sits, resolved as the editor's
+check routes and the ship gate resolve them. A translation is checked against
+the rule checks, with placeholder integrity against its source, the protected
+terms and the term gate. The source is checked against the voice profile's
+rules and the workspace's retired, forbidden and competitor terms. A failing
+finding rejects the change set with
 `gate_failed` and the findings, unless a person sends `gate: report`. Only
 deterministic checks run at commit.
 
-The term gate holds an in-memory snapshot of the workspace's terms, which the
+The term gate keeps an in-memory snapshot of the workspace's terms, which the
 commit check, the ship-state pass and the review queue share. Every write to
 the terms store gives the workspace's terms a new revision (`tb_revision`, in
 the transaction of the write), and the server keeps one snapshot per workspace
 under the revision it was read at. A call reads the revision first and reads
-the whole terms again only when it moved, so a check costs one query while
+the whole terms again only when it changed, so a check costs one query while
 nobody writes the terms, on every replica. The migration that adds
-`tb_revision` gives every workspace that already holds terms a first revision.
+`tb_revision` gives every workspace that already has terms a first revision.
 A server keeps snapshots for at most 32 workspaces, dropping the one used least
 recently, and drops a workspace's snapshot when its revision reads empty. A
 write made outside the store, such as one-off SQL, moves no revision; the next
 write through the store, or a restart, brings the snapshot up to date.
 
-The writes of a change set, the block history and the change log land in one
-transaction that holds the blocks' rows, and the revision each operation names
-is compared inside it, so a change committed between the sender's read and the
-write refuses the operation as `stale`. Each history entry carries the sender
-and the change set's correlation id, which `revert` takes, and each change set
-that lands is recorded as a `content.changed` event.
+The writes of a change set, the block history and the change log are written in
+one transaction that holds the blocks' rows, and the revision each operation
+specifies is compared inside it, so a change committed between the sender's
+read and the write causes the operation to be rejected as `stale`. Each history
+entry records the sender and the change set's correlation id, which `revert`
+takes, and each committed change set is recorded as a `content.changed` event.
 
 Rollback, revert and restore apply what they restore as a change set from the
-person who asked, against the revision each translation holds when the route
+person who asked, against the revision each translation has when the route
 reads it: rollback sets the content of the history entry, inline codes
 included, and a translation that did not exist at the restored point is
 removed. They read only the history entries that record content: an entry
 that records a removal restores none, and a rollback to a decision entry is
-refused with `422`. A rollback takes the revision the caller read as
-`base_revision`. A translation that moved since the route read it keeps what it
-holds. The restored wording lands over the findings it brings back.
+rejected with `422`. A rollback takes the revision the caller read as
+`base_revision`. A translation that changed since the route read it keeps its
+current content. The restored wording is written even when it brings back
+findings.
 
 ### Sync
 
-The sync routes are what the `kapi-bowrain` plugin speaks. A push declares its
-tree, uploads only what the server lacks, and commits a manifest; a pull reads
+The `kapi-bowrain` plugin uses the sync routes. A push declares its tree,
+uploads only what the server is missing, and commits a manifest; a pull reads
 the server's tree and the changes since the client's ref.
 
 ```
@@ -193,25 +195,25 @@ POST /api/v1/:ws/:id/sync/:ref/push/commit      # Commit the manifest (202; a wo
 ```
 
 The push init takes the recipe's `settings` (`converge_policy`,
-`translate_after` and `term_rules`, at their effective values) and answers with `settings`, the
-values the project holds, and `settings_refused`, the ones this caller's commit
+`translate_after` and `term_rules`, at their effective values) and returns `settings`, the
+values the project stores, and `settings_refused`, the ones this caller's commit
 would not apply. The client puts in the commit's `settings` map only a setting
-that differs and is not refused, and reports the refusals. The commit requires
+that differs and is not rejected, and reports the rejections. The commit requires
 the push permission (`manage_files`), validates each value against the recipe
-schema (`400` for a value outside it) and decides again against the project as
-it then stands:
+schema (`400` for a value outside it) and checks each value again against the
+current state of the project:
 
 - A push to a stream other than the project's default applies nothing, and each
-  differing setting is refused with `not_default_stream`.
+  differing setting is rejected with `not_default_stream`.
 - On the default stream a setting that tightens applies (`translate_after`
   toward `established`, `converge_policy` toward `manual`, `term_rules` that
-  keep every rule the project holds). A setting that loosens applies only when
-  the caller holds `manage_project`, and is otherwise refused with `loosens` and
+  keep every rule the project stores). A setting that loosens applies only when
+  the caller holds `manage_project`, and is otherwise rejected with `loosens` and
   `requires: manage_project`.
 
-`term_rules` carries the recipe's rules as `core/profile.RecipeTermRules`
+`term_rules` contains the recipe's rules as `core/profile.RecipeTermRules`
 encodes them: `all` for the rules on flow steps and in `defaults.tools`, and
-`locales` for the ones under `defaults.locales.<lang>.tools`. The project keeps
+`locales` for the ones under `defaults.locales.<lang>.tools`. The project stores
 them in its `term_rules` property. The ship-state pass, the review queue and
 approve-passing read them through the term gate (`store.RecipeTermRulesOf`),
 and the translation and recycle jobs add them to the rules the workspace terms
@@ -219,14 +221,14 @@ give, a recipe rule replacing the stored rule for the same term.
 
 Applied settings are written before the push job is queued, so the run the push
 starts reads them. Each one is recorded as a `project.setting_changed` audit
-event with the actor and the value before and after. The `202` response carries
+event with the actor and the value before and after. The `202` response includes
 `settings_applied` and `settings_refused` when either is non-empty.
 
 A pull walks the stream's change log forward from the client's cursor and
-serves each changed block under the item it belongs to. A page carries each
+serves each changed block under the item it belongs to. A page contains each
 block once, at its latest change since the cursor, so a pull from the start
-serves every block once, and a block that changes after its page arrives again
-on a later page. A block row that
+serves every block once, and a block that changes after its page is sent
+appears again on a later page. A block row that
 belongs to no item is left out of the response, and the cursor the response
 returns still moves past its change, so every client continues from the same
 place. The server logs how many such rows a pull left out.
@@ -237,48 +239,49 @@ content memory in bulk and the passes of a flow run, commits what it produced
 as a change set from the tool, against the revision of each edition it read.
 The spans a tool marks are guarded by the revision of the edition they lie on.
 A block whose source moved, or whose translation a person changed, since the
-read keeps what it holds, and the rest of the change set lands; the server logs
-how many blocks a commit left out, by code. A removed item stays removed. The
-block annotations and properties a tool writes (content-memory candidates,
-extracted terminology) land on the rows that hold the content it produced, in
-the same held write that source settlement and the review recheck use: those
-two judge content without changing it, and their statuses, stamps and findings
-land only on a row that still holds the content they read, so a translation a
-person rewrote meanwhile keeps the rewrite. The properties such work records on
+read keeps its current content, and the rest of the change set is committed;
+the server logs how many blocks a commit left out, by code. A removed item
+stays removed. The block annotations and properties a tool writes
+(content-memory candidates, extracted terminology) are written to the rows that
+contain the content it produced, in the same held write that source settlement
+and the review recheck use: those two check content without changing it, and
+their statuses, stamps and findings are written only to a row that still
+contains the content they read, so a translation a person rewrote meanwhile
+keeps the rewrite. The properties such work records on
 a block, such as the source settlement stamp, are stored without changing the
 block's stored context hash, so the producer's next push compares against the
 hashes its own push stored and uploads only what changed.
 
 Approving a source proposal is the approver's edit of the source through the
 changes route's rules, guarded by the source the proposal was made against.
-Three writers move what a row holds beside its content without a change set:
-a review decision's status (applied as the `decide` operation lands), the
+Three writers change what a row stores beside its content without a change set:
+a review decision's status (applied as the `decide` operation is committed), the
 term candidate an entity's promotion adds, and a push, which applies a
 producer's state. The first two hold the block's row while they write, and a
 push holds the stream's write lock alone, so a change set's write waits for it
 to commit. The
 `write_overlay` automation action writes annotations and plugin overlays and
-refuses a translation.
+rejects a translation.
 
 A push asserts the ref it last observed only for the governance it writes. It
 asserts the decisions component when its records include a decision (a review
 state, an approval, a translation held for review, an assignee or a note), and
-the server refuses it with `409 governance_moved` when another decision has
-landed since. Records that say only what was produced for a block assert nothing
+the server rejects it with `409 governance_moved` when another decision has
+been committed since. Records that only record what was produced for a block assert nothing
 and merge by record time. The decisions component folds decisions alone, so the
 records a server run writes while it drafts leave it where a client read it. The
 worker makes the same assertion again inside the push's transaction, against the
 ledger as it stood before the push wrote anything, so rows the push itself
 changes never count against it.
 
-A removal takes a file's content and leaves the decisions it holds standing. The
+A removal deletes a file's content and leaves its decisions in place. The
 item row stays as the anchor those rows are keyed on, because the producer's
-committed record still holds the decisions and a producer sends that record again
-only when its fold moves: rows dropped here would have nothing to bring them
-back. Content pushed to that path again lands on the same item, and the ledger
-still holds those decisions. An item holding no decision is removed outright, and
-the tree the server serves leaves out an item holding no blocks, so a producer is
-never told about a file it does not have.
+committed record still contains the decisions and a producer sends that record again
+only when its fold changes: rows dropped here would have nothing to restore them.
+Content pushed to that path again is stored on the same item, and the ledger
+still contains those decisions. An item with no decision is removed outright, and
+the tree the server serves leaves out an item with no blocks, so a producer
+never receives a file it does not have.
 
 A server run begins by waiting for the project's pushes that are still queued or
 being applied, up to a limit, and settles source only after them. A client
@@ -288,11 +291,11 @@ blocks the push is about to change or remove.
 
 A run's event stream sends a comment frame every 15 seconds while a stage works
 in silence, which is well inside the 60 seconds any connection may sit idle
-between a client and this server. The comment carries no id and no data, so it
+between a client and this server. The comment contains no id and no data, so it
 moves no resume point and no client renders it. A client whose connection drops
 resumes from the last event id it received, through the `Last-Event-ID` header
 or `?after=<seq>`, and the server replays the persisted events past that point.
-A run itself belongs to the server: it goes on, and its events are recorded,
+A run executes on the server: it continues, and its events are recorded,
 whether or not anyone is watching the stream.
 
 A push applies under a write lock on its project stream, and so does removing a
@@ -302,7 +305,7 @@ applying push to commit and a push waits for the block writes already in
 progress, and both complete. A write-back that waited skips the blocks the push
 removed or changed.
 
-Approving a source proposal is refused when the block's source differs from
+Approving a source proposal is rejected when the block's source differs from
 the source the proposal was made against, and the proposal stays open.
 A block removed in the meantime stays removed, as it does for a rollback, a
 batch revert or a flow run over the project's blocks.
@@ -343,12 +346,12 @@ the Runs view and `kapi up` are their clients. See
 
 ### Saving a record against its revision
 
-Some records people edit carry a `revision`, a token the server replaces on
+Some records people edit have a `revision`, a token the server replaces on
 every write: project flows, markets (`PUT /api/v1/:ws/markets/:mid`) and
 content-memory entries (`PUT /api/v1/:ws/translation-memory/:eid`). Every read
 returns it. An update sends the revision it was made on as `base_revision`, and
 the server checks it in the same statement that writes, so of two people who
-opened the same version only the first save lands.
+opened the same version only the first save succeeds.
 
 | Status | Meaning |
 | --- | --- |
@@ -359,7 +362,8 @@ opened the same version only the first save lands.
 
 A content-memory entry's revision changes only when its text does. An approval
 that records itself on an entry, or a merge that adds its origin, leaves the
-revision where it was, so it never refuses an edit someone is making.
+revision where it was, so it never causes an edit someone is making to be
+rejected.
 
 ### Review and delivery
 
@@ -424,9 +428,9 @@ Two RPCs use server-side streaming:
 - **ExecuteFlow**: streams progress updates during flow execution
 - **Subscribe**: streams events matching the subscription filter
 
-Block content does not travel this service. It moves over the canonical
+Block content is not sent through this service. It moves over the canonical
 `neokapi.content.v1` sync wire (`core/proto/sync/v1/sync.proto`), which
-carries runs, overlays, segmentation and source-locale losslessly.
+transports runs, overlays, segmentation and source-locale losslessly.
 
 ### Client Example
 

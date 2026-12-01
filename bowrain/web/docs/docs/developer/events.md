@@ -64,11 +64,11 @@ webhook delivery live in `bowrain/event`.
 | `review.completed`           | A project's review queue is emptied            |
 | `review.decided`             | One block's target is approved, rejected, or un-reviewed |
 | `review.bulk_approved`       | An approve-passing pass promotes a language's passing targets |
-| `source.approval.proposed`   | A push carries a source approval the pusher may not make, and it is sent to a reviewer |
+| `source.approval.proposed`   | A push contains a source approval the pusher may not make, and it is sent to a reviewer |
 | `source.approval.accepted` / `source.approval.declined` | A reviewer accepts or declines a proposed source approval |
 | `source.approval.lapsed`     | The source of a proposed approval changes before anyone decides it |
-| `content.changed`            | A change set lands on a stream: who sent it, from which surface, and the correlation id of its history rows |
-| `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that governs who may edit it |
+| `content.changed`            | A change set is committed to a stream: who sent it, from which surface, and the correlation id of its history rows |
+| `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |
 | `voice.drift` / `voice.corrected` / `voice.profile.updated` | The voice loop moves |
 | `stream.created` / `stream.merged` / `stream.deleted` / `stream.locked` / `stream.unlocked` / `stream.tagged` | A stream changes |
@@ -132,7 +132,7 @@ it has already announced, which the content store keeps in `ship_gate_failures`:
   such as the checks below full coverage, opens and clears nothing.
 
 The gates are `translated`, `checks`, `terms`, `stale` and `rejected`. Each
-event carries the project in `ProjectID` and this data:
+event contains the project in `ProjectID` and this data:
 
 | Key | Value |
 | --- | --- |
@@ -145,7 +145,7 @@ event carries the project in `ProjectID` and this data:
 | `ship_state` | The language's derived ship state |
 | `workspace_id`, `workspace_slug` | The project's workspace |
 
-A failure notification carries the group key
+A failure notification has the group key
 `quality-gate:<project>:<stream>:<gate>:<locale>` (`event.QualityGateGroupKey`),
 and the pass for the same gate marks it read. The events block no operation.
 
