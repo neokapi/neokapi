@@ -124,6 +124,16 @@ RUN_ID="${RUN_ID:-$(gh run list --repo "$REPO" --workflow "$WORKFLOW" \
   echo "Could not find a $WORKFLOW run for $TAG — pass RUN_ID=<id> (see 'gh run list')."; exit 1; }
 echo ">> Using workflow run $RUN_ID"
 
+# The release is published by its CLI job, minutes before the desktop builds
+# upload their Windows artifacts, so a run still in progress lists only some of
+# them. Sign only a finished run.
+run_status="$(gh run view "$RUN_ID" --repo "$REPO" --json status --jq .status)"
+if [ "$run_status" != "completed" ]; then
+  echo "Run $RUN_ID is $run_status. Its desktop builds may not have uploaded their Windows" >&2
+  echo "artifacts yet. Wait for it to finish (gh run watch $RUN_ID), then run this again." >&2
+  exit 1
+fi
+
 # Workflow artifacts expire (retention-days in release.yml / release-bowrain.yml).
 # A signing session weeks after the tag then has nothing to download, and
 # `gh run download` reports only that no artifact matched the pattern, which
@@ -264,7 +274,7 @@ for f in "${signed[@]}"; do echo "   • ${f##*/}"; done
 
 # The release now carries every asset scripts/lib/release-assets.json lists,
 # signed Windows ones included, or this stops before announcing it anywhere.
-python3 "$(dirname "${BASH_SOURCE[0]}")/release-assets.py" check-release "$TRACK" "$TAG" --complete
+python3 "$REPO_ROOT/scripts/release-assets.py" check-release "$TRACK" "$TAG" --complete
 
 # Now that the signed CLI zip + desktop setup.exe are on the release, kick off
 # three INDEPENDENT post-signing workflows:
