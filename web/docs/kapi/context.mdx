@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: Context
-description: "Ask what applies before you write a file, search what the project says about a word, and see how rules and suggestions grow, where they apply, and how a team shares them."
+description: "Look up what applies before you write a file, search the project's context for a word, and see how rules and suggestions are added, where they apply, and how a team shares them."
 keywords: [kapi, context, voice profile, terms, content memory, rule, suggestion, review, sync, product, channel, brand, mode, coordinates, context search]
 ---
 
@@ -9,7 +9,7 @@ import { AxisLadderDiagram, PipelineDiagram } from "@neokapi/docs-shared";
 
 # Context
 
-A project's **context** is what its writing keeps to: the voice, the words to
+A project's **context** is the set of rules its writing follows: the voice, the words to
 use and to avoid, and wording already approved. Writers and agents read it
 before they draft, and `kapi check` scores the result against the same context.
 
@@ -17,10 +17,10 @@ You work with four things:
 
 | | What it is | Where to read more |
 | --- | --- | --- |
-| **a rule** | something the project keeps to, such as "write Quickcast, not Quick cast". A check fails on it unless it is advisory. | [Growing context](/kapi/context-decisions) |
-| **a suggestion** | a rule somebody noticed and nobody has decided about yet. Checks report it and none fails on it. | [Growing context](/kapi/context-decisions) |
-| **where it applies** | the part of the project a rule or a voice holds for: one product, one channel, the whole project, or every project you work on | [below](#the-context-space) |
-| **sharing** | `kapi context sync`, which gives the rest of the team what you recorded and takes in what they did | [Sharing context](/kapi/context-portability) |
+| **a rule** | something the project's writing follows, such as "write Quickcast, not Quick cast". A check fails on it unless it is advisory. | [Growing context](/kapi/context-decisions) |
+| **a suggestion** | a proposed rule that no person has accepted or rejected yet. Checks report it and never fail on it. | [Growing context](/kapi/context-decisions) |
+| **where it applies** | the part of the project a rule or a voice applies to: one product, one channel, the whole project, or every project you work on | [below](#the-context-space) |
+| **sharing** | `kapi context sync`, which sends what you recorded to the rest of the team and reads in what they recorded | [Sharing context](/kapi/context-portability) |
 
 The same context serves writing in one language and in many.
 [Language overrides](#one-more-axis-language) adjust a voice for one language
@@ -54,34 +54,34 @@ Suggested, not yet established:
 Nothing else is recorded for this file. As you read the files around it, record with context_note (or `kapi context note`) any wording they keep consistent, including names your text does not contain: each product, feature and plan name as written, the spelling variety, and a word chosen over a common alternative. Leave alone a word spelled more than one way, with no note about it.
 ```
 
-The word list gathers every rule that holds for the file: the project's own
+The word list contains every rule that applies to the file: the project's own
 terms, the rules you applied to every project, and the terms of a starter pack
-the project uses as its voice. A rule held in two places is one line. The voice
+the project uses as its voice. A rule stored in two places appears once. The voice
 shows only what the voice profile sets; `kapi voice show --profile <name>`
 prints all of it.
 
 A note in prose that a person kept, such as who the text addresses, is listed
-under *Established notes* in the answer for each file where it holds.
+under *Established notes* in the answer for each file where it applies.
 
 The answer is for the file's content. Ask with `--comments` before you write a
 comment in a source file: a project can give its code comments guidance of
-their own, and the answer then lists the limits that hold there.
+their own, and the answer then lists the limits that apply there.
 
 ```bash
 kapi context cmd/main.go --comments
 ```
 
-A rule held for one part of the project says nothing about the rest, so the
-answer for a file where it does not hold names the wording that stays as it
-is. A rename kept for the help pages leaves the API reference with the old
-name, and the answer for a file there says so:
+A rule kept for one part of the project does not apply to the rest. For a
+file outside that part, the answer lists the wording to leave unchanged. A
+rename kept for the help pages leaves the API reference with the old name, and
+the answer for a file there shows this:
 
 ```text
 Keep as it is in this file:
 - "Workspace" is correct here; do not rename it to "Space". That rename holds only in changelog/ and help/.
 ```
 
-`kapi check` holds the same line. "Space" in a file under `legal/` is a finding
+`kapi check` applies the same boundary. "Space" in a file under `legal/` is a finding
 there, and it fails the check unless the rule is advisory.
 
 With no file in hand (an ad-hoc draft, a starter pack), name a product from the
@@ -91,9 +91,9 @@ recipe, a stored voice profile or a starter pack instead:
 kapi context --profile marketing
 ```
 
-`--json` gives the whole answer as data. `--explain` adds how kapi reached it:
+`--json` gives the whole answer as data. `--explain` adds how kapi built it:
 which part of the project the file sits in, which recipe line chose the voice,
-which project and which state of your context answered, whether the files on disk still match what kapi last read,
+which project and which state of your context it read, whether the files on disk still match what kapi last read,
 and any notes. Two answers read from the same state can be compared directly. A
 `stale` answer means files changed since kapi last read them, and `kapi up`
 reads them again.
@@ -102,10 +102,10 @@ Over [MCP](/reference/mcp) the `context_read` tool returns the same answer for
 a path, and the same text is a resource: `context://docs/billing.md`, with
 `context://docs/billing.md?format=json` for the document `--json` prints.
 
-## Search what the project says about a word
+## Search the project's context for a word {#search-what-the-project-says-about-a-word}
 
-The other question takes a word or a phrase and asks everything the project
-keeps. In Kapi Desktop, search for the word in **Search**; on the command line:
+A search takes a word or a phrase and looks it up in everything the project
+stores. In Kapi Desktop, search for the word in **Search**; on the command line:
 
 ```bash
 kapi context search "sign-in"
@@ -113,7 +113,7 @@ kapi context search "sign-in"
 
 <PipelineDiagram
   channelLabel=""
-  caption="One question reaches the voice, the terms and the content memory together."
+  caption="One search reads the voice, the terms and the content memory together."
   stages={[
     { label: "your question", sub: '"sign-in"', role: "io" },
     { label: "voice · terms · memory", sub: "everything that applies", role: "annotate" },
@@ -123,8 +123,8 @@ kapi context search "sign-in"
 
 The answer lists the terms to use, the terms to avoid with their replacements,
 and wording already approved, grouped by kind. Approved wording that contains a
-term to avoid is flagged. Each term reports how often it appears in your content, as
-of the last `kapi up`, so a term added since then shows no uses until the next
+term to avoid is flagged. For each term, the answer shows how often it appears in your
+content as of the last `kapi up`, so a term added since then shows no uses until the next
 run. The desktop explorer shows the same counts.
 
 `--locale` narrows the terms to one language, and `--json` prints the same
@@ -137,7 +137,7 @@ document the MCP `context_search` tool returns.
 
 ### An answer with nothing in it
 
-A project with nothing recorded says so:
+For a project with nothing recorded, the answer states that:
 
 ```text
 # Writing docs/billing.md
@@ -147,17 +147,17 @@ Nothing is recorded for this file yet. Write as the surrounding files do.
 As you read the files around it, record with context_note (or `kapi context note`) any wording they keep consistent, including names your text does not contain: each product, feature and plan name as written, the spelling variety, and a word chosen over a common alternative. Leave alone a word spelled more than one way, with no note about it.
 ```
 
-The last paragraph asks an assistant to note what it sees, and each note
-arrives as a suggestion ([Growing context](/kapi/context-decisions)). When the
-checkout carries context files that kapi has not read yet, the answer starts
-with a notice asking a person to run `kapi store import`.
+The last paragraph instructs an assistant to record the wording it finds, and
+each note is added as a suggestion ([Growing context](/kapi/context-decisions)).
+When the checkout contains context files that kapi has not read yet, the answer
+starts with a notice to run `kapi store import`.
 
-The JSON carries the same fact as a `coverage` value, so a script or an
-assistant can act on it. It counts what holds for the file: the voice, the
+The JSON reports the same fact as a `coverage` value, so a script or an
+assistant can act on it. It counts what applies to the file: the voice, the
 terms and the rules you kept. A search counts the terms it matched and the
 approved wording it found.
 
-| `coverage` | What stood behind the answer |
+| `coverage` | What the answer is based on |
 | --- | --- |
 | `covered` | two or more of them |
 | `thin` | one of them, or suggestions alone |
@@ -165,16 +165,16 @@ approved wording it found.
 
 Suggestions can raise an answer from `empty` to `thin` and never to `covered`.
 `coverage` describes the answer, so a search for a word nobody here has written
-about is `empty` however much the project holds elsewhere.
+about is `empty` however much the project stores elsewhere.
 
 ## Rules and suggestions
 
-A new project starts with no rules. They grow out of ordinary work: an
+A new project starts with no rules. Rules come from ordinary work: an
 assistant notes the name the files always use, or the word you changed in its
-draft, and each note arrives as a suggestion. Checks report a suggestion from
-the moment it is recorded, no check fails on it, and it becomes a
-rule when you keep it with `kapi context review`, or when your own work backs
-it, such as a merged change that writes it.
+draft, and each note is added as a suggestion. Checks report a suggestion from
+the moment it is recorded and never fail on it. It becomes a rule when you keep
+it with `kapi context review`, or when your own work confirms it, such as a
+merged change that writes it.
 
 Use the context before, during and after writing:
 
@@ -182,12 +182,12 @@ Use the context before, during and after writing:
   `CLAUDE.md` of the folder it works in, which kapi writes from the context
   ([below](#rules-files)). `kapi context <path>` gives a person, or an agent
   that needs more than those files state, the full answer for one file.
-- **During**: an agent notes what it sees and what you change, as suggestions
-  for you to decide about. A note applies only where the agent saw it, in that
+- **During**: an agent records the wording it finds and the changes you make,
+  as suggestions for you to review. A note applies only where the agent found it, in that
   file's part of the project; applying it more widely is your decision in
   review, and evidence alone never widens it.
 - **After**: `kapi check` scores the result block by block against the same
-  rules, with an exit code, so they hold in the editing loop and again in CI
+  rules, with an exit code, so they apply in the editing loop and again in CI
   with no assistant present.
 
 [Growing context](/kapi/context-decisions) covers noting, reviewing, and going
@@ -197,13 +197,13 @@ back to an earlier state.
 
 An agent loads the `AGENTS.md` or `CLAUDE.md` of the folder it works in before
 it reads anything else, so kapi writes the project's rules there. The root's
-files state the rules that hold everywhere and name the folders with rules of
-their own; each of those folders gets files that state only what holds there:
+files list the rules that apply everywhere and the folders that have rules of
+their own. Each of those folders gets files that list only what applies there:
 its voice when it has one of its own, what to write and what not, the wording
-that stays as it is, the notes a person kept that hold there, and the
-`kapi check` line that verifies the result. For a
-project that renamed Workspaces to Spaces in its help pages and changelog, the
-legal terms get this:
+to leave unchanged, the notes a person kept for that folder, and the
+`kapi check` line that verifies the result. For a project that renamed
+Workspaces to Spaces in its help pages and changelog, the legal terms folder
+gets this:
 
 ```markdown title="legal/AGENTS.md"
 <!-- kapi:rules (written by kapi from this project's context; edit outside this section) -->
@@ -221,8 +221,8 @@ Before you finish, run `kapi check <file>` on each file you changed and fix what
 <!-- /kapi:rules -->
 ```
 
-kapi owns the marked section and nothing else: your own text in the file stays
-as you wrote it, and a `CLAUDE.md` that imports `@AGENTS.md` gets no section of
+kapi writes only the marked section. Your own text in the file stays as you
+wrote it, and a `CLAUDE.md` that imports `@AGENTS.md` gets no section of
 its own. A file kapi created is removed once its folder has no rules of its
 own; a file with your text in it only loses the section. Each list is capped,
 most important rules first, with the command that lists the rest, and the
@@ -239,18 +239,18 @@ without them.
 
 Different parts of a project can need different guidance. A framework and its
 companion app may have distinct voices; a marketing page and an API reference
-may use different registers. The recipe says which part of the project each
-file belongs to, along two structural axes:
+may use different registers. The recipe assigns each file to a part of the
+project along two structural axes:
 
-| Axis        | Answers                        | In the recipe                                  |
+| Axis        | Identifies                     | In the recipe                                  |
 | ----------- | ------------------------------ | ---------------------------------------------- |
 | **product** | which thing this belongs to    | a key under `profiles:`                        |
 | **channel** | which surface it ships on      | a `channel:` on the collection, as `product/channel` |
 
 Each key under `profiles:` is a product, and the channels it lists are the
-surfaces that product ships on. A collection says where its files belong with
+surfaces that product ships on. A collection sets where its files belong with
 one `channel:`. A project with one voice for everything declares no products
-at all, and the project defaults hold for every file.
+at all, and the project defaults apply to every file.
 
 ```yaml title="kapi.yaml"
 profiles:
@@ -277,7 +277,7 @@ products can each have a `docs` channel with different guidance.
 
 A collection's `channel:` is always written `product/channel`. A bare channel
 name is a load error, even when exactly one product declares it, and the error
-names the qualified form to paste. Products and channels are lowercase,
+message shows the qualified form to paste. Products and channels are lowercase,
 stable identifiers that are never translated, so guidance stays attached when
 a term is reworded. The [project file
 reference](/reference/project-file#profiles-and-channels) covers the field
@@ -285,7 +285,7 @@ shapes in full.
 
 ### Further axes
 
-A project can name further dimensions its content varies along, under
+A project can declare further dimensions its content varies along, under
 `defaults.coordinates`. Every collection inherits them, and a collection that
 differs on one axis overrides that axis alone with its own `coordinates:`.
 
@@ -311,21 +311,21 @@ notes take different guidance. Declare whatever axis your content needs.
 
 An axis can be given a kind under `axes:`, and with a kind one value can sit
 inside another. A geo axis takes places: countries, their counties, and the
-cities and territories your recipe declares. A rule kept for Norway then holds
-for content written for Oslo. [Place content in markets and areas](/kapi/places)
+cities and territories your recipe declares. A rule kept for Norway then applies
+to content written for Oslo. [Place content in markets and areas](/kapi/places)
 walks through it.
 
 Product and channel are never written under `coordinates:`. They come from a
 collection's `channel:`, and a recipe that repeats them there is rejected at
 load.
 
-### What holds for a product
+### What applies to a product {#what-holds-for-a-product}
 
 The voice, the terms and the content memory are kept in your
-[workspace](/kapi/project-store), one set per project. The recipe says which
-voice and which terms hold for each product:
+[workspace](/kapi/project-store), one set per project. The recipe sets which
+voice and which terms apply to each product:
 
-| Context | Holds | Chosen by |
+| Context | Contains | Chosen by |
 | --- | --- | --- |
 | **voice profile** | tone, register, style measures and pattern rules | `defaults.voice`, or a product's `voice:` |
 | **terms** | the approved word for each concept, per language, and every word to avoid | the project's own terms, or a product's `termstore:` |
@@ -342,13 +342,13 @@ profiles:
 
 Every wording rule ("write this, not that") is a term, with the same shape as
 the `term_rules:` a check or a translation step takes: a term, its replacement
-and whether a violation fails the check. A voice file may carry such rules
+and whether a violation fails the check. A voice file may contain such rules
 under `terms:`, as the starter packs do, and `kapi store import` moves them into
 the project's terms. The [voice profile
 reference](/reference/serialization/voice-profile#term-rules) lists the fields.
 
-A collection with no target language can say so with `source_only: true`, so a
-run reads and checks it and writes nothing back; the [project file
+Mark a collection with no target language with `source_only: true`. A run then
+reads and checks it and writes nothing back; the [project file
 reference](/reference/project-file#collections) covers it.
 
 ### When more than one voice could apply {#how-a-point-resolves}
@@ -364,7 +364,7 @@ The most specific guidance wins:
   caption="A file takes the most specific guidance the recipe gives it; a collection with no channel takes the project default."
 />
 
-- **A product chooses a voice and terms.** Its `voice:` wins as written;
+- **A product sets a voice and terms.** Its `voice:` is used as written;
   failing that, a voice profile stored under the product's own name; failing
   that, `defaults.voice`. Terms come from the product's `termstore:`, else from
   the project's own terms.
@@ -372,7 +372,7 @@ The most specific guidance wins:
   replaces the tone, the style, or both, so a landing-page register is written
   once beside the voice it varies. A channel with no entry takes the base voice.
 
-Terms hold on every channel. The words a product uses and avoids are the same
+Terms apply on every channel. The words a product uses and avoids are the same
 on every surface it ships on, so a channel changes the register and leaves the
 terms alone.
 
@@ -380,12 +380,12 @@ kapi checks these declarations when it loads the recipe, and rejects unknown
 channels, unqualified channel references, invalid identifiers and a voice named
 two ways.
 
-`kapi context <path> --explain` says which of these chose the voice for that
+`kapi context <path> --explain` shows which of these chose the voice for that
 file.
 
 ### Guidance with dates
 
-A product's guidance can hold for a period, given as a date or an RFC3339
+A product's guidance can apply for a limited period, given as a date or an RFC3339
 instant. `valid_from` is inclusive and `valid_to` exclusive, so a `valid_to`
 date excludes that whole day.
 
@@ -399,10 +399,10 @@ profiles:
     valid_to: 2026-12-01
 ```
 
-Outside its dates the product's guidance stops holding, and the files fall
+Outside its dates the product's guidance does not apply, and the files fall
 back to the next guidance up, as if the product were not declared. One run uses
 one instant throughout, so a long run cannot cross a boundary halfway. The
-first run, check or push that falls back says so:
+first run, check or push that falls back prints a line:
 
 ```
 governance: profile "acme-relaunch" expired 2026-12-01; governing with the project default
@@ -411,25 +411,26 @@ governance: profile "acme-relaunch" expired 2026-12-01; governing with the proje
 `kapi context search` labels each dated product `active`, `upcoming` or
 `expired`, so a writer can see that guidance has an end date before it lapses.
 
-A single term can carry the same dates. During a rename, a dated term can say
-_recognise the old name until March_, where an undated one says _never use it_.
+A single term can have the same dates. During a rename, a dated term can mean
+_recognise the old name until March_, where an undated one means _never use it_.
 
 ### One more axis: language {#one-more-axis-language}
 
-Adding `target_languages` to the recipe changes nothing about where guidance
-holds. A translated block takes the guidance of its source: the voice of
+Adding `target_languages` to the recipe does not change where guidance
+applies. A translated block takes the guidance of its source: the voice of
 `acme/landing` is the voice its Norwegian landing page is written in, and the
 terms of `acme/docs` are the terms its German documentation uses.
 
 A language adds an override inside the voice profile, next to the channel
-overrides: a `locales:` entry carries the formality, the point of view, the
-cultural notes and the examples for that language. Terms carry their
-renderings per language. The guidance you write for the source governs every
-language, and [the kapi loop](/kapi/convergence) keeps the languages in step.
+overrides: a `locales:` entry sets the formality, the point of view, the
+cultural notes and the examples for that language. Terms store their
+renderings per language. The guidance you write for the source applies to every
+language, and [the kapi loop](/kapi/convergence) updates the languages when the
+source changes.
 
 ## Sharing context
 
-The context lives in your workspace on this machine, shared by every clone and
+The context is stored in your workspace on this machine, shared by every clone and
 worktree of the project. To share it with the rest of the team, name a place in
 `kapi.yaml` and run `kapi context sync`:
 
@@ -444,7 +445,7 @@ backups, and reading context files into a project.
 ## Related
 
 - [Growing context](/kapi/context-decisions): noting a rule with the evidence behind it, reviewing suggestions, and going back to an earlier state.
-- [Sharing context](/kapi/context-portability): `kapi context sync`, and carrying a project's context in one file.
+- [Sharing context](/kapi/context-portability): `kapi context sync`, and storing a project's context in one file.
 - [Content governance for AI](/kapi/recipes/content-governance-for-ai): the how-to; set up the context and gate on it.
 - [Keep terms consistent](/kapi/recipes/terminology-checks): building and enforcing the terms.
 - [The project store](/kapi/project-store): where the context is kept on this machine.
