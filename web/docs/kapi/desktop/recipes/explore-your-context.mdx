@@ -2,7 +2,7 @@
 id: explore-your-context
 title: "Explore your context"
 sidebar_label: "Explore your context"
-description: "Open the KapiMart sample in Kapi Desktop and explore its context on the axes it varies along: follow rules across products, channels, markets and reader ages, move a window through time, see which rules hold only for a while, and compare two moments."
+description: "Open the KapiMart sample in Kapi Desktop and explore its context on the axes it varies along: follow rules across products, channels, markets and reader ages, move a window through time, see which rules apply only for a limited time, and compare two moments."
 keywords: [Kapi Desktop, explore, axes, coordinates, market, places, reader age, lifetime, valid_from, valid_to, timeline, flow, matrix, map, compare, kapi context atlas]
 ---
 
@@ -10,8 +10,8 @@ keywords: [Kapi Desktop, explore, axes, coordinates, market, places, reader age,
 
 **Goal:** read a project's context the way you would read a dashboard. You
 follow the KapiMart sample's rules and content across the axes the project
-declares, move a window through time, find the rules that hold only for a
-while, and compare two moments.
+declares, move a window through time, find the rules that apply only for a
+limited time, and compare two moments.
 
 You need [Kapi Desktop](/kapi/get-started/installation#install-kapi-desktop)
 and the KapiMart sample. Nothing in this recipe runs a model or changes the
@@ -61,8 +61,8 @@ axes:
 ```
 
 The axis kind determines whether a rule at one value applies to content at
-another. A rule for the Nordic market holds in Norway and in Oslo. A rule for
-readers aged 13 to 17 holds in content written for readers aged 14 to 16. The [project
+another. A rule for the Nordic market applies in Norway and in Oslo. A rule for
+readers aged 13 to 17 applies to content written for readers aged 14 to 16. The [project
 file reference](/reference/project-file#typed-axes) lists the kinds, and
 [Place content in markets and areas](/kapi/places) covers places.
 
@@ -70,9 +70,9 @@ An Oslo youth campaign sits at `market: oslo` and `age: 13-17`, with its
 pick-up page at Grünerløkka. The sample includes the two assistant sessions
 you review in [Review your assistant's
 suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions). It also
-includes six notes that a teammate recorded and kept. One holds in Japan, one
-for readers aged 13 to 17 and one for the Oslo campaign's readers. Three hold
-for a limited time: one is in force today, one has ended and one starts in 20
+includes six notes that a teammate recorded and kept. One applies in Japan,
+one to readers aged 13 to 17 and one to the Oslo campaign's readers. Three
+apply for a limited time: one applies today, one has ended and one starts in 20
 days.
 
 ## Steps
@@ -97,11 +97,12 @@ days.
 5. **Change the columns.** Use a column's menu to show another axis, such as
    **Market** or **Reader age**. Use **Column** to add a column, and the
    arrows to move a column left or right.
-6. **Find the rules that hold for a while.** Under **Try a question**, choose
+6. **Find the rules that apply for a limited time.** Under **Try a question**, choose
    **Rules with a lifetime**. The first column becomes **Lifetime**: one note
    **In force**, one **Expired** and one **Upcoming**. Select one to open it
-   beside the view. The pane shows the scope it holds at, when it was recorded,
-   the window it holds for, its history and the sentence it was seen in.
+   beside the view. The pane shows the scope it applies at, when it was
+   recorded, the window it applies for, its history and the sentence it was
+   found in.
 7. **Switch the clock.** Set **Clock** to **Effective**. With this clock,
    the timeline places a rule at the dates its window opens and closes, and
    ignores the day it was recorded. The timeline then shows when the context
@@ -111,9 +112,9 @@ days.
    narrowest area that contains the places the recipe declares and the places
    its content sits at. Norway is filled, because the Oslo campaign note is
    placed inside it. The other four countries are hatched, because the winter
-   campaign note is placed in the Nordics and holds in each of them. For each
+   campaign note is placed in the Nordics and applies in each of them. For each
    place, the list beside the map counts the records placed there (**Here**)
-   and the records held there through a wider place (**Held**). The records at
+   and the records that apply there through a wider place (**Held**). The records at
    **World** form one **Held everywhere** count. Select **World** in the path
    above the map to draw every country: Japan and Germany are filled, because
    notes are placed there. Hover **Nordics** to outline its countries.
@@ -121,7 +122,7 @@ days.
    outline the two counties it is made of. Click the county of **Oslo** to
    show the places the recipe declares in it. The city is drawn as a circle
    at its centroid. Use the path above the map to go back up. To keep only
-   the records that hold in one place, select the place in the list. **Grid**
+   the records that apply in one place, select the place in the list. **Grid**
    draws one tile of equal size per country, so tile area is unrelated to
    land area.
 9. **Read state over time.** Open **Over time**. Each row is one value of an
@@ -143,7 +144,7 @@ kapi context atlas --json                   # the data Explore reads
 kapi context log <id>                       # one rule and every decision about it
 kapi context note "Prices include tax." \
   --seen-in src/en/store-ui.json --quote "Estimated Tax" \
-  --point market=jp --valid-to 2027-01-01   # holds in one market, for a while
+  --point market=jp --valid-to 2027-01-01   # applies in one market, for a limited time
 ```
 
 A note's `--point` can only narrow the place where its evidence was seen. A

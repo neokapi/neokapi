@@ -97,7 +97,7 @@ See the [bilingual workflow](/kapi/bilingual-workflow) for the interchange loop 
 
 ## The `.kpz` parcel: move work without a server
 
-A `.kpz` is a portable single file that carries work between machines or people without a server. It comes in two profiles:
+A `.kpz` is a portable single file that moves work between machines or people without a server. It comes in two profiles:
 
 ```bash
 # Whole-project snapshot: a runnable "project in a file"
@@ -109,15 +109,15 @@ kapi extract --format kpz --target-lang fr
 kapi merge bundle.fr.kpz
 ```
 
-Source travels as identity + a round-trip skeleton by default; `--with-source` embeds the raw originals. [Pause & resume a big run](/kapi/recipes/resumable-workspace) walks the `.kpz` workspace lifecycle.
+Source is stored as identity + a round-trip skeleton by default; `--with-source` embeds the raw originals. [Pause & resume a big run](/kapi/recipes/resumable-workspace) walks the `.kpz` workspace lifecycle.
 
-### What a snapshot carries
+### What a snapshot contains {#what-a-snapshot-carries}
 
-`kapi info` answers this for the project you are standing in (before you pack it) and for an archive you have been handed. Both list the same parts:
+`kapi info` lists this for the project in the current directory (before you pack it) and for an archive you have been handed. Both list the same parts:
 
 | Part | What it is |
 | --- | --- |
-| `recipe` | the project's `kapi.yaml`, with the venue binding, `hooks` and `automations` stripped so they travel inert |
+| `recipe` | the project's `kapi.yaml`, with the venue binding, `hooks` and `automations` stripped so they are inert |
 | `sources` | source identity + per-file round-trip skeletons (raw bytes only with `--with-source`) |
 | `blocks` | the extracted content blocks (`.kbf.json`) |
 | `overlays` | committed target overlays, one per locale |
@@ -125,17 +125,17 @@ Source travels as identity + a round-trip skeleton by default; `--with-source` e
 | `terms` | the authoritative terms (`.terms.json`) |
 | `history` | an advisory provenance chain (`--log`) |
 
-A snapshot leaves out the checkout's `work/cache/` (parse cache, extractions and collections, which kapi regenerates), credentials (they live in the OS keychain) and server sync tokens. It holds only state kapi cannot recompute, with no secrets and no derived data. A part with nothing in it is absent from the archive.
+A snapshot leaves out the checkout's `work/cache/` (parse cache, extractions and collections, which kapi regenerates), credentials (they are stored in the OS keychain) and server sync tokens. It contains only state kapi cannot recompute, with no secrets and no derived data. A part with nothing in it is absent from the archive.
 
 ```bash
 kapi info                        # this project: what a snapshot would capture
-kapi info handoff.kpz            # this archive: what it holds
+kapi info handoff.kpz            # this archive: what it contains
 kapi info --output-format json   # either form, machine-readable
 ```
 
-Each part reports whether it is present and how many items it holds, measured the way `pack` collects it. `sources` counts what the extraction manifests record, not what the recipe tracks, so a project that has never been extracted reports none. A part that is absent says what would produce it.
+Each part reports whether it is present and how many items it contains, measured the way `pack` collects it. `sources` counts what the extraction manifests record, not what the recipe tracks, so a project that has never been extracted reports none. A part that is absent says what would produce it.
 
-A *workspace* `.kpz` is the ad-hoc parcel with a shadow cache. `kapi info work.kpz` on one reports its documents, locales and whether the cache holds work not yet packed back into the file.
+A *workspace* `.kpz` is the ad-hoc parcel with a shadow cache. `kapi info work.kpz` on one reports its documents, locales and whether the cache contains work not yet packed back into the file.
 
 `pack` writes exactly the parts `info` lists and `unpack` restores exactly those parts: the content memory, the terms, the blocks and overlays, the skeletons, and, with `--with-source`, the raw source files, which `unpack` writes back into the tree without overwriting anything already there. To check the round trip, compare `kapi info` on a project with `kapi info` on its snapshot. `pack` refuses to write an archive with no content.
 

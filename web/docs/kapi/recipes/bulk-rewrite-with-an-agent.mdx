@@ -34,7 +34,7 @@ The assistant runs the loop at scale:
 
 1. `kapi inspect --jsonl` over the set: one record per block, with its reference (`ref`), its revision (`rev`), and the text (inline codes as `<x id="…"/>` placeholders).
 2. It rewrites only the blocks that mention the term, judgment calls included ("Acme Sync's engine" → "the Acme Flow engine"). Those calls need judgment, so an agent does them and `sed` cannot.
-3. `kapi apply` lands the change set. Each operation carries the revision it read, so a block someone changed since the read refuses the change set with its current text, and a concurrent edit can't be clobbered.
+3. `kapi apply` writes the change set. Each operation includes the revision it read, so if someone changed a block since the read, kapi rejects the change set and returns the block's current text. A concurrent edit cannot be overwritten.
 4. `kapi check --forbid "Acme Sync"` proves completion: exit 0 means the sweep is done.
 
 Make the retired name a permanent [term](/kapi/recipes/keep-source-on-brand), so a later use of it fails a check. Recording a term is your decision, so the assistant suggests it and you keep it, or you add the `term` operation to the change set you apply.

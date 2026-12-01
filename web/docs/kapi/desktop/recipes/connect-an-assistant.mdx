@@ -10,17 +10,17 @@ import { ThemedImage } from "@neokapi/docs-shared";
 
 # Connect an assistant
 
-**Goal:** put the assistant you write with on a project, so it follows the
-project's rules and leaves its suggestions for you to review. You do this once
+**Goal:** connect the assistant you write with to a project, so it follows the
+project's rules and records its suggestions for you to review. You do this once
 per project and assistant, on the project's **Assistants** page, with no
 terminal.
 
 ## The Assistants page
 
-Open the project's **Project Settings** and choose the **Assistants** tab. The title names
-the project, and the line under it says what connecting does: the assistant's
-edits are checked, it follows the rules the project keeps, and it leaves its
-suggestions on this page.
+Open the project's **Project Settings** and choose the **Assistants** tab. The
+title shows the project's name, and the line under it describes what connecting
+does: the assistant's edits are checked, it follows the project's rules, and
+its suggestions appear on this page.
 
 <ThemedImage
   alt="The Assistants page with a row per assistant, Claude Code connected, and a session listed under Sessions"
@@ -42,35 +42,35 @@ assistant's mark and one of two states:
 for a file, which every assistant reads alike.
 
 **Sessions** lists what was recorded in the project, one row per session,
-newest first: the assistant or the person who worked, when, and the counts the
-session carries, such as `2 suggestions · 1 correction`. A dot marks a session
-with a suggestion still waiting for you. A session the check on every edit ran
+newest first: the assistant or the person who worked, when, and the counts for
+the session, such as `2 suggestions · 1 correction`. A dot marks a session with
+a suggestion you have not decided yet. A session the check on every edit ran
 in also shows the files it edited, its checks and what they caught, such as
 `3 files · 4 checks · 2 caught`, or `2 files · 3 checks · clean` when no check failed.
 
 ## Steps
 
 1. **Open the project.** Connecting writes files into the project, so it needs
-   a checkout on this machine. A context-only tab says so in place of the
-   rows.
+   a checkout on this machine. A context-only tab shows a message about this
+   in place of the rows.
 2. **Click Connect** on the row for your assistant. The row turns to
    **Connected** and lists the files it wrote. Hover over **Connected** to see
-   the files that carry the connection. For Claude Desktop, confirm the file
-   it names first.
+   the files that store the connection. For Claude Desktop, first confirm the
+   file the dialog shows.
 3. **Turn on the check in Claude Code.** The check that runs when Claude Code
    finishes comes from the kapi Claude Code plugin. Until the plugin is
-   enabled, the Claude Code row names the two commands to run inside Claude
+   enabled, the Claude Code row shows the two commands to run inside Claude
    Code: `/plugin marketplace add neokapi/claude-plugins`, then
    `/plugin install kapi@neokapi-plugins`.
-4. **Open your assistant in the project folder.** Claude Code asks you to
+4. **Open your assistant in the project folder.** Claude Code prompts you to
    approve the project's MCP server the first time. Review `.mcp.json` before
-   you say yes, the way you would any file a repository ships. Claude Desktop
+   you approve it, the way you would any file a repository ships. Claude Desktop
    reads its file when it starts, so restart it.
 5. **Read a session.** When the assistant has worked in the project, its
    session appears under **Sessions**. Select it to open **Sessions** on it:
-   each entry in order, with **Keep** and **Not a rule** on a suggestion still
-   waiting. **Reset to before this session** goes back to how the context
-   stood before the session started.
+   each entry in order, with **Keep** and **Not a rule** on a suggestion you
+   have not decided yet. **Reset to before this session** restores the context
+   to its state before the session started.
 
 ## What Connect writes
 
@@ -91,42 +91,42 @@ Every assistant also reads the project's **rules files**. Connect writes the
 project's rules into `AGENTS.md` and `CLAUDE.md`, at the root and in each
 folder whose rules differ, where an assistant loads them as it starts. A folder
 opened without a recipe gets its `kapi.yaml` first, since the server entry
-names it.
+refers to it.
 
 The files sit in the project, and you commit them like any other file, so a
-teammate who opens the project gets the same entry. Each server entry holds a
+teammate who opens the project gets the same entry. Each server entry contains a
 command only, with no shell, environment or credential. An entry
 called `kapi` that you wrote or changed yourself is left as it is.
 
 Claude Desktop reads one file for every project, outside them all:
 `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and
-`%APPDATA%\Claude\claude_desktop_config.json` on Windows. Kapi Desktop names
-that file and asks before it changes it. The entry names the `kapi` binary by
-its full path, since an app started from the Dock or the Start menu does not
+`%APPDATA%\Claude\claude_desktop_config.json` on Windows. Kapi Desktop shows
+that file and prompts for confirmation before it changes it. The entry refers
+to the `kapi` binary by its full path, since an app started from the Dock or the Start menu does not
 read your shell's `PATH`.
 
 ## What the assistant then does
 
-The kapi skill asks an assistant for four habits:
+The kapi skill instructs an assistant to follow four practices:
 
 1. **Follow the rules files.** It writes by the rules in `AGENTS.md` and
-   `CLAUDE.md` without asking first, and asks kapi only about a file no
-   section covers.
-2. **Record consistent wording in the files.** A name, a spelling, a word the
-   files use where writers often use another: what the files keep to and the
-   rules do not list yet.
+   `CLAUDE.md` with no lookup first, and runs `kapi context` only for a file
+   no section covers.
+2. **Record consistent wording in the files.** A name, a spelling, or a word
+   that appears in the files where writers often use another: consistent
+   wording that the rules do not list yet.
 3. **Record your corrections.** When you change a wording in its draft, it
    records the change as a suggestion.
 4. **Check what it changed.** It runs `kapi check` on each file it changed and
    fixes what the check reports. With the kapi plugin, Claude Code runs the
-   project's check when it finishes and keeps working while a check fails.
+   project's check when it finishes and continues working while a check fails.
 
-An assistant without the skill reads the rules files, which end by asking it
-to check what it changed and to record its suggestions.
+An assistant without the skill reads the rules files, which end with an
+instruction to check what it changed and to record its suggestions.
 
 What the assistant records appears in Kapi Desktop within a second or two:
-under **What's new** on the home, on the project's **Overview** under **What your
-files do**, in the project's **Decide**, and as a session on the Assistants
+under **What's new** on the home, on the project's **Overview** under
+**Suggestions**, in the project's **Decide**, and as a session on the Assistants
 page. Checks report a suggestion at once, and it fails no check. It becomes a
 rule when you keep it. [Review your assistant's
 suggestions](/kapi/desktop/recipes/review-your-assistants-suggestions) walks
@@ -137,7 +137,7 @@ through deciding.
 `kapi connect` writes the same files from a terminal:
 
 ```bash
-kapi connect             # Claude Code, plus the assistants whose folders the project keeps
+kapi connect             # Claude Code, plus the assistants whose folders the project contains
 kapi connect cursor      # one assistant
 kapi connect --dry-run   # what it would write, writing nothing
 ```

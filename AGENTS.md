@@ -41,14 +41,9 @@ Say this, not that:
 Code comments follow a voice of their own: run `kapi context <path> --comments` before you write one.
 
 Some folders have rules of their own, in the AGENTS.md and CLAUDE.md there. Read that file before you edit a file in one of them:
-- bowrain/apps/ctrl/i18n/: a voice of its own.
-- bowrain/apps/pulse/i18n/: a voice of its own.
-- bowrain/emails/i18n/: a voice of its own.
 - bowrain/mailer/subjects/: a voice of its own.
 - bowrain/mobile/i18n/: a voice of its own.
-- bowrain/packages/app/i18n/: a voice of its own.
 - bowrain/web/docs/: a voice of its own.
-- bowrain/web/landing/i18n/: a voice of its own.
 
 Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context <path>` gives the full answer for one file when you need more than this section.
 When the files keep to a name or a word this section does not list, record it with `kapi context note --term <used> --instead-of <avoided> --seen-in <file>`. A person decides what becomes a rule.

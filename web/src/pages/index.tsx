@@ -27,8 +27,8 @@ function HomepageHeader() {
           </Heading>
           <p className={styles.heroSubtitle}>
             <Translate id="home.hero.subtitle">
-              kapi reads your project's files, keeps the rules they are written by in a context
-              graph, and checks every edit against it. Use it from the desktop app, the command line
+              kapi reads your project's files, stores the rules they follow in a context graph, and
+              checks every edit against those rules. Use it from the desktop app, the command line
               or your AI agent. kapi is built on neokapi, in Go.
             </Translate>
           </p>
@@ -69,7 +69,7 @@ const KapiCards: Card[] = [
     description: translate({
       id: "home.kapi.context.description",
       message:
-        "The rules your project writes by: its terms, its voice, the decisions people kept, and where each one applies. kapi builds it from your files and keeps it beside them.",
+        "The rules your project follows: its terms, its voice, the decisions people kept, and where each one applies. kapi builds the graph from your files and stores it beside them.",
     }),
     link: "/kapi/context",
     linkText: translate({ id: "home.kapi.context.link", message: "Context" }),
@@ -79,7 +79,7 @@ const KapiCards: Card[] = [
     description: translate({
       id: "home.kapi.desktop.description",
       message:
-        "Open a folder. The Overview shows your files, the rules in force and what an assistant suggested. Decide what becomes a rule, then open a file and fix a finding in place.",
+        "Open a folder. The Overview shows your files, the rules that apply and what an assistant suggested. Decide what becomes a rule, then open a file and fix a finding in place.",
     }),
     link: "/kapi/desktop/overview",
     linkText: translate({ id: "home.kapi.desktop.link", message: "Kapi Desktop" }),
@@ -99,7 +99,7 @@ const KapiCards: Card[] = [
     description: translate({
       id: "home.kapi.languages.description",
       message:
-        "Add a target language to the project. kapi up translates what changed, reuses what was approved before, and holds back what needs a person.",
+        "Add a target language to the project. kapi up translates what changed, reuses what was approved before, and leaves the rest for a person to review.",
     }),
     link: "/kapi/get-started/add-languages",
     linkText: translate({ id: "home.kapi.languages.link", message: "Add languages" }),
@@ -132,7 +132,7 @@ const EngineCards: Card[] = [
     description: translate({
       id: "home.engine.measured.description",
       message:
-        "Format support is measured. The format-maturity and benchmark dashboards show how each format holds up.",
+        "Format support is measured. The format-maturity and benchmark dashboards show how well each format is supported.",
     }),
     link: "/format-maturity",
     linkText: translate({ id: "home.engine.measured.link", message: "Dashboards" }),
@@ -163,8 +163,8 @@ function KapiSection() {
           </Heading>
           <p className={styles.sectionSubtitle}>
             <Translate id="home.kapi.subtitle">
-              A rule you keep on the desktop is in force on the command line and in your agent's
-              session, and a check reads the same rule wherever it runs.
+              Rules are stored in the project. The desktop app, the command line and your coding
+              agent all read the same rules, so a check gives the same result everywhere.
             </Translate>
           </p>
         </div>
@@ -260,7 +260,7 @@ export default function Home() {
       description={translate({
         id: "home.meta.description",
         message:
-          "The open content engine for people and AI agents. kapi reads your project's files, keeps the rules they are written by in a context graph, and checks every edit against it, from the desktop app, the command line or an agent. Built on neokapi, in Go.",
+          "The open content engine for people and AI agents. kapi reads your project's files, stores the rules they follow in a context graph, and checks every edit against those rules, from the desktop app, the command line or an agent. Built on neokapi, in Go.",
       })}
     >
       <StructuredData />

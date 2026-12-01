@@ -605,7 +605,7 @@ function AbCaseView({ c }: { c: AbCase }): ReactElement {
       </div>
       <div style={{ ...styles.legend, marginBottom: 0 }}>
         <span>
-          <span style={styles.kept}>green</span> keeps the approved wording (
+          <span style={styles.kept}>green</span> uses the approved wording (
           {c.keep.slice(0, 2).join(", ")})
         </span>
         <span>
@@ -759,7 +759,7 @@ export default function Coordinate(): ReactElement {
   return (
     <Layout
       title="Reuse report"
-      description="What kapi reuses from a content memory when a source changes, and what it refuses to reuse."
+      description="What kapi reuses from a content memory when a source changes, and what it does not reuse."
     >
       <main className="container margin-vert--lg">
         <h1>Translation reuse report</h1>
@@ -939,10 +939,10 @@ export default function Coordinate(): ReactElement {
               Scored as one block the paragraph is {seg.blockScore}%, so the old rule reused it and
               wrote the outdated billing terms back into the file. Split into sentences,{" "}
               {seg.reusable} of {seg.segments.length} keep their approved Norwegian and {seg.moved}{" "}
-              goes to a translator. Both measurements are useful: the block score answers whether
-              the paragraph changed, the sentence split answers which part changed and what still
-              stands. The changed sentence is also a better unit to send to a model, because it
-              arrives with its two approved neighbours as context.
+              goes to a translator. Both measurements are useful. The block score shows whether the
+              paragraph changed. The sentence split shows which part changed and which parts still
+              apply. The changed sentence is also a better unit to send to a model, because it is
+              sent with its two approved neighbours as context.
             </p>
           }
         >
@@ -967,8 +967,8 @@ export default function Coordinate(): ReactElement {
                 {seg.approved}
               </div>
               <p style={{ ...styles.slug, marginTop: ".9rem", marginBottom: 0 }}>
-                What the old rule wrote is this paragraph unchanged. Its middle sentence still says{" "}
-                <em>dagen f&oslash;r</em> (the day before) while the English now says three days.
+                What the old rule wrote is this paragraph unchanged. Its middle sentence still reads{" "}
+                <em>dagen f&oslash;r</em> (the day before), while the English reads three days.
               </p>
             </div>
           </div>
@@ -1033,8 +1033,8 @@ export default function Coordinate(): ReactElement {
           }
         >
           <p style={{ ...styles.prose, marginBottom: ".8rem" }}>
-            kapi stores a fingerprint of the voice profile and term rules that were in force when a
-            translation was approved, and compares it with the fingerprint in force now.
+            kapi stores a fingerprint of the voice profile and term rules that applied when a
+            translation was approved, and compares it with the fingerprint of the current rules.
           </p>
           <div style={styles.scroll}>
             <table style={styles.table}>
@@ -1080,15 +1080,15 @@ export default function Coordinate(): ReactElement {
 
         <Eval
           n={4}
-          title="What reaches the model"
+          title="What is sent to the model"
           question="When an old translation is offered, does it actually appear in the prompt, and does the prompt cache key change so a cached answer is not served after the reference changes?"
           result={
             <p style={styles.prose}>
               In each of the {offeredCount} offered cases the prompt gains a section and the cache
               key changes. In each of the {withheldCount} withheld cases the two prompts are
               identical and the cache key is unchanged. A test asserts both directions, because a
-              reference that reached the model without moving the cache key would be correct once
-              and stale afterwards.
+              reference that was sent to the model without changing the cache key would be correct
+              once and stale afterwards.
             </p>
           }
         >
@@ -1141,12 +1141,11 @@ export default function Coordinate(): ReactElement {
                 The blind judge said {ab.judgeWith} for the reference arm, {ab.judgeWithout} against
                 and {ab.judgeTie} ties, which is not evidence of anything yet: agreement with a
                 human has not been measured, and the judge is a small local model. It is also asked
-                the wrong question for this purpose. It sees the English and the two candidates, not
-                the approved wording, so on the subscription case it preferred <em>plan</em> over{" "}
-                <em>abonnement</em> — a defensible translation of the English and the wrong word for
-                this product. Consistency is not visible to a judge that does not know what was
-                agreed, which is why the measurement above it is a string check rather than an
-                opinion.
+                the wrong question for this purpose. Its prompt holds the English and the two
+                candidates and omits the approved wording, so on the subscription case it preferred{" "}
+                <em>plan</em> over <em>abonnement</em> — a defensible translation of the English and
+                the wrong word for this product. A judge without the approved wording cannot score
+                consistency, so the measurement above it is a string check.
               </p>
             </>
           }
@@ -1161,16 +1160,16 @@ export default function Coordinate(): ReactElement {
             <div style={styles.factRow}>
               <span style={styles.factKey}>Judge</span>
               <span>
-                <code>{ab.judge}</code> ({ab.judgeFamily}). Refused at startup if it shares a family
-                with the model under test, because a model grading its own family prefers itself
-                measurably. Blind: it never sees which candidate had the reference, nor the
-                reference, and the display order alternates.
+                <code>{ab.judge}</code> ({ab.judgeFamily}). The run fails at startup if the judge
+                shares a family with the model under test, because a model grading its own family
+                prefers itself measurably. Blind: its prompt omits the reference and which candidate
+                had it, and the display order alternates.
               </span>
             </div>
             <div style={styles.factRow}>
               <span style={styles.factKey}>Consistency check</span>
               <span>
-                A whole-word search for the approved wording and for the word a model reaches for
+                A whole-word search for the approved wording and for the word a model often uses
                 instead. Deterministic, so this half cannot be wrong about itself. It matches whole
                 words rather than substrings, because Norwegian <em>handlekurven</em> contains{" "}
                 <em>kurven</em>, and the first version of this check scored every drift as a match.
@@ -1275,8 +1274,8 @@ export default function Coordinate(): ReactElement {
                 reference is doing the work — but it is two runs, not a distribution.
               </p>
               <p style={styles.prose}>
-                Terminology is scoped to each call the same way: this collection is governed by{" "}
-                {ab.batched.termRulesAtCoordinate} term rules and a call carries the{" "}
+                Terminology is scoped to each call the same way: {ab.batched.termRulesAtCoordinate}{" "}
+                term rules apply to this collection, and a call sends the{" "}
                 {ab.batched.termRulesSentBatched} its own text could use. Tokens are the smaller
                 saving; the larger is that the rules which do bite are not buried among the ones
                 that cannot.

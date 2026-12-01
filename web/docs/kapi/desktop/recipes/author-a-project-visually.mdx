@@ -2,7 +2,7 @@
 id: author-a-project-visually
 title: "Author a project visually"
 sidebar_label: "Author a project"
-description: "Create and shape a kapi project in Kapi Desktop: add the content it governs, bind its voice profile and coordinates in Project Settings, and declare languages only if you translate, without hand-editing YAML."
+description: "Create and shape a kapi project in Kapi Desktop: add its content, bind its voice profile and coordinates in Project Settings, and declare languages only if you translate, without hand-editing YAML."
 hide_table_of_contents: true
 ---
 
@@ -10,8 +10,8 @@ import { ThemedVideo } from "@neokapi/docs-shared";
 
 # Author a project visually
 
-**Goal:** set up a project in Kapi Desktop: the content it governs, the voice
-and coordinates that govern it and, if you translate, its languages. You end
+**Goal:** set up a project in Kapi Desktop: its content, the voice and
+coordinates that apply to that content and, if you translate, its languages. You end
 with the same committable `kapi.yaml` recipe that `kapi init` writes.
 
 For the project model itself (the recipe, the state directory, how commands
@@ -43,21 +43,21 @@ find a project), see [Projects](/kapi/projects) and
    the **default point** on the declared axes (a `brand`, and any axis you add),
    and declare **profiles** for a product that ships on several channels. The
    **Context** hub then shows what resolved: the voice at each point, and the
-   terms and content memory the project holds.
+   terms and content memory the project stores.
 4. **Declare languages, if you translate.** Add target languages in **Project
    Settings**. The home then shows per-language coverage, and **Bring up to
    date** runs the project's default flow to the ship gates, the same loop as
    `kapi up`. A project that translates nothing is complete without this step.
 5. **Commit the recipe.** Commit `kapi.yaml` and the agent configuration so the
    CLI and desktop use the same project settings. `.kapi/` is ignored by
-   default. Project context lives in your workspace, and
-   [`kapi context sync`](/kapi/context-portability) is how it reaches another
+   default. Project context is stored in your workspace, and
+   [`kapi context sync`](/kapi/context-portability) shares it with another
    machine or a teammate.
 
 ## What the desktop adds
 
-The app keeps the project's shape in view: which patterns match which files,
-the format of each, and what governs each point. It validates the recipe as you
+The app keeps the project's structure in view: which patterns match which
+files, the format of each, and the guidance that applies at each point. It validates the recipe as you
 go. The result is an ordinary `kapi.yaml` recipe, so `kapi` on the command line
 and in CI drives the same project.
 

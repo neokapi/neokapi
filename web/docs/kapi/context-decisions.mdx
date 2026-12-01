@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Growing context
-description: "An assistant notes what the project's files do and what you change; each note arrives as a suggestion; you keep or drop it with kapi rules, widen it with kapi context review, and reset goes back to an earlier state."
+description: "An assistant records the wording the project's files use and the changes you make. Each note is added as a suggestion. You keep or drop it with kapi rules, widen it with kapi context review, and reset the context to an earlier state."
 keywords: [kapi, context, rules, note, suggest, review, keep, drop, choose, widen, reset, suggestion, rule, contested, evidence, terms, content memory, agent, session]
 ---
 
@@ -11,7 +11,7 @@ import { PhaseFlow } from "@neokapi/docs-shared";
 
 A new project starts with no terms, voice profile or approved wording. Its
 context grows as you work: an assistant suggests the name the files always use,
-or the word you changed in its draft, and records it. Each note arrives as a
+or the word you changed in its draft, and records it. Each note is added as a
 **suggestion**. Checks report a suggestion from the moment it is recorded, and you
 decide about it when it suits you. A suggestion you keep becomes a **rule**.
 
@@ -21,7 +21,7 @@ decide about it when it suits you. A suggestion you keep becomes a **rule**.
     { label: "suggestion", sub: "checks report it, none fails", role: "annotate", edge: "recorded" },
     { label: "rule", sub: "a check fails on it", role: "qa", edge: "a person keeps it" },
   ]}
-  caption="A note arrives as a suggestion that checks report at once; it becomes a rule when a person keeps it."
+  caption="A note is added as a suggestion that checks report at once. It becomes a rule when a person keeps it."
 />
 
 In Kapi Desktop you decide on the **Decide** page and go back to an earlier
@@ -29,11 +29,11 @@ state from **Sessions**, under Assistants in Project Settings. On the command li
 
 | Command | Does |
 | --- | --- |
-| `kapi context suggest` | record what kapi can see in the project's files as suggestions |
-| `kapi rules` | decide about each suggestion, list the rules in force, narrow or drop one |
+| `kapi context suggest` | record patterns kapi finds in the project's files as suggestions |
+| `kapi rules` | decide about each suggestion, list the rules that apply, narrow or drop one |
 | `kapi context review` | the same decisions, as an assistant records them, and applying a rule more widely |
 | `kapi context reset --before <when>` | go back to how the context stood at an earlier point |
-| `kapi context note` | record what you noticed, or what a person changed (an assistant runs this) |
+| `kapi context note` | record what you found, or what a person changed (an assistant runs this) |
 | `kapi context log` | list what was recorded, or what one assistant session recorded |
 
 ## An assistant notes as it works
@@ -59,8 +59,8 @@ with spaces, hyphens and capitals. This note avoids `Quick cast`, `Quick-cast`
 and `QuickCast`. The lower-case `quickcast` stays allowed, because it is often
 the name's own slug; name it in `--instead-of` when the project avoids it too.
 
-A note holds only where the assistant saw it: in the part of the project the
-file in `--seen-in` belongs to. Applying it more widely is a person's decision
+A note applies only where the assistant found it: in the part of the project
+the file in `--seen-in` belongs to. Applying it more widely is a person's decision
 in review.
 
 Everything one assistant run records belongs to its **session**. An assistant
@@ -81,10 +81,10 @@ kapi context note --withdraw 0n794e2gk7 --why "recorded the wrong way round"
 
 ## Suggestions from your files {#what-kapi-sees-in-the-files}
 
-`kapi context suggest` reads the files the recipe declares and records what it
-can see in them, with no AI model:
+`kapi context suggest` reads the files the recipe declares and records the
+patterns it finds in them, with no AI model:
 
-| It sees | It suggests |
+| It finds | It suggests |
 | --- | --- |
 | one word written more than one way, such as `e-mail` and `email` | the form written most often, instead of the others |
 | three or more words a starter voice pack avoids, in a project that binds no voice | a note naming the pack and the words |
@@ -96,12 +96,12 @@ kapi context suggest --dry-run   # print them and record nothing
 kapi context suggest --ai        # then ask the connected AI model as well
 ```
 
-Each suggestion is noticed by kapi, with the counts and a quote from the
-files, and waits for you in review like an assistant's note. You decide about
+Each suggestion is recorded as found by kapi, with the counts and a quote from
+the files, and is listed in review like an assistant's note. You decide about
 each one. Running the command again records nothing new, and a suggestion you
 dropped stays dropped.
 
-With `--ai`, kapi then asks the connected AI model about the same blocks,
+With `--ai`, kapi then sends the same blocks to the connected AI model,
 through `term-extract` and `voice-infer`, and records what the model proposes
 the same way. A term is recorded when it appears in two or more blocks exactly
 as the model wrote it; a term spelled more than one way in the files is left to the
@@ -109,14 +109,14 @@ spelling suggestion in the table. A name with spellings to
 avoid, such as `Harbor Help`, becomes a term rule; a single word becomes a
 note naming the term. Each voice measure the model reads becomes a note that
 names it, such as `(sentence_length: short)`; in a project that binds a voice,
-no voice measures are recorded. These suggestions are noticed by
-kapi with the model's name, and the line before them names the model, the
+no voice measures are recorded. These suggestions are recorded as found by
+kapi with the model's name, and the line before them shows the model, the
 blocks it read and the tokens the provider reported. The model reads a
 bounded sample of a large project. A project that declares redaction has it
 applied before the model reads anything. With no AI provider configured, or
-no key for the one configured, the command refuses before it records anything;
+no key for the one configured, the command fails before it records anything;
 `kapi models setup` connects one. `--dry-run` with `--ai`
-still asks the model and records nothing. In Kapi Desktop, **Deeper look with
+still calls the model and records nothing. In Kapi Desktop, **Deeper look with
 AI** on the Overview does the same.
 
 ## A suggestion never stops your work
@@ -124,7 +124,8 @@ AI** on the Overview does the same.
 Checks report a suggestion at once: `kapi context <path>` lists it under
 *Suggested, not yet established*, and checks report text that goes against it.
 No check fails on it and no score changes until it becomes a rule. A
-suggestion nobody answers stays reported, so nothing here has to be cleared.
+suggestion that nobody decides about stays reported, so nothing here has to be
+cleared.
 
 ## Deciding with kapi rules {#deciding-with-kapi-rules}
 
@@ -132,9 +133,9 @@ suggestion nobody answers stays reported, so nothing here has to be cleared.
 kapi rules
 ```
 
-In a terminal, `kapi rules` asks one question per suggestion. For a name the
+In a terminal, `kapi rules` shows one question per suggestion. For a name the
 files write more than one way, the options are the forms, each with the blocks
-and files that use it. Before you answer, it says what keeping the marked form
+and files that use it. Before you answer, it shows what keeping the marked form
 does: how many blocks a check then reports, and where the rule applies.
 
 ```
@@ -149,9 +150,9 @@ does: how many blocks a check then reports, and where the rule applies.
 k keep, n not a rule, l later, 1-5 pick another, q quit:
 ```
 
-A number marks another form and says again what keeping it does. **Other…**
+A number marks another form and shows again what keeping it does. **Other…**
 takes a form you type. `k` keeps the marked form, `n` sets the suggestion
-aside as not a rule, and `l` leaves it waiting. Outside a terminal, `kapi
+aside as not a rule, and `l` leaves it for later. Outside a terminal, `kapi
 rules` prints the same questions, and the decisions take the id:
 
 ```bash
@@ -160,7 +161,7 @@ kapi rules --drop 0rbavbp7cv
 kapi rules --later 0rbavbp7cv
 ```
 
-`kapi rules list` lists the rules in force, one line each, grouped as names,
+`kapi rules list` lists the rules that apply, one line each, grouped as names,
 words, tone and suggested:
 
 ```
@@ -186,8 +187,8 @@ more widely.
 kapi context review
 ```
 
-In a terminal, review asks about each suggestion in turn and shows the
-evidence behind it:
+In a terminal, review shows each suggestion in turn with the evidence behind
+it:
 
 ```
 [1/2] 0pjby7f9fx  Write Quickcast, not Quick cast, Quick-cast or QuickCast.
@@ -200,7 +201,7 @@ Each answer is recorded as you give it, so quitting part way keeps what you
 decided.
 
 Run anywhere else, such as in a script or by an assistant, review lists what
-is waiting since you last looked, with the id each decision takes:
+was added since you last looked, with the id each decision takes:
 
 ```
 Since you last looked (Tuesday 22 September 09:14):
@@ -228,11 +229,11 @@ Suggested
 ```
 
 The sections come in the order you read them: disagreements that need you,
-the rules that came into force and what they rest on, suggestions grouped by
+the rules that were established and the evidence behind them, suggestions grouped by
 theme (names and spellings, words to avoid, how the project writes), content
 drifting away from a rule, and the project in numbers.
 
-Reviewing moves your "since you last looked" marker, which kapi keeps on this
+Reviewing moves your "since you last looked" marker, which kapi stores on this
 machine and never in the project. `--peek` leaves it where it is, `--since`
 reads from a date instead, and an assistant reading the list never moves it.
 `--json` prints the same sections for a program. Kapi Desktop shows the same
@@ -240,8 +241,8 @@ list when you open a project's Context.
 
 ## Keeping a rule {#keeping-is-what-makes-a-rule-bind}
 
-Name a suggestion by its id. Any start of an id that names one suggestion will
-do, and `--keep` repeats:
+Select a suggestion by its id. Any prefix of an id that matches one suggestion
+works, and `--keep` repeats:
 
 ```bash
 kapi context review --keep 0pjby7nz7z
@@ -252,17 +253,17 @@ kapi context review --keep 0pjby7nz7z
   written to the project's terms store
 ```
 
-A rule you keep is in force from then on, in every command that reads the
-project's context, on any branch and in any worktree. A use of the word it
+A rule you keep applies to every later command that reads the project's
+context, on any branch and in any worktree. A use of the word it
 avoids fails a check, unless the rule is advisory, in which case it reports.
 
-Change the rule as you keep it, and say why:
+Change the rule as you keep it, and record why:
 
 ```bash
 kapi context review --keep 0pjby7nz7z --use "module" --advisory --note "house style"
 ```
 
-Keep everything one session suggested that nothing disagrees with:
+Keep everything one session suggested that no other suggestion contradicts:
 
 ```bash
 kapi context review --session s4980103f5148 --keep all
@@ -274,8 +275,8 @@ kapi context review --session s4980103f5148 --keep all
 kapi context review --drop 0pjby7f9fx --note "we say it both ways on purpose"
 ```
 
-Checks stop reporting a dropped suggestion at once. Dropping a rule already in force
-takes it back out of the project's terms or content memory, so checks stop
+Checks stop reporting a dropped suggestion at once. Dropping an established rule
+removes it from the project's terms or content memory, so checks stop
 failing on it. The record stays either way, so the same suggestion is
 recognisable the next time somebody makes it.
 
@@ -285,7 +286,7 @@ one.
 ## How a suggestion becomes a rule {#how-a-suggestion-becomes-a-rule}
 
 Keeping is the direct way. A suggestion also becomes a rule when your own work
-backs it and nothing contradicts it:
+confirms it and nothing contradicts it:
 
 - you change wording toward it, and an assistant records your change
   (`kapi context note --from widget --to component --seen-in docs/guide.md`);
@@ -306,8 +307,8 @@ counts:
 
 Evidence against a suggestion is a change away from it, its withdrawal, or
 your content moving to a form it avoids after it was recorded. Any of these
-beside evidence from you leaves the suggestion waiting for you to decide. Time
-alone makes nothing a rule.
+beside evidence from you leaves the suggestion open for you to decide. A
+suggestion never becomes a rule because time passes.
 
 ## When two suggestions disagree
 
@@ -320,23 +321,23 @@ kapi context review --choose 0njy7pxnst
 ```
 
 The side you choose is kept and the other is dropped. `--keep all` for a
-session leaves a contested suggestion where it is and says so.
+session skips a contested suggestion and reports that it did.
 
-A suggestion that contradicts a rule is contested too, and the rule stays in
-force. When you change wording against a rule yourself, the rule is contested:
+A suggestion that contradicts a rule is contested too, and the rule still
+applies. When you change wording against a rule yourself, the rule is contested:
 it reports instead of failing, so your own edit never fails your build. Keep
 the rule again, or drop it, to settle it.
 
-## Where a rule holds
+## Where a rule applies {#where-a-rule-holds}
 
-A rule holds where its evidence was seen: a term noticed in one product's
-reference pages holds for that product, and stays out of another product's
-tutorials. Evidence alone never widens a rule, and an assistant's note holds
-only where the assistant saw it until a person applies it more widely. The [Context](/kapi/context#the-context-space) page explains how the
+A rule applies where its evidence was found: a term found in one product's
+reference pages applies to that product, and not to another product's
+tutorials. Evidence alone never widens a rule, and an assistant's note applies
+only where the assistant found it until a person applies it more widely. The [Context](/kapi/context#the-context-space) page explains how the
 recipe divides a project.
 
-Apply a rule more widely as you keep it, or later, by naming a rule already in
-force:
+Apply a rule more widely as you keep it, or later, by giving the id of an
+established rule:
 
 ```bash
 kapi context review --keep 0pjby7nz7z --widen-to project     # across this project
@@ -344,10 +345,10 @@ kapi context review --keep 0pjby7nz7z --widen-to workspace   # in every project 
 kapi context review --keep 0pjby7nz7z --widen-to mode        # across every mode, the rest unchanged
 ```
 
-A rule applied to the workspace holds in every project you work on, and
-`kapi context sync` carries it to every machine that syncs the project. A
-project with its own decision about the word keeps it, because the more
-specific answer wins.
+A rule applied to the workspace applies in every project you work on, and
+`kapi context sync` copies it to every machine that syncs the project. A
+project with its own decision about the word keeps that decision, because the
+more specific decision wins.
 
 ## Going back to an earlier state
 
@@ -371,7 +372,7 @@ instant, or an id from `kapi context log`. Everything recorded from that point
 on is set aside, including what people decided since, and the project's terms,
 approved wording and voice are rebuilt as they stood. Nothing is erased: what
 was set aside stays in the history marked `reset`, and the reset is recorded
-too, so resetting to before it brings everything back. `--dry-run` says what
+too, so resetting to before it brings everything back. `--dry-run` lists what
 would be set aside without doing it.
 
 Reset works on the whole context from a point onward. To change one rule,
@@ -381,8 +382,9 @@ decide again in review.
 
 People and assistants both record notes. Only a person keeps, drops or chooses
 a suggestion, changes somebody else's suggestion, applies a rule more widely,
-imports into the project's store, or resets. kapi refuses these from an assistant and
-tells it to ask you to run `kapi context review`. The evidence of a merge, and
+imports into the project's store, or resets. kapi rejects these from an
+assistant, and the error message instructs the assistant to have you run
+`kapi context review`. The evidence of a merge, and
 the rules it settles, are recorded as kapi acting for the merge, never as an
 assistant.
 
@@ -396,7 +398,7 @@ and groups its notes under one session. For shell commands, kapi recognises
 supported agent hosts from their environment and assigns an assistant identity
 and session automatically. Three variables cover the rest:
 
-| Variable | Says |
+| Variable | Sets |
 | --- | --- |
 | `KAPI_ACTOR` | `agent` or `person`, for a shell kapi would otherwise read the other way |
 | `KAPI_AGENT_NAME` | what the assistant is called, for a host kapi does not recognise |
@@ -405,7 +407,7 @@ and session automatically. Three variables cover the rest:
 When the host provides no session id, kapi derives one from the process tree,
 so the commands of one run share a session. On Windows, where that information
 is unavailable, each command is its own session unless `KAPI_AGENT_SESSION` is
-set. When kapi cannot tell, it treats the caller as an assistant, so what it
+set. When kapi cannot identify the caller, it treats the caller as an assistant, so what it
 records stays a suggestion for you to review.
 
 ## `kapi apply` writes the same history
@@ -418,16 +420,16 @@ same context, and appear in `kapi context log` beside the rest:
   applied with `kapi apply`
 ```
 
-A person's changes are in force at once. An assistant's term, content-memory
-and recipe changes are refused, through the MCP `apply_edits` tool and through
+A person's changes apply at once. An assistant's term, content-memory
+and recipe changes are rejected, through the MCP `apply_edits` tool and through
 `kapi apply` from its shell alike, because writing a rule directly is a
 person's decision. The assistant records the rule with
-`kapi context note` instead, and you keep it. `kapi store import` also puts
-context in force directly, and records each file it read.
+`kapi context note` instead, and you keep it. `kapi store import` also adds
+context directly, and records each file it read.
 
 ## What to read next
 
 - [Context](./context.mdx): what applies before you write, and where a rule
-  holds.
+  applies.
 - [Sharing context](./context-portability.mdx): `kapi context sync`, and
-  carrying a project's context in one file.
+  storing a project's context in one file.

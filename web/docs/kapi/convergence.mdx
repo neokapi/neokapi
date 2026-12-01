@@ -16,25 +16,25 @@ has one command for catching up: **`kapi up`**.
 
 `kapi up` runs **the kapi loop**. The loop has two halves with a gate between
 them. The first half gets the source right: it runs the voice and terminology
-checks on what you wrote and holds until the source clears its bar. The second
+checks on what you wrote and stops there until the source passes its bar. The second
 half catches every language up to that source. It reuses what you've translated
 before, translates the rest with AI and checks what it produced. The source comes
-first because a defect in the source is copied into every target language. What
-a machine cannot decide **waits for review** by a person, and `kapi up` still
+first because a defect in the source is copied into every target language.
+Work that needs a person's judgement **waits for review**, and `kapi up` still
 finishes. A monolingual project stops after the first half.
 
 You declare what *caught up* means in the recipe: the target languages, the
 flow that produces them and the gates a language must clear to ship. Every run
-compares the working tree with that declaration and closes what it can.
+compares the working tree with that declaration and completes the work it can.
 
 Three roles, kept separate:
 
 - **The loop produces**: `kapi up` drives each block as far up its lifecycle
   as a flow can take it unaided (typically to *translated*).
-- **Review promotes**: a person advances a block past what a machine can decide
-  (*translated → approved*).
-- **The gate releases**: it changes no content. It answers one question: *is
-  this locale shippable?*
+- **Review promotes**: a person advances a block past the highest rung a
+  machine can set (*translated → approved*).
+- **The gate releases**: it changes no content. It checks one thing: *is this
+  locale shippable?*
 
 :::note[The formal name]
 The model behind the loop (derived state, the lifecycle ladders, coverage
@@ -42,7 +42,7 @@ gates) is called **convergence**: each `kapi up` pass converges the working
 tree on the state the recipe declares, the way `terraform apply` converges
 infrastructure on a program. The
 [architecture pages](/contribute/architecture/context/c-04-block-state-and-decisions), the
-run's event stream, and the `--json` output keep that vocabulary. In these pages, the
+run's event stream, and the `--json` output use that vocabulary. In these pages, the
 term is *the loop*.
 :::
 
@@ -84,12 +84,12 @@ Source content has its own, shorter ladder:
 The recipe and the JSON reports spell the approved rung `established`, so a
 gate threshold on it reads `established: 80`.
 
-Where state is recorded depends on the file that carries it. A plain target file
+Where state is recorded depends on the file that stores it. A plain target file
 (JSON, an XLIFF, …) records only that a target is present, so a file-based project
-reads a present target as *translated*. The higher rungs need a carrier that can
-hold them. *Approved* comes from an approval recorded in the project's
+reads a present target as *translated*. The higher rungs need a format that can
+store them. *Approved* comes from an approval recorded in the project's
 [block-state record](#review-the-state-record) (below), and a
-`.kpz` parcel carries the full status across a hand-off.
+`.kpz` parcel stores the full status for a hand-off.
 
 ## The gate: coverage thresholds
 
@@ -105,8 +105,8 @@ ship_gate: { translated: 100, established: 80 }
 This reads *"every block translated, and the important 80% approved; ship the long
 tail machine-translated."* A bare `100% approved` is the strictest form.
 
-Gates can be selected by rule, so different collections or locales answer to
-different bars (the most specific matching rule wins). Where a rule names a
+Gates can be selected by rule, so different collections or locales can have
+different bars (the most specific matching rule wins). Where a rule lists a
 collection, each collection in a locale is judged on its own:
 
 ```yaml
@@ -124,14 +124,14 @@ A gate is a **release** check you opt into (see below).
 
 ### Ship states {#ship-states}
 
-A locale that ships is named by the ladder rung it ships at. A locale that does
+A locale that ships is labelled with the ladder rung it ships at. A locale that does
 not ship is withheld:
 
 | State | What it means |
 | --- | --- |
 | **approved** | The locale clears its approval gate (`established_gate` / `established_gates`): a person approved the content. |
 | **translated** | The locale clears its ship gate and no approval gate: translated, with its checks green, and shipped as AI translation. |
-| **withheld** | The locale does not ship. It is short of its gate, or it holds stale wording, a translation a reviewer turned down, a failing check, or terms that were not checked. These hold a locale back even when no gate matches it. |
+| **withheld** | The locale does not ship. It is short of its gate, or it contains stale wording, a translation a reviewer turned down, a failing check, or terms that were not checked. Any of these withholds a locale even when no gate matches it. |
 | **not gated** | No gate matches the locale, and nothing withholds it. |
 
 You choose what a project delivers with its ship gate: `{ translated: 100 }`
@@ -222,8 +222,8 @@ Read the loop left to right:
    the prompt as reference, under the same governing context. The redraft keeps
    that accepted wording where it still fits. Protected terms stay protected.
 4. **Hold at the target ship-gate.** A locale that clears its `ship_gate` is
-   shippable. Whatever a machine cannot decide **waits for review** and does not
-   ship.
+   shippable. Whatever needs a person's judgement **waits for review** and does
+   not ship.
 
 A gate never *fails*. It holds work and routes it to a person, through the
 source-review worklist or the target review queue, and the command still exits
@@ -247,11 +247,11 @@ kapi status
 # 1 of 2 ready to ship
 ```
 
-A project connected to a convergence venue gets two more lines, and they answer
-different questions. **Content** is a position: what is here and what is there.
+A project connected to a convergence venue gets two more lines, and they report
+different things. **Content** is a position: what is here and what is there.
 A transfer resolves it. **Governance** is an identity: which context, terms and
-decisions are in force. When two identity hashes differ, they say nothing about
-distance or direction. The line reports that a component moved, and you judge
+decisions apply. A difference between two identity hashes shows neither
+distance nor direction. The line reports that a component moved, and you judge
 what that means for work already written.
 
 ```bash
@@ -286,7 +286,7 @@ Without `defaults.flow`, `up` runs the built-in default flow (content-memory
 reuse, then AI translate), so a recipe needs no flow YAML to catch up.
 The translate step reads the content memory too. With `reuse: prior` (its
 default), a block whose source was edited gets the translation approved for its
-earlier wording as reference, when the same governing context is in force.
+earlier wording as reference, when the same governing context applies.
 `reuse: none` turns that read off for a cheap run.
 
 ```bash
@@ -320,8 +320,8 @@ locales still short of their gate, then runs the project's bound checks over wha
 was produced. A block with failing findings (dropped placeholders, terminology
 violations) still counts as *translated*, and the finding keeps its locale from
 shipping until it is fixed. The percentages describe the content. The verdict
-says what a check withholds, and `kapi status` and `kapi status --ship` run the
-same checks and reach the same verdict. The loop stops when every gated locale
+shows what a check withholds, and `kapi status` and `kapi status --ship` run the
+same checks and return the same verdict. The loop stops when every gated locale
 is shippable, when a pass makes no progress, or when it reaches the pass cap
 (default 5, `--passes N`). Whatever cannot be advanced unaided **waits for
 review**: it is reported as awaiting a person and the command still exits zero.
@@ -333,16 +333,16 @@ Its drafts are kept in the project's [workspace](/kapi/project-store), outside t
 checkout. `kapi status`, the review worklist, `kapi inspect`, `kapi apply` and
 Kapi Desktop's review pane all read and edit them there. An edit to a language
 that has no file yet is kept there too, so no edit delivers a file the gate
-withholds. The drafts reach the language's files when the language is delivered:
+withholds. The drafts are written to the language's files when the language is delivered:
 by the run in which it clears its gate, or by `kapi merge`. Deleting
 the checkout's `work/` loses none of them, and a project that
 [shares its context](/kapi/context-portability) shares them too.
 
 A language's file can also appear another way: you write it, `kapi pull` or a
 checkout brings it, or you switch the recipe to `materialize: manual` and a pass
-writes it. From then on, the file holds the language. The next `kapi up` drops
+writes it. From then on, the file stores the language. The next `kapi up` drops
 the kept drafts the file supersedes and keeps any wording a person or an agent
-wrote that the file does not hold; `kapi status` lists that wording, and
+wrote that the file does not contain; `kapi status` lists that wording, and
 `kapi merge` writes it into the file.
 
 Before each pass, `up` re-syncs the project block store with the working tree:
@@ -362,29 +362,29 @@ stream.
 The plan prices the flow the pass would run. A pass reads the source documents,
 fills from the content memory where the flow recycles, and drafts the remainder
 where the flow drafts. A block costs a provider call when the corpus has no
-answer for its source *and* the configured flow reaches a provider, whatever a
-target file holds. A flow that only recycles leaves the blocks the corpus cannot
-answer **out of reach**. The plan reports them without a price, because that run
+match for its source *and* the configured flow calls a provider, whatever a
+target file contains. A flow that only recycles leaves the blocks with no corpus
+match **out of reach**. The plan reports them without a price, because that run
 will not touch them or call a provider. The plan lists three kinds of work
 separately: missing blocks, **stale** ones (a decision's source moved) and
 **unanswered** ones (a target the record does not pair with its source). They
 mean different things to you, and the run prices them the same way.
 
-The plan prices only the languages a pass works on. The loop passes over a
-language while it holds work: a block with no translation, a stale or rejected
+The plan prices only the languages a pass works on. The loop processes a
+language while the language has work: a block with no translation, a stale or rejected
 block, a block failing the bound checks, or a gate the language does not meet. A
-language with none of these keeps what it holds, so its unanswered blocks cost
+language with none of these keeps its current content, so its unanswered blocks cost
 nothing this run and the plan reports nothing to draft for it.
 
-A block the project store already holds a draft for costs nothing further. The
+A block the project store already has a draft for costs nothing further. The
 drafting step checks the store before it calls a provider. It reuses a stored
 translation of the same source when that translation was made under the
 configuration and governing context the step would use now. The plan counts such
-a block under **stored drafts** and quotes no tokens for it. A language held back
-by its gate reads this way on every run after the one that drafted it, so you pay
-for its drafts once. The workspace keeps each draft waiting for review together
+a block under **stored drafts** and quotes no tokens for it. A language withheld
+by its gate is priced this way on every run after the one that drafted it, so you
+pay for its drafts once. The workspace stores each draft pending review together
 with the details the drafting step matches on, so a run in a checkout whose
-the checkout's `work/` was deleted reuses them at no cost. A changed model, prompt, voice
+`work/` was deleted reuses them at no cost. A changed model, prompt, voice
 profile or term rule, or an edited sentence, puts the block back under **drafted
 by flow**.
 
@@ -404,8 +404,8 @@ Not yet up to date: some languages wait for review (never a build failure).
 Locales are independent within a pass, so `up` catches them up **concurrently**:
 `--jobs N` sets how many run at once (default 4; recipe override `defaults.jobs`;
 `--jobs 1` runs them one at a time). At the end of each pass, kapi waits for
-every locale, then re-derives coverage, runs the checks and decides which blocks
-wait for review, once for all locales together.
+every locale, then re-derives coverage, runs the checks and determines which
+blocks wait for review, once for all locales together.
 
 <LanesDiagram
   lanes={[
@@ -413,7 +413,7 @@ wait for review, once for all locales together.
     { title: "de-DE", sub: "worker", role: "translate", steps: ["recycle from memory", "AI translate", "bound checks"] },
     { title: "ja-JP", sub: "worker", role: "translate", steps: ["recycle from memory", "AI translate", "bound checks"] },
   ]}
-  caption="Within one pass, kapi up fans out per locale (--jobs); the pass barrier re-derives coverage and decides which blocks wait for review once all workers finish."
+  caption="Within one pass, kapi up fans out per locale (--jobs); the pass barrier re-derives coverage and determines which blocks wait for review once all workers finish."
 />
 
 For agents and CI, `--json` streams the run as NDJSON, one convergence event
@@ -441,7 +441,7 @@ kapi status
 Edit one source string. No flag is set and no state is written. The next
 derivation reads the working tree and compares each decision with the source it
 approved. The edited block's basis differs from its current source, so it reads
-as *stale*. It holds a target, so it sits at *draft*, but that target translates
+as *stale*. It has a target, so it sits at *draft*, but that target translates
 a sentence that is gone from the project, and the approval bound to the old
 pairing does not apply:
 
@@ -497,11 +497,11 @@ is the exception. Someone wrote that pairing on purpose, so kapi keeps it as it
 stands.
 
 For a translation nobody has reviewed, the source it was made from is in the
-record of the run that wrote it, which the project's context keeps beside its
+record of the run that wrote it, which the project's context stores beside its
 decisions. In a project that shares its context through a backend, a fresh
 clone reads that context with
 [`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend).
-Until it does, `kapi up` and `kapi status` say so in one line, and a source
+Until it does, `kapi up` and `kapi status` print one line about it, and a source
 edited before the clone's first pass is not graded stale there:
 
 ```bash
@@ -538,12 +538,12 @@ stay separate, each with its own command or setting:
   memory and terminology, always-on).
 
 In a **file-only** project the loop runs locally. The open-source `kapi`
-binary carries no server code, so this is the only venue it has. In a
+binary contains no server code, so this is the only venue it has. In a
 **server-connected** project (a recipe that declares a server venue) the same
 `kapi up` runs on the server by default: it pushes the drift, the server runs
 the loop on the org's keys and shared assets, progress streams back live into
-the same terminal view, results pull down, and blocks waiting for review land in the *team's*
-review queue. The run's event stream is identical in either venue. Whenever a
+the same terminal view, results pull down, and blocks waiting for review are added
+to the *team's* review queue. The run's event stream is identical in either venue. Whenever a
 declared venue makes the choice ambiguous, `kapi up` prints the resolved venue as
 its first line, and `kapi status` reports
 the effective venue and `server.converge` policy alongside the coverage grid.
@@ -583,13 +583,13 @@ A machine takes a block to *translated*; a person takes it to *approved*. That
 approval is an authored **decision** (who approved which exact
 translation), so kapi records it in the [project store](/kapi/project-store).
 It is durable at once, and every checkout of the project reads it. The content
-memory holds no approvals.
+memory stores no approvals.
 
 `kapi status --review` is the worklist: one queue of the blocks awaiting a
 person, each belonging to a language, and the source language is one of them
 (its rows are marked `source`). Translated blocks not yet approved are the
 derived counterpart of the loop's *waiting for review* outcome. You approve one with
-`kapi apply`, as a `decide` operation that names the source document, the block
+`kapi apply`, as a `decide` operation that identifies the source document, the block
 and the edition the worklist lists, and the revision `kapi inspect` shows for
 that edition:
 
@@ -602,17 +602,17 @@ kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/en.json","block":"save.la
 
 An approval is about a **pairing**: this rendering, *of this source*. The
 record binds both halves by revision, the same token `kapi inspect` shows: the
-translation it blesses, and the **basis**, the source it blessed that
+translation it approves, and the **basis**, the source it approved that
 translation for. Editing either side afterwards drops the block back below
 *approved*. A changed link or other inline code counts as much as a changed word. An approval
-recorded by an earlier release binds the two texts alone, and keeps answering
-that way until the block is decided again. Once recorded, coverage reads the
+recorded by an earlier release binds the two texts alone, and is read that way
+until the block is decided again. Once recorded, coverage reads the
 block as *approved*, `approved%` climbs, and a `{ established: … }` gate
 flips to shippable.
 
-A block whose **source** moved reads as *stale*. It holds a target, so it sits
+A block whose **source** moved reads as *stale*. It has a target, so it sits
 at *draft*, but the target translates the old source. `kapi status` counts it,
-the review worklist takes it back, and the locale does not ship, with or without
+the review worklist lists it again, and the locale does not ship, with or without
 a declared ship gate. No coverage threshold makes a translation of a rewritten
 sentence shippable. The
 next `kapi up` re-drafts it against the current source (priced in `--plan`, and
@@ -641,10 +641,10 @@ records a basis.
       loop: ["re-approve with kapi apply", "binds to the new pairing"],
     },
   ]}
-  caption="An approval binds to the pairing it blesses (the translation, and the source it was approved for): edit either and the block falls below approved until someone approves the new pair."
+  caption="An approval binds to the pairing it approves (the translation, and the source it was approved for): edit either and the block falls below approved until someone approves the new pair."
 />
 
-The record travels with the project through the project's context backend with
+The record is shared with the project through the project's context backend with
 [`kapi context sync`](/kapi/context-portability), or in one file with `kapi store export`. A
 server-connected project pushes it to the remote instead, where blocks waiting for review
 enter the team's assignment and review queue.

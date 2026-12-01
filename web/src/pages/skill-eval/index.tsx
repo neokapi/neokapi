@@ -251,8 +251,8 @@ const reportLabel: Record<string, string> = {
 // already in context and fails by being picked wrongly.
 const surfaceNote: Record<string, string> = {
   skill:
-    "The agent has to notice kapi is relevant. The only lever is the skill's description, and a false trigger costs more than a miss: missing a positive wastes one kapi user's prompt, firing on a code task wastes everyone's.",
-  mcp: "The agent already holds all nineteen tools, so reaching kapi is nearly free and says almost nothing. What is scored is whether it reached the tool the task called for. A wrong pick names two descriptions that are not telling each other apart.",
+    "The agent has to detect that kapi is relevant. The skill's description is the only input that affects this. A false trigger costs more than a miss: a miss wastes one kapi user's prompt, and a trigger on a code task wastes every user's.",
+  mcp: "The agent has every kapi MCP tool in context from the start, so calling kapi costs almost nothing and shows little. The score is whether it called the tool the task needed. A wrong pick points to two tool descriptions that are too similar to tell apart.",
 };
 const mono = "var(--ifm-font-family-monospace)";
 
@@ -574,7 +574,7 @@ function Detail({ r }: { r: Result }): ReactElement {
 
               {(run.mcpTools ?? []).length > 0 && (
                 <div>
-                  <div style={s.h}>Tools it reached for</div>
+                  <div style={s.h}>Tools it called</div>
                   <div style={{ display: "flex", gap: ".35rem", flexWrap: "wrap" }}>
                     {run.mcpTools!.map((t) => (
                       <Pill
@@ -1289,7 +1289,7 @@ export default function SkillEval(): ReactElement {
         <h1>Skill eval</h1>
         <p style={{ maxWidth: "68ch", fontSize: "1.05rem", lineHeight: 1.55 }}>
           An agent is handed a prompt and a workspace. Every row expands into the exact prompt, the
-          files the agent saw, the tools and commands it reached for, and a diff of what it changed.
+          files the agent read, the tools and commands it called, and a diff of what it changed.
         </p>
 
         {modes.length > 1 && (

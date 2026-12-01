@@ -1,6 +1,6 @@
 ---
 title: Add languages
-description: "Take a source-only project multilingual: declare target locales, run kapi up until every language clears its ship gate, and review what it holds back."
+description: "Take a source-only project multilingual: declare target locales, run kapi up until every language clears its ship gate, and review what it leaves for a person."
 keywords: [kapi, target languages, multilingual, kapi up, ship gate, review, coverage]
 ---
 
@@ -10,7 +10,7 @@ import { PendingMedia, PhaseFlow, ThemedImage } from "@neokapi/docs-shared";
 
 # Add languages
 
-Add a target language, and kapi keeps it caught up with the source: it reuses earlier translations, translates the rest, and holds back for review what needs a person. A language that is behind is pending work and never breaks a build.
+Add a target language, and kapi keeps it caught up with the source: it reuses earlier translations, translates the rest, and leaves what needs a person for review. A language that is behind is pending work and never breaks a build.
 
 In Kapi Desktop you add a language in **Project Settings** and click **Translate** on the project's Overview. On the command line you declare it in the recipe and run `kapi up`. An assistant can do either for you.
 
@@ -29,7 +29,7 @@ In the installed kapi, declaring a target language in the recipe also adds the l
   }}
 />
 
-2. **Translate.** On the project's **Overview**, the language standing shows one row per locale against the ship gate. Targets the content memory holds an exact match for are already filled: the app recycles them when it reads the files, and the Overview counts them, such as **12 blocks recycled**. **Plan…** previews the rest first: the blocks left to recycle, the AI work, a token estimate, nothing written. Then click the button that names the work, such as **Translate 12 blocks**; kapi runs the default flow over every locale that is short of its gate, looping until each scope ships or a gate holds it back for a person.
+2. **Translate.** On the project's **Overview**, the language standing shows one row per locale against the ship gate. Targets the content memory has an exact match for are already filled: the app recycles them when it reads the files, and the Overview counts them, such as **12 blocks recycled**. **Plan…** previews the rest first: the blocks left to recycle, the AI work, a token estimate, nothing written. Then click the button that names the work, such as **Translate 12 blocks**; kapi runs the default flow over every locale that is short of its gate, looping until each scope ships or a gate holds it back for a person.
 3. **Review.** Click a ship-gate cell to open the **Review** queue for that locale: inspect each translation, edit if needed, approve or reject. Approvals raise the approved coverage that an `{ established: … }` gate measures; the recipe spells the approved rung `established`.
 
 <PendingMedia kind="video" scene="harness/demos/kapi-desktop-projects/demo.yaml">
@@ -60,17 +60,17 @@ collections:
     target: "src/locales/{lang}"
 ```
 
-The `target:` says where a translated file goes. `kapi add` writes it for you
+The `target:` sets where a translated file goes. `kapi add` writes it for you
 (`kapi add "src/locales/en/*.json" --target "src/locales/{lang}"`), including on
-a pattern `kapi init` already added without one. It refuses a target that lands
-back inside the pattern it comes from, which would make the collection re-track
-its own output as source, and a pattern whose entry already declares a
-different target, which you change in the recipe.
+a pattern `kapi init` already added without one. It rejects two cases. The
+first is a target inside the pattern it comes from, which would make the
+collection track its own output as source. The second is a pattern whose entry
+already declares a different target; change that one in the recipe.
 
 A file belongs to the first entry in the recipe whose pattern matches it, so a
-target applies to the files its entry claims. `kapi add` counts those, names
-each other file with the entry that claims it, and refuses a pattern whose
-every file an earlier entry claims.
+target applies to the files its entry matches first. `kapi add` counts those,
+lists each other file with the entry that matched it, and rejects a pattern
+whose files all belong to earlier entries.
 
 Then catch up, inspect, and gate:
 

@@ -196,7 +196,7 @@ files write *email* five times and *e-mail* twice. The two findings are the
 uses of *e-mail*. They don't fail anything yet. Run `kapi look docs/guide.md`
 to see that file with each finding marked under its words.
 
-The last line tells you what to do next, in the order of this page: choose
+The last line shows the next step, in the order of this page: choose
 your rules, fix what fails, connect an assistant, and share the rules. Kapi
 Desktop shows the same list under **First steps** on the Overview.
 
@@ -372,7 +372,7 @@ automatically. `kapi fix` lists them so you can rewrite them yourself.
 <TabItem value="desktop" label="Desktop" default>
 
 Open **Project Settings** and go to **Assistants**. Each assistant has a row.
-`kapi init` already set up Claude Code, so its row says **Connected**. Click
+`kapi init` already set up Claude Code, so its row shows **Connected**. Click
 **Connect** on another row to set up that assistant, the same as
 `kapi connect`. **Show what it reads** shows the rules kapi adds to
 `AGENTS.md` and `CLAUDE.md`, and the rules for any file you pick, the same as
@@ -421,10 +421,10 @@ See what an assistant reads for a file: kapi context <path> --explain
 Now give the assistant a normal writing task. It reads the rules when it
 starts. Before it writes a file the rules section doesn't cover, it runs
 `kapi context <path>`, and it runs `kapi check` on each file it changes. The
-first time, Claude Code asks you to approve the project's MCP server, so check
+first time, Claude Code prompts you to approve the project's MCP server, so check
 `.mcp.json` as you would any file in a repository.
 
-While it works, the assistant also suggests rules: patterns it sees in your
+While it works, the assistant also suggests rules: patterns it finds in your
 files, and wording you change in its drafts. These show up in `kapi rules`,
 and you decide on them as in step 3. See [Use with Claude](/kapi/get-started/use-with-claude).
 

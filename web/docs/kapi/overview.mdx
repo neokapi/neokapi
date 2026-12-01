@@ -1,7 +1,7 @@
 ---
 sidebar_position: 0
 title: kapi
-description: "kapi reads your project's files, holds the rules the project keeps, tells a person or an agent what applies before they write, and fails kapi check on a failing finding. It works in a project with one language."
+description: "kapi reads your project's files, stores the rules the project follows, shows a person or an agent what applies before they write, and fails kapi check on a failing finding. It works in a project with one language."
 keywords: [kapi, writing rules, terms, voice profile, kapi look, kapi rules, kapi check, kapi fix, kapi connect, kapi share, agent, AGENTS.md, CLAUDE.md, Kapi Desktop, overview]
 ---
 
@@ -10,9 +10,9 @@ import { CycleDiagram } from "@neokapi/docs-shared";
 # Keep your writing consistent, and check every edit
 
 A help article, an API reference and a release note should use the same words,
-whoever writes them. kapi reads the files in your project and holds the rules
-the project keeps: its terms, its voice, and the suggestions a person decided to
-keep. You see what applies, decide what becomes a rule, and check every edit.
+whoever writes them. kapi reads the files in your project and stores the rules
+the project follows: its terms, its voice, and the suggestions a person decided
+to keep. You see what applies, decide what becomes a rule, and check every edit.
 None of it needs linguistic training, and all of it works in a project with one
 language.
 
@@ -33,7 +33,7 @@ language.
 
 Run `kapi init` in a folder, or open it in Kapi Desktop with **Choose a
 folder**. `kapi look` prints the project at a glance: its files and blocks,
-the rules in force, the findings and the suggestions waiting for you. The first
+the rules that apply, the findings and the suggestions you have not decided yet. The first
 look at a project with no rules lists patterns in the files as suggestions,
 such as one word written two ways. In Kapi Desktop this view is
 the project's **Overview**.
@@ -47,13 +47,13 @@ which an agent loads as it starts, and rewrites it when the rules change. See
 
 A suggestion comes from kapi's first look or from an assistant's
 `kapi context note`. Checks report a suggestion and never fail on it.
-`kapi rules` asks about each one, with the evidence and the blocks a rule would
+`kapi rules` shows a question about each one, with the evidence and the blocks a rule would
 affect. In Kapi Desktop the same questions are on the **Decide** page, answered
 with **Keep**, **Not a rule** or **Later**. A kept suggestion becomes a rule
 that fails a check; one kept with `--advisory` only reports.
 
-Word rules live in the **terms store**. Tone, style measures and pattern rules
-live in the **voice profile**, which the recipe binds with `defaults.voice`.
+Word rules are stored in the **terms store**. Tone, style measures and pattern
+rules are stored in the **voice profile**, which the recipe binds with `defaults.voice`.
 See [Growing context](/kapi/context-decisions).
 
 ## Check every edit
@@ -61,7 +61,7 @@ See [Growing context](/kapi/context-decisions).
 `kapi check <file>` runs the configured checks and prints each finding with
 its rule id. It exits `3` when a finding fails, so the same command gates CI,
 and `kapi check --ship` enforces the project's release policy. `kapi fix`
-applies the replacement each failing word-rule finding names, keeps every other
+applies the replacement given in each failing word-rule finding, keeps every other
 byte of the file as it was, and lists the findings that need a rewrite. In Kapi
 Desktop the **Reader** shows one file with its findings in place, the rules in
 the margin, and **Fix** on each finding kapi can fix.
@@ -75,7 +75,7 @@ accuracy and overall quality need their own review. See
 
 Add a target language to the recipe when the project needs one. `kapi up` then
 translates changed content into each language, reuses earlier translations
-from the content memory, and holds back what needs a person for review. The
+from the content memory, and leaves what needs a person for review. The
 language commands appear in
 `kapi --help` once the recipe declares a target language. Until then,
 `kapi help languages` lists them. See
@@ -87,14 +87,14 @@ language commands appear in
 kapi runs on the open neokapi content engine: format readers read each file
 into blocks, tools and flows process them, and format writers put the edits
 back with the file's structure kept. Formats differ in
-what they preserve; the [format evidence](/format-maturity) shows what holds
+what they preserve; the [format evidence](/format-maturity) shows the results
 for each. `kapi help --all` lists every command, including the engine's. See
 [Framework](/framework/architecture).
 
 ## Three ways to run it
 
 The CLI, your agent and Kapi Desktop work on the same
-[kapi project](/reference/project-file), so a rule kept in one holds in all:
+[kapi project](/reference/project-file), so a rule kept in one applies in all:
 
 - **Kapi CLI**: one binary that operates on files, for scripts and CI.
 - **Your agent**: `kapi connect` writes the rules files, the kapi skill and an

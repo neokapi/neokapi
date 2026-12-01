@@ -29,9 +29,9 @@ them. For the memory model behind it (matching, fuzzy
 thresholds, pre-fill/absorb), see
 [Content memory](/framework/content-memory).
 
-**Two carriers, chosen by recipient.** The native interchange format is the
+**Two formats, chosen by recipient.** The native interchange format is the
 lossless **bilingual `.kpz`** (`kapi extract --format kpz`), for a recipient
-working in kapi or the neokapi review tool; it carries inline codes, memory
+working in kapi or the neokapi review tool; it contains inline codes, memory
 matches, and term context in one integrity-verified, diffable parcel. For a
 third-party CAT tool, `kapi extract` emits **XLIFF 2.x / PO** (the default), the
 formats the rest of this page uses. Both go out and come back through the same
@@ -80,7 +80,7 @@ Both are on by default; `--no-memory` and `--no-memory-update` disable them. Abs
 **recycle leverage** and never a review decision: whether a reviewer *approved* a
 target is a separate, content-hash-bound fact recorded in the project
 [state store](/kapi/project-store) by a `decide` operation through `kapi apply`; the
-content memory holds none of it.
+content memory stores none of it.
 
 Run the engine behind the round-trip yourself: pick the bilingual XLIFF sample,
 run it through, and compare source with output; the same reader and writer back
@@ -115,10 +115,10 @@ existing corpus if you have one: `kapi memory import ./corporate-en-fr.memory.js
 From inside the project (auto-discovered from cwd, git-style), `kapi extract`
 writes one XLIFF 2.2 per source → target pair under `out/` and records a
 manifest of the batch in the project's gitignored cache, which a later extract
-uses to reuse the work for unchanged sources. Each file carries a
+uses to reuse the work for unchanged sources. Each file contains a
 `<note category="kapi">` with the batch id, source file and source hash, and
-each block carries, as its `<mda:meta>` metadata of category `kapi`, the
-revision of its translation as the project held it (`if-match`, `absent` where
+each block contains, as its `<mda:meta>` metadata of category `kapi`, the
+revision of its translation as the project stored it (`if-match`, `absent` where
 there was none) and the revision of its source (`basis`):
 
 ```bash
@@ -153,16 +153,17 @@ kapi merge -i vendor-return/app.en-US-to-fr-FR.xliff
 kapi merge -i vendor-return/            # every .xliff in the directory; -i repeats
 ```
 
-Merge reads the source file and the language each returned file names, and
-what each block was extracted against travels in the file, so a renamed file
-merges, and so does one whose extraction batch is gone from the cache. Each
-returned translation is written to the file the collection's `target` names,
-and the translated file follows its source's structure. A translation the file
-held for a block the return does not carry stays where the file names its blocks
-by key, as JSON keys and PO messages do. A paragraph of a Markdown or HTML file
-is named by its position in its section, so after the source gains or loses a
-paragraph, return every block of that file. A PO catalog that holds every
-message of its source keeps its own header and comments; once the source gains
+Merge reads the source file and the language each returned file declares. The
+revisions each block was extracted against are stored in the file, so a renamed
+file merges, and so does one whose extraction batch is gone from the cache.
+Each returned translation is written to the file set by the collection's
+`target`, and the translated file follows its source's structure. A
+translation the file already had for a block missing from the return is kept
+where the file identifies its blocks by key, as JSON keys and PO messages do.
+A paragraph of a Markdown or HTML file is identified by its position in its
+section, so after the source gains or loses a paragraph, return every block of
+that file. A PO catalog that contains every message of its source keeps its
+own header and comments; once the source gains
 or loses a message, the catalog is written from the source, header included.
 A collection with no `target` is source-only, and merging into it fails.
 Each input is applied independently: a failure on one (a parse error, a source
@@ -175,20 +176,21 @@ reported and the exit code reflects any failure.
   absorbed into memory. Re-extract and re-translate the changed portion.
 - **Conflicts.** When the project's translation of a block changed since the
   extraction (someone translated or edited it while the file was out),
-  `merge.conflict_policy` decides: `translator-wins` (default) replaces it with
+  `merge.conflict_policy` sets the result: `translator-wins` (default) replaces it with
   the returned one, `existing-wins` keeps it and skips the returned one, and
   `newest-wins` takes the returned one when the returned file is newer than the
   translation's file. A block whose translation is the one it was extracted
   against takes the returned translation under every policy. Merge never
   prompts.
-- **Refusals.** A returned translation that drops an inline code its source
-  protects, or that breaks a rule the project holds it to (a required term,
-  say), is refused and reported on stderr; the rest of the file still lands.
+- **Rejections.** A returned translation that drops an inline code its source
+  protects, or that breaks one of the project's rules (a required term, for
+  example), is rejected and reported on stderr; the rest of the file is still
+  merged.
   Fix the translation, or mark the rule advisory, and merge again.
 - **Plurals and selects.** kapi writes each XLIFF `<unit>` or PO entry as one
   string, and a message with a plural or select, such as an ICU plural in an
   ARB catalog, has a branch per form. `kapi extract` leaves such a message out of the file
-  and names it, and `kapi merge` refuses a returned translation that would
+  and lists it, and `kapi merge` rejects a returned translation that would
   write one form in place of several. Translate those messages with
   `kapi translate`, which translates each branch.
 - **Audit.** `kapi memory audit --batch <merge-batch-id>` lists every entry the
@@ -209,18 +211,18 @@ rewrites the header to a language the recipe does not list, merge takes the
 language from the extraction that wrote the file, and fails for that file when
 the extraction is gone from the cache.
 A single merge invocation can mix XLIFF and PO from the same batch. PO cannot
-carry sentence-level segmentation; projects with `segmentation.source: true`
+store sentence-level segmentation; projects with `segmentation.source: true`
 must emit XLIFF (the combination errors early).
 
 ## What stays in the project
 
-The bilingual file carries one chosen target per language, the source runs and
+The bilingual file contains one chosen target per language, the source runs and
 inline codes, and the revisions each block was extracted against. Merge rebuilds
 each translated file from the source in the project, byte-for-byte outside the
 translated text. Everything else stays in project state: the content memory, the
 terms store, and the stand-off overlays, variants, and per-target status the
 [content model](/framework/content-model) records. The bilingual file is the
-lean, tool-neutral handoff. The project holds the full record, so merge needs
+lean, tool-neutral handoff. The project stores the full record, so merge needs
 the same project the extract ran in.
 
 ## Related

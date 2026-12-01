@@ -29,9 +29,9 @@ export default function StructuredData() {
       applicationCategory: "DeveloperApplication",
       operatingSystem: "macOS, Windows, Linux",
       description:
-        "kapi keeps a project's writing consistent across people, AI agents and languages: " +
-        "it reads the project's files, keeps the rules they are written by in a context graph, " +
-        "and checks every edit against it, from the desktop app, the command line or an agent.",
+        "kapi checks that a project's writing stays consistent across people, AI agents and languages. " +
+        "It reads the project's files, stores the rules they follow in a context graph, " +
+        "and checks every edit against those rules, from the desktop app, the command line or an agent.",
       url: siteUrl,
       downloadUrl: "https://github.com/neokapi/neokapi/releases",
       softwareHelp: siteUrl,

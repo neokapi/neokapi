@@ -51,7 +51,7 @@ kapi check --ship --json          # structured result for a job summary
 
 A gate that finds no content to check, or whose checks could not show they flag a known problem, did not run. It reports `did_not_run` with a `did_not_run_cause` and exits `4`, even with `--no-fail`, so an empty scope never reads as a passing release.
 
-The terminology gate runs wherever terms govern content in scope: terms bound by the project defaults, by a profile that a collection's channel resolves to, or by the `term_rules:` the recipe declares on a flow step or a tool preset. Its coverage counts content that neither the bound terms nor the recipe's rules answer for as `not_governed`, and a governed target that could not be read as `not_checked`. When none of the governed content could be read, the gate did not run.
+The terminology gate runs wherever terms apply to content in scope: terms bound by the project defaults, by a profile that a collection's channel resolves to, or by the `term_rules:` the recipe declares on a flow step or a tool preset. Its coverage counts content that neither the bound terms nor the recipe's rules cover as `not_governed`, and a governed target that could not be read as `not_checked`. When none of the governed content could be read, the gate did not run.
 
 In GitHub Actions, install the CLI with the companion [`setup-kapi`](https://github.com/neokapi/setup-kapi) action and run the gate:
 
@@ -77,7 +77,7 @@ jobs:
 
 kapi finds the recipe by walking up from the working directory, so no project path is needed at the repo root.
 
-A runner starts with an empty context store, because a project's voice profiles, terms and approvals live in a workspace on the machine that holds them (see [the project store](/kapi/project-store)). A project with a [context backend](/kapi/context-portability#sharing-context-through-a-backend) runs `kapi context sync` first, which is what lets a `voice`, `terms` or `established` gate pass on a runner; see [Convergence in CI](/kapi/convergence-in-ci#pull-context-before-push-after).
+A runner starts with an empty context store, because a project's voice profiles, terms and approvals are stored in a workspace on one machine (see [the project store](/kapi/project-store)). A project with a [context backend](/kapi/context-portability#sharing-context-through-a-backend) runs `kapi context sync` first, which is what lets a `voice`, `terms` or `established` gate pass on a runner; see [Convergence in CI](/kapi/convergence-in-ci#pull-context-before-push-after).
 
 For a targeted, file-level gate on named files (no project), use plain [`kapi check`](/kapi/recipes/verify-content). If a CI job also *produces* translations (`kapi up` in a workflow), give it an API key via a secret env var; a Claude subscription sign-in is bound to your user and its usage window, so [CI always uses a key](/kapi/get-started/use-with-claude#let-kapi-run-claude).
 
