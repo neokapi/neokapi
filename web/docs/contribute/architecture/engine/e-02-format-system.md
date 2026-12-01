@@ -34,8 +34,8 @@ Formats also frequently contain embedded content in another format (HTML inside
 JSON, Markdown inside CSV), and the reader/writer contract must accommodate that
 recursion without special cases.
 
-A second consumer complicates the picture. The translation path wants only the
-prose a human would translate; model ingestion wants *all* textual context:
+A second consumer complicates the picture. The translation path needs only the
+prose a human would translate. Model ingestion needs *all* textual context:
 code listings, captions, alt-text, formulas, do-not-translate strings,
 config-excluded values, and comments. A two-way classification, where a fragment
 becomes either a translatable Block or opaque skeleton bytes, makes everything
@@ -102,7 +102,7 @@ delegates lifecycle to the base embed.
 
 A document's **charset** is settled once, at the ingestion seam. Every caller
 that reads a document opens it through `format.OpenDocument`, which decodes
-the bytes to UTF-8 before the reader sees them: a byte-order mark wins, then
+the bytes to UTF-8 before the reader receives them: a byte-order mark wins, then
 the declared encoding (`--encoding`, the recipe's `defaults.encoding`), and
 with neither the bytes pass through as UTF-8. The reader records the settled
 encoding on the root `Layer`, and a reader with a charset heuristic of its own
@@ -203,7 +203,7 @@ explain` prints the decision for one.
 
 Resolution ranks engines before formats. An engine is a format provider: the
 built-in formats (`native`) or one plugin. For an extension several engines
-claim, the engine order decides the provider, first to last: a per-format pin
+claim, the engine order selects the provider, first to last: a per-format pin
 (`DetectOptions.FormatEngines`, from a recipe's
 `defaults.formats.<name>.engine`), the host's override (`SetEngineOverride`,
 from `--engine`), the detection's preference (`DetectOptions.Engine`, from
@@ -211,10 +211,10 @@ from `--engine`), the detection's preference (`DetectOptions.Engine`, from
 `formats.engine`), the built-in formats, the ranked plugins
 (`DetectOptions.EngineOrder`, from `plugins.<name>.format_priority`), then
 every other source in name order. The first engine with a claimant wins. A
-priority never moves a format across engines: within the chosen engine, the
-file head decides when several of its formats claim the extension (`.xliff`
-can be XLIFF 1.x or 2.x; `.xml` is claimed by several formats), and the
-formats' priorities decide otherwise. `DetectOptions` also carries
+priority never moves a format across engines. Within the chosen engine, the
+file head selects the format when several of its formats claim the extension (`.xliff`
+can be XLIFF 1.x or 2.x; `.xml` is claimed by several formats). Otherwise the
+formats' priorities select it. `DetectOptions` also carries
 `ExtensionOnly` for the deterministic pick without reading the file,
 `AllowedSources` for the project's source restriction, `PriorityOverrides` for
 per-call priorities and `Writer` to resolve the format that writes a path.
@@ -241,7 +241,7 @@ registered suffix.
 Non-translatable content is preserved for write-back by one mechanism:
 `format.SkeletonStore`, an append-only sequence of typed entries the reader
 emits during extraction and the writer replays during reconstruction. The
-pipeline never sees it; tools carry only blocks. A reader that produces one
+pipeline never reads it; tools receive only blocks. A reader that produces one
 implements `SkeletonStoreEmitter`, a writer that consumes one
 `SkeletonStoreConsumer`, and nearly every built-in format does both. A skeleton
 is the typed scaffolding of one format, so `format.WireSkeleton` connects a
@@ -251,7 +251,7 @@ per format" below).
 The store has several backings behind one API: a temp file
 (`NewSkeletonStore`), memory (`NewMemorySkeletonStore`), nothing at all for a
 pass that reads a document and writes none (`NewDiscardSkeletonStore`, which
-`format.NewWiredReadSkeleton` wires so a read sees the blocks a write would), a
+`format.NewWiredReadSkeleton` wires so a read returns the blocks a write would), a
 concurrent channel for streaming pairs (`NewStreamingSkeletonStore`), and a
 persisted file that
 outlives the process (`NewSkeletonStoreAt` / `OpenSkeletonStore`,
@@ -313,7 +313,7 @@ bounded window, not the document size. Three edges cooperate:
 
 A format streams when both its reader and its writer declare the markers. The
 record- and entry-oriented formats do, holding only the in-progress unit, and
-the generated [Format Reference](/formats) says which. The file runner decides
+the generated [Format Reference](/formats) lists which. The file runner chooses
 once per run, in two steps (`streamingFeed`, then `wireSkeleton`): a streaming
 reader with no pre-read source is fed concurrently, and a streaming writer then
 receives the channel-backed store; any other pair receives the temp-file store.
@@ -338,8 +338,8 @@ Two **orthogonal** capabilities capture this:
 - **Generative**: the writer can serialize a complete, valid document from the
   content model (roles, runs, structure) with no skeleton.
 - **Skeleton-consuming**: the writer uses a skeleton *when given one*, for
-  byte-exact fidelity, via the `SkeletonStoreConsumer` interface. It says the
-  writer will use a skeleton, and says nothing about whether it needs one.
+  byte-exact fidelity, via the `SkeletonStoreConsumer` interface. It declares that the
+  writer will use a skeleton. It does not declare whether the writer needs one.
 
 These compose into three writer classes:
 
@@ -377,7 +377,7 @@ authoritative source **without loading any plugin**. Neither is derived from
 that bit does not distinguish a target) nor probed empirically.
 
 Two derived flags sit beside them. `FormatInfo.RoundTrip`, probed from
-`SkeletonStoreConsumer`, says the writer reconstructs from a skeleton, so an edit
+`SkeletonStoreConsumer`, means the writer reconstructs from a skeleton, so an edit
 changes only the edited text. `FormatInfo.Editable` (a reader and a writer, and
 not interchange) is the set a caller-supplied content edit can target.
 
@@ -391,8 +391,8 @@ put such a conclusion, and most do not: XLIFF has `<mrk>`, HTML has `<span>`,
 plain text has nothing at all.
 
 So drawing them is a **declared writer capability**, the fourth of the kind
-`Generative` and `Interchange` already are. `InlineAnnotationWriter` names the
-annotation types the writer knows how to draw, and the registry records them on
+`Generative` and `Interchange` already are. `InlineAnnotationWriter` lists the
+annotation types the writer can draw, and the registry records them on
 `FormatInfo.InlineAnnotations`, probed once from the built-in writer at
 registration; a plugin format declares none. `kapi formats` and the writer
 selection therefore read one authoritative source without loading any plugin. A
@@ -410,12 +410,12 @@ defaults:
 Narrowing only, never widening, and two things follow from that direction. A
 format that gains the capability starts projecting without anyone editing a
 recipe, which is what keeps the recipe from being a list a project has to
-maintain against the format catalog. And naming a type a format cannot carry
-asks for nothing rather than failing, because one recipe describes many outputs
-and a project that wants terms marked wherever they can be should not have to
-enumerate which of its formats happen to support it.
+maintain against the format catalog. Naming a type a format cannot write
+has no effect and does not fail. One recipe describes many outputs, and a project
+that needs terms marked wherever possible should not have to
+list which of its formats support it.
 
-The default is that a document leaves as a document. An annotation travels
+By default a document is written as a document. An annotation is stored
 beside the content in an [overlay
 sidecar](/reference/serialization/overlays) unless a writer both can draw it and
 was not told otherwise.
@@ -468,10 +468,10 @@ included, writes them. A plugin's writer runs outside the process: the code it
 receives carries the new value among its attributes, or a new code carries its
 type and attributes and no data, and the plugin's writer spells it.
 
-Each declaration also refuses what it cannot write, with the reason in the
-refusal:
+Each declaration also rejects what it cannot write, with the reason in the
+rejection:
 
-| Format | Writes | Refuses, with a reason |
+| Format | Writes | Rejects, with a reason |
 | --- | --- | --- |
 | HTML | `href` of `link:hyperlink`, `src` of `media:image`; new `fmt:bold` and `fmt:italic` in the elements the format's projection of the vocabulary names (`<strong>`, `<em>`), and new `link:hyperlink` (`<a href>`) | a title or alt text, which the reader surfaces as a block of its own; a new code in an attribute value, the document title or a textarea; a link inside or around a link or a button, whether that element is a code of the block or markup the block sits inside |
 | Markdown | the destination of an inline link or image; new `**…**`, `*…*` and `[…](href)` | a reference link, whose destination is in a definition other links may share; an autolink; a title, which is text of the block; a link after a `!`, which would read as an image; markup a backslash in the text would escape; emphasis CommonMark would not read as emphasis, such as one starting with a space; a new code in a code span or a literal block |
@@ -479,7 +479,7 @@ refusal:
 
 The XML reader records on an inline element's code the attributes
 `set_attribute` can change, so a read shows them. It leaves out the attributes
-whose value decides how the document reads: `xml:lang`, `xml:space` and the
+whose value determines how the document is read: `xml:lang`, `xml:space` and the
 other `xml:` attributes, the ITS attributes, and any attribute a rule of the
 reader's configuration or of the document's ITS rules selects, tests or points
 at. A change to one of those would change what the next read extracts.
@@ -487,8 +487,8 @@ at. A change to one of those would change what the next read extracts.
 The Markdown writer parses a new code's markup in place, with the text around
 it, using the reader's parser, and writes the code only where it reads back as
 that code over exactly the range and leaves every other piece of markup in the
-block reading as before. The refusals above give the common causes a reason of
-their own, and the parse refuses any other. In a table cell a link's
+block reading as before. The rejections above give the common causes a reason of
+their own, and the parse rejects any other. In a table cell a link's
 destination spells a pipe as `\|`, and the reader reads it without the
 backslash, so a destination set with a pipe reads back as set.
 
@@ -510,7 +510,7 @@ the reason and an unchanged document. `TestCapabilityMatrixCoversEveryDeclaratio
 fails the build when a built-in writer declares an attribute, a type, a
 structural or a native operation that no cell proves. A wildcard attribute
 declaration counts as proven only with passing cells on two attributes and a
-cell that refuses one.
+cell that rejects one.
 
 `change.FormatOps` builds the change service's description of a format from
 the operations its round trip carries and these declarations; an operation
@@ -648,7 +648,7 @@ half-open byte span and an inclusive line range, and builds a block from it for
 checking. Those blocks never enter a reader's part stream, so round-trip and
 parity are unaffected.
 
-A file no format reader covers reaches the layer through a language provider.
+A file that no format reader covers is passed to the layer through a language provider.
 The Go provider uses `go/parser` for positions and `go/doc/comment` for the
 interior, from the standard library. It classifies directives, generated files,
 the cgo preamble and example output as not addressable, and turns code blocks
@@ -667,7 +667,7 @@ file with the language's tree-sitter grammar, so a marker inside a string, a
 template literal, a regular expression, JSX text, a heredoc or an unquoted CSS
 `url()` is content. It sets aside the directives the language's tools read, such
 as `eslint-disable`, `# noqa`, `# shellcheck` and the shebang, every comment in
-a file whose header says a generator owns it, and blank comment lines. In
+a file whose header marks it as generated, and blank comment lines. In
 TypeScript and JavaScript a `/** */` block is a doc comment only when nothing
 but whitespace separates it from a declaration, and its tags, inline links and
 code spans are placeholders. In Rust `///` and `/** */` document the item after
@@ -689,15 +689,15 @@ installed plugin reads a declared file's language, a check over the project
 reports the file unread and names the plugin to install.
 
 A format whose reader parses a file can supply that file's comments too. Such a
-provider scans the bytes and refuses a document whose comments its scan and the
-format's parser disagree about, so a comment is never placed approximately. The
+provider scans the bytes and rejects a document when its scan and the
+format's parser find different comments, so a comment is never placed approximately. The
 YAML format scans for comments outside quoted scalars and block scalar bodies,
 and holds the scan to the comment lines the YAML parser reports.
 
 Every format whose reader reads a plain XML file shares the XML format's
 provider, registered under each format's own name. It scans for `<!-- -->`
 outside tags, CDATA sections, processing instructions and declarations, and
-holds each comment to the offsets `encoding/xml` reports. It refuses a document
+checks each comment against the offsets `encoding/xml` reports. It rejects a document
 the parser rejects, such as one holding `--` inside a comment, which the XML
 specification forbids, and one with a comment inside its DOCTYPE, which the
 parser reads as part of the declaration. Each comment is named for the element
@@ -711,8 +711,8 @@ The HTML format reads comments by the HTML tokenizer's rules. It scans for
 such as `<script>`, `<style>` and `<textarea>`, closes a comment on `-->` or
 `--!>`, and reads `<!-->` and `<!--->` as empty comments. It holds each comment
 to the offsets the `x/net/html` tokenizer reports, and to the comments the HTML
-parser finds, which reads SVG and MathML content by rules of its own. It refuses
-a document the three disagree on, and one that ends inside a comment. A comment
+parser finds, which reads SVG and MathML content by rules of its own. It rejects
+a document where the three results differ, and one that ends inside a comment. A comment
 is named for the element that follows it, as in `comment/p[greeting]`.
 Conditional comments, server-side includes, markdownlint instructions and the
 markers React writes into a page it renders on the server are directives.
@@ -738,8 +738,8 @@ sit inside one, or sit in content: code or front matter in a Markdown span, whic
 the Markdown format reads, code in the Markdown children of a JSX element, or an
 ESM statement. A document with an expression
 comment inside a JSX element or a paragraph, an HTML comment, which MDX does not
-allow, or an expression holding more than one comment is refused. A file whose
-first comment says `DO NOT EDIT` belongs to its generator, and its comments are
+allow, or an expression holding more than one comment is rejected. A file whose
+first comment contains `DO NOT EDIT` is generated, and its comments are
 set aside as generated. Prettier, Docusaurus `truncate`, markdownlint and ESLint
 instructions are directives.
 
@@ -762,7 +762,7 @@ For a file its reader parses, `comments: true` adds the comment blocks to the
 reader's blocks for checking, and the file converges through its reader
 unchanged. `comments: {only: true}` makes the comment blocks the file's whole
 content: the format's provider locates them, the reader never reads the values,
-and a check that asks for reader validation reports it unsupported. One
+and a check that requests reader validation reports it unsupported. One
 predicate, `ResolvedFile.CommentsOnly`, holds for such a file and for a file no
 reader covers, and every path that reads values passes over the file by it:
 extraction and drift detection (`project.ExtractToBlockStore`,
@@ -816,7 +816,7 @@ with an item's `comments: {channel: ...}` or `defaults.comments.channel`. A
 check then holds each comment block to the voice and terms of that point and
 each block the reader extracts to the item's point
 ([C-02](/contribute/architecture/context/c-02-coordinates-and-governance)). The
-layer marks its blocks (`comment.IsBlock`), which is how a check tells the two
+layer marks its blocks (`comment.IsBlock`), and a check uses that mark to tell the two
 apart.
 
 A block also records whether its comment documents a declaration
@@ -884,7 +884,7 @@ renderer. The text is not reflowed, and the entry's `width` does not apply.
 
 Such a rewrite is held to the formatter the file's project uses, which runs in
 the host because its configuration and ignore files belong to the project and
-the plugin sees only bytes. The host looks for the marker files each formatter
+the plugin receives only bytes. The host looks for the marker files each formatter
 the manifest lists, such as `.prettierrc` or a `vite.config.ts` that loads
 vite-plus, in the file's directory and the directories above it, and runs the
 nearest one's command on the file's bytes, from `node_modules/.bin` or `PATH`.
@@ -905,7 +905,7 @@ the plugins a `.prettierrc` names, and the vite-plus `oxfmt` evaluates
 ([E-06](e-06-execution-trust.md)), decided when an edit would run it. Its record
 is keyed by the configuration file that selected it, and its digest holds the
 formatter's name and command, the resolved executable's bytes and that file's
-bytes, so a new executable or an edited configuration asks again. The digest also
+bytes, so a new executable or an edited configuration requires a new trust decision. The digest also
 holds the interpreter that runs the executable and every configuration file the
 formatter can load between the edited file and that file; what that code imports
 is outside it. `kapi apply` runs the formatter under `KAPI_TRUST_EXEC`, on a
@@ -941,10 +941,10 @@ this repository writes one. `TestProseP4_typescript`, `TestProseP4_tsx` and
 `TestProseP4_javascript` rewrite each form with exact bytes, with the plugin
 reading the result and oxfmt agreeing with the file.
 
-`kapi apply` reaches the rewrite through a `set_content` operation on the
+`kapi apply` runs the rewrite through a `set_content` operation on the
 comment's block, addressed by file and the id a check reports, its `if_match`
 the comment's revision (`r:` and the first sixteen hex digits of the
-fingerprint); MCP `apply_edits` refuses a comment as `unsupported`. A check gives each finding on a
+fingerprint); MCP `apply_edits` rejects a comment as `unsupported`. A check gives each finding on a
 comment `location.comment_sha256`, the SHA-256 of the comment's bytes
 (`comment.Fingerprint`), and the entry carries it back as the guard: a comment
 whose bytes differ is refused as changed, and one that only moved to other
@@ -990,8 +990,8 @@ reader composes the generic JSON reader but calls
 `$value`, `$type`, and `$extensions` are structured machine data (colours,
 dimensions, font names) rather than contextual prose, so design tokens surface only
 `$description` as translatable prose and let everything else pass through as
-non-translatable structure. The convention is uniform; each reader decides which
-of its fragments are genuinely *context* rather than inert data.
+non-translatable structure. The convention is uniform. Each reader determines which
+of its fragments are *context* and which are inert data.
 
 Which formats expose the flag, and exactly what each surfaces, is generated into
 the [Format Reference](/formats);

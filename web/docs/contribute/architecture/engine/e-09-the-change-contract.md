@@ -29,8 +29,8 @@ build the same service and differ only in the home and the hooks they give it.
 
 ## Context
 
-A change to content has to answer the same questions wherever it comes from:
-which block it means, whether that block still says what the sender read,
+A change to content raises the same questions wherever it comes from:
+which block it means, whether that block still holds what the sender read,
 whether the result keeps the inline codes and structure the format needs, what
 the change does to the edition's status, and whether governance allows it. A
 document that changes in two places at once has to end with both changes or
@@ -62,8 +62,8 @@ The content operations are `set_content`, `replace_text`, `set_attribute`,
 `mark`, `remove_edition`, `annotate`, `unannotate`, `insert_block`,
 `delete_block` and `native`. `decide` records a review decision, and `term`,
 `memory` and `recipe` change the project's terms store, content memory and
-recipe. The envelope carries no actor: the transport that delivers a change set
-says who sent it. A `set_content` or `replace_text` may state how a tool
+recipe. The envelope holds no actor. The transport that delivers a change set
+identifies the sender. A `set_content` or `replace_text` may state how a tool
 produced its content (`origin`: the tool, and the kind and engine it drew on),
 as a run printed with `--print-ops` states each translation it wrote. The
 service records no stated origin: an edit takes the origin its sender's edit
@@ -85,7 +85,7 @@ set's schema, the result's (`kapi.change-result/v1`,
 `changeschema.ResultSchema`) and the read's (`changeschema.ReadSchema`), and
 the MCP tool surface, whose tool names may only grow and whose input schemas
 are held to the request rule below. A test walks
-each frozen schema beside the one the Go types generate and refuses a change that
+each frozen schema beside the one the Go types generate and fails on a change that
 breaks the side that depends on it: for a request, a property, `$defs` entry or
 operation removed or renamed, a type, `const`, `$ref`, pattern, format or bound
 changed, a property newly required, an enum value removed, or
@@ -93,9 +93,9 @@ changed, a property newly required, an enum value removed, or
 dropped from `required` in place of a newly required one. An optional property,
 an operation, an enum value, a `$defs` entry and any description extend a
 schema. A breaking change needs `kapi.change/v2` and a new frozen file. Decoding
-stays strict, so an older binary refuses a field a newer sender adds as
-`invalid`, which the rule accepts: a sender learns the field is not understood
-rather than having it ignored.
+stays strict, so an older binary rejects a field a newer sender adds as
+`invalid`, which the rule accepts. The sender receives an error for the unknown field,
+and the field is never silently ignored.
 
 ### Addressing and revisions
 
@@ -158,7 +158,7 @@ returns one result per operation. It enforces the rules every content operation
 obeys: placeholder text is parsed against a reference code set, inline codes
 keep their editing constraints, plural and select structure is kept, run flags
 survive, and overlays follow the edit on every edition. `change.Consequences`
-says what an applied edit does to an edition's status and origin, and
+returns what an applied edit does to an edition's status and origin, and
 `change.Diff` turns two blocks into the operations between them. The applier
 note describes each rule.
 
@@ -184,7 +184,7 @@ note describes each rule.
   a whole document.
 - **`Apply`** applies a change set in two phases. It checks each operation's
   body as `Decode` does, since a sender in the process never passed the
-  decoder, asks the policy about every operation, groups the operations by
+  decoder, checks every operation against the policy, groups the operations by
   document, and opens each document in its home. It then prepares every document: the home reads it, the
   service's editor applies the operations addressed to each block, and the
   home stages the result. The service refuses an edition the staged file does
@@ -196,7 +196,7 @@ note describes each rule.
   time, since that pass is the one that lands. It then commits each document
   and, with the locks still held, applies the decisions and asset operations,
   which bind to the content that landed, and records the change.
-- **`Describe`** says what a format supports. `DescribeFormat` hands
+- **`Describe`** reports what a format supports. `DescribeFormat` hands
   `FormatOps` the operations the format's round trip carries (`set_content` in
   either form, `replace_text`, and `remove_edition` where the format holds its
   editions in one file, or keeps each in a file of its own and its writer
@@ -207,14 +207,14 @@ note describes each rule.
   writer (`DocInfo.Capabilities`), which `ApplyBlock` applies every operation
   with, less the structural operations its home cannot write there.
   `WithDescriber` replaces `DescribeFormat`, and that one function is what
-  `Describe` reports, what a read lists per block, and what `Apply` refuses
-  outside of.
+  `Describe` reports, what a read lists per block, and the limit outside which `Apply`
+  refuses an operation.
 - **`History`** lists the recorded changes to one edition, most recent first,
   beside the revision the edition holds now. It reads the block from its home,
-  so a reference resolves as a read resolves it, and asks the
-  `EditionHistories` hook for the changes: each with its record, the revisions
+  so a reference resolves as a read resolves it, and gets the changes from the
+  `EditionHistories` hook: each with its record, the revisions
   around it, the basis a derived edition was made from, who made it (null when
-  nobody knows, as for an edit made outside kapi), through which surface, and
+  unknown, as for an edit made outside kapi), through which surface, and
   when.
 
 A document's edition lives in the document (its own edition, or one a bilingual
@@ -255,11 +255,11 @@ the same list.
   rules of every content operation: a new block has no inline codes to name,
   so text with a code placeholder is a `guard` refusal.
 
-Operations apply in order, and each sees what the ones before it left: a block
+Operations apply in order, and each operates on the result of the ones before it: a block
 can go beside one an earlier operation added, and a block is replaced in its
 place by adding the new one beside it and then removing the old. An operation
 that changes the content of a block the change set adds or removes is refused
-as `invalid`; a new block's content travels in its `editions`.
+as `invalid`; a new block's content is sent in its `editions`.
 
 A home writes the structural edits first and then applies the rest of the
 change set to what the writer wrote. A new block's content is therefore what
@@ -267,12 +267,12 @@ the format reads back (an ICU argument in an ARB message reads as the
 protected code it is), and the result's `after` is the revision a later read
 reports. A new block the format reads differently from its content, or does
 not read at all, and a removed block it still reads, are refused as
-`unsupported`. The commit check sees each new edition as created, and the
+`unsupported`. The commit check treats each new edition as created, and the
 record holds every edition added or removed.
 
 ### Homes
 
-A home holds the text of documents and decides when two writers conflict.
+A home holds the text of documents and detects when two writers conflict.
 
 ```go
 type Home interface {
@@ -326,7 +326,7 @@ refused as `stale`, and a file that moves during that second pass as well is
 An edition kept in a file of its own is written through that file's skeleton,
 so the file is never rewritten from the document; a file that does not exist
 yet is written from the document's skeleton. A translation created for a block
-the file does not hold arrives, in a file in its own language, with a block of
+the file does not hold is written to a file in its own language, as a block of
 its own that the format's writer adds beside the block it sits by in the
 document, under the key the file gives its keys; in a bilingual file, or where
 the writer adds no block, the edit is refused. A change set that adds or removes
@@ -368,8 +368,8 @@ applied to. The implementation note
 yet: a held-back locale's drafts and the edits made to them
 ([C-03](../context/c-03-context-store-and-graph.md#the-workspace-home)). Such
 an edition belongs to a document whose own edition is a file, so the file home
-reaches it: the layout names the file the edition will be delivered to, and a
-keeper (`filehome.Keeper`) that holds it until then. A read joins the kept
+handles it. The layout names the file the edition will be delivered to, and a
+keeper (`filehome.Keeper`) holds the edition until then. A read joins the kept
 edition to the document's blocks by block key, with the status and origin the
 workspace home keeps beside its runs, and reports the workspace home as its
 home (`change.Place.Home`, `Page.Home`). A stage hands the editions the
@@ -526,7 +526,7 @@ revision the service read before the run and each `set_content` of a
 translation carrying its basis and, as each operation on a translation does,
 the `origin` the producing tool left. Before a document's operations join the change
 set, they are applied to a private copy of the file through the service `kapi
-apply` reaches, and they are printed only when the copy then holds the bytes
+apply` uses, and they are printed only when the copy then holds the bytes
 the run would have written. A run writes a target-language file whole from its
 source, while the service edits the file as it stands, so the two differ when
 the file holds an entry or an order of its own, or when the source gained a
@@ -574,7 +574,7 @@ The kapi host's policy (`ChangePolicy`) lets a person send every operation.
 An agent may change content, and is refused as `not_permitted` when it sends a
 `term`, `memory` or `recipe` operation, a `decide` with any outcome but
 `prereview`, an `if_match` of `*`, or the `report` gate. A tool in a flow may
-choose `report` and decides only with `prereview`, and only a tool sends the
+choose `report` and sends a `decide` only with `prereview`, and only a tool sends the
 in-process provenance operation. A sender of any other kind is refused every
 operation.
 
@@ -662,8 +662,8 @@ the contract as JSON in and out: a refusal, a change set that does not decode
 included, is answered as a result. A call of either surface reads a bilingual
 file that holds its translation, such as a PO catalog, in the one language
 other than the source that its read's editions or its operations name, as
-`kapi apply` does. The page names
-the sender, a person unless it says an agent, and in a project an applied
+`kapi apply` does. The page sets
+the sender, a person unless it marks an agent, and in a project an applied
 change is recorded in the browser's workspace log
 ([WASM Engine ABI](../../implementation/surfaces/wasm-engine-abi.md#the-change-contract)).
 
@@ -685,11 +685,11 @@ change set from the tool `merge`, and `kapi pull` sends the runs the server
 holds for each pulled translation as the tool `pull`, each `if_match` the
 revision the read before it found. A pull hands the writer of a document with
 locale-variant media through `ChangeServiceOptions.WriterHook`, and writes a
-target in another format than its source, which no edition reaches, with the
+target in another format than its source, which no edition covers, with the
 target's own writer. The record names the surface as the origin: `merge` or
 `pull`.
 
-Kapi Desktop reaches the service through four bindings, `Read`, `Apply`,
+Kapi Desktop calls the service through four bindings, `Read`, `Apply`,
 `Describe` and `History`, each taking and returning the contract's JSON as a
 string. It builds the service for the tab's project with `desktop` as the
 origin and sends every change set as the person at the keyboard: an edit in the
@@ -699,8 +699,8 @@ as `decide` ([S-02](../surfaces/s-02-kapi-desktop.md)).
 `kapi check` gives a finding whose rule names a replacement the operation that
 applies it (`check.Fix`): a `replace_text` of the words the finding objects to,
 by the run range the checker reported, under the revision of the block's own
-edition the check read. Sent as it is, it lands while the block still says what
-the check read, and is refused as stale once it does not. The fixes of one block
+edition the check read. Sent unchanged, it lands while the block still holds what
+the check read, and is refused as stale once the block changes. The fixes of one block
 name places in the same text, so they compose as the edits of one operation;
 as separate operations of one change set, each would see the text the one
 before it left. A replacement is plain text, and `ApplyTextEdits` keeps a code
@@ -718,7 +718,7 @@ I/O error stopped the final renames after some files landed, or a store refused
 a decision or an asset operation after the content landed), a record id, one
 entry per file written or read with its home, its digests before and after and
 whether it was written, and one result per operation. An operation's status is
-`applied`, `unchanged` (its `if_match` holds and the edition already says what
+`applied`, `unchanged` (its `if_match` holds and the edition already holds what
 it sends), `refused`, `not_applied` (blocked by another operation's refusal) or
 `previewed`; it carries its revisions, the positions it resolved, the derived
 editions it left on an older basis (`invalidates`), and on a refusal an error
@@ -744,7 +744,7 @@ since nothing was written; a change set refused after its documents were read
 lists each with `written: false`. A resolved position prints its run and its
 offset, a zero offset included. Each document carries the findings the edit
 introduced, failing or not (`change.NewFindings`), each with the range it found
-where the rule locates one and, for a term rule, the wording it asks for: an
+where the rule locates one and, for a term rule, the required wording: an
 empty list when the check ran and found nothing, and none where no check
 applies. A `gate_failed` refusal counts the
 failing findings and leaves them on the document. A `find` that matches nothing
@@ -770,8 +770,8 @@ MCP and the browser answer one.
   is hashed before the read and again under the lock. The lock orders kapi's
   own processes, and in the browser, which runs one, the calls of the page;
   an editor that saves between the re-hash and the rename remains a conflict
-  the next read sees.
-- An operation reported `applied` reached the file. One the format has no
+  the next read detects.
+- An operation reported `applied` was written to the file. One the format has no
   place for in that file is refused.
 - Bytes kapi could not read as UTF-8, in a file in another encoding, are never
   overwritten with the U+FFFD a read shows for them: an edit that would write it

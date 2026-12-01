@@ -2,7 +2,7 @@
 id: s-03-agent-surfaces
 sidebar_position: 3
 title: "S-03: Agent surfaces: MCP and skills"
-description: "An AI assistant reaches kapi two ways: a shipped Agent Skill that drives the CLI, and a curated MCP server for non-CLI clients. Content and asset edits are kapi.change/v1 change sets, applied whole or not at all by the change service, sent with kapi apply on the command line and with apply_edits over MCP, where an agent reads blocks with read_blocks and records a pre-review as a decide operation with outcome prereview."
+description: "An AI assistant uses kapi in two ways: a shipped Agent Skill that drives the CLI, and a curated MCP server for non-CLI clients. Content and asset edits are kapi.change/v1 change sets, applied whole or not at all by the change service, sent with kapi apply on the command line and with apply_edits over MCP, where an agent reads blocks with read_blocks and records a pre-review as a decide operation with outcome prereview."
 keywords: [neokapi, architecture decision, agent skill, SKILL.md, MCP, model context protocol, kapi apply, apply_edits, change set, hooks, progressive disclosure]
 ---
 
@@ -12,9 +12,9 @@ import { CycleDiagram } from "@neokapi/docs-shared";
 
 ## Summary
 
-An AI assistant reaches kapi through two surfaces over one implementation. The
+An AI assistant uses kapi through two surfaces over one implementation. The
 **Agent Skill**, one short `SKILL.md` sourced at `host/skills/data/kapi/`,
-teaches an assistant that runs shell commands *when* to reach for kapi and
+teaches an assistant that runs shell commands *when* to use kapi and
 *which* verb to run, and `kapi help <topic>` serves the reference files beside
 it. The **MCP server**
 (`kapi mcp`) serves clients that call tools, exposing a
@@ -44,7 +44,7 @@ when no analyzer implements it.
 
 The connective tissue has to be cheap. An assistant's context is finite, and a
 document describing every kapi command would crowd out the task. Hence a skill
-that stays small and reference topics the assistant asks the binary for only
+that stays small, and reference topics the assistant requests from the binary only
 when the task matches.
 
 ## Decision
@@ -71,24 +71,24 @@ host/skills/data/kapi/
 `SKILL.md` is the **four habits** an assistant keeps inside other work: follow
 the rules kapi writes into `AGENTS.md` and `CLAUDE.md`, record what the project
 does every time while reading it, record the wording the person changes, and
-check what it changed before reporting the work done and saying what the
-session recorded. The first habit asks kapi only for a file no section covers,
+check what it changed before reporting the work done and reporting what the
+session recorded. Under the first habit, the assistant queries kapi only for a file no section covers,
 or for the full answer, with `kapi context <path>` or `context_read`. The other
 habits are each a CLI command and an MCP tool: `kapi context note` and
 `context_note` for both kinds of
 recording, and `kapi check` then `kapi context log --session this`, or
 `check_file` then `context_session_summary`. The skill teaches only the verbs
 `kapi context` lists for assistants. Review, reset and sync are a person's,
-and an assistant at most tells the person to run `kapi context review`. One
-line names the edit topic,
+and an assistant can at most suggest that the person run `kapi context review`. One
+line links the edit topic,
 `references/edit.md` (`kapi help edit`), for an assistant about to change
 content inside a file, so the edit guidance is one step from the skill; the
 references folder ships with the skill in a plugin install, and `kapi help
-edit` prints it where `kapi init` writes `SKILL.md` alone. A last line says that
-`kapi help` lists the topics for everything else. The recording habit also names what
+edit` prints it where `kapi init` writes `SKILL.md` alone. A last line states that
+`kapi help` lists the topics for everything else. The recording habit also lists what
 to record (names as written, the spelling variety, a word chosen over a common
 alternative) and what to leave alone (a word the project writes two ways, an
-interface label, the wording of the task), because an assistant that reaches
+interface label, the wording of the task), because an assistant that runs
 kapi from the shell reads the skill and no tool description. The skill's description stays under the 1,024
 characters agent hosts load at startup, and `host/skills/skills_test.go` holds
 both limits.
@@ -114,7 +114,7 @@ routes into `references/i18n/`, driven by a machine-readable framework registry
 (`frameworks.yaml`) carrying detection signals, catalog layouts, kapi presets,
 and a maintenance-cost grade per framework.
 
-The source lives in `host/skills/data` because the skill names specific commands
+The source is in `host/skills/data` because the skill refers to specific commands
 and flags. A verb change and its skill update are then one reviewed change, and
 the reviewer sees both.
 
@@ -146,10 +146,10 @@ not on merge.
 
 ### `kapi init` wires an agent up {#kapi-init-wires-an-agent-up}
 
-A project has a voice, terms and a check gate long before anyone tells an
-assistant they exist. The rules files state them, in the `AGENTS.md` and
+A project has a voice, terms and a check gate before any assistant is
+configured to use them. The rules files state them, in the `AGENTS.md` and
 `CLAUDE.md` an agent loads before it reads anything
-([below](#the-rules-files)). The wiring says so in the files an agent host
+([below](#the-rules-files)). The wiring registers kapi in the files an agent host
 reads as configuration, so an agent opened in the project finds kapi with
 nothing else installed:
 
@@ -175,8 +175,8 @@ Five properties hold for everything written:
 
 - **Project scope only.** Every path is under the project root. Nothing under
   the user's home directory and nothing machine-wide is read or written.
-- **A command, and nothing else.** The entry carries the binary, the `mcp`
-  verb, the project it answers for and, when the recipe declares target
+- **A command, and nothing else.** The entry holds the binary, the `mcp`
+  verb, the project it serves and, when the recipe declares target
   languages, `--tools writing,translation`. No shell, no environment, no
   credential: these files are committed, shared, and loaded by a program that
   runs what they say.
@@ -243,7 +243,7 @@ on each changed file; and, after a note, end with `context_session_summary`.
 
 It points at `context_read` rather than the `context://<path>` resource. Some
 clients list only concrete resources and never a resource template, so a model
-there reaches the answer through the tool, which returns the same text. The
+there gets the answer through the tool, which returns the same text. The
 instructions name the writing set's tools, so a server that does not serve that
 set sends none. `host/mcp_instructions_test.go` holds the text to the names the
 writing set serves and to a word budget.
@@ -252,7 +252,7 @@ The server also writes one row into the workspace saying that an agent is at
 work: the session id it records operations under, the project, the client's own
 name from `initialize`, when the session opened and when it was last seen. A
 receiving middleware moves the row forward on every request, so a session that
-is only reading still says it is here, and the desktop can show it
+is only reading still shows as active, and the desktop can show it
 ([S-02](s-02-kapi-desktop.md)). Nothing has to be cleaned up when a process
 exits: a row that stops moving ages out on the next write.
 
@@ -271,7 +271,7 @@ The paired study runs identical tasks through each agent host with ordinary
 file tools, the CLI skill, MCP, or the edit commands with no project. The skill
 condition excludes the kapi MCP server; the MCP condition excludes the skill
 and keeps kapi on PATH, as an installation has it; the project-free condition
-runs the same binary with discovery off, so nothing governs its edits.
+runs the same binary with discovery off, so no project context applies to its edits.
 Independent artifact checks assess completion, while natural prompts measure
 whether the agent discovers the available integration. Results retain failed
 attempts and distinguish these outcomes from human judgments of the content.
@@ -313,8 +313,8 @@ that passed.
 
 Three consequences follow.
 
-**The verdict travels in the JSON, never in the exit code.** A non-zero exit
-reads as a broken hook, so carrying a denial there converts an enforced decision
+**The verdict is in the JSON, never in the exit code.** A non-zero exit
+reads as a broken hook, so reporting a denial there converts an enforced decision
 into a hook error. A denial is exit 0 with the verdict in the payload. In
 particular it never uses `ExitGate` (3): that code belongs to a human or a CI
 step running the gate directly ([S-01](s-01-kapi-cli.md)). The hook *drives*
@@ -366,7 +366,7 @@ elsewhere, edited in place.
 Both loops are provider-free by default. The assistant is the writer; kapi is the
 format engine and the checker.
 
-The ordinary authoring loop follows the rules files while editing, asks
+In the ordinary authoring loop, the assistant follows the rules files while editing, runs
 `kapi context <path>` only where they do not cover a file, and runs
 `kapi check <path>` afterwards. The file path determines the applicable voice
 channel and terms. The assistant reads analyzer coverage alongside findings;
@@ -415,7 +415,7 @@ language's comment layer rather than a format's writer.
 it read; if the edition moved since, the operation is refused `stale` with the
 current revision and text, so the sender can rebase without another read. An
 edit that drops, invents, or unbalances an inline code is refused `guard`, and
-so is flat text in place of a plural or select, whose branches an edit reaches
+so is flat text in place of a plural or select, whose branches an edit addresses
 by `path`. A reference to no document or block is `not_found`; a block the
 format reads as not translatable, such as a code block, lists no operations and
 refuses an edit `unsupported`. A refusal exits 3 so the fix loop re-reads and
@@ -444,14 +444,14 @@ outcome `prereview`, a score from 0 to 100 and its reasons. The pre-review is
 bound to the revision the agent read and recorded as `agent/<client>`, and the
 person working the queue reads it beside the block. An agent's `establish`,
 `reject` or `withdraw` is refused as `not_permitted`. A person's decision
-reaches the decision ledger through the desktop, `kapi apply` run as a person,
+is written to the decision ledger through the desktop, `kapi apply` run as a person,
 or a hosted review session.
 
 ### Governance at commit
 
 The change service (`core/change`) checks the editions a change set changes
 before it writes anything, through two hooks a host supplies: a commit check
-and an actor policy. The package defines both and knows nothing about
+and an actor policy. The package defines both and has no dependency on
 projects. kapi's host implements them as `App.CommitCheck` and
 `ChangePolicy`.
 
@@ -565,7 +565,7 @@ project use the server default.
 
 **The tool list is fixed at startup.** A client reads `tools/list` once, so
 which tools exist is fixed when the server starts. A per-call project determines
-what governs the content, and for a registry tool it sets the target-language
+which context applies to the content, and for a registry tool it sets the target-language
 default; it does not add or remove tools.
 
 `kapi mcp` starts a stdio JSON-RPC server. Its surface is a **decision with a
@@ -596,7 +596,7 @@ tool belongs to no set. A name that is not a set
 fails startup with the list. `kapi init` writes `--tools writing,translation`
 into the MCP entry of a project that declares target languages. The writing
 set holds the edit contract, so an agent in a project `kapi init` wired
-reaches it whichever sets the entry names. The listing
+can use it whichever sets the entry lists. The listing
 helpers and `pseudo_translate` sit behind `--all-tools`, the flow-running verbs
 behind `--all-flows`, and `--all` serves every set and both. `list_flows`
 lists what `kapi flows` lists for the call's project and `run_flow` resolves
@@ -614,7 +614,7 @@ Tests assert three curation rules:
   from the CLI: `kapi exec` still runs both.
 - **No curated tool shadows a porcelain one.** Two names for one job means the
   caller picks wrong half the time.
-- **Nothing a person decides is agent-facing.** `context_note` records what an
+- **No agent-facing tool records a person's decision.** `context_note` records what an
   agent may record, each as a suggestion: what it found, or a person's
   change (`from`, `to`, `suggest`). With `withdraw` it takes back what the same
   session recorded wrongly and nothing else. Keeping, dropping, widening,
@@ -747,7 +747,7 @@ between revising content and troubleshooting the command.
 - One long-lived server serves an assistant that moves between projects, because
   the project is an argument of the call rather than a property of the process.
 - A check tool that stops reporting a violation over MCP fails a pre-merge job,
-  rather than surviving until someone notices a clean result on broken content.
+  so a clean result on broken content does not reach the main branch.
 - Splitting retrieval into a tool and a resource lets rendering be a property of
   the read rather than a second address, and keeps both forms of the question in
   one address space.
@@ -762,9 +762,9 @@ between revising content and troubleshooting the command.
 ## Related
 
 - [S-01: The kapi CLI](s-01-kapi-cli.md): the command surface the skill drives and the exit-code contract it consumes
-- [S-04: Toolbox utilities](s-04-toolbox.md): the format-aware utilities a skill reaches for; `kapi apply` is the deliberate, reviewed sibling of `ksed`'s regex substitution
+- [S-04: Toolbox utilities](s-04-toolbox.md): the format-aware utilities a skill uses; `kapi apply` is the deliberate, reviewed sibling of `ksed`'s regex substitution
 - [S-07: The review model](s-07-context-centric-review.md): the object `review_block` returns whole
-- [C-11: Context operations](../context/c-11-context-operations.md): the operations the write tools record, and the policy that decides who may record which
+- [C-11: Context operations](../context/c-11-context-operations.md): the operations the write tools record, and the policy that determines who may record which
 - [E-09: The change contract](../engine/e-09-the-change-contract.md): the operations, revisions, results and error codes `kapi apply` and `apply_edits` speak, and the service that applies them
 - [E-02: The format system](../engine/e-02-format-system.md): the writer capabilities behind `editable` / `round_trip` / `generative`
 - [E-06: Execution trust](../engine/e-06-execution-trust.md): why code-executing tools stay off the agent surface

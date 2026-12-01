@@ -118,7 +118,7 @@ its JSON as a string that the frontend types with `@neokapi/contract-types`. A
 string, because an operation is a union that marshals itself, and a model Wails
 generated from the Go struct would describe its fields instead. The backend
 builds the service for the tab's project with `desktop` as the origin, so the
-commit check governs every edit and the block history records it, and it sends
+commit check runs on every edit and the block history records it, and it sends
 every change set as the person at the keyboard.
 
 A surface that changes content reads the block it shows through `Read` and sends
@@ -146,9 +146,9 @@ what the person does with the revision it read:
   block.
 
 When the content changed after the surface read it, the change service refuses
-the change with the edition as it stands. The surface shows that text under
-"Changed since you opened it" and asks before sending the change again over it,
-with what the editor holds at that moment. When a rule in force fails on the
+the change and returns the current edition. The surface shows that text under
+"Changed since you opened it" and prompts before sending the change again over it,
+with what the editor holds at that moment. When an applicable rule fails on the
 wording a person saves, the change service refuses the change as `gate_failed`
 with the findings. The editor shows them under "A rule in force fails on this
 wording" and offers "Save anyway", which sends the change set it refused again
@@ -361,7 +361,7 @@ none.
 The backend resolves the declared cross product, the project's own point and
 then each profile's channels, and lists a collection where it is actually
 governed: a collection whose profile's window has closed appears at the point
-that governs it, not where it was written.
+that applies to it, not where it was written.
 
 ### The Context hub
 
@@ -374,7 +374,7 @@ sections, in order:
 
 | Section (id) | What it shows | Answered by |
 | --- | --- | --- |
-| **Decide** (`rules`) | one question per suggestion waiting for a person, the questions `kapi rules` asks ([below](#decide)); on a tab with no checkout, the digest of what was recorded, without the decisions | `RulesDecideView` and `DecideRule`, over `host.App.DecideRules` and `host.App.DecideRule`; `ProjectContextDigest` for a tab with no checkout |
+| **Decide** (`rules`) | one question per suggestion waiting for a person, the same questions `kapi rules` prints ([below](#decide)); on a tab with no checkout, the digest of what was recorded, without the decisions | `RulesDecideView` and `DecideRule`, over `host.App.DecideRules` and `host.App.DecideRule`; `ProjectContextDigest` for a tab with no checkout |
 | **Explore** (`atlas`) | the project's context on its axes and over time, through `@neokapi/context-atlas` ([below](#exploring-the-context)) | `ProjectContextAtlas`, over `host.App.ContextAtlas` |
 | **Search** (`explorer`) | the context graph by file and by word, through `@neokapi/context-explorer`; the governs pane renders the same guide the retrieval surface serves ([C-06](../context/c-06-retrieval.md)) | `ContextAt`, `ContextGoverns`, `ContextLives`, `ContextRelates`, `ContextSearch` |
 | **Assistants** (`agent`) | each assistant and its connection, with Connect, and the newest sessions recorded in the project ([below](#connecting-an-assistant)). **Show what it reads** opens the rules files and the brief for one file. The brief is the resolved context for one file as an agent receives it: `AgentContextAt` calls the desktop's `ContextAt` and renders the answer's own `FormatText`, so the body on screen is the `context://` resource body rather than a second rendering of it | `AssistantsView`, `ConnectAssistant`, `ConnectAgentHost` (Claude Desktop), `RulesFiles`, `WriteRulesFiles`, `AgentContextAt` |
@@ -382,7 +382,7 @@ sections, in order:
 | **Terms** | the terms store: search, facets, provenance, concept relations | `SearchTerms` |
 | **Content Memory** (`memory`) | the content memory: search, facets, activity, provenance, the languages gate | `SearchMemoryEntries` |
 | **Sessions** (`history`) | the project's feed ([below](#the-feed-of-recorded-context-operations)), with a reset to before each session. It has no tab of its own: a session on the Assistants page, or **All sessions** there, opens it, and Project Settings marks Assistants while it is open | `ContextFeed` with the project key, `ContextResetScope`, `ResetContext` |
-| **Share** (`share`) | how far the project's context reaches, as three rungs ([below](#sharing-and-the-ladder-of-reach)) | `ProjectSharing`, `SetProjectSharing`, `SyncProjectContext` |
+| **Share** (`share`) | how widely the project's context is shared, as three rungs ([below](#sharing-and-the-ladder-of-reach)) | `ProjectSharing`, `SetProjectSharing`, `SyncProjectContext` |
 
 Each id is routable, so a persisted view and a link from the home or the
 Overview land on its section. Each section names the command that does the same on the
@@ -391,7 +391,7 @@ log`, `kapi context sync`, `kapi connect`.
 
 The voice section resolves every point the recipe declares twice: as declared,
 and at the governance instant. A binding whose window excluded the instant is
-drawn as a skipped rung with its boundary date and what governs in its place.
+drawn as a skipped rung with its boundary date and the binding that applies in its place.
 
 The terms and memory pages browse and audit. Moving store contents in and out
 as files is the CLI's job (`kapi memory`, `kapi terms`), so the desktop offers
@@ -470,7 +470,7 @@ one run is one card however long it lasts. A person at a terminal and a tool
 record no session, so their operations group by actor and local day, which is
 the span a person recognises as their own work. Each card carries the counts a
 finished session reads out in one line (suggestions, corrections, kept and dropped),
-and says "still working" until nothing has been added for two minutes.
+and shows "still working" until nothing has been added for two minutes.
 
 Each operation shows its kind, its actor with the machine an agent ran on, the
 rule or wording it is about, its status (`suggested`, `established`,
@@ -492,7 +492,7 @@ account and the person at the keyboard is the one acting. Reading is
 `contextop.Ledger` over the workspace, because the host's reads resolve a
 project from a recipe path and the home screen spans projects, some of which
 have no checkout on this machine. A project with no readable checkout is read
-here and not decided on, and the card says so.
+here and not decided on, and the card states this.
 
 Widening requires confirmation. The preview lists affected projects for
 workspace scope, or newly covered recipe points when removing an axis
@@ -525,9 +525,9 @@ from the moment it is recorded, and checks keep reporting one nobody answers.
 The page is a list beside a detail pane. The list holds one row per suggestion
 waiting for a person: its kind as a `KindIcon`, the wording it is about, and
 how much it covers (`3 forms`, `1 word`, `1 of 1 blocks` for a disagreement).
-The pane asks one question about the selected row. `RulesDecideView` answers
-with the questions `kapi rules` asks (`host.App.DecideRules`), so the terminal
-and the desktop ask the same thing in the same order:
+The pane shows one question about the selected row. `RulesDecideView` returns
+the questions `kapi rules` prints (`host.App.DecideRules`), so the terminal
+and the desktop show the same questions in the same order:
 
 | Suggestion | The question and its options |
 | --- | --- |
@@ -551,7 +551,7 @@ the picked form, or with the picked side chosen; Not a rule drops the
 suggestion, or every side of a disagreement; Later records nothing and leaves
 the suggestion waiting, and the page leaves it out until it is opened again.
 The first keep writes the recipe of a folder opened without one. After each
-answer the next question is selected, and with none left the page says
+answer the next question is selected, and with none left the page shows
 "Nothing to decide." with the number of rules kept and a link to the Overview.
 
 Counting reads every block of the project's source once per view. The tab
@@ -575,7 +575,7 @@ dropped and widened from Sessions.
 
 ### Sharing and the ladder of reach
 
-**Share** shows how far a project's context reaches, as three rungs: on this
+**Share** shows how widely a project's context is shared, as three rungs: on this
 machine, shared through a backend, and a managed venue. The current rung is
 marked, and the project rows on the home carry the same answer as one word.
 
@@ -595,7 +595,7 @@ outside every branch; `file`, a directory; and `s3`, a bucket with a prefix, a
 region and an endpoint. **Set up sharing** is `SetProjectSharing`, which writes
 the `context:` block into the tab's recipe through the same project update path
 a Project Settings edit takes, so undo, redo and the file watcher see it, and
-which refuses an unknown kind in the words the CLI uses. Credentials stay out
+which rejects an unknown kind with the same message the CLI prints. Credentials stay out
 of the recipe: each backend reads its own access on the machine. **Sync now**
 is one `host.App.SyncProjectContext`, the call `kapi context sync` makes: pull
 and merge, push, and rewrite the rules files. When the backend cannot be
@@ -612,7 +612,7 @@ of its own.
 
 ### Connecting an assistant
 
-The Assistants section has one row for each assistant `kapi connect` knows
+The Assistants section has one row for each assistant `kapi connect` supports
 (Claude Code, Cursor, VS Code, Codex, Agent skills) and one for Claude
 Desktop. `AssistantsView` reads the rows through `host.App.ConnectHosts` with
 `HostsOnly`: a dry run over each assistant's own files that plans no rules
@@ -697,7 +697,7 @@ project bound to a venue converges there from every face and the server keeps
 the state a team reviews from.
 
 Live progress survives the dispatch. The venue route reads the plumbing's
-NDJSON line by line as it arrives, folding framing records into the result and
+NDJSON line by line as it is received, folding framing records into the result and
 handing the run's own events to the run view; a buffered document and a
 streamed one are read by the same fold. The shared engine discovers plugins
 once. A run resolves its venue through the same plugin host as the tab.
@@ -731,7 +731,7 @@ its own last run error until a run in that tab succeeds.
 
 Cancellation checks the tab ID and signals the active run. The call returns
 after the worker publishes its terminal event and releases the runner. A
-replacement run can then start. The runner asks for a target language only
+replacement run can then start. The runner prompts for a target language only
 when the flow produces one.
 
 ### Tools are described in the flow editor; flows run through the runner
@@ -774,7 +774,7 @@ After the context import, the sample records two assistant sessions through
 the host's recording calls (`RecordContextObservation` and
 `RecordContextCorrection`), as `claude-code` and then `codex`, each under a
 stable session id. Every piece of evidence quotes text in the sample's files,
-because the host refuses evidence it cannot find. The first session notes a
+because the host rejects evidence it cannot find. The first session notes a
 name, a word to use, a spelling, a correction a person made and one observation
 about how the store copy addresses the reader. The second takes the other side
 of the correction and notes one more name, so Decide opens on a disagreement,
@@ -885,7 +885,7 @@ the package manager.
 
 ## Consequences
 
-- The desktop reaches every framework capability through `host`, so it can
+- The desktop uses every framework capability through `host`, so it can
   drift from the CLI only on presentation, and the face parity record catches
   drift on the answers themselves.
 - Wails and the native toolchain stay out of the CLI module, which keeps the CLI
@@ -901,7 +901,7 @@ the package manager.
 - Tabs support several open projects. Each project-scoped method requires a
   `tabID` to route operations to the correct project.
 - `kapi.yaml` recipes stay shareable workflow documents: open, edit, save,
-  commit. No hidden state travels with the recipe, and a governance edit made
+  commit. No hidden state is stored with the recipe, and a governance edit made
   in the desktop is a recipe edit `git diff` shows.
 - Any new tool, format, or provider registered in the framework appears in the
   desktop with no backend change.

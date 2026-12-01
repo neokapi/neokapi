@@ -93,7 +93,7 @@ Ownership, zone by zone:
   and diff apply YAML highlighting with no custom file-type registration. Wide,
   zero-config recognition was chosen over a branded document type.
 
-  The same reasoning governs every other artifact kapi writes: each ends in the
+  The same reasoning applies to every other artifact kapi writes: each ends in the
   suffix of the serialization it actually is. Where a file also needs to say
   *which* document of that serialization it is, the marker goes in a segment
   ahead of the suffix (`.kbf.json`, `.memory.json`, `.overlays.jsonl`), so
@@ -164,8 +164,8 @@ records the location and the identity.
   location names the same folder now is used.
 - **Another folder at a recorded location** (a checkout deleted and something
   else cloned there) gets fresh state. The earlier state is kept under its own
-  key, and kapi says so once: with the command that relinks it when the state
-  is this project's, and that it belongs to another project otherwise.
+  key, and kapi reports this once. When the state is this project's, the notice
+  prints the command that relinks it; otherwise it states that the state belongs to another project.
 - **A copy, a restored backup or a checkout moved to another volume** has
   another identity and starts without state. kapi rebuilds `work/`; a person
   brings the rest across with `kapi state relink --from <old location>`.
@@ -231,7 +231,7 @@ means another server project, and the sync state stays whatever the person
 states; a field either side does not name cannot say, and the sync state
 stays unless the person passes `--same-project` (`project.bindingVerdict`). The plan
 shows the servers the sync state was issued by. A relink removes the directory it took from only once every file is
-in place and read back, and the plan says so.
+in place and read back, and the plan states this.
 
 `kapi state import` makes no such comparison: the state it takes sits in the
 same folder as the recipe it is taken for, so the folder names the project.
@@ -254,8 +254,8 @@ again.
 A claim token in the sync state is sent only to the server and project the sync
 state records it was issued for. A sync state that records none sends no token.
 
-kapi asks git nothing about a checkout's state: none of it is in the checkout,
-so nothing a repository tracks there is read as kapi's. The walk that refuses
+kapi does not query git about a checkout's state. None of it is in the checkout,
+so nothing a repository tracks there is read as kapi's. The walk that rejects
 a link or an irregular file (`Layout.CheckState`) applies to the committed
 sources kapi still reads under `.kapi/`.
 
@@ -283,8 +283,8 @@ text, office documents, timed text) is content wherever it sits, grouped by
 top-level directory and extension, with a file at the root as an entry of its
 own. i18n catalogs are recognised by the framework presets' layouts, or by a
 path that names the source language; a file named for any other language is a
-translation and is left out. Each collection carries a comment saying what it
-matched. The scan is deterministic and asks nothing (`host.ProposeCollections`).
+translation and is left out. Each collection has a comment stating what it
+matched. The scan is deterministic and prompts for nothing (`host.ProposeCollections`).
 
 On a project that already has a recipe, `kapi init` leaves its collections
 alone and reports the content no collection reads yet, as lines to paste.
@@ -366,9 +366,9 @@ The other recipe families each have an AD or a reference section of their own:
   a run reads and checks it and writes nothing back. A collection that sets it
   and also carries a target is rejected at load.
 - `defaults.flow` names the flow `kapi up` runs; `defaults.translate_after`
-  holds each block until its source reaches a level, and `ship_gate`,
+  holds each block until its source is at a given level, and `ship_gate`,
   `ship_gates`, `established_gate` and `gates` are the convergence gates ([Convergence](/kapi/convergence)).
-- `defaults.materialize` governs delivery of target-language files. With
+- `defaults.materialize` controls delivery of target-language files. With
   `manual`, the default, a pass writes where the recipe points as it produces
   each unit, and delivery is an explicit `kapi merge` or `kapi up --materialize`.
   With `on-converge` the run owns delivery under the ship gate: its passes draft
@@ -376,7 +376,7 @@ The other recipe families each have an AD or a reference section of their own:
   its files written to the collection's `target:` path, and a held-back locale's
   drafts are kept in the workspace home until a delivery writes them
   ([C-03](c-03-context-store-and-graph.md#the-workspace-home)).
-- `defaults.annotations` decides which stand-off annotations a writer draws
+- `defaults.annotations` selects which stand-off annotations a writer draws
   inline; `defaults.locales` holds per-target-language tool presets;
   `defaults.formats` holds per-format reader configuration and detection
   priorities (below).
@@ -405,8 +405,8 @@ or a shell word (`core/project.NewID`, checked on load by `ValidateID`).
 
 Everything kapi records about a project locally is keyed on
 `KapiProject.Identity()`, the id when the recipe carries one. Two keys derive
-from it: the workspace's `ProjectKey`, which decides which context store the
-project reaches ([C-03](c-03-context-store-and-graph.md)), and the context
+from it: the workspace's `ProjectKey`, which selects the context store the
+project uses ([C-03](c-03-context-store-and-graph.md)), and the context
 graph's scope tuple, which `host.ProjectScope` writes every node and edge id
 under. What a project can do without disturbing either follows directly:
 
@@ -446,7 +446,7 @@ directory of mixed content with the format detected per file.
 
 A collection's `base` is the directory it lives in: every `path`, `target` and
 item `base` below it is written relative to that directory and joined onto it, so
-a collection reads as the tree it governs rather than as a prefix repeated on
+a collection reads as the tree it covers, with no prefix repeated on
 every line. An item's own `base` is the narrower thing, the directory a matched
 file's path is made relative to, which drives the path tokens. It defaults to the
 glob's fixed prefix.
@@ -465,7 +465,7 @@ to `base` is reproduced under it, so `target: output/{lang}` turns
 `KapiProject` carries an `Extras map[string]yaml.Node` field with `yaml:",inline"`
 on `KapiProject`, `Defaults`, `Collection` and `ContentItem`. Unknown YAML keys
 are captured as raw nodes; a layer built on the framework declares its own typed
-schema and decodes from `Extras` at load time. The framework knows nothing about
+schema and decodes from `Extras` at load time. The framework does not interpret
 those extensions and round-trips them verbatim.
 
 A package registers schemas at `init()`:
@@ -506,7 +506,7 @@ actionable error rather than silently ignoring the block. A recipe without
 The venue client in `host/venue` registers one collection-scoped extension key
 of its own, `preview`: where a collection's strings can be read in place (a
 component explorer or a running site), as a kind and a URL. It is decoded only
-when the recipe also carries the venue key, it travels on the collection's
+when the recipe also has the venue key. It is stored on the collection's
 context entry with the coordinates and the governance, and it is folded into
 that entry's hash so that re-pointing a collection reconciles. A binary without
 the venue client round-trips it like any other extra.
@@ -525,8 +525,8 @@ registers a `ScopeProject` extension under its own name and gates it with
 is installed.
 
 One thing the framework does need from such a key is whether the project
-converges somewhere other than this machine. It asks the registry rather than
-looking for a name. An extension registered with `Venue: true` claims that role
+converges somewhere other than this machine. It queries the registry and does not
+look for a name. An extension registered with `Venue: true` claims that role
 (a plugin manifest declares it as `"venue": true` on a schema extension), and the
 framework then reads exactly two fields out of the block, `url:` and `converge:`,
 through `KapiProject.Venue()`. Which layer provides the venue, and what its key
@@ -538,7 +538,7 @@ A push carries the recipe's project settings to the venue beside the context
 content type (`core/venue.ProjectSettings`): the venue's `converge:` policy,
 `defaults.translate_after` and the term rules the recipe declares
 (`core/profile.RecipeTermRules`, see [C-08](c-08-terms.md#the-terms-gate)),
-each resolved to its effective value so an unset key travels as its default.
+each resolved to its effective value so an unset key is sent as its default.
 The venue reports the settings it holds when the push negotiates, and which of
 the recipe's it would not apply for this pusher; the push sends only a setting
 that differs and is not refused, and reports the rest. A venue applies settings
@@ -546,8 +546,8 @@ only from a push to the project's default stream. There, a setting that
 tightens (a stricter source hold, a manual converge policy, term rules that keep
 every rule the venue holds) applies for anyone who may push, and one that
 loosens (including a dropped or changed term rule) applies only for a pusher who
-may manage the project. A refused setting leaves the venue's value in force and
-reaches the pusher as a `venue.SettingRefusal` naming the reason and what would
+may manage the project. A rejected setting leaves the venue's value in place and
+is returned to the pusher as a `venue.SettingRefusal` with the reason and what would
 apply it.
 
 ### Content collections
@@ -559,7 +559,7 @@ state (hashes, per-locale targets, annotations) lives in the project store.
 For subprocess-based extractors, the format is `exec`: kapi runs the declared
 command once per collection with every matched file path streamed on stdin
 (NUL-separated) and reads NDJSON block records from stdout. The developer picks
-the package manager or binary path. kapi runs whatever `command` says verbatim,
+the package manager or binary path. kapi runs the `command` value verbatim,
 which is why the exec class is gated by explicit consent
 ([E-06](../engine/e-06-execution-trust.md)).
 
@@ -603,7 +603,7 @@ invocations, and the block tables inside the checkout's `work/store.db` for long
 project work. Tools never open the database directly; they operate on a session.
 In the browser the block store is a path-keyed in-memory implementation
 ([C-03](c-03-context-store-and-graph.md)); nothing above the `Store` interface
-notices.
+changes.
 
 A tool that needs random access implements the optional `SessionTool` extension
 (`core/tool/session.go`), which adds a session handle alongside the same
@@ -649,7 +649,7 @@ type ProjectContext struct {
 
 `AllowedSources` derives from the `plugins` section. It always includes
 `"built-in"` plus each declared plugin name; a project without a `plugins`
-section sees built-in formats only.
+section uses built-in formats only.
 
 **Project-scoped detection.** `ProjectContext.DetectFormat` delegates to
 `FormatRegistry.Detect(path, DetectOptions{AllowedSources, PriorityOverrides})`.
@@ -679,7 +679,7 @@ project defaults. Preset selection is resolved separately, through
 `resolver.ResolveFormatConfig`, which merges the named preset's config before the
 reader is opened.
 
-Reader config decides which text a reader emits at all, so it is part of a
+Reader config determines which text a reader emits at all, so it is part of a
 content unit's identity rather than a detail of one code path: the config a
 collection declares is `defaults.formats.<format>.config` overlaid by the
 content item's own `format.config`, and every path that reads a declared file
@@ -712,16 +712,16 @@ right extraction without guessing from its name.
 - Transaction semantics vary per provider, and tools calling `GetBlock` per block
   are slow against a remote store.
 - The recipe is always free of credentials, so it is safe to commit and to share.
-- The recipe binds by name what governs a point (`defaults.voice`,
-  `profiles.<n>.termstore`) and names no context file. A recipe that names one
-  fails to load with the import that reads it. No binding reaches a checkout on
+- The recipe binds by name the context that applies at a point (`defaults.voice`,
+  `profiles.<n>.termstore`) and contains no context file path. A recipe that contains one
+  fails to load, and the error names the import that reads it. No binding is read from a checkout on
   a read path, so two branches of one project answer the same question the same
   way.
 
 ## See also
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): the
-  point a collection sits at and what governs it.
+  point a collection sits at and the context that applies there.
 - [C-03: The context store and graph](c-03-context-store-and-graph.md):
   the checkout's `work/store.db` and the workspace holding the other half.
 - [C-04: Block state and the decision record](c-04-block-state-and-decisions.md):

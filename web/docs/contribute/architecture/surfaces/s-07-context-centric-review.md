@@ -41,8 +41,8 @@ block. `prompt.Context` (`core/ai/prompt/context_sections.go`) enumerates what a
 translate prompt carries about a block beyond the block: its key, the blocks
 before it, the blocks after it, and the prior approved version. Each of those is
 a field of the review model, and a reflection test in `host`
-(`TestReviewContextAnswersPromptContext`) holds the model to the struct: a field
-added to `prompt.Context` fails the test until the review model answers for it,
+(`TestReviewContextAnswersPromptContext`) checks the model against the struct: a field
+added to `prompt.Context` fails the test until the review model includes it,
 the way `check-run-projection.sh` holds every run projection to `RUN_KINDS`.
 
 ## Context
@@ -72,9 +72,9 @@ answers that already exist and serves it unchanged to every client.
 
 | Layer | What it carries | Source |
 | --- | --- | --- |
-| Point | profile, channel, collection, coordinates, the voice in force with its rendered guidance, the terms in force, profile validity | `host.ContextAnswer`, resolved per file |
-| Neighbourhood | the block's key, and the blocks before and after it in document order, each with its source and what the locale under review says there | the file's blocks as the reader returns them |
-| History | the prior approved version (source and target, and whether the context it was approved under still governs); the content-memory match with its wording and score, and its answer's runs when the answer holds a code or a plural, which a surface that uses the match saves | the version chain, `memory.Lookup` |
+| Point | profile, channel, collection, coordinates, the voice that applies with its rendered guidance, the terms that apply, profile validity | `host.ContextAnswer`, resolved per file |
+| Neighbourhood | the block's key, and the blocks before and after it in document order, each with its source and the text in the locale under review | the file's blocks as the reader returns them |
+| History | the prior approved version (source and target, and whether the context it was approved under still applies); the content-memory match with its wording and score, and its answer's runs when the answer holds a code or a plural, which a surface that uses the match saves | the version chain, `memory.Lookup` |
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the decision in force, with identity, time and note; whether that decision was recorded against source wording that has since changed | `core/state` |
 
@@ -135,8 +135,8 @@ is the writer of the change that left it as it is (`history.Store.Wrote`), so
 a branch switch brings back the author of what the branch holds. On the venue
 the policy reads the venue's own block history, where its editor and its
 change route record the person sending each change and an agent's change is
-its person's. Content written on a checkout reaches it through a push, which
-says for each translation who wrote it. A translation a person or an agent
+its person's. Content written on a checkout is sent through a push, which
+records for each translation who wrote it. A translation a person or an agent
 wrote by hand on the checkout (not one a pull or a merge brought in, nor one
 observed) is the pusher's. The venue keeps that author for the translation's
 revision whether or not it holds the translation (`edition_writers`), names
@@ -152,7 +152,7 @@ decides it.
 
 The model is one Go type, `core/review.Context`, which `host` names
 `ReviewContext`. `App.AssembleReviewContext` assembles it and attaches it to
-the block (`ReviewUnitInfo.Context`) when a client asks for a block with its
+the block (`ReviewUnitInfo.Context`) when a client requests a block with its
 context. The point carries the language it was resolved for, because a term
 rule resolves per language. The queue itself stays a list of blocks; a file's
 point is resolved once per queue and shared by its blocks.
@@ -172,7 +172,7 @@ its assembler to the host's over one block.
 
 The TypeScript both frontends read is generated from the same structs
 (`packages/contract-types/src/review.gen.ts`, by `make generate-contract-types`,
-drift-gated in CI), so a field added to the model reaches every client or
+drift-gated in CI), so a field added to the model is available to every client or
 fails to compile in the one that ignores it. The clients are:
 
 | Client | How it renders the model |
@@ -207,10 +207,10 @@ ordered by the reach of each decision, widest first, and what a person does
 not read is settled by the checks under a policy that person set:
 
 1. **Coordinates**: the products, channels, brand and languages, and the voice
-   each point binds. Each decision governs every block at the point.
+   each point binds. Each decision applies to every block at the point.
 2. **Context**: terms and voice rules, the source term first and its
    translation in each target language right after, dealt to the same
-   reviewer and ranked by the blocks each one governs.
+   reviewer and ranked by the number of blocks each one applies to.
 3. **Exceptions**: what fails a check against the context, grouped by
    the rule it breaks, so one decision about the rule or the source clears
    the group.
@@ -419,7 +419,7 @@ The venue is authoritative for what has been approved in it, so it holds every
 rung above translated and every approval a push
 carries to the gate its own review surfaces pass: the pusher's review permission
 for that language in that project, and the workspace separation-of-duties
-policy with the pusher as the decider. One function answers for every caller,
+policy with the pusher as the decider. One function serves every caller,
 so the review endpoint, the bulk routes and the ingest worker cannot drift
 apart.
 
@@ -427,7 +427,7 @@ A verdict made in the venue records what governed it, the way a verdict made in
 a project does: the voice profile the venue's own ladder resolves for the
 block's collection and locale, and the term rules its workspace holds, folded by
 the function every producer stamps with
-([C-04](../context/c-04-block-state-and-decisions.md)). It reaches the ledger,
+([C-04](../context/c-04-block-state-and-decisions.md)). It writes to the ledger,
 the content memory the approval promotes to, and the project's record on the
 next pull, so a decision made in either place answers the staleness question
 against one definition of the context in force.
@@ -441,8 +441,8 @@ the same basis, which is what stops the next push sending them again.
 
 A rejection is held to the translation it names before the gate is asked. One
 whose translation the venue has since replaced is dropped: the block keeps its
-rung, its ledger record and its draft mark, the refusal is counted as a demotion
-the venue did not apply, and the venue's record travels back for the project to
+rung, its ledger record and its draft mark. The rejection is counted as a demotion
+the venue did not apply, and the venue's record is sent back for the project to
 take. A rejection of the translation the venue holds lands, and clears the
 platform's mark that it has drafted the block, so the next run drafts it again.
 
@@ -450,18 +450,18 @@ The other direction is held to one question. A push that lowers a target the
 venue holds at `established`, keeping the translation and the source the
 decision blessed, is withdrawing it, and the review surfaces let an
 un-review or a rejection do that only for a caller holding review permission
-for the language. The ingest worker asks the same: a withdrawal from a pusher
-without it keeps the venue's rung and ledger record, is counted as a demotion
-the venue did not apply, and travels back with the record the venue kept, which
-the project's own record is restored to. The separation-of-duties policy is not
-asked, because a withdrawal blesses nothing. A pushed target that changes the
-translation or arrives with a moved source is an edit and lands at
+for the language. The ingest worker applies the same check. A withdrawal from a pusher
+without that permission keeps the venue's rung and ledger record, is counted as a demotion
+the venue did not apply, and is sent back with the record the venue kept. The
+project's own record is restored to that record. The separation-of-duties policy is not
+checked, because a withdrawal approves nothing. A pushed target that changes the
+translation or is sent with a moved source is an edit and lands at
 `translated`, as an edit in the editor does.
 
 ### Context is reviewed as discovery, in a digest
 
 A context suggestion (a term rule, a note about how the project writes, a
-wording pair) reaches agents and checks from the moment it is recorded, and an
+wording pair) is read by agents and checks from the moment it is recorded, and an
 established rule is what fails a check ([C-11](../context/c-11-context-operations.md)).
 A suggestion nobody answers keeps being reported. Reviewing context means
 reading the suggestions and answering the few that need a person. Nothing waits
@@ -502,7 +502,7 @@ and the answer carries no rendering beyond the sentences and the text form.
 
 The context graph gains its first reader on a decision surface. The model is
 retrieval over stores that exist, plus one new fact per written target (its
-basis), which is a state record; what governs a point is still read from the
+basis), which is a state record. The context that applies at a point is still read from the
 graph.
 
 Rendering stays with each host. The model sits in the framework
