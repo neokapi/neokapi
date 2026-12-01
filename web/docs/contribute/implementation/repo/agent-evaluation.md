@@ -129,7 +129,7 @@ the default branch, a person's corrections, and a person's digest that keeps one
 suggestion and drops another. Each machine settles its own log. The measure
 then merges the four logs into a fresh workspace in all 24 orders, settling
 after each merge, and is met when every order establishes exactly the expected
-rules and every rule ends at the same status. The scenario lives in
+rules and every rule ends at the same status. The scenario is in
 `eval_product.go` with the rest of the product's vocabulary.
 
 `TestEvalSettle_MeasureIsMet` runs it with the framework tests in CI, and every
@@ -144,7 +144,7 @@ reading it took, which entries are worth keeping, and whether the entries showed
 anything about the fixture that was not planted. A person answers in a small
 YAML file, and the next report records the answers.
 
-## Where the product's vocabulary lives
+## Where the product's vocabulary is defined {#where-the-products-vocabulary-lives}
 
 The evaluation measures kapi as it stands when it runs. How a person establishes a rule, what a held rule's status is called and which severities fail are in
 `eval_product.go`. How each MCP tool counts (asking, recording, checking or

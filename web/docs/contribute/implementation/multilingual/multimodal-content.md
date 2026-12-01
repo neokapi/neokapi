@@ -72,7 +72,7 @@ multimodal additions:
 - **Media tab**: auto-shown when the tree has a media node or timing. Image →
   `MediaCanvas` (raster + role-colored OCR overlay, bidirectional box↔block
   selection); audio → `AudioPlayer`; video → `VideoPlayer` (player + subtitle
-  timeline synced to the timing cues). Components live in
+  timeline synced to the timing cues). Components are in
   `@neokapi/ui-primitives/preview`; the shared coordinate/timecode math is in
   `geometry.ts` / `timeline.ts`.
 - **Media serving**: the backend `MediaDataURL` reads a media node's file and

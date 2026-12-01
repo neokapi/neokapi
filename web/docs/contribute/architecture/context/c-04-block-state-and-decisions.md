@@ -2,7 +2,7 @@
 id: c-04-block-state-and-decisions
 sidebar_position: 4
 title: "C-04: Block state and the decision record"
-description: "Architecture decision: a project's authored block state (the review ladder, approvals, review holds) lives in an append-only, content-addressed decision ledger in core/state. An entry applies where the revisions of the translation and the source it blessed match the content (its hashes, for an entry recorded before revisions), so one ledger serves every checkout of a project; the .kapi/state/ shards carry one checkout's view of it as text, which kapi store import reads."
+description: "Architecture decision: a project's authored block state (the review ladder, approvals, review holds) is in an append-only, content-addressed decision ledger in core/state. An entry applies where the revisions of the translation and the source it blessed match the content (its hashes, for an entry recorded before revisions), so one ledger serves every checkout of a project; the .kapi/state/ shards carry one checkout's view of it as text, which kapi store import reads."
 keywords: [project state, decision ledger, core/state, review, approval, convergence, append-only, content-addressed, commit, revision, basis, targetHash, architecture decision, neokapi]
 ---
 
@@ -15,7 +15,7 @@ A kapi project carries three kinds of information with three different homes. Th
 project's **work**, and that work is itself two kinds of thing:
 
 - **Derived state**: parsed content, coverage percentages, the rungs of the
-  ladder reachable from content. Rebuildable; it lives in the cache under
+  ladder reachable from content. Rebuildable; it is in the cache under
   the checkout's `work/cache/` and is ignored. Delete it and a re-run reconstructs
   identical results.
 - **Authored block state**: a person approving a translation, holding a block for review, or recording who reviewed what. Nothing can derive it,
@@ -93,7 +93,7 @@ content-keyed pool of source→target pairs reused to pre-fill and leverage futu
 work. It does not record review outcomes. Adding a pair to the memory (a
 `memory` operation through `kapi apply`) is recycle leverage; approving a block
 (a `decide` operation through `kapi apply`) writes the state store. An approved pair may *also* land in
-the memory as leverage, but that is a side effect, not where the record lives.
+the memory as leverage, but that is a side effect, not where the record is stored.
 
 ### The ledger is the authority
 
@@ -254,7 +254,7 @@ magnitude more bytes than it writes. A line per block makes an approval a one-li
 diff; a shard per document keeps a documentation edit from churning the shard
 holding the interface strings.
 
-The ledger itself lives in the project's context store
+The ledger itself is in the project's context store
 ([C-03](c-03-context-store-and-graph.md)), beside the content memory, which
 gives a decision and the wording the content memory learns from it one
 transaction on one connection pool. That store sits in the workspace rather than
@@ -295,7 +295,7 @@ lost theirs then read as stale against a source nobody edited.
 
 The document's identity is a **durable key**, not its path. When extraction
 reads a document, the checkout's view records what the document held as well as
-where it lives (`project.DocumentAdopter`, implemented by the project pool), and
+where it is (`project.DocumentAdopter`, implemented by the project pool), and
 `WorkStore.AdoptDocuments` matches each read against the documents the project
 already holds, moving the decisions filed under an address onto the identity
 ([document keys are recorded in the log](#document-keys-are-recorded-in-the-log)).
@@ -396,7 +396,7 @@ coverage rollup and read by every surface that reports one. A scope is
 **shippable** when a ship gate matches it, it clears the gate, and nothing
 withholds it. It is **withheld** when it is short of a matching gate or a
 withhold applies: stale wording, a rejected translation, a failing check, or a
-block the terms govern with no terminology result. It is **not gated** when no gate
+block the terms apply to with no terminology result. It is **not gated** when no gate
 matches and nothing withholds. A not-gated scope carries no shippable claim:
 `kapi status` and `kapi up` name it not gated, and `ship.json` records
 `state: not_gated`. It keeps the two-field reading `gated: false`,
@@ -672,7 +672,7 @@ and findings, bound to the translation it judged so that an edit invalidates it
 The project stores decisions locally; each venue enforces its own review policy.
 A push sends the record whole, so it can carry an approval the venue declines:
 the pusher may hold no review permission for that language, or the workspace may
-refuse a verdict on work its author wrote. The venue keeps such a record as the
+reject a verdict on work its author wrote. The venue keeps such a record as the
 basis it carries, with no rung above translated and no decider, and reports what
 it refused.
 
@@ -749,7 +749,7 @@ keeps properties no live service can:
 ### Layering: the model in `core/`, the IO with its surface
 
 The decision ledger, a checkout's view of it, and the convergence *model* (the
-ladder types and the per-block rung helpers) live in `core/state` and
+ladder types and the per-block rung helpers) are in `core/state` and
 `core/convergence`, so every surface agrees on what the rungs mean. The
 *orchestration* that reads files and computes a report stays with its IO.
 

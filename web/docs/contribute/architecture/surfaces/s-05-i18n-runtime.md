@@ -224,7 +224,7 @@ output is a fragment of interleaved strings and elements, with no wrapping
 `<span>`, so layouts that rely on spacing between direct children are not
 disrupted.
 
-ICU lives inside the translated string: plural and select forms resolve through
+ICU is inside the translated string: plural and select forms resolve through
 `Intl.PluralRules`, and number, date, and time skeletons through the
 corresponding `Intl` formatters. Because the format is in the *string*, a
 translator can add one to a target (German uses a grouped number where English

@@ -49,7 +49,7 @@ when the task matches.
 
 ## Decision
 
-### A skill is a directory, and its source lives beside the CLI
+### A skill is a directory, and its source sits beside the CLI {#a-skill-is-a-directory-and-its-source-lives-beside-the-cli}
 
 ```
 host/skills/data/kapi/
@@ -475,7 +475,7 @@ the edit introduces. A violation the edition already had is reported beside
 the edit and lands with it, so a typo fix in a paragraph with an old term
 violation is written. Findings carry `fails` and `suggested` as the check
 report does: an advisory rule, and a suggested rule nobody has kept, report
-and never refuse. A source edit is held to the source analyzers alone; the
+and never block the edit. A source edit is checked against the source analyzers alone; the
 translations it leaves behind are pending work for the loop. Before the
 change, a translation is checked against the source it was written against,
 so a change set that edits a source and its translation together is held to
@@ -620,7 +620,7 @@ Tests assert three curation rules:
   session recorded wrongly and nothing else. Keeping, dropping, widening,
   resetting and sharing are a person's, and the surface carries no tool for
   them at all. The policy
-  ([C-11](../context/c-11-context-operations.md)) would refuse such a call
+  ([C-11](../context/c-11-context-operations.md)) would reject such a call
   before modifying context.
   The server assigns the actor identity: kind `agent`, the name from
   `initialize`, and a session minted once per server process, so a caller cannot
@@ -712,7 +712,7 @@ way an agent drives it: `read_blocks`, then `apply_edits` with the reference
 and revision it reported, the same change set refused as `stale` with the text
 the block holds now, and an agent's decision refused as `not_permitted`.
 
-The suite lives in `kapi/e2e` and runs in the `Kapi CLI E2E` job on pull requests
+The suite is in `kapi/e2e` and runs in the `Kapi CLI E2E` job on pull requests
 that change `cli/`, `host/` or `kapi/`.
 
 ### The skill drives the CLI

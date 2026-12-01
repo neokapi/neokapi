@@ -45,14 +45,14 @@ must contain:
 - **Native weight.** Linking PDFium via cgo defeats pure-Go cross-compilation and
   inflates every `kapi` install for a capability many invocations never use: the
   same isolation rationale as the Okapi bridge and the ML segmenter
-  ([M-02](../multilingual/m-02-segmentation.md)). PDF therefore lives in a
+  ([M-02](../multilingual/m-02-segmentation.md)). PDF therefore is in a
   plugin, not in the framework.
 - **Crash surface.** Malformed PDFs are a classic parser-crash vector. Running
   the reader in a subprocess daemon contains a crash to that process.
 
 Beyond text, the visual editor ([S-06](../surfaces/s-06-visual-editor.md)) and
 the browser Lab need each text fragment's **position on the page**, and
-downstream processing wants **document structure** (which lines are headings,
+downstream processing needs **document structure** (which lines are headings,
 which blocks form a table), so that a translated document can be reflowed and so
 that table cells are translated as cells. PDF carries none of this uniformly:
 some PDFs are *tagged* with an explicit logical structure tree; most are not, and

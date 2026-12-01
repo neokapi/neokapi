@@ -15,7 +15,7 @@ Okapi filter. Parent AD:
 For the end-to-end "add a format" walkthrough, follow
 [Implementing a Format](/contribute/formats). This note focuses on the
 skeleton-store, writer-fallback, and Okapi-porting internals that sit beneath
-that tutorial. Maintainers: the maturity bar a format must clear lives in
+that tutorial. Maintainers: the maturity bar a format must clear is in
 `docs/internals/format-maturity.md`, and the consolidated engine reference in
 `docs/internals/format-engineering.md`.
 :::

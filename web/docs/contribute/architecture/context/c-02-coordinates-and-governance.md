@@ -92,7 +92,7 @@ never looks at it. Concepts are designed to be renamed and deprecated as
 vocabulary is revised, and governance that moved when someone edited a term
 would be governance nobody could rely on.
 
-The two structural axes are named by the framework. They travel as `product`
+The two structural axes are named by the framework. They are sent as `product`
 and `channel` (`project.ProductAxis`, `project.ChannelAxis`), and
 `ChannelRef.Coordinates()` renders a resolved point as that map, omitting the
 axes it does not set.
@@ -358,7 +358,7 @@ Two views of the same recipe follow:
 | View | Call | Windows |
 | --- | --- | --- |
 | **As declared** | `ResolveGovernance(collection)`; `At` is the zero value | carried on the result, not applied |
-| **As of** | `ResolveGovernanceAt(collection, at)`, or `ResolveGovernanceFor` with a non-zero `At` | applied; an out-of-window binding does not govern |
+| **As of** | `ResolveGovernanceAt(collection, at)`, or `ResolveGovernanceFor` with a non-zero `At` | applied; an out-of-window binding does not apply |
 
 A surface reporting what the recipe *declares* uses the first. Every run takes the
 second. `ProfileWindows()` lists the profiles that bound anything, for surfaces
@@ -370,7 +370,7 @@ that report which governance applies and until when.
 a caller carrying coordinates (a push, a graph write) carries what actually
 governed rather than what the recipe declared. A resolution that fell through to
 the default point renders as the zero ref, which puts no structural coordinates
-on the wire. The declared axes still travel: the entry a push carries for a
+on the wire. The declared axes are still sent: the entry a push carries for a
 collection is the merged point, so a collection binding no channel in a project
 that declares a brand sits at that brand.
 
@@ -444,11 +444,11 @@ surface keeps a name the vocabulary retired.
 The terminology gate of `kapi check --ship`, the loop checks and the coverage
 they feed resolve terms at the same point for each unit and its language, and
 add the `term_rules:` the recipe declares for that language
-([C-08](c-08-terms.md#the-terms-gate)). The gate runs when terms govern any unit
+([C-08](c-08-terms.md#the-terms-gate)). The gate runs when terms apply to any unit
 in scope, whether the project defaults, a profile or the recipe's own rules bind
 them. A unit where neither the bound terms nor the recipe's rules answer for its
 language counts as not governed and holds no bar, and `kapi status` and
-`ship.json` name a language as not governed only when terms govern none of its
+`ship.json` name a language as not governed only when terms apply to none of its
 content.
 
 ### Not yet built: a point beneath the file
@@ -479,7 +479,7 @@ nothing declares yet.
 ## See also
 
 - [C-01: The project model](c-01-project-model.md): the recipe and the layout
-  these bindings live in.
+  these bindings are in.
 - [C-03: The context store and graph](c-03-context-store-and-graph.md):
   coordinate nodes and the `governed_by` edge.
 - [C-06: Context retrieval](c-06-retrieval.md): the by-location answer, which is

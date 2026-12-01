@@ -117,7 +117,7 @@ Every plugin's directory contains a `manifest.json` declaring its identity
 the `daemon` block is present only for plugins that declare any formats,
 segmenters, comment languages, or source connectors (Mode C). `manifest.SupportedVersions` names the
 manifest-document revisions a kapi binary accepts. The full schema is embedded at
-`core/plugin/manifest/schema.json`; canonical Go types live in
+`core/plugin/manifest/schema.json`; canonical Go types are in
 `core/plugin/manifest/manifest.go`. The wire contract (every manifest rule, all
 three transports, the Mode-C gRPC surface, and the conformance suite) is
 specified in [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1).
@@ -341,7 +341,7 @@ asked about.
 
 The skip is reported, never silent. Coverage computed over content that was
 never opened looks identical to coverage over content that was read and found
-complete, so the unread files and their formats travel back out of the run:
+complete, so the unread files and their formats are returned from the run:
 
 - `kapi status` lists the formats under `source.unreadable` in its JSON output.
 - The check commands add a `format.no_reader` warning for each file to the
@@ -509,7 +509,7 @@ constraint on where it may live:
 - **Side-effect-free by default.** It runs only the read-only standard verbs plus
   deliberately invalid arguments that prove a plugin rejects them. Invoking a
   declared command, reading a document through a declared format, or calling a
-  segmenter is opt-in, because only the plugin author knows which capabilities
+  segmenter is opt-in, because only the plugin author can judge which capabilities
   are safe to exercise unattended.
 
 Checks are `required` or `advisory`: an advisory failure is reported but does not
@@ -523,7 +523,7 @@ conformance; nothing about it builds, tests, or gates anything here.
 
 ### First-party plugins
 
-The first-party plugins live under `plugins/`, one module each, and are indexed
+The first-party plugins are under `plugins/`, one module each, and are indexed
 in the [registry](https://github.com/neokapi/registry) like any third-party
 plugin. They cover the capability kinds the framework keeps out of its own
 binary: native-library formats (PDF through PDFium, source code through
@@ -562,7 +562,7 @@ into source is a codemod, a different discipline with different correctness
 conditions, and it stays out of scope.
 
 Like the PDF reader it runs as a daemon, so a parser fault stays in the
-subprocess. Its config also lives in core (`core/formats/sourcecode`) while the
+subprocess. Its config also is in core (`core/formats/sourcecode`) while the
 cgo stays in the plugin, giving the format one config definition and keeping
 grammars out of the framework.
 
@@ -605,7 +605,7 @@ importable on their own: an out-of-tree plugin repository depends on
 a released framework module and nothing else.
 
 The host-side runtime (discovery, dispatch, the daemon pool, the registry
-client, cosign verification, and the Mode-C format client) lives in
+client, cosign verification, and the Mode-C format client) is in
 `host/pluginhost/`.
 
 Native binaries ship for `linux/amd64`, `linux/arm64`, `darwin/arm64`, and

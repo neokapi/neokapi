@@ -22,7 +22,7 @@ lock, and applies the change again when the file moved since it was read. A
 flow commits each document it writes through the same home and records it as
 the flow's edit.
 
-The service lives below every surface. It imports `core/model`, `core/format`
+The service sits below every surface. It imports `core/model`, `core/format`
 and `core/safeio`, and nothing from the host, the CLI or a surface, so the CLI,
 the agent tools, Kapi Desktop and an application that embeds the engine all
 build the same service and differ only in the home and the hooks they give it.
@@ -172,7 +172,7 @@ note describes each rule.
   attributes `set_attribute` can write, its plurals and selects with the path to
   each branch, its other editions with their status and staleness, each one's
   own plurals and selects and its codes where they differ from the block's, and
-  the operations it accepts. A read of the file one edition lives in, such as the
+  the operations it accepts. A read of the file one edition is in, such as the
   German file of an English page, shows that edition as each block's own, with
   the document's own edition among the others, so a reference copied from it
   edits the German. A page ends with a cursor; a cursor into a document that
@@ -217,7 +217,7 @@ note describes each rule.
   unknown, as for an edit made outside kapi), through which surface, and
   when.
 
-A document's edition lives in the document (its own edition, or one a bilingual
+A document's edition is in the document (its own edition, or one a bilingual
 file holds), in a file of its own (a project's target file), or nowhere (a
 monolingual document outside a project, or an edition with a tone or a channel
 in a bilingual file, which keeps one translation per language). An operation
@@ -250,7 +250,7 @@ the same list.
   goes `after` or `before`, and the content of each edition. The new block goes
   in the object or mapping its key path names, beside its anchor or, with
   neither, last there. The document's own edition is required, and any other
-  must live in a file of its own. A key a block already answers to is `stale`,
+  must be in a file of its own. A key a block already answers to is `stale`,
   a neighbour no block answers to is `not_found`, and the content obeys the
   rules of every content operation: a new block has no inline codes to name,
   so text with a code placeholder is a `guard` refusal.
@@ -309,7 +309,7 @@ PO catalog and a JSON file's translation in a file of its own; for the project
 homes the catalog a PO source's target template names (`po/fr.po` beside
 `po/en.po`) and the JSON file a JSON source's names; and for the workspace home
 the French of a PO catalog and of a JSON file, which it keeps while their files
-do not exist. Where the translation lives apart from its source, the suite also
+do not exist. Where the translation is stored apart from its source, the suite also
 checks that the removal is written there and the source keeps its bytes.
 
 **The file home** (`core/change/filehome`) keeps each document as a file. A
@@ -616,7 +616,7 @@ recorder is `App.EditRecorder`, inside a project; a read takes the basis of a
 derived edition that carries no derivation from the project's block history,
 where the most recent recorded change to the edition left the content it holds;
 and a history lists the edition's rows of that block history. A decision binds
-to the revision of the edition it decides and of the authoritative edition
+to the revision of the edition it applies to and of the authoritative edition
 beside it (`DecisionTarget.Rev` and `SourceRev`), which the decision ledger
 pairs ([C-04](../context/c-04-block-state-and-decisions.md)).
 

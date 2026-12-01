@@ -47,7 +47,7 @@ and rewritten. The subsystem has to satisfy several constraints at once:
 
 Terms ([C-08](c-08-terms.md)) hold every word rule; a voice profile is the
 broader, prose-level guardrail. The two meet in the deterministic check, which
-applies the terms that govern the text beside the voice's patterns.
+applies the terms that cover the text beside the voice's patterns.
 
 ## Decision
 
@@ -88,7 +88,7 @@ preferred form and rejects nothing. `forms` are declared rather than derived:
 `kapi terms expand` fills them in by asking a model once in the term's own
 language.
 
-The rules live in the terms store. A voice file may carry word rules beside the
+The rules are in the terms store. A voice file may carry word rules beside the
 voice under a top-level `terms:` list, as the starter packs do.
 `profile.ParseVoiceFile` splits the two: the profile holds the voice, and the
 file's rules ride beside it in memory (`CarriedTerms`, with the source they come
@@ -306,7 +306,7 @@ machine, and a local store has no meaning for a service that manages terminology
 from a shared vocabulary. That divergence is real and is reported rather than hidden: a run
 over a project that binds a terms store per profile *and* binds a venue prints a
 warning to stderr and proceeds. A recipe field that is not readable at the other
-venue is not a reason to refuse the run.
+venue is not a reason to fail the run.
 
 ### Profile sources and the command tree
 

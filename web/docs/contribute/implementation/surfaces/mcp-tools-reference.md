@@ -1,7 +1,7 @@
 ---
 sidebar_position: 2
 title: "MCP Tools Reference"
-description: Implementation note for S-03. Where the kapi MCP server's tool handlers live, how a tool reaches the server, and what shape its result takes. The tool list itself is generated onto the MCP reference page.
+description: Implementation note for S-03. Where the kapi MCP server's tool handlers are, how a tool is registered with the server, and what shape its result takes. The tool list itself is generated onto the MCP reference page.
 keywords: [MCP tools, kapi mcp, tool handlers, JSON-RPC, MCP server, implementation note, neokapi]
 ---
 
@@ -9,23 +9,23 @@ keywords: [MCP tools, kapi mcp, tool handlers, JSON-RPC, MCP server, implementat
 
 Implementation detail for
 [S-03: Agent surfaces](/contribute/architecture/surfaces/s-03-agent-surfaces),
-the decision that makes MCP one of the two ways an assistant reaches kapi.
+the decision that makes MCP one of the two ways an assistant uses kapi.
 
 **The tool list is generated.** Tool names, descriptions, input schemas, the
 surface each belongs to, and the resource addresses the server answers reads at
 are generated from a running server onto
 [the MCP reference page](/reference/mcp), with a CI drift gate, so no
 hand-maintained copy can drift from the server. This note covers what a
-generated table cannot: where the handlers live and how a tool gets registered.
+generated table cannot: where the handlers are and how a tool gets registered.
 
-## How a tool reaches the server
+## How a tool is registered with the server {#how-a-tool-reaches-the-server}
 
 `kapi mcp` (`cli/mcp.go`) starts an `mcp.Server` over stdio and calls
 `host.ApplyMCPToolFactories`. Every factory registered through
 `host.RegisterMCPToolFactory` (`host/mcpregistry.go`) is invoked with the
 server and the `*host.App`, and adds its tools. Registration happens in
 `init()`, so linking a package is what exposes its tools, which is why the
-kapi porcelain lives in an importable package rather than in `package main`.
+kapi porcelain is in an importable package rather than in `package main`.
 
 `App.MCPSurface` is set from the `--tools`, `--all-tools`, `--all-flows` and
 `--all` flags and never from the environment, because the surface is a property
@@ -127,7 +127,7 @@ second. `host/mcp_tools_curation_test.go` asserts this.
 
 `registerContextResources` (`host/mcp_context.go`) registers the two
 `context://` addresses as **resource templates**, both with one handler: the URI
-itself says which address form was asked for, so dispatch never depends on which
+itself identifies which address form was requested, so dispatch never depends on which
 template the SDK matched; both templates match `context://profile/x`, which
 would otherwise be a coin toss.
 
@@ -140,7 +140,7 @@ The URI is split by hand rather than through `url.Parse`. Under `context://` the
 first path segment would be read as an authority and lowercased, silently
 renaming a location on a case-sensitive filesystem.
 
-Surface widening does not apply here: `--all-tools` and `--all-flows` govern
+Surface widening does not apply here: `--all-tools` and `--all-flows` control
 which tools a caller may *run*, not what it may *read*. The tool sets do: the
 two templates belong to the writing set, so a server that does not serve it
 answers no `context://` read.

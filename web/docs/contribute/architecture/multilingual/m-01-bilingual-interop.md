@@ -48,7 +48,7 @@ turn segmentation on or off between extractions without breaking a merge.
   forwardLabel="pre-fill"
   backLabel="absorb"
   ariaLabel="The extract and merge round trip, with the content memory pre-filling on extract and absorbing on merge"
-  caption="One loop, two carriers: the native bilingual .kpz and the XLIFF/PO interop tier travel the same verbs."
+  caption="One loop, two carriers: the native bilingual .kpz and the XLIFF/PO interop tier use the same verbs."
 />
 
 ## The two verbs

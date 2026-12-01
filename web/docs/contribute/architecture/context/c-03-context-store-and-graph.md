@@ -2,7 +2,7 @@
 id: c-03-context-store-and-graph
 sidebar_position: 3
 title: "C-03: The context store and graph"
-description: "Architecture decision: a project keeps two databases. The projection of its working tree is the checkout's own, at work/store.db in the checkout's state directory under the data root; its authored context lives in a workspace outside every checkout, one database per project, beside the workspace's project registry and context graph."
+description: "Architecture decision: a project keeps two databases. The projection of its working tree is the checkout's own, at work/store.db in the checkout's state directory under the data root; its authored context is in a workspace outside every checkout, one database per project, beside the workspace's project registry and context graph."
 keywords: [workspace, context store, store.db, context graph, graph_nodes, graph_edges, project registry, projection, backend, neokapi, architecture decision]
 ---
 
@@ -18,7 +18,7 @@ derived from the working tree by long transactions that rewrite large parts of
 it, so it belongs beside the tree it describes and a second checkout of the same
 project keeps one of its own.
 
-The **context store** lives in a **workspace**, outside every checkout: the
+The **context store** is in a **workspace**, outside every checkout: the
 terms, the voice profiles, the content memory, the decision ledger and the
 document adoptions ([C-04](c-04-block-state-and-decisions.md)), the block
 history of every recorded edit, and the project's settings: team
@@ -100,9 +100,9 @@ Cross-project graph queries use `workspace.db`, where node identities include
 project scope ([Node identity carries the scope tuple](#node-identity-carries-the-scope-tuple)).
 Queries for data outside the graph read the relevant project databases.
 
-### Where the authoritative copy lives is a backend
+### A backend holds the authoritative copy {#where-the-authoritative-copy-lives-is-a-backend}
 
-`core/workspace.Backend` is where a workspace's authoritative copy lives:
+`core/workspace.Backend` is where a workspace's authoritative copy is stored:
 
 | Method | What it answers |
 | --- | --- |
@@ -170,7 +170,7 @@ sorts before. A **push** writes the project's operations the remote is not
 known to hold as new segments, with the blobs they name, and a checkpoint once
 the remote has gained `CheckpointEvery` operations since its last. An operation
 names its blobs in its payload's top-level `blob` field and `blobs` list
-(`workspace.BlobRefs`), so an edit's kept runs travel with it. A first pull
+(`workspace.BlobRefs`), so an edit's kept runs are synced with it. A first pull
 into a log that holds nothing of the project starts from the newest checkpoint
 whose segment list covers every operation up to it, and still merges every
 segment, so the full history is synced. The kinds `projector.LocalKinds` lists are never
@@ -437,7 +437,7 @@ named on the command line are listed with the reason.
 
 ### Edits are recorded as content.edit {#edits-are-recorded-as-content-edit}
 
-Text lives in its home: the file in a checkout. What happened to it lives in
+Text is in its home: the file in a checkout. What happened to it is in
 the log. An applied edit is a `content.edit` operation per document it
 changed, and the projector writes it into the **block history**
 (`core/history`, the `block_history` table): one row per edition the edit
@@ -475,7 +475,7 @@ made it (the tool's stamp, or the run's only tool, the counter a convergence
 pass adds left out), and, as the row's producer,
 the stamp the producing tool left (provider, model, and the governing context
 fingerprint), which a file of strings has nowhere to keep. The block history is
-therefore where the loop's basis lives: coverage grades an undecided
+therefore where the loop's basis is stored: coverage grades an undecided
 translation by the tool's write that left it, a decision on such a translation
 starts from that write, the review context names the producer of a translation
 a flow wrote, and the staleness gate reads the producer from the latest write
@@ -562,7 +562,7 @@ An edition with no file has the log as its home. Under
 `defaults.materialize: on-converge` a locale's files appear only when it clears
 its ship gate, so a held-back locale's drafts, the edits a person or an agent makes
 to them, and the drafts a gated run produced that `kapi merge` has not
-delivered all live in the **workspace home** (`core/workhome`), outside the
+delivered all are in the **workspace home** (`core/workhome`), outside the
 checkout, until a delivery writes them to the files the recipe names.
 
 Each write to such an edition is one `content.edit` that carries the result:
@@ -726,7 +726,7 @@ Node labels:
 | `coordinate` | a point on the structural axes, a `(profile, channel)` pair | vocabulary |
 
 The coordinate node is the structural pair only. A collection's declared axes
-(brand, mode, and whatever else a recipe names under `coordinates:`) travel on
+(brand, mode, and whatever else a recipe names under `coordinates:`) are sent on
 its context entry over the wire and are folded into that entry's hash
 ([C-02](c-02-coordinates-and-governance.md)); they are not properties of the
 coordinate node, and the graph's coordinate queries take the profile and the
@@ -823,10 +823,10 @@ the recipe's `id:`, a rename does not touch it and the display name rides as the
 
 ### Finding a term inside blocks
 
-Term occurrence has to search text that lives inside a JSON payload no SQL can
+Term occurrence has to search text that is inside a JSON payload no SQL can
 read, so the block cache keeps `block_texts`: a row per block per locale (the
 source under the empty locale, each target under its own) with a contentless
-FTS5 trigram index over it. Both live in the projection, beside the blocks they
+FTS5 trigram index over it. Both are in the projection, beside the blocks they
 describe.
 
 The index is built **before a search, not during a write**. Maintaining it inside
@@ -852,7 +852,7 @@ missing from the cache costs the snippet and never the count.
 
 A store spanning many projects answers the same questions with the dimensions
 free; a local project answers them with the dimensions pinned to one value. Code
-enforces it. The queries live in `core/contextgraph/query.go`
+enforces it. The queries are in `core/contextgraph/query.go`
 against two narrow read interfaces, `EdgeReader` and `NodeFinder`, that both
 backing stores satisfy, so there is one implementation:
 
@@ -889,7 +889,7 @@ sits under the engine's data root, `/.kapi-data`.
 The driver declares what it gives a store in a profile
 (`storage.DriverProfile`): one connection per file, no WAL and no lock another
 process honours. The engine runs in a dedicated Worker, where the databases and
-the engine's files live in the origin private file system (SQLite's
+the engine's files are in the origin private file system (SQLite's
 `opfs-sahpool` VFS) and survive a reload; one tab holds them, and a page that
 cannot (another tab holds them, or the browser lacks the API) keeps them in
 memory, and the profile reports durability accordingly. A tab takes the
@@ -897,7 +897,7 @@ workspace over by stealing the Web Lock that names its owner; the owner's
 Worker learns of it when its lock request is rejected, and its page carries on
 in memory. The browser copy is a cache of the log, so a page exports the
 workspace as a `.kpz` and imports it back, a terms store outside every project
-travelling as a terms bundle, and syncs a project's context through a folder
+stored as a terms bundle, and syncs a project's context through a folder
 it was given, a `workspace.Remote` with the layout `FileRemote` keeps. An
 operation held only before its project's removal from the workspace counts as
 not held, which lets a project forgotten by a reset take its log back from a
@@ -915,7 +915,7 @@ word search uses `unicode61` there, the module having no ICU tokenizer.
 driver. The [WASM Engine ABI](../../implementation/surfaces/wasm-engine-abi.md)
 note has the mechanics.
 
-### Where the workspace lives
+### Where the workspace is stored {#where-the-workspace-lives}
 
 The data root is `host.DataDir()`, resolved in order:
 

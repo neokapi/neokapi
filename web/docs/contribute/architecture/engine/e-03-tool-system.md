@@ -883,7 +883,7 @@ Transformers and analyzers are ordinary steps in one ordered tool list; there is
 no separate structural stage. Because the applier mutates inline and in order,
 each transformer settles the source before later steps observe it, so analysis
 that depends on a transform (segmentation over normalized text, or an annotator
-feeding a redactor such as `entity-extract` → `redact`) sees the applied result.
+feeding a redactor such as `entity-extract` → `redact`) receives the applied result.
 
 Ordering safety is a **placement pass** that runs beside the data-flow contract,
 using the capability and `SideEffects` a tool already declares:

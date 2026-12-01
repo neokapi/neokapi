@@ -67,7 +67,7 @@ for an edition with no tone and no channel, `fr;tone=formal` or
 for a translation filed under no language. A peer that reads `locale` as a
 language tag maps a key with a tone or a channel to a tag of its own: the Okapi
 bridge parses it with Okapi's `LocaleId.fromString`, which gives `und` for both
-examples and `en` for `en-US;channel=short`. Such a peer answers for that edition under
+examples and `en` for `en-US;channel=short`. Such a peer stores that edition under
 another key, so a host that sends it one through a step that returns the block,
 rather than through a writer that matches the locale it writes, gets the edition
 back under that key.

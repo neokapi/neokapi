@@ -37,7 +37,7 @@ typed `KapiRuntime` facade.
   globals: `__kapiPdfium` (PDF text + geometry), `kapiLocalGenerate`
   (on-device LLM), `kapiLocalNER` (on-device NER), and `kapiBrowserTranslate`
   (with the platform `Translator` API). Each degrades with an actionable
-  error when its bridge is absent. The typed interfaces live in
+  error when its bridge is absent. The typed interfaces are in
   `packages/engine/src/capabilities.ts`. A page installs them on its own
   `globalThis`, and the engine finds them there from the page or from a Worker.
 
@@ -134,7 +134,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   does in memory.
 - **The workspace is a cache.** The browser may evict what a site keeps
   (Safari removes data a script wrote after seven days without interaction),
-  so the workspace in a browser is a cache of a log that should also live
+  so the workspace in a browser is a cache of a log that should also be stored
   elsewhere. `kapiExportWorkspace()` packs the engine's files and the context
   of every project among them into a workspace package (`kpz.KindWorkspace`,
   `kapi-workspace`): the files under `files/`, and per project a context
@@ -181,13 +181,13 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   and SQLite share the page's main thread. Arguments and result rows cross in
   one packed byte buffer per call. A failure comes back as SQLite's own message
   and extended result code.
-- **Where the databases live.** Named by absolute path, in the pool or, in
+- **Where the databases are stored.** Named by absolute path, in the pool or, in
   memory, in SQLite's `memdb` VFS. Every connection to one name shares the
   database, and `ATTACH` by path opens it, since the bridge makes its VFS the
   default. In memory the bridge holds a connection of its own on each name, so
   a database outlives the pools that open and close it between commands. The
   engine names its data root `/.kapi-data` (`KAPI_DATA_DIR`), where the
-  workspace lives.
+  workspace is stored.
 - **The driver's profile.** `storage.DriverProfile()` reports one connection per
   file, no WAL and no cross-process lock, and durability when the bridge reports that
   its databases outlive the page (`__kapiSQL.durable`). The busy timeout is
@@ -376,7 +376,7 @@ The same derivation feeds the docs: `scripts/gen-refs` reads
 `cli.BrowserUnavailableReason` for each command's runnable-in-browser badge, so
 the Command Reference cannot claim a verb runs in the lab when it does not.
 
-## Where the pieces live
+## Where the pieces are {#where-the-pieces-live}
 
 | Concern | Location |
 | --- | --- |

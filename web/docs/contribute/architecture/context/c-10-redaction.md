@@ -15,11 +15,11 @@ roles, secrets) with protected placeholders before content is sent to a model or
 to an external tool, and restores the originals afterwards. The defining property
 is **locality**: the original value never leaves the machine. Detection runs
 offline by default, the replacement carries only a coarse category, and the
-original-to-placeholder mapping lives in a local vault that is never serialized
+original-to-placeholder mapping is in a local vault that is never serialized
 into the content handed to a tool, a prompt, or an exchange file.
 
 The capability is framework-native, a peer of pseudo-translation and
-search-and-replace: it lives under `core/redaction/`, as two pipeline tools
+search-and-replace: it is under `core/redaction/`, as two pipeline tools
 (`redact` / `unredact`), a built-in secure-translate flow, and integration with
 extract, merge and ingest.
 
@@ -53,7 +53,7 @@ the defaults.
 
 ### The locality guarantee
 
-The original lives only in a **vault**, never in the content. Three backings, one
+The original is stored only in a **vault**, never in the content. Three backings, one
 per lifetime:
 
 | Backing | Where | For |
@@ -183,7 +183,7 @@ Detection produces spans, byte offsets plus a category, consumed by
 
   **Conditional requirement, not a new schema language.** Two distinct
   requirements are in play and neither needs a condition DSL. The *resource*
-  requirement (named-entity recognition implies a credential) lives statically
+  requirement (named-entity recognition implies a credential) is declared statically
   on `entity-extract`; `redact` calls no provider and declares no requirement of
   its own, so enabling a category adds none to redact. You add the extraction
   tool to the flow, which is composition. The *input* requirement (redact needs
@@ -481,7 +481,7 @@ Redaction is binary at each reader: a span is either withheld or it is not. The
 design it points at is **clearance**, governance at a point over a ladder of
 destinations, where the local working tree holds originals and each further
 destination needs explicit clearance to. Nothing in the tree expresses a
-clearance level yet; the exclusion the vault encodes lives in its placement and
+clearance level yet; the exclusion the vault encodes is in its placement and
 in this decision rather than in a policy anyone can write down.
 
 ## Rationale

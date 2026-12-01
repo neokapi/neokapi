@@ -29,7 +29,7 @@ The design is a separation of concerns:
   cross-format writer can emit math in each target's native idiom while
   head-to-head parity output stays byte-identical.
 - **Standalone equations surface as non-translatable formula blocks**, so
-  ingestion sees the whole formula and a cross-format export can render it.
+  ingestion receives the whole formula and a cross-format export can render it.
 - The **prose inside an equation** is made translatable through a skeleton
   **sub-skeleton** that splices the translation into the original OMML in place,
   leaving every other byte untouched.
@@ -87,7 +87,7 @@ func (m *Math) TranslatableText() string // the normal-text prose, in reading or
 `FromOMML` is deliberately tolerant: an element it does not model degrades to a
 best-effort node rather than failing, so a partial conversion never breaks a
 document read; an error comes back only for malformed XML. The known coverage
-approximations live as a ledger in the paired implementation note, not here.
+approximations are recorded as a ledger in the paired implementation note, not here.
 
 Translating the embedded prose does not go through the AST at all. A separate,
 byte-oriented engine works directly on the raw OMML so every non-prose byte is
@@ -174,7 +174,7 @@ byte-exact.
 
 ## Cross-format rendering
 
-Because the portable renderings travel on the placeholder, an equation survives
+Because the portable renderings are stored on the placeholder, an equation survives
 format-to-format conversion ([S-04](../surfaces/s-04-toolbox.md)) rendered into
 each target's native math idiom:
 

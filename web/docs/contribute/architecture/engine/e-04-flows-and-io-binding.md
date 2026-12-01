@@ -58,7 +58,7 @@ leaves differs.
 
 The processing engine is built around that fact. `flow.DefaultExecutor`
 orchestrates tools over a `blockstore.Session` and has no notion of files,
-readers, or writers; I/O lives at the edges, outside the flow. This AD names
+readers, or writers; I/O is at the edges, outside the flow. This AD names
 those edges and settles two questions:
 
 1. The flow's shape is `source → {flow} → sink`: the ends are context-wired

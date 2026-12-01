@@ -108,7 +108,7 @@ reg.Register("uppercase", func() tool.Tool {
 ```
 
 Use `RegisterWithSchema` instead to attach a parameter schema, and
-`SetConfigFactory` so a YAML step's `config:` reaches the tool; see
+`SetConfigFactory` so a YAML step's `config:` is passed to the tool; see
 [Tool Authoring with Parameter Schemas](/contribute/tool-authoring).
 
 ## Built-in Tools

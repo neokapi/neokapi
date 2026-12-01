@@ -115,7 +115,7 @@ for _, tt := range tests {
 flows with real tools, and store operations. They run as part of `make test`
 without the `-short` flag.
 
-**End-to-end tests** live in `kapi/e2e`, behind the `e2e` build tag. `TestMain`
+**End-to-end tests** are in `kapi/e2e`, behind the `e2e` build tag. `TestMain`
 builds the `kapi` binary from the current source tree and each test exercises a
 complete user story against real files, asserting on the input and output of the
 commands themselves.
@@ -156,7 +156,7 @@ each band an eval sits beside the AD series describing what it measures:
 | **Model** | a model's output, sampled | be tracked over time |
 | **Agent** | an agent's behaviour, scored per scenario | be read with its transcript, on a maintainer's machine |
 
-The evals live under `scripts/` as small Go programs, one directory each:
+The evals are under `scripts/` as small Go programs, one directory each:
 `checkeval` (the content checks), `conversioneval` (converter text
 completeness), `contexteval` (context-adherence lift), `batcheval` (the batch
 ceiling, [M-05](../multilingual/m-05-prompts-and-batching.md)), `priorabeval`
@@ -316,7 +316,7 @@ caught up is pending work rather than a defect.
 
 Architecture decisions are organized by concern and **updated in place** as
 subsystems evolve, rather than appended chronologically. Each one describes the
-current state of its subsystem; the history lives in version control.
+current state of its subsystem; the history is in version control.
 Implementation notes hold tactical detail (schemas, algorithms, routes) that
 would otherwise bloat a decision document.
 
@@ -331,7 +331,7 @@ left out of this decision; see
 
 Demo assets for the site come from one authored unit compiled into two artifacts:
 
-1. **The walkthrough prompt** is what a human writes. Each lives at
+1. **The walkthrough prompt** is what a human writes. Each is at
    `web/walkthroughs/{id}.md` with YAML frontmatter declaring an ordered scene
    list, each scene carrying an id, a kind, a binary, fixtures, and a
    `smoke_contract` of commands to re-run for regression. The prose sections are
@@ -432,7 +432,7 @@ Before committing a change that affects documented behavior:
 
 ## Consequences
 
-- Documentation lives alongside code, so it moves with the feature.
+- Documentation is stored alongside code, so it changes with the feature.
 - Two-audience separation gives clear navigation without a second site.
 - Architecture decisions and implementation notes are readable both in-repo and on
   the published site.
@@ -461,4 +461,4 @@ Before committing a change that affects documented behavior:
 - [S-02: Kapi Desktop](../surfaces/s-02-kapi-desktop.md): the desktop surface and its tests
 - [S-03: Agent surfaces](../surfaces/s-03-agent-surfaces.md): the skill and MCP evals in the agent band
 - [Testing guide](/contribute/testing): how to write tests for a new format or tool
-- [CDN assets](/contribute/implementation/repo/cdn-assets): where the generated assets live
+- [CDN assets](/contribute/implementation/repo/cdn-assets): where the generated assets are stored

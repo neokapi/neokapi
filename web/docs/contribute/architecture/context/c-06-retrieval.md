@@ -411,7 +411,7 @@ registry tool regardless.
   repository's highest-leverage prose from teaching a surface that does not
   exist.
 - **Callers stop needing a map of the stores.** The question is the interface;
-  where the answer lives is ours to change.
+  where the answer is stored is ours to change.
 - **A stale answer is visible to the caller holding it**, rather than being a
   read with no memory.
 - **Empty responses are explicit.** They describe missing context and explain

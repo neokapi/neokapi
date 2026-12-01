@@ -56,7 +56,7 @@ constantly.
 
 ### The same classification, applied on every surface
 
-Two surfaces can refuse outright, because neither has a user to ask:
+Two surfaces reject exec-class tools outright, because neither has a user to prompt:
 
 - **MCP** withholds both tools from the agent surface, and does not
   fold them into `--all-tools`, because *"show me every tool"* and *"let a caller
@@ -74,7 +74,7 @@ one arm that prompts.
 
 ### A sticky, per-project decision, keyed to what was approved
 
-The gate lives in `host.LoadProjectInteractive`, the wrapper every project-aware
+The gate is in `host.LoadProjectInteractive`, the wrapper every project-aware
 command already routes through, so every command inherits it at once.
 `core/project.ExecSurface` enumerates the exec-class sites in a loaded recipe:
 flow steps including nested `parallel:` branches, the `defaults.tools` and
@@ -86,12 +86,12 @@ nothing is shown.
 `ensureExecTrust` then resolves the question in a fixed order: no exec sites →
 nothing to decide; the environment opt-in set → granted for this process, not
 recorded; a recorded decision at the current digest → honoured silently; a
-terminal → show what would run and ask; otherwise → refuse.
+terminal → show what would run and prompt; otherwise → reject.
 
 The stored record answers *what was approved*, not *which project was trusted*:
 
 - **It is keyed by absolute recipe path**, so a second checkout of the same
-  project is a second decision. Approval does not travel with a copy.
+  project is a second decision. Approval is not copied with a project.
 - **It carries a digest of the exec surface alone** (`ExecSurfaceDigest`), each
   site's location, kind, name, and canonical config, rather than of the whole
   file. Adding a target language keeps the approval; adding an argument to the approved
@@ -234,7 +234,7 @@ recipe arm's record, prompt and environment grant.
 
 It is decided at the edit rather than at load. No other command runs a formatter,
 and a site in the recipe's surface would make every command in a project with a
-formatter configuration ask or refuse. The record is keyed by the configuration
+formatter configuration prompt or fail. The record is keyed by the configuration
 file that selected the formatter, since a formatter's project often has no
 recipe. The plugin lists each formatter's configuration files as the formatter
 searches for them, so the nearest one kapi finds is the one the formatter loads,
@@ -279,8 +279,8 @@ refused, since neither is expanded.
 
 The gate sits in `contextSync`, before the remote is opened. With no allow
 recorded for the project it does not touch the folder; with one, it resolves
-the folder again and compares. `kapi context sync` and `kapi share` ask at a
-terminal. A status read and a venue push never ask, and refuse with the
+the folder again and compares. `kapi context sync` and `kapi share` prompt at a
+terminal. A status read and a venue push never prompt. They fail and print the
 command that records an allow, `kapi trust allow --context-store`. A person
 naming the folder (`kapi share --via folder`, the desktop's setup dialog)
 records the allow. The desktop prompts through a dialog that shows the resolved
@@ -321,7 +321,7 @@ actor.
   their reference pages ([E-03](e-03-tool-system.md)). The change is that a
   recipe cannot arm them silently.
 - **A single classification, applied everywhere.** `IsExecClassTool` and
-  `IsExecClassFormat` live in `core/project` so the recipe arm, the gRPC arm, the
+  `IsExecClassFormat` are in `core/project` so the recipe arm, the gRPC arm, the
   package-ingest arm, and the enforcement backstop cannot drift from one another.
 - **Recipe text reaching a terminal is sanitised.** The prompt shows the command
   it is asking about, and that text is attacker-authored. Control characters are

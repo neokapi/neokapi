@@ -19,8 +19,8 @@ shell (`cli/`) over the cobra-free host runtime (`host/`), assembled in
 files you name or inside a project, which the CLI finds by a git-style upward
 walk for a `kapi.yaml` recipe. Three contracts make the surface scriptable: one
 output-format resolution shared by every command, one exit-code table, and one
-JSON error envelope. Configuration lives in the user config directory; provider
-API keys live in the OS keychain. The same binary also answers to the toolbox
+JSON error envelope. Configuration is in the user config directory; provider
+API keys are in the OS keychain. The same binary also answers to the toolbox
 names ([S-04](s-04-toolbox.md)) and starts an MCP server for agents
 ([S-03](s-03-agent-surfaces.md)).
 
@@ -80,7 +80,7 @@ the verbs a browser cannot run ([WASM Engine ABI](/contribute/implementation/sur
 `kapi --help` renders four groups (`cli.AddCommandGroups`), and the group a verb
 lands in is the decision about who it is for.
 
-| Group | What lives there |
+| Group | What it contains |
 | --- | --- |
 | **Work** | the loop over a project's own content: bringing it up to date, checking it, reading its status, recording decisions, applying an edit, asking what context applies, and the project-composition verbs |
 | **Languages** | the guardrailed built-in flows over files you name: a real translation pass and its pseudo-translation pre-flight |
@@ -252,7 +252,7 @@ contract is documented in [Scripting & JSON contract](/reference/cli-contract).
 
 ### Credentials and configuration
 
-The credential store lives in `host/credentials/` and is shared with Kapi Desktop
+The credential store is in `host/credentials/` and is shared with Kapi Desktop
 ([S-02](s-02-kapi-desktop.md)). Non-secret provider configuration is JSON at
 `providers.json` under the kapi config directory; API keys go to the OS keychain
 under the service name `kapi`: macOS Keychain, Windows Credential Manager, or

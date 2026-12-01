@@ -18,8 +18,8 @@ streaming readers and bounded-memory I/O).
 ## SkeletonStore (`core/format/skeleton.go`)
 
 An append-only store of typed entries. The reader writes entries during
-extraction; the writer reads them during reconstruction. The pipeline never sees
-the skeleton; it carries only blocks.
+extraction; the writer reads them during reconstruction. The pipeline never reads
+the skeleton; it passes only blocks.
 
 ### Entry format
 
@@ -116,7 +116,7 @@ Every runner wires it through one seam:
 - `format.SkeletonPairEligible(reader, writer)` reports whether a pair has a
   skeleton path at all: the reader emits, the writer consumes, and they are the
   same format. A skeleton is meaningless to a foreign writer, and
-  `format.WireSkeleton` refuses to connect one.
+  `format.WireSkeleton` does not connect one.
 - `format.NewWiredSkeleton(reader, writer)` creates the temp-file store and
   wires both ends. It returns `(nil, nil)` when the pair has no skeleton path,
   in which case the writer reconstructs from the content model, the documented
@@ -134,7 +134,7 @@ Every runner wires it through one seam:
   a write would; the store keeps nothing (`NewDiscardSkeletonStore`), so the
   read creates no file.
 
-The file runner (`core/flow/filerunner.go`) decides per run with two
+The file runner (`core/flow/filerunner.go`) chooses per run with two
 predicates. `streamingFeed(reader, preReadContent)` is true when the reader
 declares `StreamingReader` and nothing pre-read the source;
 `wireSkeleton(reader, writer, streaming)` then picks
@@ -209,7 +209,7 @@ pre-image holds on the lines it came from. `File.PreImage` rebuilds that
 pre-image from the post-image and the hunks, and `File.PreLine` maps a line
 between the two.
 
-In `kapi check`, `host/check_diff.go` reaches a changed file's blocks through
+In `kapi check`, `host/check_diff.go` reads a changed file's blocks through
 `locatorFor`, which returns a `blockLocator` for the file or nil when nothing
 reads it. The format-reader locator aligns the skeleton; another provider of
 blocks and extents plugs in by returning its own locator there, and the same

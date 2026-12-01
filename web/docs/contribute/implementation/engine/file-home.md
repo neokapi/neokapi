@@ -20,7 +20,7 @@ The file home is the home of the change service ([E-09](../../architecture/engin
 
 `Session.Stage` makes one pass over the document:
 
-1. It hashes the file (`sha256:` over the bytes on disk; for an archive member, over the whole archive), and then each file of an edition the change addresses that lives in a file of its own. Every file is hashed before it is read, so a writer that commits between the read and the commit leaves the file at another digest than the one recorded.
+1. It hashes the file (`sha256:` over the bytes on disk; for an archive member, over the whole archive), and then each file of an edition the change addresses that is in a file of its own. Every file is hashed before it is read, so a writer that commits between the read and the commit leaves the file at another digest than the one recorded.
 2. When the change adds or removes blocks, it has the format's writer write those edits first, and the rest of the pass reads the result (see [Adding and removing blocks](#adding-and-removing-blocks)).
 3. It joins those editions to the document (see below).
 4. It reads the document through the binding's reader with the writer's skeleton store wired, the read every read path of the service makes, so the blocks an edit is addressed from are the blocks the write receives. A read that writes nothing wires a store that keeps nothing (`format.NewWiredReadSkeleton`), so it creates no file. A block the reader left with no language gets the document's, so its own edition is addressed by that language as well as by the empty edition key.

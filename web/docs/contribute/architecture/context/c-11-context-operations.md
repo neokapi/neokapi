@@ -27,7 +27,7 @@ function of the log alone, so every machine holding the same operations
 computes the same result. An established rule fails a check unless it is marked
 advisory, and is written into the subsystem that already reads it: the terms
 store or the content memory. The log is the history and the source of
-suggestions; established rules live in the stores.
+suggestions; established rules are in the stores.
 
 `contextop.PersonDecides` defines the permission policy. An agent or a tool
 may observe, record a correction, and withdraw its own suggestion in the
@@ -384,7 +384,7 @@ the command for the person to run, because importing a checkout's files applies 
 to everyone working in the project. `kapi voice edit` records one
 `edit` operation whose note states that the profile was edited whole.
 
-The skip stamps live in the workspace, keyed by the normalized checkout path and
+The skip stamps are in the workspace, keyed by the normalized checkout path and
 the file's project-relative path, so two checkouts of one project never skip
 each other's files and a second import of unmoved bytes reports that it read
 nothing. `--force` reads regardless.
@@ -530,7 +530,7 @@ window, in the same way that a keep with a scope replaces its scope.
 `Scope.InForce(at)` reports whether the window includes an instant.
 `ResolveRequest.At` is the instant a resolution is computed for. A rule outside
 its window does not apply, in the same way that a profile outside its window
-does not govern ([C-02](c-02-coordinates-and-governance.md#governance-expires)).
+does not apply ([C-02](c-02-coordinates-and-governance.md#governance-expires)).
 A check resolves at the run's governance instant (`App.GovernanceInstant`).
 The zero instant is the as-declared view, in which every window holds. Keeping
 a rule with a window writes the window onto the resulting term (`terms.Term`'s
@@ -732,7 +732,7 @@ its standing. The host API (`host/contextops.go`, `host/contextreview.go`,
 `host/contextreset.go`) is typed requests and results with no flag sets, so the
 agent tools and the desktop drive the same loop.
 
-Operations are what travel between machines. `host.App.SyncProjectContext`
+Operations are what is synced between machines. `host.App.SyncProjectContext`
 (`kapi context sync`) pulls another machine's operations from the backend
 `context.backend` in `kapi.yaml` declares and merges them by id, settles a
 merge when `--merged` names one, and pushes this machine's operations, unless

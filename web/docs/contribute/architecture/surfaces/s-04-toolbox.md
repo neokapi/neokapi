@@ -44,7 +44,7 @@ including the shorthand letters that a CLI's global flags would otherwise shadow
 
 ### Multi-call dispatch
 
-The commands live in the shared CLI base (`cli/toolbox*.go`) and are built into
+The commands are in the shared CLI base (`cli/toolbox*.go`) and are built into
 `kapi`. They are reachable two ways.
 
 **As multi-call names.** The build and the Homebrew formula create `kgrep`,
@@ -72,14 +72,14 @@ all, so the same letters are free to define. The proxies are hidden from
 
 Every utility works over the same projection: stream the document through its
 format reader, take each block part in document order, act on its text. This is
-the single place the toolbox decides what "the text" of a file is.
+the single place that defines what "the text" of a file is for the toolbox.
 
 <PipelineDiagram
   stages={[
     { label: "Input", sub: "file or stdin", role: "io" },
     { label: "Resolve format", sub: "-f, else detection", note: "binary guard on the fallback" },
     { label: "Reader", sub: "DataFormatReader" },
-    { label: "Block text", sub: "in document order", role: "annotate", note: "markup never reaches it" },
+    { label: "Block text", sub: "in document order", role: "annotate", note: "markup is never included" },
     { label: "Utility", sub: "print · match · edit · convert · compare", role: "tool" },
   ]}
   channelLabel=""
@@ -107,7 +107,7 @@ hatch because it short-circuits detection entirely.
 format, and calls back for each block in order. `kcat` prints each block's source
 text, or a `--target LOCALE` translation, one block per line; `kgrep` matches
 each block's text against the pattern. Markup and non-translatable structure
-never reach the projection. The text is the one a reader sees
+never reach the projection. The text is the one a person reads
 (`model.RunsReadText`): a character reference the reader kept as an inline
 code, such as `&eacute;`, reads as its character.
 
@@ -129,7 +129,7 @@ bilingual file holds. With `-i` the file is replaced atomically, with a backup
 when a suffix is attached; otherwise the change is applied to a private copy and
 the copy is written to standard output, and the file stays as it is. An archive
 member is edited in a change set of its own. In-place editing requires a file
-argument and refuses stdin. A format that takes no edit refuses the operation
+argument and rejects stdin. A format that takes no edit refuses the operation
 as `unsupported`, and the document stays as it was. `--print-ops` prints the
 change set instead of applying it, in the form `kapi apply` reads.
 
@@ -265,7 +265,7 @@ results reliably.
 
 - [F-02: The content model](../foundations/f-02-content-model.md): blocks, which the toolbox projects to text
 - [E-02: The format system](../engine/e-02-format-system.md): readers, writers, writer output modes, and the skeleton store
-- [S-01: The kapi CLI](s-01-kapi-cli.md): the CLI base the utilities live in and the exit-code contract they extend
+- [S-01: The kapi CLI](s-01-kapi-cli.md): the CLI base the utilities are in and the exit-code contract they extend
 - [S-03: Agent surfaces](s-03-agent-surfaces.md): the skill that drives the toolbox, and `kapi apply` as the reviewed-edit sibling of `ksed`
 - [M-01: Bilingual interop](../multilingual/m-01-bilingual-interop.md): where interchange formats are reached instead
 - [CLI tools](/toolbox/overview): the user-facing guide to each utility

@@ -168,7 +168,7 @@ What the revision covers is chosen for the questions it answers:
   so it binds to the revision it saw and moves none.
 - **Other editions are left out.** A derived edition records the revision of the
   edition it was made from separately, as its derivation (`Edition.Derived`), so a
-  fix to the source wording does not refuse a concurrent save of a translation.
+  fix to the source wording does not block a concurrent save of a translation.
   The derivation reads stale once that edition's revision moves
   (`Block.DerivationStanding`).
 

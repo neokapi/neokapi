@@ -65,7 +65,7 @@ such as `ksed`, which finds the project of the files it edits. The surrounding
 agent environment retains `KAPI_NO_PROJECT=1`, isolated configuration and plugin
 discovery. MCP binds the recipe through its explicit `-p` argument. The
 project-free condition links the binary under its multi-call name, which turns
-discovery off and refuses `-p`.
+discovery off and rejects `-p`.
 
 Every Claude run reads only the `project` setting source, which is where a
 skill installed in the workspace is discovered, with a strict, explicit MCP
@@ -95,7 +95,7 @@ make paired-eval-preflight
 ```
 
 The study runs `bin/kapi` from the checkout and never a kapi found on PATH; it
-refuses to start when that binary is missing or was built from another commit
+fails to start when that binary is missing or was built from another commit
 than the checkout's HEAD. When a study starts, it copies the binary and the
 shipped skill into the study directory, and every session takes them from
 there, so a rebuild or an edit in the checkout during the study changes nothing
@@ -111,7 +111,7 @@ Preflight prepares configurations without inference. The default manifest is
 `scripts/skilleval/testdata/paired-study.json`; output defaults to
 `kapi-paired-eval` under the system temporary directory. Override them with
 `PAIRED_EVAL_MANIFEST` and `PAIRED_EVAL_DIR`. The cells are stored in the output
-directory, so the runner refuses one that lies inside a checkout or under any
+directory, so the runner rejects one that lies inside a checkout or under any
 instruction file, host configuration or kapi recipe an agent would find by
 walking up from its cell: the checkout's `CLAUDE.md`, `AGENTS.md` and skills
 would reach every condition, and a host lists no instruction file it loaded.

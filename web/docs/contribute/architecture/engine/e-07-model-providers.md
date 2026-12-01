@@ -148,7 +148,7 @@ Plugins register further providers at runtime, so the live provider set is
 whatever `aiprovider.Providers()` returns, not a fixed list; it surfaces as the
 `provider` option in the [`translate` reference](/reference/tools/translate).
 Default models are not listed in prose, because they change with every model
-generation. They live in the model catalog, below.
+generation. They are in the model catalog, below.
 
 Each provider takes a `Config` struct with API key, base URL, model name, and
 generation parameters. Azure additionally accepts a `TokenProvider` function,
@@ -488,7 +488,7 @@ are a platform layer's concern, built on top of these framework primitives.
   re-translating exact matches, reducing cost.
 - Term and entity context flows through the pipeline via overlays, so
   model-backed tools produce terminology-consistent output from the start.
-- Throughput tuning lives on the tool, not in a hidden subsystem: a caller
+- Throughput tuning is on the tool, not in a hidden subsystem: a caller
   chooses a batching intent and a batch concurrency, with no worker pool to
   configure, and the two automatic downgrades keep correctness ahead of the
   batch win where they conflict.

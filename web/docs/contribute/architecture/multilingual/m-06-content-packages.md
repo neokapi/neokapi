@@ -284,7 +284,7 @@ about it, and nothing environment-specific. One principle determines membership:
 
 > Pack authoritative state, not caches or secrets. **Content** defines the
 > package identity (the Merkle root hash); the **recipe** is metadata, excluded
-> from it. Secrets never travel; they live in the OS keychain, never in a
+> from it. Secrets are never packed; they are in the OS keychain, never in a
 > recipe. Caches are regenerated on unpack. A `.kpz` has no runtime, so any
 > side-effecting recipe is packed **inert** and re-activates only when unpacked
 > into a project, with explicit re-authorization and opt-in re-arming.
@@ -293,7 +293,7 @@ about it, and nothing environment-specific. One principle determines membership:
 verbatim (flows, plugin declarations and requirements, defaults, content,
 preset, and any platform extension blocks) in the same schema a `kapi.yaml`
 uses, so there is one source of truth and no parallel intent model. Flows are
-ordinary framework intent, so they travel like any other recipe field: a
+ordinary framework intent, so they are packed like any other recipe field: a
 standalone `.kpz` is runnable with its own named flows, and `unpack`
 reconstitutes a complete recipe. This is what makes a package a **project in a
 file** ([E-04](../engine/e-04-flows-and-io-binding.md): a flow is portable
@@ -398,7 +398,7 @@ project it made and refreshes the state without asking.
 - [F-02: The content model](../foundations/f-02-content-model.md): the runs and overlays every bundle serializes
 - [F-03: Identity](../foundations/f-03-identity.md): content hashing and the Merkle root
 - [F-04: The content-model wire schema](../foundations/f-04-wire-schema.md): the schema-version contract the family shares
-- [E-04: Flows and I/O binding](../engine/e-04-flows-and-io-binding.md): why a flow is portable and can travel in a recipe
+- [E-04: Flows and I/O binding](../engine/e-04-flows-and-io-binding.md): why a flow is portable and can be packed in a recipe
 - [E-06: Execution trust](../engine/e-06-execution-trust.md): the line the ingest sweep enforces
 - [M-01: Bilingual format interop](m-01-bilingual-interop.md): the bilingual profile in use
 - [C-01: The project model](../context/c-01-project-model.md): the ambient project a parcel is opened into

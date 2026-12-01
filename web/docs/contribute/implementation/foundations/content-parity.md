@@ -53,7 +53,7 @@ both directions, and gate both directions with a populated fixture.
 | **JSON pull** | server → kapi | `host/venue/client` (`StoredBlockToSyncBlock`/`SyncBlockToBlock`), JSON `SyncBlock` | discriminated JSON blob via `core/venue.MarshalOverlays` (matches the annotations blob idiom) |
 | **Store** | venue persistence | a venue implementation's store (`StoreBlocks`/`GetBlock`) | an `overlays` column whose codec delegates to `core/venue` |
 
-The overlay JSON codec lives once in `core/venue` (`overlays_json.go`)
+The overlay JSON codec is defined once in `core/venue` (`overlays_json.go`)
 and is shared by the JSON pull path and the store, so the wire shape is defined
 in one place rather than mirrored per consumer.
 
@@ -107,8 +107,8 @@ Two fields are **derived**, and the sync wire's completeness guard allow-lists
 them as intentionally not carried (`venuetest.BlockDerivedFields`):
 `Block.Identity`, recomputed by `model.ComputeIdentity`, and `Block.Native`,
 which a reader records each time it reads a file and a stream, holding no file,
-has no use for. A projection that wants the hash available without recomputing
-it carries it in its own envelope, as the sync wire does in
+has no use for. A projection that needs the hash without recomputing
+it stores it in its own envelope, as the sync wire does in
 `SyncBlock.content_hash`.
 
 ## The conformance gate
@@ -132,7 +132,7 @@ Each projection then gates its own legs. For the sync wire:
 
 - **Kitchen-sink round-trip** (`core/venue/conformance_test.go`,
   `TestKitchenSinkRoundTrip`): model → proto → model is deep-equal for the fully
-  populated fixture. The JSON pull equivalent lives in
+  populated fixture. The JSON pull equivalent is in
   `host/venue/client/sync_conformance_test.go`.
 - **Full chain**: a venue implementation's store gates its own leg the same
   way, model → proto → `StoreBlocks` → `GetBlock` → proto → model against a
@@ -143,7 +143,7 @@ Each projection then gates its own legs. For the sync wire:
   so a **new Block field** trips the test until it is populated (or allow-listed
   as derived).
 - **Provenance completeness guard** (`TestOriginFixtureIsComplete`): the same
-  walk one level down, over `model.Origin`. The Block-level guard only sees
+  walk one level down, over `model.Origin`. The Block-level guard only covers
   Block's own fields, so a new `Origin` field sits zero inside a non-zero
   `Editions` map and slips past it, and the round-trip then passes while
   silently dropping it. Provenance is the one record that cannot be

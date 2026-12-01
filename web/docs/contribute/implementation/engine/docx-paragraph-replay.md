@@ -97,7 +97,7 @@ The rendered paragraph reopens with the source's start tag (`wmlParagraphOpenTag
 drops the slash of a self-closing tag, since the writer closes the element
 itself), so `w:rsidR`, `w14:paraId` and `w14:textId` survive a translation too.
 
-### The writer decides on the render
+### The writer chooses at render time {#the-writer-decides-on-the-render}
 
 The writer chooses the way `smlSourceContent` chooses for a shared string:
 the test is the content about to be emitted. `wmlReplayState` marks the part

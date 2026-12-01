@@ -162,7 +162,7 @@ go test -tags fts5 ./core/flow/ -run TestFlowExecutorContextCancellation -v
 ```
 
 Pass `-tags fts5` whenever you bypass `make`. The build succeeds without it, and
-only a query that reaches FTS5 (content memory, terms) fails at runtime with
+only a query that uses FTS5 (content memory, terms) fails at runtime with
 `no such function: fts5`. Spell every tag in one comma-separated flag
 (`-tags "fts5,integration"`): `go` keeps only the last `-tags` occurrence.
 

@@ -139,7 +139,7 @@ file ([C-03](c-03-context-store-and-graph.md)).
 
 An import with no path reads `.kapi/terms.json`, the conventional place, and an
 import of a directory reads the `terms.json` in it. The recipe names no terms
-file: the project's own terms govern with nothing bound, and a profile binds a
+file: the project's own terms apply with nothing bound, and a profile binds a
 standalone store by name with `termstore:`. That single convention works
 because **a project has exactly one set of terms**. The content memory has no
 equivalent: a project accumulates *many* memory bundles, one per content surface
@@ -155,7 +155,7 @@ with an empty context store triggers a notice directing the user to
 ### The return leg: reviewed decisions come home
 
 Terminology is often decided where the reviewers are, which may not be a working
-tree. Those decisions have to reach the project or they govern nothing locally.
+tree. Those decisions have to be pulled into the project, or they have no effect locally.
 After a concept pull, the reviewed decisions among the pulled concepts are
 **merged** into the project's terms store, and the pull records a context
 operation whose actor is the venue.
@@ -197,7 +197,7 @@ result. The in-memory, SQLite and PostgreSQL stores share the same ranking rules
 
 The lookup applies the caller's concept, domain, source, status and validity
 filters before selecting a tier. A project view supplies the eligible
-concept IDs. The same IDs govern occurrence scans before duplicate and covered
+concept IDs. The same IDs filter occurrence scans before duplicate and covered
 matches are removed. A longer term owned by another project therefore leaves
 the shorter term in the active project visible.
 
@@ -288,7 +288,7 @@ matter.
 An occurrence is a **use**, not a verdict. The pass reports every declared term
 it finds, including the preferred and approved ones, and reports nothing about
 whether any of them is a problem. Which uses are violations is the consuming
-gate's policy and lives there: the word-rule gate objects to a
+gate's policy and is defined there: the word-rule gate objects to a
 competitor's name, a forbidden term and a retired one, and `term-lookup`
 annotates all of them because context is what it is for. A pass that filtered to
 one caller's three statuses would be a pass only that caller could use.
@@ -358,8 +358,8 @@ stored rule for the same term (`profile.WithDeclaredTermRules`), as the rule on
 a step does for that step. Every surface that checks terminology uses it: the
 terminology gate of `kapi check --ship` and `--gate terms`, the loop checks
 behind `kapi status`, `ship.json` and `kapi up`, and `kapi check` with a target.
-They therefore agree about which languages terms govern, and a language that
-only the recipe's rules answer for is governed. A rule fails the gate unless it
+They therefore return the same set of languages terms apply to, and a language that
+only the recipe's rules cover is governed. A rule fails the gate unless it
 is marked `advisory`, whichever source declared it.
 
 The commit check of the change service uses it too, before an edit is written
@@ -587,7 +587,7 @@ a language that inflects and about a form spelled the same as another term.
 - [C-01: The project model](c-01-project-model.md): where a bundle sits in the
   layout.
 - [C-03: The context store and graph](c-03-context-store-and-graph.md): where
-  the projection lives and how occurrence is indexed.
+  the projection is stored and how occurrence is indexed.
 - [C-07: Voice profiles](c-07-voice-profiles.md): the `TermRule` shape, the
   voice files that carry terms, and the word-rule gate.
 - [C-09: Content memory](c-09-content-memory.md): shared matching

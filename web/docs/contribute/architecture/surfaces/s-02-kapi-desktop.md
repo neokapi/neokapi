@@ -67,7 +67,7 @@ desktop is its own Go module, and the boundary is asserted rather than trusted.
 
 The module depends on the framework, `host` and Wails, and on no package from
 the platform layer. The licence boundary has no exception: a type both the
-desktop and the platform need lives below the line, in the framework or in
+desktop and the platform need sits below the line, in the framework or in
 `host`.
 
 ```
@@ -212,7 +212,7 @@ first checkout still present; the row's menu holds the other checkouts, Copy
 path and Remove, and the first checkout's path is the tooltip on the name.
 **Holds in every project** lists the rules applied to the workspace
 (`WorkspaceRules`), each with the project it was decided in and how it came
-into force. Those rules live in the workspace's own rule table, which every
+into force. Those rules are in the workspace's own rule table, which every
 project on this machine reads.
 
 **Get started** is three guided tours for a first run: try the sample and find
@@ -844,9 +844,9 @@ own interface languages. The desktop's UI strings go through the same
 extraction and runtime the framework offers to any React application, and the
 target-language catalogs are build artefacts, regenerated rather than authored.
 
-### Configuration lives in two roots
+### Configuration is stored in two roots {#configuration-lives-in-two-roots}
 
-Provider configuration and installed plugins live under the kapi config home,
+Provider configuration and installed plugins are under the kapi config home,
 shared with the CLI: `providers.json` there, API keys in the OS keychain under
 the `kapi` service name, and plugins under `plugins/` ([S-01](s-01-kapi-cli.md)).
 The CLI and the desktop both take an alternative plugin discovery root from
@@ -855,7 +855,7 @@ user/system roots entirely, the same isolation contract dev, CI, and the
 harness recorder already rely on.
 
 The desktop's own preferences (theme, interface language, hidden and custom
-locales, telemetry consent, the session's open tabs) live in a *separate* root,
+locales, telemetry consent, the session's open tabs) are in a *separate* root,
 `<UserConfigDir>/kapi-desktop`, overridable with `KAPI_DESKTOP_CONFIG_DIR`. The
 split is deliberate: a preference about a window is not a setting the CLI
 should read, and resetting one should not disturb the other.

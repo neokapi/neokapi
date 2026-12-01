@@ -2,7 +2,7 @@
 id: c-01-project-model
 sidebar_position: 1
 title: "C-01: The project model"
-description: "Architecture decision: a kapi project is a folder with a kapi.yaml recipe at its root. Each checkout's own state lives under the data root, keyed by the checkout, and the project's context lives in a per-user workspace outside every checkout."
+description: "Architecture decision: a kapi project is a folder with a kapi.yaml recipe at its root. Each checkout's own state is under the data root, keyed by the checkout, and the project's context is in a per-user workspace outside every checkout."
 keywords: [kapi project, kapi.yaml, .kapi, YAML recipe, project model, context, workspace, store.db, architecture decision, neokapi]
 ---
 
@@ -15,11 +15,11 @@ recipe captures the user's declarative intent (identity, content collections,
 flows, governance bindings) plus any extension blocks a plugin has registered a
 schema for. Commit it together with the agent configuration and any flow files.
 
-The project's **context** lives in a per-user workspace outside every checkout,
+The project's **context** is in a per-user workspace outside every checkout,
 one database per project, reached by every clone and worktree of it
 ([C-03](c-03-context-store-and-graph.md)).
 
-Each checkout's own state lives outside it, in a directory of its own under the
+Each checkout's own state is outside it, in a directory of its own under the
 data root: the derived block store and caches under `work/`, and beside them the
 personal reader filters, a venue's sync state and any redaction vault. Nothing a
 checkout contains is read as state. `.kapi/` in a checkout holds only context
@@ -46,7 +46,7 @@ store captures the working state.
 The project folder is the **day-to-day working unit** and the default unit users
 share, back up and commit. It is discovered by a git-style upward walk, never
 named on a command. Sharing a project usually means sharing the folder. When a
-folder cannot travel (a hand-off to a translator, an archive, an air-gapped
+folder cannot be shared (a hand-off to a translator, an archive, an air-gapped
 transfer), the single-file `.kpz` parcel carries the same state losslessly
 ([M-06](../multilingual/m-06-content-packages.md)), and a task-scoped bilingual
 `.kpz` is what goes to a reviewer
@@ -182,7 +182,7 @@ person was given a one-time notice (`project.EnsureLayout`). A command that
 only looks at a project, such as `kapi ls` or `kapi state path`, leaves the
 data root as it found it. `kapi check`, `kapi status` and `kapi context <path>`
 open the store, because the project's terms, voice profiles and content memory
-are reached through it and its projection lives in the state directory, so
+are reached through it and its projection is in the state directory, so
 they create it on a checkout that has none.
 
 The one-time notices (state recorded for another folder at the location, state
@@ -207,8 +207,8 @@ lines as given.
 `.kapi/` (the vault, the sync state, the saved filters, and the places earlier
 layouts kept them) into the checkout's state directory. `kapi state relink`
 takes the state recorded for another location. Both list every file with its
-size and the server any sync state was issued by, ask at a terminal or take
-`--yes`, take exactly what they listed, and refuse a link or an irregular file.
+size and the server any sync state was issued by, prompt at a terminal or take
+`--yes`, take exactly what they listed, and reject a link or an irregular file.
 `import` leaves the copies in the checkout unless asked to remove them. An agent
 or an MCP call cannot run either. `kapi state path` prints the directory.
 
@@ -354,7 +354,7 @@ Required fields: `version: v1`, which must equal the current schema version, and
 a non-empty `path` on each content item. Every flow contains at least one step
 with a non-empty `tool`, unless the step uses `parallel`, in which case the
 parallel branches carry the tools. `name` is the project's human label. Since
-the recipe filename is fixed, it is the only place the label lives; `kapi init`
+the recipe filename is fixed, it is the only place the label is stored; `kapi init`
 defaults it to the current directory's basename.
 
 The other recipe families each have an AD or a reference section of their own:
@@ -383,7 +383,7 @@ The other recipe families each have an AD or a reference section of their own:
 
 The [project file reference](/reference/project-file) lists every key.
 
-The recipe holds provider **names** only. Credentials live in the OS keychain
+The recipe holds provider **names** only. Credentials are in the OS keychain
 ([S-01](../surfaces/s-01-kapi-cli.md)) or the environment. Nothing in the recipe
 is secret; it is safe to commit.
 
@@ -444,7 +444,7 @@ Each content item's `path` is a
 directories and `{a,b,c}` matches alternatives, so a single glob covers a
 directory of mixed content with the format detected per file.
 
-A collection's `base` is the directory it lives in: every `path`, `target` and
+A collection's `base` is the directory it is in: every `path`, `target` and
 item `base` below it is written relative to that directory and joined onto it, so
 a collection reads as the tree it covers, with no prefix repeated on
 every line. An item's own `base` is the narrower thing, the directory a matched
@@ -457,7 +457,7 @@ to `base` is reproduced under it, so `target: output/{lang}` turns
 `input/docs/api.md` into `output/fr/docs/api.md`. For custom layouts, tokens
 (`{lang}`, `{relpath}`, `{path}`, `{dir}`, `{filename}`, `{name}`/`{basename}`,
 `{ext}`) reshape the path explicitly. The resolver is
-`core/project.ResolveTargetPath`; the token reference lives in the
+`core/project.ResolveTargetPath`; the token reference is in the
 [project file reference](/reference/project-file#source-and-target-paths).
 
 ### Recipe extension mechanism
@@ -512,7 +512,7 @@ that entry's hash so that re-pointing a collection reconciles. A binary without
 the venue client round-trips it like any other extra.
 
 Implementation detail (the `Scope` enum, the decoder helpers and a worked
-example) lives in [Note: Plugin model](../../implementation/engine/plugin-model.md).
+example) is in [Note: Plugin model](../../implementation/engine/plugin-model.md).
 
 ### Converging somewhere else
 
@@ -554,7 +554,7 @@ apply it.
 
 A `Collection` lists the source patterns kapi extracts from and the reader used
 for each. Extracted blocks flow through the project's executor; persistent block
-state (hashes, per-locale targets, annotations) lives in the project store.
+state (hashes, per-locale targets, annotations) is in the project store.
 
 For subprocess-based extractors, the format is `exec`: kapi runs the declared
 command once per collection with every matched file path streamed on stdin

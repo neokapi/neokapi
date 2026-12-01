@@ -141,7 +141,7 @@ writes exactly as it always did, while a client that sends one is protected
 against the writer it could not see. The framework supplies the primitive; the
 protocol that carries refs between two sides is where the assertion is enforced.
 
-### The observed ref lives on disk, not on the wire
+### The observed ref is stored on disk, not sent on the wire {#the-observed-ref-lives-on-disk-not-on-the-wire}
 
 `core/ref/refcache` holds a project's refs at `sync/refs.json` in the checkout's state directory: for
 each stream, the position this project has consumed and the governance identities

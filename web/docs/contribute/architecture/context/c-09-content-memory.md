@@ -2,7 +2,7 @@
 id: c-09-content-memory
 sidebar_position: 9
 title: "C-09: Content memory"
-description: "Architecture decision: the content memory stores multilingual entries as Run sequences with inline markup, matches in tiers (generalized, structural, plain, then fuzzy), keeps a governed version chain per block, and lives in the project's store, which runs populate from committed translations."
+description: "Architecture decision: the content memory stores multilingual entries as Run sequences with inline markup, matches in tiers (generalized, structural, plain, then fuzzy), keeps a governed version chain per block, and is in the project's store, which runs populate from committed translations."
 keywords: [content memory, runs, multilingual, matching tiers, version chain, governed reuse, SQLite, recycle, TMX, architecture decision, neokapi]
 ---
 
@@ -20,7 +20,7 @@ backend can be supplied behind the same interface.
 
 The content memory is the project's **recycle** corpus: a pool of source→target
 pairs reused to pre-fill and leverage future work. Unit state has its own
-carrier: whether a person established a particular target lives in the
+carrier: whether a person established a particular target is in the
 unit-state record ([C-04](c-04-block-state-and-decisions.md)). Adding a pair to
 the memory (a `memory` operation through `kapi apply`) is recycle leverage; it does not
 promote a unit to *reviewed*.
@@ -362,7 +362,7 @@ kept out of version control**:
 - because it is additive it needs **no locking**: it tolerates last-write-wins
   and per-branch cache keys.
 
-The store lives in the user's workspace, one per project
+The store is in the user's workspace, one per project
 ([C-03](c-03-context-store-and-graph.md)), so a CI runner starts with an empty
 one. A job whose leverage matters reads the project's bundles in with
 `kapi store import` first, and the translation *output* is what the job
@@ -417,7 +417,7 @@ The forgetting comes after the pass rather than before it, and that ordering is
 what keeps an entry's own history intact. An entry the pass re-asserts with the
 same identity and the same wording is left exactly as it is, down to the three
 instants it records about itself: when this store first held it, when it last
-changed, and when each origin was added. Those instants travel in a snapshot and
+changed, and when each origin was added. Those instants are stored in a snapshot and
 in a bundle, so a clean clone that reads one and then re-learns the same pairs
 from its own target documents keeps the donor's, and two snapshots of an
 unchanged project are byte-identical whatever the current time.

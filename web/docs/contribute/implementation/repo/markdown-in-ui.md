@@ -36,7 +36,7 @@ import { Markdown } from "@neokapi/ui-primitives"; // or "@neokapi/ui" in bowrai
 <Markdown inline>{tool.description}</Markdown>
 ```
 
-The primitive lives at
+The primitive is at
 [`packages/ui/src/components/ui/markdown.tsx`](https://github.com/neokapi/neokapi/blob/main/packages/ui/src/components/ui/markdown.tsx)
 and is exported from `@neokapi/ui-primitives`. `@neokapi/ui` (bowrain's shared
 package) re-exports it, so bowrain apps import it from `@neokapi/ui`.

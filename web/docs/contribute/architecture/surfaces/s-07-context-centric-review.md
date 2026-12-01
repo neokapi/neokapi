@@ -185,7 +185,7 @@ fails to compile in the one that ignores it. The clients are:
 A host that records a review decision with an identity is a client of this
 model by shape: the layers are the contract, whatever renders them.
 
-The rendering is shared. One card per layer lives in `@neokapi/ui-primitives`
+The rendering is shared. One card per layer is in `@neokapi/ui-primitives`
 (`packages/ui/src/components/review/`: `PointCard`, `NeighbourhoodCard`,
 `HistoryCard`, `JudgementCard` with the AI pre-review inside it, and
 `ProvenanceCard`, each on the folding `LayerCard`), and each card takes its
@@ -323,7 +323,7 @@ span inside a form is anchored to it, so a surface that draws every form marks
 the term in each and can say which forms miss it. A
 surface that shows "this translation uses the term" therefore shows the
 gate's answer. The anchor arithmetic a client needs (`runsPlainText`,
-`charSpanForAnchor`, `textRunPartsForAnchor`) lives once, in
+`charSpanForAnchor`, `textRunPartsForAnchor`) is defined once, in
 `@neokapi/kapi-format`, mirroring `model.RunsText` and `model.RangeAnchor`.
 
 ### The AI actions inherit the point
@@ -360,7 +360,7 @@ translation gets the same anchor from the loop itself: every document a run
 writes is recorded as the flow's `content.edit`, and the block history keeps,
 for each translation the run produced, the revision and the hash of the source
 it translated and the revision of the target it left ([E-09](../engine/e-09-the-change-contract.md#flows)).
-The record lives in the project's context log, so a checkout that reads the
+The record is in the project's context log, so a checkout that reads the
 project's context reads it, and it is not a decision, so loop output is never
 counted as a person's pending decision. A fresh clone holds the translations
 the repository carries and none of that record until it runs

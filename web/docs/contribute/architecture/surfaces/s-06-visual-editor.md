@@ -131,7 +131,7 @@ the rest, which reads as "concatenate the text" and behaves as "delete every
 placeholder, paired code and plural". Nothing fails; the content is gone.
 
 So a projection is **declared**, never looped. A `RunSpec`
-(`packages/kapi-format/src/run-projection.ts`) answers for every kind in
+(`packages/kapi-format/src/run-projection.ts`) covers every kind in
 `RUN_KINDS`, and its type is a mapped type over that list, so a spec that omits
 a kind does not compile. Each kind is rendered, expanded, dropped with a stated
 reason, or declared unsupported and reported, in which case the spec's required
@@ -142,7 +142,7 @@ runs in `make lint` and in CI.
 
 The kit's render line therefore carries a block's inline codes beside its text,
 so a placeholder is drawn as the same chip wherever it appears, and a plural
-block reads its `other` branch behind a chip that says so rather than rendering
+block shows its `other` branch behind a chip that marks it as a plural, and does not render
 as an empty line. The chip names the variable a placeholder stands for, because
 the JSX vocabulary is one the default registry loads.
 
@@ -243,7 +243,7 @@ form a read shows. The change service applies it with `change.ApplyBlock`, the
 one function that changes a block's content, checks the result, and commits it
 through the document's home, which for a project file is the file itself. A
 revision that moved since the read refuses the change with the edition as it
-stands, so no surface overwrites a change it did not see.
+stands, so no surface overwrites a change it did not read.
 
 <PipelineDiagram
   animated

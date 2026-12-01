@@ -604,7 +604,7 @@ reg.RegisterWriter("myformat", func() format.DataFormatWriter {
 ## Testing
 
 The helpers used below (`testutil.RawDocFromString`, `RawDocFromReader`,
-`CollectBlocks`, `CollectParts`, `PartsToChannel`) live in
+`CollectBlocks`, `CollectParts`, `PartsToChannel`) are in
 `github.com/neokapi/neokapi/core/internal/testutil`. Being an internal
 package, it is importable only by formats inside this repository. A plugin
 format in another repository builds the `model.RawDocument` and drains the

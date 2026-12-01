@@ -544,7 +544,7 @@ content-model route every writer shares.
 A skeleton has a slot for every block the reader read and none for a block
 nobody read, so replaying it can change a block's content and nothing more.
 Adding a block to a document, or removing one together with the markup around
-it, changes the document's structure, and only the format knows what that
+it, changes the document's structure, and only the format defines what that
 markup is. In a key-value catalog it is small: a block's shell is its key and
 the value beside it.
 

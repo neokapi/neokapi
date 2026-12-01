@@ -88,7 +88,7 @@ executor := flow.NewExecutor(
 
 `flow.WithImmutabilityCheck` turns on the per-dispatch content-immutability
 backstop for a run ([E-03](e-03-tool-system.md)); it is dev/test tooling and is
-off unless a caller asks for it.
+off unless a caller enables it.
 
 ### Parallel block processing
 
@@ -117,7 +117,7 @@ The dispatcher numbers every incoming Part and admits at most N blocks whose
 results have not yet reached the output. A block keeps its place in that window
 from admission until it is emitted, so a slow first block stops the dispatcher
 reading further input even when later blocks have finished, and downstream
-backpressure reaches the input. Non-Block Parts count against a separate window
+backpressure propagates to the input. Non-Block Parts count against a separate window
 of 4N, so N blocks stay in flight when a reader puts Data or Group Parts between
 them. Reassembly holds the admitted Parts in a ring and emits them in input
 order, so downstream tools see the same Part ordering whichever worker finished
@@ -204,8 +204,8 @@ bytes the run produced is left as it is. A tool or writer error discards the
 staged file, so a failed run leaves no partial destination.
 
 A caller that keeps a record of what a run changed follows each document
-through `FileRunnerConfig.Documents`: it sees every block as it leaves the
-reader and as it reaches the writer, and it commits the staged document itself.
+through `FileRunnerConfig.Documents`: it receives every block as it leaves the
+reader and as it is passed to the writer, and it commits the staged document itself.
 The kapi host records each document a flow writes in a project as one
 `content.edit`, applies the run's changes again through the change service when
 the destination moved, and, under `--print-ops`, commits through a home that
@@ -297,14 +297,14 @@ path derives the chain in its own way:
 
 - The built-in flow path checks data flow and transformer placement, then
   orders the tool nodes by their canvas X position (`orderedToolNodes`).
-- The project flow runner builds one tool per step, in step order, and refuses
+- The project flow runner builds one tool per step, in step order, and rejects
   a flow holding a `parallel:` step before it builds any.
 - A Go caller that fills `Flow.Tools` supplies the order itself.
 
 No path schedules branches concurrently or joins their results, so a flow meant
 to run is a linear chain.
 
-The built-in flow catalog is a product concern and lives in the host module
+The built-in flow catalog is a product concern and is in the host module
 (`host/flowdef.BuiltInFlows`), not in the engine. It covers translation with
 guardrails, checks, memory reuse, pseudo-translation, the media-to-subtitle
 paths, and the redaction-bracketed flows; the authoritative list with each

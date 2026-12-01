@@ -19,7 +19,7 @@ type KapiProject struct {
     ID          string                     `yaml:"id,omitempty"`       // the stable identity; see Project identity
     Name        string                     `yaml:"name,omitempty"`     // the label; free to change
     Plugins     map[string]PluginSpec      `yaml:"plugins,omitempty"`  // name → spec (scalar = version short form)
-    Defaults    Defaults                   `yaml:"defaults,omitempty"` // project-wide defaults (locales live here)
+    Defaults    Defaults                   `yaml:"defaults,omitempty"` // project-wide defaults (locales are set here)
     Collections []Collection               `yaml:"collections,omitempty"`
     Preset      string                     `yaml:"preset,omitempty"`
     Flows       map[string]*flow.StepsSpec `yaml:"flows,omitempty"`
@@ -74,7 +74,7 @@ type Collection struct {
     SourceLanguage  model.LocaleID    `yaml:"source_language,omitempty"`
     TargetLanguages []model.LocaleID  `yaml:"target_languages,omitempty"`
     Content         []ContentItem     `yaml:"content,omitempty"`
-    Base            string            `yaml:"base,omitempty"`        // the directory this collection lives in
+    Base            string            `yaml:"base,omitempty"`        // the directory this collection is in
     Channel         string            `yaml:"channel,omitempty"`     // `profile/channel` (named collections only)
     Coordinates     map[string]string `yaml:"coordinates,omitempty"` // declared axes; overlays defaults.coordinates per axis
     SourceOnly      bool              `yaml:"source_only,omitempty"` // no target language; read and checked, never written
@@ -123,9 +123,9 @@ and forgetting. `Validate` rejects a collection that sets it and also carries a
 target, in either spelling (collection or item, `target:` or
 `target_languages:`).
 
-### Where a collection lives
+### Where a collection is {#where-a-collection-lives}
 
-`Collection.Base` is the directory the collection lives in. `EffectiveItems`
+`Collection.Base` is the directory the collection is in. `EffectiveItems`
 folds it in: every item's `Path`, `Target` and own `Base` is joined onto it
 (`JoinBase`), so every consumer downstream receives project-relative paths and never
 has to handle a declared base. An absolute path is left unchanged, so the escape
@@ -312,7 +312,7 @@ a venue ranks its bindings identically. The point's channel goes in beside it as
 `CollectionConfig[PropertyChannel]`, and `ResolveProfile` applies the override.
 
 `ChannelRef.Coordinates()` renders the structural point as the two axes that
-travel on the sync wire, `project.ProductAxis` (`"product"`) carrying the
+are sent on the sync wire, `project.ProductAxis` (`"product"`) carrying the
 profile name and `project.ChannelAxis` (`"channel"`) carrying the channel, and
 the default point renders as nil. The entry a push carries for a collection is
 the merged point (structural plus declared axes), its voice binding, and its
@@ -605,7 +605,7 @@ The `kapi.yaml` recipe references AI providers by type (e.g., `provider: anthrop
 1. OS keychain via `host/credentials.Store` (non-secret config at
    `providers.json` under the user config directory: `~/.config/kapi` on Linux,
    `~/Library/Application Support/kapi` on macOS; `kapi config path` prints the
-   resolved location. Keys live under the keychain service `"kapi"`)
+   resolved location. Keys are under the keychain service `"kapi"`)
 2. Environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) or the
    `--api-key` flag
 3. The `--provider` and `--model` CLI flags override the recipe's tool
@@ -718,7 +718,7 @@ collections:
     target: "src/i18n/{lang}"
 
   # Named collection: groups patterns, scopes languages, binds a channel, and
-  # names the directory it lives in. Paths and targets below are relative to it:
+  # names the directory it is in. Paths and targets below are relative to it:
   # marketing/en/docs/api.md → marketing/fr/docs/api.md.
   - name: Marketing
     channel: acme/marketing

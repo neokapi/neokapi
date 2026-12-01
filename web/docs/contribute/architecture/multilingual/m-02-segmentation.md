@@ -83,8 +83,8 @@ understands.
 That split is what keeps the umbrella `segmentation` tool free of
 engine-specific knowledge. Shared concerns (how inline codes are masked before
 boundary detection, how a break adjacent to a code resolves, a locale override)
-live in `BaseConfig`. Everything else (an SRX ruleset path, an LLM provider, a
-model name and threshold) belongs to the engine and travels through its own
+are in `BaseConfig`. Everything else (an SRX ruleset path, an LLM provider, a
+model name and threshold) belongs to the engine and is passed through its own
 schema, so an engine can evolve its parameters without touching the tool.
 
 Registration comes in two flavours. `Register` panics on a duplicate, matching
@@ -118,7 +118,7 @@ rules with only a handful of break rules, because it is written to be applied as
 *exceptions* on top of a Unicode base rather than as a complete boundary
 algorithm. The framework implements that directly through a `BaseBreaker`
 seam: the ICU-backed engine registers a base breaker at init, and the SRX engine
-asks the registry at runtime whether one is available.
+queries the registry at runtime for one.
 
 - **With a base breaker** (every shipped native binary, and a browser page that
   has loaded the ICU4X bridge), `srx` loads the full ruleset and runs the base +
@@ -148,7 +148,7 @@ that calls the platform's own `Intl.Segmenter` and downloads nothing.
 
 ### The chunker
 
-`llm` asks a configured model to chunk semantically and produces the
+`llm` calls a configured model to chunk semantically and produces the
 `llm-chunk` layer rather than the sentence layer, so a coarser interpretation
 for long-form prose can sit beside the sentence segmentation instead of
 replacing it.
