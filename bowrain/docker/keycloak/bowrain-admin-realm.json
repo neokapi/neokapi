@@ -9,13 +9,15 @@
   "loginWithEmailAllowed": true,
   "sslRequired": "none",
   "smtpServer": {
-    "host": "mailpit",
-    "port": "1025",
-    "from": "noreply@bowrain.cloud",
+    "host": "${KC_SMTP_HOST:mailpit}",
+    "port": "${KC_SMTP_PORT:1025}",
+    "from": "${KC_SMTP_FROM:noreply@bowrain.cloud}",
     "fromDisplayName": "Bowrain Admin",
-    "ssl": "false",
-    "starttls": "false",
-    "auth": "false"
+    "ssl": "${KC_SMTP_SSL:false}",
+    "starttls": "${KC_SMTP_STARTTLS:false}",
+    "auth": "${KC_SMTP_AUTH:false}",
+    "user": "${KC_SMTP_USERNAME:}",
+    "password": "${KC_SMTP_PASSWORD:}"
   },
   "clients": [
     {
@@ -50,7 +52,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "placeholder-admin-initial-password",
+          "value": "${BOWRAIN_ADMIN_INITIAL_PASSWORD}",
           "temporary": false
         }
       ]

@@ -16,13 +16,15 @@
   "browserFlow": "passkey browser",
   "registrationFlow": "passkey registration",
   "smtpServer": {
-    "host": "mailpit",
-    "port": "1025",
-    "from": "noreply@bowrain.cloud",
+    "host": "${KC_SMTP_HOST:mailpit}",
+    "port": "${KC_SMTP_PORT:1025}",
+    "from": "${KC_SMTP_FROM:noreply@bowrain.cloud}",
     "fromDisplayName": "Bowrain",
-    "ssl": "false",
-    "starttls": "false",
-    "auth": "false"
+    "ssl": "${KC_SMTP_SSL:false}",
+    "starttls": "${KC_SMTP_STARTTLS:false}",
+    "auth": "${KC_SMTP_AUTH:false}",
+    "user": "${KC_SMTP_USERNAME:}",
+    "password": "${KC_SMTP_PASSWORD:}"
   },
   "clients": [
     {
@@ -30,7 +32,7 @@
       "name": "Bowrain",
       "enabled": true,
       "publicClient": false,
-      "secret": "bowrain-secret",
+      "secret": "${OIDC_CLIENT_SECRET:bowrain-secret}",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": [
@@ -66,10 +68,10 @@
     {
       "clientId": "bowrain-svc",
       "name": "Bowrain Service Account",
-      "description": "Confidential service-account client used by bowrain-server for Keycloak Admin API write-through (email change). Secret substituted from BOWRAIN_SVC_CLIENT_SECRET by docker-entrypoint.sh.",
+      "description": "Confidential service-account client used by bowrain-server for Keycloak Admin API write-through (email change). Secret from BOWRAIN_SVC_CLIENT_SECRET.",
       "enabled": true,
       "publicClient": false,
-      "secret": "placeholder-bowrain-svc-secret",
+      "secret": "${BOWRAIN_SVC_CLIENT_SECRET}",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": true,
@@ -99,21 +101,6 @@
         "clientId": "placeholder-github-client-id",
         "clientSecret": "placeholder-github-client-secret",
         "defaultScope": "user:email"
-      }
-    },
-    {
-      "alias": "apple",
-      "displayName": "Apple",
-      "providerId": "apple",
-      "enabled": true,
-      "trustEmail": true,
-      "firstBrokerLoginFlowAlias": "first broker login",
-      "config": {
-        "clientId": "placeholder-apple-client-id",
-        "clientSecret": "placeholder-apple-client-secret",
-        "defaultScope": "name%20email",
-        "teamId": "placeholder-apple-team-id",
-        "keyId": "placeholder-apple-key-id"
       }
     }
   ],

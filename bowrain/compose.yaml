@@ -18,9 +18,7 @@
 
 services:
   keycloak:
-    build:
-      context: .
-      dockerfile: docker/keycloak/Dockerfile.dev
+    image: quay.io/keycloak/keycloak:26.8.2-3@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     # The custom "bowrain" login theme is OPTIONAL. When its provider jar has
     # been built (`make keycloak-theme`) it is installed and used; otherwise the
     # realm's loginTheme is stripped at import so login still renders with
@@ -31,9 +29,7 @@ services:
       - |
         set -e
         mkdir -p /opt/keycloak/data/import
-        # Dev keeps the documented admin@bowrain.cloud/admin login; the seed file
-        # ships a placeholder so prod never imports a guessable credential.
-        sed 's|placeholder-admin-initial-password|admin|' /realm-src/bowrain-admin-realm.json > /opt/keycloak/data/import/bowrain-admin-realm.json
+        cp /realm-src/bowrain-admin-realm.json /opt/keycloak/data/import/
         jar="$$(find /theme-src -maxdepth 1 -type f -name '*.jar' 2>/dev/null | head -1)"
         if [ -n "$$jar" ]; then
           cp "$$jar" /opt/keycloak/providers/
@@ -49,6 +45,9 @@ services:
       KEYCLOAK_ADMIN: admin
       KEYCLOAK_ADMIN_PASSWORD: admin
       OIDC_CLIENT_SECRET: bowrain-secret
+      # Dev keeps the documented admin@bowrain.cloud / admin control-plane login.
+      BOWRAIN_ADMIN_INITIAL_PASSWORD: admin
+      BOWRAIN_SVC_CLIENT_SECRET: bowrain-svc-secret
     volumes:
       - ./docker/keycloak/realm.json:/realm-src/realm.json:ro
       - ./docker/keycloak/bowrain-admin-realm.json:/realm-src/bowrain-admin-realm.json:ro
