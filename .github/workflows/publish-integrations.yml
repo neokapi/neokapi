@@ -1,7 +1,7 @@
 name: Publish integrations
 
 # Publishes kapi's assistant integrations from the monorepo source on each kapi
-# RELEASE (and on demand):
+# GA release (release.yml dispatches it) and on demand:
 #   - the Claude Code plugin bundle → neokapi/claude-plugins (the neokapi-plugins
 #     marketplace), so `/plugin install kapi@neokapi-plugins` serves the skill + hooks;
 #   - the portable Agent Skill → neokapi/agent-skills, so `npx skills add
@@ -17,9 +17,9 @@ name: Publish integrations
 # neokapi/claude-plugins and neokapi/agent-skills (the default GITHUB_TOKEN cannot
 # push to another repo).
 
+# A release published with GITHUB_TOKEN starts no `release: published`
+# workflow, so release.yml's dispatch-followups job starts this one.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       version:

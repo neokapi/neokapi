@@ -477,27 +477,6 @@ jobs:
         if: needs.setup.outputs.build_only != 'true'
         uses: sigstore/cosign-installer@v3
 
-      # Publish the .deb/.rpm into the self-hosted apt + yum repository
-      # (https://neokapi.github.io/packages/). Final tags only, because system
-      # package managers track stable, and only when the repository variable
-      # PUBLISH_PACKAGES is "true": the repository is off until it is set.
-      # scripts/check-packages-publish-gate.sh keeps this condition in place.
-      - name: Publish to apt/yum repo
-        if: ${{ (needs.setup.outputs.prerelease != 'true' && vars.PUBLISH_PACKAGES == 'true') && needs.setup.outputs.build_only != 'true' }}
-        env:
-          PACKAGES_GPG_PRIVATE_KEY: ${{ secrets.PACKAGES_GPG_PRIVATE_KEY }}
-          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${PACKAGES_GPG_PRIVATE_KEY:-}" ] || [ -z "${PACKAGES_TOKEN:-}" ]; then
-            echo "apt/yum publish secrets not set; skipping"
-            exit 0
-          fi
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq apt-utils createrepo-c
-          VERSION="${REF_NAME#v}"
-          bash scripts/publish-packages.sh "$VERSION" dist
-
       # Keyless cosign signature (sigstore bundle) for the kapi CLI archives, so
       # `kapi update` can verify a self-replace; see cli/selfupdate. Mirrors the
       # former GoReleaser `signs` block. (The kapi-bowrain plugin tarballs are
@@ -655,6 +634,47 @@ jobs:
   #   ghcr.io/neokapi/kapi:<v>   (+ :<major>, :<major.minor>, :latest on stable)
   # The image needs the same-version plugin archives; a CLI-only RC without
   # them skips the image (see the stage step).
+  # Publish the .deb/.rpm into the self-hosted apt + yum repository
+  # (https://neokapi.github.io/packages/). A job of its own, after the release
+  # is published, so a failure here leaves the release, the casks and the
+  # registry in place and shows as one red job.
+  publish-packages:
+    name: Publish to apt/yum repo
+    needs: [setup, package-cli, publish-cli]
+    if: needs.setup.outputs.build_only != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      REF_NAME: ${{ needs.setup.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the packaged CLI
+        uses: actions/download-artifact@v8
+        with:
+          name: cli-dist
+
+      # Final tags only, because system package managers track stable, and
+      # only when the repository variable PUBLISH_PACKAGES is "true": the
+      # repository is off until it is set.
+      # scripts/check-packages-publish-gate.sh keeps this condition in place.
+      - name: Publish to apt/yum repo
+        if: ${{ (needs.setup.outputs.prerelease != 'true' && vars.PUBLISH_PACKAGES == 'true') && needs.setup.outputs.build_only != 'true' }}
+        env:
+          PACKAGES_GPG_PRIVATE_KEY: ${{ secrets.PACKAGES_GPG_PRIVATE_KEY }}
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PACKAGES_GPG_PRIVATE_KEY:-}" ] || [ -z "${PACKAGES_TOKEN:-}" ]; then
+            echo "apt/yum publish secrets not set; skipping"
+            exit 0
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apt-utils createrepo-c
+          VERSION="${REF_NAME#v}"
+          bash scripts/publish-packages.sh "$VERSION" dist
+
   publish-cli-image:
     name: Publish CLI container image
     needs: [setup, package-cli, publish-cli]
@@ -1532,3 +1552,45 @@ jobs:
           python3 scripts/release-assets.py check-release kapi "$TAG" || status=1
           python3 scripts/release-assets.py check-artifacts kapi "$RUN_ID" || status=1
           exit "$status"
+
+  # A release that GITHUB_TOKEN publishes starts no `release: published`
+  # workflow, so the follow-up workflows are dispatched here, once the release
+  # carries its assets. release-docs runs for a GA tag, and for a prerelease
+  # while its own X.Y.Z has no stable release (the rule its release-event path
+  # applies).
+  # publish-integrations publishes the kapi skill and Claude Code plugin to
+  # neokapi/agent-skills and neokapi/claude-plugins on a GA tag only, so the
+  # published skill matches a stable CLI. It runs on the tag, so it publishes
+  # the skill as tagged rather than whatever main holds by then.
+  dispatch-followups:
+    name: Start the release follow-up workflows
+    needs: [setup, verify-release-assets]
+    if: ${{ always() && needs.setup.result == 'success' && needs.setup.outputs.build_only != 'true' && needs.verify-release-assets.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.setup.outputs.tag }}
+          PRERELEASE: ${{ needs.setup.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          docs=true
+          if [ "$PRERELEASE" = "true" ]; then
+            stable="${TAG%-*}"
+            if gh release view "$stable" --repo "$REPO" >/dev/null 2>&1; then docs=false; fi
+          fi
+          if [ "$docs" = true ]; then
+            gh workflow run release-docs.yml --repo "$REPO" --ref main -f tag="$TAG"
+            echo "Dispatched release-docs.yml for $TAG"
+          else
+            echo "$TAG is a candidate for a released version; release-docs not dispatched"
+          fi
+          if [ "$PRERELEASE" != "true" ]; then
+            gh workflow run publish-integrations.yml --repo "$REPO" --ref "$TAG" -f version="${TAG#v}"
+            echo "Dispatched publish-integrations.yml for $TAG"
+          fi
