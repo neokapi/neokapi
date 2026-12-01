@@ -1,6 +1,6 @@
 ---
 title: The kapi loop in CI
-description: "Run the kapi loop where the work already lives, your CI. Catch up on a schedule and deliver a pull request, gate merges on content quality, and report the translation cost of a change on its PR, on GitHub, GitLab, or any container-based runner."
+description: "Run the kapi loop in the CI you already use. Catch up on a schedule and deliver a pull request, gate merges on content quality, and report the translation cost of a change on its PR, on GitHub, GitLab, or any container-based runner."
 keywords: [kapi, kapi loop, convergence, CI, CD, continuous translation, GitHub Actions, GitLab CI, pipeline, ship gate, kapi up, container image, multilingual publishing]
 ---
 
@@ -12,8 +12,8 @@ import { PhaseFlow } from "@neokapi/docs-shared";
 
 Run [the kapi loop](/kapi/convergence) in CI, and every language stays caught
 up with the source without anyone starting a run. A scheduled job translates
-what changed and opens a pull request, and a merge check holds back a change
-that breaks your content rules, as a failing test would.
+what changed and opens a pull request, and a merge check blocks a change that
+breaks your content rules, as a failing test would.
 
 The check covers the source language too. The ship gate includes the source
 gates (voice, terminology) beside translation coverage and the rule-based
@@ -31,24 +31,24 @@ checks.
     { label: "deliver", sub: "a pull request with the run report", role: "io", edge: "caught up / waiting for review" },
     { label: "gate", sub: "kapi check --ship on merge requests", role: "qa", edge: "exit 3 blocks the merge" },
   ]}
-  caption="CI catches up and delivers; the gate alone decides what blocks a merge."
+  caption="CI catches up and delivers. Only the gate determines what blocks a merge."
 />
 
 Inside a pass, for every language behind its gate, the default flow runs these
 steps in order:
 
-1. **Reuse.** Exact content-memory matches fill first, at no cost. An edited
-   source carries the approved translation of its earlier wording into the
-   prompt as reference.
+1. **Reuse.** Exact content-memory matches fill first, at no cost. For an
+   edited source, the approved translation of its earlier wording is added to
+   the prompt as reference.
 2. **Translate.** The configured AI provider fills what remains, with the
    project's terminology and voice as context.
 3. **Check.** Deterministic checks run over what was produced: placeholder
    integrity, inline tags, do-not-translate terms.
 
 A block with a failing finding still counts as *translated*, and the finding
-keeps its locale from shipping until it is fixed. What a machine cannot decide
-**waits for** [review](/kapi/recipes/review-and-approve). An approval is
-recorded in the project store, and the next run sees it.
+keeps its locale from shipping until it is fixed. Work that needs a person's
+judgement **waits for** [review](/kapi/recipes/review-and-approve). An approval
+is recorded in the project store, and the next run reads it.
 
 Three commands divide the work:
 
@@ -59,15 +59,15 @@ Three commands divide the work:
 | `kapi check --ship` | **Enforce**: the release bar | `0` pass, `3` gate unmet, `4` the check did not run, `1` operational error |
 
 An ordinary build never fails because a target language is behind. You opt in
-to enforcement with the gate. Wire it into merge-request pipelines, and a
-quality regression cannot merge, while day-to-day drift goes to review and the
-build stays green.
+to enforcement with the gate. Add it to merge-request pipelines, and a quality
+regression cannot merge, while day-to-day drift goes to review and the build
+stays green.
 
 ## Source first: settle before you fan out
 
 The loop is [source-first](/kapi/convergence#source-first). It settles the
-source and holds each block until its source reaches `translate_after`, then
-translates. A term left unresolved or a sentence left off-brand in the source is
+source and holds back each block until its source reaches `translate_after`,
+then translates. A term left unresolved or a sentence left off-brand in the source is
 paid for once per language and again on the fix. In CI this shows up two ways. `kapi check --ship`
 runs the project's `source_gate` alongside the target ship gates, so a merge whose
 **source** is off-brand or below its terminology bar fails the gate the same way a
@@ -87,10 +87,10 @@ for the model.
 
 ## Catch up on a schedule, deliver a pull request
 
-The produced translations land as a branch and a pull request carrying the
-run report: outcome, passes, languages waiting for review. A run that leaves
-work **waiting for review** (work a person has to decide) still delivers what
-it did catch up; the languages waiting for review are the review queue.
+The produced translations are delivered as a branch and a pull request with
+the run report: outcome, passes, languages waiting for review. A run that leaves
+work **waiting for review** (work that needs a person's decision) still delivers
+what it did catch up; the languages waiting for review are the review queue.
 
 <Tabs groupId="ci" queryString>
 <TabItem value="github" label="GitHub Actions" default>
@@ -141,8 +141,8 @@ merge request through the API (`GITLAB_API_TOKEN`, api scope). The job exposes
 downstream jobs via dotenv, and lists the changed paths in the
 `kapi-changed-files.txt` artifact.
 
-The pipeline's `stages:` list must declare the stage the `stage` input names,
-or GitLab refuses to create the pipeline. The job writes its report files
+The pipeline's `stages:` list must declare the stage set in the `stage` input,
+or GitLab fails to create the pipeline. The job writes its report files
 (`kapi.env`, `kapi-up.ndjson` and `kapi-changed-files.txt`) into the checkout,
 so list them in `.gitignore`; otherwise the job counts them as changes and a
 delivery commits them.
@@ -177,7 +177,7 @@ jobs:
 
 An unmet gate fails the job with a distinct "gate unmet" annotation and posts
 one sticky report comment that re-runs update in place. A gate that did not run
-(exit `4`) fails the job with a "did not run" annotation that names the cause.
+(exit `4`) fails the job with a "did not run" annotation that states the cause.
 
 </TabItem>
 <TabItem value="gitlab" label="GitLab CI">
@@ -190,7 +190,7 @@ include:
 The job runs on merge-request pipelines and on pushes to the default branch,
 fails on exit `3`, and posts one threaded MR note with the failing gates and
 findings; the full `--json` report is kept as a job artifact. Exit `4`, a gate
-that did not run, fails the job too, and the report names the cause. To leave
+that did not run, fails the job too, and the report states the cause. To leave
 pushes to the default branch ungated, set the `rules` input to merge-request
 pipelines alone.
 
@@ -203,21 +203,21 @@ threshold pass on a runner.
 
 ## Settle suggestions after a merge {#settle-suggestions-after-a-merge}
 
-A suggestion becomes a rule once a person's work backs it, and a change
+A suggestion becomes a rule once a person's work confirms it, and a change
 merged to the default branch is such a signal: a person reviewed and merged it
 ([how a suggestion becomes a rule](/kapi/context-decisions#how-a-suggestion-becomes-a-rule)).
 `kapi context sync --merged <range>` reads the change a range of commits made,
 counts it as evidence for every suggestion whose preferred wording it added or
-whose avoided wording it removed, and makes each suggestion the evidence backs
-a rule when nothing contradicts it. A change counts only in the files where the
-suggestion holds, so a merge never applies a rule more widely than where it was
-seen. It names the pull request and the merger,
-read from the last commit when you pass neither `--pr` nor `--merger`. The same
+whose avoided wording it removed, and makes each suggestion the evidence
+supports a rule when nothing contradicts it. A change counts only in the files
+where the suggestion applies, so a merge never applies a rule more widely than
+where it was found. It records the pull request and the merger, read from the
+last commit when you pass neither `--pr` nor `--merger`. The same
 range records the same evidence, so a rerun changes nothing.
 
-The same command syncs the context, so the rules the merge settled reach the
-rest of the team at once. A project that shares its context nowhere settles
-the merge on the machine that runs it. On a developer machine, run it after
+The same command syncs the context, so the rules the merge settled are shared
+with the rest of the team at once. A project with no shared context settles the
+merge on the machine that runs it. On a developer machine, run it after
 pulling the default branch:
 
 ```bash
@@ -251,7 +251,7 @@ jobs:
           --merger "${{ github.actor }}"
 ```
 
-A project with no backend keeps what the merge settled in the runner's
+A project with no backend stores what the merge settled in the runner's
 workspace, so keep the kapi data directory between runs (`KAPI_DATA_DIR` and a
 cache step) or the evidence is lost with the runner.
 
@@ -259,8 +259,8 @@ cache step) or the evidence is lost with the runner.
 
 `kapi up --plan` dry-runs the loop: pending blocks, content-memory leverage, and a
 token estimate, with no writes, no provider calls, no keys. Posted on the pull request
-that created the work, it answers "what does this change cost in translation?"
-before anyone merges:
+that created the work, it shows what the change costs in translation before
+anyone merges:
 
 <Tabs groupId="ci" queryString>
 <TabItem value="github" label="GitHub Actions" default>
@@ -301,16 +301,16 @@ stage.
   user and its usage window; see
   [Let kapi run Claude](/kapi/get-started/use-with-claude#let-kapi-run-claude).
   In a server-connected project (a recipe that declares a server venue) the server
-  holds the keys instead, and the job authenticates with a server token.
+  stores the keys instead, and the job authenticates with a server token.
 - **A gate-only job needs no keys at all**: `check --ship` and `up --plan`
   read the working tree.
 - **A runner starts with an empty context store**, because a project's terms,
-  voice profiles, content memory and approvals live in a workspace on the
-  machine that holds them. Sync the project's context before the job and again
+  voice profiles, content memory and approvals are stored in a workspace on
+  one machine. Sync the project's context before the job and again
   after it; see [below](#pull-context-before-push-after).
-  A job never commits the checkout's state; kapi keeps it outside the
+  A job never commits the checkout's state; kapi stores it outside the
   checkout, in the directory `kapi state path` prints.
-- **The parse cache is the part to carry between runs**: kapi rebuilds it on a
+- **The parse cache is the part to keep between runs**: kapi rebuilds it on a
   fresh runner, and keys each entry by the file's content, its path within the
   project, the parse configuration, the recipe and the kapi build, so a restored
   entry changes no result. Set `KAPI_PARSE_CACHE_DIR` to a fixed directory and
@@ -331,35 +331,35 @@ stage.
   `setup-kapi`'s `parse-cache` input does the same, from the release that
   supports it; the released `setup-kapi` caches a directory inside the
   checkout, which this kapi neither reads nor writes. The directory must be an
-  absolute path outside the repository that holds the project, and on Linux and macOS a directory you
-  own that no other user can reach; kapi creates it that way when it is
-  missing, and a restored cache keeps that mode. Leave the directory for kapi
-  or the cache step to create: one made beforehand with a wider mode is
-  refused. On Windows kapi checks only that it is a directory and not a link,
+  absolute path outside the repository that contains the project, and on
+  Linux and macOS a directory you own that no other user can access; kapi
+  creates it that way when it is missing, and a restored cache keeps that mode.
+  Leave the directory for kapi or the cache step to create: kapi rejects one
+  made beforehand with a wider mode. On Windows kapi checks only that it is a directory and not a link,
   because access there is set by access control lists, which kapi does not
   read. `kapi state path --json` shows where the parse cache resolved, as
   `parse_cache`.
 
-  kapi trusts a restored parse cache as much as it trusts the repository's own
-  CI cache: an entry in it is read as the parse of the file it names, so
-  whoever can write that cache decides what kapi reads. In GitHub Actions a run
+  A restored parse cache is as reliable as the repository's own CI cache: kapi
+  reads an entry in it as the parse of the file the entry is keyed to, so
+  whoever can write that cache controls what kapi reads. In GitHub Actions a run
   restores only caches saved on its own branch, on the default branch, or, for
   a pull request, on its base branch, so a pull request, including one from a
   fork, cannot write a cache the default branch restores. kapi recomputes the
   key of every entry from the file and the run, and discards an entry that
-  does not decode or does not match what it recorded. A project that does not
-  want to extend that trust leaves `KAPI_PARSE_CACHE_DIR` unset, and each run
+  does not decode or does not match what it recorded. If you do not want to
+  rely on the CI cache, leave `KAPI_PARSE_CACHE_DIR` unset, and each run
   parses from the files.
 
   **Cache the parse cache and nothing else from the state directory.** The
-  state directory also holds the sync state with its claim token and the
-  redaction vault, and a cache shared with other runs would carry both.
+  state directory also contains the sync state with its claim token and the
+  redaction vault, and a cache shared with other runs would include both.
   `work/store.db` is derived from this checkout's working tree, and a restored
   copy changes what a run reports: on a fixture project it turned a failing
   `check --ship` into a passing one and a locale's coverage from 0% to 100%.
   The extraction batches, the vault and the sync state belong to the checkout
   that wrote them. Server-connected projects skip the cache entirely; the
-  project's context lives on the server.
+  project's context is stored on the server.
 
 :::note[Works with Bowrain]
 Everything on this page runs the loop inside your own CI. A project whose recipe declares a `bowrain:` block runs the same loop on a Bowrain server instead: `kapi up` pushes, the server catches every locale up against the workspace's shared memory and terminology, and the run streams back. Review happens in the Bowrain web app. See the [Bowrain documentation](https://bowrain.cloud/docs/).
@@ -368,10 +368,10 @@ Everything on this page runs the loop inside your own CI. A project whose recipe
 ## Sync context around a job {#pull-context-before-push-after}
 
 A project that declares a [context backend](/kapi/context-portability#sharing-context-through-a-backend)
-brings its context to a runner with `kapi context sync --no-push` before the
+copies its context to a runner with `kapi context sync --no-push` before the
 job, which reads the shared context and shares nothing, and shares what the job
 recorded with `kapi context sync` after it. With the `git`
-backend the context is kept on a ref of the repository itself, so the job
+backend the context is stored on a ref of the repository itself, so the job
 needs nothing but the checkout and permission to push:
 
 ```yaml
@@ -386,19 +386,19 @@ steps:
   - run: kapi check --ship
 ```
 
-A runner that skips the sync holds the translations the checkout carries and
-no record of the source each was made from, so a source edited since a
+A runner that skips the sync has the translations in the checkout and no
+record of the source each was made from, so a source edited since a
 translation was made is not graded stale there. `kapi up` and `kapi status`
-say so in one line naming `kapi context sync`.
+print one line about it that suggests `kapi context sync`.
 
 `kapi context sync` fetches the context ref itself (`refs/kapi/context`),
 which a checkout does not. A pull request from a fork can read the shared
 context and cannot share back to it, so its jobs run `kapi context sync
 --no-push` and leave sharing to a job that runs in the repository. A sync that
-cannot reach the backend exits with status 5 and changes nothing, so a job can
+cannot connect to the backend exits with status 5 and changes nothing, so a job can
 retry it.
 
-A job whose gates depend on terms or a voice the repository carries runs
+A job whose gates depend on terms or a voice stored in the repository runs
 `kapi store import` before the gate, which reads them into the project's store.
 
 ## Next
