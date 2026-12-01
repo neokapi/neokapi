@@ -101,7 +101,7 @@ export function McpResourceList() {
         <tr>
           <th>Address</th>
           <th>Renders as</th>
-          <th>What it answers</th>
+          <th>What it returns</th>
         </tr>
       </thead>
       <tbody>

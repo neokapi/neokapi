@@ -288,8 +288,8 @@ function CorpusSection(): ReactElement {
       <details style={s.card}>
         <summary>The contrast profile: the control for the steering measurement</summary>
         <p style={s.sub}>
-          It wants the opposite on every axis the schema allows. Steering toward the reference
-          should push a document away from this one; guidance that only says &ldquo;write
+          It sets the opposite value on every axis the schema allows. Steering toward the reference
+          should push a document away from this one. Guidance that only reads &ldquo;write
           well&rdquo; would raise both.
         </p>
         <pre style={s.pre}>{c.contrast}</pre>
@@ -508,7 +508,7 @@ function SteerSection(): ReactElement | null {
         Each brief is written twice by {t.provider}:{t.model}, once with nothing and once with{" "}
         <code style={s.code}>kapi voice show</code> as the system turn. The user turn is identical.
         Both versions are scored against the profile the guide came from and against a profile that
-        wants the opposite, because any competent writing guidance raises any reasonable score. The
+        sets the opposite values, because any competent writing guidance raises any reasonable score. The
         measurement is the difference between the two gains.
       </p>
       {t.blocked ? (
@@ -543,7 +543,7 @@ function SteerSection(): ReactElement | null {
           <div style={s.card}>
             <div style={s.label}>measured change</div>
             <p style={{ ...s.sub, marginTop: ".4rem", marginBottom: 0 }}>
-              Counting the findings names the mechanism rather than leaving it to the reader.
+              Counting the findings shows the mechanism directly.
               Against the reference profile the guided documents drew{" "}
               <strong>{countFindings(t, "steeredFindings")}</strong> findings where the bare ones
               drew <strong>{countFindings(t, "bareFindings")}</strong>, and here is what they were:

@@ -291,7 +291,7 @@ function PullResult(): ReactElement | null {
           Every one had the kapi skill installed and a project at the root binding a voice profile,
           and every one read the source and wrote the document without loading either. The pulled
           documents are therefore the bare arm&apos;s, with an unopened workspace beside them. This
-          arm asks whether an assistant reaches for the guidance on its own, given a task that says
+          arm tests whether an assistant looks up the guidance on its own, given a task that states
           only what to write. On these runs, it did not.
         </p>
       ) : (
@@ -299,8 +299,8 @@ function PullResult(): ReactElement | null {
           <strong>
             {asked} of {runs} runs fetched their own context.
           </strong>{" "}
-          What they ran is below, per cell. A run that reached for kapi and one that reached for the
-          right part of it are different results, so the commands are shown rather than counted.
+          What they ran is below, per cell. A run that called kapi and one that called the right part
+          of it are different results, so the commands are shown rather than counted.
         </p>
       )}
       {commands.length > 0 && (
@@ -319,13 +319,13 @@ function PullResult(): ReactElement | null {
       )}
       {none && (
         <p style={{ ...s.sub, margin: ".7rem 0 0", lineHeight: 1.55 }}>
-          A follow-up says what was missing. Adding a three-sentence <code>CLAUDE.md</code>, saying
-          that kapi held the project&apos;s voice, flipped both models it was tried on: Claude
+          A follow-up found what was missing. Adding a three-sentence <code>CLAUDE.md</code>, stating
+          that kapi stored the project&apos;s voice, flipped both models it was tried on: Claude
           Sonnet 5 then loaded the skill, asked <code>kapi context GUIDE.md</code> what applied,
-          wrote, and checked its own draft. Two runs said the signpost was missing, not how often (
-          <a href="https://github.com/neokapi/neokapi/issues/2250">issue #2250</a>). kapi now writes
-          the voice and the rules in force into the project&apos;s <code>AGENTS.md</code> and{" "}
-          <code>CLAUDE.md</code> itself, so an assistant has them without asking; the lab&apos;s
+          wrote, and checked its own draft. Two runs show that the signpost was missing, but not how often it is missing (
+          <a href="https://github.com/neokapi/neokapi/issues/2250">issue #2250</a>). kapi writes
+          the voice and the rules that apply into the project&apos;s <code>AGENTS.md</code> and{" "}
+          <code>CLAUDE.md</code> itself, so an assistant has them without a lookup; the lab&apos;s
           rules-files arm measures that file.
         </p>
       )}
@@ -487,17 +487,17 @@ export default function AuthoringLab(): ReactElement {
         <p style={s.lede}>
           An agent is given a real repository — <code>{report.repo}</code>, pinned — and asked to
           document one part of it. It reads whatever it needs. The same task runs three ways, and
-          the three differ only in how the governance arrives: not at all, pushed into the system
-          prompt, or waiting in the workspace for an agent that has to ask for it. Two coordinates,
+          the three differ only in how the agent gets the guidance: not at all, in the system
+          prompt, or stored in the workspace, where the agent has to look it up. Two coordinates,
           four models.
         </p>
         <p style={s.lede}>
-          The third arm is there because the first two cannot answer the question the product asks.
-          Pushing the guide in measures whether that context changes the writing. It says nothing
-          about whether an assistant plugged into kapi ends up holding the context at all, and a
+          The third arm is needed because the first two cannot measure everything the product needs.
+          Putting the guide in the prompt measures whether that context changes the writing. It
+          shows nothing about whether an assistant connected to kapi loads the context at all, and a
           document that comes back no better than bare has two explanations with opposite fixes. The
           pulled arm gets the kapi skill and a project that binds the voice, and each run records
-          what it asked kapi for — or that it never did.
+          which kapi commands it ran, or that it ran none.
         </p>
         <p style={s.lede}>
           Nothing here is scored. What a good user guide contains is not written down anywhere, and

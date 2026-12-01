@@ -197,7 +197,7 @@ function ExtTable({ ext }: { ext: string }): ReactElement {
       </div>
       {top && top.share > DOMINATION_THRESHOLD ? (
         <div style={{ ...s.banner, marginTop: ".7rem" }}>
-          <code style={s.code}>{top.file}</code> carries {Math.round(100 * top.share)}% of this
+          <code style={s.code}>{top.file}</code> holds {Math.round(100 * top.share)}% of this
           format&rsquo;s ground truth, so the words-kept column is mostly a score about that one
           document. The typical-file and mean columns weight every document equally.
         </div>
@@ -309,7 +309,7 @@ export default function ConversionEval(): ReactElement {
   return (
     <Layout
       title="Conversion eval"
-      description="How much of a document's text each converter keeps, scored against the documents themselves"
+      description="How much of a document's text each converter preserves, scored against the documents themselves"
     >
       <main style={s.wrap}>
         <h1 style={{ marginBottom: ".3rem" }}>Conversion</h1>
@@ -318,7 +318,7 @@ export default function ConversionEval(): ReactElement {
           <code style={s.code}>make conversion-eval</code>
         </div>
         <p style={s.lede}>
-          How much of a document&rsquo;s text each converter keeps, and how long it takes. The
+          How much of a document&rsquo;s text each converter preserves, and how long it takes. The
           answer comes from the documents rather than from any converter: OOXML designates which
           elements carry text, so each file states its own contents and no tool&rsquo;s output has
           to stand in for the truth.
