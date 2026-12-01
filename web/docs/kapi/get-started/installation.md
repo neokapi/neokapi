@@ -150,7 +150,7 @@ sooner. You opt in by installing separate Homebrew packages.
 
 Beta and stable install the same `kapi` binary (and the same app), so they are
 **mutually exclusive**: you switch from one channel to the other. Homebrew
-refuses to install one while the other is present.
+fails to install one while the other is present.
 
 A fresh beta install is `brew install --cask neokapi/tap/kapi@beta`, or
 `brew install neokapi/tap/kapi-cli-beta` for the CLI alone; the steps below are
@@ -189,7 +189,7 @@ The chosen channel is remembered across updates (kapi pins it on first run, shar
 by the CLI and the desktop app). Set `KAPI_UPDATE_CHANNEL=beta` (or `stable`) to
 override it for a single shell.
 
-> Beta packages are a Homebrew concept (separate formula/cask). WinGet carries no
+> Beta packages are a Homebrew concept (separate formula/cask). WinGet has no
 > beta, and its stable package is behind the current stable release. The
 > version-pinned direct downloads above are refreshed per release and currently
 > lag the latest candidate; the full set, including any stable, is on the

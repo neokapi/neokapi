@@ -2,7 +2,7 @@
 id: review-and-approve
 title: "Review & approve"
 sidebar_label: "Review & approve"
-description: "The human half of the loop: work the review queue in Kapi Desktop (inspect, edit, approve, reject) or drive the same worklist from the CLI or your assistant. Approvals land in the project's store and raise the coverage a ship gate measures."
+description: "The human half of the loop: work the review queue in Kapi Desktop (inspect, edit, approve, reject) or drive the same worklist from the CLI or your assistant. Approvals are recorded in the project's store and raise the coverage a ship gate measures."
 hide_table_of_contents: true
 ---
 
@@ -12,11 +12,11 @@ import { PendingMedia, GatedLoopDiagram, ThemedImage } from "@neokapi/docs-share
 
 # Review & approve
 
-**Goal:** take translations past what a machine can decide. [`kapi up`](/kapi/recipes/translate-content) produces: it brings every block to *translated* and holds the rest back for review. A person approves it; an assistant can pre-review first, leaving a score and its reasons for the person to read. Each review lands in the project's store, bound to the revision of the exact translation it approves and of the source it approves it for, so editing either side drops the approval. The model is [the kapi loop](/kapi/convergence); the store is [the project store](/kapi/project-store).
+**Goal:** take translations past the highest rung a machine can set. [`kapi up`](/kapi/recipes/translate-content) produces: it brings every block to *translated* and leaves the rest for review. A person approves it; an assistant can pre-review first, leaving a score and its reasons for the person to read. Each review is recorded in the project's store, bound to the revision of the exact translation it approves and of the source it approves it for, so editing either side drops the approval. The model is [the kapi loop](/kapi/convergence); the store is [the project store](/kapi/project-store).
 
 ## Settle the source first
 
-The loop has a gate before the target work: `kapi up` **settles your source and holds there until it clears its bar**, so a source that is unchecked, off-brand or empty is not translated into every language and then redone when you fix it. A block whose source has not settled is *held*: kapi produces no translations for it, spends no AI on it, and reports it.
+The loop has a gate before the target work: `kapi up` **settles your source and stops there until the source passes its bar**, so a source that is unchecked, off-brand or empty is not translated into every language and then redone when you fix it. A block whose source has not settled is *held*: kapi produces no translations for it, spends no AI on it, and reports it.
 
 <GatedLoopDiagram
   nodes={[
@@ -40,7 +40,7 @@ The loop has a gate before the target work: `kapi up` **settles your source and 
     },
     { kind: "done", label: "caught up" },
   ]}
-  caption="kapi up settles the source, holds any block below defaults.translate_after, and translates only the blocks that cleared it; the held ones wait for you to settle them."
+  caption="kapi up settles the source, holds back any block below defaults.translate_after, and translates only the blocks that passed it. You settle the held blocks."
 />
 
 The local source-settle loop, end to end:
@@ -87,8 +87,8 @@ The **Review** surface is a queue you work through, keyboard-first:
 
 2. **Inspect.** Each block shows source and target side by side, with its check findings, provenance, and memory match below.
 3. **Decide.** `a` approves, `r` rejects (with a note; the block drops back to draft for the next `up` pass to redo; see [what a rejected block's next draft is told](#what-a-rejected-blocks-next-draft-is-told)), `space` skips, `j`/`k` move, and `e` puts the cursor in the translation. Edit the target text first when it needs a touch-up: links, bold and placeholders stay in place as chips you type around, and a plural shows one field per form. Save, then approve; the record binds to the edited text. When someone changed the file after you opened the block, the save or the approval stops and shows the text as it is now, and you choose whether to apply yours over it. The **Changes** card lists who changed the block, where and when.
-4. **Batch the clean ones.** **Approve clean** approves every block in the current filter that has no findings, so you read only the exceptions. Each block is checked again as it is approved; one whose translation changed since the queue was listed, or that has gained a finding, stops the batch so you read it first.
-5. **Let the AI read first.** **AI pre-review…** scores the pending blocks with your model before you look; each block then carries an AI review score, so you spend your attention where it disagrees. **Fix with AI** drafts a correction through the same save path as a manual edit.
+4. **Batch the clean ones.** **Approve clean** approves every block in the current filter that has no findings, so you read only the exceptions. Each block is checked again as it is approved. A block whose translation changed since the queue was listed, or that has a new finding, stops the batch so you read it first.
+5. **Let the AI read first.** **AI pre-review…** scores the pending blocks with your model before you look; each block then has an AI review score, so you can focus on the blocks with low scores. **Fix with AI** drafts a correction through the same save path as a manual edit.
 
 Approvals raise approved coverage immediately; the gate cell you entered from goes green when its threshold clears.
 
@@ -105,7 +105,7 @@ Review in conversation when you are away from the desktop:
 
 > What's awaiting review in French? Show me the ones with findings first.
 
-The assistant reads `kapi status --review --json`, presents each block with its findings, and drafts your verdicts as `decide` operations for you to apply with `kapi apply`: a decision is a person's, so the assistant records a pre-review and you approve. You say "approve", "reject: the tone is off", or "fix the term and approve"; for the last one the target is edited through the round-trip first, and the approval names the revision of the new wording.
+The assistant reads `kapi status --review --json`, presents each block with its findings, and drafts your verdicts as `decide` operations for you to apply with `kapi apply`: a decision is a person's, so the assistant records a pre-review and you approve. You say "approve", "reject: the tone is off", or "fix the term and approve"; for the last one the target is edited through the round-trip first, and the approval records the revision of the new wording.
 
 </TabItem>
 <TabItem value="cli" label="CLI">
@@ -114,12 +114,12 @@ The worklist, the read and the approval are one command each:
 
 ```bash
 kapi status --review                  # blocks awaiting a person: file, key, locale
-kapi inspect src/locales/en/app.json --jsonl   # each block's editions, with the revision a decision names
+kapi inspect src/locales/en/app.json --jsonl   # each block's editions, with the revision a decision uses
 kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/locales/en/app.json","block":"save.label","edition":"fr"},"if_match":"r:74dbfac2ed1c9d6e","outcome":"establish"}]}'
 ```
 
-One queue holds every language. A translated block not yet approved is one row;
-a source block your `translate_after` level holds is another, marked `source` in
+One queue lists every language. A translated block not yet approved is one row;
+a source block held back by your `translate_after` level is another, marked `source` in
 the locale column and `"isSource": true` in the JSON. `--lang` narrows the
 listing, and the source language is one of the choices:
 
@@ -142,53 +142,53 @@ kapi up --pre-review
 kapi status --review
 ```
 
-A decision names the source document (the row's `relative` path), the block (its `key`) and the edition, and carries as `if_match` the revision `kapi inspect` lists for that edition, so it binds to the wording you read. A translation that changed since you read it refuses the decision as `stale`, with its current text. `outcome` is `establish` or `reject`; a decision with no edition approves the source wording, which Kapi Desktop's Review page also does. Run from an assistant's shell, a decision is refused unless `KAPI_ACTOR=person` says a person is at the keyboard. The decision is recorded in the [project store](/kapi/project-store) and is durable at once, so every checkout of the project reads it and there is no second step. Read it back, with the evidence behind it, from `kapi context log`.
+A decision identifies the source document (the row's `relative` path), the block (its `key`) and the edition, and passes as `if_match` the revision `kapi inspect` lists for that edition, so it binds to the wording you read. If the translation changed since you read it, kapi rejects the decision as `stale` and returns the current text. `outcome` is `establish` or `reject`; a decision with no edition approves the source wording, which Kapi Desktop's Review page also does. Run from an assistant's shell, a decision is rejected unless `KAPI_ACTOR=person` is set to mark that a person is at the keyboard. The decision is recorded in the [project store](/kapi/project-store) and is durable at once, so every checkout of the project reads it and there is no second step. Read it back, with the evidence behind it, from `kapi context log`.
 
 To share the record with the rest of the team, run `kapi context sync`. See [Sharing context](/kapi/context-portability).
 
-Piping works at scale: `kapi inspect --jsonl` through your own filter into `kapi apply`, one `decide` operation per edition you accept. A `memory` operation is different: it banks a source→target pair for future recycle leverage and does **not** promote a block to reviewed.
+Piping works at scale: `kapi inspect --jsonl` through your own filter into `kapi apply`, one `decide` operation per edition you accept. A `memory` operation is different: it stores a source→target pair for future recycle leverage and does **not** promote a block to reviewed.
 
 </TabItem>
 </Tabs>
 
 :::note[Works with Bowrain]
-This recipe's worklist lives in your checkout and its decisions in the project's own store: one reviewer, one working copy at a time. When several reviewers (or a reviewer alongside an agent) need one shared queue, with assignments, live presence and per-block history, that is what connecting the project to a Bowrain server adds. See the [Bowrain documentation](https://bowrain.cloud/docs/).
+This recipe's worklist is in your checkout and its decisions in the project's own store: one reviewer, one working copy at a time. When several reviewers (or a reviewer alongside an agent) need one shared queue, with assignments, live presence and per-block history, that is what connecting the project to a Bowrain server adds. See the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 
 ## Next
 
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): the `established` thresholds this state satisfies.
 - [The kapi loop](/kapi/convergence): produce / promote / release, kept separate.
-- [The project store](/kapi/project-store): the context store that holds the decision record, and the working data kapi rebuilds.
+- [The project store](/kapi/project-store): the context store that contains the decision record, and the working data kapi rebuilds.
 
-## What a rejected block's next draft is told
+## What the next draft of a rejected block receives {#what-a-rejected-blocks-next-draft-is-told}
 
-A rejection asks for another draft, and the next `kapi up` makes one. The
-content memory does not answer the block with the wording you rejected, and the
-drafting step is told what was rejected and why:
+A rejection marks the block for another draft, and the next `kapi up` makes one.
+The content memory does not fill the block with the wording you rejected, and
+the drafting step receives what was rejected and why:
 
-- The rejected draft, while the translation file still holds it.
+- The rejected draft, while the translation file still contains it.
 - Your reasons, written out as words, and your note.
 - The latest three rejections of the block, oldest dropped.
 
 The note goes to the AI provider the flow drafts with. It is redacted under the
 project's redaction policy like the rest of the request, and `--explain`
 records the prompt as it was sent. Redaction replaces a value the block
-withholds and text a rule names, so anything else you type in a note reaches
-the provider as you wrote it. The prompt quotes each note, cuts a long
-one short, and states it after the project's terms and rules, which a note does
-not change. The term check after drafting judges the new draft as it judges any
+withholds and text a rule matches, so anything else you type in a note is sent
+to the provider as you wrote it. The prompt quotes each note, truncates a long
+one, and places it after the project's terms and rules, which a note does not
+change. The term check after drafting checks the new draft the same way as any
 other.
 
 A draft that comes back in wording you already rejected is not kept. The block
-stays waiting for a new draft, `kapi up` says how many such drafts the run
-made, and each one counts towards the stop below. A machine translation engine takes no
-instructions: the block is drafted again without the reasons and note, and the
-run says so once. A run whose flow cannot draft leaves the block waiting, and
-`kapi status` says so.
+stays pending a new draft, `kapi up` reports how many such drafts the run
+made, and each one counts towards the limit below. A machine translation engine
+accepts no instructions: the block is drafted again without the reasons and
+note, and the run reports this once. A run whose flow cannot draft leaves the
+block pending, and `kapi status` reports it.
 
-Editing the note or reasons of a rejection you already made asks for no new
-draft. The block's next draft, made when the block is next owed one, is given
+Editing the note or reasons of a rejection you already made does not trigger a
+new draft. The block's next draft, made when the block next needs one, receives
 the note as it reads then. After three rejections of drafts of the
 same source, the loop drafts the block no more. `kapi status` and `kapi up` report
 it as waiting for a person to write the translation.

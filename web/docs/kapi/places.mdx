@@ -11,7 +11,7 @@ import { PlaceGraphDiagram } from "@neokapi/docs-shared";
 
 A campaign for teenagers in Oslo and a price list for the Nordic countries
 are each written for a place. kapi records the place as a point on a **geo
-axis**. A rule kept for a place holds at every place inside it, so a rule kept
+axis**. A rule kept for a place applies at every place inside it, so a rule kept
 for Norway applies to the Oslo campaign.
 
 This guide uses the KapiMart sample. Kapi Desktop opens it with **Try the
@@ -91,9 +91,9 @@ places:
   ]}
 />
 
-Oslo sits within the county `no-03`, so a rule that holds in Norway also
-holds in Oslo. The Nordics are made of five countries, so a rule for the
-Nordics holds in each of them. Greater Oslo is made of two counties, so content
+Oslo sits within the county `no-03`, so a rule that applies in Norway also
+applies in Oslo. The Nordics are made of five countries, so a rule for the
+Nordics applies in each of them. Greater Oslo is made of two counties, so content
 at Oslo or Grünerløkka sits inside it.
 
 Containment comes from the `within` and `of` declarations alone. The map uses
@@ -167,8 +167,8 @@ oslo          Oslo          locality       world › europe › northern-europe 
 
 ## Keep a rule for Norway
 
-In Norway the address form asks for the county. In other markets it asks for
-a state or province. Record a note from the store's strings and place it in
+In Norway the address form has a field for the county. In other markets it
+has a field for a state or province. Record a note from the store's strings and place it in
 Norway:
 
 ```bash
@@ -180,7 +180,7 @@ kapi context note --term County --instead-of "State / Province" \
 #0q9cg2vjqx  2026-10-17T11:32:41Z  person  observe  term "County", not "State / Province"  [suggested]
 ```
 
-A note holds where its evidence was seen. Here that is the store's strings,
+A note applies where its evidence was found. Here that is the store's strings,
 on the `kapimart/store` channel. `--point market=no` narrows the note from the
 store's `market: world` to Norway. The Oslo campaign is on the
 `kapimart/marketing` channel, so the note does not yet apply to its pages.
@@ -214,7 +214,7 @@ Say this, not that:
 ```
 
 The rule was kept for Norway and the page sits at Oslo, which sits within
-Norway, so the rule holds there. It also holds at the Grünerløkka page. The
+Norway, so the rule applies there. It also applies at the Grünerløkka page. The
 store's strings sit at `market: world`, which is wider than Norway, so the rule
 does not apply to them. `kapi context` prints the exclusion:
 
@@ -239,7 +239,7 @@ instead. Click a place to drill down:
 
 1. Click **Norway** to show its counties. The county of Oslo is filled because
    records sit there. The other counties are hatched where a rule kept for
-   Norway or the Nordics holds.
+   Norway or the Nordics applies.
 2. Click **Oslo** to show the places the recipe declares inside it. Oslo is
    drawn as a circle at its centroid. A declared place with a `shape:` file is
    drawn as its outline. A place with neither is listed beside the map.

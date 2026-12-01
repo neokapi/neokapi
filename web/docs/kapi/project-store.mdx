@@ -65,8 +65,8 @@ use the same store, so a rule you keep is available to the next command in
 every checkout.
 
 Use [`kapi store import`](/kapi/context-portability#reading-context-in) to read
-context files from a checkout. Nothing in them is in force until a person
-reads them in.
+context files from a checkout. Nothing in them applies until a person reads
+them in.
 
 ## What to commit, and what to ignore
 
@@ -92,7 +92,7 @@ Deletion has different consequences for each location:
   A project with a [context backend](/kapi/context-portability#sharing-context-through-a-backend)
   keeps a copy there once you run `kapi context sync`; for any other, take a
   copy with [`kapi store export`](/kapi/context-portability#carrying-context-in-one-file)
-  before you do anything that reaches your data directory.
+  before you do anything that changes your data directory.
 
 ## Repairing non-canonical locale identifiers {#rows-filed-under-an-old-language-spelling}
 
@@ -119,8 +119,8 @@ rebuilds them from the files: delete the checkout's `work/store.db` and the next
 Every change to a project's terms, voice profiles, content memory and approvals
 is kept in `workspace.db` together with what it wrote: an import, an edit
 through `kapi apply`, a rule a person kept or dropped, the wording a run
-approved, a decision in a review. The project's database holds what those
-changes add up to, and kapi can write it again from the history:
+approved, a decision in a review. The project's database stores the result of
+those changes, and kapi can write it again from the history:
 
 ```bash
 kapi store rebuild
@@ -139,20 +139,20 @@ thousands of approved entries.
 
 The workspace keeps a graph that links a term to the blocks that use it, a
 decision to the block it approves, and both to their
-[context coordinates](/kapi/context#the-context-space). A project answers graph
-questions without a server: which blocks use this term, in which collection, at
+[context coordinates](/kapi/context#the-context-space). kapi runs graph queries
+for a project without a server: which blocks use this term, in which collection, at
 which coordinate. Because the graph spans the projects you have opened, *which
-projects use this concept* is a question you can ask locally too. A connected
-project answers the same query shapes server-side across more dimensions. See
+projects use this concept* is a query you can run locally too. A connected
+project runs the same query shapes server-side across more dimensions. See
 [C-03: The context store and graph](/contribute/architecture/context/c-03-context-store-and-graph).
 
 ## Two stages: working, then ship
 
 The store also explains the two stages of a run:
 
-1. **Working**: `kapi run` (with no `-o`, in a project) lands its translations
+1. **Working**: `kapi run` (with no `-o`, in a project) writes its translations
    as overlays in the block tables of `store.db`, and a `kapi up` under
-   `materialize: on-converge` keeps the drafts of each language that waits for review
+   `materialize: on-converge` stores the drafts of each language pending review
    in the workspace. The work is *recorded and not yet in your files*.
 2. **Ship**: `kapi merge` writes that work out to the **target files**, the
    drafts of a language waiting for review and the edits made to them first, and the
@@ -171,7 +171,7 @@ Approving a translation records a **decision** in the store, and it counts from
 that moment (see [Review](/kapi/convergence#review-the-state-record)). Every
 checkout of the project reads it, and there is no second step.
 
-The decision holds for the exact wording of the translation and of the source
+The decision applies to the exact wording of the translation and of the source
 it was approved against. Editing either drops the
 block below *reviewed*, a changed link as much as a changed word.
 
@@ -195,15 +195,15 @@ them back (`kapi pull`), the same record with a different sink.
 kapi checks whether a store is present table by table. A context store whose
 terms tables are empty behaves exactly as though there were no terms store at
 all: the terminology gate enforces nothing, `kapi up --plan` never creates
-state, and `kapi pack` carries only the parts that hold something.
+state, and `kapi pack` includes only the parts that contain something.
 
 The same model runs in the browser. The playground and the labs keep their
 files, the workspace and its history in the browser's storage for the
 site, so a project is still there after a reload or a browser restart. One tab
-holds the workspace at a time. A second tab keeps its own work in memory and
-says so beside its files, and **Use the workspace here** moves the workspace to
-it; the first tab then keeps its files in memory and says so. The browser may
-clear what a site keeps (Safari does after seven days without a visit), so
+uses the workspace at a time. A second tab keeps its own work in memory and
+shows a note beside its files, and **Use the workspace here** moves the workspace
+to it; the first tab then keeps its files in memory and shows the same note. The
+browser may clear what a site stores (Safari does after seven days without a visit), so
 treat the browser copy as a cache: **Export workspace** in the files panel
 saves the files, each project's context and every terms store outside a
 project as a `.kpz`, and **Import workspace** reads one back into any browser,

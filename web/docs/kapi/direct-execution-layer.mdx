@@ -1,6 +1,6 @@
 ---
 title: Understanding the CLI layers
-description: "The plumbing under kapi's porcelain verbs: exec runs one registry tool, run composes tools into a named flow, extract and merge carry the translator hand-off, and kapi up is the loop that drives the same flow toward the project's gates."
+description: "The plumbing under kapi's porcelain verbs: exec runs one registry tool, run composes tools into a named flow, extract and merge handle the translator hand-off, and kapi up is the loop that drives the same flow toward the project's gates."
 keywords: [kapi, exec, run, flow, extract, merge, plumbing, porcelain, CLI layers, tools]
 ---
 
@@ -92,7 +92,7 @@ with. kapi reports that the check did not run, names `--target`, and exits with
 code 4, as `kapi check` does when it checks no content. `qa` writes a file only
 where `-o` or `--output-dir` names one.
 
-`review` pairs a translation file the same way. It asks a provider to review
+`review` pairs a translation file the same way. It sends a provider a request to review
 each block's translation, prints what the provider found, and changes neither
 file:
 
@@ -106,10 +106,10 @@ demo mode: illustrative output from a built-in stub rather than a real language 
 0 failing, 2 reported · score 98/100
 ```
 
-The demo provider answers each block in prose, so each block carries one
-finding that holds the answer. A provider that answers with the review's
+The demo provider returns prose for each block, so each block gets one
+finding that contains the response. A provider that returns the review's
 findings reports one row per finding, and counts a critical or major one as
-failing. When it runs without `--target` on a file that holds no `nb` translation,
+failing. When it runs without `--target` on a file that contains no `nb` translation,
 `review` reports that it did not run and exits with code 4, as `qa` does.
 
 Reach for `exec` when you want exactly one tool's behavior: isolating a step
@@ -182,12 +182,12 @@ project machinery around it*. Each pass:
 3. **runs the bound checks** over what was produced, so a locale with a
    failing finding does not clear its gate,
 4. **evaluates the gates** and either loops, stops when the project is up to
-   date, or **holds back for review** what needs a person.
+   date, or **leaves for review** what needs a person.
 
 `run` and `exec` skip the coverage derivation, the checks and the gates. The full
 model is [the kapi loop](/kapi/convergence).
 
-## When to reach for each
+## When to use each {#when-to-reach-for-each}
 
 | You want                                                        | Reach for                                            |
 | --------------------------------------------------------------- | ---------------------------------------------------- |
