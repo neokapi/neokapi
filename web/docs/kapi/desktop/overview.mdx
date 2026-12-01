@@ -92,7 +92,7 @@ A project opens on its **Overview**, the desktop form of `kapi look`.
   decided the rules, connected an assistant and shared the rules, or when you
   click **Dismiss**. The last line of `kapi look` shows the same next step.
 - **Suggestions** lists the ones you haven't decided yet, each
-  with a sentence where it was seen. **Decide** opens it in
+  with a sentence where it was found. **Decide** opens it in
   [Decide](#decide).
 - **Deeper look with AI** uses your AI model to read the files and suggest
   more rules, like
@@ -128,24 +128,24 @@ its words, with a row under the block.
 - **Rules here** shows the same rules as `kapi context <path>`.
 
 A fix keeps the rest of the file and its formatting as they were. Findings
-about tone or style, and findings on words that hold a link or other
+about tone or style, and findings on words that contain a link or other
 formatting, have no **Fix**. Edit those words yourself.
 
 ## Decide {#decide}
 
-**Decide** asks you about each suggestion an assistant recorded: a name
+**Decide** shows a question about each suggestion an assistant recorded: a name
 spelled two ways, a word to avoid, a note about tone. Each one stays a
 suggestion until you answer it.
 
 **Decide** is at the top of the **Context** page, and **Decide** on a
-suggestion on the Overview opens it there. Like `kapi rules`, it asks one
+suggestion on the Overview opens it there. Like `kapi rules`, it shows one
 question per suggestion, and you pick one of three answers:
 
 | Answer | Key | What it does |
 | --- | --- | --- |
 | **Keep** | `k` | Makes it a rule in the terms, the voice profile or the content memory. If two suggestions disagree, keeps the one you picked. |
 | **Not a rule** | `n` | Removes it. Checks stop reporting it. |
-| **Later** | `l` | Saves nothing. Checks keep reporting it, and Decide asks again next time. |
+| **Later** | `l` | Saves nothing. Checks keep reporting it, and Decide shows it again next time. |
 
 Until you decide, checks report a suggestion but never fail on it. Above the
 answers you see what keeping it does, and **Seen in** shows the sentence and
@@ -180,7 +180,7 @@ read and edit those stores directly.
   Select a concept to see its definition, the forms to avoid with what to
   write instead, and its terms in each language. **Relate** links it to
   another concept.
-- **Content Memory**, in a project with target languages, holds approved
+- **Content Memory**, in a project with target languages, lists approved
   wording one pair per row: a source sentence and its translation.
 
 [Keep source on brand](/kapi/recipes/keep-source-on-brand) shows the voice
@@ -188,18 +188,18 @@ profile and terms at work in a check.
 
 ## Project Settings {#project-settings}
 
-**Project Settings** holds the project's languages, its content and flows,
+**Project Settings** contains the project's languages, its content and flows,
 the assistants connected to it, and who its rules are shared with.
 
 - **Content** shows the collections, the files in each, and each file's
   format. Open a file to preview the text kapi reads from it.
-- **Flows** holds the project's flows. You can edit them and run them, with
+- **Flows** lists the project's flows. You can edit them and run them, with
   progress for each file. See [Build a flow
   visually](/kapi/desktop/recipes/build-a-flow-visually).
 - **Assistants** and **Share** have sections of their own:
   [Assistants](#assistants) and [Share](#share).
 
-**App Settings**, at the bottom of the sidebar, holds the app's appearance and
+**App Settings**, at the bottom of the sidebar, contains the app's appearance and
 language, your AI models, plugins, the formats kapi reads with your saved
 settings for each, and the list of languages you pick from, where you can
 hide one or add your own.
@@ -231,9 +231,9 @@ assistant](/kapi/desktop/recipes/connect-an-assistant).
 rules, at one of three levels:
 
 - **On this Mac**: every clone and worktree on this machine reads them.
-- **With your team**: git, a shared folder or S3 carries them to every machine
+- **With your team**: git, a shared folder or S3 copies them to every machine
   that syncs the project. **Sync now** runs `kapi context sync`.
-- **In a managed workspace**: a server that holds the rules for the team,
+- **In a managed workspace**: a server that stores the rules for the team,
   with a queue for the decisions and a record of who kept what.
 
 Everything else stays on your machine, in your project and your workspace.
@@ -246,15 +246,15 @@ To translate a project, open **Project Settings**, add the language under
 **Translate into**, and click **Save Changes**.
 
 When a source file changes, and when you open the project, the app fills
-every target the content memory holds an exact match for, with no run and
+every target the content memory has an exact match for, with no run and
 no model. The Overview counts them, such as **12 blocks recycled**. A near
-match waits for a run.
+match is filled only by a run.
 
-When there are blocks to translate, the Overview shows a button that names
+When there are blocks to translate, the Overview shows a button labelled with
 the work, such as **Translate 12 blocks**, with how many are recycled and
 how many come from the AI model. It is the desktop form of `kapi up`: it
-recycles from the content memory, translates the rest, and holds back for
-**Review** what needs a person. After
+recycles from the content memory, translates the rest, and sends what needs a
+person to **Review**. After
 a failed run the button reads **Run again**, and when the project is up to
 date there is no button. **Plan…** shows the work
 to do and estimates the tokens it uses before anything runs. Next to it,
@@ -271,13 +271,13 @@ on the command line.
 ## Help and guided tours {#help}
 
 **Help**, at the foot of the sidebar, opens the Help panel. The info button
-beside a page's title opens it on the topic for that page. The panel holds two
-lists:
+beside a page's title opens it on the topic for that page. The panel contains
+two lists:
 
 - **Guides**: tours of common tasks, such as finding your way around a
   project, deciding what becomes a rule, checking the files and fixing a
   finding, translating into another language, and connecting an assistant.
-  **Start** opens the page the tour is about and lights each control in turn,
+  **Start** opens the page the tour is about and highlights each control in turn,
   with a short note beside it. **Next** and **Back** move through the steps,
   and the × on the note or Esc ends the tour. A finished tour gets a check.
 - **Topics**: the sections of the [Kapi Desktop
@@ -310,8 +310,8 @@ desktop](/kapi/get-started/cli-vs-desktop).
 
 **Try the sample** opens KapiMart, a sample store with a voice profile, terms,
 a content memory and five target languages. It comes with two recorded
-assistant sessions, and one disagrees with the other, so Decide has a question
-for you right away. The sample doesn't call an AI model.
+assistant sessions that contradict each other, so Decide shows a question
+right away. The sample doesn't call an AI model.
 
 ## The project file
 
