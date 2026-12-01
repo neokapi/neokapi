@@ -32,7 +32,7 @@ Each format has a maturity score and a published support tier.
         "one ladder per axis",
         "recomputed every audit",
         "deterministic file evidence",
-        "diagnostic; promises nothing",
+        "diagnostic; guarantees nothing",
       ],
     },
     {
@@ -50,11 +50,11 @@ Each format has a maturity score and a published support tier.
   caption="The score explains and bounds the tier; the tier is the contract users rely on."
 />
 
-- **The score** (a multi-axis vector) answers *how good support actually is*.
+- **The score** (a multi-axis vector) measures *how good support actually is*.
   It has one small ladder per axis, and it is recomputed by every audit
   from deterministic evidence in the format's own files. It ranks the remaining
   work and explains the tier.
-- **The promise** (a support tier) answers *what you may rely on*. A format is
+- **The promise** (a support tier) states *what you may rely on*. A format is
   **Supported** (a regression blocks a release), **Maintained** (tested and kept
   green), or **Available** (registered and usable, explicitly experimental). The
   tier changes only by an explicit, human-approved event, and it is backed by a
@@ -71,7 +71,7 @@ only while a CI gate enforces it.
 Format readers and writers must preserve content and structure during edits
 (see [Formats](/framework/formats)). Changes to an implementation or an upstream
 specification can introduce regressions. Format-ops tracks the evidence needed
-to detect them. Each format carries
+to detect them. Each format has
 committed evidence (its reader and writer, a specification, reference corpora,
 and the tests that exercise them), and the audit computes a level per axis from
 that evidence alone. When evidence is removed or becomes stale, the score

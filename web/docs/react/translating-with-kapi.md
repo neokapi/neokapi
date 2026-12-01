@@ -80,7 +80,7 @@ API keys are never written into the committed recipe. Supply one, in precedence 
 
 See [Translation](/framework/translation) for the full provider and configuration surface.
 
-### Context carries through
+### Context is passed through
 
 Every block in the KBF directory carries its element (`"button"`, `"p"`, …), its file and line, its component name, and any `data-i18n-note` annotation. The AI translator gets that context as part of the prompt, so a `<button>Close</button>` gets a different translation than an `<a>Close</a>` in a list-item's delete action.
 
@@ -171,7 +171,7 @@ memory and terminology across releases.
 
 `kapi init --framework neokapi-i18n` scaffolds a layout that keeps every catalog
 under one `i18n/` directory. The bundler writes source catalogs to `i18n/src/`,
-and kapi writes per-locale targets to `i18n/{lang}/`. Because the source lives
+and kapi writes per-locale targets to `i18n/{lang}/`. Because the source is stored
 under `i18n/src/`, the source glob never matches the generated targets, and you
 need no sibling `i18n-<lang>/` trees:
 

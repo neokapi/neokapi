@@ -16,11 +16,11 @@ writer turns the stream back into a document. A tool sits in between: it reads
 Parts from an input channel, transforms them, and writes them to an output
 channel.
 
-Because every tool speaks the same channel contract, tools compose freely. A
+Because every tool implements the same channel contract, tools compose freely. A
 translation run is one chain: leverage from memory, look up terminology,
 translate the remainder, check quality. A monolingual voice pass is another:
 check the source, rewrite the off-voice runs, check again. Each tool handles the
-Parts it cares about and passes the rest through untouched. The same interface
+Parts it handles and passes the rest through untouched. The same interface
 backs analysis, transformation, enrichment and validation. The generated
 [Tool Reference](/tools) lists the tools in the current build.
 
@@ -57,7 +57,7 @@ alone: chaining tools means wiring one tool's `out` channel to the next tool's
 
 The remaining methods carry the tool's identity (`Name`, `Description`) and its
 configuration. Configuration is a small interface of its own. A tool config
-knows which tool it belongs to, how to reset to defaults, and how to validate
+reports which tool it belongs to, resets to defaults, and validates
 itself:
 
 ```go
@@ -204,7 +204,7 @@ start, a block, a layer end) flowing through a two-tool chain look like this:
 Each tool runs in its own goroutine, connected by buffered channels. A tool that
 does not handle layer markers relays them, so structural context survives
 the whole chain even though only some stages act on it. Ordering is preserved:
-the segmentation tool's output for a block reaches the translation tool before
+the segmentation tool's output for a block is sent to the translation tool before
 the next block does. The mechanics of that concurrency (goroutines, buffered
 channels, backpressure, error propagation) are covered in
 [Pipeline](/framework/pipeline); how chains are described and built is covered in

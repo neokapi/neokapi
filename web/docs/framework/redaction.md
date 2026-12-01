@@ -22,7 +22,7 @@ local machine.
     "Project Halcyon",
   ]}
   translated="Envoyez à Sarah Chen la date de lancement de Project Halcyon."
-  notes={["", "what the model sees: opaque tokens", "originals restored locally"]}
+  notes={["", "what the model receives: opaque tokens", "originals restored locally"]}
 />
 
 For the architecture and design decisions behind this, see
@@ -53,13 +53,13 @@ send what it reads anywhere. The program reads each withheld value as its
 placeholder, and kapi puts the original back into the program's output. This
 holds for `kapi exec external-command` and for a flow, which needs a `redact`
 step ahead of the tool. When the output drops, alters, repeats or adds a
-placeholder, the block keeps its content and the run reports a failing finding
+placeholder, the block's content is left unchanged and the run reports a failing finding
 that names the block and the placeholder, and `kapi exec` and `kapi up` exit 3.
 
 ## What the policy covers
 
 Under a declared policy, the policy's rules apply to every piece of the
-project a request to a model carries:
+project included in a request to a model:
 
 - the blocks the tool reads, blocks marked not translatable included, each
   translation beside the source, and every plural form;
@@ -78,25 +78,25 @@ project a request to a model carries:
 This holds for `kapi exec`, for each step of a flow that runs after its
 `redact` step (`kapi run`, `kapi up`), for the MCP tools, for **Deeper
 look with AI**, and for the AI actions in Kapi Desktop's review (Fix with AI,
-Retranslate, Explain and the AI pre-review). A value a block withholds
-reads as the same placeholder wherever the request carries it. A value that
+Retranslate, Explain and the AI pre-review). A value withheld from a block
+reads as the same placeholder wherever it appears in the request. A value that
 appears only beside the block, in a term rule say, gets a placeholder of its
 own, and kapi restores it when the model copies it into a translation. A tool
 that reads text alone, such as term extraction, review or voice inference,
 reads each withheld value as its visible placeholder (`[REDACTED:Person]`).
 
-Entity detection reads the blocks and does not reach the rest of a request.
+Entity detection reads the blocks only, not the rest of a request.
 A person named only in the voice profile or a previous version is redacted
-there when a rule names them, or when a block of the same request withholds
-the same text. A reviewer's note follows the same rule: anything else a
-reviewer types into it reaches the model as written.
+there when a rule matches them, or when a block of the same request withholds
+the same text. The same applies to a reviewer's note: anything else a
+reviewer types into it is sent to the model as written.
 
 `kapi voice check --ai` applies the policy of the file it reads, or
 `defaults.redaction` for text given inline. `kapi terms expand` applies the
 rules of `defaults.redaction` to the terms it sends, and writes no forms for
 a term the policy withholds.
 
-The rules cover text only, so they do not reach the image crop or speech clip
+The rules cover text only, so they do not apply to the image crop or speech clip
 `media-refine` sends. A machine-translation engine from a plugin reads
 the redacted block, each withheld value as a placeholder element it keeps in
 place, and nothing else from the project.
@@ -105,7 +105,7 @@ place, and nothing else from the project.
 
 A redacted span becomes a **placeholder**, the same protected inline-code
 primitive kapi uses for variables and tags, with a type like
-`redaction:person`. The placeholder carries only a category and a stable token;
+`redaction:person`. The placeholder contains only a category and a stable token;
 the original text is held in a local **vault** and is never written into the
 content that leaves the machine.
 
@@ -113,7 +113,7 @@ For AI translation the protection is structural: kapi sends the model an opaque
 token (`<x id="…"/>`) in place of each placeholder, so the model receives
 neither the original text nor its visible label, then re-attaches the
 placeholder by token when the translation returns. For external translation the
-placeholder travels in the bilingual file as ordinary protected markup while
+placeholder is sent in the bilingual file as ordinary protected markup while
 the original↔token mapping stays behind in a gitignored sidecar.
 
 ## Detection
@@ -133,7 +133,7 @@ Redaction finds sensitive spans with one or both detectors:
   configured AI provider; the default), `ner` (an on-device model, with no
   provider call, no credentials and nothing leaving the machine), or `hybrid`
   (both, merged).
-  With `engine: ner` the step carries no remote-egress side effect, so the
+  With `engine: ner` the step has no remote-egress side effect, so the
   placement pass accepts it ahead of `redact` without qualification. The
   browser [Flow workspace lab](/learn/flow-workspace?c=redaction) runs this end to end with a GLiNER ONNX model loaded
   in the page.
@@ -144,7 +144,7 @@ free-form, so use whatever the placeholder template should display.
 
 ## Rules file
 
-The term list is itself sensitive, so it lives in a dedicated file outside the
+The term list is itself sensitive, so it is stored in a dedicated file outside the
 committed recipe. Keep it gitignored:
 
 ```yaml
@@ -178,7 +178,7 @@ kapi run secure-translate -i src/locales/en.json --target-lang fr
   stages={[
     { label: "reader", role: "io" },
     { label: "redact", sub: "placeholders + vault" },
-    { label: "translate", sub: "sees tokens only", role: "translate" },
+    { label: "translate", sub: "receives tokens only", role: "translate" },
     { label: "unredact", sub: "restore originals" },
     { label: "writer", role: "io" },
   ]}
@@ -201,9 +201,9 @@ steps:
   - tool: unredact
 ```
 
-In a project, a `redact` step that names no `rules_path` or `rules` of its own
+In a project, a `redact` step with no `rules_path` or `rules` of its own
 redacts each file under the policy the recipe declares for that file. A step
-that names its own rules keeps them.
+with its own rules uses them.
 
 ### External: extract, translate, merge
 
@@ -273,12 +273,12 @@ collections:
 Content that sits in no file, such as the text an MCP tool call passes, is
 redacted under `defaults.redaction`. A `.kpz` package holds files of every
 collection, so in a project that declares a collection's or an item's policy,
-`kapi exec` refuses to run a tool that calls a model over a package; run it on
+`kapi exec` rejects a tool that calls a model over a package; run it on
 the project's files instead. A redacted package (below) that
 `kapi extract --format kpz` wrote in this project is the exception: its files
 already hold placeholders, so the tool runs and reads them. A flow places its
 own `redact` step, and
-kapi refuses to run a flow that sends source to a remote provider without one.
+kapi rejects a flow that sends source to a remote provider without one.
 A project flow runs over every file of the run, so it needs the step when any
 declaration in the recipe turns redaction on. A built-in flow run on one file
 needs it when a policy covers that file.
@@ -305,12 +305,12 @@ visible token text where the format flattens placeholders to plain text (such
 as JSON). On `extract`, redaction runs before content-memory pre-fill, so
 no sensitive value can reach the emitted file through a memory match.
 
-A vault keeps each original under the file it came from, the block, and the
+A vault stores each original under the file it came from, the block, and the
 placeholder's token. Block IDs and tokens repeat from file to file, so two files
-that each withhold a different name keep both names, and `kapi merge` gives each
+that each withhold a different name have both names stored, and `kapi merge` gives each
 file its own.
 
-A vault written by an earlier kapi records no file, and kapi refuses it. The
+A vault written by an earlier kapi records no file, and kapi rejects it. The
 message names the vault file and what to run:
 
 - For a batch vault under `vault/batches/` in the checkout's state directory, run `kapi extract` again. The
@@ -321,7 +321,7 @@ message names the vault file and what to run:
   recorded edit whose originals are in the old file keeps its placeholders, and
   the moved file is the only copy of those originals.
 
-A vault written by a newer kapi is refused too; upgrade kapi to read it.
+A vault written by a newer kapi is rejected too; upgrade kapi to read it.
 
 A PO file has no inline codes, so `kapi extract --format po` writes each
 withheld value as its visible placeholder (`[REDACTED:Person]`), and
@@ -333,14 +333,14 @@ Under a redaction policy, or with `--redact-rules`, `kapi extract --format kpz`
 and `kapi extract <files> -o work.kpz` write a redacted package. Each source
 file in it holds the visible placeholder (`[REDACTED:Person]`) wherever the
 policy withholds a value: the skeleton, the raw source that `--with-source`
-adds, and the content-memory matches and terms that travel with the package. A
+adds, and the content-memory matches and terms included in the package. A
 match or a term in which the policy's rules find a value stays out of the
 package. The package's manifest records that it is redacted and the ID of the
 vault that restores it.
 
-The vault never travels inside the package:
+The vault is never included in the package:
 
-- `kapi extract --format kpz` keeps it in the project, at
+- `kapi extract --format kpz` stores it in the project, at
   `vault/batches/<vault-id>.json` in the checkout's state directory, one vault for every package of the run.
 - `kapi extract <files> -o work.kpz --redact-rules <file>` writes it beside the
   package, as `work.kpz.vault`. Extract never replaces a vault already at that
@@ -349,27 +349,27 @@ The vault never travels inside the package:
 
 Whoever receives the package works on the placeholders. A receiver who runs
 `kapi exec` on the package needs the source text in it, so extract it with
-`--with-source`: a package that carries only skeletons gives a tool no text to
+`--with-source`: a package that contains only skeletons gives a tool no text to
 work on, and merges empty values. `kapi merge` restores each file's values,
 in every plural form, from the vault whose ID the manifest records: in the
 project for a project package, and beside the package for `merge work.kpz`.
 When the vault is not there, or its ID differs, the merge stops before it
-writes a file and names the vault it looked for. Keep the placeholders intact
+writes a file and reports the vault it looked for. Keep the placeholders intact
 during translation: a translation that still holds a placeholder after the
 restore stops the merge, which names the file and the block.
 
 `kapi exec` runs a tool over a redacted package on the placeholders and never
-reads the vault, so the package keeps holding placeholders until the merge. In
+reads the vault, so the package contains placeholders until the merge. In
 a project that declares a collection's or an item's policy, a tool that calls a
 model runs over a package only when `kapi extract --format kpz` wrote the
 package in this project, so its vault is among the project's batch vaults.
 
-Extract refuses a file it cannot redact into a package: one in which the
+Extract rejects a file it cannot redact into a package: one in which the
 policy's rules still find a value once the blocks are redacted (in its markup,
 in a field kapi does not read as a block, or across an inline code), and one
-whose block IDs change once the values are withheld. It also refuses a policy
+whose block IDs change once the values are withheld. It also rejects a policy
 that detects entities, since a `.kpz` extraction runs no entity-extract step.
-A project's XLIFF 2 or PO extraction carries the blocks alone.
+A project's XLIFF 2 or PO extraction contains the blocks alone.
 
 ## Related
 

@@ -11,7 +11,7 @@ A **vocabulary** is the semantic type system that gives meaning to inline codes.
 When a [reader](/framework/formats) lifts an inline element out of the text into a
 [span](/framework/inline-formatting), it assigns that span a semantic type from a
 vocabulary: `fmt:bold`, `link:hyperlink`, `code:variable`, and so on. The
-vocabulary entry says what the type means, how it should be rendered and labeled,
+vocabulary entry defines what the type means, how it should be rendered and labeled,
 and what a translator is allowed to do with it. Through the vocabulary, `<b>`
 (HTML), `**` (Markdown) and `<w:b/>` (DOCX) all resolve to the same `fmt:bold`
 type, and every tool downstream treats them identically. (See

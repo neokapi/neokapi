@@ -11,7 +11,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 # Runtime vs. inline mode
 
-The mode decides how translated text reaches the browser. Runtime mode ships one bundle and fetches a dict for the active locale, and inline mode builds one bundle per locale with the translated text already in it. Pick the one that matches how you deploy.
+The mode determines how translated text is delivered to the browser. Runtime mode ships one bundle and fetches a dict for the active locale, and inline mode builds one bundle per locale with the translated text already in it. Pick the one that matches how you deploy.
 
 ## Runtime mode
 
@@ -87,7 +87,7 @@ ReactDOM.createRoot(root).render(
 );
 ```
 
-A remount discards the component state below it. That is usually fine on a locale switch and usually wrong in the middle of a form. `useNeokapi()` re-renders only the components that subscribe, and `NeokapiProvider` reaches every component in the tree.
+A remount discards the component state below it. That is usually fine on a locale switch and usually wrong in the middle of a form. `useNeokapi()` re-renders only the components that subscribe, and `NeokapiProvider` re-renders every component in the tree.
 
 ### Fallback chain
 
@@ -189,7 +189,7 @@ if (import.meta.env.DEV) {
 
 The pseudo module has its own subpath (`@neokapi/i18n-react/runtime/pseudo`), so you import it only when you want it, and the main runtime stays ~2 kB. It is built on `setStringTransform`, a post-lookup hook that the main runtime also exports for custom transforms such as debug markers or letter-spacing audits.
 
-A custom transform takes the message text and a context. The context carries `markers`, one entry per inline element that answers for the text inside it: `"no"` for a span holding a command, a key or an identifier, `"yes"` where the source claimed it back. `protectionMask(text, markers)`, exported from the runtime, turns those answers into a per-character array so a transform can rewrite the prose and leave the rest:
+A custom transform takes the message text and a context. The context carries `markers`, one entry per inline element that marks the text inside it: `"no"` for a span holding a command, a key or an identifier, `"yes"` where the source claimed it back. `protectionMask(text, markers)`, exported from the runtime, turns those markers into a per-character array so a transform can rewrite the prose and leave the rest:
 
 ```ts
 import { setStringTransform, protectionMask } from "@neokapi/i18n-react/runtime";

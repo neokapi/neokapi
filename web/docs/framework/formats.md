@@ -147,8 +147,8 @@ may need this material to interpret the document.
 
 By default, neokapi readers **surface** this contextual content as
 non-translatable blocks, outside the skeleton. Anything that reads the Part
-stream sees such a block: the editor, an export to Markdown, an ingestion
-pipeline. Each carries a role (code, formula, caption, …) that tells consumers
+stream receives such a block: the editor, an export to Markdown, an ingestion
+pipeline. Each has a role (code, formula, caption, …) that identifies for consumers
 what it is. Machine translation skips it, and the writer replays its original
 bytes verbatim, so the round trip is unaffected.
 Comments and similar metadata surface as data or notes alongside the content.

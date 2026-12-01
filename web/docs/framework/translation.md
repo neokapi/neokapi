@@ -83,7 +83,7 @@ only the transport differs.
 `--explain-prompts` prints the exact text sent to the model, attributed section
 by section. See [Prompts](/framework/prompts).
 
-[Content memory](/framework/content-memory) reaches the prompt in one bounded
+[Content memory](/framework/content-memory) is added to the prompt in one bounded
 way. Fuzzy and exact matches are applied by `recycle`, a deterministic step that
 runs before translation and fills what it can; they are never offered to the
 model as examples. A block's own last approved translation is different:

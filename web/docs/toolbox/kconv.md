@@ -11,7 +11,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 Convert the content of any supported format into another. `kconv` reads a
 document into kapi's content model and re-expresses it in a different format,
-and carries the **structure** across: headings, lists, tables and inline
+and preserves the **structure**: headings, lists, tables and inline
 formatting.
 
 ```bash
@@ -48,7 +48,7 @@ directory.
   ]}
 />
 
-Each block carries a normalized
+Each block has a normalized
 **role** (heading, list item, table cell, caption) and `kconv` renders that
 role in the target format: a heading becomes `#`/`##` in Markdown or
 `<h1>`/`<h2>` in HTML; a list becomes bullets or a `<ul>`; a table becomes

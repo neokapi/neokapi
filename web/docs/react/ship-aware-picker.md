@@ -41,7 +41,7 @@ both the same way against the target status ladder
   `established`.
 
 A locale that ships `translated` is AI work, and the picker marks it. A project
-that delivers only approved content says so in its ship gate
+that delivers only approved content sets that in its ship gate
 (`ship_gate: { established: 100 }`).
 
 ## Declaring the approval gate
@@ -127,13 +127,13 @@ gate and is offered as not gated, and Japanese is withheld.
 A locale spread over several collections takes the weakest state among them, in
 the order withheld, not_gated, translated, established. `shippable` is `true`
 for every state but `withheld`, so a picker that reads only `shippable` offers a
-not-gated locale. `state` tells a cleared gate from no gate.
+not-gated locale. `state` distinguishes a cleared gate from no gate.
 
-An entry carries `not_governed` when a dimension governs nothing in that
+An entry carries `not_governed` when a dimension has no rules for that
 language. `terms` means that none of the terms bound where the language's
 content sits, under the project defaults or on a profile, has a term for it. The
-picker ignores the field; it tells a build step or a person that no terms
-govern the language.
+picker ignores the field; it shows a build step or a person that no terms
+apply to the language.
 
 For dashboards, the `kapi status --json` report carries `shippable` and the
 state, as `ship_state`, per collection and locale, with the full coverage
@@ -244,7 +244,7 @@ The approval gate is additive. A recipe that declares none has every
 shipping locale read `translated`. The picker helper degrades safely when
 `ship.json` is absent, and reads an entry with no `state` by its `shippable`
 flag alone, so a project can adopt the manifest and the picker independently.
-A recipe that still carries `verified_gate` fails to load and names
+A recipe that still carries `verified_gate` fails to load with an error that names
 `established_gate`.
 
 ## Related

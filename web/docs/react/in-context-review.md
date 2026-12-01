@@ -72,7 +72,7 @@ kapi exec qa i18n/ --target-lang de
 kapi exec term-check i18n/ --target-lang de --termstore terms/de.db
 ```
 
-An approved term that wasn't used, a placeholder that went missing in translation, a string that runs 60% longer than its source and is about to break the button it lives in: each is marked on the words it concerns. Re-run a check while the app is open, and the marks update without a restart.
+An approved term that wasn't used, a placeholder that went missing in translation, a string that runs 60% longer than its source and is about to break the button it sits in: each is marked on the words it concerns. Re-run a check while the app is open, and the marks update without a restart.
 
 ## Review on statically-rendered pages
 
@@ -88,7 +88,7 @@ initKapiReviewHosted(); // read-only; fetches translations/review.json
 
 With only a static deploy (no dev server, no backend), a reviewer can deep-link to a string (`?kapi-focus=<hash>`), open the whole-page index (`?kapi-review`), and inspect any string's source and target in context.
 
-To let a reviewer **edit** on that static page, pass `edit: true` and an endpoint that speaks the review-store protocol (a staging deployment of the dev middleware, or a proxied review backend):
+To let a reviewer **edit** on that static page, pass `edit: true` and an endpoint that implements the review-store protocol (a staging deployment of the dev middleware, or a proxied review backend):
 
 ```ts
 initKapiReviewHosted({ edit: true, endpoint: "https://staging.example.com/review" });

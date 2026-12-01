@@ -22,12 +22,12 @@ make up the [content model](/framework/content-model).
 | **Part** | The streaming unit. Every document is read as a stream of Parts: layers starting and ending, blocks, data, media. | An event in an event stream | [Content Model](/framework/content-model) |
 | **Layer** | A structural grouping: a document, a section, or embedded content. Layers nest: HTML inside a JSON string becomes a child Layer with its own format. | A node in the document tree | [Content Model](/framework/content-model) |
 | **Block** | A unit of content: its Editions, each a flat sequence of Runs, and any stand-off Overlays. Segments are an Overlay on the Block's Runs, and the Block stays whole. | A paragraph or a message | [Content Model](/framework/content-model) |
-| **Run** | The inline unit inside a Block: a discriminated union of Text and inline codes (placeholders, paired open/close codes, sub-flows, plural and select structures). Inline markup lives in Runs, never in the text itself. | A text node or a tag in an HTML fragment | [Inline Formatting](/framework/inline-formatting) |
+| **Run** | The inline unit inside a Block: a discriminated union of Text and inline codes (placeholders, paired open/close codes, sub-flows, plural and select structures). Inline markup is stored in Runs, never in the text itself. | A text node or a tag in an HTML fragment | [Inline Formatting](/framework/inline-formatting) |
 | **Edition** | One rendition of a Block's content, keyed by an EditionKey: the edition the document is written in, and one per translation, tone or channel. Editions are peers. The others derive from the Edition in the project's source language, or in the document's own language outside a project. | One language version of a page | [Content Model](/framework/content-model) |
 | **EditionKey** | The key that identifies an Edition: a locale plus optional tone or channel, such as `fr`, `fr;tone=formal` or `en;channel=short`. | The address of one rendition | [Content Model](/framework/content-model) |
 | **Overlay** | Stand-off annotation anchored to a range of Run indices: segmentation, terms, entities, check findings, alignment. The source stays as it is. | A margin note pinned to a span of text | [Content Model](/framework/content-model) |
 | **Anchor** | Where an Overlay or a Finding attaches: a path into the Block's Runs with a start and end offset, or a key. The annotation survives edits to the text around it and can be re-resolved after the Runs change. | | [Content Model](/framework/content-model) |
-| **Resource** | The payload a Part carries: a Block, Data, or Media. | The Part is the envelope; the Resource is the letter | [Content Model](/framework/content-model) |
+| **Resource** | The payload of a Part: a Block, Data, or Media. | The Part is the envelope; the Resource is the letter | [Content Model](/framework/content-model) |
 | **Data** | Structure that is never translated but must survive the round trip, such as keys, attributes and layout. | | [Content Model](/framework/content-model) |
 | **Media** | Binary content, such as an image or an audio or video clip, carried through the pipeline. | | [Content Model](/framework/content-model) |
 
@@ -53,7 +53,7 @@ make up the [content model](/framework/content-model).
 | Term | Definition | Covered in |
 | --- | --- | --- |
 | **Content memory** | A store of already settled content: source segments paired with the targets produced for them, matched exactly or fuzzily to reuse past work. | [Content memory](/framework/content-memory) |
-| **Terms store** | A store of approved terminology that keeps term renderings consistent. | [Terminology](/framework/terminology) |
+| **Terms store** | A store of approved terminology used to keep term renderings consistent. | [Terminology](/framework/terminology) |
 | **Voice profile** | The tone, style measures and pattern rules content is checked and produced against (`core/profile`). Word rules are terms. | [Voice](/framework/checks/voice) |
 | **Point** (coordinates) | Where a piece of content sits in a project's context space, on axes such as brand and product. A voice profile, a terms store and gates are bound at a point, and all content at that point follows them. | [Projects](/kapi/projects) |
 
