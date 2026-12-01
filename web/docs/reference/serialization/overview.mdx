@@ -1,7 +1,7 @@
 ---
 sidebar_position: 1
 title: Overview
-description: "The formats kapi writes for itself: the projection, context-store and bundle distinction, the compound suffix convention, the shared version contract, and the two ways a file says what it is."
+description: "The formats kapi writes for itself: the projection, context-store and bundle distinction, the compound suffix convention, the shared version contract, and the two ways a file identifies itself."
 keywords:
   [
     kapi serialization formats,
@@ -80,12 +80,12 @@ Not sure which you want? [Choosing a format](/reference/serialization/choosing).
 Every one of these files except the project archive and the voice profile is
 JSON or JSON Lines, and each portable one keeps a **marker segment ahead of the
 serialization suffix**: `.kbf.json`, `.terms.json`, `.overlays.jsonl`. The state
-shards are the exception: they never travel alone, their names are derived
+shards are the exception: they are never sent on their own, their names are derived
 from document keys, and the directory holding them (`.kapi/state/`) already
-says what they are.
+identifies them.
 
 The `.json` tail keeps `jq`, GitHub, editors and
-syntax highlighting treating the file as what it is. The marker segment says
+syntax highlighting treating the file as what it is. The marker segment identifies
 *which* JSON it is, so a directory listing stays readable and a format can be
 recognised before parsing.
 
@@ -105,15 +105,15 @@ follows the same forward-compatibility rule:
 > Reject an unknown **major**. Accept unknown **minors** of a known major.
 
 Strict on major, best-effort on minor. A file from a future major version is
-refused with a message naming the version the build speaks.
+refused with a message naming the version the build supports.
 
 The rule is the same for every format, but each format implements the check
 separately, and the overlay set inside a project archive carries **its own**
 `schemaVersion`, versioned independently of the enclosing package.
 
-## Two ways a file says what it is
+## Two ways a file identifies itself {#two-ways-a-file-says-what-it-is}
 
-A file identifies itself in two ways, which answer different questions:
+A file identifies itself in two ways, and each answers a different question:
 
 - **`kind`**: the magic string on the document root. Answers *what schema is
   this?*, works on content alone, and survives a rename. It is what sniffing
@@ -122,11 +122,11 @@ A file identifies itself in two ways, which answer different questions:
   opened, which is what lets a command route a path without reading it.
 
 The two are checked independently, so a file that is not what it claims to be
-is caught by whichever mechanism notices first: a wrong `kind` by the reader
-that owns the envelope, a wrong extension by the command that had to choose a
+is caught by whichever check runs first: a wrong `kind` by the reader
+for the envelope, a wrong extension by the command that had to choose a
 reader before opening anything.
 
-## Import refuses a file it cannot identify
+## Import rejects a file it cannot identify {#import-refuses-a-file-it-cannot-identify}
 
 `kapi memory import` and `kapi terms import` resolve `--format auto` from the
 extension, and they refuse to guess, because a wrong guess is silent. The
@@ -144,8 +144,8 @@ cannot identify seed.dat: ".dat" is not a content-memory extension
 (expected .memory.json, .tmx or .tmx.gz); pass --format (bundle, tmx) to say what it is
 ```
 
-Export works the other way round. An output path names what the caller wants
-written, and stdout carries no extension at all, so there `auto` falls back to
+Export works the other way round. An output path sets the format to be
+written, and stdout has no extension at all, so there `auto` falls back to
 the interchange default.
 
 ## See also

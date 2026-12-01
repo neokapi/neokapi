@@ -44,7 +44,7 @@ resolution is specified exactly.
 
 A JSON Lines file: **one header record, then zero or more annotation records**,
 one per line. It sits beside a [content bundle](/reference/serialization/content-bundle),
-and inside a project archive it lives at `annotations/<id>.overlays.jsonl`.
+and inside a project archive it is stored at `annotations/<id>.overlays.jsonl`.
 
 JSON Lines fits here, where content memory uses a different shape, because the
 sidecar is a flat record stream that a producing tool appends to as it works.
@@ -79,7 +79,7 @@ older state.
 
 ### The anchoring model
 
-An anchor says where inside a block something is. It is the same shape the
+An anchor records where inside a block something is. It is the same shape the
 engine records every position with, overlay spans and check findings alike, so
 an annotation written here means what it means anywhere else. Its `kind` field
 discriminates which of the other fields are meaningful:
@@ -170,7 +170,7 @@ workspace state.
 
 The two work together. The sidecar is how a tool
 *publishes* annotations about one document at a precise position. The overlay
-set is how a package *carries* in-progress work across a whole workspace so it
+set is how a package *stores* in-progress work across a whole workspace so it
 can be resumed. A `.kpz` can contain both: per-document sidecars under
 `annotations/`, and the workspace overlay set at `overlays.json`.
 

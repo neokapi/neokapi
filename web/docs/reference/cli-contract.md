@@ -21,7 +21,7 @@ One family is exempt. The content model on the wire (the blocks, runs and proper
 
 `scripts/check-json-tags.sh` enforces the rule over the Go types behind these documents and over the tool and format config keys, in `make lint`, `make pre-push` and the *Repo guards* CI job.
 
-Human-readable text output is **not** a contract. It is presentation: column widths adapt to your terminal, values are truncated to fit, and it carries ANSI styling when stdout is a TTY. It is restyled whenever the CLI's presentation improves. Scripts must use `--json` (or `--jq`), which is stable, unstyled, and never truncated.
+Human-readable text output is **not** a contract. It is presentation: column widths adapt to your terminal, values are truncated to fit, and it includes ANSI styling when stdout is a TTY. It is restyled whenever the CLI's presentation improves. Scripts must use `--json` (or `--jq`), which is stable, unstyled, and never truncated.
 
 ## Output flags
 
@@ -47,7 +47,7 @@ That also means kapi never queries the terminal for its background color. Termin
 
 ## Result documents
 
-With `--json`, the core verbs print one JSON document on stdout when they finish. Without it, they print a human report, which is presentation and carries no contract (see above).
+With `--json`, the core verbs print one JSON document on stdout when they finish. Without it, they print a human report, which is presentation and has no contract (see above).
 
 ### `kapi run`
 
@@ -71,7 +71,7 @@ A single-file run reports the flow and the paths involved; a batch run reports t
 
 ### `kapi up` and `kapi status`
 
-`kapi up --json` reports the run, and `kapi status --json` the project's standing. Both carry `unread_media` when a file in a media format (audio, image, video) was last read without the engine plugin its content needs. Each entry names the file, its collection and the engines it waits for. Such a file gets no target; once the engine is installed, the next run reads it again. A run with any `unread_media` reports `converged: false` and exits 0, as for a file whose reader plugin is not installed: a missing engine on a build machine does not fail the build.
+`kapi up --json` reports the run, and `kapi status --json` the project's standing. Both include `unread_media` when a file in a media format (audio, image, video) was last read without the engine plugin its content needs. Each entry names the file, its collection and the engines it needs. Such a file gets no target; once the engine is installed, the next run reads it again. A run with any `unread_media` reports `converged: false` and exits 0, as for a file whose reader plugin is not installed: a missing engine on a build machine does not fail the build.
 
 ```json
 {
@@ -107,7 +107,7 @@ One document per batch: identity (`batch_id`, `manifest`), the extraction inputs
 
 ### `kapi merge`
 
-Applying returned bilingual files (`merge -i`) reports one entry per input plus totals and the resolved conflict policy; a failed input carries an `error` instead of counts. Each block counts once: `applied` (it landed, or already said that), `stale` (its source changed since the extraction, the source it carries is not its block's, or its block is gone), `skipped` (empty, or a translation the project changed meanwhile that the conflict policy kept), and `refused` (the change service refused it, such as a target that drops an inline code its source protects or one that breaks a rule governing it; the field is present when non-zero, and the reason goes to stderr). An input of which nothing lands because every block was refused fails.
+Applying returned bilingual files (`merge -i`) reports one entry per input plus totals and the resolved conflict policy; a failed input carries an `error` instead of counts. Each block counts once: `applied` (it was written, or the file already contained that text), `stale` (its source changed since the extraction, the source it contains is not its block's, or its block is gone), `skipped` (empty, or a translation the project changed meanwhile that the conflict policy kept), and `refused` (the change service rejected it, such as a target that drops an inline code its source protects or one that breaks a rule that applies to it; the field is present when non-zero, and the reason goes to stderr). An input fails when every block was refused and nothing was written.
 
 ```json
 {
@@ -130,19 +130,19 @@ Applying returned bilingual files (`merge -i`) reports one entry per input plus 
 }
 ```
 
-Materializing from the project store (`kapi merge` with no `-i` in a project) writes each translation from the drafts the workspace keeps for it, or else from the targets the block store holds, and reports the count of translation files it wrote: a file a kept draft or a stored target changed, or a document whose source gained or lost a block since it was written. A translation that already says what the store holds, one the store holds nothing for, and a source-only collection count none:
+Materializing from the project store (`kapi merge` with no `-i` in a project) writes each translation from the drafts the workspace stores for it, or else from the targets in the block store, and reports the count of translation files it wrote: a file a kept draft or a stored target changed, or a document whose source gained or lost a block since it was written. A translation that already matches the store, one with nothing in the store, and a source-only collection count none:
 
 ```json
 { "written": 4, "from_project_store": true }
 ```
 
-A stored target made from a source the block no longer holds is not written. `stale` counts those blocks, and it appears when the count is above zero:
+A stored target made from a source that is no longer in the block is not written. `stale` counts those blocks, and it appears when the count is above zero:
 
 ```json
 { "written": 4, "stale": 1, "from_project_store": true }
 ```
 
-A stored target an earlier kapi wrote names no source, so it is not written either. `stale` counts it, and `unstamped` names each file and locale that holds one, with the number of blocks. A translating pass drafts those blocks again:
+A stored target written by an earlier kapi records no source, so it is not written either. `stale` counts it, and `unstamped` lists each file and locale that has one, with the number of blocks. A translating pass drafts those blocks again:
 
 ```json
 {
@@ -153,7 +153,7 @@ A stored target an earlier kapi wrote names no source, so it is not written eith
 }
 ```
 
-`kapi up --json` carries the same list per locale, as `unstamped_drafts` beside `stale_drafts`.
+`kapi up --json` includes the same list per locale, as `unstamped_drafts` beside `stale_drafts`.
 
 ## Error envelope
 
@@ -180,7 +180,7 @@ The toolbox utilities (`kgrep`) additionally use grep-parity semantics: exit 1 w
 
 ## State kapi keeps for a checkout
 
-kapi keeps each checkout's own state outside the checkout, in a directory of its own under the data root: the project store and caches under `work/`, the sync state under `sync/`, the redaction vault under `vault/` and the saved filters in `filters.local.json`. `kapi state path` prints the directory, and `kapi state path --json` also gives `parse_cache`, the directory the parse cache resolved to. kapi reads no state from inside a checkout.
+kapi stores each checkout's own state outside the checkout, in a directory of its own under the data root: the project store and caches under `work/`, the sync state under `sync/`, the redaction vault under `vault/` and the saved filters in `filters.local.json`. `kapi state path` prints the directory, and `kapi state path --json` also gives `parse_cache`, the directory the parse cache resolved to. kapi reads no state from inside a checkout.
 
 `KAPI_PARSE_CACHE_DIR` moves the parse cache out of the state directory, to a directory a CI cache can name. It must be an absolute path outside the checkout (outside the git work tree that holds the project, or the project when none does) and not a link, and on Linux and macOS a directory you own that no other user can reach; kapi creates it that way when it is missing, refuses a directory that breaks one of these rules with a message naming the rule and the path, and never changes the mode of a directory it did not create. On Windows only the directory and the link are checked, because access there is an access control list, which kapi does not read. Several checkouts and projects can share one directory.
 
@@ -189,17 +189,17 @@ The directory is found by the checkout's location and the identity of its folder
 - **A checkout you moved or renamed** on the same volume: nothing; its state follows it. On a file system that records no creation time, the state stays at the old location and `kapi state relink --from <old location>` brings it across.
 - **The same folder typed in another spelling** on a volume that ignores case (`~/src/App` and `~/src/app`): the same state.
 - **A copied checkout, a restored backup or a checkout moved to another volume:** no state. kapi rebuilds `work/`. Bring the vault, the sync state and the filters across with `kapi state relink --from <old location>`.
-- **A volume mounted again with new device numbers:** fresh state, and kapi says once that the earlier state at that location was kept; the vault and the sync state wait for `kapi state relink --from <location>`.
-- **Another folder at a location where a checkout was** (one deleted and another cloned in its place): no state, and kapi says once that the earlier state was kept. When that state belongs to this project, kapi gives the `kapi state relink` command for it; when it belongs to another project, kapi says so and keeps it where it is.
-- **State an earlier kapi left in the checkout's `.kapi/`:** kapi says once that `.kapi/work` is no longer used, and that the vault, sync state or filters there need `kapi state import -p <project>`.
+- **A volume mounted again with new device numbers:** fresh state, and kapi prints once that the earlier state at that location was kept; the vault and the sync state stay unused until `kapi state relink --from <location>`.
+- **Another folder at a location where a checkout was** (one deleted and another cloned in its place): no state, and kapi prints once that the earlier state was kept. When that state belongs to this project, kapi prints the `kapi state relink` command for it; when it belongs to another project, kapi reports that and leaves it where it is.
+- **State an earlier kapi left in the checkout's `.kapi/`:** kapi prints once that `.kapi/work` is not used, and that the vault, sync state or filters there need `kapi state import -p <project>`.
 
 `kapi state import` and `kapi state relink` list every file with its size and the server any sync state was issued by, ask you to confirm (or take `--yes`), take exactly what they listed, and refuse a link or an irregular file. `import` leaves the copies in `.kapi/` unless you pass `--remove`. An agent cannot run either.
 
-`kapi state relink` takes only this project's state. kapi records the project (the recipe's `id:`, and its name) beside each checkout's state, and refuses state recorded for another project, naming both, so one project's vault and server sign-in stay out of another project's checkout. When the record cannot say which project the state belongs to (an earlier kapi wrote it, or a recipe has no `id:`), relink brings the saved filters and leaves the vault and the sync state where they are; pass `--same-project` to take those too. The sync state is bound to one server project, and relink brings it only to a recipe that connects to that server project; when the recipe connects to none, only with `--same-project`. Relink removes the directory it took from only once every file is in place and read back, and says so before you confirm. `kapi init --mint-id` gives a recipe an id.
+`kapi state relink` takes only this project's state. kapi records the project (the recipe's `id:`, and its name) beside each checkout's state, and rejects state recorded for another project, printing both names, so one project's vault and server sign-in stay out of another project's checkout. When the record does not show which project the state belongs to (an earlier kapi wrote it, or a recipe has no `id:`), relink brings the saved filters and leaves the vault and the sync state where they are; pass `--same-project` to take those too. The sync state is bound to one server project, and relink brings it only to a recipe that connects to that server project; when the recipe connects to none, only with `--same-project`. Relink removes the directory it took from only once every file is in place and read back, and prints that before you confirm. `kapi init --mint-id` gives a recipe an id.
 
-A claim token in the sync state is sent only to the server and project the sync state records it for. A sync state that records none sends no token, and kapi says why.
+A claim token in the sync state is sent only to the server and project the sync state records it for. A sync state that records none sends no token, and kapi prints the reason.
 
-kapi asks git nothing about a checkout's state. A `.kapi/work/`, `.kapi/sync/`, `.kapi/vault/` or `.kapi/filters.local.json` that a repository commits is never read as kapi's state, so you can remove it from the repository at your own pace.
+kapi does not query git about a checkout's state. A `.kapi/work/`, `.kapi/sync/`, `.kapi/vault/` or `.kapi/filters.local.json` that a repository commits is never read as kapi's state, so you can remove it from the repository at your own pace.
 
 ## Streaming progress: `--progress jsonl`
 
@@ -263,16 +263,16 @@ The exit status follows the result: `0` when the change set applied or previewed
 
 The flow commands take `--print-ops` too: `kapi translate`, `kapi pseudo-translate`, `kapi run`, `kapi up` (one pass, on this machine) and `kapi exec <tool>` for a tool that writes files. The run reads and runs its tools as it would, writes no file of the project, records no change and absorbs nothing into the content memory, and prints one change set: for each document, the difference between each block as it was read and as the run would write it, each operation guarded by the revision `kapi inspect` reads, each translation's `set_content` carrying its `basis`, and each operation on a translation stating in `origin` the tool that produced it (`tool`, with the `kind` and `engine` it drew on). `kapi apply` of that change set writes the bytes the run would have written, and records the edit as the applier's: the origin is not kept, and once the change lands `kapi apply` prints a one-line `note:` on stderr naming the tools and saying so. A run that would change nothing prints a change set with no operation, which applies and writes nothing. Every file the change set leaves out is named on stderr: a target file `kapi apply` would write other bytes into than the run (the run writes it whole from its source, so an entry only the target holds, or a block the source gained that `kapi apply` cannot add to the file, or adds in another place), a file the project does not keep the edition in (an `-o` path), a conversion, an export, an archive, and the files of a locale `kapi up` would hold back at its ship gate. In a project, `kapi translate`, `kapi pseudo-translate` and `kapi run` without `-o` write no file and print an empty change set. `kapi exec` over a file of the project the command resolves names it as `kapi apply` in that project does.
 
-Every flow command writes a file only while it still holds what it held when the run began. A file that changed meanwhile keeps its bytes; inside a project the run applies its own changes to it again, and when an edition the run changed has moved too the file is left as it is and the command fails, naming it.
+Every flow command writes a file only while its content is unchanged since the run began. A file that changed meanwhile is not overwritten; inside a project the run applies its own changes to it again, and when an edition the run changed has moved too the file is left as it is and the command fails and prints its name.
 
 ## Driving kapi from an application
 
-An application reads and changes content through one of four channels. Each carries the change contract ([E-09](/contribute/architecture/engine/e-09-the-change-contract)): a read gives every block its `ref` and `rev`, and a write is a `kapi.change/v1` change set, held to the same rules whichever channel sends it.
+An application reads and changes content through one of four channels. Each implements the change contract ([E-09](/contribute/architecture/engine/e-09-the-change-contract)): a read gives every block its `ref` and `rev`, and a write is a `kapi.change/v1` change set, checked against the same rules whichever channel sends it.
 
 | Channel | For | How |
 | --- | --- | --- |
 | The Go library | a Go program | `host.App.ChangeService` builds the change service for a project, with the recipe's formats, its governance and its history; `core/change` with `core/change/filehome` builds one over a directory. The service has `Read`, `Apply`, `Describe` and `History`. |
-| `kapi apply -` | a program in any language that can start a process | write a change set to standard input; with `--json` the `kapi.change-result/v1` result arrives on standard output, and the exit status follows [Change sets](#change-sets-kapi-apply). `kapi inspect --jsonl` is the matching read. |
+| `kapi apply -` | a program in any language that can start a process | write a change set to standard input; with `--json` the `kapi.change-result/v1` result is written to standard output, and the exit status follows [Change sets](#change-sets-kapi-apply). `kapi inspect --jsonl` is the matching read. |
 | MCP over standard input and output | an agent host, or any MCP client | `kapi mcp` serves `read_blocks`, `apply_edits`, `describe_format` and the rest of the [MCP tools](/reference/mcp). |
 | The browser build | a web page | `@neokapi/engine` loads the WebAssembly build of kapi and calls the functions of its [engine ABI](/contribute/implementation/surfaces/wasm-engine-abi). |
 
@@ -284,7 +284,7 @@ The `kapi.change/v1` freeze is one such decision. `apply_edits` reads `find` as 
 
 The snake_case rule for config keys is another. The input fields of a registry tool on the MCP surface are its config keys, so `translate` takes `api_key`, `batch_concurrency`, `context_window` and `skip_matched`, `redact` takes `entity_types` and `rules_path`, and `term-check` takes `case_sensitive`. The frozen file records the rename.
 
-A tool takes only the fields its input schema lists, and refuses a call that passes any other. A field that names a file carries `x-path` in its schema, and the server checks it against the directories a call may reach before the tool runs. `term-check` takes the rules it checks as `term_rules`, a list of `term` and `replacement` pairs.
+A tool takes only the fields its input schema lists, and rejects a call that passes any other. A field that holds a file path has `x-path` in its schema, and the server checks it against the directories a call may reach before the tool runs. `term-check` takes the rules it checks as `term_rules`, a list of `term` and `replacement` pairs.
 
 `check_text` accepts an optional `context_path`, a project-relative destination
 whose voice and terms apply to the supplied draft. It requires a bound project
@@ -314,7 +314,7 @@ it. Explicit voice overrides retain their behavior and are identified as
 `override`; MCP field descriptions state that omitting overrides preserves
 file-scoped project guidance. See [Checks](/framework/checks) for interpretation.
 
-The optional `evaluation` object is additive to `kapi.check/v2` and says what
+The optional `evaluation` object is additive to `kapi.check/v2` and records what
 the run was evaluated against. It contains `at` (RFC 3339 in UTC), `tool`
 (`name`, `version`, `commit`) and `analyzers`, an entry per analyzer with `id`,
 `ran` and, for the inputs it produced no usable result for, `not_run` entries
@@ -361,10 +361,10 @@ A person sends the same change sets with `kapi apply` (see
 [Change sets](#change-sets-kapi-apply)). A change set takes an optional
 `evidence` field. A term or a content-memory pair is a decision about the
 project: applying one records one `edit` operation in that project's history,
-established from the start, and `evidence` says where the wording behind it was
+established from the start, and `evidence` records where the wording behind it was
 seen: a file (`path`, `block`, `quote`) or a web page (`url`). A change set
 takes no actor: `apply_edits` sends every change set as the calling agent in
-the server's session, so the change policy refuses its term, content-memory
+the server's session, so the change policy rejects its term, content-memory
 and recipe operations, a `decide` other than `prereview`, an `if_match` of `*` and
 the `report` gate, and `kapi apply` records the person or agent its
 environment names. See
@@ -372,18 +372,18 @@ environment names. See
 
 Two tools record and read a project's context history: `context_note` and
 `context_session_summary`, in parity with `kapi context note` and `kapi context
-log --session this`. `context_note` records what the agent noticed (`text`, or
+log --session this`. `context_note` records an agent's observation (`text`, or
 `term` with `instead_of`), a change a person made (`from` and `to`), or, with
 `withdraw`, takes back a note of the same session. Each wraps the
 context-operations API in the host and takes the same optional `project` as
 every other project-scoped tool. `context_read` returns exactly the text the
 `context://<path>` resource returns, for a client that lists no resources from
 a template, and its `comments` field, like the resource's `comments` query
-parameter and `kapi context <path> --comments`, answers for the comments in a
+parameter and `kapi context <path> --comments`, returns the guidance for the comments in a
 file. Without `session`, `context_session_summary` summarizes the session
 with the project's latest check run, or the session that recorded last when no
-session holds a check run, and names it, the rule that applied and when it last
-recorded in `chosen`; a log with no session's operations answers with one
+session has a check run, and returns its name, the rule that applied and when it last
+recorded in `chosen`; a log with no session's operations returns one
 line in `report`.
 
 `context_note` took the place of `context_observe`, `context_correct` and
@@ -393,11 +393,11 @@ one recording tool, with the frozen surface edited by hand to match.
 None of them takes an actor. The kind is `agent`, the name is the client's own
 `initialize` name, and the session is minted once per server process, so an
 argument naming an actor or a session is refused by the schema. Evidence is
-required where a rule is stated: `context_note` refuses a term rule, or a
+required where a rule is stated: `context_note` rejects a term rule, or a
 change from one wording to another, with no `path`. A recorded operation is a suggestion, so a check reports it with
-`"fails": false` and `"suggested": true`, and it holds only at the part of the
-project its `path` belongs to until a person widens it. The record carries
-`contested_by` when it disagrees with another rule.
+`"fails": false` and `"suggested": true`, and it applies only at the part of the
+project its `path` belongs to until a person widens it. The record has
+`contested_by` when it conflicts with another rule.
 
 The MCP tool set excludes keeping, dropping, widening, resetting and syncing.
 The context policy reserves those operations for people, who make them with
@@ -409,26 +409,26 @@ The context policy reserves those operations for people, who make them with
 
 The registry tools on that surface are exactly the CLI-visible ones: a built-in tool appears under `kapi exec`, in `kapi tools list`, and as an MCP tool when it registers a config factory and does not declare itself internal (`registry.ToolRegistry.CLITools`). Wiring a factory for a tool that lacked one is therefore an additive surface change: it adds the tool to all three at once, and the snapshot moves. `whitespace-correct` gained one this way, and `dnt-check`, `placeholder-check`, `xml-validation`, `create-target`, `remove-target`, `inline-codes-remove` and `external-command` followed.
 
-The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a project connected to a server the run happens at that venue by default (the same decision the command makes) and `local` keeps the loop on this machine, pushing the results afterwards.
+The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a project connected to a server the run happens at that venue by default (the same decision the command makes) and `local` runs the loop on this machine, pushing the results afterwards.
 
-`review_queue` takes an optional `language` field, mirroring `kapi status --review --lang`: the queue holds every language the project has work in, so `language` narrows it to one, the project's source language included. The rows carry `language`, `isSource`, `status` and `held`, and the result carries `languages` with the pending count per language.
+`review_queue` takes an optional `language` field, mirroring `kapi status --review --lang`: the queue contains every language the project has work in, so `language` narrows it to one, the project's source language included. The rows carry `language`, `isSource`, `status` and `held`, and the result carries `languages` with the pending count per language.
 
 ## Running commands a recipe names
 
 `external-command` and `script` run code the configuration chooses. They stay
 available on every surface where the argv is the user's own: `kapi exec
-external-command --command …` runs what it was told to, unchanged.
+external-command --command …` runs the command it is given, unchanged.
 
 What a **recipe** does with them is gated. A project whose recipe names either
 tool prompts once, showing the command it would run, and the answer is
 remembered under the kapi config directory against a fingerprint of what was
 approved, so an unrelated recipe edit keeps the approval and a changed command
-asks again. The fingerprint also covers the flow files in `flows_dir:` and
+prompts again. The fingerprint also covers the flow files in `flows_dir:` and
 the content of the regular files the commands name in the project, and it
-is checked at every run. With no terminal attached, kapi refuses with exit
+is checked at every run. With no terminal attached, kapi fails with exit
 code 1 (`error`) and assumes no consent;
 `KAPI_TRUST_EXEC=1` is the opt-in for automation, and the general `--yes` flag
-does not grant it. The MCP tool surface refuses
+does not grant it. The MCP tool surface rejects
 these tools outright. See
 [E-06](/contribute/architecture/engine/e-06-execution-trust).
 
@@ -449,7 +449,7 @@ of `current`, `changed`, `missing`, `unreadable` or `unverified`. `kapi trust
 show --json` returns `{path, sites[], digest?, status, recorded?, env_granted?,
 record}`, each site `{where, kind, name, detail?}`, `status` one of `allowed`,
 `declined`, `undecided`, `changed` or `nothing_to_decide`, and `recorded`
-`{decision, recorded_at, digest}` when the record holds an entry for the path.
+`{decision, recorded_at, digest}` when the record has an entry for the path.
 `kapi trust revoke` and `kapi trust allow` return `{path, removed, decision?,
 record}` and `{path, sites[], digest?, recorded, reason?, record}`. Both
 documents are locked by `cli/testdata/contract/trust_*.golden.json`.
@@ -471,4 +471,4 @@ Step config keys are **snake_case** (`normalize_spaces`, `flag_extra`, `text_uni
 flows.translate.steps[1].config: fillTargetThreshold is now fill_target_threshold
 ```
 
-Format config keys follow the same rule, and a format refuses a camelCase spelling of one of its keys the same way (`json: extractAllPairs is now extract_all_pairs`). Any other key a tool does not have is ignored. The parameters of a format the okapi-bridge plugin provides keep the Okapi Framework's names.
+Format config keys follow the same rule, and a format rejects a camelCase spelling of one of its keys the same way (`json: extractAllPairs is now extract_all_pairs`). Any other key a tool does not have is ignored. The parameters of a format the okapi-bridge plugin provides keep the Okapi Framework's names.

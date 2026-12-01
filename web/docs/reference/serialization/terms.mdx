@@ -24,7 +24,7 @@ the relations between them.
 A terms bundle is an **artifact**: the shape a project's terms take when they
 leave the [project store](/kapi/project-store), and the shape they are read back
 from. `kapi terms export` writes one, `kapi store import` reads one, and
-the store is what every lookup and every gate answers from.
+every lookup and every gate reads from the store.
 
 Implemented in Go at
 [`terms/ktb`](https://github.com/neokapi/neokapi/tree/main/terms/ktb).
