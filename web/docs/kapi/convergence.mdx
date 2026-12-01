@@ -286,7 +286,7 @@ Without `defaults.flow`, `up` runs the built-in default flow (content-memory
 reuse, then AI translate), so a recipe needs no flow YAML to catch up.
 The translate step reads the content memory too. With `reuse: prior` (its
 default), a block whose source was edited gets the translation approved for its
-earlier wording as reference, when the same governing context is in force.
+earlier wording as reference, when the same governing context applies.
 `reuse: none` turns that read off for a cheap run.
 
 ```bash

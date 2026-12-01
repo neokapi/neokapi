@@ -101,7 +101,7 @@ the files, and is listed in review like an assistant's note. You decide about
 each one. Running the command again records nothing new, and a suggestion you
 dropped stays dropped.
 
-With `--ai`, kapi then asks the connected AI model about the same blocks,
+With `--ai`, kapi then sends the same blocks to the connected AI model,
 through `term-extract` and `voice-infer`, and records what the model proposes
 the same way. A term is recorded when it appears in two or more blocks exactly
 as the model wrote it; a term spelled more than one way in the files is left to the
@@ -116,7 +116,7 @@ bounded sample of a large project. A project that declares redaction has it
 applied before the model reads anything. With no AI provider configured, or
 no key for the one configured, the command fails before it records anything;
 `kapi models setup` connects one. `--dry-run` with `--ai`
-still asks the model and records nothing. In Kapi Desktop, **Deeper look with
+still calls the model and records nothing. In Kapi Desktop, **Deeper look with
 AI** on the Overview does the same.
 
 ## A suggestion never stops your work
