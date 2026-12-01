@@ -142,6 +142,24 @@ Key configuration for the Keycloak client:
 Enable self-registration in the realm settings to allow new users to create
 accounts. Configure SMTP in the realm for email verification.
 
+The `ghcr.io/neokapi/bowrain-keycloak` image is the official Keycloak image with
+the Bowrain login theme and two realms already set up: `bowrain` for users and
+`bowrain-admin` for the control plane. It imports both realms on first start
+and reads these settings from its environment:
+
+| Variable | Default | Sets |
+| --- | --- | --- |
+| `OIDC_CLIENT_SECRET` | `bowrain-secret` | Secret of the `bowrain` client; match `BOWRAIN_OIDC_CLIENT_SECRET` |
+| `BOWRAIN_SVC_CLIENT_SECRET` | random | Secret of the `bowrain-svc` service account the server uses for email changes |
+| `BOWRAIN_ADMIN_INITIAL_PASSWORD` | random | Password of the `admin@bowrain.cloud` control-plane user |
+| `KC_SMTP_HOST`, `KC_SMTP_PORT` | `mailpit`, `1025` | Mail relay for both realms |
+| `KC_SMTP_FROM` | `noreply@bowrain.cloud` | Sender address |
+| `KC_SMTP_SSL`, `KC_SMTP_STARTTLS` | `false` | Transport security |
+| `KC_SMTP_AUTH`, `KC_SMTP_USERNAME`, `KC_SMTP_PASSWORD` | `false`, empty | Relay sign-in; set `KC_SMTP_AUTH=true` with the other two |
+
+Keycloak applies them only when it first imports a realm. To change one later,
+edit the realm in the Keycloak admin console.
+
 ### Other Providers
 
 For other OIDC providers, create an OAuth2/OIDC application with:

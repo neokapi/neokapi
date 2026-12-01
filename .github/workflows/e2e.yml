@@ -272,6 +272,9 @@ jobs:
       - name: Record the theme jar digest
         run: sha256sum bowrain/apps/keycloak-theme/dist_keycloak/*.jar
 
+      # The nightly run on main also publishes `main`, the image Container
+      # Scan reads for the main line. No service deploys this image: hosted
+      # production signs in through Cognito (bowrain-infra AD-005).
       - name: Build and push keycloak image
         uses: docker/build-push-action@v7
         with:
@@ -281,6 +284,7 @@ jobs:
           tags: |
             ghcr.io/neokapi/bowrain-keycloak:${{ steps.meta.outputs.tag }}
             ghcr.io/neokapi/bowrain-keycloak:e2e
+            ${{ github.ref == 'refs/heads/main' && 'ghcr.io/neokapi/bowrain-keycloak:main' || '' }}
           cache-from: type=gha,scope=bowrain-keycloak
           # Only a run on main saves the layer cache; any other ref reads it.
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=bowrain-keycloak' || '' }}
