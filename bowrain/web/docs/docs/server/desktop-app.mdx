@@ -1,7 +1,7 @@
 ---
 title: The desktop app
 sidebar_label: The desktop app
-description: Bowrain Desktop is a native client for the same server-hosted workspace as the web client. It keeps a working copy of the server and works offline.
+description: Bowrain Desktop is a native client for the same server-hosted workspace as the web client. It stores a working copy of the server's data and works offline.
 keywords: [desktop, offline, working copy, native app, bowrain]
 ---
 
@@ -25,13 +25,13 @@ connectors apply to both clients. The sections below cover what is
 
 ## A working copy of the server
 
-The desktop app is a **working copy of the server**. The server holds the
+The desktop app is a **working copy of the server**. The server stores the
 content, content memory, terms and project configuration. The desktop app
-holds:
+stores:
 
 - a **content cache**, so a project opens fast and stays readable offline, and
-- an **offline edit queue**, which holds your changes when the network drops and
-  replays them to the server, in order, on reconnect.
+- an **offline edit queue**, which stores your changes while the network is down
+  and replays them to the server, in order, on reconnect.
 
 If the local cache is cleared, the desktop app fetches everything again from
 the server. To work on local files and project configuration, such as the
@@ -44,8 +44,8 @@ the network drops: on a flight, in a tunnel, or during server maintenance.
 Edits, reviews and memory updates made offline queue locally. When you
 reconnect, they replay in order and the app rejoins the live session.
 
-Each queued edit names the version of the translation it was made against. If
-a teammate changed that translation while you were offline, the app keeps
+Each queued edit records the version of the translation it was made against. If
+a teammate changed that translation while you were offline, the app uses
 their version and lists yours, with its wording, as a change that was not
 sent. You then make it again on the current translation (see
 [Troubleshooting](/server/troubleshooting#the-desktop-app-has-pending-or-failed-changes)).
@@ -72,7 +72,7 @@ where you work.
 
 Install via Homebrew (`brew install --cask neokapi/tap/bowrain`) or download a
 build for your platform; the [installation page](/installation#bowrain-desktop)
-carries the direct, version-pinned links for the current release.
+lists the direct, version-pinned links for the current release.
 
 ## First sign-in
 
@@ -97,7 +97,7 @@ Pulling content from a CMS, a git host, or a design tool is configured
 server-side through [connectors](/server/connectors); both clients edit the
 resulting project. The desktop app itself offers only **remote/CMS** connectors
 (WordPress, Figma, HubSpot). The local-filesystem connectors (file, git) are
-registered **server-side only**. A local codebase reaches the workspace through
+registered **server-side only**. A local codebase connects to the workspace through
 kapi (`kapi push` / `kapi pull`).
 
 ## File export

@@ -85,8 +85,8 @@ A `run_flow` action takes these parameters:
 | Parameter        | Meaning                                                                                                   |
 | ---------------- | --------------------------------------------------------------------------------------------------------- |
 | `flow`           | The flow to run: a built-in flow or one authored on the project's Flows tab. Required.                    |
-| `stream`         | The stream to read and write. Defaults to the stream the event names, or `main`.                          |
-| `items`          | Comma-separated item names. Defaults to the items the event names (a push's files), or every item.        |
+| `stream`         | The stream to read and write. Defaults to the event's stream, or `main`.                                  |
+| `items`          | Comma-separated item names. Defaults to the event's items (a push's files), or every item.                |
 | `target_locales` | Comma-separated target locales, one pass each. Defaults to the project's target languages.                |
 
 The flow runs in the background over one item at a time, and the run's step
@@ -154,7 +154,7 @@ A local `run_flow` action takes these parameters:
 | Parameter       | Meaning                                                                                              |
 | --------------- | ---------------------------------------------------------------------------------------------------- |
 | `flow`          | The flow to run: one declared under `flows:` on the recipe, or a built-in flow such as `qa`. Required. |
-| `fail_on_error` | `true` aborts the command when the flow's check steps report findings, or when its checks did not run: the flow holds no check step, or its check steps read no content. Default `false`: report and continue. |
+| `fail_on_error` | `true` aborts the command when the flow's check steps report findings, or when its checks did not run: the flow has no check step, or its check steps read no content. Default `false`: report and continue. |
 
 The flow runs as `kapi run <flow>` runs it inside the project:
 
@@ -167,8 +167,8 @@ The flow runs as `kapi run <flow>` runs it inside the project:
 Its output, including the findings table from its check steps, prints with the
 output of the command that triggered it. Under `--json` it goes to stderr, so
 the command's JSON document stays intact. A flow that cannot run, because the
-name is unknown or a tool fails, aborts the command whatever `fail_on_error`
-says.
+name is unknown or a tool fails, aborts the command whatever the value of
+`fail_on_error`.
 
 ### Example: a check gate before push
 
@@ -190,7 +190,7 @@ before anything is sent, with the findings summary and the exit code
 `kapi check` uses for a failed gate. Without `fail_on_error` the findings are
 reported and the push goes ahead.
 
-A flow can reach no verdict in two ways, and both count as checks that did not
+A flow can end without a verdict in two ways, and both count as checks that did not
 run:
 
 - A check step over no content block, for example when every matched file is
@@ -202,8 +202,9 @@ it, the command prints the cause and the push goes ahead.
 
 ### Catching up on every push
 
-The project's `bowrain.converge` policy, not an automation rule, catches the
-project up on push. With the default `on-push`, the server runs a full pass
+The project's `bowrain.converge` policy controls catching the project up on
+push. Automation rules have no part in it. With the default `on-push`, the
+server runs a full pass
 after every push: reuse, drafting, checks, terms, gates and review holds. Each
 pass is recorded as a run anyone can watch:
 
@@ -218,11 +219,11 @@ bowrain:
 own schedule. `kapi up` pushes, *watches the run*, then pulls. See
 [Keeping content caught up](/the-loop) for the model.
 
-The policy travels with every push to the project's default stream. Setting
+The policy is sent with every push to the project's default stream. Setting
 `converge: manual` in `kapi.yaml` takes effect on the next such push by anyone
 who may push the project, a CI token included. Returning to `on-push` starts
-server runs again without anyone asking, so it takes a push from a workspace
-owner or admin. See
+server runs again automatically, so it takes a push from a workspace owner or
+admin. See
 [Settings a push carries](/cli/project-model#settings-a-push-carries).
 
 Every run, started by a push, by `kapi up`, or manually, appears in the
@@ -240,7 +241,7 @@ Bowrain derives each target language's ship state from these gates:
 | --- | --- |
 | `translated` | Coverage |
 | `checks` | The checks |
-| `terms` | Terminology, where terms govern the language |
+| `terms` | Terminology, where terms apply to the language |
 | `stale` | Decisions on source that has changed |
 | `rejected` | Wording a reviewer rejected |
 
@@ -248,7 +249,8 @@ When a language stops meeting a gate, Bowrain
 publishes `quality.gate.fail` for that gate and language. When it meets the gate
 again, Bowrain publishes `quality.gate.pass`. An unchanged result publishes
 nothing, and a language whose first result meets every gate publishes no pass.
-A fail for a gate that is unmet because a check has no result says so.
+A fail event for a gate that is unmet because a check has no result states
+that reason.
 
 Bowrain derives ship states when a convergence run finishes and when someone
 reads the project dashboard or the ship feed, so an event follows the change it
@@ -265,17 +267,18 @@ non-zero when a ship gate is unmet, and a local `run_flow` action with
 A background job that stops for good, after any retries, sends a notice. The
 person who started the work receives it: whoever ran the push or the
 translation. Work that Bowrain started itself, such as a run after a push or an
-automation's translation jobs, reports to the workspace's owners and admins.
+automation's translation jobs, sends its notice to the workspace's owners and
+admins.
 The notice appears in the app at once and links to the project's run history.
 An email follows a couple of minutes later.
 
 Failures are grouped by cause. Jobs in one workspace that fail for the same
 reason within an hour, for example because the workspace has reached its
 monthly AI usage limit, produce one notification per person. The notification
-keeps a running count ("40 translation jobs did not finish") and states the
-shared reason. The email for a group is sent once and gives the count at the
-time it was written. A job that fails on its own is a group of one, and its
-notice names the file and language it was working on.
+shows a running count ("40 translation jobs did not finish") and the shared
+reason. The email for a group is sent once and gives the count at the time it
+was written. A job that fails alone is a group of one, and its notice shows the
+file and language it was processing.
 
 Each person receives at most three job-failure emails per workspace in any
 hour, whatever the causes. Failures beyond that still appear in the app. To

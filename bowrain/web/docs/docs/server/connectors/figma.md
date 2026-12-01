@@ -27,7 +27,7 @@ The connector reads a single Figma file, identified by its file key.
 
 | Direction | Content |
 | --------- | ------- |
-| Fetch (in) | Every text layer in the file with non-empty content. Each text layer becomes one block, named after the layer. Where the layer has a bounding box, the block carries a display hint recording the frame position and a rough character-length estimate, which downstream tools can use for length-aware drafting. |
+| Fetch (in) | Every text layer in the file with non-empty content. Each text layer becomes one block, named after the layer. Where the layer has a bounding box, the block has a display hint recording the frame position and a rough character-length estimate, which downstream tools can use for length-aware drafting. |
 | Publish (out) | Not supported. |
 
 ## Prerequisites and credentials

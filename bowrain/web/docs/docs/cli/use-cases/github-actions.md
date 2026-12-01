@@ -110,7 +110,7 @@ It sets outputs you can use in later steps:
 | Output              | Description                                                        |
 | ------------------- | ------------------------------------------------------------------ |
 | `status`            | `success`, `no-changes`, or `failed`                               |
-| `outcome`           | With `command: up`: `converged`, or `parked` when work waits for review |
+| `outcome`           | With `command: up`: `converged`, or `parked` when work is waiting for review |
 | `passes`            | With `command: up`: how many reconciliation passes the run took    |
 | `parked-locales`    | With `command: up`: comma-separated languages waiting for review, short of their gate |
 | `gate`              | With `command: check`: `pass` or `fail`; empty when the check did not run or errored |
@@ -119,7 +119,7 @@ It sets outputs you can use in later steps:
 | `has-changes`       | `true` when the run left changes in the working tree               |
 | `changed-files`     | Newline-separated paths the run changed                            |
 
-With `plan: true`, the `plan-*` outputs carry the pending translations, the ones content memory recovers, the ones left for AI and the token estimate.
+With `plan: true`, the `plan-*` outputs contain the pending translations, the ones content memory recovers, the ones left for AI and the token estimate.
 
 ### kapi-action Inputs
 
@@ -129,7 +129,7 @@ With `plan: true`, the `plan-*` outputs carry the pending translations, the ones
 | `args`           | `""`                                    | Additional arguments                     |
 | `project`        | `""`                                    | Path to the `kapi.yaml` recipe (`-p` flag)   |
 | `plan`           | `false`                                 | With `command: up`, dry-run instead (`kapi up --plan`): report pending work, memory reuse, and a token estimate; no writes, no provider calls. Pairs with `pr-comment` to post the cost of a change on its PR |
-| `fail-on-parked` | `false`                                 | With `command: up`, fail the workflow when work waits for review instead of reporting partial progress |
+| `fail-on-parked` | `false`                                 | With `command: up`, fail the workflow when work is waiting for review instead of reporting partial progress |
 | `pr-comment`     | `false`                                 | On pull-request events, post one sticky comment with the report (plan, `kapi up` outcome, or check result) that re-runs update in place |
 | `token`          | `github.token`                          | GitHub token for the sticky PR comment   |
 | `paths`          | `""` (the whole working tree)           | Space-separated paths to scan for changes |
@@ -234,7 +234,7 @@ you add to enforce the release bar.
 
 ## Example: Push source on Push to Main
 
-Send source changes to Bowrain Cloud when they land on `main`. Push only moves
+Send source changes to Bowrain Cloud when they are merged to `main`. Push only moves
 content. With `bowrain.converge: on-push`, the server then catches the project
 up on its own schedule. Use `kapi up` instead of `kapi push` if you want CI to
 watch the run and commit the results back:

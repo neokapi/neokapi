@@ -36,7 +36,7 @@ your issuer with `BOWRAIN_OIDC_ISSUER_URL` and supply the client credentials. Se
 Tokens are held differently per client, so a token that leaks from one surface
 does not compromise the others:
 
-| Client       | Where the session token lives                                             |
+| Client       | Where the session token is stored                                         |
 | ------------ | ------------------------------------------------------------------------- |
 | Web app      | HttpOnly, Secure, SameSite cookies; JavaScript in the page cannot read them |
 | Desktop app  | The operating-system keychain (macOS Keychain, Windows Credential Manager, Linux Secret Service) |
@@ -95,7 +95,7 @@ project-management permission to reopen. Publishing is treated as an approval
 step, and Bowrain can enforce **separation of duties**, so that someone other
 than a block's writer approves it. The workspace chooses the mode: off, warn
 (the self-approval is recorded but allowed), or block (the self-approval is
-rejected). Drafts a run produced carry machine authorship, so a solo reviewer
+rejected). Drafts that a run produced are recorded with machine authorship, so a solo reviewer
 can always approve them.
 
 ## The audit log
@@ -117,11 +117,11 @@ exists. The log can also be forwarded to an external SIEM system.
 The entry for a block edit made on the platform, a membership or role change, a
 review decision, or a source approval a push sends for review is recorded on the
 same database transaction as the change itself. If the change
-commits and its entry has not reached the log a minute later, the server appends
+commits and its entry has not been written to the log a minute later, the server appends
 the entry from that record, so a restart or a lost message does not leave a change
 unrecorded. An instance administrator can read what the log is missing through a
 read-only report (`GET /api/admin/audit/gaps`): entries recorded but not yet
-appended, change sets that no entry names, and every chain that fails to verify.
+appended, change sets that no entry references, and every chain that fails to verify.
 
 Content changes can be rolled back with history intact. A rollback restores a
 prior value as a new edit, so the record keeps both the mistake and its
@@ -141,7 +141,7 @@ are only active when an analytics key is configured; a deployment with no key
 configured sends no events. Server-side events cover product usage and
 conversion: workspace, project, and membership lifecycle; flow runs; content
 sync and connector publishes; review decisions; and the subscription funnel.
-Events carry identifiers, outcomes, and bucketed counts, never your content,
+Events contain identifiers, outcomes, and bucketed counts, never your content,
 file paths, or source text, and billing and access decisions themselves run
 entirely on the server, outside analytics. A self-hosted deployment that does
 not configure a key collects no product analytics.

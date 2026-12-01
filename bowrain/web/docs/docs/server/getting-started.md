@@ -69,9 +69,9 @@ Set up the context before you add content. Open **Context** in the sidebar.
    a checkout, the approval is delivered by `kapi pull` as an edit to
    `defaults.coordinates` in `kapi.yaml`, for review in git.
 3. **Adopt the voice and the terms.** Save the edited voice profile at the
-   point it governs, and promote the term candidates you want into concepts.
-   Most workspaces call their default profile *brand*; a workspace with several
-   audiences carries several profiles.
+   point where it applies, and promote the term candidates you want into
+   concepts. Most workspaces call their default profile *brand*; a workspace
+   with several audiences has several profiles.
 
 A short profile is enough to start. Further rules come from the corrections
 people make to real output, through the
@@ -92,14 +92,14 @@ The project opens on its [Overview](/server/project-overview).
 
 ## Bringing content in
 
-Content reaches a project through a [connector](/server/connectors), or by
-upload:
+Content is imported into a project through a [connector](/server/connectors),
+or by upload:
 
 1. **Drag and drop** files onto the upload zone on the project's **Languages** page, or click
    **Add Files** to browse. The server detects the format; the
    [format reference](https://neokapi.github.io/formats) lists what it reads.
-2. Or open the project's **Connectors** view and connect the system the content
-   already lives in, so source flows in and published results flow back.
+2. Or open the project's **Connectors** view and connect the system that
+   already stores the content, to import source and publish results back.
 
 Files appear in the file list with a format icon, block count, word count and
 the collection they sit in.
@@ -109,19 +109,19 @@ the collection they sit in.
 A [run](/the-loop) catches up new content. Start one from the project's
 **Runs** view with **Run now**, or let the project's push policy start one. A
 run checks the source against the context and drafts any target languages with
-AI, using the voice profile and terms in force at each point. It checks what it
-produced and holds back for review what a person has to decide.
+AI, using the voice profile and terms that apply at each point. It checks what
+it produced and sets aside for review the items a person has to decide.
 
 To work on one file, open it from the project view. The
 [editor](/server/translation-editor) shows the source, the target if there is
-one, and beside each block the checks, the memory matches and the terms in
-force. Press **Enter** on a block to edit it, **Enter** again to save and
+one, and beside each block the checks, the memory matches and the terms that
+apply. Press **Enter** on a block to edit it, **Enter** again to save and
 advance, **Escape** to cancel. **AI draft** in the toolbar drafts a file's
 targets on demand; **Pseudo** generates pseudo-translations for layout testing.
 
 ## Reviewing
 
-Items a run holds back appear in the project's [review session](/server/review).
+Items that a run sets aside appear in the project's [review session](/server/review).
 Approve, reject or edit each block, or approve everything that passes the
 checks and the voice bar in one action. Approving the last pending block starts
 the run that delivers the results. The per-locale

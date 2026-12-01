@@ -32,7 +32,7 @@ run a [context scan](/server/context-scan).
 The hub opens on **Profiles**: one card per point the workspace's content sits
 at. A point is a coordinate such as a product, channel, brand or market. A
 profile is the guidance that applies at a point. The workspace's own point,
-which holds content that declares no coordinates, is labelled **Brand**.
+which contains content with no declared coordinates, is labelled **Brand**.
 
 Each card shows the applicable voice profile, vocabulary, stored check results,
 pending reviews and custodians. Check results include scores and findings for
@@ -40,15 +40,16 @@ the blocks checked. A point with no results is marked as unchecked.
 Opening a card shows these details and the collections and projects at that point.
 
 A check score belongs to a **voice profile**. A stored check records the voice
-profile it resolved through, at the narrowest coordinate the check carries. Two
-points that share one voice profile show the same score, and the card says so.
+profile it resolved through, at the narrowest coordinate recorded on the check.
+Two points that share one voice profile show the same score, and the card shows
+that they share it.
 
-Bowrain derives profiles from the content it holds. Each push from a checkout
+Bowrain derives profiles from the content it stores. Each push from a checkout
 ([`kapi push`](/cli/commands/push)) declares every collection's coordinates and
 the voice profile they resolved to, and Bowrain groups the collections by point
 to recover the profiles. A recipe's own `profiles:` regions stay in the
 project, which resolves them and sends only the result. One broad profile that
-governs two points therefore appears here as two points.
+applies to two points therefore appears here as two points.
 
 ### Who holds a point
 
@@ -82,7 +83,7 @@ coordinate resolution unchanged.
 ## Concepts
 
 The hub works with **concepts**. A concept is the language-neutral notion
-behind [terms](/server/terminology). It carries terms across locales, each with
+behind [terms](/server/terminology). It groups terms across locales, each with
 a lifecycle status, plus a domain and a definition. A forbidden term is a
 concept whose term has the `forbidden` status. Voice vocabulary rules reference
 the same concepts, so terms and voice profiles stay consistent.
@@ -129,11 +130,11 @@ of relation, the concept at its other end, and an arrow for its direction.
 Selecting the other concept opens it. **Relate**, in the pane's toolbar, adds a
 relation to another concept, and the cross on a line removes one. An ordinary
 relation applies directly; a succession (`replaced_by`) relation is a governed
-edit that travels through a [change-set](#experiments-change-sets-and-pilots)
-before it lands.
+edit that goes through a [change-set](#experiments-change-sets-and-pilots)
+before it is applied.
 
-Every relation can carry a **validity**: a time window, plus tags such as a
-market. A relation can hold in one market and not in another, or only after a
+Every relation can have a **validity**: a time window, plus tags such as a
+market. A relation can apply in one market and not in another, or only after a
 launch date. A concept shows the relations that apply *as of* the chosen date
 and *within* the chosen market.
 
@@ -145,8 +146,8 @@ the free validity tags a stable vocabulary: a term or relation scoped with
 `market: dach` is interpreted, filtered, and rendered consistently everywhere. A
 term's status can differ per market: a term can be forbidden in Germany and
 permitted elsewhere. In a concept's detail pane, each language is labelled with
-the markets that cover it, a relation scoped to a window shows the dates it holds
-between, and the Concepts list narrows to one market. Plans also limit the number
+the markets that cover it, a relation scoped to a window shows the dates it
+applies between, and the Concepts list narrows to one market. Plans also limit the number
 of markets; see [Billing and credits](/server/billing-and-credits#markets-and-brands).
 
 ## The concept story
@@ -168,27 +169,27 @@ the hub's [Dashboard](#the-dashboard-and-the-decision-inbox).
 
 An **observation** attaches external evidence to a concept: a competitor's
 phrasing, customer language from a support ticket, a style-guide citation, a
-regulatory requirement. Observations carry a kind, a quote, a source, and an
+regulatory requirement. Each observation has a kind, a quote, a source, and an
 optional locale and market. Observations are evidence. They inform proposals
 and appear in the story, and no check enforces them.
 
 ### Comments
 
-Concepts carry threaded comments with @mentions, which notify the person
+Concepts have threaded comments with @mentions, which notify the person
 mentioned. Discussion happens where the decision is made: on the concept, or on
 the change-set under review. Resolved threads stay in the story.
 
 ## Voice and corrections
 
-The **Voice** section holds voice profiles and correction records. Repeated
+The **Voice** section lists voice profiles and correction records. Repeated
 corrections can produce candidate rules for a reviewer to promote into a profile.
-Every promoted rule references the concept it governs. See
+Every promoted rule references the concept it applies to. See
 [Voice and corrections](/server/context-voice) for candidate review,
 blast-radius previews and progressive autonomy.
 
 ## Experiments: change-sets and pilots
 
-The hub's **Experiments** section holds consequential changes as reviewable
+The hub's **Experiments** section stores consequential changes as reviewable
 drafts.
 
 A **change-set** is a named draft of edits to the graph and to the vocabulary:
@@ -224,7 +225,7 @@ in the audit trail.
 
 **Governed edits**, such as setting a term's status to `forbidden` or
 `preferred`, removing such a status, succession (`replaced_by`) relations,
-concept-backed voice rule changes, and merging any change-set, travel through a
+concept-backed voice rule changes, and merging any change-set, go through a
 change-set and require at least one approval from **someone other than the
 author** (separation of duties). Term-status transitions are additionally
 checked against the framework's status-transition policy, so a forbidden term
@@ -243,7 +244,7 @@ returns to preferred only through a governed transition.
     { from: 1, to: 1, label: "approve", detail: "reviewer ≠ author" },
     { from: 1, to: 2, label: "merge", detail: "ops applied, pilots retired" },
   ]}
-  caption="A governed change travels through review by someone other than its author before it touches the graph."
+  caption="A governed change is reviewed by someone other than its author before it is applied to the graph."
 />
 
 A change-set with only ordinary operations merges directly from `draft` by its
@@ -274,8 +275,8 @@ case:
 
 The **Dashboard** opens on the workspace's counts: projects, concepts,
 suggested rules, what needs you, active experiments and voice profiles.
-**What's new** sits below them and lists what waits for a decision first. A
-change-set in review or approved shows who proposed it, how long it has waited
+**What's new** sits below them and lists the items that need a decision first. A
+change-set in review or approved shows who proposed it, how long it has been open
 and the blast radius stored when it was submitted. Its button opens the
 change-set, where a reviewer approves or rejects it. A voice profile whose
 team's corrections suggest rules has a row that counts them by kind, and its
@@ -290,7 +291,7 @@ below the projects.
 
 The **Activity** section is the workspace's record of work on its context, as a
 list of sessions beside a detail pane. A session is one person's run of work:
-their operations, close together in time. Each row names who worked, the time
+their operations, close together in time. Each row shows who worked, the time
 and the number of operations, under the day it happened. The detail pane lists
 the session's operations, each with an icon for its kind, and its facts: when it
 ran, what it recorded, and the reviews it decided, so who approved, rejected or
@@ -309,7 +310,7 @@ The Context hub is the same in the web app and the desktop app. The desktop app
 is a working copy of the server and reads the same API. You edit concepts and
 relations in the hub against the server, so editing them needs a connection.
 
-Terms also reach a project's local files and CI through ordinary sync. A
+Terms are also copied to a project's local files and CI through ordinary sync. A
 [`kapi pull`](/cli/commands/pull) snapshots the workspace's governed concepts and
 their relations into the project's local terms store, and
 [`kapi check --ship`](/cli/use-cases/brand-terminology-ci) then gates offline
@@ -317,7 +318,7 @@ against exactly the terms the hub shows, the pattern documented in
 [Gate governed terms in CI](/cli/use-cases/brand-terminology-ci). A
 [`kapi push`](/cli/commands/push) sends local term edits back: ordinary
 edits apply directly, and governed edits become a submitted change-set
-proposal. Edits from the hub and edits from a project follow the same
+proposal. Edits from the hub and edits from a project are subject to the same
 separation of duties.
 
 AI assistants retrieve the same approved context through the bowrain plugin's

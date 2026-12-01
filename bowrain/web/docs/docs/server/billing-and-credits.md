@@ -6,14 +6,14 @@ sidebar_position: 13
 
 # Billing and credits
 
-Each plan sets what a workspace can use, how much custody it holds and how
-many AI credits it gets each month. The workspace owner manages billing from
+Each plan sets what a workspace can use, the scope of custody it includes and
+how many AI credits it gets each month. The workspace owner manages billing from
 **Workspace Settings > Billing**.
 
 A plan sets:
 
 - the features the workspace can use;
-- the scope of custody it holds: markets, brands and custodian seats;
+- the scope of custody it includes: markets, brands and custodian seats;
 - its monthly allowance of AI credits.
 
 <!--
@@ -57,8 +57,8 @@ Three things are never metered, on any plan:
 A **market** is a workspace-defined scope, a name plus the locales it covers
 (see [Context](/server/context#markets)). A **brand** is the coarsest
 coordinate a point sits under: a workspace has brands, a brand has products, a
-product ships channels. Together they set the scope of custody a workspace
-holds. Markets are the limit workspaces raise most often.
+product ships channels. Together they set a workspace's scope of custody.
+Markets are the limit workspaces raise most often.
 
 ### Custodians
 
@@ -70,12 +70,12 @@ contributor, and contributors are not metered.
 - The seat **comes from a grant**. Holding `manage_voice` or `manage_terms`
   over a region makes a member a custodian, so the billed seat always matches
   what the person can do.
-- Bowrain **refuses a grant** that would exceed the plan's custodian allowance
+- Bowrain **rejects a grant** that would exceed the plan's custodian allowance
   when it is made, and reports the count and the limit.
-- When a plan carries no custodian seats, as after a lapsed trial, existing
+- When a plan includes no custodian seats, as after a lapsed trial, existing
   custodian grants are suspended. The voice profile, terms, rules and
   coordinates stay as they are, and the grants return with the next plan that
-  has seats. Each request that meets a suspended grant, from the web app or
+  has seats. Each request that uses a suspended grant, from the web app or
   from an agent through the server's MCP endpoint, adds an `authz.denied` entry
   with the effect `suspend` to the audit log.
 - The workspace **owner keeps an implicit, unbillable custodianship at the root
@@ -163,7 +163,7 @@ workspace receives at creation. The Pro monthly allowance starts with a paid
 subscription.
 
 The trial needs no card and has no Stripe subscription behind it, so you are
-not charged when it ends. The workspace moves to the Free plan and keeps its
+not charged when it ends. The workspace moves to the Free plan with its
 remaining trial credits, voice profiles, terms and rules. Custodian grants are
 suspended until a plan with seats returns. To stay on Pro or move to Team,
 subscribe before or after the trial ends.

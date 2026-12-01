@@ -9,7 +9,7 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
 A repository can stay caught up with no CI configuration. The `forge`
 connector links a GitHub or GitLab repository to a workspace server-side, and
-the results arrive as **one open pull/merge request** that every later
+the results are delivered as **one open pull/merge request** that every later
 delivery updates in place.
 
 <SwimlaneDiagram
@@ -20,11 +20,11 @@ delivery updates in place.
   ]}
   messages={[
     { from: 0, to: 1, label: "push webhook", detail: "verified secret" },
-    { from: 1, to: 1, label: "read changed source, run", detail: "holds what needs a person" },
+    { from: 1, to: 1, label: "read changed source, run", detail: "sets aside what needs a person" },
     { from: 1, to: 2, label: "work waiting for review" },
     { from: 1, to: 0, label: "one PR/MR, updated in place", detail: "you review and merge" },
   ]}
-  caption="A push reaches the server through a webhook, the server runs the project, and the results come back as one pull request."
+  caption="A webhook sends each push to the server, the server runs the project, and the results are delivered as one pull request."
 />
 
 On GitHub, the Bowrain GitHub App removes the remaining per-repository steps:
@@ -55,14 +55,14 @@ small CI job gates.
 - When the produced output equals the tracked branch, nothing is delivered.
 - The connector ignores pushes to any other branch, including the delivery
   branch, so its own deliveries never start another run.
-- When a run leaves work waiting for review, the request says so. Approvals
-  made in the project's [review session](/server/review) arrive in a later
-  delivery.
+- When a run leaves work waiting for review, the request description states
+  that. Approvals made in the project's [review session](/server/review) are
+  included in a later delivery.
 
 ## Connect a repository
 
 The connector is created through the workspace connectors API
-(`manage-connectors` permission); the full field reference lives at
+(`manage-connectors` permission); the full field reference is at
 [the GitHub / GitLab connector](/server/connectors/github).
 A minimal GitHub connector in token mode:
 
@@ -102,11 +102,11 @@ The server verifies the secret before acting, and only a verified push to the
 
 ## Token mode and app mode
 
-- **Token mode** (default): the connector carries a forge API token with
+- **Token mode** (default): the connector stores a forge API token with
   pull/merge-request write access: a GitHub fine-grained PAT with contents
   and pull-requests write, or a GitLab project access token with api scope.
   Credentials are encrypted at rest like every connector secret.
-- **App mode** (`"auth": "app"`, GitHub only): the connector carries no
+- **App mode** (`"auth": "app"`, GitHub only): the connector stores no
   token and no webhook secret. GitHub routes every installed repository's
   pushes to one app endpoint, `POST $SERVER/api/webhooks/github-app`, and the
   server mints a short-lived per-installation token for each delivery.
@@ -117,10 +117,10 @@ The server verifies the secret before acting, and only a verified push to the
   One app serves every workspace, so the server records which workspace each
   installation belongs to and serves the setup endpoints only to that
   workspace. The server makes the record when the install starts from
-  Bowrain, because the install link carries signed state that GitHub returns
+  Bowrain, because the install link contains signed state that GitHub returns
   on the redirect. It drops the record as soon as GitHub reports the app
   uninstalled. An installation started elsewhere, such as GitHub's own app page
-  or the Marketplace, arrives without a workspace. Open **Connect GitHub** from
+  or the Marketplace, has no workspace. Open **Connect GitHub** from
   the workspace to attach it.
 
 ## Self-hosting: register the app

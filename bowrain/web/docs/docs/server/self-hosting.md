@@ -55,7 +55,7 @@ its sibling `traefik.yml`, set the required values, then start it:
 docker compose -f deploy/docker/compose.yaml up -d
 ```
 
-The stack expects an external OIDC provider (see
+The stack requires an external OIDC provider (see
 [OIDC Provider Setup](#oidc-provider-setup)). At minimum, provide:
 
 ```bash
@@ -227,7 +227,7 @@ server {
 
 When using a reverse proxy, set `BOWRAIN_APP_PUBLIC_URL` and the OIDC client's
 redirect URI to the public HTTPS URL. Set `BOWRAIN_OIDC_PUBLIC_URL` too if the
-browser reaches your identity provider under a different name than the server
+browser connects to your identity provider under a different name than the server
 does.
 
 Keep `BOWRAIN_FORCE_SECURE_COOKIES` at its default, `true`. TLS terminates at
@@ -246,7 +246,7 @@ A deployment uses three images, `bowrain-server`, `bowrain-worker`, and
 
 | Tag      | Description |
 | -------- | ----------- |
-| `latest` | The last release, rebuilt each week so its base images carry their security fixes |
+| `latest` | The last release, rebuilt each week so its base images include their security fixes |
 | `X.Y.Z`  | A specific release (for example `0.5.0`), never changed after it ships |
 | `main`   | The latest build of the main branch, which may change several times a day |
 
@@ -254,7 +254,7 @@ A deployment uses three images, `bowrain-server`, `bowrain-worker`, and
 To control when your deployment changes, pin a version instead.
 
 If you ran `latest` before 2026-11-24, you ran builds of the main branch, not
-a release. Your database already carries main's migrations. Pin `main` or the
+a release. Your database already has main's migrations applied. Pin `main` or the
 image digest you run now, and don't move to a release tag until a release
 includes those migrations.
 
@@ -268,15 +268,15 @@ docker pull ghcr.io/neokapi/bowrain-web:0.5.0
 
 ## Running an older version
 
-The server and the worker refuse to start against a database that a newer
-release migrated. The error names the database's schema version and the
-newest version the binary knows. `bowrain-server --migrate-only` refuses the
+The server and the worker fail to start against a database that a newer
+release migrated. The error shows the database's schema version and the
+newest version the binary supports. `bowrain-server --migrate-only` fails the
 same way, before it migrates anything.
 
 So a rollback across a schema migration does not start: the older version
-refuses the database the newer one migrated. Fix such a deploy forward, with
-a release that keeps the migration, or restore the database from a backup
-taken before the upgrade. Check the tag before you pull: `latest` names the
+rejects the database the newer one migrated. Fix such a deploy forward, with
+a release that includes the migration, or restore the database from a backup
+taken before the upgrade. Check the tag before you pull: `latest` points to the
 last release, which can be older than a build from `main` you ran before.
 
 ## Upgrading project pilots
@@ -290,8 +290,8 @@ write pilot copies in the previous format after the migration completes.
 
 ## Backup & Restore
 
-All authoritative data lives in PostgreSQL; back it up with `pg_dump`. (The blob
-store holds only in-flight push payloads; committed content is in PostgreSQL, so
+All authoritative data is stored in PostgreSQL; back it up with `pg_dump`. (The blob
+store contains only in-flight push payloads; committed content is in PostgreSQL, so
 the blob store does not need backing up.)
 
 ### Backup

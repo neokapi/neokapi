@@ -13,11 +13,11 @@ import { PhaseFlow } from "@neokapi/docs-shared";
 A **voice profile** is a machine-readable description of how your content
 should read: the vocabulary it should use, the terms it should avoid, and the
 tone and style that make it recognizable. Most workspaces call their default
-profile *brand*. A workspace with several audiences carries several profiles,
-each bound at the point it governs. A profile works as a set of
+profile *brand*. A workspace with several audiences has several profiles,
+each bound at the point where it applies. A profile works as a set of
 [checks](https://neokapi.github.io/framework/checks). kapi and Bowrain run it
-over content and report what drifts off-voice, in the way a test reports what
-broke.
+over content and report text that departs from the voice, in the way a test
+reports what broke.
 
 Bowrain aggregates repeated corrections into candidate rules. Reviewers can
 inspect their evidence, preview their effect on stored content and promote them
@@ -54,7 +54,7 @@ review:
    From then on, a rule-based check enforces it on every generation, in every
    language the terms cover. The promoted rule is **concept-backed**: it
    references the [concept](/server/context#concepts) its term denotes, so the
-   rule and the term it governs share one identity in the Context hub.
+   rule and its term share one identity in the Context hub.
    Promoting a voice rule is a governed edit, and a concept's
    [story](/server/context#the-concept-story) shows the rules that reference it.
 5. **Monitor.** Bowrain tracks aggregate compliance and raises a **drift**
@@ -80,13 +80,13 @@ review:
 ## Rules inherit and expire
 
 A rule is bound at a point and applies to everything beneath it until a
-narrower profile overrides it. A rule can also carry a validity: it starts and
+narrower profile overrides it. A rule can also have a validity: it starts and
 stops on a date. Use validity windows for campaign vocabulary or a rename's
 transition period.
 
 ## Progressive autonomy
 
-Every profile starts fully manual: each candidate waits for a person to promote
+Every profile starts fully manual: no candidate applies until a person promotes
 it. When a team trusts the candidates a dimension produces, it can raise that
 dimension's **auto-promote threshold**. A correction that pushes a term past
 the threshold then promotes its rule automatically and announces it. You turn
@@ -99,7 +99,7 @@ profiles:
 
 - **Web**: each voice profile's review lists its candidates beside a detail
   pane, in groups: needs you, suggested, approved, established and rejected. A
-  phrasing your team corrected to more than one form waits under needs you
+  phrasing your team corrected to more than one form stays under needs you
   until you choose the form. Select a candidate to see the corrections behind
   it and who decided it, then promote, change or reject it from the pane's
   toolbar, or press `a`, `c` or `d`. Choose a project in the page header to
@@ -112,7 +112,7 @@ profiles:
   [check](https://neokapi.github.io/framework/checks). `kapi` enforces it
   locally and in CI through its exit code, without contacting the server.
 
-The open engine detects and scores. Bowrain keeps the decisions, profile
+The open engine detects and scores. Bowrain stores the decisions, profile
 versions, provenance, autonomy settings and drift history, and provides the
 screens that work with them.
 

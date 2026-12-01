@@ -46,7 +46,7 @@ Go to **Workspace Settings > Members** and choose **Invite**. Enter the email
 address and pick the role to grant: Admin, Member, or Viewer. (Ownership is
 held by the workspace creator and is not granted through an invitation.)
 
-An invitation is delivered by email and also carries a shareable join link. The
+An invitation is delivered by email and also includes a shareable join link. The
 recipient creates an account if they do not already have one, then joins the
 workspace with the role you chose. Each invitation has an expiry date, and a
 pending invitation can be revoked from the same page at any time before it is
@@ -93,7 +93,7 @@ page, you assign a workspace member a **role template** and can limit it:
   languages.
 - **By point.** The `review`, `manage_voice` and `manage_terms` permissions
   are bound to a point in the [context space](/getting-started/the-context-graph):
-  a region named by axis values such as `brand=acme` or
+  a region defined by axis values such as `brand=acme` or
   `brand=acme,channel=support`. A person limited this way reviews, or writes
   voice and terms, only for content at or under that point. The limit is stored
   on their membership.
@@ -112,14 +112,14 @@ point. Custodians own rules and escalations. Contributors work the review
 queue, and contributors are not metered.
 
 - Custodian seats are the one thing a plan meters about people. A grant that
-  would exceed the plan's allowance is refused when it is made, with the count
+  would exceed the plan's allowance is rejected when it is made, with the count
   and the limit.
 - The workspace owner keeps an implicit, unbillable custodianship at the root
   point, so an approval is always possible.
 - A point nobody holds is marked on its profile card in the
   [Context hub](/server/context#profiles). Runs and builds continue at an
   uncovered point.
-- When a plan carries no custodian seats, existing custodian grants are
+- When a plan includes no custodian seats, existing custodian grants are
   suspended. They return with the next plan that has seats.
 
 See [Billing and credits](/server/billing-and-credits#custodians) for the plan
@@ -139,8 +139,8 @@ When creating a token you set:
   translate, review, or manage), with translate and review optionally limited to
   specific BCP-47 languages.
 
-A token moves content and approves none. A `kapi push` made with an API token
-stores its content and carries no approval, of a source or of a translation,
+An API token can move content but cannot approve it. A `kapi push` made with an
+API token stores its content and records no approval, of a source or of a translation,
 whatever the token's scope. A person approves with their own sign-in, in the
 web app or by a push from their machine (see
 [Decisions the server accepts](/cli/commands/push#decisions-the-server-accepts)).
@@ -156,7 +156,7 @@ For stricter access separation, owners and admins set the governance controls
 under **Workspace Settings > Governance**:
 
 - **Separation of duties**: whether a person may approve their own work. Set
-  it to off, warn (record a warning but allow it), or block (refuse an approval
+  it to off, warn (record a warning but allow it), or block (reject an approval
   of content the approver wrote). It covers approving a translation block by
   block, over a selection, and through **Approve everything passing**, where a
   refused target is left pending and counted. A translation written by hand on

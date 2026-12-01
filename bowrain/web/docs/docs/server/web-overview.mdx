@@ -1,22 +1,23 @@
 ---
 sidebar_position: 1
 title: Overview
-description: Bowrain holds the context graph for a workspace. You reach it through a browser or the native desktop app, both real-time clients with the same profiles, terms, content memory, presence and reviews.
+description: Bowrain stores the context graph for a workspace. You work in it through a browser or the native desktop app, both real-time clients with the same profiles, terms, content memory, presence and reviews.
 ---
 
 import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
 
 # Overview
 
-Bowrain holds the context graph for every project in a workspace: the profiles,
+Bowrain stores the context graph for every project in a workspace: the profiles,
 the terms, the content memory and the decisions people make about them. The
-Bowrain server keeps all of it in one place. You reach the workspace through a
+Bowrain server stores all of it in one place. You work in the workspace through a
 **browser** or the native **[desktop app](/server/desktop-app)**. Both are
 real-time clients with the same hub, review session, editor, presence and
 history. The Bowrain mobile app covers review: you approve, reject and fix
 translations on your phone (see [Review on your phone](/server/review-on-your-phone)).
-Developers reach the same workspace through [server runs](/the-loop).
-Items a run holds back arrive in review, and your approvals feed the next run.
+Developers use the same workspace through [server runs](/the-loop).
+Items that a run sets aside are added to review, and the next run uses your
+approvals.
 
 Client-specific differences are noted inline. The
 [desktop app](/server/desktop-app) page covers what is different about the
@@ -29,7 +30,7 @@ These short tours run against a live workspace.
 ### The Context hub
 
 The hub opens on one profile card for each point where the workspace's content
-sits. A card shows the voice profile that applies, the terms in force, what the
+sits. A card shows the voice profile that applies, the terms that apply, what the
 checks report, what is waiting in review, and who holds the point. Terms are
 concepts with relations, per-market validity and a history. A far-reaching
 change goes through a change-set, and Bowrain measures its blast radius before
@@ -45,8 +46,8 @@ anyone approves it. See [Context](/server/context).
 
 ### Review
 
-A run drafts and checks content, and holds back for review what a machine
-cannot decide. The review session lists every pending block across items and
+A run drafts and checks content, and sets aside for review the items that need
+a person's decision. The review session lists every pending block across items and
 locales, with the source, the draft, the checks and the voice findings side by
 side. A reviewer approves, rejects or edits each block, or corrects the context
 itself. The last approval starts the run that delivers the results. See
@@ -78,7 +79,7 @@ everyone in the workspace and to every connected AI tool. See
 
 The editor shows a file's source and target side by side, with a live preview
 of the page. Beside each block are the matches from the workspace content
-memory and the terms in force at its point. You edit the source and every
+memory and the terms that apply at its point. You edit the source and every
 target locale in the same editor. See [The editor](/server/translation-editor).
 
 <ThemedVideo
@@ -93,7 +94,7 @@ target locale in the same editor. See [The editor](/server/translation-editor).
 
 You invite teammates to a workspace by email and give each one a role, bound to
 a language or a point where that fits. Streams keep parallel work apart. Like a
-branch, a stream holds a rebrand or a risky pass until you compare it and merge
+branch, a stream isolates a rebrand or a risky pass until you compare it and merge
 it back into the main line. See
 [Real-time collaboration](/server/collaboration).
 
@@ -147,7 +148,7 @@ Other screens have their own pages:
 | Review | The session and the inbox | [Review](/server/review) |
 | Settings | Workspace name, slug, description and your role | [Workspaces](/server/workspaces#workspace-settings) |
 
-## What the workspace holds
+## What the workspace contains
 
 - **The context graph**: profiles per point, concepts with relations and
   per-market validity, voice profiles, change-sets with blast radius and pilots,

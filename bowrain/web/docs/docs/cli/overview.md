@@ -15,9 +15,10 @@ runs on the server that catch every language up. The connection is **kapi**
 with the bowrain plugin, and the pages in this section document it.
 
 kapi is one of [several routes into a workspace](/server/connectors). A content
-platform, a design tool or a repository connected server-side reach the same
-workspace without it. Use kapi when the source files live in a repository
-someone edits every day and the results should land in that working tree.
+platform, a design tool or a repository connected server-side can connect to
+the same workspace without it. Use kapi when the source files are in a
+repository someone edits every day and the results should be written to that
+working tree.
 
 For when to choose this route over a server-side repository connector, see
 [the kapi connector](/server/connectors/kapi).
@@ -89,8 +90,8 @@ Only changed blocks transfer; sync is content-addressed.
 ## Running one flow
 
 To run one named flow in one pass, without the gate loop, define the flow
-inline in the recipe or in a file in the directory the recipe names with
-`flows_dir:`, and run it:
+inline in the recipe or in a file in the directory set by the recipe's
+`flows_dir:` key, and run it:
 
 ```bash
 kapi run my-flow          # a custom flow

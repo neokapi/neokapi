@@ -7,11 +7,11 @@ sidebar_position: 5
 
 Share your checkout's work with the team. A push sends the content, terms
 edits, voice binding, decisions and the
-[settings the recipe owns](/cli/project-model#settings-a-push-carries) to the
+[settings the recipe controls](/cli/project-model#settings-a-push-carries) to the
 workspace, where the browser, Kapi Desktop and every other checkout read them.
 `kapi push` only moves content and drafts nothing. With the project's
 `bowrain.converge` policy at its default `on-push`, the server starts a run
-when the push lands.
+when it receives the push.
 
 ## Usage
 
@@ -60,20 +60,20 @@ protocol serves `kapi push`, `kapi up`, and the server-side connectors, and
    computes a hash of each item's content, inline codes included, so a changed
    link counts as a changed block. If a file a collection covers cannot be read
    (it fails to parse, or it is a catalog in a schema this kapi does not read),
-   the push stops before sending anything and names the file and the reason. A
-   file that no format reads is left out of the tree, and the server keeps what
-   it holds at that path.
+   the push stops before sending anything and reports the file and the reason.
+   A file that no format reads is left out of the tree, and the server keeps
+   what it stores at that path.
 2. **Declare the tree.** The client sends the server its whole tree: every
    tracked item, its path, its collection and the point it sits at, and its
-   hash. The server diffs that against the tree it holds and answers with the
+   hash. The server diffs that against the tree it stores and returns the
    items it needs.
-3. **Upload.** Only the items the server asked for travel, in chunks, to
+3. **Upload.** Only the items the server requested are uploaded, in chunks, to
    presigned upload URLs (or through the server when the blob store is not
-   reachable from the client). Media assets referenced by the content travel
-   the same way.
-4. **Commit.** The client commits a manifest naming what it uploaded. The
-   server validates it, answers `202`, and a worker applies the push: content is
-   stored, and the output's `ingest` field says whether the push was applied
+   reachable from the client). Media assets referenced by the content are
+   uploaded the same way.
+4. **Commit.** The client commits a manifest listing what it uploaded. The
+   server validates it, returns `202`, and a worker applies the push: content is
+   stored, and the output's `ingest` field shows whether the push was applied
    or queued when the command returned.
 
 Because the push declares the whole tree, the server also handles:
@@ -82,26 +82,26 @@ Because the push declares the whole tree, the server also handles:
   retired on the server, on this stream.
 - **Renames.** An item with the same content at a new path is a rename, so its
   targets, decisions and history move with it instead of starting over.
-- **Collections and points.** Each item arrives with the collection and the
+- **Collections and points.** Each item is sent with the collection and the
   coordinates the recipe resolved for it; the workspace's profile cards are
-  derived from that declaration. The server refuses content at a point whose
+  derived from that declaration. The server rejects content at a point whose
   axis no recipe declares.
 
 `sync/sync-cache.json` in the checkout's state directory records the last tree the client declared and the
 ref it was committed as. It is gitignored and survives deleting the checkout's `work/`.
 Deleting it loses an anonymous project's claim token. Otherwise the next push
-declares the tree again, and the server answers with what it lacks.
+declares the tree again, and the server returns the items it is missing.
 
 ## Decisions the server accepts
 
-Push carries the project's committed decision record with the content it
-applies to. The server decides review, so an approval sent this way follows
-the same rules as one made in the web app. You need review permission for that
+Push sends the project's committed decision record with the content it
+applies to. The server applies the review rules, so an approval sent this way
+is subject to the same rules as one made in the web app. You need review permission for that
 language in that project, and the workspace's
 [separation of duties](/server/members-and-roles#governance-controls) applies
 with you as the decider.
 
-A push also carries how each translation was written, from the project's
+A push also sends how each translation was written, from the project's
 record of its changes: the source a run made it from, and who wrote it.
 
 - The server grades a translation a run on your machine produced against that
@@ -111,10 +111,10 @@ record of its changes: the source a run made it from, and who wrote it.
   [What an approval leaves behind](/server/review#what-an-approval-leaves-behind)).
 - A translation you wrote by hand (with `kapi apply`, in Kapi Desktop, or
   through an agent working for you) counts as yours for separation of duties.
-  When the workspace policy blocks approving your own work, the server refuses
+  When the workspace policy blocks approving your own work, the server rejects
   your approval of it, in the same push or a later one.
 - A translation that a run produced, or that `kapi pull` or `kapi merge`
-  brought in, names no author.
+  brought in, has no recorded author.
 
 Each translation's record is sent once, and again when it changes.
 
@@ -128,8 +128,8 @@ Pushed 47 blocks (12 uploaded), 512 words (scanned 12 files)
 3 local record(s) now match the platform; they will not be sent again
 ```
 
-The last line shows the project's record updated to the server's answer, so
-the next push does not send the same refused verdicts again.
+The last line shows the project's record updated to the server's response, so
+the next push does not send the same rejected verdicts again.
 
 An approval of the source needs review permission for the source language.
 Without it the source is stored unapproved, and the server sends your approval
@@ -139,42 +139,42 @@ to a reviewer of the source language, who accepts or declines it:
 1 source approval sent for review
 ```
 
-Your project keeps its record of that approval while it waits. When the
-reviewer accepts it, the source is approved on the server. When the reviewer
-declines it, the next push names the unit and kapi removes the record, so the
+Your project keeps its record of that approval while the approval is pending.
+When the reviewer accepts it, the source is approved on the server. When the
+reviewer declines it, the next push reports the unit and kapi removes the record, so the
 source is unapproved in your project too. A workspace whose policy blocks
 approving your own work does not let you accept an approval you sent.
 
-A push made with an API token carries no approvals, whatever the token's scope.
+A push made with an API token sends no approvals, whatever the token's scope.
 This is what a CI run does. The content is stored unapproved, the push reports
-how many approvals it did not carry, and the project's record keeps every one
+how many approvals it did not send, and the project's record keeps every one
 of them:
 
 ```
 3 approvals not accepted for fr-FR: an API token carries no approvals: a person approves with their own sign-in
 ```
 
-Those approvals reach the server when a reviewer pushes the same record with
+Those approvals are sent to the server when a reviewer pushes the same record with
 their own sign-in, or approves in the web app.
 
 Withdrawing an approval needs the same permission. A push that lowers a target
-the server holds as approved, with the translation and its source unchanged,
+the server stores as approved, with the translation and its source unchanged,
 withdraws the approval. The withdrawal applies only when you hold review
 permission for that language. Otherwise the translation stays approved, the
 push reports the demotion it did not apply, and kapi restores the project's
-record to what the server holds:
+record to what the server stores:
 
 ```
 1 demotion not accepted for nb-NO: withdrawing an approved translation needs review permission
 1 local record(s) now match the platform; they will not be sent again
 ```
 
-A rejection applies to the translation it names. If the server replaced that
+A rejection applies to the translation it identifies. If the server replaced that
 translation after your working copy last pulled, the rejection leaves the
 server's translation as it is, with its rung and its record. The push reports
 the rejection it did not apply, and kapi replaces the project's record with the
-server's. Pull before rejecting, so that the rejection names the translation on
-the server.
+server's. Pull before rejecting, so that the rejection refers to the translation
+on the server.
 
 ```
 1 demotion not accepted for nb: the rejection names a translation the platform no longer holds
@@ -209,7 +209,7 @@ applied directly and what it proposed, with a link to review the change-set.
 ## The voice binding
 
 When the recipe binds a voice profile (`defaults.voice`, or a profile's own
-`voice:`), push carries it into the
+`voice:`), push sends it to the
 workspace [Context](/server/context) hub, matched by profile name: created on
 first push, left alone when the content is unchanged, and otherwise applied as
 a **new profile version**. The previous server-side version stays in the
@@ -234,10 +234,10 @@ pushed on a dry run.
 Push to Bowrain Server to:
 
 - **Share your work** with your team, and let the server catch the project up
-- **Send terms edits**: ordinary edits land directly; governed edits travel up
+- **Send terms edits**: ordinary edits apply directly; governed edits are sent
   as a [change-set](/server/context#experiments-change-sets-and-pilots)
   proposal
-- **Carry the voice profile** the recipe binds
+- **Send the voice profile** the recipe binds
 - **Integrate with CI/CD** pipelines, where `kapi up` is usually the better
   verb because it also waits for the run and pulls the results
 

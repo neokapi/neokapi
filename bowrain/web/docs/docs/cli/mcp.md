@@ -145,7 +145,7 @@ Two more tools are served only by the plugin's own MCP server, `kapi-bowrain mcp
 | `project_config` | Read project configuration from the `kapi.yaml` recipe   |
 | `concept_search` | Search the workspace context graph for governed concepts |
 
-kapi's own tools read the recipe. `context_search` among the kapi tools answers what a project calls something, and `concept_search` reads the workspace graph.
+kapi's own tools read the recipe. `context_search` among the kapi tools returns the name a project uses for something, and `concept_search` reads the workspace graph.
 
 ## Example conversations
 

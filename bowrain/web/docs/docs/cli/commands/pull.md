@@ -47,7 +47,7 @@ kapi pull --concepts
 | Flag         | Description                                                                 | Default |
 | ------------ | --------------------------------------------------------------------------- | ------- |
 | `--locale`   | Target locales to pull (repeatable)                                         | all     |
-| `--force`    | Re-download everything, ignoring what the tree already holds                | `false` |
+| `--force`    | Re-download everything, ignoring what the tree already contains             | `false` |
 | `--dry-run`  | Show what would be pulled without changing files                            | `false` |
 | `--concepts` | Sync only the workspace terms (concepts + relations) into the local terms store; no content transport, no automations | `false` |
 | `--fail-on-unwritten` | Exit `1` when a translation could not be written, instead of reporting it and writing the rest | `false` |
@@ -62,11 +62,12 @@ committed or pulled (the protocol is described once, on
   [context scan](/server/context-scan) proposed, the approval is waiting as a
   pending recipe change. Pull writes it into `kapi.yaml` as
   `defaults.coordinates.<axis>` and marks it settled on the server. A value the
-  recipe already holds counts as applied. A value that disagrees with the
+  recipe already contains counts as applied. A value that conflicts with the
   recipe is reported as a conflict for you to resolve. You review recipe
   changes in git, so a failure here never fails the pull.
-- **Content.** Targets produced by runs and promoted by review land in the
-  target files the recipe's `collections:` name, with the format's own writer.
+- **Content.** Targets produced by runs and promoted by review are written to
+  the target files that the recipe's `collections:` list, with the format's own
+  writer.
   A file whose targets did not change is left untouched.
 - **Decisions.** Review decisions made on the server are recorded in the
   project's decision ledger, where they take effect at once and every checkout
@@ -83,26 +84,26 @@ Pull also reports what it did not apply:
 - **Retired items.** Pull skips an item the server still sends when its source
   is gone from this checkout.
 - **Blocks without a file.** A block the server sends with an empty item name,
-  or with one that points outside the project, has no file to land in. Pull
+  or with one that points outside the project, has no file to write to. Pull
   skips it, prints how many it skipped with the first block ids, and moves
   past it, so the next pull continues from there.
-- **Governance divergence.** Pull reports the collections the server holds and
-  how it governs them. For a collection this recipe declares, `kapi.yaml`
-  decides. Pull reports a point, channel or voice that differs on the server,
-  and you resolve it in git.
-- **Unwritten translations.** A translation your checkout cannot take into its
-  file is not written. The recipe may keep its block out of translation, or the
+- **Governance divergence.** Pull reports the collections the server stores and
+  the governance settings it has for them. For a collection this recipe
+  declares, the setting in `kapi.yaml` wins. Pull reports a point, channel or
+  voice that differs on the server, and you resolve it in git.
+- **Unwritten translations.** A translation that your checkout cannot write to
+  its file is skipped. The recipe may keep its block out of translation, or the
   file's format may have no place for the change. Pull writes every other
   translation, in the same file and in every other file. It lists each
   unwritten one with its file, block, language and the reason, and exits `0`.
 
 ## Unwritten translations
 
-Pull keeps each unwritten translation in the checkout's state and moves on, so
+Pull stores each unwritten translation in the checkout's state and moves on, so
 the server sends nothing twice. Every later pull of that language tries the
-kept translations again. One leaves the list when it is written, or when the
-server sends a newer translation of the same block. `kapi pull --force` reads
-everything from the server again and keeps none.
+stored translations again. A translation is removed from the list when it is
+written, or when the server sends a newer translation of the same block.
+`kapi pull --force` reads everything from the server again and stores none.
 
 ```text
 pulled 12 blocks across 1 locales; wrote 3 files
@@ -110,19 +111,19 @@ pulled 12 blocks across 1 locales; wrote 3 files
   site/nb.json (nb), block title: unsupported: site/en.json marks block title as content an edit does not change, such as code
 ```
 
-[`kapi up --json`](/cli/commands/up) carries the same list in its `result`
+[`kapi up --json`](/cli/commands/up) includes the same list in its `result`
 record, under `unwritten`: one object per translation, with `file`, `block`,
 `language` and `reason`.
 
-A file is written only when its writer takes every new translation of it.
-When the writer refuses every one, the file stays as it was. A file no earlier
-pull wrote then does not exist, so the list also names each other translation
-it would hold, with the reason that the file was not written. Those are written
-with the file once the refused translation can be, and only the refused one is
-kept.
+A file is written only when its writer accepts every new translation of it.
+When the writer rejects every one, the file stays as it was. A file no earlier
+pull wrote then does not exist, so the list also includes each other translation
+it would contain, with the reason that the file was not written. Those are
+written with the file once the rejected translation can be, and only the
+rejected one is stored.
 
-A kept translation whose block was not kept with it cannot be tried again. The
-next pull lists it once more, says so, and stops keeping it.
+A stored translation whose block was not stored with it cannot be tried again.
+The next pull lists it once more with that reason, and stops storing it.
 
 A file that cannot be written at all still fails the pull: a format no
 installed plugin reads, or a path the checkout cannot write. Nothing is kept

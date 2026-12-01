@@ -5,7 +5,7 @@ sidebar_position: 3
 
 # Source Language Preparation
 
-Check, clean and prepare source-language content before a run carries it into every target language. kapi runs these checks locally and in CI.
+Check, clean and prepare source-language content before a run translates it into every target language. kapi runs these checks locally and in CI.
 
 ## Why fix the source first
 
@@ -134,7 +134,7 @@ steps:
 
 ### Pre-Push Check Gate
 
-Add the source checks to your CI pipeline so content that fails validation never reaches the server. Declare local automation rules at the top level of your `kapi.yaml` recipe:
+Add the source checks to your CI pipeline so content that fails validation is never pushed to the server. Declare local automation rules at the top level of your `kapi.yaml` recipe:
 
 ```yaml
 automations:

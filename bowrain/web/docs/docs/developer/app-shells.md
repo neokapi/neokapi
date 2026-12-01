@@ -12,14 +12,14 @@ API transport and host adapter, and adds the screens its host needs.
 
 ## What the shells share
 
-| Package | Path | Holds |
+| Package | Path | Contains |
 | --- | --- | --- |
 | `@neokapi/ui` | `bowrain/packages/ui` | The surfaces: the app shell (workspace rail, sidebar, top bar), the project dashboard and project view, the editor, the review surfaces, the context hub and explorer, the content memory and terms explorers, automations, connectors, streams, members and settings panels, and the `RestApiAdapter`. |
 | `@neokapi/bowrain-app` | `bowrain/packages/app` | `BowrainApp` and the router: the workspace, project, context, review, run and settings routes, the flows editor under a project's automations, the account pages (login, join, claim, welcome, device verification, email confirmation) and the pricing page. |
 
-A shell gives `BowrainApp` two things: an `ApiAdapter`, which carries every
+A shell gives `BowrainApp` two things: an `ApiAdapter`, which sends every
 request to the server, and a `PlatformAdapter`
-(`bowrain/packages/app/src/platform.tsx`), which carries what a route needs
+(`bowrain/packages/app/src/platform.tsx`), which provides what a route needs
 from its host. A route never imports shell code. Where the shells differ, the
 route reads `platform.kind` or feature-detects an optional adapter member.
 
@@ -40,14 +40,14 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 ## What the desktop shell adds
 
 The desktop shell is `bowrain/apps/bowrain`. A Wails app hosts the same route
-tree in a webview over hash history, with a Go backend that holds the server
+tree in a webview over hash history, with a Go backend that manages the server
 connection, a content cache and an offline edit queue.
 
 - A connection gate before the app mounts: the **ServerConnect** screen signs
-  in with PKCE against the server you name, and the **OfflineLaunch** screen
-  holds and retries when that server cannot be reached.
+  in with PKCE against the server you enter, and the **OfflineLaunch** screen
+  pauses and retries when that server cannot be reached.
 - Connectivity in the shared chrome: the connection indicator, the count of
-  pending changes, and the list of changes that did not reach the server.
+  pending changes, and the list of changes that were not sent to the server.
 - Working-copy reads served from the backend, so a project stays readable
   offline. Connectors are served the same way; the desktop registers the
   remote connectors only.
@@ -59,6 +59,6 @@ connection, a content cache and an offline edit queue.
 ## How the documentation treats them
 
 The [user documentation](/server/web-overview) describes one application. A
-surface both shells share is documented and recorded once, and the page says
-nothing about which shell it was recorded in. [The desktop app](/server/desktop-app)
+surface both shells share is documented and recorded once, and the page does
+not state which shell it was recorded in. [The desktop app](/server/desktop-app)
 documents what the desktop shell adds, as additions to the same application.

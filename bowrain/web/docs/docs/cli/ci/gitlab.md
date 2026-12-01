@@ -24,7 +24,7 @@ Set these under **Settings → CI/CD → Variables**:
 
 On a connected project (a recipe with a `bowrain:` block), `kapi up` runs the
 loop on the **server**: the organization's AI keys, shared content memory, and
-terms live there, so the job carries no AI keys of its own. Only a
+terms are stored there, so the job needs no AI keys of its own. Only a
 local-venue run, a project with no `bowrain:` block, or `kapi up --local`,
 needs a provider key such as `ANTHROPIC_API_KEY` in the job. See
 [CI authentication](/cli/ci/overview#authenticating-a-runner).
@@ -55,9 +55,9 @@ A run that leaves work **waiting for review** still delivers what it caught up,
 and the job passes. The languages waiting for review go to the review queue.
 Set `fail_on_parked: true` to fail the job instead.
 
-The `stage` input names the stage the job runs in, and the pipeline's
-`stages:` list must declare it: GitLab refuses to create a pipeline in which a
-job names an undeclared stage.
+The `stage` input sets the stage the job runs in, and the pipeline's
+`stages:` list must declare it: GitLab fails to create a pipeline in which a
+job uses an undeclared stage.
 
 The job writes its report files (`kapi.env`, `kapi-up.ndjson` and
 `kapi-changed-files.txt`) into the checkout. List them in the repository's
@@ -67,7 +67,7 @@ The job publishes its result as dotenv variables for downstream jobs:
 
 | Variable | Value |
 |---|---|
-| `KAPI_OUTCOME` | `converged`, or `parked` when work waits for review |
+| `KAPI_OUTCOME` | `converged`, or `parked` when work is waiting for review |
 | `KAPI_PASSES` | Reconciliation passes the run took |
 | `KAPI_PARKED_LOCALES` | Comma-separated locales still short of their gate |
 | `KAPI_HAS_CHANGES` | `true` when the run left changes in the working tree, `false` otherwise |
@@ -91,7 +91,7 @@ default branch, runs `kapi check --ship`, and fails on exit `3`: a voice,
 terms, rule-based check, or coverage gate is unmet. It posts one threaded MR
 note with the failing gates and findings, updated in place on re-runs, and
 keeps the full `--json` report as a job artifact. Exit `4`, a gate that did
-not run, also fails the job, with no MR note; the report artifact names the
+not run, also fails the job, with no MR note; the report artifact records the
 cause in `did_not_run_cause`. This gate is the only job that fails when target
 languages are behind. To leave pushes to the default branch ungated, set the
 `rules` input to merge-request pipelines alone.

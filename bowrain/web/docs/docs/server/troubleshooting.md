@@ -103,14 +103,14 @@ A change is not sent in one of three ways:
   for example because of a validation error or a permission the account has
   lost.
 
-- **Queued by an earlier version.** An edit or a review an earlier version of
-  the app queued names no version of the translation, so sending it could
+- **Queued by an earlier version.** An edit or a review queued by an earlier
+  version of the app records no version of the translation, so sending it could
   overwrite a teammate's wording. This version does not send it, and lists it
   with a notice instead.
 
 The most common permanent rejection is an edit or review made offline to a
-translation someone else changed before you reconnected. Each queued edit names
-the version of the translation it was made against. The server refuses one
+translation someone else changed before you reconnected. Each queued edit records
+the version of the translation it was made against. The server rejects one
 whose translation has changed since, so the teammate's wording stays.
 
 Changes that were not sent do not replay on their own. Open the list from the
@@ -121,7 +121,7 @@ have dealt with it, or dismiss them all.
 ## Sign-in or session problems
 
 Access tokens are deliberately short-lived and the clients refresh them silently
-in the background, so a session that has been idle usually recovers on its own. If
+in the background, so a session that has been idle usually recovers automatically. If
 sign-in fails outright:
 
 - **Refresh-token reuse.** If a refresh token is presented again more than 30

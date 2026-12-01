@@ -57,7 +57,7 @@ Bulk-load terms from a spreadsheet export.
    kapi push
    ```
 3. Open **Context → Concepts** in the sidebar
-4. The concepts appear in the list; a governed term arrives as a change-set
+4. The concepts appear in the list; a governed term is added as a change-set
    waiting for review above it
 5. Select a concept to verify its terms, statuses, and domain
 
@@ -150,7 +150,7 @@ Let an AI provider produce the first draft, then review and refine it.
 
 ## Multi-language project workflow
 
-Carry a single source file into several target languages.
+Translate a single source file into several target languages.
 
 ### Steps
 

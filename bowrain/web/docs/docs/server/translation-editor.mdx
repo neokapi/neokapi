@@ -1,7 +1,7 @@
 ---
 sidebar_position: 3
 title: The editor
-description: The editor is the per-file editing surface in Bowrain, where the source, its targets, the checks, the terms in force and the content memory sit side by side, with file-wide operations one switch away.
+description: The editor is the per-file editing surface in Bowrain, where the source, its targets, the checks, the terms that apply and the content memory sit side by side, with file-wide operations one switch away.
 ---
 
 import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
@@ -9,8 +9,8 @@ import { ThemedImage, ThemedVideo } from "@neokapi/docs-shared";
 # The editor
 
 You edit one file at a time in the editor, in its source and in each target
-locale. Beside every block are the checks, the memory matches and the terms in
-force at the block's point.
+locale. Beside every block are the checks, the memory matches and the terms that
+apply at the block's point.
 
 A switcher in the header moves between the editor, the
 [file-wide operations](#file-wide-operations) and the project's
@@ -29,19 +29,19 @@ have the same switcher.
 
 When teammates open the same project, you see their names and avatars on the
 blocks they are editing. Their edits and reviews appear in your editor without
-a refresh, and the progress bar moves as the team works. The server holds the
+a refresh, and the progress bar moves as the team works. The server stores the
 saved content.
 
 - **One block at a time.** Editing is per block, with no character-level
-  co-editing. Every save names the version of the translation you opened.
+  co-editing. Every save records the version of the translation you opened.
 - **Conflicting saves.** If a teammate saved a different translation of the
-  block in the meantime, your save waits. The editor shows their translation
-  beside yours and asks whether to save yours over it or keep theirs. Approving
+  block in the meantime, your save is paused. The editor shows their translation
+  beside yours and offers to save yours over it or keep theirs. Approving
   and rejecting work the same way, so a decision always applies to the wording
   you read.
 - **Checks on save.** The project's checks run on every save. When they find a
   problem your wording introduces, such as a missing variable or a word the
-  terms rule out, the editor lists the findings and asks whether to change the
+  terms rule out, the editor lists the findings and offers to change the
   wording or save it anyway. A translation saved anyway is recorded with those
   findings.
 - **Offline.** The desktop app keeps working offline. Edits queue locally and
@@ -111,7 +111,7 @@ The Visual card shows the context for the selected block:
 ### Checks
 
 The findings the last run produced for the block, each with a severity, a
-type and a message, and the voice findings from the profile in force at the
+type and a message, and the voice findings from the profile that applies at the
 block's point.
 
 ### Memory matches
@@ -119,7 +119,7 @@ block's point.
 Content memory matches for the block, each with a score (green for a 100%
 exact match, yellow for fuzzy), the match type, the stored source and target,
 and an **Apply** button that copies the match into the target, with the tags
-and variables the match holds.
+and variables the match contains.
 
 ### Terms
 
@@ -175,10 +175,10 @@ file, before or instead of per-block editing.
   problems before any real translation is done.
 - **Recycle from memory.** Pre-fill targets from the
   [content memory](/server/translation-memory) across the whole file. Exact and
-  high-confidence fuzzy matches land as drafts you can then check in the
+  high-confidence fuzzy matches are saved as drafts you can then check in the
   [review session](/server/review).
 - **AI draft.** Draft every untranslated block with the workspace's provider
-  or your own key, steered by the voice profile and the terms in force at each
+  or your own key, steered by the voice profile and the terms that apply at each
   block's point. Start it from the editor's AI actions.
 
 Each operation reports how many blocks it filled.

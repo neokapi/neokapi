@@ -5,7 +5,7 @@ sidebar_position: 9
 
 # kapi auth
 
-Authenticate the CLI against a Bowrain server, so CLI commands can reach
+Authenticate the CLI against a Bowrain server, so CLI commands can access
 workspace-scoped resources, and manage the tokens a machine uses in your place.
 
 ## Commands
@@ -30,8 +30,8 @@ Logged in as reviewer@example.com
 
 On a machine without a browser of its own, such as an SSH session or a CI
 container, the CLI prints a URL and a one-time code instead. Open the URL in a
-browser on any device and enter the code. `--use-device-code` asks for this
-directly. `--no-browser` prints the sign-in URL without opening it; open it in
+browser on any device and enter the code. `--use-device-code` selects this
+mode directly. `--no-browser` prints the sign-in URL without opening it; open it in
 a browser on the same machine.
 
 The server is resolved from (first match wins):
@@ -79,7 +79,7 @@ kapi auth logout
 ### auth claim
 
 Claim an anonymous project into your workspace. A project created with
-`kapi init --anonymous` or `--email` carries a claim token; once you are
+`kapi init --anonymous` or `--email` has a claim token; once you are
 signed in, claiming it moves the project into your personal workspace on the
 server, with its files and their results:
 
@@ -117,8 +117,8 @@ PKCE and a loopback redirect ([RFC 8252](https://www.rfc-editor.org/rfc/rfc8252)
 4. The CLI redeems the code with its PKCE verifier, and the server issues the
    tokens in that response.
 
-The redirect carries a one-time code, never a token, and only the CLI that
-started the login holds the verifier that redeems it.
+The redirect contains a one-time code, never a token, and only the CLI that
+started the login has the verifier that redeems it.
 
 Without a browser, login uses the
 [device authorization grant](https://www.rfc-editor.org/rfc/rfc8628): the CLI

@@ -14,7 +14,7 @@ A workspace is the top-level organizational unit in Bowrain. It groups projects,
 
 ### Workspace contents
 
-A workspace holds:
+A workspace contains:
 
 - **Projects**: projects with content, content memory, and terms
 - **Members**: users with role-based access

@@ -18,7 +18,7 @@ the desktop app, and the kapi CLI for the [developer
 route](/server/connectors/kapi).
 
 :::tip[Beta channel]
-The **beta channel** carries prereleases ahead of stable. The beta and stable
+The **beta channel** ships prereleases before the stable channel. The beta and stable
 packages install the same binary on different update tracks. Pick one; they are
 mutually exclusive.
 :::
@@ -74,8 +74,8 @@ To connect a local codebase, install the bowrain plugin for the
 [`kapi`](https://neokapi.github.io/kapi/get-started/installation)
 CLI; there is no separate `bowrain` binary. Once installed, run every bowrain
 command as `kapi <command>` (for example `kapi init`, `kapi push`, `kapi up`).
-This is the [kapi connector](/server/connectors/kapi), one of several ways
-content reaches Bowrain.
+This is the [kapi connector](/server/connectors/kapi), one of several ways to
+bring content into Bowrain.
 
 ### Homebrew (macOS/Linux)
 
@@ -103,7 +103,7 @@ kapi plugin install bowrain
 
 Plugin builds are attached to the same GitHub release and indexed in the plugin
 registry; kapi verifies their signatures on install. To pin a specific plugin
-version, in CI or to hold a project on a known build, install by version or
+version, in CI or to keep a project on a known build, install by version or
 pin it in the recipe's `plugins:` map (see
 [plugins](/cli/commands/plugins)):
 

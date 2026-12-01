@@ -2,17 +2,17 @@
 sidebar_position: 4
 title: Quick start
 slug: /quickstart
-description: Get content into a Bowrain workspace, from the systems it already lives in, from a repository with no pipeline, or from a developer's checkout.
+description: Get content into a Bowrain workspace, from the systems where it is already stored, from a repository with no pipeline, or from a developer's checkout.
 keywords: [quick start, bowrain, connectors, workspace, context scan, review, publish, kapi]
 ---
 
 # Quick start
 
-Content reaches a workspace through a [connector](/server/connectors). Every
-route leads to the same profiles, vocabulary, content memory and review
-session. Pick the route that matches where your source lives.
+Content is imported into a workspace through a [connector](/server/connectors).
+Every route uses the same profiles, terms, content memory and review session.
+Pick the route that matches where your source is stored.
 
-| Your source lives in | Start here | Anything to install? |
+| Your source is in | Start here | Anything to install? |
 | --- | --- | --- |
 | A content platform, a design tool, or documents | [From your content](#from-your-content) | No |
 | A repository without a CI pipeline | [From a repository](#from-a-repository) | No |
@@ -30,15 +30,15 @@ in. Bowrain creates a personal workspace on your first login.
    voice profile and term candidates for you to review and approve. The
    workspace adds terms and content memory as you work.
 2. **Create a project** and bring content in. Upload files directly in the web
-   app, or connect the systems your content lives in (WordPress, HubSpot,
-   Figma) so source flows in and published results flow back. See
+   app, or connect the systems that store your content (WordPress, HubSpot,
+   Figma) to import source and publish results back. See
    [First login and first project](/server/getting-started) and
    [Connectors](/server/connectors).
 3. **Draft and check.** A [run](/the-loop) checks the source against the
    context. It drafts any target languages with the voice profile, terms and
-   memory that apply at each point, and the checks flag what drifts.
+   memory that apply at each point, and the checks flag deviations.
 4. **Review and publish.** Step through the [review session](/server/review),
-   approve what is right (corrections feed the
+   approve what is right (corrections are recorded for the
    [learning loop](/server/context-voice)), then export, or publish back
    through the connector.
 
@@ -47,13 +47,13 @@ The end-to-end path for this route is
 
 ## From a repository
 
-Your source files live in a GitHub or GitLab repository, and you don't want to
+Your source files are in a GitHub or GitLab repository, and you don't want to
 add a pipeline to it. Connect the repository server-side. A push webhook starts
-a run, and the results arrive as **one open pull/merge request** that each later
-delivery updates in place.
+a run, and the results are delivered as **one open pull/merge request** that
+each later delivery updates in place.
 
-You install nothing and check nothing out. The server holds the credentials
-and does the work. With a GitHub App registered for your server, the only
+You install nothing and check nothing out. The server stores the credentials
+and runs the work. With a GitHub App registered for your server, the only
 per-repository step is to install the app on the repository and bind it to a
 project.
 
@@ -81,7 +81,7 @@ kapi status      # per-scope coverage, ship standing, server standing, and venue
 
 `kapi up` pushes what drifted and runs on the server with the organization's
 keys and shared memory. It streams progress into the terminal and pulls the
-results down. Items a machine cannot decide wait in the team's
+results down. Items that need a person's decision are added to the team's
 [review session](/server/review).
 
 The full command set, flows, and the CI contract are in the

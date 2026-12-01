@@ -7,7 +7,7 @@ sidebar_position: 1
 
 Set up a project in the current directory and, with the bowrain plugin installed, connect it to a workspace, so the checkout shares the team's terms, voice profiles and decisions.
 
-`kapi init` creates a `kapi.yaml` recipe at the project root, with collections proposed from the files in the tree, and sets the project up for the coding agents that work in it. The project's context (terms, content memory, voice profile and the decision record) lives in your workspace. `.kapi/` beside the recipe is a cache for this checkout, kept out of git.
+`kapi init` creates a `kapi.yaml` recipe at the project root, with collections proposed from the files in the tree, and sets the project up for the coding agents that work in it. The project's context (terms, content memory, voice profile and the decision record) is stored in your workspace. `.kapi/` beside the recipe is a cache for this checkout, kept out of git.
 
 ## Usage
 
@@ -116,8 +116,8 @@ kapi init --anonymous --name "My App" --source en --json
 ## Recipe file
 
 `kapi init` creates `kapi.yaml` at the project root with this structure. The
-`name:` field carries the project's human-readable label; it defaults to the
-current directory name and is the only place that name lives:
+`name:` field contains the project's human-readable label; it defaults to the
+current directory name and is the only place that name is stored:
 
 ```yaml
 version: v1

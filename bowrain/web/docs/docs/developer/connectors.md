@@ -63,7 +63,7 @@ Connectors are organized by category:
 | `cms`       | Content management systems | WordPressConnector          |
 | `design`    | Design tools               | FigmaConnector              |
 | `marketing` | Marketing platforms        | HubSpotConnector            |
-| `analytics` | Product analytics          | PostHogConnector (locale demand; carries no content) |
+| `analytics` | Product analytics          | PostHogConnector (locale demand; syncs no content) |
 
 ## Built-in Connectors
 
@@ -129,9 +129,9 @@ config := map[string]string{
 
 ## Connector Registry
 
-The registry lives in `bowrain/core/connector`; the concrete implementations and their registration helpers live in `bowrain/connector`.
+The registry is in `bowrain/core/connector`; the concrete implementations and their registration helpers are in `bowrain/connector`.
 
-Which types a registry offers is a security boundary, not a capability list, so there is no "register everything" helper; each host names the surface it is:
+Which types a registry offers is a security boundary, not a capability list, so there is no "register everything" helper; each host declares the surface it is:
 
 | Helper             | Registers                                     | Used by                     |
 | ------------------ | --------------------------------------------- | --------------------------- |
@@ -140,7 +140,7 @@ Which types a registry offers is a security boundary, not a capability list, so 
 | `RegisterLocal`    | file, git, forge, wordpress, figma, hubspot   | single-tenant hosts          |
 | `RegisterRemote`   | wordpress, figma, hubspot                     | desktop app                 |
 
-A connector is built from a config map, and on a multi-tenant server that map arrives over the workspace connectors API from anyone holding `PermManageConnectors`. The `file` and `git` connectors take a filesystem path from that config, so `RegisterServer` omits them: a tenant must not be able to name a path on the host the server runs on. Server-side work that genuinely needs a local checkout (the context scan's repository harvest, for example) constructs its connector directly in Go with a path the server chose.
+A connector is built from a config map, and on a multi-tenant server that map is sent over the workspace connectors API by anyone holding `PermManageConnectors`. The `file` and `git` connectors take a filesystem path from that config, so `RegisterServer` omits them: a tenant must not be able to set a path on the host the server runs on. Server-side work that genuinely needs a local checkout (the context scan's repository harvest, for example) constructs its connector directly in Go with a path the server chose.
 
 ```go
 reg := connector.NewRegistry()
@@ -153,7 +153,7 @@ c, err := reg.NewConnector("wordpress", config)
 types := reg.List()
 ```
 
-Every remote connector's HTTP client is built from a `bowrain/safehttp` policy, because a base URL in a connector config is tenant input aimed at the network the server sits on. The policy resolves and re-checks the host at connect time, disables environment proxies, re-applies itself to every redirect hop, and refuses loopback, private, link-local, CGNAT, multicast, and unspecified addresses. A new connector that dials a configured host must use it; `core/httputil` is about TLS and retries, and is not a substitute.
+Every remote connector's HTTP client is built from a `bowrain/safehttp` policy, because a base URL in a connector config is tenant input aimed at the network the server sits on. The policy resolves and re-checks the host at connect time, disables environment proxies, re-applies itself to every redirect hop, and rejects loopback, private, link-local, CGNAT, multicast, and unspecified addresses. A new connector that dials a configured host must use it; `core/httputil` is about TLS and retries, and is not a substitute.
 
 At the API level, connector instances are workspace-scoped: they are created with `POST /api/v1/{workspace}/connectors` and addressed under that workspace. See [Connectors](/server/connectors) for the setup guides.
 

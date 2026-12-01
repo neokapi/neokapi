@@ -40,13 +40,13 @@ or updates a term, your views update without a manual refresh and the progress
 bar moves as the team works. A change one person saves shows up for everyone
 watching the project.
 
-The server holds the saved content. Editing is per block, and each save names
-the version of the translation it was made against. When two people edit the
-same translation, the first save lands and the second waits. The editor shows
-the second person the current translation and asks whether to save theirs over
-it or keep it. Edits to different languages of one block stay independent. A
-review decision names the wording it applies to in the same way, so an approval
-always lands on the wording the reviewer read. Live cursors and the roster show
+The server stores the saved content. Editing is per block, and each save
+records the version of the translation it was made against. When two people
+edit the same translation, the first save is stored and the second is paused.
+The editor shows the second person the current translation and offers to save
+theirs over it or keep the current one. Edits to different languages of one
+block stay independent. A review decision records the wording it applies to in
+the same way, so an approval always applies to the wording the reviewer read. Live cursors and the roster show
 presence; two people do not type in one block at once. The browser and the
 desktop app work the same way.
 
@@ -84,7 +84,7 @@ presence, and a change one saves appears in the other's view without a
 refresh.
 
 The desktop app's local store is a **working copy of the server**. It speeds up
-editing and lets you work offline, and the server holds the saved state. To
+editing and lets you work offline, and the server stores the saved state. To
 work on local files and project configuration, such as the `kapi.yaml` recipe,
 use [kapi](/getting-started/kapi-vs-bowrain). To source content from a
 filesystem or a git checkout, use a server-side
@@ -96,9 +96,9 @@ The desktop app keeps a local cache of the project, so you can keep working
 when the network drops: on a flight, in a tunnel, or during server maintenance.
 Edits, reviews, and memory updates made offline queue locally and replay in
 order when you reconnect, then rejoin the live session. Each queued edit and
-review names the version of the translation it was made against. If a teammate
-changed that translation while you were offline, the app keeps their version
-and lists yours, with its wording, as a change that was not sent (see
+review records the version of the translation it was made against. If a
+teammate changed that translation while you were offline, the app uses their
+version and lists yours, with its wording, as a change that was not sent (see
 [Troubleshooting](/server/troubleshooting#the-desktop-app-has-pending-or-failed-changes)).
 
 ## Related

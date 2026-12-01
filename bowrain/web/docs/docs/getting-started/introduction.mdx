@@ -41,7 +41,8 @@ for candidate rules that reviewers can promote into a profile. See
 
 ### Governed review
 
-A run drafts and checks content, and holds back what a machine cannot decide.
+A run drafts and checks content, and sets aside the items that need a person's
+decision.
 A person approves those items in one [review session](/server/review), across
 items and locales, and Bowrain records each decision against the workspace. The
 last approval for a locale starts the run that delivers it.
@@ -49,17 +50,17 @@ last approval for a locale starts the run that delivers it.
 ### Collaboration
 
 A web editor and a desktop app connect to the same server. People work in Visual
-and Table views with the checks, the terms in force and the content memory in
+and Table views with the checks, the terms that apply and the content memory in
 context; edits, presence, and live updates propagate to every client without a
 refresh. See [Real-time collaboration](/server/collaboration).
 
 ### Connectors
 
-A workspace syncs against the systems content already lives in: a content
+A workspace syncs with the systems where your content is already stored: a content
 platform (WordPress, HubSpot), a design tool (Figma), a code repository (GitHub,
 GitLab), or a developer's checkout (kapi). Most run **server-side, with no local
-checkout**: source flows into the governed workspace, gets drafted and checked,
-and publishes back to where it came from. See [Connectors](/server/connectors).
+checkout**. Source is imported into the workspace, drafted and checked, and
+published back to its source system. See [Connectors](/server/connectors).
 
 ### Context for AI assistants
 
@@ -69,7 +70,7 @@ recorded corrections provide evidence for future rules.
 
 ### Automation
 
-Server-side rules run flows when content arrives, when a language stops meeting
+Server-side rules run flows when new content is imported, when a language stops meeting
 a ship gate, or when a review completes. The rules apply across the workspace.
 See [Automation](/server/automation).
 
@@ -94,7 +95,7 @@ corrections and approved wording remain available as project contributors change
     { from: 2, to: 1, label: "approved edits", detail: "back to the workspace" },
     { from: 1, to: 0, label: "publish back", detail: "to the source system" },
   ]}
-  caption="Content flows in from any connector, the server governs and automates, people and AI tools review, and results publish back to where they came from."
+  caption="Content comes in from any connector. The server runs automation and checks, people and AI tools review, and the results are published back to the source system."
 />
 
 ## Parts of the platform
@@ -122,6 +123,6 @@ corrections and approved wording remain available as project contributors change
 ## Bowrain and kapi
 
 Bowrain is built on [kapi](https://neokapi.github.io/), the Apache-2.0
-toolchain that holds the context graph for one project. kapi works on local
+toolchain that stores the context graph for one project. kapi works on local
 files and needs no server or account. Bowrain adds shared context, hosted
 review and collaboration across projects.

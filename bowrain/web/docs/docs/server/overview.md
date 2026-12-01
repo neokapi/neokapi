@@ -6,10 +6,10 @@ description: Bowrain Server is where a team's content and its context live. It i
 
 # Bowrain Server
 
-Bowrain Server holds a team's content and its context. It takes in source
+Bowrain Server stores a team's content and its context. It imports source
 through [connectors](/server/connectors) from content platforms, design tools,
 code repositories and developers' checkouts. It checks and drafts that content
-against the context in force at each point, and serves the profiles, terms and
+against the context that applies at each point, and serves the profiles, terms and
 content memory to people and AI tools, with full version history.
 
 ## What the server adds
@@ -21,11 +21,11 @@ Beyond a single source system or a single local checkout, the server adds:
 - **Governed review**: one review session per project, decisions on the
   record, and ship states per locale
 - **Multi-user editing**: people work in the web or desktop editor; changes
-  reach every connected client
+  are sent to every connected client
 - **Connectors**: every route in, from content platforms and design tools to
   repositories and a developer's checkout
 - **Server-side automation**: event-driven rules run flows and send
-  notifications when content arrives or a language's ship-gate result changes
+  notifications when new content is imported or a language's ship-gate result changes
 - **Workspace access control**: role-based membership (owner, admin, member,
   viewer) across multiple workspaces, with grants bound to a language or a
   point
@@ -43,15 +43,14 @@ workspaces. For example:
 
 ## When to run a server
 
-Deploy Bowrain Server when the context graph has to reach further than one
-checkout:
+Deploy Bowrain Server when more than one checkout needs the same context graph:
 
 - several people work on the same project;
 - content is spread across systems;
 - terms and memory should build up across projects.
 
 For one person working on files in one checkout, the
-[kapi toolchain](/getting-started/kapi-vs-bowrain) holds the same graph with no
+[kapi toolchain](/getting-started/kapi-vs-bowrain) stores the same graph with no
 server.
 
 ## Deployment
