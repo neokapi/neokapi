@@ -38,7 +38,7 @@ registry-pinned certificate identity before unpacking. First-party and
 third-party plugins all use the same model. The default `kapi` binary is
 Apache-2.0 and contains no plugin's code: a plugin is a separate executable,
 reached through its manifest and run as a subprocess, so no plugin's licence or
-dependency set reaches the binary.
+dependency set is linked into the binary.
 
 The contract is **versioned** and **independently verifiable**: the protocol is
 specified in [Plugin protocol v1](/contribute/implementation/engine/plugin-protocol-v1), and
@@ -145,7 +145,7 @@ the providers and dispatches that capability to none of them, however many
 declare it.
 `KAPI_PLUGINS_DIR_ONLY` restricts discovery to the first root, which is how an
 in-repo kapi stays isolated from the developer's installed plugins.
-`kapi plugin install` then writes into that root, and refuses when it is empty.
+`kapi plugin install` then writes into that root, and fails when it is empty.
 
 **Precedence against built-ins.** A plugin format registered under the *same
 name* as a built-in one (kapi-pdfium's `pdf` over the core PDF reader)
@@ -234,12 +234,12 @@ its own socket server.
 
 The source-connector routes (`push`, `pull`, `status`, `ls`) read their
 arguments in kapi before a daemon is acquired. `--help` prints the route's help,
-and a flag or a path the route does not take refuses the command, so neither
+and a flag or a path the route does not take fails the command, so neither
 starts a daemon. kapi's persistent flags parse there and go no further. The
 project resolves as it does for every kapi command: `-p`, then
 `KAPI_NO_PROJECT`, `KAPI_PROJECT` and the upward walk from the working
 directory. The daemon receives the project's absolute root in `ProjectRef`, and
-with `KAPI_NO_PROJECT` set and no `-p` the route refuses to run.
+with `KAPI_NO_PROJECT` set and no `-p` the route does not run.
 
 ### Lifecycle commands
 
@@ -359,7 +359,7 @@ An unread file never counts as checked or converged. A check that reads some of
 the declared content is decided by that content, and a run converges the
 collections it can read. A check, or a `--ship` gate, whose content was all
 unread did not run, with the cause `content_not_checked`. A `kapi up` run whose
-content was all unread fails and says nothing was converged. Zero coverage is
+content was all unread fails and reports that nothing was converged. Zero coverage is
 never reported as a pass.
 
 Only a missing reader survives. `registry.ErrUnknownFormat` is a sentinel, so
@@ -420,9 +420,9 @@ certificate identity:
 verifies SHA-256 against the registry-pinned hash, then verifies the bundle's
 signing certificate against the pinned identity and OIDC issuer using
 [`sigstore-go`](https://github.com/sigstore/sigstore-go). A registry entry
-missing a signature, certificate identity, or OIDC issuer refuses to install
-unless `--unsafe` is passed, which skips both the hash and the signature check
-and says so.
+missing a signature, certificate identity, or OIDC issuer fails to install
+unless `--unsafe` is passed. `--unsafe` skips both the hash and the signature check
+and prints a warning.
 
 A one-hour cache at `$XDG_CACHE_HOME/kapi/registry-index.json` keeps auto-install
 prompts cheap; explicit `kapi plugin install / search / update-index` always
@@ -550,7 +550,7 @@ plugin providing a `sourcecode` reader over tree-sitter grammars. It answers a
 question no other reader can: which strings in a program are prose. A Homebrew
 cask spells both `desc "Desktop workbench…"` and `zap trash:
 ["~/Library/Caches/Kapi"]` as string literals. A pattern cannot separate them.
-The syntax tree can, because it knows the first is an argument to `desc` and the
+The syntax tree can, because it records that the first is an argument to `desc` and the
 second an element of an array. A recipe names the prose-bearing calls with
 `node_path_patterns`, the way it already names prose-bearing keys in YAML or JSON.
 

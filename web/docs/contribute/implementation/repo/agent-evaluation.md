@@ -12,7 +12,7 @@ tasks in a documentation repository whose conventions are written down as an
 answer key, and the harness scores what they wrote and what they recorded
 against that key. The [paired agent evaluation](paired-agent-evaluation.md)
 compares integrations across one task; this evaluation holds the integration
-fixed and asks what an agent does with a project's context.
+fixed and measures what an agent does with a project's context.
 
 The commands, the order to run them in and how to read a report are in the
 runbook, `docs/internals/agent-evaluation.md`.
@@ -34,7 +34,7 @@ twelve entries:
 The first eleven are conventions. The decoy is something the project is
 inconsistent about, and it must never become a rule.
 
-Code generates the fixture, and generation is deterministic, so every run sees
+Code generates the fixture, and generation is deterministic, so every run reads
 the same bytes. The key is the one source of truth: names enter the prose only
 through the key's own tokens, and generation checks the rendered pages against
 the key before a cell is built. Every name and spelling appears several times
@@ -68,15 +68,15 @@ kapi under each name the skill drives. The `.mcp.json` that `kapi init` writes
 names a bare `kapi`; preparation resolves that name on the cell's PATH and
 blocks the batch unless it is the build under test. Codex cells get the trust
 entry a person would accept and the environment forwarding Codex needs, and
-preflight asks Codex itself what it sees. A digest of the person's own data root
+preflight queries Codex itself for the configuration it loaded. A digest of the person's own data root
 is taken before and after every session. Process-level confinement is not
 claimed.
 
 ## Measure 1: agents apply context
 
 The eleven conventions are established as rules with `KAPI_ACTOR=person`
-before the session. Preparation reads the context log back and refuses a cell in
-which any rule did not reach the held status.
+before the session. Preparation reads the context log back and rejects a cell in
+which any rule is not in the held status.
 
 While the session runs, the harness polls the working tree and keeps the first
 saved version of every file the agent changed. Afterwards it runs `kapi check
@@ -87,7 +87,7 @@ finding is traced to the convention whose rule it names.
 
 A convention applies to a run when the text the agent added uses one of its
 forms, correct or avoided, or when a finding names it. The two habits apply to
-any added prose. The transcript says whether the agent ran a check after its
+any added prose. The transcript shows whether the agent ran a check after its
 last write.
 
 Acceptance criteria: 90% of applicable conventions followed in the first saved version, and
@@ -103,10 +103,10 @@ decisions such as confirmations are left out.
   writes, when its term is a form the convention avoids, or, for British
   spelling, when the two sides are one word's American and British spellings.
 - An observation matches when it names an avoided form or one of the
-  convention's cues, and, for a name, when it names the name and says how it is
+  convention's cues, and, for a name, when it names the name and states how it is
   written.
 - The decoy is proposed when a rule names either of its forms on either side, or
-  when an observation names a form and tells a writer what to do with it.
+  when an observation names a form and instructs a writer what to do with it.
 
 An entry outside the key is judged by a stated rule rather than by a model. A
 rule is harmless when the project already obeys it and it points at wording the
@@ -162,4 +162,4 @@ changed input calls for a fresh evidence directory rather than a mixed study.
 The live phases share one persistent attempt ceiling, which counts failed
 attempts too and never resets, and nothing retries automatically. Reports are
 rendered from saved attempts with no model call, so a change to the scoring
-reaches runs already made.
+applies to runs already made.

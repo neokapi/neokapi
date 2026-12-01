@@ -26,7 +26,7 @@ them into a portable snapshot of a project's authoritative content:
 | the decision record | state shards (`.jsonl`) | `decisions/*.jsonl` | none |
 | media | opaque blobs | `media/*` | none |
 
-Every member of the family is JSON, and its suffix says so. A marker segment
+Every member of the family is JSON, and its suffix shows this. A marker segment
 ahead of `.json` keeps the file self-describing while `jq`, a code host, and
 editor syntax highlighting still see what they are looking at; a bare extension
 would buy the marker at the cost of every tool that reads JSON by extension.
@@ -166,7 +166,7 @@ manifest kind:
 A fifth profile, the checkpoint (`kapi-checkpoint`), is internal: a project's
 projection tables as of one operation, which a rebuild and a first pull start
 from rather than replaying every operation before it. A table too large to
-carry in the archive travels in parts, blobs its manifest names, which sit
+carry in the archive is stored in parts, blobs its manifest names, which sit
 under `blobs/` in a context profile beside the blobs the log names.
 
 These profiles are exchange archives. Open or merge their contents before
@@ -280,16 +280,16 @@ wholly in the overlays.
 
 A `.kpz` is the portable twin of a project, so it carries the project's
 **portable authoritative state**, both its content and the intent recorded
-about it, and nothing environment-specific. One principle decides membership:
+about it, and nothing environment-specific. One principle determines membership:
 
 > Pack authoritative state, not caches or secrets. **Content** defines the
 > package identity (the Merkle root hash); the **recipe** is metadata, excluded
 > from it. Secrets never travel; they live in the OS keychain, never in a
 > recipe. Caches are regenerated on unpack. A `.kpz` has no runtime, so any
-> side-effecting recipe travels **inert** and re-activates only when unpacked
+> side-effecting recipe is packed **inert** and re-activates only when unpacked
 > into a project, with explicit re-authorization and opt-in re-arming.
 
-**Intent travels as the whole recipe.** A package embeds the project recipe
+**Intent is packed as the whole recipe.** A package embeds the project recipe
 verbatim (flows, plugin declarations and requirements, defaults, content,
 preset, and any platform extension blocks) in the same schema a `kapi.yaml`
 uses, so there is one source of truth and no parallel intent model. Flows are
@@ -299,7 +299,7 @@ reconstitutes a complete recipe. This is what makes a package a **project in a
 file** ([E-04](../engine/e-04-flows-and-io-binding.md): a flow is portable
 composition, carrying no I/O of its own).
 
-**Source travels as identity plus skeleton; raw bytes are opt-in.** A package
+**Source is packed as identity plus skeleton; raw bytes are opt-in.** A package
 always records each source's identity (logical path, format, content hash) and
 the per-source skeleton, the round-trip template `merge` reuses. That is enough
 for the core loop: an in-place transform reads only blocks and overlays, `merge`
@@ -317,27 +317,27 @@ whose logical path would escape the project root is refused rather than written.
 
 | Concern | In a project | In a `.kpz` | Disposition |
 | --- | --- | --- | --- |
-| flows | recipe + flow files | recipe `flows` | **travels** |
-| plugin declarations and requirements | recipe | recipe | travels (binaries re-resolved via the registry) |
-| defaults, content, preset | recipe | recipe | travels |
-| side-effecting extension blocks at any scope | recipe extras | recipe extras | travels **inert** |
-| path-valued recipe fields | recipe | recipe | travels **contained** |
-| content memory / terms | the project's context store | `memory.json` / `terms.json` | travels (lossless) |
-| blocks, targets, overlays | block tables (derived) | bundle + overlay members (authoritative) | travels |
-| unit state | the decision ledger | the bilingual profile ([M-01](m-01-bilingual-interop.md)) | travels |
-| source identity | working tree | the manifest | travels |
-| source skeleton | extraction cache | `skeletons/<id>` | travels |
+| flows | recipe + flow files | recipe `flows` | **packed** |
+| plugin declarations and requirements | recipe | recipe | packed (binaries re-resolved via the registry) |
+| defaults, content, preset | recipe | recipe | packed |
+| side-effecting extension blocks at any scope | recipe extras | recipe extras | packed **inert** |
+| path-valued recipe fields | recipe | recipe | packed **contained** |
+| content memory / terms | the project's context store | `memory.json` / `terms.json` | packed (lossless) |
+| blocks, targets, overlays | block tables (derived) | bundle + overlay members (authoritative) | packed |
+| unit state | the decision ledger | the bilingual profile ([M-01](m-01-bilingual-interop.md)) | packed |
+| source identity | working tree | the manifest | packed |
+| source skeleton | extraction cache | `skeletons/<id>` | packed |
 | raw source bytes | working tree | `source/<name>` | opt-in |
-| secrets | OS keychain | none | **never travels** |
+| secrets | OS keychain | none | **never packed** |
 | derived stores and caches | the work directory | none | regenerated on unpack |
 | plugin binaries | user or system install | none | re-resolved via the registry |
 | provenance | none | the history member | opt-in, excluded from the root hash |
-| a project's identity and display name | the workspace registry | `workspace.json` | travels (workspace profile) |
-| the directories a project was worked in | the workspace registry | none | **never travels** |
+| a project's identity and display name | the workspace registry | `workspace.json` | packed (workspace profile) |
+| the directories a project was worked in | the workspace registry | none | **never packed** |
 
 ## A packaged recipe may only name places inside the project it lands in
 
-The format asked the *packer* to strip what travels badly, which a hostile
+The format relied on the *packer* to strip what is unsafe to share, which a hostile
 packer will not do. So the sweep runs again on **ingest**, at the single
 point every package this binary opens comes through. It removes exec-class steps
 and formats, the per-tool config that would arm them, side-effecting extension
@@ -360,7 +360,7 @@ plugin just fails later with a worse error. The install it can prompt for
 resolves through the signed plugin registry, so a package can ask for a plugin
 neokapi publishes, not for code of its own. That is the line
 [E-06](../engine/e-06-execution-trust.md) draws: "install the plugin this recipe
-asks for" and "run the commands this recipe names" are different classes of
+requires" and "run the commands this recipe names" are different classes of
 decision, and only the second is withheld.
 
 **Source of truth on round trip.** When a package is unpacked into, or sits
@@ -370,9 +370,9 @@ live homes that can drift.
 
 With **no** project in scope, `unpack` reconstitutes one: a directory beside the
 snapshot, named from the recipe, holding that recipe as its `kapi.yaml`. That
-write is the only moment unpack turns a package into intent, so it is the moment
-it asks; adopting means a later run here executes flows someone else wrote.
-Declining leaves nothing behind and says so, because without a recipe there is no
+write is the only moment unpack turns a package into intent, so unpack prompts at
+that moment. Adopting means a later run here executes flows someone else wrote.
+Declining leaves nothing behind and reports that, because without a recipe there is no
 project for the content to land in. Unpacking the same snapshot again finds the
 project it made and refreshes the state without asking.
 
@@ -390,7 +390,7 @@ project it made and refreshes the state without asking.
   than growing it.
 - Working state can be handed off and a flow resumed against a warm store, with
   progress derived from content rather than a journal. Side-effecting recipe
-  travels inert, so receiving a package cannot trigger a network call, a hook, or
+  content is packed inert, so receiving a package cannot trigger a network call, a hook, or
   an automation until it is adopted into a project.
 
 ## Related

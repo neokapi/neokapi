@@ -127,9 +127,9 @@ target, in either spelling (collection or item, `target:` or
 
 `Collection.Base` is the directory the collection lives in. `EffectiveItems`
 folds it in: every item's `Path`, `Target` and own `Base` is joined onto it
-(`JoinBase`), so every consumer downstream sees project-relative paths and never
-has to know a base was declared. An absolute path is left alone, so the escape
-check downstream still sees it; an empty one stays empty.
+(`JoinBase`), so every consumer downstream receives project-relative paths and never
+has to handle a declared base. An absolute path is left unchanged, so the escape
+check downstream still receives it; an empty one stays empty.
 
 An item that declares no `Base` of its own keeps none; the target tokens then
 relativize against the joined pattern's own fixed prefix. That is what makes
@@ -320,7 +320,7 @@ preview host if the venue extension declares one, so both venues resolve the
 same voice for the same content.
 
 What does not cross is a profile's `termstore:`. That names a store on this
-machine, and a local store means nothing to a venue that governs terminology
+machine, and a local store has no meaning for a venue that manages terminology
 from a shared vocabulary. A recipe that binds a terms store per profile
 (`KapiProject.BindsTermsByProfile`) and also binds a venue is warned at run time
 (`host.WarnUnsyncedCoordinates`, called by `kapi run`, `kapi up` and
@@ -450,7 +450,7 @@ shape and their rebuild guarantees, and
 
 ## Extensions and the venue
 
-The framework knows nothing about a plugin's keys. Unknown YAML keys land in
+The framework does not interpret a plugin's keys. Unknown YAML keys land in
 `Extras map[string]yaml.Node` (with `yaml:",inline"`) on `KapiProject`,
 `Defaults`, `Collection`, and `ContentItem`. A plugin decodes its own typed
 schema from these maps via `GetExtra` and re-encodes on `SetExtra`;
@@ -462,14 +462,14 @@ An unknown key that is one edit away from a known field of the same struct is
 reported by `KapiProject.KeyWarnings` with the field it resembles, so a typo
 such as `source:` for `source_language:` does not load silently as a
 monolingual project. `requires:` (a map of plugin name → semver constraint)
-gates loading: a recipe declaring `requires: { myplugin: "^1.0" }` refuses to
+gates loading: a recipe declaring `requires: { myplugin: "^1.0" }` fails to
 load in a binary that has not registered the `myplugin` extension.
 
 One of those keys may be the project's **convergence venue**: a server that
 holds the content memory, runs the loop on organisation keys, and carries a
 review queue. The framework's interest in it is exactly two fields, `url:` and
-`converge:`, so it asks the registry which extension *is* the venue rather than
-looking for a key by name: an `Extension` registered with `Venue: true` claims
+`converge:`, so it queries the registry for the extension that *is* the venue and does not
+look for a key by name: an `Extension` registered with `Venue: true` claims
 that role, and a plugin manifest declares it as `"venue": true` on a schema
 extension. `KapiProject.Venue()` returns the `VenueBinding{Key, URL, Converge}`
 of the first registered venue extension the recipe carries, `VenueKey()` names
@@ -559,8 +559,8 @@ Note: `name` is optional (`yaml:"name,omitempty"`); the framework does not
 require it. `KapiProject.Identity()` reads `id` first and falls back to `name`,
 and that is the value every project-scoped key is derived from, starting with
 the context graph's scope (`host.ProjectScope`). `project.SetField(proj, "id",
-…)` is the one writer: it refuses an empty value and refuses to replace an id
-the recipe already carries, so an applied change-set cannot re-key a project.
+…)` is the one writer: it rejects an empty value and does not replace an id
+the recipe already has, so an applied change-set cannot re-key a project.
 
 ## File Paths
 

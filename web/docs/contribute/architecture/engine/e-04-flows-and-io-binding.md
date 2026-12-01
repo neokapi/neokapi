@@ -114,7 +114,7 @@ Invoke a single tool directly as a tool command. Use a flow to compose tools;
   sit there. Both forms are one steps spec to the project runner
   (`core/project.LoadDirFlow`). A flow file's steps name no paths; the run
   takes its files from the recipe's collections or from `--input`. A flow is
-  portable, declarative intent and owns no I/O, so it travels in a project's
+  portable, declarative intent and owns no I/O, so it is packed in a project's
   portable twin, the `.kpz` package
   ([M-06](../multilingual/m-06-content-packages.md)), like any other recipe field.
 - **Transformer roles**: ingest-time settlers and the round-trip brackets (§4)
@@ -239,7 +239,7 @@ declared intent, then auto-detection. `kapi run --explain` prints the resolved
 
 **The CLI carries the locator; bare paths are detected, schemes are explicit.**
 `-i` / `-o` accept either a plain path or a `scheme:` locator. A plain path is
-bound by detection: its extension or kind decides it (`.kpz` → the workspace
+bound by detection: its extension or kind selects the binding (`.kpz` → the workspace
 store, `.xliff` / `.po` → interchange, a plain document → `file`). A `scheme:`
 locator forces the binding and removes any ambiguity: `-o store:` is the block
 store, while `-o locales/` is a directory of files. `file:` forces a path that
@@ -312,7 +312,7 @@ it again.
 Some inputs are not one document but a **namespace of documents**: a ZIP, a TAR,
 a `.tar.gz`. These are **not formats**: a format is the implementation of the
 `file` binding for a *single* document ([E-02](e-02-format-system.md)). An
-archive is a *binding shape*: it decides where content enters and leaves, and it
+archive is a *binding shape*: it determines where content enters and leaves, and it
 expands to many `file` bindings.
 
 This is the same shape as `kapi extract src/*.json -o work.kpz`
@@ -418,7 +418,7 @@ binding contract:
    than a *whole-artifact* one.
 2. **Identity is provider-defined and must support resume.** An archive entry is
    addressed by path; a remote item by a stable id plus a revision or etag. This
-   is exactly what the `store` binding already wants (content-addressed,
+   is exactly what the `store` binding already provides (content-addressed,
    resumable, process-only overlays), so the natural pattern is **provider source
    → store** (extract once, resumable) and a later **store → provider** publish,
    mirroring `extract` / `merge` for files.
@@ -434,12 +434,12 @@ and a remote provider substitutes its own API write-back.
 ## Consequences
 
 - A flow definition is portable across origins: the same flow runs in the file
-  CLI, a `.kpz` workspace, and a project, because it only ever sees a session of
+  CLI, a `.kpz` workspace, and a project, because it only ever receives a session of
   Blocks.
 - A `.kpz` workspace, `extract`, and `merge` are ordinary `source` / `sink`
   bindings, not special cases.
 - Process-only runs make incremental, resumable workflows the default; a file is
-  materialized only when a sink asks for it.
+  materialized only when a sink requests it.
 - `kapi run <flow> -i file.json -o out.json` is the `file` binding on both ends:
   the zero-ceremony common case.
 - Ingest-time settling avoids per-run segmentation and normalization

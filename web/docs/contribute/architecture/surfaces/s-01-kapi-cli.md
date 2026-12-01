@@ -29,8 +29,8 @@ names ([S-04](s-04-toolbox.md)) and starts an MCP server for agents
 The framework has to reach three callers that share every capability and share
 almost no invocation style.
 
-An engineer processing a file wants one command, no state, and a usable exit
-code. A team running a repeatable workflow wants the same capability bound to a
+An engineer processing a file needs one command, no state, and a usable exit
+code. A team running a repeatable workflow needs the same capability bound to a
 recipe under version control, so that "run it again" means the same thing on
 another machine. An AI assistant needs typed input and output and a signal it can
 branch on without reading prose.
@@ -41,7 +41,7 @@ project invocation with the project left out, and the agent surfaces are the sam
 host functions under a different transport.
 
 The module boundary follows from that. `host/` holds the runtime (registries,
-services, project resolution, the storage layer) and knows nothing about Cobra.
+services, project resolution, the storage layer) and has no dependency on Cobra.
 `cli/` is the Cobra shell that binds flags to it. `kapi/` is the binary that wires
 the shell up, adds the release-channel and self-update behaviour, and embeds
 nothing else. See [F-01](../foundations/f-01-framework-and-modules.md) for the
@@ -107,7 +107,7 @@ behaviour.
 
 ### Verbs for people, change sets for scripts
 
-An edit reaches a file through the change service
+An edit is written to a file through the change service
 ([E-09](../engine/e-09-the-change-contract.md)), and the command line offers it
 two ways. People keep verbs that say what they do: `ksed` compiles a
 substitution into `replace_text` operations, each guarded by the revision `ksed`
@@ -175,12 +175,12 @@ file is canonicalized on the way in. `core/locale.Canonical` accepts what people
 and file formats write (`nb_NO`, `en_US.UTF-8`, `NB-no`) and returns the BCP-47
 form the rest of the system holds, and it rejects a value that is not a locale,
 so a typo cannot become an identity nothing checks. The recipe's `locale_format`
-(`bcp-47`, the default, or `posix`) governs only how a locale is spelled in the
+(`bcp-47`, the default, or `posix`) controls only how a locale is spelled in the
 paths kapi writes; internally there is one spelling.
 
 `kapi exec <tool>` takes `-p` / `--project` like every other project-aware
 command, and its progress bar is `--progress` with no shorthand. Naming a
-project changes what governs the run (the recipe's tool presets, term rules
+project changes the configuration that applies to the run (the recipe's tool presets, term rules
 and stores); the files named on the command line stay the files named, each
 read by the format its extension calls for.
 
@@ -259,7 +259,7 @@ under the service name `kapi`: macOS Keychain, Windows Credential Manager, or
 libsecret on Linux. Where no keychain exists, a provider key is read from its
 conventional environment variable, the list `core/credentials/providerenv`
 names, and the host strips those variables from every plugin subprocess
-environment so a key kapi holds never reaches a plugin by accident.
+environment so a key kapi holds is never passed to a plugin by accident.
 
 Application configuration sits in the same directory: `~/.config/kapi` on Linux,
 `~/Library/Application Support/kapi` on macOS, overridable with

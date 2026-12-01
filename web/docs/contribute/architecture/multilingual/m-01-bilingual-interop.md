@@ -98,7 +98,7 @@ the source's skeleton. A translation that already holds every stored target and
 every block of its source is left as it is and not counted. A translated
 document whose source gained or lost a block is written again, the new block
 in the source's language. A collection that names no `target` is source-only and gets no file.
-With neither a project nor a workspace it says so rather than guessing.
+With neither a project nor a workspace it reports an error rather than guessing.
 
 ## The monolingual sibling
 
@@ -153,11 +153,11 @@ and emits one entry per segment span (the whole block when there is no
 segmentation overlay) with kapi's bookkeeping in developer comments
 (`#. kapi-block: <id>`).
 
-A `<unit>` that arrives with a `<source>` and no `<target>` is the normal shape
+A `<unit>` with a `<source>` and no `<target>` is the normal shape
 of an extraction handed to a translation step. The reader records a zero-width
 target position after `</source>`, and the writer emits the `<target>` element
-there when a translation exists, so a file that arrives without one leaves with
-one and a run that translates nothing replays the bytes it read.
+there when a translation exists. A file read without a target is written with
+one, and a run that translates nothing replays the bytes it read.
 
 Other bilingual formats (XLIFF 1.2, Qt TS, the timed-text formats) remain
 available as ordinary format support with their own readers and writers
@@ -180,12 +180,12 @@ The marker positions are rebased onto the block by the same cursor walk that
 builds the segment spans.
 
 **Writing.** Drawing an annotation is a declared writer capability, beside
-generative and interchange: an `InlineAnnotationWriter` names the annotation
-types it knows how to draw, and the registry records them in `FormatInfo`
+generative and interchange: an `InlineAnnotationWriter` lists the annotation
+types it can draw, and the registry records them in `FormatInfo`
 without loading a plugin ([E-02](../engine/e-02-format-system.md)). The
 declaration is a ceiling. `defaults.annotations.write` in the recipe narrows
-it and cannot widen it, so naming a type a format cannot carry asks for
-nothing rather than failing, because one recipe describes many outputs. The
+it and cannot widen it. Naming a type a format cannot write has no effect and
+does not fail, because one recipe describes many outputs. The
 XLIFF 2 writer draws a located term as an `<sm>`/`<em>` pair spliced into the
 inline IR at emit time, never as an `<mrk>`: only the pair carries a span that
 does not nest inside one element, which is exactly what an anchor exists to
@@ -263,7 +263,7 @@ re-extract reuses a prior batch's work for a file only when both `inputsHash`
 and the file's `sourceHash` match, so a changed recipe or a changed memory
 re-extracts; `--force` skips the reuse entirely.
 
-Everything a merge needs from the extraction travels in the bilingual file,
+Everything a merge needs from the extraction is stored in the bilingual file,
 so the manifest can be lost. XLIFF 2.x carries file-level
 `<note category="kapi">` notes with the batch id, the source path and the
 source hash at extract time, the target language in `trgLang`, and on each
@@ -351,7 +351,7 @@ change set, so the units that land are written atomically. There is no
 interactive prompt, so merge stays scriptable in CI. Any other refusal is reported per unit on stderr
 and counted as `refused`: a returned target that drops an inline code its
 source protects, or one that introduces a failing finding of a rule that
-governs it (`gate_failed`, [E-09](../engine/e-09-the-change-contract.md)). A
+applies to it (`gate_failed`, [E-09](../engine/e-09-the-change-contract.md)). A
 file of which nothing lands fails.
 
 Partial returns are ordinary: merge applies the translated units, and a unit
