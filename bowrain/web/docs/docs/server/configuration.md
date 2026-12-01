@@ -22,7 +22,7 @@ flags. The worker is configured **only** through environment variables.
 
 Bowrain Server requires **PostgreSQL**. There is no SQLite or file backend. The
 connection string must use the `postgres://` or `postgresql://` scheme; the
-server refuses to start otherwise. The schema is created automatically on first
+server fails to start otherwise. The schema is created automatically on first
 start, and migrations run on startup. The context graph runs on the same stock
 PostgreSQL (no extension required).
 
@@ -86,7 +86,7 @@ URL (common in Docker), set `BOWRAIN_OIDC_ISSUER_URL` to the internal URL (for
 example `http://keycloak:8080/realms/bowrain`) and `BOWRAIN_OIDC_PUBLIC_URL` to
 the browser-facing URL (for example `http://localhost:8180/realms/bowrain`).
 Leave it unset when the two are the same, and the browser reaches the provider
-at the issuer URL. The variable names the *identity provider's* address. For
+at the issuer URL. The variable sets the *identity provider's* address. For
 the app's own origin, see `BOWRAIN_APP_PUBLIC_URL` below.
 :::
 
@@ -103,13 +103,13 @@ cookies are marked `Secure`.
 | `BOWRAIN_ALLOW_INSECURE_DEV` | `false` | Marks the process a development instance. Also relaxes startup configuration checks and enables direct device approval |
 
 :::warning Development mode is opted into, never inferred
-A server is production unless `BOWRAIN_ALLOW_INSECURE_DEV` (or
-`--allow-insecure-dev`) says otherwise. In production, only
+A server runs in production mode unless `BOWRAIN_ALLOW_INSECURE_DEV` (or
+`--allow-insecure-dev`) is set. In production, only
 `BOWRAIN_APP_PUBLIC_URL` and `BOWRAIN_PUBLIC_SITE_URL` may make credentialed
 cross-origin requests, and WebSockets are accepted only from the app's own
 origin. In development, any `localhost` origin is accepted as well.
 
-Set `BOWRAIN_APP_PUBLIC_URL` on any deployment where a browser reaches the API
+Set `BOWRAIN_APP_PUBLIC_URL` on any deployment where a browser calls the API
 from a different origin than the one it was served from. If it is unset, no
 cross-origin caller is allowed. Same-origin requests never consult CORS.
 
@@ -194,7 +194,7 @@ The worker reads the same variables for app-mode ingest. See
 
 ### Rate limiting
 
-Abuse-prone endpoints carry per-IP rate limits. Each knob is an integer; when
+Abuse-prone endpoints have per-IP rate limits. Each knob is an integer; when
 unset, unparsable, or non-positive, the compiled default applies. The tightest
 caps are on the unauthenticated and email-sending routes. All limits are
 requests per minute except the claim-email cap, which is per hour.
@@ -230,7 +230,7 @@ enqueues.
 | `BOWRAIN_OPENAI_ENDPOINT` | Azure OpenAI endpoint (managed identity); consulted only when `BOWRAIN_PLATFORM_PROVIDER` is unset |
 
 Bowrain redacts nothing itself: draft jobs and editor translations send block
-content and reviewers' notes to this provider as the platform holds them. To
+content and reviewers' notes to this provider as the platform stores them. To
 keep a value from the provider, declare a
 [redaction policy](https://neokapi.github.io/framework/redaction#recipe-configuration)
 in the project's kapi recipe. `kapi push` then sends that value as a

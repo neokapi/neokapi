@@ -10,7 +10,7 @@ import { PhaseFlow, SwimlaneDiagram } from "@neokapi/docs-shared";
 
 A server-side flow processes a project's content in the workspace, with no
 local checkout and no CLI. It runs the same pipelines as kapi, over the blocks
-the server holds.
+the server stores.
 
 A flow runs on the server in two ways: as the flow a
 [convergence run](/the-loop) drives, or from an automation rule's `run_flow`
@@ -46,7 +46,7 @@ start one on every push.
 An automation rule runs a named flow when an event fires. See
 [Automation](/server/automation) for the triggers and for creating rules.
 
-Example: draft content when it arrives from a push:
+Example: draft content when a push imports it:
 
 ```json
 {
@@ -76,12 +76,12 @@ The Bowrain web app exposes a flow and automation editor under
    redaction and normalization are ordinary ordered steps, and the server
    validates their placement when it builds the flow. A redact step covers
    the steps after it in the same flow run. Draft jobs and editor translations
-   don't run through a flow, so a redact step never reaches them (see
+   don't run through a flow, so a redact step never applies to them (see
    [what the AI provider receives](/server/configuration#worker-environment-variables)).
 
-A flow works the same on content from any [connector](/server/connectors). The
-graph names no connector, so content from a content platform, a design tool, a
-repository or a developer's checkout goes through the same steps.
+A flow works the same on content from any [connector](/server/connectors). A
+flow graph is independent of connectors, so content from a content platform, a
+design tool, a repository or a developer's checkout goes through the same steps.
 
 ## Event flow
 
@@ -98,7 +98,7 @@ server.
   messages={[
     { from: 0, to: 1, label: "kapi push" },
     { from: 1, to: 1, label: "Event: connector.push.completed" },
-    { from: 1, to: 1, label: "Run: recycle → draft → check", detail: "holds back what needs a person" },
+    { from: 1, to: 1, label: "Run: recycle → draft → check", detail: "sets aside what needs a person" },
     { from: 1, to: 0, label: "kapi pull" },
     { from: 2, to: 1, label: "Review session: approve" },
   ]}
@@ -146,7 +146,7 @@ curl -X POST https://app.bowrain.cloud/api/v1/acme/proj-1/flows \
 ```
 
 On the [developer route](/server/connectors/kapi), flow definitions can also
-live in the directory a project's recipe names with `flows_dir:` and be pushed
+be stored in the directory set by the recipe's `flows_dir:` key and be pushed
 with the rest of the project.
 
 ## Composing multi-step work

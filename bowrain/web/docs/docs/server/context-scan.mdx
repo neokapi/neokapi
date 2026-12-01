@@ -1,7 +1,7 @@
 ---
 title: Context scan
 sidebar_label: Context scan
-description: A context scan reads a corpus of existing material, pasted text, web pages, uploaded documents, or a public git repository, and proposes the axes the content varies along, a voice profile draft, and candidate terms, each approved separately before it governs anything.
+description: A context scan reads a corpus of existing material, pasted text, web pages, uploaded documents, or a public git repository, and proposes the axes the content varies along, a voice profile draft, and candidate terms, each approved separately before it applies to any content.
 keywords: [context scan, context discovery, onboarding, axes, coordinates, voice profile, terms, corpus, inference, bowrain]
 ---
 
@@ -33,9 +33,9 @@ extracted term candidates. Each proposal is approved on its own.
     { label: "Axes", sub: "the dimensions content varies along", edge: "propose" },
     { label: "Voice profile draft", sub: "tone, style, vocabulary, examples", edge: "infer" },
     { label: "Term candidates", sub: "term + definition + domain", edge: "extract terms" },
-    { label: "Review", sub: "approve each, then it governs", edge: "return proposals" },
+    { label: "Review", sub: "approve each, then it applies", edge: "return proposals" },
   ]}
-  caption="A scan reads sources into one corpus and proposes axes, a voice profile and term candidates. Nothing governs until a person approves it."
+  caption="A scan reads sources into one corpus and proposes axes, a voice profile and term candidates. No proposal applies until a person approves it."
 />
 
 The scan runs as a background job. Creating one returns a job id. Poll the scan
@@ -51,9 +51,9 @@ source-tagged corpus:
 
 - **Paste**: copy or a style guide pasted directly as text.
 - **URL**: public web pages the scan fetches and reads as text. The scan
-  fetches only `https` URLs and refuses private, loopback and link-local
-  addresses, checking again on every redirect. A scan therefore cannot reach
-  internal infrastructure.
+  fetches only `https` URLs and rejects private, loopback and link-local
+  addresses, checking again on every redirect. A scan therefore cannot connect
+  to internal infrastructure.
 - **Upload**: documents uploaded ahead of the scan. Bowrain checks each upload
   against a list of text-bearing formats before storing it, and reports any
   unsupported file back to you. Per-file and per-batch size limits apply.
@@ -77,7 +77,8 @@ approve it separately from anything that sits on it.
 Bowrain records an approved axis as a pending recipe change. On a project
 connected from a checkout, the next [`kapi pull`](/cli/commands/pull) writes
 `defaults.coordinates.<axis>` into `kapi.yaml` for review in git. The axis
-exists once that change is committed and a push carries content at it. You
+exists once that change is committed and a push sends content at that
+coordinate. You
 approve a structural axis, a product or a channel, against a particular
 collection, because a scan reads a corpus and has no way to tell which
 collection it belongs to. It lands as that collection's `channel:`. Only the
@@ -91,7 +92,7 @@ rules (active voice, sentence length, point of view, contractions, prohibited
 patterns), vocabulary (preferred, forbidden, and competitor terms), and
 before/after examples. The draft's name marks it as needing review.
 
-Each inferred section carries **evidence**: a confidence score and a short note
+Each inferred section includes **evidence**: a confidence score and a short note
 citing what in the corpus supports it. A reviewer can weigh each section on its
 own. The evidence is kept separate from the profile, so the profile stays in
 the ordinary profile format.
@@ -124,7 +125,7 @@ governance](/server/context#tiered-governance) applies from the first profile.
     { from: 0, to: 1, label: "test edited draft against sample text", detail: "no AI cost" },
     { from: 0, to: 2, label: "adopt: save profile at its point, promote terms" },
   ]}
-  caption="A scan returns proposals you review. An approved axis reaches the recipe through pull; an adopted profile is bound at its point; promoted terms become concepts."
+  caption="A scan returns proposals you review. Pull writes an approved axis to the recipe; an adopted profile is bound at its point; promoted terms become concepts."
 />
 
 While reviewing, you can **test a draft** against a sample of your own text.
@@ -133,7 +134,7 @@ with a rule-based vocabulary match. The test makes no AI call and costs no
 credits, so you can adjust the draft and see the effect before you adopt it.
 
 When the draft is ready, save the edited profile as a
-[voice profile](/server/context-voice) bound at the point it governs, and
+[voice profile](/server/context-voice) bound at the point where it applies, and
 promote the term candidates in the [terms explorer](/server/terminology).
 
 ## Credits and quota
@@ -141,7 +142,7 @@ promote the term candidates in the [terms explorer](/server/terminology).
 A workspace runs its first scan before anyone configures a bring-your-own
 provider key, so a scan always runs on **platform AI credits**. These follow
 the same [credits model](/server/billing-and-credits) as the platform's other
-AI operations. Bowrain refuses a scan up front if the workspace has no
+AI operations. Bowrain rejects a scan before it starts if the workspace has no
 spendable credits. The credits a scan spends (one credit per token) are metered
 per phase and reported on the job as `tokens_used`. A self-hosted deployment
 with billing disabled deducts no credits. Approving an axis is free.

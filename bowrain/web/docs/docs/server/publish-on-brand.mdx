@@ -1,7 +1,7 @@
 ---
 title: Publish on brand
 sidebar_position: 4
-description: Connect the content platform or design tool your content lives in, let the server draft and check it against the voice profile and vocabulary in force, review what needs a person, and publish back. No codebase required.
+description: Connect the content platform or design tool that stores your content. The server drafts and checks it against the voice profile and terms that apply, you review what needs a person, and the results are published back. No codebase required.
 keywords: [publish, voice profile, terms, connectors, wordpress, hubspot, figma, review, bowrain]
 ---
 
@@ -45,7 +45,8 @@ A run enforces what the workspace has written down. Every project in the
 workspace shares these:
 
 - **The axes** your content varies along: the brand, the kind of document, the
-  market. Content sits at a point on them, and what governs it is bound there.
+  market. Content sits at a point on them, and the rules that apply to it are
+  bound there.
 - **A [voice profile](/server/context-voice)**: a machine-readable
   description of how content at a point should read: tone, style rules,
   preferred and forbidden vocabulary, before/after examples. Most workspaces
@@ -102,11 +103,11 @@ Content fetched from a connector is ordinary project content, and
 [a server run](/the-loop) catches it up. Each run:
 
 1. checks the source against the context;
-2. reuses what the workspace content memory already holds;
-3. drafts the rest with AI, using the voice profile and terms in force at each
-   point;
+2. reuses matches from the workspace content memory;
+3. drafts the rest with AI, using the voice profile and terms that apply at
+   each point;
 4. checks everything it produced;
-5. **holds back for review** what a machine cannot decide.
+5. **sets aside for review** the items that need a person's decision.
 
 Start a run from the project's **Runs** view with **Run now**. The run's
 progress, pass count and per-locale summary appear in the same view. A
@@ -121,7 +122,7 @@ any connector.
 
 ## 4. Review
 
-Items a run holds back appear in the project's
+Items that a run sets aside appear in the project's
 [review session](/server/review). It lists every pending block across items
 and locales, with the source, the draft, the checks and the voice findings side
 by side. Approve, reject or edit each block, or approve everything that passes
@@ -141,7 +142,7 @@ Content leaves Bowrain only when you publish it. In the project's
 connector writes the project's stored text back to the matching items in the
 remote system and overwrites what is there.
 
-What arrives depends on the system:
+What is written back depends on the system:
 
 - **WordPress** posts are updated in place: title, body and excerpt. Their
   publication status stays as it was.

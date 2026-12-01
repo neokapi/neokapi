@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Connectors
-description: How content reaches a Bowrain workspace, from content platforms, design tools, code repositories, and a developer's checkout via kapi, and how approved results publish back.
+description: How content is imported into a Bowrain workspace, from content platforms, design tools, code repositories, and a developer's checkout via kapi, and how approved results are published back.
 keywords: [connectors, wordpress, figma, hubspot, github, gitlab, git, kapi, sync, publish]
 ---
 
@@ -9,16 +9,16 @@ import { LanesDiagram, RoundTripDiagram } from "@neokapi/docs-shared";
 
 # Connectors
 
-A **connector** links a workspace to a system that holds source content. It
-brings the content into a project, where the voice profile, terms and content
-memory in force at its point apply, and publishes approved results back.
+A **connector** links a workspace to a system that stores source content. It
+imports the content into a project, where the voice profile, terms and content
+memory that apply at its point are used, and publishes approved results back.
 
 A workspace can run several connectors at once. A marketing site, a design file
 and a product repository can share one set of terms.
 
 ## The connector row
 
-| Connector | What it holds | Where it runs | Direction |
+| Connector | What it syncs | Where it runs | Direction |
 | --- | --- | --- | --- |
 | [WordPress](/server/connectors/wordpress) | Site posts: title, body, excerpt | Server-side | In and back out |
 | [HubSpot](/server/connectors/hubspot) | CMS page title and meta description | Server-side | In and back out |
@@ -27,7 +27,7 @@ and a product repository can share one set of terms.
 | [kapi](/server/connectors/kapi) | A developer's working checkout | On the developer's machine, or in CI | In and back out |
 
 Every row except the last runs **server-side**. Nobody installs anything or
-checks anything out, and the workspace reaches the source system over its API.
+checks anything out, and the workspace connects to the source system over its API.
 The last row is the developer path: a person or a CI job moves content in and
 out from a repository checkout.
 
@@ -70,9 +70,9 @@ rely on an operation the page marks as failed or unverified.
 1. **Fetch.** The connector reads source content from the external system and
    delivers it into the project.
 2. **Converge.** The workspace catches the content up: checks the source
-   against the context, reuses what memory already holds, drafts the rest,
-   checks everything against the voice profile and the terms in force, and
-   holds back for review what needs a person. See [Keeping content caught up](/the-loop).
+   against the context, reuses matches from content memory, drafts the rest,
+   checks everything against the voice profile and the terms that apply, and
+   sets aside for review the items that need a person. See [Keeping content caught up](/the-loop).
 3. **Publish.** Approved results go back to the system they came from.
 
 <RoundTripDiagram
@@ -119,16 +119,16 @@ needs no server-side configuration. It authenticates as the developer and
 connects a project from the command line.
 
 A PostHog connector reads locale demand from product analytics into the
-workspace's locale-demand view. It carries no content and is labelled as
+workspace's locale-demand view. It syncs no content and is labelled as
 sample data.
 
 ## Choosing a route for a repository
 
-Source files in a repository can arrive by either route. Choose by who starts
+Source files in a repository can be imported by either route. Choose by who starts
 the work:
 
 - **[GitHub / GitLab](/server/connectors/github)** when nobody wants a
-  pipeline. A push webhook triggers the server, and results arrive as one open
+  pipeline. A push webhook triggers the server, and results are delivered as one open
   pull/merge request that every delivery updates in place. There is no CI
   configuration in the repository and no CLI on anyone's machine.
 - **[kapi](/server/connectors/kapi)** when a developer wants the work under
@@ -142,6 +142,6 @@ also runs kapi locally against the same project.
 
 - [Keeping content caught up](/the-loop): what happens between fetch and publish
 - [Publish on brand](/server/publish-on-brand): the content-platform route, end to end
-- [Automation](/server/automation): rules that run when content arrives
+- [Automation](/server/automation): rules that run when new content is imported
 - [Connector system](/developer/connectors): the Go interfaces behind a connector
 - [Connector maturity](/connector-maturity): which operations each connector has passed

@@ -2,7 +2,7 @@
 sidebar_position: 3
 title: Overview, Reader and Rules
 sidebar_label: Overview, Reader and Rules
-description: A project opens on its Overview. The Reader shows one file with its findings, and Rules holds the team queue and who kept each rule.
+description: A project opens on its Overview. The Reader shows one file with its findings, and Rules shows the team queue and who kept each rule.
 ---
 
 import { SwimlaneDiagram, ThemedImage } from "@neokapi/docs-shared";
@@ -17,9 +17,9 @@ assistants suggested and what people decided.
 ## Keeping a checkout's context on Bowrain
 
 The Overview and Rules read the project's context: the suggestions assistants
-recorded and the decisions people made about them. When that context lives on
-the server, every checkout of the project reads the same decisions. A project
-connected from a checkout keeps its context on Bowrain when its recipe names
+recorded and the decisions people made about them. When that context is stored
+on the server, every checkout of the project reads the same decisions. A project
+connected from a checkout stores its context on Bowrain when its recipe sets
 the `bowrain` backend:
 
 ```yaml
@@ -91,7 +91,7 @@ and in the margin the rules that hold at that file.
 
 ## Rules
 
-Rules holds the team queue above **Kept by**.
+Rules shows the team queue above **Kept by**.
 
 <ThemedImage
   alt="Rules with the team queue above the Kept by list"
@@ -107,9 +107,9 @@ Rules holds the team queue above **Kept by**.
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
 | **Assigned to me** | A filter on the queue: the questions assigned to you. |
 | **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. **Later** records nothing and keeps the assignee. |
-| **Kept by** | One row per rule in force: its kind, the rule, who kept it, the day and where it holds, newest first. |
+| **Kept by** | One row per active rule: its kind, the rule, who kept it, the day and where it applies, newest first. |
 
-Answering a question needs the permission its kind takes: `manage_terms` for
+Answering a question needs the permission for its kind: `manage_terms` for
 a name or a word, `manage_voice` for a note, and `manage_memory` for a
 memory pair. Without one of them, Rules shows the queue with no answers.
 

@@ -1,14 +1,14 @@
 ---
 title: GitHub / GitLab
 sidebar_position: 4
-description: The forge connector turns a repository into a connected project with no CI configuration. A push webhook triggers the server, and results arrive as one open pull/merge request.
+description: The forge connector turns a repository into a connected project with no CI configuration. A push webhook triggers the server, and results are delivered as one open pull/merge request.
 keywords: [github, gitlab, forge, connector, pull request, merge request, webhook, github app]
 ---
 
 # GitHub / GitLab connector
 
-The `forge` connector keeps a repository's content caught up with nobody
-running a command. It watches a repository branch. When content changes, it
+The `forge` connector keeps a repository's content caught up without anyone
+running a command. It monitors a repository branch. When content changes, it
 catches the repository up on the server and delivers the results as **one open
 pull/merge request**, which every later delivery updates in place. The tracked
 branch changes only when you merge.
@@ -35,9 +35,9 @@ filename stem equal to the source language becomes the target language
 (`locales/en/app.json → locales/fr/app.json`); other layouts get the language
 suffixed to the stem.
 
-When a run leaves work waiting for review, the pull/merge request says so.
-Approvals made in the project's [review session](/server/review) arrive in a
-later delivery.
+When a run leaves work waiting for review, the pull/merge request description
+states that. Approvals made in the project's [review session](/server/review)
+are included in a later delivery.
 
 ## Setup with a token
 

@@ -53,15 +53,15 @@ Each card shows the source and the translation, with placeholders and inline
 codes drawn as labels. When they exist, the card also shows the pre-review
 score, the number of failing checks, and notes on checks, terms and the voice
 profile. The key and the file appear at the bottom of the card. A card with
-none of these notes says that it has no context, so you know you cannot see
-where the text appears.
+none of these notes shows that it has no context, which means the app cannot
+show where the text appears.
 
 ## Decide on a card
 
 | Action | Swipe | Button | Result |
 | --- | --- | --- | --- |
 | Approve | Right | **Approve** | The translation is approved. |
-| Reject | Left | **Reject** | The fix sheet opens on the rejection. You choose a reason, add a note if you want, and Bowrain asks for a new draft. |
+| Reject | Left | **Reject** | The fix sheet opens on the rejection. You choose a reason, add a note if you want, and Bowrain requests a new draft. |
 | Later | Up | **Later** | Nothing is recorded. The card moves to the end of the deck. |
 | Fix | None | **Fix** | The fix sheet opens on the fixes. |
 
@@ -87,11 +87,12 @@ so you change only the words around them. A translation with plural or select
 forms can only be edited on a computer.
 
 **Approve the correction** saves your wording and approves it in one step. If
-your workspace requires another reviewer for it, the app tells you that the
-correction is saved and waiting for them.
+your workspace requires another reviewer for it, the app shows that the
+correction is saved and needs their approval.
 
-A correction settles the text now. A rejection waits for a new draft. Choose a
-correction when you can see the right wording.
+A correction sets the text immediately. A rejection leaves the block without
+approved text until a new draft is ready. Choose a correction when you can see
+the right wording.
 
 ## What happens after a decision
 
@@ -103,8 +104,8 @@ spend credits on a new draft. A correction you approve adds your wording the
 same way. See [What an approval leaves behind](/server/review#what-an-approval-leaves-behind).
 
 A decision applies to the wording you read. If someone changed the translation
-after you opened the card, Bowrain records nothing. The app tells you, and the
-new version comes back into the deck.
+after you opened the card, Bowrain records nothing. The app shows a message,
+and the new version is added back to the deck.
 
 ## Without a connection
 
@@ -113,8 +114,8 @@ phone, the deck shows how many are queued, and the app sends them in order
 when the connection returns. Ready-made fixes need a connection, but you can
 still edit or reject.
 
-If you sign out with decisions still queued, the app asks first, because
-signing out discards them.
+If you sign out with decisions still queued, the app shows a confirmation
+first, because signing out discards them.
 
 ## Activity
 

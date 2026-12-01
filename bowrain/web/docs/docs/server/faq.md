@@ -8,17 +8,17 @@ description: Answers about choosing Bowrain, self-hosting, credits, AI provider 
 
 ## When do I need Bowrain, and when is kapi enough?
 
-kapi holds the context graph for one project: it reads and writes many
-content formats, runs checks, and draws on local memory, all from files you
-own, with no server or account. Bowrain is the platform that holds voice profiles,
-vocabulary, and content memory once, across every project, surface, and
+kapi stores the context graph for one project: it reads and writes many
+content formats, runs checks and uses local content memory, all from local
+files, with no server or account. Bowrain is the platform that stores voice
+profiles, terms and content memory once for every project, surface and
 teammate, and adds real-time collaboration, connectors, automation, versioned
 history, and corrections that become enforced checks.
 
 kapi on its own is enough when one person works from one checkout. Use Bowrain
 when:
 
-- content lives in systems beyond that checkout;
+- content is stored in systems outside that checkout;
 - several projects or surfaces should share one memory;
 - several people work on the same content;
 - you need shared review decisions.
@@ -46,7 +46,7 @@ provider. See [Security and privacy](/server/security-and-privacy#bring-your-own
 
 You can export content to its original format and use the kapi CLI to export
 shared stores in open interchange formats: `kapi memory export` writes TMX, and `kapi terms export` writes TBX, CSV, or
-JSON. A self-hosted deployment additionally keeps everything in a PostgreSQL
+JSON. A self-hosted deployment additionally stores everything in a PostgreSQL
 database you can back up directly.
 
 ## Which formats are supported?

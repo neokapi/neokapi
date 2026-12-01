@@ -2,7 +2,7 @@
 title: kapi (developer & CI)
 sidebar_label: kapi
 sidebar_position: 5
-description: The kapi connector, how a developer's checkout and a CI job reach a Bowrain workspace, when to choose it over the server-side repository connector, and what stays local.
+description: The kapi connector, how a developer's checkout and a CI job connect to a Bowrain workspace, when to choose it over the server-side repository connector, and what stays local.
 keywords: [kapi, connector, developer, CI, kapi up, kapi push, kapi pull, checkout, plugin]
 ---
 
@@ -27,12 +27,12 @@ Use kapi when:
   explicit exit code a pipeline can act on.
 - The work should be runnable on demand: before a commit, against a branch,
   with progress visible in the terminal.
-- You sometimes want a local pass without the server. kapi holds the project's
-  graph on its own, on files, with no account.
+- You sometimes want a local pass without the server. kapi stores the project's
+  graph in local files, with no server or account.
 
 Use the [GitHub / GitLab connector](/server/connectors/github) when the
 repository should stay caught up with no command and no pipeline: a push
-webhook starts the server, and the results arrive as a pull request. Use a
+webhook starts the server, and the results are delivered as a pull request. Use a
 [content platform or design connector](/server/connectors) when the source is
 outside a repository.
 
@@ -84,12 +84,12 @@ the organization's keys and shared memory. Progress streams into the terminal,
 and the results land in the tree. Items a machine cannot decide wait in the
 team's [review session](/server/review).
 
-The full command reference lives in the [CLI section](/cli/overview); the
+The full command reference is in the [CLI section](/cli/overview); the
 mechanics of a run are in [Keeping content caught up](/the-loop).
 
 ## In CI
 
-A CI job holds a server token and no AI provider keys. The run executes on the
+A CI job has a server token and no AI provider keys. The run executes on the
 server venue, so provider credentials stay in the workspace. The release gate
 is a separate step that you add:
 
@@ -106,11 +106,11 @@ exit-code contract.
 
 ## What stays local
 
-kapi owns the local files and the project configuration. The `kapi.yaml`
+kapi writes the local files and the project configuration. The `kapi.yaml`
 recipe, with its content collections, flows, plugins, languages, coordinates and
-voice binding, lives in the repository and is versioned with everything else,
-including the `bowrain:` block that names the workspace. Bowrain changes it
-only through you. When a person approves an axis that a
+voice binding, is stored in the repository and versioned with everything else,
+including the `bowrain:` block that sets the workspace. Changes from Bowrain are
+applied in your working tree, for you to commit. When a person approves an axis that a
 [context scan](/server/context-scan) proposed, the next `kapi pull` edits
 `defaults.coordinates` in your working tree, and you review and commit it.
 

@@ -15,7 +15,7 @@ A Bowrain deployment runs as several cooperating services:
 - **bowrain-web**: the static web UI, served as its own container.
 - An **OIDC identity provider** (for example Keycloak) and an **SMTP** sender.
 
-The steps below set up a stack for local evaluation. For a production stack with TLS, backups and a reverse proxy, see [Self-Hosting](/server/self-hosting), which also holds the full architecture and the complete environment-variable set.
+The steps below set up a stack for local evaluation. For a production stack with TLS, backups and a reverse proxy, see [Self-Hosting](/server/self-hosting), which also covers the full architecture and the complete environment-variable set.
 
 ## One-command local stack
 
@@ -68,7 +68,7 @@ See [Self-Hosting](/server/self-hosting) for the full production walkthrough, in
 ## Building the binaries
 
 You build the server and worker from source. The GitHub Releases for this
-repository carry the kapi CLI, the `kapi-bowrain` plugin and the Bowrain
+repository contain the kapi CLI, the `kapi-bowrain` plugin and the Bowrain
 desktop app, and no server artifact, so the compose stack above also builds
 the server image locally.
 
