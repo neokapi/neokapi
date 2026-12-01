@@ -31,7 +31,7 @@ into a step's config is outranked by the run's language.
 
 ### Source and sink
 
-A flow carries only its steps. Where content enters and leaves is set by
+A flow contains only its steps. Where content enters and leaves is set by
 **bindings** that the run resolves: a file, the project store, a `.kpz`
 workspace, an interchange import/export, or `none`. A flow
 declares a binding only when it is intrinsic to the flow (e.g. a check flow that
@@ -116,8 +116,8 @@ Tools that rewrite the source (redaction, whitespace/markup normalization, a
 source-mutating `script`) are ordinary steps in the same ordered list as
 everything else. A transformer returns an edit plan; the framework applier
 performs the rewrite inline and in order, rebasing surviving run-anchored
-overlays (segmentation, terms) onto the new runs, so each transformer settles
-the source before later steps observe it.
+overlays (segmentation, terms) onto the new runs, so each transformer finishes
+its change to the source before later steps read it.
 
 ```yaml
 steps:
@@ -257,13 +257,13 @@ kapi apply -p kapi.yaml change.json
 A run that writes a file commits each document through the file home a
 change set commits through: the destination is staged beside the file and
 renamed onto it under the file's lock, only while the file still holds what it
-held when the run began, so a file a person saved while the run worked keeps
-their bytes. In a project each document the run wrote is recorded as the flow's
+held when the run began. A file a person saved while the run was in progress keeps
+the person's bytes. In a project each document the run wrote is recorded as the flow's
 edit, with the source each translation was made from. `--print-ops` writes no
 file and prints the operations the run would apply, addressed to the document
 and the edition the run changed; `kapi apply` applies them to the same bytes.
 Under `materialize: on-converge` a translation whose file does not exist yet
-lives in the workspace home, so `kapi apply` keeps it there and `kapi merge`
+is stored in the workspace home, so `kapi apply` keeps it there and `kapi merge`
 writes its file.
 Every file left out of the change set is named on stderr, among them a target
 file the run writes whole from its source where `kapi apply` would write other

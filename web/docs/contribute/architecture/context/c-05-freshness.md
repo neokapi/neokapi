@@ -29,8 +29,8 @@ ask a person.
 ## Context
 
 Governance and content move for different reasons and at different rates.
-Content moves continuously as work lands; the governing context, the terminology
-and the recorded decisions move when someone decides something. Carrying both on
+Content changes continuously as work lands. The governing context, the terminology
+and the recorded decisions change only when a person makes a decision. Carrying both on
 one monotonic cursor conflates them: ordinary content traffic then looks like a
 governance change, and a writer nowhere near the governance gets a conflict it
 cannot act on.
@@ -68,7 +68,7 @@ type Ref struct {
   that carries a review state, an established rung, a unit held for review, an
   assignee or a note. The source is the checkout's own view of the ledger, so a
   decision recorded in another checkout of the project and one recorded here both
-  count ([C-04](c-04-block-state-and-decisions.md)). A record that says only what was
+  count ([C-04](c-04-block-state-and-decisions.md)). A record that holds only what was
   produced for a unit, its target and the source it was written for, is left
   out. A producer writes one for every unit it drafts, and a run on the venue
   writes thousands between a client's pull and its push, none of them a decision
@@ -112,7 +112,7 @@ Both sides of a protocol fold with these, over their own view of the same set,
 and compare the results. A second fold with a different byte layout would
 silently make two correct sides disagree forever, so there is not one.
 
-**Voice has no component of its own.** A voice profile is part of what governs a
+**Voice has no component of its own.** A voice profile is part of the governance at a
 point, so it folds into the `context` identity along with the collections and
 their coordinates. Where a surface needs to attribute a moved fingerprint, it
 does so by looking at what changed: a moved profile identity or revision points
@@ -161,7 +161,7 @@ in the same disposable directory and are deleted independently, and what a pull
 consumes lands in the store: target files on disk, and the decisions the venue's
 ledger carried, recorded in the project's own ledger
 ([C-04](c-04-block-state-and-decisions.md)). A position outliving the store it
-consumed into says this project holds content it holds nowhere, so the cache
+consumed into would claim this project holds content it holds nowhere, so the cache
 records the store's identity (`projectdb.DB.InstanceID`) beside the positions
 and drops every position when that identity changes (`Cache.BindStore`). The
 replay costs one pass over the change feed: it rewrites the same target files,
@@ -170,15 +170,15 @@ by. The governance
 identities stay, since they identify the project's record and what the venue
 published rather than anything the projection holds.
 
-The decision ledger travels beside the position rather than on it. A venue
+The decision ledger is sent beside the position, not as part of it. A venue
 serves its ledger in full with every page of changes, so a pull records what the
-venue holds whatever the position says.
+venue holds whatever the position is.
 
 Two readers, kept apart. `Load` is destination-keyed and is what everything that
 **writes** goes through. `LoadObserved` reads the cache for **reporting**,
-whatever destination wrote it, for a caller that wants to say what the project
-last observed but does not know, and should not need to know, which destination
-the recipe binds. Nothing decides from what `LoadObserved` returns: a report that
+whatever destination wrote it. It serves a caller that reports what the project
+last observed and does not need the destination
+the recipe binds. No write depends on what `LoadObserved` returns: a report that
 names the wrong destination is a report to correct, while a write against the
 wrong destination is a position in one change feed applied to another.
 

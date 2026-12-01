@@ -166,9 +166,9 @@ only a query that reaches FTS5 (content memory, terms) fails at runtime with
 `no such function: fts5`. Spell every tag in one comma-separated flag
 (`-tags "fts5,integration"`): `go` keeps only the last `-tags` occurrence.
 
-### What a test binary can reach
+### What a test binary can access {#what-a-test-binary-can-reach}
 
-A test binary keeps off your own files without any setup. Unless a test sets
+A test binary does not touch your own files, and needs no setup for this. Unless a test sets
 `KAPI_CONFIG_DIR`, `KAPI_DATA_DIR` or its own `HOME`, the configuration
 directory, the data root, the caches and the plugin roots resolve to a private
 directory of the process's own under the system temporary directory. A test
@@ -178,10 +178,10 @@ tests resolve them calls `dataroot.RemoveTestDir` from its `TestMain`
 
 The keychain behaves the same way. Every secret goes through `core/keychain`,
 which opens an in-memory keyring in a test binary, and `check-keychain-door`
-refuses any other route to the system keychain. A test that needs a real
+fails on any other route to the system keychain. A test that needs a real
 credential, such as a live provider key, therefore exercises nothing unless the
 credential is supplied explicitly, for example through an environment variable
-the test names. Without it, such a test calls `t.Skip` and says which variable
+the test names. Without it, such a test calls `t.Skip` and prints the variable
 it needs.
 
 ## Test Tags
@@ -200,10 +200,10 @@ schedule there; see [A-02](/contribute/architecture/assurance/a-02-parity).
 
 ## Gate Conformance Suite
 
-The gate conformance suite holds the built `kapi` binary to what the gate
+The gate conformance suite checks the built `kapi` binary against what the gate
 claims. Each case states which findings `kapi check` reports and which it
 leaves alone, what `kapi fix` writes, what `kapi context <path>` names among a
-file's rules, and what the Claude Code plugin's edit and Stop hooks decide
+file's rules, and what the Claude Code plugin's edit and Stop hooks return
 after an edit. Run it with:
 
 ```bash
@@ -273,7 +273,7 @@ file. Find the block ids and quoted words there.
 
 An expectation the current code does not meet carries `xfail: <reason>`. It is
 listed as `expected-fail` with that reason and does not fail the run. When the
-behaviour lands, the expectation passes, the run fails and names the `xfail` to
+behaviour lands, the expectation passes, the run fails and prints the `xfail` to
 remove. Never mark an expectation as skipped instead.
 
 The fixtures contain banned words on purpose. The repository's own `kapi.yaml`

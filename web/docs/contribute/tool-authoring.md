@@ -144,10 +144,10 @@ This produces two collapsible groups ("Whitespace" and "Content") in the generat
 
 Use `RegisterWithSchema()` instead of `Register()` to include the schema in the
 registry, and pair it with `SetConfigFactory()` so a YAML step's `config:` map
-reaches the tool. The plain factory builds a tool with default config; the
+is passed to the tool. The plain factory builds a tool with default config; the
 config factory receives the step's map and the run's target language, decodes
 the map into the config struct, and builds the tool from that. Without it, a
-step's `config:` is discarded, because the registry only knows how to call the
+step's `config:` is discarded, because the registry can then call only the
 plain factory. The framework's own tools are tested against this invariant:
 
 ```go
@@ -277,7 +277,7 @@ func Register(reg *registry.ToolRegistry) {
     reg.RegisterWithSchema("wrap-text", func() tool.Tool {
         return NewWrapTextTool(&WrapTextConfig{Prefix: "[", Suffix: "]"})
     }, s)
-    // Without this, the `config:` block of a YAML step never reaches the tool.
+    // Without this, the `config:` block of a YAML step is never passed to the tool.
     reg.SetConfigFactory("wrap-text", func(config map[string]any, targetLang string) (tool.Tool, error) {
         cfg := &WrapTextConfig{TargetLocale: targetLang}
         cfg.Reset()
@@ -311,7 +311,7 @@ steps:
       suffix: " <<"
 ```
 
-The run's `--target-lang` reaches the tool through the config factory's
+The run's `--target-lang` is passed to the tool through the config factory's
 `targetLang` argument, so the step declares no locale of its own.
 
 `kapi exec` offers `--target-lang` from the tool's locale contract, and
