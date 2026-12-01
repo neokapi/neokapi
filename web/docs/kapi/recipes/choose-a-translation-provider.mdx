@@ -30,7 +30,7 @@ import TabItem from "@theme/TabItem";
 <TabItem value="desktop" label="Desktop" default>
 
 1. **Connect your AI.** On first open, a card offers what the app detects (a Claude Code sign-in that [uses your Claude subscription](/kapi/get-started/use-with-claude#let-kapi-run-claude), or a local Ollama model) in one click, nothing stored.
-2. **Add an API key only when you need one.** **Settings → AI Models** holds the credentials: pick the provider (Anthropic, OpenAI, Gemini, …) and paste the key once; it lands in the OS keychain, never in the committed recipe. See [Store AI credentials](/kapi/desktop/recipes/store-ai-credentials).
+2. **Add an API key only when you need one.** **Settings → AI Models** stores the credentials: pick the provider (Anthropic, OpenAI, Gemini, …) and paste the key once; it is saved in the OS keychain, never in the committed recipe. See [Store AI credentials](/kapi/desktop/recipes/store-ai-credentials).
 3. **Every run resolves it.** Flows, quick tools, and **Translate** on the Overview pick up the configured provider automatically, and the same saved default backs CLI runs of the project.
 
 </TabItem>
@@ -69,7 +69,7 @@ kapi credentials add my-anthropic --provider anthropic --api-key …   # once, i
 kapi translate input.html --target-lang fr --credential my-anthropic
 ```
 
-**A self-hosted or private-cloud endpoint travels with the key.** `--base-url`
+**A self-hosted or private-cloud endpoint is saved with the key.** `--base-url`
 is part of the saved credential and never of the recipe, so a committed file
 cannot decide where your key is sent. That also means a custom endpoint
 takes effect only on the `--credential` route: an inline `--api-key`, or a key
@@ -81,7 +81,7 @@ kapi credentials add internal-mt --provider openai --api-key … --base-url http
 kapi translate input.html --target-lang fr --credential internal-mt
 ```
 
-**Make it the default**, globally or per project in the recipe (safe to commit; it carries no key). An explicit `--provider` flag, inline step config, or recipe default overrides the stored value:
+**Make it the default**, globally or per project in the recipe (safe to commit; it contains no key). An explicit `--provider` flag, inline step config, or recipe default overrides the stored value:
 
 ```bash
 kapi config set ai.provider ollama
@@ -112,5 +112,5 @@ kapi translate input.html --target-lang fr --provider ollama --model llama3.2:3b
 ## Next
 
 - [Use with Claude](/kapi/get-started/use-with-claude): both directions; Claude drives kapi, or kapi runs Claude.
-- [Reuse what you've translated](/kapi/recipes/pre-translate-from-memory): leverage past work before any provider sees content.
+- [Reuse what you've translated](/kapi/recipes/pre-translate-from-memory): leverage past work before any content is sent to a provider.
 - [Ship gates & CI](/kapi/recipes/ship-gates-and-ci): gate quality once a provider is wired.

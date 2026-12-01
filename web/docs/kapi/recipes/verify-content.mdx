@@ -86,12 +86,12 @@ kapi check blog-post.md --profile-file brand/voice.yaml
 versions, and analyzer coverage. `evaluation.context.stale` indicates that the
 stored content differs from the files on disk. The metadata is for information
 only: scores, verdicts and exit codes ignore it. Checks outside
-a project omit `evaluation.context`. `kapi check --ship --json` carries the same
+a project omit `evaluation.context`. `kapi check --ship --json` includes the same
 object at the top level of its gate output, once for every gate it ran.
 
 Field-by-field, the Report is documented in [Checks](/framework/checks); the flags in the [`check` reference](/reference/commands/check).
 
-**Exit codes are the gate:** `0` pass, `3` at least one finding fails, `4` did not run, `1` operational error, so `kapi check` works as a CI step as it is. A check did not run when it examined no content, or when one of its checks reported nothing on the known-bad sample it is given beside your content. It never exits `0`. Whether a finding fails is set by the rule that raised it: an established term fails unless it is marked `advisory: true`, a voice pattern or a style measure fails only when it is marked `fails: true`, and a suggested rule reports (see [What fails](/framework/checks#what-fails)). The score is reported and never decides the exit code. `--no-fail` exits `0` when a finding fails, for report-only sweeps, and never turns a check that did not run into a pass.
+**Exit codes are the gate:** `0` pass, `3` at least one finding fails, `4` did not run, `1` operational error, so `kapi check` works as a CI step as it is. A check did not run when it examined no content, or when one of its checks reported nothing on the known-bad sample it is given beside your content. It never exits `0`. Whether a finding fails is set by the rule that raised it: an established term fails unless it is marked `advisory: true`, a voice pattern or a style measure fails only when it is marked `fails: true`, and a suggested rule reports (see [What fails](/framework/checks#what-fails)). The score is reported and never affects the exit code. `--no-fail` exits `0` when a finding fails, for report-only sweeps, and never turns a check that did not run into a pass.
 
 **Check only what changed:** `kapi check --diff-against HEAD` checks the content blocks your edits touched, each block whole, `--staged` checks what the next commit records, `--diff-range` checks the change between two commits, and `--diff-file` takes a diff you already have. See [Check changes in git](#check-changes-in-git). `--validate report|strict` folds reader structure/encoding findings into the same Report.
 
@@ -102,7 +102,7 @@ Field-by-field, the Report is documented in [Checks](/framework/checks); the fla
 
 ## Fix what kapi can
 
-A finding of a word rule that names a replacement carries its fix: the
+A finding of a word rule that has a replacement includes its fix: the
 `replace_text` operation that puts the replacement in place of the words. `kapi
 fix` runs the same check and applies those fixes, one change set per file,
 through the change service `kapi apply` uses, so each file keeps its formatting.
@@ -125,10 +125,10 @@ kapi check: 1 failing finding remains (voice)
 
 `kapi fix` changes failing findings with a replacement and nothing else. A
 finding about tone or style, a rule with no replacement, words inside a code
-span, and words that hold a link, a formatting span or a placeholder have no
+span, and words that contain a link, a formatting span or a placeholder have no
 automatic fix, and kapi lists them for you to edit. A finding that only reports
-stays as it is. A fix the change service refuses is listed with the reason, and
-the file's other fixes land. After writing, `kapi fix` checks the files it
+stays as it is. A fix the change service rejects is listed with the reason, and
+the file's other fixes are applied. After writing, `kapi fix` checks the files it
 wrote again and prints how many failing findings remain.
 
 `kapi fix` previews each file's change set before it writes. When the preview
@@ -155,10 +155,10 @@ line becomes a block and what the report's `scope` lists.
 | `--diff-range A..B` | The change between two commits, each file read from B |
 | `--diff-range A...B` | The change B made since it left A |
 
-The exit code carries the outcome: `0` the check passed, `3` a finding failed,
+The exit code reports the outcome: `0` the check passed, `3` a finding failed,
 `4` the check did not run, and `1` kapi could not run it. A check that did not
-run is never a pass. The recipes below map each code to what the tool around
-them expects.
+run is never a pass. The recipes below map each code to what the surrounding tool
+requires.
 
 ### Before each commit
 
@@ -310,7 +310,7 @@ that exact source–target pair or a terms entry with identical source and targe
 text. `kapi check --ship` and `kapi up` apply the same rule. Other checks still
 apply; an approved block with a missing placeholder fails.
 
-The **staleness** gate reads provenance: the record of the context each target was written under. Every producer stamps the governing context it was given onto what it writes, so kapi can compare a target with the context in force at the point that governs its file. Change the voice profile or the terminology, and the targets written under the old one fail the gate, naming what changed; `kapi up` reproduces them under the current context. Content that carries no stamp, such as a target written by hand, is reported and never failed.
+The **staleness** gate reads provenance: the record of the context each target was written under. Every producer stamps the governing context it was given onto what it writes, so kapi can compare a target with the context that applies at its file's point. Change the voice profile or the terminology, and the targets written under the old one fail the gate, with a report of what changed; `kapi up` reproduces them under the current context. Content that has no stamp, such as a target written by hand, is reported and never failed.
 
 The two are different bars: a bare `kapi check <files>` gates the *files you name* (a checkset over content: the test runner), while `--ship` gates the *project* against its [`ship_gates:`](/reference/project-file#ship-gates) coverage thresholds across every target language (the release bar).
 
@@ -343,7 +343,7 @@ collections:
             node_path_patterns: [desc, caveats]
 ```
 
-`source_only: true` says the collection has no target language. `kapi up` leaves
+`source_only: true` marks a collection with no target language. `kapi up` leaves
 it alone, and the [ship gates](/kapi/recipes/ship-gates-and-ci) that measure
 target coverage exclude it. The rules that only read still apply: the voice
 profile bound to this point, the project's terms, and the hygiene rules.
@@ -355,7 +355,7 @@ kapi check 'deploy/homebrew/*.rb'
 ```
 
 kapi rejects a recipe that sets `source_only: true` on a collection that also
-carries a target. Without that check, a deliberate omission and a forgotten
+has a target. Without that check, a deliberate omission and a forgotten
 target look the same in the file.
 
 ## Comments in source code
@@ -381,7 +381,7 @@ surfaces before the commit.
 
 Beside your file, each run gives the comment reader and gofmt a small Go file
 with a known fault. If either reports nothing on it, the check did not run and
-exits `4`, whatever it found in your file. A check over a Go file that holds no
+exits `4`, whatever it found in your file. A check over a Go file that contains no
 comment prose did not run either.
 
 To check the comments as project content, declare the files with
@@ -468,21 +468,21 @@ collections:
 
 kapi then checks each comment in those files under the voice and terms of its
 point, as it checks Go comments, and a check of the project reads none of the
-values. The item governs only the comments. When another item also matches
-those files, that item claims their values wherever either item is listed, so
+values. The item applies only to the comments. When another item also matches
+those files, that item owns their values wherever either item is listed, so
 `kapi up` converges the values and the comments stay at the comments-only
 item's point. A check that names a file, such as
 `kapi check .github/workflows/release.yaml`, checks its values too, at the next
-item that claims the file or at the project's default point, and
-`kapi context <file>` answers for the same item. `kapi up`,
+item that matches the file or at the project's default point, and
+`kapi context <file>` reports the same item. `kapi up`,
 `kapi merge`, `kapi extract`, flow runs, `kapi stats`, `kapi status` coverage
 and the `--ship` gates leave the values alone. `only` works for every format
 that supplies comments: YAML, the XML-based formats, HTML, Markdown, MDX, PO and
 properties. An item declared this way has no values to deliver or shape, so a
 `target`, `target_languages`, `redaction`, `format.config` or `format.preset`
-beside it makes the recipe fail to load, with an error naming the item. A
-`format:` that names the format alone stays allowed, and says which format's
-comments the files hold.
+beside it makes the recipe fail to load, with an error that shows the item. A
+`format:` that sets only the format stays allowed, and selects which format's
+comments the files contain.
 
 The voice profile at the comments' point can hold them to word limits of their
 own under `style.comments`:
@@ -506,9 +506,9 @@ limits are style measures, so their findings report. Add `fails: true` under
 `style.comments` to make a sentence over the limit, a comment over its
 length limit and a too-dense change fail. The package doc comment does not count toward it, and only a check
 scoped to a diff measures it. `comments: {}` applies these numbers, which
-are the defaults. A profile that holds only these limits can be named on its
+are the defaults. A profile that contains only these limits can be used on its
 own, as in `kapi check --profile-file comments.yaml parse.go`, and the comment
-checks then decide the verdict. In a check scoped to a diff, the limits apply to the comments
+checks then determine the verdict. In a check scoped to a diff, the limits apply to the comments
 the change touched. See [Comment limits](/reference/serialization/voice-profile#comment-limits)
 for how sentences and words are counted.
 
@@ -589,11 +589,11 @@ blocks, references such as `[io.Reader]` and list items, and keep a
 own indentation, wraps a paragraph that is too wide, and writes a doc comment
 as gofmt does.
 
-kapi writes the edit only when the file still parses and gofmt agrees with it.
-It refuses the edit with a reason when the comment's revision differs from the
+kapi writes the edit only when the file still parses and gofmt leaves it unchanged.
+It rejects the edit with a reason when the comment's revision differs from the
 one you read, because someone changed it since, when the text drops or
-adds a code block, reference or list item, or when the id names a directive, a
-generated file's comment or a `/* */` comment. A refused edit leaves the file
+adds a code block, reference or list item, or when the id points to a directive, a
+generated file's comment or a `/* */` comment. A rejected edit leaves the file
 untouched, and `kapi apply` exits `3`. A comment that only moved, because code
 above it changed, keeps its revision, and kapi writes the edit at its new
 lines. A change set edits code comments or documents, never both.
@@ -606,7 +606,7 @@ wrote internal/parse/parse.go
 change set applied: 1 applied
 ```
 
-A finding in that check is one the new prose still holds. Send another edit for
+A finding in that check is a problem the new prose still has. Send another edit for
 it, then run `kapi check --diff-against HEAD` again before you finish.
 
 The same key checks the comments in YAML files, in XML-based files, such as

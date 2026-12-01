@@ -38,12 +38,12 @@ With kapi wired as an [MCP server](/reference/mcp) or through the [Agent Skill](
 
 > Simplify the setup section of `guide.md`: shorter sentences, same meaning, keep every link.
 
-The assistant drives the loop through structured calls: `read_blocks` to read blocks, `apply_edits` to write the change set back, `check_file` to confirm the gate. The assistant is the writer; kapi enforces the round-trip, refuses an edit to a block that changed since the assistant read it, and rejects an edit that would corrupt inline markup. No model is called for the write itself.
+The assistant drives the loop through structured calls: `read_blocks` to read blocks, `apply_edits` to write the change set back, `check_file` to confirm the gate. The assistant is the writer; kapi enforces the round-trip, rejects an edit to a block that changed since the assistant read it, and rejects an edit that would corrupt inline markup. No model is called for the write itself.
 
 </TabItem>
 <TabItem value="cli" label="CLI">
 
-**Read the blocks.** `kapi inspect` returns one record per content block: its reference (`ref`), the revision of its text (`rev`), the `text`, the inline codes it holds, the operations it accepts, and its structural role:
+**Read the blocks.** `kapi inspect` returns one record per content block: its reference (`ref`), the revision of its text (`rev`), the `text`, the inline codes it contains, the operations it accepts, and its structural role:
 
 ```bash
 kapi inspect guide.md --jsonl        # one JSON object per line
@@ -86,16 +86,16 @@ kapi check guide.md --max-chars 500 --forbid "utilize"
 </TabItem>
 </Tabs>
 
-## What refuses an edit
+## Why an edit is rejected {#what-refuses-an-edit}
 
-`apply` writes a change set only when every operation in it holds. When one is refused, nothing in the change set is written, the refused operation names why, and the others report `not_applied`:
+`apply` writes a change set only when every operation in it is valid. When one is rejected, nothing in the change set is written, the rejected operation reports the reason, and the others report `not_applied`:
 
-- **`stale`**: the block's revision differs from the `if_match` you sent; it changed since you read it. The result carries the current revision and text to rebase on.
-- **`guard`**: an edited `text` that drops, invents, duplicates, or unbalances an `<x id="…"/>` token, or flat text in place of a block holding a plural or select. Edit one branch of a plural with the `path` that `inspect` lists under `structures`.
-- **`not_found`**: the reference names no document or block, or a `find` matches nothing; the block may have been removed or renamed since you read it.
+- **`stale`**: the block's revision differs from the `if_match` you sent; it changed since you read it. The result contains the current revision and text to rebase on.
+- **`guard`**: an edited `text` that drops, invents, duplicates, or unbalances an `<x id="…"/>` token, or flat text in place of a block that contains a plural or select. Edit one branch of a plural with the `path` that `inspect` lists under `structures`.
+- **`not_found`**: the reference matches no document or block, or a `find` matches nothing; the block may have been removed or renamed since you read it.
 - **`unsupported`**: the block takes no edit, such as a Markdown code block, which `inspect` lists with no `ops`.
 
-A refusal exits with code `3`, distinct from an operational error: read the affected blocks again and resend with fresh revisions. A change set that does not decode exits `2` before anything is read. Resending a change set that landed writes nothing: the revisions it names have moved, so it is refused as stale with each block's current text. An operation whose revision still holds and whose text the block already has reports `unchanged`. The same change set can carry a term or a content memory pair ([Create content](/kapi/recipes/create-content)) or a review decision ([The kapi loop](/kapi/convergence#review-the-state-record)), applied after the content; `kapi apply --schema` prints every operation.
+A rejection exits with code `3`, distinct from an operational error: read the affected blocks again and resend with fresh revisions. A change set that does not decode exits `2` before anything is read. Resending a change set that was already written writes nothing: the revisions it contains have moved, so it is rejected as stale with each block's current text. An operation whose revision still matches and whose text the block already has reports `unchanged`. The same change set can include a term or a content memory pair ([Create content](/kapi/recipes/create-content)) or a review decision ([The kapi loop](/kapi/convergence#review-the-state-record)), applied after the content; `kapi apply --schema` prints every operation.
 
 ## What "faithfully" means
 

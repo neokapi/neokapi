@@ -55,8 +55,8 @@ kapi terms stats --local
 Pass `--name <n>` to use a database under your config home that persists between
 sessions and is reusable across directories, a content memory at
 `~/.config/kapi/memory/<n>.db` and a terms store at
-`~/.config/kapi/terms/<n>.db`. This is the model to reach for when a set of
-terms or a memory outlives any single working directory.
+`~/.config/kapi/terms/<n>.db`. Use this model when a set of terms or a memory
+outlives any single working directory.
 
 ```bash
 kapi terms import terms.json --name product-terms
@@ -89,12 +89,12 @@ checkout, so every clone of the project reads the same one. kapi finds the
 project by walking up the directory tree from the current directory, as git
 does.
 
-Those tables are the project's own record, and git holds no copy of them. Four
-verbs carry them in and out
+Those tables are the project's own record, and git stores no copy of them.
+Three commands move them in and out
 ([Sharing context](/kapi/context-portability)): `kapi store import` reads a
 checkout's context files into the store, `kapi context sync` shares
-it through the project's context backend, and `kapi store export` carries the
-whole of it as one file, which is the backup this store needs. See
+it through the project's context backend, and `kapi store export` writes the
+whole of it to one file, which is the backup this store needs. See
 [the project store](/kapi/project-store).
 
 kapi needs no snapshot of the store in git. Keeping one is a team's choice
@@ -105,7 +105,7 @@ that does not backs the store up with `kapi store export` instead.
 The store is what [`kapi extract`](/reference/commands/extract) pre-fills from,
 what [`kapi merge`](/reference/commands/merge) writes back to, and what
 [`kapi exec term-check`](/reference/commands/exec-term-check) enforces, so a
-project-mode `kapi memory lookup` or `kapi terms lookup` sees exactly the store
+project-mode `kapi memory lookup` or `kapi terms lookup` reads exactly the store
 the round-trip uses, with no flag needed. See
 [Create your first project](/kapi/get-started/first-project).
 
@@ -150,7 +150,7 @@ term-derived do-not-translate detection on. It never names a store.
 | Project store | no flag, inside a kapi project | tables in the project's context store, shared by every checkout | a repository you translate repeatedly |
 
 :::note[Works with Bowrain]
-All three models are local to a machine or a repository. A fourth arrangement is hosted: a Bowrain server holds one workspace-level content memory and terms store shared across projects, people, and agents, and `kapi push` / `kapi pull` connect a kapi project to it. See the [Bowrain documentation](https://bowrain.cloud/docs/).
+All three models are local to a machine or a repository. A fourth arrangement is hosted: a Bowrain server stores one workspace-level content memory and terms store shared across projects, people, and agents, and `kapi push` / `kapi pull` connect a kapi project to it. See the [Bowrain documentation](https://bowrain.cloud/docs/).
 :::
 
 ## Content memory and review decisions

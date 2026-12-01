@@ -22,7 +22,7 @@ import { PhaseFlow } from "@neokapi/docs-shared";
 
 The first two live in your [workspace](/kapi/project-store), one set per project, shared by every checkout. [`kapi context sync`](/kapi/context-portability#sharing-context-through-a-backend) shares them with the rest of the team, and `kapi store export` backs them up.
 
-The rules reach the agent **before** it writes and **after**:
+The agent reads the rules **before** it writes and checks against them **after**:
 
 <PhaseFlow
   nodes={[
@@ -45,13 +45,13 @@ The agent loads `AGENTS.md` and `CLAUDE.md` without a tool call. The checks read
 </TabItem>
 <TabItem value="agent" label="Agent (Claude)">
 
-With the rules bound in the project, governance is automatic: the agent reads the rules kapi writes into `CLAUDE.md` and `AGENTS.md` before writing, asks `kapi context <path>` only for a file those rules do not cover, and runs the gate after. Two prompts to bootstrap the artifacts themselves:
+With the rules bound in the project, governance is automatic: the agent reads the rules kapi writes into `CLAUDE.md` and `AGENTS.md` before writing, runs `kapi context <path>` only for a file those rules do not cover, and runs the gate after. Two prompts to bootstrap the artifacts themselves:
 
 > Draft a voice profile from our README and landing copy, and bind it in the recipe.
 
 > Extract candidate terms from `docs/` and add the ones I approve to our terms store.
 
-The Claude Code plugin's edit hook checks each file an agent edits, and its Stop hook checks the ship gate before task completion. Agents note what they see and what you change with `context_note`, and each note arrives as a suggestion that holds only where it was seen; a person keeps the right ones with `kapi context review`. See [Growing context](/kapi/context-decisions) for reviewing and for going back to before an agent's session.
+The Claude Code plugin's edit hook checks each file an agent edits, and its Stop hook checks the ship gate before task completion. Agents record the wording they find and the changes you make with `context_note`, and each note is added as a suggestion that applies only where it was found; a person keeps the right ones with `kapi context review`. See [Growing context](/kapi/context-decisions) for reviewing and for going back to before an agent's session.
 
 </TabItem>
 <TabItem value="cli" label="CLI">

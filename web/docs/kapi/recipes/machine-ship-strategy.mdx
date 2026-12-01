@@ -26,7 +26,7 @@ it. The gate model is [the kapi loop](/kapi/convergence); the schema is the
 | Mid-tier    | Everything translated, the important 80% human-reviewed        | `{ translated: 100, established: 80 }`               |
 | Long tail   | Everything translated, with its checks green; no person approves | `{ translated: 100 }` |
 
-A gate spells the approved rung `established`: `established: 80` asks for at
+A gate spells the approved rung `established`: `established: 80` requires at
 least 80% of blocks approved by a person.
 
 ## The recipe
@@ -55,7 +55,7 @@ ship_gates:
   - gate: machine # everyone else: the long tail
 ```
 
-Rules can also select by **collection**, so regulated content answers to a
+Rules can also select by **collection**, so regulated content has a
 higher bar in every market: a `when: { collections: [Legal] }` rule with a
 `established` threshold outranks the locale rules for that content because it
 is evaluated per (collection, locale) and the most specific rule wins.
@@ -71,12 +71,12 @@ measure people. See [who approves a block](/kapi/convergence#approver-classes).
   reviewer time proportional to its content; the long tail consumes none. A
   market moves tiers by moving one line in the recipe, and the change is
   reviewed in `git diff` like any policy change.
-- **The mid-tier percentage is a floor.** `established: 80` says
+- **The mid-tier percentage is a floor.** `established: 80` means
   *at least 80%*; it does not choose which 80%. Reviewers work the worklist
   (`kapi status --review`) in whatever order matters; the gate only measures
   the outcome.
 - **Source drift affects each tier differently.** An edited source string re-opens
-  its blocks in every locale; the contractual tier then waits for a person while
+  its blocks in every locale; the contractual tier then needs a person's review while
   the machine tier recovers on the next `kapi up` pass; see
   [drift, watched end to end](/kapi/convergence#drift-watched-end-to-end).
 

@@ -20,7 +20,7 @@ Choose a built-in starter pack and adapt it to your requirements: `professional-
 
 1. **Start from your assistant or the CLI** to produce `brand/voice.yaml` (the tabs to the right); the profile is authored as a file either way.
 2. **Bind it** in **Project Settings**, so the project enforces it.
-3. **See it work.** The **findings** count on the project's **Overview** now carries voice findings over everything the project tracks, and the voice gate joins each locale's [ship-gate cell](/kapi/recipes/ship-gates-and-ci).
+3. **See it work.** The **findings** count on the project's **Overview** includes voice findings over everything the project tracks, and the voice gate is added to each locale's [ship-gate cell](/kapi/recipes/ship-gates-and-ci).
 
 </TabItem>
 <TabItem value="agent" label="Agent (Claude)">
@@ -67,18 +67,18 @@ From then on `kapi voice edit` is how you change it: the profile opens in `$VISU
 
 ## Growing it
 
-Treat the profile like a test suite: every real off-voice finding that reaches review becomes a rule. The [keep-source-on-brand loop](/kapi/recipes/keep-source-on-brand) shows the change-set shape that fixes a draft and adds the rule in one apply; [Content governance for AI](/kapi/recipes/content-governance-for-ai) is the standing model the profile slots into.
+Treat the profile like a test suite: every real off-voice finding that comes up in review becomes a rule. The [keep-source-on-brand loop](/kapi/recipes/keep-source-on-brand) shows the change-set shape that fixes a draft and adds the rule in one apply; [Content governance for AI](/kapi/recipes/content-governance-for-ai) is the standing model the profile slots into.
 
 Two additions help once you have real rules:
 
 - **Forms.** The check matches a term exactly, so a rule about `utilize` misses
   `utilizes` until the term lists the other shapes the word takes.
-  `kapi terms expand --locale nb` asks a model once for the inflections in that
+  `kapi terms expand --locale nb` sends one request to a model for the inflections in that
   language and writes them onto each term as forms, for you to review;
-  `--dry-run` shows the additions first, and terms that already carry forms are
+  `--dry-run` shows the additions first, and terms that already have forms are
   left alone unless you pass `--overwrite`.
 - **Rates and scopes.** A prohibited pattern under `style.prohibited_patterns`
-  can carry a `rate` (`max` matches per `per_words`, default 1,000) so a house
+  can have a `rate` (`max` matches per `per_words`, default 1,000) so a house
   rule such as "one em dash per thousand words" is a ceiling rather than a ban,
   and a `scope` (`prose`, `code`, `heading`) so a ban on implementation words
   stays out of the code samples that need them. The fields are in the

@@ -48,7 +48,7 @@ Ask for the sweep:
 
 > Check `blog/` against our voice profile and fix anything off-brand.
 
-The assistant has the voice from the rules kapi writes into `CLAUDE.md` and `AGENTS.md`, so its rewrites follow the voice as well as the rules, and it asks `kapi context <path>` for the full voice when a file needs more. It runs `check_file`, rewrites each flagged block, and lands the edits with `apply_edits` (structure intact, no second model). When a term recurs, it can note it with `context_note`, which records a suggestion; keep it with `kapi context review`. It re-checks until the gate is green.
+The assistant has the voice from the rules kapi writes into `CLAUDE.md` and `AGENTS.md`, so its rewrites follow the voice as well as the rules, and it runs `kapi context <path>` for the full voice when a file needs more. It runs `check_file`, rewrites each flagged block, and writes the edits with `apply_edits` (structure intact, no second model). When a term recurs, it can note it with `context_note`, which records a suggestion; keep it with `kapi context review`. It re-checks until the gate is green.
 
 </TabItem>
 <TabItem value="cli" label="CLI">
@@ -72,7 +72,7 @@ kapi apply edits.json                # write through the faithful round-trip
 kapi check blog-post.md --profile-file brand/voice.yaml
 ```
 
-An edit to a block that changed since you read it, or that would corrupt an inline code, is refused, and nothing in the change set is written; see [Edit content](/kapi/recipes/rewrite-content). For deterministic substitution of the terms a voice file carries, with no assistant, `kapi voice rewrite --profile-file brand/voice.yaml` reads stdin or `--input-text` and reports each change. To also add the missing rule while fixing the draft, ship both in one change set:
+An edit to a block that changed since you read it, or that would corrupt an inline code, is rejected, and nothing in the change set is written; see [Edit content](/kapi/recipes/rewrite-content). For deterministic substitution of the terms a voice file carries, with no assistant, `kapi voice rewrite --profile-file brand/voice.yaml` reads stdin or `--input-text` and reports each change. To also add the missing rule while fixing the draft, ship both in one change set:
 
 ```json
 {"ops": [
@@ -82,7 +82,7 @@ An edit to a block that changed since you read it, or that would corrupt an inli
 ]}
 ```
 
-The `term` operation lands in the project's terms after the content, so the next check enforces it (requires a kapi project). A use of the term then fails; add `"advisory":true` to have it report instead, or `"competitor":true` for a competitor's name. Run this change set yourself. An assistant's `term` operation is refused, and the change set with it, so an assistant sends its content edits alone and records the rule as a suggestion for you to keep.
+The `term` operation is written to the project's terms after the content, so the next check enforces it (requires a kapi project). A use of the term then fails; add `"advisory":true` to have it report instead, or `"competitor":true` for a competitor's name. Run this change set yourself. An assistant's `term` operation is refused, and the change set with it, so an assistant sends its content edits alone and records the rule as a suggestion for you to keep.
 
 </TabItem>
 </Tabs>
