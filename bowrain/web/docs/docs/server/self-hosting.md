@@ -227,7 +227,7 @@ server {
 
 When using a reverse proxy, set `BOWRAIN_APP_PUBLIC_URL` and the OIDC client's
 redirect URI to the public HTTPS URL. Set `BOWRAIN_OIDC_PUBLIC_URL` too if the
-browser reaches your identity provider under a different name than the server
+browser connects to your identity provider under a different name than the server
 does.
 
 Keep `BOWRAIN_FORCE_SECURE_COOKIES` at its default, `true`. TLS terminates at

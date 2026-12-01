@@ -85,7 +85,7 @@ When your OIDC provider has a different internal hostname than the browser-facin
 URL (common in Docker), set `BOWRAIN_OIDC_ISSUER_URL` to the internal URL (for
 example `http://keycloak:8080/realms/bowrain`) and `BOWRAIN_OIDC_PUBLIC_URL` to
 the browser-facing URL (for example `http://localhost:8180/realms/bowrain`).
-Leave it unset when the two are the same, and the browser reaches the provider
+Leave it unset when the two are the same, and the browser connects to the provider
 at the issuer URL. The variable sets the *identity provider's* address. For
 the app's own origin, see `BOWRAIN_APP_PUBLIC_URL` below.
 :::

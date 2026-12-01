@@ -156,7 +156,7 @@ For stricter access separation, owners and admins set the governance controls
 under **Workspace Settings > Governance**:
 
 - **Separation of duties**: whether a person may approve their own work. Set
-  it to off, warn (record a warning but allow it), or block (refuse an approval
+  it to off, warn (record a warning but allow it), or block (reject an approval
   of content the approver wrote). It covers approving a translation block by
   block, over a selection, and through **Approve everything passing**, where a
   refused target is left pending and counted. A translation written by hand on
