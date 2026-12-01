@@ -121,10 +121,10 @@ is the reason the runtime and the command shell are separate modules at all:
   the three IO streams), which `*cobra.Command` satisfies natively. Embedded runs
   (the desktop, MCP tools, internal orchestrators) pass a `host.EnvCommand`
   instead.
-- **CLI** depends on framework + host. Cobra lives here and nowhere below.
+- **CLI** depends on framework + host. Cobra is used here and nowhere below.
 - **Kapi** depends on framework + host + CLI.
 - **Kapi Desktop** depends on framework + host, and on neither the cli module
-  nor Cobra. Recipe vocabulary for an extension reaches it through host: a
+  nor Cobra. Recipe vocabulary for an extension is passed to it through host: a
   package there registers the extension's recipe keys with the framework's
   project registry, which is how the desktop reads a recipe's declared run venue
   without depending on the extension's implementation. The desktop is a separate
@@ -167,7 +167,7 @@ accidental upward edge is a build failure rather than a review finding.
 A source file carries no license header: its license is a function of the
 nearest `LICENSE` file above it in the tree, and of nothing else. Two things
 follow. Moving a file between subtrees *is* relicensing it, with no metadata to
-keep in step. And nothing in a file says what license it is under, so the import
+keep in step. No file states the license it is under, so the import
 assertions above are the only thing standing between that property and an
 accident.
 
@@ -246,7 +246,7 @@ it is self-documenting and current.
 
 ### Configuration
 
-Layered application configuration lives in `host/config`, built on
+Layered application configuration is in `host/config`, built on
 [Viper](https://github.com/spf13/viper). Precedence, highest first:
 
 1. **Command flags**: one-off overrides.
@@ -296,7 +296,7 @@ strings.
 ## Consequences
 
 - The `kapi` binary links no UI toolkit, no HTTP server, and no ML runtime; it
-  stays small and fast to build, and the heavy dependencies live in plugin
+  stays small and fast to build, and the heavy dependencies are in plugin
   binaries that are only spawned when used.
 - The CLI module evolves independently of its consumers: a command-shell change
   does not force unrelated rebuilds in kapi or the desktop app.

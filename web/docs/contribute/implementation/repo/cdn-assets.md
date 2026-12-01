@@ -23,7 +23,7 @@ by CloudFront** (`cdn.<domain>`) removes the bulk from the Pages artifact and
 lets the models ship whole.
 
 The CDN bucket + distribution are provisioned by bowrain-infra (`modules/cdn`,
-instantiated in the `50-edge` layer); CORS and the immutable cache behavior live
+instantiated in the `50-edge` layer); CORS and the immutable cache behavior are defined
 there, not in this repo.
 
 ## Opt-in by design
@@ -34,7 +34,7 @@ from a build-time env var, `DOCS_CDN_URL`, surfaced to the frontend as the
 local-dev case) every asset resolves same-origin exactly as before. Nothing
 changes until the `DOCS_CDN_URL` repo variable is set.
 
-The frontend routing lives in one shared helper, `@neokapi/docs-shared`'s
+The frontend routing is in one shared helper, `@neokapi/docs-shared`'s
 `cdn.ts` (`readCdnConfig` / `cdnEnabled` / `cdnHref`), consumed by:
 
 - `packages/docs-shared/src/ThemedVideo.tsx`: video + poster sources

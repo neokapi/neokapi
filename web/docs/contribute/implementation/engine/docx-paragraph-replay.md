@@ -43,7 +43,7 @@ explains the whole difference.
 | Residual past all of the above | 54 | 132 | 54 |
 
 The self-closing row counts the markup a paragraph carries rather than the
-paragraph itself: a drawing's `<mc:AlternateContent>` subtree travels through
+paragraph itself: a drawing's `<mc:AlternateContent>` subtree passes through
 the model and out through Go's `xml` encoder, so every empty element in the
 anchor came back as a start and end pair. The residual row is complex fields
 whose result runs the writer reconstructs, `<w:lastRenderedPageBreak>`, `<w:t>`
@@ -53,7 +53,7 @@ structured document tag.
 Two things had to change together for any fixture to come back whole. The
 writer's skippable-element strip ran over whole parts after assembly,
 `word/styles.xml` included, so 179 fixtures lost bytes in a part the reader
-never touched; it now reaches rendered content only (`renderBlock`), and a
+never touched; it applies to rendered content only (`renderBlock`), and a
 separate pass, `stripWMLRevisionElements`, still removes revision markup from
 whole parts because accepting revisions is a decision about the document. With
 that in place, replay is what moves the count.
@@ -76,15 +76,15 @@ ODF writer already uses for part boundaries (`skelPartStartPrefix` in
 not know the markers takes its ordinary path. `wml_replay.go` names them:
 
 - `@@SKEL_PARA@@` and `@@SKEL_PARA_BLOCK@@`, each followed by the paragraph's
-  span, precede the paragraph's skeleton. The second says the skeleton is the
+  span, precede the paragraph's skeleton. The second marks the skeleton as the
   paragraph's frame around one block ref, which is what lets the writer replay
   the paragraph's unchanged children into a rendered block.
 - `@@SKEL_REGION_END@@` closes the region after the paragraph;
   `@@SKEL_REGION_END_SPAN@@` followed by a span closes a region holding
   several paragraphs; `@@SKEL_REGION_SKIP@@` closes it with no replay.
 - `@@SKEL_REGION_START@@` opens a region ahead of a paragraph the reader holds
-  back until it knows where a complex field ends, so the region also covers
-  the skeleton written between that paragraph and the next while it waited,
+  back until it finds where a complex field ends, so the region also covers
+  the skeleton written between that paragraph and the next in the meantime,
   and the replayed bytes land in source order.
 
 Every emission path in `parseParagraph`, and the two flushes in `wml.go` for
@@ -97,9 +97,9 @@ The rendered paragraph reopens with the source's start tag (`wmlParagraphOpenTag
 drops the slash of a self-closing tag, since the writer closes the element
 itself), so `w:rsidR`, `w14:paraId` and `w14:textId` survive a translation too.
 
-### The writer decides on the render
+### The writer chooses at render time {#the-writer-decides-on-the-render}
 
-The writer decides the way `smlSourceContent` decides for a shared string:
+The writer chooses the way `smlSourceContent` chooses for a shared string:
 the test is the content about to be emitted. `wmlReplayState` marks the part
 buffer at the region's start and renders every block inside as usual. A block
 is unchanged when its rendering for the target equals its rendering from the
@@ -112,8 +112,8 @@ The second render happens only for a block whose rendering can differ:
 `changedBlocks` names every block with target runs for the locale and,
 transitively, every block whose payload carries a drawing marker for one, so
 an untranslated round trip renders each block once and a translated one
-renders each translated paragraph twice. A target that says what the source
-said, codes included, replays; a target with the same text and no formatting
+renders each translated paragraph twice. A target that matches the source,
+codes included, replays; a target with the same text and no formatting
 is a change.
 
 A tool such as `kapi sed` with no target locale edits a block's source runs
@@ -122,7 +122,7 @@ reader therefore stamps every block it emits with a digest of the source
 runs (`source_fingerprint.go`, the `openxml-source-fingerprint` annotation),
 and a writer replays nothing over a block whose runs differ from it:
 the docx region renders such a block whole, and the SpreadsheetML and
-DrawingML source forms are held back the same way. A block that reaches the
+DrawingML source forms are held back the same way. A block that is passed to the
 writer without the stamp is treated as edited, so a path that drops
 annotations loses replay rather than an edit.
 
@@ -161,7 +161,7 @@ acceptance off the same paragraph replays.
 holds a paragraph back while an extractable field is still open at its end
 (`partFieldStraddle`). The region stays open while a field is open across a
 paragraph's end, so the paragraphs a field crosses are replayed together or
-rendered together; `pullLeadingFldCharEndIntoPrevParagraph` never sees a
+rendered together; `pullLeadingFldCharEndIntoPrevParagraph` never receives a
 replayed paragraph beside a rendered one.
 
 **`xml:space`.** ECMA-376-1 §17.3.3.31 leaves whitespace handling in `<w:t>` to

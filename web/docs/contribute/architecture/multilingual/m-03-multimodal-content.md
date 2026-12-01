@@ -53,7 +53,7 @@ layer rather than the identity of the format.
 
 The image format therefore reads PNG and JPEG and **always** emits the picture
 as a media part referenced by URI, never as inline bytes: the binary never
-travels through the part stream. A matching writer emits a media part's bytes,
+passes through the part stream. A matching writer emits a media part's bytes,
 which is the whole-image sink. Two boolean toggles, both default-on, gate the
 enrichment: `ocr` runs in-image text recognition, and `layout` runs ML layout
 detection when OCR runs. With `ocr` off, or with the plugin absent, an image is
@@ -77,9 +77,9 @@ translation stack.
 ### Metadata
 
 Embedded document metadata is document-level, not anchored to any run, so it
-lives on the layer rather than in a run-anchored overlay. A shared helper splits
+is on the layer rather than in a run-anchored overlay. A shared helper splits
 it: translatable fields (title, description, keywords) become blocks on the
-metadata plane and travel the normal block path, while non-translatable fields
+metadata plane and follow the normal block path, while non-translatable fields
 (author, copyright, software, dates) are recorded as namespaced layer properties,
 never translated but kept for inspection. The image reader reads PNG text chunks
 and embedded XMP without decoding the pixels: it stops scanning at the first
@@ -104,7 +104,7 @@ raster operations only.
 
 ## The extraction plugins
 
-The ML capabilities carry native-stack weight, so they live in plugins and never
+The ML capabilities carry native-stack weight, so they are in plugins and never
 in `kapi`, on the same reasoning as the ML segmenter
 ([M-02](m-02-segmentation.md), [E-05](../engine/e-05-plugin-system.md)). Three
 plugins cover the media formats, and the framework holds a seam for each:
@@ -124,7 +124,7 @@ plugins cover the media formats, and the framework holds a seam for each:
   they ship.
 
 Every engine is **path-based**. The host passes a filesystem path, never bytes,
-so a large image or audio track lives only in the engine's process. The
+so a large image or audio track stays only in the engine's process. The
 framework seams (an OCR engine interface with an optional layout interface
 type-asserted on top, and a transcription engine interface) are name-keyed
 registries shaped exactly like the segment registry, so a capability is absent
@@ -143,8 +143,8 @@ they are all the escalation tier needs:
   **confidence** in `[0,1]`, the same provenance record a translation carries on
   its target side.
 
-A block therefore arrives at the refinement tier self-describing: a confidence
-to gate on, an anchor that says which slice of the source to re-read, and an
+A block is therefore self-describing when it is passed to the refinement tier: a confidence
+to gate on, an anchor that identifies which slice of the source to re-read, and an
 engine for the audit trail.
 
 ### Layout gives structure a third tier
@@ -160,7 +160,7 @@ reading order: authoritative structure rather than inferred.
 A table region's lines are reconstructed into row and column **cell structure**
 by reusing the same grid clustering the geometric tier uses, so both tiers emit
 tables through one path and a writer renders a real table. The full tier model
-lives in [E-08](../engine/e-08-document-structure-tiers.md); vision is its
+is in [E-08](../engine/e-08-document-structure-tiers.md); vision is its
 top-tier engine, and because it is format-agnostic over rasters it serves any
 format that can produce one.
 
@@ -184,7 +184,7 @@ sent to the larger model, with the relevant media slice.
   caption="The tier structure is identical across modalities; only the anchor, the slicer and the content part differ."
 />
 
-What is shared across modalities is everything that governs correctness: the
+What is shared across modalities is everything that determines correctness: the
 confidence gate, a **context hint** (neighbouring extracted units passed as
 *text*, so the model gets a language prior without shipping the whole page or
 track), the provenance stamp, and the guards below. What differs is captured
@@ -269,7 +269,7 @@ provider, model and key from the same credential path
 Extraction feeds two independent adaptation modes, and one asset can use both.
 
 **Round-trip the text.** The anchored blocks are translated and return to where
-they came from. The path depends on how the text lives in the asset:
+they came from. The path depends on how the text is in the asset:
 
 - **A text track or sidecar** round-trips fully today. WebVTT, SubRip and TTML
   are first-class formats with both a reader and a writer, so cues extract,

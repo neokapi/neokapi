@@ -42,7 +42,7 @@ available explicitly as `-`.
 
 One axis, `--output-format`, with the values `text` (alias `table`), `json` and
 `yaml`; `--json` and `--text` are shorthands, and `--jq <expr>` implies JSON.
-Resolution lives in `host/output.ResolveFormat`, and every structured result
+Resolution is in `host/output.ResolveFormat`, and every structured result
 type implements `FormatText` for the human rendering. `text` is a table for
 listings and a labeled summary for single records.
 
@@ -112,7 +112,7 @@ The terminology and rule-based release gates include `coverage.files` and
 `coverage.blocks`, counting inspected content. Each gate carries a `verdict`
 (`passed`, `failed` or `did_not_run`) decided by `check.Report.Decide`: a gate
 with zero blocks, or whose analyzers all missed or had no canary, did not run,
-and the run exits `4` whatever `--no-fail` says. `pass` is true only for
+and the run exits `4` whether or not `--no-fail` is set. `pass` is true only for
 `passed`. Source rule checks retain `execution.analyzers`, including unsupported
 semantic guidance, through the same source-check implementation as ordinary
 `check`. Target coverage and staleness continue to use actual source/target pairs.

@@ -33,12 +33,12 @@ backend behind the same interface.
   ]}
 />
 
-Inside a kapi project the `graph_nodes` / `graph_edges` tables live in the
+Inside a kapi project the `graph_nodes` / `graph_edges` tables are in the
 workspace database beside the project registry, and their node ids carry the
 project they belong to (see [Project store](/kapi/project-store)); a standalone
 `graph.db` is the library example on this page.
 
-Two record types travel through that interface. A **node** carries an ID, a
+Two record types pass through that interface. A **node** carries an ID, a
 label, and a map of properties. An **edge** joins two nodes under a label and
 may carry a **validity** (a `ValidFrom`/`ValidTo` interval plus a set of tags),
 so a query can ask the graph a question at a point in time and within a scope. Both are defined in [Key Types](#key-types) below.

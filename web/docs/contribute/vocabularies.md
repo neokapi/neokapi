@@ -266,7 +266,7 @@ var myFormatSemanticTypes = map[string]string{
 ## SpanClassify tool
 
 For formats that do not perform full semantic classification (for example, when
-content arrives via the Okapi bridge), the `span-classify` tool reclassifies
+content is read via the Okapi bridge), the `span-classify` tool reclassifies
 generic `code:markup` inline-code runs (`Ph` / `PcOpen` / `PcClose`) into
 proper semantic types:
 

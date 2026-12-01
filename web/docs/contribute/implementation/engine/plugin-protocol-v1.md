@@ -28,7 +28,7 @@ This is the **versioned, language-neutral specification** for plugins targeting
 kapi. A plugin author in any language implements
 against this page and verifies the result with the
 [conformance suite](#conformance-suite), which runs against a *released* kapi
-module, so a plugin repository never needs to live inside this one.
+module, so a plugin repository never needs to be inside this one.
 
 The architectural rationale is [E-05](/contribute/architecture/engine/e-05-plugin-system);
 the in-process Go registries a Go plugin binary uses internally are
@@ -120,7 +120,7 @@ the conformance suite checks each one by name.
 | `daemon` is present **exactly** when a `formats`, `tools`, `segmenters`, `comments`, or `source_connectors` is declared | The host reads the daemon's timeouts and handshake shape before it execs it.                     |
 | Every `comments[]` entry names a `language` matching `[a-z][a-z0-9]*`, its `extensions`, its comment `markers` (`line`, `block`), and a `canary` with `source` and `block` | The host reads every file with one of those extensions through the plugin, beside the canary, and reads single comment lines through the markers. |
 | Every referenced JSON Schema resolves inside the plugin directory and parses                                | An unreadable schema degrades recipe validation to a structural-only check.                      |
-| Every non-bundled `models[].files[]` pins a 64-hex lowercase `sha256` and an `https` URL                     | The signed manifest is the only trust root for model bytes; the host refuses an unpinned one.     |
+| Every non-bundled `models[].files[]` pins a 64-hex lowercase `sha256` and an `https` URL                     | The signed manifest is the only trust root for model bytes; the host rejects an unpinned one.     |
 | At most one model asset is `default`                                                                        | Otherwise "the default model" is ambiguous.                                                    |
 
 Capability names must not collide **between plugins**: kapi drops the
@@ -316,7 +316,7 @@ marker to the end of its line, and a block comment's span holds both delimiters.
 A file the plugin read and could not place the comments of exactly, such as one
 that does not parse, sets `unlocated` with the reason in `error`, and the host
 reports the language's comment check as not run. Any other failure is `error`
-alone. The host refuses a response whose spans fall outside the bytes it sent.
+alone. The host rejects a response whose spans fall outside the bytes it sent.
 
 An entry's `markers` name the language's comment delimiters: each `line` marker
 runs to the end of its line, and each `block` marker opens and closes; one marked
@@ -367,7 +367,7 @@ One `Process` stream handles a full document:
 
 1. **kapi sends `ProcessHeader`**: format name (`filter_class`), input document
    (`ContentRef`: path, inline bytes, or URI), the document's name
-   (`input_name`, sent however the bytes travel, for a reader that infers the
+   (`input_name`, sent however the bytes are transferred, for a reader that infers the
    document's syntax from it), source/target locale, encoding, MIME type,
    parameters, an optional output destination, and a `subscribe_parts` filter.
 2. **The plugin reads** its document, converts subscribed events to
@@ -488,7 +488,7 @@ Schema the manifest points at (`capabilities.formats[].schema`,
 `capabilities.tools[].schema`, `capabilities.segmenters[].schema`). The host
 loads those schemas through `core/format/schema` for CLI introspection and UI
 forms; validating a parameter's *value* is the plugin's own responsibility, since
-only the plugin knows what it accepts.
+only the plugin defines what it accepts.
 
 ### Recipe schema extensions
 
@@ -532,7 +532,7 @@ integrity check) and the plugin binary stays a pure compute engine:
 
 The host stages a model under
 `$XDG_CACHE_HOME/kapi/models/<plugin>/<id>/<version>/` and passes the plugin that
-directory; the plugin never reaches the network. Every non-bundled file **must**
+directory; the plugin never accesses the network. Every non-bundled file **must**
 pin a lowercase 64-hex `sha256`, and should pin an immutable upstream revision in
 its URL rather than a moving branch. There is no unsafe escape hatch for a
 declared asset: the manifest ships inside the signed tarball, so those digests
@@ -586,7 +586,7 @@ black-box driver that exercises the same contract the host relies on, against an
 installed plugin directory. It reads no plugin source, so the plugin may be
 written in any language.
 
-It lives in the **framework** module (`github.com/neokapi/neokapi`), so an
+It is in the **framework** module (`github.com/neokapi/neokapi`), so an
 out-of-tree plugin repository depends on a released kapi version and imports
 nothing else: no CLI, no cobra, no platform code.
 
@@ -650,7 +650,7 @@ exactly one failure, not nine.
 The suite never invokes a plugin capability that could have side effects on its
 own initiative. It runs only the read-only standard verbs plus deliberately
 invalid arguments whose job is to prove the plugin rejects them. Doing real work
-is opt-in, because only the plugin author knows which capabilities are safe to
+is opt-in, because only the plugin author can judge which capabilities are safe to
 exercise unattended:
 
 ```go
@@ -685,7 +685,7 @@ need.
 ### Three budgets, not one
 
 A run has three independent budgets, because the suite spends time in three
-different ways and one knob cannot govern them all:
+different ways and one knob cannot control them all:
 
 | Field | Bounds | Default |
 | --- | --- | --- |
@@ -713,7 +713,7 @@ Two plugins in this repository are checked by the suite's own tests, so the
 specification and its examples cannot drift apart:
 
 - **`examples/plugins/hello/`**: a minimal Mode A + B plugin with no
-  third-party dependencies. If it ever stops conforming, the suite says so.
+  third-party dependencies. If it ever stops conforming, the suite fails.
 - **`core/plugin/conformance/testdata/probedaemon/`**: a Mode A + C fixture that
   speaks the whole protocol and carries environment switches making it violate
   one rule at a time (no handshake, non-JSON handshake, missing socket field,

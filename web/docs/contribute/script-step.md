@@ -43,7 +43,7 @@ part.block.targets["fr"][0].content.text; // French target's first run text
 
 ### emit(part)
 
-Emit a modified (or new) Part to the output channel. Once you call `emit()`, only what you emit reaches downstream tools, and the
+Emit a modified (or new) Part to the output channel. Once you call `emit()`, only what you emit is passed to downstream tools, and the
 original Part is dropped.
 
 ```javascript

@@ -31,13 +31,13 @@ typed `KapiRuntime` facade.
   [Storage](#storage)) before instantiation; after registering the globals,
   the engine invokes the host's `__kapiCliReady()` callback and then blocks
   forever so the globals stay callable. In a browser the host is the
-  engine's Worker ([The Worker](#the-worker)), so the globals live there and
-  the facade reaches them by message.
+  engine's Worker ([The Worker](#the-worker)), so the globals are defined there and
+  the facade accesses them by message.
 - **Reverse bridges.** Some features call back into optional host-provided
   globals: `__kapiPdfium` (PDF text + geometry), `kapiLocalGenerate`
   (on-device LLM), `kapiLocalNER` (on-device NER), and `kapiBrowserTranslate`
   (with the platform `Translator` API). Each degrades with an actionable
-  error when its bridge is absent. The typed interfaces live in
+  error when its bridge is absent. The typed interfaces are in
   `packages/engine/src/capabilities.ts`. A page installs them on its own
   `globalThis`, and the engine finds them there from the page or from a Worker.
 
@@ -58,16 +58,16 @@ as before, with the workspace in memory.
   modes.
 - **The file system has a mirror on the page.** `runtime.vol` stays
   synchronous: the page holds a copy of the engine's file system, a write on
-  the page reaches the Worker before the next call (messages keep their
-  order), and the Worker sends the changes a call made before the call's
-  answer, so a page that reads `vol` after a call sees them. `memfs` reports
+  the page is delivered to the Worker before the next call (messages keep their
+  order). The Worker sends the changes a call made before the call's
+  result, so a page that reads `vol` after a call reads them. `memfs` reports
   each changed path (`onChange`) for this.
 - **The ABI descriptor.** The Worker sends `kapiEngineABI()` with its ready
   message, and the facade installs it on the page, so `engineABI()` and
   `hasEngineFunction()` answer there.
 - **Reverse bridges stay on the page.** With each call the facade sends which
-  bridges the page has, and the Worker installs a stand-in for each that asks
-  the page and waits for its answer. A stand-in answers with a Promise, so the
+  bridges the page has, and the Worker installs a stand-in for each that sends a
+  request to the page and blocks until the reply. A stand-in returns a Promise, so the
   engine waits for it on a goroutine: `labSegmentAsync` is `labSegment`
   answered as a Promise for that reason, and the ICU4X engine
   (`core/segment/icu4xjs`) accepts a Promise from its bridge. The Worker
@@ -90,7 +90,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   and the files of its file system in a database of its own in the same pool
   (`/.kapi-engine/volume.db`, outside the driver's namespace), written after
   each call. Both survive a reload and a browser restart, and need no COOP or
-  COEP headers, which GitHub Pages cannot set. `runtime.storage` says which
+  COEP headers, which GitHub Pages cannot set. `runtime.storage` reports which
   applies: `{ kind: "opfs" }`, or `{ kind: "memory", reason }` with `reason`
   one of `disabled`, `main-thread`, `unsupported`, `another-tab`, `taken` or
   `failed`, and `describeStorage()` turns it into a sentence for a page.
@@ -100,8 +100,8 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   request preview share an origin and serve different engines.
 - **One tab owns the pool.** The pool holds a synchronous handle on every file,
   which only one context may hold, so the Worker first takes a Web Lock named
-  for the pool and holds it for its life. Every tab waits a moment for the lock
-  (a reload releases it as the old page closes). `BootOptions.whenHeld` says
+  for the pool and holds it for its life. Every tab waits briefly for the lock
+  (a reload releases it as the old page closes). `BootOptions.whenHeld` sets
   what a tab does when another tab still holds it: `"memory"` (the default)
   runs in memory with `reason: "another-tab"`, `"wait"` waits until the owner
   lets go, and `"take"` takes the workspace over. Before installing the pool
@@ -134,7 +134,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   does in memory.
 - **The workspace is a cache.** The browser may evict what a site keeps
   (Safari removes data a script wrote after seven days without interaction),
-  so the workspace in a browser is a cache of a log that should also live
+  so the workspace in a browser is a cache of a log that should also be stored
   elsewhere. `kapiExportWorkspace()` packs the engine's files and the context
   of every project among them into a workspace package (`kpz.KindWorkspace`,
   `kapi-workspace`): the files under `files/`, and per project a context
@@ -142,7 +142,7 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   `kapiImportWorkspace(bytes)` writes the files and merges each log, as
   `kapi store import` does, which rebuilds the project's stores. A terms
   store outside every project (one `kapi terms import --file` wrote, say) has
-  no log, so it travels as a terms bundle under `termstores/`, which the
+  no log, so it is stored as a terms bundle under `termstores/`, which the
   manifest maps to the store's path, and an import adds its concepts and
   relations to a store at that path. The stores in a project's `.kapi/` are
   projections of its log and stay out; so do the data root, `/tmp` and the
@@ -181,15 +181,15 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   and SQLite share the page's main thread. Arguments and result rows cross in
   one packed byte buffer per call. A failure comes back as SQLite's own message
   and extended result code.
-- **Where the databases live.** Named by absolute path, in the pool or, in
+- **Where the databases are stored.** Named by absolute path, in the pool or, in
   memory, in SQLite's `memdb` VFS. Every connection to one name shares the
-  database, and `ATTACH` by path reaches it, since the bridge makes its VFS the
+  database, and `ATTACH` by path opens it, since the bridge makes its VFS the
   default. In memory the bridge holds a connection of its own on each name, so
   a database outlives the pools that open and close it between commands. The
   engine names its data root `/.kapi-data` (`KAPI_DATA_DIR`), where the
-  workspace lives.
+  workspace is stored.
 - **The driver's profile.** `storage.DriverProfile()` reports one connection per
-  file, no WAL and no cross-process lock, and durability when the bridge says
+  file, no WAL and no cross-process lock, and durability when the bridge reports that
   its databases outlive the page (`__kapiSQL.durable`). The busy timeout is
   zero: a second connection's wait would spin the only thread, so a lock
   conflict reports `database is locked` at once. Code on these pools never holds
@@ -205,19 +205,19 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   busy timeout and fails with `database is locked`, which the browser reports at
   once. CI runs it beside `make test-wasm-stores`, and on push runs the host
   suite the same way (`make test-host-oneconn`).
-- **Database files belong to the driver.** The page's file system never sees a
-  database, so code that asks whether one exists, removes, renames or lists them
+- **Database files belong to the driver.** The page's file system never holds a
+  database, so code that checks whether one exists, removes, renames or lists them
   calls `storage.Exists`, `storage.Remove`, `storage.Rename`, `storage.List` and
   `storage.RemoveAll` rather than `os`. A database's directory still has to
   exist in the engine's file system, as it does natively.
 - **A database file a page adds.** A SQLite file in the engine's file system
   (one a reader uploads, say) is read into memory the first time a store opens
   its path, through `sqlite3_deserialize`, and writes go to the copy in memory.
-  The namespace answers for such files too, and `storage.Remove` deletes the
+  The namespace covers such files too, and `storage.Remove` deletes the
   file with the database, so a removed database stays removed. A
   file that is not a database fails to open with `file is not a database`, as
   it does natively; one with an unflushed write-ahead log beside it fails with a
-  message that says so.
+  message that reports the unflushed log.
 - **Row batches.** A query's rows cross 256 at a time, or about 1 MiB at a
   time when they are large.
 - **Word search.** The module carries SQLite's built-in FTS5 tokenizers and no
@@ -278,7 +278,7 @@ and returns a Promise of a JSON string.
   under that directory. `actor`, which only an apply takes, is
   `{kind, name, session}` with `kind` either `person` or `agent`. Without
   one, the sender is the one `kapi apply` records in the same environment: a
-  person, unless `KAPI_ACTOR` or an agent host's marker says otherwise. An
+  person, unless `KAPI_ACTOR` or an agent host's marker sets another sender. An
   agent's term, memory and recipe operations, its decisions other than a
   pre-review (`prereview`), an `if_match` of `*` and the `report` gate are
   refused as `not_permitted`, as they are over MCP.
@@ -293,8 +293,8 @@ and returns a Promise of a JSON string.
   than the source that a read's `editions` or an apply's operations name, as
   `kapi apply` reads one.
 - **Answers.** A request the service refuses, a change set that does not
-  decode included, resolves to a `kapi.change-result/v1` whose `error` says
-  why. The Promise rejects only for a failure the contract has no code for,
+  decode included, resolves to a `kapi.change-result/v1` whose `error` gives
+  the reason. The Promise rejects only for a failure the contract has no code for,
   such as a `project` that names no file. On the facade, `read` and
   `describe` throw `ChangeRefused`, which carries that result, and `apply`
   resolves to its result whatever the status.
@@ -342,14 +342,14 @@ service as the change contract's entry points.
   verbs; their help text carries the limitation.
 - **No MCP server.** `kapi mcp` is a recorded gap, and the build leaves the
   server out entirely: the host and cli files that import the MCP SDK are built
-  with `//go:build !js`, so neither the SDK nor a tool it would serve reaches
+  with `//go:build !js`, so neither the SDK nor a tool it would serve is compiled into
   the engine. `host/mcp_js.go` and `cli/mcp_js.go` stand in for the few names
   the rest of the build uses. `make test-wasm-stores` compiles the host's tests
   for the browser, so a host test that drives an MCP tool sits in a file built
   with `!js`: the `mcp_*_test.go` files, and the `*_mcp_test.go` files beside
   the tests they belong with.
 - **No plugin host.** `kapi plugin` is a recorded gap: a plugin is a separate
-  executable that kapi starts as a subprocess and reaches over gRPC, and a page
+  executable that kapi starts as a subprocess and calls over gRPC, and a page
   can do neither. The `host/pluginhost` files that start a plugin or talk to
   one (the daemon pool, the gRPC clients for formats, segmenters, comments and
   source connectors, the subprocess launches) are built with `//go:build !js`,
@@ -376,7 +376,7 @@ The same derivation feeds the docs: `scripts/gen-refs` reads
 `cli.BrowserUnavailableReason` for each command's runnable-in-browser badge, so
 the Command Reference cannot claim a verb runs in the lab when it does not.
 
-## Where the pieces live
+## Where the pieces are {#where-the-pieces-live}
 
 | Concern | Location |
 | --- | --- |

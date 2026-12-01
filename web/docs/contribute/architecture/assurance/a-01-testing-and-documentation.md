@@ -115,7 +115,7 @@ for _, tt := range tests {
 flows with real tools, and store operations. They run as part of `make test`
 without the `-short` flag.
 
-**End-to-end tests** live in `kapi/e2e`, behind the `e2e` build tag. `TestMain`
+**End-to-end tests** are in `kapi/e2e`, behind the `e2e` build tag. `TestMain`
 builds the `kapi` binary from the current source tree and each test exercises a
 complete user story against real files, asserting on the input and output of the
 commands themselves.
@@ -133,7 +133,7 @@ covered by ordinary colocated Go tests.
 **Face parity** holds the CLI, the MCP server and the desktop to one committed
 record of answers. `host/facetest` writes one fixture from one description and
 embeds one set of expected replies; each face's own suite builds the fixture,
-asks its own entry point (the cobra verb, the MCP tool or resource through a
+calls its own entry point (the cobra verb, the MCP tool or resource through a
 real server session, the desktop backend method), and compares. `make face-parity`
 runs the three; a known gap between two faces is pinned by a test that asserts
 it, so closing it fails the test that describes it.
@@ -145,7 +145,7 @@ TestExecutorCancellation -v`.
 ### Evals: three bands
 
 An eval measures something a unit test cannot assert: how well a model
-translates under kapi's context, whether an agent reaches for kapi at all,
+translates under kapi's context, whether an agent uses kapi at all,
 whether a converter keeps the text. What its numbers can mean depends on what it
 has under test, so the evals are split into three bands by subject, and within
 each band an eval sits beside the AD series describing what it measures:
@@ -156,7 +156,7 @@ each band an eval sits beside the AD series describing what it measures:
 | **Model** | a model's output, sampled | be tracked over time |
 | **Agent** | an agent's behaviour, scored per scenario | be read with its transcript, on a maintainer's machine |
 
-The evals live under `scripts/` as small Go programs, one directory each:
+The evals are under `scripts/` as small Go programs, one directory each:
 `checkeval` (the content checks), `conversioneval` (converter text
 completeness), `contexteval` (context-adherence lift), `batcheval` (the batch
 ceiling, [M-05](../multilingual/m-05-prompts-and-batching.md)), `priorabeval`
@@ -183,15 +183,14 @@ Published measurements follow these rules:
   message, tool call and tool result of every pass under
   `web/static/skill-eval/transcripts/`, fetched when a reader opens a row. The
   recorder scrubs workspace and home paths, and `make check-eval-publishable`
-  refuses a transcript carrying a credential shape.
+  rejects a transcript that contains a credential shape.
 - **An agent is confined.** Each scenario runs in a throwaway workspace with
   the project's own settings only, so a maintainer's installed skills and
   servers cannot leak into the measurement, and the subject checkout is
   extracted fresh per run because an agent mutates the tree it reads.
 
 None of the agent or model evals runs in CI: they drive real models and real
-agents and need local credentials, so the committed dataset is all a build ever
-sees. The dashboards are published under the site's **Tests & Evals** navigation.
+agents and need local credentials, so a build reads only the committed dataset. The dashboards are published under the site's **Tests & Evals** navigation.
 
 ### Check coverage and workflow evidence
 
@@ -257,7 +256,7 @@ The agent evaluation holds the integration fixed and measures what agents do
 with a project's context: whether they follow the rules a person holds, and
 whether what they record matches conventions the project keeps. It runs on a
 generated repository whose conventions, and one habit the project is
-inconsistent about, are written down as an answer key, and generation refuses
+inconsistent about, are written down as an answer key, and generation rejects
 pages that contradict the key. Scoring is deterministic and stated in code, a
 person's review of what agents recorded is collected as answers rather than
 inferred, and the parts that name product vocabulary sit in one place each. See
@@ -317,7 +316,7 @@ caught up is pending work rather than a defect.
 
 Architecture decisions are organized by concern and **updated in place** as
 subsystems evolve, rather than appended chronologically. Each one describes the
-current state of its subsystem; the history lives in version control.
+current state of its subsystem; the history is in version control.
 Implementation notes hold tactical detail (schemas, algorithms, routes) that
 would otherwise bloat a decision document.
 
@@ -332,11 +331,11 @@ left out of this decision; see
 
 Demo assets for the site come from one authored unit compiled into two artifacts:
 
-1. **The walkthrough prompt** is what a human writes. Each lives at
+1. **The walkthrough prompt** is what a human writes. Each is at
    `web/walkthroughs/{id}.md` with YAML frontmatter declaring an ordered scene
    list, each scene carrying an id, a kind, a binary, fixtures, and a
    `smoke_contract` of commands to re-run for regression. The prose sections are
-   the source of truth for everything the published page says.
+   the source of truth for everything on the published page.
 
 2. **The interactive embed** is generated from the companion
    `web/walkthroughs/{id}.scene.yaml`. `scripts/walkthrough-gen/gen.ts` compiles
@@ -433,7 +432,7 @@ Before committing a change that affects documented behavior:
 
 ## Consequences
 
-- Documentation lives alongside code, so it moves with the feature.
+- Documentation is stored alongside code, so it changes with the feature.
 - Two-audience separation gives clear navigation without a second site.
 - Architecture decisions and implementation notes are readable both in-repo and on
   the published site.
@@ -446,7 +445,7 @@ Before committing a change that affects documented behavior:
 - The pyramid buys coverage at every level with the appropriate speed and cost
   trade-off, and the build-tagged end-to-end suite stays out of the ordinary test
   run.
-- An eval's band says what its number can be used for, and a published number
+- An eval's band states what its number can be used for, and a published number
   carries the temperature it ran at and the transcript behind it.
 - The site translates itself through the same loop it documents, so a gap in
   extraction shows on the page before a user reports it.
@@ -462,4 +461,4 @@ Before committing a change that affects documented behavior:
 - [S-02: Kapi Desktop](../surfaces/s-02-kapi-desktop.md): the desktop surface and its tests
 - [S-03: Agent surfaces](../surfaces/s-03-agent-surfaces.md): the skill and MCP evals in the agent band
 - [Testing guide](/contribute/testing): how to write tests for a new format or tool
-- [CDN assets](/contribute/implementation/repo/cdn-assets): where the generated assets live
+- [CDN assets](/contribute/implementation/repo/cdn-assets): where the generated assets are stored

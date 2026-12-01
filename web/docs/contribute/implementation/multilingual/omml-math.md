@@ -153,7 +153,7 @@ LaTeX serialization consults three lookup tables, all in `opdict.go`:
   `̄`→`\bar`, `⃗`→`\vec`, …).
 
 A glyph absent from a table falls through to its literal text (operators) or to a
-documented default (accents → `\hat`). `knownFuncs` (in `latex.go`) governs
+documented default (accents → `\hat`). `knownFuncs` (in `latex.go`) determines
 whether a `Function.Name` renders as a backslash command (`\sin`) or
 `\operatorname{…}`.
 
@@ -168,7 +168,7 @@ is a byte-offset splice, implemented in `nor.go`.
 `scanNorTexts` streams the namespace-wrapped fragment with a second, independent
 `xml.Decoder` and tracks three booleans: `inRun` (inside `<m:r>`), `isNor`
 (an `<m:nor/>` seen inside the current run), and `inMT` (inside `<m:t>`). When
-character data arrives inside a nor-flagged `<m:t>`, it records the span. The
+character data is read inside a nor-flagged `<m:t>`, it records the span. The
 byte range is taken from `xml.Decoder.InputOffset()`:
 
 - `mtStart` is captured at the `<m:t>` start element, i.e. the offset *just

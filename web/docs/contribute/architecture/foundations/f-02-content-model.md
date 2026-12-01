@@ -66,7 +66,7 @@ a generic bold tag.
 ### The embedded-content challenge
 
 Documents frequently contain content in a different format: HTML inside JSON
-values, HTML in XML CDATA, Markdown in spreadsheet columns. A reader that sees
+values, HTML in XML CDATA, Markdown in spreadsheet columns. A reader that reads
 only `"<p>Hello <b>world</b></p>"` as a flat string misses the inline formatting
 and produces worse results downstream.
 
@@ -175,7 +175,7 @@ A Block holds its content as peer **editions**: the edition the document is
 written in, and one more for every translation, tone or channel a reader or a
 tool attached. Each edition is one run sequence: the whole content,
 unsegmented. There is no `Segment` container: most blocks *are* a single string
-and its translations, and the model says exactly that. When
+and its translations, and the model represents exactly that. When
 a workflow needs sentence boundaries (a review surface, exact-match memory keys,
 XLIFF or TMX export), a tool computes them and attaches a segmentation overlay.
 The overlay layers over the runs; the runs are never repartitioned, so
@@ -233,7 +233,7 @@ on the edition the block was read in: `TargetSegmentation(locale)` and
 `SetTargetSegmentation(locale, spans)` reach a translation's segmentation by
 the locale the target accessors take, the empty locale included.
 
-One set of accessors reaches every edition by its key: `Edition(k)`,
+One set of accessors addresses every edition by its key: `Edition(k)`,
 `SetEdition(k, e)`, `SetEditionStatus(k, s)`, `RemoveEdition(k)`,
 `EditionKeys()`, `EachEdition`, `NativeEditions()` and `Authoritative(policy)`,
 the edition every other one is derived from. With no policy that is the first
@@ -242,7 +242,7 @@ source language its recipe declares. The zero key and the source language name
 the edition the block was read in, and a same-language edition with a tone or a
 channel (`en;channel=short`) is an edition of its own. A bilingual file whose
 two languages are one (an XLIFF file from en-US to en-US) holds an edition under
-the source language; that key then reaches it, and the zero key alone reaches
+the source language. That key then addresses it, and only the zero key addresses
 the source. `SetEdition` on the edition a block was read in is an edit, and the
 block keeps the source as read (`SourceAsRead`); a status stamp goes through
 `SetEditionStatus`, which changes the status alone. `EditionKeys()` lists the
@@ -250,7 +250,7 @@ keys in a stable order, and `EachEdition` visits every edition once without
 sorting, the one the block was read in first, for loops over many blocks.
 `TargetEdition(locale)`, `SetTargetEdition(k, e)` and the locale accessors
 (`TargetText`, `SetTargetRuns`, …) address the editions other than the one the
-block was read in; there the source language reaches an edition only when the
+block was read in. There the source language addresses an edition only when the
 block holds one of its own, and `EachTargetEdition` visits each under the key it
 is filed under.
 
@@ -268,7 +268,7 @@ by content. `BasisStanding` matches a derivation from the source the same way:
 where the edition it names is the one the block was read in, or a language the
 block holds no edition in, it reads current while any of those revisions is the
 basis. `TranslateAfterLevel.AdmitsDerivation(b, from)` is the derivation
-gate: an edition is derived from `from` only once `from` reaches the level on
+gate: an edition is derived from `from` only once `from` is at that level or above on
 the ladder of its role.
 
 Code outside `core/model` reads and writes editions through these accessors, so
@@ -321,8 +321,8 @@ declares which a tool consumes and produces.
 
 A property whose key begins with `@` is **advisory**: carried on the block but
 skipped when hashing. Readers use it for derived locators (the line a block
-starts on, a byte offset): anything that says *where to find this* rather than
-*what this is*. A locator moves whenever anything above it moves, so folding one
+starts on, a byte offset): anything that records *where to find this* and not
+*what this is*. A locator changes whenever anything above it changes, so folding one
 into the context hash would make an untouched block report as changed every time
 a blank line was added earlier in the file.
 
@@ -451,9 +451,9 @@ same `Origin` record; the source's is held in the block's source-origin
 annotation (`SourceOrigin`), which every wire and store carries.
 
 **What governed it.** `Origin` records *how* a target was produced and
-*what governed it*: the `Profile` and `ProfileVersion` in force, and a
+*what governed it*: the `Profile` and `ProfileVersion` that applied, and a
 `ContextFingerprint`, a hash of the rendered voice guidance and the terms as they
-actually reached the producer. That second half cannot be reconstructed after the
+were passed to the producer. That second half cannot be reconstructed after the
 fact, because a profile is edited in place and terms carry no version of their
 own, so it is stamped at production time or lost. The fingerprint is a change
 detector, not a snapshot: it answers "have the governing inputs moved since this
@@ -467,7 +467,7 @@ written under one context share a fingerprint whichever engine produced them and
 fall stale together when the context moves. A recycled memory hit resolves its
 *own* fingerprint from the context governing the collection at fill time rather
 than inheriting the matched entry's approving one: a fill asserts the entry as
-valid under the governance in force now, so it must fall stale when that
+valid under the governance that applies now, so it must fall stale when that
 governance moves. Pseudo-translation takes no governing context and stamps none.
 See [C-05: Freshness and the composite ref](../context/c-05-freshness.md).
 
@@ -509,8 +509,8 @@ the run sequence without rewriting it.
 The split is by **origin**. A run records what the source document
 structurally contained; an overlay records what something concluded about it.
 So a conclusion never becomes a run, however a format happens to spell it: an
-XLIFF `<mrk type="term">` arrives as a term overlay span rather than as a run
-kind, and a term this engine locates leaves as a `<mrk>` the writer draws around
+XLIFF `<mrk type="term">` is read as a term overlay span, not as a run
+kind, and a term this engine locates is written as a `<mrk>` the writer draws around
 runs it does not alter. Because marking is a projection at write time and a
 reading at parse time, the same content round-trips through a format that
 carries marks and one that carries none. What a writer will draw is a declared
@@ -525,7 +525,7 @@ type Span struct {
 }
 ```
 
-`Anchor` is the one type that says where inside a block something is, and every
+`Anchor` is the one type that records where inside a block something is, and every
 producer records positions with it: overlays, check findings, and the stand-off
 annotations an [overlay sidecar](/reference/serialization/overlays) carries.
 It addresses one of four things, discriminated by `Kind`: the whole block, one
@@ -559,7 +559,7 @@ them into structure:
 
 - **Segmentation is opt-in and dynamic.** Nothing segments by default; a tool
   computes boundaries and writes a `segmentation` overlay. Whole-block content is
-  the norm, which is also what document-level translation wants for coherence. The
+  the norm, which is also what document-level translation needs for coherence. The
   engine is pluggable and selected per run; see
   [M-02: Segmentation](../multilingual/m-02-segmentation.md).
 - **It is reversible by construction.** Desegmentation is "drop the overlay."
@@ -604,7 +604,7 @@ opener's behavior. `SubRun` references a subblock produced by a subfilter;
 themselves `[]Run`.
 
 Three fields double as **portable cross-format carriers**, so a writer for a
-format that knows nothing about the source markup can still re-synthesize the
+format that has no model of the source markup can still re-synthesize the
 construct natively:
 
 - **`Attrs`** holds canonical, format-neutral attributes: `href`, `src`, `alt`,
@@ -629,7 +629,7 @@ The `Type` field draws on a **vocabulary**: a registered, data-defined type syst
 that maps format-specific markup to format-independent semantic types grouped by
 namespace prefix: `fmt:` for formatting, `link:` for linking, `media:` for
 media, `struct:` for structural constructs, `code:` for non-modifiable inline
-tokens, `entity:` for named entities. A vocabulary entry says what a type means,
+tokens, `entity:` for named entities. A vocabulary entry defines what a type means,
 how it renders and is labeled, and what a translator may do with it. The
 authoritative catalog of types, and the file format for defining new ones, are the
 [Vocabularies](/framework/vocabularies) concept page and the
@@ -721,7 +721,7 @@ Two consequences fall out of the convention:
 
 1. **There is no single "translator format."** A user editing in the visual editor
    sees nested chips with semantic formatting; the same Block in an external
-   editing tool arrives as XLIFF `<pc>`; the same Block sent to a model goes as a
+   editing tool is exported as XLIFF `<pc>`; the same Block sent to a model goes as a
    placeholder or semantic-HTML projection. The structural Block is identical.
 2. **Extensions follow the same rule.** A new reader, a new extractor, a new
    translator surface: each emits `[]Run` and lets the existing projections serve

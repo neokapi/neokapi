@@ -15,11 +15,11 @@ roles, secrets) with protected placeholders before content is sent to a model or
 to an external tool, and restores the originals afterwards. The defining property
 is **locality**: the original value never leaves the machine. Detection runs
 offline by default, the replacement carries only a coarse category, and the
-original-to-placeholder mapping lives in a local vault that is never serialized
+original-to-placeholder mapping is in a local vault that is never serialized
 into the content handed to a tool, a prompt, or an exchange file.
 
 The capability is framework-native, a peer of pseudo-translation and
-search-and-replace: it lives under `core/redaction/`, as two pipeline tools
+search-and-replace: it is under `core/redaction/`, as two pipeline tools
 (`redact` / `unredact`), a built-in secure-translate flow, and integration with
 extract, merge and ingest.
 
@@ -31,7 +31,7 @@ individuals, confidential roles. The requirement is two-sided. The sensitive
 text must be absent from anything that leaves the machine, **and** the finished
 translation must read naturally with the originals back in place.
 
-A find-and-replace cannot meet this. It either leaks, because the mapping travels
+A find-and-replace cannot meet this. It either leaks, because the mapping is stored
 with the document, or it loses the ability to restore, because there is no record
 of what was replaced. The content model already has the right primitive, the
 placeholder run, whose semantics name redaction as a use case, and the streaming
@@ -53,7 +53,7 @@ the defaults.
 
 ### The locality guarantee
 
-The original lives only in a **vault**, never in the content. Three backings, one
+The original is stored only in a **vault**, never in the content. Three backings, one
 per lifetime:
 
 | Backing | Where | For |
@@ -99,7 +99,7 @@ less than the whole of `.kapi/`, before anything is withheld into it.
 
 For model calls the guarantee is *structural*, not advisory: a block with inline
 codes is rendered through the placeholder protocol, which presents each
-placeholder as an opaque token (the model sees neither the original nor even the
+placeholder as an opaque token (the model receives neither the original nor even the
 visible label), and the return is matched back to the source run by id, so the
 placeholder survives the round trip with full fidelity
 ([M-05](../multilingual/m-05-prompts-and-batching.md)).
@@ -122,22 +122,22 @@ The package works on tokens from there on, so merge restores by visible token
 within the block, in every plural form and select case
 (`redaction.RestoreTree`), as it does for PO, keyed by the file's name in the
 package and the block ID. The block IDs of the redacted file are those of the
-original: extract reads both and refuses the file when they differ, since merge
+original: extract reads both and rejects the file when they differ, since merge
 matches by block. The same detector then reads the redacted bytes and the text
-of every redacted block, and extract refuses the file when it finds a value:
-one in the markup or in a field the reader does not extract, which the redact
-step never sees, or one across an inline code, where `redaction.Redact` skips
-a match. A policy that detects entities is refused before anything is read,
+of every redacted block, and extract rejects the file when it finds a value.
+The value can be in the markup or in a field the reader does not extract, which the redact
+step never reads, or across an inline code, where `redaction.Redact` skips
+a match. A policy that detects entities is rejected before anything is read,
 since extract runs no entity-extract step to find them.
 
 The manifest records `redaction.vaultId` (`kpz.Redaction`), and the vault file
 records the same ID. The vault stays where the route keeps its originals: the
 project's batch vault, named by its ID, for `kapi extract --format kpz`, and
-`<package>.vault` beside the package for an extract from source files, which
-refuses to replace a vault already at that path. A workspace cache carries the
+`<package>.vault` beside the package for an extract from source files. The
+extract does not replace a vault already at that path. A workspace cache carries the
 record in its metadata, with the package's kind, interchange task and each
 file's project path, and a pack writes them back, so a package that a receiver
-ran a tool over and packed still merges as what it is. `kapi merge` refuses a
+ran a tool over and packed still merges as what it is. `kapi merge` rejects a
 redacted package before it writes anything when the vault is absent or its ID
 differs (`host.packageVault`); a vault that records no ID is refused the same
 way. Merge then restores through the batch-vault path for an interchange
@@ -183,7 +183,7 @@ Detection produces spans, byte offsets plus a category, consumed by
 
   **Conditional requirement, not a new schema language.** Two distinct
   requirements are in play and neither needs a condition DSL. The *resource*
-  requirement (named-entity recognition implies a credential) lives statically
+  requirement (named-entity recognition implies a credential) is declared statically
   on `entity-extract`; `redact` calls no provider and declares no requirement of
   its own, so enabling a category adds none to redact. You add the extraction
   tool to the flow, which is composition. The *input* requirement (redact needs
@@ -202,7 +202,7 @@ produces an edit plan (the span-to-replacement edits plus the originals to
 vault), and the framework applier rewrites the source. Because the plan is a
 known span-to-replacement map, the applier **rebases** the surviving
 run-anchored source overlays onto the redacted runs in one pass: a term
-annotation from an upstream tool follows the rewrite and still reaches downstream
+annotation from an upstream tool follows the rewrite and is still passed to downstream
 steps, while a span overlapping a redacted span, including the consumed entity
 spans, is dropped. The applier vaults the originals as it replaces, so source
 rewrite and secret capture are atomic.
@@ -253,7 +253,7 @@ same shape: a declaration that sets `rules`, `detectors` or `placeholder`
 without `enabled: true` fails the recipe load. Content in no file (an MCP call's text) falls under the defaults.
 
 A policy with one reader is a policy that fails open everywhere else, so the
-policy is read at every point content can leave, and each reader asks for the
+policy is read at every point content can leave, and each reader looks up the
 policy of the file it holds:
 
 1. **`kapi extract`** resolves it per source, before it reads any, and applies
@@ -261,7 +261,7 @@ policy of the file it holds:
    `--redact` and `--redact-rules` flags layer over the policy each source
    resolves. Redaction runs **before** memory pre-fill, so
    the content memory is queried with redacted text and pre-fills targets from
-   it, and no sensitive value reaches the emitted file by way of a memory match.
+   it, and no sensitive value is written to the emitted file by way of a memory match.
    On `kapi merge` the incoming source is always restored, so per-block
    staleness compares original against original; the target is restored unless
    `--no-restore` is set.
@@ -274,12 +274,12 @@ policy of the file it holds:
    flow that sends source to a remote destination without a `redact` step**
    (`FlowDefinition.CheckRedactionCoverage`, enforced in flow placement). This is
    a gate rather than an implicit rewrite: silently inserting a step into a
-   user's flow would change what their flow means, while refusing to run it says
-   so. A project flow's tools are built once for every file of a pass, so the
+   user's flow would change what their flow means, while refusing to run it makes
+   the problem visible. A project flow's tools are built once for every file of a pass, so the
    gate holds it when any declaration turns redaction on
    (`KapiProject.DeclaresRedaction`); a built-in flow built for one input file
    is held when a policy covers that file. A project flow's input set splits
-   by the policy that governs each file (`groupInputsByBinding`), and a
+   by the policy that applies to each file (`groupInputsByBinding`), and a
    `redact` step that names no `rules_path` or `rules` of its own redacts each
    part under that part's policy (`App.applyFlowRedaction`); a step that names
    its own rules keeps them. `kapi run`, `kapi up` and its plan reach the step
@@ -297,7 +297,7 @@ policy of the file it holds:
    file is read, and `unredact` after it. A `.kpz` package is one chain over
    every file it holds, so under a collection's or an item's policy such a run
    is refused. The originals ride on the
-   block in between as they do in `secure-translate`. The tools a run reaches
+   block in between as they do in `secure-translate`. The tools a run calls
    read the whole block, so the step is configured for it (`WholeBlock`): it
    redacts blocks marked not translatable, and each target locale's runs under
    tokens of their own. Detection reads a run sequence's own text runs, the
@@ -311,7 +311,7 @@ policy of the file it holds:
    detects entities is refused, because entity detection reads annotations an
    extraction step leaves and a run of one tool has none. A tool with no
    declared contract (no registry entry, or a schema with no `toolMeta`) is
-   refused before it reads a block, because nothing says whether it calls a
+   rejected before it reads a block, because nothing declares whether it calls a
    provider: over a file a policy covers, and over a `.kpz` package in a
    project that declares any policy. A tool that calls no provider runs alone. The chain each run builds is held to
    `CheckRedactionCoverage` and `CheckPlacement`, so a run without the redact
@@ -335,18 +335,18 @@ policy of the file it holds:
    only, and each chunk is redacted under that policy before the model reads
    it. Each chunk then carries that policy and the values read back from the
    vault, so the rest of its requests is redacted as below.
-6. **The operation log.** The record of an applied edit travels to every
+6. **The operation log.** The record of an applied edit is sent to every
    context backend the project shares its context through, so the recorder
    redacts the runs and the note it keeps of each document under that
    document's policy, vaulting each run sequence under the edition and revision
    it belongs to, and leaves the change set as sent out of every record of a
    project that declares a policy
    ([C-03](c-03-context-store-and-graph.md#edits-are-recorded-as-content-edit)).
-   A document the recorder knows by key alone is looked up in the document
+   A document the recorder has only by key is looked up in the document
    index. One whose file it still cannot name falls under every policy the
    recipe declares: under one, it is redacted with it; under several, its
-   record keeps revisions and hashes only and the workspace home refuses to
-   keep it, because successive passes of the redact tool number their tokens
+   record keeps revisions and hashes only and the workspace home does not
+   store it, because successive passes of the redact tool number their tokens
    alike and would overwrite each other's originals in the vault.
    A translation with no file is kept in the log itself (the workspace home),
    so its record is redacted the same way and the workspace home restores the
@@ -458,7 +458,7 @@ nothing, where it keeps markup in place.
 
 Not covered:
 
-| Path | What reaches the provider |
+| Path | What is sent to the provider |
 | --- | --- |
 | Media payloads (media-refine's image crop, speech clip, video frame) | The media as recognised; the rules match text, and a crop or clip holds none |
 | Machine-translation plugin engines (`translate` with an MT provider) | The redacted block, each withheld value a placeholder element; no term rules, voice profile or other project text. The request goes through the plugin's provider, not `aiprovider.Redacting`, so anything the plugin sends beyond it is outside the policy |
@@ -479,9 +479,9 @@ Not covered:
 
 Redaction is binary at each reader: a span is either withheld or it is not. The
 design it points at is **clearance**, governance at a point over a ladder of
-destinations, where the local working tree sees originals and each further
+destinations, where the local working tree holds originals and each further
 destination needs explicit clearance to. Nothing in the tree expresses a
-clearance level yet; the exclusion the vault encodes lives in its placement and
+clearance level yet; the exclusion the vault encodes is in its placement and
 in this decision rather than in a policy anyone can write down.
 
 ## Rationale

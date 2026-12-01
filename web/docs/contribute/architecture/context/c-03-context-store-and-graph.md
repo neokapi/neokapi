@@ -2,7 +2,7 @@
 id: c-03-context-store-and-graph
 sidebar_position: 3
 title: "C-03: The context store and graph"
-description: "Architecture decision: a project keeps two databases. The projection of its working tree is the checkout's own, at work/store.db in the checkout's state directory under the data root; its authored context lives in a workspace outside every checkout, one database per project, beside the workspace's project registry and context graph."
+description: "Architecture decision: a project keeps two databases. The projection of its working tree is the checkout's own, at work/store.db in the checkout's state directory under the data root; its authored context is in a workspace outside every checkout, one database per project, beside the workspace's project registry and context graph."
 keywords: [workspace, context store, store.db, context graph, graph_nodes, graph_edges, project registry, projection, backend, neokapi, architecture decision]
 ---
 
@@ -18,7 +18,7 @@ derived from the working tree by long transactions that rewrite large parts of
 it, so it belongs beside the tree it describes and a second checkout of the same
 project keeps one of its own.
 
-The **context store** lives in a **workspace**, outside every checkout: the
+The **context store** is in a **workspace**, outside every checkout: the
 terms, the voice profiles, the content memory, the decision ledger and the
 document adoptions ([C-04](c-04-block-state-and-decisions.md)), the block
 history of every recorded edit, and the project's settings: team
@@ -39,7 +39,7 @@ rows it wrote. Those stores are **projections** of the log:
 `core/projector` is their only writer, and `kapi store rebuild` empties them
 and replays the log into the same rows, starting from the latest checkpoint.
 
-A question that reaches across the two files is one query. `projectdb.DB.Join`
+A question that spans the two files is one query. `projectdb.DB.Join`
 opens the context store beside the projection on one read-only connection, so
 *which blocks use this term, in which collection, at which coordinate, and which
 of them are established?* is answered in one pass.
@@ -100,9 +100,9 @@ Cross-project graph queries use `workspace.db`, where node identities include
 project scope ([Node identity carries the scope tuple](#node-identity-carries-the-scope-tuple)).
 Queries for data outside the graph read the relevant project databases.
 
-### Where the authoritative copy lives is a backend
+### A backend holds the authoritative copy {#where-the-authoritative-copy-lives-is-a-backend}
 
-`core/workspace.Backend` is where a workspace's authoritative copy lives:
+`core/workspace.Backend` is where a workspace's authoritative copy is stored:
 
 | Method | What it answers |
 | --- | --- |
@@ -110,7 +110,7 @@ Queries for data outside the graph read the relevant project databases.
 | `Registry` | the workspace-wide database: registry, graph, operation log, widened rules, agent sessions |
 | `Project` | one project's context store, created on first use |
 | `Forget` | drop one project's context store |
-| `Record` | append operations, minting an id for each that arrives without one; an id or content address the log holds is not written twice |
+| `Record` | append operations, minting an id for each one received without an id; an id or content address the log holds is not written twice |
 | `RecordIf` | `Record`, appending only while each named subject's last operation is still at the position the writer read (`ErrHeadMoved` otherwise) |
 | `SubjectHead` | the local position of the last operation on one subject of one project |
 | `Since` | read operations back from a local arrival position |
@@ -170,17 +170,17 @@ sorts before. A **push** writes the project's operations the remote is not
 known to hold as new segments, with the blobs they name, and a checkpoint once
 the remote has gained `CheckpointEvery` operations since its last. An operation
 names its blobs in its payload's top-level `blob` field and `blobs` list
-(`workspace.BlobRefs`), so an edit's kept runs travel with it. A first pull
+(`workspace.BlobRefs`), so an edit's kept runs are synced with it. A first pull
 into a log that holds nothing of the project starts from the newest checkpoint
 whose segment list covers every operation up to it, and still merges every
-segment, so the history travels. The kinds `projector.LocalKinds` names never
-leave the machine: the project's registration and its removal
+segment, so the full history is synced. The kinds `projector.LocalKinds` lists are never
+synced to another machine: the project's registration and its removal
 (`project.register`, `project.forget`) and its checkpoints. A rule a person
 widened to the whole workspace is a `rules.write` operation recorded under the
-project that decided it, so it travels with the project and every machine that
-pulls it holds the rule in its own workspace.
+project where it was set. It is synced with the project, and every machine that
+pulls it stores the rule in its own workspace.
 
-What the workspace knows about a remote is kept in `workspace.db`, keyed by the
+What the workspace records about a remote is kept in `workspace.db`, keyed by the
 project and the remote: the operation ids the remote holds, the segments read
 and whether they are merged, and the last contact. That is what the sync line
 every context answer and `kapi status` carry is counted from (`N to push, M to
@@ -291,11 +291,11 @@ sandbox, a read-only mount, a workspace owned by another account. Under WAL that
 counts as a write, because SQLite creates the write-ahead log's shared-memory
 index beside the database on the first connection.
 
-`storage.OpenReadOnly` answers it: the database is opened where it is with
-writes disabled, and where SQLite refuses that, it and its log are copied to a
+`storage.OpenReadOnly` handles this case. The database is opened in place with
+writes disabled. Where SQLite rejects that, the database and its log are copied to a
 writable temporary directory that is deleted when the handle closes. The
-workspace then reports itself read-only, answers reads, and refuses a write with
-`workspace.ErrReadOnly` rather than losing it somewhere the caller cannot see.
+workspace then reports itself read-only, serves reads, and rejects a write with
+`workspace.ErrReadOnly`, so no write is lost where the caller cannot see it.
 
 ### A synchronized folder is refused
 
@@ -348,9 +348,9 @@ project's context store, and a store that has applied nothing starts after the
 project's latest one, so a project registered again begins with an empty
 context. A rebuild starts there too. The operations before the removal stay in
 the log for history and count as not held: the log records one again after the
-removal when it arrives again (`Record`, by id or content address), a pull
+removal when it is received again (`Record`, by id or content address), a pull
 counts it as new, and a push leaves out everything before the removal. The
-removal also clears what the workspace knew about the project's remotes, so a
+removal also clears what the workspace recorded about the project's remotes, so a
 project imported or pulled again after a reset gets its context back.
 
 Each step carries its rows with every timestamp the store would take from the
@@ -361,8 +361,8 @@ well inside the 64 MiB bound. A pass that writes many rows (an import, a
 convergence run's absorbed record) collects them into one batch, recorded as one
 operation per store.
 
-Applying a `voice.write` step puts each profile it carries. A profile the store
-lacks is created, and a profile it holds is updated when what the profile says
+Applying a `voice.write` step writes each profile it contains. A profile the store
+lacks is created, and a profile it holds is updated when the profile's content
 differs, with the replaced version archived. A writer that records into the
 project's log without a checkout of its own, such as a shared server, builds
 the operation with `projector.VoiceWrite`. That writer cannot know which
@@ -399,7 +399,7 @@ A **checkpoint** keeps a rebuild short. `Projector.Checkpoint`, behind
 (rows, their rowids and the AUTOINCREMENT numbering), with the project's widened
 rules, into a `.kpz` of kind `kapi-checkpoint`, stores it as a blob and records
 a `checkpoint.write` operation naming it and the last operation it includes. A
-table whose rows run past 1 MiB, the block history above all, travels in parts
+table whose rows run past 1 MiB, most often the block history, is stored in parts
 instead: blobs of at most 16 MiB the checkpoint names (`kpz.CheckpointPart`),
 so no file a checkpoint is made of grows with the project's history. A push
 writes the parts to the remote's `blobs/` before the checkpoint, and a first
@@ -415,7 +415,7 @@ reports it.
 A log written before an operation kind was retired still holds operations of
 that kind, because the project resets data rather than migrating it. A rebuild
 leaves them out and counts them (`RebuildReport.Retired`, from
-`projector.RetiredKinds`), and `kapi store rebuild` says how many it left
+`projector.RetiredKinds`), and `kapi store rebuild` reports how many it left
 out: `unit.record`, the ledger's entries before they were `decision.record`,
 is one, and `kapi store import` reads the decisions in again from the shards.
 
@@ -437,7 +437,7 @@ named on the command line are listed with the reason.
 
 ### Edits are recorded as content.edit {#edits-are-recorded-as-content-edit}
 
-Text lives in its home: the file in a checkout. What happened to it lives in
+Text is in its home: the file in a checkout. What happened to it is in
 the log. An applied edit is a `content.edit` operation per document it
 changed, and the projector writes it into the **block history**
 (`core/history`, the `block_history` table): one row per edition the edit
@@ -453,9 +453,9 @@ a recorded write before an observed one. `LastWrite` and `Latest` read the
 most recent change to one edition or to every edition of a document (or to
 the editions `Latest` is given) in one pass over the document's history, and
 `Edition` and `Document` read the changes back, most recent first. A read of
-the change service that shows at most a page of blocks asks `LastWrite` for
-each edition it shows, so its cost follows what it shows; a longer read asks
-`Latest` once for the editions its blocks hold. Either way a read asks
+the change service that shows at most a page of blocks calls `LastWrite` for
+each edition it shows, so its cost scales with what it shows. A longer read calls
+`Latest` once for the editions its blocks hold. Either way a read calls
 `Wrote` only for an edition whose most recent change did not leave the
 revision it holds. The file stays the only copy of its text and the log keeps
 facts about it, keyed by revisions that hold on every branch where the content
@@ -475,7 +475,7 @@ made it (the tool's stamp, or the run's only tool, the counter a convergence
 pass adds left out), and, as the row's producer,
 the stamp the producing tool left (provider, model, and the governing context
 fingerprint), which a file of strings has nowhere to keep. The block history is
-therefore where the loop's basis lives: coverage grades an undecided
+therefore where the loop's basis is stored: coverage grades an undecided
 translation by the tool's write that left it, a decision on such a translation
 starts from that write, the review context names the producer of a translation
 a flow wrote, and the staleness gate reads the producer from the latest write
@@ -483,7 +483,7 @@ a flow wrote, and the staleness gate reads the producer from the latest write
 ran, so a source edited while the run worked reads as drift. A run that
 reproduces a person's or an agent's wording records nothing over their write.
 `kapi pull` records a venue's translation with a basis only where the venue's
-record says it was made from the source the checkout holds
+record states it was made from the source the checkout holds
 (`host.WithStatedBases`); any other pulled translation is made from wording
 this checkout does not hold, and is recorded with none.
 Kapi Desktop, `kapi apply`, ksed, the MCP edit tools and the browser engine
@@ -511,13 +511,13 @@ edition whose revision no recorded change left was changed by something that
 recorded nothing, and the read records it as one hash-only `content.edit` for
 the document, with the actor `external` and the origin `observed`, starting
 from the revision the history last recorded. A revision an earlier change left
-is explained, so a checkout of another branch records nothing. The read asks
-when it ends rather than when it starts (`history.Store.Reached`), so a writer
+is explained, so a checkout of another branch records nothing. The read checks the history
+when it ends, not when it starts (`history.Store.Reached`), so a writer
 in another process that recorded its own change while the read ran explains
 it; and an observed change that lands after such a writer's record never takes
 the revision from it. An edition the history has never recorded is left alone.
-A history shows an observed change with no actor, since nobody knows who made
-it, and it carries no basis, so the translation reads as made from no recorded
+A history shows an observed change with no actor, since the author is unknown,
+and it has no basis, so the translation reads as made from no recorded
 source. A flow's read of the document it has just committed is left
 unobserved (`change.Unobserved`), because the flow records that change itself,
 and so is every read of a run that prints its change set instead of writing
@@ -562,7 +562,7 @@ An edition with no file has the log as its home. Under
 `defaults.materialize: on-converge` a locale's files appear only when it clears
 its ship gate, so a held-back locale's drafts, the edits a person or an agent makes
 to them, and the drafts a gated run produced that `kapi merge` has not
-delivered all live in the **workspace home** (`core/workhome`), outside the
+delivered all are in the **workspace home** (`core/workhome`), outside the
 checkout, until a delivery writes them to the files the recipe names.
 
 Each write to such an edition is one `content.edit` that carries the result:
@@ -592,7 +592,7 @@ a subject's writes in id order. A write advances the head when it was staged on
 the head it finds there (its base); otherwise it is **divergent** and changes
 nothing. Two machines that wrote one edition from one head therefore reach the
 same head after their logs merge, whichever log received which write first: a
-write that arrives with an id before the latest one folded makes the projector
+write received with an id before the latest one folded makes the projector
 fold the subject again from every write the log holds for it. A pull then
 **rebases** (`Projector.RebaseWorkspace`, called by the projector's syncer
 after it applies what a pull merged): a divergent write each of whose blocks
@@ -610,9 +610,9 @@ a person or an agent, is recorded rather than reported unchanged and nothing
 more (`change.ContestedSession`). A delivery's release of the whole edition
 settles every conflict on it.
 
-The recipe picks an edition's home. The file home reaches the workspace home
+The recipe selects an edition's home. The file home uses the workspace home
 through a keeper (`filehome.Keeper`): under `on-converge` a translation whose
-file does not exist lives in the workspace home whether or not the workspace
+file does not exist is stored in the workspace home whether or not the workspace
 holds anything of it yet, so a change set never delivers a file the ship gate
 withholds; under `manual` it is written to its file, unless the workspace still
 keeps a draft of it. Its reads and change sets go through the keeper with
@@ -726,7 +726,7 @@ Node labels:
 | `coordinate` | a point on the structural axes, a `(profile, channel)` pair | vocabulary |
 
 The coordinate node is the structural pair only. A collection's declared axes
-(brand, mode, and whatever else a recipe names under `coordinates:`) travel on
+(brand, mode, and whatever else a recipe names under `coordinates:`) are sent on
 its context entry over the wire and are folded into that entry's hash
 ([C-02](c-02-coordinates-and-governance.md)); they are not properties of the
 coordinate node, and the graph's coordinate queries take the profile and the
@@ -757,16 +757,16 @@ document by the durable key the ledger's view records
 into the path the block cache files blocks under before joining.
 
 The term is a discriminator because a concept holds several spellings and a
-project reaches for one of them: a block still saying the deprecated word is a
-different finding from one saying the preferred word, and folding both onto one
+project uses one of them. A block that still contains the deprecated word is a
+different finding from one that contains the preferred word, and folding both onto one
 edge would leave the graph with a status to choose between. So the edge records
 the status of the term it names, and carries that term's own window, which is
 what makes *is this discouraged* answerable as *is it discouraged here*. The
 standing is a property of the concept at a coordinate, never of the word: the
-same block answers differently before and after a deprecation date, and inside
-the market a deprecation reaches versus outside it.
+same block gives a different result before and after a deprecation date, and inside
+the market a deprecation applies to versus outside it.
 
-The `governed_by` edge is where governance stops being re-derived. It carries the
+The `governed_by` edge stores governance so it is not re-derived. It carries the
 same half-open validity window the recipe declares
 ([C-02](c-02-coordinates-and-governance.md)), so *what governed here on that
 date* is answered by the graph under the same temporal model, not by a second
@@ -776,10 +776,10 @@ implementation of the ladder.
 
 An id is `<label>:<workspace>/<project>/<stream>:<local>`, with the separators
 percent-escaped inside each component so two different tuples can never render to
-one id. The scope segment is always three fields, so it says which dimensions the
-node is qualified by rather than leaving that to be inferred from the label.
+one id. The scope segment is always three fields, so it states which dimensions the
+node is qualified by, and the label does not have to be parsed to infer them.
 
-Two kinds of node, and the split decides what can be asked:
+There are two kinds of node, and the split determines what can be queried:
 
 - **Vocabulary nodes** (concepts, coordinates) drop the instance dimensions.
   One concept is one node however many projects use it, which is what makes
@@ -793,8 +793,8 @@ Two kinds of node, and the split decides what can be asked:
   instances are governed together, and an instance sits somewhere.
 
 This is what lets one `workspace.db` hold every project's subgraph: the project
-dimension is in the id, so the pass that rebuilds one project's rows names them
-and reaches nothing else.
+dimension is in the id, so the pass that rebuilds one project's rows selects them
+and touches nothing else.
 
 **Dimensions are fields, not containment edges.** Every node carries the
 non-empty components of its scope tuple as properties as well as in its id, so
@@ -813,7 +813,7 @@ id, so a re-parse that renumbers a document rewrites the same rows rather than
 orphaning them. The document is part of a unit state's identity for the reason
 [C-04](c-04-block-state-and-decisions.md) gives: a block id is unique inside its
 document and nowhere wider, so without it two pages of one collection are one
-node and the decision written last answers for both.
+node and the decision written last applies to both.
 
 Changing a scope value changes the id, so **a rename is a deterministic
 re-key**. That is safe because a writer clears the scope it is about to write in
@@ -823,10 +823,10 @@ the recipe's `id:`, a rename does not touch it and the display name rides as the
 
 ### Finding a term inside blocks
 
-Term occurrence has to search text that lives inside a JSON payload no SQL can
+Term occurrence has to search text that is inside a JSON payload no SQL can
 read, so the block cache keeps `block_texts`: a row per block per locale (the
 source under the empty locale, each target under its own) with a contentless
-FTS5 trigram index over it. Both live in the projection, beside the blocks they
+FTS5 trigram index over it. Both are in the projection, beside the blocks they
 describe.
 
 The index is built **before a search, not during a write**. Maintaining it inside
@@ -844,7 +844,7 @@ all of them read it from the `uses_term` edges through `contextgraph.UsesByProje
 rather than joining the terms store against the block cache when asked. One
 producer means one number wherever the question is asked, and because that
 producer is extraction, the number is as of the last extraction rather than of
-the working tree. Each surface says so beside the count. The passage a use sits
+the working tree. Each surface states this beside the count. The passage a use sits
 in is read from the block cache by the content key the edge names, so a block
 missing from the cache costs the snippet and never the count.
 
@@ -852,7 +852,7 @@ missing from the cache costs the snippet and never the count.
 
 A store spanning many projects answers the same questions with the dimensions
 free; a local project answers them with the dimensions pinned to one value. Code
-enforces it. The queries live in `core/contextgraph/query.go`
+enforces it. The queries are in `core/contextgraph/query.go`
 against two narrow read interfaces, `EdgeReader` and `NodeFinder`, that both
 backing stores satisfy, so there is one implementation:
 
@@ -889,7 +889,7 @@ sits under the engine's data root, `/.kapi-data`.
 The driver declares what it gives a store in a profile
 (`storage.DriverProfile`): one connection per file, no WAL and no lock another
 process honours. The engine runs in a dedicated Worker, where the databases and
-the engine's files live in the origin private file system (SQLite's
+the engine's files are in the origin private file system (SQLite's
 `opfs-sahpool` VFS) and survive a reload; one tab holds them, and a page that
 cannot (another tab holds them, or the browser lacks the API) keeps them in
 memory, and the profile reports durability accordingly. A tab takes the
@@ -897,7 +897,7 @@ workspace over by stealing the Web Lock that names its owner; the owner's
 Worker learns of it when its lock request is rejected, and its page carries on
 in memory. The browser copy is a cache of the log, so a page exports the
 workspace as a `.kpz` and imports it back, a terms store outside every project
-travelling as a terms bundle, and syncs a project's context through a folder
+stored as a terms bundle, and syncs a project's context through a folder
 it was given, a `workspace.Remote` with the layout `FileRemote` keeps. An
 operation held only before its project's removal from the workspace counts as
 not held, which lets a project forgotten by a reset take its log back from a
@@ -906,8 +906,8 @@ too. No correctness rule depends on a reader running beside a writer, and no
 code holds a transaction or open rows on a pool and then waits for a second
 session on the same pool; `make test-stores-oneconn` runs the store suites
 natively with every pool held to one connection and WAL off to keep it so. A
-database file belongs to its driver, so code asks `storage.Exists`,
-`storage.Remove`, `storage.Rename` and `storage.List` about one rather than the
+database file belongs to its driver, so code calls `storage.Exists`,
+`storage.Remove`, `storage.Rename` and `storage.List` for one, never the
 file system. A SQLite file the page's file system holds is read into memory the
 first time a store opens its path. FTS5
 word search uses `unicode61` there, the module having no ICU tokenizer.
@@ -915,7 +915,7 @@ word search uses `unicode61` there, the module having no ICU tokenizer.
 driver. The [WASM Engine ABI](../../implementation/surfaces/wasm-engine-abi.md)
 note has the mechanics.
 
-### Where the workspace lives
+### Where the workspace is stored {#where-the-workspace-lives}
 
 The data root is `host.DataDir()`, resolved in order:
 
@@ -944,18 +944,18 @@ sets `$KAPI_DATA_DIR` as part of the isolation contract.
 
 - **Clones share project context.** A second
   clone of a project with an `id:` opens with its terms, its voice profiles, its
-  content memory and its decisions already in force, and re-extracts its own
+  content memory and its decisions already applied, and re-extracts its own
   projection.
 - **Worktrees share the decision ledger.** Decisions recorded in
-  one are in force in the other, and switching branches moves no authored
+  one apply in the other, and switching branches moves no authored
   context.
 - **Cross-subsystem questions are one query within a pool, and one join across
   them.** Term coverage per collection, the blocks behind a coordinate, the
   blocks a term change puts at risk.
 - **One transaction still covers a decision and the wording it approves.** Both
   are in the context pool, which is why they are in the same file.
-- **Store paths are not a user surface.** The recipe binds what governs a point
-  by name and names no database or context file, and it carries no workspace
+- **Store paths are not a user surface.** The recipe binds the context that applies at a point
+  by name and contains no database or context file path, and it carries no workspace
   binding. Standalone stores outside a project keep
   their own selectors (`--termstore`, `--memory`); those address a file the user
   owns, which is a different thing.

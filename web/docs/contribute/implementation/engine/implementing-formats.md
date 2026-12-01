@@ -15,7 +15,7 @@ Okapi filter. Parent AD:
 For the end-to-end "add a format" walkthrough, follow
 [Implementing a Format](/contribute/formats). This note focuses on the
 skeleton-store, writer-fallback, and Okapi-porting internals that sit beneath
-that tutorial. Maintainers: the maturity bar a format must clear lives in
+that tutorial. Maintainers: the maturity bar a format must clear is in
 `docs/internals/format-maturity.md`, and the consolidated engine reference in
 `docs/internals/format-engineering.md`.
 :::
@@ -277,7 +277,7 @@ the writer side can do to repair that. Upstream Okapi draws the same line:
 
 **Put the child back in the carrier it came out of.** The sub-reader is handed
 *decoded* content, so how the parent spelled it is not recoverable from the
-child's output. Record the carrier on the child layer as the reader sees it and
+child's output. Record the carrier on the child layer as the reader reads it and
 have the writer honour it: for XML, a CDATA section returns as a CDATA section
 with its delimiters left in the skeleton and the child written between them
 verbatim, and escaped character data returns escaped. XML 1.0 §2.7 makes the
@@ -562,8 +562,8 @@ service passes the writer to `change.ApplyBlock` through
   cross-format export spell a type alike. `site` names the block, the codes the
   new one sits inside, and the runs before, inside and after it, so the writer
   can refuse a place its syntax cannot carry (a link inside a link, emphasis
-  CommonMark would not open). Markup outside the block's runs that decides the
-  answer has to reach the writer through the block: the HTML reader records an
+  CommonMark would not open). Markup outside the block's runs that affects the
+  result has to be passed to the writer through the block: the HTML reader records an
   `a` or `button` around the block as a property. Where the syntax is
   context-sensitive, parse the markup in place with the reader's parser and
   refuse unless it reads back as the code over the range, as the Markdown
@@ -625,7 +625,7 @@ inside a value that is one line, a character XML has no way to write. The
 writer returns `format.RefuseBlock(format, locale, block, reason)` from
 `Write` (`core/format/refusal.go`). The error names the block and the
 edition, the locale being empty for the source. A writer that can, writes
-nothing before it knows every block can be written. What a streaming writer
+nothing before it has checked that every block can be written. What a streaming writer
 had written by then is no document, and the caller discards it.
 
 The file home reads that error with `format.AsBlockRefusal`. It refuses the

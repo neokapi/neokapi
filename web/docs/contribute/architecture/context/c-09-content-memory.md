@@ -2,7 +2,7 @@
 id: c-09-content-memory
 sidebar_position: 9
 title: "C-09: Content memory"
-description: "Architecture decision: the content memory stores multilingual entries as Run sequences with inline markup, matches in tiers (generalized, structural, plain, then fuzzy), keeps a governed version chain per block, and lives in the project's store, which runs populate from committed translations."
+description: "Architecture decision: the content memory stores multilingual entries as Run sequences with inline markup, matches in tiers (generalized, structural, plain, then fuzzy), keeps a governed version chain per block, and is in the project's store, which runs populate from committed translations."
 keywords: [content memory, runs, multilingual, matching tiers, version chain, governed reuse, SQLite, recycle, TMX, architecture decision, neokapi]
 ---
 
@@ -20,7 +20,7 @@ backend can be supplied behind the same interface.
 
 The content memory is the project's **recycle** corpus: a pool of source→target
 pairs reused to pre-fill and leverage future work. Unit state has its own
-carrier: whether a person established a particular target lives in the
+carrier: whether a person established a particular target is in the
 unit-state record ([C-04](c-04-block-state-and-decisions.md)). Adding a pair to
 the memory (a `memory` operation through `kapi apply`) is recycle leverage; it does not
 promote a unit to *reviewed*.
@@ -51,8 +51,8 @@ the caller receives pre-adapted targets.
 
 Similarity is also the wrong tool for one common case. A block whose source is
 edited writes a new entry beside the one that came before, keyed by the new
-text, and a similarity score says nothing about whether the two are successive
-answers for the same block or unrelated strings that happen to share a project.
+text, and a similarity score shows nothing about whether the two are successive
+translations of the same block or unrelated strings that happen to share a project.
 Continuity for that block comes from its own history, not from a near-match.
 
 ## Decision
@@ -94,7 +94,7 @@ editor and recycling jobs use `model.CloneRuns` to copy nested inline content.
 You can edit a returned variant without changing the stored text or its lookup
 keys.
 
-Each `Origin` carries a `ContextFingerprint`, the governing context in force
+Each `Origin` carries a `ContextFingerprint`, the governing context that applies
 when that answer was produced, so an answer absorbed into the corpus keeps the
 statement about what governed it; it is empty for an import, a seed, or a
 producer that ran ungoverned.
@@ -113,7 +113,7 @@ value key and lookup locale is held in canonical BCP-47 form
 (`locale.Normalize`, the lenient form of the canonicalization every locale
 crosses at a recipe boundary), on the same write and the same statement that
 normalize the text. An entry written under `nb_NO` and a lookup asking for
-`nb-NO` meet at one row, and `Entry.Variant` answers for either spelling. The
+`nb-NO` match one row, and `Entry.Variant` covers either spelling. The
 entry id `kapi apply` mints for a correction, `apply:<source>:<target>:<hash>`,
 embeds both locales in that form, so one pair has one entry whichever way a
 change entry spelled it. A store written before the locale was normalized may
@@ -151,9 +151,8 @@ computed at write time:
 Two cross-cutting rules apply to the exact tiers:
 
 - **Nearest approval wins.** When several entries match at full score but
-  disagree on the target text, the one approved nearest the point the caller is
-  asking from is the one that governs there, and the others demote out of its
-  way. See [Where an answer was approved](#where-an-answer-was-approved).
+  disagree on the target text, the one approved nearest the caller's point
+  applies there, and the others are ranked below it. See [Where an answer was approved](#where-an-answer-was-approved).
 - **Ambiguity demotion.** A caller that names no point cannot prefer one
   approval over another, so none of them is *the* translation: all are demoted
   to near-exact and flagged ambiguous. Full-score policies (a strict lookup, a
@@ -197,7 +196,7 @@ entities). An entity is adapted only where the stored target holds it exactly:
 as its placeholder run, or as the one occurrence of its value that stands as a
 whole word. A target that holds the value twice, or only inside a longer word,
 keeps it, and the match carries no adaptation for it. The `recycle` tool applies
-these automatically, so what arrives is a pre-adapted target with the correct
+these automatically, so the result is a pre-adapted target with the correct
 values already in place.
 
 ### Where an answer was approved
@@ -247,14 +246,14 @@ answer.
 
 Every contested source is named where the absorption is reported (the source,
 each answer, and the point that approved it), because both candidates are real
-translations a reader approved, so no gate tells them apart on quality and a
-count alone leaves nobody able to look at the disagreement.
+translations a reader approved. No gate can distinguish them on quality, and a
+count alone gives a person nothing to inspect.
 
 ### Version chains and governed reuse
 
 The corpus accumulates versions. A block whose source is rewritten writes a new
 entry beside the one that came before, because the key is the text and the text
-moved. `Entry.Unit` is what says the two are successive answers for one block:
+changed. `Entry.Unit` records that the two are successive translations of one block:
 the framework's own durable block identity (`model.Block.Key`), matched by
 reconciliation rather than named, so it survives an edit that rewrites the
 source and a reorder that moves it. It is the same key a decision is filed
@@ -262,16 +261,16 @@ under. A version chain is therefore a query rather than a new store:
 `memory.VersionReader.Versions` returns a block's prior answers, newest first,
 narrowed to one point or across every point the block has sat at.
 
-A chain is not a matcher. A lookup asks *what has been approved for something
-like this, near here* and ranks candidates; a chain asks *what did this block
-say before*, and the answer carries no score. Ranking it would invite a caller
+A chain is not a matcher. A lookup answers *what has been approved for something
+like this, near here* and ranks candidates. A chain answers *what did this block
+contain before*, and the result has no score. Ranking it would invite a caller
 to treat a prior version as a match, which is what fuzzy matching gets wrong.
 
 A prior answer is only reusable under the rules it was approved under, and the
 gate is inside the lookup rather than in front of it.
 `memory/leverage.PriorVersionFor` returns the last answer approved for a block,
 and the source it was approved for, only when that answer's
-`ContextFingerprint` equals the fingerprint in force now; an empty fingerprint on
+`ContextFingerprint` equals the current fingerprint; an empty fingerprint on
 either side is refusal rather than agreement. A gate a caller applies is a gate a
 caller forgets, and the failure is silent: a translation steered by wording
 approved under superseded rules, stamped with today's fingerprint and looking
@@ -311,7 +310,7 @@ whose schema declares it: `recycle` *requires* a memory, and `translate`
 The `translate` tool offers a block's prior answer to the model as reference,
 gated as above, under `reuse: prior` (the default); `reuse: none` sends no
 reference, which suits a run that re-translates everything after a voice
-change the old wording should not anchor, or that skips the cost of the lookup. The reference is per block and travels beside the block in a batch,
+change the old wording should not anchor, or that skips the cost of the lookup. The reference is per block and is sent beside the block in a batch,
 never in the shared preamble, so one block's history is not offered to another.
 It is part of the prompt's context digest, so a translation cached under one
 prior version is not served after the chain moves.
@@ -363,7 +362,7 @@ kept out of version control**:
 - because it is additive it needs **no locking**: it tolerates last-write-wins
   and per-branch cache keys.
 
-The store lives in the user's workspace, one per project
+The store is in the user's workspace, one per project
 ([C-03](c-03-context-store-and-graph.md)), so a CI runner starts with an empty
 one. A job whose leverage matters reads the project's bundles in with
 `kapi store import` first, and the translation *output* is what the job
@@ -388,7 +387,7 @@ This also imports wording available only in committed target files. The report
 lists pairs seen, documents read, pairs
 learned, pairs reconciled, pairs contested, pairs refused.
 
-The digest decides what is applied again: only an artifact whose bytes moved,
+The digest determines what is applied again: only an artifact whose bytes changed,
 which is what lets a pulled decision or an approval stand rather than being
 overwritten by an unchanged file. A run stamps the targets it writes itself, so
 a convergence never reads its own output back as if a person had written it.
@@ -418,10 +417,10 @@ The forgetting comes after the pass rather than before it, and that ordering is
 what keeps an entry's own history intact. An entry the pass re-asserts with the
 same identity and the same wording is left exactly as it is, down to the three
 instants it records about itself: when this store first held it, when it last
-changed, and when each origin was added. Those instants travel in a snapshot and
+changed, and when each origin was added. Those instants are stored in a snapshot and
 in a bundle, so a clean clone that reads one and then re-learns the same pairs
 from its own target documents keeps the donor's, and two snapshots of an
-unchanged project are byte-identical whatever the clock says.
+unchanged project are byte-identical whatever the current time.
 
 ### Fuzzy candidate retrieval
 
@@ -451,7 +450,7 @@ Latin composed two ways.
 
 The memory imports and exports TMX for interchange with external tooling, mapping
 the inline elements onto run kinds: `<ph>` to a placeholder run, `<bpt>`/`<ept>`
-to the open and close halves of a paired code. Entity metadata travels as
+to the open and close halves of a paired code. Entity metadata is stored as
 properties on the translation unit. Legacy plain-text imports produce entries
 whose variants are a single text run with no entity mappings, and participate in
 plain matching only.
@@ -486,13 +485,13 @@ entity mappings, so the memory accumulates richer data over time.
 
 - The memory stores rich content (run sequences with inline-code runs and entity
   metadata), not flat strings.
-- One source string can carry a different reviewed answer per collection, and a
-  fill that knows where it is gets the local one. A rebuild therefore reproduces
+- One source string can have a different reviewed translation per collection, and a
+  fill that passes its location gets the local one. A rebuild therefore reproduces
   the wording it started from instead of moving with the corpus.
-- A block's previous answer reaches the model as reference, and only under the
+- A block's previous translation is sent to the model as reference, and only under the
   governance it was approved under.
-- Every producer reaches the corpus through one contract, so a second tool
-  cannot reach it by a side channel the first one did not.
+- Every producer writes to the corpus through one contract, so a second tool
+  cannot write to it by a side channel the first one did not use.
 - Generalized matching turns entity variation from a fuzzy penalty into an exact
   match at the top tier.
 - Inline codes survive storage and matching, reducing manual tag reinsertion.

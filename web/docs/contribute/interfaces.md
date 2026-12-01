@@ -114,7 +114,7 @@ type Block struct {
 }
 
 func (b *Block) ResourceID() string { return b.ID }
-// Every edition, by key. The zero key and the source language reach the edition
+// Every edition, by key. The zero key and the source language address the edition
 // the block was read in.
 func (b *Block) Edition(k EditionKey) (Edition, bool) { /* the edition, and whether the block holds it */ }
 func (b *Block) SetEdition(k EditionKey, e Edition) { /* store an edition; on the source it is an edit */ }
@@ -178,7 +178,7 @@ type Span struct {
     Props map[string]string
 }
 
-// Anchor says where inside a block something is, and every producer records
+// Anchor records where inside a block something is, and every producer records
 // positions with it: overlays, check findings, stand-off annotations. Kind
 // picks what it addresses; Path walks into nested runs (a plural form, a
 // select case) and is empty for the block's own sequence.
@@ -422,7 +422,7 @@ type BaseTool struct {
     HandleGroupEndFn   PartHandler
 }
 
-// BlockView ⊂ VariantView are the read/write surfaces a block handler sees.
+// BlockView ⊂ VariantView are the read/write surfaces a block handler receives.
 // BlockView reads source/target and writes overlays, annotations and
 // properties; VariantView adds the target writes (SetEdition, SetTargetRuns,
 // SetTargetText, RemoveTarget). No view writes the source: a
@@ -464,7 +464,7 @@ type ToolFactory func() (tool.Tool, error)
 // Flow is a configured sequence of Tools that Parts stream through.
 // Transformers (tool.CapTransform) are ordinary entries in the ordered list;
 // the framework applier rewrites the source inline, so each transformer
-// settles the block before later tools observe it. The placement pass
+// finishes its change to the block before later tools read it. The placement pass
 // (core/flow/placement.go) validates transformer positions at build/load.
 type Flow struct {
     Name string
@@ -541,7 +541,7 @@ func (r *ToolRegistry) NewTool(name ToolID) (tool.Tool, error)
 ## Plugin protocols
 
 Out-of-process formats, tools, and source connectors run as Mode-C plugin
-daemons and are reached over a single gRPC `BridgeService`. A bidirectional
+daemons and are called over a single gRPC `BridgeService`. A bidirectional
 `Process` stream carries the whole document lifecycle. The header selects its mode
 (read-only, read-write, or write-only) on the one RPC:
 

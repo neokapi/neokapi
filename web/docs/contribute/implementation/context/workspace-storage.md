@@ -202,7 +202,7 @@ kinds and tool. Under a declared redaction policy
 the runs and the note are redacted as the recorder redacts them, under the
 same vault names, the change set is left out, and `workhome.Home` puts the
 originals back from the project vault where it reads a row; a policy that
-detects entities refuses the write. The operation's `subject` column
+detects entities rejects the write. The operation's `subject` column
 holds `<doc key>@<edition>`, and the address adds `workspace`, the edition, the
 base and the cause to what it covers, so two machines that rebase one write
 onto one head record one operation. `workhome.Home` and the projector append
@@ -261,22 +261,22 @@ write's `contested`. Any other write whose `base` equals `op` advances the
 head, and one with another base is appended to `divergent`. A person's or an
 agent's write that advances the head removes the blocks it decided from every
 `contested` list and drops a write left with none; a divergent write nobody has
-rebased stays until its rebase or discard. A write that arrives out of order
+rebased stays until its rebase or discard. A write received out of order
 folds the document again from every operation on its subject
 (`workhome.FoldDocument`, `Store.ReplaceDocument`).
 
 The projector also writes one `block_history_op` row per operation: its id
 (the primary key), its content address (unique) and its document, so the
 address is stored once per operation rather than on each of its rows. An
-operation that arrives for an address another operation holds takes its place,
+operation received for an address another operation holds takes its place,
 the other's rows and its `block_history_op` row removed first: that is the
 operation a merge kept in place of a held one with the same address (the older
 id, `workspace.LocalBackend.Record`), and the rows it leaves are the rows a
 rebuild from the merged log writes.
 
 Runs of consecutive `content.edit` operations are written in one transaction,
-live and in a rebuild, with one prepared statement. A row that arrives for a
-key the table holds is written again with the arriving values, so the same
+live and in a rebuild, with one prepared statement. A row received for a
+key the table holds is written again with the new values, so the same
 operation applied twice writes the same rows. Operation ids sort by time, so "most recent" is
 `ORDER BY op DESC`, and SQLite's `MAX()` with bare columns gives the latest row
 per block for `history.Store.Priors` in one statement. `history.Store.Latest`
@@ -363,7 +363,7 @@ must be atomic is a decision and the wording the content memory learns from it.
 `CrossProcessWrites` together:
 
 - **`BEGIN IMMEDIATE`** on every transaction. A deferred transaction that reads
-  before it writes must upgrade its lock, and SQLite refuses a contended upgrade
+  before it writes must upgrade its lock, and SQLite rejects a contended upgrade
   immediately, without consulting `busy_timeout`. Taking the write lock up front
   puts the wait somewhere the busy handler applies.
 - **An in-process FIFO permit** (`core/storage.writeGate`) every write holds for
@@ -455,8 +455,8 @@ where it is, with the journal-mode switch skipped and every connection carrying
 `PRAGMA query_only=ON`. If SQLite still cannot open it, the database and its log
 are copied to a writable temporary directory and the copy is opened, and the
 copy is deleted when the handle closes. The workspace then reports itself
-read-only, answers reads, and refuses a write with `workspace.ErrReadOnly`
-rather than losing it somewhere the caller cannot see.
+read-only, serves reads, and rejects a write with `workspace.ErrReadOnly`,
+so no write is lost where the caller cannot see it.
 
 ## A synchronized folder is refused
 
@@ -469,7 +469,7 @@ message names the folder, the product and the way out, which is to set
 
 ## Adoption out of the embedded layout
 
-`projectdb.Open` asks whether the context store holds any user table at all
+`projectdb.Open` checks whether the context store holds any user table at all
 before it binds the subsystems, because binding creates those tables. A workspace
 supplied with an empty context store and a projection that still carries context
 tables is adopted.

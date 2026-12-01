@@ -135,7 +135,7 @@ tests, and a `demo` provider that returns illustrative output so the browser
 playground can run model-backed commands with no API keys. A `claude-code`
 provider runs prompts through a locally installed Claude Code CLI, billing the
 user's subscription instead of an API key: keyless, though not local, since
-content still travels to the vendor.
+content is still sent to the vendor.
 
 Ollama is the on-device backend, driving a local runtime over HTTP with no key
 and managed through `kapi models ollama`. `aiprovider.IsLocalProvider` is a
@@ -148,7 +148,7 @@ Plugins register further providers at runtime, so the live provider set is
 whatever `aiprovider.Providers()` returns, not a fixed list; it surfaces as the
 `provider` option in the [`translate` reference](/reference/tools/translate).
 Default models are not listed in prose, because they change with every model
-generation. They live in the model catalog, below.
+generation. They are in the model catalog, below.
 
 Each provider takes a `Config` struct with API key, base URL, model name, and
 generation parameters. Azure additionally accepts a `TokenProvider` function,
@@ -162,7 +162,7 @@ It is the single source of truth, and the rest derives from it.
 
 **Why data, and why curated.** One catalog rather than model knowledge spread
 over a default-model constant per provider, a prefix-to-ceilings map, and a
-separate price table; none of which answers the question a user actually asks:
+separate price table. None of these answers the question users actually have:
 *is this model current, superseded, or retired, and since when?* The catalog
 carries the defaults and the ceilings (`LimitsForModel` resolves through it; a
 test asserts every provider default is catalogued and marked as that provider's
@@ -276,7 +276,7 @@ What the framework does add is observation. `aiprovider.Traced` wraps a
 provider so that each call opens one span on the observation seam
 ([E-01](e-01-processing-engine.md#observation-seam)) with GenAI attribute names,
 recording the model, token usage, cost and truncation, and never prompt content.
-A host that wants a circuit breaker or a budget wraps the provider outside the
+A host that needs a circuit breaker or a budget wraps the provider outside the
 framework, with tracing outside the breaker so a refused call is still measured.
 
 This in-tool batching is distinct from the `ParallelBlockTool` concurrency in
@@ -327,7 +327,7 @@ HTTP status.
 
 #### Pipeline integration
 
-An MT engine reaches the pipeline through `MTTranslateTool`
+An MT engine is called from the pipeline through `MTTranslateTool`
 (`core/mt/tools/translate.go`), which embeds `BaseTool`
 ([E-03](e-03-tool-system.md)) and sets `Produce`:
 
@@ -358,14 +358,14 @@ Both provider families resolve credentials through one function,
 
 Keys never appear in flow definitions or project files.
 
-**The endpoint travels with the key.** `base_url` is part of the same decision as
+**The endpoint is stored with the key.** `base_url` is part of the same decision as
 the secret sent to it, so it is stored alongside the credential (`kapi
 credentials add --base-url`) and injected during credential resolution. A flow
 step's `config:` cannot set it: `ResolveCredentials` clears the key on the way in,
 unconditionally and before every return, and re-sets it only from a resolved
 credential.
 
-**So a custom endpoint arrives by exactly one route: the saved credential.** The
+**So a custom endpoint is set by exactly one route: the saved credential.** The
 other ways to supply a key resolve before an endpoint could be injected: an
 inline key returns immediately, and the environment fallback builds a provider
 config that has no endpoint to give. A self-hosted endpoint combined with
@@ -380,8 +380,8 @@ states it where a user is choosing.
 This is enforced in the resolver rather than by the tool's struct tags, because
 the two kinds of tag mean different things. `schema:"-"` keeps a field off the
 CLI and out of the generated form, but `core/schema.ApplyConfig` is a plain JSON
-round-trip: a step's config map reaches every field with a `json` tag, whatever
-its `schema` tag says. Hiding a field from the form is a presentation choice;
+round-trip: a step's config map sets every field with a `json` tag, whatever
+its `schema` tag specifies. Hiding a field from the form is a presentation choice;
 keeping a recipe out of it is a separate act.
 
 ### Default provider resolution
@@ -411,7 +411,7 @@ place; `ResolveProjectFlow` and the convergence flow resolve through it, and
 the AI-setup decision (`ProjectFlowNeedsAISetup`) takes the same run
 configuration, so a run given `--provider` is never asked to set one up. The
 desktop passes none. The server venue runs with the provider its workspace is
-configured with, so `kapi up` refuses a run flag there and names `--local`.
+configured with, so `kapi up` rejects a run flag there and suggests `--local`.
 
 One resolver rather than six read sites, because six read sites had no shared
 answer to "what is configured, and where did it come from", so a scope bug in
@@ -488,7 +488,7 @@ are a platform layer's concern, built on top of these framework primitives.
   re-translating exact matches, reducing cost.
 - Term and entity context flows through the pipeline via overlays, so
   model-backed tools produce terminology-consistent output from the start.
-- Throughput tuning lives on the tool, not in a hidden subsystem: a caller
+- Throughput tuning is on the tool, not in a hidden subsystem: a caller
   chooses a batching intent and a batch concurrency, with no worker pool to
   configure, and the two automatic downgrades keep correctness ahead of the
   batch win where they conflict.

@@ -2,7 +2,7 @@
 id: c-04-block-state-and-decisions
 sidebar_position: 4
 title: "C-04: Block state and the decision record"
-description: "Architecture decision: a project's authored block state (the review ladder, approvals, review holds) lives in an append-only, content-addressed decision ledger in core/state. An entry applies where the revisions of the translation and the source it blessed match the content (its hashes, for an entry recorded before revisions), so one ledger serves every checkout of a project; the .kapi/state/ shards carry one checkout's view of it as text, which kapi store import reads."
+description: "Architecture decision: a project's authored block state (the review ladder, approvals, review holds) is in an append-only, content-addressed decision ledger in core/state. An entry applies where the revisions of the translation and the source it blessed match the content (its hashes, for an entry recorded before revisions), so one ledger serves every checkout of a project; the .kapi/state/ shards carry one checkout's view of it as text, which kapi store import reads."
 keywords: [project state, decision ledger, core/state, review, approval, convergence, append-only, content-addressed, commit, revision, basis, targetHash, architecture decision, neokapi]
 ---
 
@@ -15,7 +15,7 @@ A kapi project carries three kinds of information with three different homes. Th
 project's **work**, and that work is itself two kinds of thing:
 
 - **Derived state**: parsed content, coverage percentages, the rungs of the
-  ladder reachable from content. Rebuildable; it lives in the cache under
+  ladder reachable from content. Rebuildable; it is in the cache under
   the checkout's `work/cache/` and is ignored. Delete it and a re-run reconstructs
   identical results.
 - **Authored block state**: a person approving a translation, holding a block for review, or recording who reviewed what. Nothing can derive it,
@@ -46,7 +46,7 @@ The stored value of that rung is `established`, in the state store, on the
 wire, in JSON and in the recipe's gate keys. User surfaces show it as
 **approved** (`model.StatusLabel`, `venue.ReasonLabel`, and `statusWord` in
 `@neokapi/ui-primitives` map the value to the word at display), because
-*established* also names a rule in force ([C-11](c-11-context-operations.md)),
+*established* is also the status of a kept rule ([C-11](c-11-context-operations.md)),
 and a person reads the two differently.
 
 The source ladder is not merely reported: it gates the loop symmetrically with
@@ -93,7 +93,7 @@ content-keyed pool of source→target pairs reused to pre-fill and leverage futu
 work. It does not record review outcomes. Adding a pair to the memory (a
 `memory` operation through `kapi apply`) is recycle leverage; approving a block
 (a `decide` operation through `kapi apply`) writes the state store. An approved pair may *also* land in
-the memory as leverage, but that is a side effect, not where the record lives.
+the memory as leverage, but that is a side effect, not where the record is stored.
 
 ### The ledger is the authority
 
@@ -111,9 +111,9 @@ The address is the SHA-256 of the record, the actor and the withdrawal flag, so
 two parties that reach the same decision about the same pairing write the same
 entry. Recording one the ledger already holds leaves it alone, which is what
 lets a project read its shards in, pull the same venue ledger twice and replay a
-change feed without the ledger growing. Recording the entry that already
-answers for its pairing is the same no-op; recording an older entry again
-moves its moment forward so it answers once more.
+change feed without the ledger growing. Recording the entry that is already
+current for its pairing is the same no-op. Recording an older entry again
+moves its moment forward, so it becomes current again.
 
 ### The ledger is a projection of the operation log
 
@@ -135,32 +135,32 @@ checkout's view stays out of the log: it is a reading of that checkout's files,
 written by the store beside the journal. The embedded layout a test opens has
 no log, and its store writes the ledger directly.
 
-A change to the text itself is a separate record. An edit that reaches the
-edit recorder is a `content.edit` operation, projected into the block history,
-which answers who changed an edition, from which revision to which and through
+A change to the text itself is a separate record. An edit that is passed to the
+edit recorder is a `content.edit` operation, projected into the block history.
+The block history records who changed an edition, from which revision to which and through
 which surface
 ([C-03](c-03-context-store-and-graph.md#edits-are-recorded-as-content-edit)). A
-decision says a person stands behind a pairing; the block history says how the
+decision records that a person stands behind a pairing. The block history records how the
 text in that pairing came to be.
 
-The ledger holds decisions only. An entry decides something when it carries a
+The ledger holds decisions only. An entry records a decision when it has a
 review state (an approval or a rejection, of a translation or of source
 wording), a rung above translated, a block held for review, an assignee, a note, or an
 agent's pre-review, which is a `decide prereview` (`state.UnitState.Decides`).
-`WorkStore` refuses an entry that decides nothing with
-`state.ErrDecidesNothing`: a translation, the source it was made from and the
-rung its producer put it on belong to the block history. A shard line or a log
-entry that decides nothing, which only an earlier release wrote, is left out on
-import and on projection, so a rebuild holds decisions only too, and so does a
-predecessor store a newer build carries forward: an entry that decides nothing
-is left behind, and the decisions after it come across. An import reports the
+`WorkStore` rejects an entry that records no decision with
+`state.ErrDecidesNothing`. A translation, the source it was made from and the
+rung its producer put it on belong to the block history. Only an earlier release
+wrote shard lines or log entries with no decision. Import and projection skip
+them, so a rebuild holds decisions only. The same applies when a newer build
+migrates a predecessor store: entries with no decision are dropped, and the
+decisions after them are copied. An import reports the
 decisions it recorded. Each writer follows from that. A pull records the
 venue's decisions and leaves out its records of what it produced, whose
 translations arrive as content and whose write the pull records in the block
 history, with the source the venue's record names as its basis where that is
 the source the checkout holds. A governing fingerprint read back from a
-content-memory bundle lands only on a decision. A verdict a venue refused is
-withdrawn (a revocation entry) unless the record still decides something else,
+content-memory bundle is written only to a decision. A verdict a venue rejected is
+withdrawn (a revocation entry) unless the record still holds another decision,
 and an approval the venue kept over a withdrawal the project made is recorded
 back from the record the venue sent.
 
@@ -194,8 +194,8 @@ next ordinal (`d-…-2`). `host.DocumentIndex` answers a path the checkout has
 not resolved from the same adoptions, so a fresh checkout names a renamed
 document correctly before its first extraction.
 
-Two checkouts that mint different keys for one document before either's log
-reaches the other keep both: each prefers the key it holds, and the decisions
+Two checkouts that mint different keys for one document before either has
+received the other's log keep both: each prefers the key it holds, and the decisions
 filed under each stay with it.
 
 ### Applicability is a lookup
@@ -234,13 +234,13 @@ backend or a transfer file ([C-03](c-03-context-store-and-graph.md)).
 
 **Import.** `kapi store import` reads the shards into the ledger, and a
    person runs it ([C-11](c-11-context-operations.md)). A line the
-   ledger already holds costs nothing, and a line older than the entry in force at
+   ledger already holds costs nothing, and a line older than the current entry at
    its pairing (by the `Updated` stamp both ends write) is left out, which is the
    same last-writer-wins rule a venue pull follows. A fresh clone picks up the
    project's decisions this way when its store has never held them. A record read
    in this way is recorded in the order that leaves this
    checkout's view where it was: the lines whose pairing it already holds go
-   last, so a record carrying several branches' answers for one block cannot
+   last, so a record that holds several branches' entries for one block cannot
    repoint it. `state.CommittedDigest`, over each shard's name and bytes and stamped
    per checkout in `state_meta`, is the fast path for an import that would find
    nothing: the same key-and-value shape the block cache uses for its extraction
@@ -254,7 +254,7 @@ magnitude more bytes than it writes. A line per block makes an approval a one-li
 diff; a shard per document keeps a documentation edit from churning the shard
 holding the interface strings.
 
-The ledger itself lives in the project's context store
+The ledger itself is in the project's context store
 ([C-03](c-03-context-store-and-graph.md)), beside the content memory, which
 gives a decision and the wording the content memory learns from it one
 transaction on one connection pool. That store sits in the workspace rather than
@@ -268,11 +268,11 @@ SQLite WebAssembly driver ([C-03](c-03-context-store-and-graph.md)).
 
 ### Who may record what is policy
 
-Every write goes through one function (`state.Policy`), which sees the pairing,
-the actor, the origin and what applies at that pairing now, and either records or
-refuses. The default records everything: a single-player project's decisions are
-the person's, and a connected venue enforces its own permissions on its side and
-reports what it refused. An actor class with narrower or wider rights is a change
+Every write goes through one function (`state.Policy`). It receives the pairing,
+the actor, the origin and what applies at that pairing, and either records the write or
+rejects it. The default records everything: a single-player project's decisions are
+the person's. A connected venue enforces its own permissions on its side and
+reports what it rejected. An actor class with narrower or wider rights is a change
 in that one function rather than at each call site, which is why actor and origin
 ride on every entry.
 
@@ -295,9 +295,9 @@ lost theirs then read as stale against a source nobody edited.
 
 The document's identity is a **durable key**, not its path. When extraction
 reads a document, the checkout's view records what the document held as well as
-where it lives (`project.DocumentAdopter`, implemented by the project pool), and
+where it is (`project.DocumentAdopter`, implemented by the project pool), and
 `WorkStore.AdoptDocuments` matches each read against the documents the project
-already knows, moving the decisions filed under an address onto the identity
+already holds, moving the decisions filed under an address onto the identity
 ([document keys are recorded in the log](#document-keys-are-recorded-in-the-log)).
 A run resolves the scope of every decision it records or reads through one
 `host.DocumentIndex`, read once from the store. A file that moves keeps its
@@ -305,7 +305,7 @@ approvals. The path is the document's *address*: it is what a decision is scoped
 by where the project holds no key (a fresh checkout, a build with no store),
 and `host.DecisionScope` is that one fallback definition, so every party names
 an unresolved document the same way. It is also the name the connector gives the
-item, so a decision travels the sync protocol scoped to the item it was made in.
+item, so the sync protocol sends a decision scoped to the item it was made in.
 
 A decision is about a **pairing**: this rendering,
 *of this source*. Each record therefore carries both halves, computed by the one
@@ -342,8 +342,8 @@ match finds exactly the source as it stands. A derivation's standing
 (`model.Block.BasisStanding`) and the record absorber's recovery of the source
 at a basis match the same keys.
 
-A connected venue names the pairing by revision alone: a decision travels the
-sync protocol as its two revisions, without the hashes, and the venue grades its
+A connected venue identifies the pairing by revision alone. The sync protocol
+sends a decision as its two revisions, without the hashes, and the venue grades its
 ledger by them. It stamps every block it stores with the revision of its source
 under the project's source language (`venue.SourceRevision`), a function of the
 source's runs and that language alone, so a write that carries some of a
@@ -355,16 +355,16 @@ pairing that way. A decision that raises a translation to *established* needs a
 current basis to project; a rejection or a withdrawal projects unless its basis
 is stale, so a rejection of a translation written outside kapi, which names no
 basis, lowers the translation on the venue as it does on the checkout. A push
-decides what to send by a transfer hash that folds the same source revision
-(`venue.RecordHash`), so a change to an inline code alone reaches the venue, and
-it retires a decision there as it does on the checkout.
+selects what to send by a transfer hash that folds the same source revision
+(`venue.RecordHash`). A change to an inline code alone is therefore sent to the venue,
+and it retires a decision there as it does on the checkout.
 
 The venue takes every revision under the one key, and a checkout records a basis
 under whichever key its reader filed the source by. A push therefore sends each
 basis it carries, of a decision or of an edition write, as the venue's revision
 of the same source (`venue.Basis`): where the basis is among the block's source
-revisions, it travels as `venue.SourceRevision` of the block the push reads, and
-any other basis travels as it is and reads stale on both sides. The venue's
+revisions, it is sent as `venue.SourceRevision` of the block the push reads.
+Any other basis is sent unchanged and reads stale on both sides. The venue's
 revision is among the source revisions a checkout accepts, so a record pulled
 from the venue reads current on a checkout holding the same source. A project's
 source language cannot change once its venue holds content, since every stamped
@@ -396,7 +396,7 @@ coverage rollup and read by every surface that reports one. A scope is
 **shippable** when a ship gate matches it, it clears the gate, and nothing
 withholds it. It is **withheld** when it is short of a matching gate or a
 withhold applies: stale wording, a rejected translation, a failing check, or a
-block the terms govern with no terminology result. It is **not gated** when no gate
+block the terms apply to with no terminology result. It is **not gated** when no gate
 matches and nothing withholds. A not-gated scope carries no shippable claim:
 `kapi status` and `kapi up` name it not gated, and `ship.json` records
 `state: not_gated`. It keeps the two-field reading `gated: false`,
@@ -430,7 +430,7 @@ and `basis_from`), and the history endpoint serves it with the entry.
 **Only an approval re-stamps the basis.** What clears a stale block is the next
 decision on it, and one kind of decision: a reviewer looking at the re-drafted
 translation and saying it stands, on the source in front of them and under the
-governance in force where they are deciding. That verdict binds both halves of
+governance that applies where they are deciding. That verdict binds both halves of
 the basis, the source and the governing fingerprint, and the readers that
 grade the block compare against it, so the block reads current on the source axis
 and clears the staleness gate on the governance axis
@@ -448,13 +448,12 @@ the producer's stamp. Coverage grades the write's basis by revision. Withdrawing
 an approval has the same effect.
 On the server, rejection also clears the draft mark, scheduling a new draft.
 
-**A rejection is work whatever the basis says.** Comparing the two halves of the
-pairing answers whether a translation renders the source the project holds. It
-says nothing about whether the project stands behind that translation, and a
-reviewer turning down a translation of the source in front of them moves neither
-half, so
-a reader grading the basis alone sees a settled record over a block sitting at
-`draft` with a refusal on it. The verdict is therefore read beside the basis: a
+**A rejection is work whatever the basis shows.** Comparing the two halves of the
+pairing shows whether a translation renders the source the project holds. It
+shows nothing about whether the project stands behind that translation. A
+reviewer who turns down a translation of the current source moves neither
+half. A reader that grades the basis alone would report a settled record for a block at
+`draft` with a rejection on it. The verdict is therefore read beside the basis: a
 rejected block is owed a draft until the venue has drafted it again since the
 rejection.
 
@@ -513,9 +512,9 @@ Staleness is one reason a produced block is work, and the plan carries the other
 on their own axis. What a pass spends a provider call on is decided by the
 content memory, not by a target file: the pipeline reads the source documents,
 `recycle` fills what the corpus answers, and `translate` drafts the remainder. So
-`kapi up --plan` asks the corpus about every block it counts, reading the
-project's content memory without writing anything, so a dry run prices the
-recycling a run would do without creating the state a dry run must not. A
+`kapi up --plan` looks up every block it counts in the corpus. It reads the
+project's content memory and writes nothing, so a dry run prices the
+recycling a run would do without creating state. A
 produced block the record does not pair with its source (a rewrite, an
 identical pair no approval stands behind, a pair refused for asymmetric inline
 codes) is reported as **unanswered** and priced. It is kept apart from `stale`:
@@ -530,7 +529,7 @@ its unanswered blocks are no work and its exact lookups are not asked.
 Whether the price is a provider call is the drafting step's own question. The
 step serves a stored draft when the project block store holds a translation of
 the same source made under its current configuration fingerprint and the
-governing context in force (`blockstore.TargetOverlay.ReusableFor`), and the
+governing context that applies (`blockstore.TargetOverlay.ReusableFor`), and the
 plan puts that question to a producer built the way a pass builds one
 (`tool.StoredTargetReuser`), so the two answer it from one function. A block the
 step would serve this way is counted as a **stored draft** at no tokens; a
@@ -545,7 +544,7 @@ the log keeps.
 The plan judges a produced block only once the record absorber has read its
 committed target at the bytes on disk (the digest stamps of
 [C-03](c-03-context-store-and-graph.md)); before that the corpus is unfinished,
-its silence means "not asked", and the plan says so rather than quoting either a
+a missing entry means "not looked up", and the plan reports that instead of quoting either a
 free run or a provider call per translation the run will recycle. A produced
 block with no file on disk is a held-back locale's draft, read out of the
 workspace home; nothing is left for the absorber to read, so the plan judges it
@@ -579,9 +578,9 @@ what proper nouns, product names and short labels look like when they are
 correct.
 
 **A decision settles the check that guesses at it.** The rule
-`target-same-as-source` is a heuristic for "nobody translated this", and an
-approval is a person having read that exact pairing and answered the question it
-asks, so an approved identical target is not reported and does not fail the ship
+`target-same-as-source` is a heuristic for "nobody translated this". An
+approval means a person read that exact pairing and accepted it. An approved
+identical target is therefore not reported and does not fail the ship
 gate. The project's terms settle it the same way, for an entry whose target is
 its source. Both are one rule (`host.identicalTargetRule`) because two surfaces
 consult it: the gate `kapi check` fails on, and the check exclusions that
@@ -589,8 +588,8 @@ demote a block below `translated` during `kapi up`. Only that one finding is
 settled; a dropped placeholder on an approved block is still a defect, and an
 approval licenses nothing about it.
 
-**A missing basis is unknown, not stale.** A record with no basis says nothing
-about the source it blessed, and reading that silence as drift would demote
+**A missing basis is unknown, not stale.** A record with no basis holds no
+information about the source it approved. Treating the missing basis as drift would demote
 every such decision a project holds. Such a block keeps its rung, ships as it
 does, and is *counted*: `kapi status` reports how many decisions rest on an
 unrecorded basis, so the assumption is visible rather than silent. It clears
@@ -609,7 +608,7 @@ basis is unknown there too, counted and never stale.
 
 A record also carries **what governed the answer it is about**:
 `governingFingerprint`, the fingerprint of the voice guidance and the term rules
-in force at the block's governance point for its locale
+that apply at the block's governance point for its locale
 ([C-05](c-05-freshness.md)). It is the value every translation producer stamps
 on a target's `Origin.ContextFingerprint`, computed by the one function all of
 them share (`core/profile.GovernanceContext`), so a decision and a produced
@@ -617,7 +616,7 @@ target are comparable against the same context.
 
 Two writers set it. A **decision** (`kapi apply`, the desktop's approve action,
 an agent's pre-review, an approval made in a connected venue)
-resolves the context in force where the decider is deciding and records it
+resolves the context that applies where the decider is deciding and records it
 beside the verdict. Each decider resolves it from what it has: a project reads
 the recipe's bindings at the block's point, a venue reads the voice profile its
 own ladder resolves and the term rules its workspace holds, and both fold the
@@ -631,10 +630,10 @@ column for a decision, so a push and a pull agree on it, and an undecided
 translation carries the stamp on its edition's origin.
 
 The fingerprint is a different quantity from the record's identity signals, and
-neither is derivable from the other. `contextHash` says *which block* this is
-(`model.ComputeContextHash` over the block's name, type and properties) and moves
-when the block's surroundings move. `governingFingerprint` says *what governed*
-the answer and moves when the voice or the terminology moves. Either changes
+neither is derivable from the other. `contextHash` identifies *which block* this is
+(`model.ComputeContextHash` over the block's name, type and properties) and changes
+when the block's surroundings change. `governingFingerprint` records *which context applied*
+to the translation and changes when the voice or the terminology changes. Either changes
 with the other holding still.
 
 The record is the durable carrier of this value. A bilingual format keeps the
@@ -644,7 +643,7 @@ file with its source finds what governed the translation in the record for the
 block or nowhere. That is what the record absorber reads, in this order: the
 target's own stamp where the format carries one, then the record row for the
 block and locale, while that row still describes the translation on disk. The
-value travels into the content memory beside the answer
+value is stored in the content memory beside the translation
 ([C-09](c-09-content-memory.md)), and compiling a content-memory bundle back
 into the store writes it onto the record row for the block the answer was
 recorded for, where that row holds none and is about that translation. A record
@@ -653,11 +652,11 @@ written before the field existed reads through the producer's stamp on its
 
 ### Who decided
 
-A `Decision` records a person's outcome and, where a hosted surface knows it,
-who reached it. Every decision is a `decide` operation sent to the change
+A `Decision` records a person's outcome and, where a hosted surface has the
+information, who made it. Every decision is a `decide` operation sent to the change
 service ([E-09](../engine/e-09-the-change-contract.md)), and an agent or a model
-never records one: the service refuses a `decide` other than `prereview` from an
-agent as `not_permitted`, whichever surface carries it (`kapi apply` run from an
+never records one. The service rejects a `decide` other than `prereview` from an
+agent as `not_permitted`, whichever surface sends it (`kapi apply` run from an
 agent's shell, MCP `apply_edits`). An agent pre-reviews instead: it stores a
 score and its reasons on the block (`state.AIReview`, a `decide` operation with
 outcome `prereview`, the desktop pre-review), bound to the translation it judged,
@@ -673,7 +672,7 @@ and findings, bound to the translation it judged so that an edit invalidates it
 The project stores decisions locally; each venue enforces its own review policy.
 A push sends the record whole, so it can carry an approval the venue declines:
 the pusher may hold no review permission for that language, or the workspace may
-refuse a verdict on work its author wrote. The venue keeps such a record as the
+reject a verdict on work its author wrote. The venue keeps such a record as the
 basis it carries, with no rung above translated and no decider, and reports what
 it refused.
 
@@ -703,9 +702,9 @@ holds: the venue keeps the block's record, reports the rejection it did not appl
 and carries its record back. The project takes that record, or keeps the basis
 without the rejection where the venue holds none.
 
-A venue also keeps a decision after the content it judged is removed. A file
-leaving a checkout says nothing about the record, which still holds the decision,
-and a project sends its record again only when that record's fold moves. A venue
+A venue also keeps a decision after the content it applies to is removed. Removing a file
+from a checkout does not change the record, which still holds the decision,
+and a project sends its record again only when that record's fold changes. A venue
 that dropped the decision would have nothing to bring it back, so it keeps the
 decision and whatever entry the decision hangs from, and content arriving at that
 path again lands on that entry, with the decision still recorded against it. What
@@ -738,7 +737,7 @@ keeps properties no live service can:
   project could not converge at all.
 - **The record belongs to the change that caused it.** Source drift happens in a
   pull request, and the state change belongs in that same diff, where a reviewer
-  sees that an edit invalidated twelve approvals. A live database is *now*, not
+  can see that an edit invalidated twelve approvals. A live database is *now*, not
   *at this commit*.
 - **A checkout at a past commit must converge identically.** State versioned
   alongside the source gives that.
@@ -750,7 +749,7 @@ keeps properties no live service can:
 ### Layering: the model in `core/`, the IO with its surface
 
 The decision ledger, a checkout's view of it, and the convergence *model* (the
-ladder types and the per-block rung helpers) live in `core/state` and
+ladder types and the per-block rung helpers) are in `core/state` and
 `core/convergence`, so every surface agrees on what the rungs mean. The
 *orchestration* that reads files and computes a report stays with its IO.
 
@@ -776,8 +775,8 @@ ladder types and the per-block rung helpers) live in `core/state` and
   `decision.record` whichever checkout recorded it
   ([C-03](c-03-context-store-and-graph.md)): a project whose branches answer one
   block differently has decided both, and a backup built from one checkout's view
-  would drop the rest. `Ledger` answers with the entry in force at every
-  pairing, and `OpenLedger` reaches it with no checkout in hand. The `.kapi/`
+  would drop the rest. `Ledger` returns the current entry at every
+  pairing, and `OpenLedger` opens it without a checkout. The `.kapi/`
   shards carry one checkout's view, because they are what that checkout
   evaluates from.
 - **Approvals flow through one verb.** A `decide` operation through

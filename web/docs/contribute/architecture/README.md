@@ -14,7 +14,7 @@ framework modules: the repository root, the cobra-free host runtime, the shared
 CLI base, the `kapi` binary, Kapi Desktop, and the in-repo plugins.
 
 Each decision describes the **current** state of its subsystem. When a subsystem
-evolves, its decision is updated in place, and the history lives in version
+evolves, its decision is updated in place, and the history is kept in version
 control.
 
 Tactical detail (SQL schemas, wire formats, algorithm pseudocode) is separated
@@ -30,10 +30,10 @@ retired:
 | --- | --- |
 | **F: Foundations** | what the framework is, what a unit of content is, and how it is identified and serialized |
 | **E: Engine** | how content is read, processed, written, and extended |
-| **C: Context** | a project's rules and decisions, where they are kept, and what governs them |
+| **C: Context** | a project's rules and decisions, where they are kept, and where they apply |
 | **S: Surfaces** | the CLI, the desktop app, agent surfaces, and the runtime libraries |
 | **M: Multilingual** | what it takes for content to exist in more than one language |
-| **A: Assurance** | how the framework proves it works |
+| **A: Assurance** | how the framework is tested and verified |
 
 Each series is a directory, and its decisions sort by `sidebar_position` within
 it. The sidebar is generated from the directory, so adding a decision means adding a

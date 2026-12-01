@@ -48,7 +48,7 @@ writing against that output has terminology it did not get. Silence would have
 been safer.
 
 The same pressure applies across surfaces. The agent skill drives the CLI, so a
-surface the skill teaches an assistant and a surface it reaches over MCP must
+surface the skill teaches an assistant and a surface it uses over MCP must
 be the same surface, or the highest-leverage prose in the repository teaches a
 model that does not exist.
 
@@ -59,7 +59,7 @@ model that does not exist.
 Retrieval is addressed **by location** or **by content**, never by store.
 
 **By location** answers *what applies here*: the point the location resolves to,
-the profile in force, its rendered guidance, the terms bound at that point, the
+the profile that applies, its rendered guidance, the terms bound at that point, the
 suggestions nobody has decided on, and the governance windows around them. It
 resolves through
 `KapiProject.ResolveGovernanceFor` ([C-02](c-02-coordinates-and-governance.md)),
@@ -105,8 +105,8 @@ what makes the rendering a property rather than a second tool.
 The by-location primitive renders as **prose for a model** (`text/markdown`) or
 **structured for a program** (`application/json`). MCP resources carry a mime
 type, so this is a property of the resource rather than a second entry point; the
-CLI expresses it as `--json`, and adds `--explain` for a person who wants the
-prose with how it was reached. On the wire the rendering rides on the address as
+CLI expresses it as `--json`, and adds `--explain` for a person who needs the
+prose with how it was resolved. On the wire the rendering rides on the address as
 `?format=json`, and the mime type on the response states which was served. A
 format nobody recognises is an error: a caller that asked for a shape it can
 parse must not be handed prose it cannot.
@@ -124,7 +124,7 @@ The Markdown response provides a writing brief:
   and style fields the profile sets, with no line for a field it leaves unset,
   then its patterns, comment limits, examples and shared constraints
   (`profile.RenderVoiceBrief`);
-- one list, **Say this, not that**, merging the terms in force at the point, the
+- one list, **Say this, not that**, merging the terms that apply at the point, the
   rules established and widened to the workspace, and the terms of a starter
   pack bound as the voice at render time, keyed by the wording to use, so a rule
   held in two places is one line naming where it is held (`from`)
@@ -149,7 +149,7 @@ The Markdown response provides a writing brief:
   and the rules files list it ([below](#rules-files));
 - the suggestions under **Suggested, not yet established**, less any the list
   already states;
-- a closing line naming `context_note` (and `kapi context note`), for recording what the reader notices
+- a closing line naming `context_note` (and `kapi context note`), for recording what the reader observes
   while working.
 
 Notes appear in the prose only when a person or an agent must act before relying
@@ -179,7 +179,7 @@ writes:
   there, and the `kapi check` line. A folder
   holding files at several points gets a heading per pattern, and a rule that
   holds at any of those points is written under its pattern and never also
-  kept as it is under another: the folder's file says one thing about a
+  kept as it is under another: the folder's file has one entry for a
   wording. A folder whose
   section would repeat the nearest folder above it with rules of its own gets
   no file, because an agent loads the files of every folder above the one it
@@ -204,7 +204,7 @@ hold for these files**, in the same way that **Keep as it is** lists a root
 rule. Notes with identical text are written as one line.
 
 An instruction file is a privileged surface: every agent in the tree loads it
-and acts on it. Only what is in force is written there: the terms store, the
+and acts on it. Only what applies is written there: the terms store, the
 rules a person established or widened, the notes a person kept, and the voice.
 A note an agent recorded stays a suggestion, listed by `kapi context <path>`
 and in review, until a person keeps it. Stored text (a term, a note, the voice brief)
@@ -272,12 +272,12 @@ and inviting a caller to do it by hand is inviting it to hand-crank the loop.
 What *is* served is **precedent**: *how has this project said this before*, when
 authoring source content. That is a different question from recycling, it is not
 answered anywhere else, and it is what makes a caller's own writing sound like
-the project. It reaches callers through `context search`, not through a
+the project. Callers use it through `context search`, not through a
 memory-specific verb.
 
 ### Scope, not capability
 
-The same call returns less at a narrower scope, and says so. Three scopes are
+The same call returns less at a narrower scope, and reports the scope. Three scopes are
 named (`host.ContextScope`), and every answer carries one in its `scope` field:
 
 | Scope | What stands behind the answer |
@@ -290,7 +290,7 @@ A result set is **explicitly scoped in its response** rather than silently
 thinner: a caller must be able to tell *this project holds no answer* from *this
 scope cannot hold one*. Reporting the third case as an empty project scope would
 tell a caller the project holds no terminology when no project was consulted at
-all, so the by-name answer says in as many words that no recipe point stands
+all, so the by-name answer states explicitly that no recipe point stands
 behind it.
 
 Half an answer plus a statement of what was unreachable is more useful than an
@@ -360,8 +360,8 @@ order that means nothing.
 
 ### Every answer reports its own freshness
 
-The first of an answer's notes says whether the governing context, the
-terminology or the recorded decisions moved since this process last read them.
+The first of an answer's notes reports whether the governing context, the
+terminology or the recorded decisions changed since this process last read them.
 The comparison is against the freshness ref this project last observed, held on
 disk ([C-05](c-05-freshness.md)), so a retrieval costs no round trip, and the
 baseline is per process and advances on every read.
@@ -373,7 +373,7 @@ it. `kapi status` carries the same fact for a person on its governance axis;
 superseded context fails the staleness gate.
 
 A governance window that closed is reported the same way: the by-location answer
-carries the transition (which profile stopped governing, when, and what governs
+carries the transition (which profile stopped applying, when, and what applies
 in its place) as a note.
 
 A rule's own window is also evaluated at the answer's instant. A term outside
@@ -411,7 +411,7 @@ registry tool regardless.
   repository's highest-leverage prose from teaching a surface that does not
   exist.
 - **Callers stop needing a map of the stores.** The question is the interface;
-  where the answer lives is ours to change.
+  where the answer is stored is ours to change.
 - **A stale answer is visible to the caller holding it**, rather than being a
   read with no memory.
 - **Empty responses are explicit.** They describe missing context and explain
@@ -429,8 +429,8 @@ registry tool regardless.
   `kapi check` stays the gate.
 - **The rules files are committed output.** They change when the context
   changes, so a review that keeps a rule produces a diff a reviewer reads. In
-  this repository the dogfood loop refuses a run that rewrote one, so the change
-  arrives as a pull request a person reviews.
+  this repository the dogfood loop fails a run that rewrote one, so the change
+  is submitted as a pull request a person reviews.
 - **The by-location primitive resolves to the file, not to the passage.** A
   content item's own `channel:` is the finest declared point, so one file in a
   collection can answer differently from its neighbours. A point beneath the file

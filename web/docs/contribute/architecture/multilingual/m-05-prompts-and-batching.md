@@ -19,7 +19,7 @@ follow, and answering them by accident produces one defect in three places:
    inline at its call site is invisible to the user, to the docs and to any
    test.
 2. **How much content goes into one call?** A batch size exposed as a form field
-   asks a question nobody is equipped to answer.
+   puts a question to the user that nobody is equipped to answer.
 3. **What happens when that content is hostile, or merely looks like it?** A
    numbered text blob mapped back by position has no frame the content cannot
    forge.
@@ -117,14 +117,14 @@ So truncation is **carried, never inferred**. Every provider reads its API's
 finish signal on every method it implements (blocking and streaming, free text
 and structured) and reports it as a field on the response, or as a distinct
 error where the reply shape leaves nothing to return. The translate response
-carries the same field, because the translate path never sees the chat response.
+carries the same field, because the translate path never reads the chat response.
 
 Two responses, because there are two situations:
 
 - **A batch** was kapi's choice, so its consequences are kapi's to absorb: halve
   it and ask again, down to a single block.
 - **A single block** already has a call to itself and a budget sized for it.
-  There is no smaller request left to make, so the run stops and says so.
+  There is no smaller request left to make, so the run stops and reports the reason.
   Failing a run is recoverable; a plausible-looking half-translation stamped as a
   draft is not.
 
@@ -140,7 +140,7 @@ truncate one.
 The output budget also charges for the reply's **shape** as well as its words.
 The JSON scaffolding the schema wraps around each item costs per *item* rather
 than per word, and on a batch of many short interface strings it is most of the
-reply. A budget covering the translation's words alone asks for a cap smaller
+reply. A budget covering the translation's words alone sets a cap smaller
 than the reply it has just requested, and truncates itself on exactly the
 catalogs kapi is most often pointed at.
 
@@ -162,7 +162,7 @@ cannot be broken out of from inside a string.
 For the same reason the payload is written **without HTML escaping**. The
 standard encoder escapes angle brackets and ampersands by default, which is a
 defence for embedding JSON in a script tag and irrelevant to a prompt. With it
-on, every placeholder tag reaches the model in escaped form; some models decode
+on, every placeholder tag is sent to the model in escaped form; some models decode
 it and some echo the escapes back, corrupting the markup of every tagged segment
 they translate. The model is asked to reproduce a tag, so it is shown a tag.
 
@@ -201,7 +201,7 @@ chain ([C-09](../context/c-09-content-memory.md#version-chains-and-governed-reus
 It is reference material of the second kind. The prompt states that the prior
 is history rather than a segment to emit and that its wording is not to be
 reused where the source has changed; it is included only when the memory's
-governance gate says the earlier answer was approved under rules that still
+governance gate confirms the earlier translation was approved under rules that still
 apply, and it is folded into the fingerprint like every other section.
 
 A segment a reviewer rejected carries **`rejected_drafts`**: the earlier drafts
@@ -209,7 +209,7 @@ of that block a reviewer rejected, each with the reasons (each reason code
 rendered as a phrase, `tool.RejectionReasonPhrase`) and the reviewer's note. The
 host supplies them under one configuration key, `review_feedback`, on every
 route, derived from the decision history the state ledger already keeps; the
-translate tool knows nothing of where they came from. A prompt carries the
+translate tool does not depend on where they came from. A prompt carries the
 latest `tool.MaxRejectionsSent` (3) rejections of the block, oldest dropped.
 The ledger holds each rejected draft's hash, not its wording, so a draft's text
 is sent while the target file still holds it, and an earlier rejection is sent
@@ -222,14 +222,14 @@ unit stays owed, the host counts the repeat in the state store
 exported) and the run reports the count in one line.
 
 The rejections section comes after the steering sections (voice and terms), and
-its heading says that the notes describe what was wrong with earlier drafts and
+its heading states that the notes describe what was wrong with earlier drafts and
 do not change the rules above. Each note is quoted (`strconv.Quote`, so a quote
 inside it cannot close it) and cut at `prompt.MaxNoteRunes`. In a batch the
 rule about `rejected_drafts` is its own section after the terms, and each
 note in the payload is cut the same way. The term check after drafting stays
-the gate: no check step is handed the feedback. The grant reaches a step only
-from the host (`tool.TakeReviewFeedback` refuses any other value), and a
-recipe step that sets `review_feedback` is refused when the recipe loads.
+the gate: no check step is handed the feedback. Only the host can pass the grant
+to a step (`tool.TakeReviewFeedback` rejects any other value), and a
+recipe step that sets `review_feedback` is rejected when the recipe loads.
 
 The feedback is folded into the stamp the draft carries
 (`tool.FeedbackFingerprint`, over each rejection's draft hash, reasons and
@@ -239,7 +239,7 @@ text a reviewer typed: the request carrying it is redacted under the block's
 policy like every other string of the request, and the exchange record shows it
 as sent. A machine translation engine takes no instructions, so it is sent no
 feedback; the unit is still drafted again, stamped the same way, and the run
-says so once. After `tool.MaxRejections` (3) rejections of drafts of one source,
+reports this once. After `tool.MaxRejections` (3) rejections of drafts of one source,
 counting each repeated draft, the loop drafts the unit no more and reports it as
 left for a person.
 
@@ -318,7 +318,7 @@ it worth keeping:
 - **Runs are stamped with the corpus digest**, which is part of the history key.
   Change the corpus and the digest moves, and runs measured on the old one stop
   being comparable, so a 600-block sweep cannot overwrite a 30-block sweep from
-  the same morning. The dashboard says so rather than drawing one line through
+  the same morning. The dashboard shows this and does not draw one line through
   two experiments.
 - **A same-day re-run corrects its entry** instead of appending a second point,
   so pressing enter twice cannot masquerade as change over time.
@@ -348,8 +348,8 @@ sizes and none at any size above them. More calls means more chances to fumble a
 placeholder and less context in which to recognise one, which is the opposite of
 the effect a low block cap guards against.
 
-**Whether batching saves money depends on the provider, and the mechanism
-decides it.** Every call carries a fixed overhead, the system prompt plus the
+**Whether batching saves money depends on the provider and its pricing
+mechanism.** Every call carries a fixed overhead, the system prompt plus the
 JSON schema constraining the reply, paid once per call however many blocks ride
 along. Where that overhead is large, batching amortises it and cost per thousand
 words falls steeply with N. Where it is small, there is little to amortise and

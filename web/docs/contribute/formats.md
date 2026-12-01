@@ -148,7 +148,7 @@ A writer that can add a block to a document, or remove one with its markup,
 implements `format.StructureEditor`: `Structural()` lists `insert_block` and
 `delete_block`, and `EditStructure(doc, edits)` returns the document with each
 edit made and every other byte as it was. It suits a format whose block shell
-is small, such as a catalog's key and value. `Structural()` answers for the
+is small, such as a catalog's key and value. `Structural()` depends on the
 writer's configuration: under one that makes other markup part of a block's
 shell, such as a note read from the member beside it, it lists nothing. A new
 block goes where the reader would look for its key, and a comment the reader
@@ -168,7 +168,7 @@ through the entire pipeline (extraction, content-memory lookup, MT, AI
 translation, checks, reconstruction) without corruption.
 
 neokapi solves this with the **Run** model: a block's content is a flat
-`[]model.Run` sequence. Text travels as `TextRun`s; inline markup becomes
+`[]model.Run` sequence. Text is stored as `TextRun`s; inline markup becomes
 inline-code runs (`PcOpen`/`PcClose` for paired tags, `Ph` for self-closing
 tokens) that carry the original markup in a `Data` field. This lets tools,
 translation engines, and content-memory matching project the runs to plain text, and the
@@ -190,7 +190,7 @@ type Run struct {
 }
 ```
 
-The three inline-code runs you reach for most are:
+The three inline-code runs you use most are:
 
 ```go
 // PlaceholderRun: a self-closing token (<br/>, {count}, an icon).
@@ -274,7 +274,7 @@ three categories:
 | **Self-closing** | `Ph`                 | `<br/>`, `<img>`, `<hr/>`             | Single run, no children                |
 | **Block-level**  | _(not a run)_        | `<p>`, `<div>`, `<h1>`                | Boundary for a new Block               |
 
-The reader decides what is inline vs. block-level. For HTML, this distinction
+The reader determines what is inline vs. block-level. For HTML, this distinction
 is well-defined. For other formats (Markdown, XLIFF, custom XML), you choose
 the mapping based on what a translator needs to see as a contiguous unit.
 
@@ -366,9 +366,9 @@ attributes and all, without the writer understanding it.
 
 A `TextRun` written by a translation, a pseudo-translation, or an edit made
 through `kapi apply`, `ksed` or MCP `apply_edits` holds text: inline codes
-travel as their own runs, so a `<` or `&` in one is a character. A writer for a
-format with markup or escapes encodes those runs. A block an edit rewrote says
-so: tools replace a source through `model.Block.EditSourceRuns`, and
+are stored as their own runs, so a `<` or `&` in one is a character. A writer for a
+format with markup or escapes encodes those runs. A block records whether an edit
+rewrote it: tools replace a source through `model.Block.EditSourceRuns`, and
 `Block.SourceAsRead` returns the source the reader produced and whether the
 current one differs. Write a block no edit changed as it was read, so the
 document keeps its bytes, and encode an edited one. `model.RenderRunsWith` is
@@ -380,7 +380,7 @@ Some readers leave syntax they do not model in text runs: the Markdown reader
 keeps backslash escapes and brackets that open no link, the MDX reader keeps
 expressions, the AsciiDoc reader keeps passthroughs and macros. Such a run is
 the document's own markup until an edit rewrites it, and then the writer cannot
-tell markup from wording by the characters alone. `format.RenderEditedRuns`
+distinguish markup from wording by the characters alone. `format.RenderEditedRuns`
 compares the edited runs with the runs as read: markup an `AddedSyntax` finds
 that the block already held, spelled the same, stays, and markup the edit adds
 is escaped.
@@ -399,7 +399,7 @@ fails when a format gains a skeleton pair outside them.
 Replaying `Data` keeps a code as it was read. A writer that can also write a
 changed attribute of a code, or a new code around text, declares it, and the
 change contract's `set_attribute`, `mark` and new codes in a `runs` payload
-reach the format only where it does:
+apply to the format only where it declares them:
 
 ```go
 // AttrWriter: the attributes a set_attribute may change, per code type.
@@ -416,13 +416,13 @@ func (w *Writer) WriteAttr(seq []model.Run, at int, name, value string) ([]model
 func (w *Writer) Synthesizes() []string { return []string{"fmt:bold"} }
 
 // Return both halves of a new code as the reader would read them, or an
-// error whose message says why the format cannot write one at site.
+// error whose message gives the reason the format cannot write one at site.
 func (w *Writer) SynthesizeCode(site format.CodeSite) (open, close model.Run, err error)
 ```
 
 The change applier calls these when it applies the operation, so the block
-already holds the bytes the writer writes. Refuse what the format cannot carry
-with a reason a caller can act on: the Markdown writer refuses a reference
+already holds the bytes the writer writes. Reject what the format cannot write
+with a reason a caller can act on: the Markdown writer rejects a reference
 link's destination because the definition elsewhere may serve other links.
 Each declaration needs a cell in the operations matrix
 (`core/formats/opsmatrix_capabilities_test.go`) that writes it and reads it
@@ -504,9 +504,9 @@ On return `doc.Encoding` names the encoding the document was read as, and the
 reader copies it onto the root `Layer`. `doc.EncodingSettled` reports whether
 a mark or a declaration settled it. A reader with a charset heuristic of its
 own, such as the XML prolog or the PO header, applies it only when the
-document is unsettled; a settled document is UTF-8 whatever its prolog says,
+document is unsettled; a settled document is UTF-8 whatever its prolog declares,
 and `format.XMLCharsetReader(r.Doc)` is the `encoding/xml` `CharsetReader`
-that keeps the decoder from refusing the prolog. Keep the prolog in the
+that keeps the decoder from rejecting the prolog. Keep the prolog in the
 skeleton as it is: the writer encodes it back in the same charset.
 
 Write-back mirrors the read. `SetEncoding` on `BaseFormatWriter` installs the
@@ -535,8 +535,8 @@ it back unchanged. A new format joins the sweep through `bomSweepFormats`.
 
 ## Run Metadata Fields
 
-An inline-code run carries the raw markup and several fields beside it. These fields help
-tools, editors, and checks work with inline codes intelligently:
+An inline-code run holds the raw markup and several fields beside it. Tools, editors
+and checks use these fields to handle inline codes:
 
 | Field         | Purpose                                          | Example                                  |
 | ------------- | ------------------------------------------------ | ---------------------------------------- |
@@ -604,7 +604,7 @@ reg.RegisterWriter("myformat", func() format.DataFormatWriter {
 ## Testing
 
 The helpers used below (`testutil.RawDocFromString`, `RawDocFromReader`,
-`CollectBlocks`, `CollectParts`, `PartsToChannel`) live in
+`CollectBlocks`, `CollectParts`, `PartsToChannel`) are in
 `github.com/neokapi/neokapi/core/internal/testutil`. Being an internal
 package, it is importable only by formats inside this repository. A plugin
 format in another repository builds the `model.RawDocument` and drains the

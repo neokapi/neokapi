@@ -36,8 +36,8 @@ models and document families.
 Each attempt has a private command path, fresh agent configuration and a
 temporary directory of its own, and kapi records every shell call in a cell as
 an agent's. The workspace is a git repository with the project committed, and
-the binary under test is linked into the cell, so no command the agent sees
-names a path into the checkout. The transcript audit invalidates observed use
+the binary under test is linked into the cell, so no command shown to the agent
+contains a path into the checkout. The transcript audit invalidates observed use
 of the wrong kapi interface: an MCP tool outside the MCP condition, or a kapi
 binary run by a path outside the cell, which would run a build other than the
 one under test. It reads which programs a shell command runs, so a command that
@@ -65,7 +65,7 @@ such as `ksed`, which finds the project of the files it edits. The surrounding
 agent environment retains `KAPI_NO_PROJECT=1`, isolated configuration and plugin
 discovery. MCP binds the recipe through its explicit `-p` argument. The
 project-free condition links the binary under its multi-call name, which turns
-discovery off and refuses `-p`.
+discovery off and rejects `-p`.
 
 Every Claude run reads only the `project` setting source, which is where a
 skill installed in the workspace is discovered, with a strict, explicit MCP
@@ -95,7 +95,7 @@ make paired-eval-preflight
 ```
 
 The study runs `bin/kapi` from the checkout and never a kapi found on PATH; it
-refuses to start when that binary is missing or was built from another commit
+fails to start when that binary is missing or was built from another commit
 than the checkout's HEAD. When a study starts, it copies the binary and the
 shipped skill into the study directory, and every session takes them from
 there, so a rebuild or an edit in the checkout during the study changes nothing
@@ -110,8 +110,8 @@ PAIRED_TEST_KAPI="$PWD/bin/kapi" go test ./scripts/skilleval -run TestPairedCLIW
 Preflight prepares configurations without inference. The default manifest is
 `scripts/skilleval/testdata/paired-study.json`; output defaults to
 `kapi-paired-eval` under the system temporary directory. Override them with
-`PAIRED_EVAL_MANIFEST` and `PAIRED_EVAL_DIR`. The cells live in the output
-directory, so the runner refuses one that lies inside a checkout or under any
+`PAIRED_EVAL_MANIFEST` and `PAIRED_EVAL_DIR`. The cells are stored in the output
+directory, so the runner rejects one that lies inside a checkout or under any
 instruction file, host configuration or kapi recipe an agent would find by
 walking up from its cell: the checkout's `CLAUDE.md`, `AGENTS.md` and skills
 would reach every condition, and a host lists no instruction file it loaded.
@@ -192,7 +192,7 @@ make paired-eval-pilot
 
 `PAIRED_EVAL_CONCURRENCY` sets how many sessions run at once, spread evenly
 over the hosts: the default of 2 runs one session per subscription at a time,
-for the whole run. A rate limit pauses only the host it reaches, and so does a
+for the whole run. A rate limit pauses only the host it applies to, and so does a
 refused or expired login, or two sessions in a row that end within a minute
 without completing. Running the same command again resumes the phase without
 repeating a started attempt. There are no automatic retries:
@@ -220,7 +220,7 @@ word, and a style guide in the workspace states the same rule.
 Two tasks act on the session while it runs. In the stale-read task the runner
 watches the host's stream and, once a tool result has shown the agent the text
 another editor changes, changes it in the paragraph the agent edits. The
-record says whether the change landed before the agent's write, after it, or
+record states whether the change landed before the agent's write, after it, or
 never, and the file is graded against the reference with the other editor's
 change when it landed and without it when it did not. The score report counts
 recovery over the attempts whose change landed before the agent wrote, and over
@@ -246,7 +246,7 @@ decode is counted by the field kapi names, and a write a format refuses because
 the value would read back as another message is counted too), override attempts, kapi names it
 tried that its cell does not hold, and paths it named outside its cell. The
 score report summarizes these by task, host and condition. Each verdict is the
-one recorded when its attempt finished; the report says beside it whether the
+one recorded when its attempt finished; the report states beside it whether the
 graded files still match, so review copies of the workspaces.
 
 ### Integration use and interpretation
@@ -263,8 +263,8 @@ artifact checks.
 
 `make paired-eval-diagnostic` explicitly instructs each configured host to use
 its condition's integration on the smoke task: the skill, MCP, or the
-project-free commands. It omits the baseline condition. Each diagnostic asks
-for the condition's read and write route and for every refusal to be reported.
+project-free commands. It omits the baseline condition. Each diagnostic prompt requests
+the condition's read and write route and a report of every refusal.
 Missing capabilities must be reported rather than repaired inside the attempt.
 Results retain `phase: "diagnostic"`; completion and artifact criteria still
 require transcript inspection to establish integration use.

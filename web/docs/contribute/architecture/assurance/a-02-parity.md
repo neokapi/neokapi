@@ -2,7 +2,7 @@
 id: a-02-parity
 sidebar_position: 2
 title: "A-02: Parity with the Okapi Framework"
-description: "The parity suite lives in the okapi-bridge repository, compiles against a released neokapi module, and runs every Go port head-to-head against the Okapi Framework reference on a weekly schedule, on a canonical projection that compares extracted text and code structure rather than byte-level markup. It reports; it gates nothing here."
+description: "The parity suite is in the okapi-bridge repository, compiles against a released neokapi module, and runs every Go port head-to-head against the Okapi Framework reference on a weekly schedule, on a canonical projection that compares extracted text and code structure rather than byte-level markup. It reports; it gates nothing here."
 keywords: [parity, Okapi Framework, format fidelity, test harness, canonical projection, tikal, conformance, architecture decision, neokapi]
 ---
 
@@ -14,7 +14,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 For every Okapi filter or step a format or tool here intends to match, the
 **parity suite** runs both implementations against the same input and asserts
-they produce equivalent output. The suite lives in the
+they produce equivalent output. The suite is in the
 [okapi-bridge repository](https://github.com/neokapi/okapi-bridge), under
 `parity/`, as its own Go module. It requires a **released**
 `github.com/neokapi/neokapi` module, installs a released `kapi`, builds the
@@ -27,7 +27,7 @@ product surface and the plugin contract. This repository never builds, tests or
 gates on the bridge: no workflow here checks out the bridge, and no release
 waits on a parity run. The distinct, durable, cross-repository guarantee, that a
 plugin implements the plugin protocol at all, is
-[protocol conformance](#parity-is-not-conformance), which lives in the
+[protocol conformance](#parity-is-not-conformance), which is in the
 framework module and needs no bridge checkout.
 
 ## Context
@@ -52,7 +52,7 @@ implementations side by side on the same input and reporting when they diverge.
 ## Parity is not conformance {#parity-is-not-conformance}
 
 Two guarantees are easy to conflate, because both involve running the bridge.
-Keeping them apart is what lets the bridge, and the suite, live in another
+Keeping them apart is what lets the bridge, and the suite, sit in another
 repository:
 
 | | Parity | Protocol conformance |
@@ -60,9 +60,9 @@ repository:
 | Question | Do two implementations of the same filter produce the same output? | Does this plugin implement the plugin protocol? |
 | Subject | This project's Go readers, writers, and tools, at a released version | Any plugin, in any language |
 | Needs | a built bridge, an Okapi version pin, a JVM, a released `kapi` | only the plugin directory |
-| Lives in | `okapi-bridge/parity/`, build tag `parity` | `core/plugin/conformance/`, framework module, no build tag |
+| Location | `okapi-bridge/parity/`, build tag `parity` | `core/plugin/conformance/`, framework module, no build tag |
 | Audience | maintainers of the Go ports | plugin authors, in their own repositories |
-| Runs where | the bridge repository, weekly and on dispatch, against the latest release | wherever the plugin lives, against a released `kapi` |
+| Runs where | the bridge repository, weekly and on dispatch, against the latest release | wherever the plugin's repository is, against a released `kapi` |
 | Report | a workflow artifact | a text transcript plus a stable JSON artifact |
 
 Conformance is the cross-repository contract: it is what lets a plugin
@@ -156,9 +156,9 @@ information than the bridge emits without ever tripping parity. Those are the
 placeholder `Equiv` and `Disp` fields (which carry portable equation renderings,
 [M-04](../multilingual/m-04-math-and-equations.md)), the block's structure and
 geometry annotations, dynamic properties, and stand-off annotations
-([F-02](../foundations/f-02-content-model.md)). Anything a reader wants to add for
+([F-02](../foundations/f-02-content-model.md)). Anything a format reader adds for
 downstream consumers (retrieval ingestion, the editor, cross-format export)
-rides one of these carriers precisely because the comparator does not look at it.
+is stored in one of these carriers, because the comparator does not read them.
 
 Inline-code data is intentionally hidden from the default comparison. Different
 implementations represent paired codes differently: the reference serializes them
@@ -178,9 +178,9 @@ per-filter summary can show them side by side without one masking another:
 - **Round-trip**: read then write, run only when both implementations declare a
   writer, compared on bytes.
 - **Reference CLI**: the native round-trip output against an extract-then-merge
-  run of the Okapi CLI. A divergence here says the native side reads or writes the
-  format differently from the canonical reference; agreement between the CLI and
-  the bridge, where both are populated, says the bridge plumbing is faithful even
+  run of the Okapi CLI. A divergence here means the native side reads or writes the
+  format differently from the canonical reference. Agreement between the CLI and
+  the bridge, where both are populated, means the bridge plumbing is faithful even
   where the native side diverges. This pass skips automatically when the CLI is
   not reachable, so the suite still passes on a machine with no Okapi build. It
   also skips under non-default reader parameters rather than running at defaults,

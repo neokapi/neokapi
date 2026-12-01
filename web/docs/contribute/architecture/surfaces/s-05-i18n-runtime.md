@@ -124,7 +124,7 @@ on **PascalCase components only**. The scoping exists because the convention
 names are not reserved: on a plain HTML element, `label` or `heading` is far more
 often a DOM prop, an enum key, or a data-binding field than copy, and extracting
 those swept strings nobody wanted translated into the catalog. One predicate
-decides, and both the walker and the transform call it.
+makes the choice, and both the walker and the transform call it.
 
 ### The key is the text
 
@@ -158,9 +158,9 @@ context argument, folded into the descriptor. That puts the decision with the
 author who knows the two strings differ, rather than with an incidental fact
 about the DOM tree.
 
-The hash is 64 bits. A 32-bit hash reaches roughly even odds of a birthday
-collision around eighty thousand strings, well inside what a large application
-reaches, so 64 gives headroom for million-string corpora.
+The hash is 64 bits. A 32-bit hash has roughly even odds of a birthday
+collision at around eighty thousand strings, well within the size of a large
+application, so 64 gives headroom for million-string corpora.
 
 Because `componentMap` and `rules` feed the hash, the extract CLI and the build
 plugin **must** be configured identically. A desync is silent: both sides run
@@ -224,10 +224,10 @@ output is a fragment of interleaved strings and elements, with no wrapping
 `<span>`, so layouts that rely on spacing between direct children are not
 disrupted.
 
-ICU lives inside the translated string: plural and select forms resolve through
+ICU is inside the translated string: plural and select forms resolve through
 `Intl.PluralRules`, and number, date, and time skeletons through the
 corresponding `Intl` formatters. Because the format is in the *string*, a
-translator can add one to a target (German wants a grouped number where English
+translator can add one to a target (German uses a grouped number where English
 did not) without a source change.
 
 **Inline mode** bakes the translation into the JSX at build time. For rich text
@@ -358,7 +358,7 @@ That file tree is *already* the contract between developers and translators:
 extraction produces it, translation fills it, the checks read it, compilation ships it.
 Writing a reviewed target into it makes the review a **git diff**: reviewable in
 a pull request, revertable, attributable, and consumed by the very next compile
-with no synchronisation step. A reviewer's fix travels the identical path as a
+with no synchronisation step. A reviewer's fix follows the identical path as a
 translator's, because it is the identical artifact. It also means review needs no
 server, no account, and no network.
 
@@ -368,7 +368,7 @@ same stamping and the same hashes carry the overlay there unchanged.
 
 ### Reading a string inside the component that ships it
 
-A catalog tells a reviewer what a string says; the component can show what it
+A catalog shows a reviewer the text of a string; the component can show what it
 looks like in the button. For a JSX project the component is usually already
 published as a story. The join is by convention, resolved when someone looks:
 a bundle records the component file each block came from, and a Storybook's
@@ -428,7 +428,7 @@ render model. A minimal manifest, emitted by the CLI, keys each locale to
 `established` when it clears its approval gate, `established_gate` (a person
 approved the content), `translated` when it clears its ship gate only, `withheld`, or
 `not_gated` when no gate matches it. A not-gated locale is offered unless the
-caller asks for gated locales only. A locale that ships but is not approved
+caller requests gated locales only. A locale that ships but is not approved
 is AI work and is the only case this layer badges. Display labels derive from
 each locale code as its endonym through `Intl.DisplayNames`, so no per-locale
 label table is needed; an explicit label still wins, for the codes `Intl` cannot
@@ -446,7 +446,7 @@ mean.
   content is. There is no special case for "only an icon inside" or "only one
   variable inside".
 - **A single textual grammar.** Named variables, an element token, and its close
-  half are the whole vocabulary; the runtime decides standalone versus paired by
+  half are the whole vocabulary; the runtime determines standalone versus paired by
   looking for a matching close in scope, so no separate marker prefix is needed.
 - **Refactor-stable keys.** Rewording orphans a translation, restructuring does
   not, which is the property that makes a large React codebase survivable.

@@ -56,25 +56,25 @@ notes on this repository's own infrastructure.
 | Note                                                    | Parent AD                                                            | Content                                                                                            |
 | --------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [CLI Conventions](surfaces/cli-conventions.md)           | [S-01](/contribute/architecture/surfaces/s-01-kapi-cli)                | Input/output/exit-code/project contracts, per-command surface table                                  |
-| [MCP Tools Reference](surfaces/mcp-tools-reference.md)   | [S-03](/contribute/architecture/surfaces/s-03-agent-surfaces)          | Where the MCP tool handlers live, how a tool reaches the server, and what shape its result takes     |
+| [MCP Tools Reference](surfaces/mcp-tools-reference.md)   | [S-03](/contribute/architecture/surfaces/s-03-agent-surfaces)          | Where the MCP tool handlers are, how a tool is registered with the server, and what shape its result takes     |
 | [WASM Engine ABI](surfaces/wasm-engine-abi.md)           | [S-01](/contribute/architecture/surfaces/s-01-kapi-cli)                | The JS contract the browser build of the CLI exposes to `@neokapi/engine`, the change contract's entry points, and its reverse bridges   |
 
 ## M: Multilingual
 
 | Note                                                        | Parent AD                                                                     | Content                                                                                    |
 | ------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [Multimodal Content](multilingual/multimodal-content.md)     | [M-03](/contribute/architecture/multilingual/m-03-multimodal-content)           | The two axes of adaptation, and the timing/geometry/recognition annotations that carry them  |
+| [Multimodal Content](multilingual/multimodal-content.md)     | [M-03](/contribute/architecture/multilingual/m-03-multimodal-content)           | The two axes of adaptation, and the timing/geometry/recognition annotations that record them  |
 | [OMML Math Conversion](multilingual/omml-math.md)            | [M-04](/contribute/architecture/multilingual/m-04-math-and-equations)           | core/math Exp AST, OMML reader, nor-splice algorithm, coverage ledger                        |
 
 ## Repo infrastructure
 
-These notes describe how this repository builds, measures and presents itself,
-and answer to no architecture decision.
+These notes describe how this repository is built, measured and presented.
+No architecture decision covers them.
 
 | Note                                        | Content                                                                                        |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [CDN asset offloading](repo/cdn-assets.md)   | Why the large immutable docs assets are served from S3 + CloudFront, and how they are published  |
-| [Brand tokens and the documentation palette](repo/docs-palette.md) | Where the brand colours live, how the docs sites and the diagram kit are painted from them, and what the drift gate asserts |
+| [Brand tokens and the documentation palette](repo/docs-palette.md) | Where the brand colours are defined, how the docs sites and the diagram kit are painted from them, and what the drift gate asserts |
 | [Agent evaluation](repo/agent-evaluation.md) | Whether coding agents apply a project's rules, measured on a generated repository against an answer key |
 | [Paired agent evaluation](repo/paired-agent-evaluation.md) | The same content tasks through file tools, the kapi CLI skill, MCP and the edit commands, compared |
 | [Markdown in the UI](repo/markdown-in-ui.md) | Which metadata fields carry markdown, and the shared `Markdown` typeset primitive that renders them |

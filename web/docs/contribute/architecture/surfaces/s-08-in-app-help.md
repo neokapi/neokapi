@@ -13,10 +13,10 @@ keywords: [neokapi, architecture decision, help, help panel, guided tour, contex
 Kapi Desktop explains itself from one source: the docs. A help topic in the
 app is a section of a docs page, read from that page's MDX when the app is
 built. The Help panel and the website show the same text, a docs change
-reaches both, and a topic's last line opens the same section on the website,
+updates both, and a topic's last line opens the same section on the website,
 in the page around it.
 
-Help reaches the reader where the question comes up. An info button beside a
+Help is shown where the question comes up. An info button beside a
 page's title opens the panel on the topic for that page, a link inside a topic
 opens the next topic in the panel, and tours light the controls a task uses.
 Nothing starts on its own.
@@ -26,19 +26,19 @@ of AWS's Cloudscape design system describes a ramp of content from the words
 on the page, to a help panel opened by an info link beside a heading, to the
 full documentation. Nielsen Norman Group's research on onboarding separates
 *push* revelations, shown whatever the user is doing and widely skipped, from
-*pull* revelations, shown when the user asks or the task calls for them, and
+*pull* revelations, shown when the user requests them or the task needs them, and
 recommends the second. The [references](#references) list both.
 
 ## The content ramp
 
-Each step down the ramp holds more and asks more of the reader. A reader
+Each step down the ramp holds more and takes more of the reader's time. A reader
 takes the next one only when the one before was not enough.
 
 | Step | What it holds | Where it sits | Source |
 | --- | --- | --- | --- |
 | Words on the page | Labels, counts, an empty state's one line, a setting's tooltip | On the control | The app's string catalog |
 | Info button | Opens the Help panel on the topic for the page | Beside the page title, through `PageHeader`'s `help` | The topic id |
-| Help panel topic | What the page is for, what each part does, the decision it asks for | A sheet at the right of the window | A docs section |
+| Help panel topic | What the page is for, what each part does, the decision the person makes there | A sheet at the right of the window | A docs section |
 | Guided tour | The controls one task uses, lit in turn, with a short note | Over the window | The app's string catalog |
 | The website | The whole page, the recipes and the reference | The system browser | The docs |
 
@@ -53,10 +53,10 @@ The app names its topics; the docs hold their text.
 - **The registry.** `apps/kapi-desktop/frontend/src/guide/topics.ts` lists
   each topic as an id, the heading id of its section, and the tours that walk
   through it. The topics are sections of one page,
-  `web/docs/kapi/desktop/overview.mdx`, the page that says where each part of
+  `web/docs/kapi/desktop/overview.mdx`, the page that describes where each part of
   the app is. A section the app embeds carries an explicit heading id
   (`## Decide {#decide}`), so rewording a heading changes neither the
-  website's anchor nor the app's topic. A comment at the top of the page says
+  website's anchor nor the app's topic. A comment at the top of the page lists
   which headings the app reads.
 - **The import.** The app imports the page with Vite's `?raw` query, so the
   source is in the bundle and no request leaves the machine to show a topic.
@@ -67,7 +67,7 @@ The app names its topics; the docs hold their text.
   heading to the next heading at the same level or above, and keeps its
   subsections. The heading is the topic's title. The first sentence of the
   first paragraph, without its markup, is the line the topic list shows under
-  the title, so an embedded section opens with a sentence that says what the
+  the title, so an embedded section opens with a sentence that states what the
   part is for.
 - **What it leaves out.** MDX comments and the import lines. Screenshots and
   videos (`ThemedImage`, `ThemedVideo`) are dropped on purpose: the reader has
@@ -105,8 +105,8 @@ control rather than to a subject:
 
 - **Microcopy.** A label, a tooltip or an empty state's line describes the
   control it sits on, and changes when the control does.
-- **Tour steps.** A step names a control by its `data-slot` and says what it
-  does in a sentence or two. A docs page has no reason to know which element
+- **Tour steps.** A step names a control by its `data-slot` and describes what it
+  does in a sentence or two. A docs page has no reason to reference which element
   draws the control. Each tour names the topic that explains its subject, and
   the topic lists the tours that walk through it, so the two meet in the
   panel.
@@ -153,12 +153,12 @@ cross the licence boundary the module audit enforces.
   nothing.
 
 A heading id renamed in a docs-only change fails the desktop's tests on the
-next change that runs them, so the comment at the top of the page asks the
+next change that runs them, so the comment at the top of the page instructs the
 writer to keep each id.
 
 ## Writing a section the app embeds
 
-- Open with one sentence that says what the part is for; the topic list
+- Open with one sentence that states what the part is for; the topic list
   shows it.
 - Name controls in bold, as they read on screen.
 - Keep the section readable on its own. Link to a sibling section by its

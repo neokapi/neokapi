@@ -67,7 +67,7 @@ type Concept struct {
     Definition     string
     Source         TermSource // terminology, or brand_vocabulary
     Terms          []Term
-    DoNotTranslate bool       // the source term travels into every target unchanged
+    DoNotTranslate bool       // the source term is copied into every target unchanged
     Advisory       bool       // a use of its forbidden, competitor or retired terms reports without failing
     Properties     map[string]string
     CreatedAt      time.Time
@@ -94,7 +94,7 @@ writes each as a private `x-surfaceForm` term note, which `ImportTBX` reads back
 and other TBX readers skip.
 
 Progressive disclosure: a CSV import auto-creates concepts with a single
-preferred term per locale, so nothing is imposed on a user who wants a word list.
+preferred term per locale, so a user who needs only a word list gets only a word list.
 
 The `Terminology` interface carries the concept methods (`AddConcept`,
 `GetConcept`, `DeleteConcept`, `Lookup`, `LookupAll`, `Search`, `Count`,
@@ -111,7 +111,7 @@ the same interface.
 
 A term's locale is held in canonical BCP-47 form, the way its text is held
 case-folded beside it: every backend normalizes `Term.Locale` on write
-(`locale.Normalize`) and every lookup, search and concept accessor asks in the
+(`locale.Normalize`) and every lookup, search and concept accessor queries in the
 same form, so a term recorded under `en_US` is the term a check running in
 `en-US` finds. The concept id `kapi apply` mints for a term decided outside any
 concept, `term:<locale>:<slug>`, embeds the locale in that form.
@@ -139,7 +139,7 @@ file ([C-03](c-03-context-store-and-graph.md)).
 
 An import with no path reads `.kapi/terms.json`, the conventional place, and an
 import of a directory reads the `terms.json` in it. The recipe names no terms
-file: the project's own terms govern with nothing bound, and a profile binds a
+file: the project's own terms apply with nothing bound, and a profile binds a
 standalone store by name with `termstore:`. That single convention works
 because **a project has exactly one set of terms**. The content memory has no
 equivalent: a project accumulates *many* memory bundles, one per content surface
@@ -155,7 +155,7 @@ with an empty context store triggers a notice directing the user to
 ### The return leg: reviewed decisions come home
 
 Terminology is often decided where the reviewers are, which may not be a working
-tree. Those decisions have to reach the project or they govern nothing locally.
+tree. Those decisions have to be pulled into the project, or they have no effect locally.
 After a concept pull, the reviewed decisions among the pulled concepts are
 **merged** into the project's terms store, and the pull records a context
 operation whose actor is the venue.
@@ -197,7 +197,7 @@ result. The in-memory, SQLite and PostgreSQL stores share the same ranking rules
 
 The lookup applies the caller's concept, domain, source, status and validity
 filters before selecting a tier. A project view supplies the eligible
-concept IDs. The same IDs govern occurrence scans before duplicate and covered
+concept IDs. The same IDs filter occurrence scans before duplicate and covered
 matches are removed. A longer term owned by another project therefore leaves
 the shorter term in the active project visible.
 
@@ -206,8 +206,8 @@ enter the pipeline as annotations.
 
 ### Scanning a text: one matcher, one rule
 
-`LookupAllTiered` asks a different question (*which declared terms does this
-passage use*) and answers it with `check.TermMatcher`, the single definition of
+`LookupAllTiered` answers a different question (*which declared terms does this
+passage use*) with `check.TermMatcher`, the single definition of
 what it means for a text to use a term. The word-rule check, the
 do-not-translate check and the occurrence graph scan with the same matcher, so a
 word is a hit for the whole gate or for none of it. A store term is found under
@@ -215,7 +215,7 @@ its text and under each form it declares, and the match names the term, so
 "Two alerts" is a use of `alert` when the term lists `alerts`.
 
 `term-check` holds a translation to what its rules require, and it reads the
-two sides differently. On the source side it asks whether the text contains a rule's
+two sides differently. On the source side it checks whether the text contains a rule's
 term, with the whole-word matcher above. An English source also finds a term's
 regular inflections, the endings -s, -es, -ed and -ing and -d after a final e,
 so "Two new alerts" uses `alert`. A derivation is a word of its own:
@@ -243,7 +243,7 @@ a different word that happens to contain a rendering, such as "tilleggskrav" for
 `tillegg`, and that is the accepted cost of keeping compounds. A form that
 changes the word, such as "varsler" for `varsel`, is recognised once the term
 declares it, and a finding for a rule with no forms in a language that inflects
-says so. The gate records, per target language, which matching it used: English
+reports that. The gate records, per target language, which matching it used: English
 inflection or whole words for the source, and containment or containment plus
 declared forms for the target. `scripts/contexteval` pins the Norwegian case
 that would regress first, and `scripts/termeval` measures the matching over the
@@ -271,13 +271,13 @@ project has decided, which is where `kapi apply`, `kapi context review` and
 `term_rules:` lists the wording a piece of content is held to, a bound starter
 pack carries its terms beside its voice, and the rules established across the
 workspace apply to every project in it. Both are the same kind of statement
-about the same words, so a gate that asks them separately is two gates that can
-disagree about whether a word is in use.
+about the same words. A gate that queries them separately is two gates that can
+return different answers about whether a word is in use.
 
-`terms.Locate` asks once. It takes the rules the caller holds and the bound
+`terms.Locate` queries both at once. It takes the rules the caller holds and the bound
 store, matches the rules through `profile.MatchTermRulesInRuns` and the store through
 `LookupAll`, and returns **occurrences**: the matched surface text, the
-declaration that governs it, the concept it denotes, and a `model.Anchor`
+declaration that applies to it, the concept it denotes, and a `model.Anchor`
 positioning it in the block's runs. Store matches are deduped across the
 candidate languages, because a term recorded in both `en-GB` and `en` is one
 decision about one word. A `LocateRequest` also carries the domains, minimum
@@ -286,9 +286,9 @@ declarations are consulted, which is a different question from which uses
 matter.
 
 An occurrence is a **use**, not a verdict. The pass reports every declared term
-it finds, including the preferred and approved ones, and says nothing about
+it finds, including the preferred and approved ones, and reports nothing about
 whether any of them is a problem. Which uses are violations is the consuming
-gate's policy and lives there: the word-rule gate objects to a
+gate's policy and is defined there: the word-rule gate objects to a
 competitor's name, a forbidden term and a retired one, and `term-lookup`
 annotates all of them because context is what it is for. A pass that filtered to
 one caller's three statuses would be a pass only that caller could use.
@@ -297,11 +297,11 @@ The matcher is rule-shaped rather than profile-shaped: it takes term rule
 *sets*, each carrying the kind of violation a hit is and, for a set
 the store did not declare, where it comes from (`From`). The store contributes
 the word rules it imposes on source content through `terms.SourceWordRules`; a
-voice file contributes the terms it carries through `CarriedRuleSets`; a tool
-contributes its own. A hit fails unless its rule is marked `advisory`. Each rule's `MatchesCase` decides whether it matches in its
+voice file contributes the terms it contains through `CarriedRuleSets`; a tool
+contributes its own. A hit fails unless its rule is marked `advisory`. Each rule's `MatchesCase` determines whether it matches in its
 own casing ([C-07](c-07-voice-profiles.md)): case sensitively when the preferred
 form is capitalised or differs from the rejected one only in case, regardless
-of case otherwise, and as `case_sensitive` says when the rule sets it. That is what lets one match
+of case otherwise, and as `case_sensitive` specifies when the rule sets it. That is what lets one match
 run cover every source a caller holds, and what keeps a rule-carrying tool from
 being a second-class citizen of the word-rule gate.
 
@@ -335,8 +335,8 @@ check surface shares (`kapi check`, the `check_text` and `check_file` MCP
 tools, the desktop panel). Every finding has one message shape
 (`Forbidden term "x" found`, `Competitor term "x" found`, `Retired term "x"
 found`), and one whose rule the store did not declare carries `metadata.from`
-naming the source (`pack technical-docs`, a workspace rule), so a writer knows
-where to argue with the decision. `kapi check` reports these findings under the
+naming the source (`pack technical-docs`, a workspace rule), so a writer can see
+where to dispute the decision. `kapi check` reports these findings under the
 `terms` analyzer with rule id `terms.vocabulary`, wherever the rule is held.
 Locating is the part the consumers share.
 
@@ -355,14 +355,14 @@ rules the model was told.
 
 `gateTermRules` merges the two, and a recipe rule for a term replaces the
 stored rule for the same term (`profile.WithDeclaredTermRules`), as the rule on
-a step does for that step. Every surface that decides terminology asks it: the
+a step does for that step. Every surface that checks terminology uses it: the
 terminology gate of `kapi check --ship` and `--gate terms`, the loop checks
 behind `kapi status`, `ship.json` and `kapi up`, and `kapi check` with a target.
-They therefore agree about which languages terms govern, and a language that
-only the recipe's rules answer for is governed. A rule fails the gate unless it
+They therefore return the same set of languages terms apply to, and a language that
+only the recipe's rules cover is governed. A rule fails the gate unless it
 is marked `advisory`, whichever source declared it.
 
-The commit check of the change service asks it too, before an edit is written
+The commit check of the change service uses it too, before an edit is written
 ([S-03](../surfaces/s-03-agent-surfaces.md#governance-at-commit)). A changed
 translation is held to the rules `gateTermRules` gives for its language, and a
 changed source edition to the terms analyzer `kapi check` runs. The check
@@ -422,7 +422,7 @@ framework assigns tags no meaning, leaving the vocabulary to the caller.
 
 It is the **same temporal model** a governing profile's window uses
 ([C-02](c-02-coordinates-and-governance.md)) and the same one the context graph's
-edges carry ([C-03](c-03-context-store-and-graph.md)), so *what was in force
+edges carry ([C-03](c-03-context-store-and-graph.md)), so *what applied
 then* reads identically wherever it is asked.
 
 ### Status transitions
@@ -460,7 +460,7 @@ store, whenever one is open, and `kapi tools` does not list them.
   `terms.Locate`: the concepts in the store and the rules a project carries under
   `term_rules:`, so terminology declared in a recipe counts as much as
   terminology decided in the store. Downstream tools use these for context.
-  An occurrence is where a reader sees a term written, so both sources read
+  An occurrence is where a person reads a term in the text, so both sources read
   code as written, with only placeholder names masked.
 - **`term-check`** (validate): holds a target to the renderings its
   `term_rules:` require, finding source terms by word and renderings by
@@ -471,7 +471,7 @@ store, whenever one is open, and `kapi tools` does not list them.
   reports; the verify gate reports both and fails only on the first. The
   bilingual comparison matches a rule in its own casing only when the tool or
   the rule sets `case_sensitive`, because the replacement is written in another
-  language and its capitalisation says nothing about the source term. It probes canaries
+  language and its capitalisation implies nothing about the source term. It probes canaries
   under its own configuration: a target with the rendering deleted, one holding
   a word that opens like the rendering and ends differently, the shape of
   "Kaiplan" for `kaiplass`, and a target that does not keep a do-not-translate
@@ -503,11 +503,11 @@ store, whenever one is open, and `kapi tools` does not list them.
   replaces entity values with typed placeholders before an external service and
   restores them afterwards.
 
-Terminology reaches generation as well as validation, by two routes of
+Terminology applies to generation as well as validation, by two routes of
 different strength.
 
 A string a recipe or `--dnt` names is **masked**: the translate step replaces
-each occurrence with a sentinel before the model sees the text and restores the
+each occurrence with a sentinel before the text is sent to the model and restores the
 original afterwards, so the term cannot be translated, transliterated or
 reworded. The lock costs the batched path, because a per-span sentinel cannot
 be tracked across a packed multi-segment generation, so a run configured with
@@ -523,8 +523,7 @@ call.
 The rules that name a replacement are rendered as the renderings to use, each
 projection scoped to the text of the call. Both enter the context fingerprint
 stamped on what the step writes, so marking a concept do-not-translate makes the
-content it governs stale rather than leaving targets that were drafted without
-it.
+content it applies to stale, so no target drafted without the marking stays current.
 
 <PipelineDiagram
   stages={[
@@ -555,15 +554,15 @@ It searches each term under its text and every declared form, because the block
 cache's text search matches one string and a form such as *varsler* does not
 contain *varsel*.
 
-`kapi terms expand` fills in forms at authoring time. It asks a model for the
+`kapi terms expand` fills in forms at authoring time. It requests from a model the
 forms of each term in the term's own language, one language at a time and in
 batches, and keeps a proposal only when it opens with the term's first three
 characters and is spelled differently from every other term in that language.
 What survives is written onto the terms in the store, where a
 reviewer reads it in the diff, so the matching that consumes the forms stays
-deterministic and free of model calls. By default it asks about target terms and
-leaves terms that already declare forms alone. `kapi terms validate` reports the
-structural errors a store refuses, and warns about a target term with no forms in
+deterministic and free of model calls. By default it requests forms for target terms and
+skips terms that already declare forms. `kapi terms validate` reports the
+structural errors a store rejects, and warns about a target term with no forms in
 a language that inflects and about a form spelled the same as another term.
 
 ## Consequences
@@ -588,7 +587,7 @@ a language that inflects and about a form spelled the same as another term.
 - [C-01: The project model](c-01-project-model.md): where a bundle sits in the
   layout.
 - [C-03: The context store and graph](c-03-context-store-and-graph.md): where
-  the projection lives and how occurrence is indexed.
+  the projection is stored and how occurrence is indexed.
 - [C-07: Voice profiles](c-07-voice-profiles.md): the `TermRule` shape, the
   voice files that carry terms, and the word-rule gate.
 - [C-09: Content memory](c-09-content-memory.md): shared matching

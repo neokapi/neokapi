@@ -9,13 +9,13 @@ keywords: [plugin system, manifest.json, gRPC, daemon, Mode A B C, Okapi bridge,
 
 neokapi plugins are **manifest-driven, signed, out-of-process executables**. The
 default `kapi` binary is Apache-2.0 and links no plugin's code: a plugin is
-discovered on disk through its manifest and dispatched as a subprocess, so what
-it depends on and what licence it carries stay its own. Everything beyond the
+discovered on disk through its manifest and dispatched as a subprocess, so its
+dependencies and its licence stay in its own binary. Everything beyond the
 core (cloud sync, the Okapi filter bridge, third-party formats) ships that
 way.
 
 [E-05: Plugin System](/contribute/architecture/engine/e-05-plugin-system)
-holds the design rationale; the [Plugin model note](/contribute/implementation/engine/plugin-model)
+contains the design rationale; the [Plugin model note](/contribute/implementation/engine/plugin-model)
 covers the in-process side: how the Go code _inside_ a plugin
 binary wires its features into the shared `cli.App`.
 
@@ -62,7 +62,7 @@ and the plugin's writer receives the code with the new value among its
 attributes, or a new code with its type and attributes and no data, and spells it
 in the document. When the plugin's writer replaces a built-in writer of the same
 format, these declarations replace the built-in's, so a plugin that declares
-neither takes neither operation. The canonical Go types live in
+neither takes neither operation. The canonical Go types are in
 [`core/plugin/manifest/manifest.go`](https://github.com/neokapi/neokapi/blob/main/core/plugin/manifest/manifest.go),
 and the embedded JSON Schema at `core/plugin/manifest/schema.json`.
 
@@ -84,7 +84,7 @@ Set `KAPI_PLUGINS_DIR_ONLY=1` to search `$KAPI_PLUGINS_DIR` alone (an empty
 value then means no plugins at all). An isolated test or CI run uses it to keep
 user-installed and Homebrew-installed plugins out of the picture. With it set,
 `kapi plugin install` and `kapi plugin update` write to the first
-`$KAPI_PLUGINS_DIR` entry, and refuse to run when `$KAPI_PLUGINS_DIR` is empty.
+`$KAPI_PLUGINS_DIR` entry, and fail when `$KAPI_PLUGINS_DIR` is empty.
 
 Within each location, every direct entry that resolves to a directory containing
 a `manifest.json` is a plugin. A symlink counts, so a system root works: a
@@ -92,7 +92,7 @@ package manager stages the plugin inside its own package prefix
 and links it into the shared root (Homebrew links
 `/opt/homebrew/share/kapi/plugins/<plugin>` to the formula's keg).
 First-match-wins on plugin name. Two or more different plugins declaring the
-same capability is an error: kapi names the providers and dispatches that
+same capability is an error: kapi prints the providers and dispatches that
 capability to none of them. A consolidated dispatch cache at
 `$XDG_CACHE_HOME/kapi/plugins-cache.json` skips manifest parsing when nothing
 discovery read has changed.
@@ -110,7 +110,7 @@ it was found in, in every root including the system ones:
   with mode 755, pass.
 
 kapi checks when it discovers plugins and again just before it runs a binary.
-A refused plugin is listed by `kapi plugin list` and `kapi plugin doctor` with
+A rejected plugin is listed by `kapi plugin list` and `kapi plugin doctor` with
 the reason and the command that fixes it, such as `chmod o-w <path>`. The fix
 takes effect on the next command. The dispatch cache is read only when nobody
 else can write it, and kapi takes each cached plugin's root from the roots it
@@ -122,8 +122,8 @@ The check does not cover:
   `/opt/homebrew/share`, which kapi neither creates nor inspects;
 - Windows, where access is an access control list rather than mode bits. A
   faithful check would read each path's owner and access control list and
-  refuse an entry that lets anyone but you, SYSTEM and Administrators write.
-  kapi does not do that, so on Windows the check refuses nothing;
+  reject an entry that lets anyone but you, SYSTEM and Administrators write.
+  kapi does not do that, so on Windows the check rejects nothing;
 - a change between the check and the moment the binary starts.
 
 ## Three transport modes
@@ -153,7 +153,7 @@ capability type.
   [Standard plugins](#standard-plugins).
 
 The host-side runtime (discovery, dispatch, the daemon pool, the registry
-client, and signature verification) lives in
+client, and signature verification) is in
 [`host/pluginhost/`](https://github.com/neokapi/neokapi/tree/main/host/pluginhost).
 
 ## Declaring a plugin dependency
@@ -183,7 +183,7 @@ with code 2. A mistyped verb is left alone, keeping cobra's suggestions. See
 
 A `schema_extensions` entry may also set `"venue": true`, marking its key as the
 recipe's binding to a remote convergence venue. kapi reads `url:` and
-`converge:` out of that block to decide where `kapi up` runs, and finds the
+`converge:` out of that block to determine where `kapi up` runs, and finds the
 block by the flag rather than by the key's name. See
 [E-05](/contribute/architecture/engine/e-05-plugin-system#the-venue-extension).
 
@@ -206,7 +206,7 @@ kapi plugin rebuild-cache              # force a rebuild of the plugin dispatch 
 over HTTPS that maps plugin → versions → per-platform tarball URL, SHA-256, and a
 cosign certificate identity. Tarballs are cosign-signed via Sigstore keyless
 OIDC; install verifies the SHA-256 and the signing certificate against the
-registry-pinned identity before unpacking. Unsigned plugins refuse to install
+registry-pinned identity before unpacking. Installing an unsigned plugin fails
 without `--unsafe`.
 
 ## Standard plugins
@@ -254,14 +254,14 @@ the registry may be offline or pinned, so retirement is signalled in two places:
   version gate: an older kapi has no entry. Retirement therefore holds
   with no network and with the binary still installed.
 - **A registry `deprecated` field** on the plugin entry is the faster,
-  reversible, network-side signal. It lets the registry refuse new installs and
+  reversible, network-side signal. It lets the registry block new installs and
   flag the plugin in search without waiting for a kapi release. When the two
-  disagree, the built-in tombstone wins for load-time enforcement.
+  differ, the built-in tombstone wins for load-time enforcement.
 
 A retired plugin stays **listed but inert**: kapi registers none of its dispatch
 routes (commands, formats, segmenters), so it is never loaded or run, and it
 contributes no models to `kapi models`. `kapi plugins list` shows it as `retired`
-with the reason and replacement; `kapi plugins install` refuses to (re)install it.
+with the reason and replacement; `kapi plugins install` rejects a (re)install of it.
 kapi leaves software on disk in place until you run **`kapi plugins prune`**. It
 removes retired user installs after confirmation (`--yes`, `--dry-run`), prints
 the OS command for system (Homebrew) installs, and leaves those installs,

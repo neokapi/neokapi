@@ -71,7 +71,7 @@ names, and round-trips through the tools the framework ships
 ([E-02](../engine/e-02-format-system.md)). Plugins already place their metadata
 on disk as a manifest plus schema files, so the JSON reader reads them directly.
 
-For builtins, whose metadata lives in Go structs rather than on disk, generators
+For builtins, whose metadata is in Go structs rather than on disk, generators
 close the gap. One emits an object-keyed metadata document from the in-process
 registries; another reconstructs the full command set from the exported command
 factories and emits one entry per translatable help string. Both are committed,
@@ -143,7 +143,7 @@ The translator is built at startup from the first locale that resolves: the
 `--lang` flag, then `KAPI_LANG`, then the language in the user's config, then
 `LC_ALL`, `LC_MESSAGES`, `LANG`, falling back to English. Every value, whichever
 source supplied it, passes through the one canonicalization the framework
-applies at every ingress (`core/locale.Canonical`), so `en_US.UTF-8` arrives as
+applies at every ingress (`core/locale.Canonical`), so `en_US.UTF-8` becomes
 `en-US`, `fr_CA@euro` as `fr-CA`, and `--lang nb_NO` as `nb-NO`. `C` and
 `POSIX` are not locales; they fall back to the English source rather than
 being refused, because asking for a catalog is not the place to reject a bad
@@ -154,7 +154,7 @@ comparison is made in minimal form, so `en-US` short-circuits too while a
 genuinely distinct `en-GB` still gets a lookup.
 
 Catalog lookup follows the locale's fallback chain (the exact tag, then the
-CLDR-minimal form, then the bare language), so a config that still says `nb-NO`,
+CLDR-minimal form, then the bare language), so a config that still sets `nb-NO`,
 or a `LANG` of `nb_NO.UTF-8`, finds the `nb` catalog instead of silently
 degrading to English.
 

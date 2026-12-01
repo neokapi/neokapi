@@ -1,12 +1,12 @@
 ---
 sidebar_position: 3
 title: Brand tokens and the documentation palette
-description: Where the brand colours live, how the documentation sites and the diagram kit are painted from them, and what the drift gate asserts.
+description: Where the brand colours are defined, how the documentation sites and the diagram kit are painted from them, and what the drift gate asserts.
 ---
 
 # Brand tokens and the documentation palette
 
-Two brands ship from this repo, and each one lives in exactly one file under
+Two brands ship from this repo, and each one is in exactly one file under
 `packages/ui/src/styles/`:
 
 | File | Brand | Who imports it |
@@ -66,7 +66,7 @@ regenerates in memory and fails on a stale file; it runs in `make lint`, in
 Surfaces cross over directly: the page, the card, the border, the band behind
 inline code. Three things are derived.
 
-**The primary ramp.** Infima wants seven steps, `--ifm-color-primary` plus a
+**The primary ramp.** Infima requires seven steps, `--ifm-color-primary` plus a
 `dark`/`darker`/`darkest` and `light`/`lighter`/`lightest` around it. The base
 is the brand primary moved along its own lightness axis until it clears WCAG AA
 against the tightest of the three grounds it can land on, and the six steps are

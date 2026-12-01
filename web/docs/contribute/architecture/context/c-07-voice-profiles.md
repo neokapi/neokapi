@@ -16,7 +16,7 @@ style measures, pattern rules, guidance, examples, and locale, channel and
 persona overrides. Word rules ("write this, not that") are terms
 ([C-08](c-08-terms.md)), and a profile holds none. Two
 registered tools evaluate text against a profile: a deterministic, offline
-`voice-vocab-check` and an LLM-based `voice-check`. Each finding says whether it
+`voice-vocab-check` and an LLM-based `voice-check`. Each finding states whether it
 fails a check, carries a run-anchored position, and rolls up into a reported
 0–100 compliance score.
 
@@ -28,7 +28,7 @@ surface mirrors the deterministic path for agents.
 ## Context
 
 A voice profile is the natural unit of a guardrail on generated text: a reusable
-description of how a product wants to sound, against which a draft can be scored
+description of how a product should sound, against which a draft can be scored
 and rewritten. The subsystem has to satisfy several constraints at once:
 
 - **Portable and reviewable.** A profile is a YAML document a team commits and
@@ -47,7 +47,7 @@ and rewritten. The subsystem has to satisfy several constraints at once:
 
 Terms ([C-08](c-08-terms.md)) hold every word rule; a voice profile is the
 broader, prose-level guardrail. The two meet in the deterministic check, which
-applies the terms that govern the text beside the voice's patterns.
+applies the terms that cover the text beside the voice's patterns.
 
 ## Decision
 
@@ -88,7 +88,7 @@ preferred form and rejects nothing. `forms` are declared rather than derived:
 `kapi terms expand` fills them in by asking a model once in the term's own
 language.
 
-The rules live in the terms store. A voice file may carry word rules beside the
+The rules are in the terms store. A voice file may carry word rules beside the
 voice under a top-level `terms:` list, as the starter packs do.
 `profile.ParseVoiceFile` splits the two: the profile holds the voice, and the
 file's rules ride beside it in memory (`CarriedTerms`, with the source they come
@@ -116,7 +116,7 @@ replacement is skipped by the translation tools unless it is marked
 do-not-translate, because "say this instead" needs a this; the check reads the
 same bare term as "avoid this".
 
-`TermRule.MatchesCase` decides whether a rule matches in its own casing. A rule
+`TermRule.MatchesCase` determines whether a rule matches in its own casing. A rule
 whose preferred form is capitalised, as a product name is, matches case
 sensitively, so "write Quickcast, not QuickCast" flags `QuickCast` and leaves
 the lower-case slug `quickcast` alone. A rule whose rejected form differs from
@@ -220,7 +220,7 @@ bespoke to voice. Voice is one checkset over the generic core.
   across the workspace) and the voice's prohibited patterns, emitting findings
   with positions. It is an annotate-class tool: it writes the annotation, never
   the content. This is the fast first pass.
-- **`voice-check`** (`core/ai/tools`): model-backed. It asks a provider
+- **`voice-check`** (`core/ai/tools`): model-backed. It calls a provider
   ([E-07](../engine/e-07-model-providers.md)) to score the subjective dimensions
   against the rendered voice guide. It declares that it requires credentials and
   has an API-call side effect, produces the `voice` annotation, and runs with
@@ -247,15 +247,15 @@ check enforces, and a scope it never hears is a wider one.
 
 ### Pattern scope
 
-A style pattern's scope follows what it asserts. A prohibited pattern says "this
-text must not contain X", which every block answers on its own, so
+A style pattern's scope follows what it asserts. A prohibited pattern states "this
+text must not contain X", which can be checked on each block alone, so
 `profile.Findings` matches it per block beside the word rules. A required
-pattern says "this text must contain X" (the call to action, the trademark line,
+pattern states "this text must contain X" (the call to action, the trademark line,
 the safety notice), and that is a claim about the document: no paragraph of a
 page carries it, the page does. `profile.DocumentFindings` therefore evaluates
 the required patterns once over a file's content and reports one finding per
 unsatisfied rule against the file, with no block, because an absence sits nowhere
-in particular. A streaming tool sees one block at a time and so evaluates the
+in particular. A streaming tool reads one block at a time and so evaluates the
 block-scope half only.
 
 `profile.PatternRuleCount` is the number any surface reports as a profile's
@@ -302,11 +302,11 @@ that depends on where the loop happened to run.
 What crosses a push is every declared collection, the point it sits at and the
 voice governing it, so both venues resolve the same voice for the same content.
 What does not cross is a profile's `termstore:`, which names a store on this
-machine, and a local store means nothing to a service that governs terminology
+machine, and a local store has no meaning for a service that manages terminology
 from a shared vocabulary. That divergence is real and is reported rather than hidden: a run
 over a project that binds a terms store per profile *and* binds a venue prints a
 warning to stderr and proceeds. A recipe field that is not readable at the other
-venue is not a reason to refuse the run.
+venue is not a reason to fail the run.
 
 ### Profile sources and the command tree
 
@@ -332,7 +332,7 @@ Locale and channel overrides apply on top via `--locale`/`--channel`; an explici
 | Command | Purpose |
 | --- | --- |
 | `new` | Scaffold a commented, schema-valid profile YAML, optionally seeded from a pack. |
-| `show` | Render a profile, a profile file or a pack as a markdown voice guide. Inside a project, `kapi context <path>` answers with the voice in force at a file. |
+| `show` | Render a profile, a profile file or a pack as a markdown voice guide. Inside a project, `kapi context <path>` prints the voice that applies at a file. |
 | `check` | Score text against the profile: its patterns and the word rules its file carries always, `--ai` adds the model check. Exits with the quality-gate code when a finding fails. |
 | `rewrite` | Substitute the forbidden and competitor terms the profile's file carries for their approved replacements: deterministic, offline, no model. A rule that matches without a replacement is reported under `skipped`. |
 | `validate` | Check a profile document against the schema; blocking problems fail, advisory notes print after the verdict. |
@@ -343,7 +343,7 @@ Locale and channel overrides apply on top via `--locale`/`--channel`; an explici
 
 An assistant standing in a project has no reason to open `kapi.yaml` when its
 task is to write a guide, and so never learns the project has a voice. The
-voice in force therefore goes into the project's rules files: the voice brief
+voice that applies therefore goes into the project's rules files: the voice brief
 in the root's `AGENTS.md` and `CLAUDE.md`, and in a folder whose files sit
 under a voice of their own, that voice with a line saying it takes the place of
 the project's ([C-06](c-06-retrieval.md#rules-files)). `kapi init` writes the
@@ -394,11 +394,11 @@ future draft is checked against it) is a `term` operation in the same
 
 The operation writes the concept into the project's terms store. `advisory` makes a
 use of the term report without failing, and `competitor` records the term as a
-competitor's name. The context policy refuses the operation before anything is
+competitor's name. The context policy rejects the operation before anything is
 written when an agent applies it, through `apply_edits` or from an agent's shell. A change set has no `voice` operation; an entry
 that uses one is refused with a message that gives the `term` form.
 
-A rule somebody notices while working is a term rule.
+A rule somebody observes while working is a term rule.
 `kapi context note --term use --instead-of utilise` records a suggestion,
 which checks report and fail nothing on; a person keeping
 it writes the rule into the project's terms store, where every check reads it.
@@ -427,8 +427,8 @@ resolve profiles from the store.
 `kapi store import` reads the profiles a layout carries: `voice.yaml` at the
 top of the layout is the project's, and `profiles/<name>/voice.yaml` belongs to
 that profile. When the recipe binds no voice under `defaults:`, the import binds
-the project's profile there (or the only profile the layout carries) and says
-so. It writes the two lines of the binding into `kapi.yaml` as a text insertion
+the project's profile there (or the only profile the layout contains) and reports
+that. It writes the two lines of the binding into `kapi.yaml` as a text insertion
 (`project.BindVoice`), so every other byte of the recipe stays as authored. With
 several profiles and none at the top, it binds none and lists them with the line
 to add. A profile's own voice binds the same way under `profiles.<name>.voice`
@@ -494,7 +494,7 @@ of what applies at a point rather than a thing to ask for separately.
 ## See also
 
 - [C-02: Coordinates and governance](c-02-coordinates-and-governance.md): which
-  profile governs which content.
+  profile applies to which content.
 - [C-08: Terms](c-08-terms.md): the store that holds every word rule, and the
   one pass that locates declared terms.
 - [E-03: Tool System](../engine/e-03-tool-system.md): the checks as

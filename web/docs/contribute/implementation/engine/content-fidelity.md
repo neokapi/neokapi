@@ -66,7 +66,7 @@ byte-identical across all of them; the duck-typed parity hook (below) and the
 generated reference both bind to them by name.
 
 **Getter and setter** (`core/formats/openxml/config.go`) present the positive
-sense and absorb the inversion, so no caller ever sees `disable…`:
+sense and absorb the inversion, so no caller ever handles `disable…`:
 
 ```go
 func (c *Config) ExtractNonTranslatableContent() bool {
@@ -169,7 +169,7 @@ Pick the closest existing role from `core/model/structure.go`:
 equations, and so on. Do not invent a role for a surfacing case; the role is the
 stable handle that semantic export, the editor, and ingestion use to recognize
 the content without treating it as MT input. MT skips it because `Translatable`
-is `false` (E-07); RAG sees it because it is a part in the stream rather than
+is `false` (E-07); RAG reads it because it is a part in the stream rather than
 buried in the skeleton.
 
 Equations are the richer instance of this channel: an *inline* formula surfaces
@@ -236,7 +236,7 @@ channel and never becomes a translatable surface:
   skeleton, and the Data part is emitted on the side and, per the config
   documentation, for XLSX comment text (`<comment><text>`) the same way.
 - **`NoteAnnotation`** when the context is *anchored to a specific block*,
-  attach it with `Block.AddNote` so it travels with that block (this is the
+  attach it with `Block.AddNote` so it stays with that block (this is the
   natural home for PO-style translator/extracted comments):
 
 ```go
@@ -310,7 +310,7 @@ setter rather than emitting unconditionally.
 3. Decode the positive public key `extract_non_translatable_content` in
    `ApplyMap`.
 4. Declare a `schema.Prop` with `Default: true` and place the field in a
-   `ParameterGroup` so it reaches `/reference/formats`.
+   `ParameterGroup` so it appears in `/reference/formats`.
 5. Surface rendered context via channel 1: `Block{Translatable:false}` +
    `SetSemanticRole(<closest existing role>, level)` + a `SkeletonRef` so the
    round-trip is byte-exact; surface comments/metadata via channel 2

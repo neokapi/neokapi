@@ -35,7 +35,7 @@ type Concept struct {
     Definition     string            // language-neutral definition
     Source         TermSource        // "terminology" or "brand_vocabulary"
     Terms          []Term            // terms across locales
-    DoNotTranslate bool              // the source term travels into every target unchanged
+    DoNotTranslate bool              // the source term is copied into every target unchanged
     Advisory       bool              // a use of its discouraged terms reports without failing
     Properties     map[string]string // extensible metadata
     CreatedAt      time.Time
@@ -50,7 +50,7 @@ one terms store while staying filterable.
 
 `DoNotTranslate` marks a concept whose source term is the same string in every
 locale (a product name, a trademark, a format acronym). It is independent of
-whether a target term exists, and it reaches the tools as a `TermRule` with
+whether a target term exists, and it is passed to the tools as a `TermRule` with
 `DoNotTranslate` set. The SQL backends keep it in the `do_not_translate` column
 of `tb_concepts` (SQLite migration 5, Postgres migration 7), the bundle and the
 JSON export as `do_not_translate`, the concept API and concept sync as
@@ -67,13 +67,13 @@ the shared matcher finds spanning the query. The SQL backends keep them as a JSO
 `forms` column of `tb_terms` (SQLite migration 4), the `.terms.json` bundle as a
 `forms` array, and TBX as one `<termNote type="x-surfaceForm">` per form.
 
-Progressive disclosure: CSV import auto-creates Concepts with a single preferred Term per locale, so nothing more is required of a user who wants a word list.
+Progressive disclosure: CSV import auto-creates Concepts with a single preferred Term per locale, so a user who needs only a word list provides nothing more.
 
 ### Declaring and checking forms
 
 `host.ProposeTermForms` selects the terms to expand (every language except the
 source language unless `TermsExpandOptions.Locales` names some, skipping
-do-not-translate concepts and terms that already declare forms), asks the
+do-not-translate concepts and terms that already declare forms), calls the
 provider through `aitools.ExpandTermForms` in batches of 40 per language, and
 drops a form spelled the same as another term in that language.
 `host.ApplyFormsProposals` writes the survivors onto the concepts, and
@@ -157,13 +157,13 @@ The terminology tools run as ordinary pipeline stages ([E-03](/contribute/archit
 
 **`term-lookup`** (Enrich). Runs `terms.Locate` over the source with the store and the step's `term_rules:`, and attaches a `TermAnnotation` per occurrence as an overlay span whose `Range` is the occurrence's `model.Anchor`. Downstream tools (AI translate, checks) use these annotations for context.
 
-**`translate`** (Produce, AI). Renders `term_rules:` into its prompt through two projections, because one line shape cannot carry both instructions: `profile.TermRuleMap` for the rules that name a replacement, and `profile.DoNotTranslateTerms` for the rules marked `DoNotTranslate`, which the map drops for want of one. Each is scoped to the text of the call, the renderings by `profile.ScopeTermRules` and the do-not-translate terms by `profile.ScopedDoNotTranslateTerms`, which matches containment on the raw text so a term written inside a command still reaches the prompt, as term-check demands it there. `profile.GovernanceContext` folds the unscoped projections into the context fingerprint stamped on the target, so setting or clearing the flag marks the content stale; an empty do-not-translate list contributes nothing to the hash, leaving a project that marks no concept with the fingerprints it has. The strings named by `--dnt` or the recipe are masked before the model instead (`dntMask`), a stronger guarantee that costs the batched path: a run configured with them translates one block per call.
+**`translate`** (Produce, AI). Renders `term_rules:` into its prompt through two projections, because one line shape cannot carry both instructions: `profile.TermRuleMap` for the rules that name a replacement, and `profile.DoNotTranslateTerms` for the rules marked `DoNotTranslate`, which the map drops for want of one. Each is scoped to the text of the call, the renderings by `profile.ScopeTermRules` and the do-not-translate terms by `profile.ScopedDoNotTranslateTerms`, which matches containment on the raw text so a term written inside a command is still included in the prompt, as term-check requires it there. `profile.GovernanceContext` folds the unscoped projections into the context fingerprint stamped on the target, so setting or clearing the flag marks the content stale; an empty do-not-translate list contributes nothing to the hash, leaving a project that marks no concept with the fingerprints it has. The strings named by `--dnt` or the recipe are masked before the model instead (`dntMask`), a stronger guarantee that costs the batched path: a run configured with them translates one block per call.
 
 **`term-check`** (Validate). Holds the target to the renderings its `term_rules:` require, deciding each block through `TermCheckViolations`. `terms.RulesFromConcepts` derives the rules every surface uses: a concept's head term with its forms as `Term` and `Forms`, its preferred target term with its forms as `Replacement` and `ReplacementForms`, and every other admitted, approved or unmarked target term as an entry in `Accepted`. The source side reads `check.TermText` of the block's text, which overwrites placeholders, inline code and fenced blocks, quoted kapi commands, indented example command lines up to a shell comment, and flag names byte for byte, because code keeps its words in a translation and a term written there owes no rendering whatever the rule's scope; a do-not-translate rule reads `check.PlaceholderText` instead, so a term inside a command is still demanded. It finds each rule's term with `check.FindEnglishInflectionsIn` when `SourceLocale` is English and the rule declares no forms, and with `check.FindTermFormsIn` over the term and its forms otherwise; `check.KeepLongestDeclared` then drops a term covered by a longer declared one. A demanded rule is satisfied when the target contains any of `TermRule.Renderings()` or a declared form of one. A rule marked `DoNotTranslate` names no rendering and is satisfied when `check.PlaceholderText` of the target contains, in its own casing, the term, a declared form, or the text of one of the source's occurrences (`keptVerbatim`). A violation of a rule lands in `term-check-errors`, and one of a rule marked `advisory` in `term-check-warnings`; any other rule with no replacement demands nothing. The bilingual comparison matches in the rule's own casing only when the tool config or the rule sets `case_sensitive`, since the replacement is in another language. `TermCheckMatching` summarizes the mode for `check.Execution.TermMatching`, counting do-not-translate rules among the rules applied, and `TermCheckCanaries` builds a deleted-rendering canary and a clipped-word canary (`check.ClipWord`) for the first rule with a replacement, and a not-kept canary for the first do-not-translate rule.
 
 **`term-enforce`** (Validate). For each source term in the store, checks that an acceptable target-locale rendering is present and reports the block where it is missing. A forbidden or deprecated source concept is redirected through its `use-instead` or `replaced-by` relation (`resolveReplacement`), so the expected rendering is the replacement concept's preferred term.
 
-**`dnt-check`** (Validate). Checks that do-not-translate terms survive verbatim into the target. `DNTCheckConfig.EffectiveTerms` unions the strings named directly with every rule in `term_rules:` marked `DoNotTranslate`; a store is not required. The gates, the loop checks (`host.computeLoopCheckExclusions`) and `kapi check --target` hold the store's do-not-translate concepts through `term-check`, so one decision answers for every rule the terms bind; `dnt-check` serves the strings a recipe or `--dnt` names.
+**`dnt-check`** (Validate). Checks that do-not-translate terms survive verbatim into the target. `DNTCheckConfig.EffectiveTerms` unions the strings named directly with every rule in `term_rules:` marked `DoNotTranslate`; a store is not required. The gates, the loop checks (`host.computeLoopCheckExclusions`) and `kapi check --target` hold the store's do-not-translate concepts through `term-check`, so one decision applies to every rule the terms bind; `dnt-check` serves the strings a recipe or `--dnt` names.
 
 Related AI and redaction tools (registered in `core/ai/tools/` and
 `core/tools/`):

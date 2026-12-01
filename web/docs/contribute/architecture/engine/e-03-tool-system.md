@@ -163,7 +163,7 @@ names:
 `Consumes` lists the ports a tool reads upstream and `Produces` the ports it
 writes. An `IOPort`'s `Type` names an overlay type (`term`, `qa`, …), a
 block-annotation type (`voice`, …), or a pseudo-port (`PortTarget` /
-`PortSource`); its `Side` says which side it pertains to; and `Optional` marks a
+`PortSource`); its `Side` sets which side it pertains to; and `Optional` marks a
 consumed port as degradable rather than required.
 
 ```go
@@ -237,7 +237,7 @@ opens the project's terms store and brackets the tool with the term stages:
 store and the recipe's `term_rules:`, and records where declared terms are used
 without grading them; enforcement then grades the uses by the gate's own policy.
 When a tool declares `memory`, a content-memory provider is injected from
-`--memory` or the project's own store; `Accepts: memory` asks for the same
+`--memory` or the project's own store; `Accepts: memory` requests the same
 provider without failing when there is none. These stages are built by the
 runner rather than registered, so they do not appear in `kapi tools`; they are
 how a declaration is honoured.
@@ -273,7 +273,7 @@ provided at runtime by the runner or flow configuration, never hardcoded in the
 tool.
 
 Cardinality, together with the `target-language` entry in `Requires` and
-`Accepts`, also decides whether a run can name a target language for the tool.
+`Accepts`, also determines whether a run can name a target language for the tool.
 `ToolMeta.TakesTargetLanguage` holds for a bilingual or multilingual tool, and
 for a monolingual one that requires or accepts `target-language` or names a
 `DefaultLocale`. A tool with no declared cardinality takes one.
@@ -352,8 +352,8 @@ type VariantView interface {
 Reads reuse `Anchor.ExtractRuns`; writes use the inverse splice, which respects
 half-open ranges and `Span.Ignorable()`. A segment reads a translation's text
 through that translation's own segmentation (`Block.TargetSegmentation`), never
-the source's. A tool that wants the whole block keeps using `SourceRuns()`; a
-tool that wants segments opts into `SourceSegments("")`, on any side and any
+the source's. A tool that needs the whole block keeps using `SourceRuns()`; a
+tool that needs segments opts into `SourceSegments("")`, on any side and any
 named layer, and pairs naturally with the `alignment` overlay for
 source-to-target segment correspondence.
 
@@ -583,7 +583,7 @@ config map at tool-creation time, not at registration time
 A plugin manifest can declare flow tools (`capabilities.tools`), and the
 registry can list a tool it cannot build (`ToolRegistry.RegisterMetadata`), but
 the host registers no plugin tool, so a flow runs the built-in tools. A plugin
-reaches a flow through its formats and its segmentation engines
+contributes to a flow through its formats and its segmentation engines
 ([E-05](e-05-plugin-system.md)).
 
 ### Tool groups (pluggable backends)
@@ -674,7 +674,7 @@ Tools communicate through overlays and annotations on Blocks. A typical pipeline
 - `term-check` verifies terminology consistency in the target.
 - `qa` validates translation quality.
 
-Each tool reads the annotations it cares about and adds its own, keeping tools
+Each tool reads the annotations it uses and adds its own, keeping tools
 loosely coupled through a shared data model rather than direct dependencies.
 
 ### Built-in tool inventory
@@ -716,8 +716,8 @@ format's config and every writer applies them as a shared post-encode step
 `external-command` and `script` are the **exec class**: their job is to run code
 the configuration names, rather than to transform content with code kapi ships.
 They are ordinary tools on the command line (`kapi exec` runs both), but a
-recipe cannot arm one silently. Which surfaces may name them, and how a recipe
-asks, is [E-06](e-06-execution-trust.md).
+recipe cannot arm one silently. [E-06](e-06-execution-trust.md) covers which surfaces may name them
+and how a recipe requests them.
 
 ### Model-backed tools
 
@@ -831,7 +831,7 @@ immutable without copying. So a **backstop** in `BaseTool`'s block dispatch
 content-hashes source and targets around each handler and errors if a handler
 edited a surface its capability forbids, catching in-place edits made through
 those aliased slices. Hashing every block twice per handler is dev and test
-tooling, not production work, so it is **off unless a caller asks for it**: an
+tooling, not production work, so it is **off unless a caller enables it**: an
 executor opts a whole run in with `flow.WithImmutabilityCheck`, any dispatch path
 opts in per context with `tool.WithImmutabilityCheck`, and the tool, tools, and
 flow test suites turn it on for every test. `change.ApplyBlock` likewise asserts
@@ -845,12 +845,12 @@ stamp and overlay write is an operation applied at once through
 it stamps keeps the stamp. A tool's write that changes a target's wording makes
 the target a draft, since nobody has read what the tool wrote, and keeps the
 origin that names who produced it; a tool records what it produced itself with
-its stamp. A target write in the block's source language reaches a target the
+its stamp. A target write in the block's source language updates a target the
 block holds in that language, and is refused when the block holds none, so it
 never replaces the source. A write the applier refuses is the handler's error. The contract the operations follow is
 in [the change applier note](../../implementation/engine/change-applier.md).
 
-What a run's tools leave in each block reaches a file through the format
+What a run's tools leave in each block is written to a file through the format
 writer and the file home a change set commits through
 ([E-01](e-01-processing-engine.md#the-write-stage)), and inside a project the
 kapi host records each document the run wrote as the flow's `content.edit`
@@ -883,7 +883,7 @@ Transformers and analyzers are ordinary steps in one ordered tool list; there is
 no separate structural stage. Because the applier mutates inline and in order,
 each transformer settles the source before later steps observe it, so analysis
 that depends on a transform (segmentation over normalized text, or an annotator
-feeding a redactor such as `entity-extract` → `redact`) sees the applied result.
+feeding a redactor such as `entity-extract` → `redact`) receives the applied result.
 
 Ordering safety is a **placement pass** that runs beside the data-flow contract,
 using the capability and `SideEffects` a tool already declares:

@@ -49,7 +49,7 @@ The primitive is dispatched two ways:
   Unix-domain socket and gRPC (the plugin system's Mode C). This is a working
   tool-over-gRPC model in production: the Okapi bridge is a JVM daemon exposing
   dozens of filters this way, and `plugins/pdfium` and `plugins/sourcecode` are
-  first-party daemons. The gRPC service definitions live in `core/plugin/proto`,
+  first-party daemons. The gRPC service definitions are in `core/plugin/proto`,
   the pool and dispatch in `host/pluginhost`.
 
 One gap sits inside this second mode: the manifest transport for a plugin that
@@ -122,7 +122,7 @@ the licence line, over these seams.
   against a queue; running several is a deployment configuration, not an
   architectural change.
 
-## The licence line decides where a service is built
+## The licence line determines where a service is built {#the-licence-line-decides-where-a-service-is-built}
 
 The licence boundary is directory containment under a `LICENSE` file. The
 framework (the root module), `host/`, `cli/`, and `kapi/` are Apache-2.0. A
@@ -130,7 +130,7 @@ service built only on the framework tools (`core/tool`, `core/flow`,
 `core/ai/tools`, `core/mt/tools`, `terms/`, `core/plugin/*`) plus a thin gRPC
 shell is Apache-clean and reusable by the CLI and any server alike, exactly as
 the first-party plugins already demonstrate. `make audit-modules` enforces that
-no Apache module reaches the platform tree. Building the first services on the
+no Apache module imports from the platform tree. Building the first services on the
 framework side of the line is therefore the decision: it keeps them reusable and
 independently deployable, where a service carved from the platform's own job
 code could be neither.

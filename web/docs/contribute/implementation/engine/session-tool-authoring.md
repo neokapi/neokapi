@@ -7,7 +7,7 @@ keywords: [SessionTool, block state, overlay, hash lookup, authoring, implementa
 
 # SessionTool authoring guide
 
-A `tool.SessionTool` is any tool that wants random access to the
+A `tool.SessionTool` is any tool that needs random access to the
 project's block state: block lookups by hash, overlay reads for
 "skip if already done", overlay writes for cross-run annotations.
 `SessionTool` adds to the `tool.Tool` streaming contract and leaves it
@@ -26,7 +26,7 @@ Implement `SessionTool` when your tool:
   the LLM for a block whose target is already cached is wasted
   money and latency.
 - **Writes annotations** that a downstream tool (same flow or next
-  run) wants to consult. Memory fuzzy matches, term hits, check findings.
+  run) reads. Memory fuzzy matches, term hits, check findings.
 - **Needs block-by-hash lookup** for cross-reference (rare, but
   e.g. "inline-code alignment against the last-known target").
 
@@ -156,7 +156,7 @@ which writes the locale in canonical form, and the payload as a
 `blockstore.TargetOverlay`; the stores canonicalize a `targets/` kind on every
 read and write (`blockstore.CanonicalOverlayKind`). `source` is the content hash
 of the source the translation was made from (`blockstore.SourceStamp`): the
-overlay key names a block by file and id and says nothing about its wording,
+overlay key identifies a block by file and id and holds nothing about its wording,
 so an overlay with no source stamp serves nothing, and a merge counts it as
 stale and writes none of it.
 
@@ -170,7 +170,7 @@ session that resumes the work.
 `annotations/<name>` is cross-tool in the same way, one level down:
 `<name>` is the block-annotation key, so a store that holds blocks
 rather than loose overlays files the payload as that block's
-annotation. A `<name>` the payload registry knows (`note`,
+annotation. A `<name>` the payload registry lists (`note`,
 `quality.findings`, …) means the body has to match that
 annotation's schema; anything else is kept verbatim and comes back
 to your tool exactly as written. `skeletons/<format>` and any other
@@ -199,7 +199,7 @@ overlay-write at the **output**. Example:
 
 The providers are plain constructors in `core/blockstore`, not string-keyed
 entries declared in a recipe. The caller (CLI, project runner, executor)
-constructs the one it wants and hands it to the executor:
+constructs the one it needs and hands it to the executor:
 
 - `NewMemoryStore()`: the default when no store is passed. Snapshot-per-session,
   last-writer-wins on commit. Capabilities: RandomAccess + Concurrent + Writable;

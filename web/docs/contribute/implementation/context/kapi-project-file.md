@@ -19,7 +19,7 @@ type KapiProject struct {
     ID          string                     `yaml:"id,omitempty"`       // the stable identity; see Project identity
     Name        string                     `yaml:"name,omitempty"`     // the label; free to change
     Plugins     map[string]PluginSpec      `yaml:"plugins,omitempty"`  // name → spec (scalar = version short form)
-    Defaults    Defaults                   `yaml:"defaults,omitempty"` // project-wide defaults (locales live here)
+    Defaults    Defaults                   `yaml:"defaults,omitempty"` // project-wide defaults (locales are set here)
     Collections []Collection               `yaml:"collections,omitempty"`
     Preset      string                     `yaml:"preset,omitempty"`
     Flows       map[string]*flow.StepsSpec `yaml:"flows,omitempty"`
@@ -74,7 +74,7 @@ type Collection struct {
     SourceLanguage  model.LocaleID    `yaml:"source_language,omitempty"`
     TargetLanguages []model.LocaleID  `yaml:"target_languages,omitempty"`
     Content         []ContentItem     `yaml:"content,omitempty"`
-    Base            string            `yaml:"base,omitempty"`        // the directory this collection lives in
+    Base            string            `yaml:"base,omitempty"`        // the directory this collection is in
     Channel         string            `yaml:"channel,omitempty"`     // `profile/channel` (named collections only)
     Coordinates     map[string]string `yaml:"coordinates,omitempty"` // declared axes; overlays defaults.coordinates per axis
     SourceOnly      bool              `yaml:"source_only,omitempty"` // no target language; read and checked, never written
@@ -123,13 +123,13 @@ and forgetting. `Validate` rejects a collection that sets it and also carries a
 target, in either spelling (collection or item, `target:` or
 `target_languages:`).
 
-### Where a collection lives
+### Where a collection is {#where-a-collection-lives}
 
-`Collection.Base` is the directory the collection lives in. `EffectiveItems`
+`Collection.Base` is the directory the collection is in. `EffectiveItems`
 folds it in: every item's `Path`, `Target` and own `Base` is joined onto it
-(`JoinBase`), so every consumer downstream sees project-relative paths and never
-has to know a base was declared. An absolute path is left alone, so the escape
-check downstream still sees it; an empty one stays empty.
+(`JoinBase`), so every consumer downstream receives project-relative paths and never
+has to handle a declared base. An absolute path is left unchanged, so the escape
+check downstream still receives it; an empty one stays empty.
 
 An item that declares no `Base` of its own keeps none; the target tokens then
 relativize against the joined pattern's own fixed prefix. That is what makes
@@ -312,7 +312,7 @@ a venue ranks its bindings identically. The point's channel goes in beside it as
 `CollectionConfig[PropertyChannel]`, and `ResolveProfile` applies the override.
 
 `ChannelRef.Coordinates()` renders the structural point as the two axes that
-travel on the sync wire, `project.ProductAxis` (`"product"`) carrying the
+are sent on the sync wire, `project.ProductAxis` (`"product"`) carrying the
 profile name and `project.ChannelAxis` (`"channel"`) carrying the channel, and
 the default point renders as nil. The entry a push carries for a collection is
 the merged point (structural plus declared axes), its voice binding, and its
@@ -320,7 +320,7 @@ preview host if the venue extension declares one, so both venues resolve the
 same voice for the same content.
 
 What does not cross is a profile's `termstore:`. That names a store on this
-machine, and a local store means nothing to a venue that governs terminology
+machine, and a local store has no meaning for a venue that manages terminology
 from a shared vocabulary. A recipe that binds a terms store per profile
 (`KapiProject.BindsTermsByProfile`) and also binds a venue is warned at run time
 (`host.WarnUnsyncedCoordinates`, called by `kapi run`, `kapi up` and
@@ -450,7 +450,7 @@ shape and their rebuild guarantees, and
 
 ## Extensions and the venue
 
-The framework knows nothing about a plugin's keys. Unknown YAML keys land in
+The framework does not interpret a plugin's keys. Unknown YAML keys land in
 `Extras map[string]yaml.Node` (with `yaml:",inline"`) on `KapiProject`,
 `Defaults`, `Collection`, and `ContentItem`. A plugin decodes its own typed
 schema from these maps via `GetExtra` and re-encodes on `SetExtra`;
@@ -462,14 +462,14 @@ An unknown key that is one edit away from a known field of the same struct is
 reported by `KapiProject.KeyWarnings` with the field it resembles, so a typo
 such as `source:` for `source_language:` does not load silently as a
 monolingual project. `requires:` (a map of plugin name → semver constraint)
-gates loading: a recipe declaring `requires: { myplugin: "^1.0" }` refuses to
+gates loading: a recipe declaring `requires: { myplugin: "^1.0" }` fails to
 load in a binary that has not registered the `myplugin` extension.
 
 One of those keys may be the project's **convergence venue**: a server that
 holds the content memory, runs the loop on organisation keys, and carries a
 review queue. The framework's interest in it is exactly two fields, `url:` and
-`converge:`, so it asks the registry which extension *is* the venue rather than
-looking for a key by name: an `Extension` registered with `Venue: true` claims
+`converge:`, so it queries the registry for the extension that *is* the venue and does not
+look for a key by name: an `Extension` registered with `Venue: true` claims
 that role, and a plugin manifest declares it as `"venue": true` on a schema
 extension. `KapiProject.Venue()` returns the `VenueBinding{Key, URL, Converge}`
 of the first registered venue extension the recipe carries, `VenueKey()` names
@@ -559,8 +559,8 @@ Note: `name` is optional (`yaml:"name,omitempty"`); the framework does not
 require it. `KapiProject.Identity()` reads `id` first and falls back to `name`,
 and that is the value every project-scoped key is derived from, starting with
 the context graph's scope (`host.ProjectScope`). `project.SetField(proj, "id",
-…)` is the one writer: it refuses an empty value and refuses to replace an id
-the recipe already carries, so an applied change-set cannot re-key a project.
+…)` is the one writer: it rejects an empty value and does not replace an id
+the recipe already has, so an applied change-set cannot re-key a project.
 
 ## File Paths
 
@@ -605,7 +605,7 @@ The `kapi.yaml` recipe references AI providers by type (e.g., `provider: anthrop
 1. OS keychain via `host/credentials.Store` (non-secret config at
    `providers.json` under the user config directory: `~/.config/kapi` on Linux,
    `~/Library/Application Support/kapi` on macOS; `kapi config path` prints the
-   resolved location. Keys live under the keychain service `"kapi"`)
+   resolved location. Keys are under the keychain service `"kapi"`)
 2. Environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) or the
    `--api-key` flag
 3. The `--provider` and `--model` CLI flags override the recipe's tool
@@ -718,7 +718,7 @@ collections:
     target: "src/i18n/{lang}"
 
   # Named collection: groups patterns, scopes languages, binds a channel, and
-  # names the directory it lives in. Paths and targets below are relative to it:
+  # names the directory it is in. Paths and targets below are relative to it:
   # marketing/en/docs/api.md → marketing/fr/docs/api.md.
   - name: Marketing
     channel: acme/marketing
