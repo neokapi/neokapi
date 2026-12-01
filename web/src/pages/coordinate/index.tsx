@@ -1087,8 +1087,8 @@ export default function Coordinate(): ReactElement {
               In each of the {offeredCount} offered cases the prompt gains a section and the cache
               key changes. In each of the {withheldCount} withheld cases the two prompts are
               identical and the cache key is unchanged. A test asserts both directions, because a
-              reference that was sent to the model without changing the cache key would be correct once
-              and stale afterwards.
+              reference that was sent to the model without changing the cache key would be correct
+              once and stale afterwards.
             </p>
           }
         >
@@ -1141,11 +1141,11 @@ export default function Coordinate(): ReactElement {
                 The blind judge said {ab.judgeWith} for the reference arm, {ab.judgeWithout} against
                 and {ab.judgeTie} ties, which is not evidence of anything yet: agreement with a
                 human has not been measured, and the judge is a small local model. It is also asked
-                the wrong question for this purpose. Its prompt holds the English and the two candidates and omits
-                the approved wording, so on the subscription case it preferred <em>plan</em> over{" "}
-                <em>abonnement</em> — a defensible translation of the English and the wrong word for
-                this product. A judge without the approved wording cannot score consistency, so the measurement
-                above it is a string check.
+                the wrong question for this purpose. Its prompt holds the English and the two
+                candidates and omits the approved wording, so on the subscription case it preferred{" "}
+                <em>plan</em> over <em>abonnement</em> — a defensible translation of the English and
+                the wrong word for this product. A judge without the approved wording cannot score
+                consistency, so the measurement above it is a string check.
               </p>
             </>
           }
@@ -1160,10 +1160,10 @@ export default function Coordinate(): ReactElement {
             <div style={styles.factRow}>
               <span style={styles.factKey}>Judge</span>
               <span>
-                <code>{ab.judge}</code> ({ab.judgeFamily}). The run fails at startup if the judge shares a family
-                with the model under test, because a model grading its own family prefers itself
-                measurably. Blind: its prompt omits the reference and which candidate had it, and the display
-                order alternates.
+                <code>{ab.judge}</code> ({ab.judgeFamily}). The run fails at startup if the judge
+                shares a family with the model under test, because a model grading its own family
+                prefers itself measurably. Blind: its prompt omits the reference and which candidate
+                had it, and the display order alternates.
               </span>
             </div>
             <div style={styles.factRow}>
@@ -1274,8 +1274,8 @@ export default function Coordinate(): ReactElement {
                 reference is doing the work — but it is two runs, not a distribution.
               </p>
               <p style={styles.prose}>
-                Terminology is scoped to each call the same way: {ab.batched.termRulesAtCoordinate} term rules apply to this collection, and a call sends
-                the{" "}
+                Terminology is scoped to each call the same way: {ab.batched.termRulesAtCoordinate}{" "}
+                term rules apply to this collection, and a call sends the{" "}
                 {ab.batched.termRulesSentBatched} its own text could use. Tokens are the smaller
                 saving; the larger is that the rules which do bite are not buried among the ones
                 that cannot.

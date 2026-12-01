@@ -299,8 +299,8 @@ function PullResult(): ReactElement | null {
           <strong>
             {asked} of {runs} runs fetched their own context.
           </strong>{" "}
-          What they ran is below, per cell. A run that called kapi and one that called the right part
-          of it are different results, so the commands are shown rather than counted.
+          What they ran is below, per cell. A run that called kapi and one that called the right
+          part of it are different results, so the commands are shown rather than counted.
         </p>
       )}
       {commands.length > 0 && (
@@ -319,12 +319,13 @@ function PullResult(): ReactElement | null {
       )}
       {none && (
         <p style={{ ...s.sub, margin: ".7rem 0 0", lineHeight: 1.55 }}>
-          A follow-up found what was missing. Adding a three-sentence <code>CLAUDE.md</code>, stating
-          that kapi stored the project&apos;s voice, flipped both models it was tried on: Claude
-          Sonnet 5 then loaded the skill, asked <code>kapi context GUIDE.md</code> what applied,
-          wrote, and checked its own draft. Two runs show that the signpost was missing, but not how often it is missing (
-          <a href="https://github.com/neokapi/neokapi/issues/2250">issue #2250</a>). kapi writes
-          the voice and the rules that apply into the project&apos;s <code>AGENTS.md</code> and{" "}
+          A follow-up found what was missing. Adding a three-sentence <code>CLAUDE.md</code>,
+          stating that kapi stored the project&apos;s voice, flipped both models it was tried on:
+          Claude Sonnet 5 then loaded the skill, asked <code>kapi context GUIDE.md</code> what
+          applied, wrote, and checked its own draft. Two runs show that the signpost was missing,
+          but not how often it is missing (
+          <a href="https://github.com/neokapi/neokapi/issues/2250">issue #2250</a>). kapi writes the
+          voice and the rules that apply into the project&apos;s <code>AGENTS.md</code> and{" "}
           <code>CLAUDE.md</code> itself, so an assistant has them without a lookup; the lab&apos;s
           rules-files arm measures that file.
         </p>

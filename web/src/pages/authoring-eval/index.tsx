@@ -508,8 +508,8 @@ function SteerSection(): ReactElement | null {
         Each brief is written twice by {t.provider}:{t.model}, once with nothing and once with{" "}
         <code style={s.code}>kapi voice show</code> as the system turn. The user turn is identical.
         Both versions are scored against the profile the guide came from and against a profile that
-        sets the opposite values, because any competent writing guidance raises any reasonable score. The
-        measurement is the difference between the two gains.
+        sets the opposite values, because any competent writing guidance raises any reasonable
+        score. The measurement is the difference between the two gains.
       </p>
       {t.blocked ? (
         <div style={s.banner}>{t.blocked}</div>
@@ -543,10 +543,10 @@ function SteerSection(): ReactElement | null {
           <div style={s.card}>
             <div style={s.label}>measured change</div>
             <p style={{ ...s.sub, marginTop: ".4rem", marginBottom: 0 }}>
-              Counting the findings shows the mechanism directly.
-              Against the reference profile the guided documents drew{" "}
-              <strong>{countFindings(t, "steeredFindings")}</strong> findings where the bare ones
-              drew <strong>{countFindings(t, "bareFindings")}</strong>, and here is what they were:
+              Counting the findings shows the mechanism directly. Against the reference profile the
+              guided documents drew <strong>{countFindings(t, "steeredFindings")}</strong> findings
+              where the bare ones drew <strong>{countFindings(t, "bareFindings")}</strong>, and here
+              is what they were:
             </p>
             <ul style={{ ...s.sub, marginTop: ".5rem", marginBottom: 0 }}>
               {findingKinds(t).map((k) => (
