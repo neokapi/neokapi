@@ -68,11 +68,12 @@ Round one removed work that a single run repeated:
 
 ## What still costs time
 
-- **Every run starts from zero above the parse cache.** The parse cache
-  (content hash, modification time and size per file) replays an unchanged
-  file instead of parsing it. Nothing else is kept between runs: the content
-  resolution, the check findings, the coverage tally and the review queue are
-  computed again each time, so a warm `kapi look` still checks every unit.
+- **Little is kept between runs.** The parse cache (content hash,
+  modification time and size per file) replays an unchanged file instead of
+  parsing it, and the check cache replays a whole-project check's findings per
+  file. The content resolution, the coverage tally and the review queue are
+  computed again each time, and `kapi look` reads every file to count its
+  blocks.
 - **Start-up.** A project command spends about 150 ms before it runs, most of
   it plugin discovery and project setup. A command with nothing to do still
   pays it.
@@ -89,11 +90,8 @@ Each step is judged by `make perf-budget` before and after.
    whose modification time has not changed is not read again, and a git
    checkout can take its file list from the git index. Single-file commands
    and the content resolution become near-free.
-2. **A check result cache.** Keep each block's findings, keyed by the block's
-   content hash and a fingerprint of the rules that apply to it at its point.
-   The context fingerprint the staleness gate already computes is that
-   fingerprint. An unchanged block under unchanged rules is not checked again,
-   and a rule change invalidates only the blocks it covers.
+2. **A check result cache.** Done for a check of the whole project; see
+   [The check cache](#the-check-cache).
 3. **Cached summaries.** Keep the coverage tally and the review queue per
    collection and locale, keyed by their inputs, and update them as blocks
    change.
@@ -103,6 +101,64 @@ Each step is judged by `make perf-budget` before and after.
    the MCP server already stay running and can hold the index in memory. A
    background process for the command line is the last resort: it brings
    staleness and lifecycle problems of its own.
+
+## The check cache
+
+A check of the whole project (`kapi check` with no files, and the check
+inside `kapi look`) keeps each source file's contribution to the report in
+the checkout's state, at `<checkout>/work/cache/checks/index.db`, beside the
+parse cache (`host/checkcache.go`). A file whose inputs are unchanged is
+replayed: its file is not read and no analyzer runs on it.
+
+**The unit is the file, not the block.** Several results belong to the whole
+file: the voice's required patterns hold over the document, comment-layer
+checks read the file's comments together, and the analyzer runs and canary
+outcomes the report lists are recorded per file. A file is also the unit the
+content changes in, so a per-file key is no coarser in practice.
+
+**The key** is in three parts, and an entry is served only when all three
+match.
+
+- The run: the build (version, commit and the digest of the executable, so a
+  rebuilt binary of the same version misses), the recipe's bytes, the working
+  directory and project root, the source language and encoding, `--format`,
+  `--validate`, the length and pattern flags, every installed plugin's
+  fingerprint (a plugin can read a format, find a language's comments, or
+  leave a file with no reader), and the suggestions and rules the usage counts
+  read.
+- The file: its spelling, the format, reader config and comment declaration
+  the project binds it to, the producer of that format, and the governance at
+  both of its points: the voice profile (`profile.VoiceProfile.Fingerprint`,
+  which covers the fields the wire form leaves out), a digest of the concepts
+  in the terms store held there, the context operations' binding and
+  advisory rules, the kept renames, and the coordinates.
+- The content: the size and modification time recorded with the entry, when
+  they are unchanged and at least two seconds older than the recording;
+  otherwise the file's digest.
+
+The context fingerprint the staleness gate computes is not used. It drops
+term rules with no replacement and the advisory marking, and both change
+what a check reports.
+
+**What an entry holds:** the file's findings, its analyzer runs with their
+canary outcomes, the context records, its extraction and analyzer time, its
+block counts, the uses of each suggestion's forms in its text, and the
+plugins its reads reached. On a replay, kapi adds all of these to the
+report in the file's place, so the coverage line, the execution log and the
+evaluation record are unchanged. The times are those of the run that
+recorded the entry.
+
+**Not cached:** a file that fails to read, a check of named files or of a
+diff, `--target`, `--voice` (the similarity plugin), and a project check that
+needs each file's blocks (`ComputeProjectCheck`). `KAPI_NO_CHECK_CACHE=1`
+switches the cache off. Entries another build recorded are deleted when a
+run opens the cache.
+
+`host/checkcache_test.go` checks the project cold, warm and with the cache
+off, and requires the same report after each change the cache must notice: an
+edited file of the same size, a concept added to the terms store, a changed
+voice profile, a collection moved to another channel, a check flag, and
+another build.
 
 ## Rules for new code
 

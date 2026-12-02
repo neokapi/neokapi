@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -57,6 +58,43 @@ func (l *pluginLedger) served(plugin, pluginVersion, capability string) {
 	l.serves[plugin][capability] = true
 	if pluginVersion != "" {
 		l.versions[plugin] = pluginVersion
+	}
+}
+
+// ledgerEntry is one thing a ledger recorded: a plugin, the version it
+// declared and what it did.
+type ledgerEntry struct {
+	Plugin     string `json:"plugin"`
+	Version    string `json:"version,omitempty"`
+	Capability string `json:"capability"`
+}
+
+// entries lists what the ledger recorded, in a stable order.
+func (l *pluginLedger) entries() []ledgerEntry {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []ledgerEntry
+	for plugin, serves := range l.serves {
+		for capability := range serves {
+			out = append(out, ledgerEntry{Plugin: plugin, Version: l.versions[plugin], Capability: capability})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Plugin != out[j].Plugin {
+			return out[i].Plugin < out[j].Plugin
+		}
+		return out[i].Capability < out[j].Capability
+	})
+	return out
+}
+
+// replay records entries another ledger listed, as if recorded here.
+func (l *pluginLedger) replay(entries []ledgerEntry) {
+	for _, e := range entries {
+		l.served(e.Plugin, e.Version, e.Capability)
 	}
 }
 

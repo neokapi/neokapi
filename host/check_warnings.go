@@ -108,6 +108,16 @@ func (w *voiceWarnings) merged() []check.Warning {
 	return check.MergeWarnings(w.list)
 }
 
+// empty reports a collector that has collected nothing.
+func (w *voiceWarnings) empty() bool {
+	if w == nil {
+		return true
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.list) == 0 && len(w.seen) == 0
+}
+
 // merge adds what another collector collected to w.
 func (w *voiceWarnings) merge(o *voiceWarnings) {
 	if w == nil || o == nil || w == o {
