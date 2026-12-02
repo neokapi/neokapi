@@ -145,7 +145,7 @@ func relativeToRoot(root, path string) string {
 	return filepath.ToSlash(rel)
 }
 
-// computeReviewQueue lists the translated units that are not yet approved — the
+// computeReviewQueue lists the translated units that are not yet approved: the
 // review queue. It is derived (recomputed from content + the project state store),
 // never tracked.
 //
@@ -159,19 +159,25 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 	}
 	docs := a.documentIndexOrEmpty(ctx, root)
 	var items []ReviewQueueItem
-	for _, u := range units {
-		blocks, missing, berr := a.bilingualBlocks(ctx, u)
+	// The units are read on a pool of workers and taken up here in their
+	// order, so the queue is the one a serial pass lists.
+	read := func(ctx context.Context, i int) unitBlocks {
+		blocks, missing, err := a.bilingualBlocks(ctx, units[i])
+		return unitBlocks{blocks: blocks, missing: missing, err: err}
+	}
+	err = orderedEach(ctx, len(units), checkWorkers(), read, func(i int, r unitBlocks) error {
+		u, blocks, berr := units[i], r.blocks, r.err
 		if berr != nil {
 			if errors.Is(berr, errTargetUnreadable) {
-				continue // can't read the target (e.g. a compiled .mo) — not reviewable per unit
+				return nil // can't read the target (e.g. a compiled .mo), so it is not reviewable per unit
 			}
 			if unread.skipUnit(nil, berr, root, u) {
-				continue
+				return nil
 			}
-			return nil, berr
+			return berr
 		}
-		if missing {
-			continue // nothing translated for this locale yet
+		if r.missing {
+			return nil // nothing translated for this locale yet
 		}
 		loc := model.LocaleID(u.Locale)
 		scope := docs.Scope(root, u.SourcePath)
@@ -180,7 +186,7 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 				continue
 			}
 			// Only a translated unit can await review; an absent target is
-			// upstream of review, and a decided pair is out of the queue —
+			// upstream of review, and a decided pair is out of the queue:
 			// approved is done, rejected is back in the work queue (draft)
 			// until its translation changes.
 			if unitState(b, u.Locale) != string(model.TargetStatusTranslated) {
@@ -203,8 +209,8 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 				Position:     i + 1,
 			}
 			// Surface a fresh AI pre-review annotation (score + model) so the
-			// queue can show it — read from the state store, never a provider
-			// call.
+			// queue can show it. It is read from the state store, never from a
+			// provider call.
 			if rev, ok := reviewed.aiReviewFor(scope, b, u.Locale); ok {
 				score := rev.score
 				item.AIScore = &score
@@ -216,6 +222,10 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 			}
 			items = append(items, item)
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Locale != items[j].Locale {
@@ -230,6 +240,14 @@ func (a *App) computeReviewQueue(ctx context.Context, proj *project.KapiProject,
 		return items[i].Key < items[j].Key
 	})
 	return items, nil
+}
+
+// unitBlocks is one unit's read: its blocks with the translation overlaid,
+// whether the translation is missing, or why it could not be read.
+type unitBlocks struct {
+	blocks  []*model.Block
+	missing bool
+	err     error
 }
 
 // ReviewQueueOptions narrows a queue listing.
@@ -305,7 +323,12 @@ func (a *App) ReviewQueue(ctx context.Context, projectPath, sourceLang string, o
 	if err != nil {
 		return ReviewQueue{}, fmt.Errorf("resolve source content: %w", err)
 	}
+	return a.reviewQueueOf(ctx, proj, root, projectPath, units, srcUnits, opts)
+}
 
+// reviewQueueOf is ReviewQueue over the units and the source units of the
+// project at projectPath, resolved by the caller.
+func (a *App) reviewQueueOf(ctx context.Context, proj *project.KapiProject, root, projectPath string, units, srcUnits []VerifyUnit, opts ReviewQueueOptions) (ReviewQueue, error) {
 	var queue ReviewQueue
 	cacheErr := a.withParseCache(root, func() error {
 		q, qerr := a.computeUnifiedReviewQueue(ctx, proj, root, units, srcUnits, opts, a.newUnreadSetFor("listed for review"), a.newFindingMarks(reviewCommand(ctx, projectPath), root, opts))

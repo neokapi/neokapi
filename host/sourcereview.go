@@ -153,23 +153,37 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 	level, _ := convergeTranslateAfter(proj)
 	docs := a.documentIndexOrEmpty(ctx, root)
 
+	// Source content is shared across locales, so each source is judged once.
 	seen := map[string]bool{}
-	var items []SourceQueueItem
+	var judged []VerifyUnit
 	for _, u := range units {
-		if seen[u.SourcePath] {
-			continue // source content is shared across locales; judge it once
+		if !seen[u.SourcePath] {
+			seen[u.SourcePath] = true
+			judged = append(judged, u)
 		}
-		seen[u.SourcePath] = true
-
-		blocks, berr := a.readSource(ctx, u)
+	}
+	var items []SourceQueueItem
+	// The sources are read on a pool of workers and taken up here in their
+	// order, so the queue is the one a serial pass lists.
+	read := func(ctx context.Context, i int) unitBlocks {
+		blocks, err := a.readSource(ctx, judged[i])
+		return unitBlocks{blocks: blocks, err: err}
+	}
+	err = orderedEach(ctx, len(judged), checkWorkers(), read, func(n int, r unitBlocks) error {
+		u, blocks, berr := judged[n], r.blocks, r.err
 		if berr != nil {
 			if errors.Is(berr, registry.ErrUnknownFormat) {
 				// No reader on this machine: recorded for a caller that names
 				// what it left out.
 				unread.Skip(berr, relativeToRoot(root, u.SourcePath), u.SourceFormat)
-				continue
+				return nil
 			}
-			return nil, berr
+			return berr
+		}
+		// A level that holds nothing lists no source, so its blocks are not
+		// judged; a source that cannot be read still fails the queue.
+		if level == model.TranslateAfterNone {
+			return nil
 		}
 		scope := docs.Scope(root, u.SourcePath)
 		display := relativeToRoot(root, u.SourcePath)
@@ -202,6 +216,10 @@ func (a *App) sourceQueue(ctx context.Context, proj *project.KapiProject, root s
 				Position:     i + 1,
 			})
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].File != items[j].File {

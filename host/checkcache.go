@@ -36,7 +36,7 @@ const checkCacheFileName = "checks.db"
 
 // checkCacheFormat names the shape of an entry and of the keys. A change to
 // either changes it, so no entry of another shape is read.
-const checkCacheFormat = "check-cache/1"
+const checkCacheFormat = "check-cache/2"
 
 // unfingerprinted is the digest of an input the cache cannot name. It is
 // never equal to a digest the cache records, so a key that holds it misses.
@@ -90,6 +90,7 @@ type checkCacheRecord struct {
 	Comments     bool                      `json:"comments,omitempty"`
 	Usage        []usageDelta              `json:"usage,omitempty"`
 	Plugins      []ledgerEntry             `json:"plugins,omitempty"`
+	Read         *overviewRead             `json:"read,omitempty"`
 }
 
 // checkCacheRow is an index row, read once for the run.
@@ -112,6 +113,8 @@ type checkCacheWrite struct {
 type checkCache struct {
 	db     *storage.DB
 	fsroot *os.Root
+	// dirs stats a source through a root on its directory.
+	dirs   *dirRoots
 	root   string
 	runKey string
 	build  string
@@ -221,7 +224,7 @@ func (a *App) openCheckCache(run checkCacheRun) *checkCache {
 		_ = fsroot.Close()
 		return nil
 	}
-	c := &checkCache{db: db, fsroot: fsroot, root: root, rows: map[string]checkCacheRow{}}
+	c := &checkCache{db: db, fsroot: fsroot, dirs: newDirRoots(fsroot), root: root, rows: map[string]checkCacheRow{}}
 	c.build = checkCacheBuild(db)
 	if c.build == "" {
 		c.discard()
@@ -324,7 +327,11 @@ func (a *App) checkCachePlugins() ([]string, bool) {
 // cached.
 func (c *checkCache) fileKey(a *App, file string, opts checkRunOptions, g fileGovernance, vocab *checkTerms) (string, bool) {
 	name, cfg := opts.formats.forFile(a, file)
-	producer, cacheable := a.parseProducer(a.readFormatOf(file, name))
+	read := a.readFormatOf(file, name)
+	if read == "" && neverOpened(a, file, opts) {
+		return "", false
+	}
+	producer, cacheable := a.parseProducer(read)
 	if !cacheable {
 		return "", false
 	}
@@ -345,6 +352,13 @@ func (c *checkCache) fileKey(a *App, file string, opts checkRunOptions, g fileGo
 		Comments: opts.formats.commentsFor(file), Only: opts.formats.commentsOnly(file), Directives: opts.formats.directivesFor(file),
 		Content: c.atFingerprint(g.content, vocab), AtComments: c.atFingerprint(g.comments, vocab), Apart: g.apart(),
 	}), true
+}
+
+// neverOpened reports that a check of file, which no format claims, fails
+// without opening it: no comment provider reads it, and the project does not
+// declare its comments alone. Such a file contributes nothing to cache.
+func neverOpened(a *App, file string, opts checkRunOptions) bool {
+	return !a.hasCommentProvider(file) && !(opts.formats.commentsOnly(file) && !opts.named)
 }
 
 // atFingerprint digests the governance at one point.
@@ -397,7 +411,7 @@ func (c *checkCache) lookup(file, fileKey string) (checkCacheRecord, bool) {
 		return checkCacheRecord{}, false
 	}
 	native := filepath.FromSlash(path)
-	st, err := c.fsroot.Lstat(native)
+	st, err := c.dirs.lstat(native)
 	if err != nil || !st.Mode().IsRegular() {
 		return checkCacheRecord{}, false
 	}
@@ -436,7 +450,7 @@ func (c *checkCache) state(file string) (fileState, bool) {
 		return fileState{}, false
 	}
 	native := filepath.FromSlash(path)
-	st, err := c.fsroot.Lstat(native)
+	st, err := c.dirs.lstat(native)
 	if err != nil || !st.Mode().IsRegular() {
 		return fileState{}, false
 	}
@@ -454,7 +468,7 @@ func (c *checkCache) state(file string) (fileState, bool) {
 // the entry may describe either version.
 func (c *checkCache) record(fileKey string, before fileState, e checkCacheRecord) {
 	native := filepath.FromSlash(before.path)
-	st, err := c.fsroot.Lstat(native)
+	st, err := c.dirs.lstat(native)
 	if err != nil || st.ModTime().UnixNano() != before.mtime || st.Size() != before.size {
 		return
 	}
@@ -512,6 +526,7 @@ func (c *checkCache) close() {
 // discard closes the index and the project root without recording.
 func (c *checkCache) discard() {
 	_ = c.db.Close()
+	c.dirs.closeAll()
 	_ = c.fsroot.Close()
 }
 
@@ -578,13 +593,15 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 ) checkedFile {
 	parent := pluginLedgerFrom(ctx)
 	fileKey, cacheable := c.fileKey(a, file, opts, g, vocab)
+	var before fileState
+	readable := false
 	if cacheable {
 		if e, ok := c.lookup(file, fileKey); ok {
 			parent.replay(e.Plugins)
 			return c.replay(opts, e)
 		}
+		before, readable = c.state(file)
 	}
-	before, readable := c.state(file)
 	usage := opts.usage
 	fileOpts := opts
 	fileOpts.usage = usage.fork()
@@ -611,6 +628,7 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 		Comments:     len(comments) > 0,
 		Usage:        deltas,
 		Plugins:      plugins,
+		Read:         r.read,
 	})
 	return r
 }
@@ -631,5 +649,5 @@ func (c *checkCache) replay(opts checkRunOptions, e checkCacheRecord) checkedFil
 		x.Timings.AnalyzersMS += e.AnalyzersMS
 	}
 	opts.usage.absorb(e.Usage)
-	return checkedFile{opts: opts, diags: e.Diags, execution: x, counted: true, blockCount: e.Blocks, hasContent: e.Content, hasComments: e.Comments}
+	return checkedFile{opts: opts, diags: e.Diags, execution: x, read: e.Read, counted: true, blockCount: e.Blocks, hasContent: e.Content, hasComments: e.Comments}
 }

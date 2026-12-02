@@ -543,6 +543,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 		if wholeProject && vocab.rules != nil {
 			opts.usage = newContextUsage(vocab.rules.records, vocab.rules.key, vocab.rules.proj.AxisSpace(), a.GovernanceInstant())
 		}
+		overview := overviewTallyFrom(ctx)
 		// A check of the whole project keeps each file's contribution in the
 		// check cache and replays it while nothing it depends on has changed.
 		var cache *checkCache
@@ -576,14 +577,20 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				fileExecution.Timings.ContextMS += elapsedMS(contextStart)
 			}
 			checkOne := func(ctx context.Context, fileOpts checkRunOptions) checkedFile {
-				blocks, fileDiags, ferr := a.checkFileBlocks(ctx, file, validateMode, fileOpts)
-				return checkedFile{opts: fileOpts, blocks: blocks, diags: fileDiags, err: ferr, execution: fileExecution}
+				f := a.checkFile(ctx, file, validateMode, fileOpts)
+				if f.err == nil && f.read == nil {
+					f.read = overview.readFor(ctx, a, file, fileOpts)
+				}
+				return checkedFile{opts: fileOpts, blocks: f.blocks, diags: f.diags, err: f.err, read: f.read, execution: fileExecution}
 			}
 			var r checkedFile
 			if cache != nil {
 				r = cache.cachedFile(ctx, a, file, fileOpts, g, vocab, checkOne)
 			} else {
 				r = checkOne(ctx, fileOpts)
+			}
+			if r.err == nil && r.read == nil {
+				r.read = overview.readFor(ctx, a, file, fileOpts)
 			}
 			r.opts.execution = execution
 			r.execution = fileExecution
@@ -597,6 +604,10 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				return r.governErr
 			}
 			prog.Advance()
+			// The Overview counts each file's blocks from the read the check
+			// made of it, or replayed. A file that failed to read hands it no
+			// read.
+			overview.file(file, r.read)
 			if ferr := r.err; ferr != nil {
 				// A file the check found, rather than one named exactly, is
 				// reported and the run goes on: a file with no reader is
@@ -643,7 +654,11 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	}
 	target.Blocks = totalBlocks
 
-	a.recordContextUsage(ctx, vocab.recipe, opts.usage)
+	// The Overview of a project with no block to count runs no check, so a
+	// check it runs to count them records the usage only when it finds one.
+	if t := overviewTallyFrom(ctx); t == nil || t.blocks > 0 {
+		a.recordContextUsage(ctx, vocab.recipe, opts.usage)
+	}
 	report := execution.report(ctx, a, cmd, target, diags)
 	unread.Report(&report)
 	unread.warn(a, cmd)
@@ -660,6 +675,9 @@ type checkedFile struct {
 	err       error
 	governErr error
 	execution *checkExecution
+	// read is the reader's read of the file, for the Overview's count; nil
+	// when the check did not read the file through readBlocksAs.
+	read *overviewRead
 	// counted reports a file the check cache replayed, which holds no blocks:
 	// blockCount, hasContent and hasComments stand for them.
 	counted                 bool
@@ -750,22 +768,43 @@ func (a *App) checkBlocks(ctx context.Context, res *checkResolution, file string
 // checkFileBlocks reads one file's blocks and the content checkset diagnostics,
 // folding in the reader's structure/encoding diagnostics when validateMode is on.
 func (a *App) checkFileBlocks(ctx context.Context, file string, validateMode format.ValidationMode, opts checkRunOptions) ([]*model.Block, []check.Diagnostic, error) {
+	f := a.checkFile(ctx, file, validateMode, opts)
+	return f.blocks, f.diags, f.err
+}
+
+// fileCheck is what checking one file produced: its blocks, its diagnostics,
+// and the reader's read of it, or why it could not be checked.
+type fileCheck struct {
+	blocks []*model.Block
+	diags  []check.Diagnostic
+	err    error
+	// read is the reader's read of the file, nil when the check reached the
+	// file other than through readBlocksAs.
+	read *overviewRead
+}
+
+// checkFile is checkFileBlocks with the reader's read of the file.
+func (a *App) checkFile(ctx context.Context, file string, validateMode format.ValidationMode, opts checkRunOptions) fileCheck {
 	var blocks []*model.Block
 	var diags []check.Diagnostic
+	var read *overviewRead
+	fail := func(err error) fileCheck { return fileCheck{err: err} }
 
 	fmtName, fmtCfg := opts.formats.forFile(a, file)
 	if p, ok := a.commentLayerFor(ctx, file, fmtName); ok {
-		return a.checkCommentFile(ctx, file, p, validateMode, opts)
+		b, d, err := a.checkCommentFile(ctx, file, p, validateMode, opts)
+		return fileCheck{blocks: b, diags: d, err: err}
 	}
 	if opts.formats.commentsOnly(file) && !opts.named {
-		return a.checkCommentsOnlyFile(ctx, file, fmtName, validateMode, opts)
+		b, d, err := a.checkCommentsOnlyFile(ctx, file, fmtName, validateMode, opts)
+		return fileCheck{blocks: b, diags: d, err: err}
 	}
 	extractionStart := time.Now()
 
 	if validateMode != format.ValidationOff {
 		bl, fdiags, rerr := a.readBlocksValidated(ctx, a.projectRoot(), file, fmtName, fmtCfg, opts.source(a), validateMode)
 		if rerr != nil {
-			return nil, nil, asReadFailure(rerr)
+			return fail(asReadFailure(rerr))
 		}
 		blocks = bl
 		for _, fd := range fdiags {
@@ -778,9 +817,10 @@ func (a *App) checkFileBlocks(ctx context.Context, file string, validateMode for
 			// extract from imperfect inputs, so a hard error means the file
 			// could not be parsed at all. Pass --validate report to fold the
 			// structure problem into the Report instead.
-			return nil, nil, asReadFailure(rerr)
+			return fail(asReadFailure(rerr))
 		}
 		blocks = bl
+		read = newOverviewRead(newReadKey(a.projectRoot(), file, fmtName, fmtCfg, opts.source(a)), blocks)
 	}
 
 	if opts.execution != nil {
@@ -791,7 +831,7 @@ func (a *App) checkFileBlocks(ctx context.Context, file string, validateMode for
 	} else {
 		canary, err := a.probeReaderValidation(validateMode)
 		if err != nil {
-			return nil, nil, err
+			return fail(err)
 		}
 		opts.execution.completed("reader.validation", file, len(diags), extractionStart, canary, true)
 	}
@@ -800,12 +840,12 @@ func (a *App) checkFileBlocks(ctx context.Context, file string, validateMode for
 	// blocks the reader extracted. The reader's own blocks are what they were.
 	layer, lerr := a.readDeclaredComments(ctx, file, fmtName, opts)
 	if lerr != nil {
-		return nil, nil, asReadFailure(lerr)
+		return fail(asReadFailure(lerr))
 	}
 	if layer != nil {
 		layerDiags, err := recordProviderAnalyzers(ctx, layer.analyzers, layer.blocks, file, opts.execution)
 		if err != nil {
-			return nil, nil, err
+			return fail(err)
 		}
 		blocks = append(blocks, layer.blocks...)
 		diags = append(diags, layerDiags...)
@@ -813,14 +853,14 @@ func (a *App) checkFileBlocks(ctx context.Context, file string, validateMode for
 
 	fileDiags, ferr := a.collectFileDiagnostics(ctx, blocks, file, opts)
 	if ferr != nil {
-		return nil, nil, ferr
+		return fail(ferr)
 	}
 	diags = append(diags, fileDiags...)
 	opts.stampPoints(diags, blocks)
 	if layer != nil {
 		layer.locate(diags)
 	}
-	return blocks, diags, nil
+	return fileCheck{blocks: blocks, diags: diags, read: read}
 }
 
 // validateModeFromFlag parses the --validate flag into a ValidationMode.

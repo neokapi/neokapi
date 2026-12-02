@@ -72,8 +72,11 @@ Round one removed work that a single run repeated:
   modification time and size per file) replays an unchanged file instead of
   parsing it, and the check cache replays a whole-project check's findings per
   file. The content resolution, the coverage tally and the review queue are
-  computed again each time, and `kapi look` reads every file to count its
-  blocks.
+  computed again each time.
+- **Per-file work on a warm run.** A replayed check still resolves each
+  file's governance and stats each file, and the review queue reads every
+  source and translation through the parse cache; see
+  [`kapi look`](#kapi-look).
 - **Start-up.** A project command spends about 150 ms before it runs, most of
   it plugin discovery and project setup. A command with nothing to do still
   pays it.
@@ -142,13 +145,16 @@ what a check reports.
 
 **What an entry holds:** the file's findings, its analyzer runs with their
 canary outcomes, the context records, its extraction and analyzer time, its
-block counts, the uses of each suggestion's forms in its text, and the
-plugins its reads reached. On a replay, kapi adds all of these to the
+block counts, the uses of each suggestion's forms in its text, the
+plugins its reads reached, and the Overview's read of it: the arguments the
+reader read it with and how many of its blocks hold content. On a replay, kapi adds all of these to the
 report in the file's place, so the coverage line, the execution log and the
 evaluation record are unchanged. The times are those of the run that
 recorded the entry.
 
-**Not cached:** a file that fails to read, a check of named files or of a
+**Not cached:** a file that fails to read, a file no format claims and whose
+comments nothing reads (its check fails without opening it, so it is not
+stated either), a check of named files or of a
 diff, `--target`, `--voice` (the similarity plugin), and a project check that
 needs each file's blocks (`ComputeProjectCheck`). `KAPI_NO_CHECK_CACHE=1`
 switches the cache off. Entries another build recorded are deleted when a
@@ -159,6 +165,42 @@ off, and requires the same report after each change the cache must notice: an
 edited file of the same size, a concept added to the terms store, a changed
 voice profile, a collection moved to another channel, a check flag, and
 another build.
+
+## `kapi look`
+
+The Overview runs the whole-project check and takes each file's block count
+from it: the check reads every file, or replays its entry in the check
+cache, which records the read with the findings. A warm look reads no file.
+The count is kept in the check cache rather than the parse cache because the
+check looks up each file's entry anyway, and its key covers every input of
+the read (the build, the plugins, the format binding and its producer, the
+source language and the content). A parse cache lookup opens and checks the
+whole part log of each file, and a read that fails is not recorded there.
+
+A file no format claims is listed as not read without being read, because
+detection by extension decides it. A file whose comments alone the project
+declares is read for the count in the check's worker, and the count is
+recorded with its entry. A file whose read fails is read again by the
+Overview, which names why.
+
+The project's content is resolved once per look, and the languages line, the
+rule count and the check use that resolution. The rule count finds each
+file's point on a pool of workers and resolves each distinct point once.
+
+**The review queue is not cached.** Its count depends on the translations on
+disk, the decisions in the project store, the editions the workspace home
+keeps and the document index. The workspace home reads the workspace's
+context log, in a database every run writes to, and the projector applies that log to
+the project store when the store opens, so no key short of reading those
+records proves a count current, and reading them costs what the count costs.
+The queue reads its units on a pool of workers instead, and a project whose
+`translate_after` level holds nothing reads its sources without judging
+their blocks.
+
+`host/look_cache_test.go` runs the Overview with the check cache on and off,
+cold and warm, and requires the same Overview, with no file read on the warm
+run, after each change it must notice: an edited file, of the same size too,
+a kept rule, a review decision, and a new translation file.
 
 ## Rules for new code
 
