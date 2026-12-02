@@ -201,14 +201,21 @@ func (o checkRunOptions) stampPoints(diags []check.Diagnostic, blocks []*model.B
 // when they sit apart. A point that holds none of blocks is not recorded,
 // unless it is the file's only one.
 func (e *checkExecution) recordContexts(file, destination string, opts checkRunOptions, blocks []*model.Block) {
+	content, comments := splitCommentBlocks(blocks)
+	e.recordContextsFor(file, destination, opts, len(content) > 0, len(comments) > 0)
+}
+
+// recordContextsFor is recordContexts for a file whose blocks are known only
+// by whether any of them is content (hasContent) and any a comment
+// (hasComments), as a file the check cache replays is.
+func (e *checkExecution) recordContextsFor(file, destination string, opts checkRunOptions, hasContent, hasComments bool) {
 	if e == nil {
 		return
 	}
-	content, comments := splitCommentBlocks(blocks)
-	if opts.comments == nil || len(content) > 0 || len(comments) == 0 {
+	if opts.comments == nil || hasContent || !hasComments {
 		e.recordContext(file, destination, opts)
 	}
-	if opts.comments != nil && len(comments) > 0 {
+	if opts.comments != nil && hasComments {
 		at := opts
 		at.profile, at.voiceContext, at.terms, at.point = opts.comments.profile, opts.comments.voiceContext, opts.comments.terms, opts.comments.point
 		at.context = opts.comments.context

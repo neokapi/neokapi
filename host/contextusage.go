@@ -2,11 +2,15 @@ package host
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,6 +42,11 @@ type contextUsage struct {
 	// counted at a country inside it.
 	space axis.Space
 	match map[string][2]*regexp.Regexp
+	// root is the usage a fork counts for, which holds the matchers every
+	// fork shares; nil for a usage that is no fork.
+	root *contextUsage
+	// matchMu guards match on a usage that is no fork.
+	matchMu sync.Mutex
 }
 
 // usageCount is one suggestion's uses in the content a check read.
@@ -113,14 +122,7 @@ func (u *contextUsage) countEstablished(coordinates map[string]string, text stri
 
 // add counts one rule's forms in one text. The caller holds the lock.
 func (u *contextUsage) add(r contextop.Record, rule profile.TermRule, text string) {
-	m, ok := u.match[r.ID]
-	if !ok {
-		m = [2]*regexp.Regexp{
-			rulesview.FormMatcher([]string{rule.Replacement}, rule.MatchesCase()),
-			rulesview.FormMatcher(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase()),
-		}
-		u.match[r.ID] = m
-	}
+	m := u.matchers(r, rule)
 	preferred, rejected := countUses(text, m[0]), countUses(text, m[1])
 	if preferred == 0 && rejected == 0 {
 		return
@@ -132,6 +134,115 @@ func (u *contextUsage) add(r contextop.Record, rule profile.TermRule, text strin
 	}
 	c.preferred += preferred
 	c.rejected += rejected
+}
+
+// matchers returns the preferred and the avoided form matchers of one rule,
+// compiled once for the usage and every fork of it.
+func (u *contextUsage) matchers(r contextop.Record, rule profile.TermRule) [2]*regexp.Regexp {
+	owner := u
+	if u.root != nil {
+		owner = u.root
+	}
+	owner.matchMu.Lock()
+	defer owner.matchMu.Unlock()
+	m, ok := owner.match[r.ID]
+	if !ok {
+		m = [2]*regexp.Regexp{
+			rulesview.FormMatcher([]string{rule.Replacement}, rule.MatchesCase()),
+			rulesview.FormMatcher(append([]string{rule.Term}, rule.Forms...), rule.MatchesCase()),
+		}
+		owner.match[r.ID] = m
+	}
+	return m
+}
+
+// fork returns a usage that counts against u's suggestions and rules and
+// keeps its own counts, so one file's counts can be kept apart and added to u
+// with absorb. A nil usage forks to nil.
+func (u *contextUsage) fork() *contextUsage {
+	if u == nil {
+		return nil
+	}
+	return &contextUsage{byTerm: u.byTerm, established: u.established, counts: map[string]*usageCount{}, space: u.space, root: u}
+}
+
+// usageDelta is the uses of one rule's forms that one file's texts write.
+type usageDelta struct {
+	ID        string `json:"id"`
+	Preferred int    `json:"preferred"`
+	Rejected  int    `json:"rejected"`
+}
+
+// deltas lists the counts u holds, by rule id.
+func (u *contextUsage) deltas() []usageDelta {
+	if u == nil {
+		return nil
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	out := make([]usageDelta, 0, len(u.counts))
+	for id, c := range u.counts {
+		out = append(out, usageDelta{ID: id, Preferred: c.preferred, Rejected: c.rejected})
+	}
+	slices.SortFunc(out, func(a, b usageDelta) int { return strings.Compare(a.ID, b.ID) })
+	return out
+}
+
+// absorb adds counts a fork of u, or a fork of a usage with the same index
+// (indexFingerprint), recorded. A count for a rule u does not index is
+// dropped.
+func (u *contextUsage) absorb(deltas []usageDelta) {
+	if u == nil || len(deltas) == 0 {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for _, d := range deltas {
+		c := u.counts[d.ID]
+		if c == nil {
+			r, ok := u.record(d.ID)
+			if !ok {
+				continue
+			}
+			c = &usageCount{record: r}
+			u.counts[d.ID] = c
+		}
+		c.preferred += d.Preferred
+		c.rejected += d.Rejected
+	}
+}
+
+// record returns the suggestion or the established rule u indexes under id.
+func (u *contextUsage) record(id string) (contextop.Record, bool) {
+	for _, r := range u.byTerm {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	for _, r := range u.established {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	return contextop.Record{}, false
+}
+
+// indexFingerprint is a digest of the suggestions and rules u counts, so
+// counts recorded against one index are added only to a usage with the same
+// one. A nil usage has the fingerprint "".
+func (u *contextUsage) indexFingerprint() string {
+	if u == nil {
+		return ""
+	}
+	b, err := json.Marshal(struct {
+		ByTerm      map[string]contextop.Record `json:"by_term"`
+		Established []contextop.Record          `json:"established"`
+	}{u.byTerm, u.established})
+	if err != nil {
+		return unfingerprinted
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // countUses counts the uses of a form in a text.

@@ -543,6 +543,15 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 		if wholeProject && vocab.rules != nil {
 			opts.usage = newContextUsage(vocab.rules.records, vocab.rules.key, vocab.rules.proj.AxisSpace(), a.GovernanceInstant())
 		}
+		// A check of the whole project keeps each file's contribution in the
+		// check cache and replays it while nothing it depends on has changed.
+		var cache *checkCache
+		if wholeProject && req.project == nil {
+			if recipe, rerr := ResolveProjectPath(cmd); rerr == nil {
+				cache = a.openCheckCache(checkCacheRun{recipe: recipe, validateMode: validateMode, opts: opts})
+			}
+		}
+		defer cache.close()
 		var checked []string
 		// Files are read and analyzed concurrently, each by one worker with
 		// an execution of its own, and taken up here in their order: the
@@ -566,9 +575,19 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 			if fileExecution != nil {
 				fileExecution.Timings.ContextMS += elapsedMS(contextStart)
 			}
-			blocks, fileDiags, ferr := a.checkFileBlocks(ctx, file, validateMode, fileOpts)
-			fileOpts.execution = execution
-			return checkedFile{opts: fileOpts, blocks: blocks, diags: fileDiags, err: ferr, execution: fileExecution}
+			checkOne := func(ctx context.Context, fileOpts checkRunOptions) checkedFile {
+				blocks, fileDiags, ferr := a.checkFileBlocks(ctx, file, validateMode, fileOpts)
+				return checkedFile{opts: fileOpts, blocks: blocks, diags: fileDiags, err: ferr, execution: fileExecution}
+			}
+			var r checkedFile
+			if cache != nil {
+				r = cache.cachedFile(ctx, a, file, fileOpts, g, vocab, checkOne)
+			} else {
+				r = checkOne(ctx, fileOpts)
+			}
+			r.opts.execution = execution
+			r.execution = fileExecution
+			return r
 		}
 		collect := func(i int, r checkedFile) error {
 			file := args[i]
@@ -598,9 +617,10 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 			}
 			// The context is recorded for a file the check read, and a skipped
 			// file has none.
-			execution.recordContexts(file, "", r.opts, r.blocks)
+			blockCount, hasContent, hasComments := r.shape()
+			execution.recordContextsFor(file, "", r.opts, hasContent, hasComments)
 			checked = append(checked, file)
-			totalBlocks += len(r.blocks)
+			totalBlocks += blockCount
 			diags = append(diags, r.diags...)
 			if req.project != nil {
 				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, r.blocks, r.diags, vocab, r.opts)
@@ -640,6 +660,21 @@ type checkedFile struct {
 	err       error
 	governErr error
 	execution *checkExecution
+	// counted reports a file the check cache replayed, which holds no blocks:
+	// blockCount, hasContent and hasComments stand for them.
+	counted                 bool
+	blockCount              int
+	hasContent, hasComments bool
+}
+
+// shape is how many blocks the file held, and whether any of them is content
+// and any a comment its comment layer built.
+func (r checkedFile) shape() (blocks int, content, comments bool) {
+	if r.counted {
+		return r.blockCount, r.hasContent, r.hasComments
+	}
+	c, m := splitCommentBlocks(r.blocks)
+	return len(r.blocks), len(c) > 0, len(m) > 0
 }
 
 // checkResolution is what a check resolves once and holds every file or block
@@ -1665,6 +1700,9 @@ type checkTerms struct {
 	// canaries holds the voice vocabulary canary outcomes this run has probed
 	// (voiceCanary).
 	canaries map[voiceCanaryKey]check.CanaryOutcome
+	// fingerprints holds a digest of the concepts each store in cache was
+	// built from, for the check cache's key (termsFingerprint).
+	fingerprints map[terms.Terminology]string
 }
 
 // newCheckTerms builds the resolver for one run. Outside a project the
@@ -1919,9 +1957,31 @@ func (t *checkTerms) forPoint(ctx context.Context, point project.GovernancePoint
 			}
 		}
 		tb = mem
+		if t.fingerprints == nil {
+			t.fingerprints = map[terms.Terminology]string{}
+		}
+		t.fingerprints[tb] = conceptsFingerprint(concepts)
 	}
 	t.cache[key] = tb
 	return tb, nil
+}
+
+// termsFingerprint is a digest of the concepts tb, a store forPoint built,
+// holds: "" for no store, and a digest no store matches for one this resolver
+// did not build, so the check cache never serves findings for it.
+func (t *checkTerms) termsFingerprint(tb terms.Terminology) string {
+	if tb == nil {
+		return ""
+	}
+	if t == nil {
+		return unfingerprinted
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if fp, ok := t.fingerprints[tb]; ok {
+		return fp
+	}
+	return unfingerprinted
 }
 
 // governancePointIn is the point a source file sits at: its own, when the
