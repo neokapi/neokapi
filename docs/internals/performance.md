@@ -31,12 +31,17 @@ of fixes, then after it.
 
 | Command | Before | After round one |
 | --- | --- | --- |
-| `kapi status` | 6 min 28 s, no output until the end | 6 to 13 s |
-| `kapi up --plan` | over 6 min, no output | 6 to 11 s |
-| `kapi check --ship` | about 10 min | about 70 s |
-| `kapi check` | 28 s | about 5 s |
-| `kapi look` | 48 s, no output until the end | about 10 s |
-| `kapi look <file>`, `check <file>`, `context <file>` | 0.4 to 1.2 s | 0.1 to 0.2 s |
+| `kapi status` | 6 min 28 s, no output until the end | 4.9 s |
+| `kapi up --plan` | over 6 min, no output | 1.1 s |
+| `kapi check --ship` | about 10 min, no output | 47 s |
+| `kapi check` | 28 s | 4.7 s |
+| `kapi look` | 48 s, no output until the end | 11 s |
+| `kapi look <file>` | 1.2 s | 0.18 s |
+| `kapi check <file>`, `context <file>` | 0.4 to 0.5 s | 0.1 s |
+
+The after column is `make perf-budget` on main at 27ff4f8b9, warm. Every
+whole-project command now shows a progress line on a terminal, at about
+0.25 s in an environment with several plugins installed.
 
 Round one removed work that a single run repeated:
 
@@ -71,8 +76,9 @@ Round one removed work that a single run repeated:
 - **Start-up.** A project command spends about 150 ms before it runs, most of
   it plugin discovery and project setup. A command with nothing to do still
   pays it.
-- **`check --ship`.** Its gates run the bound checks again over the targets;
-  about 70 s on this repository.
+- **`check --ship`.** Its gates check the voice and the terminology over
+  every target and source block, then run the bound checks again; about 47 s
+  on this repository.
 
 ## The work that closes the gap
 
