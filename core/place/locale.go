@@ -36,13 +36,13 @@ func OfLocale(tag string) string {
 		}
 		switch {
 		case len(part) == 2 && isAlpha(part):
-			if p, ok := b.base.places[part]; ok && p.Type == TypeCountry {
+			if p, ok := base().places[part]; ok && p.Type == TypeCountry {
 				region = part
 			} else {
 				return ""
 			}
 		case len(part) == 3 && isDigits(part):
-			region = b.base.m49[part]
+			region = base().m49[part]
 			if region == "" {
 				return ""
 			}

@@ -3,6 +3,7 @@ package model
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // A code's native Data and its Equiv are for tools: Data is the source slice
@@ -14,7 +15,12 @@ import (
 
 // humanCodeNameRe is a name a person can read: it starts with a letter and
 // holds only letters, digits, spaces, '_', '.' and '-', at most 40 characters.
-var humanCodeNameRe = regexp.MustCompile(`^\pL[\pL\pN _.\-]{0,39}$`)
+// It compiles on first use: the bounded repetition over Unicode classes is the
+// costliest pattern in the package, and every kapi process would otherwise
+// compile it at start-up.
+var humanCodeNameRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^\pL[\pL\pN _.\-]{0,39}$`)
+})
 
 // wrappedCodeName are the delimiters formats wrap a variable's name in: a
 // vocabulary's [B], {{name}} and {{.Name}}, ${name}, {name}, %(name)s and
@@ -43,7 +49,7 @@ func HumanCodeName(candidates ...string) string {
 				break
 			}
 		}
-		if humanCodeNameRe.MatchString(name) {
+		if humanCodeNameRe().MatchString(name) {
 			return name
 		}
 	}

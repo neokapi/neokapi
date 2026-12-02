@@ -254,7 +254,9 @@ func demoBaseLang(loc model.LocaleID) string {
 //
 // Braces are splitTokens' business, not this expression's: a brace placeholder
 // can contain brace placeholders, which no RE2 pattern can express.
-var wordSplit = regexp.MustCompile(`<[^>]*>|\[\[[^\[\]]*\]\]|%[a-zA-Z]|[\p{L}\p{N}]+|[^<{}%\[\]\p{L}\p{N}]+|[^\p{L}\p{N}]`)
+var wordSplit = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`<[^>]*>|\[\[[^\[\]]*\]\]|%[a-zA-Z]|[\p{L}\p{N}]+|[^<{}%\[\]\p{L}\p{N}]+|[^\p{L}\p{N}]`)
+})
 
 // splitTokens splits source into the tokens demoTranslate walks: every balanced
 // brace group is one opaque token, and the text around those groups is split by
@@ -277,15 +279,15 @@ func splitTokens(source string) []string {
 	var out []string
 	last := 0
 	for _, sp := range icu.Spans(source) {
-		out = append(out, wordSplit.FindAllString(source[last:sp.Start], -1)...)
+		out = append(out, wordSplit().FindAllString(source[last:sp.Start], -1)...)
 		out = append(out, source[sp.Start:sp.End])
 		last = sp.End
 	}
-	return append(out, wordSplit.FindAllString(source[last:], -1)...)
+	return append(out, wordSplit().FindAllString(source[last:], -1)...)
 }
 
 // isWord reports whether tok is a run of letters/digits (vs punctuation/space).
-var wordRe = regexp.MustCompile(`^[\p{L}\p{N}]+$`)
+var wordRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\p{L}\p{N}]+$`) })
 
 // demoTermRule is one pinned term as the demo matches it: the term split the
 // way splitTokens splits source, lowercased, and the rendering to write in its
@@ -301,7 +303,7 @@ type demoTermRule struct {
 func demoTermRules(terms map[string]string) []demoTermRule {
 	rules := make([]demoTermRule, 0, len(terms))
 	for term, replacement := range terms {
-		toks := wordSplit.FindAllString(strings.ToLower(term), -1)
+		toks := wordSplit().FindAllString(strings.ToLower(term), -1)
 		if len(toks) == 0 || replacement == "" {
 			continue
 		}
@@ -331,8 +333,8 @@ func matchTermRule(toks []string, rules []demoTermRule) (string, int) {
 		for k, want := range r.tokens {
 			got := strings.ToLower(toks[k])
 			last := k == len(r.tokens)-1
-			if last && wordRe.MatchString(want) {
-				matched = wordRe.MatchString(got) && strings.HasPrefix(got, want)
+			if last && wordRe().MatchString(want) {
+				matched = wordRe().MatchString(got) && strings.HasPrefix(got, want)
 			} else {
 				matched = got == want
 			}
@@ -368,7 +370,7 @@ func demoTranslate(source string, target model.LocaleID, terms map[string]string
 			i += n - 1
 			continue
 		}
-		if !wordRe.MatchString(tok) {
+		if !wordRe().MatchString(tok) {
 			b.WriteString(tok) // preserve punctuation / whitespace / markup verbatim
 			continue
 		}

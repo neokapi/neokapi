@@ -51,8 +51,8 @@ func (g *Gazetteer) Search(query string, limit int) []Place {
 		}
 		consider(p, names)
 	}
-	for _, id := range g.base.order {
-		consider(g.base.places[id], []string{g.base.folded[id]})
+	for _, id := range base().order {
+		consider(base().places[id], []string{base().folded[id]})
 	}
 	var out []Place
 	for _, tier := range tiers {

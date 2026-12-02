@@ -41,11 +41,11 @@ var refExamples = "wikidata:Q585, geonames:3143244, nuts:NO081, osm:relation/406
 // An empty type is a territory for a place made of places and an area
 // otherwise. An empty name is the id.
 func New(declared map[string]Place) (*Gazetteer, error) {
-	base := Builtin()
+	builtinG := Builtin()
 	if len(declared) == 0 {
-		return base, nil
+		return builtinG, nil
 	}
-	g := &Gazetteer{base: base.base, own: map[string]*Place{}, parent: map[string]string{}, children: map[string][]string{}}
+	g := &Gazetteer{own: map[string]*Place{}, parent: map[string]string{}, children: map[string][]string{}}
 	ids := make([]string, 0, len(declared))
 	for id := range declared {
 		ids = append(ids, id)
@@ -56,8 +56,8 @@ func New(declared map[string]Place) (*Gazetteer, error) {
 		if !slugPattern.MatchString(id) {
 			return nil, fmt.Errorf("places: place id %q is not a slug (%s)", id, slugRule)
 		}
-		if _, ok := base.base.places[id]; ok {
-			return nil, fmt.Errorf("%s: %s is a built-in place (%s); a declared place takes an id of its own", where, id, base.Describe(id))
+		if _, ok := base().places[id]; ok {
+			return nil, fmt.Errorf("%s: %s is a built-in place (%s); a declared place takes an id of its own", where, id, builtinG.Describe(id))
 		}
 		p := declared[id].clone()
 		if p.ID != "" && p.ID != id {
