@@ -29,6 +29,14 @@ type InMemoryStore struct {
 	relations   []ConceptRelation
 	relByID     map[string]int // relation ID → index
 	maxConcepts int            // 0 = unlimited
+
+	// candidates holds, for each set of lookup options LookupAll has been
+	// asked under, the terms those options make eligible. A check asks once
+	// per block under the same options, and listing the eligible terms copies
+	// every concept. A write to the store clears it while holding mu, and
+	// candidatesMu orders the readers that fill it.
+	candidatesMu sync.Mutex
+	candidates   map[string][]LocaleTerm
 }
 
 // InMemoryStoreOption configures an InMemoryStore instance.
@@ -59,6 +67,7 @@ func NewInMemoryStore(opts ...InMemoryStoreOption) *InMemoryStore {
 func (tb *InMemoryStore) AddConcept(_ context.Context, concept Concept) error {
 	tb.mu.Lock()
 	defer tb.mu.Unlock()
+	tb.candidates = nil
 
 	if concept.ID == "" {
 		return errors.New("concept ID is required")
@@ -147,6 +156,7 @@ func (tb *InMemoryStore) GetConcept(_ context.Context, id string) (Concept, bool
 func (tb *InMemoryStore) DeleteConcept(_ context.Context, id string) error {
 	tb.mu.Lock()
 	defer tb.mu.Unlock()
+	tb.candidates = nil
 
 	idx, exists := tb.byID[id]
 	if !exists {
@@ -289,11 +299,55 @@ func (tb *InMemoryStore) LookupAll(_ context.Context, sourceText string, opts Lo
 	defer tb.mu.RUnlock()
 
 	opts = ApplyLookupDefaults(opts)
+	return cloneMatches(LookupAllTiered(sourceText, opts, tb.lookupCandidates(opts))), nil
+}
+
+// lookupCandidates lists the terms opts makes eligible (lookupTerms), from the
+// cache when the store has listed them for the same options since its last
+// write. The caller holds mu for reading and does not modify the result.
+func (tb *InMemoryStore) lookupCandidates(opts LookupOptions) []LocaleTerm {
+	key, cacheable := candidatesKey(opts)
+	if cacheable {
+		tb.candidatesMu.Lock()
+		held, ok := tb.candidates[key]
+		tb.candidatesMu.Unlock()
+		if ok {
+			return held
+		}
+	}
 	var candidates []LocaleTerm
 	for c, t := range tb.lookupTerms(opts) {
 		candidates = append(candidates, LocaleTerm{Concept: c, Term: t})
 	}
-	return cloneMatches(LookupAllTiered(sourceText, opts, candidates)), nil
+	if cacheable {
+		tb.candidatesMu.Lock()
+		if tb.candidates == nil {
+			tb.candidates = map[string][]LocaleTerm{}
+		}
+		tb.candidates[key] = candidates
+		tb.candidatesMu.Unlock()
+	}
+	return candidates
+}
+
+// candidatesKey names the options lookupTerms reads, which decide the
+// candidates it lists. Options naming eligible concepts are not cached.
+func candidatesKey(opts LookupOptions) (string, bool) {
+	if opts.ConceptIDs != nil {
+		return "", false
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%q|%d|%q|", opts.SourceLocale, opts.ProjectScope, opts.ProjectID)
+	for _, d := range opts.Domains {
+		fmt.Fprintf(&b, "d%q", d)
+	}
+	for _, st := range opts.StatusFilter {
+		fmt.Fprintf(&b, "s%q", st)
+	}
+	for _, src := range opts.SourceFilter {
+		fmt.Fprintf(&b, "f%q", src)
+	}
+	return b.String(), true
 }
 
 func (tb *InMemoryStore) lookupTerms(opts LookupOptions) iter.Seq2[Concept, Term] {

@@ -40,6 +40,8 @@ type runPaths struct {
 
 	mu      sync.Mutex
 	ignored map[string]*ignore.Matcher
+	// roots holds each project root resolved once for the run.
+	roots map[string]*rootpath.Root
 }
 
 // abs makes file absolute against the working directory, as filepath.Abs
@@ -75,12 +77,27 @@ func (p *runPaths) readFile(root, file string) ([]byte, error) {
 	if !filepath.IsAbs(abs) || !rootpath.IsBeneath(root, abs) {
 		return rootpath.ReadFile(root, file)
 	}
-	f, err := rootpath.OpenRegular(root, abs)
+	f, err := p.root(root).OpenRegular(abs)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	return io.ReadAll(f)
+}
+
+// root is root resolved once for the run (rootpath.NewRoot).
+func (p *runPaths) root(root string) *rootpath.Root {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	r, ok := p.roots[root]
+	if !ok {
+		if p.roots == nil {
+			p.roots = map[string]*rootpath.Root{}
+		}
+		r = rootpath.NewRoot(root)
+		p.roots[root] = r
+	}
+	return r
 }
 
 // runPaths is the binding's runPaths, nil for no binding.

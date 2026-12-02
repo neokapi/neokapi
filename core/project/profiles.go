@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/core/graph"
@@ -630,7 +631,7 @@ func (p *KapiProject) pointAt(pt GovernancePoint) (item *ContentItem, collIdx in
 		return nil, -1
 	}
 	if pt.Path != "" {
-		claims := p.claimsForPath(pt.Path, fixedNoReader(pt.NoReader))
+		claims := p.claimsAt(pt.Path, pt.NoReader)
 		it, i, ok := claims.values.at()
 		if pt.Comments && claims.comments.ok {
 			it, i, ok = claims.comments.at()
@@ -769,7 +770,7 @@ func (p *KapiProject) BindsTermsByProfile() bool {
 // reader configuration) asks here, so a file is claimed by the same item
 // whichever direction the question is asked from.
 func (p *KapiProject) ItemForPath(relPath string) (item ContentItem, collIdx int, ok bool) {
-	return p.claimsForPath(relPath, fixedNoReader(false)).item().at()
+	return p.claimsAt(relPath, false).item().at()
 }
 
 // itemClaim is an item's claim on one layer of a file: the item, with its
@@ -840,6 +841,51 @@ func fixedNoReader(noReader bool) func() bool {
 	return func() bool { return noReader }
 }
 
+// claimsMemo is the claims each path has, by whether a reader parses it.
+type claimsMemo struct {
+	mu     sync.Mutex
+	claims map[claimsKey]fileClaims
+}
+
+// claimsKey is what a path's claims are remembered under.
+type claimsKey struct {
+	path     string
+	noReader bool
+}
+
+// MemoizeClaims makes p remember which items claim each path it is asked
+// about. Every resolution at a path (the governance there, its coordinates, the
+// collection holding it) reads every item's pattern against the path, and a run
+// that asks many of them about the same files reads them once. A caller holds a
+// project it calls this on for the length of one operation and does not change
+// its content afterwards. It is safe for concurrent use.
+func (p *KapiProject) MemoizeClaims() {
+	if p.claims == nil {
+		p.claims = &claimsMemo{claims: map[claimsKey]fileClaims{}}
+	}
+}
+
+// claimsAt is claimsForPath for a caller that knows whether a reader parses
+// the file, answered from the memo once MemoizeClaims is called.
+func (p *KapiProject) claimsAt(relPath string, noReader bool) fileClaims {
+	m := p.claims
+	if m == nil {
+		return p.claimsForPath(relPath, fixedNoReader(noReader))
+	}
+	key := claimsKey{path: relPath, noReader: noReader}
+	m.mu.Lock()
+	c, ok := m.claims[key]
+	m.mu.Unlock()
+	if ok {
+		return c
+	}
+	c = p.claimsForPath(relPath, fixedNoReader(noReader))
+	m.mu.Lock()
+	m.claims[key] = c
+	m.mu.Unlock()
+	return c
+}
+
 // claimsForPath resolves the claims recipe items make on relPath. No item
 // claims a path that `defaults.exclude` matches.
 func (p *KapiProject) claimsForPath(relPath string, noReader func() bool) fileClaims {
@@ -847,12 +893,15 @@ func (p *KapiProject) claimsForPath(relPath string, noReader func() bool) fileCl
 	if p.excludes(relPath) {
 		return c
 	}
+	// Each item's pattern is read alone, and an item is built only when its
+	// pattern matches: a path is held to every item of the recipe.
 	for i := range p.Collections {
-		for j, candidate := range p.Collections[i].EffectiveItems() {
-			if candidate.Path == "" || !MatchGlob(candidate.Path, relPath) {
+		coll := &p.Collections[i]
+		for j := range coll.effectiveLen() {
+			if path := coll.effectivePath(j); path == "" || !MatchGlob(path, relPath) {
 				continue
 			}
-			c.offer(candidate, i, j, noReader)
+			c.offer(coll.effectiveItem(j), i, j, noReader)
 			if c.decided() {
 				return c
 			}
@@ -886,7 +935,7 @@ func (p *KapiProject) CollectionForPath(relPath string) string {
 // declares the comments of a file no reader parses (noReader) and names no
 // format. ok is false when no other item matches.
 func (p *KapiProject) ContentItemForPath(relPath string, noReader bool) (item ContentItem, collIdx int, ok bool) {
-	return p.claimsForPath(relPath, fixedNoReader(noReader)).values.at()
+	return p.claimsAt(relPath, noReader).values.at()
 }
 
 // CommentItemForPath returns the item that claims relPath's comments, at whose
@@ -895,7 +944,7 @@ func (p *KapiProject) ContentItemForPath(relPath string, noReader bool) (item Co
 // item ContentItemForPath names when it declares the comments and comes first.
 // ok is false when no item declares the file's comments.
 func (p *KapiProject) CommentItemForPath(relPath string, noReader bool) (item ContentItem, collIdx int, ok bool) {
-	return p.claimsForPath(relPath, fixedNoReader(noReader)).comments.at()
+	return p.claimsAt(relPath, noReader).comments.at()
 }
 
 // ContentCollectionForPath is CollectionForPath for a file's own content: the
@@ -912,7 +961,7 @@ func (p *KapiProject) ContentCollectionForPath(relPath string, noReader bool) st
 // comment, so a caller holding those blocks resolves them with
 // GovernancePoint.Comments.
 func (p *KapiProject) ClaimsOnlyComments(relPath string, noReader bool) bool {
-	c := p.claimsForPath(relPath, fixedNoReader(noReader))
+	c := p.claimsAt(relPath, noReader)
 	return c.comments.ok && !c.values.ok
 }
 

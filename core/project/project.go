@@ -184,6 +184,10 @@ type KapiProject struct {
 	// to, and the digest it had then; nil for a project built in memory.
 	// Save refuses to write over that file once it no longer has the digest.
 	basis *recipeBasis
+
+	// claims holds each path's claims once MemoizeClaims is called, nil
+	// before.
+	claims *claimsMemo
 }
 
 // recipeBasis is a recipe file and the digest of its content.
@@ -920,35 +924,56 @@ func (c *Collection) validateSourceOnly(i int) error {
 // collection-level `target_languages:` reach coverage, checks, the plan and
 // the convergence fan-out.
 func (c *Collection) EffectiveItems() []ContentItem {
-	var items []ContentItem
+	items := make([]ContentItem, c.effectiveLen())
+	for j := range items {
+		items[j] = c.effectiveItem(j)
+	}
+	return items
+}
+
+// effectiveLen is len(c.EffectiveItems()).
+func (c *Collection) effectiveLen() int {
 	if c.IsBareEntry() {
-		items = []ContentItem{{
+		return 1
+	}
+	return len(c.Content)
+}
+
+// effectivePath is c.EffectiveItems()[j].Path, computed without the item.
+func (c *Collection) effectivePath(j int) string {
+	p := c.Path
+	if !c.IsBareEntry() {
+		p = c.Content[j].Path
+	}
+	return JoinBase(c.Base, p)
+}
+
+// effectiveItem is c.EffectiveItems()[j], computed alone.
+func (c *Collection) effectiveItem(j int) ContentItem {
+	var item ContentItem
+	if c.IsBareEntry() {
+		item = ContentItem{
 			Path:   c.Path,
 			Format: c.Format,
 			Target: c.Target,
 			Extras: c.Extras,
-		}}
+		}
 	} else {
-		items = make([]ContentItem, len(c.Content))
-		copy(items, c.Content)
+		item = c.Content[j]
 	}
-	for i := range items {
-		if items[i].SourceLanguage == "" {
-			items[i].SourceLanguage = c.SourceLanguage
-		}
-		if len(items[i].TargetLanguages) == 0 {
-			items[i].TargetLanguages = c.TargetLanguages
-		}
+	if item.SourceLanguage == "" {
+		item.SourceLanguage = c.SourceLanguage
+	}
+	if len(item.TargetLanguages) == 0 {
+		item.TargetLanguages = c.TargetLanguages
 	}
 	if c.Base == "" {
-		return items
+		return item
 	}
-	for i := range items {
-		items[i].Path = JoinBase(c.Base, items[i].Path)
-		items[i].Target = JoinBase(c.Base, items[i].Target)
-		items[i].Base = JoinBase(c.Base, items[i].Base)
-	}
-	return items
+	item.Path = JoinBase(c.Base, item.Path)
+	item.Target = JoinBase(c.Base, item.Target)
+	item.Base = JoinBase(c.Base, item.Base)
+	return item
 }
 
 // JoinBase prefixes a collection-relative path with the collection's base.

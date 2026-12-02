@@ -336,7 +336,9 @@ func LookupAllTiered(sourceText string, opts LookupOptions, terms []LocaleTerm) 
 			continue
 		}
 		surfaces := entry.Term.Surfaces()
-		if len(surfaces) == 0 || check.NewTermMatcher(surfaces[0]).Empty() {
+		// A term with no words matches nothing (check.TermMatcher.Empty): a
+		// spelling that is all white space has none.
+		if len(surfaces) == 0 || strings.TrimSpace(surfaces[0]) == "" {
 			continue
 		}
 		key := strings.ToLower(entry.Term.Text)

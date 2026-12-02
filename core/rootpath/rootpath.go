@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // EscapeError says a path leads outside its root. Link is the symbolic link,
@@ -81,6 +82,11 @@ func Contain(root, p string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return containIn(root, realRoot, p)
+}
+
+// containIn is Contain for a root already resolved to realRoot.
+func containIn(root, realRoot, p string) (string, error) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return "", err
@@ -164,28 +170,107 @@ func resolveWithin(root, p, real string) (string, error) {
 // inside root, so a link swapped in after Contain is refused rather than read.
 // A FIFO is opened without blocking and refused.
 func OpenRegular(root, p string) (*os.File, error) {
-	real, err := Contain(root, p)
+	return NewRoot(root).OpenRegular(p)
+}
+
+// Root is a root directory resolved once, so that the many files a caller
+// opens beneath it are each held to it without resolving the root again. It
+// holds no open handle and needs no closing. A Root answers for the root as it
+// was resolved, so a caller holds one for the length of one operation.
+type Root struct {
+	root string
+	// abs is root made absolute, and real is abs with every link resolved.
+	abs  string
+	real string
+	err  error
+}
+
+// NewRoot resolves root for opening files beneath it.
+func NewRoot(root string) *Root {
+	r := &Root{root: root}
+	if Supported {
+		if r.abs, r.err = filepath.Abs(root); r.err == nil {
+			r.real, r.err = filepath.EvalSymlinks(r.abs)
+		}
+	}
+	return r
+}
+
+// OpenRegular is the package's OpenRegular(root, p) for the root r was
+// resolved from.
+func (r *Root) OpenRegular(p string) (*os.File, error) {
+	real, err := r.contain(p)
 	if err != nil {
 		return nil, err
 	}
-	r, rel, err := openRoot(root, real)
+	or, rel, err := r.open(real)
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
-	f, err := r.OpenFile(rel, os.O_RDONLY|openNonBlock, 0)
+	defer or.Close()
+	f, err := or.OpenFile(rel, os.O_RDONLY|openNonBlock, 0)
 	if err != nil {
-		return nil, explain(root, p, err)
+		return nil, explain(r.root, p, err)
 	}
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {
-		err = fmt.Errorf("%s: %w", relativeTo(root, p), ErrNotRegular)
+		err = fmt.Errorf("%s: %w", relativeTo(r.root, p), ErrNotRegular)
 	}
 	if err != nil {
 		_ = f.Close()
 		return nil, err
 	}
 	return f, nil
+}
+
+// contain is Contain(r.root, p).
+func (r *Root) contain(p string) (string, error) {
+	if !Supported {
+		return containLexically(r.root, p)
+	}
+	if r.err != nil {
+		return "", r.err
+	}
+	if real, ok := r.plain(p); ok {
+		return real, nil
+	}
+	return containIn(r.root, r.real, p)
+}
+
+// plain resolves p, which names an existing entry beneath the root, when no
+// name between the root and p is a symbolic link: the resolved root joined
+// with p's path beneath it. That is the path Contain resolves p to, found by
+// reading only the names beneath the root, since the root itself is resolved
+// already. ok is false for any other p, which Contain resolves in full.
+func (r *Root) plain(p string) (string, bool) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(r.abs, abs)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	cur := r.real
+	for name := range strings.SplitSeq(rel, string(filepath.Separator)) {
+		cur = filepath.Join(cur, name)
+		info, err := os.Lstat(cur)
+		if err != nil || info.Mode()&fs.ModeSymlink != 0 {
+			return "", false
+		}
+	}
+	return cur, true
+}
+
+// open is openRoot(r.root, real).
+func (r *Root) open(real string) (*os.Root, string, error) {
+	if !Supported {
+		return openRoot(r.root, real)
+	}
+	if r.err != nil {
+		return nil, "", r.err
+	}
+	return openRootIn(r.real, real)
 }
 
 // Remove removes the name p beneath root through os.Root, so a link that
@@ -217,6 +302,11 @@ func openRoot(root, real string) (*os.Root, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	return openRootIn(realRoot, real)
+}
+
+// openRootIn is openRoot for a root already resolved to realRoot.
+func openRootIn(realRoot, real string) (*os.Root, string, error) {
 	rel, ok := Beneath(realRoot, real)
 	if !ok || rel == "." {
 		return nil, "", &EscapeError{Path: filepath.Base(real)}

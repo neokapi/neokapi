@@ -1444,7 +1444,9 @@ the repository:
 Each project runs a first pass, a steady pass, a pass after a source edit on
 every page, and two steady passes after that, then `kapi up --plan`,
 `kapi status` and `kapi extract --no-memory --force`. `KAPI_CPUPROFILE=<file>`
-writes a CPU profile of any kapi command. Other agents' builds shared the
+writes a CPU profile of any kapi command, and `KAPI_TRACE=<file>` writes a
+runtime execution trace of it (`go tool trace <file>`), which also shows where
+goroutines wait on channels, locks and system calls. Other agents' builds shared the
 machine (load average 18 to 60), so CPU seconds (user and system) are the
 figures to compare; wall seconds follow them loosely.
 

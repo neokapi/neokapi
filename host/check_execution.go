@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/core/check"
@@ -31,6 +32,9 @@ type checkExecution struct {
 // carrying none records nothing. One ledger belongs to one operation, never to
 // App: MCP requests must not share it.
 type pluginLedger struct {
+	// mu guards both maps: the files of one operation may be read
+	// concurrently.
+	mu       sync.Mutex
 	serves   map[string]map[string]bool
 	versions map[string]string
 }
@@ -45,6 +49,8 @@ func (l *pluginLedger) served(plugin, pluginVersion, capability string) {
 	if l == nil || plugin == "" {
 		return
 	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.serves[plugin] == nil {
 		l.serves[plugin] = map[string]bool{}
 	}
@@ -94,6 +100,33 @@ func (e *checkExecution) warningSink() *voiceWarnings {
 		return nil
 	}
 	return &e.warnings
+}
+
+// fork returns an execution that records one file's analyzers and timings
+// apart from e, so files can be checked concurrently and merged in their
+// order. A nil execution forks to nil, which records nothing.
+func (e *checkExecution) fork() *checkExecution {
+	if e == nil {
+		return nil
+	}
+	return &checkExecution{started: e.started}
+}
+
+// merge appends what a fork of e recorded to e, as if it had been recorded on
+// e directly.
+func (e *checkExecution) merge(f *checkExecution) {
+	if e == nil || f == nil {
+		return
+	}
+	e.Analyzers = append(e.Analyzers, f.Analyzers...)
+	e.Contexts = append(e.Contexts, f.Contexts...)
+	for _, m := range f.TermMatching {
+		e.TermMatching = check.MergeTermMatching(e.TermMatching, m)
+	}
+	e.Timings.ContextMS += f.Timings.ContextMS
+	e.Timings.ExtractionMS += f.Timings.ExtractionMS
+	e.Timings.AnalyzersMS += f.Timings.AnalyzersMS
+	e.warnings.merge(&f.warnings)
 }
 
 func newCheckExecution() *checkExecution {
