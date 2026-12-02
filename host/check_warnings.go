@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/neokapi/neokapi/core/check"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -67,6 +68,9 @@ func (a *App) VoiceProfileWarnings(ctx context.Context, store coreprofile.Store,
 // voiceWarnings gathers the warnings of every voice profile one run loads,
 // reading each source once however many files it governs.
 type voiceWarnings struct {
+	// mu guards seen and list: files checked concurrently load profiles
+	// concurrently.
+	mu   sync.Mutex
 	seen map[string]bool
 	list []check.Warning
 }
@@ -74,7 +78,12 @@ type voiceWarnings struct {
 // note collects the warnings of the profile loaded from source, unless the run
 // has collected them already. A nil collector collects nothing.
 func (w *voiceWarnings) note(ctx context.Context, app *App, store coreprofile.Store, source string) error {
-	if w == nil || source == "" || w.seen[source] {
+	if w == nil || source == "" {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.seen[source] {
 		return nil
 	}
 	found, err := app.VoiceProfileWarnings(ctx, store, source)
@@ -94,7 +103,31 @@ func (w *voiceWarnings) merged() []check.Warning {
 	if w == nil {
 		return nil
 	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	return check.MergeWarnings(w.list)
+}
+
+// merge adds what another collector collected to w.
+func (w *voiceWarnings) merge(o *voiceWarnings) {
+	if w == nil || o == nil || w == o {
+		return
+	}
+	o.mu.Lock()
+	seen, list := o.seen, o.list
+	o.mu.Unlock()
+	if len(list) == 0 && len(seen) == 0 {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for source := range seen {
+		if w.seen == nil {
+			w.seen = map[string]bool{}
+		}
+		w.seen[source] = true
+	}
+	w.list = append(w.list, list...)
 }
 
 // note collects the warnings of the profile the resolver loaded from source. A

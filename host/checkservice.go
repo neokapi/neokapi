@@ -7,10 +7,12 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/tool"
+	coretools "github.com/neokapi/neokapi/core/tools"
 )
 
 // This file is the exported, cobra-free surface of the bilingual check
-// pipeline (read → pair → run → collect) — the same primitives `kapi check`
+// pipeline (read → pair → run → collect), the same primitives `kapi check`
 // and `kapi check --ship` are built from, callable by an embedding surface (the
 // Kapi Desktop) so it cannot drift into a parallel reimplementation.
 
@@ -35,14 +37,14 @@ func (a *App) ReadBlocksForCheck(ctx context.Context, path, formatName string, f
 // at root, runs fn, and closes the cache again. While it is open, the check
 // and coverage read paths (ReadBlocksForCheck, the verify/status internals)
 // serve unchanged files from the cache. A missing project layout or an
-// unopenable cache degrades to direct parsing — fn always runs. When a cache
+// unopenable cache degrades to direct parsing, and fn always runs. When a cache
 // is already open, fn runs against it and the outer owner keeps it.
 func (a *App) WithDocumentCache(root string, fn func() error) error {
 	return a.withParseCache(root, fn)
 }
 
 // OverlayTargets pairs target-file blocks onto source blocks by their stable
-// unit key (Name when set, else ID — convergence.BlockKey) and copies each
+// unit key (Name when set, else ID: convergence.BlockKey) and copies each
 // target block's text/runs onto the matching source block as the given target
 // locale. Source blocks with no matching target keep an empty target, so the
 // checks flag them as untranslated. It is the pairing leg of the bilingual check
@@ -63,7 +65,7 @@ func (a *App) WithDocumentCache(root string, fn func() error) error {
 // The key is first: two blocks that agree on it ARE the same unit.
 //
 // What the key leaves over pairs on the block's TRANSLATION-INVARIANT ADDRESS
-// (convergence.BlockAddress) — the same structural trail with each heading
+// (convergence.BlockAddress): the same structural trail with each heading
 // written as its own identity rather than as its words, so it reads the same in
 // both languages. This is an identity match, not a guess: it holds however far
 // the two documents' block counts have drifted apart, and a block whose section
@@ -73,7 +75,7 @@ func (a *App) WithDocumentCache(root string, fn func() error) error {
 // the two documents hold the same number of blocks. The guard is what makes that
 // fallback exact rather than a guess: a target is materialized from the source's
 // own skeleton, so equal counts mean the same sequence of blocks in the same
-// order. It is the last resort for formats that compose no address at all —
+// order. It is the last resort for formats that compose no address at all:
 // unequal counts there mean the target has genuinely diverged (edited by hand,
 // or produced by a different reader configuration), and the honest answer is the
 // key match alone.
@@ -119,7 +121,7 @@ func OverlayTargets(sourceBlocks, targetBlocks []*model.Block, locale model.Loca
 		// The overlay carries how the target was produced, not only what it
 		// says. A reader that restores provenance loses it again here
 		// otherwise, because the setters above build a fresh Target: every
-		// caller downstream — the record absorber most of all — then reads an
+		// caller downstream, the record absorber most of all, then reads an
 		// answer with no governing context recorded, which is the same thing it
 		// reads for an answer produced under no governance.
 		if t, ok := tb.TargetEdition(locale); ok {
@@ -147,12 +149,39 @@ type BlockProcessor interface {
 //
 // The tool's error is RETURNED, and every caller must act on it. A checker that
 // could not run is NOT a checker that passed: the block carries no annotation
-// either way, so a dropped error is indistinguishable from a clean result — and
+// either way, so a dropped error is indistinguishable from a clean result, and
 // via computeLoopCheckExclusions that silently readmits a unit that fails a bound
 // check into the shippable set. Checkers are not all local and deterministic
 // (the voice checker dials the kapi-check plugin over gRPC), so this fires in
 // practice, not only in theory.
 func RunCheckTool(ctx context.Context, t BlockProcessor, b *model.Block) error {
+	if err := runBlockTool(ctx, t, b); err != nil {
+		return fmt.Errorf("check %q: %w", blockKey(b), err)
+	}
+	return nil
+}
+
+// runBlockTool runs t over the one block b. Some tools process parts with the
+// framework's own dispatch loop: a bare *tool.BaseTool, or a tool that embeds
+// one and keeps its Process. Such a tool is applied to the block directly,
+// through the dispatch Process runs for each part, so a check of many blocks
+// starts no goroutine and passes nothing through a channel. Any other tool
+// runs through its Process over a one-part stream.
+func runBlockTool(ctx context.Context, t BlockProcessor, b *model.Block) error {
+	var base *tool.BaseTool
+	switch bt := t.(type) {
+	case *tool.BaseTool:
+		base = bt
+	case *coretools.VoiceVocabCheckTool:
+		base = &bt.BaseTool
+	}
+	if base != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		_, err := base.ApplyContext(ctx, &model.Part{Type: model.PartBlock, Resource: b})
+		return err
+	}
 	in := make(chan *model.Part, 1)
 	out := make(chan *model.Part, 1)
 	in <- &model.Part{Type: model.PartBlock, Resource: b}
@@ -164,10 +193,7 @@ func RunCheckTool(ctx context.Context, t BlockProcessor, b *model.Block) error {
 	}()
 	for range out { //nolint:revive // drain
 	}
-	if err := <-errc; err != nil {
-		return fmt.Errorf("check %q: %w", blockKey(b), err)
-	}
-	return nil
+	return <-errc
 }
 
 // FindingsFromBlock reads the unified check annotation off a block. With

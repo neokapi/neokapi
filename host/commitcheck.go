@@ -458,8 +458,14 @@ func (c *commitCheck) fingerprint(in commitProject, res *checkResolution, passes
 	type governed struct{ profile, channel, locale string }
 	resolved := map[governed]string{}
 	var fps []string
+	// The terms resolver places the run's files, reading each root's ignore
+	// rules once.
+	var paths *runPaths
+	if res.vocab != nil {
+		paths = &res.vocab.paths
+	}
 	for _, p := range passes {
-		point := c.app.governancePointForFile(in.root, p.file)
+		point := c.app.governancePointIn(paths, in.root, p.file)
 		rc, err := c.app.ResolveGovernanceAtPoint(c.cmd, in.proj, point)
 		if err != nil {
 			return "", err

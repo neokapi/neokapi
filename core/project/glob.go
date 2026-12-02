@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/neokapi/neokapi/core/ignore"
@@ -16,8 +17,31 @@ import (
 // semantics as ExpandGlob: `**` recursive, `{a,b}` alternation). Both should be
 // slash-separated, relative to the same root.
 func MatchGlob(pattern, path string) bool {
-	ok, err := doublestar.Match(pattern, path)
-	return err == nil && ok
+	// doublestar.Match validates the pattern on every call that does not
+	// match, which costs more than the match itself when one path is held to
+	// every pattern of a recipe. A pattern's validity is a property of its
+	// text alone, so it is decided once, and a valid pattern is matched
+	// without validating it again: Match reports an error only for a
+	// malformed pattern, which keeps that call.
+	if !validGlob(pattern) {
+		ok, err := doublestar.Match(pattern, path)
+		return err == nil && ok
+	}
+	return doublestar.MatchUnvalidated(pattern, path)
+}
+
+// validGlobs records, for each pattern MatchGlob has seen, whether it is a
+// valid doublestar pattern.
+var validGlobs sync.Map
+
+// validGlob reports whether pattern is a valid doublestar pattern.
+func validGlob(pattern string) bool {
+	if v, ok := validGlobs.Load(pattern); ok {
+		return v.(bool)
+	}
+	valid := doublestar.ValidatePattern(pattern)
+	validGlobs.Store(pattern, valid)
+	return valid
 }
 
 // ExpandGlob returns relative paths under root that match the given glob

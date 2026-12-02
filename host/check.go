@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/core/check"
@@ -540,53 +541,75 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 			opts.usage = newContextUsage(vocab.rules.records, vocab.rules.key, vocab.rules.proj.AxisSpace(), a.GovernanceInstant())
 		}
 		var checked []string
-		for _, file := range args {
-			prog.Step(DisplayName(file))
+		// Files are read and analyzed concurrently, each by one worker with
+		// an execution of its own, and taken up here in their order: the
+		// report, the progress and every recording are those of a serial
+		// run over args.
+		work := func(ctx context.Context, i int) checkedFile {
+			file := args[i]
+			fileExecution := execution.fork()
 			// The governance is resolved per file: a run over a governed
-			// project checks each file against the voice and the vocabulary in
-			// force where that file sits, not against one pair picked for the
-			// whole invocation. A file's comments are held to the point they sit
-			// at, which the project may place apart from the file's.
-			contextStart = time.Now()
+			// project checks each file against the voice and the vocabulary
+			// in force where that file sits, not against one pair picked for
+			// the whole invocation. A file's comments are held to the point
+			// they sit at, which the project may place apart from the file's.
+			contextStart := time.Now()
 			g, gerr := a.governFile(ctx, voice, vocab, file, atPoint{})
 			if gerr != nil {
-				return check.Report{}, gerr
+				return checkedFile{governErr: gerr, execution: fileExecution}
 			}
-			opts = opts.govern(g)
-			execution.Timings.ContextMS += elapsedMS(contextStart)
-			blocks, fileDiags, ferr := a.checkFileBlocks(ctx, file, validateMode, opts)
+			fileOpts := opts.govern(g)
+			fileOpts.execution = fileExecution
+			if fileExecution != nil {
+				fileExecution.Timings.ContextMS += elapsedMS(contextStart)
+			}
+			blocks, fileDiags, ferr := a.checkFileBlocks(ctx, file, validateMode, fileOpts)
+			fileOpts.execution = execution
+			return checkedFile{opts: fileOpts, blocks: blocks, diags: fileDiags, err: ferr, execution: fileExecution}
+		}
+		collect := func(i int, r checkedFile) error {
+			file := args[i]
+			prog.Step(DisplayName(file))
+			execution.merge(r.execution)
+			if r.governErr != nil {
+				return r.governErr
+			}
 			prog.Advance()
-			if ferr != nil {
+			if ferr := r.err; ferr != nil {
 				// A file the check found, rather than one named exactly, is
 				// reported and the run goes on: a file with no reader is
 				// listed as not read, and one that does not parse is a
 				// failing finding.
 				if !wholeProject && req.project == nil && !found[file] {
-					return check.Report{}, ferr
+					return ferr
 				}
-				if name, _ := opts.formats.forFile(a, file); unread.skipFound(ferr, req.project.unreadName(file), name) {
-					continue
+				if name, _ := r.opts.formats.forFile(a, file); unread.skipFound(ferr, req.project.unreadName(file), name) {
+					return nil
 				}
 				if d, ok := readFailure(ferr, file); ok {
 					diags = append(diags, d)
 					req.project.unreadable(file, d)
-					continue
+					return nil
 				}
-				return check.Report{}, ferr
+				return ferr
 			}
 			// The context is recorded for a file the check read, and a skipped
 			// file has none.
-			execution.recordContexts(file, "", opts, blocks)
+			execution.recordContexts(file, "", r.opts, r.blocks)
 			checked = append(checked, file)
-			totalBlocks += len(blocks)
-			diags = append(diags, fileDiags...)
+			totalBlocks += len(r.blocks)
+			diags = append(diags, r.diags...)
 			if req.project != nil {
-				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, blocks, fileDiags, vocab, opts)
+				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, r.blocks, r.diags, vocab, r.opts)
 				if terr != nil {
-					return check.Report{}, terr
+					return terr
 				}
 				diags = append(diags, targetDiags...)
 			}
+			return nil
+		}
+		if err := orderedEach(ctx, len(args), checkWorkers(), work, collect); err != nil {
+			return check.Report{}, err
 		}
 		prog.Done()
 		if len(checked) == 1 {
@@ -602,6 +625,18 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	unread.Report(&report)
 	unread.warn(a, cmd)
 	return report, nil
+}
+
+// checkedFile is what checking one file of a run produced: the options it was
+// governed by, its blocks and diagnostics, what its analyzers recorded, and
+// why it was not checked.
+type checkedFile struct {
+	opts      checkRunOptions
+	blocks    []*model.Block
+	diags     []check.Diagnostic
+	err       error
+	governErr error
+	execution *checkExecution
 }
 
 // checkResolution is what a check resolves once and holds every file or block
@@ -636,6 +671,11 @@ func (a *App) newCheckResolution(cmd Command, execution *checkExecution) (*check
 	if err != nil {
 		voice.close()
 		return nil, err
+	}
+	// The voice and the terms resolve the same points of the same recipe, so
+	// they hold one loaded project and resolve each point once between them.
+	if voice.proj != nil && vocab.proj != nil && voice.root == vocab.root {
+		voice.proj, voice.memo = vocab.proj, vocab.memo
 	}
 	// The formats the project declared for its content: what a file is to this
 	// project, resolved once for the run.
@@ -1496,6 +1536,10 @@ type checkVoice struct {
 	store        profile.Store
 	release      func()
 	cache        map[[2]string]checkedVoice
+	// mu guards cache.
+	mu sync.Mutex
+	// memo holds what the run resolved at each point of proj.
+	memo *governanceMemo
 	// warnings receives the configuration warnings of each profile the
 	// resolver loads. nil collects none.
 	warnings *voiceWarnings
@@ -1569,6 +1613,7 @@ func (a *App) checkVoiceAt(cmd Command, warnings *voiceWarnings, projectPath str
 		return nil, serr
 	}
 	v.proj, v.root, v.store, v.release = proj, filepath.Dir(projectPath), store, release
+	v.memo = newGovernanceMemo(proj)
 	return v, nil
 }
 
@@ -1588,6 +1633,10 @@ type checkTerms struct {
 	proj  *project.KapiProject
 	root  string
 	cache map[termsAt]terms.Terminology
+	// mu guards cache, keep, places and declared.
+	mu sync.Mutex
+	// memo holds what the run resolved at each point of proj.
+	memo *governanceMemo
 	// paths places the files the run asks about.
 	paths runPaths
 	// keep caches keepAt by point, and places the project's places, resolved
@@ -1631,6 +1680,9 @@ func (a *App) newCheckTerms(cmd Command) (*checkTerms, error) {
 	if lerr != nil {
 		return nil, fmt.Errorf("load project for terms: %w", lerr)
 	}
+	// The project is this run's own, and the run asks about each file's
+	// point several times over.
+	proj.MemoizeClaims()
 	t := a.checkTermsAt(cmd, projectPath, proj)
 	t.named = named
 	return t, nil
@@ -1671,10 +1723,14 @@ func (a *App) checkTermsAt(cmd Command, projectPath string, proj *project.KapiPr
 		return t
 	}
 	t.proj, t.root, t.recipe = proj, filepath.Dir(projectPath), projectPath
+	t.memo = newGovernanceMemo(proj)
 	// A candidate is advice, and advice is not worth failing a check to
 	// produce: a workspace a sandbox cannot open, or a log this build cannot
 	// read, leaves the run with the vocabulary the project's own stores carry.
 	t.rules, _ = a.newContextRules(cmd, projectPath)
+	if t.rules != nil && t.rules.proj == proj {
+		t.rules.memo = t.memo
+	}
 	return t
 }
 
@@ -1699,7 +1755,9 @@ func (t *checkTerms) keepAt(point project.GovernancePoint) ([]profile.TermRuleSe
 	if err != nil || rc == nil {
 		return nil, err
 	}
-	key := termsCacheKey(t.proj, rc, point)
+	key := termsCacheKey(t.proj, t.memo, rc, point)
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if sets, ok := t.keep[key]; ok {
 		return sets, nil
 	}
@@ -1766,18 +1824,22 @@ func (t *checkTerms) rulesFor(file, target string) ([]profile.TermRule, error) {
 	if !t.governs() {
 		return nil, nil
 	}
+	t.mu.Lock()
 	if t.declared == nil {
 		declared, err := declaredTermRules(t.proj, t.root)
 		if err != nil {
+			t.mu.Unlock()
 			return nil, err
 		}
 		t.declared = &declared
 	}
+	declared := *t.declared
+	t.mu.Unlock()
 	source := t.sourceLocale
 	if source == "" {
 		source = t.app.SourceLocale()
 	}
-	return t.app.gateTermRules(t.cmd, *t.declared, source, target, t.app.governancePointIn(&t.paths, t.root, file))
+	return t.app.gateTermRules(t.cmd, declared, source, target, t.app.governancePointIn(&t.paths, t.root, file))
 }
 
 // forFile returns the vocabulary governing one file, or nil when nothing binds
@@ -1795,18 +1857,18 @@ func (t *checkTerms) resolve(point project.GovernancePoint) (*project.ResolvedGo
 	if t == nil || t.proj == nil {
 		return nil, nil
 	}
-	return t.app.ResolveGovernanceAtPoint(t.cmd, t.proj, point)
+	return t.app.resolveGovernanceIn(t.cmd, t.memo, t.proj, point)
 }
 
 // termsCacheKey is what the terms held at a point are cached under: the
 // profile and channel governing there, and every coordinate the point sits
 // at, since a concept scoped to a declared axis holds at one collection and
 // not at its neighbour under the same profile.
-func termsCacheKey(proj *project.KapiProject, rc *project.ResolvedGovernance, point project.GovernancePoint) termsAt {
+func termsCacheKey(proj *project.KapiProject, memo *governanceMemo, rc *project.ResolvedGovernance, point project.GovernancePoint) termsAt {
 	if proj == nil {
 		return termsAt{profile: rc.Profile, channel: rc.Channel}
 	}
-	coordinates := proj.CoordinatesAt(point, rc)
+	coordinates := memo.coordinatesAt(proj, point, rc)
 	parts := make([]string, 0, len(coordinates))
 	for name, value := range coordinates {
 		parts = append(parts, strconv.Quote(name)+"="+strconv.Quote(value))
@@ -1826,11 +1888,15 @@ type termsAt struct {
 // forPoint returns the vocabulary governing a point. file names what is being
 // checked, for an error.
 func (t *checkTerms) forPoint(ctx context.Context, point project.GovernancePoint, file string) (terms.Terminology, error) {
-	rc, err := t.app.ResolveGovernanceAtPoint(t.cmd, t.proj, point)
+	rc, err := t.app.resolveGovernanceIn(t.cmd, t.memo, t.proj, point)
 	if err != nil {
 		return nil, err
 	}
-	key := termsCacheKey(t.proj, rc, point)
+	key := termsCacheKey(t.proj, t.memo, rc, point)
+	// The lock is held while the store is built, so concurrent files at one
+	// point build it once.
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if tb, ok := t.cache[key]; ok {
 		return tb, nil
 	}
@@ -1855,16 +1921,11 @@ func (t *checkTerms) forPoint(ctx context.Context, point project.GovernancePoint
 	return tb, nil
 }
 
-// governancePointForFile is the point a source file sits at: its own, when the
+// governancePointIn is the point a source file sits at: its own, when the
 // file is inside the project and its ignore rules leave it alone, and the
-// project default otherwise.
-func (a *App) governancePointForFile(root, file string) project.GovernancePoint {
-	return a.governancePointIn(nil, root, file)
-}
-
-// governancePointIn is governancePointForFile, placing file through paths,
-// which reads the working directory and each root's ignore rules once for the
-// run. A nil paths reads them for this file.
+// project default otherwise. paths places the file, reading the working
+// directory and each root's ignore rules once for the run. A nil paths reads
+// them for this file.
 func (a *App) governancePointIn(paths *runPaths, root, file string) project.GovernancePoint {
 	abs := paths.abs(file)
 	if rel, ok := projectRelPath(root, abs); ok && !paths.ignores(root, rel) {
@@ -1899,11 +1960,15 @@ func (v *checkVoice) forPoint(ctx context.Context, point project.GovernancePoint
 	if v.proj == nil {
 		return nil, check.VoiceContext{Selection: "none"}, nil
 	}
-	rc, err := v.app.ResolveGovernanceAtPoint(v.cmd, v.proj, point)
+	rc, err := v.app.resolveGovernanceIn(v.cmd, v.memo, v.proj, point)
 	if err != nil {
 		return nil, check.VoiceContext{}, err
 	}
 	key := [2]string{rc.Profile, rc.Channel}
+	// The lock is held while the profile loads, so concurrent files at one
+	// point load it once and note its warnings once.
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	if cached, ok := v.cache[key]; ok {
 		return cached.profile, cached.context, nil
 	}

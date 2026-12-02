@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/neokapi/neokapi/core/check"
@@ -47,8 +48,11 @@ type contextRules struct {
 	// held are the terms the project's own stores already answer for, so a
 	// workspace-wide rule about one of them stays out of the way.
 	held []string
-	// cache is one resolution per point.
+	// cache is one resolution per point, guarded by mu.
 	cache map[resolvedAt]contextop.Resolution
+	mu    sync.Mutex
+	// memo holds what the run resolved at each point of proj.
+	memo *governanceMemo
 }
 
 // newContextRules reads a project's context operations for one run. It answers
@@ -109,6 +113,8 @@ func (r *contextRules) at(point project.GovernancePoint) (contextop.Resolution, 
 	// instant for a check, so the instant is part of what a resolution is
 	// cached under.
 	key := resolvedAt{point: at, instant: point.At.UTC().Format(time.RFC3339Nano)}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if held, ok := r.cache[key]; ok {
 		return held, nil
 	}
@@ -136,7 +142,7 @@ func (r *contextRules) coordinatesAt(point project.GovernancePoint) (map[string]
 // pointAt resolves a point to the key its resolution is cached under and its
 // coordinates.
 func (r *contextRules) pointAt(point project.GovernancePoint) (pointKey, map[string]string, error) {
-	rc, collection, coordinates, err := governedPoint(r.proj, point)
+	rc, collection, coordinates, err := r.memo.governed(r.proj, point)
 	if err != nil {
 		return pointKey{}, nil, err
 	}
