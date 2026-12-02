@@ -1015,7 +1015,7 @@ export class AppSettings {
         if (/** @type {any} */(false)) {
             /**
              * TelemetryDisabled, TelemetryNoticeShown and MachineID are NOT persisted
-             * in settings.json — they are a read-only projection of the shared kapi
+             * in settings.json. They are a read-only projection of the shared kapi
              * telemetry state that `kapi telemetry on|off` also drives. GetSettings
              * fills them from the kapi config store (via telemetry.Resolve), so
              * DO_NOT_TRACK, CI and the CLI toggle all apply, and the machine reports a

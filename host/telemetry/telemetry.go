@@ -2,15 +2,15 @@
 // kapi CLI and other local clients built on the host runtime (roadmap epic
 // 018, workstream G).
 //
-// The package is deliberately minimal and cobra-free: events are captured
-// into an in-memory queue, posted to a PostHog-compatible /batch endpoint by
-// a background goroutine over plain net/http, and flushed best-effort (with
-// a caller-bounded wait, ≤100 ms by convention) from the process exit path.
+// The package is deliberately minimal and cobra-free: each event is written
+// to a spool in the user cache directory (spool.go), and a later command
+// posts the spool to a PostHog-compatible /batch endpoint from a background
+// goroutine over plain net/http. No process waits for the network at exit.
 // Failures are silent; capture never blocks the command being run.
 //
 // Privacy invariants (see web/docs/reference/telemetry.mdx):
 //   - the only identifier is a random machine UUID persisted in the kapi
-//     config store — no hostname, no username, no PII;
+//     config store, with no hostname, no username and no PII;
 //   - event properties never include arguments, flag values, file paths,
 //     project names, or content;
 //   - telemetry is disabled if ANY switch in the opt-out lattice fires
@@ -127,7 +127,7 @@ func Resolve(cfg *config.AppConfig) Status {
 }
 
 // configOff reports whether a persisted telemetry.enabled value means "off".
-// An absent value (empty string) means on — telemetry is opt-out.
+// An absent value (empty string) means on: telemetry is opt-out.
 func configOff(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "false", "0", "off", "no":
@@ -140,7 +140,7 @@ func configOff(v string) bool {
 // MachineID returns the anonymous machine UUID, generating and persisting a
 // fresh random one via the kapi config store on first use. Persistence is
 // best-effort: if the config file cannot be written the ID is still returned
-// (and simply regenerated next run).
+// (and regenerated next run).
 func MachineID(cfg *config.AppConfig) string {
 	if cfg != nil {
 		if id := cfg.GetString(KeyMachineID); id != "" {
@@ -158,7 +158,7 @@ func MachineID(cfg *config.AppConfig) string {
 }
 
 // DurationBucket maps a command duration onto the coarse buckets reported in
-// cli_command_run — never the raw duration.
+// cli_command_run, never the raw duration.
 func DurationBucket(d time.Duration) string {
 	switch {
 	case d < 100*time.Millisecond:

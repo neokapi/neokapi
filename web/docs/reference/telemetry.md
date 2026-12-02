@@ -87,11 +87,19 @@ and no identifier is generated.
 
 ## Delivery
 
-Events are queued in memory and posted in the background to a European
-Union PostHog ingestion endpoint. Delivery is best-effort and fire-and-forget:
-a failed or slow request is silently dropped, the flush at process exit waits
-at most 100 milliseconds, and telemetry can never block, slow down
-(beyond that bound), or fail a command.
+Each event is written to a file under `~/.cache/kapi/telemetry`
+(`$XDG_CACHE_HOME/kapi/telemetry` when that is set). The next command sends
+the waiting events in the background to a European Union PostHog ingestion
+endpoint and deletes the ones that arrived. An event therefore arrives with
+the next command, not when its own command ends, and the events of the last
+command before a long pause arrive when kapi next runs.
+
+No command waits for the network at exit. Events that have not been sent
+when a command ends stay in the folder for a later command, and a failed
+request keeps them there. The folder holds at most 500 events and nothing
+older than 7 days; past either bound the oldest events are deleted. Turning
+telemetry off, with any of the switches above, deletes the folder at the
+next command, and `kapi telemetry off` deletes it at once.
 
 ## The first-run notice
 

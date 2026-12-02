@@ -3089,7 +3089,7 @@ export function SaveSessionState(state) {
 
 /**
  * SaveSettings persists the desktop-only app settings (theme, tabs, samples,
- * locale). The telemetry projection is never written here — it belongs to the
+ * locale). The telemetry projection is never written here. It belongs to the
  * shared kapi config and is set through SetTelemetryEnabled /
  * MarkTelemetryNoticeShown.
  * @param {$models.AppSettings} s
@@ -3294,7 +3294,7 @@ export function SetProviderDefault(id) {
 
 /**
  * SetTelemetryEnabled writes the shared anonymous-analytics opt-out to the kapi
- * config store — the same key `kapi telemetry on|off` writes — so one toggle
+ * config store, under the key `kapi telemetry on|off` writes, so one toggle
  * governs both the CLI and the desktop.
  * @param {boolean} enabled
  * @returns {$CancellablePromise<void>}
@@ -3328,7 +3328,7 @@ export function SetTheme(theme) {
 /**
  * SetUILanguage updates the UI language preference and rebuilds the
  * metadata Translator so the very next ListTools/ListFormats/etc. call
- * returns strings in the new locale — no desktop restart needed.
+ * returns strings in the new locale, with no desktop restart.
  * Frontend updates are single-threaded (one user toggling settings);
  * the SetLocale call re-resolves catalogs, which is cheap (cached MO
  * reads).

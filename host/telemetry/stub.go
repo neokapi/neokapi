@@ -3,8 +3,6 @@
 package telemetry
 
 import (
-	"time"
-
 	"github.com/neokapi/neokapi/host/config"
 )
 
@@ -23,4 +21,17 @@ func New(*config.AppConfig, Options) *Client { return nil }
 func (c *Client) Capture(string, map[string]any) {}
 
 // Close is a no-op in notelemetry builds.
-func (c *Client) Close(time.Duration) {}
+func (c *Client) Close() {}
+
+// SpoolDir is empty in notelemetry builds: nothing is recorded.
+func SpoolDir() string { return "" }
+
+// StartFlush sends nothing in notelemetry builds; the channel is closed.
+func StartFlush(*config.AppConfig) <-chan struct{} {
+	done := make(chan struct{})
+	close(done)
+	return done
+}
+
+// DiscardSpool is a no-op in notelemetry builds.
+func DiscardSpool() {}

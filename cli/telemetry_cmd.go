@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -17,10 +16,6 @@ import (
 // telemetryDocsURL is the transparency page listing every event, the privacy
 // invariants, and all opt-out mechanisms.
 const telemetryDocsURL = "https://neokapi.github.io/reference/telemetry"
-
-// telemetryFlushWait bounds the best-effort flush on the exit path. Telemetry
-// may never delay process exit beyond this.
-const telemetryFlushWait = 100 * time.Millisecond
 
 // NewTelemetryCmd builds the `kapi telemetry` command group: status shows the
 // resolved state (and why), on/off persist the choice in the global config
@@ -110,10 +105,20 @@ func newTelemetryOffCmd(a *App) *cobra.Command {
 			if err := config.SetGlobalConfig(telemetry.KeyEnabled, "false"); err != nil {
 				return fmt.Errorf("disable telemetry: %w", err)
 			}
+			// What was recorded before the opt-out and not yet sent goes too.
+			telemetry.DiscardSpool()
 			fmt.Fprintln(cmd.OutOrStdout(), "Telemetry disabled.")
 			return nil
 		},
 	}
+}
+
+// StartTelemetryFlush sends the events earlier commands recorded, in the
+// background, when telemetry is enabled, and deletes them when it is not.
+// The command never waits for it: what is unsent at exit stays recorded for
+// the next command.
+func StartTelemetryFlush(a *App) {
+	telemetry.StartFlush(telemetryConfig(a))
 }
 
 // telemetryConfig returns the loaded app config, falling back to a fresh
@@ -130,8 +135,8 @@ func telemetryConfig(a *App) *config.AppConfig {
 
 // NewTelemetryReporter returns the CommandReporter that kapi/cmd/kapi wires
 // into Run: after each top-level command completes it shows the one-time
-// first-run notice (when eligible) and emits cli_command_run, then flushes
-// best-effort within telemetryFlushWait. builtins is the set of top-level
+// first-run notice (when eligible) and records cli_command_run in the spool,
+// which a later command sends (StartTelemetryFlush). builtins is the set of top-level
 // verbs registered by KapiCommandSet, captured BEFORE plugin commands attach.
 // Anything outside it reports as "plugin"/"other", never by name.
 func NewTelemetryReporter(a *App, builtins map[string]bool) func(CommandReport) {
@@ -156,7 +161,7 @@ func NewTelemetryReporter(a *App, builtins map[string]bool) func(CommandReport) 
 			"duration_bucket": telemetry.DurationBucket(r.Duration),
 			"exit_class":      telemetryExitClass(r.ExitCode),
 		})
-		client.Close(telemetryFlushWait)
+		client.Close()
 	}
 }
 
