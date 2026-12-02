@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/encoding"
@@ -9,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	coretools "github.com/neokapi/neokapi/core/tools"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // hygieneTool builds the always-on hygiene checker. It is a variable so a test
@@ -85,4 +87,35 @@ func (a *App) probeReaderValidation(mode format.ValidationMode) (check.CanaryOut
 		}
 		return out, nil
 	})
+}
+
+// voiceCanaryKey is what a voice vocabulary checker's canary outcome depends
+// on: the profile, the terms store and the language the terms are looked up in.
+type voiceCanaryKey struct {
+	profile *profile.VoiceProfile
+	terms   terms.Terminology
+	locale  model.LocaleID
+}
+
+// voiceCanary is probeVoiceRules for a checker built from p and tb in locale,
+// probed once per run for each such combination and shared by every file
+// checked under it. A terms store whose identity cannot key the record is
+// probed each time.
+func (t *checkTerms) voiceCanary(ctx context.Context, vocab *coretools.VoiceVocabCheckTool, p *profile.VoiceProfile, tb terms.Terminology, locale model.LocaleID) (check.CanaryOutcome, error) {
+	if t == nil || (tb != nil && !reflect.TypeOf(tb).Comparable()) {
+		return probeVoiceRules(ctx, vocab, p)
+	}
+	key := voiceCanaryKey{profile: p, terms: tb, locale: locale}
+	if out, ok := t.canaries[key]; ok {
+		return out, nil
+	}
+	out, err := probeVoiceRules(ctx, vocab, p)
+	if err != nil {
+		return check.CanaryOutcome{}, err
+	}
+	if t.canaries == nil {
+		t.canaries = map[voiceCanaryKey]check.CanaryOutcome{}
+	}
+	t.canaries[key] = out
+	return out, nil
 }
