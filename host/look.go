@@ -141,55 +141,101 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 	pcmd.SetContext(withResolvedSources(CmdContext(pcmd), root, files))
 	formats := a.checkFormatsResolved(pcmd, proj, pctx.ProjectDir, resolved)
 	useCheckFormats(pcmd, formats)
-	// Each file is read once: the Overview counts the blocks of a read under
-	// the arguments the check reads the file with, and hands the blocks on.
-	handoff := &readHandoff{}
+	// Each file is read once, by the check: the Overview counts the blocks of
+	// the check's read of it, or of the read the check cache recorded for it.
 	err = a.withParseCache(root, func() error {
 		cwd, cwdErr := os.Getwd()
 		checkRoot, checkLang := a.projectRoot(), a.SourceLocale()
+		// A file no format claims is not read, by the Overview or by the
+		// check's reader. Any other file waits for the check, under the name
+		// the check gives it.
+		decided, counted := make([]bool, len(files)), make([]bool, len(files))
+		waiting := map[string][]int{}
+		for i, file := range files {
+			out.Files = append(out.Files, LookFileSummary{Path: projectRel(root, file)})
+			if name, _ := formats.forFile(a, file); name == "" && a.NoReaderFor(file) {
+				out.Files[i].Unread = "no reader for " + cmp.Or(filepath.Ext(file), filepath.Base(file))
+				decided[i] = true
+				continue
+			}
+			spelled := file
+			if cwdErr == nil {
+				spelled = checkSpelling(cwd, file)
+			}
+			waiting[spelled] = append(waiting[spelled], i)
+		}
+		// unreadable lists the extensions no format claims, in the order of
+		// the files.
 		var unreadable []string
-		prog.Phase("reading files", len(files))
-		for _, file := range files {
-			summary := LookFileSummary{Path: projectRel(root, file)}
-			prog.Step(summary.Path)
+		for i, file := range files {
+			if decided[i] {
+				unreadable = appendUnique(unreadable, filepath.Ext(file))
+			}
+		}
+		if len(waiting) == 0 {
+			out.Source = &SourceCoverage{Unreadable: unreadable}
+			return nil
+		}
+		// count fills in one file's summary from the read the check made of
+		// it. A file the check did not read under the Overview's arguments is
+		// read here: under the check's arguments, then as the Overview reads
+		// it, which names why it cannot be read.
+		count := func(i int, read *overviewRead) int {
+			counted[i] = true
+			file := files[i]
+			summary := &out.Files[i]
 			name, cfg := formats.forFile(a, file)
-			var blocks []*model.Block
-			var rerr error
-			read := false
 			if cwdErr == nil {
 				spelled := checkSpelling(cwd, file)
-				if blocks, rerr = a.readBlocksAs(ctx, checkRoot, spelled, name, cfg, checkLang); rerr == nil {
-					handoff.put(newReadKey(checkRoot, spelled, name, cfg, checkLang), blocks)
-					read = true
+				if n, ok := read.blocksUnder(newReadKey(checkRoot, spelled, name, cfg, checkLang)); ok {
+					summary.Blocks = n
+					return n
 				}
 			}
-			// A file that read under the check's arguments reads the same here.
-			// One that did not is read as the Overview reads it, which names
-			// why it cannot be read.
-			if !read {
+			overviewReads.Add(1)
+			var blocks []*model.Block
+			var rerr error
+			readAsChecked := false
+			if cwdErr == nil {
+				if blocks, rerr = a.readBlocksAs(ctx, checkRoot, checkSpelling(cwd, file), name, cfg, checkLang); rerr == nil {
+					readAsChecked = true
+				}
+			}
+			if !readAsChecked {
 				blocks, rerr = a.readBlocksAs(ctx, root, file, name, cfg, a.SourceLang)
 			}
 			if rerr != nil {
 				summary.Unread = lookUnreadReason(a, file, name, rerr)
-				if a.NoReaderFor(file) && name == "" {
-					unreadable = appendUnique(unreadable, filepath.Ext(file))
-				}
 			}
-			summary.Blocks = len(lookBlocks(blocks))
-			out.Blocks += summary.Blocks
-			out.Files = append(out.Files, summary)
-			prog.Advance()
+			summary.Blocks = countLookBlocks(blocks)
+			return summary.Blocks
 		}
-		if out.Blocks == 0 {
-			out.Source = &SourceCoverage{Unreadable: unreadable}
-			return nil
-		}
-
-		restore := useReadHandoff(pcmd, handoff)  //nolint:contextcheck // the handoff joins the values already on pcmd's context (its bound formats), which ctx lacks
+		// The check names each file once, in the order of files, so a name's
+		// first waiting file is the one it means.
+		tally := &overviewTally{onFile: func(file string, read *overviewRead) int {
+			queue := waiting[file]
+			if len(queue) == 0 {
+				return 0
+			}
+			waiting[file] = queue[1:]
+			return count(queue[0], read)
+		}}
+		restore := useOverviewTally(pcmd, tally)  //nolint:contextcheck // the tally joins the values already on pcmd's context (its bound formats), which ctx lacks
 		report, cerr := a.ComputeCheck(pcmd, nil) //nolint:contextcheck // ctx travels on pcmd (NewEnvCommand), which computeCheck reads through CmdContext
 		restore()
 		if cerr != nil {
 			return fmt.Errorf("check the project's content: %w", cerr)
+		}
+		// A file the check did not reach is read here.
+		for i := range files {
+			if !decided[i] && !counted[i] {
+				tally.blocks += count(i, nil)
+			}
+		}
+		out.Blocks = tally.blocks
+		if out.Blocks == 0 {
+			out.Source = &SourceCoverage{Unreadable: unreadable}
+			return nil
 		}
 		out.Findings, out.Failing = report.Summary.Findings, report.Summary.Failing
 		byFile := map[string]int{}
@@ -216,7 +262,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 		}
 		if proj.DeclaresTargetLanguages() {
 			prog.Phase("summarizing languages", 0)
-			out.Languages = a.lookLanguages(ctx, proj, root, recipe)
+			out.Languages = a.lookLanguages(ctx, proj, root, recipe, resolved)
 		}
 		state := screens.OverviewStepState{
 			Awaiting:  out.Suggests,
@@ -358,8 +404,9 @@ func (a *App) lookRuleCount(cmd Command, proj *project.KapiProject, root string,
 	points := map[rulesPoint]bool{}
 	var tally rulesview.RuleTally
 	samples := append([]string{filepath.Join(root, rulesRootSample)}, files...)
-	for _, file := range samples {
-		key := rulesPointKey(proj, projectRel(root, file), at)
+	keys := rulesPointKeys(CmdContext(cmd), proj, root, samples, at)
+	for i, file := range samples {
+		key := keys[i]
 		if points[key] {
 			continue
 		}
@@ -380,6 +427,22 @@ func (a *App) lookRuleCount(cmd Command, proj *project.KapiProject, root string,
 		tally.AddVoice(src.Voice)
 	}
 	return tally.Len()
+}
+
+// rulesPointKeys is rulesPointKey for each of samples, computed on a pool of
+// workers: a project's files share a handful of points, and finding the point
+// of each file is most of the count's work.
+func rulesPointKeys(ctx context.Context, proj *project.KapiProject, root string, samples []string, at time.Time) []rulesPoint {
+	const chunk = 256
+	keys := make([]rulesPoint, len(samples))
+	work := func(_ context.Context, c int) struct{} {
+		for i := c * chunk; i < min(len(samples), (c+1)*chunk); i++ {
+			keys[i] = rulesPointKey(proj, projectRel(root, samples[i]), at)
+		}
+		return struct{}{}
+	}
+	_ = orderedEach(ctx, (len(samples)+chunk-1)/chunk, checkWorkers(), work, func(int, struct{}) error { return nil })
+	return keys
 }
 
 // lookSuggestions lists what review asks a person about: each disagreement,
@@ -455,13 +518,10 @@ func lookSubjectText(s contextop.Subject, sentence string) string {
 }
 
 // lookLanguages counts the languages a multilingual project holds and the
-// blocks waiting for review in them. A queue that cannot be read leaves the
-// line out.
-func (a *App) lookLanguages(ctx context.Context, proj *project.KapiProject, root, recipe string) *LookLanguages {
-	units, err := a.UnitsFromProject(proj, root, "")
-	if err != nil {
-		return nil
-	}
+// blocks waiting for review in them, over the project's content as the
+// Overview resolved it. A queue that cannot be read leaves the line out.
+func (a *App) lookLanguages(ctx context.Context, proj *project.KapiProject, root, recipe string, resolved []project.ResolvedFile) *LookLanguages {
+	units := a.unitsOf(proj, root, resolved, "")
 	// The languages the recipe declares, and any a unit resolves beyond them.
 	locales := map[string]bool{}
 	for _, l := range proj.Defaults.TargetLanguages {
@@ -481,7 +541,12 @@ func (a *App) lookLanguages(ctx context.Context, proj *project.KapiProject, root
 			locales[u.Locale] = true
 		}
 	}
-	queue, err := a.ReviewQueue(ctx, recipe, "", ReviewQueueOptions{})
+	// The queue `kapi status --review` lists (ReviewQueue), over the same
+	// content.
+	ctx = ctxOrBackground(ctx)
+	a.SourceLang = ResolveSourceLocale("", proj.Defaults.SourceLanguage)
+	srcUnits := sourceUnitsOf(proj, root, resolved, false)
+	queue, err := a.reviewQueueOf(ctx, proj, root, recipe, units, srcUnits, ReviewQueueOptions{})
 	if err != nil {
 		return nil
 	}
@@ -815,6 +880,17 @@ func lookBlocks(blocks []*model.Block) []*model.Block {
 		}
 	}
 	return out
+}
+
+// countLookBlocks is len(lookBlocks(blocks)).
+func countLookBlocks(blocks []*model.Block) int {
+	n := 0
+	for _, b := range blocks {
+		if model.RunsHygieneText(b.SourceRuns()) != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // lookDisplayText is a block's text with each inline code in its display

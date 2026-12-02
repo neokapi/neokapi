@@ -1284,12 +1284,16 @@ func (a *App) UnitsFromProject(proj *project.KapiProject, root string, localeFil
 	if err != nil {
 		return nil, err
 	}
+	return a.unitsOf(proj, root, resolved, localeFilter), nil
+}
 
+// unitsOf is UnitsFromProject over the content the caller resolved.
+func (a *App) unitsOf(proj *project.KapiProject, root string, resolved []project.ResolvedFile, localeFilter string) []VerifyUnit {
 	var units []VerifyUnit
 	for _, rf := range resolved {
 		units = append(units, a.unitsOfFile(proj, root, rf, localeFilter)...)
 	}
-	return units, nil
+	return units
 }
 
 // unitsOfFile pairs one source file the recipe resolved with its target file
@@ -1355,6 +1359,11 @@ func (a *App) sourceUnits(proj *project.KapiProject, root string, commentsOnly b
 	if err != nil {
 		return nil, err
 	}
+	return sourceUnitsOf(proj, root, resolved, commentsOnly), nil
+}
+
+// sourceUnitsOf is sourceUnits over the content the caller resolved.
+func sourceUnitsOf(proj *project.KapiProject, root string, resolved []project.ResolvedFile, commentsOnly bool) []VerifyUnit {
 	seen := make(map[string]bool, len(resolved))
 	units := make([]VerifyUnit, 0, len(resolved))
 	for _, rf := range resolved {
@@ -1378,7 +1387,7 @@ func (a *App) sourceUnits(proj *project.KapiProject, root string, commentsOnly b
 			Directives:   commentDirectives(proj, rf.CommentItem),
 		})
 	}
-	return units, nil
+	return units
 }
 
 // unitsFromArgs resolves declared targets bilingually. Every other file is
@@ -2009,11 +2018,6 @@ func (a *App) readBlocksAs(ctx context.Context, root, path, fmtName string, cfg 
 	// The plugin the format comes from, for the evaluation record of the check
 	// or gate run reading under ctx. A cached read reached it too.
 	a.recordFormatPlugin(ctx, path, fmtName)
-	// An earlier step of the run that read the file under the same arguments
-	// handed its blocks on (readHandoff).
-	if blocks, ok := handedOffRead(ctx, newReadKey(root, path, fmtName, cfg, sourceLang)); ok {
-		return blocks, nil
-	}
 	// When the project document cache is open, serve unchanged files from it,
 	// streaming the parts one at a time and projecting out the translatable
 	// blocks. The read/coverage path never reconstructs output, so it never opens
@@ -2024,9 +2028,15 @@ func (a *App) readBlocksAs(ctx context.Context, root, path, fmtName string, cfg 
 	// A file a plugin reads is keyed by the plugin's identity too, so an
 	// upgraded plugin's files are parsed again; one whose plugin declares no
 	// version is never served from the cache.
-	producer, cacheable := a.parseProducer(a.readFormatOf(path, fmtName))
+	read := a.readFormatOf(path, fmtName)
+	producer, cacheable := a.parseProducer(read)
 	if a.docCache != nil && cacheable && !a.inConvergeDraftTree(path) {
 		configKey := readBlocksConfigKey(fmtName, cfg, sourceLang) + "|" + producer
+		// A file no format claims holds no entry, and the read below fails
+		// without opening it.
+		if read == "" {
+			return a.recordAndCollectBlocks(ctx, root, path, fmtName, cfg, configKey, sourceLang)
+		}
 		if doc := a.docCache.OpenDocument(path, configKey); doc != nil {
 			blocks, err := streamTranslatableBlocks(ctx, doc)
 			_ = doc.Close()
