@@ -112,9 +112,9 @@ const (
 
 // LookProject assembles the Overview for the project cmd resolves.
 func (a *App) LookProject(cmd Command) (*LookProject, error) {
-	a.InitRegistries()
 	prog := a.StartProgress(cmd, "reading the project")
 	defer prog.Done()
+	a.InitRegistries()
 	ctx := CmdContext(cmd)
 	recipe, err := RequireProjectPath(cmd)
 	if err != nil {

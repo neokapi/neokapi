@@ -156,8 +156,21 @@ func newStepProgress(w io.Writer, label string, total int, tty bool) *Progress {
 	return p
 }
 
-// tick repaints the terminal line on a timer until Done.
+// tick paints the terminal line once the delay has passed, then repaints it on
+// a timer until Done.
 func (p *Progress) tick() {
+	first := time.NewTimer(ProgressTTYDelay)
+	defer first.Stop()
+	select {
+	case <-p.stop:
+		return
+	case <-first.C:
+		p.mu.Lock()
+		if !p.finished {
+			p.render()
+		}
+		p.mu.Unlock()
+	}
 	t := time.NewTicker(progressTick)
 	defer t.Stop()
 	for {

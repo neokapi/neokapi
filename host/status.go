@@ -739,10 +739,12 @@ func shipBlockingLabel(lc LocaleCoverage) string {
 }
 
 func (a *App) RunStatus(cmd Command, _ []string) error {
-	a.InitRegistries()
 	if cmd.Context() == nil {
 		cmd.SetContext(context.Background())
 	}
+	prog := a.StartProgress(cmd, "reading the project")
+	defer prog.Done()
+	a.InitRegistries()
 
 	projectPath, err := RequireProjectPath(cmd)
 	if err != nil {
@@ -758,8 +760,6 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 	a.SourceLang = ResolveSourceLocale(sourceLang, proj.Defaults.SourceLanguage)
 
 	localeFilter, _ := cmd.Flags().GetString("locale")
-	prog := a.StartProgress(cmd, "reading the project")
-	defer prog.Done()
 	units, err := a.resolveVerifyUnits(cmd, proj, root, nil, localeFilter)
 	if err != nil {
 		return fmt.Errorf("resolve content: %w", err)
