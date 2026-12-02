@@ -1633,7 +1633,7 @@ type checkTerms struct {
 	proj  *project.KapiProject
 	root  string
 	cache map[termsAt]terms.Terminology
-	// mu guards cache, keep, places and declared.
+	// mu guards cache, keep, places, declared and canaries.
 	mu sync.Mutex
 	// memo holds what the run resolved at each point of proj.
 	memo *governanceMemo

@@ -106,16 +106,23 @@ func (t *checkTerms) voiceCanary(ctx context.Context, vocab *coretools.VoiceVoca
 		return probeVoiceRules(ctx, vocab, p)
 	}
 	key := voiceCanaryKey{profile: p, terms: tb, locale: locale}
-	if out, ok := t.canaries[key]; ok {
+	t.mu.Lock()
+	out, ok := t.canaries[key]
+	t.mu.Unlock()
+	if ok {
 		return out, nil
 	}
+	// The probe runs outside the lock, so files checked concurrently under
+	// one combination may each probe it once before the first records it.
 	out, err := probeVoiceRules(ctx, vocab, p)
 	if err != nil {
 		return check.CanaryOutcome{}, err
 	}
+	t.mu.Lock()
 	if t.canaries == nil {
 		t.canaries = map[voiceCanaryKey]check.CanaryOutcome{}
 	}
 	t.canaries[key] = out
+	t.mu.Unlock()
 	return out, nil
 }
