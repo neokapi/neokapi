@@ -2858,6 +2858,13 @@ check-reference-docs: i18n-catalogs ## Drift gate: fail if the committed referen
 import-dogfood-context: build ## Pull the repository's context from Bowrain into the isolated store the gates use
 	$(KAPI_ISO_ENV) $(BIN_DIR)/kapi context sync --no-push -p $(CURDIR)/kapi.yaml
 
+# Latency budgets: time kapi's everyday commands on this repository, cold and
+# warm, against scripts/perf-budgets.json (docs/internals/performance.md). It
+# reports by default; PERF_ENFORCE=1 fails on a measurement over budget.
+perf-budget: import-dogfood-context ## Time kapi commands on this repository against the latency budgets
+	$(KAPI_ISO_ENV) python3 scripts/perf-budget.py --kapi $(BIN_DIR)/kapi --project $(CURDIR)/kapi.yaml \
+		$(if $(PERF_ENFORCE),--enforce) $(if $(PERF_JSON),--json $(PERF_JSON)) $(PERF_ARGS)
+
 # The commit check's cost on web/docs (docs/internals/evals.md): once in a
 # scratch project under the Tidewatch sample's context, then in place under
 # this repository's recipe and the context import-dogfood-context pulled.
