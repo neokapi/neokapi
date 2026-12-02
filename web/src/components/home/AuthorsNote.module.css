@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin: 2rem 0 0;
+  margin: 2rem 0 4rem;
   padding: 0.9rem 1.2rem;
   border: 1px solid var(--ifm-color-emphasis-200);
   border-left: 4px solid var(--ifm-color-primary);
