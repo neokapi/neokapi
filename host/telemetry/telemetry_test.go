@@ -6,11 +6,6 @@
 package telemetry
 
 import (
-	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,6 +35,7 @@ func clearLatticeEnv(t *testing.T) *config.AppConfig {
 	t.Setenv(EnvCI, "")
 	t.Setenv("KAPI_TELEMETRY_ENABLED", "")
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	cfg := config.NewAppConfig()
 	require.NoError(t, cfg.Load())
 	return cfg
@@ -197,126 +193,4 @@ func TestDurationBucket(t *testing.T) {
 			assert.Equal(t, tt.want, DurationBucket(tt.d))
 		})
 	}
-}
-
-func TestClientPostsBatch(t *testing.T) {
-	cfg := clearLatticeEnv(t)
-
-	type received struct {
-		body []byte
-	}
-	got := make(chan received, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		got <- received{body: body}
-	}))
-	defer srv.Close()
-	setBuildInfo(t, "phc_test", srv.URL)
-
-	c := New(cfg, Options{Surface: "cli", Version: "1.2.0-test"})
-	require.NotNil(t, c)
-	c.Capture("cli_command_run", map[string]any{
-		"command":         "stats",
-		"duration_bucket": "<1s",
-		"exit_class":      "ok",
-	})
-	c.Close(time.Second)
-
-	select {
-	case r := <-got:
-		var payload struct {
-			APIKey string `json:"api_key"`
-			Batch  []struct {
-				Event      string         `json:"event"`
-				DistinctID string         `json:"distinct_id"`
-				Properties map[string]any `json:"properties"`
-			} `json:"batch"`
-		}
-		require.NoError(t, json.Unmarshal(r.body, &payload))
-		assert.Equal(t, "phc_test", payload.APIKey)
-		require.Len(t, payload.Batch, 1)
-		ev := payload.Batch[0]
-		assert.Equal(t, "cli_command_run", ev.Event)
-		_, err := uuid.Parse(ev.DistinctID)
-		require.NoError(t, err, "distinct_id must be the anonymous machine UUID")
-		assert.Equal(t, "stats", ev.Properties["command"])
-		assert.Equal(t, "<1s", ev.Properties["duration_bucket"])
-		assert.Equal(t, "ok", ev.Properties["exit_class"])
-		assert.Equal(t, "cli", ev.Properties["surface"])
-		assert.Equal(t, "1.2.0-test", ev.Properties["app_version"])
-		assert.NotEmpty(t, ev.Properties["os"])
-		assert.NotEmpty(t, ev.Properties["arch"])
-	case <-time.After(5 * time.Second):
-		t.Fatal("no batch received")
-	}
-}
-
-func TestDisabledEnvAttemptsNoHTTP(t *testing.T) {
-	cfg := clearLatticeEnv(t)
-
-	var calls atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-	}))
-	defer srv.Close()
-	setBuildInfo(t, "phc_test", srv.URL)
-	t.Setenv(EnvOptOut, "0")
-
-	c := New(cfg, Options{Surface: "cli", Version: "test"})
-	assert.Nil(t, c, "KAPI_TELEMETRY=0 must yield a nil (inert) client")
-
-	// The nil client is fully inert.
-	c.Capture("cli_command_run", map[string]any{"command": "stats"})
-	c.Close(time.Second)
-
-	time.Sleep(50 * time.Millisecond)
-	assert.Zero(t, calls.Load(), "no HTTP request may be attempted when opted out")
-}
-
-func TestCloseNeverBlocksPastWait(t *testing.T) {
-	cfg := clearLatticeEnv(t)
-
-	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-release // hang the request well past the flush budget
-	}))
-	defer srv.Close()
-	defer close(release)
-	setBuildInfo(t, "phc_test", srv.URL)
-
-	c := New(cfg, Options{Surface: "cli", Version: "test"})
-	require.NotNil(t, c)
-	c.Capture("cli_first_run", nil)
-
-	start := time.Now()
-	c.Close(100 * time.Millisecond)
-	assert.Less(t, time.Since(start), time.Second,
-		"Close must return within the flush budget even when the endpoint hangs")
-
-	// Idempotent and still non-blocking after close.
-	c.Capture("cli_command_run", nil)
-	c.Close(100 * time.Millisecond)
-}
-
-func TestCaptureNeverBlocksWhenQueueFull(t *testing.T) {
-	cfg := clearLatticeEnv(t)
-
-	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-release
-	}))
-	defer srv.Close()
-	defer close(release)
-	setBuildInfo(t, "phc_test", srv.URL)
-
-	c := New(cfg, Options{Surface: "cli", Version: "test"})
-	require.NotNil(t, c)
-
-	start := time.Now()
-	for range queueSize * 4 {
-		c.Capture("cli_command_run", nil)
-	}
-	assert.Less(t, time.Since(start), time.Second,
-		"Capture must drop, not block, when the queue is saturated")
-	c.Close(50 * time.Millisecond)
 }

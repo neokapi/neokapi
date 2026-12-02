@@ -36,7 +36,7 @@ type AppSettings struct {
 	ActiveProject string `json:"active_project,omitempty"`
 
 	// TelemetryDisabled, TelemetryNoticeShown and MachineID are NOT persisted
-	// in settings.json — they are a read-only projection of the shared kapi
+	// in settings.json. They are a read-only projection of the shared kapi
 	// telemetry state that `kapi telemetry on|off` also drives. GetSettings
 	// fills them from the kapi config store (via telemetry.Resolve), so
 	// DO_NOT_TRACK, CI and the CLI toggle all apply, and the machine reports a
@@ -116,7 +116,7 @@ func (s *settingsStore) persist() error {
 
 // --- App methods ---
 
-// sharedKapiConfig loads the kapi config store the CLI also uses — the same
+// sharedKapiConfig loads the kapi config store the CLI also uses: the same
 // file `kapi telemetry on|off` and the shared machine ID are written to. Read
 // fresh each call so a CLI toggle taken while the desktop is running is seen.
 func sharedKapiConfig() *config.AppConfig {
@@ -141,7 +141,7 @@ func (a *App) GetSettings() AppSettings {
 }
 
 // SaveSettings persists the desktop-only app settings (theme, tabs, samples,
-// locale). The telemetry projection is never written here — it belongs to the
+// locale). The telemetry projection is never written here. It belongs to the
 // shared kapi config and is set through SetTelemetryEnabled /
 // MarkTelemetryNoticeShown.
 func (a *App) SaveSettings(s AppSettings) {
@@ -155,12 +155,14 @@ func (a *App) SaveSettings(s AppSettings) {
 }
 
 // SetTelemetryEnabled writes the shared anonymous-analytics opt-out to the kapi
-// config store — the same key `kapi telemetry on|off` writes — so one toggle
+// config store, under the key `kapi telemetry on|off` writes, so one toggle
 // governs both the CLI and the desktop.
 func (a *App) SetTelemetryEnabled(enabled bool) error {
 	value := "true"
 	if !enabled {
 		value = "false"
+		// What was recorded before the opt-out and not yet sent goes too.
+		defer telemetry.DiscardSpool()
 	}
 	return config.SetGlobalConfig(telemetry.KeyEnabled, value)
 }
@@ -199,7 +201,7 @@ func (a *App) GetUILanguage() string {
 
 // SetUILanguage updates the UI language preference and rebuilds the
 // metadata Translator so the very next ListTools/ListFormats/etc. call
-// returns strings in the new locale — no desktop restart needed.
+// returns strings in the new locale, with no desktop restart.
 // Frontend updates are single-threaded (one user toggling settings);
 // the SetLocale call re-resolves catalogs, which is cheap (cached MO
 // reads).

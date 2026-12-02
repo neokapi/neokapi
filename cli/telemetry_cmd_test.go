@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -187,6 +188,7 @@ func telemetryTestServer(t *testing.T) (*httptest.Server, func() [][]byte) {
 func setupReporterEnv(t *testing.T, endpoint string) {
 	t.Helper()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv(telemetry.EnvOptOut, "")
 	t.Setenv(telemetry.EnvDoNotTrack, "")
 	t.Setenv(telemetry.EnvCI, "")
@@ -208,9 +210,12 @@ func TestTelemetryReporterOptedOutAttemptsNoHTTP(t *testing.T) {
 		Duration: 5 * time.Millisecond,
 	}
 	NewTelemetryReporter(&App{}, builtins)(report)
+	StartTelemetryFlush(&App{})
 
 	time.Sleep(50 * time.Millisecond)
 	assert.Empty(t, bodies(), "KAPI_TELEMETRY=0 must suppress every HTTP call")
+	_, err := os.Stat(telemetry.SpoolDir())
+	assert.True(t, os.IsNotExist(err), "KAPI_TELEMETRY=0 must record nothing")
 
 	// And the notice must not have been marked as shown.
 	cfg := config.NewAppConfig()
@@ -225,8 +230,11 @@ func TestTelemetryReporterEmitsFirstRunThenCommandRun(t *testing.T) {
 	root, lookup, builtins := telemetryTestTree()
 	reporter := NewTelemetryReporter(&App{}, builtins)
 
-	// First eligible run: cli_first_run + cli_command_run.
+	// First eligible run: cli_first_run + cli_command_run, recorded at exit
+	// and sent by the next command.
 	reporter(CommandReport{Root: root, Executed: lookup["memory.import"], ExitCode: ExitOK, Duration: 2 * time.Second})
+	assert.Empty(t, bodies(), "the exit path sends nothing")
+	<-telemetry.StartFlush(telemetryConfig(&App{}))
 
 	events := func() []string {
 		var names []string
@@ -273,6 +281,7 @@ func TestTelemetryReporterEmitsFirstRunThenCommandRun(t *testing.T) {
 
 	// Second run: only cli_command_run — the notice (and cli_first_run) never repeat.
 	reporter(CommandReport{Root: root, Executed: lookup["stats"], ExitCode: ExitError, Duration: time.Millisecond})
+	<-telemetry.StartFlush(telemetryConfig(&App{}))
 	require.Eventually(t, func() bool { return len(events()) == 3 }, 2*time.Second, 10*time.Millisecond)
 	assert.Equal(t, 1, countString(events(), "cli_first_run"))
 	assert.Equal(t, 2, countString(events(), "cli_command_run"))
@@ -287,6 +296,7 @@ func TestTelemetryReporterSkipsExcludedCommands(t *testing.T) {
 	for _, name := range []string{"help", "completion", "telemetry.off"} {
 		reporter(CommandReport{Root: root, Executed: lookup[name], ExitCode: ExitOK})
 	}
+	<-telemetry.StartFlush(telemetryConfig(&App{}))
 
 	time.Sleep(50 * time.Millisecond)
 	assert.Empty(t, bodies(), "help/completion/telemetry must emit nothing")

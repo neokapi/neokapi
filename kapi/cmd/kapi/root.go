@@ -55,6 +55,9 @@ var rootCmd = &cobra.Command{
 		// only warms the on-disk cache; the notice (if any) is rendered in
 		// PostRun. No-ops in CI / non-TTY / when opted out.
 		selfupdate.StartBackgroundRefresh(updateChannel())
+		// Send the telemetry events earlier commands recorded, in the
+		// background; nothing waits for it at exit.
+		cli.StartTelemetryFlush(app)
 		// The one-time notices about the checkout's state, for a command that
 		// concerns a project and a person reading its error stream.
 		return cli.CheckCommandState(cmd)
@@ -111,7 +114,7 @@ func init() {
 	// opt-out telemetry reporter (epic 018, workstream G) only ever names
 	// built-in verbs; plugin-dispatched or unknown verbs report as
 	// "plugin"/"other". The reporter runs on cli.Run's exit path after the
-	// command completes, and flushes best-effort within 100 ms.
+	// command completes and records the event; the next command sends it.
 	builtinVerbs := make(map[string]bool, len(rootCmd.Commands()))
 	for _, cmd := range rootCmd.Commands() {
 		builtinVerbs[cmd.Name()] = true
