@@ -90,6 +90,15 @@ type Progress struct {
 // The caller must call Done before it writes the command's own output, so the
 // terminal line is cleared first.
 func (a *App) NewProgress(cmd Command, label string, total int) *Progress {
+	if cmd == nil {
+		return nil
+	}
+	return a.NewProgressIn(cmd.Context(), cmd, label, total)
+}
+
+// NewProgressIn is NewProgress for a caller that holds the command's context
+// as ctx: a progress line carried on ctx takes this loop as a phase.
+func (a *App) NewProgressIn(ctx context.Context, cmd Command, label string, total int) *Progress {
 	if a != nil && a.Quiet {
 		return nil
 	}
@@ -98,7 +107,7 @@ func (a *App) NewProgress(cmd Command, label string, total int) *Progress {
 	}
 	// Inside a command that already shows a progress line, this loop is one
 	// phase of it: the same line carries the new label and count.
-	if outer := progressFrom(CmdContext(cmd)); outer != nil {
+	if outer := progressFrom(ctx); outer != nil {
 		outer.Phase(label, total)
 		return &Progress{parent: outer}
 	}
@@ -116,7 +125,11 @@ func (a *App) NewProgress(cmd Command, label string, total int) *Progress {
 func (a *App) StartProgress(cmd Command, label string) *Progress {
 	p := a.NewProgress(cmd, label, 0)
 	if p != nil && p.parent == nil {
-		cmd.SetContext(withProgress(CmdContext(cmd), p))
+		ctx := cmd.Context()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		cmd.SetContext(withProgress(ctx, p))
 	}
 	return p
 }
