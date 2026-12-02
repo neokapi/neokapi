@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/neokapi/neokapi/core/graph"
+	"github.com/neokapi/neokapi/core/ignore"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -79,6 +80,12 @@ func (a *App) rulePlaces(proj *project.KapiProject, root string) []rulePlace {
 	}
 	var out []rulePlace
 	seen := map[[2]string]bool{}
+	// One matcher for the whole walk: ProjectIgnores reads .kapiignore on
+	// every call, and a recipe holds a sample per pattern.
+	var ignores *ignore.Matcher
+	if root != "" {
+		ignores = ignore.ForProjectDir(root)
+	}
 	for i := range proj.Collections {
 		coll := &proj.Collections[i]
 		for _, item := range coll.EffectiveItems() {
@@ -87,7 +94,7 @@ func (a *App) rulePlaces(proj *project.KapiProject, root string) []rulePlace {
 				if !ok || !project.MatchGlob(item.Path, sample) || seen[[2]string{item.Path, sample}] {
 					continue
 				}
-				if ProjectIgnores(root, sample) {
+				if ignores != nil && sample != "" && ignores.Match(sample, false) {
 					continue
 				}
 				noReader := a.NoReaderFor(filepath.Join(root, filepath.FromSlash(sample)))

@@ -18,7 +18,6 @@ var subdivisionData []byte
 // *Gazetteer answers as Builtin() in every method, and a gazetteer is safe for
 // concurrent use.
 type Gazetteer struct {
-	base *index
 	// own are the declared places, by id.
 	own map[string]*Place
 	// ownIDs are the declared ids in order.
@@ -44,22 +43,29 @@ type index struct {
 }
 
 var (
-	builtinOnce sync.Once
-	builtin     *Gazetteer
+	builtinOnce  sync.Once
+	builtinIndex *index
+	builtin      = &Gazetteer{}
 )
 
 // Builtin is the gazetteer of built-in places: world, the UN M49 regions, the
 // ISO 3166-1 countries and the ISO 3166-2 subdivisions. It is shared and
 // immutable.
 func Builtin() *Gazetteer {
+	return builtin
+}
+
+// base is the index of the built-in places, built on first use: a project
+// that never looks a place up does not pay for reading the tables.
+func base() *index {
 	builtinOnce.Do(func() {
 		idx, err := buildIndex()
 		if err != nil {
 			panic("place: built-in data: " + err.Error())
 		}
-		builtin = &Gazetteer{base: idx}
+		builtinIndex = idx
 	})
-	return builtin
+	return builtinIndex
 }
 
 func buildIndex() (*index, error) {
@@ -134,7 +140,7 @@ func sortByName(ids []string, get func(string) *Place) {
 }
 
 func (g *Gazetteer) or() *Gazetteer {
-	if g == nil || g.base == nil {
+	if g == nil {
 		return Builtin()
 	}
 	return g
@@ -146,7 +152,7 @@ func (g *Gazetteer) get(id string) (*Place, bool) {
 	if p, ok := g.own[id]; ok {
 		return p, true
 	}
-	p, ok := g.base.places[id]
+	p, ok := base().places[id]
 	return p, ok
 }
 
@@ -290,7 +296,7 @@ func (g *Gazetteer) parentOf(id string) string {
 	if p, ok := g.parent[id]; ok {
 		return p
 	}
-	if p, ok := g.base.places[id]; ok && len(p.Within) > 0 {
+	if p, ok := base().places[id]; ok && len(p.Within) > 0 {
 		return p.Within[0]
 	}
 	return ""
@@ -416,7 +422,7 @@ func (g *Gazetteer) Children(id string) []string {
 			}
 		}
 	}
-	add(g.base.children[id])
+	add(base().children[id])
 	add(g.children[id])
 	add(p.Of)
 	sortByName(out, func(id string) *Place { q, _ := g.get(id); return q })

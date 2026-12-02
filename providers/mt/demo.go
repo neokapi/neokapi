@@ -167,9 +167,9 @@ func demoBaseLang(loc model.LocaleID) string {
 // wordSplit splits the text between brace placeholders into alternating word /
 // non-word tokens so punctuation, whitespace, and HTML tags are preserved
 // exactly.
-var wordSplit = regexp.MustCompile(`<[^>]*>|[\p{L}\p{N}]+|[^<\p{L}\p{N}]+`)
+var wordSplit = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`<[^>]*>|[\p{L}\p{N}]+|[^<\p{L}\p{N}]+`) })
 
-var wordRe = regexp.MustCompile(`^[\p{L}\p{N}]+$`)
+var wordRe = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[\p{L}\p{N}]+$`) })
 
 // splitTokens splits source into the tokens demoTranslate walks: every balanced
 // brace group is one opaque token, and the text around those groups is split by
@@ -185,11 +185,11 @@ func splitTokens(source string) []string {
 	var out []string
 	last := 0
 	for _, sp := range icu.Spans(source) {
-		out = append(out, wordSplit.FindAllString(source[last:sp.Start], -1)...)
+		out = append(out, wordSplit().FindAllString(source[last:sp.Start], -1)...)
 		out = append(out, source[sp.Start:sp.End])
 		last = sp.End
 	}
-	return append(out, wordSplit.FindAllString(source[last:], -1)...)
+	return append(out, wordSplit().FindAllString(source[last:], -1)...)
 }
 
 // demoTranslate deterministically maps source text into a marked demo
@@ -202,7 +202,7 @@ func demoTranslate(source string, target model.LocaleID) string {
 
 	var b strings.Builder
 	for _, tok := range splitTokens(source) {
-		if !wordRe.MatchString(tok) {
+		if !wordRe().MatchString(tok) {
 			b.WriteString(tok)
 			continue
 		}

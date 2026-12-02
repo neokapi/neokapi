@@ -20,7 +20,10 @@ import (
 // read (mode, owner, change time) for every path it checked, and no longer
 // records a plugin's source order or binary path, which kapi works out from
 // the current roots instead.
-const cacheVersion = "3"
+//
+// 4: the cache records each loaded plugin's manifest size and modification
+// time, so a manifest rewritten in place makes it stale.
+const cacheVersion = "4"
 
 // Cache is the on-disk dispatch cache. It is built as a side effect of
 // install/update/remove and consumed at startup when nothing kapi checked
@@ -38,6 +41,11 @@ type Cache struct {
 	// binaries) and what it read there. A change to any of them, such as the
 	// chmod a refusal asks for, makes the cache stale.
 	Checked []CheckedPath `json:"checked,omitempty"`
+	// Manifests is each loaded plugin's manifest.json and its size and
+	// modification time then. A manifest rewritten in place, as an upgrade
+	// that copies over the old files does, changes neither its directory's
+	// modification time nor the root's, so it is checked on its own.
+	Manifests []CheckedPath `json:"manifests,omitempty"`
 }
 
 // CachedRoot records one discovery root and its mtime at the time of
@@ -182,6 +190,10 @@ func BuildCache(opts DiscoverOptions, plugins []*Plugin, refused []Refusal) *Cac
 	for _, path := range checked {
 		cache.Checked = append(cache.Checked, CheckedPath{Path: path, Fingerprint: pathFingerprint(path)})
 	}
+	for _, p := range plugins {
+		path := filepath.Join(p.Dir, "manifest.json")
+		cache.Manifests = append(cache.Manifests, CheckedPath{Path: path, Fingerprint: contentFingerprint(path)})
+	}
 	return cache
 }
 
@@ -192,6 +204,7 @@ func BuildCache(opts DiscoverOptions, plugins []*Plugin, refused []Refusal) *Cac
 //   - the set of roots has not changed
 //   - every root's current mtime ≤ the recorded mtime
 //   - every path the safety rule read has the fingerprint it had
+//   - every loaded plugin's manifest has the size and modification time it had
 //
 // Any miss flips IsFresh to false; the caller falls back to a full
 // rescan + cache rebuild.
@@ -224,6 +237,14 @@ func IsFresh(cache *Cache, opts DiscoverOptions) bool {
 	}
 	for _, c := range cache.Checked {
 		if pathFingerprint(c.Path) != c.Fingerprint {
+			return false
+		}
+	}
+	if len(cache.Manifests) != len(cache.Plugins) {
+		return false
+	}
+	for _, m := range cache.Manifests {
+		if contentFingerprint(m.Path) != m.Fingerprint {
 			return false
 		}
 	}
@@ -279,6 +300,17 @@ func pathFingerprint(path string) string {
 	}
 	uid, gid, _ := fileOwner(info)
 	return fmt.Sprintf("%o:%d:%d:%d:%d", info.Mode(), uid, gid, info.ModTime().UnixNano(), changeTime(info))
+}
+
+// contentFingerprint is a file's size and modification time, or "missing":
+// what changes when the file's content is rewritten. Mode and owner are the
+// safety rule's business (pathFingerprint), so they are left out here.
+func contentFingerprint(path string) string {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "missing"
+	}
+	return fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
 }
 
 // dirMtime returns the directory's mtime in UnixNano. Missing dirs
