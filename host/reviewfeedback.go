@@ -40,72 +40,139 @@ var reviewFeedbackTools = map[string]bool{"translate": true, "recycle": true}
 // reviewFeedbackFor is the review feedback for the units of inputs, the source
 // files one chain is built for, in locale.
 func (a *App) reviewFeedbackFor(ctx context.Context, proj *project.KapiProject, root, locale string, inputs []string) (tool.ReviewFeedback, error) {
-	if proj == nil || root == "" || locale == "" || len(inputs) == 0 {
-		return nil, nil
+	return a.newReviewFeedbackIndex(proj, root).forInputs(ctx, locale, inputs)
+}
+
+// reviewFeedbackIndex answers reviewFeedbackFor for many (locale, inputs)
+// questions over one read of the project: the state store, the document index
+// and the project's units are resolved once, on the first question, and each
+// locale's source reads are shared between its questions. A caller asking per
+// unit holds one index for its walk. A caller that records decisions between
+// questions builds a new index, so each answer reads the decisions it needs.
+type reviewFeedbackIndex struct {
+	a    *App
+	proj *project.KapiProject
+	root string
+
+	loaded  bool
+	noStore bool
+	err     error
+	st      *state.WorkStore
+	docs    DocumentIndex
+	// units holds the project's units by locale, then by source path, each
+	// path's units in the order the project resolves them.
+	units map[string]map[string][]VerifyUnit
+	// sources holds one source-block cache per locale.
+	sources      map[string]*sourceBlockCache
+	sourceLocale model.LocaleID
+}
+
+func (a *App) newReviewFeedbackIndex(proj *project.KapiProject, root string) *reviewFeedbackIndex {
+	return &reviewFeedbackIndex{a: a, proj: proj, root: root}
+}
+
+// load opens the state store and resolves the project's units, once.
+func (x *reviewFeedbackIndex) load(ctx context.Context) error {
+	if x.loaded {
+		return x.err
 	}
+	x.loaded = true
 	// A read: a project with no store has no decisions, and a plan or a status
 	// must not create one.
-	st, err := a.OpenProjectState(withExistingStoresOnly(ctx), root)
+	st, err := x.a.OpenProjectState(withExistingStoresOnly(ctx), x.root)
 	if errors.Is(err, errNoProjectStore) {
+		x.noStore = true
+		return nil
+	}
+	if err != nil {
+		x.err = err
+		return err
+	}
+	x.st = st
+	units, err := x.a.UnitsFromProject(x.proj, x.root, "")
+	if err != nil {
+		x.err = err
+		return err
+	}
+	x.units = map[string]map[string][]VerifyUnit{}
+	for _, u := range units {
+		byPath := x.units[u.Locale]
+		if byPath == nil {
+			byPath = map[string][]VerifyUnit{}
+			x.units[u.Locale] = byPath
+		}
+		byPath[u.SourcePath] = append(byPath[u.SourcePath], u)
+	}
+	x.docs = x.a.documentIndexOrEmpty(ctx, x.root)
+	x.sources = map[string]*sourceBlockCache{}
+	x.sourceLocale = model.LocaleID(ResolveSourceLocale("", x.proj.Defaults.SourceLanguage))
+	return nil
+}
+
+// forInputs is the review feedback for the units of inputs in locale.
+func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inputs []string) (tool.ReviewFeedback, error) {
+	if x.proj == nil || x.root == "" || locale == "" || len(inputs) == 0 {
 		return nil, nil
 	}
-	if err != nil {
+	if err := x.load(ctx); err != nil {
 		return nil, err
 	}
-	want := make(map[string]bool, len(inputs))
-	for _, in := range inputs {
-		if abs, aerr := filepath.Abs(in); aerr == nil {
-			want[abs] = true
-		}
+	if x.noStore {
+		return nil, nil
 	}
-	units, err := a.UnitsFromProject(proj, root, locale)
-	if err != nil {
-		return nil, err
+	st, root := x.st, x.root
+	byPath := x.units[locale]
+	sources := x.sources[locale]
+	if sources == nil {
+		sources = newSourceBlockCache(x.a, ctx)
+		x.sources[locale] = sources
 	}
-	docs := a.documentIndexOrEmpty(ctx, root)
-	sources := newSourceBlockCache(a, ctx)
-	sourceLocale := model.LocaleID(ResolveSourceLocale("", proj.Defaults.SourceLanguage))
+	seen := make(map[string]bool, len(inputs))
 	out := tool.ReviewFeedback{}
-	for _, u := range units {
-		if u.Locale != locale || !want[u.SourcePath] {
+	for _, in := range inputs {
+		abs, aerr := filepath.Abs(in)
+		if aerr != nil || seen[abs] {
 			continue
 		}
-		scope := docs.Scope(root, u.SourcePath)
-		entries, err := st.EntriesInScope(ctx, scope)
-		if err != nil {
-			return nil, err
-		}
-		rejected := rejectionsByUnit(entries, model.LocaleID(locale))
-		if len(rejected) == 0 {
-			continue
-		}
-		blocks, berr := sources.forUnit(u)
-		if berr != nil {
-			continue // an unreadable source is reported by the run itself
-		}
-		targets := a.targetTexts(ctx, u)
-		rel := blockstore.SourceNamespace(root, u.SourcePath)
-		for _, b := range blocks {
-			if !b.Translatable {
+		seen[abs] = true
+		for _, u := range byPath[abs] {
+			scope := x.docs.Scope(root, u.SourcePath)
+			entries, err := st.EntriesInScope(ctx, scope)
+			if err != nil {
+				return nil, err
+			}
+			rejected := rejectionsByUnit(entries, model.LocaleID(locale))
+			if len(rejected) == 0 {
 				continue
 			}
-			key := blockKey(b)
-			if len(rejected[key]) == 0 {
-				continue
+			blocks, berr := sources.forUnit(u)
+			if berr != nil {
+				continue // an unreadable source is reported by the run itself
 			}
-			read := state.ReadSource(b, sourceLocale)
-			site := repeatSite{Root: root, Key: state.Key{Scope: scope, Unit: key, Variant: model.Variant(model.LocaleID(locale))}, Basis: read.Basis}
-			if site.Basis == "" {
-				site.Basis = read.ContentHash
-			}
-			repeats, rerr := st.RepeatedDrafts(ctx, site.Key, site.Basis)
-			if rerr != nil {
-				return nil, rerr
-			}
-			fb, ok := unitFeedback(rejected[key], read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
-			if ok {
-				fb.Repeat = site.encode()
-				out[tool.FeedbackUnitKey(rel, key)] = fb
+			targets := x.a.targetTexts(ctx, u)
+			rel := blockstore.SourceNamespace(root, u.SourcePath)
+			for _, b := range blocks {
+				if !b.Translatable {
+					continue
+				}
+				key := blockKey(b)
+				if len(rejected[key]) == 0 {
+					continue
+				}
+				read := state.ReadSource(b, x.sourceLocale)
+				site := repeatSite{Root: root, Key: state.Key{Scope: scope, Unit: key, Variant: model.Variant(model.LocaleID(locale))}, Basis: read.Basis}
+				if site.Basis == "" {
+					site.Basis = read.ContentHash
+				}
+				repeats, rerr := st.RepeatedDrafts(ctx, site.Key, site.Basis)
+				if rerr != nil {
+					return nil, rerr
+				}
+				fb, ok := unitFeedback(rejected[key], read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
+				if ok {
+					fb.Repeat = site.encode()
+					out[tool.FeedbackUnitKey(rel, key)] = fb
+				}
 			}
 		}
 	}

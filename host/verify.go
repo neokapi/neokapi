@@ -1004,7 +1004,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 				gate.Findings = append(gate.Findings, finding)
 			}
 			allFindings = append(allFindings, docFindings...)
-			canary, cerr := probeVoiceRules(ctx, vocab, voice)
+			canary, cerr := terminology.voiceCanary(ctx, vocab, voice, group.at.terms, model.LocaleID(a.SourceLocale()))
 			if cerr != nil {
 				return nil, fmt.Errorf("voice: %s: %w", termtext.Path(f), cerr)
 			}
@@ -1723,10 +1723,12 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 		return gate, err
 	}
 
+	resolvers := &sourceCheckResolvers{}
+	defer resolvers.close()
 	var skipped []string
 	for _, u := range units {
 		if u.TargetPath == "" {
-			if err := a.verifySourceChecks(ctx, cmd, u, &gate, warnings); err != nil {
+			if err := a.verifySourceChecks(ctx, cmd, u, &gate, warnings, resolvers); err != nil {
 				if unread.skipUnit(&skipped, err, root, u) {
 					continue
 				}

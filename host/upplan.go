@@ -796,6 +796,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		return s
 	}
 
+	rf := a.newReviewFeedbackIndex(proj, basis.root)
 	source := model.LocaleID(a.SourceLocale())
 	for _, u := range units {
 		if basis.passing != nil && !basis.passing[u.Locale] {
@@ -835,7 +836,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		// A unit a reviewer rejected is owed a new draft: recycling leaves it
 		// for the drafter, so the corpus answering it changes nothing. One
 		// rejected tool.MaxRejections times is left for a person.
-		feedback, ferr := a.reviewFeedbackFor(ctx, proj, basis.root, u.Locale, []string{u.SourcePath})
+		feedback, ferr := rf.forInputs(ctx, u.Locale, []string{u.SourcePath})
 		if ferr != nil {
 			return UpPlanOutput{}, ferr
 		}

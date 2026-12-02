@@ -1548,6 +1548,9 @@ type checkTerms struct {
 	// named reports that the invocation names a terms store with --termstore.
 	// The store governs every file, inside a project or outside one.
 	named bool
+	// canaries holds the voice vocabulary canary outcomes this run has probed
+	// (voiceCanary).
+	canaries map[voiceCanaryKey]check.CanaryOutcome
 }
 
 // newCheckTerms builds the resolver for one run. Outside a project the

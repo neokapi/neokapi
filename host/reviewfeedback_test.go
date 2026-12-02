@@ -395,3 +395,33 @@ func TestReviewFeedback_ARepeatedDraftCountsTowardsTheStop(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, fb[key].Held, "two rejections and a repeated draft reach the stop")
 }
+
+// One index asked per unit, as the coverage tally and the plan ask it, gives
+// each unit the feedback the one-shot form gives it, in every locale and for
+// a file with no rejection.
+func TestReviewFeedback_OneIndexAnswersEachUnitAsTheOneShotForm(t *testing.T) {
+	a, _, recipe, root := feedbackProject(t, "demo")
+	rejectGreeting(t, a, recipe, "Too formal.")
+
+	proj, err := project.Load(recipe)
+	require.NoError(t, err)
+	units, err := a.UnitsFromProject(proj, root, "")
+	require.NoError(t, err)
+	require.NotEmpty(t, units)
+
+	idx := a.newReviewFeedbackIndex(proj, root)
+	held := 0
+	for _, u := range units {
+		want, err := a.reviewFeedbackFor(t.Context(), proj, root, u.Locale, []string{u.SourcePath})
+		require.NoError(t, err)
+		got, err := idx.forInputs(t.Context(), u.Locale, []string{u.SourcePath})
+		require.NoError(t, err)
+		assert.Equal(t, want, got, "%s in %s", u.DisplayPath, u.Locale)
+		held += len(got)
+	}
+	assert.Positive(t, held, "the rejected unit carries feedback")
+
+	got, err := idx.forInputs(t.Context(), "fr", []string{filepath.Join(root, "src", "missing.json")})
+	require.NoError(t, err)
+	assert.Nil(t, got, "a file the project does not declare has no feedback")
+}

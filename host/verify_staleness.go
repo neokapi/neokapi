@@ -83,6 +83,7 @@ func (a *App) verifyStaleness(cmd Command, proj *project.KapiProject, root strin
 
 	docs := a.documentIndexOrEmpty(ctx, root)
 	blocks := newSourceBlockCache(a, ctx)
+	rf := a.newReviewFeedbackIndex(proj, root)
 	unstamped := 0
 	judged := false
 	var scopes []stalenessScope
@@ -107,7 +108,7 @@ func (a *App) verifyStaleness(cmd Command, proj *project.KapiProject, root strin
 		// the draft carries it in its stamp (tool.FeedbackFingerprint), so the
 		// comparison folds in the feedback the unit has now: a rejection of
 		// another draft makes that unit stale and no other.
-		feedback, ferr := a.reviewFeedbackFor(ctx, proj, root, u.Locale, []string{u.SourcePath})
+		feedback, ferr := rf.forInputs(ctx, u.Locale, []string{u.SourcePath})
 		if ferr != nil {
 			return gate, false, ferr
 		}

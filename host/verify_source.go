@@ -82,7 +82,40 @@ func targetVerifyUnits(units []VerifyUnit) []VerifyUnit {
 	return targets
 }
 
-func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit, gate *verifyGateResult, warnings *voiceWarnings) error {
+// sourceCheckResolvers holds the voice and terms resolvers one checks gate
+// shares across its source units, built on the first unit that needs them, so
+// each point's voice and vocabulary are resolved once per run.
+type sourceCheckResolvers struct {
+	voice *checkVoice
+	vocab *checkTerms
+}
+
+// get returns the resolvers, building them on first use. A build that fails
+// is not kept, so the next unit tries again.
+func (r *sourceCheckResolvers) get(a *App, cmd Command, warnings *voiceWarnings) (*checkVoice, *checkTerms, error) {
+	if r.voice == nil {
+		voice, err := a.newCheckVoice(cmd, warnings)
+		if err != nil {
+			return nil, nil, err
+		}
+		r.voice = voice
+	}
+	if r.vocab == nil {
+		vocab, err := a.newCheckTerms(cmd)
+		if err != nil {
+			return nil, nil, err
+		}
+		r.vocab = vocab
+	}
+	return r.voice, r.vocab, nil
+}
+
+// close releases what the voice resolver opened.
+func (r *sourceCheckResolvers) close() {
+	r.voice.close()
+}
+
+func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit, gate *verifyGateResult, warnings *voiceWarnings, resolvers *sourceCheckResolvers) error {
 	execution := newCheckExecution()
 	extractionStart := time.Now()
 	blocks, formatterDiags, err := a.readSourceForCheck(ctx, u, execution)
@@ -91,12 +124,7 @@ func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit,
 	}
 	execution.Timings.ExtractionMS = elapsedMS(extractionStart)
 	contextStart := time.Now()
-	voice, err := a.newCheckVoice(cmd, warnings)
-	if err != nil {
-		return err
-	}
-	defer voice.close()
-	vocab, err := a.newCheckTerms(cmd)
+	voice, vocab, err := resolvers.get(a, cmd, warnings)
 	if err != nil {
 		return err
 	}
@@ -190,7 +218,7 @@ func (a *App) verifySourceTerminology(ctx context.Context, vocab *checkTerms, u 
 				gate.Findings = append(gate.Findings, finding)
 			}
 		}
-		canary, err := probeVoiceRules(ctx, checker, nil)
+		canary, err := vocab.voiceCanary(ctx, checker, nil, group.at.terms, model.LocaleID(a.SourceLocale()))
 		if err != nil {
 			return true, fmt.Errorf("source terminology %s: %w", u.DisplayPath, err)
 		}

@@ -668,11 +668,12 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 
 	tally := convergence.NewCoverageTally()
 	docs := a.documentIndexOrEmpty(ctx, root)
+	rf := a.newReviewFeedbackIndex(proj, root)
 
 	for _, u := range units {
 		s := convergence.Scope{Collection: u.Collection, Locale: u.Locale}
 		scope := docs.Scope(root, u.SourcePath)
-		feedback, ferr := a.reviewFeedbackFor(ctx, proj, root, u.Locale, []string{u.SourcePath})
+		feedback, ferr := rf.forInputs(ctx, u.Locale, []string{u.SourcePath})
 		if ferr != nil {
 			return nil, ferr
 		}
