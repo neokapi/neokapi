@@ -930,7 +930,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 			// The voice governs a comment layer the way it governs any content.
 			var layer *commentLayer
 			locate := func(src []byte) (*commentLayer, error) { return locateComments(f, src, p, formats.directivesFor(f)) }
-			if layer, rerr = a.readCommentLayerIn(ctx, root, f, nil, locate); layer != nil {
+			if layer, rerr = a.readCommentLayerIn(ctx, root, nil, f, nil, locate); layer != nil {
 				blocks = layer.blocks
 			}
 		} else if formats.commentsOnly(f) {
@@ -1121,6 +1121,11 @@ func (a *App) projectSourceFiles(proj *project.KapiProject, root string) ([]stri
 	if err != nil {
 		return nil, err
 	}
+	return sourcePaths(resolved), nil
+}
+
+// sourcePaths is the path of each resolved file, once, in resolution order.
+func sourcePaths(resolved []project.ResolvedFile) []string {
 	var files []string
 	seen := map[string]bool{}
 	for _, rf := range resolved {
@@ -1130,7 +1135,7 @@ func (a *App) projectSourceFiles(proj *project.KapiProject, root string) ([]stri
 		seen[rf.Path] = true
 		files = append(files, rf.Path)
 	}
-	return files, nil
+	return files
 }
 
 // --- verify units (source/target pairing) ----------------------------------
@@ -1997,6 +2002,11 @@ func (a *App) readBlocksAs(ctx context.Context, root, path, fmtName string, cfg 
 	// The plugin the format comes from, for the evaluation record of the check
 	// or gate run reading under ctx. A cached read reached it too.
 	a.recordFormatPlugin(ctx, path, fmtName)
+	// An earlier step of the run that read the file under the same arguments
+	// handed its blocks on (readHandoff).
+	if blocks, ok := handedOffRead(ctx, newReadKey(root, path, fmtName, cfg, sourceLang)); ok {
+		return blocks, nil
+	}
 	// When the project document cache is open, serve unchanged files from it,
 	// streaming the parts one at a time and projecting out the translatable
 	// blocks. The read/coverage path never reconstructs output, so it never opens

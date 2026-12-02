@@ -19,7 +19,6 @@ import (
 	yamlformat "github.com/neokapi/neokapi/core/formats/yaml"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
-	"github.com/neokapi/neokapi/core/rootpath"
 )
 
 // commentProviders supply comment layers: the Go language provider for files no
@@ -140,7 +139,7 @@ func (a *App) checkCommentsOnlyFile(ctx context.Context, file, fmtName string, v
 // content. Reader validation never runs on such a file, and unvalidated says
 // why when it was requested.
 func (a *App) checkCommentLayer(ctx context.Context, file string, validateMode format.ValidationMode, opts checkRunOptions, unvalidated string, locate func(src []byte) (*commentLayer, error)) ([]*model.Block, []check.Diagnostic, error) {
-	layer, err := a.readCommentLayerIn(ctx, opts.formats.projectRoot(), file, opts.execution, locate)
+	layer, err := a.readCommentLayerIn(ctx, opts.formats.projectRoot(), opts.formats.runPaths(), file, opts.execution, locate)
 	if err != nil {
 		return nil, nil, asReadFailure(err)
 	}
@@ -170,12 +169,12 @@ func (a *App) checkCommentLayer(ctx context.Context, file string, validateMode f
 // analyzer: the caller runs the layer's analyzers over the comments it has in
 // scope. A file beneath root is read through it (rootpath.ReadFile), so one
 // reached through a link out of the project is refused.
-func (a *App) readCommentLayerIn(ctx context.Context, root, file string, execution *checkExecution, locate func(src []byte) (*commentLayer, error)) (*commentLayer, error) {
+func (a *App) readCommentLayerIn(ctx context.Context, root string, paths *runPaths, file string, execution *checkExecution, locate func(src []byte) (*commentLayer, error)) (*commentLayer, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	start := time.Now()
-	src, err := rootpath.ReadFile(root, file)
+	src, err := paths.readFile(root, file)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", DisplayName(file), err)
 	}
@@ -259,7 +258,7 @@ func (a *App) readDeclaredComments(ctx context.Context, file, fmtName string, op
 		}
 		name = string(id)
 	}
-	return a.readCommentLayerIn(ctx, opts.formats.projectRoot(), file, opts.execution, func(src []byte) (*commentLayer, error) {
+	return a.readCommentLayerIn(ctx, opts.formats.projectRoot(), opts.formats.runPaths(), file, opts.execution, func(src []byte) (*commentLayer, error) {
 		return a.declaredComments(ctx, file, name, src, opts.formats.directivesFor(file))
 	})
 }
@@ -356,7 +355,7 @@ func formatterAnalyzer(file string, src []byte, located *comment.File, blocks []
 func (a *App) readSourceForCheck(ctx context.Context, u VerifyUnit, execution *checkExecution) ([]*model.Block, []check.Diagnostic, error) {
 	name, _ := a.unitFormat(u.SourceFormat, u.SourceConfig)
 	if p, ok := a.commentLayerFor(ctx, u.SourcePath, name); ok {
-		layer, err := a.readCommentLayerIn(ctx, u.ProjectRoot, u.SourcePath, execution, func(src []byte) (*commentLayer, error) {
+		layer, err := a.readCommentLayerIn(ctx, u.ProjectRoot, nil, u.SourcePath, execution, func(src []byte) (*commentLayer, error) {
 			return locateComments(u.SourcePath, src, p, u.Directives)
 		})
 		if err != nil {
@@ -385,7 +384,7 @@ func (a *App) readSourceForCheck(ctx context.Context, u VerifyUnit, execution *c
 		}
 		name = string(id)
 	}
-	layer, err := a.readCommentLayerIn(ctx, u.ProjectRoot, u.SourcePath, execution, func(src []byte) (*commentLayer, error) {
+	layer, err := a.readCommentLayerIn(ctx, u.ProjectRoot, nil, u.SourcePath, execution, func(src []byte) (*commentLayer, error) {
 		return a.declaredComments(ctx, u.SourcePath, name, src, u.Directives)
 	})
 	if err != nil {

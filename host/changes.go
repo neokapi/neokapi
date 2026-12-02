@@ -689,6 +689,26 @@ func (l *projectChangeLayout) editionUnits(rf project.ResolvedFile) map[model.Lo
 	return out
 }
 
+// mayNameTranslation reports whether ref, a project-relative slash-separated
+// path, can be the file of a translation proj keeps: some item's target,
+// filled for one of its languages, can spell it (project.TargetMayName).
+// False means translationFile finds no translation at ref.
+func mayNameTranslation(proj *project.KapiProject, ref string) bool {
+	for i := range proj.Collections {
+		for _, item := range proj.Collections[i].EffectiveItems() {
+			if item.Target == "" {
+				continue
+			}
+			for _, loc := range item.ResolvedTargetLanguages(nil, proj.Defaults) {
+				if project.TargetMayName(project.ResolvePathPatternIn(item.Target, string(loc), proj.Defaults.LocaleFormat), ref) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // translationFile finds the source and the language of the translation
 // whose file ref names.
 func (l *projectChangeLayout) translationFile(ref string) (targetOfSource, bool, error) {

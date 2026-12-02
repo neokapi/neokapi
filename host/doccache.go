@@ -64,6 +64,9 @@ type docCache struct {
 	// neither recorded nor served. Empty for a cache outside a project, whose
 	// sources are read as named.
 	root string
+	// paths makes a source named relative to the working directory absolute,
+	// reading the working directory once for the cache's run.
+	paths runPaths
 
 	// inflight guards against two concurrent recordings of the same document
 	// (same content + config): converge passes fan locales out concurrently,
@@ -291,7 +294,9 @@ func (c *docCache) openSource(path string) (*os.File, os.FileInfo, error) {
 	if c.root == "" {
 		f, err = rootpath.Open("", path)
 	} else {
-		f, err = rootpath.OpenRegular(c.root, path)
+		// OpenRegular makes path absolute itself; spelling it absolute here
+		// reads the working directory once for the cache instead of per file.
+		f, err = rootpath.OpenRegular(c.root, c.paths.abs(path))
 	}
 	if err != nil {
 		return nil, nil, err

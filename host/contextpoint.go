@@ -75,6 +75,11 @@ type ContextPointRequest struct {
 	// suggestion history. The rules files read an answer per place this way
 	// (host/rulesfiles.go).
 	rulesOnly bool
+
+	// layout is the project's layout a caller asking about many locations
+	// opened once, so the content it resolves to find a translation's source
+	// is resolved once. nil opens one for this answer.
+	layout *projectChangeLayout
 }
 
 // DefaultContextTermsLimit caps the terms a by-location answer renders when the
@@ -436,10 +441,18 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 		src.Path = matched
 		// The file of a translation the recipe keeps is an edition of its
 		// source, which the change contract addresses through the source.
+		// A location no target template can spell is no translation, which
+		// is answered without resolving the project's content.
 		a.InitRegistries()
-		if l, lerr := a.newProjectLayout(ChangeServiceOptions{Project: projectPath}); lerr == nil {
-			if t, ok, _ := l.translationFile(matched); ok {
-				src.EditionOf = &ContextEditionOf{Source: t.source, Edition: string(t.locale)}
+		if mayNameTranslation(proj, matched) {
+			l, lerr := req.layout, error(nil)
+			if l == nil {
+				l, lerr = a.newProjectLayout(ChangeServiceOptions{Project: projectPath})
+			}
+			if lerr == nil {
+				if t, ok, _ := l.translationFile(matched); ok {
+					src.EditionOf = &ContextEditionOf{Source: t.source, Edition: string(t.locale)}
+				}
 			}
 		}
 		// A translation the recipe keeps is a file the project will hold,

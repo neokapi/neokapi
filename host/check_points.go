@@ -57,10 +57,17 @@ func (a *App) governFile(ctx context.Context, voice *checkVoice, vocab *checkTer
 	// the project's ignore rules from disk, and both halves ask for it at both
 	// of the file's points.
 	points := map[string]project.GovernancePoint{}
+	var paths *runPaths
+	switch {
+	case vocab != nil:
+		paths = &vocab.paths
+	case voice != nil:
+		paths = &voice.paths
+	}
 	pointIn := func(root string, comments bool) project.GovernancePoint {
 		point, ok := points[root]
 		if !ok {
-			point = a.governancePointForFile(root, file)
+			point = a.governancePointIn(paths, root, file)
 			points[root] = point
 		}
 		point.Comments = comments

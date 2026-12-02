@@ -247,3 +247,41 @@ func CheckSegment(token, v string) error {
 	}
 	return nil
 }
+
+// targetTokens are the tokens ExpandTemplate fills, and the legacy `*`.
+var targetTokens = []string{"{relpath}", "{path}", "{dir}", "{filename}", "{name}", "{basename}", "{ext}", "*"}
+
+// TargetMayName reports whether ResolveTargetPathIn, given target with its
+// {lang} already filled, can return a path that names rel once it is joined
+// to the project root and made relative again; rel is project-relative,
+// slash-separated and clean. False means no source file's target is rel, so
+// a caller can answer that rel is no translation without resolving the
+// content. A template it cannot bound answers true.
+func TargetMayName(target, rel string) bool {
+	if strings.Contains(target, "..") || strings.Contains(target, "./") || strings.Contains(target, "//") ||
+		strings.Contains(target, `\`) || strings.HasPrefix(target, "/") || filepath.IsAbs(target) {
+		return true
+	}
+	if isDirectoryTarget(target) {
+		// The source path is appended to the directory.
+		dir := strings.TrimRight(target, "/")
+		return dir == "" || strings.HasPrefix(rel, dir+"/")
+	}
+	first, last := -1, -1
+	for _, tok := range targetTokens {
+		if i := strings.Index(target, tok); i >= 0 && (first < 0 || i < first) {
+			first = i
+		}
+		if i := strings.LastIndex(target, tok); i >= 0 && i+len(tok) > last {
+			last = i + len(tok)
+		}
+	}
+	if first < 0 {
+		return strings.TrimRight(target, "/") == rel
+	}
+	// The values a template is filled with hold no ".." segment, so cleaning
+	// the filled path keeps the literal text before the first token and after
+	// the last, apart from a slash it doubles or leaves at the end.
+	prefix, suffix := target[:first], strings.TrimRight(target[last:], "/")
+	return strings.HasPrefix(rel+"/", prefix) && strings.HasSuffix(rel, suffix)
+}
