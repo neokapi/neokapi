@@ -43,7 +43,7 @@ const ProgressDelay = 900 * time.Millisecond
 
 // ProgressTTYDelay is how long an operation must run before progress appears
 // on a terminal, where the line is cleared when the command finishes.
-const ProgressTTYDelay = 150 * time.Millisecond
+const ProgressTTYDelay = 100 * time.Millisecond
 
 // ProgressLogInterval is the cadence of plain progress lines on a non-TTY
 // stream, where each update is a new line rather than a repaint.
