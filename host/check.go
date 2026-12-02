@@ -33,24 +33,18 @@ import (
 // runner's report.
 type checkReport struct {
 	check.Report
+	// limit is how many rows the text form lists before it prints the
+	// summary form instead (check_summary.go). Zero lists every row.
+	limit int
 }
 
 // FormatText renders the report as a human-readable summary.
 func (r checkReport) FormatText(w io.Writer) error {
+	if r.checkSummarized() {
+		return r.formatSummary(w)
+	}
 	renderFindingsTable(w, r.Findings)
-	s := output.NewTable(w).Styles()
-	verdict := s.Success.Render("PASS")
-	switch r.Verdict {
-	case check.VerdictFailed:
-		verdict = s.Error.Render("FAIL")
-	case check.VerdictDidNotRun:
-		verdict = s.Warn.Render("DID NOT RUN")
-	}
-	fmt.Fprintf(w, "%s configured checks: ", verdict)
-	writeFindingsCounts(w, r.Summary)
-	if r.Verdict == check.VerdictDidNotRun {
-		writeDidNotRun(w, r.DidNotRunCause)
-	}
+	r.writeVerdict(w)
 	if r.Execution != nil {
 		writeCoverage(w, r.Execution.Analyzers)
 	}
@@ -67,6 +61,24 @@ func (r checkReport) FormatText(w io.Writer) error {
 	}
 	writeWarnings(w, r.Warnings)
 	return nil
+}
+
+// writeVerdict writes the verdict line with the counts and score, and the
+// sentence naming why a check did not run.
+func (r checkReport) writeVerdict(w io.Writer) {
+	s := output.NewTable(w).Styles()
+	verdict := s.Success.Render("PASS")
+	switch r.Verdict {
+	case check.VerdictFailed:
+		verdict = s.Error.Render("FAIL")
+	case check.VerdictDidNotRun:
+		verdict = s.Warn.Render("DID NOT RUN")
+	}
+	fmt.Fprintf(w, "%s configured checks: ", verdict)
+	writeFindingsCounts(w, r.Summary)
+	if r.Verdict == check.VerdictDidNotRun {
+		writeDidNotRun(w, r.DidNotRunCause)
+	}
 }
 
 // writeCoverage renders one line on how far the analyzers got.
@@ -228,7 +240,7 @@ func (a *App) RunCheck(cmd Command, args []string) error {
 		return err
 	}
 	prog.Done()
-	if err := output.Print(cmd, checkReport{report}); err != nil {
+	if err := output.Print(cmd, checkReport{Report: report, limit: output.TextLimit(cmd)}); err != nil {
 		return err
 	}
 	switch report.Verdict {

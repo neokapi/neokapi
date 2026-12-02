@@ -33,6 +33,9 @@ type reviewQueueOutput struct {
 	// filter holds the languages --lang narrowed the listing to. Languages
 	// still counts the whole queue, so the text can name what waits outside it.
 	filter []string
+	// limit is how many blocks the text form lists; zero lists every block
+	// (output.TextLimit).
+	limit int
 }
 
 // filterLabel names the languages a filtered listing asked for.
@@ -49,6 +52,33 @@ func (o reviewQueueOutput) filterLabel() string {
 // waitingElsewhere lists the languages outside the filter that have units
 // waiting, as "en · source (2), nb (1)". It is empty when nothing waits there
 // or no filter applies.
+// writeClosing writes the files the queue set aside, then, under a limit, how
+// many blocks the listing left out. Past the limit, files set aside for the
+// same reason share one line.
+func (o reviewQueueOutput) writeClosing(w io.Writer) {
+	folded := output.Summarized(o.limit, len(o.Warnings))
+	if folded {
+		fmt.Fprintln(w)
+		for _, g := range groupWarnings(o.Warnings) {
+			if len(g.sources) == 1 {
+				fmt.Fprintf(w, "  Set aside: %s.\n", strings.ReplaceAll(g.message, eachFile, g.sources[0]))
+				continue
+			}
+			fmt.Fprintf(w, "  Set aside (%d files): %s.\n", len(g.sources), g.message)
+		}
+	} else {
+		writeSetAside(w, o.Warnings)
+	}
+	notShown := 0
+	if output.Summarized(o.limit, len(o.Pending)) {
+		notShown = len(o.Pending) - o.limit
+	}
+	if notShown > 0 || folded {
+		fmt.Fprintln(w)
+		output.WriteNotShown(w, notShown, "block", "blocks")
+	}
+}
+
 func (o reviewQueueOutput) waitingElsewhere() string {
 	if len(o.filter) == 0 {
 		return ""
@@ -70,7 +100,7 @@ func (o reviewQueueOutput) waitingElsewhere() string {
 
 // FormatText renders the review queue.
 func (o reviewQueueOutput) FormatText(w io.Writer) error {
-	defer writeSetAside(w, o.Warnings)
+	defer o.writeClosing(w)
 	elsewhere := o.waitingElsewhere()
 	if len(o.Pending) == 0 {
 		filtered := o.filterLabel()
@@ -95,7 +125,11 @@ func (o reviewQueueOutput) FormatText(w io.Writer) error {
 	t := output.NewTable(w).Accent(1).Headers("locale", "block", "source", "ai")
 	s := t.Styles()
 	sources, held := 0, 0
-	for _, it := range o.Pending {
+	shown := len(o.Pending)
+	if output.Summarized(o.limit, shown) {
+		shown = o.limit
+	}
+	for i, it := range o.Pending {
 		ai := ""
 		if it.AIScore != nil {
 			ai = fmt.Sprintf("ai %d", *it.AIScore)
@@ -112,6 +146,9 @@ func (o reviewQueueOutput) FormatText(w io.Writer) error {
 			if it.Held {
 				held++
 			}
+		}
+		if i >= shown {
+			continue
 		}
 		t.Row(lang, it.File+":"+it.Key, it.Source, s.Dim(ai))
 	}

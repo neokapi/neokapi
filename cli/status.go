@@ -27,7 +27,10 @@ its ship gate. A locale that is behind is reported as pending rather than as
 an error, because target-language drift is normal, expected work.
 
 This is the informational counterpart to 'kapi check --ship' (the quality
-gate), and it never fails.`,
+gate), and it never fails.
+
+Text output lists the first 50 rows of the grid and of the --review worklist,
+and counts the rest. --all lists every row; --json always carries every row.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error { return a.RunStatus(cmd, args) },
 	}

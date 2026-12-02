@@ -57,6 +57,14 @@ kapi check content/*.md --pack marketing-blog          # built-in starter pack
 kapi check blog-post.md --profile-file brand/voice.yaml
 ```
 
+A short report prints every finding. A report longer than 50 lines prints as a
+summary for a person to read. It opens with the verdict and the counts, then
+counts the findings by rule and lists the files with the most failing findings.
+The first 50 findings follow in full, failing ones first. A warning repeated
+for many files, such as a missing reader for a source language, takes one line
+with the number of files and the plugin to install. The last line says how many
+findings were left out. `kapi check --all` prints every finding and warning.
+
 `--json` emits the structured `kapi.check/v2` Report: pass, a 0–100 score, one finding per stable rule id, each anchored to a block and marked as failing or reporting, and the state the run was evaluated against:
 
 ```json

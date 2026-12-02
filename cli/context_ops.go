@@ -14,19 +14,15 @@ import (
 
 // The recording half of the context surface (AD C-11).
 //
-// A project's context grows out of ordinary work. Someone records a convention, or a
-// person changes wording, and it is recorded as a suggestion; a person decides
-// about it in review. note and log are what an assistant reaches for mid-task,
-// and they exist here as well as over MCP (context_note,
-// context_session_summary) because the skill drives the command line. A habit
-// an assistant can only keep on one of the two surfaces is a habit half the
-// assistants do not have.
+// A recorded convention or wording change is a suggestion that a person
+// decides about in review. note and log exist here as well as over MCP
+// (context_note, context_session_summary) because the skill drives the
+// command line.
 //
-// Checks report a suggestion from the moment it is recorded. A check reports it and
-// no check fails on it. A person's signal establishes it: keeping it in review,
-// a change toward it, or the change reaching the default branch (`kapi context
-// sync --merged`). Establishing writes the rule into the project's terms
-// store, where every check reads it.
+// Checks report a suggestion from the moment it is recorded, and none fails on
+// it. A person's signal establishes it: keeping it in review, a change toward
+// it, or the change reaching the default branch (`kapi context sync
+// --merged`). Establishing writes the rule into the project's terms store.
 
 func newContextNoteCmd(a *App) *cobra.Command {
 	cmd := &cobra.Command{
@@ -186,7 +182,11 @@ contested by another rule it names, or withdrawn, dropped or reset.
 is how it ends a task report. Narrow the list with --status to see what is
 waiting for a decision, or with --session to see what one run did. Name one
 id to see that rule or fact and every decision about it, the history Kapi
-Desktop's Explore shows for it.`,
+Desktop's Explore shows for it.
+
+Text output lists the 50 most recent operations and counts the rest, unless
+--limit names a number. --all lists every operation; --json always carries
+every operation.`,
 		Example: "  kapi context log --session this\n" +
 			"  kapi context log --status suggested\n" +
 			"  kapi context log --session 0ab4e399 --json\n" +
@@ -230,9 +230,15 @@ Desktop's Explore shows for it.`,
 			if err != nil {
 				return err
 			}
-			return output.Print(cmd, res)
+			// A --limit the caller chose is the length they asked to read.
+			textLimit := output.TextLimit(cmd)
+			if limit > 0 {
+				textLimit = 0
+			}
+			return output.Print(cmd, res.WithTextLimit(textLimit))
 		},
 	}
+	output.AddAllFlag(cmd.Flags())
 	cmd.Flags().String("session", "", "only what one agent session recorded, or \"this\" for the session this run records under")
 	cmd.Flags().String("status", "", "only operations at one status: suggested, established, contested, withdrawn, dropped or reset")
 	cmd.Flags().String("actor", "", "only one actor, by name or by kind")

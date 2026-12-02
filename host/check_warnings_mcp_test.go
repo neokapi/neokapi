@@ -38,14 +38,14 @@ func TestCheckReportsProfileWarningsOnceAndLeavesTheOutcome(t *testing.T) {
 	assert.Equal(t, clean.Findings, warned.Findings)
 
 	var text bytes.Buffer
-	require.NoError(t, (checkReport{warned}).FormatText(&text))
+	require.NoError(t, (checkReport{Report: warned}).FormatText(&text))
 	out := text.String()
 	assert.Contains(t, out, "Configuration warnings (1):")
 	assert.Contains(t, out, "tone.formality")
 	assert.Less(t, strings.Index(out, "configured checks"), strings.Index(out, "Configuration warnings"),
 		"the warnings follow the verdict, apart from the findings table")
 
-	body, err := json.Marshal(checkReport{warned})
+	body, err := json.Marshal(checkReport{Report: warned})
 	require.NoError(t, err)
 	assert.Contains(t, string(body), `"warnings":[{"code":"voice.unfamiliar_value"`)
 }

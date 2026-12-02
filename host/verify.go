@@ -133,11 +133,32 @@ type verifyOutput struct {
 	// gates read, each once, in the order the run met them. The Stop hook
 	// records them when it knows no better list of the files a turn edited.
 	covered []string
+	// limit is how many rows the text form lists before it prints the
+	// summary form instead (check_summary.go). Zero lists every row.
+	limit int
 }
 
 // FormatText renders the verify result as a human-readable summary,
 // implementing output.TextFormatter.
 func (o verifyOutput) FormatText(w io.Writer) error {
+	if o.shipSummarized() {
+		return o.formatSummary(w)
+	}
+	gs := o.writeGates(w)
+
+	// The findings follow the gate roll-up rather than nesting inside it: one
+	// aligned block per gate, so the gate column above stays a scannable list.
+	for _, g := range o.Gates {
+		writeGateFindings(w, g.Gate, g.Findings)
+	}
+	fmt.Fprintln(w)
+	o.writeVerdict(w, gs)
+	writeWarnings(w, o.Warnings)
+	return nil
+}
+
+// writeGates writes the table of gates, one row each, and returns its styles.
+func (o verifyOutput) writeGates(w io.Writer) *output.Styles {
 	gates := output.NewTable(w).Accent(0).Headers("gate", "result", "findings", "content checked")
 	gs := gates.Styles()
 	for _, g := range o.Gates {
@@ -163,39 +184,42 @@ func (o verifyOutput) FormatText(w io.Writer) error {
 		gates.Rowf(gateDisplayName(g.Gate), result, len(g.Findings), coverage)
 	}
 	gates.Render()
+	return gs
+}
 
-	// The findings follow the gate roll-up rather than nesting inside it: one
-	// aligned block per gate, so the gate column above stays a scannable list.
-	for _, g := range o.Gates {
-		if len(g.Findings) == 0 {
-			continue
-		}
-		fmt.Fprintln(w)
-		output.Title(w, gateDisplayName(g.Gate)+":")
-		t := output.NewTable(w).Headers("outcome", "location", "message")
-		s := t.Styles()
-		for _, f := range g.Findings {
-			loc := termtext.Path(f.File)
-			if f.Block != "" {
-				if loc != "" {
-					loc += ":"
-				}
-				loc += termtext.Plain(f.Block, 0)
-			}
-			if f.Locale != "" {
-				if loc != "" {
-					loc += " "
-				}
-				loc += "[" + termtext.Plain(f.Locale, 0) + "]"
-			}
-			t.Row(outcomeCell(s, f.Fails), s.Dim(loc), termtext.Plain(f.Message, 0))
-			if f.Suggestion != "" {
-				t.Row("", "", s.Muted.Render("↳ "+termtext.Plain(f.Suggestion, 0)))
-			}
-		}
-		t.Render()
+// writeGateFindings writes one gate's findings under its name.
+func writeGateFindings(w io.Writer, gate string, findings []verifyFinding) {
+	if len(findings) == 0 {
+		return
 	}
 	fmt.Fprintln(w)
+	output.Title(w, gateDisplayName(gate)+":")
+	t := output.NewTable(w).Headers("outcome", "location", "message")
+	s := t.Styles()
+	for _, f := range findings {
+		loc := termtext.Path(f.File)
+		if f.Block != "" {
+			if loc != "" {
+				loc += ":"
+			}
+			loc += termtext.Plain(f.Block, 0)
+		}
+		if f.Locale != "" {
+			if loc != "" {
+				loc += " "
+			}
+			loc += "[" + termtext.Plain(f.Locale, 0) + "]"
+		}
+		t.Row(outcomeCell(s, f.Fails), s.Dim(loc), termtext.Plain(f.Message, 0))
+		if f.Suggestion != "" {
+			t.Row("", "", s.Muted.Render("↳ "+termtext.Plain(f.Suggestion, 0)))
+		}
+	}
+	t.Render()
+}
+
+// writeVerdict writes the run's verdict line, and why it did not run.
+func (o verifyOutput) writeVerdict(w io.Writer, gs *output.Styles) {
 	verdict := gs.Success.Render("PASS")
 	switch o.Verdict {
 	case check.VerdictFailed:
@@ -214,12 +238,17 @@ func (o verifyOutput) FormatText(w io.Writer) error {
 			sentence = gs.Error.Render("Did not run: " + check.CauseSummary(o.DidNotRunCause) + ".")
 		}
 		fmt.Fprintf(w, "  %s (%s)\n", sentence, o.DidNotRunCause)
-		for _, reason := range o.DidNotRun {
+		reasons := o.DidNotRun
+		if output.Summarized(o.limit, len(reasons)) {
+			reasons = reasons[:o.limit]
+		}
+		for _, reason := range reasons {
 			fmt.Fprintf(w, "  did not run: %s\n", termtext.Plain(reason, 0))
 		}
+		if rest := len(o.DidNotRun) - len(reasons); rest > 0 {
+			fmt.Fprintf(w, "  and %d more that did not run\n", rest)
+		}
 	}
-	writeWarnings(w, o.Warnings)
-	return nil
 }
 
 // outcomeCell renders what a finding does to a check: FAILS in the error
@@ -314,6 +343,7 @@ func (a *App) RunVerify(cmd Command, args []string) error {
 		return err
 	}
 	progressFrom(cmd.Context()).Done()
+	out.limit = output.TextLimit(cmd)
 	if err := output.Print(cmd, out); err != nil {
 		return err
 	}

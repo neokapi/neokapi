@@ -9,6 +9,10 @@ again.
 kapi check content/en/page.json --json
 ```
 
+Read the `--json` report. The text output of a long report is a summary for a
+person: the counts, the first 50 findings and one line per repeated warning.
+`--all` prints every line of text.
+
 Over MCP the same two questions are `check_file` (a file on disk) and
 `check_text` (a draft, with `context_path` naming the destination it is written
 for, so the draft is checked as that destination's content).

@@ -247,6 +247,10 @@ kapi status
 # 1 of 2 ready to ship
 ```
 
+A grid longer than 50 rows lists its first 50, and the lines below it still
+count every row. `kapi status --all` lists every row, and `kapi status --json`
+always carries every row.
+
 A project connected to a convergence venue gets two more lines, and they report
 different things. **Content** is a position: what is here and what is there.
 A transfer resolves it. **Governance** is an identity: which context, terms and
@@ -594,7 +598,8 @@ and the edition the worklist lists, and the revision `kapi inspect` shows for
 that edition:
 
 ```bash
-kapi status --review              # the worklist: file, key, locale per pending block
+kapi status --review              # the worklist: file, key, locale for the first 50 pending blocks
+kapi status --review --all        # every pending block
 kapi status --review --lang nb    # one language (repeat or comma-separate for several)
 kapi inspect src/en.json --jsonl  # each block's editions, with their revisions
 kapi apply <<<'{"ops":[{"op":"decide","at":{"doc":"src/en.json","block":"save.label","edition":"nb"},"if_match":"r:74dbfac2ed1c9d6e","outcome":"establish"}]}'

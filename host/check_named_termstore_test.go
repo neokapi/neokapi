@@ -68,7 +68,7 @@ func TestCheckReadsANamedTermsStoreOutsideAProject(t *testing.T) {
 		assert.Contains(t, rules(report), "terms.vocabulary", "the forbidden term is a finding")
 
 		var out bytes.Buffer
-		require.NoError(t, (checkReport{report}).FormatText(&out))
+		require.NoError(t, (checkReport{Report: report}).FormatText(&out))
 		assert.Contains(t, out.String(), "terms loaded")
 		assert.NotContains(t, out.String(), "terms none loaded")
 	})

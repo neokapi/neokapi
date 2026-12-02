@@ -63,6 +63,10 @@ type StatusOutput struct {
 	// cannot fill their collection's target template safely
 	// (check.WarningUnsafeTargetName): each has no target to count.
 	Warnings []check.Warning `json:"warnings,omitempty"`
+
+	// limit is how many rows each list in the text form prints; zero prints
+	// every row (output.TextLimit).
+	limit int
 }
 
 // StatusConflict is an edit to a kept draft that did not land, wording a
@@ -224,7 +228,11 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 	if o.HistoryNotPulled {
 		fmt.Fprintln(w, HistoryNotPulledNote+".")
 	}
-	for _, c := range o.Conflicts {
+	conflicts := o.Conflicts
+	if output.Summarized(o.limit, len(conflicts)) {
+		conflicts = conflicts[:o.limit]
+	}
+	for _, c := range conflicts {
 		units := strings.Join(c.Blocks, ", ")
 		switch {
 		case c.Kind == ConflictDocument && !c.Rebased:
@@ -244,10 +252,36 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Conflict: the %s draft of %s holds another edit to %s; edit %s did not land, and a new edit to %s settles it.\n",
 			c.Locale, c.Doc, units, workspace.ShortOpID(c.Edit), units)
 	}
-	for _, warn := range o.Warnings {
-		fmt.Fprintf(w, "Warning: %s\n", warn.Message)
+	folded := output.Summarized(o.limit, len(o.Warnings))
+	if folded {
+		for _, g := range groupWarnings(o.Warnings) {
+			if len(g.sources) == 1 {
+				fmt.Fprintf(w, "Warning: %s\n", strings.ReplaceAll(g.message, eachFile, g.sources[0]))
+				continue
+			}
+			fmt.Fprintf(w, "Warning (%d files): %s\n", len(g.sources), g.message)
+		}
+	} else {
+		for _, warn := range o.Warnings {
+			fmt.Fprintf(w, "Warning: %s\n", warn.Message)
+		}
+	}
+	notShown := len(o.Conflicts) - len(conflicts) + o.gridRowsNotShown()
+	if notShown > 0 || folded {
+		fmt.Fprintln(w)
+		output.WriteNotShown(w, notShown, "line", "lines")
 	}
 	return nil
+}
+
+// gridRowsNotShown counts the rows of the coverage grid the text form leaves
+// out under its limit.
+func (o StatusOutput) gridRowsNotShown() int {
+	rows := len(o.Locales) + len(unreadMediaRows(o.UnreadMedia, o.Locales))
+	if !output.Summarized(o.limit, rows) {
+		return 0
+	}
+	return rows - o.limit
 }
 
 // writeCoverageGrid renders the per-locale coverage table. The first column
@@ -271,7 +305,17 @@ func (o StatusOutput) writeCoverageGrid(w io.Writer) {
 	t := output.NewTable(w).Accent(0).Headers(headers...)
 	s := t.Styles()
 	bars := shipBars(w)
+	// Under a limit the grid lists its first rows; the lines below it count
+	// every row.
+	room := len(o.Locales) + len(unreadMediaRows(o.UnreadMedia, o.Locales))
+	if output.Summarized(o.limit, room) {
+		room = o.limit
+	}
 	for _, lc := range o.Locales {
+		if room == 0 {
+			break
+		}
+		room--
 		cells := make([]string, 0, len(headers))
 		cells = append(cells, scopeLabel(lc), strconv.Itoa(lc.Total))
 		for _, rung := range statusLadder {
@@ -281,6 +325,10 @@ func (o StatusOutput) writeCoverageGrid(w io.Writer) {
 		t.Row(append(cells, shipCell(lc, s))...)
 	}
 	for _, row := range unreadMediaRows(o.UnreadMedia, o.Locales) {
+		if room == 0 {
+			break
+		}
+		room--
 		cells := make([]string, 0, len(headers))
 		cells = append(cells, row[0], "—")
 		for range statusLadder {
@@ -792,6 +840,7 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 			return output.Print(cmd, reviewQueueOutput{
 				Project: proj.Name, Pending: queue.Pending, Languages: queue.Languages,
 				Warnings: queue.Warnings, readNothing: readNothing, filter: langs,
+				limit: output.TextLimit(cmd),
 			})
 		}
 
@@ -866,6 +915,7 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		out.Warnings = a.unsafeTargetWarnings(proj, root, localeFilter)
 		a.WarnInertRecipeFields(cmd, proj)
 		a.WarnStoreLocaleDrift(cmd, projectPath)
+		out.limit = output.TextLimit(cmd)
 		return output.Print(cmd, out)
 	})
 }
@@ -934,6 +984,7 @@ func AddStatusFlags(cmd Command) {
 	cmd.Flags().Bool("review", false, "list the blocks awaiting review in every language, the source language among them, instead of the coverage grid; approve one with a decide operation sent to `kapi apply`")
 	cmd.Flags().StringSlice("lang", nil, "with --review, list only these languages (repeatable, or comma-separated); the source language is one of them")
 	cmd.Flags().Bool("json", false, "output the structured result as JSON")
+	output.AddAllFlag(cmd.Flags())
 	cmd.Flags().Bool("ship", false, "emit the minimal ship.json picker manifest (locale → {shippable, state, not_governed}) instead of the coverage grid; state is established (approved by a person), translated, withheld or not_gated, and a language picker offers only shippable locales and badges the ones not approved as AI-translated")
 	cmd.Flags().String("emit", "", "with --ship, write the manifest to this path (e.g. ship.json) instead of stdout")
 }
