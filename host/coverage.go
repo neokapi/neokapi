@@ -671,6 +671,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 	rf := a.newReviewFeedbackIndex(proj, root)
 
 	for _, u := range units {
+		AdvanceProgress(ctx)
 		s := convergence.Scope{Collection: u.Collection, Locale: u.Locale}
 		scope := docs.Scope(root, u.SourcePath)
 		feedback, ferr := rf.forInputs(ctx, u.Locale, []string{u.SourcePath})

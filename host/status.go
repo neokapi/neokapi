@@ -758,6 +758,8 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 	a.SourceLang = ResolveSourceLocale(sourceLang, proj.Defaults.SourceLanguage)
 
 	localeFilter, _ := cmd.Flags().GetString("locale")
+	prog := a.StartProgress(cmd, "reading the project")
+	defer prog.Done()
 	units, err := a.resolveVerifyUnits(cmd, proj, root, nil, localeFilter)
 	if err != nil {
 		return fmt.Errorf("resolve content: %w", err)
@@ -778,11 +780,13 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 			// the queue and named, never listed as having nothing to review.
 			unread := a.newUnreadSetFor("listed for review")
 			opts := ReviewQueueOptions{Languages: langs, MarkFindings: true}
+			prog.Phase("building the review queue", 0)
 			queue, qerr := a.computeUnifiedReviewQueue(cmd.Context(), proj, root, units, srcUnits,
 				opts, unread, a.newFindingMarks(cmd, root, opts))
 			if qerr != nil {
 				return fmt.Errorf("compute review queue: %w", qerr)
 			}
+			prog.Done()
 			unread.warn(a, cmd)
 			_, readNothing := unread.unitsSkipped(root, append(append([]VerifyUnit{}, units...), srcUnits...))
 			return output.Print(cmd, reviewQueueOutput{
@@ -802,10 +806,12 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		// checks and the coverage. The source readiness below names its format
 		// under source.unreadable and warns about it.
 		unread := a.newUnreadSet()
+		prog.Phase("running the project's checks", 0)
 		excl, err := a.loopCheckExclusions(cmd.Context(), cmd, proj, root, units, unread)
 		if err != nil {
 			return fmt.Errorf("run project checks: %w", err)
 		}
+		prog.Phase("counting coverage", len(units))
 		cov, err := a.shipCoverage(cmd.Context(), proj, root, units, excl, unread)
 		if err != nil {
 			return fmt.Errorf("compute coverage: %w", err)
@@ -816,6 +822,7 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		// with --emit. The richer coverage report is skipped: this shape is for a
 		// language picker, not a dashboard.
 		if ship, _ := cmd.Flags().GetBool("ship"); ship {
+			prog.Done()
 			unread.warn(a, cmd)
 			return a.emitShipManifest(cmd, BuildShipManifest(cov))
 		}
@@ -828,6 +835,7 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		if err != nil {
 			return fmt.Errorf("resolve source content: %w", err)
 		}
+		prog.Phase("measuring the source", 0)
 		src, err := a.computeSourceReadiness(cmd.Context(), proj, root, srcUnits)
 		if err != nil {
 			return fmt.Errorf("compute source readiness: %w", err)
@@ -841,6 +849,7 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		if src.Total > 0 || len(src.Unreadable) > 0 {
 			out.Source = &src
 		}
+		prog.Done()
 		a.warnUnreadableFormats(cmd, src.Unreadable)
 		if db, derr := a.ProjectDB(CmdContext(cmd), root); derr == nil {
 			out.UnreadMedia = unreadMedia(CmdContext(cmd), db, a.collectionsOf(proj, projectPath))

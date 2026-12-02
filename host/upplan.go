@@ -330,8 +330,12 @@ func writeSetAside(w io.Writer, warnings []check.Warning) {
 // prices the remainder as AI work with a chars/4 token estimate. It makes no
 // provider calls and writes nothing, not even the block store.
 func (a *App) runUpPlan(cmd Command, proj *project.KapiProject, projectPath string) error {
+	if cmd.Context() == nil {
+		cmd.SetContext(context.Background())
+	}
+	prog := a.StartProgress(cmd, "planning the run")
+	defer prog.Done()
 	ctx := cmd.Context()
-	ctx = ctxOrBackground(ctx)
 
 	// The plan is priced in the language the run would work in, which is the
 	// recipe's unless --source-lang names another (host/sourcelang.go).
@@ -342,6 +346,7 @@ func (a *App) runUpPlan(cmd Command, proj *project.KapiProject, projectPath stri
 	if err != nil {
 		return err
 	}
+	prog.Done()
 	return output.Print(cmd, plan)
 }
 

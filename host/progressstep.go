@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -58,6 +59,10 @@ var progressSpinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", 
 // A nil *Progress is a working no-op, so a caller can hold one unconditionally
 // and never nil-check.
 type Progress struct {
+	// parent is the command's progress line this reporter is a phase of. Its
+	// steps go to the parent, and only the parent draws and finishes the line.
+	parent *Progress
+
 	w     io.Writer
 	tty   bool
 	start time.Time // the start of the command; the delay counts from here
@@ -91,11 +96,54 @@ func (a *App) NewProgress(cmd Command, label string, total int) *Progress {
 	if cmd == nil {
 		return nil
 	}
+	// Inside a command that already shows a progress line, this loop is one
+	// phase of it: the same line carries the new label and count.
+	if outer := progressFrom(CmdContext(cmd)); outer != nil {
+		outer.Phase(label, total)
+		return &Progress{parent: outer}
+	}
 	w := cmd.ErrOrStderr()
 	if w == nil {
 		return nil
 	}
 	return newStepProgress(w, label, total, writerIsTerminal(w))
+}
+
+// StartProgress opens the progress line of a whole command and puts it on
+// cmd's context, so each loop the command runs (a NewProgress call anywhere
+// below it) shows as a phase of the same line rather than a line of its own.
+// The caller calls Done before it writes the command's output.
+func (a *App) StartProgress(cmd Command, label string) *Progress {
+	p := a.NewProgress(cmd, label, 0)
+	if p != nil && p.parent == nil {
+		cmd.SetContext(withProgress(CmdContext(cmd), p))
+	}
+	return p
+}
+
+type progressKey struct{}
+
+func withProgress(ctx context.Context, p *Progress) context.Context {
+	return context.WithValue(ctx, progressKey{}, p)
+}
+
+// progressFrom returns the command's progress line carried on ctx, or nil.
+func progressFrom(ctx context.Context) *Progress {
+	if ctx == nil {
+		return nil
+	}
+	p, _ := ctx.Value(progressKey{}).(*Progress)
+	return p
+}
+
+// AdvanceProgress records one finished item on the command's progress line
+// carried on ctx; it does nothing when there is none.
+func AdvanceProgress(ctx context.Context) { progressFrom(ctx).Advance() }
+
+// PhaseProgress starts a phase on the command's progress line carried on ctx;
+// it does nothing when there is none.
+func PhaseProgress(ctx context.Context, label string, total int) {
+	progressFrom(ctx).Phase(label, total)
 }
 
 func newStepProgress(w io.Writer, label string, total int, tty bool) *Progress {
@@ -133,6 +181,10 @@ func (p *Progress) Phase(label string, total int) {
 	if p == nil {
 		return
 	}
+	if p.parent != nil {
+		p.parent.Phase(label, total)
+		return
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.finished {
@@ -150,6 +202,10 @@ func (p *Progress) Step(name string) {
 	if p == nil {
 		return
 	}
+	if p.parent != nil {
+		p.parent.Step(name)
+		return
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.finished {
@@ -162,6 +218,10 @@ func (p *Progress) Step(name string) {
 // Advance records that one item finished.
 func (p *Progress) Advance() {
 	if p == nil {
+		return
+	}
+	if p.parent != nil {
+		p.parent.Advance()
 		return
 	}
 	p.mu.Lock()
@@ -179,6 +239,10 @@ func (p *Progress) SetTotal(total int) {
 	if p == nil {
 		return
 	}
+	if p.parent != nil {
+		p.parent.SetTotal(total)
+		return
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.total = total
@@ -189,6 +253,10 @@ func (p *Progress) SetTotal(total int) {
 // prints nothing at all when the run stayed inside the delay.
 func (p *Progress) Done() {
 	if p == nil {
+		return
+	}
+	if p.parent != nil {
+		// The parent owns the line and finishes it.
 		return
 	}
 	p.mu.Lock()

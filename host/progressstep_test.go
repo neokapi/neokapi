@@ -88,3 +88,25 @@ func TestProgressPipeWritesOneLinePerPhase(t *testing.T) {
 	assert.True(t, strings.HasPrefix(lines[2], "checking: 1/2 in "), lines[2])
 	assert.NotContains(t, out.String(), "\x1b", "a pipe never gets an escape sequence")
 }
+
+// TestProgressNestedLoopIsAPhase: a loop that opens its own reporter inside a
+// command that shows a progress line becomes a phase of that line, and the
+// loop finishing leaves the line to the command.
+func TestProgressNestedLoopIsAPhase(t *testing.T) {
+	var out lockedBuffer
+	outer := newStepProgress(&out, "reading the project", 0, false)
+	outer.start = time.Now().Add(-2 * ProgressDelay)
+	cmd := NewEnvCommand(withProgress(t.Context(), outer), "look")
+
+	inner := (&App{}).NewProgress(cmd, "checking", 2)
+	require.NotNil(t, inner)
+	inner.Advance()
+	inner.Done()
+	assert.False(t, outer.finished, "the loop does not finish the command's line")
+
+	outer.Done()
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	require.Len(t, lines, 2)
+	assert.Equal(t, "checking: 0/2", lines[0])
+	assert.True(t, strings.HasPrefix(lines[1], "checking: 1/2 in "), lines[1])
+}
