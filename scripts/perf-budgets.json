@@ -1,0 +1,17 @@
+{
+  "comment": "Latency budgets for kapi commands on this repository (scripts/perf-budget.py). first_ms is the time to the first visible output on stderr or stdout, total_ms the wall time. A command marked project: false runs without -p. warm runs follow a run of the same command with nothing changed; cold runs start with the checkout's state removed. A budget set to null is measured and reported but not enforced. See docs/internals/performance.md.",
+  "commands": [
+    {"name": "version", "project": false, "args": ["version"], "warm": {"total_ms": 100}},
+    {"name": "help", "project": false, "args": ["help"], "warm": {"total_ms": 100}},
+    {"name": "look one file", "args": ["look", "web/docs/kapi/context.mdx"], "warm": {"total_ms": 100}, "cold": {"first_ms": 150, "total_ms": null}},
+    {"name": "check one file", "args": ["check", "web/docs/kapi/context.mdx"], "warm": {"total_ms": 100}, "cold": {"first_ms": 150, "total_ms": null}},
+    {"name": "context one file", "args": ["context", "web/docs/kapi/context.mdx"], "warm": {"total_ms": 100}},
+    {"name": "rules list", "args": ["rules", "list"], "warm": {"total_ms": 100}},
+    {"name": "terms list", "project": false, "args": ["terms", "list"], "warm": {"total_ms": 100}},
+    {"name": "look", "args": ["look"], "warm": {"first_ms": 150, "total_ms": 1000}, "cold": {"first_ms": 150, "total_ms": null}},
+    {"name": "check", "args": ["check"], "warm": {"first_ms": 150, "total_ms": 1000}, "cold": {"first_ms": 150, "total_ms": null}},
+    {"name": "check --ship", "args": ["check", "--ship"], "warm": {"first_ms": 150, "total_ms": 1000}, "cold": {"first_ms": 150, "total_ms": null}},
+    {"name": "status", "args": ["status"], "warm": {"first_ms": 150, "total_ms": 1000}, "cold": {"first_ms": 150, "total_ms": null}},
+    {"name": "up --plan", "args": ["up", "--plan"], "warm": {"first_ms": 150, "total_ms": 1000}, "cold": {"first_ms": 150, "total_ms": null}}
+  ]
+}
