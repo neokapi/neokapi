@@ -65,6 +65,19 @@ echo "==> generating with $("$kapi" version 2>/dev/null | head -1) at $kapi"
 
 export KAPI_NO_PROJECT=1 KAPI_TELEMETRY=0
 
+# The pseudo-locale is generated, so the runs below record nothing a developer
+# keeps: they get a throwaway data root, configuration and plugin set unless the
+# caller named its own (the Makefile's isolated runs and CI do). Without this a
+# local docs build files every pseudo-translated catalog as a content edit in
+# the developer's own workspace, waiting to be pushed with the project's context.
+if [ -z "${KAPI_DATA_DIR:-}" ]; then
+  kapi_scratch=$(mktemp -d)
+  trap 'rm -rf "$kapi_scratch"' EXIT
+  export KAPI_DATA_DIR="$kapi_scratch/data" KAPI_CONFIG_DIR="$kapi_scratch/config" \
+    XDG_DATA_HOME="$kapi_scratch/xdg-data" XDG_CACHE_HOME="$kapi_scratch/cache" \
+    KAPI_PLUGINS_DIR_ONLY=1 KAPI_PLUGINS_DIR="" KAPI_PARSE_CACHE_DIR=
+fi
+
 # ── content ─────────────────────────────────────────────────────────────────
 out="i18n/qps/docusaurus-plugin-content-docs/current"
 rm -rf "$out"
@@ -127,7 +140,7 @@ fi
 
 # ── theme ───────────────────────────────────────────────────────────────────
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" ${kapi_scratch:+"$kapi_scratch"}' EXIT
 
 echo "==> write-translations --locale qps"
 vpx docusaurus write-translations --locale qps >/dev/null
