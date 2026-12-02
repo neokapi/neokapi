@@ -42,9 +42,7 @@ func orderedEach[T any](ctx context.Context, n, workers int, work func(ctx conte
 		wg.Wait()
 	}()
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		defer close(next)
 		for i := range n {
 			select {
@@ -58,15 +56,13 @@ func orderedEach[T any](ctx context.Context, n, workers int, work func(ctx conte
 				return
 			}
 		}
-	}()
+	})
 	for range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range next {
 				results[i] <- work(ctx, i)
 			}
-		}()
+		})
 	}
 
 	for i := range n {
