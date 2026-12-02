@@ -2,13 +2,16 @@ package cli
 
 import (
 	"github.com/spf13/cobra"
+
+	"github.com/neokapi/neokapi/host/output"
 )
 
 // NewCheckCmd creates `kapi check`: a content-first verifier. It runs a bundle
-// of source-side content checks over any file — no translation needed — and
+// of source-side content checks over any file, with no translation needed. It
 // returns one stable, machine-consumable Report (verdict, score, and a located
-// finding per rule, each failing or reporting) the way a test runner reports, so an AI assistant or
-// CI can read the findings, fix the exact block, and re-run until it passes.
+// finding per rule, each failing or reporting) the way a test runner reports.
+// An AI assistant or CI reads the findings, fixes the exact block, and runs it
+// again until it passes.
 //
 //	kapi check guide.md                              # default content checkset
 //	kapi check 'web/**/*.md'                         # glob, expanded in-process
@@ -52,6 +55,12 @@ is a human table by default; --output-format json|yaml emits the kapi.check/v2
 Report. Configuration warnings, such as an unknown key in a voice profile, follow
 the verdict and fill the report's warnings array. They name configuration to fix
 and never change the score, the verdict or the exit code.
+
+A report longer than 50 lines prints as a summary: the verdict and counts, the
+findings counted by rule and by file, the first 50 findings in full with the
+failing ones first, and each repeated warning on one line with the number of
+files it names. --all prints every finding and warning. --json and
+--output-format yaml always carry the complete report.
 
 Positional paths accept glob patterns and directories, expanded by kapi itself.
 Quote the pattern and ` + "`**`" + ` recurses identically in every shell. Inside a .kapi
@@ -104,6 +113,7 @@ turns a check that did not run into a pass.`,
 	f.String("profile-file", "", "path to a voice profile YAML")
 	f.String("pack", "", "built-in brand starter pack")
 	f.Bool("no-fail", false, "exit 0 even when a finding fails (fix-loop mode)")
+	output.AddAllFlag(f)
 	f.Bool("voice", false, "also run the voice/style-similarity check (needs the kapi-check plugin and a profile with examples)")
 	f.Float64("voice-min", DefaultVoiceSimilarity, "voice-similarity cutoff (cosine, 0-1) below which a block is flagged off-voice")
 	f.String("diff-file", "", "check only the content blocks this unified diff touches (a file, or - for standard input)")

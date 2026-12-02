@@ -158,7 +158,10 @@ func newRulesListCmd(a *App) *cobra.Command {
 tone and suggested. Each line says where the rule comes from (the terms store,
 the voice profile, or who kept it and when) and, for a rule narrowed to part
 of the project, where it applies. The id at the end of a line is what
-kapi rules keep, drop and narrow take.`,
+kapi rules keep, drop and narrow take.
+
+With more than 50 rules, the groups share 50 lines and the last line counts
+the rules left out. --all lists every rule; --json always carries every rule.`,
 		Example: "  kapi rules list\n  kapi rules list --json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -170,9 +173,10 @@ kapi rules keep, drop and narrow take.`,
 			if err != nil {
 				return err
 			}
-			return output.Print(cmd, res)
+			return output.Print(cmd, res.WithTextLimit(output.TextLimit(cmd)))
 		},
 	}
+	output.AddAllFlag(cmd.Flags())
 	AddProjectFlag(cmd)
 	return cmd
 }

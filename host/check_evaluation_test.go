@@ -224,7 +224,7 @@ collections:
 
 	// The same run read as a person reads it: the record adds no line.
 	var out bytes.Buffer
-	require.NoError(t, (checkReport{report}).FormatText(&out))
+	require.NoError(t, (checkReport{Report: report}).FormatText(&out))
 	assert.NotContains(t, out.String(), "prj_ffffgggghhhhiiiijjjj")
 	assert.NotContains(t, out.String(), "revision")
 }

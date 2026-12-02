@@ -14,6 +14,11 @@ or writes a developer's own data.
 Usage: perf-budget.py --kapi bin/kapi --project kapi.yaml [--enforce] [--only NAME]
          [--json out.json]
 
+A command with an "output" budget also has its default text output measured:
+the lines and bytes it writes to standard output, run once with the output on
+a pipe. Default text output is a summary for a person, so its length is held
+to a budget the way its latency is.
+
 Without --enforce the report lists every measurement and marks the ones over
 budget, and the exit status is 0. With --enforce a measurement over budget
 exits 1.
@@ -90,6 +95,13 @@ def visible(buf):
     return False
 
 
+def measure_output(argv, cwd):
+    """Run argv with standard output on a pipe; return (lines, bytes)."""
+    proc = subprocess.run(argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, timeout=TIMEOUT_S, check=False)
+    return proc.stdout.count(b"\n"), len(proc.stdout)
+
+
 def clear_checkout_state():
     data = os.environ.get("KAPI_DATA_DIR")
     if not data:
@@ -122,7 +134,7 @@ def main():
     with open(args.budgets, encoding="utf-8") as f:
         spec = json.load(f)
 
-    results, over = [], []
+    results, over, outputs = [], [], []
     print(f"{'command':<20} {'mode':<5} {'first':>9} {'budget':>9} {'total':>9} {'budget':>9}")
     for cmd in spec["commands"]:
         if args.only and cmd["name"] not in args.only:
@@ -160,6 +172,25 @@ def main():
             print(f"{cmd['name']:<20} {mode:<5} {fmt(first)} {fb} {fmt(total)} {tb}{flag}", flush=True)
             if rc not in (0, 3, None):
                 print(f"  exit status {rc}; last output:\n" + "\n".join(text.strip().splitlines()[-5:]), flush=True)
+        if cmd.get("output"):
+            outputs.append((cmd, argv))
+
+    if outputs:
+        print(f"\n{'text output':<20} {'lines':>9} {'budget':>9} {'bytes':>9} {'budget':>9}")
+    for cmd, argv in outputs:
+        budget = cmd["output"]
+        lines, size = measure_output(argv, cwd)
+        row = {"name": cmd["name"], "mode": "output", "lines": lines, "bytes": size,
+               "lines_budget": budget.get("lines"), "bytes_budget": budget.get("bytes")}
+        results.append(row)
+        marks = [key for key in ("lines", "bytes")
+                 if budget.get(key) is not None and row[key] > budget[key]]
+        if marks:
+            over.append((cmd["name"], "output", marks))
+        lb = f"{budget['lines']:>9}" if budget.get("lines") is not None else "        -"
+        bb = f"{budget['bytes']:>9}" if budget.get("bytes") is not None else "        -"
+        flag = "  OVER " + ",".join(marks) if marks else ""
+        print(f"{cmd['name']:<20} {lines:>9} {lb} {size:>9} {bb}{flag}", flush=True)
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:

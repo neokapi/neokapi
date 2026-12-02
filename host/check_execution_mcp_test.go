@@ -73,7 +73,7 @@ func TestCheckExecutionReportsConfiguredCoverage(t *testing.T) {
 	}
 	assert.Equal(t, 100, report.Summary.Score)
 	var out bytes.Buffer
-	require.NoError(t, (checkReport{report}).FormatText(&out))
+	require.NoError(t, (checkReport{Report: report}).FormatText(&out))
 	assert.Contains(t, out.String(), "configured checks")
 	assert.Contains(t, out.String(), "Coverage:")
 }

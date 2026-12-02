@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -54,6 +55,17 @@ type RulesListing struct {
 	// Groups holds every group that has a line, in the order Names, Words,
 	// Tone, Suggested.
 	Groups []RulesGroup `json:"groups"`
+
+	// limit is how many rules the text form lists; zero lists every rule.
+	limit int
+}
+
+// WithTextLimit returns the listing with the number of rules its text form
+// lists (output.TextLimit); zero lists every rule. The structured forms are
+// unaffected.
+func (l RulesListing) WithTextLimit(n int) RulesListing {
+	l.limit = n
+	return l
 }
 
 // RulesCounts counts a listing's lines: the rules in force (Rules), how many
@@ -128,22 +140,70 @@ func (r RuleLine) Kept() (contextop.Actor, time.Time, bool) {
 // a term or a note. Empty for a line the log does not hold.
 func (r RuleLine) SubjectKind() contextop.SubjectKind { return r.subject }
 
-// FormatText renders a listing: the counts, then each group.
+// FormatText renders a listing: the counts, then each group. Under a limit
+// the groups share it, each listing its first rules.
 func (l RulesListing) FormatText(w io.Writer) error {
 	if _, err := fmt.Fprintln(w, l.Counts.Line()); err != nil {
 		return err
 	}
-	for _, g := range l.Groups {
+	sizes := make([]int, len(l.Groups))
+	total := 0
+	for i, g := range l.Groups {
+		sizes[i] = len(g.Rules)
+		total += sizes[i]
+	}
+	shown := sizes
+	if output.Summarized(l.limit, total) {
+		shown = shareRows(sizes, l.limit)
+	}
+	notShown := 0
+	for i, g := range l.Groups {
 		if _, err := fmt.Fprintf(w, "\n%s\n", g.Title); err != nil {
 			return err
 		}
-		for _, r := range g.Rules {
+		for _, r := range g.Rules[:shown[i]] {
 			if _, err := fmt.Fprintln(w, "  "+r.text(r.Narrowed)); err != nil {
 				return err
 			}
 		}
+		if rest := sizes[i] - shown[i]; rest > 0 {
+			notShown += rest
+			if _, err := fmt.Fprintf(w, "  and %d more\n", rest); err != nil {
+				return err
+			}
+		}
+	}
+	if notShown > 0 {
+		fmt.Fprintln(w)
+		output.WriteNotShown(w, notShown, "rule", "rules")
 	}
 	return nil
+}
+
+// shareRows divides limit rows among lists of the given sizes: each list
+// takes an equal share, and what a short list leaves goes to the longer ones.
+func shareRows(sizes []int, limit int) []int {
+	out := make([]int, len(sizes))
+	for left := limit; left > 0; {
+		open := 0
+		for i, n := range sizes {
+			if out[i] < n {
+				open++
+			}
+		}
+		if open == 0 {
+			break
+		}
+		per := max(1, left/open)
+		for i, n := range sizes {
+			add := min(per, n-out[i], left)
+			if add > 0 {
+				out[i] += add
+				left -= add
+			}
+		}
+	}
+	return out
 }
 
 // text is one line as a listing prints it: the sentence, where it comes from,

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T20:06:25Z",
+  "generatedAt": "2026-12-02T22:25:49Z",
   "commands": [
     {
       "id": "add",
@@ -168,6 +168,12 @@
       "long": "Kjør innholdskontroller på én eller flere filer og returner strukturerte funn\nog et resultat (bestått, ikke bestått eller ikke kjørt). Dette er en\ntestkjører for innhold.\n\nHvert funn fører enten til at kontrollen ikke består, eller blir rapportert,\navhengig av regelen som utløste funnet. En etablert term fører til at kontrollen\nikke består, med mindre regelen er merket som rådgivende. En regel for talemønster\nog et stilmål rapporteres, med mindre regelen er merket «fails: true». En foreslått\nregel rapporteres. Kontrollen består ikke når minst ett funn fører til feil.\nPoengsummen rapporteres sammen med funnene og avgjør aldri resultatet.\n\nStandardsettet med kontroller gjelder kildesiden og krever ingen oversettelse:\nteksthygiene (tom tekst, doble mellomrom eller ord, overflødige blanktegn),\nlengdegrenser (--max-chars/--max-words), forbudte og påkrevde mønstre\n(--forbid/--require), samt merkevaretermer og stilregler når en profil er\nkoblet til (--profile/--pack/--profile-file).\n\nTospråklige kontroller (tekst som ikke skal oversettes, og plassholderintegritet)\ner valgfrie. Angi --target \u003cfile\u003e --target-lang \u003clang\u003e for å kontrollere en\noversatt måltekst mot kilden.\n\nHvert funn har en stabil regel-ID (\u003ccheck\u003e.\u003ccategory\u003e) og en blokkplassering.\nDermed kan en assistent rette den aktuelle blokken og spore regler mellom\niterasjoner. Som standard skrives resultatet ut som en lesbar tabell.\n--output-format json|yaml skriver ut kapi.check/v2-rapporten.\nKonfigurasjonsadvarsler, for eksempel om en ukjent nøkkel i en stemmeprofil,\nfølger etter resultatet og legges i rapportens warnings-array. De viser hvilken\nkonfigurasjon som må rettes, og endrer aldri poengsummen, resultatet eller\navslutningskoden.\n\nPosisjonelle baner godtar glob-mønstre og kataloger, som utvides av kapi selv.\nSett mønsteret i anførselstegn. Da søker `**` rekursivt på samme måte i alle\nskall. I et .kapi-prosjekt kontrollerer check prosjektets deklarerte innhold når\ndu ikke angir filargumenter. Angir du filer, begrenses kontrollen til disse.\n\nProsjektkontrollmodus (--ship): Kjører prosjektets tilkoblede kvalitetskontrollpunkter\n(stemmeprofil, terminologi og regelbaserte kontroller) samt kontrollpunkter for\nleverings- og kildedekning på prosjektets innhold. Avslutter med en avslutningskode\nulik null når et kontrollpunkt ikke er oppfylt. Dette er kontrollen før utgivelse.\nAvvik i måltekst blokkerer aldri en vanlig bygging (se 'kapi status'). --ship er\ndet eksplisitte, valgfrie punktet for håndheving. Uten filargumenter kontrolleres\nprosjektets innhold som bare har kildetekst, og deklarerte kilde- og målpar.\nNavngitte kildefiler får innholdskontroller. Navngitte målfiler beholder\nkoblingen til kilden.\n\nDiff-avgrensning (--diff-file, --diff-against, --staged, --diff-range):\nKontrollerer bare innholdsblokkene som en unified diff berører. Hver blokk\nkontrolleres i sin helhet, og linjene den dekker, rapporteres. Hver fil som\ndiffen nevner, listes med status: kontrollert, uberørt, utenfor omfanget\n(i et prosjekt: innhold som oppskriften ikke deklarerer), slettet eller ikke\nkjørt (en endret fil der blokkene ikke kan lokaliseres). --diff-file leser en\ndiff fra en fil, eller fra standard inndata med -. --diff-against kjører git\ndiff mot en revisjon uten å endre filer og behandler usporede filer som lagt\ntil. --staged kontrollerer det en innsending ville registrert nå: endringene\nsom er klargjort for innsending. Hver fil leses fra indeksen. Endringer som\nikke er klargjort, og usporede filer utelates. --diff-range A..B kontrollerer\nendringen mellom to innsendinger, og A...B endringen B har gjort siden den\nforgrenet seg fra A. Hver fil leses fra B, så ingenting leses fra arbeidstreet,\nog kjøringen gir samme resultat uansett utsjekking. Oppskriften, stemmeprofilene\nog termene på disk styrer alle disse kontrollene. Navngitte filer avgrenser\nomfanget. Løkken for en agent: rediger, kjør 'kapi check --diff-against HEAD',\nrett opp og kjør på nytt. En pre-commit-hook kjører 'kapi check --staged', og\nen pull request-kontroll kjører 'kapi check --diff-range origin/main...HEAD'.\n\nAvslutningskoder: 0 for bestått, 3 når et funn fører til at kontrollen ikke\nbestår, 4 når kontrollen ikke ble kjørt, 1 for driftsfeil. En kontroll regnes\nsom ikke kjørt når den ikke undersøkte noe innhold, eller når én av kontrollene\nikke rapporterte noe på en prøve med kjente feil som den får sammen med\ninnholdet. --no-fail avslutter med 0 når et funn fører til feil (rapportmodus\nfor en retteløkke). Det gjør aldri en kontroll som ikke ble kjørt, til bestått.",
       "groupID": "work",
       "flags": [
+        {
+          "name": "all",
+          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "default": "false",
+          "type": "bool"
+        },
         {
           "name": "diff-against",
           "usage": "kontroller bare innholdsblokkene som er endret siden denne Git-revisjonen, inkludert usporede filer (kjører git diff uten å skrive)",
@@ -724,6 +730,12 @@
           "name": "actor",
           "usage": "bare én aktør, angitt med navn eller type",
           "type": "string"
+        },
+        {
+          "name": "all",
+          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "default": "false",
+          "type": "bool"
         },
         {
           "name": "limit",
@@ -8039,6 +8051,12 @@
       "long": "List alle reglene prosjektet beholder, én per linje, gruppert som navn, ord,\ntone og foreslåtte. Hver linje viser hvor regelen kommer fra (termlageret,\nstemmeprofilen, eller hvem som beholdt den og når) og, for en regel som er\navgrenset til en del av prosjektet, hvor den gjelder. ID-en på slutten av en\nlinje brukes av kapi rules keep, drop og narrow.",
       "flags": [
         {
+          "name": "all",
+          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "project",
           "shorthand": "p",
           "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
@@ -8482,6 +8500,12 @@
       "long": "Vis hvor langt prosjektets innhold har kommet, og om det består\nprosjektets kvalitetskontroller. Oversikten er avledet, på samme måte som git status.\nStatusen beregnes på nytt fra arbeidskatalogen ved hver kjøring. Ingenting lagres som tilstand.\n\nFor prosjekter med målspråk vises også dekning per språk: hvor mye av innholdet\nsom er oversatt for hver mållokale, og om det består publiseringskontrollen.\nEn lokalitet som ligger etter, rapporteres som ventende, ikke som en feil.\nAvvik i målspråkene er en normal og forventet del av arbeidet.\n\nDette er den informative motparten til 'kapi check --ship' (kvalitetskontrollen),\nog kommandoen feiler aldri.",
       "groupID": "work",
       "flags": [
+        {
+          "name": "all",
+          "usage": "print every row in text output; by default text output is a summary, and --json is always complete",
+          "default": "false",
+          "type": "bool"
+        },
         {
           "name": "emit",
           "usage": "med --ship, skriv manifestet til denne banen (f.eks. ship.json) i stedet for stdout",

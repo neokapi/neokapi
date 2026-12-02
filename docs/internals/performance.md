@@ -210,6 +210,11 @@ a kept rule, a review decision, and a new translation file.
 - A cache lives for one command run, on the `App` or on a value threaded
   through. Kapi Desktop and the MCP server are long-lived and call the same
   host functions, so process-wide caches go stale there.
+- Default text output is a summary for a person, and complete output is
+  opt-in: a list that grows with the project prints at most
+  `output.SummaryRows` rows in text, with counts and a closing line
+  (`output.TextLimit`, `output.WriteNotShown`), and `--all` or `--json`
+  gives every row.
 - A loop that can run longer than 150 ms takes a progress reporter
   (`App.NewProgress`), or a phase of the command's line (`App.StartProgress`).
 - `KAPI_CPUPROFILE=<file>` writes a CPU profile of a command and

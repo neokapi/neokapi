@@ -75,6 +75,17 @@ type ContextOperationList struct {
 	Project string `json:"project,omitempty"`
 	// Operations are the matching operations, newest first.
 	Operations []ContextOperation `json:"operations"`
+
+	// limit is how many operations the text form lists; zero lists every one.
+	limit int
+}
+
+// WithTextLimit returns the list with the number of operations its text form
+// lists (output.TextLimit); zero lists every one. The structured forms are
+// unaffected.
+func (l ContextOperationList) WithTextLimit(n int) ContextOperationList {
+	l.limit = n
+	return l
 }
 
 // ContextObserveRequest records something somebody found: a fact in prose,

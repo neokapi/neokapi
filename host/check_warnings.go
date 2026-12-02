@@ -167,6 +167,12 @@ func writeWarnings(w io.Writer, warnings []check.Warning) {
 		return
 	}
 	fmt.Fprintln(w)
+	writeWarningsBody(w, warnings)
+}
+
+// writeWarningsBody writes the warnings heading and table, with no blank line
+// above them.
+func writeWarningsBody(w io.Writer, warnings []check.Warning) {
 	output.Title(w, fmt.Sprintf("Configuration warnings (%d):", len(warnings)))
 	t := output.NewTable(w).Headers("code", "location", "message")
 	s := t.Styles()

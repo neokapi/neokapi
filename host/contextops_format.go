@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/host/output"
 )
 
 // FormatText renders one operation as the line a person reads.
@@ -81,7 +82,15 @@ func (l ContextOperationList) FormatText(w io.Writer) error {
 		_, err := fmt.Fprintln(w, "No context operations are recorded here yet.")
 		return err
 	}
-	for _, op := range l.Operations {
+	ops := l.Operations
+	if output.Summarized(l.limit, len(ops)) {
+		ops = ops[:l.limit]
+		defer func() {
+			fmt.Fprintln(w)
+			output.WriteNotShown(w, len(l.Operations)-len(ops), "operation", "operations")
+		}()
+	}
+	for _, op := range ops {
 		if _, err := fmt.Fprintln(w, op.line()); err != nil {
 			return err
 		}

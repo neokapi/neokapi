@@ -92,7 +92,7 @@ func TestCheckContextReportTracksEachCLIFileAndDraft(t *testing.T) {
 		assert.Equal(t, scope, saved.Execution.Contexts[0], "CLI and MCP expose the same selection")
 	}
 	var out bytes.Buffer
-	require.NoError(t, (checkReport{report}).FormatText(&out))
+	require.NoError(t, (checkReport{Report: report}).FormatText(&out))
 	assert.Contains(t, out.String(), "profile service; channel child")
 	assert.Contains(t, out.String(), "profile service; channel adult")
 	_, draft, err := app.checkTextMCP(t.Context(), checkTextInput{Text: "Ready.", ContextPath: "child/unwritten.json"})
