@@ -150,14 +150,14 @@ const eachFile = "each file"
 
 // groupWarnings folds warnings that differ only in the file they name.
 func groupWarnings(warnings []check.Warning) []*warningGroup {
-	byKey := map[string]*warningGroup{}
+	byKey := map[[3]string]*warningGroup{}
 	var groups []*warningGroup
 	for _, warning := range warnings {
 		message := warning.Message
 		if warning.Source != "" {
 			message = strings.ReplaceAll(message, warning.Source, eachFile)
 		}
-		k := warning.Code + "\x00" + warning.Key + "\x00" + message
+		k := [3]string{warning.Code, warning.Key, message}
 		g := byKey[k]
 		if g == nil {
 			g = &warningGroup{code: warning.Code, key: warning.Key, message: message}
