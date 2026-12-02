@@ -188,11 +188,11 @@ func BuildCache(opts DiscoverOptions, plugins []*Plugin, refused []Refusal) *Cac
 		Refused: refused,
 	}
 	for _, path := range checked {
-		cache.Checked = append(cache.Checked, CheckedPath{Path: path, Fingerprint: pathFingerprint(path)})
+		cache.Checked = append(cache.Checked, CheckedPath{Path: path, Fingerprint: pathFingerprint(path, false)})
 	}
 	for _, p := range plugins {
 		path := filepath.Join(p.Dir, "manifest.json")
-		cache.Manifests = append(cache.Manifests, CheckedPath{Path: path, Fingerprint: contentFingerprint(path)})
+		cache.Manifests = append(cache.Manifests, CheckedPath{Path: path, Fingerprint: pathFingerprint(path, true)})
 	}
 	return cache
 }
@@ -236,7 +236,7 @@ func IsFresh(cache *Cache, opts DiscoverOptions) bool {
 		}
 	}
 	for _, c := range cache.Checked {
-		if pathFingerprint(c.Path) != c.Fingerprint {
+		if pathFingerprint(c.Path, false) != c.Fingerprint {
 			return false
 		}
 	}
@@ -244,7 +244,7 @@ func IsFresh(cache *Cache, opts DiscoverOptions) bool {
 		return false
 	}
 	for _, m := range cache.Manifests {
-		if contentFingerprint(m.Path) != m.Fingerprint {
+		if pathFingerprint(m.Path, true) != m.Fingerprint {
 			return false
 		}
 	}
@@ -293,24 +293,21 @@ func rootHolding(roots []Source, dir string) (Source, bool) {
 // and group) plus its modification and change times, or "missing". chmod and
 // chown change the change time without touching the modification time, so
 // both are recorded.
-func pathFingerprint(path string) string {
+//
+// With content set it is instead the file's size and modification time: what
+// changes when the file's content is rewritten. A manifest is checked that
+// way, since its mode and owner are the safety rule's business and its change
+// time is not needed to see a rewrite.
+func pathFingerprint(path string, content bool) string {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "missing"
+	}
+	if content {
+		return fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
 	}
 	uid, gid, _ := fileOwner(info)
 	return fmt.Sprintf("%o:%d:%d:%d:%d", info.Mode(), uid, gid, info.ModTime().UnixNano(), changeTime(info))
-}
-
-// contentFingerprint is a file's size and modification time, or "missing":
-// what changes when the file's content is rewritten. Mode and owner are the
-// safety rule's business (pathFingerprint), so they are left out here.
-func contentFingerprint(path string) string {
-	info, err := os.Stat(path)
-	if err != nil {
-		return "missing"
-	}
-	return fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
 }
 
 // dirMtime returns the directory's mtime in UnixNano. Missing dirs
