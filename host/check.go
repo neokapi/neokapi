@@ -218,6 +218,8 @@ func renderFindingsTable(w io.Writer, diags []check.Diagnostic) {
 }
 
 func (a *App) RunCheck(cmd Command, args []string) error {
+	prog := a.StartProgress(cmd, "reading the project")
+	defer prog.Done()
 	if ship, _ := cmd.Flags().GetBool("ship"); ship {
 		return a.runShipCheck(cmd, args)
 	}
@@ -225,6 +227,7 @@ func (a *App) RunCheck(cmd Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	prog.Done()
 	if err := output.Print(cmd, checkReport{report}); err != nil {
 		return err
 	}

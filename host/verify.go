@@ -313,6 +313,7 @@ func (a *App) RunVerify(cmd Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	progressFrom(cmd.Context()).Done()
 	if err := output.Print(cmd, out); err != nil {
 		return err
 	}
@@ -401,6 +402,7 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 
 	// --- voice gate -------------------------------------------------------
 	if sel.voice {
+		PhaseProgress(cmd.Context(), "checking the voice", 0)
 		gate, err := a.verifyVoice(cmd, proj, root, args, warnings, unread)
 		if err != nil {
 			return verifyOutput{}, err
@@ -431,6 +433,7 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 		// profile binds them. With no governed unit in scope, a default run has
 		// no terminology gate, and an explicitly requested one did not run.
 		if sel.terms {
+			PhaseProgress(cmd.Context(), "checking terminology", 0)
 			termGate, governed, err := a.verifyTerminology(cmd, proj, units, unread)
 			if err != nil {
 				return verifyOutput{}, err
@@ -447,6 +450,7 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 			}
 		}
 		if sel.checks {
+			PhaseProgress(cmd.Context(), "running the bound checks", 0)
 			checksGate, err := a.verifyChecks(cmd, proj, root, units, warnings, unread)
 			if err != nil {
 				return verifyOutput{}, err
@@ -465,6 +469,7 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 		if err != nil {
 			return verifyOutput{}, err
 		}
+		PhaseProgress(cmd.Context(), "checking staleness", 0)
 		staleGate, judged, err := a.verifyStaleness(cmd, proj, root, targetVerifyUnits(units), unread)
 		if err != nil {
 			return verifyOutput{}, err
@@ -484,6 +489,7 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 			return verifyOutput{}, err
 		}
 		if proj.HasShipGates() {
+			PhaseProgress(cmd.Context(), "counting coverage", 0)
 			shipGate, err := a.verifyShip(cmd, proj, root, targetVerifyUnits(shipUnits), unread)
 			if err != nil {
 				return verifyOutput{}, err
@@ -503,6 +509,7 @@ func (a *App) computeVerify(cmd Command, args []string) (verifyOutput, error) {
 					return verifyOutput{}, fmt.Errorf("resolve source content: %w", err)
 				}
 			}
+			PhaseProgress(cmd.Context(), "measuring the source", 0)
 			srcGate, err := a.verifySourceGate(CmdContext(cmd), proj, root, srcUnits)
 			if err != nil {
 				return verifyOutput{}, err
