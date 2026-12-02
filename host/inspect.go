@@ -88,7 +88,7 @@ func (a *App) RunInspect(ctx context.Context, cmd Command, args []string, outFor
 		return nil
 	}
 
-	prog := a.NewProgress(cmd, "reading", len(files))
+	prog := a.NewProgressIn(ctx, cmd, "reading", len(files))
 	defer prog.Done()
 	for _, file := range files {
 		prog.Step(DisplayName(file))

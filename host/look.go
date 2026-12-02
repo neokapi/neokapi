@@ -112,6 +112,8 @@ const (
 
 // LookProject assembles the Overview for the project cmd resolves.
 func (a *App) LookProject(cmd Command) (*LookProject, error) {
+	prog := a.StartProgress(cmd, "reading the project")
+	defer prog.Done()
 	a.InitRegistries()
 	ctx := CmdContext(cmd)
 	recipe, err := RequireProjectPath(cmd)
@@ -146,8 +148,10 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 		cwd, cwdErr := os.Getwd()
 		checkRoot, checkLang := a.projectRoot(), a.SourceLocale()
 		var unreadable []string
+		prog.Phase("reading files", len(files))
 		for _, file := range files {
 			summary := LookFileSummary{Path: projectRel(root, file)}
+			prog.Step(summary.Path)
 			name, cfg := formats.forFile(a, file)
 			var blocks []*model.Block
 			var rerr error
@@ -174,6 +178,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 			summary.Blocks = len(lookBlocks(blocks))
 			out.Blocks += summary.Blocks
 			out.Files = append(out.Files, summary)
+			prog.Advance()
 		}
 		if out.Blocks == 0 {
 			out.Source = &SourceCoverage{Unreadable: unreadable}
@@ -203,12 +208,14 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 	}
 
 	if out.Source == nil {
+		prog.Phase("counting rules", 0)
 		out.Rules = a.lookRuleCount(pcmd, proj, root, files)
 		if digest, derr := a.ContextDigest(ctx, ContextDigestRequest{Project: recipe}); derr == nil {
 			out.Suggestions = lookSuggestions(digest)
 			out.Suggests = len(out.Suggestions)
 		}
 		if proj.DeclaresTargetLanguages() {
+			prog.Phase("summarizing languages", 0)
 			out.Languages = a.lookLanguages(ctx, proj, root, recipe)
 		}
 		state := screens.OverviewStepState{
