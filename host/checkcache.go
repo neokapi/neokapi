@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -31,9 +30,9 @@ import (
 // lists the inputs and what an entry holds. Deleting the cache changes no
 // report.
 
-// checkCacheDirName is the subdirectory of the checkout's cache directory
-// that holds the check cache.
-const checkCacheDirName = "checks"
+// checkCacheFileName is the check cache's index in the checkout's cache
+// directory.
+const checkCacheFileName = "checks.db"
 
 // checkCacheFormat names the shape of an entry and of the keys. A change to
 // either changes it, so no entry of another shape is read.
@@ -112,6 +111,7 @@ type checkCacheWrite struct {
 // closed when the run ends.
 type checkCache struct {
 	db     *storage.DB
+	fsroot *os.Root
 	root   string
 	runKey string
 	build  string
@@ -144,7 +144,15 @@ func executableDigest(db *storage.DB) string {
 	if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
 		exe = resolved
 	}
-	st, err := os.Stat(exe)
+	// The executable is read through a root on its own directory, as a file
+	// that directory holds.
+	dir, err := os.OpenRoot(filepath.Dir(exe))
+	if err != nil {
+		return ""
+	}
+	defer dir.Close()
+	name := filepath.Base(exe)
+	st, err := dir.Stat(name)
 	if err != nil {
 		return ""
 	}
@@ -154,7 +162,7 @@ func executableDigest(db *storage.DB) string {
 	if row.Scan(&size, &mtime, &digest) == nil && size == st.Size() && mtime == st.ModTime().UnixNano() {
 		return digest
 	}
-	f, err := os.Open(exe)
+	f, err := dir.Open(name)
 	if err != nil {
 		return ""
 	}
@@ -193,36 +201,44 @@ func (a *App) openCheckCache(run checkCacheRun) *checkCache {
 	if err := project.EnsureLayout(layout); err != nil {
 		return nil
 	}
-	dir := filepath.Join(layout.CacheDir(), checkCacheDirName)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	// Every source file is reached through a root on the project directory,
+	// so a link that leads out of the project is never followed.
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
 		return nil
 	}
-	db, err := storage.Open(filepath.Join(dir, "index.db"))
+	fsroot, err := os.OpenRoot(realRoot)
 	if err != nil {
+		return nil
+	}
+	db, err := storage.Open(filepath.Join(layout.CacheDir(), checkCacheFileName))
+	if err != nil {
+		_ = fsroot.Close()
 		return nil
 	}
 	if err := storage.Migrate(db, "check_cache_migrations", checkCacheMigrations); err != nil {
 		_ = db.Close()
+		_ = fsroot.Close()
 		return nil
 	}
-	build := checkCacheBuild(db)
-	if build == "" {
-		_ = db.Close()
+	c := &checkCache{db: db, fsroot: fsroot, root: root, rows: map[string]checkCacheRow{}}
+	c.build = checkCacheBuild(db)
+	if c.build == "" {
+		c.discard()
 		return nil
 	}
-	c := &checkCache{db: db, root: root, build: build, rows: map[string]checkCacheRow{}}
-	key, ok := a.checkCacheRunKey(build, run)
+	key, ok := a.checkCacheRunKey(c, run)
 	if !ok {
-		_ = db.Close()
+		c.discard()
 		return nil
 	}
 	c.runKey = key
 	// An entry another build recorded is never served again, so it is
 	// dropped rather than kept beside the ones this build records.
-	_, _ = db.Exec(`DELETE FROM files WHERE build != ?`, build)
+	_, _ = db.Exec(`DELETE FROM files WHERE build != ?`, c.build)
 	rows, err := db.Query(`SELECT path, file_key, content_hash, mtime, size, recorded FROM files WHERE run_key = ?`, key)
 	if err != nil {
-		_ = db.Close()
+		c.discard()
 		return nil
 	}
 	defer rows.Close()
@@ -238,8 +254,9 @@ func (a *App) openCheckCache(run checkCacheRun) *checkCache {
 }
 
 // checkCacheRunKey digests what every file of the run is checked under.
-func (a *App) checkCacheRunKey(build string, run checkCacheRun) (string, bool) {
-	recipe, err := os.ReadFile(run.recipe)
+func (a *App) checkCacheRunKey(c *checkCache, run checkCacheRun) (string, bool) {
+	build := c.build
+	recipe, err := c.readFile(filepath.Base(run.recipe))
 	if err != nil {
 		return "", false
 	}
@@ -365,6 +382,8 @@ func (c *checkCache) profileFingerprint(p *profile.VoiceProfile) string {
 // fileState is a source file's size, modification time and digest, read
 // before it is checked.
 type fileState struct {
+	// path is the file's path beneath the project directory, slash-separated.
+	path                  string
 	mtime, size, recorded int64
 	hash                  string
 }
@@ -372,19 +391,20 @@ type fileState struct {
 // lookup returns the entry recorded for file under fileKey when the file's
 // content is the content it was recorded for.
 func (c *checkCache) lookup(file, fileKey string) (checkCacheRecord, bool) {
-	path := c.keyPath(file)
+	path, inside := c.keyPath(file)
 	row, ok := c.rows[path]
-	if !ok || row.fileKey != fileKey {
+	if !inside || !ok || row.fileKey != fileKey {
 		return checkCacheRecord{}, false
 	}
-	st, err := os.Lstat(file)
+	native := filepath.FromSlash(path)
+	st, err := c.fsroot.Lstat(native)
 	if err != nil || !st.Mode().IsRegular() {
 		return checkCacheRecord{}, false
 	}
 	trusted := st.ModTime().UnixNano() == row.mtime && st.Size() == row.size &&
 		row.mtime < row.recorded-int64(checkCacheRacy)
 	if !trusted {
-		h, herr := hashFile(file)
+		h, herr := c.hashFile(native)
 		if herr != nil || h != row.contentHash {
 			return checkCacheRecord{}, false
 		}
@@ -411,13 +431,18 @@ func (c *checkCache) lookup(file, fileKey string) (checkCacheRecord, bool) {
 // when the file is no regular file the cache can read.
 func (c *checkCache) state(file string) (fileState, bool) {
 	recorded := time.Now().UnixNano()
-	st, err := os.Lstat(file)
+	path, inside := c.keyPath(file)
+	if !inside {
+		return fileState{}, false
+	}
+	native := filepath.FromSlash(path)
+	st, err := c.fsroot.Lstat(native)
 	if err != nil || !st.Mode().IsRegular() {
 		return fileState{}, false
 	}
-	s := fileState{mtime: st.ModTime().UnixNano(), size: st.Size(), recorded: recorded}
+	s := fileState{path: path, mtime: st.ModTime().UnixNano(), size: st.Size(), recorded: recorded}
 	if s.mtime >= recorded-int64(checkCacheRacy) {
-		if s.hash, err = hashFile(file); err != nil {
+		if s.hash, err = c.hashFile(native); err != nil {
 			return fileState{}, false
 		}
 	}
@@ -427,13 +452,14 @@ func (c *checkCache) state(file string) (fileState, bool) {
 // record queues e as file's entry, read in state before. A file whose size
 // or modification time moved while it was checked is not recorded, because
 // the entry may describe either version.
-func (c *checkCache) record(file, fileKey string, before fileState, e checkCacheRecord) {
-	st, err := os.Lstat(file)
+func (c *checkCache) record(fileKey string, before fileState, e checkCacheRecord) {
+	native := filepath.FromSlash(before.path)
+	st, err := c.fsroot.Lstat(native)
 	if err != nil || st.ModTime().UnixNano() != before.mtime || st.Size() != before.size {
 		return
 	}
 	if before.hash == "" {
-		if before.hash, err = hashFile(file); err != nil {
+		if before.hash, err = c.hashFile(native); err != nil {
 			return
 		}
 	}
@@ -444,7 +470,7 @@ func (c *checkCache) record(file, fileKey string, before fileState, e checkCache
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.pending = append(c.pending, checkCacheWrite{
-		path: c.keyPath(file), fileKey: fileKey, contentHash: before.hash,
+		path: before.path, fileKey: fileKey, contentHash: before.hash,
 		mtime: before.mtime, size: before.size, recorded: before.recorded, payload: payload,
 	})
 }
@@ -455,7 +481,7 @@ func (c *checkCache) close() {
 	if c == nil {
 		return
 	}
-	defer c.db.Close()
+	defer c.discard()
 	c.mu.Lock()
 	pending := c.pending
 	c.pending = nil
@@ -483,20 +509,37 @@ func (c *checkCache) close() {
 	_ = tx.Commit()
 }
 
-// keyPath files an entry under the source's path relative to the project
-// root, or as named outside it.
-func (c *checkCache) keyPath(file string) string {
-	abs := c.paths.abs(file)
-	rel, err := filepath.Rel(c.root, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return abs
-	}
-	return filepath.ToSlash(rel)
+// discard closes the index and the project root without recording.
+func (c *checkCache) discard() {
+	_ = c.db.Close()
+	_ = c.fsroot.Close()
 }
 
-// hashFile returns the digest of the file at path.
-func hashFile(path string) (string, error) {
-	f, err := os.Open(path)
+// keyPath is the source's path beneath the project directory, slash-separated,
+// which an entry is filed under. false for a file outside the project, which
+// the cache does not hold.
+func (c *checkCache) keyPath(file string) (string, bool) {
+	rel, err := filepath.Rel(c.root, c.paths.abs(file))
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// readFile reads the file at native, a path beneath the project directory.
+func (c *checkCache) readFile(native string) ([]byte, error) {
+	f, err := c.fsroot.Open(native)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
+
+// hashFile returns the digest of the file at native, a path beneath the
+// project directory.
+func (c *checkCache) hashFile(native string) (string, error) {
+	f, err := c.fsroot.Open(native)
 	if err != nil {
 		return "", err
 	}
@@ -556,7 +599,7 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 		return r
 	}
 	content, comments := splitCommentBlocks(r.blocks)
-	c.record(file, fileKey, before, checkCacheRecord{
+	c.record(fileKey, before, checkCacheRecord{
 		Diags:        r.diags,
 		Analyzers:    r.execution.Analyzers,
 		Contexts:     r.execution.Contexts,

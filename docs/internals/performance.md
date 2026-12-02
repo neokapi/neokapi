@@ -106,7 +106,7 @@ Each step is judged by `make perf-budget` before and after.
 
 A check of the whole project (`kapi check` with no files, and the check
 inside `kapi look`) keeps each source file's contribution to the report in
-the checkout's state, at `<checkout>/work/cache/checks/index.db`, beside the
+the checkout's state, at `<checkout>/work/cache/checks.db`, beside the
 parse cache (`host/checkcache.go`). A file whose inputs are unchanged is
 replayed: its file is not read and no analyzer runs on it.
 
