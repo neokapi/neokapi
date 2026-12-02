@@ -260,7 +260,7 @@ func (a *App) checkProjectSources(cmd Command) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load project: %w", err)
 	}
-	files, err := a.projectSourceFiles(proj, filepath.Dir(projectPath))
+	files, err := a.projectSourceFilesIn(CmdContext(cmd), proj, filepath.Dir(projectPath))
 	if err != nil {
 		return nil, err
 	}
@@ -271,12 +271,19 @@ func (a *App) checkProjectSources(cmd Command) ([]string, error) {
 	// the user would type them, like the ones from a named file do.
 	if cwd, cerr := os.Getwd(); cerr == nil {
 		for i, f := range files {
-			if rel, rerr := filepath.Rel(cwd, f); rerr == nil && !strings.HasPrefix(rel, "..") {
-				files[i] = rel
-			}
+			files[i] = checkSpelling(cwd, f)
 		}
 	}
 	return files, nil
+}
+
+// checkSpelling is how a check of the whole project names the source file at
+// abs: relative to the working directory cwd when it sits beneath it.
+func checkSpelling(cwd, abs string) string {
+	if rel, err := filepath.Rel(cwd, abs); err == nil && !strings.HasPrefix(rel, "..") {
+		return rel
+	}
+	return abs
 }
 
 // applyProjectSourceLang adopts the project's declared source language when the
@@ -424,6 +431,15 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	}
 	if targetFile != "" && validateMode != format.ValidationOff {
 		return check.Report{}, errors.New("reader validation is unavailable with --target; validate each file separately")
+	}
+
+	// A check of files a caller named binds each file's format when it
+	// reaches the file, rather than resolving the whole project's content
+	// for a few files.
+	if !wholeProject && req.project == nil {
+		if formats, ferr := a.newCheckFormatsFor(cmd, true); ferr == nil {
+			cmd.SetContext(withCheckFormats(CmdContext(cmd), formats))
+		}
 	}
 
 	contextStart := time.Now()
@@ -1251,6 +1267,14 @@ type checkFormats struct {
 	// directives are the project's `defaults.comments.directives`, in force for
 	// a file no item declares.
 	directives []string
+
+	// paths makes a relative path absolute against the working directory,
+	// read once for the binding.
+	paths runPaths
+	// pending, set for a binding made for named files, binds each file the
+	// first time it is asked about instead of resolving the project's content
+	// up front.
+	pending *pendingFormats
 }
 
 type resolvedFormat struct {
@@ -1270,6 +1294,14 @@ type resolvedFormat struct {
 // explicit --format override that names one format for everything the caller
 // passed, there is nothing to bind and every file falls back to detection.
 func (a *App) newCheckFormats(cmd Command) (*checkFormats, error) {
+	return a.newCheckFormatsFor(cmd, false)
+}
+
+// newCheckFormatsFor is newCheckFormats. With named set, the binding resolves
+// each file when it is first asked about, which answers as the whole
+// resolution does and reads only the directories on the way to the file: the
+// shape for a run over files a caller named.
+func (a *App) newCheckFormatsFor(cmd Command, named bool) (*checkFormats, error) {
 	f := &checkFormats{byPath: map[string]resolvedFormat{}}
 	if a.FormatFlag != "" {
 		return f, nil
@@ -1290,6 +1322,10 @@ func (a *App) newCheckFormats(cmd Command) (*checkFormats, error) {
 	f.directives = proj.Defaults.Comments.Directives
 	pctx := project.NewProjectContext(proj, filepath.Join(filepath.Dir(projectPath), "x.kapi"))
 	f.root = pctx.ProjectDir
+	if named {
+		f.pending = &pendingFormats{reg: a.FormatReg, proj: proj, pctx: pctx, files: pctx.NewFileResolver(a.FormatReg), asked: map[string]bool{}}
+		return f, nil
+	}
 	resolved, rerr := pctx.ResolveContent(a.FormatReg)
 	if rerr != nil {
 		// A recipe pattern that will not expand is a fault worth failing on, and
@@ -1301,6 +1337,18 @@ func (a *App) newCheckFormats(cmd Command) (*checkFormats, error) {
 	}
 	f.bind(proj, resolved)
 	return f, nil
+}
+
+// checkFormatsResolved is newCheckFormats for cmd's project, proj in
+// projectDir, from the content the caller resolved for it.
+func (a *App) checkFormatsResolved(cmd Command, proj *project.KapiProject, projectDir string, resolved []project.ResolvedFile) *checkFormats {
+	if a.FormatFlag != "" {
+		return &checkFormats{byPath: map[string]resolvedFormat{}}
+	}
+	if bound, ok := CmdContext(cmd).Value(checkFormatsKey{}).(*checkFormats); ok {
+		return bound
+	}
+	return checkFormatsFrom(proj, projectDir, resolved)
 }
 
 // checkFormatsKey carries a binding a caller resolved once on the command's
@@ -1345,6 +1393,11 @@ func (f *checkFormats) bind(proj *project.KapiProject, resolved []project.Resolv
 func (f *checkFormats) rebind(proj *project.KapiProject, pctx *project.ProjectContext, rels []string, resolved []project.ResolvedFile) {
 	if f == nil {
 		return
+	}
+	if f.pending != nil {
+		f.pending.mu.Lock()
+		defer f.pending.mu.Unlock()
+		f.pending.resolveAll(f)
 	}
 	for _, rel := range rels {
 		delete(f.byPath, filepath.Join(pctx.ProjectDir, filepath.FromSlash(rel)))
@@ -1392,17 +1445,17 @@ func (f *checkFormats) directivesFor(file string) []string {
 // lookup returns what the project declared for one file, its path spelled
 // the way root spells it (rootSpelled).
 func (f *checkFormats) lookup(file string) (resolvedFormat, bool) {
-	if f == nil || len(f.byPath) == 0 {
+	if f == nil || (f.pending == nil && len(f.byPath) == 0) {
 		return resolvedFormat{}, false
 	}
-	abs := file
-	if !filepath.IsAbs(abs) {
-		if r, err := filepath.Abs(abs); err == nil {
-			abs = r
-		}
-	}
+	abs := f.paths.abs(file)
 	if f.root != "" {
 		abs, _ = rootSpelled(f.root, abs)
+	}
+	if f.pending != nil {
+		f.pending.mu.Lock()
+		defer f.pending.mu.Unlock()
+		f.pending.resolve(f, abs)
 	}
 	rf, ok := f.byPath[abs]
 	return rf, ok
@@ -1441,6 +1494,8 @@ type checkVoice struct {
 	// warnings receives the configuration warnings of each profile the
 	// resolver loads. nil collects none.
 	warnings *voiceWarnings
+	// paths places the files the run asks about.
+	paths runPaths
 }
 
 // close releases the voice store, if this run opened one of its own. Inside a
@@ -1528,6 +1583,8 @@ type checkTerms struct {
 	proj  *project.KapiProject
 	root  string
 	cache map[termsAt]terms.Terminology
+	// paths places the files the run asks about.
+	paths runPaths
 	// keep caches keepAt by point, and places the project's places, resolved
 	// on first use.
 	keep   map[termsAt][]profile.TermRuleSet
@@ -1712,7 +1769,7 @@ func (t *checkTerms) rulesFor(file, target string) ([]profile.TermRule, error) {
 	if source == "" {
 		source = t.app.SourceLocale()
 	}
-	return t.app.gateTermRules(t.cmd, *t.declared, source, target, t.app.governancePointForFile(t.root, file))
+	return t.app.gateTermRules(t.cmd, *t.declared, source, target, t.app.governancePointIn(&t.paths, t.root, file))
 }
 
 // forFile returns the vocabulary governing one file, or nil when nothing binds
@@ -1721,7 +1778,7 @@ func (t *checkTerms) forFile(ctx context.Context, file string) (terms.Terminolog
 	if !t.governs() {
 		return nil, nil
 	}
-	return t.forPoint(ctx, t.app.governancePointForFile(t.root, file), file)
+	return t.forPoint(ctx, t.app.governancePointIn(&t.paths, t.root, file), file)
 }
 
 // resolve returns the governance the project resolves at a point, nil outside
@@ -1794,13 +1851,15 @@ func (t *checkTerms) forPoint(ctx context.Context, point project.GovernancePoint
 // file is inside the project and its ignore rules leave it alone, and the
 // project default otherwise.
 func (a *App) governancePointForFile(root, file string) project.GovernancePoint {
-	abs := file
-	if !filepath.IsAbs(abs) {
-		if r, err := filepath.Abs(abs); err == nil {
-			abs = r
-		}
-	}
-	if rel, ok := projectRelPath(root, abs); ok && !ProjectIgnores(root, rel) {
+	return a.governancePointIn(nil, root, file)
+}
+
+// governancePointIn is governancePointForFile, placing file through paths,
+// which reads the working directory and each root's ignore rules once for the
+// run. A nil paths reads them for this file.
+func (a *App) governancePointIn(paths *runPaths, root, file string) project.GovernancePoint {
+	abs := paths.abs(file)
+	if rel, ok := projectRelPath(root, abs); ok && !paths.ignores(root, rel) {
 		point := a.GovernancePointFor("", rel)
 		point.NoReader = a.NoReaderFor(abs)
 		return point

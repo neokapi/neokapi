@@ -103,7 +103,7 @@ func TestFilePreviewIn_LinkOutPreviewsEmpty(t *testing.T) {
 func TestReadCommentLayerIn_RefusesLinkOut(t *testing.T) {
 	root, link := linkedProject(t)
 	called := false
-	_, err := (&App{}).readCommentLayerIn(context.Background(), root, link, nil, func([]byte) (*commentLayer, error) {
+	_, err := (&App{}).readCommentLayerIn(context.Background(), root, nil, link, nil, func([]byte) (*commentLayer, error) {
 		called = true
 		return &commentLayer{}, nil
 	})

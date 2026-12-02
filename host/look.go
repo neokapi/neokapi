@@ -128,20 +128,43 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 	a.applyProjectSourceLang(pcmd)
 
 	out := &LookProject{Project: proj.Name, Files: []LookFileSummary{}}
-	files, err := a.projectSourceFiles(proj, root)
+	// The project's content is resolved once, for the Overview's files, the
+	// formats it reads them in, and the check it runs.
+	pctx := project.NewProjectContext(proj, filepath.Join(root, "x.kapi"))
+	resolved, err := pctx.ResolveContent(a.FormatReg)
 	if err != nil {
 		return nil, err
 	}
+	files := sourcePaths(resolved)
+	pcmd.SetContext(withResolvedSources(CmdContext(pcmd), root, files))
+	formats := a.checkFormatsResolved(pcmd, proj, pctx.ProjectDir, resolved)
+	pcmd.SetContext(withCheckFormats(CmdContext(pcmd), formats))
+	// Each file is read once: the Overview counts the blocks of a read under
+	// the arguments the check reads the file with, and hands the blocks on.
+	handoff := &readHandoff{}
 	err = a.withParseCache(root, func() error {
-		formats, ferr := a.newCheckFormats(pcmd)
-		if ferr != nil {
-			return ferr
-		}
+		cwd, cwdErr := os.Getwd()
+		checkRoot, checkLang := a.projectRoot(), a.SourceLocale()
 		var unreadable []string
 		for _, file := range files {
 			summary := LookFileSummary{Path: projectRel(root, file)}
 			name, cfg := formats.forFile(a, file)
-			blocks, rerr := a.readBlocksAs(ctx, root, file, name, cfg, a.SourceLang)
+			var blocks []*model.Block
+			var rerr error
+			read := false
+			if cwdErr == nil {
+				spelled := checkSpelling(cwd, file)
+				if blocks, rerr = a.readBlocksAs(ctx, checkRoot, spelled, name, cfg, checkLang); rerr == nil {
+					handoff.put(newReadKey(checkRoot, spelled, name, cfg, checkLang), blocks)
+					read = true
+				}
+			}
+			// A file that read under the check's arguments reads the same here.
+			// One that did not is read as the Overview reads it, which names
+			// why it cannot be read.
+			if !read {
+				blocks, rerr = a.readBlocksAs(ctx, root, file, name, cfg, a.SourceLang)
+			}
 			if rerr != nil {
 				summary.Unread = lookUnreadReason(a, file, name, rerr)
 				if a.NoReaderFor(file) && name == "" {
@@ -157,7 +180,10 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 			return nil
 		}
 
+		prevCtx := pcmd.Context()
+		pcmd.SetContext(withReadHandoff(prevCtx, handoff))
 		report, cerr := a.ComputeCheck(pcmd, nil) //nolint:contextcheck // ctx travels on pcmd (NewEnvCommand), which computeCheck reads through CmdContext
+		pcmd.SetContext(prevCtx)
 		if cerr != nil {
 			return fmt.Errorf("check the project's content: %w", cerr)
 		}
@@ -317,6 +343,12 @@ func (a *App) lookRuleCount(cmd Command, proj *project.KapiProject, root string,
 	cmd.SetContext(withConceptMemo(CmdContext(cmd)))
 	defer cmd.SetContext(prevCtx)
 	at := a.GovernanceInstant()
+	// One layout answers every point, so the content it resolves to find a
+	// translation's source is resolved once for the count.
+	var layout *projectChangeLayout
+	if projectPath, err := ResolveProjectPath(cmd); err == nil && projectPath != "" {
+		layout, _ = a.newProjectLayout(ChangeServiceOptions{Project: projectPath})
+	}
 	points := map[rulesPoint]bool{}
 	var tally rulesview.RuleTally
 	samples := append([]string{filepath.Join(root, rulesRootSample)}, files...)
@@ -326,7 +358,7 @@ func (a *App) lookRuleCount(cmd Command, proj *project.KapiProject, root string,
 			continue
 		}
 		points[key] = true
-		req := ContextPointRequest{Path: file, Limit: 1 << 16, rulesOnly: true}
+		req := ContextPointRequest{Path: file, Limit: 1 << 16, rulesOnly: true, layout: layout}
 		src, release := a.ContextSourcesAt(cmd, req)
 		res, err := ResolveContextAt(CmdContext(cmd), src, req)
 		release()
@@ -663,10 +695,13 @@ func (a *App) LookFile(cmd Command, path string) (*LookReader, error) {
 	}
 
 	err = a.withParseCache(cmp.Or(root, filepath.Dir(abs)), func() error {
-		formats, ferr := a.newCheckFormats(pcmd)
+		// The file's format is bound as it is asked about, and the check reads
+		// the same binding.
+		formats, ferr := a.newCheckFormatsFor(pcmd, true)
 		if ferr != nil {
 			return ferr
 		}
+		pcmd.SetContext(withCheckFormats(CmdContext(pcmd), formats))
 		_, out.Declared = formats.lookup(abs)
 		name, cfg := formats.forFile(a, abs)
 		blocks, rerr := a.readBlocksAs(ctx, a.projectRoot(), abs, name, cfg, a.SourceLang)
