@@ -180,7 +180,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 			return nil
 		}
 
-		restore := useReadHandoff(pcmd, handoff) //nolint:contextcheck // the handoff joins the values already on pcmd's context (its bound formats), which ctx lacks
+		restore := useReadHandoff(pcmd, handoff)  //nolint:contextcheck // the handoff joins the values already on pcmd's context (its bound formats), which ctx lacks
 		report, cerr := a.ComputeCheck(pcmd, nil) //nolint:contextcheck // ctx travels on pcmd (NewEnvCommand), which computeCheck reads through CmdContext
 		restore()
 		if cerr != nil {
