@@ -138,7 +138,7 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 	files := sourcePaths(resolved)
 	pcmd.SetContext(withResolvedSources(CmdContext(pcmd), root, files))
 	formats := a.checkFormatsResolved(pcmd, proj, pctx.ProjectDir, resolved)
-	pcmd.SetContext(withCheckFormats(CmdContext(pcmd), formats))
+	useCheckFormats(pcmd, formats)
 	// Each file is read once: the Overview counts the blocks of a read under
 	// the arguments the check reads the file with, and hands the blocks on.
 	handoff := &readHandoff{}
@@ -180,10 +180,9 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 			return nil
 		}
 
-		prevCtx := pcmd.Context()
-		pcmd.SetContext(withReadHandoff(prevCtx, handoff))
+		restore := useReadHandoff(pcmd, handoff) //nolint:contextcheck // the handoff joins the values already on pcmd's context (its bound formats), which ctx lacks
 		report, cerr := a.ComputeCheck(pcmd, nil) //nolint:contextcheck // ctx travels on pcmd (NewEnvCommand), which computeCheck reads through CmdContext
-		pcmd.SetContext(prevCtx)
+		restore()
 		if cerr != nil {
 			return fmt.Errorf("check the project's content: %w", cerr)
 		}
@@ -701,7 +700,7 @@ func (a *App) LookFile(cmd Command, path string) (*LookReader, error) {
 		if ferr != nil {
 			return ferr
 		}
-		pcmd.SetContext(withCheckFormats(CmdContext(pcmd), formats))
+		useCheckFormats(pcmd, formats) //nolint:contextcheck // the formats join the values already on pcmd's context, which ctx lacks
 		_, out.Declared = formats.lookup(abs)
 		name, cfg := formats.forFile(a, abs)
 		blocks, rerr := a.readBlocksAs(ctx, a.projectRoot(), abs, name, cfg, a.SourceLang)

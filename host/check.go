@@ -438,7 +438,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	// for a few files.
 	if !wholeProject && req.project == nil {
 		if formats, ferr := a.newCheckFormatsFor(cmd, true); ferr == nil {
-			cmd.SetContext(withCheckFormats(CmdContext(cmd), formats))
+			useCheckFormats(cmd, formats)
 		}
 	}
 
@@ -1357,6 +1357,11 @@ func (a *App) checkFormatsResolved(cmd Command, proj *project.KapiProject, proje
 type checkFormatsKey struct{}
 
 // withCheckFormats returns ctx carrying f for newCheckFormats to answer with.
+// useCheckFormats puts f on cmd's context, for the check cmd runs next.
+func useCheckFormats(cmd Command, f *checkFormats) {
+	cmd.SetContext(withCheckFormats(CmdContext(cmd), f))
+}
+
 func withCheckFormats(ctx context.Context, f *checkFormats) context.Context {
 	return context.WithValue(ctx, checkFormatsKey{}, f)
 }

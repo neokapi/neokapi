@@ -117,7 +117,7 @@ func (r *FileResolver) Resolve(rel string) (rf ResolvedFile, found, exact bool) 
 // or "..", which the walk drops.
 func walkMatchesAsGlob(pattern string) bool {
 	for _, alt := range expandBraces(pattern) {
-		for _, seg := range strings.Split(alt, "/") {
+		for seg := range strings.SplitSeq(alt, "/") {
 			if seg == "" || seg == "." || seg == ".." {
 				return false
 			}

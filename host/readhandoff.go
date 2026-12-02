@@ -34,6 +34,14 @@ func withReadHandoff(ctx context.Context, h *readHandoff) context.Context {
 	return context.WithValue(ctx, readHandoffKey{}, h)
 }
 
+// useReadHandoff puts h on cmd's context for the steps cmd runs next, and
+// returns the function that puts the previous context back.
+func useReadHandoff(cmd Command, h *readHandoff) (restore func()) {
+	prev := CmdContext(cmd)
+	cmd.SetContext(withReadHandoff(prev, h))
+	return func() { cmd.SetContext(prev) }
+}
+
 func newReadKey(root, path, fmtName string, cfg map[string]any, sourceLang string) readKey {
 	return readKey{root: root, path: path, config: readBlocksConfigKey(fmtName, cfg, sourceLang)}
 }
