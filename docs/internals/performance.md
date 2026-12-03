@@ -190,9 +190,9 @@ file's point on a pool of workers and resolves each distinct point once.
 **The review queue is not cached.** Its count depends on the translations on
 disk, the decisions in the project store, the editions the workspace home
 keeps and the document index. The workspace home reads the workspace's
-context log, in a database every run writes to, and the projector applies that log to
-the project store when the store opens, so no key short of reading those
-records proves a count current, and reading them costs what the count costs.
+context log, and the projector applies that log to the project store when the
+store opens, so no key short of reading those records proves a count current,
+and reading them costs what the count costs.
 The queue reads its units on a pool of workers instead, and a project whose
 `translate_after` level holds nothing reads its sources without judging
 their blocks.
@@ -201,6 +201,20 @@ their blocks.
 cold and warm, and requires the same Overview, with no file read on the warm
 run, after each change it must notice: an edited file, of the same size too,
 a kept rule, a review decision, and a new translation file.
+
+## Read-only runs write nothing
+
+Running `explain`, `check` or `status` again on an unchanged project leaves
+the workspace and the checkout's state byte for byte as they were. Opening a
+project registers it in the workspace (`workspace.Register`), and a
+registration that changes nothing writes nothing: the registry is written
+when a project is first seen, renamed or opened from a checkout not seen
+before, and the last-active time a surface lists projects by is kept to
+within `workspace.ActiveResolution` (an hour). So the operation log's
+position moves only when the context changed, which makes it usable as a
+cache key, and concurrent runs do not wait on the registry's write lock.
+`host/readonly_writes_test.go` holds `explain`, `check` and `status` to this,
+and `kapi/e2e/up_idempotent_test.go` holds a second `kapi up` to it.
 
 ## Rules for new code
 

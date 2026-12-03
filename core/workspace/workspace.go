@@ -48,7 +48,8 @@ type Registration struct {
 	// projects to open; a checkout that has been moved or deleted stays in the
 	// list until something opens the project somewhere else.
 	Checkouts []string
-	// LastActive is when the project was last opened, in UTC.
+	// LastActive is when the project was last opened, in UTC, to within
+	// ActiveResolution.
 	LastActive time.Time
 }
 
@@ -172,7 +173,9 @@ func (w *Workspace) Head(ctx context.Context) (int64, error) {
 //
 // Calling it again is how a project stays current. The display name is replaced
 // (a recipe's `name:` is a label a person edits), the checkout is added to the
-// list rather than replacing it, and the last-active time moves forward.
+// list rather than replacing it, and the last-active time moves forward when
+// the recorded one is older than ActiveResolution. A call that changes none of
+// these writes nothing.
 //
 // A checkout path is a machine-local hint. It is recorded as
 // host.NormalizeCheckoutPath spells it, so a directory reached through a
@@ -200,11 +203,12 @@ func (w *Workspace) Register(ctx context.Context, key ProjectKey, name, checkout
 	// answer reports as the state it was read at, so it has to move when the
 	// workspace changed and stay still otherwise.
 	var (
-		priorName string
-		known     bool
+		priorName   string
+		priorActive string
+		known       bool
 	)
 	switch err := tx.QueryRowContext(ctx,
-		`SELECT name FROM workspace_projects WHERE key = ?`, string(key)).Scan(&priorName); {
+		`SELECT name, last_active FROM workspace_projects WHERE key = ?`, string(key)).Scan(&priorName, &priorActive); {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
 		return Registration{}, fmt.Errorf("workspace: register %s: %w", key, err)
@@ -222,6 +226,18 @@ func (w *Workspace) Register(ctx context.Context, key ProjectKey, name, checkout
 		newCheckout = held == 0
 	}
 	moved := !known || newCheckout || (name != "" && name != priorName)
+
+	// A registration that changes nothing writes nothing. The last-active
+	// time is kept to within ActiveResolution, so a read-only command run
+	// again leaves the registry as it found it, and concurrent runs do not
+	// queue for its write lock.
+	if !moved && activeIsCurrent(priorActive, now) {
+		if err := tx.Rollback(); err != nil {
+			return Registration{}, fmt.Errorf("workspace: register %s: %w", key, err)
+		}
+		reg, _, err := w.Lookup(ctx, key)
+		return reg, err
+	}
 
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO workspace_projects (key, name, last_active) VALUES (?, ?, ?)
@@ -260,6 +276,24 @@ ON CONFLICT(project, path) DO UPDATE SET seen_at = excluded.seen_at`,
 
 	reg, _, err := w.Lookup(ctx, key)
 	return reg, err
+}
+
+// ActiveResolution is how precisely a registration's last-active time is
+// kept. Registering a project again within it changes nothing, so the
+// registry is written when a project is first seen, renamed or opened from a
+// new checkout, and at most once per ActiveResolution otherwise.
+const ActiveResolution = time.Hour
+
+// activeIsCurrent reports whether a recorded last-active time is within
+// ActiveResolution of now. A time that does not parse, or lies in the future,
+// is not current, so the next registration replaces it.
+func activeIsCurrent(recorded string, now time.Time) bool {
+	at, err := time.Parse(time.RFC3339Nano, recorded)
+	if err != nil {
+		return false
+	}
+	age := now.Sub(at)
+	return age >= 0 && age < ActiveResolution
 }
 
 // Forget removes a project from the workspace: its registration, the checkouts
