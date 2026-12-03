@@ -149,7 +149,7 @@ Collect signal before drafting anything:
 - **The website.** Fetch the key pages yourself (your web tool, or `curl`),
   home, product, about, one blog post, and read the live copy.
 - **Materials in opaque formats.** `kcat brochure.docx` prints the prose of a
-  Word file or a deck ([toolbox.md](toolbox.md)); `kapi stats <file> --json`
+  Word file or a deck ([toolbox.md](toolbox.md)); `kapi inspect --stats <file> --json`
   sizes what's there.
 - **Existing translations.** Note target-language files (`fr.json`,
   `docs/de/…`), they become `target:` mappings, not waste.

@@ -97,7 +97,7 @@ matter.
 ```tsx
 // blocks result
 <DualExample
-  command="kapi stats messages.json"
+  command="kapi inspect --stats messages.json"
   seed={["messages.json"]}
   result={{ kind: "blocks", sample: "messages.json", title: "messages.json (parsed)" }}
 />

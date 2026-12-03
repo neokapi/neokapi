@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T22:25:49Z",
+  "generatedAt": "2026-12-03T07:59:35Z",
   "commands": [
     {
       "id": "add",
@@ -5664,6 +5664,32 @@
       "demoMode": false
     },
     {
+      "id": "explain",
+      "path": [
+        "explain"
+      ],
+      "use": "explain [path]",
+      "short": "Show the project's files, rules and findings, or one file with the rules that apply and each finding in place",
+      "long": "Show where the project stands, or one file with what applies to it.\n\nWith no path, kapi explain prints the project: the files kapi reads, the blocks in\nthem, the rules in force, the findings kapi check reports, and the\nsuggestions waiting for you in kapi rules. The first run on a project with\nno rules files the patterns in its files as suggestions. Inside a project,\nkapi with no command prints the same. The last line names the next step: the\nfirst of deciding the suggestions, fixing what fails, connecting an assistant\nand sharing the rules that is left, or kapi check once all are done.\n\nWith a path, kapi explain prints the file's blocks in order, each one named the way\nkapi check and kapi inspect name it. A finding is marked with carets under the\nwords it is about, and the rules that hold in the file follow the blocks. A\nfile the project does not read as content is shown too, without rules.\n\n--json gives the same as data.",
+      "groupID": "work",
+      "flags": [
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi explain",
+        "kapi explain docs/guide.md",
+        "kapi explain docs/guide.md --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
       "id": "extract",
       "path": [
         "extract"
@@ -6056,59 +6082,6 @@
       "demoMode": false
     },
     {
-      "id": "info",
-      "path": [
-        "info"
-      ],
-      "use": "info [work.kpz]",
-      "short": "Vis om et prosjekt kan pakkes, eller innholdet i et .kpz-arkiv",
-      "long": "Uten argument rapporterer kommandoen om prosjektet i gjeldende kontekst: språkene,\nhvor mange filer prosjektet sporer, og delene et `kapi pack`-øyeblikksbilde\nville tatt med. For hver del vises det om den finnes og hvor mange elementer den\ninneholder. Rapporten viser også hva øyeblikksbildet bevisst utelater\n(hurtiglagre som kan gjenopprettes, påloggingsinformasjon og synkroniseringstokener).\n\nMed et .kpz-argument rapporterer kommandoen om arkivet. Et prosjektøyeblikksbilde\nrapporteres med de samme delene og den samme ordlyden, slik at du kan kontrollere\nat innholdet er bevart ved å sammenligne de to. En arbeidsflate-.kpz (en\nmidlertidig pakke med et arbeidshurtiglager) rapporterer i stedet om dokumenter,\nspråkvarianter og om hurtiglageret inneholder arbeid som ikke er pakket tilbake ennå.\n\nBegge formene støtter --output-format json|yaml.",
-      "groupID": "advanced",
-      "flags": [
-        {
-          "name": "color",
-          "usage": "fargelegg utdata: auto, always, never",
-          "default": "auto",
-          "type": "string"
-        },
-        {
-          "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
-          "type": "string"
-        },
-        {
-          "name": "json",
-          "usage": "Skriv ut i JSON-format",
-          "default": "false",
-          "type": "bool"
-        },
-        {
-          "name": "output-format",
-          "usage": "Utdataformat: text (alias: table), json, yaml",
-          "type": "string"
-        },
-        {
-          "name": "project",
-          "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
-          "type": "string"
-        },
-        {
-          "name": "text",
-          "usage": "Utdata i tekstformat (standard)",
-          "default": "false",
-          "type": "bool"
-        }
-      ],
-      "examples": [
-        "kapi info              # the project: what a snapshot would capture",
-        "kapi info handoff.kpz  # the archive: what it holds"
-      ],
-      "offlineCapable": true,
-      "runnableInBrowser": true,
-      "demoMode": false
-    },
-    {
       "id": "init",
       "path": [
         "init"
@@ -6223,6 +6196,17 @@
           "type": "stringSlice"
         },
         {
+          "name": "source-lang",
+          "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)",
+          "type": "string"
+        },
+        {
+          "name": "stats",
+          "usage": "print blocks, words, characters and segments per file and in total, with a by-role breakdown, instead of the records",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "target-lang",
           "usage": "målspråk (f.eks. fr, de-DE); ett per kjøring",
           "type": "string"
@@ -6234,33 +6218,9 @@
         "kapi inspect --output-format yaml report.dclg.xml",
         "kapi inspect report.docx --render html,markdown   # each block rendered per format",
         "kapi inspect -p site/kapi.yaml site/docs/guide.md",
+        "kapi inspect --stats report.docx                  # blocks, words, characters, segments",
+        "kapi inspect --stats --output-format json 'docs/**/*.md' | jq '.total.words'",
         "cat page.html | kapi inspect -f html"
-      ],
-      "offlineCapable": true,
-      "runnableInBrowser": true,
-      "demoMode": false
-    },
-    {
-      "id": "look",
-      "path": [
-        "look"
-      ],
-      "use": "look [path]",
-      "short": "Se prosjektet eller én fil med tilhørende regler og funn",
-      "long": "Se status for prosjektet, eller se en fil og det som gjelder for den.\n\nUten en sti viser look prosjektet: filene kapi leser, blokkene i dem,\nreglene som gjelder, funnene kapi check rapporterer, og forslagene som\nventer på deg i kapi rules. Første gang du bruker look på et prosjekt uten\nregler, lagres mønstrene i filene som forslag. Inne i et prosjekt viser\nkapi uten kommando det samme. Siste linje viser neste trinn: det første av å\nta stilling til forslagene, rette feil, koble til en assistent og dele\nreglene som gjenstår, eller kapi check når alle trinnene er fullført.\n\nMed en sti viser look blokkene i filen i rekkefølge. Hver blokk får samme\nnavn som i kapi check og kapi inspect. Et funn markeres med cirkumflekser\nunder ordene det gjelder, og reglene som gjelder i filen, vises etter\nblokkene. En fil som prosjektet ikke leser som innhold, vises også, uten\nregler.\n\n--json gir den samme informasjonen som data.",
-      "groupID": "work",
-      "flags": [
-        {
-          "name": "project",
-          "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
-          "type": "string"
-        }
-      ],
-      "examples": [
-        "kapi look",
-        "kapi look docs/guide.md",
-        "kapi look docs/guide.md --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
@@ -7292,6 +7252,12 @@
           "type": "string"
         },
         {
+          "name": "dry-run",
+          "usage": "write nothing; report what a snapshot would capture and what it leaves out",
+          "default": "false",
+          "type": "bool"
+        },
+        {
           "name": "jq",
           "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
           "type": "string"
@@ -7340,7 +7306,8 @@
       ],
       "examples": [
         "kapi pack -o snapshot.kpz   # a kapi project",
-        "kapi pack work.kpz         # eject a .kpz workspace's cache"
+        "kapi pack --dry-run         # what a snapshot would capture",
+        "kapi pack work.kpz          # eject a .kpz workspace's cache"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
@@ -8442,49 +8409,6 @@
       "examples": [
         "kapi state relink --from ~/old/app -p ./app",
         "kapi state relink --from ~/old/app -p ./app --same-project"
-      ],
-      "offlineCapable": true,
-      "runnableInBrowser": true,
-      "demoMode": false
-    },
-    {
-      "id": "stats",
-      "path": [
-        "stats"
-      ],
-      "use": "stats [files...]",
-      "short": "Oppsummer innholdstall for filer: blokker, ord, tegn og segmenter, fordelt på rolle",
-      "long": "Oppsummer innholdet i én eller flere filer: totalt antall blokker og antall\noversettbare blokker, antall ord og tegn (med og uten mellomrom), segmenter og en\nfordeling etter strukturell rolle (overskrift, avsnitt, listeelement, tabellcelle, …).\nResultatet har samme struktur for alle formater, enten det er et Word-dokument,\nen JSON-katalog, Markdown eller HTML.\n\nAntall ord, tegn og segmenter gjelder det oversettbare innholdet. Antall blokker og\nroller gjelder hele dokumentet. Skriver som standard ut en lesbar tabell.\n--output-format json|yaml gir en strukturert post som kan sendes videre i en pipeline.\n\nPosisjonelle stier godtar glob-mønstre og mapper, som kapi selv utvider.\nSett mønsteret i anførselstegn. Da søker `**` rekursivt på samme måte i alle skall.\nI et prosjekt betyr utelatt FILE at innholdet som prosjektet sporer, brukes.\nFILE «-» leser fra standard inndata.",
-      "groupID": "advanced",
-      "flags": [
-        {
-          "name": "encoding",
-          "usage": "tegnsett som inndata leses med; en byteordremarkør i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
-          "type": "string"
-        },
-        {
-          "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på en utvidelse (standard: native, deretter utvidelser)",
-          "type": "string"
-        },
-        {
-          "name": "format",
-          "shorthand": "f",
-          "usage": "inndataformat (standard: oppdag automatisk fra filendelse eller innhold)",
-          "type": "string"
-        },
-        {
-          "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
-          "type": "string"
-        }
-      ],
-      "examples": [
-        "kapi stats report.docx",
-        "kapi stats 'src/**'                       # every file under src, any depth",
-        "kapi stats --output-format json 'docs/**/*.md' | jq '.total.words'",
-        "kapi stats                                # inside a project: its tracked content",
-        "cat page.html | kapi stats -f html"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
@@ -9673,6 +9597,7 @@
       ],
       "use": "unpack \u003csnapshot.kpz\u003e",
       "short": "Gjenopprett arbeidstilstanden til et prosjekt fra et .kpz-øyeblikksbilde",
+      "long": "Rehydrate a project's working state from a .kpz snapshot into the local\nstate directory.\n\n--list writes nothing and reports what the archive holds. A project snapshot\nis reported as the parts \"kapi pack --dry-run\" names, in the same words, so\ncomparing the two is the round-trip check. A workspace .kpz (the ad-hoc parcel\nwith a working cache) instead reports its documents, locales, and whether the\ncache holds work not yet packed back.",
       "groupID": "advanced",
       "flags": [
         {
@@ -9689,6 +9614,12 @@
         {
           "name": "json",
           "usage": "Skriv ut i JSON-format",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "list",
+          "usage": "write nothing; report what the archive holds",
           "default": "false",
           "type": "bool"
         },
@@ -9711,7 +9642,8 @@
         }
       ],
       "examples": [
-        "kapi unpack snapshot.kpz"
+        "kapi unpack snapshot.kpz",
+        "kapi unpack --list handoff.kpz   # what the archive holds"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

@@ -19,7 +19,7 @@ kapi context search "sign in" --json
 ```
 
 `kapi context <path>` returns the file's resolved point, full voice guidance,
-applicable terms, pending suggestions and governance windows. `kapi look
+applicable terms, pending suggestions and governance windows. `kapi explain
 <path>` is the same answer drawn on the file's text for a person, with each
 finding marked under the words it is about.
 

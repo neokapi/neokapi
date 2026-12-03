@@ -50,7 +50,7 @@ describe("parseStatsStat", () => {
     total: { blocks: 4, translatable: 4, words: 12, characters: 61 },
   });
 
-  it("parses kapi stats --json into blocks/words/characters cards", () => {
+  it("parses kapi inspect --stats --json into blocks/words/characters cards", () => {
     const cards = parseStatsStat(json);
     expect(cards.map((c) => c.label)).toEqual(["Blocks", "Words", "Characters"]);
     expect(cards[0].value).toBe("4");
@@ -135,7 +135,7 @@ describe("ToolDropWidget (idle)", () => {
       <ToolDropWidget
         assets={null}
         tool="stats"
-        buildArgv={(i) => ["stats", i, "--json"]}
+        buildArgv={(i) => ["inspect", "--stats", i, "--json"]}
         sampleIds={["json"]}
         render="stat"
         autoRun={false}
@@ -162,7 +162,7 @@ describe("per-tool variants (idle)", () => {
     render(<StatsWidget assets={null} />);
     pressRun();
     expect(screen.getByText(/Try a sample/i)).toBeTruthy();
-    expect(screen.getByText(/kapi stats messages\.json/)).toBeTruthy();
+    expect(screen.getByText(/kapi inspect --stats messages\.json/)).toBeTruthy();
   });
 
   it("SearchReplaceWidget renders find/replace inputs and a regex toggle", () => {

@@ -54,7 +54,7 @@ kapi formats --json | jq -r '.formats[] | select(.generative) | .name'
 Binary office formats (`.docx`, `.pptx`, `.xlsx`) are editable but not generative: start from an existing file and [edit it in place](/kapi/recipes/rewrite-content) instead. Parse the draft back as the first verification that it is well-formed and says what you intend, then gate it:
 
 ```bash
-kapi stats draft.md --json                            # size and structure survey
+kapi inspect --stats draft.md --json                            # size and structure survey
 kapi inspect draft.md --jsonl                         # block by block, as a reader reads it
 kapi check draft.md --profile-file voice.yaml         # one-off; exit 0 pass, 3 gate failed
 kapi check --ship                                     # in a project: every bound gate

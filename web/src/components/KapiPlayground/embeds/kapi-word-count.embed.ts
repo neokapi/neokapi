@@ -10,7 +10,7 @@ const config: WalkthroughEmbedConfig = {
   files: [],
   steps: [
     {
-      command: "kapi stats messages.json",
+      command: "kapi inspect --stats messages.json",
       narration:
         "Report block, word, character and segment counts to help estimate translation work.",
     },

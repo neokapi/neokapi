@@ -69,7 +69,7 @@ export const northseaProject: Lab = {
       title: "Measure a file",
       narration:
         "Measure before anything is changed or translated. A block is one piece of content: a paragraph, a heading, a list item. Segments are the sentences inside the blocks.",
-      command: "kapi stats docs/berths.md",
+      command: "kapi inspect --stats docs/berths.md",
       expect: ["Blocks:", "Words:"],
     },
     {
@@ -101,7 +101,7 @@ export const northseaProject: Lab = {
     },
   ],
   tryNext: [
-    "kapi stats landing/index.html",
+    "kapi inspect --stats landing/index.html",
     "kapi inspect docs/changelog.md",
     "kapi inspect app/strings.en.json --json | head -30",
   ],

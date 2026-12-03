@@ -19,11 +19,16 @@ import (
 // Its shape selector is the shared `--output-format` axis (json / yaml / text),
 // not private flags: inspect emits structured records by nature, so text mode
 // renders the JSON array. `--jsonl` remains as the one genuinely different
-// framing — a stream rather than a document — which the format axis has no
+// framing, a stream rather than a document, which the format axis has no
 // spelling for.
+//
+// --stats swaps the per-block records for the aggregate: blocks, words,
+// characters and segments per file and in total, with a by-role breakdown
+// (host.RunStats), printed as a table by default.
 func NewInspectCmd(a *App) *cobra.Command {
 	var (
 		jsonl  bool
+		stats  bool
 		render []string
 	)
 	cmd := &cobra.Command{
@@ -66,6 +71,14 @@ as kapi check reports it (func/Parse).
 Prints a JSON array by default; --output-format yaml emits a YAML sequence, and
 --jsonl streams one JSON object per line (JSONL) for piping into a script.
 
+--stats prints counts instead of records: total and translatable blocks, word
+and character counts (with and without spaces), segments, and a breakdown by
+structural role (heading, paragraph, list-item, table-cell, …), per file and
+in total. Word, character and segment counts cover the translatable content;
+block and role counts cover the whole document. It prints a table by default;
+--output-format json|yaml emits the structured record. kapi ls --stats gives
+the same counts for each file a project tracks.
+
 Positional paths take glob patterns (` + "`**`" + ` recurses) and directories, expanded
 by kapi itself. Inside a project, no FILE means the project's tracked content;
 FILE "-" reads standard input.`,
@@ -74,9 +87,20 @@ FILE "-" reads standard input.`,
   kapi inspect --output-format yaml report.dclg.xml
   kapi inspect report.docx --render html,markdown   # each block rendered per format
   kapi inspect -p site/kapi.yaml site/docs/guide.md
+  kapi inspect --stats report.docx                  # blocks, words, characters, segments
+  kapi inspect --stats --output-format json 'docs/**/*.md' | jq '.total.words'
   cat page.html | kapi inspect -f html`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if stats {
+				switch {
+				case jsonl:
+					return WithExitCode(ExitUsage, errors.New("--stats prints counts, not records; it cannot be combined with --jsonl"))
+				case len(render) > 0:
+					return WithExitCode(ExitUsage, errors.New("--stats prints counts, not records; it cannot be combined with --render"))
+				}
+				return a.RunStats(cmd, args)
+			}
 			outFormat := "json"
 			switch {
 			case jsonl:
@@ -98,9 +122,11 @@ FILE "-" reads standard input.`,
 	}
 	f := cmd.Flags()
 	f.BoolVar(&jsonl, "jsonl", false, "stream one JSON object per line (JSONL) instead of a JSON array")
+	f.BoolVar(&stats, "stats", false, "print blocks, words, characters and segments per file and in total, with a by-role breakdown, instead of the records")
 	f.StringSliceVar(&render, "render", nil, "also render each block to these formats (html, markdown, asciidoc) under \"projected\"")
 	f.StringVarP(&a.FormatFlag, "format", "f", "", "input format (default: what the recipe binds, else auto-detect by extension/content)")
 	a.AddEngineFlag(f)
+	a.AddSourceLangFlag(f)
 	a.AddTargetLangFlag(f)
 	a.AddEncodingFlag(f, "", "charset the input is read in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)")
 	AddProjectFlag(cmd)

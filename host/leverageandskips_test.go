@@ -186,8 +186,8 @@ func TestRunExtractKpz_HealthyStoresReportNothing(t *testing.T) {
 // calling skip(), unlike expandOne two functions up, which reports an unreadable
 // file named explicitly — and resolveFiles turns the first skip into a non-zero
 // exit. So whether the user was told depended only on whether they typed a
-// wildcard: `kapi stats 'src/**'` silently processed N-1 of N files and exited 0,
-// invisible to --on-skip and to the exit code, while `kapi stats src/locked.json`
+// wildcard: `kapi inspect --stats 'src/**'` silently processed N-1 of N files and exited 0,
+// invisible to --on-skip and to the exit code, while `kapi inspect --stats src/locked.json`
 // failed loudly on the same file.
 
 // TestExpandGlobArg_UnreadableMatchIsReported is the regression.

@@ -16,7 +16,7 @@ import (
 // Step-progress reporting convention.
 //
 // Anything that can run longer than a moment says what it is doing, on stderr,
-// so stdout stays exactly the machine-readable result: `kapi stats --json
+// so stdout stays exactly the machine-readable result: `kapi inspect --stats --json
 // 'src/**' > out.json` still writes only JSON, and `2>/dev/null` still yields a
 // clean stream. (Byte-progress for model/asset downloads is the separate
 // downloadProgress abstraction in progress.go; the convergence loop has its own

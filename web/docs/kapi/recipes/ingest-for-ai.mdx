@@ -1,7 +1,7 @@
 ---
 id: ingest-for-ai
 title: "Feed content to your AI"
-description: "Parse any document format into anchored content blocks for RAG or an AI assistant, survey size and structure first with kapi stats, then stream records with kapi inspect --jsonl. The stable content-hash anchor on every block lets you write edits back to the same blocks later."
+description: "Parse any document format into anchored content blocks for RAG or an AI assistant, survey size and structure first with kapi inspect --stats, then stream records with kapi inspect --jsonl. The stable content-hash anchor on every block lets you write edits back to the same blocks later."
 hide_table_of_contents: true
 ---
 
@@ -35,10 +35,10 @@ You describe the outcome ("read the contract and flag every clause that mentions
 </TabItem>
 <TabItem value="cli" label="CLI">
 
-**Survey first.** `kapi stats` sizes the job (blocks, words, characters, a breakdown by structural role) to estimate token budget and decide how to chunk:
+**Survey first.** `kapi inspect --stats` sizes the job (blocks, words, characters, a breakdown by structural role) to estimate token budget and decide how to chunk:
 
 ```bash
-kapi stats --json report.docx docs/*.md | jq '.total.words'
+kapi inspect --stats --json report.docx docs/*.md | jq '.total.words'
 ```
 
 **Extract blocks with anchors.** `kapi inspect` emits one record per block: the block's `ref` and `rev`, the `text` with inline codes as `<x id="…"/>` placeholders, the structural `role` and the nesting `level`. A Word document, a JSON catalog and a Markdown page all yield the same record shape. `--jsonl` streams one object per line for pipelines; `-f` declares the format when detection is ambiguous:
@@ -63,7 +63,7 @@ An edit to a block that changed since you read it, or that would corrupt an inli
 
 ## In a project
 
-In a [kapi project](/kapi/get-started/first-project), `kapi stats`, `kapi inspect`, and `kapi check` with no file argument survey every source the recipe declares. A block's reference is its project-relative path and its key, which stays the same across runs while the block is there, so an assistant indexing your project can retrieve and rewrite the same blocks over time.
+In a [kapi project](/kapi/get-started/first-project), `kapi inspect --stats`, `kapi inspect`, and `kapi check` with no file argument survey every source the recipe declares. A block's reference is its project-relative path and its key, which stays the same across runs while the block is there, so an assistant indexing your project can retrieve and rewrite the same blocks over time.
 
 ## Further reading
 

@@ -42,7 +42,7 @@ Since then 1.3 changed what several of them show:
   wording held now and the wording that did not land, and buttons to keep
   either or write another. A sample with no conflict shows no such card.
 - A source a `.kpz` carries is edited as `work.kpz!<name>`: `kapi inspect` reads
-  it and `kapi apply` and the MCP edit tools write it, and `kapi info` then
+  it and `kapi apply` and the MCP edit tools write it, and `kapi unpack --list` then
   reports the workspace dirty.
 - A `kapi check --json` finding whose rule names a replacement carries `fix`,
   the `replace_text` operation that applies it, naming its document by the path

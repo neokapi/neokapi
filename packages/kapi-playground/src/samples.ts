@@ -58,7 +58,7 @@ export const LOOSE_SAMPLES: LooseSample[] = [
     label: "HTML page",
     filename: "page.html",
     kind: "text · HTML",
-    suggested: "kapi stats page.html",
+    suggested: "kapi inspect --stats page.html",
     file: fixtureFile("page.html"),
   },
   {

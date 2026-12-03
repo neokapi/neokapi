@@ -36,7 +36,7 @@ import (
 //   - merge work.kpz [-o ...]         writer: emit the localized files
 //
 // Transforms touch only the cache (fast, incremental); the .kpz is rewritten
-// by `kapi pack` (or a transform's --pack), the git-bundle eject. `kapi info`
+// by `kapi pack` (or a transform's --pack), the git-bundle eject. `kapi unpack --list`
 // shows whether the cache is dirty (diverged from the packed .kpz).
 
 // IsKpzPath reports whether a bare path names a .kpz package. Detection routes
@@ -543,7 +543,7 @@ func (o workspaceInfo) FormatText(w io.Writer) error {
 // cache and no such state; asking it produces one anyway (building a cache the
 // snapshot never had, then calling it "dirty" moments after `pack` wrote it).
 // A snapshot is answered by [App.RunArchiveInfo] instead: the same parts, in the
-// same words, as `kapi info` on the project it came from.
+// same words, as `kapi pack --dry-run` on the project it came from.
 func (a *App) InfoKpz(cmd Command, kpzPath string) error {
 	ctx := cmd.Context()
 	pkg, err := LoadWorkspace(kpzPath)

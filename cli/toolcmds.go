@@ -55,7 +55,7 @@ func NewToolCommands(a *App) []*cobra.Command {
 		Long: `Execute any CLI-visible registry tool on files: one tool, one pass, no
 guardrails around it. The top-level verbs are porcelain workflows over this
 layer: 'kapi translate' wraps recycle → translate → checks, 'kapi up'
-brings a whole project up to date, 'kapi check' verifies, 'kapi stats' measures.
+brings a whole project up to date, 'kapi check' verifies, 'kapi inspect --stats' measures.
 Reach for exec when you want exactly one tool's behavior: a bare
 'exec translate' with no Memory pass, a single 'exec term-check', a format
 converter. The verb pairs with 'kapi run <flow>' the way 'kapi tools' pairs
@@ -78,7 +78,7 @@ kapi extract --format kpz wrote in this project.
 Discover tools and their options with 'kapi tools list' and
 'kapi tools schema <name>'.`,
 		// Fail loudly on a tool name that doesn't exist (or no longer exists:
-		// e.g. the retired count tools, whose job moved to `kapi stats`) instead
+		// e.g. the retired count tools, whose job moved to `kapi inspect --stats`) instead
 		// of silently printing help with exit 0.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {

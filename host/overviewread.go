@@ -7,7 +7,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// The Overview (`kapi look`) lists each file with the blocks a read of it
+// The Overview (`kapi explain`) lists each file with the blocks a read of it
 // holds. It takes the count from the check it runs over the project, which
 // reads every file, or replays the file's entry in the check cache, under the
 // same arguments the Overview reads it with. A file the check did not read

@@ -5,7 +5,7 @@ kind: use-case
 publishAs: kapi-cli-first-project
 # The CLI half of "Your first project" (web/docs/kapi/get-started/first-project.mdx),
 # step for step. Every command is deterministic and offline, and nothing calls
-# a model. The last line of each `kapi look` names the next step, so the looks
+# a model. The last line of each `kapi explain` names the next step, so the runs
 # walk the guide's order.
 #
 # `kapi rules` runs in a pseudo-terminal (`keys:`), so it asks as it does for a
@@ -22,7 +22,7 @@ project: true
 captureTimeoutSec: 240
 aspects:
   - one project, start to finish
-  - the next step on every look
+  - the next step on every run of kapi explain
   - rules Claude Code follows
 outro:
   line: Try it in a folder of your own.
@@ -47,7 +47,7 @@ script:
   - comment: Set up the project and Claude Code.
   - command: kapi init
   - comment: See a summary of the project.
-  - command: kapi look
+  - command: kapi explain
   - comment: Press k to keep each suggestion.
   - command: kapi rules
     keys: [k, k]
@@ -60,7 +60,7 @@ script:
   - comment: Commit, then share the rules through git.
   - command: git add -A && git commit -qm "Add kapi"
   - command: kapi share --via git
-  - command: kapi look
+  - command: kapi explain
 
 narration:
   - id: title
@@ -84,7 +84,7 @@ narration:
     highlight: { text: ["kapi suggests 2", "Decide with"] }
     caption: Two suggested rules.
     text: >-
-      Type kapi look for a summary: six files, no rules yet, and two
+      Type kapi explain for a summary: six files, no rules yet, and two
       suggestions based on how the files are written. One is email instead of
       e-mail. The other is addressing the reader as you. The last line shows
       the next command.
@@ -129,4 +129,4 @@ narration:
     kind: outro
     text: >-
       Try it in a folder of your own. Type kapi init, then run the command on
-      the last line of kapi look.
+      the last line of kapi explain.

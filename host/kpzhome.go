@@ -27,7 +27,7 @@ import (
 // carries as a skeleton alone keeps no text and cannot be opened.
 //
 // The log is the truth for a document opened this way. Before a transform,
-// a merge, kapi info or kapi pack reads the cache, the cache's copy of each
+// a merge, kapi unpack --list or kapi pack reads the cache, the cache's copy of each
 // edited source is brought to the document's head and its skeleton captured
 // again (syncKpzEdits), so the edit reaches every output and the next pack.
 // An edited source travels in the pack with its bytes, because a skeleton

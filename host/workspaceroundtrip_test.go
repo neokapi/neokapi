@@ -212,7 +212,7 @@ func infoCmd(t *testing.T, jsonOut bool) *EnvCommand {
 	return cmd
 }
 
-// TestProjectInfoDescribesTheArchiveParts: `kapi info` in a project must name
+// TestProjectInfoDescribesTheArchiveParts: `kapi pack --dry-run` in a project must name
 // every part a snapshot carries, and say what it omits — that is the whole point
 // of being able to ask before packing.
 func TestProjectInfoDescribesTheArchiveParts(t *testing.T) {
@@ -357,7 +357,7 @@ func TestPackUnpackRoundTrip(t *testing.T) {
 
 // TestUnpackWithoutSourceLeavesSourcesAlone: `pack` without --with-source
 // carries identity + skeleton only, so unpacking must not fabricate source
-// files. The omission is documented in `kapi info`; this holds it true.
+// files. The omission is documented in `kapi pack --dry-run`; this holds it true.
 func TestUnpackWithoutSourceLeavesSourcesAlone(t *testing.T) {
 	src := writeArchiveProject(t)
 	seedExtraction(t, src)
@@ -488,10 +488,11 @@ func tmEntries(t *testing.T, root string) map[string]map[string]string {
 }
 
 // TestProjectAndArchiveInfoAgree is the round-trip check a user can run: the
-// parts `kapi info` lists for a project and the parts it lists for that
-// project's snapshot must be the same parts, present in the same places, with
+// parts `kapi pack --dry-run` lists for a project and the parts `kapi unpack
+// --list` lists for that project's snapshot must be the same parts, present in
+// the same places, with
 // the same counts and the same words. Two reports that disagree would mean pack
-// did not carry what info promised.
+// did not carry what the dry run promised.
 func TestProjectAndArchiveInfoAgree(t *testing.T) {
 	root := writeArchiveProject(t)
 	seedExtraction(t, root)

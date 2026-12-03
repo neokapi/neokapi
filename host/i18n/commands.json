@@ -1154,7 +1154,7 @@
             },
             "short": "Inline Codes Remove"
           },
-          "long": "Execute any CLI-visible registry tool on files: one tool, one pass, no\nguardrails around it. The top-level verbs are porcelain workflows over this\nlayer: 'kapi translate' wraps recycle → translate → checks, 'kapi up'\nbrings a whole project up to date, 'kapi check' verifies, 'kapi stats' measures.\nReach for exec when you want exactly one tool's behavior: a bare\n'exec translate' with no Memory pass, a single 'exec term-check', a format\nconverter. The verb pairs with 'kapi run \u003cflow\u003e' the way 'kapi tools' pairs\nwith 'kapi flows': run composes a pipeline, exec executes one tool.\n\nIn a project that declares a redaction policy, a tool that calls a model reads\nevery block, and each translation beside it, with the policy's rules applied.\nThe rules apply as well to everything it sends with them: term rules, the voice\nprofile, the content memory's previous version and the instruction. Its output\ncarries the original values. A policy that detects entities stops the run,\nbecause no step ahead of the tool finds them.\n\nOn a redacted .kpz package (one kapi extract wrote under a redaction policy)\na tool reads and writes the placeholders the package holds, and never the\nwithheld values: those stay in the package's vault until kapi merge restores\nthem. In a project that declares a collection's or an item's policy, a tool\nthat calls a model runs over a package only when it is a redacted package\nkapi extract --format kpz wrote in this project.\n\nDiscover tools and their options with 'kapi tools list' and\n'kapi tools schema \u003cname\u003e'.",
+          "long": "Execute any CLI-visible registry tool on files: one tool, one pass, no\nguardrails around it. The top-level verbs are porcelain workflows over this\nlayer: 'kapi translate' wraps recycle → translate → checks, 'kapi up'\nbrings a whole project up to date, 'kapi check' verifies, 'kapi inspect --stats' measures.\nReach for exec when you want exactly one tool's behavior: a bare\n'exec translate' with no Memory pass, a single 'exec term-check', a format\nconverter. The verb pairs with 'kapi run \u003cflow\u003e' the way 'kapi tools' pairs\nwith 'kapi flows': run composes a pipeline, exec executes one tool.\n\nIn a project that declares a redaction policy, a tool that calls a model reads\nevery block, and each translation beside it, with the policy's rules applied.\nThe rules apply as well to everything it sends with them: term rules, the voice\nprofile, the content memory's previous version and the instruction. Its output\ncarries the original values. A policy that detects entities stops the run,\nbecause no step ahead of the tool finds them.\n\nOn a redacted .kpz package (one kapi extract wrote under a redaction policy)\na tool reads and writes the placeholders the package holds, and never the\nwithheld values: those stay in the package's vault until kapi merge restores\nthem. In a project that declares a collection's or an item's policy, a tool\nthat calls a model runs over a package only when it is a redacted package\nkapi extract --format kpz wrote in this project.\n\nDiscover tools and their options with 'kapi tools list' and\n'kapi tools schema \u003cname\u003e'.",
           "media-refine": {
             "flags": {
               "api-key": {
@@ -2760,6 +2760,16 @@
             "short": "XML Validation"
           }
         },
+        "explain": {
+          "example": "  kapi explain\n  kapi explain docs/guide.md\n  kapi explain docs/guide.md --json",
+          "flags": {
+            "project": {
+              "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+            }
+          },
+          "long": "Show where the project stands, or one file with what applies to it.\n\nWith no path, kapi explain prints the project: the files kapi reads, the blocks in\nthem, the rules in force, the findings kapi check reports, and the\nsuggestions waiting for you in kapi rules. The first run on a project with\nno rules files the patterns in its files as suggestions. Inside a project,\nkapi with no command prints the same. The last line names the next step: the\nfirst of deciding the suggestions, fixing what fails, connecting an assistant\nand sharing the rules that is left, or kapi check once all are done.\n\nWith a path, kapi explain prints the file's blocks in order, each one named the way\nkapi check and kapi inspect name it. A finding is marked with carets under the\nwords it is about, and the rules that hold in the file follow the blocks. A\nfile the project does not read as content is shown too, without rules.\n\n--json gives the same as data.",
+          "short": "Show the project's files, rules and findings, or one file with the rules that apply and each finding in place"
+        },
         "extract": {
           "example": "  kapi extract -p kapi.yaml --no-memory\n  kapi extract -p kapi.yaml --target-lang fr\n  kapi extract -p kapi.yaml --target-lang fr,de,es\n  kapi extract src/*.json -o work.kpz --target-lang fr,qps   # ad-hoc .kpz workspace",
           "flags": {
@@ -2923,29 +2933,7 @@
           }
         },
         "info": {
-          "example": "  kapi info              # the project: what a snapshot would capture\n  kapi info handoff.kpz  # the archive: what it holds",
-          "flags": {
-            "color": {
-              "usage": "colorize output: auto, always, never"
-            },
-            "jq": {
-              "usage": "filter JSON output through a jq expression (implies --json)"
-            },
-            "json": {
-              "usage": "Output in JSON format"
-            },
-            "output-format": {
-              "usage": "Output format: text (alias: table), json, yaml"
-            },
-            "project": {
-              "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
-            },
-            "text": {
-              "usage": "Output in text format (default)"
-            }
-          },
-          "long": "With no argument, reports the project in scope: its languages, how many files\nit tracks, and the parts a `kapi pack` snapshot would capture, each with\nwhether it is present and how many items it holds, plus what the snapshot\ndeliberately leaves out (regenerable caches, credentials, sync tokens).\n\nWith a .kpz argument, reports that archive. A project snapshot is reported as the\nsame parts, in the same words, so comparing the two is the round-trip check. A\nworkspace .kpz (the ad-hoc parcel with a working cache) instead reports its\ndocuments, locales, and whether the cache holds work not yet packed back.\n\nBoth forms support --output-format json|yaml.",
-          "short": "Report a project's packable state, or a .kpz archive's contents"
+          "short": "Retired: prints the command that replaces it"
         },
         "init": {
           "flags": {
@@ -2984,7 +2972,7 @@
           "short": "Scaffold a new kapi project in the current directory"
         },
         "inspect": {
-          "example": "  kapi inspect report.docx\n  kapi inspect --jsonl 'docs/**/*.md' | jq '{ref, rev}'\n  kapi inspect --output-format yaml report.dclg.xml\n  kapi inspect report.docx --render html,markdown   # each block rendered per format\n  kapi inspect -p site/kapi.yaml site/docs/guide.md\n  cat page.html | kapi inspect -f html",
+          "example": "  kapi inspect report.docx\n  kapi inspect --jsonl 'docs/**/*.md' | jq '{ref, rev}'\n  kapi inspect --output-format yaml report.dclg.xml\n  kapi inspect report.docx --render html,markdown   # each block rendered per format\n  kapi inspect -p site/kapi.yaml site/docs/guide.md\n  kapi inspect --stats report.docx                  # blocks, words, characters, segments\n  kapi inspect --stats --output-format json 'docs/**/*.md' | jq '.total.words'\n  cat page.html | kapi inspect -f html",
           "flags": {
             "encoding": {
               "usage": "charset the input is read in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)"
@@ -3004,11 +2992,17 @@
             "render": {
               "usage": "also render each block to these formats (html, markdown, asciidoc) under \"projected\""
             },
+            "source-lang": {
+              "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
+            },
+            "stats": {
+              "usage": "print blocks, words, characters and segments per file and in total, with a by-role breakdown, instead of the records"
+            },
             "target-lang": {
               "usage": "target language (e.g. fr, de-DE); one per run"
             }
           },
-          "long": "Read each file into one record per content block. Any format, whether a Word\ndocument, a JSON catalog, Markdown or HTML, yields the same shape, so an agent\nor a script can read content and send edits back to the same blocks with kapi\napply:\n\n  ref         the block's reference, {\"doc\", \"block\", \"edition\"}, to copy into\n              an operation's \"at\"\n  rev         the revision of the block's text, to send as \"if_match\"\n  text        the text, with inline codes as \u003cx id=\"…\"/\u003e placeholders\n  codes       each inline code by the id its placeholder shows: its type,\n              its attributes, and the attributes an edit may change\n  structures  each plural or select, with the path to each branch and the\n              branch's text\n  editions    the block's other editions, each with its revision and text,\n              and the status the file records for it where it keeps one\n  ops         the operations the block accepts\n  role, level the block's structural role (heading, list-item, table-cell,\n              …) and nesting level\n  layer       the layer the block sits on when it is not the body: furniture\n              for page headers, footers and slide masters, metadata for\n              speaker notes and comments\n  visibility  hidden for text the file does not show, such as a hidden\n              sheet, column, row or slide\n\nInside a project (the one -p names, or the one found from the working\ndirectory) a file is named by its project-relative path and read with the\nformat and configuration the recipe binds, and each declared translation is\nlisted among the editions. A file outside the project is named by its absolute\npath. A bilingual file whose reader has to be told the language of the\ntranslation it holds, such as a PO catalog, lists it with --target-lang. A\nsource file whose comments are what kapi edits in it lists each comment, keyed\nas kapi check reports it (func/Parse).\n\nPrints a JSON array by default; --output-format yaml emits a YAML sequence, and\n--jsonl streams one JSON object per line (JSONL) for piping into a script.\n\nPositional paths take glob patterns (`**` recurses) and directories, expanded\nby kapi itself. Inside a project, no FILE means the project's tracked content;\nFILE \"-\" reads standard input.",
+          "long": "Read each file into one record per content block. Any format, whether a Word\ndocument, a JSON catalog, Markdown or HTML, yields the same shape, so an agent\nor a script can read content and send edits back to the same blocks with kapi\napply:\n\n  ref         the block's reference, {\"doc\", \"block\", \"edition\"}, to copy into\n              an operation's \"at\"\n  rev         the revision of the block's text, to send as \"if_match\"\n  text        the text, with inline codes as \u003cx id=\"…\"/\u003e placeholders\n  codes       each inline code by the id its placeholder shows: its type,\n              its attributes, and the attributes an edit may change\n  structures  each plural or select, with the path to each branch and the\n              branch's text\n  editions    the block's other editions, each with its revision and text,\n              and the status the file records for it where it keeps one\n  ops         the operations the block accepts\n  role, level the block's structural role (heading, list-item, table-cell,\n              …) and nesting level\n  layer       the layer the block sits on when it is not the body: furniture\n              for page headers, footers and slide masters, metadata for\n              speaker notes and comments\n  visibility  hidden for text the file does not show, such as a hidden\n              sheet, column, row or slide\n\nInside a project (the one -p names, or the one found from the working\ndirectory) a file is named by its project-relative path and read with the\nformat and configuration the recipe binds, and each declared translation is\nlisted among the editions. A file outside the project is named by its absolute\npath. A bilingual file whose reader has to be told the language of the\ntranslation it holds, such as a PO catalog, lists it with --target-lang. A\nsource file whose comments are what kapi edits in it lists each comment, keyed\nas kapi check reports it (func/Parse).\n\nPrints a JSON array by default; --output-format yaml emits a YAML sequence, and\n--jsonl streams one JSON object per line (JSONL) for piping into a script.\n\n--stats prints counts instead of records: total and translatable blocks, word\nand character counts (with and without spaces), segments, and a breakdown by\nstructural role (heading, paragraph, list-item, table-cell, …), per file and\nin total. Word, character and segment counts cover the translatable content;\nblock and role counts cover the whole document. It prints a table by default;\n--output-format json|yaml emits the structured record. kapi ls --stats gives\nthe same counts for each file a project tracks.\n\nPositional paths take glob patterns (`**` recurses) and directories, expanded\nby kapi itself. Inside a project, no FILE means the project's tracked content;\nFILE \"-\" reads standard input.",
           "short": "Read any format into content blocks, with the references and revisions an edit names"
         },
         "kcat": {
@@ -3028,14 +3022,7 @@
         },
         "long": "kapi reads any format into one content model, checks the content against the\nproject's rules, and writes edits back faithfully. It holds the project's\ncontext, such as its terms and its voice, which its checks and AI tools apply.",
         "look": {
-          "example": "  kapi look\n  kapi look docs/guide.md\n  kapi look docs/guide.md --json",
-          "flags": {
-            "project": {
-              "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
-            }
-          },
-          "long": "See where the project stands, or read one file with what applies to it.\n\nWith no path, look prints the project: the files kapi reads, the blocks in\nthem, the rules in force, the findings kapi check reports, and the\nsuggestions waiting for you in kapi rules. The first look at a project with\nno rules files the patterns in its files as suggestions. Inside a project,\nkapi with no command prints the same. The last line names the next step: the\nfirst of deciding the suggestions, fixing what fails, connecting an assistant\nand sharing the rules that is left, or kapi check once all are done.\n\nWith a path, look prints the file's blocks in order, each one named the way\nkapi check and kapi inspect name it. A finding is marked with carets under the\nwords it is about, and the rules that hold in the file follow the blocks. A\nfile the project does not read as content is shown too, without rules.\n\n--json gives the same as data.",
-          "short": "See the project, or one file with its rules and findings in place"
+          "short": "Retired: prints the command that replaces it"
         },
         "ls": {
           "flags": {
@@ -3481,10 +3468,13 @@
           "short": "Open this folder in Kapi Desktop"
         },
         "pack": {
-          "example": "  kapi pack -o snapshot.kpz   # a kapi project\n  kapi pack work.kpz         # eject a .kpz workspace's cache",
+          "example": "  kapi pack -o snapshot.kpz   # a kapi project\n  kapi pack --dry-run         # what a snapshot would capture\n  kapi pack work.kpz          # eject a .kpz workspace's cache",
           "flags": {
             "color": {
               "usage": "colorize output: auto, always, never"
+            },
+            "dry-run": {
+              "usage": "write nothing; report what a snapshot would capture and what it leaves out"
             },
             "jq": {
               "usage": "filter JSON output through a jq expression (implies --json)"
@@ -3511,7 +3501,7 @@
               "usage": "embed raw source bytes in the .kpz (default: identity + skeleton only)"
             }
           },
-          "long": "Snapshot a kapi project's working state (the block-store overlays, the\nauthoritative content memory, and the terms store) into a portable .kpz.\nRegenerable caches and secrets are excluded. Move the snapshot to another\nmachine and \"kapi unpack\" it to resume work there.",
+          "long": "Snapshot a kapi project's working state (the block-store overlays, the\nauthoritative content memory, and the terms store) into a portable .kpz.\nRegenerable caches and secrets are excluded. Move the snapshot to another\nmachine and \"kapi unpack\" it to resume work there.\n\n--dry-run writes nothing and reports what a snapshot would capture: the\nproject's languages, how many files it tracks, and each part with whether it\nis present and how many items it holds, plus what the snapshot deliberately\nleaves out (regenerable caches, credentials, sync tokens). \"kapi unpack\n--list\" reports an archive in the same words, so comparing the two is the\nround-trip check.",
           "short": "Snapshot a kapi project's working state into a .kpz"
         },
         "plugin": {
@@ -4003,23 +3993,7 @@
           "short": "Show where a checkout's state is stored, and import state into it"
         },
         "stats": {
-          "example": "  kapi stats report.docx\n  kapi stats 'src/**'                       # every file under src, any depth\n  kapi stats --output-format json 'docs/**/*.md' | jq '.total.words'\n  kapi stats                                # inside a project: its tracked content\n  cat page.html | kapi stats -f html",
-          "flags": {
-            "encoding": {
-              "usage": "charset the input is read in; a byte-order mark in the file wins (default: the project's defaults.encoding, then UTF-8)"
-            },
-            "engine": {
-              "usage": "format engine for detected files: native or a plugin name (default: native, then plugins)"
-            },
-            "format": {
-              "usage": "input format (default: auto-detect by extension/content)"
-            },
-            "source-lang": {
-              "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)"
-            }
-          },
-          "long": "Summarize the content of one or more files: total and translatable blocks,\nword and character counts (with and without spaces), segments, and a breakdown\nby structural role (heading, paragraph, list-item, table-cell, …). Any format, whether\na Word document, a JSON catalog, Markdown or HTML, yields the same shape.\n\nWord, character, and segment counts cover the translatable content; block and\nrole counts cover the whole document. Prints a human table by default;\n--output-format json|yaml emits the structured record for piping into a pipeline.\n\nPositional paths accept glob patterns and directories, expanded by kapi itself.\nQuote the pattern and `**` recurses identically in every shell. Inside a project,\nno FILE means the project's tracked content; FILE \"-\" reads standard input.",
-          "short": "Summarize content metrics for files: blocks, words, characters, segments, by role"
+          "short": "Retired: prints the command that replaces it"
         },
         "status": {
           "flags": {
@@ -4543,7 +4517,7 @@
           }
         },
         "unpack": {
-          "example": "  kapi unpack snapshot.kpz",
+          "example": "  kapi unpack snapshot.kpz\n  kapi unpack --list handoff.kpz   # what the archive holds",
           "flags": {
             "color": {
               "usage": "colorize output: auto, always, never"
@@ -4553,6 +4527,9 @@
             },
             "json": {
               "usage": "Output in JSON format"
+            },
+            "list": {
+              "usage": "write nothing; report what the archive holds"
             },
             "output-format": {
               "usage": "Output format: text (alias: table), json, yaml"
@@ -4564,6 +4541,7 @@
               "usage": "Output in text format (default)"
             }
           },
+          "long": "Rehydrate a project's working state from a .kpz snapshot into the local\nstate directory.\n\n--list writes nothing and reports what the archive holds. A project snapshot\nis reported as the parts \"kapi pack --dry-run\" names, in the same words, so\ncomparing the two is the round-trip check. A workspace .kpz (the ad-hoc parcel\nwith a working cache) instead reports its documents, locales, and whether the\ncache holds work not yet packed back.",
           "short": "Rehydrate a project's working state from a .kpz snapshot"
         },
         "up": {

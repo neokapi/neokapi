@@ -273,8 +273,8 @@ func TestOneLanguageProject_NamesNoLanguageWork(t *testing.T) {
 		{name: "kapi help", args: []string{"help"}},
 		{name: "kapi", args: nil},
 		{name: "kapi status", args: []string{"status"}},
-		{name: "kapi look", args: []string{"look"}},
-		{name: "kapi look <path>", args: []string{"look", filepath.Join(root, "docs", "berths.md")}},
+		{name: "kapi " + ExplainVerb, args: []string{ExplainVerb}},
+		{name: "kapi " + ExplainVerb + " <path>", args: []string{ExplainVerb, filepath.Join(root, "docs", "berths.md")}},
 		{name: "kapi fix --help", args: []string{"fix", "--help"}},
 		{name: "kapi rules --help", args: []string{"rules", "--help"}},
 		{name: "kapi rules list", args: []string{"rules", "list"}},
@@ -307,7 +307,7 @@ func TestOneLanguageProject_NamesNoLanguageWork(t *testing.T) {
 // TestFreshOneLanguageProject_StatusNamesTheNextStep: a project `kapi init`
 // just scaffolded has no content and no target language. Its status is one
 // source line naming the command that adds content, never an empty report.
-// `kapi look` prints that line in place of the Overview's counts, and bare `kapi`
+// `kapi explain` prints that line in place of the Overview's counts, and bare `kapi`
 // prints it above its hint. None names language work.
 func TestFreshOneLanguageProject_StatusNamesTheNextStep(t *testing.T) {
 	isolateHelp(t)
@@ -324,7 +324,7 @@ func TestFreshOneLanguageProject_StatusNamesTheNextStep(t *testing.T) {
 		args []string
 	}{
 		{name: "kapi status", args: []string{"status"}},
-		{name: "kapi look", args: []string{"look"}},
+		{name: "kapi " + ExplainVerb, args: []string{ExplainVerb}},
 		{name: "kapi", args: nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

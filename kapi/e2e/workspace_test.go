@@ -248,16 +248,16 @@ func TestKpzCacheDirtyAndPack(t *testing.T) {
 	src := writeWS(t, dir, "app.json", `{"a":"Hello world"}`)
 	work := filepath.Join(dir, "work.kpz")
 	kapi(t, "extract", src, "-o", work, "--target-lang", "qps")
-	assert.Contains(t, kapi(t, "info", work), "clean")
+	assert.Contains(t, kapi(t, "unpack", "--list", work), "clean")
 
 	before := readFileBytes(t, work)
 	kapi(t, "pseudo-translate", work) // cache only
 	assert.Equal(t, before, readFileBytes(t, work), "a transform must not rewrite the .kpz")
-	assert.Contains(t, kapi(t, "info", work), "dirty")
+	assert.Contains(t, kapi(t, "unpack", "--list", work), "dirty")
 
 	kapi(t, "pack", work)
 	assert.NotEqual(t, before, readFileBytes(t, work), "pack must rewrite the .kpz")
-	assert.Contains(t, kapi(t, "info", work), "clean")
+	assert.Contains(t, kapi(t, "unpack", "--list", work), "clean")
 }
 
 // TestKpzAutoPack verifies --pack ejects to the .kpz as part of the transform.
@@ -267,7 +267,7 @@ func TestKpzAutoPack(t *testing.T) {
 	work := filepath.Join(dir, "work.kpz")
 	kapi(t, "extract", src, "-o", work, "--target-lang", "qps")
 	kapi(t, "pseudo-translate", work, "--pack")
-	assert.Contains(t, kapi(t, "info", work), "clean", "--pack must leave the workspace clean")
+	assert.Contains(t, kapi(t, "unpack", "--list", work), "clean", "--pack must leave the workspace clean")
 }
 
 // TestKpzHandoff verifies a packed .kpz at a new path rebuilds its cache from

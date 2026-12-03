@@ -113,7 +113,7 @@ Source is stored as identity + a round-trip skeleton by default; `--with-source`
 
 ### What a snapshot contains {#what-a-snapshot-carries}
 
-`kapi info` lists this for the project in the current directory (before you pack it) and for an archive you have been handed. Both list the same parts:
+`kapi pack --dry-run` lists this for the project in the current directory before you pack it, and `kapi unpack --list` lists it for an archive you have been handed. Both list the same parts:
 
 | Part | What it is |
 | --- | --- |
@@ -128,16 +128,16 @@ Source is stored as identity + a round-trip skeleton by default; `--with-source`
 A snapshot leaves out the checkout's `work/cache/` (parse cache, extractions and collections, which kapi regenerates), credentials (they are stored in the OS keychain) and server sync tokens. It contains only state kapi cannot recompute, with no secrets and no derived data. A part with nothing in it is absent from the archive.
 
 ```bash
-kapi info                        # this project: what a snapshot would capture
-kapi info handoff.kpz            # this archive: what it contains
-kapi info --output-format json   # either form, machine-readable
+kapi pack --dry-run                        # this project: what a snapshot would capture
+kapi unpack --list handoff.kpz             # this archive: what it contains
+kapi pack --dry-run --output-format json   # either, machine-readable
 ```
 
 Each part reports whether it is present and how many items it contains, measured the way `pack` collects it. `sources` counts what the extraction manifests record, not what the recipe tracks, so a project that has never been extracted reports none. A part that is absent says what would produce it.
 
-A *workspace* `.kpz` is the ad-hoc parcel with a shadow cache. `kapi info work.kpz` on one reports its documents, locales and whether the cache contains work not yet packed back into the file.
+A *workspace* `.kpz` is the ad-hoc parcel with a shadow cache. `kapi unpack --list work.kpz` on one reports its documents, locales and whether the cache contains work not yet packed back into the file.
 
-`pack` writes exactly the parts `info` lists and `unpack` restores exactly those parts: the content memory, the terms, the blocks and overlays, the skeletons, and, with `--with-source`, the raw source files, which `unpack` writes back into the tree without overwriting anything already there. To check the round trip, compare `kapi info` on a project with `kapi info` on its snapshot. `pack` refuses to write an archive with no content.
+`pack` writes exactly the parts `pack --dry-run` lists and `unpack` restores exactly those parts: the content memory, the terms, the blocks and overlays, the skeletons, and, with `--with-source`, the raw source files, which `unpack` writes back into the tree without overwriting anything already there. To check the round trip, compare `kapi pack --dry-run` on a project with `kapi unpack --list` on its snapshot. `pack` refuses to write an archive with no content.
 
 ## Do the modes mix?
 

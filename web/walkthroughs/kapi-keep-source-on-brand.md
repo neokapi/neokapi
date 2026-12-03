@@ -9,7 +9,7 @@ scenes:
     duration_budget_seconds: 45
     fixtures: []
     smoke_contract:
-      - kapi stats product-page.md
+      - kapi inspect --stats product-page.md
 ---
 
 ## Story
@@ -22,7 +22,7 @@ guide to draft tone and style edits, then write them with `kapi apply`.
 
 ## Scene 1 — keep-source-on-brand (terminal)
 
-Survey `product-page.md` with `kapi stats`, check it against `voice.yaml` with
+Survey `product-page.md` with `kapi inspect --stats`, check it against `voice.yaml` with
 `kapi check --profile-file` (human table, then `--json`), and substitute the
 forbidden and competitor terms with `kapi voice rewrite`. A failing finding
 makes `kapi check` exit 3, and the closing beat notes that this is the same loop

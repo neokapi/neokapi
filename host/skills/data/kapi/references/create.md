@@ -28,11 +28,11 @@ from an existing binary file and edit it in place ([edit.md](edit.md)).
 ## 2. Parse it as the first check
 
 Reading the file back is the first verification that what you wrote is
-well-formed and says what you intend. `kapi stats` summarizes it; `kapi inspect`
+well-formed and says what you intend. `kapi inspect --stats` summarizes it; `kapi inspect`
 shows it block by block, the same structured view a reader or RAG pipeline sees:
 
 ```bash
-kapi stats draft.md --json
+kapi inspect --stats draft.md --json
 kapi inspect draft.md --jsonl
 ```
 

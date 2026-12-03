@@ -45,7 +45,7 @@ export function parseArgv(line: string): string[] {
 
 /**
  * parseArgv, with a leading `kapi` stripped. The docs write commands as the user
- * would type them (`kapi stats file.json`), but the wasm entry point takes argv
+ * would type them (`kapi inspect --stats file.json`), but the wasm entry point takes argv
  * without the binary name.
  */
 export function parseCommand(cmd: string): string[] {

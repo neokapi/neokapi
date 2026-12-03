@@ -10,7 +10,7 @@ import (
 
 // RuleTally counts the rules in force across the places of a project, each
 // rule once however many places hold it. It is the rule count an Overview
-// reports: `kapi look`, the desktop and the platform add each place's rules
+// reports: `kapi explain`, the desktop and the platform add each place's rules
 // to one tally, so the three report the same number for the same project.
 //
 // A place contributes its word rules (the list [SayThisNotThat] builds there),

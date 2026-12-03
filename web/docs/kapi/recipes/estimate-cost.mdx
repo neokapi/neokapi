@@ -29,7 +29,7 @@ Ask the sizing question directly:
 
 > How big is translating `docs/` into French and Japanese: words, and a rough cost at $0.08/word?
 
-The assistant runs `kapi stats --json` over the content, multiplies out the rate you gave, and can subtract what the content memory already covers ([leverage first](/kapi/recipes/pre-translate-from-memory)) so the estimate reflects only the work that remains. In a project it runs `kapi up --plan --json` instead, which already nets out the memory and reports a token estimate per language.
+The assistant runs `kapi inspect --stats --json` over the content, multiplies out the rate you gave, and can subtract what the content memory already covers ([leverage first](/kapi/recipes/pre-translate-from-memory)) so the estimate reflects only the work that remains. In a project it runs `kapi up --plan --json` instead, which already nets out the memory and reports a token estimate per language.
 
 </TabItem>
 <TabItem value="cli" label="CLI">
@@ -37,12 +37,12 @@ The assistant runs `kapi stats --json` over the content, multiplies out the rate
 Point at a file or a glob; per-file rows plus a grand total:
 
 ```bash
-kapi stats messages.json
-kapi stats --json ./locales/*.json
-kapi stats --json docs/*.md          # blocks, words, characters, segments, by-role breakdown
+kapi inspect --stats messages.json
+kapi inspect --stats --json ./locales/*.json
+kapi inspect --stats --json docs/*.md          # blocks, words, characters, segments, by-role breakdown
 ```
 
-For every flag and the field-by-field JSON output, see [`kapi stats`](/reference/commands/stats).
+For every flag and the field-by-field JSON output, see [`kapi inspect --stats`](/reference/commands/inspect).
 
 **In a project**, `kapi up --plan` is the estimate that matters: a dry run of the loop that lists, per language, the blocks missing, stale and unanswered, how many the content memory matches exactly, how many the project store already has a draft for, how many the flow would draft, and a token estimate for those, with no writes, no provider calls and no keys:
 

@@ -361,8 +361,8 @@ export const compassHandoff: Lab = {
     {
       id: "info",
       title: "What is inside",
-      narration: "kapi info reads the parcel without unpacking it.",
-      command: "kapi info compass.kpz",
+      narration: "kapi unpack --list reads the parcel without unpacking it.",
+      command: "kapi unpack --list compass.kpz",
       expect: ["blocks", "memory", "terms"],
     },
   ],

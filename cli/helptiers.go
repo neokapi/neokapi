@@ -59,7 +59,7 @@ const workGroupID = "work"
 // workLeads are listed first in the Work group on the root help, in this
 // order. A name no command registers is passed over. The rest of the group,
 // and every other group, follows in cobra's alphabetical order.
-var workLeads = []string{"look", "check", "fix", "rules", "connect", "share", "open"}
+var workLeads = []string{ExplainVerb, "check", "fix", "rules", "connect", "share", "open"}
 
 // ordered returns the root's commands with workLeads first. A subcommand's
 // help lists its commands as cobra sorts them.

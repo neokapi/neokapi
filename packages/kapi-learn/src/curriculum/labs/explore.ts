@@ -503,7 +503,7 @@ export const freeTerminal: Lab = {
   chapters: [],
   tryNext: [
     "kapi --help",
-    "kapi stats src/en.json",
+    "kapi inspect --stats src/en.json",
     "kapi inspect page.html",
     "kapi pseudo-translate notes.md -o notes.qps.md",
     "kapi inspect app.properties | head -20",

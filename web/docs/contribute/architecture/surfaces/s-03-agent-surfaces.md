@@ -358,7 +358,7 @@ rewrites the text and returns a change set whose operations copy `ref` into
 
 **Creating new content.** With no frozen source, the assistant authors in a
 *generative* format, one whose writer can produce a document from the content
-model alone, and uses `kapi inspect` or `kapi stats` to parse it back as the
+model alone, and uses `kapi inspect` or `kapi inspect --stats` to parse it back as the
 first check, then `kapi check` as the voice-and-terminology gate, revising until
 green. Binary office formats are editable but not generative: authored
 elsewhere, edited in place.

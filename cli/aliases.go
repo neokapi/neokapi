@@ -87,6 +87,8 @@ type (
 
 const (
 	AgentHostCodex           = host.AgentHostCodex
+	ExplainVerb              = host.ExplainVerb
+	CmdExplain               = host.CmdExplain
 	VoiceProfileTemplate     = host.VoiceProfileTemplate
 	ConvergeMaxPassesDefault = host.ConvergeMaxPassesDefault
 	DefaultVoiceSimilarity   = host.DefaultVoiceSimilarity

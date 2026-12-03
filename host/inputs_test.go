@@ -14,7 +14,7 @@ import (
 // withTerminalStdin makes the resolver treat stdin as an interactive
 // terminal for the duration of the test. Under `go test` stdin is always
 // redirected, so without this seam the exact condition behind the reported
-// `kapi stats` hang can never be reproduced.
+// `kapi inspect --stats` hang can never be reproduced.
 func withTerminalStdin(t *testing.T) {
 	t.Helper()
 	prev := stdinIsPipe
@@ -46,7 +46,7 @@ func envCmd(t *testing.T) (*EnvCommand, *bytes.Buffer) {
 }
 
 // TestResolveInputs_TerminalStdinNeverBlocks is the regression guard for the
-// reported hang: `kapi stats` from a directory with no project, on a terminal,
+// reported hang: `kapi inspect --stats` from a directory with no project, on a terminal,
 // used to block on stdin with no indication. It must now report what it wants.
 func TestResolveInputs_TerminalStdinNeverBlocks(t *testing.T) {
 	t.Setenv("KAPI_NO_PROJECT", "1")
@@ -56,12 +56,12 @@ func TestResolveInputs_TerminalStdinNeverBlocks(t *testing.T) {
 	cmd, _ := envCmd(t)
 	a := &App{}
 
-	files, err := a.ResolveInputs(cmd, nil, InputOptions{Command: "kapi stats"})
+	files, err := a.ResolveInputs(cmd, nil, InputOptions{Command: "kapi inspect --stats"})
 	require.Error(t, err)
 	require.ErrorIs(t, err, ErrNoInput)
 	assert.Nil(t, files)
 	assert.Equal(t, ExitUsage, ExitCode(cmd, err), "no input is a usage error")
-	assert.Contains(t, err.Error(), "kapi stats")
+	assert.Contains(t, err.Error(), "kapi inspect --stats")
 	assert.Contains(t, err.Error(), "standard input", "the message must say how to feed it stdin")
 }
 
@@ -73,7 +73,7 @@ func TestResolveInputs_PipedStdinIsRead(t *testing.T) {
 	withPipedStdin(t)
 
 	cmd, _ := envCmd(t)
-	files, err := (&App{}).ResolveInputs(cmd, nil, InputOptions{Command: "kapi stats"})
+	files, err := (&App{}).ResolveInputs(cmd, nil, InputOptions{Command: "kapi inspect --stats"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{StdinName}, files)
 }
@@ -90,7 +90,7 @@ func TestResolveInputs_ProjectContentBeatsStdin(t *testing.T) {
 	withPipedStdin(t)
 
 	cmd, stderr := envCmd(t)
-	files, err := (&App{}).ResolveInputs(cmd, nil, InputOptions{Command: "kapi stats"})
+	files, err := (&App{}).ResolveInputs(cmd, nil, InputOptions{Command: "kapi inspect --stats"})
 	require.NoError(t, err)
 	require.Len(t, files, 1)
 	assert.Contains(t, files[0], "en.json")
@@ -107,7 +107,7 @@ func TestResolveInputs_QuietSuppressesTheNotice(t *testing.T) {
 	t.Chdir(dir)
 
 	cmd, stderr := envCmd(t)
-	files, err := (&App{Quiet: true}).ResolveInputs(cmd, nil, InputOptions{Command: "kapi stats"})
+	files, err := (&App{Quiet: true}).ResolveInputs(cmd, nil, InputOptions{Command: "kapi inspect --stats"})
 	require.NoError(t, err)
 	require.Len(t, files, 1)
 	assert.Empty(t, stderr.String())
@@ -123,7 +123,7 @@ func TestResolveInputs_EmptyProjectSaysSo(t *testing.T) {
 	withPipedStdin(t)
 
 	cmd, _ := envCmd(t)
-	_, err := (&App{}).ResolveInputs(cmd, nil, InputOptions{Command: "kapi stats"})
+	_, err := (&App{}).ResolveInputs(cmd, nil, InputOptions{Command: "kapi inspect --stats"})
 	require.Error(t, err)
 	require.ErrorIs(t, err, ErrNoInput)
 	assert.Contains(t, err.Error(), "tracks no content")

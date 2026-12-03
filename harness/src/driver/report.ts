@@ -103,7 +103,7 @@ function renderTermCheck(data: any): string {
 }
 
 function renderStats(data: any): string {
-  // `kapi stats --json` emits { files: [...], total: {...} }; fall back to a
+  // `kapi inspect --stats --json` emits { files: [...], total: {...} }; fall back to a
   // flat record so older captures still render.
   const total = data.total ?? data;
   const words = total.words ?? total.word_count ?? 0;
@@ -111,7 +111,7 @@ function renderStats(data: any): string {
   const chars = total.characters ?? total.chars ?? 0;
   return SHELL(
     "Content stats",
-    `<h1>Translation scope</h1><div class="sub">kapi stats · planning a localization job</div>
+    `<h1>Translation scope</h1><div class="sub">kapi inspect --stats · planning a localization job</div>
      <div class="card"><div style="display:flex;gap:56px">
        <div><div class="big">${Number(words).toLocaleString()}</div><div class="label">translatable words</div></div>
        <div><div class="big">${Number(segs).toLocaleString()}</div><div class="label">segments</div></div>
