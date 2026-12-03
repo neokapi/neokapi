@@ -89,10 +89,9 @@ collections:
 // A second `kapi up` over a project the first one converged does nothing: it
 // changes no byte of the project tree, its state under .kapi/ included, or of
 // the workspace under the data root, where the content memory, terms and
-// context graph live. The one exception is the two "last opened" stamps of
-// the workspace registry (workspaceStamps), so the registry database is
-// compared row by row; every other file is compared byte for byte. A run that
-// rewrites a target, a cache entry or a store with equal content but a new
+// context graph live. Every file is compared byte for byte, the workspace
+// registry included: re-opening a project registers it without writing when
+// nothing about the registration changed. A run that rewrites a target, a cache entry or a store with equal content but a new
 // timestamp inside it fails here.
 //
 // The first run must have done the work and report what it produced. The
@@ -274,17 +273,14 @@ func snapshotUpProject(t *testing.T, dir, dataRoot string) (tree, data map[strin
 }
 
 // assertUpProjectUnchanged checks that a run changed no file of the project
-// or the data root, and no row of the workspace registry beyond its
-// last-opened stamps.
+// or the data root, and no row of the workspace registry.
 func assertUpProjectUnchanged(t *testing.T, dir, dataRoot string, beforeTree, beforeData map[string]string, beforeRows map[string][]string) {
 	t.Helper()
 	assertUnchanged(t, "project", beforeTree, snapshotTree(t, dir))
 	afterData := snapshotTree(t, dataRoot)
-	delete(beforeData, workspaceDB)
-	delete(afterData, workspaceDB)
 	assertUnchanged(t, "data root", beforeData, afterData)
 	assert.Equal(t, beforeRows, workspaceRows(t, filepath.Join(dataRoot, workspaceDB)),
-		"the run changed a row of the workspace registry beyond its last-opened stamps")
+		"the run changed a row of the workspace registry")
 }
 
 // A language held for review on one run and released on the next (here the
@@ -338,23 +334,12 @@ func assertUnchanged(t *testing.T, root string, before, after map[string]string)
 	}
 }
 
-// workspaceStamps are the columns of the workspace registry that record when
-// a project was last opened: workspace_projects.last_active and
-// workspace_checkouts.seen_at. Every run opens the project, so every run
-// stamps them; core/workspace writes them on purpose without moving the
-// operation log, so that looking at a project changes nothing a reader of the
-// workspace answers from. They are the only values this test lets change.
-var workspaceStamps = map[string]string{
-	"workspace_projects":  "last_active",
-	"workspace_checkouts": "seen_at",
-}
-
-// workspaceDB is the registry database under the data root, compared by its
-// rows rather than its bytes because of workspaceStamps.
+// workspaceDB is the registry database under the data root. Its rows are
+// compared as well as its bytes, so a failure names the row that changed.
 const workspaceDB = "workspaces/default/workspace.db"
 
-// workspaceRows reads every row of every table of the database at path, with
-// the workspaceStamps columns blanked, from a copy so the original is never
+// workspaceRows reads every row of every table of the database at path, from
+// a copy so the original is never
 // opened.
 func workspaceRows(t *testing.T, path string) map[string][]string {
 	t.Helper()
@@ -395,10 +380,6 @@ func workspaceRows(t *testing.T, path string) map[string][]string {
 			require.NoError(t, rs.Scan(ptrs...))
 			fields := make([]string, len(cols))
 			for i, c := range cols {
-				if workspaceStamps[table] == c {
-					fields[i] = c + "=<stamp>"
-					continue
-				}
 				fields[i] = fmt.Sprintf("%s=%v", c, vals[i])
 			}
 			out[table] = append(out[table], strings.Join(fields, " "))
