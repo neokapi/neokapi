@@ -3,13 +3,17 @@ package project
 import (
 	"bytes"
 	"encoding/gob"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/neokapi/neokapi/core/rootpath"
 )
 
 // KeepContentIndex keeps the directory listings content resolution reads in
@@ -66,11 +70,62 @@ type contentIndexFile struct {
 // serves is opened: it hands the walk names, and the walk decides each link
 // as it does for a directory it reads.
 type dirListings struct {
-	path    string
-	stored  map[string]listedDir
-	visited map[string]listedDir
-	dirty   bool
-	mu      sync.Mutex
+	// root is the project directory the walk lists beneath, and cache the
+	// directory the index is kept in.
+	root, cache string
+	stored      map[string]listedDir
+	visited     map[string]listedDir
+	dirty       bool
+	mu          sync.Mutex
+	// open holds a root on each directory on the walk's current path, from
+	// the project directory down, so a directory is stated through its
+	// parent's root with one call. The walk lists directories depth first, on
+	// one goroutine.
+	open []openDir
+}
+
+// openDir is a root on one directory of the walk's current path.
+type openDir struct {
+	abs  string
+	root *os.Root
+}
+
+// lstat states the directory abs without following a link at it, through a
+// root on its parent when the parent is on the walk's current path, and
+// through the project root otherwise. A directory it states is put on the
+// path.
+func (l *dirListings) lstat(abs string) (fs.FileInfo, error) {
+	parent := filepath.Dir(abs)
+	for len(l.open) > 0 && l.open[len(l.open)-1].abs != parent {
+		top := l.open[len(l.open)-1]
+		_ = top.root.Close()
+		l.open = l.open[:len(l.open)-1]
+	}
+	if len(l.open) == 0 {
+		if abs != l.root {
+			return rootpath.Stat(l.root, abs)
+		}
+		r, err := os.OpenRoot(abs)
+		if err != nil {
+			return nil, err
+		}
+		st, err := r.Stat(".")
+		if err != nil {
+			_ = r.Close()
+			return nil, err
+		}
+		l.open = append(l.open, openDir{abs: abs, root: r})
+		return st, nil
+	}
+	base := filepath.Base(abs)
+	st, err := l.open[len(l.open)-1].root.Lstat(base)
+	if err != nil || !st.IsDir() {
+		return st, err
+	}
+	if r, err := l.open[len(l.open)-1].root.OpenRoot(base); err == nil {
+		l.open = append(l.open, openDir{abs: abs, root: r})
+	}
+	return st, nil
 }
 
 // openDirListings loads the content index of the project at projectDir. nil
@@ -79,13 +134,14 @@ func openDirListings(projectDir string) *dirListings {
 	if !KeepContentIndex || os.Getenv("KAPI_NO_CONTENT_INDEX") != "" || projectDir == "" {
 		return nil
 	}
-	l := &dirListings{
-		path:    filepath.Join(LayoutAt(projectDir).CacheDir(), contentIndexFileName),
-		visited: map[string]listedDir{},
-	}
-	if data, err := os.ReadFile(l.path); err == nil {
+	l := &dirListings{root: projectDir, cache: LayoutAt(projectDir).CacheDir(), visited: map[string]listedDir{}}
+	// The index is read and written through a root on the cache directory,
+	// which sits in the checkout's state under the data root.
+	if cache, err := os.OpenRoot(l.cache); err == nil {
+		data, rerr := cache.ReadFile(contentIndexFileName)
+		_ = cache.Close()
 		var f contentIndexFile
-		if gob.NewDecoder(bytes.NewReader(data)).Decode(&f) == nil && f.Format == contentIndexFormat {
+		if rerr == nil && gob.NewDecoder(bytes.NewReader(data)).Decode(&f) == nil && f.Format == contentIndexFormat {
 			l.stored = f.Dirs
 		}
 	}
@@ -96,7 +152,7 @@ func openDirListings(projectDir string) *dirListings {
 // current, and otherwise with read, recording what read returns.
 func (l *dirListings) readDir(abs string, read func(string) ([]os.DirEntry, error)) ([]os.DirEntry, error) {
 	recorded := time.Now().UnixNano()
-	st, serr := os.Lstat(abs)
+	st, serr := l.lstat(abs)
 	isDir := serr == nil && st.IsDir()
 	var mtime int64
 	var ino uint64
@@ -148,6 +204,10 @@ func (l *dirListings) close() {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	for _, d := range l.open {
+		_ = d.root.Close()
+	}
+	l.open = nil
 	if !l.dirty {
 		for abs := range l.stored {
 			if _, ok := l.visited[abs]; !ok {
@@ -163,25 +223,21 @@ func (l *dirListings) close() {
 	if err := gob.NewEncoder(&buf).Encode(contentIndexFile{Format: contentIndexFormat, Dirs: l.visited}); err != nil {
 		return
 	}
-	dir := filepath.Dir(l.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return
-	}
-	tmp, err := os.CreateTemp(dir, contentIndexFileName+".*")
+	// The index joins a cache directory another part of kapi made; a
+	// resolution creates no directory, so a run that only looks (`kapi run
+	// --explain`) leaves a checkout with no state as it found it.
+	cache, err := os.OpenRoot(l.cache)
 	if err != nil {
 		return
 	}
-	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
+	defer cache.Close()
+	tmp := contentIndexFileName + "." + strconv.Itoa(os.Getpid()) + "." + strconv.FormatInt(time.Now().UnixNano(), 36)
+	if err := cache.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
+		_ = cache.Remove(tmp)
 		return
 	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmp.Name())
-		return
-	}
-	if err := os.Rename(tmp.Name(), l.path); err != nil {
-		_ = os.Remove(tmp.Name())
+	if err := cache.Rename(tmp, contentIndexFileName); err != nil {
+		_ = cache.Remove(tmp)
 	}
 }
 
@@ -189,20 +245,23 @@ func (l *dirListings) close() {
 func (d listedDir) entries(abs string) []os.DirEntry {
 	out := make([]os.DirEntry, len(d.Names))
 	for i, name := range d.Names {
-		out[i] = listedEntry{dir: abs, name: name, typ: d.Types[i]}
+		out[i] = listedEntry{name: name, typ: d.Types[i]}
 	}
 	return out
 }
 
-// listedEntry is a directory entry the content index recorded.
+// listedEntry is a directory entry the content index recorded: its name and
+// type, which are what the walk reads of an entry.
 type listedEntry struct {
-	dir, name string
-	typ       fs.FileMode
+	name string
+	typ  fs.FileMode
 }
 
-func (e listedEntry) Name() string      { return e.name }
-func (e listedEntry) IsDir() bool       { return e.typ.IsDir() }
-func (e listedEntry) Type() fs.FileMode { return e.typ }
-func (e listedEntry) Info() (fs.FileInfo, error) {
-	return os.Lstat(filepath.Join(e.dir, e.name))
-}
+// errNotRecorded is what Info returns for an entry the index listed: the
+// index records an entry's name and type, and nothing else about it.
+var errNotRecorded = errors.New("the content index records an entry's name and type only")
+
+func (e listedEntry) Name() string               { return e.name }
+func (e listedEntry) IsDir() bool                { return e.typ.IsDir() }
+func (e listedEntry) Type() fs.FileMode          { return e.typ }
+func (e listedEntry) Info() (fs.FileInfo, error) { return nil, errNotRecorded }

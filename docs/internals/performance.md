@@ -114,12 +114,16 @@ only the directories that changed are read. The walk is otherwise the one
 and the link rules apply to the names as they do to names it reads. A
 directory swapped for a link changes its parent's listing, which is read
 again, and the walk decides the link there. The index hands the walk names
-and opens nothing.
+and opens nothing. Each directory is stated through a root on its parent,
+which the walk holds for the directories on its current path, so a link on
+the way never leads the check out of the project.
 
 The index is written only when a resolution changed it: a listing read that
 differs from the recorded one, a recorded listing that can now be trusted, or
-a directory the walk no longer reaches. On this repository it takes the
-content resolution from 250 ms to 75 ms. Every surface built on host keeps it
+a directory the walk no longer reaches. It joins a cache directory that
+another part of kapi made, so a run that only looks (`kapi run --explain`)
+creates no state. On this repository it takes the content resolution from
+250 ms to about 80 ms. Every surface built on host keeps it
 (`project.KeepContentIndex`); `KAPI_NO_CONTENT_INDEX=1` switches it off.
 
 ## The project snapshot
@@ -128,8 +132,10 @@ content resolution from 250 ms to 75 ms. Every surface built on host keeps it
 fingerprint of what it was computed from, at
 `<checkout>/work/cache/snapshots.db` (`host/projectsnapshot.go`), and serve
 it again while the fingerprint is unchanged. A served run reads no file and
-resolves no governance: on this repository, a warm `explain` takes 0.22 s
-and a warm `check` 0.35 s.
+resolves no governance: on this repository, a warm `explain` takes 0.31 s
+and a warm `check` 0.46 s, of which decoding the stored report is 0.1 s. The
+input files are stated through roots on their directories, a directory at a
+time, and the stores through roots on theirs.
 
 **The fingerprint** holds:
 

@@ -25,6 +25,8 @@ func indexWalk(t *testing.T, root string, patterns []string, indexed bool) ([][]
 		prev := KeepContentIndex
 		KeepContentIndex = true
 		t.Cleanup(func() { KeepContentIndex = prev })
+		// The index joins a cache directory another part of kapi made.
+		require.NoError(t, os.MkdirAll(LayoutAt(root).CacheDir(), 0o755))
 		opts.listings = openDirListings(root)
 		require.NotNil(t, opts.listings)
 	}
@@ -115,6 +117,25 @@ func TestContentIndex_DoesNotTrustARecentListing(t *testing.T) {
 	_, _ = indexWalk(t, root, []string{"*.md"}, true)
 	_, read := indexWalk(t, root, []string{"*.md"}, true)
 	assert.Positive(t, read, "a directory modified within the racy window is read again")
+}
+
+// A resolution creates no directory: with no cache directory yet, the index
+// is not written.
+func TestContentIndex_CreatesNoDirectory(t *testing.T) {
+	t.Setenv("KAPI_NO_CONTENT_INDEX", "")
+	prev := KeepContentIndex
+	KeepContentIndex = true
+	t.Cleanup(func() { KeepContentIndex = prev })
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a.md"), nil, 0o644))
+	ageDirs(t, root)
+	l := openDirListings(root)
+	_, err = ExpandGlobs(root, []string{"*.md"}, GlobOptions{FilesOnly: true, listings: l})
+	require.NoError(t, err)
+	l.close()
+	_, err = os.Stat(LayoutAt(root).CacheDir())
+	assert.True(t, os.IsNotExist(err), "the cache directory is not created")
 }
 
 // Switched off, the index is neither read nor written.

@@ -250,7 +250,19 @@ var snapshotIgnoredEnv = map[string]bool{"KAPI_CPUPROFILE": true, "KAPI_TRACE": 
 // project's governance, decisions and context are kept in.
 func (a *App) projectFingerprint(ctx context.Context, s *projectSnapshot) (projectFingerprint, bool) {
 	taken := time.Now().UnixNano()
-	recipe, err := os.ReadFile(s.in.recipe)
+	// The project's files are reached through a root on the project
+	// directory, as the check cache reaches them, so a link that leads out of
+	// the project is never followed.
+	realRoot, err := filepath.EvalSymlinks(s.root)
+	if err != nil {
+		return projectFingerprint{}, false
+	}
+	fsroot, err := os.OpenRoot(realRoot)
+	if err != nil {
+		return projectFingerprint{}, false
+	}
+	defer fsroot.Close()
+	recipe, err := fsroot.ReadFile(filepath.Base(s.in.recipe))
 	if err != nil {
 		return projectFingerprint{}, false
 	}
@@ -272,7 +284,12 @@ func (a *App) projectFingerprint(ctx context.Context, s *projectSnapshot) (proje
 	}
 	sort.Strings(env)
 
-	files := statFiles(s.in.files)
+	dirs := newDirRoots(fsroot)
+	defer dirs.closeAll()
+	files, ok := statFiles(dirs, s.root, s.in.files)
+	if !ok {
+		return projectFingerprint{}, false
+	}
 	stores, storeFiles := a.storeStamps(s.root)
 	newest := int64(0)
 	for _, list := range [][]fileStamp{files, stores} {
@@ -317,30 +334,54 @@ func (a *App) projectFingerprint(ctx context.Context, s *projectSnapshot) (proje
 }
 
 // statFiles stamps each file by its size, modification time and file number,
-// in parallel and in the order given. A file that does not exist is stamped
-// as gone, so a translation appearing changes the fingerprint.
-func statFiles(paths []string) []fileStamp {
+// in parallel and in the order given, through a root on its directory. A file
+// that does not exist is stamped as gone, so a translation appearing changes
+// the fingerprint. false when a file lies outside the project, which the
+// snapshot does not hold.
+func statFiles(dirs *dirRoots, root string, paths []string) ([]fileStamp, bool) {
 	out := make([]fileStamp, len(paths))
+	rels := make([]string, len(paths))
+	for i, p := range paths {
+		rel, err := filepath.Rel(root, p)
+		if err != nil || !filepath.IsLocal(rel) {
+			return nil, false
+		}
+		rels[i] = rel
+	}
+	// The files are stated a directory at a time, each worker taking a run
+	// of the order, so a directory's root is opened once rather than once
+	// per file the content order interleaves with another directory's.
+	order := make([]int, len(paths))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(x, y int) bool { return filepath.Dir(rels[order[x]]) < filepath.Dir(rels[order[y]]) })
 	workers := min(len(paths), 8)
+	chunk := (len(paths) + workers - 1) / max(workers, 1)
 	var wg sync.WaitGroup
 	for w := range workers {
 		wg.Go(func() {
-			for i := w; i < len(paths); i += workers {
-				out[i] = stampFile(paths[i], paths[i])
+			for _, i := range order[min(w*chunk, len(order)):min((w+1)*chunk, len(order))] {
+				out[i] = stampInfo(dirs.lstat(rels[i])).as(paths[i])
 			}
 		})
 	}
 	wg.Wait()
-	return out
+	return out, true
 }
 
-// stampFile stamps the file at path, recorded under name.
-func stampFile(path, name string) fileStamp {
-	st, err := os.Lstat(path)
+// stampInfo stamps a file from what a stat of it returned.
+func stampInfo(st fs.FileInfo, err error) fileStamp {
 	if err != nil {
-		return fileStamp{Path: name, Gone: true}
+		return fileStamp{Gone: true}
 	}
-	return fileStamp{Path: name, Mode: st.Mode().Type(), Size: st.Size(), Mtime: st.ModTime().UnixNano(), Ino: project.FileNumber(st)}
+	return fileStamp{Mode: st.Mode().Type(), Size: st.Size(), Mtime: st.ModTime().UnixNano(), Ino: project.FileNumber(st)}
+}
+
+// as is the stamp recorded under name.
+func (f fileStamp) as(name string) fileStamp {
+	f.Path = name
+	return f
 }
 
 // stampLog stamps a SQLite write-ahead log by its size and its header, and
@@ -348,15 +389,15 @@ func stampFile(path, name string) fileStamp {
 // opened, so its time moves with every run that reads the database; a write
 // appends frames, which changes its size, and a log restarted from its
 // beginning carries new salts in its header.
-func stampLog(path string) fileStamp {
-	st := stampFile(path, path)
+func stampLog(r *os.Root, rel, name string) fileStamp {
+	st := stampInfo(r.Lstat(rel)).as(name)
 	st.Mtime, st.Ino = 0, 0
 	if st.Gone {
 		return st
 	}
-	f, err := os.Open(path)
+	f, err := r.Open(rel)
 	if err != nil {
-		return fileStamp{Path: path, Gone: true}
+		return fileStamp{Path: name, Gone: true}
 	}
 	defer f.Close()
 	header := make([]byte, 32)
@@ -368,25 +409,34 @@ func stampLog(path string) fileStamp {
 // storeStamps stamps every file of the stores a project's results read: the
 // workspace (the registry, the operation log and each project's context
 // store), the configuration directory (named terms stores and the settings),
-// and the checkout's state (the project store) apart from its caches. It
-// returns the stamps, in path order, and the databases among them.
+// and the checkout's state (the project store) apart from its caches. Each
+// store is read through a root on its directory. It returns the stamps, in
+// path order, and the databases among them.
 func (a *App) storeStamps(root string) ([]fileStamp, []string) {
 	layout := project.LayoutAt(root)
-	cache := layout.CacheDir()
 	var stamps []fileStamp
 	var dbs []string
 	for _, dir := range []string{a.ensureProjectStores().workspaceRootFor(root), ConfigDir(), layout.LocalStateDir()} {
-		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		r, err := os.OpenRoot(dir)
+		if err != nil {
+			continue
+		}
+		cache := ""
+		if rel, err := filepath.Rel(dir, layout.CacheDir()); err == nil && filepath.IsLocal(rel) {
+			cache = filepath.ToSlash(rel)
+		}
+		_ = fs.WalkDir(r.FS(), ".", func(rel string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil //nolint:nilerr // a store that cannot be read is stamped as what can be
 			}
 			if d.IsDir() {
-				if path == cache {
-					return filepath.SkipDir
+				if rel == cache {
+					return fs.SkipDir
 				}
 				return nil
 			}
-			name := d.Name()
+			name, path := d.Name(), filepath.Join(dir, filepath.FromSlash(rel))
+			native := filepath.FromSlash(rel)
 			if strings.HasSuffix(name, ".lock") || strings.HasSuffix(name, "-shm") {
 				return nil
 			}
@@ -394,17 +444,18 @@ func (a *App) storeStamps(root string) ([]fileStamp, []string) {
 				// An empty log holds no write: the database reads as it would
 				// without one, which is how a run that has not opened it yet
 				// finds it.
-				if st := stampLog(path); !st.Gone && st.Size > 0 {
+				if st := stampLog(r, native, path); !st.Gone && st.Size > 0 {
 					stamps = append(stamps, st)
 				}
 				return nil
 			}
-			stamps = append(stamps, stampFile(path, path))
+			stamps = append(stamps, stampInfo(r.Lstat(native)).as(path))
 			if strings.HasSuffix(name, ".db") {
 				dbs = append(dbs, path)
 			}
 			return nil
 		})
+		_ = r.Close()
 	}
 	return stamps, dbs
 }
