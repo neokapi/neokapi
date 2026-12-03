@@ -59,7 +59,9 @@ it("retries a failed engine load and honors a sample selected during loading", a
     vol: { exists: () => false, writeFile: mocks.write, mkdirp: vi.fn() },
   });
   await screen.findByText("Terminal ready");
-  await waitFor(() => expect(mocks.run).toHaveBeenCalledWith("kapi inspect --stats chosen.json", false));
+  await waitFor(() =>
+    expect(mocks.run).toHaveBeenCalledWith("kapi inspect --stats chosen.json", false),
+  );
   expect(mocks.boot).toHaveBeenCalledTimes(2);
   expect(mocks.write.mock.calls[0][0]).toBe("/project/chosen.json");
   expect(Array.from(mocks.write.mock.calls[0][1])).toEqual([123, 125]);
