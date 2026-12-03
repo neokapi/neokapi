@@ -276,7 +276,7 @@ func (a *App) checkProjectSources(cmd Command) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load project: %w", err)
 	}
-	files, err := a.projectSourceFilesIn(CmdContext(cmd), proj, filepath.Dir(projectPath))
+	files, err := a.checkProjectSourcesBound(cmd, proj, filepath.Dir(projectPath))
 	if err != nil {
 		return nil, err
 	}
@@ -291,6 +291,25 @@ func (a *App) checkProjectSources(cmd Command) ([]string, error) {
 		}
 	}
 	return files, nil
+}
+
+// checkProjectSourcesBound lists the project's source files. When it resolves
+// them itself, it binds each file's format from the same resolution, so the
+// check does not resolve the project's content a second time to bind them.
+func (a *App) checkProjectSourcesBound(cmd Command, proj *project.KapiProject, root string) ([]string, error) {
+	ctx := CmdContext(cmd)
+	if rs, ok := ctx.Value(resolvedSourcesKey{}).(*resolvedSources); ok && rs.root == root {
+		return slices.Clone(rs.files), nil
+	}
+	pctx := project.NewProjectContext(proj, filepath.Join(root, "x.kapi"))
+	resolved, err := pctx.ResolveContent(a.FormatReg)
+	if err != nil {
+		return nil, err
+	}
+	if _, bound := ctx.Value(checkFormatsKey{}).(*checkFormats); !bound && a.FormatFlag == "" {
+		useCheckFormats(cmd, checkFormatsFrom(proj, pctx.ProjectDir, resolved))
+	}
+	return sourcePaths(resolved), nil
 }
 
 // checkSpelling is how a check of the whole project names the source file at
@@ -477,6 +496,9 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	var diags []check.Diagnostic
 	totalBlocks := 0
 	target := check.Target{Kind: "file"}
+	// snap keeps the report of a check of the whole project, served again
+	// while nothing it was computed from has changed.
+	var snap *projectSnapshot
 
 	if targetFile != "" {
 		// Bilingual l10n mode (opt-in): a single source + its translated target.
@@ -562,9 +584,19 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 		if wholeProject && req.project == nil {
 			if recipe, rerr := ResolveProjectPath(cmd); rerr == nil {
 				cache = a.openCheckCache(checkCacheRun{recipe: recipe, validateMode: validateMode, opts: opts})
+				// The Overview counts each file's blocks from the check's
+				// files as they pass, so a check it runs is not served whole.
+				if cache != nil && overview == nil {
+					snap = a.openProjectSnapshot(ctx, snapshotInputs{purpose: "check", recipe: recipe, files: absPaths(args), run: cache.runKey})
+				}
 			}
 		}
 		defer cache.close()
+		defer snap.close()
+		var kept checkKept
+		if snap.lookup(&kept) {
+			return kept.serve(a, cmd), nil
+		}
 		var checked []string
 		// Files are read and analyzed concurrently, each by one worker with
 		// an execution of its own, and taken up here in their order: the
@@ -674,7 +706,48 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 	report := execution.report(ctx, a, cmd, target, diags)
 	unread.Report(&report)
 	unread.warn(a, cmd)
+	if snap != nil {
+		a.recordProjectSnapshot(ctx, snap, checkKept{Report: report, Warnings: unread.warnLines()})
+	}
 	return report, nil
+}
+
+// checkKept is a check of the whole project as the project snapshot keeps
+// it: the report, and the warnings the run wrote about content it could not
+// read.
+type checkKept struct {
+	Report   check.Report `json:"report"`
+	Warnings []string     `json:"warnings,omitempty"`
+}
+
+// serve is the report a run served from the snapshot returns. The warnings
+// are written as the run that computed it wrote them, and the evaluation
+// carries this run's time. The usage counts the run recorded are not
+// recorded again: a snapshot is kept only from a run that left the stores as
+// it found them.
+func (k checkKept) serve(a *App, cmd Command) check.Report {
+	if !a.Quiet {
+		for _, line := range k.Warnings {
+			fmt.Fprint(cmd.ErrOrStderr(), line)
+		}
+	}
+	report := k.Report
+	if report.Evaluation != nil {
+		report.Evaluation.At = evaluationClock().UTC().Format(time.RFC3339)
+	}
+	return report
+}
+
+// absPaths makes each path absolute against the working directory.
+func absPaths(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		}
+		out[i] = p
+	}
+	return out
 }
 
 // checkedFile is what checking one file of a run produced: the options it was

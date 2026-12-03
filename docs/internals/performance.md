@@ -68,15 +68,12 @@ Round one removed work that a single run repeated:
 
 ## What still costs time
 
-- **Little is kept between runs.** The parse cache (content hash,
-  modification time and size per file) replays an unchanged file instead of
-  parsing it, and the check cache replays a whole-project check's findings per
-  file. The content resolution, the coverage tally and the review queue are
-  computed again each time.
-- **Per-file work on a warm run.** A replayed check still resolves each
-  file's governance and stats each file, and the review queue reads every
-  source and translation through the parse cache; see
-  [`kapi explain`](#kapi-explain).
+- **After an edit.** A change to one file misses the project snapshot, and
+  the run then pays the per-file work of a warm run: each file's governance
+  and freshness in the check, and every source and translation the review
+  queue reads through the parse cache; see [`kapi explain`](#kapi-explain).
+- **`kapi status`.** It keeps no snapshot, and computes the coverage and the
+  review queue each time.
 - **Start-up.** A project command spends about 150 ms before it runs, most of
   it plugin discovery and project setup. A command with nothing to do still
   pays it.
@@ -88,13 +85,12 @@ Round one removed work that a single run repeated:
 
 Each step is judged by `make perf-budget` before and after.
 
-1. **A persistent project index.** Keep the file inventory in the checkout's
-   state: each file's modification time, size and collection. A directory
-   whose modification time has not changed is not read again, and a git
-   checkout can take its file list from the git index. Single-file commands
-   and the content resolution become near-free.
+1. **A persistent project index.** Done for the directory listings; see
+   [The content index](#the-content-index). A git checkout could take its
+   file list from the git index.
 2. **A check result cache.** Done for a check of the whole project; see
-   [The check cache](#the-check-cache).
+   [The check cache](#the-check-cache), and for the whole result of `explain`
+   and `check`, [The project snapshot](#the-project-snapshot).
 3. **Cached summaries.** Keep the coverage tally and the review queue per
    collection and locale, keyed by their inputs, and update them as blocks
    change.
@@ -104,6 +100,90 @@ Each step is judged by `make perf-budget` before and after.
    the MCP server already stay running and can hold the index in memory. A
    background process for the command line is the last resort: it brings
    staleness and lifecycle problems of its own.
+
+## The content index
+
+Content resolution keeps each directory's listing in the checkout's state, at
+`<checkout>/work/cache/content-index.gob` (`core/project/listings.go`), and
+lists a directory from it while the directory is the one recorded: a
+directory, not a link, with the same modification time and file number, and a
+modification time older than the recording by two seconds. Creating,
+removing or renaming an entry changes its directory's modification time, so
+only the directories that changed are read. The walk is otherwise the one
+`ExpandGlobs` always runs: the excludes, the ignore rules, the claims order
+and the link rules apply to the names as they do to names it reads. A
+directory swapped for a link changes its parent's listing, which is read
+again, and the walk decides the link there. The index hands the walk names
+and opens nothing.
+
+The index is written only when a resolution changed it: a listing read that
+differs from the recorded one, a recorded listing that can now be trusted, or
+a directory the walk no longer reaches. On this repository it takes the
+content resolution from 250 ms to 75 ms. Every surface built on host keeps it
+(`project.KeepContentIndex`); `KAPI_NO_CONTENT_INDEX=1` switches it off.
+
+## The project snapshot
+
+`kapi explain` and a check of the whole project keep their result beside a
+fingerprint of what it was computed from, at
+`<checkout>/work/cache/snapshots.db` (`host/projectsnapshot.go`), and serve
+it again while the fingerprint is unchanged. A served run reads no file and
+resolves no governance: on this repository, a warm `explain` takes 0.22 s
+and a warm `check` 0.35 s.
+
+**The fingerprint** holds:
+
+- the build (as the check cache names it) and every plugin's fingerprint;
+- the recipe's path and bytes, the working directory, the data and
+  configuration directories, the run's format, encoding and source language,
+  and every `KAPI_*` variable except `KAPI_CPUPROFILE` and `KAPI_TRACE`;
+- the result's own inputs: for `explain`, the content resolution (each file's
+  path, format and claiming entries); for `check`, the check cache's run key;
+- each file the result reads, by size, modification time and file number:
+  the resolved content, every translation the units name, present or not,
+  and the ignore files at the root;
+- every file of the stores: the workspace (the registry, the operation log,
+  each project's context store), the configuration directory (named terms
+  stores and settings) and the checkout's state apart from its caches. A
+  write-ahead log is held by its size and header, because it is created each
+  time its database opens, and an empty one is left out. A kept or dropped
+  rule, a review decision and a `kapi context sync` pull each write the
+  operation log, so each changes the fingerprint.
+
+A fingerprint is trusted only when every input is older than it by two
+seconds. A result is recorded only from a run whose fingerprint was trusted
+and unchanged when it ended, so a run that wrote to a store (usage counts, a
+first suggestions pass) records nothing, and the next run records the result.
+
+**Time.** Governance depends on the instant a run resolves it at: a recipe
+profile's window, and the `valid_from` and `valid_to` the terms, the graph
+edges and the context operations carry. A recorded result holds every such
+boundary the recipe and the stores name, read when the stores change: the
+columns of those names in every store database, and the keys of those names
+in the JSON of payload and property columns. A result computed at one
+instant is served at another only when no boundary lies between them.
+
+**What is served.** For `explain`, the files, the counts, the rules and the
+languages line; the suggestions and the steps are read each time. For a
+check, the report, with this run's time in its evaluation, and the warnings
+the run wrote about content it could not read. The usage counts the check
+records are not recorded again, which is right because a snapshot is kept
+only from a run that left the stores as it found them.
+
+**Not kept:** a check of named files or of a diff, a check the Overview runs
+(it counts blocks from the check's files as they pass), `--target`,
+`--voice`, and any run with the check cache off. `KAPI_NO_PROJECT_SNAPSHOT=1`
+switches the snapshot off alone.
+
+`host/projectsnapshot_test.go` requires a served Overview and a served check
+to equal one computed without any cache, and requires a run to compute again
+after each change the snapshot must notice: an edited file of the same size,
+an added, renamed and deleted file, a new translation, a changed ignore file
+and recipe, a kept rule, a review decision, another build, and a validity
+window closing between two runs. `core/project/listings_test.go` holds the
+content index to the same equivalence over added, removed and renamed files
+and directories, a directory replaced by a file, and a directory replaced by
+a link out of the root.
 
 ## The check cache
 

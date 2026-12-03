@@ -435,13 +435,24 @@ func (u *UnreadSet) settle(g *verifyGateResult, skipped []string, readNothing bo
 // that checked it and found nothing, and this is the line a person at a
 // terminal sees.
 func (u *UnreadSet) warn(a *App, cmd Command) {
-	if u.empty() || a.Quiet {
+	if a.Quiet {
 		return
 	}
-	readers, files := u.byReader()
-	for _, r := range readers {
-		fmt.Fprintf(cmd.ErrOrStderr(),
-			"warning: no reader for %s, so %s was not %s; %s\n",
-			r.what, named(files[r]), u.verb(), installClause(r.plugin))
+	for _, line := range u.warnLines() {
+		fmt.Fprint(cmd.ErrOrStderr(), line)
 	}
+}
+
+// warnLines are the lines warn writes, one per reader.
+func (u *UnreadSet) warnLines() []string {
+	if u.empty() {
+		return nil
+	}
+	readers, files := u.byReader()
+	lines := make([]string, 0, len(readers))
+	for _, r := range readers {
+		lines = append(lines, fmt.Sprintf("warning: no reader for %s, so %s was not %s; %s\n",
+			r.what, named(files[r]), u.verb(), installClause(r.plugin)))
+	}
+	return lines
 }

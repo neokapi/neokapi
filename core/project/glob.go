@@ -89,6 +89,10 @@ type GlobOptions struct {
 	// of root, or names a file that does not exist, is never listed and is
 	// handed to OnUnreadable.
 	LinksAnywhere bool
+
+	// listings, when set, lists a directory whose recorded listing is current
+	// from the content index rather than reading it.
+	listings *dirListings
 }
 
 // ExpandGlobs resolves several patterns against one walk of root and returns
@@ -352,6 +356,14 @@ func (w *globWalker) readDir(abs string) ([]os.DirEntry, error) {
 	if w.opts.LinksAnywhere {
 		return readDirAsNamed(abs)
 	}
+	if w.opts.listings != nil {
+		return w.opts.listings.readDir(abs, w.readDirWithin)
+	}
+	return w.readDirWithin(abs)
+}
+
+// readDirWithin lists the directory abs through the root.
+func (w *globWalker) readDirWithin(abs string) ([]os.DirEntry, error) {
 	return rootpath.ReadDir(w.root, abs)
 }
 

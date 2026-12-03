@@ -141,126 +141,144 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 	pcmd.SetContext(withResolvedSources(CmdContext(pcmd), root, files))
 	formats := a.checkFormatsResolved(pcmd, proj, pctx.ProjectDir, resolved)
 	useCheckFormats(pcmd, formats)
+	// The counts, the rules and the languages line are kept in the project
+	// snapshot and served again while nothing they are computed from has
+	// changed. The suggestions and the steps are read each time.
+	snap := a.openProjectSnapshot(ctx, snapshotInputs{
+		purpose: "explain", recipe: recipe,
+		files: a.lookInputFiles(proj, root, resolved),
+		run:   resolutionDigest(resolved),
+	})
+	defer snap.close()
+	var kept lookKept
+	served := snap.lookup(&kept)
+	if served {
+		kept.restore(out)
+	}
 	// Each file is read once, by the check: the Overview counts the blocks of
 	// the check's read of it, or of the read the check cache recorded for it.
-	err = a.withParseCache(root, func() error {
-		cwd, cwdErr := os.Getwd()
-		checkRoot, checkLang := a.projectRoot(), a.SourceLocale()
-		// A file no format claims is not read, by the Overview or by the
-		// check's reader. Any other file waits for the check, under the name
-		// the check gives it.
-		decided, counted := make([]bool, len(files)), make([]bool, len(files))
-		waiting := map[string][]int{}
-		for i, file := range files {
-			out.Files = append(out.Files, LookFileSummary{Path: projectRel(root, file)})
-			if name, _ := formats.forFile(a, file); name == "" && a.NoReaderFor(file) {
-				out.Files[i].Unread = "no reader for " + cmp.Or(filepath.Ext(file), filepath.Base(file))
-				decided[i] = true
-				continue
+	if !served {
+		err = a.withParseCache(root, func() error {
+			cwd, cwdErr := os.Getwd()
+			checkRoot, checkLang := a.projectRoot(), a.SourceLocale()
+			// A file no format claims is not read, by the Overview or by the
+			// check's reader. Any other file waits for the check, under the name
+			// the check gives it.
+			decided, counted := make([]bool, len(files)), make([]bool, len(files))
+			waiting := map[string][]int{}
+			for i, file := range files {
+				out.Files = append(out.Files, LookFileSummary{Path: projectRel(root, file)})
+				if name, _ := formats.forFile(a, file); name == "" && a.NoReaderFor(file) {
+					out.Files[i].Unread = "no reader for " + cmp.Or(filepath.Ext(file), filepath.Base(file))
+					decided[i] = true
+					continue
+				}
+				spelled := file
+				if cwdErr == nil {
+					spelled = checkSpelling(cwd, file)
+				}
+				waiting[spelled] = append(waiting[spelled], i)
 			}
-			spelled := file
-			if cwdErr == nil {
-				spelled = checkSpelling(cwd, file)
-			}
-			waiting[spelled] = append(waiting[spelled], i)
-		}
-		// unreadable lists the extensions no format claims, in the order of
-		// the files.
-		var unreadable []string
-		for i, file := range files {
-			if decided[i] {
-				unreadable = appendUnique(unreadable, filepath.Ext(file))
-			}
-		}
-		if len(waiting) == 0 {
-			out.Source = &SourceCoverage{Unreadable: unreadable}
-			return nil
-		}
-		// count fills in one file's summary from the read the check made of
-		// it. A file the check did not read under the Overview's arguments is
-		// read here: under the check's arguments, then as the Overview reads
-		// it, which names why it cannot be read.
-		count := func(i int, read *overviewRead) int {
-			counted[i] = true
-			file := files[i]
-			summary := &out.Files[i]
-			name, cfg := formats.forFile(a, file)
-			if cwdErr == nil {
-				spelled := checkSpelling(cwd, file)
-				if n, ok := read.blocksUnder(newReadKey(checkRoot, spelled, name, cfg, checkLang)); ok {
-					summary.Blocks = n
-					return n
+			// unreadable lists the extensions no format claims, in the order of
+			// the files.
+			var unreadable []string
+			for i, file := range files {
+				if decided[i] {
+					unreadable = appendUnique(unreadable, filepath.Ext(file))
 				}
 			}
-			overviewReads.Add(1)
-			var blocks []*model.Block
-			var rerr error
-			readAsChecked := false
-			if cwdErr == nil {
-				if blocks, rerr = a.readBlocksAs(ctx, checkRoot, checkSpelling(cwd, file), name, cfg, checkLang); rerr == nil {
-					readAsChecked = true
+			if len(waiting) == 0 {
+				out.Source = &SourceCoverage{Unreadable: unreadable}
+				return nil
+			}
+			// count fills in one file's summary from the read the check made of
+			// it. A file the check did not read under the Overview's arguments is
+			// read here: under the check's arguments, then as the Overview reads
+			// it, which names why it cannot be read.
+			count := func(i int, read *overviewRead) int {
+				counted[i] = true
+				file := files[i]
+				summary := &out.Files[i]
+				name, cfg := formats.forFile(a, file)
+				if cwdErr == nil {
+					spelled := checkSpelling(cwd, file)
+					if n, ok := read.blocksUnder(newReadKey(checkRoot, spelled, name, cfg, checkLang)); ok {
+						summary.Blocks = n
+						return n
+					}
+				}
+				overviewReads.Add(1)
+				var blocks []*model.Block
+				var rerr error
+				readAsChecked := false
+				if cwdErr == nil {
+					if blocks, rerr = a.readBlocksAs(ctx, checkRoot, checkSpelling(cwd, file), name, cfg, checkLang); rerr == nil {
+						readAsChecked = true
+					}
+				}
+				if !readAsChecked {
+					blocks, rerr = a.readBlocksAs(ctx, root, file, name, cfg, a.SourceLang)
+				}
+				if rerr != nil {
+					summary.Unread = lookUnreadReason(a, file, name, rerr)
+				}
+				summary.Blocks = countLookBlocks(blocks)
+				return summary.Blocks
+			}
+			// The check names each file once, in the order of files, so a name's
+			// first waiting file is the one it means.
+			tally := &overviewTally{onFile: func(file string, read *overviewRead) int {
+				queue := waiting[file]
+				if len(queue) == 0 {
+					return 0
+				}
+				waiting[file] = queue[1:]
+				return count(queue[0], read)
+			}}
+			restore := useOverviewTally(pcmd, tally)  //nolint:contextcheck // the tally joins the values already on pcmd's context (its bound formats), which ctx lacks
+			report, cerr := a.ComputeCheck(pcmd, nil) //nolint:contextcheck // ctx travels on pcmd (NewEnvCommand), which computeCheck reads through CmdContext
+			restore()
+			if cerr != nil {
+				return fmt.Errorf("check the project's content: %w", cerr)
+			}
+			// A file the check did not reach is read here.
+			for i := range files {
+				if !decided[i] && !counted[i] {
+					tally.blocks += count(i, nil)
 				}
 			}
-			if !readAsChecked {
-				blocks, rerr = a.readBlocksAs(ctx, root, file, name, cfg, a.SourceLang)
+			out.Blocks = tally.blocks
+			if out.Blocks == 0 {
+				out.Source = &SourceCoverage{Unreadable: unreadable}
+				return nil
 			}
-			if rerr != nil {
-				summary.Unread = lookUnreadReason(a, file, name, rerr)
+			out.Findings, out.Failing = report.Summary.Findings, report.Summary.Failing
+			byFile := map[string]int{}
+			for _, d := range report.Findings {
+				if d.Location.File != "" {
+					byFile[projectRel(root, cwdAbs(d.Location.File))]++
+				}
 			}
-			summary.Blocks = countLookBlocks(blocks)
-			return summary.Blocks
-		}
-		// The check names each file once, in the order of files, so a name's
-		// first waiting file is the one it means.
-		tally := &overviewTally{onFile: func(file string, read *overviewRead) int {
-			queue := waiting[file]
-			if len(queue) == 0 {
-				return 0
+			for i := range out.Files {
+				out.Files[i].Findings = byFile[out.Files[i].Path]
 			}
-			waiting[file] = queue[1:]
-			return count(queue[0], read)
-		}}
-		restore := useOverviewTally(pcmd, tally)  //nolint:contextcheck // the tally joins the values already on pcmd's context (its bound formats), which ctx lacks
-		report, cerr := a.ComputeCheck(pcmd, nil) //nolint:contextcheck // ctx travels on pcmd (NewEnvCommand), which computeCheck reads through CmdContext
-		restore()
-		if cerr != nil {
-			return fmt.Errorf("check the project's content: %w", cerr)
-		}
-		// A file the check did not reach is read here.
-		for i := range files {
-			if !decided[i] && !counted[i] {
-				tally.blocks += count(i, nil)
-			}
-		}
-		out.Blocks = tally.blocks
-		if out.Blocks == 0 {
-			out.Source = &SourceCoverage{Unreadable: unreadable}
 			return nil
-		}
-		out.Findings, out.Failing = report.Summary.Findings, report.Summary.Failing
-		byFile := map[string]int{}
-		for _, d := range report.Findings {
-			if d.Location.File != "" {
-				byFile[projectRel(root, cwdAbs(d.Location.File))]++
-			}
-		}
-		for i := range out.Files {
-			out.Files[i].Findings = byFile[out.Files[i].Path]
-		}
-		return nil
-	})
+		})
+	}
 	if err != nil {
 		return nil, err
 	}
 
 	if out.Source == nil {
-		prog.Phase("counting rules", 0)
-		out.Rules = a.lookRuleCount(pcmd, proj, root, files)
+		if !served {
+			prog.Phase("counting rules", 0)
+			out.Rules = a.lookRuleCount(pcmd, proj, root, files)
+		}
 		if digest, derr := a.ContextDigest(ctx, ContextDigestRequest{Project: recipe}); derr == nil {
 			out.Suggestions = lookSuggestions(digest)
 			out.Suggests = len(out.Suggestions)
 		}
-		if proj.DeclaresTargetLanguages() {
+		if !served && proj.DeclaresTargetLanguages() {
 			prog.Phase("summarizing languages", 0)
 			out.Languages = a.lookLanguages(ctx, proj, root, recipe, resolved)
 		}
@@ -275,6 +293,9 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 		}
 		out.Steps = screens.OverviewSteps(state)
 	}
+	if !served {
+		a.recordProjectSnapshot(ctx, snap, keepLook(out))
+	}
 
 	slices.SortStableFunc(out.Files, func(x, y LookFileSummary) int {
 		if c := cmp.Compare(y.Findings, x.Findings); c != 0 {
@@ -284,6 +305,67 @@ func (a *App) LookProject(cmd Command) (*LookProject, error) {
 	})
 	out.Next = lookNext(out)
 	return out, nil
+}
+
+// lookKept is the part of the Overview the project snapshot keeps: the parts
+// computed from the content, the governance and the stores.
+type lookKept struct {
+	Files     []LookFileSummary `json:"files"`
+	Blocks    int               `json:"blocks"`
+	Rules     int               `json:"rules"`
+	Findings  int               `json:"findings"`
+	Failing   int               `json:"failing"`
+	Languages *LookLanguages    `json:"languages,omitempty"`
+	Source    *SourceCoverage   `json:"source,omitempty"`
+}
+
+// keepLook is what the snapshot keeps of m.
+func keepLook(m *LookProject) lookKept {
+	return lookKept{Files: m.Files, Blocks: m.Blocks, Rules: m.Rules, Findings: m.Findings, Failing: m.Failing, Languages: m.Languages, Source: m.Source}
+}
+
+// restore puts the kept parts on m.
+func (k lookKept) restore(m *LookProject) {
+	m.Files, m.Blocks, m.Rules, m.Findings, m.Failing, m.Languages, m.Source = k.Files, k.Blocks, k.Rules, k.Findings, k.Failing, k.Languages, k.Source
+	if m.Files == nil {
+		m.Files = []LookFileSummary{}
+	}
+}
+
+// lookInputFiles are the files the Overview reads: the content the project
+// resolved, each translation its units name, present or not, and the ignore
+// files at the root.
+func (a *App) lookInputFiles(proj *project.KapiProject, root string, resolved []project.ResolvedFile) []string {
+	files := make([]string, 0, len(resolved)*2)
+	for _, rf := range resolved {
+		files = append(files, rf.Path)
+	}
+	if proj.DeclaresTargetLanguages() {
+		for _, u := range a.unitsOf(proj, root, resolved, "") {
+			if u.TargetPath != "" {
+				files = append(files, u.TargetPath)
+			}
+		}
+	}
+	return append(files, filepath.Join(root, ".kapiignore"), filepath.Join(root, ".gitignore"))
+}
+
+// resolutionDigest is what content resolution decided for each file: its
+// path, its format and the recipe entries that claim it.
+func resolutionDigest(resolved []project.ResolvedFile) string {
+	type entry struct {
+		Path     string `json:"p"`
+		Format   string `json:"f"`
+		Coll     int    `json:"c"`
+		Item     int    `json:"i"`
+		Comments bool   `json:"m,omitempty"`
+		Only     bool   `json:"o,omitempty"`
+	}
+	entries := make([]entry, len(resolved))
+	for i, rf := range resolved {
+		entries[i] = entry{Path: rf.Path, Format: rf.Format, Coll: rf.CollectionIndex, Item: rf.ItemIndex, Comments: rf.CommentItem != nil, Only: rf.CommentsOnly()}
+	}
+	return digestJSON(entries)
 }
 
 // lookStepCommands is the command that takes each step.
