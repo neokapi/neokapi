@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/neokapi/neokapi/core/reconcile"
 )
@@ -21,18 +22,23 @@ type DocumentIndex struct {
 	byPath map[string]string
 }
 
+// documentIndexReads counts the document indexes read in this process, for
+// the tests that prove a run reads one once.
+var documentIndexReads atomic.Int64
+
 // DocumentIndex reads the project's document identities: the documents this
 // checkout has resolved, and for a path it has not, the key the project's
 // recorded adoptions give it (state.WorkStore.AdoptedDocuments), the earliest
 // adopted first. A fresh checkout therefore names a document the way every
 // other checkout of the project does before it has extracted anything. A
 // project with no store, or a build with none, yields the zero index rather
-// than an error — resolving a decision's scope must not be the thing that
+// than an error: resolving a decision's scope must not be the thing that
 // fails a run.
 func (a *App) DocumentIndex(ctx context.Context, root string) (DocumentIndex, error) {
 	if root == "" {
 		return DocumentIndex{}, nil
 	}
+	documentIndexReads.Add(1)
 	db, err := a.ProjectDB(ctx, root)
 	if err != nil {
 		return DocumentIndex{}, err
@@ -136,28 +142,18 @@ func (a *App) DocumentScope(ctx context.Context, root, sourcePath string) string
 }
 
 // Scope is the document a unit's decisions belong to: the durable key the
-// project resolved for its SOURCE file, or the file's project-relative path
-// where no key is known.
+// project resolved for its SOURCE file, or the key the file's
+// project-relative path derives to where the store holds none.
 //
-// It is half of a decision's identity, not a label beside it. A reader names
-// blocks by what the format gives it, and for prose those names follow position
-// — so every page of a docs collection carries an `h`, a `p` and an `fm_title`,
-// and a decision recorded against the id alone belongs to whichever page was
-// processed last. The source path rather than the target's is what the unit key
-// lives in and what the connector names items by.
+// It is half of a decision's identity. A reader names prose blocks by
+// position, so every page of a docs collection carries an `h`, a `p` and an
+// `fm_title`, and a decision recorded against the id alone would belong to
+// whichever page ran last. The unit key lives in the source path, which is
+// also what the connector names items by.
 //
-// The key rather than the path, because a path is where a document lives and
-// not what it is. Keying on the address means renaming a file detaches every
-// approval inside it, silently — the venue stopped doing that when it learned
-// to reconcile a declared tree, and this is the same fix on the local side.
-// A file the store has no key for is named by the key its path derives to,
-// which is the one the next extraction mints for it. Falling back to the path
-// instead made a project's own committed record unreadable until it had been
-// extracted once: on a fresh clone every decision and every recorded basis is
-// filed under a document key, the store that maps keys to paths is derived and
-// absent, and a run reading paths matched none of them. Deriving the key is
-// exact wherever the store is silent, because silence means nothing prior
-// claims the file and minting is a function of the path.
+// The key is used rather than the path so that renaming a file keeps the
+// approvals inside it. A path with no key in the store derives the key the
+// next extraction mints for it, so a fresh clone reads its committed record.
 func (d DocumentIndex) Scope(root, sourcePath string) string {
 	rel := DecisionScope(root, sourcePath)
 	if key, ok := d.byPath[rel]; ok && key != "" {

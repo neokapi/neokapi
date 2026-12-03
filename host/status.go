@@ -854,41 +854,61 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		// A collection in a format with no installed reader is left out of the
 		// checks and the coverage. The source readiness below names its format
 		// under source.unreadable and warns about it.
-		unread := a.newUnreadSet()
-		prog.Phase("running the project's checks", 0)
-		excl, err := a.loopCheckExclusions(cmd.Context(), cmd, proj, root, units, unread)
-		if err != nil {
-			return fmt.Errorf("run project checks: %w", err)
-		}
-		prog.Phase("counting coverage", len(units))
-		cov, err := a.shipCoverage(cmd.Context(), proj, root, units, excl, unread)
-		if err != nil {
-			return fmt.Errorf("compute coverage: %w", err)
-		}
-
-		// --ship emits the minimal picker manifest (locale → {shippable,
-		// state}) and stops. A build redirects it to ship.json, or writes it
-		// with --emit. The richer coverage report is skipped: this shape is for a
-		// language picker, not a dashboard.
-		if ship, _ := cmd.Flags().GetBool("ship"); ship {
-			prog.Done()
-			unread.warn(a, cmd)
-			return a.emitShipManifest(cmd, BuildShipManifest(cov))
-		}
-
+		ship, _ := cmd.Flags().GetBool("ship")
 		// Source readiness is measured over the project's SOURCE files rather
 		// than the target units: the author's content stands whether or not a
 		// target language carries it anywhere. A monolingual project has no
 		// target units, and the source is the one axis it has.
-		srcUnits, err := a.SourceUnitsFromProject(proj, root)
-		if err != nil {
-			return fmt.Errorf("resolve source content: %w", err)
+		var srcUnits []VerifyUnit
+		if !ship {
+			if srcUnits, err = a.SourceUnitsFromProject(proj, root); err != nil {
+				return fmt.Errorf("resolve source content: %w", err)
+			}
 		}
-		prog.Phase("measuring the source", 0)
-		src, err := a.computeSourceReadiness(cmd.Context(), proj, root, srcUnits)
-		if err != nil {
-			return fmt.Errorf("compute source readiness: %w", err)
+		// The coverage and the source readiness are kept in the project
+		// snapshot and served again while nothing they are computed from has
+		// changed. The ship manifest is computed each time.
+		var snap *projectSnapshot
+		if !ship {
+			snap = a.openProjectSnapshot(cmd.Context(), snapshotInputs{
+				purpose: "status", recipe: projectPath,
+				files: statusInputFiles(units, srcUnits),
+				run:   []string{digestJSON(units), digestJSON(srcUnits), localeFilter},
+			})
+			defer snap.close()
 		}
+		var kept statusKept
+		if !snap.lookup(&kept) {
+			unread := a.newUnreadSet()
+			prog.Phase("running the project's checks", 0)
+			excl, err := a.loopCheckExclusions(cmd.Context(), cmd, proj, root, units, unread)
+			if err != nil {
+				return fmt.Errorf("run project checks: %w", err)
+			}
+			prog.Phase("counting coverage", len(units))
+			kept.Locales, err = a.shipCoverage(cmd.Context(), proj, root, units, excl, unread)
+			if err != nil {
+				return fmt.Errorf("compute coverage: %w", err)
+			}
+
+			// --ship emits the minimal picker manifest (locale → {shippable,
+			// state}) and stops. A build redirects it to ship.json, or writes it
+			// with --emit. The richer coverage report is skipped: this shape is for a
+			// language picker, not a dashboard.
+			if ship {
+				prog.Done()
+				unread.warn(a, cmd)
+				return a.emitShipManifest(cmd, BuildShipManifest(kept.Locales))
+			}
+
+			prog.Phase("measuring the source", 0)
+			kept.Source, err = a.computeSourceReadiness(cmd.Context(), proj, root, srcUnits)
+			if err != nil {
+				return fmt.Errorf("compute source readiness: %w", err)
+			}
+			a.recordProjectSnapshot(cmd.Context(), snap, kept)
+		}
+		cov, src := kept.Locales, kept.Source
 
 		out := StatusOutput{Project: proj.Name, Locales: cov, Monolingual: !proj.DeclaresTargetLanguages()}
 		// Unreadable alone is reason enough to emit the source block: a project
@@ -918,6 +938,30 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		out.limit = output.TextLimit(cmd)
 		return output.Print(cmd, out)
 	})
+}
+
+// statusKept is what the project snapshot keeps of a status report: the
+// coverage of each language and the source readiness, computed from the
+// content, the checks and the stores.
+type statusKept struct {
+	Locales []LocaleCoverage `json:"locales"`
+	Source  SourceCoverage   `json:"source"`
+}
+
+// statusInputFiles are the files a status report reads: each unit's source and
+// translation, present or not, and each source unit's file.
+func statusInputFiles(units, srcUnits []VerifyUnit) []string {
+	files := make([]string, 0, 2*len(units)+len(srcUnits))
+	for _, u := range units {
+		files = append(files, u.SourcePath)
+		if u.TargetPath != "" {
+			files = append(files, u.TargetPath)
+		}
+	}
+	for _, u := range srcUnits {
+		files = append(files, u.SourcePath)
+	}
+	return files
 }
 
 // appendServerStatus merges the connected-server delta into the status output

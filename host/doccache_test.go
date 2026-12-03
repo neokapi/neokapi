@@ -383,3 +383,42 @@ func mkBlock(id, text string) *model.Block {
 	b.Translatable = true
 	return b
 }
+
+// The check of a log decodes every part in it, and a log small enough to keep
+// hands those parts to the first feed, so a document is decoded once. A later
+// feed reads the log again and sends the same parts.
+func TestDocCache_FeedSendsThePartsTheCheckDecoded(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "m.json")
+	require.NoError(t, os.WriteFile(src, []byte(`{"a":"Apple","b":"Banana"}`), 0o644))
+	c, err := OpenDocCache(filepath.Join(dir, "cache"))
+	require.NoError(t, err)
+	defer c.Close()
+
+	rec := c.RecordDocument(src, "k", "json")
+	require.NotNil(t, rec)
+	for _, b := range []*model.Block{mkBlock("a", "Apple"), mkBlock("b", "Banana")} {
+		require.NoError(t, rec.Add(&model.Part{Type: model.PartBlock, Resource: b}))
+	}
+	require.NoError(t, rec.Commit())
+
+	doc := c.OpenDocument(src, "k")
+	require.NotNil(t, doc)
+	defer doc.Close()
+	cd, ok := doc.(*cachedDocument)
+	require.True(t, ok)
+	assert.Len(t, cd.parts, 2, "the check keeps the parts it decoded")
+
+	for feed := range 2 {
+		ch := make(chan *model.Part, 1)
+		go func() { _ = doc.Feed(context.Background(), ch) }()
+		var got []string
+		for p := range ch {
+			if b, ok := p.Resource.(*model.Block); ok {
+				got = append(got, b.ID+"="+b.SourceText())
+			}
+		}
+		assert.Equal(t, []string{"a=Apple", "b=Banana"}, got, "feed %d sends every part in order", feed+1)
+		assert.Nil(t, cd.parts, "the kept parts are sent once")
+	}
+}
