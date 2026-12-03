@@ -72,8 +72,10 @@ Round one removed work that a single run repeated:
   the run then pays the per-file work of a warm run: each file's governance
   and freshness in the check, and every source and translation the review
   queue reads through the parse cache; see [`kapi explain`](#kapi-explain).
-- **`kapi status`.** It keeps no snapshot, and computes the coverage and the
-  review queue each time.
+- **`kapi status` after an edit.** A served report takes about 0.6 s: the
+  units are resolved and the sync, conflict and venue lines are read each
+  time. After an edit it runs the bound checks and measures the coverage
+  again, about 3 s on this repository.
 - **Start-up.** A project command spends about 150 ms before it runs, most of
   it plugin discovery and project setup. A command with nothing to do still
   pays it.
@@ -170,7 +172,11 @@ in the JSON of payload and property columns. A result computed at one
 instant is served at another only when no boundary lies between them.
 
 **What is served.** For `explain`, the files, the counts, the rules and the
-languages line; the suggestions and the steps are read each time. For a
+languages line; the suggestions and the steps are read each time. For
+`status` (without `--review` or `--ship`), the coverage of each language and
+the source readiness, over a fingerprint that holds each unit's source and
+translation and the units themselves; the venue, the sync line, the
+conflicts and the warnings are read each time. For a
 check, the report, with this run's time in its evaluation, and the warnings
 the run wrote about content it could not read. The usage counts the check
 records are not recorded again, which is right because a snapshot is kept
@@ -189,7 +195,8 @@ and recipe, a kept rule, a review decision, another build, and a validity
 window closing between two runs. `core/project/listings_test.go` holds the
 content index to the same equivalence over added, removed and renamed files
 and directories, a directory replaced by a file, and a directory replaced by
-a link out of the root.
+a link out of the root. `host/statussnapshot_test.go` holds `status` to the
+same equivalence, in text and JSON, after a new and a removed translation.
 
 ## The check cache
 
@@ -273,15 +280,22 @@ The project's content is resolved once per look, and the languages line, the
 rule count and the check use that resolution. The rule count finds each
 file's point on a pool of workers and resolves each distinct point once.
 
-**The review queue is not cached.** Its count depends on the translations on
-disk, the decisions in the project store, the editions the workspace home
-keeps and the document index. The workspace home reads the workspace's
-context log, and the projector applies that log to the project store when the
-store opens, so no key short of reading those records proves a count current,
-and reading them costs what the count costs.
-The queue reads its units on a pool of workers instead, and a project whose
+**The review queue** is kept in the Overview's project snapshot. Its count
+depends on the translations on disk, the decisions in the project store, the
+editions the workspace home keeps and the document index, all of which the
+fingerprint holds: the translation files by their stamps, the rest by the
+stamps of the stores, which a read-only run no longer writes. A queue that
+is computed reads its units on a pool of workers, and a project whose
 `translate_after` level holds nothing reads its sources without judging
 their blocks.
+
+Two costs a computed queue paid are gone. The parse cache decoded each
+document twice, once to check its part log and once to replay it; a log of
+up to 8 MiB now hands the parts its check decoded to the replay. And a unit
+with no translation file asked the workspace home for its document's key,
+which read the whole document index again for each such path; a path the
+index does not name is now asked of the store alone, and the index is read
+again only when the store names it.
 
 `host/look_cache_test.go` runs the Overview with the check cache on and off,
 cold and warm, and requires the same Overview, with no file read on the warm

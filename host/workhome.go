@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/workhome"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -166,9 +167,13 @@ func (a *App) keptRedactionAt(root string) (*keptRedaction, error) {
 
 // keptDocKeys names the documents of one project by the keys the workspace
 // home files their editions under (DocumentIndex.Key). The index is read once
-// per App and read again only for a path it does not name, which a document
-// adopted since then is: every read surface asks it once per unit, and the
-// index lists every document of the project.
+// per App: every read surface asks it once per unit, and the index lists
+// every document of the project. A path it does not name is asked of the
+// store alone (App.documentKey), once per path, and the index is read again
+// only when the store names that path, which a document adopted since the
+// read does. A unit with no translation file asks for its path, so a
+// project with many such units reads two rows per path rather than the whole
+// index each time.
 type keptDocKeys struct {
 	app  *App
 	root string
@@ -202,12 +207,19 @@ func (a *App) keptDocKeysFor(root string) *keptDocKeys {
 func (k *keptDocKeys) key(ctx context.Context, ref string) string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.docs == nil || (!k.docs.Holds(ref) && !k.missed[ref]) {
+	if k.docs == nil {
 		docs := k.app.documentIndexOrEmpty(ctx, k.root)
 		k.docs = &docs
-		if !k.docs.Holds(ref) {
-			k.missed[ref] = true
-		}
+	}
+	if k.docs.Holds(ref) || k.missed[ref] {
+		return k.docs.Key(ref)
+	}
+	if k.app.documentKey(ctx, k.root, ref) != reconcile.DocumentKeyFor(ref) {
+		docs := k.app.documentIndexOrEmpty(ctx, k.root)
+		k.docs = &docs
+	}
+	if !k.docs.Holds(ref) {
+		k.missed[ref] = true
 	}
 	return k.docs.Key(ref)
 }

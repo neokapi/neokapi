@@ -412,26 +412,42 @@ func (c *docCache) subformatsHold(recorded string) bool {
 	return true
 }
 
+// keptPartsLimit is the largest part log whose parts the check keeps for
+// Feed, so a document is decoded once. A larger log is decoded again as it
+// streams, which keeps a large document out of memory.
+const keptPartsLimit = 8 << 20
+
 // validLog reports whether the first size bytes of the open log f are a part
 // log whose every line decodes as one part and whose bytes digest to want. It
-// reads the log once, line by line, as Feed does, and leaves f open.
-func validLog(f *os.File, size int64, want string) bool {
+// reads the log once, line by line, as Feed does, and leaves f open. For a
+// log no larger than keptPartsLimit it returns the parts it decoded, which
+// Feed then sends rather than decoding the log a second time.
+func validLog(f *os.File, size int64, want string) ([]*model.Part, bool) {
 	h := sha256.New()
 	sc := bufio.NewScanner(io.NewSectionReader(f, 0, size))
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	keep := size <= keptPartsLimit
+	var kept []*model.Part
 	for sc.Scan() {
 		line := sc.Bytes()
 		h.Write(line)
 		h.Write([]byte{'\n'})
 		var cp cachedPart
 		if err := json.Unmarshal(line, &cp); err != nil {
-			return false
+			return nil, false
 		}
-		if len(fromCachedParts([]cachedPart{cp})) != 1 {
-			return false
+		parts := fromCachedParts([]cachedPart{cp})
+		if len(parts) != 1 {
+			return nil, false
+		}
+		if keep {
+			kept = append(kept, parts[0])
 		}
 	}
-	return sc.Err() == nil && hex.EncodeToString(h.Sum(nil)) == want
+	if sc.Err() != nil || hex.EncodeToString(h.Sum(nil)) != want {
+		return nil, false
+	}
+	return kept, true
 }
 
 // fileDigestIn is the sha256 of the regular file p inside dir, in hex, or ""
@@ -489,7 +505,11 @@ func (c *docCache) recorded(row docRow) flow.CachedDocument {
 	// The log is checked and replayed through one handle, so a file put in
 	// its place after the check is never what Feed reads.
 	log, size, ok := openLog(c.dir, filepath.Join(c.dir, row.partsRef))
-	if !ok || row.partsDigest == "" || !validLog(log, size, row.partsDigest) {
+	var parts []*model.Part
+	if ok && row.partsDigest != "" {
+		parts, ok = validLog(log, size, row.partsDigest)
+	}
+	if !ok || row.partsDigest == "" {
 		if log != nil {
 			_ = log.Close()
 		}
@@ -505,7 +525,7 @@ func (c *docCache) recorded(row docRow) flow.CachedDocument {
 			return nil
 		}
 	}
-	return &cachedDocument{dir: c.dir, log: log, logSize: size, skeletonPath: skelPath}
+	return &cachedDocument{dir: c.dir, log: log, logSize: size, skeletonPath: skelPath, parts: parts}
 }
 
 // openLog opens the part log p inside dir and returns it with its size; ok is
@@ -596,6 +616,9 @@ type cachedDocument struct {
 	log          *os.File
 	logSize      int64
 	skeletonPath string
+	// parts are the parts the check decoded, sent by the first Feed; nil
+	// for a log too large to keep, which Feed decodes as it reads.
+	parts []*model.Part
 }
 
 // Feed streams the document's parts to inCh one at a time, reading the append
@@ -604,6 +627,17 @@ type cachedDocument struct {
 // Close. It closes inCh.
 func (d *cachedDocument) Feed(ctx context.Context, inCh chan<- *model.Part) error {
 	defer close(inCh)
+	if parts := d.parts; parts != nil {
+		d.parts = nil
+		for _, p := range parts {
+			select {
+			case inCh <- p:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	}
 	sc := bufio.NewScanner(io.NewSectionReader(d.log, 0, d.logSize))
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024) // allow large single-part lines
 	for sc.Scan() {
