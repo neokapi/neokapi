@@ -374,7 +374,7 @@ Reads honour the locator by opening just that entry (`container.OpenEntry`:
 random access for ZIP, scan for TAR; the archive is not loaded whole), so
 `kapi inspect release.zip!docs/x.md` and the toolbox utilities on one inner file
 work. Inner content is attributed back as `<archive>!<entry>` everywhere a source
-is shown (`kapi inspect` records, `kapi stats` rows, toolbox match prefixes),
+is shown (`kapi inspect` records, `kapi inspect --stats` rows, toolbox match prefixes),
 via a `container.entry` property the archive reader stamps on every block. Writes
 follow the binding: editing a single entry splices just that entry back through
 the barrier sink, leaving every other member byte-for-byte; editing a whole

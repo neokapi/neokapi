@@ -17,7 +17,7 @@ breaks one fails the build.
 One resolver, `host.App.ResolveInputs` (`host/inputs.go`), backs every command
 that takes file inputs. Three rules:
 
-**Globs expand in-process.** `kapi stats 'src/**'` behaves identically on zsh,
+**Globs expand in-process.** `kapi inspect --stats 'src/**'` behaves identically on zsh,
 bash and PowerShell, and whether or not the shell expanded the pattern first; a
 shell-expanded list of concrete paths is just the resolved form of the same
 input. Expansion uses doublestar, so `**` is recursive (which `filepath.Glob`
@@ -59,7 +59,7 @@ applies as printed.
 
 Progress for anything that can exceed a second goes to **stderr**
 (`host/progressstep.go`), so stdout stays exactly the machine-readable result:
-`kapi stats --output-format json 'src/**' > out.json` writes only JSON. It stays
+`kapi inspect --stats --output-format json 'src/**' > out.json` writes only JSON. It stays
 silent below `ProgressDelay`, is suppressed by `--quiet`, and degrades to plain
 append-only lines on a pipe.
 
@@ -91,7 +91,7 @@ namesakes' contract.
 - **project-or-workspace** (`extract`, `merge`): a project supplies the
   content, or a `.kpz` workspace stands in for one (`extract <sources> -o
   work.kpz`, `merge work.kpz -o out/`);
-- **project-preferred** (`check`, `stats`, `inspect`, `translate`,
+- **project-preferred** (`check`, `inspect`, `translate`,
   `pseudo-translate`, `run`): uses the project's content when given nothing,
   works ad-hoc on named files;
 - **ad-hoc** (`formats`, `tools`, `flows`, `plugin`, `models`, `config`
@@ -123,15 +123,14 @@ semantic guidance, through the same source-check implementation as ordinary
 | `status` | none | none | text·json·yaml | required | none (always 0) |
 | `check [files…]` | positional | yes | text·json·yaml | preferred | 3 gate, 4 did not run, 1 op |
 | `check --ship` | positional | yes | text·json·yaml | required | 3 gate, 4 did not run |
-| `stats [files…]` | positional, stdin | yes | text·json·yaml | preferred | 2 per-file |
-| `inspect [files…]` | positional, stdin | yes | text·json·yaml (+`--jsonl` stream) | preferred | 2 per-file |
+| `inspect [files…]` | positional, stdin | yes | text·json·yaml (+`--jsonl` stream; `--stats` prints counts) | preferred | 2 per-file |
 | `translate [files…]` | positional, `-i` | yes | text·json·yaml | preferred | 1 |
 | `pseudo-translate [files…]` | positional, `-i` | yes | text·json·yaml | preferred | 1 |
 | `run [flow]` | `-i` | yes | text·json·yaml | preferred | 1 |
 | `extract` | project content, or positional + `-o <kpz>` | yes | text·json·yaml | required, or a `.kpz` workspace | 1 |
 | `merge` | `-i` (file, glob, dir), or a `.kpz` workspace | yes | text·json·yaml | required, or a `.kpz` workspace | 1 |
 | `apply [changeset]` | positional or stdin | none | text·json·yaml (`--json`: kapi.change-result/v1; `--print-ops`: the change set) | preferred | 2 does not decode, 3 refused or partial, 5 unreachable |
-| `pack` / `unpack` / `info` | positional archive | none | text·json·yaml | preferred / none | 1 |
+| `pack` / `unpack` | positional archive | none | text·json·yaml | preferred / none | 1 |
 | `add` / `ls` / `rm` | positional patterns | yes | text·json·yaml | required | 1 |
 | `exec <tool> <files…>` | positional | yes | text·json·yaml | memory + terms bound from project | 1 |
 | `kcat` / `kgrep` / `kconv` | positional, stdin | globs yes, dirs need `-r` | text·json·yaml | none | 2; kgrep 1 = no match |

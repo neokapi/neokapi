@@ -20,7 +20,7 @@ const config: WalkthroughEmbedConfig = {
         "The tool stores its changes in the working cache. The .kpz file is updated when you pack it.",
     },
     {
-      command: "kapi info work.kpz",
+      command: "kapi unpack --list work.kpz",
       narration:
         "info reports a dirty workspace because the working cache contains unpacked changes.",
     },

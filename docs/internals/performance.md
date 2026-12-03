@@ -13,8 +13,8 @@ once it exists.
 
 | Kind of command | Budget |
 | --- | --- |
-| A single-file question (`look`, `check`, `context <file>`), `version`, `help`, a term or memory lookup | under 100 ms |
-| A whole-project command when nothing changed since the last run (`look`, `status`, `check`, `up --plan`) | under 1 s |
+| A single-file question (`explain`, `check`, `context <file>`), `version`, `help`, a term or memory lookup | under 100 ms |
+| A whole-project command when nothing changed since the last run (`explain`, `status`, `check`, `up --plan`) | under 1 s |
 | The same commands after an edit | proportional to what changed, not to the project's size |
 | A cold run (first run, after a rule change, after an upgrade) | uses every core |
 | Any command that runs longer than 150 ms on a terminal | shows a progress line within 150 ms |
@@ -35,8 +35,8 @@ of fixes, then after it.
 | `kapi up --plan` | over 6 min, no output | 1.1 s |
 | `kapi check --ship` | about 10 min, no output | 47 s |
 | `kapi check` | 28 s | 4.7 s |
-| `kapi look` | 48 s, no output until the end | 11 s |
-| `kapi look <file>` | 1.2 s | 0.18 s |
+| `kapi explain` | 48 s, no output until the end | 11 s |
+| `kapi explain <file>` | 1.2 s | 0.18 s |
 | `kapi check <file>`, `context <file>` | 0.4 to 0.5 s | 0.1 s |
 
 The after column is `make perf-budget` on main at 27ff4f8b9, warm. Every
@@ -51,7 +51,7 @@ Round one removed work that a single run repeated:
   One index per walk now answers every unit.
 - **Canaries per file.** The voice canary ran once per file. Its outcome
   depends only on the voice profile and the terms, so it now runs once per run.
-- **Reads per command.** `kapi look` read every file, then the check read every
+- **Reads per command.** `kapi explain` read every file, then the check read every
   file again. Each file is now read once and handed to the check.
 - **One file, whole tree.** A single-file command walked the whole tree to find
   the file's collection. It now matches the file against the collection
@@ -62,7 +62,7 @@ Round one removed work that a single run repeated:
   terms lookup. Files are now checked on a pool of workers and reported in
   their original order, tools are called directly, governance points are
   resolved once per run, and terms lookups are cached.
-- **Progress.** `look`, `status` and `up --plan` show one progress line: a
+- **Progress.** `explain`, `status` and `up --plan` show one progress line: a
   spinner, the current phase, a count where one is known, and the elapsed time.
   A loop inside a command shows as a phase of the command's line.
 
@@ -76,7 +76,7 @@ Round one removed work that a single run repeated:
 - **Per-file work on a warm run.** A replayed check still resolves each
   file's governance and stats each file, and the review queue reads every
   source and translation through the parse cache; see
-  [`kapi look`](#kapi-look).
+  [`kapi explain`](#kapi-explain).
 - **Start-up.** A project command spends about 150 ms before it runs, most of
   it plugin discovery and project setup. A command with nothing to do still
   pays it.
@@ -108,7 +108,7 @@ Each step is judged by `make perf-budget` before and after.
 ## The check cache
 
 A check of the whole project (`kapi check` with no files, and the check
-inside `kapi look`) keeps each source file's contribution to the report in
+inside `kapi explain`) keeps each source file's contribution to the report in
 the checkout's state, at `<checkout>/work/cache/checks.db`, beside the
 parse cache (`host/checkcache.go`). A file whose inputs are unchanged is
 replayed: its file is not read and no analyzer runs on it.
@@ -166,7 +166,7 @@ edited file of the same size, a concept added to the terms store, a changed
 voice profile, a collection moved to another channel, a check flag, and
 another build.
 
-## `kapi look`
+## `kapi explain`
 
 The Overview runs the whole-project check and takes each file's block count
 from it: the check reads every file, or replays its entry in the check

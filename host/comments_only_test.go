@@ -357,7 +357,7 @@ func TestExtractPackagesNoValueOfACommentsOnlyItem(t *testing.T) {
 	})
 }
 
-// `kapi stats` with no file measures a project's content, which holds no value
+// `kapi inspect --stats` with no file measures a project's content, which holds no value
 // of a comments-only item.
 func TestStatsMeasuresNoValueOfACommentsOnlyItem(t *testing.T) {
 	stats := func(t *testing.T, spelled string) []string {

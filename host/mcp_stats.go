@@ -11,7 +11,7 @@ import (
 
 // init registers the stats MCP tool on the shared `mcp` server: the sizing
 // surface for agents. It pairs with read_blocks (per-block detail) the way
-// `kapi stats` pairs with `kapi inspect` — survey a document's volume and shape
+// `kapi inspect --stats` pairs with `kapi inspect` — survey a document's volume and shape
 // before deciding how to process it.
 func init() {
 	RegisterMCPToolFactory(registerStatsMCPTools)
@@ -29,14 +29,14 @@ func registerStatsMCPTools(server *mcp.Server, a *App) {
 		Description: "Size files before processing them. Reports per-file and total content metrics: blocks (translatable " +
 			"and not), words, characters (with and without spaces, plus the unique-character inventory), segments " +
 			"when available, and a by-role breakdown. Works on any supported format (Word, PowerPoint, JSON, XLIFF, " +
-			"Markdown, HTML, …) and returns the same JSON `kapi stats --json` emits.",
+			"Markdown, HTML, …) and returns the same JSON `kapi inspect --stats --json` emits.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in statsInput) (*mcp.CallToolResult, StatsOutput, error) {
 		return a.statsMCP(ctx, in)
 	})
 }
 
 // statsMCP computes the content metrics for the requested files via the same
-// compute path as `kapi stats`. Any unreadable file fails the call — an agent
+// compute path as `kapi inspect --stats`. Any unreadable file fails the call — an agent
 // sizing a job needs the whole answer or an error, not a partial total.
 func (a *App) statsMCP(ctx context.Context, in statsInput) (*mcp.CallToolResult, StatsOutput, error) {
 	a.InitRegistries()

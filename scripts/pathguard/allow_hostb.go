@@ -21,7 +21,7 @@ var allowHostB = map[string]string{
 
 	// A path a person named on the command line.
 	"host/locator.go:parseEntryLocator":         "tells an archive!entry locator from a file name holding '!', for a path named on the command line or by an MCP call; the archive itself is opened by the caller",
-	"host/look.go:LookFile":                     "the file argument of kapi look",
+	"host/look.go:LookFile":                     "the file argument of kapi explain",
 	"host/memory.go:ImportKMBFile":              "the file argument of kapi memory import",
 	"host/memory.go:ImportTMXFile":              "the TMX file argument of kapi memory import, or a file listed from the directory argument of kapi memory import-dir",
 	"host/memory.go:ListTMXFiles":               "the directory argument of kapi memory import-dir",
@@ -40,7 +40,7 @@ var allowHostB = map[string]string{
 	"host/toolbox_conv.go:prepareOutputDir":     "the -o flag of kconv",
 	"host/toolbox_conv.go:ResolveTargetFormat":  "the -o flag of kconv",
 	"host/toolbox_sed.go:toStdout":              "a directory ksed made with os.MkdirTemp, holding its copy of the file argument",
-	"host/toolbox_source.go:openDocSource":      "the file argument of kcat, kgrep, kconv and kapi stats",
+	"host/toolbox_source.go:openDocSource":      "the file argument of kcat, kgrep, kconv and kapi inspect --stats",
 	"host/toolrun.go:writeTraceFile":            "the --trace flag of kapi exec",
 	"host/venue/project/project.go:InitProject": "the folder kapi init --server was named (--dir or the working directory)",
 	"host/voice.go:ReadProfileInput":            "the profile argument of kapi voice validate",

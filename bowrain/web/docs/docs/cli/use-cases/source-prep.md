@@ -99,7 +99,7 @@ Before starting a project, analyze the source content:
 
 ```bash
 # Content stats (blocks, words, characters) across all source files
-kapi stats src/locales/en/*.json
+kapi inspect --stats src/locales/en/*.json
 
 # Memory reuse, remaining work, and token estimate for the pending locales
 kapi up --plan
@@ -174,7 +174,7 @@ jobs:
         run: kapi run source-checks
 
       - name: Content stats report
-        run: kapi stats src/locales/en/*.json --json
+        run: kapi inspect --stats src/locales/en/*.json --json
 ```
 
 This catches source-language issues at the PR stage, before they propagate to translations.

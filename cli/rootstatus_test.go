@@ -27,7 +27,7 @@ func newBareRoot(a *App) (*cobra.Command, *bytes.Buffer) {
 }
 
 // TestRootRunE_InProject: bare `kapi` inside a project with a target language
-// prints the Overview (the `kapi look` renderer) with its languages line, then the
+// prints the Overview (the `kapi explain` renderer) with its languages line, then the
 // line naming where the commands are listed.
 func TestRootRunE_InProject(t *testing.T) {
 	root := writeStatusProject(t)
@@ -46,7 +46,7 @@ func TestRootRunE_InProject(t *testing.T) {
 	assert.Contains(t, combined, "1 file · 3 blocks", "the Overview's counts render")
 	assert.Contains(t, combined, "3 languages · ", "a target language adds the languages line")
 	assert.Contains(t, combined, "kapi status for coverage")
-	assert.Contains(t, combined, "See a file with `kapi look <path>`.")
+	assert.Contains(t, combined, "See a file with `"+CmdExplain+" <path>`.")
 	assert.True(t, strings.HasSuffix(combined, "\nkapi --help for the commands\n"), combined)
 	assert.NotContains(t, combined, "Usage:", "in-project bare kapi shows the Overview, not help")
 }
@@ -68,7 +68,7 @@ func TestRootRunE_OneLanguageProject(t *testing.T) {
 
 	combined := stdout + buf.String()
 	assert.Contains(t, combined, "docs/berths.md", "the Overview lists the file")
-	assert.Contains(t, combined, "Connect your assistant with `kapi connect`. See a file with `kapi look <path>`.")
+	assert.Contains(t, combined, "Connect your assistant with `kapi connect`. See a file with `"+CmdExplain+" <path>`.")
 	assert.Contains(t, combined, "kapi --help for the commands")
 	assert.NotContains(t, combined, "kapi up")
 	assert.NotContains(t, combined, "languages")
@@ -84,5 +84,5 @@ func TestRootRunE_NoProject(t *testing.T) {
 
 	require.NoError(t, cmd.Execute())
 	assert.Contains(t, buf.String(), "Usage:", "outside a project the bare root shows help")
-	assert.NotContains(t, buf.String(), "See a file with `kapi look <path>`.")
+	assert.NotContains(t, buf.String(), "See a file with `"+CmdExplain+" <path>`.")
 }

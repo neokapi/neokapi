@@ -25,7 +25,7 @@ import (
 	"github.com/neokapi/neokapi/host/screens"
 )
 
-// `kapi look`: the project, and one file, for a person.
+// `kapi explain`: the project, and one file, for a person.
 //
 // The Overview (LookProject) counts the project's files, blocks, rules, findings and
 // waiting suggestions. The Reader (LookFile) draws one file's blocks with each
@@ -365,7 +365,7 @@ func lookCommand(ctx context.Context, recipe string) *EnvCommand {
 }
 
 // ProjectRuleCount counts the rules in force across the places the files of
-// the project at recipe sit at: the count the Overview reports, in `kapi look`
+// the project at recipe sit at: the count the Overview reports, in `kapi explain`
 // and on the desktop. It reads the project's stores and its context log and
 // creates neither.
 func (a *App) ProjectRuleCount(ctx context.Context, recipe string) (int, error) {
@@ -656,7 +656,7 @@ func (m *LookProject) NextLine() string {
 	default:
 		step = "Check with `kapi check`."
 	}
-	return step + " See a file with `kapi look <path>`."
+	return step + " See a file with `" + CmdExplain + " <path>`."
 }
 
 // LookReader is one file as the Reader draws it.
@@ -740,7 +740,7 @@ func (a *App) LookFile(cmd Command, path string) (*LookReader, error) {
 	} else if serr != nil {
 		return nil, serr
 	} else if info.IsDir() {
-		return nil, fmt.Errorf("%s is a directory: kapi look <path> draws one file, and kapi look the whole project", path)
+		return nil, fmt.Errorf("%s is a directory: "+CmdExplain+" <path> draws one file, and "+CmdExplain+" the whole project", path)
 	}
 	recipe, err := ResolveProjectPath(cmd)
 	if err != nil {

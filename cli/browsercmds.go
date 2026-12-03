@@ -178,7 +178,7 @@ func BrowserCommandSet(a *App) []*cobra.Command {
 
 	// .kpz workspace verbs (AD-025 §5): the working cache is the wasm
 	// session-persistent in-memory store (core/blockstore/cache_wasm.go).
-	cmds = append(cmds, NewPackCmd(a), NewUnpackCmd(a), NewInfoCmd(a))
+	cmds = append(cmds, NewPackCmd(a), NewUnpackCmd(a))
 	cmds = append(cmds, NewResolveCmd(a))
 
 	// Format-aware toolbox utilities. `kconv` powers the in-browser Conversion
@@ -187,9 +187,8 @@ func BrowserCommandSet(a *App) []*cobra.Command {
 	cmds = append(cmds, NewToolboxProxies(a)...)
 	cmds = append(cmds, NewInspectCmd(a))
 	cmds = append(cmds, NewApplyCmd(a))
-	cmds = append(cmds, NewStatsCmd(a))
 	cmds = append(cmds,
-		NewLookCmd(a),
+		NewExplainCmd(a),
 		NewStatusCmd(a),
 		NewCheckCmd(a),
 		NewFixCmd(a),
@@ -231,6 +230,8 @@ func BrowserCommandSet(a *App) []*cobra.Command {
 	cmds = append(cmds, NewToolCommands(a)...)
 
 	cmds = append(cmds, newBrowserGapCmd("mcp"))
+
+	cmds = append(cmds, NewRetiredVerbCmds()...)
 
 	return cmds
 }

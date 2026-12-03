@@ -43,7 +43,7 @@ prompt and do nothing. Give files outside the sandbox project as absolute paths.
 
 Run the family your diff touches, and one neighbour it should leave alone.
 Each command takes under a second on the sample. For a read-only command
-(`ls`, `look`, `context`, `inspect`, `status`), run it with `-p .` and read
+(`ls`, `explain`, `context`, `inspect`, `status`), run it with `-p .` and read
 the output, as with `status` above.
 
 **`kapi up`, twice.** The second run must change no file:

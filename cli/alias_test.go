@@ -144,7 +144,7 @@ func TestHelpGroups_RenderInPorcelainOrder(t *testing.T) {
 func TestRootHelpBudget(t *testing.T) {
 	const (
 		defaultPageBudget = 14
-		allPageBudget     = 37
+		allPageBudget     = 35
 	)
 	require.Len(t, workLeads, 7, "the lead verbs are capped by their list")
 

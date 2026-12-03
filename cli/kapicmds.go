@@ -46,7 +46,7 @@ func KapiCommandSet(a *App) []*cobra.Command {
 
 	// .kpz project snapshot hand-off (AD-025 §5): pack the working state
 	// into a portable .kpz and rehydrate it elsewhere.
-	cmds = append(cmds, NewPackCmd(a), NewUnpackCmd(a), NewInfoCmd(a))
+	cmds = append(cmds, NewPackCmd(a), NewUnpackCmd(a))
 	// resolve settles a version of a .kpz document that did not land.
 	cmds = append(cmds, NewResolveCmd(a))
 
@@ -57,9 +57,8 @@ func KapiCommandSet(a *App) []*cobra.Command {
 	// apply is the write sibling of inspect: land a typed change-set (content +
 	// asset edits) through one reviewed write path.
 	cmds = append(cmds, NewApplyCmd(a))
-	cmds = append(cmds, NewStatsCmd(a))
 	cmds = append(cmds,
-		NewLookCmd(a),
+		NewExplainCmd(a),
 		NewStatusCmd(a),
 		NewCheckCmd(a),
 		NewFixCmd(a),
@@ -102,6 +101,9 @@ func KapiCommandSet(a *App) []*cobra.Command {
 	mcpCmd := NewMCPCmd(a, "kapi")
 	mcpCmd.GroupID = "advanced"
 	cmds = append(cmds, mcpCmd)
+
+	// Verbs folded into others this release: each prints its replacement and fails.
+	cmds = append(cmds, NewRetiredVerbCmds()...)
 
 	return cmds
 }

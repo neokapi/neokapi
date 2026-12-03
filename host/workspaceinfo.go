@@ -15,7 +15,8 @@ import (
 	"github.com/neokapi/neokapi/kpz"
 )
 
-// `kapi info` reports what `kapi pack` would capture, and what a `.kpz` holds.
+// `kapi pack --dry-run` reports what `kapi pack` would capture, and `kapi unpack
+// --list` what a `.kpz` holds.
 //
 // One verb answers for both subjects, a project and a `.kpz`, so "what would
 // packing this project actually include?" is answerable before doing it. The
@@ -46,7 +47,7 @@ type ProjectArchivePart struct {
 	Note string `json:"note,omitempty"`
 }
 
-// ProjectInfoOutput is the structured result of `kapi info` on a project: what a
+// ProjectInfoOutput is the structured result of `kapi pack --dry-run` on a project: what a
 // `kapi pack` from here would capture.
 type ProjectInfoOutput struct {
 	Project string `json:"project"`
@@ -107,7 +108,7 @@ func countLabel(n int) string {
 	return strconv.Itoa(n)
 }
 
-// archivePartNotes documents each part's role once, so `kapi info` on a project
+// archivePartNotes documents each part's role once, so `kapi pack --dry-run` on a project
 // and on an archive describe the same thing in the same words.
 var archivePartNotes = map[string]string{
 	"recipe":   "the project's kapi.yaml, with server/hooks/automations stripped inert",
@@ -139,7 +140,7 @@ var projectArchiveExcluded = []string{
 }
 
 // RunProjectInfo reports what `kapi pack` would capture from the project in
-// scope, the project-subject half of `kapi info`.
+// scope, the project-subject half of `kapi pack --dry-run`.
 func (a *App) RunProjectInfo(cmd Command) error {
 	a.InitRegistries()
 	projectPath, err := RequireProjectPath(cmd)
@@ -276,7 +277,7 @@ func (a *App) countProjectStore(ctx context.Context, layout project.Layout) (blo
 	return blocks, overlays, entries, concepts
 }
 
-// ArchiveInfoOutput is the structured result of `kapi info <file.kpz>` on a
+// ArchiveInfoOutput is the structured result of `kapi unpack --list <file.kpz>` on a
 // project snapshot: what the archive actually holds.
 //
 // It carries the same Parts as ProjectInfoOutput on purpose. `pack` writes the
@@ -320,7 +321,7 @@ func (o ArchiveInfoOutput) FormatText(w io.Writer) error {
 }
 
 // RunArchiveInfo reports what a project-snapshot `.kpz` holds, the archive
-// half of `kapi info`. pkg may be nil, in which case the archive is loaded.
+// half, `kapi unpack --list`. pkg may be nil, in which case the archive is loaded.
 func (a *App) RunArchiveInfo(cmd Command, path string, pkg *kpz.Package) error {
 	if pkg == nil {
 		loaded, err := LoadWorkspace(path)

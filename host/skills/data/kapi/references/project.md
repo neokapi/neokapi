@@ -8,7 +8,7 @@ finds the project by walking up from the current directory, like git.
 In a project, an agent reads the Writing rules section of AGENTS.md or
 CLAUDE.md as it starts, asks `kapi context <path>` before it writes a file that
 section does not cover, and runs `kapi check` on each file it changed. A person
-sees the project with `kapi look`, decides with `kapi rules` which suggestions
+sees the project with `kapi explain`, decides with `kapi rules` which suggestions
 become rules, and shares them with `kapi share`.
 
 ## Before a command: what do you need on this machine
@@ -251,7 +251,7 @@ project is refused when it is written.
   `comments: {only: true}` declares an item's files for their comments alone,
   for a file whose values another tool owns (a CI workflow, a build config):
   a check of the project reads the comments and none of the values, and
-  `kapi up`, merge, extract, flow runs, `kapi stats`, coverage and the ship
+  `kapi up`, merge, extract, flow runs, `kapi inspect --stats`, coverage and the ship
   gates skip the values. The item governs only the comments: `kapi check
   <file>` naming the file checks its values too, and `kapi context <file>`
   answers for them, at the next item that claims the

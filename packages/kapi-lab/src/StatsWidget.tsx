@@ -14,7 +14,7 @@ export interface StatsWidgetProps {
   className?: string;
 }
 
-// StatsWidget runs `kapi stats <in>` on a dropped file and shows what it
+// StatsWidget runs `kapi inspect --stats <in>` on a dropped file and shows what it
 // prints: translatable blocks, source words and characters, counted off the
 // extracted content (not raw bytes), so boilerplate and markup are excluded.
 // A thin wrapper over ToolDropWidget in "text" render mode: the command and
@@ -32,7 +32,7 @@ export default function StatsWidget({
       tool="stats"
       // stats reports on stdout; the out path is unused but kept for the
       // shared argv shape.
-      buildArgv={(inPath) => ["stats", inPath]}
+      buildArgv={(inPath) => ["inspect", "--stats", inPath]}
       render="text"
       sampleIds={sampleIds}
       autoSampleId={autoSampleId}

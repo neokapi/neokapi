@@ -183,7 +183,7 @@ func TestUnmarshalAcceptsOrdinaryPaths(t *testing.T) {
 	assert.Equal(t, "src/deep/nested/en.json", got.Skeletons[0].SourcePath)
 }
 
-// TestUnmarshalRejectsDecompressionBomb: `kapi merge` and `kapi info` open a
+// TestUnmarshalRejectsDecompressionBomb: `kapi merge` and `kapi unpack --list` open a
 // package that arrived from outside, so a few-MB archive must not be able to
 // expand into memory until the process dies. The declared-header check catches
 // an honestly-labelled bomb before a byte is decompressed.

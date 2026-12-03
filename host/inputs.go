@@ -18,10 +18,10 @@ import (
 // Input conventions (one resolver for every command that takes file inputs).
 //
 // Three rules hold uniformly across the command surface, so a pattern that
-// works for `kapi stats` works identically for `kapi check`, `kapi inspect`,
+// works for `kapi inspect --stats` works identically for `kapi check`, `kapi inspect`,
 // `kapi grep`, … :
 //
-//  1. Globs expand in-process. `kapi stats 'src/**'` behaves the same on zsh,
+//  1. Globs expand in-process. `kapi inspect --stats 'src/**'` behaves the same on zsh,
 //     bash and PowerShell whether or not the shell expanded the pattern first,
 //     and `**` always means "recursive" (doublestar), which `filepath.Glob`
 //     cannot express. Quoting the pattern is the portable spelling; leaving it
@@ -69,7 +69,7 @@ type InputOptions struct {
 	// Recursive is the command's -r/--recursive flag; only consulted when
 	// RequireRecursiveForDirs is set.
 	Recursive bool
-	// Command names the command in diagnostics ("kapi stats: …").
+	// Command names the command in diagnostics ("kapi inspect --stats: …").
 	Command string
 	// OnSkip receives arguments that could not be used (missing path, a
 	// directory under POSIX rules). Skipping is reported, never fatal.
@@ -273,7 +273,7 @@ func expandOne(arg string, opts InputOptions) ([]string, error) {
 // (`**` recursive, `{a,b}` alternation), relative to the pattern's own
 // non-magic prefix so absolute and relative patterns behave alike. A directory
 // that matches expands to the files beneath it, which is what makes
-// `kapi stats 'src/**'` mean "everything under src".
+// `kapi inspect --stats 'src/**'` mean "everything under src".
 func expandGlobArg(pattern string, opts InputOptions) ([]string, error) {
 	root, rel := splitGlobRoot(pattern)
 	// The pattern is one a person typed, and its root is the pattern's own
@@ -285,7 +285,7 @@ func expandGlobArg(pattern string, opts InputOptions) ([]string, error) {
 	}
 	rels := expanded[0]
 	// A wildcard does not reach into dot-directories, matching both the shell
-	// and the directory walk: `kapi stats '**'` must not descend into .git.
+	// and the directory walk: `kapi inspect --stats '**'` must not descend into .git.
 	// Naming one explicitly (`.github/**/*.yml`) opts back in, so the hidden
 	// tree is reachable — just never by accident.
 	if !wantsHidden(rel) {

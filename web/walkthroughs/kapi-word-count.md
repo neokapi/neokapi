@@ -10,17 +10,17 @@ scenes:
     fixtures:
       - messages.json
     smoke_contract:
-      - kapi stats messages.json
+      - kapi inspect --stats messages.json
 ---
 
 ## Story
 
-`kapi stats` reports block, word, character and segment counts for supported
+`kapi inspect --stats` reports block, word, character and segment counts for supported
 formats. These counts help estimate translation work and cost.
 
 ## Scene 1 — stats (terminal)
 
-Run `kapi stats` on a JSON message catalog and inspect the reported counts.
+Run `kapi inspect --stats` on a JSON message catalog and inspect the reported counts.
 
 ## Closing
 

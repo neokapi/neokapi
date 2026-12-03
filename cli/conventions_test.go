@@ -22,7 +22,7 @@ import (
 
 // fileInputCommands are the commands that take file paths positionally. Each
 // must accept a glob pattern and a directory argument identically.
-var fileInputCommands = []string{"stats", "check", "inspect"}
+var fileInputCommands = []string{"check", "inspect"}
 
 // listCommands are the commands whose whole purpose is to emit a list or a
 // record. Each must offer a machine-readable form.
@@ -43,7 +43,6 @@ var listCommands = [][]string{
 	{"trust", "show"},
 	{"version"},
 	{"status"},
-	{"stats"},
 	{"memory", "stats"},
 	{"memory", "sessions", "list"},
 	{"memory", "sessions", "show"},
@@ -51,7 +50,8 @@ var listCommands = [][]string{
 	{"terms", "stats"},
 	{"store", "locales"},
 	{"inspect"},
-	{"info"},
+	{"pack"},
+	{"unpack"},
 	{"ls"},
 	{"add"},
 	{"rm"},
@@ -162,7 +162,7 @@ func TestConvention_GlobMatchesEveryDepth(t *testing.T) {
 	writeJSON(t, filepath.Join(dir, "x", "b.json"), `{"k":"two"}`)
 	writeJSON(t, filepath.Join(dir, "x", "y", "c.json"), `{"k":"three"}`)
 
-	out := runCommand(t, "stats", "--output-format", "json", filepath.Join(dir, "**", "*.json"))
+	out := runCommand(t, "inspect", "--stats", "--output-format", "json", filepath.Join(dir, "**", "*.json"))
 	for _, want := range []string{"a.json", "b.json", "c.json"} {
 		assert.Contains(t, out, want, "`**` must match at every depth")
 	}

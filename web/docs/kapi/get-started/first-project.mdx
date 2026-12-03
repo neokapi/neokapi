@@ -1,7 +1,7 @@
 ---
 title: Your first project
 description: "Set up a project, choose your writing rules, fix the text that breaks them, connect an assistant, and share the rules with your team."
-keywords: [kapi, project, first project, Kapi Desktop, kapi init, kapi look, kapi rules, kapi check, kapi fix, kapi connect, kapi share]
+keywords: [kapi, project, first project, Kapi Desktop, kapi init, kapi explain, kapi rules, kapi check, kapi fix, kapi connect, kapi share]
 ---
 
 import Tabs from "@theme/Tabs";
@@ -147,7 +147,7 @@ Like git, kapi finds the project from any folder inside it.
 <TabItem value="desktop" label="Desktop" default>
 
 The project opens on its **Overview**. It shows the same things as
-`kapi look`: how many files, blocks, rules and findings the project has,
+`kapi explain`: how many files, blocks, rules and findings the project has,
 suggested rules under **Suggestions**, and the **Files** list.
 
 A new project has no rules yet. kapi looks at how your files are already
@@ -168,10 +168,10 @@ each finding is marked on its words.
 </TabItem>
 <TabItem value="cli" label="CLI">
 
-Run `kapi look`, or just `kapi`, to see a summary of the project:
+Run `kapi explain`, or just `kapi`, to see a summary of the project:
 
 ```text
-$ kapi look
+$ kapi explain
 acme-docs · read 6 files just now
 
   6 files · 18 blocks · 0 rules · 2 findings · kapi suggests 1
@@ -187,13 +187,13 @@ Files
   docs/release-notes.md  2 blocks
   README.md              2 blocks
 
-Decide with `kapi rules`. See a file with `kapi look <path>`.
+Decide with `kapi rules`. See a file with `kapi explain <path>`.
 ```
 
 A new project has no rules yet. kapi looks at how your files are already
 written and suggests rules from that, without using an AI model. Here the
 files write *email* five times and *e-mail* twice. The two findings are the
-uses of *e-mail*. They don't fail anything yet. Run `kapi look docs/guide.md`
+uses of *e-mail*. They don't fail anything yet. Run `kapi explain docs/guide.md`
 to see that file with each finding marked under its words.
 
 The last line shows the next step, in the order of this page: choose

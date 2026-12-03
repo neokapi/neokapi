@@ -36,7 +36,7 @@ describe("full-window CLI playground", () => {
   it("launches once, retains the session on close and restores focus", () => {
     const mounted = vi.fn();
     function Session(): React.ReactElement {
-      const [command, setCommand] = useState("kapi info");
+      const [command, setCommand] = useState("kapi pack --dry-run");
       useEffect(() => {
         mounted();
       }, []);

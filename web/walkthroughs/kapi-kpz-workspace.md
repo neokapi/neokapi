@@ -12,7 +12,7 @@ scenes:
     smoke_contract:
       - kapi extract messages.json -o work.kpz --target-lang qps
       - kapi pseudo-translate work.kpz
-      - kapi info work.kpz
+      - kapi unpack --list work.kpz
       - kapi pack work.kpz
       - kapi merge work.kpz -o out/
 ---

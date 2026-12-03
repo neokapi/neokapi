@@ -48,7 +48,7 @@ export const martFormats: Lab = {
       id: "stats",
       title: "Measure the catalog",
       narration: "Thirty-six strings, two hundred words. The numbers a quote starts from.",
-      command: "kapi stats src/en.json",
+      command: "kapi inspect --stats src/en.json",
       expect: ["Words:"],
     },
     {
@@ -121,7 +121,7 @@ export const martFormats: Lab = {
   tryNext: [
     "kconv src/about.md -o src/about.dclg.xml",
     "kapi inspect src/fr.json | head -20",
-    "kapi stats src/about.md --json",
+    "kapi inspect --stats src/about.md --json",
   ],
 };
 
@@ -202,7 +202,7 @@ export const martTools: Lab = {
       title: "Every command speaks JSON",
       narration:
         "--json prints the structured result and --jq filters it in place, which is what scripts and agents read.",
-      command: "kapi stats src/en.json --json --jq .total.words",
+      command: "kapi inspect --stats src/en.json --json --jq .total.words",
       expect: ["215"],
     },
   ],

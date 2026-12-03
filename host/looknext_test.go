@@ -27,25 +27,25 @@ func TestLookNext(t *testing.T) {
 			name: "suggestions waiting",
 			m:    LookProject{Suggests: 2, Steps: steps(screens.OverviewStepState{Awaiting: 2})},
 			next: "kapi rules",
-			line: "Decide with `kapi rules`. See a file with `kapi look <path>`.",
+			line: "Decide with `kapi rules`. See a file with `" + CmdExplain + " <path>`.",
 		},
 		{
 			name: "findings that fail",
 			m:    LookProject{Failing: 3, Steps: steps(screens.OverviewStepState{Failing: 3})},
 			next: "kapi fix",
-			line: "Fix what fails with `kapi fix`. See a file with `kapi look <path>`.",
+			line: "Fix what fails with `kapi fix`. See a file with `" + CmdExplain + " <path>`.",
 		},
 		{
 			name: "no assistant connected",
 			m:    LookProject{Steps: steps(screens.OverviewStepState{Shared: true})},
 			next: "kapi connect",
-			line: "Connect your assistant with `kapi connect`. See a file with `kapi look <path>`.",
+			line: "Connect your assistant with `kapi connect`. See a file with `" + CmdExplain + " <path>`.",
 		},
 		{
 			name: "rules kept on this machine",
 			m:    LookProject{Steps: steps(screens.OverviewStepState{Connected: true})},
 			next: "kapi share",
-			line: "Share the rules with `kapi share`. See a file with `kapi look <path>`.",
+			line: "Share the rules with `kapi share`. See a file with `" + CmdExplain + " <path>`.",
 		},
 		{
 			name: "steps taken, findings fail",
@@ -56,7 +56,7 @@ func TestLookNext(t *testing.T) {
 			name: "steps taken, nothing fails",
 			m:    LookProject{},
 			next: "kapi check",
-			line: "Check with `kapi check`. See a file with `kapi look <path>`.",
+			line: "Check with `kapi check`. See a file with `" + CmdExplain + " <path>`.",
 		},
 	}
 	for _, tt := range tests {

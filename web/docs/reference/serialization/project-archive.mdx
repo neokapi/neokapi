@@ -183,12 +183,12 @@ where it left off. There are two routes, and neither needs per-step CLI verbs:
   cache keyed to the file, so transforms are fast and incremental and the `.kpz`
   is rewritten only when you **`pack`** (or pass `--pack`). `extract` ingests
   sources (+ a recipe), running a tool/flow on the `.kpz` transforms it in place,
-  and `merge` emits the finished files. `info` shows whether the cache is dirty.
+  and `merge` emits the finished files. `unpack --list` shows whether the cache is dirty.
 
   ```bash
   kapi extract src/*.json -o work.kpz --target-lang fr,qps   # ingest
   kapi translate work.kpz --target-lang fr                # transform (cache)
-  kapi info  work.kpz                                         # dirty?
+  kapi unpack --list work.kpz                             # dirty?
   kapi pack  work.kpz                                         # eject for sharing
   kapi merge work.kpz -o locales/                             # emit → locales/<lang>/<name>
   ```

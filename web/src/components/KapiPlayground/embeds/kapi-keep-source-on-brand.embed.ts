@@ -21,7 +21,7 @@ const config: WalkthroughEmbedConfig = {
   ],
   steps: [
     {
-      command: "kapi stats product-page.md",
+      command: "kapi inspect --stats product-page.md",
       narration: "Inspect block and word counts, grouped by role, before checking the file.",
     },
   ],

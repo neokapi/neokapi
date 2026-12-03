@@ -230,7 +230,7 @@ running any tool or flow *on* the `.kpz` transforms it in place against the
 cache's per-source block stores, incrementally, without rewriting the file; and
 `merge work.kpz` emits the finished documents from the cache, one file per
 source and locale. The `.kpz` itself is rewritten only by an explicit eject,
-`kapi pack work.kpz`, and `kapi info work.kpz` reports whether the cache is
+`kapi pack work.kpz`, and `kapi unpack --list work.kpz` reports whether the cache is
 **dirty**, its content root hash having diverged from the packed file. Block ids
 are unique only within one document, so each source has its own store and each
 overlay is tagged with its source. Transforming reuses overlays already present
@@ -303,7 +303,7 @@ composition, carrying no I/O of its own).
 always records each source's identity (logical path, format, content hash) and
 the per-source skeleton, the round-trip template `merge` reuses. That is enough
 for the core loop: an in-place transform reads only blocks and overlays, `merge`
-rebuilds the per-locale files from the skeleton, and `info` detects drift from
+rebuilds the per-locale files from the skeleton, and `unpack --list` detects drift from
 the source hash. The raw bytes are needed only to *re-extract* under different
 settings, so they are embedded on request (`--with-source`), keeping a default
 package from duplicating source that is already under version control. The

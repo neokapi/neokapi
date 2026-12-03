@@ -14,7 +14,7 @@ import (
 	"github.com/neokapi/neokapi/host"
 )
 
-// `kapi look` end to end through the root: the Overview with no path, the Reader
+// The explain command end to end through the root: the Overview with no path, the Reader
 // with one, and bare `kapi` printing the Map.
 
 // writeLookProject writes a project with one docs collection holding files,
@@ -88,7 +88,7 @@ func TestLookMap(t *testing.T) {
 		{
 			name: "no content",
 			want: []string{"source      no content yet: add files with `kapi add <pattern>`"},
-			not:  []string{"blocks", "findings", "kapi look <path>"},
+			not:  []string{"blocks", "findings", CmdExplain + " <path>"},
 		},
 		{
 			name:  "content and no findings",
@@ -96,7 +96,7 @@ func TestLookMap(t *testing.T) {
 			want: []string{
 				"1 file · 2 blocks · 0 rules · 0 findings",
 				"Files\n  docs/guide.md  2 blocks\n",
-				"Connect your assistant with `kapi connect`. See a file with `kapi look <path>`.",
+				"Connect your assistant with `kapi connect`. See a file with `" + CmdExplain + " <path>`.",
 			},
 			not: []string{"kapi suggests", "Suggestions", "languages"},
 		},
@@ -109,7 +109,7 @@ func TestLookMap(t *testing.T) {
 			want: []string{
 				"2 files · 4 blocks · 0 rules · 1 finding",
 				"  docs/guide.md  2 blocks · 1 finding\n  docs/faq.md    2 blocks\n",
-				"Connect your assistant with `kapi connect`. See a file with `kapi look <path>`.",
+				"Connect your assistant with `kapi connect`. See a file with `" + CmdExplain + " <path>`.",
 			},
 		},
 		{
@@ -119,7 +119,7 @@ func TestLookMap(t *testing.T) {
 			want: []string{
 				"kapi suggests 1",
 				"Suggestions\n  Word  sign in, not login",
-				"Decide with `kapi rules`. See a file with `kapi look <path>`.",
+				"Decide with `kapi rules`. See a file with `" + CmdExplain + " <path>`.",
 			},
 		},
 		{
@@ -135,7 +135,7 @@ func TestLookMap(t *testing.T) {
 			if tt.note[0] != "" {
 				noteAsAgent(t, tt.note[0], tt.note[1], tt.note[2])
 			}
-			out := runRoot(t, "look")
+			out := runRoot(t, ExplainVerb)
 			for _, want := range tt.want {
 				assert.Contains(t, out, want)
 			}
@@ -144,7 +144,7 @@ func TestLookMap(t *testing.T) {
 			}
 			if len(tt.files) > 0 {
 				var m host.LookProject
-				require.NoError(t, json.Unmarshal([]byte(runRoot(t, "look", "--json")), &m))
+				require.NoError(t, json.Unmarshal([]byte(runRoot(t, ExplainVerb, "--json")), &m))
 				assert.Equal(t, checkFindings(t), m.Findings, "the Overview counts the findings kapi check reports")
 			}
 		})
@@ -159,7 +159,7 @@ func TestLookMap_TargetLanguage(t *testing.T) {
 	t.Setenv("KAPI_PROJECT", root)
 	t.Chdir(root)
 
-	out := runRoot(t, "look")
+	out := runRoot(t, ExplainVerb)
 	assert.Contains(t, out, "\n  1 file · 3 blocks · 0 rules · 0 findings\n  3 languages · 2 blocks waiting for review · kapi status for coverage\n")
 
 	review := runRoot(t, "status", "--review", "--json")
@@ -176,7 +176,7 @@ func TestLookMap_JSON(t *testing.T) {
 	noteAsAgent(t, "login", "sign in", "docs/guide.md")
 
 	var m host.LookProject
-	out := runRoot(t, "look", "--json")
+	out := runRoot(t, ExplainVerb, "--json")
 	require.NoError(t, json.Unmarshal([]byte(out), &m), out)
 	assert.Equal(t, 2, m.Blocks)
 	assert.Equal(t, 2, m.Findings, "the doubled space and the suggested rule")
@@ -200,11 +200,11 @@ func TestLookMap_FirstLookFilesWhatKapiSees(t *testing.T) {
 			var m host.LookProject
 			var out string
 			if first == "json" {
-				require.NoError(t, json.Unmarshal([]byte(runRoot(t, "look", "--json")), &m))
-				out = runRoot(t, "look")
+				require.NoError(t, json.Unmarshal([]byte(runRoot(t, ExplainVerb, "--json")), &m))
+				out = runRoot(t, ExplainVerb)
 			} else {
-				out = runRoot(t, "look")
-				require.NoError(t, json.Unmarshal([]byte(runRoot(t, "look", "--json")), &m))
+				out = runRoot(t, ExplainVerb)
+				require.NoError(t, json.Unmarshal([]byte(runRoot(t, ExplainVerb, "--json")), &m))
 			}
 			assert.Contains(t, out, "1 file · 4 blocks · 0 rules · 1 finding · kapi suggests 1\n")
 			assert.Contains(t, out, "\nSuggestions\n  Name  email, not e-mail, e mail  2 of 3 uses\n\nFiles\n")
@@ -226,7 +226,7 @@ func TestLookReader_CaretsUnderTheFinding(t *testing.T) {
 	writeLookProject(t, "", map[string]string{"docs/guide.md": "# Guide\n\nPlease login to  write.\n"})
 	noteAsAgent(t, "login", "sign in", "docs/guide.md")
 
-	out := runRoot(t, "look", "docs/guide.md")
+	out := runRoot(t, ExplainVerb, "docs/guide.md")
 	lines := strings.Split(out, "\n")
 	assert.Equal(t, "docs/guide.md · 2 blocks · 2 findings", lines[0])
 
@@ -251,7 +251,7 @@ func TestLookReader_CaretsUnderTheFinding(t *testing.T) {
 func TestLookReader_NoFindings(t *testing.T) {
 	writeLookProject(t, "", map[string]string{"docs/guide.md": "# Guide\n\nOpen the editor to write.\n"})
 
-	out := runRoot(t, "look", "docs/guide.md")
+	out := runRoot(t, ExplainVerb, "docs/guide.md")
 	assert.True(t, strings.HasPrefix(out, "docs/guide.md · 2 blocks · 0 findings\n\nh        Guide\nguide/p  Open the editor to write.\n"), out)
 	assert.NotContains(t, out, "^")
 	assert.NotContains(t, out, "Rules here")
@@ -264,7 +264,7 @@ func TestLookReader_OutsideTheCollections(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "NOTES.md"), []byte("Notes  here.\n"), 0o644))
 	noteAsAgent(t, "editor", "writer", "docs/guide.md")
 
-	out := runRoot(t, "look", "NOTES.md")
+	out := runRoot(t, ExplainVerb, "NOTES.md")
 	lines := strings.Split(out, "\n")
 	assert.Equal(t, "not in the project's collections", lines[0])
 	assert.Equal(t, "NOTES.md · 1 block · 1 finding", lines[1])
@@ -280,7 +280,7 @@ func TestLookReader_JSON(t *testing.T) {
 	noteAsAgent(t, "login", "sign in", "docs/guide.md")
 
 	var r host.LookReader
-	out := runRoot(t, "look", "docs/guide.md", "--json")
+	out := runRoot(t, ExplainVerb, "docs/guide.md", "--json")
 	require.NoError(t, json.Unmarshal([]byte(out), &r), out)
 	assert.Equal(t, "docs/guide.md", r.Path)
 	assert.True(t, r.Declared)
@@ -297,7 +297,7 @@ func TestLookReader_JSON(t *testing.T) {
 	assert.Equal(t, "suggested", r.Rules[0].Status)
 }
 
-// TestRootHelp_WorkOrder: the Work group on the root help opens with look,
+// TestRootHelp_WorkOrder: the Work group on the root help opens with explain,
 // then whichever of check, fix, rules, connect, share and open are
 // registered, in that order, and the rest of the group follows alphabetically.
 // Every other group keeps cobra's order.
@@ -308,10 +308,10 @@ func TestRootHelp_WorkOrder(t *testing.T) {
 	help := runRoot(t, "help", "--all")
 	rows := commandRows(helpSection(help, "Work:"))
 	require.NotEmpty(t, rows)
-	assert.Equal(t, "look", rows[0])
+	assert.Equal(t, ExplainVerb, rows[0])
 	assert.Contains(t, rows, "check")
 
-	lead := []string{"look", "check", "fix", "rules", "connect", "share", "open"}
+	lead := []string{ExplainVerb, "check", "fix", "rules", "connect", "share", "open"}
 	var leads, rest []string
 	for _, name := range rows {
 		if slices.Contains(lead, name) {
@@ -343,6 +343,6 @@ func TestBareKapi_PrintsTheMap(t *testing.T) {
 	writeLookProject(t, "", map[string]string{"docs/guide.md": "# Guide\n\nOpen the editor to write.\n"})
 
 	bare := runRoot(t)
-	look := runRoot(t, "look")
+	look := runRoot(t, ExplainVerb)
 	assert.Equal(t, look+"\nkapi --help for the commands\n", bare)
 }

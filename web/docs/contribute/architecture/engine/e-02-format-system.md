@@ -768,7 +768,7 @@ reader covers, and every path that reads values passes over the file by it:
 extraction and drift detection (`project.ExtractToBlockStore`,
 `project.CompareSourceStamps`), convergence, flow runs, merge, `kapi extract`,
 the source and target units behind coverage, the plan and the ship gates, the
-implicit inputs of `kapi stats` and `kapi inspect`, and the scan a push reads.
+implicit inputs of `kapi inspect --stats` and `kapi inspect`, and the scan a push reads.
 A check reads such a file through `checkFormats.commentsOnly` and a source
 unit narrowed by `VerifyUnit.OnlyComments`, for which `readSource` reads no
 value. A check of files named on the command line or through MCP `check_file`

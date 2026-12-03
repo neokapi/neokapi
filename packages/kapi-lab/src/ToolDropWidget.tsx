@@ -66,7 +66,7 @@ export interface ToolDropWidgetProps {
   /**
    * For render="stat": parse the tool's captured stdout into metric cards.
    * Receives the captured stdout (e.g. stats --json) and returns the
-   * cards to show. Defaults to the `kapi stats --json` parser.
+   * cards to show. Defaults to the `kapi inspect --stats --json` parser.
    */
   parseStat?: (stdout: string) => ToolDropStat[];
   /**
@@ -90,7 +90,7 @@ function stripAnsi(s: string): string {
   return s.replace(ANSI, "");
 }
 
-// The default stat parser understands `kapi stats --json` output:
+// The default stat parser understands `kapi inspect --stats --json` output:
 //   { files: [...], total: { blocks, translatable, words, characters, segments } }
 export function parseStatsStat(stdout: string): ToolDropStat[] {
   try {

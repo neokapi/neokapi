@@ -2,7 +2,7 @@
 sidebar_position: 0
 title: kapi
 description: "kapi reads your project's files, stores the rules the project follows, shows a person or an agent what applies before they write, and fails kapi check on a failing finding. It works in a project with one language."
-keywords: [kapi, writing rules, terms, voice profile, kapi look, kapi rules, kapi check, kapi fix, kapi connect, kapi share, agent, AGENTS.md, CLAUDE.md, Kapi Desktop, overview]
+keywords: [kapi, writing rules, terms, voice profile, kapi explain, kapi rules, kapi check, kapi fix, kapi connect, kapi share, agent, AGENTS.md, CLAUDE.md, Kapi Desktop, overview]
 ---
 
 import { CycleDiagram } from "@neokapi/docs-shared";
@@ -21,7 +21,7 @@ language.
 
 <CycleDiagram
   steps={[
-    { label: "see what applies", sub: "kapi look · Overview" },
+    { label: "see what applies", sub: "kapi explain · Overview" },
     { label: "write", sub: "you or an assistant" },
     { label: "check every edit", sub: "kapi check · Reader" },
     { label: "decide what becomes a rule", sub: "kapi rules · Decide" },
@@ -32,7 +32,7 @@ language.
 ## See what applies
 
 Run `kapi init` in a folder, or open it in Kapi Desktop with **Choose a
-folder**. `kapi look` prints the project at a glance: its files and blocks,
+folder**. `kapi explain` prints the project at a glance: its files and blocks,
 the rules that apply, the findings and the suggestions you have not decided yet. The first
 look at a project with no rules lists patterns in the files as suggestions,
 such as one word written two ways. In Kapi Desktop this view is

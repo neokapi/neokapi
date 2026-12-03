@@ -20,7 +20,7 @@ steps:
   - comment: Run tools ON the workspace — it transforms in place.
   - command: kapi pseudo-translate work.kpz
     narration: The tool stores its changes in the working cache. The .kpz file is updated when you pack it.
-  - command: kapi info work.kpz
+  - command: kapi unpack --list work.kpz
     narration: info reports a dirty workspace because the working cache contains unpacked changes.
   - comment: Eject the working state into the shareable .kpz.
   - command: kapi pack work.kpz

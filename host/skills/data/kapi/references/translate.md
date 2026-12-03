@@ -314,7 +314,7 @@ rule is advisory.
 
 ```bash
 kapi formats --json                 # what reads and writes
-kapi stats ./report.docx --json          # translatable word/segment count
+kapi inspect --stats ./report.docx --json          # translatable word/segment count
 ```
 
 Direct round-trip, or a bilingual extract → translate → merge cycle for vendor

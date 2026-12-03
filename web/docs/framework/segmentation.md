@@ -153,7 +153,7 @@ leading/trailing whitespace**: a segment is the clean sentence, and the
 whitespace between sentences belongs to no segment. Memory keys therefore stay
 stable whichever engine ran. Pass `--trim-leading-whitespace=false` /
 `--trim-trailing-whitespace=false` to keep the raw surrounding whitespace.
-`kapi stats` reports segment totals without changing the content; for per-block
+`kapi inspect --stats` reports segment totals without changing the content; for per-block
 segment detail, use `kapi inspect`. For every flag, see the
 [command reference](/commands).
 

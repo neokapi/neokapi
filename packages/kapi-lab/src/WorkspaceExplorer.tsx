@@ -14,7 +14,7 @@ export interface WorkspaceExplorerProps {
   defaultSampleId?: string;
 }
 
-// Structured `kapi info --json` output.
+// Structured `kapi unpack --list --json` output.
 interface WorkspaceInfo {
   workspace: string;
   sourceLang?: string;
@@ -85,7 +85,7 @@ export default function WorkspaceExplorer({
 
   const refreshInfo = useCallback(
     async (kpz: string) => {
-      const { code, output: out } = await runtime.runCapture(["info", kpz, "--json"]);
+      const { code, output: out } = await runtime.runCapture(["unpack", "--list", kpz, "--json"]);
       if (code === 0) {
         try {
           setInfo(JSON.parse(out) as WorkspaceInfo);

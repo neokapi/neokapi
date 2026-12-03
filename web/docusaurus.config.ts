@@ -576,6 +576,9 @@ const config: Config = {
           { from: "/reference/commands/tm-lookup", to: "/reference/commands/memory-lookup" },
           { from: "/reference/commands/tm-search", to: "/reference/commands/memory-search" },
           { from: "/reference/commands/tm-stats", to: "/reference/commands/memory-stats" },
+          { from: "/reference/commands/stats", to: "/reference/commands/inspect" },
+          { from: "/reference/commands/info", to: "/reference/commands/pack" },
+          { from: "/reference/commands/look", to: "/reference/commands/explain" },
           {
             from: "/reference/commands/tm-sessions",
             to: "/reference/commands/memory-sessions",

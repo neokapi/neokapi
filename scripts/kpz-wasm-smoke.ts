@@ -60,11 +60,11 @@ console.log("kpz-wasm-smoke: .kpz workspace (JSON)");
 mem.vol.writeFile("/p/app.json", enc.encode('{"a":"Hello world"}'));
 ok("extract", await run("extract", "/p/app.json", "-o", "/p/w.kpz", "--target-lang", "qps"));
 ok("transform", await run("pseudo-translate", "/p/w.kpz"));
-const dirty = await run("info", "/p/w.kpz");
+const dirty = await run("unpack", "--list", "/p/w.kpz");
 if (!/dirty/.test(dirty.out)) { console.error("FAIL: info should report dirty\n" + dirty.out); process.exit(1); }
 ok("info(dirty)", dirty);
 ok("pack", await run("pack", "/p/w.kpz"));
-const clean = await run("info", "/p/w.kpz");
+const clean = await run("unpack", "--list", "/p/w.kpz");
 if (!/clean/.test(clean.out)) { console.error("FAIL: info should report clean after pack\n" + clean.out); process.exit(1); }
 ok("info(clean)", clean);
 ok("merge", await run("merge", "/p/w.kpz", "-o", "/p/out/"));

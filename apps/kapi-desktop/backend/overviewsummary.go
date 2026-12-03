@@ -332,7 +332,7 @@ func (a *App) mapBlockCounts(ctx context.Context, op *openProject) (map[string]i
 }
 
 // mapRuleCount counts the rules in force across the project's places, the
-// count `kapi look` reports, through host.ProjectRuleCount. A folder whose
+// count `kapi explain` reports, through host.ProjectRuleCount. A folder whose
 // recipe is not written yet has no place to count rules at and counts none.
 func (a *App) mapRuleCount(ctx context.Context, op *openProject) (int, error) {
 	if !op.onDisk() {

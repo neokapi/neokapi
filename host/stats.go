@@ -37,7 +37,7 @@ type StatsRecord struct {
 	charSet map[rune]struct{}
 }
 
-// StatsOutput is the structured result of a `kapi stats` run: a per-file record
+// StatsOutput is the structured result of a `kapi inspect --stats` run: a per-file record
 // plus the grand total.
 type StatsOutput struct {
 	Files []StatsRecord `json:"files"`
@@ -97,10 +97,10 @@ func (a *App) RunStats(cmd Command, args []string) error {
 
 	hadError := false
 	files, err := a.ResolveInputs(cmd, args, InputOptions{
-		Command: "kapi stats",
+		Command: "kapi inspect --stats",
 		OnSkip: func(path string, err error) {
 			hadError = true
-			fmt.Fprintf(cmd.ErrOrStderr(), "kapi stats: %s: %s\n", termtext.Path(path), termtext.Error(err))
+			fmt.Fprintf(cmd.ErrOrStderr(), "kapi inspect: %s: %s\n", termtext.Path(path), termtext.Error(err))
 		},
 	})
 	if err != nil {
@@ -111,7 +111,7 @@ func (a *App) RunStats(cmd Command, args []string) error {
 	defer prog.Done()
 	out, err := a.computeStats(ctx, files, prog, func(file string, ferr error) {
 		hadError = true
-		fmt.Fprintf(cmd.ErrOrStderr(), "kapi stats: %s: %s\n", termtext.Path(DisplayName(file)), termtext.Error(ferr))
+		fmt.Fprintf(cmd.ErrOrStderr(), "kapi inspect: %s: %s\n", termtext.Path(DisplayName(file)), termtext.Error(ferr))
 	})
 	prog.Done()
 	if err != nil {
@@ -128,7 +128,7 @@ func (a *App) RunStats(cmd Command, args []string) error {
 }
 
 // ComputeStats streams each file and aggregates the per-file records plus the
-// grand total. `kapi stats` and the stats MCP tool share this compute path.
+// grand total. `kapi inspect --stats` and the stats MCP tool share this compute path.
 // When onError is non-nil a failing file is reported through it and skipped;
 // with a nil onError the first failure is fatal. Context cancellation is
 // always fatal.

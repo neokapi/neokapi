@@ -32,9 +32,9 @@ prompt: >
 
 artifacts:
   - id: wordcount
-    caption: "kapi stats on content.json: the real figure"
+    caption: "kapi inspect --stats on content.json: the real figure"
     source: command
-    command: kapi stats content.json --json
+    command: kapi inspect --stats content.json --json
     report: stats
     width: 1000
     height: 640
