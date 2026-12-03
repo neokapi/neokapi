@@ -341,10 +341,12 @@ func (ctx *ProjectContext) ResolveContentReport(reg *registry.FormatRegistry) (C
 	// and recorded in Unreadable, which the hosts report.
 	var res ContentResolution
 	unreadable := map[string]bool{}
+	listings := openDirListings(ctx.ProjectDir)
 	expanded, err := ExpandGlobs(ctx.ProjectDir, patterns, GlobOptions{
 		Excludes:  ctx.Project.Defaults.Exclude,
 		Ignore:    ig,
 		FilesOnly: true,
+		listings:  listings,
 		OnUnreadable: func(rel string, err error) {
 			if !unreadable[rel] {
 				unreadable[rel] = true
@@ -355,6 +357,7 @@ func (ctx *ProjectContext) ResolveContentReport(reg *registry.FormatRegistry) (C
 	if err != nil {
 		return ContentResolution{}, fmt.Errorf("resolve content: %w", err)
 	}
+	listings.close()
 
 	// The files the items match, by slash-relative path, and the order in which
 	// an item first matched each.

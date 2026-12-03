@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 
 	"github.com/neokapi/neokapi/core/ignore"
@@ -180,13 +179,4 @@ type resolvedSourcesKey struct{}
 // project at root, as projectSourceFiles lists them.
 func withResolvedSources(ctx context.Context, root string, files []string) context.Context {
 	return context.WithValue(ctx, resolvedSourcesKey{}, &resolvedSources{root: root, files: files})
-}
-
-// projectSourceFilesIn is projectSourceFiles, answered from the files ctx
-// carries for root when it carries them. The caller owns the slice.
-func (a *App) projectSourceFilesIn(ctx context.Context, proj *project.KapiProject, root string) ([]string, error) {
-	if rs, ok := ctx.Value(resolvedSourcesKey{}).(*resolvedSources); ok && rs.root == root {
-		return slices.Clone(rs.files), nil
-	}
-	return a.projectSourceFiles(proj, root)
 }
