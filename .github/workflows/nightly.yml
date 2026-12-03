@@ -48,8 +48,9 @@ jobs:
         run: python3 scripts/govulncheck.py . host cli kapi apps/kapi-desktop bowrain/core bowrain/plugin bowrain
 
   # The one writer of the Go-stable race build cache: no other job compiles
-  # with Go stable. The last step saves the entries this run used, and
-  # prune-full-suite-cache deletes the copy it replaces.
+  # with Go stable. While stable is the pinned version it writes nothing and
+  # reads the pinned race cache. Otherwise the last step saves the entries
+  # this run used, and prune-full-suite-cache deletes the copy it replaces.
   full-suite:
     name: Full suite (Go stable, race)
     runs-on: ubuntu-latest
@@ -62,9 +63,28 @@ jobs:
       TESTCONTAINERS_RYUK_DISABLED: "true"
     steps:
       - uses: actions/checkout@v7
+      # Go stable is usually the version CI pins (setup-go-modules' default).
+      # Then this run compiles what the race cache `Warm the race build cache`
+      # writes already holds, so it reads that cache and saves none of its own:
+      # two families holding the same build cost ~700 MiB of the cache budget.
+      # When stable moves past the pin, the run keeps a stable cache as before.
+      # A lookup that fails falls back to that same stable cache.
+      - name: Resolve Go stable against the pinned version
+        id: gostable
+        run: |
+          pinned=$(awk '/^  go-version:/{f=1} f&&/default:/{gsub(/[" ]/,"",$2); print $2; exit}' .github/actions/setup-go-modules/action.yml)
+          stable=$(curl -fsSL --retry 3 'https://go.dev/dl/?mode=json' | jq -r '.[0].version' | sed 's/^go//' || true)
+          echo "pinned=$pinned stable=${stable:-unknown}"
+          if [ -n "$pinned" ] && [ "$stable" = "$pinned" ]; then
+            echo "version=$pinned" >> "$GITHUB_OUTPUT"
+            echo "own-cache=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=stable" >> "$GITHUB_OUTPUT"
+            echo "own-cache=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: ./.github/actions/setup-go-modules
         with:
-          go-version: stable
+          go-version: ${{ steps.gostable.outputs.version }}
       # A comment rewrite in a language the sourcecode plugin declares writable
       # is held to the project's formatter, and the tests hold TypeScript to the
       # oxfmt this workspace installs, so they need node_modules (as the PR
@@ -119,7 +139,7 @@ jobs:
 
       # Saved after a test failure too: what compiled is still in the cache.
       - name: Save the Go-stable race build cache
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.gostable.outputs.own-cache == 'true' }}
         uses: ./.github/actions/save-go-build-cache
         with:
           flavor: race
