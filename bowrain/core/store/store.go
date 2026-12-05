@@ -158,6 +158,14 @@ type BlockStore interface {
 	// the histogram the call reports.
 	CountBlocks(ctx context.Context, query BlockQuery) (BlockCounts, error)
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
+	// CountItemBlocks answers each item's block count and the source words
+	// of its translatable blocks, keyed by item name, in one aggregate. It
+	// decodes no block.
+	CountItemBlocks(ctx context.Context, projectID, stream string) (map[string]ItemBlockTotals, error)
+	// ListBlockHashes reads the identity and hash columns of every block in
+	// the stream, ordered by item name and then block id, the order GetBlocks
+	// reads one item in. It decodes no block.
+	ListBlockHashes(ctx context.Context, projectID, stream string) ([]BlockHashRow, error)
 	// ListPendingReview pages the (block, locale) pairs awaiting a review
 	// decision: translatable blocks whose stored target has text and a status
 	// still below reviewed. Ordered by item then block so a session walks the

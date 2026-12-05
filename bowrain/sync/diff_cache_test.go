@@ -16,21 +16,22 @@ import (
 )
 
 // countingStore embeds the full ContentStore interface (so it satisfies the
-// type without re-declaring ~70 methods) and overrides only the two methods the
-// DiffEngine reads through: ListItems and GetBlocks. Every other method panics
-// if reached, which proves the DiffEngine only touches those two — and, in the
-// cache-hit case, neither. The embedded nil interface is never dereferenced
+// type without re-declaring ~70 methods) and overrides only the methods the
+// DiffEngine reads through: ListItems, and GetBlocks or ListBlockHashes for the
+// blocks. Every other method panics if reached, which proves the DiffEngine
+// only touches those, and, in the cache-hit case, none of them. The embedded nil interface is never dereferenced
 // because the overrides shadow the methods the engine calls.
 type countingStore struct {
 	platstore.ContentStore // nil; method set inherited, never invoked
 
 	listItemsCalls int
+	// getBlocksCalls counts block reads: a GetBlocks or a ListBlockHashes.
 	getBlocksCalls int
 
 	items  []*platstore.Item
 	blocks map[string][]*venue.StoredBlock // itemName → blocks
 
-	// afterRead runs once, after GetBlocks has read its rows and before the
+	// afterRead runs once, after a block read has read its rows and before the
 	// engine sees them: the moment a concurrent writer can commit.
 	afterRead func()
 }
@@ -43,6 +44,29 @@ func (s *countingStore) ListItems(_ context.Context, _, _ string) ([]*platstore.
 func (s *countingStore) GetBlocks(_ context.Context, q platstore.BlockQuery) ([]*venue.StoredBlock, error) {
 	s.getBlocksCalls++
 	read := s.blocks[q.ItemName]
+	if s.afterRead != nil {
+		hook := s.afterRead
+		s.afterRead = nil
+		hook()
+	}
+	return read, nil
+}
+
+func (s *countingStore) ListBlockHashes(_ context.Context, _, _ string) ([]platstore.BlockHashRow, error) {
+	s.getBlocksCalls++
+	var read []platstore.BlockHashRow
+	for _, item := range s.items {
+		for _, sb := range s.blocks[item.Name] {
+			id := ""
+			if sb.Block != nil {
+				id = sb.Block.ID
+			}
+			read = append(read, platstore.BlockHashRow{
+				ItemName: item.Name, ID: id, SourceID: sb.SourceID,
+				ContentHash: sb.ContentHash, ContextHash: sb.ContextHash, SourceRevision: sb.SourceRevision,
+			})
+		}
+	}
 	if s.afterRead != nil {
 		hook := s.afterRead
 		s.afterRead = nil
@@ -125,7 +149,7 @@ func TestDiffEngine_CacheMiss_LoadsFromStoreAndPopulatesCache(t *testing.T) {
 
 	cachedBlocks, ok := cache.View(ctx, "proj-1", "main").GetBlockHashes(ctx, "en.json")
 	require.True(t, ok, "block hashes should be cached after a miss")
-	// Cached as the transfer hash — every stored part folded — because that is
+	// Cached as the transfer hash, every stored part folded, because that is
 	// what a push's block hashes are compared against.
 	assert.Equal(t, map[string]string{
 		"b1": model.ComputeRecordHash("hash-b1", "", ""),
@@ -249,4 +273,29 @@ func keysOf(m map[string]string) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// The tree and the item hashes read the stream's blocks once, whatever the
+// item count, so a push negotiation costs one block query, not one per file.
+func TestDiffEngine_ReadsBlocksOncePerStream(t *testing.T) {
+	store := &countingStore{
+		items: []*platstore.Item{{Name: "a.json"}, {Name: "b.json"}, {Name: "c.json"}},
+		blocks: map[string][]*venue.StoredBlock{
+			"a.json": {{SourceID: "a1", ContentHash: "ha"}},
+			"b.json": {{SourceID: "b1", ContentHash: "hb"}},
+			"c.json": {{SourceID: "c1", ContentHash: "hc"}},
+		},
+	}
+	engine := NewDiffEngine(store, nil)
+	ctx := t.Context()
+
+	tree, err := engine.LoadTree(ctx, "proj-1", "main", nil)
+	require.NoError(t, err)
+	assert.Len(t, tree, 3)
+	assert.Equal(t, 1, store.getBlocksCalls, "the tree reads the stream once")
+
+	hashes, err := engine.ExportItemHashes(ctx, "proj-1", "main")
+	require.NoError(t, err)
+	assert.Len(t, hashes, 3)
+	assert.Equal(t, 2, store.getBlocksCalls, "the item hashes read the stream once")
 }
