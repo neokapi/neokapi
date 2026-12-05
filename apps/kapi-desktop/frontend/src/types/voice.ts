@@ -214,9 +214,9 @@ export interface ProfileProblem {
   warning?: boolean;
 }
 
-/** What a save did to the project's rules files: the section of AGENTS.md and
- * CLAUDE.md that states the voice and the rules in force, the same one
- * `kapi init` writes. */
+/** What a save did to the project's rules files: .kapi/rules.md and the
+ * per-folder files in .claude/rules/, which state the voice and the rules in
+ * force, as `kapi init` writes them. */
 export interface RulesFilesDTO {
   /** Project-relative files the save changed. */
   changed?: string[];

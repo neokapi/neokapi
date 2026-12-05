@@ -618,7 +618,7 @@ Desktop. `AssistantsView` reads the rows through `host.App.ConnectHosts` with
 `HostsOnly`: a dry run over each assistant's own files that plans no rules
 files, resolves no context and opens no store, so the page can be read on
 every workspace change. An assistant is connected when that run would leave
-each of its files as it is and the project's rules files hold kapi's section
+each of its files as it is and the project has its rules files
 (`host.HasRulesFiles`); with the files in place and the rules files gone, the
 row reads "rules files missing" and offers Connect. The Claude Code row reports
 the plugin's check as on or pending, and while pending names the two commands

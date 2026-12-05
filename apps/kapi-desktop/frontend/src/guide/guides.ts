@@ -363,7 +363,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
           placement: "bottom",
           title: t("Show what it reads", "tour step title"),
           body: t(
-            "**Show what it reads** opens the section kapi writes into `AGENTS.md` and `CLAUDE.md`, and the full brief for any file you choose.",
+            "**Show what it reads** opens the rules files kapi writes, which `AGENTS.md` and `CLAUDE.md` load, and the full brief for any file you choose.",
             "tour step",
           ),
         },

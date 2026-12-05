@@ -107,8 +107,9 @@ Apply the tone and style; follow the **Say this, not that** list (the terms in
 force, never the forbidden or competitor ones). Then draft, and check the
 result.
 
-Inside a project, the rules for each folder are in kapi's section of the
-`AGENTS.md` and `CLAUDE.md` there. For the full answer, name the file you are
+Inside a project, the rules are in `.kapi/rules.md`, which `AGENTS.md` and
+`CLAUDE.md` load, and each folder's own rules are in
+`.claude/rules/kapi-<folder>.md`. For the full answer, name the file you are
 about to edit: `kapi context <file>` answers for that file's own content. Before writing a comment, in a Go file or
 any other, ask `kapi context <file> --comments`: it answers for the point
 the comments sit at and lists the comment limits in force there under "Code

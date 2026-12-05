@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/agentrules"
 	"github.com/neokapi/neokapi/core/dataroot"
 
 	"github.com/neokapi/neokapi/core/project"
@@ -57,11 +58,11 @@ const (
 	// ConnectKept: the file already held what kapi writes, or holds a server
 	// called kapi that someone else wrote, and was left as it is.
 	ConnectKept ConnectAction = "kept"
-	// ConnectRemoved: kapi's section was taken out of a rules file in a folder
-	// with no rules of its own, and the rest of the file kept.
+	// ConnectRemoved: the rules section an earlier kapi wrote was taken out of
+	// a hand-written AGENTS.md or CLAUDE.md, and the rest of the file kept.
 	ConnectRemoved ConnectAction = "removed"
-	// ConnectDeleted: such a file held nothing but kapi's section and was
-	// deleted.
+	// ConnectDeleted: a file held nothing but that section, or was a
+	// per-folder rules file of kapi's that no folder needs, and was deleted.
 	ConnectDeleted ConnectAction = "deleted"
 	// ConnectPending: a step a person takes outside the project's files.
 	ConnectPending ConnectAction = "pending"
@@ -73,7 +74,8 @@ type ConnectFileKind string
 const (
 	// ConnectRecipe is the project's recipe.
 	ConnectRecipe ConnectFileKind = "recipe"
-	// ConnectRules is a rules file, AGENTS.md or CLAUDE.md.
+	// ConnectRules is a rules file: one of kapi's own, or the AGENTS.md or
+	// CLAUDE.md that loads it.
 	ConnectRules ConnectFileKind = "rules"
 	// ConnectMCP is a host's MCP configuration file.
 	ConnectMCP ConnectFileKind = "mcp"
@@ -148,6 +150,9 @@ type ConnectResult struct {
 	// Files are the project's files every assistant reads: the recipe and
 	// the rules files.
 	Files []ConnectFile `json:"files"`
+	// RulesNotice says that connect took the rules section an earlier kapi
+	// wrote out of AGENTS.md and CLAUDE.md, and where the rules live now.
+	RulesNotice string `json:"rules_notice,omitempty"`
 }
 
 // connectHostLabels names each assistant connect lists, in its order. The
@@ -396,11 +401,12 @@ func (a *App) ConnectHosts(ctx context.Context, cmd Command, opts ConnectOptions
 	if opts.HostsOnly {
 		return res, nil
 	}
-	rules, err := a.connectRulesFiles(ctx, root, recipe, haveRecipe, opts.DryRun)
+	rules, notice, err := a.connectRulesFiles(ctx, root, recipe, haveRecipe, opts.DryRun)
 	if err != nil {
 		return nil, err
 	}
 	res.Files = append(res.Files, rules...)
+	res.RulesNotice = notice
 	return res, nil
 }
 
@@ -468,30 +474,35 @@ func (a *App) connectRecipe(ctx context.Context, root, recipe string, dry bool) 
 
 // connectRulesFiles writes the project's rules files, or reports what a write
 // would do. A dry run over a folder with no recipe reads the plan of a new
-// project, whose context is empty: the root's section with no rules, and no
-// folder with rules of its own. A section kapi wrote into a sub-folder's file
-// is reported as the real run takes it out.
-func (a *App) connectRulesFiles(ctx context.Context, root, recipe string, haveRecipe, dry bool) ([]ConnectFile, error) {
+// project, whose context is empty: the root file with no rules, and no
+// folder with rules of its own. A section an earlier kapi wrote into an
+// AGENTS.md or CLAUDE.md is reported as the real run takes it out, and the
+// notice about it is returned only by a real run.
+func (a *App) connectRulesFiles(ctx context.Context, root, recipe string, haveRecipe, dry bool) ([]ConnectFile, string, error) {
 	var (
 		res *RulesFilesResult
 		err error
 	)
 	switch {
 	case !haveRecipe:
-		res, err = writeRulesPlan(projectWrites{ctx: ctx, dry: true, root: root}, root, rulesPlan{}) //nolint:contextcheck // ctx travels on projectWrites
+		res, err = writeRulesPlan(projectWrites{ctx: ctx, dry: true, root: root}, root, rulesPlan{}, rulesSetUp) //nolint:contextcheck // ctx travels on projectWrites
 	case dry:
 		res, err = a.PreviewRulesFiles(ctx, recipe)
 	default:
 		res, err = a.WriteRulesFiles(ctx, recipe)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("rules files: %w", err)
+		return nil, "", fmt.Errorf("rules files: %w", err)
 	}
 	out := make([]ConnectFile, 0, len(res.Files))
 	for _, f := range res.Files {
 		out = append(out, ConnectFile{Path: f.Path, Kind: ConnectRules, Action: connectRulesAction(f.Action)})
 	}
-	return out, nil
+	notice := ""
+	if !dry {
+		notice = res.Notice()
+	}
+	return out, notice, nil
 }
 
 // connectWiringAction maps what the agent wiring did onto connect's actions.
@@ -579,6 +590,9 @@ func (r *ConnectResult) FormatText(w io.Writer) error {
 			fmt.Fprintf(&b, "  %-*s  %s\n", width, connectFileLabel(f), connectActionText(f, r.DryRun))
 		}
 	}
+	if r.RulesNotice != "" {
+		b.WriteString("\n" + r.RulesNotice + "\n")
+	}
 	b.WriteString("\n" + connectHint + "\n")
 	_, err := io.WriteString(w, b.String())
 	return err
@@ -638,8 +652,8 @@ func connectActionText(f ConnectFile, dry bool) string {
 		return text + " (" + f.Path + ": " + f.Detail + ")"
 	case f.Detail != "":
 		return text + ": " + f.Detail
-	case f.Kind == ConnectRules && f.Action == ConnectUpdated:
-		return text + " (Writing rules section)"
+	case f.Kind == ConnectRules && f.Action == ConnectUpdated && !strings.HasPrefix(f.Path, "."):
+		return text + " (" + agentrules.ImportLine + ")"
 	}
 	return text
 }

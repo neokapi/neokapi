@@ -1,5 +1,5 @@
 // What your assistant reads, reached from the Assistants page: a reader with
-// two tabs. Rules files shows the sections kapi writes where an assistant
+// two tabs. Rules files shows the files kapi writes where an assistant
 // reads them as it starts; the brief for a file shows the whole answer an
 // assistant gets for one file.
 //

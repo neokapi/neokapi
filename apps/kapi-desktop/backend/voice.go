@@ -126,10 +126,10 @@ type VoiceSaveResult struct {
 	// Guide is the profile as a tool would read it, rendered from what was
 	// saved.
 	Guide string `json:"guide,omitempty"`
-	// RulesFiles is what the save did to the project's rules files: the
-	// section of AGENTS.md and CLAUDE.md that states the voice and the rules
-	// in force, the same one `kapi init` writes. nil when the profile was
-	// refused.
+	// RulesFiles is what the save did to the project's rules files:
+	// .kapi/rules.md and the per-folder files in .claude/rules/, which state
+	// the voice and the rules in force, as `kapi init` writes them. nil when
+	// the profile was refused.
 	RulesFiles *RulesFilesDTO `json:"rulesFiles,omitempty"`
 }
 
@@ -379,12 +379,13 @@ func (a *App) SaveVoiceProfile(tabID, profileName string, profile coreprofile.Vo
 	return out, nil
 }
 
-// writeRulesFiles writes the project's rules files through the same host code
-// `kapi init` uses, and reports what changed for the editor. A failure is
-// reported rather than returned: the profile is saved, and the files are the
-// smaller of the two.
+// writeRulesFiles writes kapi's own rules files through the same host code
+// `kapi init` uses, and reports what changed for the editor. A save edits no
+// hand-written AGENTS.md or CLAUDE.md: Connect, or `kapi init`, adds the line
+// that loads the rules. A failure is reported rather than returned: the
+// profile is saved, and the files are the smaller of the two.
 func (a *App) writeRulesFiles(root string) *RulesFilesDTO {
-	res, err := a.hostEngine().WriteRulesFiles(context.Background(), filepath.Join(root, project.RecipeFileName))
+	res, err := a.hostEngine().UpdateRulesFiles(context.Background(), filepath.Join(root, project.RecipeFileName))
 	if err != nil {
 		return &RulesFilesDTO{Warning: err.Error()}
 	}

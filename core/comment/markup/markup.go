@@ -137,16 +137,17 @@ var HTMLComment = []DirectiveForm{
 	Markdownlint, PrettierIgnore, FormatterToggle, Suppress, KapiRules, VoicePointer, GeneratedRegion,
 }
 
-// KapiRules bounds the section kapi writes into an agent rules file, from
-// `<!-- kapi:rules -->` to `<!-- /kapi:rules -->` (core/agentrules).
+// KapiRules is kapi's mark on the agent rules files it owns
+// (`<!-- kapi:owned ... -->`), and the bounds of the section earlier versions
+// of kapi wrote into AGENTS.md and CLAUDE.md, from `<!-- kapi:rules -->` to
+// `<!-- /kapi:rules -->` (core/agentrules).
 var KapiRules = DirectiveForm{Name: "kapi:rules", Match: func(b string) bool {
-	return strings.HasPrefix(b, "kapi:rules") || strings.HasPrefix(b, "/kapi:rules")
+	return strings.HasPrefix(b, "kapi:rules") || strings.HasPrefix(b, "/kapi:rules") || strings.HasPrefix(b, "kapi:owned")
 }}
 
 // VoicePointer bounds the voice pointer earlier versions of kapi wrote into
 // an agent instructions file, from `<!-- kapi:voice -->` to
-// `<!-- /kapi:voice -->`. The rules section takes its place when kapi next
-// writes the file.
+// `<!-- /kapi:voice -->`. Setting up the rules files takes it out.
 var VoicePointer = DirectiveForm{Name: "kapi:voice", Match: func(b string) bool {
 	return strings.HasPrefix(b, "kapi:voice") || strings.HasPrefix(b, "/kapi:voice")
 }}

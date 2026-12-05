@@ -739,10 +739,12 @@ func (r ContextSyncResult) formatRulesFiles(w io.Writer) (err error) {
 		}
 	}()
 	changed := r.RulesFiles.Changed()
-	if len(changed) == 0 {
-		return nil
+	if len(changed) > 0 {
+		if err := (&RulesFilesResult{Files: changed}).FormatText(w); err != nil {
+			return err
+		}
 	}
-	return (&RulesFilesResult{Files: changed}).FormatText(w)
+	return r.RulesFiles.FormatNotice(w)
 }
 
 // quotedList prints names a shared folder supplies, each quoted so a control

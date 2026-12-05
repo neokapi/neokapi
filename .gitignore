@@ -131,8 +131,11 @@ core/i18n/catalogs/*.mo
 host/i18n/catalogs/*.mo
 
 # Dogfood project state for the root kapi.yaml recipe. `.kapi/` is a cache; the
-# project's context is shared on refs/kapi/context (`context: {backend: git}`).
-/.kapi/
+# project's context lives on the Bowrain project (`context: {backend: bowrain}`).
+# `.kapi/rules.md` is the exception: kapi writes the project's agent rules there,
+# and the root AGENTS.md and CLAUDE.md load it, so it is committed.
+/.kapi/*
+!/.kapi/rules.md
 # A `kapi memory`/`kapi terms` run with no --file/--name defaults to --local,
 # which writes these into the working directory. They are rebuildable state, not
 # source (AD-009/AD-010), so they must never be committed. The names track

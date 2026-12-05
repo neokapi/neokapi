@@ -59,8 +59,9 @@ The recipe gets a stable id under 'id:', which survives a rename, a move and a
 clone. --mint-id writes one into an existing recipe that has none.
 
 The project's context (its terms, voice and recorded decisions) lives in your
-workspace, not in the checkout. kapi keeps a cache for this checkout in .kapi/,
-which is ignored by version control and safe to delete.
+workspace, not in the checkout, and so does this checkout's own state. The
+one file kapi writes into the project's .kapi/ folder is .kapi/rules.md, the
+agent rules described below, which you commit.
 
 For coding agents, kapi init writes an MCP server entry that starts
 'kapi mcp' for this project (with --tools writing,translation when the recipe
@@ -73,13 +74,14 @@ someone else wrote is left as it is. In a skill directory an earlier kapi
 filled, the files it copied there are removed and any other file is kept.
 Codex reads its entry once you trust this repository there.
 
-kapi init also writes the project's rules into AGENTS.md and CLAUDE.md, where
-agents load them without asking: the root's for the rules that hold
-everywhere, and one in each folder whose rules differ, such as a rename that
-holds in help/ and not in api/. kapi owns one marked section of each file and
-keeps it current as the context changes; your own text around it is kept.
---no-rules-files skips them, and 'kapi context sync --files-only' writes them
-later.`,
+kapi init also writes the project's rules where agents load them without
+asking: .kapi/rules.md for the rules that hold everywhere, and a file in
+.claude/rules/ for each folder whose rules differ, such as a rename that holds
+in help/ and not in api/. kapi owns these files and keeps them current as the
+context changes. It adds one line, @.kapi/rules.md, to the AGENTS.md and
+CLAUDE.md at the project root, creating them when they do not exist, and
+leaves the rest of each file to you. --no-rules-files skips them, and
+'kapi context sync --files-only' writes them later.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// --list-presets: print the preset catalog and exit (absorbs the
 			// former `kapi presets list`, #1078 C1).
@@ -181,7 +183,7 @@ later.`,
 	cmd.Flags().StringVar(&framework, "framework", "", "Write a known stack's catalog layout as collections (see 'kapi init --list-presets')")
 	cmd.Flags().StringVar(&presetName, "preset", "", "Write a named framework preset's catalog layout as collections; alias of --framework")
 	cmd.Flags().BoolVar(&listPresets, "list-presets", false, "List available presets (framework scaffolds and per-format parsing presets) and exit")
-	cmd.Flags().BoolVar(&noRulesFiles, "no-rules-files", false, "Do not write the project's rules into AGENTS.md and CLAUDE.md")
+	cmd.Flags().BoolVar(&noRulesFiles, "no-rules-files", false, "Do not write the project's rules files or load them from AGENTS.md and CLAUDE.md")
 	cmd.Flags().BoolVar(&mintID, "mint-id", false, "Write a stable project id into a recipe that has none, and print the id")
 	cmd.Flags().StringVar(&agents, "agents", "", "Coding agents to wire this project for: a comma-separated list of claude-code, cursor, vscode, codex, agents; 'all'; or 'none' (default: claude-code plus every host already used here)")
 	cmd.MarkFlagsMutuallyExclusive("preset", "framework")
@@ -306,4 +308,5 @@ func printInitRulesFiles(cmd *cobra.Command, res *RulesFilesResult, rerun bool) 
 	for _, f := range files {
 		fmt.Fprintf(w, "  rules:  %s (%s)\n", f.Path, f.Action)
 	}
+	_ = res.FormatNotice(w)
 }

@@ -5,9 +5,10 @@ are content, the voice profile, the terms store, the declared coordinates, and
 the source and target locales) so that ordinary requests need no flags. kapi
 finds the project by walking up from the current directory, like git.
 
-In a project, an agent reads the Writing rules section of AGENTS.md or
-CLAUDE.md as it starts, asks `kapi context <path>` before it writes a file that
-section does not cover, and runs `kapi check` on each file it changed. A person
+In a project, an agent reads the writing rules in .kapi/rules.md, which
+AGENTS.md and CLAUDE.md load, as it starts, asks `kapi context <path>` before it
+writes a file those rules do not cover, and runs `kapi check` on each file it
+changed. A person
 sees the project with `kapi explain`, decides with `kapi rules` which suggestions
 become rules, and shares them with `kapi share`.
 
@@ -77,19 +78,21 @@ runs `kapi share --via git` (or `--via folder <path>`), which writes the
 `context:` block and syncs; you sync with `kapi context sync`.
 
 `kapi init` also writes the project's rules where agents load them without a
-tool call: a section of `AGENTS.md` and `CLAUDE.md` at the root for the rules
-that hold everywhere, and in each folder whose rules differ from the root's. A
-folder's file says what holds there, including the wording that stays as it
-is: a rename held for `help/` leaves `api/AGENTS.md` saying the old name is
-correct in `api/`, and a note a person kept is written into the file of the
-folder it holds in. Each section ends with the `kapi check` line. The section
-sits between `<!-- kapi:rules -->` markers and the rest of each file is never
-touched; a file kapi created is removed once its folder has no rules of its
-own, and a `CLAUDE.md` that imports `@AGENTS.md` gets no section of its own.
-kapi rewrites the files when the context changes (`kapi context review`,
-`kapi context sync`, `kapi up`); `kapi context sync --files-only` writes them
-on demand, and `kapi init --no-rules-files` skips them. Tell the user which
-files changed, since they commit them.
+tool call: `.kapi/rules.md` for the rules that hold everywhere, loaded by the
+line `@.kapi/rules.md` that `kapi init` adds to the root `AGENTS.md` and
+`CLAUDE.md`, and a `.claude/rules/kapi-<folder>.md` for each folder whose rules
+differ from the root's. A folder's file says what holds there, including the
+wording that stays as it is: a rename held for `help/` leaves the file for
+`api/` saying the old name is correct in `api/`, and a note a person kept is
+written into the file of the folder it holds in. Each file ends with the
+`kapi check` line. kapi owns these files and deletes a folder's file once the
+folder has no rules of its own; in `AGENTS.md` and `CLAUDE.md` it adds the
+import line and changes nothing else, and a `CLAUDE.md` that imports
+`@AGENTS.md` gets no line of its own. kapi rewrites its own files when the
+context changes (`kapi context review`, `kapi context sync`, `kapi up`);
+`kapi context sync --files-only` writes them on demand, and
+`kapi init --no-rules-files` skips them. Tell the user which files changed,
+since they commit them.
 
 `kapi init` also writes the MCP entry that starts `kapi mcp` for this project
 (`.mcp.json` for Claude Code, `.cursor/mcp.json`, `.vscode/mcp.json`,

@@ -55,14 +55,14 @@ func TestConnectCmd_AFolderWithNoRecipe(t *testing.T) {
 	assert.Contains(t, out, "  Edit hook            pending: in Claude Code, /plugin marketplace add neokapi/claude-plugins, then /plugin install kapi@neokapi-plugins\n")
 	assert.Contains(t, out, "  Stop hook            pending: in Claude Code, /plugin marketplace add neokapi/claude-plugins, then /plugin install kapi@neokapi-plugins\n")
 	assert.Contains(t, out, "Codex         not connected: no .codex/ folder here (kapi connect codex adds it)\n")
-	assert.Contains(t, out, "\nProject\n  kapi.yaml            created\n  AGENTS.md            created\n  CLAUDE.md            created\n")
+	assert.Contains(t, out, "\nProject\n  kapi.yaml            created\n  .kapi/rules.md       created\n  AGENTS.md            created\n  CLAUDE.md            created\n")
 	assert.True(t, strings.HasSuffix(out, "\nSee what an assistant reads for a file: kapi context <path> --explain\n"), out)
 
 	// The same files `kapi init` writes into a folder of the same name.
 	initDir := filepath.Join(t.TempDir(), "site")
 	_, err = runConnect(t, "init", "--dir", initDir)
 	require.NoError(t, err)
-	for _, name := range []string{"AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi/SKILL.md"} {
+	for _, name := range []string{"AGENTS.md", "CLAUDE.md", ".kapi/rules.md", ".mcp.json", ".claude/skills/kapi/SKILL.md"} {
 		got, gerr := os.ReadFile(filepath.Join(dir, name))
 		require.NoError(t, gerr, name)
 		want, werr := os.ReadFile(filepath.Join(initDir, name))
@@ -79,18 +79,20 @@ func TestConnectCmd_KeepsWhatAPersonWrote(t *testing.T) {
 	out, err := runConnect(t, "connect")
 	require.NoError(t, err, out)
 	assert.NotContains(t, out, "No assistant found here")
-	assert.Contains(t, out, "  CLAUDE.md            updated (Writing rules section)\n")
+	assert.Contains(t, out, "  CLAUDE.md            updated (@.kapi/rules.md)\n")
 	doc, err := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
 	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(string(doc), mine), "the person's text is kept byte for byte")
-	assert.Contains(t, string(doc), "## Writing rules")
+	assert.Equal(t, mine+"\n@.kapi/rules.md\n", string(doc), "the person's text is kept byte for byte, and the import line follows it")
+	rules, err := os.ReadFile(filepath.Join(dir, ".kapi", "rules.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(rules), "## Writing rules")
 }
 
 func TestConnectCmd_ASecondRunKeepsEverything(t *testing.T) {
 	dir := connectFolder(t, "site")
 	_, err := runConnect(t, "connect")
 	require.NoError(t, err)
-	files := []string{"kapi.yaml", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi/SKILL.md"}
+	files := []string{"kapi.yaml", ".kapi/rules.md", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi/SKILL.md"}
 	before := map[string]string{}
 	for _, f := range files {
 		body, rerr := os.ReadFile(filepath.Join(dir, f))
@@ -102,7 +104,7 @@ func TestConnectCmd_ASecondRunKeepsEverything(t *testing.T) {
 
 	out, err := runConnect(t, "connect")
 	require.NoError(t, err, out)
-	for _, line := range []string{"kapi.yaml", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi"} {
+	for _, line := range []string{"kapi.yaml", ".kapi/rules.md", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi"} {
 		assert.Regexp(t, `\n  `+regexp.QuoteMeta(line)+` +kept\n`, out)
 	}
 	assert.NotContains(t, out, "created")
@@ -185,7 +187,7 @@ func TestConnectCmd_JSON(t *testing.T) {
 		project[f.Path] = f.Kind + ":" + f.Action
 	}
 	assert.Equal(t, map[string]string{
-		"kapi.yaml": "recipe:created", "AGENTS.md": "rules:created", "CLAUDE.md": "rules:created",
+		"kapi.yaml": "recipe:created", ".kapi/rules.md": "rules:created", "AGENTS.md": "rules:created", "CLAUDE.md": "rules:created",
 	}, project)
 }
 

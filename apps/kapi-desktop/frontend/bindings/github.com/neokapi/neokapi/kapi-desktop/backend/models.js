@@ -1148,8 +1148,8 @@ export class AssistantHostView {
         if (!("connected" in $$source)) {
             /**
              * Connected reports that the assistant's files are in place, connecting
-             * it again would write none of them, and the project's rules files hold
-             * kapi's section.
+             * it again would write none of them, and the project has its rules
+             * files.
              * @member
              * @type {boolean}
              */
@@ -9410,7 +9410,7 @@ export class RulesFileView {
         }
         if (!("section" in $$source)) {
             /**
-             * Section is kapi's section of the file as it would be written now.
+             * Section is the file's content as kapi would write it now.
              * @member
              * @type {string}
              */
@@ -11782,10 +11782,10 @@ export class VoiceSaveResult {
         }
         if (/** @type {any} */(false)) {
             /**
-             * RulesFiles is what the save did to the project's rules files: the
-             * section of AGENTS.md and CLAUDE.md that states the voice and the rules
-             * in force, the same one `kapi init` writes. nil when the profile was
-             * refused.
+             * RulesFiles is what the save did to the project's rules files:
+             * .kapi/rules.md and the per-folder files in .claude/rules/, which state
+             * the voice and the rules in force, as `kapi init` writes them. nil when
+             * the profile was refused.
              * @member
              * @type {RulesFilesDTO | null | undefined}
              */

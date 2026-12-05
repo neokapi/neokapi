@@ -31,8 +31,9 @@ Codex         not connected: no .codex/ folder here (kapi connect codex adds it)
 
 Project
   kapi.yaml            created
+  .kapi/rules.md       created
   AGENTS.md            created
-  CLAUDE.md            updated (Writing rules section)
+  CLAUDE.md            updated (@.kapi/rules.md)
 
 See what an assistant reads for a file: kapi context <path> --explain
 ```
@@ -40,9 +41,11 @@ See what an assistant reads for a file: kapi context <path> --explain
 That run was in a folder with a `.cursor/` directory, a `CLAUDE.md` of its own
 and no recipe. `kapi connect` connects Claude Code and each assistant whose
 folder the project contains, and lists the others. Each line shows what happened:
-created, updated or kept for a file; deleted, or removed the section, for a
-rules file in a folder that has no rules of its own any more. A folder with no
-recipe gets the one `kapi init` writes. A second run keeps every file as it is.
+created, updated or kept for a file; deleted for a folder's rules file once the
+folder has no rules of its own. In a project an earlier kapi set up, it also
+removes the rules section that version wrote inside `AGENTS.md` and
+`CLAUDE.md`. A folder with no recipe gets the one `kapi init` writes. A second
+run keeps every file as it is.
 
 - `kapi connect --dry-run` lists the same files with what it would do, and
   writes none of them.
@@ -59,16 +62,18 @@ project an earlier kapi created to bring its wiring up to date.
 An assistant on a kapi project reads the rules at three points: when it
 starts, before it writes and after it edits.
 
-**As it starts**, it reads the Writing rules section of `CLAUDE.md`, the file
-Claude Code reads, or of `AGENTS.md`, which most other agents read: the voice,
-what to write and what not, and the `kapi check` line. A folder whose rules
-differ from the root's gets files of its own, so a rename kept for `help/` is
-stated in `help/CLAUDE.md`, and `api/CLAUDE.md` states that the old name is
-correct there. kapi rewrites the section when the rules change and leaves the rest of
-each file as you wrote it; a `CLAUDE.md` that imports `@AGENTS.md` gets no
-section of its own. See [rules files for agents](/kapi/context#rules-files).
+**As it starts**, it reads `.kapi/rules.md`, which `CLAUDE.md` (the file
+Claude Code reads) and `AGENTS.md` (which most other agents read) load with the
+line `@.kapi/rules.md`: the voice, what to write and what not, and the
+`kapi check` line. A folder whose rules differ from the root's gets a file of
+its own in `.claude/rules/`, so a rename kept for `help/` is stated in
+`.claude/rules/kapi-help.md`, and `.claude/rules/kapi-api.md` states that the
+old name is correct there. Claude Code loads a folder's file when it reads a
+file in that folder. kapi rewrites its own files when the rules change and
+never edits the rest of your `CLAUDE.md` or `AGENTS.md`. See
+[rules files for agents](/kapi/context#rules-files).
 
-**Before it writes** a file the section does not cover, it runs
+**Before it writes** a file the rules files do not cover, it runs
 `kapi context <path>`, or calls `context_read` through the MCP server.
 `kapi context <path> --explain` prints what it reads there.
 

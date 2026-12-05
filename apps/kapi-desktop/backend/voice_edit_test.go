@@ -254,8 +254,9 @@ func TestVoiceStarterPacksLoad(t *testing.T) {
 }
 
 // Saving a voice makes the project one with a voice, so the rules files say
-// so: the same section `kapi init` writes, created in AGENTS.md and CLAUDE.md
-// when neither exists and left as it is by a save that changes nothing.
+// so: the same .kapi/rules.md `kapi init` writes, created when it does not
+// exist and left as it is by a save that changes nothing. A save edits no
+// hand-written file, so it creates no AGENTS.md or CLAUDE.md.
 func TestSaveVoiceProfileWritesTheRulesFiles(t *testing.T) {
 	app := NewApp()
 	tab, root := newContextProject(t, app)
@@ -270,13 +271,16 @@ func TestSaveVoiceProfileWritesTheRulesFiles(t *testing.T) {
 	require.True(t, saved.Saved)
 	require.NotNil(t, saved.RulesFiles)
 	assert.Empty(t, saved.RulesFiles.Warning)
-	assert.Contains(t, saved.RulesFiles.Changed, "CLAUDE.md")
-	assert.Contains(t, saved.RulesFiles.Changed, "AGENTS.md")
+	assert.Contains(t, saved.RulesFiles.Changed, agentrules.RootFile)
+	for _, name := range agentrules.Names {
+		_, serr := os.Stat(filepath.Join(root, name))
+		assert.True(t, os.IsNotExist(serr), "a save creates no %s", name)
+	}
 
-	body, rerr := os.ReadFile(filepath.Join(root, "CLAUDE.md"))
+	body, rerr := os.ReadFile(filepath.Join(root, filepath.FromSlash(agentrules.RootFile)))
 	require.NoError(t, rerr)
-	assert.Contains(t, string(body), agentrules.Start)
-	assert.Contains(t, string(body), "Lead with what changed.", "the section states the voice")
+	assert.Contains(t, string(body), agentrules.OwnedLine)
+	assert.Contains(t, string(body), "Lead with what changed.", "the file states the voice")
 	assert.Contains(t, string(body), "`kapi check <file>`")
 
 	again, err := app.SaveVoiceProfile(tab.ID, "", profile)

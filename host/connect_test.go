@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +97,7 @@ func TestConnectHosts_AFolderWithNoRecipe(t *testing.T) {
 	assert.Equal(t, filepath.Join(dir, "kapi.yaml"), res.Recipe)
 	assert.Equal(t, map[string]ConnectAction{
 		"kapi.yaml":           ConnectCreated,
+		".kapi/rules.md":      ConnectCreated,
 		"AGENTS.md":           ConnectCreated,
 		"CLAUDE.md":           ConnectCreated,
 		".mcp.json":           ConnectCreated,
@@ -115,18 +115,18 @@ func TestConnectHosts_AFolderWithNoRecipe(t *testing.T) {
 	}
 
 	// The recipe and the rules files are the ones kapi init writes: the same
-	// draft, and the same section from the same (empty) context.
+	// draft, and the same rules from the same (empty) context.
 	initDir := connectFolder(t, "site")
 	initRes, err := InitProject(initDir, InitOptions{})
 	require.NoError(t, err)
 	_, err = app.WriteRulesFiles(t.Context(), initRes.RecipePath)
 	require.NoError(t, err)
-	for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
-		got, gerr := os.ReadFile(filepath.Join(dir, name))
+	for _, name := range []string{"AGENTS.md", "CLAUDE.md", ".kapi/rules.md"} {
+		got, gerr := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
 		require.NoError(t, gerr)
-		want, werr := os.ReadFile(filepath.Join(initDir, name))
+		want, werr := os.ReadFile(filepath.Join(initDir, filepath.FromSlash(name)))
 		require.NoError(t, werr)
-		assert.Equal(t, string(want), string(got), "%s holds the section kapi init writes", name)
+		assert.Equal(t, string(want), string(got), "%s holds what kapi init writes", name)
 	}
 	recipe, err := os.ReadFile(res.Recipe)
 	require.NoError(t, err)
@@ -145,12 +145,8 @@ func TestConnectHosts_KeepsWhatAPersonWroteInClaudeFile(t *testing.T) {
 
 	doc, err := os.ReadFile(filepath.Join(dir, "CLAUDE.md"))
 	require.NoError(t, err)
-	assert.True(t, bytes.HasPrefix(doc, []byte(mine)), "the person's text comes first, byte for byte")
-	rest, removed, err := agentrules.Remove(doc)
-	require.NoError(t, err)
-	require.True(t, removed, "the file holds kapi's section")
-	assert.Equal(t, strings.TrimRight(mine, "\n"), strings.TrimRight(string(rest), "\n"),
-		"taking the section out leaves exactly what the person wrote")
+	assert.Equal(t, mine+"\n"+agentrules.ImportLine+"\n", string(doc),
+		"the person's text comes first, byte for byte, and kapi adds the import line alone")
 }
 
 func TestConnectHosts_ASecondRunRewritesNothing(t *testing.T) {
@@ -180,6 +176,7 @@ func TestConnectHosts_DryRunWritesNothing(t *testing.T) {
 	assert.True(t, res.DryRun)
 	assert.Equal(t, map[string]ConnectAction{
 		"kapi.yaml":           ConnectCreated,
+		".kapi/rules.md":      ConnectCreated,
 		"AGENTS.md":           ConnectCreated,
 		"CLAUDE.md":           ConnectUpdated,
 		".mcp.json":           ConnectCreated,
@@ -192,7 +189,7 @@ func TestConnectHosts_DryRunWritesNothing(t *testing.T) {
 	require.NoError(t, res.FormatText(&text))
 	assert.Contains(t, text.String(), "Claude Code   would connect")
 	assert.Contains(t, text.String(), "kapi.yaml            would create")
-	assert.Contains(t, text.String(), "CLAUDE.md            would update (Writing rules section)")
+	assert.Contains(t, text.String(), "CLAUDE.md            would update (@.kapi/rules.md)")
 
 	// The dry run over the project the real run then writes says what that
 	// run does.
@@ -207,7 +204,7 @@ func TestConnectHosts_DryRunOverAProjectSaysWhatTheWriteDoes(t *testing.T) {
 	dry := connectIn(t, app, root, ConnectOptions{DryRun: true})
 	assert.Equal(t, before, snapshot(t, root), "a dry run writes nothing")
 	assert.Equal(t, ConnectKept, actions(dry)["kapi.yaml"])
-	assert.Equal(t, ConnectCreated, actions(dry)["help/AGENTS.md"], "a folder whose rules differ gets files of its own")
+	assert.Equal(t, ConnectCreated, actions(dry)[".claude/rules/kapi-help.md"], "a folder whose rules differ gets a file of its own")
 
 	wrote := connectIn(t, app, root, ConnectOptions{})
 	assert.Equal(t, actions(dry), actions(wrote))
@@ -332,11 +329,12 @@ func TestConnectHosts_ClaudePluginEnabledForTheUser(t *testing.T) {
 func TestConnectHosts_DryRunWithNoRecipeReportsStaleSections(t *testing.T) {
 	app, _ := contextOpsApp(t)
 	dir := connectFolder(t, "site")
-	section := capLineLength(renderRootSection(rulesPlan{}))
+	rules := rulesPlanFiles(rulesPlan{})[0].Content
 	stale := agentrules.StartLine + "\n## Writing rules for docs/\n\n- Space, not \"Workspace\"\n" + agentrules.End + "\n"
 	mine := "# Guide notes\n\nKeep this.\n"
 	for rel, body := range map[string]string{
-		"AGENTS.md":       section,
+		".kapi/rules.md":  rules,
+		"AGENTS.md":       agentrules.ImportLine + "\n",
 		"docs/AGENTS.md":  stale,
 		"guide/CLAUDE.md": mine + "\n" + stale,
 	} {
@@ -349,12 +347,15 @@ func TestConnectHosts_DryRunWithNoRecipeReportsStaleSections(t *testing.T) {
 	dry := connectIn(t, app, dir, ConnectOptions{DryRun: true})
 	assert.Equal(t, before, snapshot(t, dir), "a dry run writes nothing")
 	got := actions(dry)
-	assert.Equal(t, ConnectKept, got["AGENTS.md"], "a root section that is already current is kept")
+	assert.Equal(t, ConnectKept, got[".kapi/rules.md"], "a root file that is already current is kept")
+	assert.Equal(t, ConnectKept, got["AGENTS.md"], "a root AGENTS.md that loads it is kept")
 	assert.Equal(t, ConnectDeleted, got["docs/AGENTS.md"], "a file holding only a stale section is deleted")
 	assert.Equal(t, ConnectRemoved, got["guide/CLAUDE.md"], "a stale section beside a person's text is taken out")
 
 	real := connectIn(t, app, dir, ConnectOptions{})
 	assert.Equal(t, got, actions(real), "the dry run says what the real run does")
+	assert.Empty(t, dry.RulesNotice, "a dry run takes nothing out, so it says nothing was")
+	assert.Contains(t, real.RulesNotice, "kapi took its rules section out of AGENTS.md and CLAUDE.md")
 	_, err := os.Stat(filepath.Join(dir, "docs/AGENTS.md"))
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	guide, err := os.ReadFile(filepath.Join(dir, "guide/CLAUDE.md"))

@@ -215,7 +215,8 @@ AI agents reach voice checking through the `kapi mcp` server:
 Agents can score content for voice compliance with the `voice_check` MCP tool
 and rewrite off-voice copy with `voice_rewrite`, which lists under `skipped`
 the terms it matched and could not replace. An agent reads the voice itself
-from the section kapi writes into the project's `AGENTS.md` and `CLAUDE.md`.
+from the rules files kapi writes, which the project's `AGENTS.md` and
+`CLAUDE.md` load.
 For the full voice of one file, `kapi context <path>` prints it with the terms
 that apply there, and the `context_read` tool and the `context://<path>`
 resource return the same answer.

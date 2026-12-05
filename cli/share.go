@@ -90,7 +90,7 @@ changes here.`,
 	cmd.Flags().String("via", "", "the place to share through: git, folder <path>, s3 <url> or bowrain <url>")
 	cmd.Flags().Bool("status", false, "print the rung and the last sync, without syncing")
 	cmd.Flags().Bool("no-push", false, "read what others shared and share nothing back")
-	cmd.Flags().Bool("files-only", false, "write the project's rules files (AGENTS.md, CLAUDE.md) from this machine's context and do nothing else")
+	cmd.Flags().Bool("files-only", false, "write the project's rules files (.kapi/rules.md, .claude/rules/) from this machine's context, load them from AGENTS.md and CLAUDE.md, and do nothing else")
 	cmd.Flags().String("merged", "", "a range of commits that reached the default branch, counted as a person's signal")
 	cmd.Flags().Int("pr", 0, "the pull request that merged the range (read from the commit subject when unset)")
 	cmd.Flags().String("merger", "", "who merged it (the last commit's committer when unset)")
