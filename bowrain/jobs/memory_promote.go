@@ -88,6 +88,12 @@ func PromoteDecisionsToMemory(
 				"project", projectID, "item", itemName, "error", err)
 			continue
 		}
+		// Where this item's content sits, rendered as the translate step asks
+		// from (BuildTranslateConfig's Point), so the step that drafts the
+		// block's next version reads this answer from the same place.
+		point := CollectionPoint(TranslateBinding{
+			Store: cs, ProjectID: projectID, Stream: stream, ItemName: itemName,
+		}.Collection(ctx))
 		bySource := map[string]*venue.StoredBlock{}
 		for _, sb := range rows {
 			if sb.SourceID != "" {
@@ -148,6 +154,13 @@ func PromoteDecisionsToMemory(
 				},
 				HintSrcLang: sourceLocale,
 				ProjectID:   projectID,
+				// The block's chain, so the answer approved now is the prior
+				// version its next source edit is translated against. The key
+				// is the one the translate step reads with (Block.ChainKey),
+				// as kapi's absorber writes it; on the server a stored block's
+				// key is its source id, which is the decision's unit.
+				Unit:  sb.Block.ChainKey(),
+				Point: point,
 				Origins: []memory.Origin{{
 					Source:    promotionOrigin,
 					Key:       d.Unit,
