@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -25,10 +26,22 @@ type requestJSONSerializer struct {
 
 // Deserialize decodes the request body into target.
 func (requestJSONSerializer) Deserialize(c *echo.Context, target any) error {
-	err := json.NewDecoder(c.Request().Body).Decode(target)
+	return decodeRequestJSON(c.Request().Body, target)
+}
+
+// decodeRequestJSON decodes the first JSON value in r into target, and
+// reports a failure as the error text above.
+func decodeRequestJSON(r io.Reader, target any) error {
+	err := json.NewDecoder(r).Decode(target)
 	if err == nil {
 		return nil
 	}
+	return requestBodyError(err)
+}
+
+// requestBodyError is the error a failure to read or decode a request body
+// answers with.
+func requestBodyError(err error) error {
 	if ute, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
 		return newBodyError(http.StatusBadRequest,
 			fmt.Sprintf("Unmarshal type error: expected=%v, got=%v, field=%v, offset=%v", ute.Type, ute.Value, ute.Field, ute.Offset), err)
