@@ -118,10 +118,8 @@ type pushGovernor struct {
 	filed       []platstore.FiledSourceApproval
 
 	// staged are the audit events written on the push's transaction
-	// (push_governance_audit.go), published once it has committed; the
-	// accepted rungs among them are named in stagedRungs.
-	staged      []platev.Event
-	stagedRungs map[acceptedKey]bool
+	// (push_governance_audit.go), published once it has committed.
+	staged []platev.Event
 }
 
 // refusedSourceApprovals are the source approvals this push carried and the
@@ -283,15 +281,6 @@ type acceptedRung struct {
 // promotion twice (on the block and in the decision record) and the audit trail
 // records the change rather than the statements of it.
 type acceptedKey struct{ blockID, item, unit, locale string }
-
-// ref is the order a key sorts in: the block id, or the item and unit of a
-// unit that arrived for the first time.
-func (k acceptedKey) ref() string {
-	if k.blockID != "" {
-		return k.blockID
-	}
-	return k.item + "\x00" + k.unit
-}
 
 // newPushGovernor resolves everything the gate needs before the transition
 // opens: which rows the payload's blocks and units name, the rung and the
@@ -1222,98 +1211,20 @@ func (g *pushGovernor) logRefusals(ctx context.Context, projectID, stream string
 	}
 }
 
-// emitAudit records every rung this push actually moved, in the same audit
-// event the web review surfaces emit, attributed to the pusher and marked as
-// having arrived by push.
+// emitAudit publishes the audit record of the rungs this push moved
+// (rungSummaryEvents) when the push's transaction could not record it: a
+// staged record is published with the push's other staged events
+// (emitProposals).
 //
 // After the transition, never inside it: an audit line for a rung change that
 // rolled back would be a record of something that did not happen.
 func (g *pushGovernor) emitAudit(ctx context.Context, deps *WorkerDeps, projectID, stream string) {
-	if deps.EventBus == nil {
+	if deps.EventBus == nil || g.staged != nil {
 		return
 	}
-	rows := map[string]map[string]string{}
-	for _, key := range g.acceptedKeys() {
-		if g.stagedRungs[key] {
-			continue // published with the push's staged events
-		}
-		a := g.accepted[key]
-		if a.blockID == "" {
-			a.blockID = resolveStoredBlock(ctx, deps, projectID, stream, a.item, a.unit, rows)
-		}
-		if a.blockID == "" {
-			// The venue stored the content but this unit's row cannot be
-			// named, so the entry would point at nothing. Say so rather than
-			// file a trail entry with an empty subject.
-			slog.WarnContext(ctx, "a rung this push moved could not be named for the audit trail",
-				"project", projectID, "stream", stream, "item", a.item, "unit", a.unit,
-				"locale", a.locale, "actor", g.actor)
-			continue
-		}
-		deps.EventBus.Publish(g.rungEvent(projectID, stream, a))
+	for _, ev := range g.rungSummaryEvents(projectID, stream, "") {
+		deps.EventBus.Publish(ev)
 	}
-}
-
-// acceptedKeys are the rungs this push moved, in the order the trail files
-// them.
-func (g *pushGovernor) acceptedKeys() []acceptedKey {
-	keys := make([]acceptedKey, 0, len(g.accepted))
-	for key := range g.accepted {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].ref() != keys[j].ref() {
-			return keys[i].ref() < keys[j].ref()
-		}
-		return keys[i].locale < keys[j].locale
-	})
-	return keys
-}
-
-// rungEvent is the review.decided record of one rung the push moved on a
-// named row.
-func (g *pushGovernor) rungEvent(projectID, stream string, a acceptedRung) platev.Event {
-	return platev.Event{
-		Type:         platev.EventReviewDecided,
-		Source:       "sync-worker",
-		ProjectID:    projectID,
-		Actor:        g.actor,
-		ResourceType: "block",
-		ResourceID:   a.blockID,
-		Data: map[string]string{
-			"locale":   a.locale,
-			"stream":   stream,
-			"decision": review.DecisionName(a.to.Rank() > a.from.Rank(), a.to),
-			"via":      "push",
-		},
-		Before: map[string]string{"status": string(a.from)},
-		After:  map[string]string{"status": string(a.to)},
-	}
-}
-
-// resolveStoredBlock names the row a unit landed in, after the transition
-// stored it. One read per item, remembered, because a push that promoted a
-// hundred new units in one file must not read that file a hundred times.
-func resolveStoredBlock(ctx context.Context, deps *WorkerDeps, projectID, stream, item, unit string, cache map[string]map[string]string) string {
-	if item == "" || unit == "" {
-		return ""
-	}
-	byUnit, read := cache[item]
-	if !read {
-		byUnit = map[string]string{}
-		stored, err := deps.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
-			ProjectID: projectID, Stream: stream, ItemName: item,
-		})
-		if err == nil {
-			for _, row := range stored {
-				if row != nil && row.SourceID != "" {
-					byUnit[row.SourceID] = row.ID
-				}
-			}
-		}
-		cache[item] = byUnit
-	}
-	return byUnit[unit]
 }
 
 // recordSoDViolations files one audit record for the whole push when the

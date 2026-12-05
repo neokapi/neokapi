@@ -343,7 +343,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 	// a few rows rather than 300.
 	// An accepted or declined source approval a push sent for review counts
 	// in the same row, under the source language.
-	case platev.EventReviewDecided, platev.EventReviewBulkApproved, platev.EventSourceApprovalDeclined:
+	case platev.EventReviewDecided, platev.EventReviewBulkApproved, platev.EventReviewPushDecided, platev.EventSourceApprovalDeclined:
 		locale := ev.Data["locale"]
 		if locale == "" {
 			return nil
@@ -368,6 +368,13 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 				return nil
 			}
 			a.Counts = map[string]int{"bulk_approved": n}
+		case ev.Type == platev.EventReviewPushDecided:
+			// The rungs a push moved, counted per decision.
+			var counts map[string]int
+			if err := json.Unmarshal([]byte(ev.Data["decisions"]), &counts); err != nil || len(counts) == 0 {
+				return nil
+			}
+			a.Counts = counts
 		case ev.Type == platev.EventSourceApprovalDeclined:
 			a.Counts = map[string]int{"source_declined": 1}
 		case ev.Data["via"] == "proposal":

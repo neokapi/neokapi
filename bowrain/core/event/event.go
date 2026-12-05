@@ -254,6 +254,14 @@ const (
 	// per-block record of who approved what is the decision ledger.
 	EventReviewBulkApproved EventType = "review.bulk_approved"
 
+	// EventReviewPushDecided records the rungs one push moved in one locale,
+	// as counts per decision: the push's unit in the audit trail, in place of
+	// one review.decided per target. Data carries the locale, the stream,
+	// via=push, decided (the total), decisions (a JSON object of decision to
+	// count) and the push's correlation_id. The per-target record is the
+	// decision ledger and the block history rows under that correlation id.
+	EventReviewPushDecided EventType = "review.push_decided"
+
 	// The proposed source approvals. A push files one for a source approval
 	// the venue did not accept from the pusher (Actor: the proposer); a
 	// reviewer accepts or declines it (Actor: the reviewer); a write of

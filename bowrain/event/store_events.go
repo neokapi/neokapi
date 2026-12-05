@@ -29,7 +29,7 @@ func NewEventEmittingStore(inner store.ContentStore, bus platev.EventBus) *Event
 // optional capability finds it where it is implemented rather than concluding
 // the decorator has none (store.ShipVerdicts). Event emission is a write-path
 // concern: a capability reached this way still writes through the same
-// database, it simply does not announce itself on the bus.
+// database, it does not announce itself on the bus.
 func (s *EventEmittingStore) Unwrap() store.ContentStore { return s.inner }
 
 func (s *EventEmittingStore) publish(ctx context.Context, ev platev.Event) {
@@ -176,7 +176,7 @@ func (s *EventEmittingStore) ListArchivedProjects(ctx context.Context, workspace
 // CreateStream forwards the optional StreamBranchStore capability. The
 // decorator satisfies the interface whether or not the store it wraps does, so
 // a caller asserting for it on the decorator gets the same answer it would get
-// from the store underneath — which is the point of asserting for a capability
+// from the store underneath, which is the point of asserting for a capability
 // rather than for a concrete type.
 func (s *EventEmittingStore) CreateStream(ctx context.Context, st *store.Stream) error {
 	bs, ok := s.inner.(store.StreamBranchStore)
@@ -449,19 +449,11 @@ func (s *EventEmittingStore) GetItemByID(ctx context.Context, projectID, stream,
 
 // --- Blocks (stream-scoped) ---
 
-// StoreBlocks stages one block.updated per block, so the events commit with
-// the blocks (auditoutbox).
+// StoreBlocks stages the write's block.updated events, one per batch of
+// blocks (blockUpdatedEvents), so the events commit with the blocks
+// (auditoutbox).
 func (s *EventEmittingStore) StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error {
-	evs := make([]platev.Event, 0, len(blocks))
-	for _, b := range blocks {
-		evs = append(evs, platev.Event{
-			Type:      platev.EventBlockUpdated,
-			Source:    "store",
-			ProjectID: projectID,
-			Data:      map[string]string{"block_id": b.ID},
-		})
-	}
-	ctx, in := s.stage(ctx, evs...)
+	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, "", blockIDs(blocks))...)
 	err := s.inner.StoreBlocks(ctx, projectID, stream, blocks)
 	s.settle(in, err)
 	return err
@@ -490,31 +482,23 @@ func (s *EventEmittingStore) WriteBackBlocks(ctx context.Context, projectID, str
 	for _, id := range res.Skipped {
 		skipped[id] = true
 	}
+	written := make([]string, 0, len(reads))
 	for _, r := range reads {
 		if r == nil || r.Block == nil || skipped[r.Block.ID] {
 			continue
 		}
-		s.publish(ctx, platev.Event{
-			Type:      platev.EventBlockUpdated,
-			Source:    "store",
-			ProjectID: projectID,
-			Data:      map[string]string{"block_id": r.Block.ID},
-		})
+		written = append(written, r.Block.ID)
+	}
+	for _, ev := range blockUpdatedEvents(projectID, "", written) {
+		s.publish(ctx, ev)
 	}
 	return res, nil
 }
 
+// StoreBlocksForItem stages the write's block.updated events, one per batch
+// of blocks, as StoreBlocks does.
 func (s *EventEmittingStore) StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error {
-	evs := make([]platev.Event, 0, len(blocks))
-	for _, b := range blocks {
-		evs = append(evs, platev.Event{
-			Type:      platev.EventBlockUpdated,
-			Source:    "store",
-			ProjectID: projectID,
-			Data:      map[string]string{"block_id": b.ID, "item_name": itemName},
-		})
-	}
-	ctx, in := s.stage(ctx, evs...)
+	ctx, in := s.stage(ctx, blockUpdatedEvents(projectID, itemName, blockIDs(blocks))...)
 	err := s.inner.StoreBlocksForItem(ctx, projectID, stream, itemName, blocks)
 	s.settle(in, err)
 	return err
@@ -652,7 +636,7 @@ func (s *EventEmittingStore) Close() error {
 }
 
 // ---------------------------------------------------------------------------
-// Asset CRUD (Bowrain AD-007) — delegate to inner store
+// Asset CRUD (Bowrain AD-007): delegate to inner store
 // ---------------------------------------------------------------------------
 
 func (s *EventEmittingStore) StoreAsset(ctx context.Context, projectID, stream string, asset *venue.Asset) error {
@@ -689,8 +673,8 @@ var _ store.ContentStore = (*EventEmittingStore)(nil)
 // UpsertUnitDecisions forwards the optional DecisionStore capability to the
 // wrapped store. The wrapper must carry it explicitly: a `store.(DecisionStore)`
 // assertion sees the wrapper's method set, not the inner store's, so without
-// this the capability silently vanished exactly where the server needed it —
-// the editor's review handler — while the worker, holding the raw store, kept
+// this the capability vanishes exactly where the server needs it (the
+// editor's review handler), while the worker, holding the raw store, keeps
 // it. No event is emitted here; decision events live in block_history.
 func (s *EventEmittingStore) UpsertUnitDecisions(ctx context.Context, projectID, stream string, decisions []venue.UnitDecision) (int, error) {
 	ds, ok := s.inner.(store.DecisionStore)
@@ -710,7 +694,7 @@ func (s *EventEmittingStore) ListUnitDecisions(ctx context.Context, projectID, s
 }
 
 // GetUnitDecision forwards the optional UnitDecisionReader capability. A store
-// without it holds no ledger to read, which reads as "no decision yet" — the
+// without it holds no ledger to read, which reads as "no decision yet": the
 // same answer a unit awaiting its first decision gives.
 func (s *EventEmittingStore) GetUnitDecision(ctx context.Context, projectID, stream, itemName, unit, variant string) (*venue.UnitDecision, error) {
 	dr, ok := s.inner.(store.UnitDecisionReader)
@@ -722,7 +706,7 @@ func (s *EventEmittingStore) GetUnitDecision(ctx context.Context, projectID, str
 
 // TallyDecisionBasis forwards the optional DecisionStore capability. A store
 // that keeps no ledger grades nothing, which the dashboard reads as no stale
-// units — the same answer a project with no decisions gives.
+// units, the same answer a project with no decisions gives.
 func (s *EventEmittingStore) TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]store.DecisionBasisTally, error) {
 	ds, ok := s.inner.(store.DecisionStore)
 	if !ok {
@@ -792,9 +776,9 @@ func (s *EventEmittingStore) EditionWriters(ctx context.Context, projectID, stre
 
 // UpsertChannelAliasProposals forwards the optional ChannelAliasStore
 // capability. Same reason as the decision ledger above: the server holds the
-// wrapper, and an assertion against the wrapper's method set found nothing —
-// so the push raised no proposals and the listing answered "store not
-// configured", on a server whose store keeps the table perfectly well.
+// wrapper, and an assertion against the wrapper's method set finds nothing
+// without it: the push raises no proposals and the listing answers "store not
+// configured", on a server whose store keeps the table.
 func (s *EventEmittingStore) UpsertChannelAliasProposals(ctx context.Context, proposals []store.ChannelAliasProposal) (int, error) {
 	as, ok := s.inner.(store.ChannelAliasStore)
 	if !ok {

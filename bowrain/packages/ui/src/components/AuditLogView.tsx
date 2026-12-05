@@ -105,6 +105,7 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "authz.denied": "Access denied",
   "review.decided": "Decided a review",
   "review.bulk_approved": "Approved everything passing",
+  "review.push_decided": "Moved review states by push",
   "source.approval.proposed": "Sent a source approval for review",
   "source.approval.accepted": "Accepted a source approval",
   "source.approval.declined": "Declined a source approval",

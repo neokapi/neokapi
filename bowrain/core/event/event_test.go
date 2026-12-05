@@ -169,6 +169,7 @@ func pinnedEventTypes() []struct {
 		{event.EventReviewCompleted, "review.completed"},
 		{event.EventReviewDecided, "review.decided"},
 		{event.EventReviewBulkApproved, "review.bulk_approved"},
+		{event.EventReviewPushDecided, "review.push_decided"},
 		{event.EventSourceApprovalProposed, "source.approval.proposed"},
 		{event.EventSourceApprovalAccepted, "source.approval.accepted"},
 		{event.EventSourceApprovalDeclined, "source.approval.declined"},
