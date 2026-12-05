@@ -152,3 +152,57 @@ func joinKeys(m map[[2]string]bool) [][2]string {
 	})
 	return out
 }
+
+// EachConceptGraph hands over one concept's part at a time, so a writer holds
+// one concept's subgraph rather than the project's. Each part must stand on its
+// own: its uses_term edges name only its concept, and every edge joins nodes
+// the same part carries, which a store with foreign keys between edges and
+// nodes needs. Together the parts are BuildGraph's delta.
+func TestEachConceptGraphPartsStandAlone(t *testing.T) {
+	for name, src := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			nodes := map[string]bool{}
+			edges := map[string]bool{}
+			var parts []string
+			err := EachConceptGraph(ctx, src, testScope, func(d *GraphDelta) error {
+				var concept string
+				ids := map[string]bool{}
+				for _, n := range d.Nodes {
+					ids[n.ID] = true
+					nodes[n.ID] = true
+					if n.Label == contextgraph.NodeConcept {
+						require.Empty(t, concept, "a part carries one concept")
+						concept = n.ID
+					}
+				}
+				require.NotEmpty(t, concept)
+				for _, e := range d.Edges {
+					edges[e.ID] = true
+					assert.True(t, ids[e.Source], "edge %s starts at a node of its own part", e.ID)
+					assert.True(t, ids[e.Target], "edge %s ends at a node of its own part", e.ID)
+					if e.Label == contextgraph.EdgeUsesTerm {
+						assert.Equal(t, concept, e.Target, "a part's uses_term edges name its concept")
+					}
+				}
+				parts = append(parts, concept)
+				return nil
+			})
+			require.NoError(t, err)
+			assert.Len(t, parts, 3, "one part per concept, the unused one included")
+
+			whole, err := BuildGraph(ctx, src, testScope)
+			require.NoError(t, err)
+			wantNodes := map[string]bool{}
+			for _, n := range whole.Nodes {
+				wantNodes[n.ID] = true
+			}
+			wantEdges := map[string]bool{}
+			for _, e := range whole.Edges {
+				wantEdges[e.ID] = true
+			}
+			assert.Equal(t, wantNodes, nodes)
+			assert.Equal(t, wantEdges, edges)
+		})
+	}
+}

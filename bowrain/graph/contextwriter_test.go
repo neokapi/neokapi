@@ -2,6 +2,8 @@ package graph
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -94,7 +96,7 @@ func (f *writerFixture) materialize(t *testing.T, ctx context.Context, proj *pla
 // the workspace graph answering which projects those are.
 //
 // It is two hops through the workspace-scoped concept node. Nothing joins the
-// projects to each other — there is no edge between them, and the answer comes
+// projects to each other. There is no edge between them, and the answer comes
 // out of the vocabulary they share.
 func TestWhichProjectsUseThisConcept(t *testing.T) {
 	f := newWriterFixture(t)
@@ -218,7 +220,7 @@ func TestServerRenameIsAPropertyUpdate(t *testing.T) {
 }
 
 // A decision blesses the block it decided, joined by the (item, unit) pair the
-// server's ledger records — the same pair a local record names its block with.
+// server's ledger records, the same pair a local record names its block with.
 func TestServerWritesBlessings(t *testing.T) {
 	f := newWriterFixture(t)
 	ctx := t.Context()
@@ -247,6 +249,60 @@ func TestServerWritesBlessings(t *testing.T) {
 	assert.Equal(t, "intro", blessings[0].Unit)
 	assert.Equal(t, "r:1111111111111111", blessings[0].Revision)
 	assert.Equal(t, "r:aaaaaaaaaaaaaaaa", blessings[0].Basis)
+}
+
+// A rebuild writes its occurrences one concept at a time, in more than one
+// batch when a concept has many uses, and a rebuild that fails partway leaves
+// the previous projection standing: the clear and the writes share one
+// transaction.
+func TestServerRebuildStreamsAndFailsWhole(t *testing.T) {
+	f := newWriterFixture(t)
+	ctx := t.Context()
+	require.NoError(t, f.terms.AddConcept(ctx, fwterms.Concept{
+		ID:    "c-memory",
+		Terms: []fwterms.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+	}))
+	require.NoError(t, f.terms.AddConcept(ctx, fwterms.Concept{
+		ID:    "c-wording",
+		Terms: []fwterms.Term{{Text: "wording", Locale: "en", Status: model.TermApproved}},
+	}))
+	proj := f.seedProject(t, ctx, "docs-site", "docs", "docs", "The content memory recycles wording.")
+
+	// More blocks than one upsert batch carries, each using both concepts.
+	blocks := make([]*model.Block, upsertChunk+1)
+	for i := range blocks {
+		b := &model.Block{ID: fmt.Sprintf("b%04d", i), Translatable: true}
+		b.SetSourceText(fmt.Sprintf("Block %d keeps its wording in the content memory.", i))
+		blocks[i] = b
+	}
+	require.NoError(t, f.content.StoreBlocksForItem(ctx, proj.ID, writerStream, "docs.json", blocks))
+
+	n := f.materialize(t, ctx, proj)
+	uses, err := f.graph.FindEdges(ctx, contextgraph.EdgeUsesTerm,
+		map[string]string{contextgraph.PropProject: proj.ID})
+	require.NoError(t, err)
+	assert.Len(t, uses, 2*(upsertChunk+2), "every block's use of each concept is written")
+	stored := 0
+	for _, label := range []string{contextgraph.EdgeUsesTerm, contextgraph.EdgeInCollection, contextgraph.EdgeGovernedBy, contextgraph.EdgeBlesses} {
+		es, err := f.graph.FindEdges(ctx, label, map[string]string{contextgraph.PropProject: proj.ID})
+		require.NoError(t, err)
+		stored += len(es)
+	}
+	assert.Equal(t, stored, n, "an edge two concepts' parts share is written and counted once")
+
+	scope := contextgraph.Scope{Workspace: writerWorkspace, Project: proj.ID, Stream: writerStream}
+	err = f.graph.ReplaceInScope(ctx, scope.Properties(),
+		[]string{contextgraph.EdgeUsesTerm}, []string{contextgraph.NodeBlock},
+		func(*ScopeWriter) error { return errors.New("the rebuild failed") })
+	require.Error(t, err)
+	after, err := f.graph.FindEdges(ctx, contextgraph.EdgeUsesTerm,
+		map[string]string{contextgraph.PropProject: proj.ID})
+	require.NoError(t, err)
+	assert.Len(t, after, len(uses), "a failed rebuild clears nothing")
+
+	err = f.graph.ReplaceInScope(ctx, nil, []string{contextgraph.EdgeUsesTerm}, nil,
+		func(*ScopeWriter) error { return nil })
+	require.Error(t, err, "an unscoped replacement is refused")
 }
 
 // An unscoped write is refused rather than allowed to clear a label across
