@@ -116,8 +116,10 @@ func TestConvergenceRunStore_GuardAndSweep(t *testing.T) {
 			be.newProject(t, "proj-1")
 			rs := store.NewConvergenceRunStore(be.db)
 
-			// First running run succeeds.
-			first := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "cli"}
+			// First running run succeeds. Its owner last renewed it five
+			// minutes ago.
+			stale := time.Now().Add(-5 * time.Minute)
+			first := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "cli", Owner: "dead-task", HeartbeatAt: &stale}
 			require.NoError(t, rs.CreateRunGuarded(ctx, first))
 
 			// A second running run for the same project is rejected by the
@@ -125,8 +127,8 @@ func TestConvergenceRunStore_GuardAndSweep(t *testing.T) {
 			second := &store.ConvergenceRun{ProjectID: "proj-1", Trigger: "push"}
 			require.ErrorIs(t, rs.CreateRunGuarded(ctx, second), store.ErrActiveRunExists)
 
-			// Sweep marks the running run failed (F3), freeing the guard.
-			n, err := rs.FailInterruptedRuns(ctx, "interrupted by server restart")
+			// The sweep marks the expired run failed (F3), freeing the guard.
+			n, err := rs.FailExpiredRuns(ctx, "interrupted by server restart", time.Now().Add(-time.Minute))
 			require.NoError(t, err)
 			assert.Equal(t, int64(1), n)
 			got, err := rs.GetRun(ctx, first.ID)
@@ -142,6 +144,89 @@ func TestConvergenceRunStore_GuardAndSweep(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, active)
 			assert.Equal(t, third.ID, active.ID)
+		})
+	}
+}
+
+// TestConvergenceRunStore_SweepSparesLiveOwners is the rolling-deploy case: a
+// sweep fails only the runs whose heartbeat expired, never a run another
+// process still renews, and a terminal state written by one process is not
+// overwritten by the loop that drove the run.
+func TestConvergenceRunStore_SweepSparesLiveOwners(t *testing.T) {
+	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
+		be := mk(t)
+		t.Run(be.name, func(t *testing.T) {
+			ctx := context.Background()
+			for _, p := range []string{"live", "dead", "legacy-old", "legacy-busy"} {
+				be.newProject(t, p)
+			}
+			rs := store.NewConvergenceRunStore(be.db)
+			now := time.Now()
+			stale := now.Add(-5 * time.Minute)
+
+			live := &store.ConvergenceRun{ProjectID: "live", Trigger: "push", Owner: "task-a"}
+			require.NoError(t, rs.CreateRun(ctx, live))
+			dead := &store.ConvergenceRun{ProjectID: "dead", Trigger: "push", Owner: "task-b", HeartbeatAt: &stale}
+			require.NoError(t, rs.CreateRun(ctx, dead))
+			// Rows written before runs had owners: one quiet for five minutes,
+			// one whose loop reported progress a moment ago.
+			legacyOld := &store.ConvergenceRun{ProjectID: "legacy-old", Trigger: "cli", CreatedAt: stale}
+			require.NoError(t, rs.CreateRun(ctx, legacyOld))
+			recent := now.Add(-5 * time.Second)
+			legacyBusy := &store.ConvergenceRun{ProjectID: "legacy-busy", Trigger: "cli", CreatedAt: stale, LastActivity: &recent}
+			require.NoError(t, rs.CreateRun(ctx, legacyBusy))
+
+			n, err := rs.FailExpiredRuns(ctx, "interrupted", now.Add(-90*time.Second))
+			require.NoError(t, err)
+			assert.Equal(t, int64(2), n)
+			for runID, want := range map[string]string{
+				live.ID:       store.ConvergenceRunRunning,
+				dead.ID:       store.ConvergenceRunFailed,
+				legacyOld.ID:  store.ConvergenceRunFailed,
+				legacyBusy.ID: store.ConvergenceRunRunning,
+			} {
+				got, err := rs.GetRun(ctx, runID)
+				require.NoError(t, err)
+				assert.Equal(t, want, got.State, "run of project %s", got.ProjectID)
+			}
+
+			// Renewal answers with the runs the owner still drives.
+			owned, err := rs.RenewOwnedRuns(ctx, "task-a", now)
+			require.NoError(t, err)
+			assert.Equal(t, map[string]bool{live.ID: true}, owned)
+			owned, err = rs.RenewOwnedRuns(ctx, "task-b", now)
+			require.NoError(t, err)
+			assert.Empty(t, owned, "a swept run is no longer its owner's")
+
+			// Another process cancels the live run; the owner's later writes
+			// leave the canceled row as it is.
+			canceled := *live
+			canceled.State = store.ConvergenceRunCanceled
+			canceled.Error = "canceled"
+			require.NoError(t, rs.UpdateRun(ctx, &canceled))
+			live.Passes = 3
+			require.NoError(t, rs.UpdateRun(ctx, live))
+			live.State = store.ConvergenceRunConverged
+			require.NoError(t, rs.UpdateRun(ctx, live))
+			got, err := rs.GetRun(ctx, live.ID)
+			require.NoError(t, err)
+			assert.Equal(t, store.ConvergenceRunCanceled, got.State)
+			assert.Equal(t, 0, got.Passes)
+			owned, err = rs.RenewOwnedRuns(ctx, "task-a", now)
+			require.NoError(t, err)
+			assert.Empty(t, owned, "the owner sees the cancel on its next heartbeat")
+
+			// At shutdown a process fails only its own runs.
+			mine := &store.ConvergenceRun{ProjectID: "live", Trigger: "push", Owner: "task-a"}
+			require.NoError(t, rs.CreateRun(ctx, mine))
+			theirs := &store.ConvergenceRun{ProjectID: "dead", Trigger: "push", Owner: "task-c"}
+			require.NoError(t, rs.CreateRun(ctx, theirs))
+			n, err = rs.FailOwnedRuns(ctx, "task-a", "interrupted by server shutdown")
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), n)
+			got, err = rs.GetRun(ctx, theirs.ID)
+			require.NoError(t, err)
+			assert.Equal(t, store.ConvergenceRunRunning, got.State)
 		})
 	}
 }
@@ -184,7 +269,7 @@ func TestConvergenceRunStore_Events(t *testing.T) {
 
 // TestConvergenceRunStore_HasRunBefore covers the cold-start probe behind the
 // `first_run` analytics marker: a workspace's FIRST run must answer false, its
-// second true — asked at start AND at terminal state, when later runs exist.
+// second true, asked at start AND at terminal state, when later runs exist.
 func TestConvergenceRunStore_HasRunBefore(t *testing.T) {
 	for _, mk := range []func(*testing.T) convergeBackend{sqliteConvergeBackend, pgConvergeBackend} {
 		be := mk(t)
@@ -214,7 +299,7 @@ func TestConvergenceRunStore_HasRunBefore(t *testing.T) {
 			require.NoError(t, err)
 			assert.False(t, had, "the workspace's first run must read as first")
 
-			// A second run — on the workspace's OTHER project — is not first.
+			// A second run, on the workspace's OTHER project, is not first.
 			second := &store.ConvergenceRun{
 				ProjectID: "ws-proj-b", Trigger: "push", CreatedAt: base.Add(time.Hour),
 			}
@@ -223,7 +308,7 @@ func TestConvergenceRunStore_HasRunBefore(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, had, "a later run in the same workspace is not first")
 
-			// The first run's answer is STABLE once a later run exists — the
+			// The first run's answer is STABLE once a later run exists: the
 			// completed event asks the same question minutes later.
 			had, err = rs.HasRunBefore(ctx, ws, first.CreatedAt, first.ID)
 			require.NoError(t, err)

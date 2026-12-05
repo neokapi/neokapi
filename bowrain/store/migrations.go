@@ -2201,4 +2201,21 @@ var Migrations = []storage.Migration{
 				WHERE data ? 'correlation_id';
 		`,
 	},
+	{
+		Version:     70,
+		Description: "the server instance that drives a convergence run, and its heartbeat",
+		SQL: `
+			-- owner is the id of the server process driving a running run,
+			-- and heartbeat_at the time that process last renewed it (UTC,
+			-- fixed-width RFC3339 with nanoseconds, so the text sorts in time
+			-- order). A process sweeps only the running runs whose heartbeat
+			-- has expired, so a second task, or the next task of a rolling
+			-- deploy, leaves another task's live runs alone. Both columns
+			-- default to '', which reads as "no heartbeat": a run written
+			-- before this migration is judged by its last_activity instead.
+			-- Adding a column with a constant default rewrites no rows.
+			ALTER TABLE convergence_runs ADD COLUMN IF NOT EXISTS owner TEXT NOT NULL DEFAULT '';
+			ALTER TABLE convergence_runs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }
