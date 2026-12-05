@@ -36,7 +36,7 @@ parameters:
       XLIFF-navnerommet (leverandør- eller verktøyutvidelser) i innholdet i den
       uttrukne blokken. Når det er deaktivert, utelates slike utvidelseselementer
       fra det uttrukne innholdet.
-    values: "`true` / `false` (standard `true`)"
+    values: "`true` / `false` (standard: `true`)"
   include_its:
     description: Ta med ITS-merking (Internationalization Tag Set) i det ekstraherte innholdet.
     help: |
@@ -56,7 +56,7 @@ parameters:
       `<trans-unit>` uten `resname`-attributt. Da får blokken en identifikator
       som er forståelig for mennesker. Når det er deaktivert (standard),
       forblir blokknavnet tomt når `resname` mangler.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard: `false`)"
   force_unique_ids:
     description: Skriv om trans-unit-ID-er slik at de er unike i filen.
     help: |
@@ -72,7 +72,7 @@ parameters:
       på `<target>`-elementer ved hjelp av `target_state_value` for å gjenspeile
       oversettelsesstatusen. Når det er deaktivert, beholdes eksisterende
       `state` uendret.
-    values: "`true` / `false` (standard: `true`)"
+    values: "`true` / `false` (standard `true`)"
   target_state_value:
     description: Tilstandsverdien som skrives til målelementer.
     help: |
@@ -94,7 +94,7 @@ parameters:
       Når dette er aktivert, kan eksisterende `<alt-trans>`-elementer
       (alternativ oversettelse / treff) endres ved skriving. Når det er
       deaktivert (standard), beholdes de uendret.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard: `false`)"
   add_alt_trans:
     description: Tillat at nye alt-trans-elementer legges til.
     help: |
@@ -114,7 +114,7 @@ parameters:
       utdataene med pipelinens mål-lokale, selv om inndataene allerede har
       angitt en verdi. Når det er deaktivert (standard), beholdes en
       eksisterende verdi for `target-language`.
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
   allow_empty_targets:
     description: Tillat at målelementer med tomt innhold skrives.
     help: |
@@ -122,14 +122,14 @@ parameters:
       Når det er deaktivert (standard), blir ikke tomme målelementer skrevet ut.
       Aktiver det når nedstrømsverktøy forventer en `<target>`-plassholder
       også før oversettelse.
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
   always_add_targets:
     description: Legg til målelementer i enspråklige XLIFF-filer som mangler dem.
     help: |
       Når dette er aktivert, legges `<target>`-elementer til for enspråklige
       XLIFF-inndata som bare inneholder kildetekster. Når det er deaktivert
       (standard), opprettes ingen målelementer for filer med bare kildetekster.
-    values: "`true` / `false` (standard `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
   use_code_finder:
     description: Finn innebygde koder i innholdet ved hjelp av regulære uttrykk.
     help: |
@@ -137,7 +137,7 @@ parameters:
       regulære uttrykk fra `code_finder_rules`. Dette supplerer de innebygde
       XLIFF-elementene. Når dette er deaktivert (standard), gjenkjennes bare
       de innebygde XLIFF-elementene.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard `false`)"
   code_finder_rules:
     description: Mønstre for regulære uttrykk som samsvarer med innebygde koder i innholdet.
     help: |

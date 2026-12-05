@@ -58,20 +58,20 @@ parameters:
     help: |
       Når dette er aktivert (standard), brukes JSON-nøkkelen som blokknavn
       (resname), slik at oversettere og etterfølgende verktøy kan referere til hver blokk.
-    values: "`true` / `false` (standard er `true`)"
+    values: "`true` / `false` (standard: `true`)"
   use_full_key_path:
     description: Bruk hele den hierarkiske nøkkelstien som blokknavn.
     help: |
       Når dette er aktivert, er blokknavnet den fullstendige banen gjennom nestede
       objekter (for eksempel `parent/child`), ikke bare den nærmeste nøkkelen.
       Den samme banen brukes da ved matching mot de regelbaserte regulære uttrykkene.
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` eller `false` (standard: `false`)"
   use_leading_slash_on_key_path:
     description: Legg til en skråstrek foran fullstendige nøkkelstier.
     help: |
       Når `use_full_key_path` er aktivert, bestemmer denne innstillingen om stien skal begynne
       med en innledende `\/` (for eksempel `\/parent\/child`). Aktivert som standard.
-    values: "`true` / `false` (standard: `true`)"
+    values: "`true` / `false` (standard er `true`)"
     dependsOn:
       - property: use_full_key_path
         condition: påvirker bare navn når fullstendige nøkkelstier brukes
@@ -166,7 +166,7 @@ parameters:
       Aktiverer gjenkjenning av innebygde koder (plassholdere, variabler og
       tagger) i uttrekt tekst ved hjelp av regulære uttrykk. Mønstrene angis via
       `code_finder_rules`.
-    values: "`true` eller `false` (standard: `false`)"
+    values: "`true` / `false` (standard: `false`)"
   code_finder_rules:
     description: Regulære uttrykk som samsvarer med innebygde koder i verdier.
     help: |
