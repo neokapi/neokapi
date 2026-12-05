@@ -26,6 +26,8 @@ import (
 type PostgresStore struct {
 	db          *storage.PgDB
 	workspaceID string
+	// cosmeticFilled closes when the workspace's cosmetic-key backfill ends.
+	cosmeticFilled <-chan struct{}
 }
 
 // PostgresStore answers a block's version chain, so the platform translate
@@ -46,9 +48,7 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 		return nil, fmt.Errorf("migrate content memory schema: %w", err)
 	}
 	tm := &PostgresStore{db: db, workspaceID: workspaceID}
-	if err := tm.backfillCosmeticKeys(ctx); err != nil {
-		return nil, err
-	}
+	tm.startCosmeticBackfill(ctx)
 	return tm, nil
 }
 

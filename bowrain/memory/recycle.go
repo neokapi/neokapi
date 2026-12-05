@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/neokapi/neokapi/core/edit"
@@ -15,46 +16,92 @@ import (
 	fw "github.com/neokapi/neokapi/memory"
 )
 
+// cosmeticBackfills holds the backfill running for each store and workspace
+// in this process, so a workspace opened again while one runs waits on it
+// rather than starting another.
+var cosmeticBackfills sync.Map // "<db>/<workspace>" → chan struct{}
+
+// beforeCosmeticBackfill, when set, runs at the start of each backfill. A
+// test holds it to show the store opens before the backfill ends.
+var beforeCosmeticBackfill atomic.Pointer[func()]
+
+// startCosmeticBackfill fills, in the background, the cosmetic key of the
+// workspace's variants written before the column existed. Until a row has its
+// key it only misses the cosmetic tier of the recycle pass, so opening the
+// store does not wait: a large workspace takes seconds to fill.
+func (tm *PostgresStore) startCosmeticBackfill(ctx context.Context) {
+	key := fmt.Sprintf("%p/%s", tm.db, tm.workspaceID)
+	done := make(chan struct{})
+	if running, loaded := cosmeticBackfills.LoadOrStore(key, done); loaded {
+		tm.cosmeticFilled = running.(chan struct{})
+		return
+	}
+	tm.cosmeticFilled = done
+	ctx = context.WithoutCancel(ctx)
+	go func() {
+		defer close(done)
+		defer cosmeticBackfills.Delete(key)
+		if hook := beforeCosmeticBackfill.Load(); hook != nil {
+			(*hook)()
+		}
+		start := time.Now()
+		n, err := tm.backfillCosmeticKeys(ctx)
+		switch {
+		case err != nil:
+			slog.WarnContext(ctx, "content memory cosmetic-key backfill stopped; the rest fill on the next open",
+				"workspace_id", tm.workspaceID, "filled", n, "error", err)
+		case n > 0:
+			slog.InfoContext(ctx, "content memory cosmetic keys filled",
+				"workspace_id", tm.workspaceID, "filled", n, "elapsed", time.Since(start))
+		}
+	}()
+}
+
 // backfillCosmeticKeys fills the cosmetic key (edit.WordsKey of the plain
-// text) of the workspace's variants written before the column existed. The
-// key follows core/edit's word rules,
-// which SQL cannot express, so it is computed here, a batch at a time. A
-// workspace with nothing left to fill costs one indexed read.
-func (tm *PostgresStore) backfillCosmeticKeys(ctx context.Context) error {
+// text) of every variant that has none and returns how many it filled. The
+// key follows core/edit's word rules, which SQL cannot express, so it is
+// computed here, a batch at a time. A workspace with nothing left to fill
+// costs one indexed read.
+func (tm *PostgresStore) backfillCosmeticKeys(ctx context.Context) (int, error) {
 	const batch = 1000
+	filled := 0
 	for {
 		rows, err := tm.db.QueryContext(ctx, `
 			SELECT entry_id, locale, plain FROM tm_variants
 			WHERE workspace_id = $1 AND cosmetic_key IS NULL
 			LIMIT $2`, tm.workspaceID, batch)
 		if err != nil {
-			return fmt.Errorf("read variants without a cosmetic key: %w", err)
+			return filled, fmt.Errorf("read variants without a cosmetic key: %w", err)
 		}
 		var ids, locales, keys []string
 		for rows.Next() {
 			var id, loc, plain string
 			if err := rows.Scan(&id, &loc, &plain); err != nil {
 				rows.Close()
-				return fmt.Errorf("scan variant without a cosmetic key: %w", err)
+				return filled, fmt.Errorf("scan variant without a cosmetic key: %w", err)
 			}
 			ids, locales, keys = append(ids, id), append(locales, loc), append(keys, edit.WordsKey(plain))
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return fmt.Errorf("read variants without a cosmetic key: %w", err)
+			return filled, fmt.Errorf("read variants without a cosmetic key: %w", err)
 		}
 		if len(ids) == 0 {
-			return nil
+			return filled, nil
 		}
+		// A row rewritten since the read carries its own key already; the
+		// IS NULL keeps this batch from overwriting it with a stale one.
 		if _, err := tm.db.ExecContext(ctx, `
 			UPDATE tm_variants AS v SET cosmetic_key = u.k
 			FROM unnest($2::text[], $3::text[], $4::text[]) AS u(id, loc, k)
-			WHERE v.workspace_id = $1 AND v.entry_id = u.id AND v.locale = u.loc`,
+			WHERE v.workspace_id = $1 AND v.entry_id = u.id AND v.locale = u.loc
+				AND v.cosmetic_key IS NULL`,
 			tm.workspaceID, ids, locales, keys); err != nil {
-			return fmt.Errorf("fill cosmetic keys: %w", err)
+			return filled, fmt.Errorf("fill cosmetic keys: %w", err)
 		}
+		filled += len(ids)
 		if len(ids) < batch {
-			return nil
+			return filled, nil
 		}
 	}
 }
