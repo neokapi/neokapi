@@ -70,13 +70,13 @@ parameters:
     help: |
       Når dette er aktivert, fjernes innledende og etterfølgende blanktegn fra
       hver celleverdi før uttrekk.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard `false`)"
   use_code_finder:
     description: Aktiver gjenkjenning av innebygd kode basert på regulære uttrykk.
     help: |
       Aktiverer registrering av innebygde koder i celleverdier ved hjelp av
       regulære uttrykk. Uttrykkene angis via `code_finder_rules`.
-    values: "`true` / `false` (standard `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
   code_finder_rules:
     description: Regulære uttrykk som samsvarer med innebygde koder i celler.
     help: |

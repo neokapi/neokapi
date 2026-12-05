@@ -54,7 +54,7 @@ parameters:
     help: |
       En liste over elementnavn der innholdet ikke trekkes ut, selv om teksten
       ellers ville vært oversettbar.
-    values: Liste med elementnavn (tom som standard)
+    values: Array med elementnavn (tom som standard)
     examples:
       - "`[script, style]` trekker aldri ut innholdet i disse elementene"
   preserve_whitespace_elements:
@@ -62,7 +62,7 @@ parameters:
     help: |
       En liste over elementnavn der tekstinnholdet beholder de opprinnelige mellomrommene
       og linjeskiftene, uavhengig av den globale innstillingen `preserve_whitespace`.
-    values: Array med elementnavn (tom som standard)
+    values: Liste over elementnavn (tom som standard)
     examples:
       - "`[pre, code]` bevarer blanktegn inne i disse elementene"
   group_elements:
@@ -70,7 +70,7 @@ parameters:
     help: |
       En liste over navn på elementer som oppretter gruppegrenser (laggrenser) i
       utdataene og grupperer blokkene de inneholder.
-    values: Liste over elementnavn (tom som standard)
+    values: Liste med elementnavn (tom som standard)
   id_attributes:
     description: Attributtnavn som brukes til å utlede blokk-ID-er.
     help: |

@@ -56,7 +56,7 @@ parameters:
       (standard), beholdes ID-ene uendret. Aktiver dette for inndata der ID-er
       for innfelte tagger kan kollidere, og der strenge validatorer krever
       unike ID-er innenfor hver enhet.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard `false`)"
   ignore_tag_type_match:
     description: Ignorer avvik i taggtyper mellom kildesegmenter og målsegmenter.
     help: |
@@ -79,7 +79,7 @@ parameters:
       med mønstrene i `code_finder_rules`. Dette supplerer de innebygde
       elementene for innfelte tagger i XLIFF 2. Når funksjonen er deaktivert
       (standard), gjenkjennes bare de innebygde innfelte elementene.
-    values: "`true` / `false` (standard `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
   code_finder_rules:
     description: Regulære uttrykk som samsvarer med innebygde koder i innholdet.
     help: |

@@ -36,7 +36,7 @@ parameters:
       og parsingen fortsetter. Når innstillingen er aktivert, avbrytes behandlingen
       ved den første ugyldige enheten. Bruk innstillingen til å avbryte umiddelbart
       ved korrupte inndata eller inndata som ikke er i samsvar med formatet.
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` / `false` (standard `false`)"
   escape_gt:
     description: Escape større enn-tegnet som `&gt;` i XML-utdata.
     help: |
@@ -53,7 +53,7 @@ parameters:
       i uttrukket tekst ved hjelp av regulære uttrykk i
       `code_finder_rules`. Når alternativet er deaktivert (standard), trekkes
       ingen innebygde koder ut basert på mønstre.
-    values: "`true` / `false` (standard `false`)"
+    values: "`true` / `false` (standard: `false`)"
   code_finder_rules:
     description: Mønstre for regulære uttrykk som finner innebygde koder i segmenttekst.
     help: |

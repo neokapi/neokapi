@@ -3,7 +3,7 @@
 # terms store are supplied programmatically, so the tool declares no schema
 # properties).
 description: "Merk forbudte uttrykk, konkurrenttermer og utgåtte termer fra en stemmeprofil og prosjektets termer."
-overview: |
+overview: |-
   Verktøyet **Voice Vocabulary Check** er en deterministisk kontroll basert på en stemmeprofil. Det søker etter forbudte termer, konkurrenttermer og forbudte stilmønstre i kildeteksten i hver blokk, uten modell eller nettverk. Forbudte termer og konkurrenttermer fører til at kontrollen feiler, med mindre regelen er merket som rådgivende. Da blir treffet bare rapportert. Hvis regelen angir en erstatning, følger den med funnet som et forslag. Termene matches som hele ord med Unicode-støtte, slik at `use` ikke gir treff i `user`. Stilmønstre matches som de regulære uttrykkene forfatteren har skrevet.
 
   Når prosjektet er knyttet til et termlager, kontrollerer verktøyet også termene der, i tillegg til listene i stemmeprofilen. En konkurrentterm eller en forbudt term fører til at kontrollen feiler, med mindre termen er merket som rådgivende. En utgått term blir bare rapportert. Det er en mildere behandling av en term som prosjektet selv brukte før en beslutning erstattet den. Alternativet hentes fra begrepet: den foretrukne termen på samme språk, eller erstatningen som er oppgitt i termens merknad. Oppslaget gjøres på blokkens eget språk. Hvis språkkoden angir en region, gjøres oppslaget også med språkkoden uten region. Slik gjelder en beslutning registrert som `en` også for et prosjekt som bruker `en-GB`.
