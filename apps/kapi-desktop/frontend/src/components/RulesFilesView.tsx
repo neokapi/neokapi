@@ -1,6 +1,8 @@
-// The rules files kapi writes for a project, each with its section as
-// written. An assistant reads AGENTS.md or CLAUDE.md as it starts, without a
-// tool call, so this is the part of the context it always has.
+// The rules files kapi writes for a project, each with its content as
+// written: .kapi/rules.md, which AGENTS.md and CLAUDE.md load, and a file in
+// .claude/rules/ for each folder with rules of its own. An assistant reads
+// them as it starts, without a tool call, so this is the part of the context
+// it always has.
 //
 // A file kapi has not written yet is marked, and Write them now writes every
 // missing one, the way `kapi context sync --files-only` does. Until one is
@@ -39,7 +41,7 @@ export function RulesFilesView({ tabID, rulesFiles: given }: RulesFilesViewProps
     enabled: !given,
     placeholderData: (previous) => previous,
   });
-  // A rule kept anywhere changes the section kapi would write.
+  // A rule kept anywhere changes what kapi would write.
   useInvalidateOnEvent("workspace:changed", [key]);
 
   const write = useMutation({
@@ -114,11 +116,11 @@ export function RulesFilesView({ tabID, rulesFiles: given }: RulesFilesViewProps
 /** Where kapi writes the rules: the empty state's text and the tab's tooltip. */
 export function rulesFilesHelp(): string {
   return t(
-    "kapi writes the rules into AGENTS.md and CLAUDE.md, which an assistant reads as it starts.",
+    "kapi writes the rules into .kapi/rules.md, which AGENTS.md and CLAUDE.md load as an assistant starts.",
   );
 }
 
-/** One file: its path, whether kapi has written it, and its section. */
+/** One file: its path, whether kapi has written it, and its content. */
 function RulesFileRow({ file }: { file: RulesFileView }) {
   return (
     <li data-slot="rules-file" data-path={file.path} data-exists={file.exists || undefined}>

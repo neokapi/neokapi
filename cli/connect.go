@@ -19,16 +19,19 @@ func NewConnectCmd(a *App) *cobra.Command {
 		Short:   connectShort,
 		GroupID: "work",
 		Long: `Put an assistant on this project. The assistant reads the project's rules
-in AGENTS.md and CLAUDE.md as it starts, asks 'kapi context <path>' before it
-writes a file, and runs 'kapi check' on each file it edited.
+through AGENTS.md and CLAUDE.md as it starts, asks 'kapi context <path>' before
+it writes a file, and runs 'kapi check' on each file it edited.
 
 kapi connect writes what each assistant needs and lists every file as
 created, updated or kept:
 
   kapi.yaml            the recipe, written as kapi init writes it when the
                        folder has none
-  AGENTS.md, CLAUDE.md the Writing rules section; the rest of each file is
-                       kept as you wrote it
+  .kapi/rules.md,      the project's rules, and each folder's own rules,
+  .claude/rules/       in files kapi owns
+  AGENTS.md, CLAUDE.md the line @.kapi/rules.md that loads the rules; the
+                       rest of each file is kept as you wrote it. An older
+                       rules section kapi wrote inside them is removed
   .mcp.json and the    the MCP server entry that starts 'kapi mcp' for this
   other hosts' files   project, and the kapi skill where the host reads skills
 

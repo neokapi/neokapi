@@ -159,8 +159,12 @@ func shareLadder(current string, plugin bool) []ShareRung {
 
 // FormatText renders the share for a person.
 func (r *ShareResult) FormatText(w io.Writer) error {
+	width := 9
 	for _, f := range r.Files {
-		fmt.Fprintf(w, "%-10s %s\n", f.Path, f.Action)
+		width = max(width, len(f.Path))
+	}
+	for _, f := range r.Files {
+		fmt.Fprintf(w, "%-*s  %s\n", width, f.Path, f.Action)
 	}
 	if r.Ladder != nil {
 		fmt.Fprintln(w, "How far your rules reach")
@@ -255,7 +259,7 @@ func (r *ShareResult) formatSync(w io.Writer) error {
 		if s.RulesFiles == nil || len(s.RulesFiles.Files) == 0 {
 			fmt.Fprintln(w, "  no rules files: the project's context holds no rules yet")
 		}
-		return nil
+		return s.RulesFiles.FormatNotice(w)
 	}
 	var parts []string
 	var contacted time.Time
@@ -286,7 +290,7 @@ func (r *ShareResult) formatSync(w io.Writer) error {
 	if s.RulesFilesError != "" {
 		fmt.Fprintf(w, "  the rules files could not be refreshed: %s\n", s.RulesFilesError)
 	}
-	return nil
+	return s.RulesFiles.FormatNotice(w)
 }
 
 // statusLine is how far apart this machine and the shared copy were at the

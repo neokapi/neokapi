@@ -72,13 +72,13 @@ func TestPulledWorkspaceExposesTheSkill(t *testing.T) {
 //
 // The pulled arm's finding is that no run reached for kapi. The product's
 // answer is to put the rules where the agent already looks: kapi writes the
-// voice and the rules in force into AGENTS.md and CLAUDE.md, which Claude Code
-// loads without a tool call, ending on the line that asks for `kapi check`
-// before the work is done.
+// voice and the rules in force into .kapi/rules.md, which AGENTS.md and
+// CLAUDE.md load, so Claude Code reads it without a tool call, ending on the
+// line that asks for `kapi check` before the work is done.
 //
 // So: the same workspace with the rules files kapi writes. The agent needs no
 // lookup to follow the voice; what is measured is whether it runs the check the
-// section asks for. Either outcome is a result worth reading, and the assertion
+// rules file asks for. Either outcome is a result worth reading, and the assertion
 // states which one it found.
 //
 //	LAB_PROBE=1 go test ./scripts/authoringlab -run RulesFilesReachTheAgent -v

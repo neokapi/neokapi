@@ -26,7 +26,7 @@ first sync.
 | `kapi context sync --no-push` | read in what the rest of the team recorded and share nothing, as a check or a fresh checkout does |
 | `kapi context sync --status` | show where the context is shared and whether there is anything to sync |
 | `kapi context sync --merged <range>` | in CI after a merge: read in what others shared, count what the merge wrote as confirmation from a person, and share the result |
-| `kapi context sync --files-only` | rewrite the project's rules files (`AGENTS.md`, `CLAUDE.md`) from the context on this machine, and nothing else |
+| `kapi context sync --files-only` | rewrite the project's rules files (`.kapi/rules.md`, `.claude/rules/`) from the context on this machine, add the line that loads them to `AGENTS.md` and `CLAUDE.md`, and nothing else |
 | `kapi store export -o <file>.kpz` | back the context up, or copy it to a machine that cannot connect to the shared copy |
 | `kapi store import <file>.kpz` | merge such a file, the way a sync does |
 | `kapi store import [dir]` | read terms, voice profiles and approvals stored as files into the project |

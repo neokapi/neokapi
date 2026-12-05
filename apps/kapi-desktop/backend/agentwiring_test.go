@@ -189,7 +189,7 @@ func TestRulesFiles_PlanThenWrite(t *testing.T) {
 	files, err := app.RulesFiles(tab)
 	require.NoError(t, err)
 	require.NotEmpty(t, files)
-	assert.Equal(t, "AGENTS.md", files[0].Path)
+	assert.Equal(t, ".kapi/rules.md", files[0].Path)
 	for _, f := range files {
 		assert.False(t, f.Exists, f.Path)
 		assert.NotEmpty(t, f.Section, f.Path)
@@ -198,8 +198,11 @@ func TestRulesFiles_PlanThenWrite(t *testing.T) {
 	res, err := app.WriteRulesFiles(tab)
 	require.NoError(t, err)
 	assert.NotEmpty(t, res.Files)
-	_, err = os.Stat(filepath.Join(filepath.Dir(recipe), "AGENTS.md"))
+	_, err = os.Stat(filepath.Join(filepath.Dir(recipe), ".kapi", "rules.md"))
 	require.NoError(t, err)
+	agents, err := os.ReadFile(filepath.Join(filepath.Dir(recipe), "AGENTS.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(agents), "@.kapi/rules.md", "the person's write loads the rules from AGENTS.md")
 
 	files, err = app.RulesFiles(tab)
 	require.NoError(t, err)

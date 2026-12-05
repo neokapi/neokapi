@@ -126,11 +126,11 @@ func TestShareCmd_FilesOnly(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "kapi.yaml"),
 		[]byte("version: v1\nname: share-files-only\ndefaults:\n  source_language: en\ncollections: []\n"), 0o644))
 	out := runRoot(t, "share", "--files-only")
-	assert.Equal(t, "AGENTS.md  created\nCLAUDE.md  created\n"+machineLine()+"\n", out)
+	assert.Equal(t, ".kapi/rules.md  created\nAGENTS.md       created\nCLAUDE.md       created\n"+machineLine()+"\n", out)
 	assert.FileExists(t, filepath.Join(dir, "AGENTS.md"))
 
 	out = runRoot(t, "share", "--files-only")
-	assert.Equal(t, "AGENTS.md  kept\nCLAUDE.md  kept\n"+machineLine()+"\n", out)
+	assert.Equal(t, ".kapi/rules.md  kept\nAGENTS.md       kept\nCLAUDE.md       kept\n"+machineLine()+"\n", out)
 }
 
 // machineLine is the first rung's line on the machine the test runs on.

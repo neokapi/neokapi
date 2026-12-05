@@ -263,23 +263,25 @@ collections:
 Then write the rules where the next assistant loads them:
 
 ```bash
-kapi context sync --files-only   # the project's rules into AGENTS.md and CLAUDE.md
+kapi context sync --files-only   # the project's rules into .kapi/rules.md and .claude/rules/
 ```
 
-kapi writes the rules that hold in each folder into a section of the
-`AGENTS.md` and `CLAUDE.md` there: the root's for the rules that hold
-everywhere, and one in each folder whose rules differ. A rename held for
-`help/` gives `help/AGENTS.md` the new name and `api/AGENTS.md` a line saying
-the old name is correct there. Each section states the voice, what to write
-and what not, the wording to keep, the notes a person kept, and the
-`kapi check` line, and stays short;
-`kapi context <path>` gives the full answer for one file. An agent follows the
-section without asking first, and `kapi check` flags the new name in a folder
-whose section says to keep the old one. `kapi init` writes the same
-files, and kapi rewrites them when the context changes: after
-`kapi context review`, `kapi context sync` and `kapi up`. The section sits
-between `<!-- kapi:rules -->` markers; hand-written content around it is kept.
-Tell the user which files changed: they commit them with the recipe.
+kapi writes the rules that hold everywhere into `.kapi/rules.md`, and the
+rules of each folder whose rules differ into `.claude/rules/kapi-<folder>.md`,
+scoped to that folder. It adds the line `@.kapi/rules.md` to the root
+`AGENTS.md` and `CLAUDE.md`, so agents load the rules, and changes nothing
+else in them. A rename held for `help/` gives `.claude/rules/kapi-help.md`
+the new name and `.claude/rules/kapi-api.md` a line saying the old name is
+correct there. Each file states the voice, what to write and what not, the
+wording to keep, the notes a person kept, and the `kapi check` line, and
+stays short; `kapi context <path>` gives the full answer for one file. An
+agent follows the rules without asking first, and `kapi check` flags the new
+name in a folder whose file says to keep the old one. `kapi init` writes the
+same files, and kapi rewrites its own files when the context changes: after
+`kapi context review`, `kapi context sync` and `kapi up`. In a project an
+earlier kapi set up, the same command also takes the old `<!-- kapi:rules -->`
+section out of `AGENTS.md` and `CLAUDE.md`. Tell the user which files changed:
+they commit them with the recipe.
 
 Materialize the terminology seed, now that the project exists:
 
@@ -325,9 +327,9 @@ decide.
 End by telling the user, concretely:
 
 - **What exists**: `kapi.yaml`, the voice profile and terms in the project's
-  store, the content mapping, and the rules files (`AGENTS.md` and
-  `CLAUDE.md`, at the root and in each folder with rules of its own) that
-  state the rules for the next assistant.
+  store, the content mapping, and the rules files (`.kapi/rules.md`, loaded by
+  `AGENTS.md` and `CLAUDE.md`, and a file in `.claude/rules/` for each folder
+  with rules of its own) that state the rules for the next assistant.
 - **The standing instruction**: run `kapi check --ship` before shipping content
   and fix what it flags ([project.md](project.md)); in a translation project,
   `kapi up` catches locales up ([translate.md](translate.md)).

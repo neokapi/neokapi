@@ -196,20 +196,31 @@ back to an earlier state.
 ## Rules files for agents {#rules-files}
 
 An agent loads the `AGENTS.md` or `CLAUDE.md` of the folder it works in before
-it reads anything else, so kapi writes the project's rules there. The root's
-files list the rules that apply everywhere and the folders that have rules of
-their own. Each of those folders gets files that list only what applies there:
-its voice when it has one of its own, what to write and what not, the wording
-to leave unchanged, the notes a person kept for that folder, and the
-`kapi check` line that verifies the result. For a project that renamed
-Workspaces to Spaces in its help pages and changelog, the legal terms folder
-gets this:
+it reads anything else, so kapi puts the project's rules where those files
+reach them. kapi writes the rules into files of its own:
 
-```markdown title="legal/AGENTS.md"
-<!-- kapi:rules (written by kapi from this project's context; edit outside this section) -->
+- `.kapi/rules.md` lists the rules that apply everywhere and the folders that
+  have rules of their own. Your `AGENTS.md` and `CLAUDE.md` at the project root
+  load it with one line, `@.kapi/rules.md`.
+- `.claude/rules/kapi-<folder>.md` lists only what applies in one of those
+  folders: its voice when it has one of its own, what to write and what not,
+  the wording to leave unchanged, the notes a person kept for that folder, and
+  the `kapi check` line that verifies the result. Its `paths:` list scopes it
+  to the folder, so Claude Code loads it when it reads a file there. Other
+  agents find it through the list in `.kapi/rules.md`.
+
+For a project that renamed Workspaces to Spaces in its help pages and
+changelog, the legal terms folder gets this:
+
+```markdown title=".claude/rules/kapi-legal.md"
+---
+paths:
+  - "legal/**"
+---
+<!-- kapi:owned (written by kapi from this project's context; kapi replaces this file when the context changes) -->
 ## Writing rules for legal/
 
-These rules hold for the files in legal/, beside the project's rules in the root AGENTS.md. Where the two differ, follow this file. kapi writes this section from the project's context, so edit outside it.
+These rules hold for the files in legal/, beside the project's rules in .kapi/rules.md. Where the two differ, follow this file. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
 
 Voice: Legal. Exact and formal.
 This voice takes the place of the project's voice for these files.
@@ -217,23 +228,41 @@ This voice takes the place of the project's voice for these files.
 Keep as it is:
 - "Workspace" is correct here; do not rename it to "Space". That rename holds only in changelog/ and help/.
 
-Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context legal/<file>` gives the full answer for one file when you need more than this section.
-<!-- /kapi:rules -->
+Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context legal/<file>` gives the full answer for one file when you need more than these rules state.
 ```
 
-kapi writes only the marked section. Your own text in the file stays as you
-wrote it, and a `CLAUDE.md` that imports `@AGENTS.md` gets no section of
-its own. A file kapi created is removed once its folder has no rules of its
-own; a file with your text in it only loses the section. Each list is capped,
-most important rules first, with the command that lists the rest, and the
-output is the same for the same context, so the files are safe to commit and
-their diffs show what changed in the rules.
+kapi owns these files and rewrites them whole. In your own `AGENTS.md` and
+`CLAUDE.md`, kapi adds the import line and changes nothing else; a `CLAUDE.md`
+that imports `@AGENTS.md` gets no line of its own. A folder's file is deleted
+once the folder has no rules of its own. Each list is capped, most important
+rules first, with the command that lists the rest, and the output is the same
+for the same context, so the files are safe to commit and their diffs show
+what changed in the rules.
 
-`kapi init` writes the files, and kapi rewrites them when the context changes:
-after a decision in `kapi context review` or in Kapi Desktop, after
-`kapi context sync`, and at the end of `kapi up`. `kapi context sync --files-only`
-writes them on demand, and `kapi init --no-rules-files` leaves a project
+`kapi init` and `kapi connect` write the files and add the import line. kapi
+rewrites its own files when the context changes: after a decision in
+`kapi context review` or in Kapi Desktop, after `kapi context sync`, and at the
+end of `kapi up`. Those runs never edit `AGENTS.md` or `CLAUDE.md`.
+`kapi context sync --files-only` writes the files on demand and adds the import
+line where it is missing, and `kapi init --no-rules-files` leaves a project
 without them.
+
+### Moving from rules inside AGENTS.md and CLAUDE.md {#rules-files-migration}
+
+kapi 1.5 and later no longer write a `<!-- kapi:rules -->` section inside
+`AGENTS.md` and `CLAUDE.md`. In a project an earlier version set up, a refresh
+writes `.kapi/rules.md`, leaves the old section where it is, and prints a
+warning naming the files that still hold it. To move the rules, run:
+
+```bash
+kapi context sync --files-only
+```
+
+It takes the old section out of every `AGENTS.md` and `CLAUDE.md`, deletes a
+folder's file that held nothing else, adds `@.kapi/rules.md` to the root files,
+and says so in one line. `kapi init` and `kapi connect` do the same. Commit
+`.kapi/rules.md` and `.claude/rules/`. If your `.gitignore` ignores `.kapi/`,
+change the entry to `.kapi/*` and add `!.kapi/rules.md`.
 
 ## Where a rule applies {#the-context-space}
 

@@ -249,10 +249,14 @@ re-derives a list:
 The gate and the delivery step read the union because a convergence run may
 legitimately have written either tier, and anything else it touched is foreign.
 
-The rules files (`AGENTS.md`, `CLAUDE.md`) are in neither set. They are
-instructions every agent in this repository loads, so a run that rewrote kapi's
-section of one is refused as foreign, and the change reaches the repository only
-through a pull request a person reviews.
+The agent rules files kapi owns (`.kapi/rules.md` and
+`.claude/rules/kapi-*.md`) are in neither set. The gate classifies them on
+their own: a run refreshes them from the context it read, so the gate lets them
+through without reading their content, and the delivery step stages them beside
+the owned paths. The hand-written `AGENTS.md` and `CLAUDE.md` load the root
+file with the line `@.kapi/rules.md`; a run that edited either is refused as
+foreign, and such a change reaches the repository only through a pull request
+a person writes.
 The byte gate reads only the first, because only the first is reproducible.
 
 ## In CI

@@ -89,7 +89,7 @@ const KapiCards: Card[] = [
     description: translate({
       id: "home.kapi.agents.description",
       message:
-        "The same context in a terminal, in CI and in your AI agent: kapi writes the rules into AGENTS.md and CLAUDE.md, serves them over MCP, and fails kapi check on a failing finding.",
+        "The same context in a terminal, in CI and in your AI agent: kapi writes the rules where AGENTS.md and CLAUDE.md load them, serves them over MCP, and fails kapi check on a failing finding.",
     }),
     link: "/kapi/get-started/use-with-claude",
     linkText: translate({ id: "home.kapi.agents.link", message: "Use with your agent" }),

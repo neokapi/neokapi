@@ -1,0 +1,14 @@
+---
+paths:
+  - "changelog/**"
+---
+<!-- kapi:owned (written by kapi from this project's context; kapi replaces this file when the context changes) -->
+## Writing rules for changelog/
+
+These rules hold for the files in changelog/, beside the project's rules in .kapi/rules.md. Where the two differ, follow this file. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
+
+Say this, not that:
+- Space Admin, not "Space-Admin", "SpaceAdmin" or "Workspace admin"
+- Space, not "Workspace"
+
+Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context changelog/<file>` gives the full answer for one file when you need more than these rules state.

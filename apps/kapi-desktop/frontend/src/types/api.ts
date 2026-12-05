@@ -1214,7 +1214,7 @@ export interface RulesFileView {
   path: string;
   /** The folder whose rules it states, empty for the root. */
   folder: string;
-  /** kapi's section as it would be written now. */
+  /** The file's content as kapi would write it now. */
   section: string;
   exists: boolean;
 }

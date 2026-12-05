@@ -1168,14 +1168,14 @@ export const ConnectAction = {
     ConnectKept: "kept",
 
     /**
-     * ConnectRemoved: kapi's section was taken out of a rules file in a folder
-     * with no rules of its own, and the rest of the file kept.
+     * ConnectRemoved: the rules section an earlier kapi wrote was taken out of
+     * a hand-written AGENTS.md or CLAUDE.md, and the rest of the file kept.
      */
     ConnectRemoved: "removed",
 
     /**
-     * ConnectDeleted: such a file held nothing but kapi's section and was
-     * deleted.
+     * ConnectDeleted: a file held nothing but that section, or was a
+     * per-folder rules file of kapi's that no folder needs, and was deleted.
      */
     ConnectDeleted: "deleted",
 
@@ -1266,7 +1266,8 @@ export const ConnectFileKind = {
     ConnectRecipe: "recipe",
 
     /**
-     * ConnectRules is a rules file, AGENTS.md or CLAUDE.md.
+     * ConnectRules is a rules file: one of kapi's own, or the AGENTS.md or
+     * CLAUDE.md that loads it.
      */
     ConnectRules: "rules",
 
@@ -1425,6 +1426,15 @@ export class ConnectResult {
              * @type {ConnectFile[]}
              */
             this["files"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * RulesNotice says that connect took the rules section an earlier kapi
+             * wrote out of AGENTS.md and CLAUDE.md, and where the rules live now.
+             * @member
+             * @type {string | undefined}
+             */
+            this["rules_notice"] = undefined;
         }
 
         Object.assign(this, $$source);
@@ -5307,29 +5317,31 @@ export const RulesFileAction = {
     $zero: "",
 
     /**
-     * RulesFileCreated: the file did not exist and now holds kapi's section.
+     * RulesFileCreated: the file did not exist and kapi wrote it.
      */
     RulesFileCreated: "created",
 
     /**
-     * RulesFileUpdated: kapi's section was added to the file or rewritten.
+     * RulesFileUpdated: kapi rewrote its file, or added the import line to a
+     * hand-written one.
      */
     RulesFileUpdated: "updated",
 
     /**
-     * RulesFileUnchanged: the file already held this section.
+     * RulesFileUnchanged: the file already said this.
      */
     RulesFileUnchanged: "unchanged",
 
     /**
-     * RulesFileRemoved: the folder has no rules of its own any more, so the
-     * section was taken out and the person's own text left in place.
+     * RulesFileRemoved: the section an earlier kapi wrote was taken out of a
+     * hand-written file, and the person's own text left in place.
      */
     RulesFileRemoved: "removed",
 
     /**
-     * RulesFileDeleted: the folder has no rules of its own any more and the
-     * file held nothing but kapi's section, so the file was deleted.
+     * RulesFileDeleted: kapi deleted a file of its own that no folder needs
+     * any more, or a file an earlier kapi created that held nothing but its
+     * section.
      */
     RulesFileDeleted: "deleted",
 };
@@ -5351,6 +5363,25 @@ export class RulesFilesResult {
              */
             this["files"] = [];
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Migrated reports that this write took the section an earlier kapi
+             * wrote out of AGENTS.md and CLAUDE.md files.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["migrated"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Legacy lists the hand-written files that still hold that section. A
+             * refresh leaves them as they are and names them; setting the rules
+             * files up removes the section.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["legacy"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -5362,9 +5393,13 @@ export class RulesFilesResult {
      */
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType124;
+        const $$createField2_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
+        }
+        if ("legacy" in $$parsedSource) {
+            $$parsedSource["legacy"] = $$createField2_0($$parsedSource["legacy"]);
         }
         return new RulesFilesResult(/** @type {Partial<RulesFilesResult>} */($$parsedSource));
     }

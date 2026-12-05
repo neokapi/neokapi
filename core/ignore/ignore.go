@@ -22,9 +22,11 @@ import (
 
 // defaultPatterns are always ignored, even without a .kapiignore file.
 // kapi.yaml is the project recipe (infrastructure, not content); .kapi is
-// kapi's working-state directory. Both are matched by exact name — the old
-// "*.kapi" glob happened to also cover the state dir, so the state dir now
-// needs its own rule.
+// kapi's working-state directory, which also holds the project's agent rules
+// (.kapi/rules.md). Both are matched by exact name: the old "*.kapi" glob
+// happened to also cover the state dir, so the state dir now needs its own
+// rule. AGENTS.md, CLAUDE.md and the per-folder rules files kapi writes into
+// .claude/rules/ are instructions for agents, never content to translate.
 var defaultPatterns = []rule{
 	{pattern: "kapi.yaml", dirOnly: false, negated: false},
 	{pattern: ".kapi", dirOnly: false, negated: false},
@@ -32,6 +34,7 @@ var defaultPatterns = []rule{
 	{pattern: ".DS_Store", dirOnly: false, negated: false},
 	{pattern: "AGENTS.md", dirOnly: false, negated: false},
 	{pattern: "CLAUDE.md", dirOnly: false, negated: false},
+	{pattern: ".claude/rules/kapi-*.md", anchored: true},
 }
 
 // rule is a single parsed ignore rule.

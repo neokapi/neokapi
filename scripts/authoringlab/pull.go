@@ -92,9 +92,9 @@ type armSetup struct {
 	// profile is the voice this point resolves to, written into the project so
 	// `kapi voice show` prints it.
 	profile *coreprofile.VoiceProfile
-	// rulesFiles has kapi write the project's rules into AGENTS.md and
-	// CLAUDE.md, the files an assistant loads without a tool call, once the
-	// context is imported (writeLabRulesFiles). Off in the published arm, which
+	// rulesFiles has kapi write the project's rules into .kapi/rules.md and
+	// load it from AGENTS.md and CLAUDE.md, the files an assistant loads
+	// without a tool call, once the context is imported (writeLabRulesFiles). Off in the published arm, which
 	// measures whether the skill alone is enough. The follow-up experiment
 	// (probe_test.go) turns it on, to measure what a project set up by
 	// `kapi init` hands an assistant.
@@ -102,13 +102,13 @@ type armSetup struct {
 }
 
 // writeLabRulesFiles has kapi write the project's rules files into the
-// workspace: the section of AGENTS.md and CLAUDE.md it keeps at the project
-// root, stating the voice and the rules in force. It is the real generator,
-// `kapi context sync --files-only`, run after importPulledContext so the
-// section states what the store holds, and run as the person who set the
+// workspace: .kapi/rules.md, stating the voice and the rules in force, and
+// the line in AGENTS.md and CLAUDE.md that loads it. It is the real
+// generator, `kapi context sync --files-only`, run after importPulledContext
+// so the file states what the store holds, and run as the person who set the
 // project up, the way `kapi init` writes them.
 //
-// The lab measures what the product hands an assistant, so the section is
+// The lab measures what the product hands an assistant, so the rules are
 // never written by hand here: a lab string would drift from what kapi writes
 // and measure a file no user has.
 func writeLabRulesFiles(ctx context.Context, kapiBin, home, tree string) error {

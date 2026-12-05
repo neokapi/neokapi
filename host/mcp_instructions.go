@@ -19,11 +19,12 @@ package host
 // set, delivered to every client on initialize.
 //
 // The rules files come first. kapi writes the rules that hold in each folder
-// into AGENTS.md and CLAUDE.md, which a host loads into every session by
-// itself, so an agent told to call context_read before every change pays a
-// round trip, and the tool schemas it loads, for an answer it already holds.
-// context_read is for a project or folder with no rules section, and for the
-// full answer (the whole voice, every rule past a capped list).
+// into .kapi/rules.md and .claude/rules/, which AGENTS.md and CLAUDE.md load
+// into every session by themselves, so an agent told to call context_read
+// before every change pays a round trip, and the tool schemas it loads, for an
+// answer it already holds. context_read is for a project or folder with no
+// rules file, and for the full answer (the whole voice, every rule past a
+// capped list).
 //
 // It names the edit tools, and says when they are needed: a host that defers
 // tool schemas loads a tool by the name it has read, and an agent told to edit
@@ -35,7 +36,7 @@ package host
 // template, so a model working from its tool list reaches the answer through
 // the tool, which returns the same text.
 func MCPInstructions() string {
-	return "Follow the rules in kapi's section of AGENTS.md and CLAUDE.md. Only for a file no section covers, " +
+	return "Follow the rules kapi writes, which AGENTS.md and CLAUDE.md load. Only for an uncovered file, " +
 		"or for the full answer, call context_read with its path: it says what applies, which old names stay " +
 		"correct, or that nothing is recorded yet.\n\n" +
 		"For Word, XLIFF and other files your tools cannot edit safely, use read_blocks and apply_edits; " +

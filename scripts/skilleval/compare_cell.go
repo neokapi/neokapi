@@ -605,26 +605,24 @@ func compareCodexConfig(ep EvalPrepared, tmp string) string {
 	return head + "[sandbox_workspace_write]\nwritable_roots = [" + strings.Join(roots, ", ") + "]\nnetwork_access = false\nexclude_slash_tmp = true\nexclude_tmpdir_env_var = false\n[features]\n" + rest
 }
 
-// compareRulesFiles lists the AGENTS.md and CLAUDE.md files under a
-// repository, outside the wiring folders.
+// compareRulesFiles lists the rules files kapi wrote into a repository:
+// .kapi/rules.md and the per-folder files in .claude/rules/.
 func compareRulesFiles(repo string) ([]string, error) {
 	found := []string{}
-	err := filepath.WalkDir(repo, func(name string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
+	if _, err := os.Stat(filepath.Join(repo, ".kapi", "rules.md")); err == nil {
+		found = append(found, ".kapi/rules.md")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	entries, err := os.ReadDir(filepath.Join(repo, ".claude", "rules"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() && strings.HasPrefix(entry.Name(), "kapi-") && strings.HasSuffix(entry.Name(), ".md") {
+			found = append(found, ".claude/rules/"+entry.Name())
 		}
-		rel, err := filepath.Rel(repo, name)
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() && rel != "." && strings.HasPrefix(entry.Name(), ".") {
-			return filepath.SkipDir
-		}
-		if !entry.IsDir() && (entry.Name() == "AGENTS.md" || entry.Name() == "CLAUDE.md") {
-			found = append(found, filepath.ToSlash(rel))
-		}
-		return nil
-	})
+	}
 	slices.Sort(found)
-	return found, err
+	return found, nil
 }

@@ -343,10 +343,11 @@ neighbourhood with no target half.
 
 Read everything that applies to one file: the voice in full, the words to use
 and to avoid, the old names that stay correct there, and what has been
-suggested but not yet established. kapi's section of `AGENTS.md` and
-`CLAUDE.md` states the same rules, which an assistant loads without a call
-([rules files](/kapi/context#rules-files)), so an assistant calls this for a
-file no section covers, or when it needs the full answer. It returns exactly
+suggested but not yet established. The rules files kapi writes, which
+`AGENTS.md` and `CLAUDE.md` load, state the same rules, which an assistant
+loads without a call ([rules files](/kapi/context#rules-files)), so an
+assistant calls this for a file no rules file covers, or when it needs the
+full answer. It returns exactly
 the text the `context://<path>` resource returns, for a client that lists no
 resources from a template. `path` is project-relative, or
 `profile/<name>` for a named profile; `comments` returns the guidance for the comments in the

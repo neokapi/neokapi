@@ -55,8 +55,8 @@ func registerContextMCPTools(server *mcp.Server, a *App) {
 		Name: "context_read",
 		Description: "Read everything that applies to one file: the voice in full, the words to use and to " +
 			"avoid, the old names that stay correct there, and what has been suggested but not yet established. " +
-			"kapi's section of AGENTS.md and CLAUDE.md states the same rules, so call this for a file no section " +
-			"covers or when you need the full answer. `path` is " +
+			"The rules files kapi writes, which AGENTS.md and CLAUDE.md load, state the same rules, so call this " +
+			"for a file no rules file covers or when you need the full answer. `path` is " +
 			"project-relative, e.g. `docs/guide.md`, or `profile/<name>` for a named profile. Set `comments` " +
 			"before writing a comment in a source file: the answer is then for the file's comments. The same " +
 			"text the context://<path> resource returns.",
@@ -123,8 +123,9 @@ const contextProfilePrefix = "profile/"
 // be a coin toss on `context://profile/x`, which both templates match.
 func registerContextResources(server *mcp.Server, a *App) {
 	const description = "What applies when you write at one place: the voice, the words to use and to " +
-		"avoid, and what has been suggested but not yet established. kapi's section of AGENTS.md and " +
-		"CLAUDE.md states the same rules, so read it for a file no section covers or for the full answer. " +
+		"avoid, and what has been suggested but not yet established. The rules files kapi writes, which " +
+		"AGENTS.md and CLAUDE.md load, state the same rules, so read it for a file no rules file covers or " +
+		"for the full answer. " +
 		"An answer with nothing recorded says so. Returns markdown; append `?format=json` for the " +
 		"structured answer, which also names the point, the project and the revision that answered."
 

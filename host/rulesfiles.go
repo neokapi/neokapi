@@ -3,6 +3,8 @@ package host
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -25,24 +27,28 @@ import (
 // The rules files: a project's context, written where agents load it without a
 // tool call (AD C-06, S-03).
 //
-// kapi writes the rules that hold in a folder into the AGENTS.md and CLAUDE.md
-// there: the project root for the rules that hold everywhere, and one folder
-// per collection whose rules differ from the root's. Each file states what
-// holds in its folder: the voice in force, what to write and what not, the
-// wording a rule held elsewhere leaves as it is here, the notes a person kept,
-// and a line pointing to `kapi check`.
-
+// kapi writes the rules that hold across the project into `.kapi/rules.md`,
+// and the rules of each folder whose rules differ from the root's into
+// `.claude/rules/kapi-<folder>.md`, scoped to that folder by a `paths:`
+// frontmatter list, so Claude Code loads it when it reads a file there. Each
+// file states what holds in its folder: the voice in force, what to write and
+// what not, the wording a rule held elsewhere leaves as it is here, the notes a
+// person kept, and a line pointing to `kapi check`.
+//
 // The files are a projection of the context, refreshed when it changes, and
 // `kapi check` stays the gate.
-
-// kapi owns one delimited section of each file (core/agentrules) and leaves
-// the rest to the person who wrote it. A file kapi created and no longer needs
-// is removed only when nothing but its section is in it. The output is
-// deterministic and budgeted, so a refresh that changes nothing changes no
-// byte and the files stay short enough to load on every session.
+//
+// kapi owns these files as a whole. A person's AGENTS.md and CLAUDE.md load the
+// root file through one import line, `@.kapi/rules.md`, which kapi adds only
+// when a person sets the rules files up (`kapi init`, `kapi connect`, `kapi
+// context sync --files-only`). A refresh after a decision, a sync or `kapi up`
+// writes kapi's own files and nothing else, so an unattended run never edits a
+// file a person wrote. The output is deterministic and budgeted, so a refresh
+// that changes nothing changes no byte and the files stay short enough to load
+// on every session.
 
 const (
-	// rulesFileRules caps the rules one section lists, rulesFileKeep the
+	// rulesFileRules caps the rules one file lists, rulesFileKeep the
 	// wordings it says to keep, rulesFileNotes the notes a person kept (and,
 	// separately, the project's notes it says do not hold), and
 	// rulesFileFolders the folders the root file names. What does not fit is
@@ -53,9 +59,11 @@ const (
 	rulesFileFolders = 15
 	// rulesFileVoiceLines caps the lines of the voice brief.
 	rulesFileVoiceLines = 16
-	// rulesFileLineMax caps the length of one line of a section, in
-	// characters, so stored text cannot fill an agent's context.
+	// rulesFileLineMax caps the length of one line of a file, in characters,
+	// so stored text cannot fill an agent's context.
 	rulesFileLineMax = 1000
+	// rulesSlugMax caps the folder part of a per-folder file's name.
+	rulesSlugMax = 80
 	// rulesRootSample is the path the root's answer is read for. The rules
 	// files are never content (core/ignore), so it resolves at the project's
 	// default point whatever the collections claim.
@@ -66,17 +74,19 @@ const (
 type RulesFileAction string
 
 const (
-	// RulesFileCreated: the file did not exist and now holds kapi's section.
+	// RulesFileCreated: the file did not exist and kapi wrote it.
 	RulesFileCreated RulesFileAction = "created"
-	// RulesFileUpdated: kapi's section was added to the file or rewritten.
+	// RulesFileUpdated: kapi rewrote its file, or added the import line to a
+	// hand-written one.
 	RulesFileUpdated RulesFileAction = "updated"
-	// RulesFileUnchanged: the file already held this section.
+	// RulesFileUnchanged: the file already said this.
 	RulesFileUnchanged RulesFileAction = "unchanged"
-	// RulesFileRemoved: the folder has no rules of its own any more, so the
-	// section was taken out and the person's own text left in place.
+	// RulesFileRemoved: the section an earlier kapi wrote was taken out of a
+	// hand-written file, and the person's own text left in place.
 	RulesFileRemoved RulesFileAction = "removed"
-	// RulesFileDeleted: the folder has no rules of its own any more and the
-	// file held nothing but kapi's section, so the file was deleted.
+	// RulesFileDeleted: kapi deleted a file of its own that no folder needs
+	// any more, or a file an earlier kapi created that held nothing but its
+	// section.
 	RulesFileDeleted RulesFileAction = "deleted"
 )
 
@@ -91,6 +101,13 @@ type RulesFile struct {
 type RulesFilesResult struct {
 	// Files are every rules file kapi wrote or considered, by path.
 	Files []RulesFile `json:"files"`
+	// Migrated reports that this write took the section an earlier kapi
+	// wrote out of AGENTS.md and CLAUDE.md files.
+	Migrated bool `json:"migrated,omitempty"`
+	// Legacy lists the hand-written files that still hold that section. A
+	// refresh leaves them as they are and names them; setting the rules
+	// files up removes the section.
+	Legacy []string `json:"legacy,omitempty"`
 }
 
 // Changed lists the files a write changed.
@@ -107,7 +124,8 @@ func (r *RulesFilesResult) Changed() []RulesFile {
 	return out
 }
 
-// FormatText lists every file and what happened to it.
+// FormatText lists every file and what happened to it, then the notice about
+// the section an earlier kapi wrote, when there is one.
 func (r *RulesFilesResult) FormatText(w io.Writer) error {
 	if r == nil || len(r.Files) == 0 {
 		_, err := fmt.Fprintln(w, "No rules files: the project's context holds no rules yet.")
@@ -118,7 +136,36 @@ func (r *RulesFilesResult) FormatText(w io.Writer) error {
 			return err
 		}
 	}
+	return r.FormatNotice(w)
+}
+
+// FormatNotice writes one line about the section earlier versions of kapi
+// wrote inside AGENTS.md and CLAUDE.md: that this write moved it out, or that
+// it is still there and how to move it. It writes nothing otherwise.
+func (r *RulesFilesResult) FormatNotice(w io.Writer) error {
+	if notice := r.Notice(); notice != "" {
+		_, err := fmt.Fprintln(w, notice)
+		return err
+	}
 	return nil
+}
+
+// Notice is the line FormatNotice writes, empty when there is nothing to say.
+func (r *RulesFilesResult) Notice() string {
+	switch {
+	case r == nil:
+		return ""
+	case r.Migrated:
+		return "kapi took its rules section out of AGENTS.md and CLAUDE.md. The rules now live in " +
+			agentrules.RootFile + " and " + agentrules.FolderDir + "/" + agentrules.FolderPrefix +
+			"*.md, and the root AGENTS.md and CLAUDE.md load them with the line " + agentrules.ImportLine + "."
+	case len(r.Legacy) > 0:
+		return "warning: " + strings.Join(r.Legacy, ", ") + " still hold the rules section an earlier kapi wrote, " +
+			"which kapi no longer updates. The rules now live in " + agentrules.RootFile +
+			". Run `kapi context sync --files-only` to remove the old section and add the line " +
+			agentrules.ImportLine + " to AGENTS.md and CLAUDE.md."
+	}
+	return ""
 }
 
 // rulesSection is one point's rules, as a section of a folder's file states
@@ -181,28 +228,45 @@ type rulesPointAnswer struct {
 // made at once cannot interleave their writes.
 var rulesFilesMu sync.Mutex
 
-// WriteRulesFiles writes the project's rules files: the root's, and one per
-// folder whose rules differ from the root's. It removes kapi's section from a
-// rules file in a folder that no longer has rules of its own, and deletes such
-// a file when nothing else is in it. recipePath names the project; empty
-// resolves it the way every command does.
+// rulesWriteMode says which files a rules write may touch.
+type rulesWriteMode int
+
+const (
+	// rulesOwnedOnly writes kapi's own files and nothing else, and names the
+	// hand-written files that still hold an earlier kapi's section.
+	rulesOwnedOnly rulesWriteMode = iota
+	// rulesSetUp also takes an earlier kapi's section out of every AGENTS.md
+	// and CLAUDE.md, and adds the import line to the root's. Only a command a
+	// person runs to set the rules files up writes in this mode.
+	rulesSetUp
+)
+
+// WriteRulesFiles sets up a project's rules files: it writes kapi's own
+// files, deletes the per-folder files no folder needs any more, takes the
+// section an earlier kapi wrote out of every AGENTS.md and CLAUDE.md, and
+// adds the line `@.kapi/rules.md` to the root's AGENTS.md and CLAUDE.md,
+// creating them when they do not exist. It edits files a person wrote, so
+// only a command a person runs calls it: `kapi init`, `kapi connect`, `kapi
+// context sync --files-only` and their desktop counterparts. recipePath names
+// the project; empty resolves it the way every command does.
 func (a *App) WriteRulesFiles(ctx context.Context, recipePath string) (*RulesFilesResult, error) {
-	cmd, root, proj, err := a.rulesProject(ctx, recipePath)
-	if err != nil {
-		return nil, err
-	}
-	plan, err := a.planRulesFiles(cmd, root, proj)
-	if err != nil {
-		return nil, err
-	}
-	rulesFilesMu.Lock()
-	defer rulesFilesMu.Unlock()
-	return writeRulesPlan(projectWrites{ctx: ctx, root: root}, root, plan) //nolint:contextcheck // ctx travels on projectWrites
+	return a.writeRulesFiles(ctx, recipePath, rulesSetUp, false)
+}
+
+// UpdateRulesFiles writes kapi's own rules files for a project and touches no
+// other file. A hand-written AGENTS.md or CLAUDE.md that still holds an
+// earlier kapi's section is named in the result and left as it is.
+func (a *App) UpdateRulesFiles(ctx context.Context, recipePath string) (*RulesFilesResult, error) {
+	return a.writeRulesFiles(ctx, recipePath, rulesOwnedOnly, false)
 }
 
 // PreviewRulesFiles reports what WriteRulesFiles would do to each rules file
 // now, and writes nothing.
 func (a *App) PreviewRulesFiles(ctx context.Context, recipePath string) (*RulesFilesResult, error) {
+	return a.writeRulesFiles(ctx, recipePath, rulesSetUp, true)
+}
+
+func (a *App) writeRulesFiles(ctx context.Context, recipePath string, mode rulesWriteMode, dry bool) (*RulesFilesResult, error) {
 	cmd, root, proj, err := a.rulesProject(ctx, recipePath)
 	if err != nil {
 		return nil, err
@@ -211,27 +275,61 @@ func (a *App) PreviewRulesFiles(ctx context.Context, recipePath string) (*RulesF
 	if err != nil {
 		return nil, err
 	}
-	return writeRulesPlan(projectWrites{ctx: ctx, dry: true, root: root}, root, plan) //nolint:contextcheck // ctx travels on projectWrites
+	if !dry {
+		rulesFilesMu.Lock()
+		defer rulesFilesMu.Unlock()
+	}
+	return writeRulesPlan(projectWrites{ctx: ctx, dry: dry, root: root}, root, plan, mode) //nolint:contextcheck // ctx travels on projectWrites
 }
 
-// RefreshRulesFiles rewrites the rules files of a project that has them: one
-// whose root AGENTS.md or CLAUDE.md holds kapi's section. A project that has
-// none was set up without them, and is left alone. It reports nil when it
-// wrote nothing for that reason.
+// RefreshRulesFiles rewrites kapi's own rules files for a project that has
+// rules files: one with a `.kapi/rules.md`, or whose root AGENTS.md or
+// CLAUDE.md still holds an earlier kapi's section. A project that has none was
+// set up without them, and is left alone. It reports nil when it wrote nothing
+// for that reason. It never edits a hand-written file, so the unattended paths
+// (a decision, a sync, `kapi up`) call it.
 func (a *App) RefreshRulesFiles(ctx context.Context, recipePath string) (*RulesFilesResult, error) {
 	resolved, err := a.resolveRulesRecipe(ctx, recipePath)
 	if err != nil {
 		return nil, err
 	}
-	if !HasRulesFiles(filepath.Dir(resolved)) {
+	if !keepsRulesFiles(filepath.Dir(resolved)) {
 		return nil, nil
 	}
-	return a.WriteRulesFiles(ctx, resolved)
+	return a.UpdateRulesFiles(ctx, resolved)
 }
 
-// HasRulesFiles reports whether a project root's AGENTS.md or CLAUDE.md holds
-// kapi's section, which is what makes a refresh keep the rules files current.
+// keepsRulesFiles reports whether a project has rules files a refresh keeps
+// current: a `.kapi/rules.md`, or a root AGENTS.md or CLAUDE.md that still
+// holds the section an earlier kapi wrote.
+func keepsRulesFiles(root string) bool {
+	if info, err := rootpath.Stat(root, filepath.Join(root, filepath.FromSlash(agentrules.RootFile))); err == nil && info.Mode().IsRegular() {
+		return true
+	}
+	return rootHoldsLegacySection(root)
+}
+
+// HasRulesFiles reports whether an agent in the project reads its rules: the
+// project has a `.kapi/rules.md` and its root AGENTS.md or CLAUDE.md loads it,
+// or a root file still holds the section an earlier kapi wrote.
 func HasRulesFiles(root string) bool {
+	if rootHoldsLegacySection(root) {
+		return true
+	}
+	if info, err := rootpath.Stat(root, filepath.Join(root, filepath.FromSlash(agentrules.RootFile))); err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	for _, name := range agentrules.Names {
+		if doc, err := rootpath.ReadFile(root, filepath.Join(root, name)); err == nil && agentrules.Imports(doc) {
+			return true
+		}
+	}
+	return false
+}
+
+// rootHoldsLegacySection reports whether a root AGENTS.md or CLAUDE.md holds
+// the section an earlier kapi wrote.
+func rootHoldsLegacySection(root string) bool {
 	for _, name := range agentrules.Names {
 		if doc, err := rootpath.ReadFile(root, filepath.Join(root, name)); err == nil && agentrules.Holds(doc) {
 			return true
@@ -591,8 +689,8 @@ func neutraliseAnswer(in rulesPointAnswer) rulesPointAnswer {
 
 // The rules files are instructions every agent in the tree loads, and what
 // they state is text somebody stored: a term, a note, a voice brief. Stored
-// text is written as plain lines inside kapi's section, so it cannot close the
-// section, open an HTML comment or a code block, or start a heading that reads
+// text is written as plain lines in a file kapi owns, so it cannot
+// open an HTML comment or a code block, or start a heading that reads
 // as an instruction of its own, and no line runs past rulesFileLineMax.
 
 // neutraliseLine renders a stored value as part of one line: whitespace,
@@ -809,14 +907,14 @@ func sameSection(a, b rulesSection) bool {
 	return renderSectionBody(a, "") == renderSectionBody(b, "")
 }
 
-// renderRootSection renders the root file's section.
-func renderRootSection(plan rulesPlan) string {
+// renderRootFile renders `.kapi/rules.md`. paths names each folder's file.
+func renderRootFile(plan rulesPlan, paths map[string]string) string {
 	var b strings.Builder
-	b.WriteString(agentrules.StartLine + "\n")
+	b.WriteString(agentrules.OwnedLine + "\n")
 	b.WriteString("## Writing rules\n\n")
 	b.WriteString("These rules hold for every file in this project. Follow them as you write; you do not need to ask " +
-		"kapi first. kapi writes this section from the project's context and replaces it when the context changes, " +
-		"so edit outside it.\n")
+		"kapi first. kapi writes this file from the project's context and replaces it when the context changes, " +
+		"so change the context rather than this file.\n")
 	body := renderSectionBody(plan.root, "<path>")
 	if body == "" {
 		b.WriteString("\nNo writing rules are recorded for this project yet. Write as the surrounding files do.\n")
@@ -844,35 +942,32 @@ func renderRootSection(plan rulesPlan) string {
 		}
 	}
 	if len(scoped) > 0 {
-		b.WriteString("\nSome folders have rules of their own, in the AGENTS.md and CLAUDE.md there. " +
-			"Read that file before you edit a file in one of them:\n")
+		b.WriteString("\nSome folders have rules of their own, each in a file of its own. Read that file before you edit " +
+			"a file in one of them. Claude Code loads it for you when it reads a file in the folder:\n")
 		for i, f := range scoped {
 			if i == rulesFileFolders {
-				fmt.Fprintf(&b, "- %d more folders have rules of their own.\n", len(scoped)-i)
+				fmt.Fprintf(&b, "- %d more folders have rules of their own, in %s/.\n", len(scoped)-i, agentrules.FolderDir)
 				break
 			}
-			fmt.Fprintf(&b, "- %s/: %s\n", f.Dir, folderSummary(f))
+			fmt.Fprintf(&b, "- %s/: %s See %s.\n", f.Dir, folderSummary(f), paths[f.Dir])
 		}
 	}
 	b.WriteString("\n" + checkLine("<path>"))
-	b.WriteString("When the files keep to a name or a word this section does not list, record it with " +
+	b.WriteString("When the files keep to a name or a word this file does not list, record it with " +
 		"`kapi context note --term <used> --instead-of <avoided> --seen-in <file>`. A person decides what becomes a rule.\n")
-	b.WriteString(agentrules.End + "\n")
 	return b.String()
 }
 
-// renderFolderSection renders one folder's section.
-func renderFolderSection(f rulesFolder, rootFile string) string {
+// renderFolderFile renders one folder's file: a `paths:` frontmatter list
+// scoping it to the folder, then the folder's rules.
+func renderFolderFile(f rulesFolder) string {
 	var b strings.Builder
-	b.WriteString(agentrules.StartLine + "\n")
+	b.WriteString("---\npaths:\n  - " + strconv.Quote(folderGlob(f.Dir)) + "\n---\n")
+	b.WriteString(agentrules.OwnedLine + "\n")
 	fmt.Fprintf(&b, "## Writing rules for %s/\n\n", f.Dir)
-	if rootFile != "" {
-		fmt.Fprintf(&b, "These rules hold for the files in %s/, beside the project's rules in the root %s. "+
-			"Where the two differ, follow this file. kapi writes this section from the project's context, so edit outside it.\n",
-			f.Dir, rootFile)
-	} else {
-		fmt.Fprintf(&b, "These rules hold for the files in %s/. kapi writes this section from the project's context, so edit outside it.\n", f.Dir)
-	}
+	fmt.Fprintf(&b, "These rules hold for the files in %s/, beside the project's rules in %s. "+
+		"Where the two differ, follow this file. kapi writes this file from the project's context and replaces it "+
+		"when the context changes, so change the context rather than this file.\n", f.Dir, agentrules.RootFile)
 	sample := f.Dir + "/<file>"
 	for _, s := range f.Sections {
 		if s.Pattern != "" {
@@ -881,8 +976,69 @@ func renderFolderSection(f rulesFolder, rootFile string) string {
 		b.WriteString(renderSectionBody(s, sample))
 	}
 	b.WriteString("\n" + checkLine(sample))
-	b.WriteString(agentrules.End + "\n")
 	return b.String()
+}
+
+// folderGlob is the `paths:` glob that matches every file beneath dir, with
+// the glob characters a folder's name can hold escaped.
+func folderGlob(dir string) string {
+	var b strings.Builder
+	for _, r := range dir {
+		if strings.ContainsRune(`\*?[]{}()!+@`, r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String() + "/**"
+}
+
+// folderRulesPaths names each folder's rules file:
+// `.claude/rules/kapi-<slug>.md`, where the slug is the folder's path in
+// lower case with every run of other characters made one hyphen. Folders whose
+// slugs would collide, a slug that would be empty and a slug longer than
+// rulesSlugMax take a suffix from a hash of the folder's path, so every folder
+// has a name of its own and the name depends on the folder's path alone.
+func folderRulesPaths(dirs []string) map[string]string {
+	slugs := make(map[string]string, len(dirs))
+	count := map[string]int{}
+	for _, dir := range dirs {
+		s := folderSlug(dir)
+		slugs[dir] = s
+		count[s]++
+	}
+	out := make(map[string]string, len(dirs))
+	for _, dir := range dirs {
+		s := slugs[dir]
+		if s == "" || len(s) > rulesSlugMax || count[s] > 1 {
+			sum := sha256.Sum256([]byte(dir))
+			s = strings.TrimRight(s[:min(len(s), rulesSlugMax)], "-")
+			if s == "" {
+				s = "folder"
+			}
+			s += "-" + hex.EncodeToString(sum[:4])
+		}
+		out[dir] = agentrules.FolderDir + "/" + agentrules.FolderPrefix + s + ".md"
+	}
+	return out
+}
+
+// folderSlug is a folder's path in lower case, with every run of characters
+// other than ASCII letters and digits made one hyphen.
+func folderSlug(dir string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(dir) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			dash = false
+			continue
+		}
+		if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
 }
 
 // renderSectionBody renders a section's voice, rules and wordings to keep,
@@ -954,12 +1110,12 @@ func capLines(text string, n int, sample string) string {
 	return strings.Join(lines[:n], "\n") + fmt.Sprintf("\n(The voice continues: `kapi context %s` gives it in full.)", sample)
 }
 
-// checkLine names the gate, and the full answer for the case the section
-// does not cover. An agent reading the section has the rules already, so the
+// checkLine names the gate, and the full answer for the case the file
+// does not cover. An agent reading the file has the rules already, so the
 // line asks for `kapi context` only when it needs more than they state.
 func checkLine(sample string) string {
 	return "Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. " +
-		"`kapi context " + sample + "` gives the full answer for one file when you need more than this section.\n"
+		"`kapi context " + sample + "` gives the full answer for one file when you need more than these rules state.\n"
 }
 
 // folderSummary renders what a folder's rules change, for the root's list.
@@ -1015,78 +1171,163 @@ func dedupeStrings(in []string) []string {
 	return out
 }
 
-// writeRulesPlan writes every folder's files and takes kapi's section out of
-// the files in folders that no longer need one. A dry w reports the same
-// actions and writes nothing.
-func writeRulesPlan(w projectWrites, root string, plan rulesPlan) (*RulesFilesResult, error) {
-	res := &RulesFilesResult{}
-	want := rulesPlanSections(plan)
-	for _, dir := range sortedRulesDirs(want) {
-		files, err := writeFolderRules(w, root, dir, want[dir])
-		if err != nil {
-			return res, err
+// rulesOwnedFile is one file kapi owns, with what it says.
+type rulesOwnedFile struct {
+	// Path is project-relative and slash-separated.
+	Path string
+	// Folder is the folder it states the rules of, empty for the root.
+	Folder  string
+	Content string
+}
+
+// rulesPlanFiles is every file a plan writes, the root's first, then the
+// folders' by path.
+func rulesPlanFiles(plan rulesPlan) []rulesOwnedFile {
+	var dirs []string
+	for _, f := range plan.folders {
+		if f.Dir != "" {
+			dirs = append(dirs, f.Dir)
 		}
-		res.Files = append(res.Files, files...)
+	}
+	paths := folderRulesPaths(dirs)
+	out := []rulesOwnedFile{{Path: agentrules.RootFile, Content: capLineLength(renderRootFile(plan, paths))}}
+	for _, f := range plan.folders {
+		if f.Dir == "" {
+			continue
+		}
+		out = append(out, rulesOwnedFile{Path: paths[f.Dir], Folder: f.Dir, Content: capLineLength(renderFolderFile(f))})
+	}
+	return out
+}
+
+// writeRulesPlan writes kapi's own files and deletes the per-folder files no
+// folder needs any more. In rulesSetUp mode it also takes the section an
+// earlier kapi wrote out of every AGENTS.md and CLAUDE.md and adds the import
+// line to the root's; otherwise it names the files that still hold the
+// section. A dry w reports the same actions and writes nothing.
+func writeRulesPlan(w projectWrites, root string, plan rulesPlan, mode rulesWriteMode) (*RulesFilesResult, error) {
+	res := &RulesFilesResult{}
+	files := rulesPlanFiles(plan)
+	want := make(map[string]bool, len(files))
+	for _, f := range files {
+		want[f.Path] = true
+		action, err := writeOwnedFile(w, filepath.Join(root, filepath.FromSlash(f.Path)), []byte(f.Content))
+		if err != nil {
+			return res, fmt.Errorf("%s: %w", f.Path, err)
+		}
+		res.Files = append(res.Files, RulesFile{Path: f.Path, Action: action})
 	}
 
-	stale, err := staleRulesFiles(root, want)
+	stale, err := staleOwnedFiles(root, want)
 	if err != nil {
 		return res, err
 	}
 	for _, rel := range stale {
-		action, err := removeRulesSection(w, filepath.Join(root, filepath.FromSlash(rel)))
+		if err := w.remove(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
+			return res, err
+		}
+		res.Files = append(res.Files, RulesFile{Path: rel, Action: RulesFileDeleted})
+	}
+
+	legacy, err := legacyRulesFiles(root)
+	if err != nil {
+		return res, err
+	}
+	if mode == rulesSetUp {
+		migrated, err := setUpHandWritten(w, root, legacy, res)
 		if err != nil {
 			return res, err
 		}
-		if action != "" {
-			res.Files = append(res.Files, RulesFile{Path: rel, Action: action})
-		}
+		res.Migrated = migrated
+	} else {
+		res.Legacy = legacy
 	}
 	sort.SliceStable(res.Files, func(i, j int) bool { return res.Files[i].Path < res.Files[j].Path })
 	return res, nil
 }
 
-// rulesPlanSections is the section each folder's files carry, by folder
-// ("" for the root).
-func rulesPlanSections(plan rulesPlan) map[string]string {
-	want := map[string]string{"": capLineLength(renderRootSection(plan))}
-	for _, f := range plan.folders {
-		if f.Dir == "" {
+// setUpHandWritten takes the section an earlier kapi wrote out of each legacy
+// file, deleting a sub-folder's file that held nothing else, and adds the
+// import line to the root's AGENTS.md and CLAUDE.md. It reports whether it
+// took a section out.
+func setUpHandWritten(w projectWrites, root string, legacy []string, res *RulesFilesResult) (bool, error) {
+	migrated := false
+	for _, rel := range legacy {
+		if !strings.Contains(rel, "/") {
+			continue // the root's files are handled below, with the import
+		}
+		action, err := removeRulesSection(w, filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return migrated, fmt.Errorf("%s: %w", rel, err)
+		}
+		if action != "" {
+			migrated = true
+			res.Files = append(res.Files, RulesFile{Path: rel, Action: action})
+		}
+	}
+	agents := filepath.Join(root, "AGENTS.md")
+	claude := filepath.Join(root, "CLAUDE.md")
+	for _, path := range []string{agents, claude} {
+		if path == claude && sameInode(root, agents, claude) {
 			continue
 		}
-		want[f.Dir] = capLineLength(renderFolderSection(f, "AGENTS.md"))
+		action, removed, err := importRootRules(w, path, path == claude)
+		if err != nil {
+			return migrated, fmt.Errorf("%s: %w", relSlash(root, path), err)
+		}
+		migrated = migrated || removed
+		res.Files = append(res.Files, RulesFile{Path: relSlash(root, path), Action: action})
 	}
-	return want
+	return migrated, nil
 }
 
-// sortedRulesDirs is the folders of a plan's sections, the root first.
-func sortedRulesDirs(want map[string]string) []string {
-	dirs := make([]string, 0, len(want))
-	for dir := range want {
-		dirs = append(dirs, dir)
+// importRootRules takes an earlier kapi's section out of a root AGENTS.md or
+// CLAUDE.md and gives it the import line, creating the file when it does not
+// exist. A CLAUDE.md that imports AGENTS.md reaches the rules through it, so
+// it loses the old section and gains no line. removed reports that an old
+// section was taken out.
+func importRootRules(w projectWrites, path string, isClaude bool) (action RulesFileAction, removed bool, err error) {
+	doc, err := w.read(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if werr := w.writeFile(path, []byte(agentrules.ImportLine+"\n")); werr != nil {
+			return "", false, werr
+		}
+		return RulesFileCreated, false, nil
 	}
-	sort.Strings(dirs)
-	return dirs
+	if err != nil {
+		return "", false, err
+	}
+	out, removed, err := agentrules.Remove(doc)
+	if err != nil {
+		return "", false, err
+	}
+	if !(isClaude && agentrules.ImportsAgents(out)) {
+		out = agentrules.AddImport(out)
+	}
+	if bytes.Equal(out, doc) {
+		return RulesFileUnchanged, false, nil
+	}
+	if err := w.writeFile(path, out); err != nil {
+		return "", false, err
+	}
+	return RulesFileUpdated, removed, nil
 }
 
-// RulesFilePlan is one rules file kapi writes for a project, with the section
-// it puts there.
+// RulesFilePlan is one rules file kapi writes for a project, with what it
+// puts there.
 type RulesFilePlan struct {
 	// Path is the file, project-relative and slash-separated.
 	Path string `json:"path"`
 	// Folder is the folder it states the rules of, empty for the root.
 	Folder string `json:"folder"`
-	// Section is kapi's section of the file as WriteRulesFiles would write it
-	// now.
+	// Section is the file's content as WriteRulesFiles would write it now.
 	Section string `json:"section"`
 	// Exists reports that the file is on disk.
 	Exists bool `json:"exists"`
 }
 
-// PlanRulesFiles reports the rules files WriteRulesFiles writes for a
-// project, the root's first, each with the section it would write now. It
-// writes nothing. A CLAUDE.md that reaches the section through AGENTS.md is
-// left out, since kapi writes no section into it.
+// PlanRulesFiles reports the files kapi writes the project's rules into, the
+// root's first, each with the content it would write now. It writes nothing.
 func (a *App) PlanRulesFiles(ctx context.Context, recipePath string) ([]RulesFilePlan, error) {
 	cmd, root, proj, err := a.rulesProject(ctx, recipePath)
 	if err != nil {
@@ -1096,66 +1337,19 @@ func (a *App) PlanRulesFiles(ctx context.Context, recipePath string) ([]RulesFil
 	if err != nil {
 		return nil, err
 	}
-	want := rulesPlanSections(plan)
 	var out []RulesFilePlan
-	for _, dir := range sortedRulesDirs(want) {
-		agents := filepath.Join(root, filepath.FromSlash(dir), "AGENTS.md")
-		claude := filepath.Join(root, filepath.FromSlash(dir), "CLAUDE.md")
-		for _, path := range []string{agents, claude} {
-			doc, rerr := projectWrites{root: root}.read(path)
-			if path == claude && (sameInode(root, agents, claude) || (rerr == nil && agentrules.ImportsAgents(doc))) {
-				continue
-			}
-			out = append(out, RulesFilePlan{
-				Path:    relSlash(root, path),
-				Folder:  dir,
-				Section: want[dir],
-				Exists:  rerr == nil,
-			})
-		}
+	for _, f := range rulesPlanFiles(plan) {
+		_, rerr := projectWrites{root: root}.read(filepath.Join(root, filepath.FromSlash(f.Path)))
+		out = append(out, RulesFilePlan{Path: f.Path, Folder: f.Folder, Section: f.Content, Exists: rerr == nil})
 	}
 	return out, nil
 }
 
-// writeFolderRules writes a folder's section into its AGENTS.md and CLAUDE.md.
-// A CLAUDE.md that imports AGENTS.md, or is the same file, reaches the section
-// through it and is given none of its own.
-func writeFolderRules(w projectWrites, root, dir, section string) ([]RulesFile, error) {
-	var out []RulesFile
-	agents := filepath.Join(root, filepath.FromSlash(dir), "AGENTS.md")
-	claude := filepath.Join(root, filepath.FromSlash(dir), "CLAUDE.md")
-	for _, path := range []string{agents, claude} {
-		rel := relSlash(root, path)
-		if path == claude {
-			if sameInode(root, agents, claude) {
-				continue
-			}
-			if doc, err := w.read(claude); err == nil && agentrules.ImportsAgents(doc) {
-				action, rerr := removeRulesSection(w, claude)
-				if rerr != nil {
-					return out, rerr
-				}
-				if action != "" {
-					out = append(out, RulesFile{Path: rel, Action: action})
-				}
-				continue
-			}
-		}
-		action, err := upsertRulesSection(w, path, section)
-		if err != nil {
-			return out, fmt.Errorf("%s: %w", rel, err)
-		}
-		out = append(out, RulesFile{Path: rel, Action: action})
-	}
-	return out, nil
-}
-
-// upsertRulesSection writes section into the file at path, creating it when
-// it does not exist.
-func upsertRulesSection(w projectWrites, path, section string) (RulesFileAction, error) {
+// writeOwnedFile writes one of kapi's own files whole.
+func writeOwnedFile(w projectWrites, path string, body []byte) (RulesFileAction, error) {
 	doc, err := w.read(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		if werr := w.writeFile(path, []byte(section)); werr != nil {
+		if werr := w.write(path, body); werr != nil {
 			return "", werr
 		}
 		return RulesFileCreated, nil
@@ -1163,22 +1357,18 @@ func upsertRulesSection(w projectWrites, path, section string) (RulesFileAction,
 	if err != nil {
 		return "", err
 	}
-	out, err := agentrules.Upsert(doc, section)
-	if err != nil {
-		return "", err
-	}
-	if bytes.Equal(out, doc) {
+	if bytes.Equal(doc, body) {
 		return RulesFileUnchanged, nil
 	}
-	if err := w.writeFile(path, out); err != nil {
+	if err := w.write(path, body); err != nil {
 		return "", err
 	}
 	return RulesFileUpdated, nil
 }
 
-// removeRulesSection takes kapi's section out of the file at path, and deletes
-// the file when nothing else is in it. It reports "" when the file holds no
-// section.
+// removeRulesSection takes an earlier kapi's section out of the file at path,
+// and deletes the file when nothing else is in it. It reports "" when the
+// file holds no section.
 func removeRulesSection(w projectWrites, path string) (RulesFileAction, error) {
 	doc, err := w.read(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -1203,10 +1393,41 @@ func removeRulesSection(w projectWrites, path string) (RulesFileAction, error) {
 	return RulesFileRemoved, nil
 }
 
-// staleRulesFiles finds the rules files under root that hold kapi's section in
-// a folder the plan writes nothing to. It skips hidden folders, dependency
+// staleOwnedFiles lists the per-folder files kapi wrote that the plan no
+// longer writes: the `kapi-*.md` files in `.claude/rules/` that carry kapi's
+// mark. A file there without the mark is a person's, and is left alone.
+func staleOwnedFiles(root string, want map[string]bool) ([]string, error) {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	entries, err := fs.ReadDir(r.FS(), agentrules.FolderDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		rel := agentrules.FolderDir + "/" + name
+		if !e.Type().IsRegular() || !strings.HasPrefix(name, agentrules.FolderPrefix) || !strings.HasSuffix(name, ".md") || want[rel] {
+			continue
+		}
+		if doc, rerr := r.ReadFile(filepath.FromSlash(rel)); rerr == nil && agentrules.Owned(doc) {
+			out = append(out, rel)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// legacyRulesFiles finds the AGENTS.md and CLAUDE.md files under root that
+// hold the section an earlier kapi wrote. It skips hidden folders, dependency
 // trees, the folders the project ignores and nested projects.
-func staleRulesFiles(root string, want map[string]string) ([]string, error) {
+func legacyRulesFiles(root string) ([]string, error) {
 	var out []string
 	r, err := os.OpenRoot(root)
 	if err != nil {
@@ -1238,13 +1459,6 @@ func staleRulesFiles(root string, want map[string]string) ([]string, error) {
 			return nil
 		}
 		if !slices.Contains(agentrules.Names, d.Name()) {
-			return nil
-		}
-		dir := relSlash(root, filepath.Dir(path))
-		if dir == "." {
-			dir = ""
-		}
-		if _, wanted := want[dir]; wanted {
 			return nil
 		}
 		if doc, rerr := r.ReadFile(filepath.FromSlash(rel)); rerr == nil && agentrules.Holds(doc) {
@@ -1283,4 +1497,5 @@ func (a *App) refreshRulesFilesAfterUp(cmd Command, projectPath string) {
 	for _, f := range res.Changed() {
 		fmt.Fprintf(w, "rules: %s (%s)\n", f.Path, f.Action)
 	}
+	_ = res.FormatNotice(w)
 }

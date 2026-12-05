@@ -9,44 +9,6 @@ import (
 
 const section = StartLine + "\n## Writing rules\n\n- Space, not \"Workspace\"\n" + End + "\n"
 
-func TestUpsert(t *testing.T) {
-	tests := []struct {
-		name string
-		doc  string
-		want string
-	}{
-		{name: "empty file", doc: "", want: section},
-		{
-			name: "appended after the person's text",
-			doc:  "# Project\n\nOur notes.",
-			want: "# Project\n\nOur notes.\n\n" + section,
-		},
-		{
-			name: "replaced in place",
-			doc:  "# Project\n\n" + StartLine + "\nold\n" + End + "\n\nMore notes.\n",
-			want: "# Project\n\n" + section + "\nMore notes.\n",
-		},
-		{
-			name: "takes the place of the voice pointer",
-			doc: "# Project\n\n<!-- kapi:voice (managed by kapi; refreshed by 'kapi voice pointer') -->\n## Voice\n\nold\n" +
-				"<!-- /kapi:voice -->\n\nAfter.\n",
-			want: "# Project\n\n" + section + "\nAfter.\n",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := Upsert([]byte(tt.doc), section)
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, string(got))
-		})
-	}
-}
-
-func TestUpsertRefusesAnUnterminatedSection(t *testing.T) {
-	_, err := Upsert([]byte("# P\n\n"+StartLine+"\nno end\n"), section)
-	require.ErrorIs(t, err, ErrUnterminated)
-}
-
 func TestRemove(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -57,6 +19,12 @@ func TestRemove(t *testing.T) {
 		{name: "nothing to remove", doc: "# P\n", want: "# P\n"},
 		{name: "section alone", doc: section, want: "", removed: true},
 		{name: "keeps the person's text", doc: "# P\n\nNotes.\n\n" + section, want: "# P\n\nNotes.\n", removed: true},
+		{
+			name:    "text on both sides",
+			doc:     "# P\n\n" + section + "\nMore notes.\n",
+			want:    "# P\n\nMore notes.\n",
+			removed: true,
+		},
 		{
 			name:    "voice pointer",
 			doc:     "# P\n\n<!-- kapi:voice -->\n## Voice\n<!-- /kapi:voice -->\n",
@@ -74,8 +42,40 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+func TestRemoveRefusesAnUnterminatedSection(t *testing.T) {
+	_, _, err := Remove([]byte("# P\n\n" + StartLine + "\nno end\n"))
+	require.ErrorIs(t, err, ErrUnterminated)
+}
+
 func TestImportsAgents(t *testing.T) {
 	assert.True(t, ImportsAgents([]byte("# P\n\n@AGENTS.md\n")))
 	assert.True(t, ImportsAgents([]byte("  @AGENTS.md  ")))
 	assert.False(t, ImportsAgents([]byte("See @AGENTS.md for more.\n")))
+}
+
+func TestImports(t *testing.T) {
+	assert.True(t, Imports([]byte("# P\n\n@.kapi/rules.md\n")))
+	assert.True(t, Imports([]byte("@./.kapi/rules.md")))
+	assert.False(t, Imports([]byte("Read @.kapi/rules.md first.\n")))
+}
+
+func TestAddImport(t *testing.T) {
+	tests := []struct{ name, doc, want string }{
+		{name: "empty file", doc: "", want: ImportLine + "\n"},
+		{name: "white space only", doc: "\n\n", want: ImportLine + "\n"},
+		{name: "after the person's text", doc: "# P\n\nNotes.", want: "# P\n\nNotes.\n\n" + ImportLine + "\n"},
+		{name: "after a trailing blank line", doc: "# P\n\n", want: "# P\n\n" + ImportLine + "\n"},
+		{name: "already there", doc: "# P\n\n" + ImportLine + "\n\nMore.\n", want: "# P\n\n" + ImportLine + "\n\nMore.\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, string(AddImport([]byte(tt.doc))))
+		})
+	}
+}
+
+func TestOwned(t *testing.T) {
+	assert.True(t, Owned([]byte("---\npaths:\n  - \"a/**\"\n---\n"+OwnedLine+"\n")))
+	assert.False(t, Owned([]byte(section)))
+	assert.False(t, Holds([]byte(OwnedLine)), "a file kapi owns is not mistaken for the old section")
 }

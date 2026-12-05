@@ -56,7 +56,7 @@ func TestMCPInstructionsCarryTheHabits(t *testing.T) {
 	// answer it has (the comparison eval measured 3.8 times the input tokens of
 	// a hand-written rules file, for the same rule-following).
 	assert.NotRegexp(t, `(?i)before (you change|you write|writing|every)[^.]*context_read`, text,
-		"context_read is for a file no rules section covers, not a step before every change")
+		"context_read is for a file no rules file covers, not a step before every change")
 }
 
 // TestMCPInstructionsReadAsInstructions keeps the text to the register the

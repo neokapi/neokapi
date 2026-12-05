@@ -13,12 +13,19 @@
 #              legitimate output of a convergence run; the byte gate covers only
 #              the second, which is why this gate reads the union rather than
 #              `make l10n-derived-paths`.
+#   rules    — the agent rules files kapi owns outright: `.kapi/rules.md` and
+#              `.claude/rules/kapi-*.md` (RULES_SPECS). A run refreshes them
+#              from the context it read, and they hold no target-language
+#              content, so they are delivered as written, removals included.
 #   foreign  — every other change git reports. A convergence run has no business
 #              writing it, so its presence is a symptom of the run rather than
-#              content to deliver, whatever the delivery step stages.
+#              content to deliver, whatever the delivery step stages. A
+#              hand-written AGENTS.md or CLAUDE.md is foreign: the root ones
+#              load the rules with the line `@.kapi/rules.md`, which a person
+#              adds, and no run edits them.
 #
-# The project store under .kapi/ is gitignored as a whole, so nothing a run
-# leaves there reaches either list. The context a run brought home travels to
+# The project store under .kapi/ is gitignored except `.kapi/rules.md`, so
+# nothing else a run leaves there reaches any list. The context a run brought home travels to
 # the Bowrain project, and the workflow's `kapi context sync` step reports it.
 #
 # It then reads the derived artifacts themselves
@@ -68,6 +75,12 @@
 # Wired into .github/workflows/dogfood-sync.yml between `kapi up` and the
 # delivery step, and self-tested in the repo-guards job of ci.yml.
 set -euo pipefail
+
+# The agent rules files kapi owns outright, as git pathspecs. Literal and glob
+# magic keep the match exact: `*` in a glob pathspec does not cross a `/`, so
+# only a `kapi-*.md` directly in `.claude/rules/` is one, and a person's own
+# file there, or AGENTS.md and CLAUDE.md anywhere, is not.
+readonly RULES_SPECS=(':(literal).kapi/rules.md' ':(glob).claude/rules/kapi-*.md')
 
 # The reader that answers what was written. Kept beside this script so a
 # checkout that has one has the other.
@@ -217,8 +230,8 @@ gate() {
   local repo="$1" derived_spec="$2" content_pairs="${3:-}" hold="${4:-}"
   local decisions="${5:-0}"
   local rec path
-  local all_entries=() all_paths=() derived_paths=()
-  local refused_foreign=() derived_entries=()
+  local all_entries=() all_paths=() derived_paths=() rules_paths=()
+  local refused_foreign=() derived_entries=() rules_entries=()
 
   cd "$repo"
 
@@ -247,6 +260,10 @@ gate() {
     derived_paths+=("${rec:3}")
   done < <(porcelain "${derived_specs[@]}")
 
+  while IFS= read -r -d '' rec; do
+    rules_paths+=("${rec:3}")
+  done < <(porcelain "${RULES_SPECS[@]}")
+
   local i=0
   while [ "$i" -lt "${#all_entries[@]}" ]; do
     rec="${all_entries[$i]}"
@@ -254,6 +271,8 @@ gate() {
     i=$((i + 1))
     if in_list "$path" ${derived_paths[@]+"${derived_paths[@]}"}; then
       derived_entries+=("$rec")
+    elif in_list "$path" ${rules_paths[@]+"${rules_paths[@]}"}; then
+      rules_entries+=("$rec")
     else
       refused_foreign+=("$rec")
     fi
@@ -299,22 +318,28 @@ gate() {
 
   if [ "$content_status" -eq 0 ] && [ "${#refused_foreign[@]}" -eq 0 ] &&
     [ "${#refused_deleted[@]}" -eq 0 ]; then
-    outputs "derived=${#derived_entries[@]}" "withheld=${withheld_count}"
+    outputs "derived=${#derived_entries[@]}" "withheld=${withheld_count}" "rules=${#rules_entries[@]}"
     withheld_output "$withheld_out"
-    if [ "${#derived_entries[@]}" -eq 0 ]; then
+    if [ "${#derived_entries[@]}" -eq 0 ] && [ "${#rules_entries[@]}" -eq 0 ]; then
       echo "check-loop-output: the run left nothing to commit"
       summary "### Loop output gate" "" "The run left nothing to commit."
       return 0
     fi
     echo "check-loop-output: ${#derived_entries[@]} derived change(s) carry sound content;" \
-      "${decisions} decision(s) brought home"
+      "${#rules_entries[@]} agent rules file change(s); ${decisions} decision(s) brought home"
     if [ -n "$withheld_out" ]; then
       held_back_block "$withheld_count" "$withheld_out"
     fi
-    echo "derived:"
-    report "${derived_entries[@]}"
+    if [ "${#derived_entries[@]}" -gt 0 ]; then
+      echo "derived:"
+      report "${derived_entries[@]}"
+    fi
+    if [ "${#rules_entries[@]}" -gt 0 ]; then
+      echo "agent rules files kapi owns:"
+      report "${rules_entries[@]}"
+    fi
     summary "### Loop output gate" "" \
-      "${#derived_entries[@]} derived change(s) carry sound content. Decisions brought home: \`${decisions}\`."
+      "${#derived_entries[@]} derived change(s) carry sound content. Agent rules files changed: \`${#rules_entries[@]}\`. Decisions brought home: \`${decisions}\`."
     if [ -n "$withheld_out" ]; then
       summary "" "\`${withheld_count}\` string(s) held back, so those surfaces fall back to their source:" \
         "" '```' "$(render_withheld "$withheld_out")" '```'
@@ -457,8 +482,11 @@ narration:
 planted_repo() {
   local dir="$1"
   mkdir -p "$dir/core/i18n/catalogs" "$dir/core/i18n/builtins" \
-    "$dir/harness/demos/demo-a" "$dir/core/flow"
-  printf '/.kapi/\n' >"$dir/.gitignore"
+    "$dir/harness/demos/demo-a" "$dir/core/flow" "$dir/.claude/rules"
+  printf '/.kapi/*\n!/.kapi/rules.md\n' >"$dir/.gitignore"
+  printf '# House notes\n\n@.kapi/rules.md\n' >"$dir/CLAUDE.md"
+  printf '@.kapi/rules.md\n' >"$dir/AGENTS.md"
+  printf -- '---\npaths:\n  - "docs/**"\n---\nold rules\n' >"$dir/.claude/rules/kapi-docs.md"
   printf '%s\n' "$SELFTEST_SOURCE" >"$dir/core/i18n/builtins/metadata.json"
   printf '%s\n' "$SELFTEST_TARGET" >"$dir/core/i18n/catalogs/nb.json"
   printf '%s' "$SELFTEST_MASTER" >"$dir/harness/demos/demo-a/demo.yaml"
@@ -511,7 +539,7 @@ expect() {
     return
   fi
   for path in "$@"; do
-    if ! printf '%s\n' "$out" | grep -qF -- "$path"; then
+    if ! grep -qF -- "$path" <<<"$out"; then
       echo "✖ self-test: ${label} — output does not name ${path}:"
       printf '%s\n' "$out" | sed 's/^/    /'
       SELFTEST_STATUS=1
@@ -635,13 +663,57 @@ self_test() {
   printf '{"op":"approve"}\n' >"$repo/.kapi/state/decisions.jsonl"
   local store_out store_rc=0
   store_out="$(gate "$repo" "$SELFTEST_DERIVED" "$SELFTEST_PAIRS" 2>&1)" || store_rc=$?
-  if [ "$store_rc" -eq 0 ] && ! printf '%s\n' "$store_out" | grep -qF ".kapi/"; then
+  if [ "$store_rc" -eq 0 ] && ! grep -qF ".kapi/" <<<"$store_out"; then
     echo "✓ self-test: files the run left under .kapi/ are ignored, not refused as foreign"
   else
     echo "✖ self-test: the project store reached the classification (exit ${store_rc}):"
     printf '%s\n' "$store_out" | sed 's/^/    /'
     SELFTEST_STATUS=1
   fi
+
+  # The agent rules files kapi owns are a run's legitimate output: the run
+  # refreshes them from the context it read. A removal is one too, since kapi
+  # deletes a folder's file once the folder has no rules of its own.
+  git -C "$repo" checkout -q -- .
+  mkdir -p "$repo/.kapi" "$repo/.claude/rules"
+  printf 'rules\n' >"$repo/.kapi/rules.md"
+  printf 'new rules\n' >"$repo/.claude/rules/kapi-help.md"
+  rm -f "$repo/.claude/rules/kapi-docs.md"
+  : >"$outfile"
+  expect "the agent rules files kapi owns commit" "$repo" 0 \
+    ".kapi/rules.md" ".claude/rules/kapi-help.md" ".claude/rules/kapi-docs.md" "agent rules file"
+  if grep -qx 'rules=3' "$outfile" && grep -qx 'derived=0' "$outfile"; then
+    echo "✓ self-test: the agent rules count is published as a step output"
+  else
+    echo "✖ self-test: the step outputs do not carry the agent rules count:"
+    sed 's/^/    /' "$outfile"
+    SELFTEST_STATUS=1
+  fi
+
+  # A hand-written AGENTS.md or CLAUDE.md is a person's file, and so is any
+  # other file in .claude/rules/ or below it: a run that wrote one is refused.
+  printf '# House notes\n\nrules section\n' >"$repo/CLAUDE.md"
+  expect "a run that edits CLAUDE.md is refused" "$repo" 1 \
+    "CLAUDE.md" "outside the loop's scope"
+  git -C "$repo" checkout -q -- CLAUDE.md
+  printf 'rules section\n' >>"$repo/AGENTS.md"
+  expect "a run that edits AGENTS.md is refused" "$repo" 1 \
+    "AGENTS.md" "outside the loop's scope"
+  git -C "$repo" checkout -q -- AGENTS.md
+  mkdir -p "$repo/docs" "$repo/.claude/rules/sub"
+  printf 'rules\n' >"$repo/docs/AGENTS.md"
+  expect "a run that writes a folder's AGENTS.md is refused" "$repo" 1 \
+    "docs/AGENTS.md" "outside the loop's scope"
+  rm -f "$repo/docs/AGENTS.md"
+  printf 'mine\n' >"$repo/.claude/rules/house.md"
+  expect "a run that writes a person's file in .claude/rules/ is refused" "$repo" 1 \
+    ".claude/rules/house.md" "outside the loop's scope"
+  rm -f "$repo/.claude/rules/house.md"
+  printf 'rules\n' >"$repo/.claude/rules/sub/kapi-x.md"
+  expect "a kapi-*.md below .claude/rules/ is not one of kapi's" "$repo" 1 \
+    ".claude/rules/sub/kapi-x.md" "outside the loop's scope"
+  rm -rf "$repo/.claude/rules/sub" "$repo/docs" "$repo/.kapi/rules.md" "$repo/.claude/rules/kapi-help.md"
+  git -C "$repo" checkout -q -- .
 
   # A store write beside a removal does not make the removal deliverable.
   rm -f "$repo/core/i18n/catalogs/nb.json"
@@ -654,7 +726,7 @@ self_test() {
   printf '%s\n' "${SELFTEST_TARGET/Kontrollerte/Sjekket}" >"$repo/core/i18n/catalogs/nb.json"
   local out rc=0
   out="$(gate "$repo" '   ' "$SELFTEST_PAIRS" 2>&1)" || rc=$?
-  if [ "$rc" -eq 2 ] && printf '%s\n' "$out" | grep -qF "derived set is empty"; then
+  if [ "$rc" -eq 2 ] && grep -qF "derived set is empty" <<<"$out"; then
     echo "✓ self-test: an empty derived set is refused, not read as approval"
   else
     echo "✖ self-test: an empty derived set did not stop the gate (exit ${rc}):"
@@ -785,7 +857,7 @@ self_test() {
   for count in "" "three" "-1"; do
     rc=0
     out="$("$0" --repo "$repo" --decisions "$count" 2>&1)" || rc=$?
-    if [ "$rc" -eq 2 ] && printf '%s\n' "$out" | grep -qF "non-negative integer"; then
+    if [ "$rc" -eq 2 ] && grep -qF "non-negative integer" <<<"$out"; then
       echo "✓ self-test: --decisions '${count}' is refused, not read as a count"
     else
       echo "✖ self-test: --decisions '${count}' was accepted (exit ${rc}):"

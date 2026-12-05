@@ -197,42 +197,47 @@ Five properties hold for everything written:
 ### The rules files {#the-rules-files}
 
 An agent reads the `AGENTS.md` or `CLAUDE.md` of its folder before any tool
-call, and a rule stated there is followed more often, at a fraction of the
-input, than the same rule fetched through retrieval. So `kapi init` writes the
-project's rules into those files, and kapi keeps them current: the root's for
-the rules that hold everywhere, with one line per folder that has rules of its
-own, and a pair in each such folder stating only what holds there. A folder's
-section names the wording that stays as it is, plainly: a rename held for
-`help/` gives `api/AGENTS.md` the line `"Workspace" is correct here; do not
-rename it to "Space"`, and a note a person kept for one campaign's pages is
-written into that campaign folder's file. Every section ends with the one line
-that names
-`kapi check`, which stays the gate. What goes into each section, the budget,
-and when the files are refreshed are in
-[C-06](../context/c-06-retrieval.md#rules-files).
+call, with the files they import, and a rule stated there is followed more
+often, at a fraction of the input, than the same rule fetched through
+retrieval. So `kapi init` writes the project's rules into files kapi owns and
+keeps current: `.kapi/rules.md` for the rules that hold everywhere, with one
+line per folder that has rules of its own, and a `.claude/rules/kapi-<slug>.md`
+for each such folder, scoped to it by a `paths:` frontmatter glob, stating only
+what holds there. The root `AGENTS.md` and `CLAUDE.md` load the root file with
+the line `@.kapi/rules.md`. A folder's file names the wording that stays as it
+is, plainly: a rename held for `help/` gives the file for `api/` the line
+`"Workspace" is correct here; do not rename it to "Space"`, and a note a person
+kept for one campaign's pages is written into that campaign folder's file.
+Every file ends with the one line that names `kapi check`, which stays the
+gate. What goes into each file, the budget, and when the files are refreshed
+are in [C-06](../context/c-06-retrieval.md#rules-files).
 
 Four properties hold for the rules files:
 
-- **kapi owns one section.** It sits between `<!-- kapi:rules -->` markers;
-  the person's text around it is never touched, and a file holding an
-  unterminated section is refused rather than guessed at.
-- **A file kapi created is removed when nothing else is in it.** A folder left
-  with no rules of its own loses the section; the file goes only when
-  the section was all it held.
+- **kapi owns its files outright.** It rewrites them whole and deletes a
+  folder's file once the folder has no rules of its own. A person's own
+  `AGENTS.md` and `CLAUDE.md` carry one line of kapi's, the import, and kapi
+  adds it only when a person sets the files up.
+- **An unattended run stays inside kapi's files.** A refresh after a decision,
+  a sync or `kapi up` writes `.kapi/rules.md` and `.claude/rules/kapi-*.md` and
+  nothing else, so CI can check its output by path.
 - **One copy per agent.** A `CLAUDE.md` that imports `@AGENTS.md`, or is the
-  same file, gets no section, so Claude Code reads the rules once.
-- **No new verb.** `kapi init` writes them, the context surfaces refresh them,
-  and `kapi context sync --files-only` writes them on demand;
-  `kapi init --no-rules-files` opts a project out.
+  same file, gets no import line of its own, so Claude Code reads the rules
+  once.
+- **No new verb.** `kapi init` and `kapi connect` set them up, the context
+  surfaces refresh them, and `kapi context sync --files-only` sets them up on
+  demand, which also moves the section earlier versions of kapi wrote inside
+  `AGENTS.md` and `CLAUDE.md` out of them; `kapi init --no-rules-files` opts a
+  project out.
 
 ### The MCP server introduces itself
 
 `initialize` carries an `instructions` string to every client, ahead of the
 tool list and whether or not the host loads a skill. It is the only text a
 client with no skill support ever reads about kapi, so it states the task in
-about a hundred and forty words: follow the rules in kapi's section of
-`AGENTS.md` and `CLAUDE.md`, and call `context_read` only for a file no section
-covers or for the full answer, which also names the old names that stay correct
+about a hundred and forty words: follow the rules kapi writes, which
+`AGENTS.md` and `CLAUDE.md` load, and call `context_read` only for a file no
+rules file covers or for the full answer, which also names the old names that stay correct
 there; record with
 `context_note` consistent wording in the files (names as written, the spelling
 variety, a word chosen over a common alternative), with the path it was seen

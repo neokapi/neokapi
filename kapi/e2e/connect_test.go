@@ -43,16 +43,19 @@ func TestConnect_DryRunThenTwice(t *testing.T) {
 
 	first := kapiIn(t, dir, "connect")
 	assert.Contains(t, first, "Claude Code   connected · rules, MCP server, skill\n")
-	for _, name := range []string{"kapi.yaml", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi/SKILL.md"} {
+	for _, name := range []string{"kapi.yaml", ".kapi/rules.md", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi/SKILL.md"} {
 		_, err := os.Stat(filepath.Join(dir, name))
 		require.NoError(t, err, "kapi connect writes %s", name)
 	}
 	agents, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
 	require.NoError(t, err)
-	assert.Contains(t, string(agents), "## Writing rules")
+	assert.Equal(t, "@.kapi/rules.md\n", string(agents), "AGENTS.md loads the rules")
+	rules, err := os.ReadFile(filepath.Join(dir, ".kapi", "rules.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(rules), "## Writing rules")
 
 	second := kapiIn(t, dir, "connect")
-	for _, name := range []string{"kapi.yaml", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi"} {
+	for _, name := range []string{"kapi.yaml", ".kapi/rules.md", "AGENTS.md", "CLAUDE.md", ".mcp.json", ".claude/skills/kapi"} {
 		assert.Regexp(t, `\n  `+regexp.QuoteMeta(name)+` +kept\n`, second)
 	}
 	assert.NotRegexp(t, `created|updated`, second, "a second run writes nothing new")

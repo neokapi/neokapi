@@ -12,13 +12,14 @@ import (
 // sessions they and the person recorded in it.
 //
 // An assistant is connected when a HostsOnly dry run of host.ConnectHosts, the
-// service `kapi connect` runs, would leave its files as they are and the rules
-// files hold kapi's section. Connect runs that service for one assistant.
+// service `kapi connect` runs, would leave its files as they are and the
+// project has its rules files (host.HasRulesFiles). Connect runs that service
+// for one assistant.
 // Claude Desktop's file is the person's own, so its row goes through
 // agentwiring.go. The sessions are the project's feed (contextfeed.go).
 
 // assistantRulesMissing is the reason a row gives when the assistant's own
-// files are in place and the project's rules files hold no kapi section.
+// files are in place and the project has no rules files.
 const assistantRulesMissing = "rules files missing"
 
 // assistantSessionsShown is how many sessions the page lists. The rest are in
@@ -36,8 +37,8 @@ type AssistantHostView struct {
 	Host  string `json:"host"`
 	Label string `json:"label"`
 	// Connected reports that the assistant's files are in place, connecting
-	// it again would write none of them, and the project's rules files hold
-	// kapi's section.
+	// it again would write none of them, and the project has its rules
+	// files.
 	Connected bool `json:"connected"`
 	// Reason says why an assistant whose own files are in place is not
 	// connected: "rules files missing".
@@ -180,8 +181,7 @@ func (a *App) AssistantsView(tabID string) (*AssistantsView, error) {
 
 // assistantHosts reads each assistant's connection from a dry run of kapi
 // connect over its own files, which plans no rules files, resolves no context
-// and writes nothing, and from whether the project's rules files hold kapi's
-// section.
+// and writes nothing, and from whether the project has its rules files.
 func (a *App) assistantHosts(ctx context.Context, recipe, root string) ([]AssistantHostView, error) {
 	res, err := a.hostEngine().ConnectHosts(ctx, connectCommand(ctx, recipe), host.ConnectOptions{
 		Dir:       root,

@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 const HELP =
-  "kapi writes the rules into AGENTS.md and CLAUDE.md, which an assistant reads as it starts.";
+  "kapi writes the rules into .kapi/rules.md, which AGENTS.md and CLAUDE.md load as an assistant starts.";
 
 /** The brief's backend: the files the picker offers, and the one answer. */
 function stubBrief() {
@@ -137,15 +137,14 @@ describe("rules files", () => {
     expect(view.textContent).not.toMatch(/kapi context sync/);
     const rows = document.querySelectorAll<HTMLElement>("[data-slot='rules-file']");
     expect(Array.from(rows).map((r) => r.dataset.path)).toEqual([
-      "AGENTS.md",
-      "CLAUDE.md",
-      "docs/AGENTS.md",
+      ".kapi/rules.md",
+      ".claude/rules/kapi-docs.md",
     ]);
     expect(document.querySelector("[data-slot='rules-file-not-written']")).toBeNull();
     expect(screen.queryByRole("button", { name: "Write them now" })).toBeNull();
 
-    await userEvent.click(within(rows[2]).getByRole("button"));
-    expect(rows[2].querySelector("[data-slot='rules-file-section']")?.textContent).toContain(
+    await userEvent.click(within(rows[1]).getByRole("button"));
+    expect(rows[1].querySelector("[data-slot='rules-file-section']")?.textContent).toContain(
       'select, not "click on"',
     );
   });
@@ -156,7 +155,7 @@ describe("rules files", () => {
     expect(marked).toHaveLength(1);
     expect(marked[0].textContent).toBe("not written yet");
     expect(marked[0].closest<HTMLElement>("[data-slot='rules-file']")?.dataset.path).toBe(
-      "docs/AGENTS.md",
+      ".claude/rules/kapi-docs.md",
     );
     expect(document.querySelector("[data-slot='rules-files-empty']")).toBeNull();
     expect(screen.getByRole("button", { name: "Write them now" })).toBeInTheDocument();
@@ -168,7 +167,7 @@ describe("rules files", () => {
     const empty = document.querySelector<HTMLElement>("[data-slot='rules-files-empty']")!;
     expect(within(empty).getByText("No rules file written yet")).toBeInTheDocument();
     expect(within(empty).getByText(HELP)).toBeInTheDocument();
-    expect(document.querySelectorAll("[data-slot='rules-file-not-written']")).toHaveLength(3);
+    expect(document.querySelectorAll("[data-slot='rules-file-not-written']")).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Write them now" })).toHaveLength(1);
 
     await userEvent.click(within(empty).getByRole("button", { name: "Write them now" }));
@@ -179,9 +178,10 @@ describe("rules files", () => {
       return el!;
     });
     expect(Array.from(wrote.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
+      ".claude/rules/kapi-docs.md · created",
+      ".kapi/rules.md · created",
       "AGENTS.md · created",
       "CLAUDE.md · created",
-      "docs/AGENTS.md · created",
     ]);
   });
 

@@ -299,7 +299,9 @@ jobs:
       # Delivery is a pull request on one rolling bot branch, never a push to
       # main, so a person reads approved wording before it ships. A night with
       # nothing pending opens nothing. Only the artifacts the loop owns are
-      # staged, the set the gate classifies as derived. It runs whatever the
+      # staged: the set the gate classifies as derived, and the agent rules
+      # files kapi owns (`.kapi/rules.md`, `.claude/rules/kapi-*.md`), which
+      # the gate classifies as rules. It runs whatever the
       # action reported, because the compile step writes owned artifacts after
       # the action computed has-changes. The note reports what this run did:
       # the push step's count and the gate's count, nothing it cannot support.
@@ -362,4 +364,4 @@ jobs:
           # shellcheck disable=SC2086  # the derived set is a list of pathspecs
           ./scripts/auto-pr.sh bot/dogfood-sync \
             "chore(l10n): converged content from bowrain" -- \
-            $derived
+            $derived ':(literal).kapi/rules.md' ':(glob).claude/rules/kapi-*.md'

@@ -40,6 +40,10 @@ func TestDefaultRules(t *testing.T) {
 	assert.True(t, m.Match(".kapi", true), "the state dir should be ignored by default")
 	assert.True(t, m.Match(".git", true))
 	assert.True(t, m.Match(".DS_Store", false))
+	assert.True(t, m.Match("docs/AGENTS.md", false))
+	assert.True(t, m.Match(".claude/rules/kapi-docs.md", false), "kapi's per-folder rules files are not content")
+	assert.False(t, m.Match(".claude/rules/house.md", false))
+	assert.False(t, m.Match("docs/.claude/rules/kapi-docs.md", false), "the rule is anchored at the project root")
 
 	// A directory-named recipe is no longer special: only kapi.yaml is.
 	assert.False(t, m.Match("project.kapi", false))

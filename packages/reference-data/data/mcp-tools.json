@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T07:59:35Z",
+  "generatedAt": "2026-12-05T08:38:35Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -367,7 +367,7 @@
     },
     {
       "name": "context_read",
-      "description": "Read everything that applies to one file: the voice in full, the words to use and to avoid, the old names that stay correct there, and what has been suggested but not yet established. kapi's section of AGENTS.md and CLAUDE.md states the same rules, so call this for a file no section covers or when you need the full answer. `path` is project-relative, e.g. `docs/guide.md`, or `profile/\u003cname\u003e` for a named profile. Set `comments` before writing a comment in a source file: the answer is then for the file's comments. The same text the context://\u003cpath\u003e resource returns.",
+      "description": "Read everything that applies to one file: the voice in full, the words to use and to avoid, the old names that stay correct there, and what has been suggested but not yet established. The rules files kapi writes, which AGENTS.md and CLAUDE.md load, state the same rules, so call this for a file no rules file covers or when you need the full answer. `path` is project-relative, e.g. `docs/guide.md`, or `profile/\u003cname\u003e` for a named profile. Set `comments` before writing a comment in a source file: the answer is then for the file's comments. The same text the context://\u003cpath\u003e resource returns.",
       "surface": "writing",
       "params": [
         {
@@ -2414,14 +2414,14 @@
       "uriTemplate": "context://profile/{name}{?format,project}",
       "name": "context-for-profile",
       "title": "Context of a named profile",
-      "description": "What applies when you write at one place: the voice, the words to use and to avoid, and what has been suggested but not yet established. kapi's section of AGENTS.md and CLAUDE.md states the same rules, so read it for a file no section covers or for the full answer. An answer with nothing recorded says so. Returns markdown; append `?format=json` for the structured answer, which also names the point, the project and the revision that answered. Names a profile instead of a file, e.g. `context://profile/marketing`.",
+      "description": "What applies when you write at one place: the voice, the words to use and to avoid, and what has been suggested but not yet established. The rules files kapi writes, which AGENTS.md and CLAUDE.md load, state the same rules, so read it for a file no rules file covers or for the full answer. An answer with nothing recorded says so. Returns markdown; append `?format=json` for the structured answer, which also names the point, the project and the revision that answered. Names a profile instead of a file, e.g. `context://profile/marketing`.",
       "mimeType": "text/markdown"
     },
     {
       "uriTemplate": "context://{+path}{?format,project,comments}",
       "name": "context-at-location",
       "title": "Context at a location",
-      "description": "What applies when you write at one place: the voice, the words to use and to avoid, and what has been suggested but not yet established. kapi's section of AGENTS.md and CLAUDE.md states the same rules, so read it for a file no section covers or for the full answer. An answer with nothing recorded says so. Returns markdown; append `?format=json` for the structured answer, which also names the point, the project and the revision that answered. The path is project-relative, e.g. `context://docs/guide.md`; `?project=\u003cpath\u003e` reads another project.",
+      "description": "What applies when you write at one place: the voice, the words to use and to avoid, and what has been suggested but not yet established. The rules files kapi writes, which AGENTS.md and CLAUDE.md load, state the same rules, so read it for a file no rules file covers or for the full answer. An answer with nothing recorded says so. Returns markdown; append `?format=json` for the structured answer, which also names the point, the project and the revision that answered. The path is project-relative, e.g. `context://docs/guide.md`; `?project=\u003cpath\u003e` reads another project.",
       "mimeType": "text/markdown"
     }
   ]

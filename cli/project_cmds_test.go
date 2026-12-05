@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/preset"
@@ -44,8 +43,12 @@ func TestInitCmd_scaffoldsProject(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, info.IsDir())
 
-	// The checkout's state lives outside it: init writes no `.kapi/`.
-	assert.NoDirExists(t, filepath.Join(dir, ".kapi"))
+	// The checkout's state lives outside it: the only file init writes into
+	// `.kapi/` is the project's agent rules, which are committed.
+	state, err := os.ReadDir(filepath.Join(dir, ".kapi"))
+	require.NoError(t, err)
+	require.Len(t, state, 1)
+	assert.Equal(t, "rules.md", state[0].Name())
 	assert.NotContains(t, out.String(), "state:", "the project's state does not live in .kapi/")
 
 	// The recipe reads the content found in the tree, needs no flow to be
@@ -278,9 +281,10 @@ func TestInitCmd_mintID(t *testing.T) {
 	assert.Equal(t, string(body), string(after), "a second mint writes nothing")
 }
 
-// kapi init writes the project's rules where agents load them: AGENTS.md and
-// CLAUDE.md at the root, holding the voice a recipe binds. A CLAUDE.md already
-// there keeps its own text, and --no-rules-files writes nothing.
+// kapi init writes the project's rules where agents load them: .kapi/rules.md,
+// holding the voice a recipe binds, loaded by one import line in AGENTS.md and
+// CLAUDE.md at the root. A CLAUDE.md already there keeps its own text, and
+// --no-rules-files writes nothing.
 func TestInitCmd_rulesFiles(t *testing.T) {
 	const packRecipe = "version: v1\nname: my-app\ndefaults:\n  source_language: en\n  voice:\n    pack: professional-b2b\n"
 
@@ -340,6 +344,17 @@ func TestInitCmd_rulesFiles(t *testing.T) {
 			require.NoError(t, cmd.Execute())
 			assert.Empty(t, errOut.String(), "no warning on the happy path")
 
+			rules, rerr := os.ReadFile(filepath.Join(dir, ".kapi", "rules.md"))
+			if tt.want {
+				require.NoError(t, rerr)
+				assert.Contains(t, string(rules), "`kapi check <file>`")
+				if tt.wantVoice != "" {
+					assert.Contains(t, string(rules), tt.wantVoice)
+				}
+				assert.Contains(t, out.String(), "rules:  .kapi/rules.md (created)")
+			} else {
+				assert.True(t, os.IsNotExist(rerr), "no .kapi/rules.md is written")
+			}
 			for _, name := range []string{"AGENTS.md", "CLAUDE.md"} {
 				body, err := os.ReadFile(filepath.Join(dir, name))
 				if !tt.want {
@@ -347,13 +362,10 @@ func TestInitCmd_rulesFiles(t *testing.T) {
 					continue
 				}
 				require.NoError(t, err)
-				assert.Contains(t, string(body), "<!-- kapi:rules")
-				assert.Contains(t, string(body), "`kapi check <file>`")
-				if tt.wantVoice != "" {
-					assert.Contains(t, string(body), tt.wantVoice)
-				}
+				assert.NotContains(t, string(body), "kapi:rules", "no rules section is written into %s", name)
+				assert.Contains(t, string(body), "@.kapi/rules.md\n", "%s loads the rules", name)
 				if seed, ok := tt.files[name]; ok {
-					assert.True(t, strings.HasPrefix(string(body), seed), "hand-written content in %s survives", name)
+					assert.Equal(t, seed+"\n@.kapi/rules.md\n", string(body), "hand-written content in %s survives", name)
 				}
 				assert.Contains(t, out.String(), "rules:  "+name)
 			}
@@ -364,8 +376,8 @@ func TestInitCmd_rulesFiles(t *testing.T) {
 	}
 }
 
-// A re-run on an initialized project keeps the section as it is and says
-// nothing about it; a voice changed in between is reflected in place.
+// A re-run on an initialized project keeps the rules files as they are and
+// says nothing about them; a voice changed in between is reflected in place.
 func TestInitCmd_rulesFilesOnRerun(t *testing.T) {
 	app := newAppForTest(t)
 	dir := t.TempDir()
@@ -383,21 +395,22 @@ func TestInitCmd_rulesFilesOnRerun(t *testing.T) {
 	}
 
 	run()
-	first, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	first, err := os.ReadFile(filepath.Join(dir, ".kapi", "rules.md"))
 	require.NoError(t, err)
 	assert.Contains(t, string(first), "Voice: Professional B2B.")
 
 	out := run()
 	assert.Contains(t, out, "already initialized")
 	assert.NotContains(t, out, "rules:", "unchanged rules files earn no line on a re-run")
-	second, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	second, err := os.ReadFile(filepath.Join(dir, ".kapi", "rules.md"))
 	require.NoError(t, err)
 	assert.Equal(t, string(first), string(second))
 
 	require.NoError(t, os.WriteFile(recipe, []byte("version: v1\nname: my-app\ndefaults:\n  source_language: en\n  voice:\n    pack: technical-docs\n"), 0o644))
 	out = run()
-	assert.Contains(t, out, "rules:  AGENTS.md (updated)")
-	third, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	assert.Contains(t, out, "rules:  .kapi/rules.md (updated)")
+	assert.NotContains(t, out, "rules:  AGENTS.md", "the hand-written files already load the rules")
+	third, err := os.ReadFile(filepath.Join(dir, ".kapi", "rules.md"))
 	require.NoError(t, err)
 	assert.Contains(t, string(third), "Voice: Technical Documentation.")
 	assert.NotContains(t, string(third), "Professional B2B")

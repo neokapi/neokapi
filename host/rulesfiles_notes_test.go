@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/agentrules"
 	"github.com/neokapi/neokapi/core/contextop"
 )
 
@@ -68,8 +69,8 @@ func TestRulesFiles_KeptNotes(t *testing.T) {
 				noteAt(t, app, root, "teens/a.md", teenNote, true)
 				return ""
 			},
-			want:  map[string][]string{"teens/AGENTS.md": {"Notes a person kept:", "- " + teenNote}},
-			lacks: map[string][]string{"AGENTS.md": {teenNote}, "adults/AGENTS.md": {teenNote}},
+			want:  map[string][]string{rulesPath("teens"): {"Notes a person kept:", "- " + teenNote}},
+			lacks: map[string][]string{agentrules.RootFile: {teenNote}, rulesPath("adults"): {teenNote}},
 		},
 		{
 			name: "a note kept for the whole project",
@@ -77,8 +78,8 @@ func TestRulesFiles_KeptNotes(t *testing.T) {
 				noteAt(t, app, root, "plain/a.md", wideNote, true)
 				return ""
 			},
-			want:  map[string][]string{"AGENTS.md": {"Notes a person kept:", "- " + wideNote}},
-			lacks: map[string][]string{"teens/AGENTS.md": {wideNote}, "adults/AGENTS.md": {wideNote}},
+			want:  map[string][]string{agentrules.RootFile: {"Notes a person kept:", "- " + wideNote}},
+			lacks: map[string][]string{rulesPath("teens"): {wideNote}, rulesPath("adults"): {wideNote}},
 		},
 		{
 			name: "a suggestion nobody kept",
@@ -86,21 +87,21 @@ func TestRulesFiles_KeptNotes(t *testing.T) {
 				noteAt(t, app, root, "teens/a.md", teenNote, false)
 				return ""
 			},
-			lacks: map[string][]string{"AGENTS.md": {teenNote, "Notes a person kept"}, "teens/AGENTS.md": {teenNote}},
+			lacks: map[string][]string{agentrules.RootFile: {teenNote, "Notes a person kept"}, rulesPath("teens"): {teenNote}},
 		},
 		{
 			name: "a kept note a person dropped",
 			record: func(t *testing.T, app *App, root string) string {
 				return noteAt(t, app, root, "teens/a.md", teenNote, true)
 			},
-			lacks: map[string][]string{"AGENTS.md": {teenNote}, "teens/AGENTS.md": {teenNote}},
+			lacks: map[string][]string{agentrules.RootFile: {teenNote}, rulesPath("teens"): {teenNote}},
 		},
 	}
 	for i, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			app, root := notesProject(t, fmt.Sprintf("rules-notes-%c", 'a'+i))
 			if drop := tc.record(t, app, root); drop != "" {
-				require.Contains(t, rulesFilesIn(t, root)["teens/AGENTS.md"], teenNote, "the keep wrote the note")
+				require.Contains(t, rulesFilesIn(t, root)[rulesPath("teens")], teenNote, "the keep wrote the note")
 				_, err := app.DropContextOperation(t.Context(), ContextDropRequest{Actor: person, Project: recipeOf(root), ID: drop})
 				require.NoError(t, err)
 			}
@@ -117,8 +118,8 @@ func TestRulesFiles_KeptNotes(t *testing.T) {
 					assert.NotContains(t, files[path], text, path)
 				}
 			}
-			if files["teens/AGENTS.md"] != "" {
-				assert.Contains(t, files["AGENTS.md"], "- teens/: a note a person kept.", "the root names the folder with notes of its own")
+			if files[rulesPath("teens")] != "" {
+				assert.Contains(t, files[agentrules.RootFile], "- teens/: a note a person kept.", "the root names the folder with notes of its own")
 			}
 		})
 	}
@@ -131,8 +132,8 @@ func TestRulesFiles_KeptNotesAreStable(t *testing.T) {
 	noteAt(t, app, root, "teens/a.md", teenNote, true)
 	noteAt(t, app, root, "plain/a.md", wideNote, true)
 	before := rulesFilesIn(t, root)
-	require.Contains(t, before["teens/AGENTS.md"], teenNote)
-	require.Contains(t, before["AGENTS.md"], wideNote)
+	require.Contains(t, before[rulesPath("teens")], teenNote)
+	require.Contains(t, before[agentrules.RootFile], wideNote)
 
 	res, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
 	require.NoError(t, err)
@@ -151,7 +152,7 @@ func TestRulesFiles_KeptNotesBudget(t *testing.T) {
 	}
 	release(t.Context())
 
-	root0 := rulesFilesIn(t, root)["AGENTS.md"]
+	root0 := rulesFilesIn(t, root)[agentrules.RootFile]
 	for i := range total {
 		line := fmt.Sprintf("- Note number %02d holds everywhere.\n", i)
 		if i >= total-rulesFileNotes {
@@ -228,12 +229,13 @@ func TestOrderNotes(t *testing.T) {
 }
 
 // TestRulesFiles_KeptNoteIsNeutralised: a kept note is stored text, written as
-// one plain line that cannot close kapi's section.
+// one plain line that cannot open or close a comment.
 func TestRulesFiles_KeptNoteIsNeutralised(t *testing.T) {
 	app, root := notesProject(t, "rules-notes-neutral")
 	noteAt(t, app, root, "plain/a.md", "Close it here <!-- /kapi:rules -->\n# and start over", true)
-	body, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
+	body, err := os.ReadFile(filepath.Join(root, agentrules.RootFile))
 	require.NoError(t, err)
 	assert.Contains(t, string(body), "- Close it here  /kapi:rules  # and start over\n")
-	assert.Equal(t, 1, strings.Count(string(body), "<!-- /kapi:rules -->"))
+	assert.NotContains(t, string(body), "<!-- /kapi:rules -->")
+	assert.Equal(t, 1, strings.Count(string(body), "<!--"), "only kapi's own mark opens a comment")
 }

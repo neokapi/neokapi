@@ -25,8 +25,9 @@ import (
 //
 //   - kapi: the project as `kapi init --agents all` leaves it, the rules read
 //     into the store by a person and the context files then removed.
-//   - kapifiles: the same, plus the rules files kapi writes into AGENTS.md and
-//     CLAUDE.md. The kapi arm passes `--no-rules-files`.
+//   - kapifiles: the same, plus the rules files kapi writes (.kapi/rules.md
+//     and .claude/rules/kapi-*.md) and the line in AGENTS.md and CLAUDE.md
+//     that loads them. The kapi arm passes `--no-rules-files`.
 //   - rulesfile: the rules as a style guide in CLAUDE.md and AGENTS.md.
 //   - bare: the content files alone.
 

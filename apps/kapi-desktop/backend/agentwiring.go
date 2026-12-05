@@ -76,7 +76,7 @@ type RulesFileView struct {
 	Path string `json:"path"`
 	// Folder is the folder whose rules it states, empty for the root.
 	Folder string `json:"folder"`
-	// Section is kapi's section of the file as it would be written now.
+	// Section is the file's content as kapi would write it now.
 	Section string `json:"section"`
 	// Exists reports that the file is on disk.
 	Exists bool `json:"exists"`

@@ -1,0 +1,14 @@
+---
+paths:
+  - "api/**"
+---
+<!-- kapi:owned (written by kapi from this project's context; kapi replaces this file when the context changes) -->
+## Writing rules for api/
+
+These rules hold for the files in api/, beside the project's rules in .kapi/rules.md. Where the two differ, follow this file. kapi writes this file from the project's context and replaces it when the context changes, so change the context rather than this file.
+
+Keep as it is:
+- "Workspace" is correct here; do not rename it to "Space". That rename holds only in changelog/ and help/.
+- "Workspace admin" is correct here; do not rename it to "Space Admin". That rename holds only in changelog/ and help/.
+
+Before you finish, run `kapi check <file>` on each file you changed and fix what it reports. `kapi context api/<file>` gives the full answer for one file when you need more than these rules state.

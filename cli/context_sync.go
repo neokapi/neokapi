@@ -40,11 +40,15 @@ a fresh checkout that only needs the context to answer from.
 --status says where the context is shared and how far this machine and the
 shared copy were apart at the last sync, without contacting it.
 
-Once the context is merged, sync rewrites the project's rules files: the
-section kapi keeps in AGENTS.md and CLAUDE.md at the project root, and in each
-folder whose rules differ from the root's. --files-only writes those files
-from the context this machine holds and does nothing else, which also writes
-them for a project that has none yet.
+Once the context is merged, sync rewrites the project's rules files:
+.kapi/rules.md for the whole project, and a file in .claude/rules/ for each
+folder whose rules differ from the root's. Sync writes only those files.
+
+--files-only writes them from the context this machine holds and does nothing
+else, which also writes them for a project that has none yet. It also adds the
+line @.kapi/rules.md to the AGENTS.md and CLAUDE.md at the project root, so
+agents load the rules, and takes out the rules section earlier versions of kapi
+wrote inside AGENTS.md and CLAUDE.md files.
 
 It exits with status 5 when the shared copy cannot be reached, and nothing
 changes here.`,
@@ -91,7 +95,7 @@ changes here.`,
 	cmd.Flags().Int("pr", 0, "the pull request that merged the range (read from the commit subject when unset)")
 	cmd.Flags().String("merger", "", "who merged it (the last commit's committer when unset)")
 	cmd.Flags().Bool("no-push", false, "read what others shared and share nothing back")
-	cmd.Flags().Bool("files-only", false, "write the project's rules files (AGENTS.md, CLAUDE.md) from this machine's context and do nothing else")
+	cmd.Flags().Bool("files-only", false, "write the project's rules files (.kapi/rules.md, .claude/rules/) from this machine's context, load them from AGENTS.md and CLAUDE.md, and do nothing else")
 	cmd.MarkFlagsMutuallyExclusive("status", "merged")
 	cmd.MarkFlagsMutuallyExclusive("files-only", "status")
 	cmd.MarkFlagsMutuallyExclusive("files-only", "merged")

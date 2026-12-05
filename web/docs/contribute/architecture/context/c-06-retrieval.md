@@ -167,12 +167,18 @@ The answer is also written where an agent reads it without asking
 and at every place a collection item reads (one answer per distinct point), and
 writes:
 
-- the **root** `AGENTS.md` and `CLAUDE.md`: the voice brief, the rules that hold
+- the **root** file, `.kapi/rules.md`: the voice brief, the rules that hold
   at the default point, the **Notes a person kept** that hold there, one line
-  per folder with rules of its own, the `kapi check` line, and the
-  `kapi context note` line for a name or word the section does not list;
-- a **folder's** `AGENTS.md` and `CLAUDE.md`, for each folder whose answer
-  differs from the root's: the rules the root does not state, its voice when it
+  per folder with rules of its own naming that folder's file, the `kapi check`
+  line, and the `kapi context note` line for a name or word the file does not
+  list;
+- a **folder's** file, `.claude/rules/kapi-<slug>.md`, for each folder whose
+  answer differs from the root's. It opens with a `paths:` frontmatter list
+  holding one glob, `<folder>/**`, which is what makes Claude Code load the
+  file when it reads a file in the folder and not elsewhere. The slug is the
+  folder's path in lower case with every run of other characters made one
+  hyphen; folders whose slugs collide take a suffix from a hash of the path.
+  The file holds the rules the root does not state, its voice when it
   is not the root's, the **Keep as it is** lines (a root rule that does not hold
   there, and every rule held elsewhere), the notes a person kept that hold
   there and are absent from the root's file, the root's notes that do not hold
@@ -181,9 +187,9 @@ writes:
   holds at any of those points is written under its pattern and never also
   kept as it is under another: the folder's file has one entry for a
   wording. A folder whose
-  section would repeat the nearest folder above it with rules of its own gets
-  no file, because an agent loads the files of every folder above the one it
-  works in.
+  file would repeat the nearest folder above it with rules of its own gets
+  no file, because the folder above it scopes its file to every folder below
+  it.
 
 The files hold the rules an agent writing the source can break: rules in the
 project's source languages that name a wording to avoid, a capitalised name, or
@@ -210,7 +216,7 @@ A note an agent recorded stays a suggestion, listed by `kapi context <path>`
 and in review, until a person keeps it. Stored text (a term, a note, the voice brief)
 is written as plain lines: comment delimiters, code fences and a leading
 heading marker are removed and each line is capped, so a stored value cannot
-close kapi's section or read as an instruction of its own.
+open a comment or read as an instruction of its own.
 
 Each list is capped (the rules that rule a wording out first) with the command
 that lists the rest, so a file stays short enough to load on every session.
@@ -221,24 +227,42 @@ lists them all. The output is a pure function of the context and the recipe,
 ordered by folder, rule and note, so a refresh with no change to either writes
 identical bytes.
 
-kapi owns one delimited section (`<!-- kapi:rules -->` to
-`<!-- /kapi:rules -->`, `core/agentrules`) and nothing else in the file. The
-section also replaces a `<!-- kapi:voice -->` pointer section where a file holds one. A
-`CLAUDE.md` that imports `@AGENTS.md`, or is the same file, gets no section of
-its own. A folder left with no rules of its own loses the section, and a
-file that held nothing else is deleted. The rules files are never content
-(`core/ignore` ignores both names), so a collection globbing `**/*.md` does not
-read them.
+kapi owns these files as a whole (`core/agentrules`), and each carries the mark
+`<!-- kapi:owned ... -->`. A folder left with no rules of its own has its file
+deleted; a file in `.claude/rules/` without the mark is a person's and is left
+alone. A person's `AGENTS.md` and `CLAUDE.md` at the root load the root file
+with one import line, `@.kapi/rules.md`, which Claude Code and other agents
+expand relative to the file that holds it. A `CLAUDE.md` that imports
+`@AGENTS.md`, or is the same file, gets no line of its own. The rules files are
+never content (`core/ignore` ignores `.kapi`, `AGENTS.md`, `CLAUDE.md` and
+`.claude/rules/kapi-*.md`), so a collection globbing `**/*.md` does not read
+them.
 
-The files are written by `kapi init` and by `kapi context sync --files-only`.
-A project whose root section exists has them refreshed whenever the rules in
-force change. A context call that writes a rule into a store, removes one, or
-keeps or drops a note (a keep, a drop, a choice, a widening, a reset,
-settling) refreshes them when it ends. A review round refreshes once at its end, and `kapi context sync`,
-`kapi store import` and `kapi up` refresh after they run. Kapi Desktop's
-decisions go through the same host calls, and a voice saved there writes the
-files. A project without a root section was set up without them, and no
-refresh creates them.
+Two kinds of write touch them, and only one edits a file a person wrote:
+
+- **Setting up** writes kapi's files, adds the import line to the root's
+  `AGENTS.md` and `CLAUDE.md` (creating them when they do not exist), and
+  takes out the delimited section (`<!-- kapi:rules -->` to
+  `<!-- /kapi:rules -->`, or an older `<!-- kapi:voice -->` pointer) that
+  earlier versions wrote inside `AGENTS.md` and `CLAUDE.md` files. A file that
+  held nothing but that section is deleted. `kapi init`, `kapi connect`,
+  `kapi context sync --files-only` and Kapi Desktop's Connect and **Write
+  them now** set up, each run by a person.
+- **Refreshing** writes kapi's files and nothing else. A project with a
+  `.kapi/rules.md`, or a root file that still holds the old section, is
+  refreshed whenever the rules in force change. A context call that writes a
+  rule into a store, removes one, or keeps or drops a note (a keep, a drop, a
+  choice, a widening, a reset, settling) refreshes when it ends. A review round
+  refreshes once at its end, and `kapi context sync`, `kapi store import` and
+  `kapi up` refresh after they run. Kapi Desktop's decisions go through the
+  same host calls, and a voice saved there refreshes too. A refresh that finds
+  the old section names the files that hold it and the command that moves it.
+  A project with neither was set up without rules files, and no refresh
+  creates them.
+
+The split keeps an unattended run, such as a nightly `kapi context sync` in
+CI, inside the files kapi owns: the run can be checked by path, and a
+hand-written file changes only when a person asks.
 
 ### What folds in, and what does not
 
