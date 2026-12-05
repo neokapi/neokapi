@@ -21,12 +21,11 @@ import (
 // The first inverts an instruction and the second adds a full stop.
 //
 // Ranked by score, the inversion looks like the better match, and a fill floor
-// anywhere between them fills the dangerous one and refuses the harmless one.
-// Length is why: a period is 8% of a button label and under 2% of a sentence,
-// so the same edit scores differently depending on how much text surrounds it.
+// between them fills the dangerous one and refuses the harmless one. A period
+// is 8% of a button label and under 2% of a sentence.
 //
-// A kind does not have that problem. Adding "not" is substantive in a two-word
-// string and in a paragraph; a full stop is cosmetic in both.
+// Adding "not" is substantive in a two-word string and in a paragraph; a full
+// stop is cosmetic in both.
 type Kind string
 
 const (
@@ -52,7 +51,7 @@ func (k Kind) SafeToFill() bool { return k == None || k == Cosmetic }
 // Classify compares the source an answer was approved for against the
 // source in hand. For an answer a decision blessed, that source is the text
 // of the authoritative edition at the basis revision the decision and the
-// translation's derivation name (model.Derivation.Rev): the record absorber
+// translation's derivation name (model.Derivation.Rev). The record absorber
 // recovers that text by the revision and pairs the answer with it in the
 // content memory, so it is the prior a content-memory lookup hands here.
 func Classify(prior, current string) Kind {
@@ -122,7 +121,7 @@ func words(s string) []string {
 //
 // Keeping both is what lets the verdict and the diff beside it come from one
 // splitter. key is the comparable form: the normalised word, or sepKey for any
-// run of separators, so punctuation compares equal to punctuation and a full
+// run of separators. Punctuation then compares equal to punctuation, and a full
 // stop that replaced a comma aligns instead of reading as a word going missing.
 type token struct {
 	raw  string
@@ -184,6 +183,37 @@ func tokenize(s string) []token {
 
 // isIntraWord reports whether a rune joins rather than separates: hyphens of
 // every width, and apostrophes of either shape.
+// WordsKey returns the comparable words of a text joined by single spaces. Two
+// texts have the same key exactly when Classify calls the change between them
+// cosmetic or none, so a store can index the key and find every answer a
+// cosmetic edit could reuse with one equality lookup. A text with no words has
+// an empty key.
+//
+// It applies the rules of tokenize in one pass and builds only the key, so it
+// costs a fraction of collecting Words.
+func WordsKey(s string) string {
+	s = norm.NFC.String(s)
+	var b strings.Builder
+	b.Grow(len(s))
+	inWord := false
+	for _, r := range s {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if !inWord && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			inWord = true
+			b.WriteRune(unicode.ToLower(r))
+		case isIntraWord(r):
+			// Inside a word it joins; outside one it is a separator. Either
+			// way it adds nothing to the key.
+		default:
+			inWord = false
+		}
+	}
+	return b.String()
+}
+
 func isIntraWord(r rune) bool {
 	switch r {
 	case '-', '‐', '‑', '‒', '–', '—', '−',

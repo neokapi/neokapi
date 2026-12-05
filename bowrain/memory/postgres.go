@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/memory"
 )
@@ -44,7 +45,11 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 	if err := storage.MigratePostgresNSContext(ctx, db, "tm_schema_migrations", Migrations); err != nil {
 		return nil, fmt.Errorf("migrate content memory schema: %w", err)
 	}
-	return &PostgresStore{db: db, workspaceID: workspaceID}, nil
+	tm := &PostgresStore{db: db, workspaceID: workspaceID}
+	if err := tm.backfillCosmeticKeys(ctx); err != nil {
+		return nil, err
+	}
+	return tm, nil
 }
 
 // Migrations is the content memory Postgres schema: a consolidated baseline
@@ -64,12 +69,14 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 // the baseline, which is re-applied and must not destroy what it preserves.
 //
 // Baseline is version 6, above every number issued. Retired numbers are never
-// reused; the next migration is version 13.
+// reused; the next migration is version 14.
 //
 //	7      the version chain: unit, point, and the governing context per origin
 //	8..12  tm_entries.revision, the token a person's edit names to say which
 //	       version of the entry it was based on (the steps of
 //	       storage.RevisionColumn, frozen; they never rewrite the table)
+//	13     tm_variants.cosmetic_key, the words of the source with case,
+//	       punctuation and spacing folded, for the recycle pass
 //
 // Version 7 is an ALTER rather than an edit to the baseline. A live database
 // has already recorded 6, so the runner skips it forever; folding a column into
@@ -110,6 +117,11 @@ var Migrations = []storage.Migration{
 		Version:     12,
 		Description: "tm_entries revisions are not null",
 		SQL:         memoryPostgresRevision5,
+	},
+	{
+		Version:     13,
+		Description: "a cosmetic key on tm_variants",
+		SQL:         memoryPostgresCosmeticKey,
 	},
 }
 
@@ -221,9 +233,9 @@ func (tm *PostgresStore) writeVariants(ctx context.Context, r storage.Runner, en
 		sk := fw.NormalizeText(model.RunsStructuralText(runs))
 		gk := fw.NormalizeText(model.RunsGeneralizedText(runs))
 		if _, err := r.ExecContext(ctx, `INSERT INTO tm_variants
-			(workspace_id, entry_id, locale, coded, plain, struct_key, general_key)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			tm.workspaceID, entry.ID, string(loc), string(coded), plain, sk, gk); err != nil {
+			(workspace_id, entry_id, locale, coded, plain, struct_key, general_key, cosmetic_key)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			tm.workspaceID, entry.ID, string(loc), string(coded), plain, sk, gk, edit.WordsKey(plain)); err != nil {
 			return fmt.Errorf("insert variant %s: %w", loc, err)
 		}
 	}
