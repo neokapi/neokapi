@@ -1,6 +1,6 @@
 ---
 name: kapi
-description: Use when writing or editing prose that ships from this repository (documentation, README text, UI strings, error messages, release notes, product copy, code comments), or content inside Word, PowerPoint, JSON, XLIFF, Markdown, HTML, YAML and other formats. Follow the writing rules kapi keeps in .kapi/rules.md and .claude/rules/, record what you notice and the person's corrections, and check what you changed before reporting it done. Also for the project's voice, terms and translation.
+description: Use when writing or editing prose that ships from this repository (documentation, README text, UI strings, error messages, release notes, product copy, code comments), or content inside Word, PowerPoint, JSON, XLIFF, Markdown, HTML, YAML and other formats. Follow kapi's writing rules, record what you notice and the person's corrections, and check what you changed before reporting it done. Also for the project's voice, terms and translation.
 ---
 
 # kapi
@@ -10,8 +10,8 @@ kapi holds this project's voice, terms and rules; a person decides with
 
 ## 1. Follow the rules files
 
-kapi writes the project's rules into .kapi/rules.md, which AGENTS.md and
-CLAUDE.md load, and each folder's own rules into .claude/rules/kapi-*.md.
+kapi writes the project's rules into .kapi/rules.md and each folder's
+rules into .claude/rules/kapi-*.md.
 Follow them without asking first. A "Keep as it is" line means the old name
 is correct there, even when the task asks for the rename.
 
