@@ -13,13 +13,12 @@ import (
 
 // This file is the side-effect-free pre-flight estimator behind the convergence
 // ESTIMATE endpoint (roadmap epic 019, theme B). It answers "what would a run
-// cost" WITHOUT starting a run or calling any AI provider: it partitions the
-// project's source blocks by the source-first gate (settle-then-translate), then
-// for the READY source computes, per locale, how many units are pending, how
-// many an aggressive content memory recycle would cover, and how many remain for paid AI —
-// with a token estimate. It reuses the very same recycleBlocks the translation
-// job uses, so the "content memory N · AI M" split it reports is the split the run produces,
-// not a separate guess.
+// cost" without starting a run or calling any AI provider. It partitions the
+// project's source blocks by the source-first gate (settle-then-translate).
+// For the ready source it computes, per locale, the pending units, the units
+// a content memory recycle would cover, and the paid-AI remainder with a token
+// estimate. It reuses the recycleBlocks the translation job uses, so the
+// "content memory N · AI M" split it reports is the split the run produces.
 
 // EstimateLocaleWork is the estimated work for one target locale over the
 // READY source: pending units (owed a draft), the content memory-recyclable subset, the
@@ -95,7 +94,7 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	ledger := loadDecisionLedger(ctx, cs, proj.ID, "main")
 
 	// Partition source blocks by the gate. A disabled gate (none) admits every
-	// block, so Ready == Total and nothing is held — the estimate then covers the
+	// block, so Ready == Total and nothing is held. The estimate then covers the
 	// whole corpus, matching the run's raw-MT behavior.
 	var ready []*venue.StoredBlock
 	for _, sb := range blocks {
@@ -138,9 +137,16 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		// Use the run's recycle partition to estimate content-memory reuse.
 		// A missing store or lookup error assigns all work to AI.
 		remainder := pending
-		if tm != nil {
+		if tm != nil && memoryHoldsPair(ctx, tm, source, target) {
 			rules := recycleTermRules(ctx, tb, proj, source, target)
-			if res, rerr := recycleBlocks(ctx, tm, pending, source, target, minScore, ledger, rules); rerr == nil {
+			res, rerr := recycleBlocks(ctx, tm, pending, source, target, minScore, ledger, rules)
+			// A lookup the request's cancellation cut short answers "no match",
+			// so a partial pass would price the blocks it never reached as AI
+			// work. The estimate fails instead of reporting that.
+			if cerr := ctx.Err(); cerr != nil {
+				return est, cerr
+			}
+			if rerr == nil {
 				work.ViaMemory = res.memoryCount
 				remainder = filterStoredByRemainder(pending, res.remainder)
 			}
@@ -159,8 +165,30 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	return est, nil
 }
 
+// memoryHoldsPair reports whether the content memory holds any entry in both
+// the source and the target locale. A lookup only answers with an entry that
+// carries the target, so a memory without the pair fills nothing and the
+// estimate skips a lookup per block. A memory that cannot say is treated as
+// holding the pair.
+func memoryHoldsPair(ctx context.Context, tm memory.Store, source, target model.LocaleID) bool {
+	stats, err := tm.LocaleStats(ctx)
+	if err != nil {
+		return true
+	}
+	held := func(loc model.LocaleID) bool {
+		want := model.NormalizeLocale(loc)
+		for _, s := range stats {
+			if s.Count > 0 && model.NormalizeLocale(model.LocaleID(s.Locale)) == want {
+				return true
+			}
+		}
+		return false
+	}
+	return held(source) && held(target)
+}
+
 // estimateSourceTokens approximates the input token count of a source text as
-// chars/4 (rounded up) — the same source-only chars-per-token heuristic the CLI
+// chars/4 (rounded up), the same source-only chars-per-token heuristic the CLI
 // `up --plan` planner uses (host.EstimateTokens), so the server estimate and the
 // CLI plan quote the same token basis. Kept local so the jobs package needs no
 // host dependency.
