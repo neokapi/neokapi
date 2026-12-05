@@ -134,4 +134,11 @@ const (
 				ALTER TABLE tm_entries ALTER COLUMN revision SET NOT NULL;
 				ALTER TABLE tm_entries DROP CONSTRAINT tm_entries_revision_not_null;
 			`
+
+	// NULL marks a row written before the column; the store fills it in Go
+	// (backfillCosmeticKeys), since the key follows core/edit's word rules.
+	memoryPostgresCosmeticKey = `
+		ALTER TABLE tm_variants ADD COLUMN IF NOT EXISTS cosmetic_key TEXT;
+		CREATE INDEX IF NOT EXISTS idx_tm_var_cosmetic_loc ON tm_variants(workspace_id, cosmetic_key, locale);
+	`
 )

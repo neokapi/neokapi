@@ -5,9 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
+	"math"
 	"strconv"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	bowrainmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -80,14 +83,14 @@ func recycleTermRules(ctx context.Context, tb terms.Terminology, proj *store.Pro
 
 // recycleBlocks runs the one framework recycle tool over the stored blocks and
 // partitions them into content memory-filled vs. remainder, in the built-in
-// `translate` flow's recycle→translate order. Exact matches, and near-exact ones
-// at the configured threshold, are filled from the project content memory, so
-// only new segments go to the paid AI step.
+// `translate` flow's recycle→translate order.
 //
-// The tool fills a target only for near-exact and better matches, and never
-// drops an inline code the source carries. A block counts as filled when the
-// pass put a target on it. minScore is the recipe's content memory threshold,
-// or defaultMemoryMinScore as in the CLI recycle flow.
+// The pass reuses an entry approved for the same source (the plain,
+// structural or generalized key) or for a cosmetic edit of it, and nothing
+// else (recycleLookups). A block whose words changed goes to the drafter. A
+// block counts as filled when the pass put a target on it. minScore is the
+// recipe's content memory threshold, or defaultMemoryMinScore; a cosmetic
+// match scoring below it is not reused.
 //
 // ledger is the stream's recorded bases, which decide which blocks are
 // candidates at all: see decisionLedger.needsDraft. termRules are the rules the
@@ -116,8 +119,13 @@ func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.S
 		priorTarget[sb.Block.ID] = model.RunsText(localeTargetRuns(sb.Block, targetLocale))
 	}
 
+	lookups, err := recycleLookups(ctx, tm, candidates, sourceLocale)
+	if err != nil {
+		return recycleResult{}, err
+	}
+
 	//nolint:contextcheck // the recycle tool threads its operation context through the tool VariantView, not this constructor
-	memoryTool := leverage.NewTool(tm, sourceLocale, targetLocale, int(minScore*100), termRules)
+	memoryTool := leverage.NewTool(lookups, sourceLocale, targetLocale, int(minScore*100), termRules)
 
 	parts := storedBlocksToParts(candidates)
 	outParts, err := runToolOnParts(ctx, memoryTool, parts)
@@ -141,6 +149,86 @@ func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.S
 	}
 	res.memoryCount = len(res.filled)
 	return res, nil
+}
+
+// recycleLookups is the content memory the recycle pass asks: the exact tiers
+// and cosmetic matches only. The estimate and the run both come through
+// recycleBlocks, so they ask the same questions and split the work the same
+// way.
+//
+// The server's PostgreSQL memory reads the answers for every candidate block
+// up front, a few queries in all. Any other memory is asked block by block,
+// with its answers narrowed to the same two kinds (exactAndCosmetic).
+func recycleLookups(ctx context.Context, tm memory.Store, candidates []*venue.StoredBlock, sourceLocale model.LocaleID) (memory.ContentMemory, error) {
+	pg, ok := tm.(*bowrainmemory.PostgresStore)
+	if !ok {
+		return exactAndCosmetic{tm}, nil
+	}
+	rm := pg.NewRecycleMemory()
+	blocks := make([]*model.Block, len(candidates))
+	for i, sb := range candidates {
+		blocks[i] = sb.Block
+	}
+	if err := rm.Prepare(ctx, blocks, sourceLocale); err != nil {
+		return nil, err
+	}
+	return rm, nil
+}
+
+// exactAndCosmetic narrows a content memory's answers to exact-tier matches
+// and cosmetic matches (an entry whose source has the query's words), ranked
+// as the memory ranked them.
+type exactAndCosmetic struct {
+	memory.ContentMemory
+}
+
+func (m exactAndCosmetic) Lookup(ctx context.Context, source *model.Block, sourceLocale, targetLocale model.LocaleID, opts memory.LookupOptions) ([]memory.Match, error) {
+	if source == nil {
+		return nil, nil
+	}
+	src, _ := source.Edition(source.Authoritative(model.AuthorityPolicy{}))
+	limit, opts := widen(opts)
+	matches, err := m.ContentMemory.Lookup(ctx, source, sourceLocale, targetLocale, opts)
+	return narrow(matches, model.FlattenRuns(src.Runs), model.RunsText(src.Runs), sourceLocale, targetLocale, limit), err
+}
+
+func (m exactAndCosmetic) LookupSegment(ctx context.Context, source *model.Block, segmentIdx int, sourceLocale, targetLocale model.LocaleID, opts memory.LookupOptions) ([]memory.Match, error) {
+	if source == nil {
+		return nil, nil
+	}
+	limit, opts := widen(opts)
+	matches, err := m.ContentMemory.LookupSegment(ctx, source, segmentIdx, sourceLocale, targetLocale, opts)
+	return narrow(matches, model.FlattenRuns(source.SourceSegmentRuns(segmentIdx)), model.RunsText(source.SourceSegmentRuns(segmentIdx)), sourceLocale, targetLocale, limit), err
+}
+
+func (m exactAndCosmetic) LookupText(ctx context.Context, source string, sourceLocale, targetLocale model.LocaleID, opts memory.LookupOptions) ([]memory.Match, error) {
+	limit, opts := widen(opts)
+	matches, err := m.ContentMemory.LookupText(ctx, source, sourceLocale, targetLocale, opts)
+	return narrow(matches, source, source, sourceLocale, targetLocale, limit), err
+}
+
+// widen asks for every match, so narrowing keeps the best of the two kinds
+// rather than whatever survives the caller's limit.
+func widen(opts memory.LookupOptions) (int, memory.LookupOptions) {
+	limit := memory.ApplyDefaults(opts).MaxResults
+	opts.MaxResults = math.MaxInt32
+	return limit, opts
+}
+
+// narrow keeps the exact and cosmetic matches whose target writes the
+// source text's placeholders (bowrainmemory.SameTextPlaceholders).
+func narrow(matches []memory.Match, text, placeholderText string, sourceLocale, targetLocale model.LocaleID, limit int) []memory.Match {
+	key := edit.WordsKey(text)
+	var out []memory.Match
+	for _, m := range matches {
+		if !bowrainmemory.SameTextPlaceholders(placeholderText, m.Entry.Variant(targetLocale)) {
+			continue
+		}
+		if m.MatchType.IsExact() || (key != "" && edit.WordsKey(m.Entry.VariantText(sourceLocale)) == key) {
+			out = append(out, m)
+		}
+	}
+	return memory.LimitResults(out, limit)
 }
 
 // hasLocaleTarget reports whether the block carries a non-empty target for the

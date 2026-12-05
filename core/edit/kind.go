@@ -1,12 +1,6 @@
 package edit
 
-import (
-	"iter"
-	"strings"
-	"unicode"
-
-	"golang.org/x/text/unicode/norm"
-)
+import "iter"
 
 // Kind says how a source has changed against the source an answer was
 // approved for. It is what a match score was always a proxy for, and a bad one.
@@ -21,12 +15,11 @@ import (
 // The first inverts an instruction and the second adds a full stop.
 //
 // Ranked by score, the inversion looks like the better match, and a fill floor
-// anywhere between them fills the dangerous one and refuses the harmless one.
-// Length is why: a period is 8% of a button label and under 2% of a sentence,
-// so the same edit scores differently depending on how much text surrounds it.
+// between them fills the dangerous one and refuses the harmless one. A period
+// is 8% of a button label and under 2% of a sentence.
 //
-// A kind does not have that problem. Adding "not" is substantive in a two-word
-// string and in a paragraph; a full stop is cosmetic in both.
+// Adding "not" is substantive in a two-word string and in a paragraph; a full
+// stop is cosmetic in both.
 type Kind string
 
 const (
@@ -52,7 +45,7 @@ func (k Kind) SafeToFill() bool { return k == None || k == Cosmetic }
 // Classify compares the source an answer was approved for against the
 // source in hand. For an answer a decision blessed, that source is the text
 // of the authoritative edition at the basis revision the decision and the
-// translation's derivation name (model.Derivation.Rev): the record absorber
+// translation's derivation name (model.Derivation.Rev). The record absorber
 // recovers that text by the revision and pairs the answer with it in the
 // content memory, so it is the prior a content-memory lookup hands here.
 func Classify(prior, current string) Kind {
@@ -89,7 +82,8 @@ func wordsEqual(a, b string) bool {
 }
 
 // Words yields the comparable words of a text: NFC-normalised, case-folded,
-// with intra-word hyphens and apostrophes removed.
+// with intra-word hyphens and apostrophes removed. A placeholder (see
+// Placeholders) is not a word and is not yielded.
 //
 // Exported so a caller deciding whether a rule applies to a text uses the same
 // notion of "word" the classifier does. A second tokenizer would eventually
@@ -98,97 +92,9 @@ func wordsEqual(a, b string) bool {
 func Words(s string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for _, t := range tokenize(s) {
-			if t.word && !yield(t.key) {
+			if t.word && !t.placeholder && !yield(t.key) {
 				return
 			}
 		}
 	}
-}
-
-// words splits text into comparable words: NFC-normalised, case-folded, with
-// intra-word hyphens and apostrophes removed.
-func words(s string) []string {
-	var out []string
-	for _, t := range tokenize(s) {
-		if t.word {
-			out = append(out, t.key)
-		}
-	}
-	return out
-}
-
-// token is one piece of a source: the text as written, and the form the
-// comparison uses.
-//
-// Keeping both is what lets the verdict and the diff beside it come from one
-// splitter. key is the comparable form: the normalised word, or sepKey for any
-// run of separators, so punctuation compares equal to punctuation and a full
-// stop that replaced a comma aligns instead of reading as a word going missing.
-type token struct {
-	raw  string
-	key  string
-	word bool
-}
-
-// sepKey is the key every separator run shares.
-const sepKey = "\x00sep"
-
-// tokenize splits text into alternating word and separator tokens.
-//
-// An intra-word rune continues whichever kind of token is open rather than
-// switching: inside a word it joins ("set-up" is one word, keyed like "setup"),
-// and outside one it is punctuation like any other.
-func tokenize(s string) []token {
-	s = norm.NFC.String(s)
-	var out []token
-	var raw, key strings.Builder
-	inWord := false
-	flush := func() {
-		if raw.Len() == 0 {
-			return
-		}
-		t := token{raw: raw.String(), word: inWord}
-		if inWord {
-			t.key = key.String()
-		} else {
-			t.key = sepKey
-		}
-		out = append(out, t)
-		raw.Reset()
-		key.Reset()
-	}
-	for _, r := range s {
-		switch {
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			if !inWord {
-				flush()
-				inWord = true
-			}
-			raw.WriteRune(r)
-			key.WriteRune(unicode.ToLower(r))
-		case isIntraWord(r):
-			// Written down, never compared: a hyphen appearing or disappearing
-			// inside a word is a house-style change, not a different word.
-			raw.WriteRune(r)
-		default:
-			if inWord {
-				flush()
-				inWord = false
-			}
-			raw.WriteRune(r)
-		}
-	}
-	flush()
-	return out
-}
-
-// isIntraWord reports whether a rune joins rather than separates: hyphens of
-// every width, and apostrophes of either shape.
-func isIntraWord(r rune) bool {
-	switch r {
-	case '-', '‐', '‑', '‒', '–', '—', '−',
-		'\'', '’', 'ʼ':
-		return true
-	}
-	return false
 }

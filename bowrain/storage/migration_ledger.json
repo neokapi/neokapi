@@ -637,6 +637,11 @@
       "identity": "7a8c8dda2930eff596d9e9d0c2a0396b",
       "names": ["tm_entries revisions are not null"]
     },
+    "13": {
+      "description": "a cosmetic key on tm_variants",
+      "identity": "6a0d81fcaaac4aae1df3d63c1cee9a08",
+      "names": ["a cosmetic key on tm_variants"]
+    },
     "6": {
       "description": "content memory baseline (folds 4-5; 1-3 retired earlier)",
       "identity": "0c2e442f1eac606d4657b46d0bf8bfbf",
