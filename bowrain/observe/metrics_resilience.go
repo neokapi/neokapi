@@ -126,4 +126,19 @@ var (
 			Help:      "Event stream entries trimmed at the hard cap before every consumer group had read them.",
 		},
 	)
+
+	// EventStreamLength is the Redis event stream's length after the last
+	// trim. It stays far below the hard cap (200,000) while every group
+	// reads; each append also caps the stream there, and that drop is not
+	// counted, so the alert is on the length approaching the cap.
+	// PromQL: max(bowrain_events_stream_length)
+	// Alert:  max(bowrain_events_stream_length) > 160000
+	EventStreamLength = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: "bowrain",
+			Subsystem: "events",
+			Name:      "stream_length",
+			Help:      "Length of the Redis event stream after the last trim.",
+		},
+	)
 )

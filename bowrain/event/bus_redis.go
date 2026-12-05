@@ -84,12 +84,15 @@ type RedisEventBus struct {
 	reclaimInterval time.Duration
 	reclaimMinIdle  time.Duration
 
-	// The trimmer (bus_redis_trim.go): hardCap is the length past which the
-	// stream is trimmed even below a group's position, stopTrim ends the
-	// trimmer, and trimDone closes once it has ended.
-	hardCap  int64
-	stopTrim context.CancelFunc
-	trimDone chan struct{}
+	// The trimmer (bus_redis_trim.go): hardCap is the length past which
+	// entries are dropped even below a group's position (each append caps the
+	// stream there too), trimFloor is the trim's first step, stopTrim ends
+	// the trimmer, and trimDone closes once it has ended. All are fixed before
+	// the publisher and the trimmer start.
+	hardCap   int64
+	trimFloor func(context.Context) (trimResult, error)
+	stopTrim  context.CancelFunc
+	trimDone  chan struct{}
 
 	mu     sync.Mutex
 	subs   map[string]*redisEventSub
@@ -166,13 +169,15 @@ type publishTuning struct {
 	closeFlush time.Duration
 	// trimInterval is how often the bus trims the stream.
 	trimInterval time.Duration
+	// hardCap is the stream length past which entries are dropped.
+	hardCap int64
 }
 
 func defaultPublishTuning() publishTuning {
 	return publishTuning{
 		queue: publishQueueSize, timeout: defaultPublishTimeout, retryMin: publishRetryMin,
 		fullWait: publishFullWait, closeFlush: closeFlushTimeout,
-		trimInterval: defaultTrimInterval,
+		trimInterval: defaultTrimInterval, hardCap: eventStreamHardCap,
 	}
 }
 
@@ -237,9 +242,10 @@ func newRedisEventBus(redisURL, password string, tune publishTuning) (*RedisEven
 		subs:            make(map[string]*redisEventSub),
 		fanout:          make(map[string]*fanoutSub),
 		inflight:        make(map[[2]string]struct{}),
-		hardCap:         eventStreamHardCap,
+		hardCap:         tune.hardCap,
 		trimDone:        make(chan struct{}),
 	}
+	b.trimFloor = b.trimBelowFloor
 	go b.runPublisher()
 	trimCtx, stopTrim := context.WithCancel(context.Background())
 	b.stopTrim = stopTrim

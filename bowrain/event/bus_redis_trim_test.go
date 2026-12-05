@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"testing"
@@ -106,31 +107,86 @@ func TestRedisTrimKeepsWhatASlowGroupHasNotRead(t *testing.T) {
 	}, 10*time.Second, 100*time.Millisecond, "a stream every group has read is trimmed")
 }
 
-// TestRedisTrimHardCapIsLoud fills the stream past the hard cap behind a group
-// that never reads. The trim drops down to the cap and counts what it dropped.
-func TestRedisTrimHardCapIsLoud(t *testing.T) {
-	url := startRedis(t)
+// redisStreamNodeEntries is Redis's default stream-node-max-entries. An
+// approximate MAXLEN removes whole nodes only, so a capped stream can exceed
+// its cap by up to one node.
+const redisStreamNodeEntries = 100
+
+// newCappedBus is a bus with a small hard cap whose trimmer never fires on its
+// own, so a test trims by hand.
+func newCappedBus(t *testing.T, hardCap int64) *RedisEventBus {
+	t.Helper()
 	tune := defaultPublishTuning()
-	tune.trimInterval = time.Hour // the test trims by hand
-	bus, err := newRedisEventBus(url, "", tune)
+	tune.trimInterval = time.Hour
+	tune.hardCap = hardCap
+	bus, err := newRedisEventBus(startRedis(t), "", tune)
 	require.NoError(t, err)
 	t.Cleanup(bus.Close)
-	bus.hardCap = 500
+	return bus
+}
+
+// awaitPublished waits until the publisher has written n events, and returns
+// the stream's length then.
+func awaitPublished(t *testing.T, bus *RedisEventBus, n int64) int64 {
+	t.Helper()
+	require.Eventually(t, func() bool { return len(bus.queue) == 0 }, 10*time.Second, 10*time.Millisecond)
+	// The queue is empty once the publisher has taken the last batch; its
+	// write lands within the publish timeout.
+	var length int64
+	require.Eventually(t, func() bool {
+		info, err := bus.client.XInfoStream(context.Background(), defaultEventStream).Result()
+		if err != nil {
+			return false
+		}
+		length = info.Length
+		return info.LastGeneratedID != "" && info.EntriesAdded == n
+	}, 10*time.Second, 10*time.Millisecond, "the publisher writes every event")
+	return length
+}
+
+// TestRedisTrimHardCapIsLoud fills the stream past the hard cap behind a group
+// that never reads. Each append keeps the stream near the cap, and the trim
+// drops it to the cap exactly, counts what it dropped and records the length.
+func TestRedisTrimHardCapIsLoud(t *testing.T) {
+	bus := newCappedBus(t, 500)
 
 	// A group that exists and never reads: created at the head, then left.
 	require.NoError(t, bus.client.XGroupCreateMkStream(context.Background(), defaultEventStream, "abandoned", "$").Err())
 	publishPaced(t, bus, "test.fill", 2000)
-	require.Eventually(t, func() bool {
-		n, _ := bus.client.XLen(context.Background(), defaultEventStream).Result()
-		return n == 2000
-	}, 10*time.Second, 20*time.Millisecond)
+	length := awaitPublished(t, bus, 2000)
+	assert.LessOrEqual(t, length, int64(500+redisStreamNodeEntries), "each append caps the stream")
 
 	before := testutil.ToFloat64(observe.EventStreamCapDroppedTotal)
 	res, err := bus.trimStream(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), res.trimmed, "nothing below the abandoned group's position is read")
-	assert.Equal(t, int64(1500), res.capDropped)
-	assert.InDelta(t, 1500, testutil.ToFloat64(observe.EventStreamCapDroppedTotal)-before, 0)
+	assert.Equal(t, "abandoned", res.holder)
+	assert.Equal(t, length-500, res.capDropped)
+	assert.InDelta(t, float64(length-500), testutil.ToFloat64(observe.EventStreamCapDroppedTotal)-before, 0)
+	assert.InDelta(t, 500, testutil.ToFloat64(observe.EventStreamLength), 0)
+	n, err := bus.client.XLen(context.Background(), defaultEventStream).Result()
+	require.NoError(t, err)
+	assert.Equal(t, int64(500), n)
+}
+
+// TestRedisTrimStaysBoundedWhenTheFloorFails is the error path: the trim's
+// first step fails on every call, as it would if Redis refused XINFO or
+// XPENDING. The stream stays bounded by the cap each append carries, and the
+// trim still enforces the cap and reports the failure.
+func TestRedisTrimStaysBoundedWhenTheFloorFails(t *testing.T) {
+	bus := newCappedBus(t, 500)
+	floorDown := errors.New("XINFO GROUPS refused")
+	// Set before any trim runs: the trimmer's first tick is an hour away.
+	bus.trimFloor = func(context.Context) (trimResult, error) { return trimResult{}, floorDown }
+
+	require.NoError(t, bus.client.XGroupCreateMkStream(context.Background(), defaultEventStream, "abandoned", "$").Err())
+	publishPaced(t, bus, "test.fill", 2000)
+	length := awaitPublished(t, bus, 2000)
+	assert.LessOrEqual(t, length, int64(500+redisStreamNodeEntries), "the stream is bounded with no trim at all")
+
+	res, err := bus.trimStream(context.Background())
+	require.ErrorIs(t, err, floorDown, "the failed step is reported")
+	assert.Equal(t, int64(500), res.length, "the cap is enforced although the floor could not be read")
 	n, err := bus.client.XLen(context.Background(), defaultEventStream).Result()
 	require.NoError(t, err)
 	assert.Equal(t, int64(500), n)
