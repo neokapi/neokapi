@@ -21,80 +21,59 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-// This file closes the review loop's fan-out to translations (RV-E + RV-F). The
-// gap it fills: when a term/concept is marked forbidden or preferred, or a brand
-// rule is promoted, AFTER translations already exist, the governance events fire
-// but nothing re-checks the existing targets — so a reviewed translation that now
-// violates the change silently stays "approved" and its locale never re-enters
-// the review queue. The loop does not learn from a mid-review terminology
-// decision.
+// This file re-checks approved translations when the terms or the voice rules
+// change (RV-E and RV-F), demotes the ones that now violate the change and
+// returns their locales to review. A target violates a concept change in one
+// of two directions:
 //
-// The subscriber below reacts to the resulting concept/brand-rule events, finds
-// the approved targets that now VIOLATE the change, DEMOTES them to draft, and
-// RE-QUEUES their locales for review. A target violates a concept change in one
-// of two complementary directions:
+//   - Presence (RV-E): the target contains a forbidden or competitor term.
+//   - Absence (RV-F): the source uses the concept, which mandates a rendering
+//     for the target locale, and the target does not use it.
 //
-//   - PRESENCE (RV-E): the target now CONTAINS a forbidden/competitor term —
-//     e.g. a term was just marked forbidden and an approved translation uses it.
-//   - ABSENCE (RV-F): the source uses the concept and the concept now MANDATES a
-//     preferred/approved rendering for the target locale, yet the target FAILS to
-//     use it — the term-check / term-enforce direction. This is the more common
-//     case after a term is added or marked preferred.
-//
-// Both directions reuse the canonical terminology matchers (a single-concept
-// in-memory terms + LookupAll, plus the concept's per-locale target terms) so
-// no check logic is reimplemented. The subscriber publishes nothing back onto the
-// bus and deliberately does not start a convergence run — it only pulls the
-// affected work back into the review queue; the human (or bulk approve-passing)
-// re-drives completion → delivery through the existing review-completion path.
+// Both use the shared terminology matchers. Nothing is published onto the bus
+// and no run starts; the review-completion path takes the work on.
 
-// reviewRecheckGroup is the durable consumer-group name for the RV-E re-check.
-// Stable by design (see reviewCompletionGroup / convergeOnPushGroup): the group's
-// acknowledged position on the Redis bus is keyed by this name, so a governance
-// event dropped during a deploy rollover is redelivered rather than lost — a
-// forbidden term marked during a rollover must still pull its translations back.
+// reviewRecheckGroup is the durable consumer-group name for the re-check. It
+// stays fixed (see reviewCompletionGroup and convergeOnPushGroup) because the
+// group's acknowledged position on the Redis bus is keyed by it. An event
+// dropped during a deploy is then delivered again rather than lost: a term
+// forbidden during a rollover still pulls its translations back.
 const reviewRecheckGroup = "review-recheck"
 
-// recheckOracle reports whether a established block's target for tgtLoc
-// now VIOLATES a governed change and must be pulled back. It receives the whole
-// stored block (so it can read source AND target text) plus the project's source
-// locale — enough for both the forbidden-PRESENCE direction (RV-E, target text
-// only) and the mandated-ABSENCE direction (RV-F, which needs the source text and
-// its locale to know the concept is used and which rendering is mandated).
+// recheckOracle reports whether an established block's target for tgtLoc now
+// violates a governed change and must be pulled back. It receives the whole
+// stored block and the project's source locale. The presence direction reads
+// only the target text. The absence direction also needs the source text and
+// its locale, to know that the concept is used and which rendering it
+// mandates.
 type recheckOracle func(sb *venue.StoredBlock, srcLoc, tgtLoc model.LocaleID) bool
 
-// subscribeReviewRecheck wires RV-E: a durable consumer group that reacts to
+// subscribeReviewRecheck wires the re-check: a durable consumer group that
+// reacts to
 //
-//   - concept.created / concept.updated / concept.term.status_changed — a term
-//     became (or was created) forbidden/preferred through the governed change-set
-//     path (the subscriber is strictly downstream of governance: it reacts to the
-//     RESULTING event, it does not bypass the change-set gate); and
-//   - voice.rule_promoted / rule_auto_promoted — the correction-learning
-//     loop promoted a forbidden vocabulary rule.
+//   - concept.created, concept.updated and concept.term.status_changed, the
+//     events a governed change-set publishes after it applies; and
+//   - voice.rule_promoted and rule_auto_promoted, from the correction-learning
+//     loop.
 //
-// For each, it re-checks the workspace's existing established targets and
-// demotes the ones that now violate the change, re-queuing their locales.
+// A replayed event changes nothing. Only established targets are demoted, and
+// a demoted target is below established, so a second pass leaves it alone;
+// createReviewTasksForLocales makes one task per open locale. The re-check
+// cannot trigger itself: demoted blocks and review tasks publish no event this
+// group reads, and it publishes no concept, voice or review.completed event.
+// Its effect is to raise the pending-review count.
 //
-// Idempotency / anti-loop (the load-bearing argument):
-//
-//   - The re-check only demotes targets at established that a matcher says
-//     now contain a forbidden term. A target already below reviewed (draft /
-//     translated) is left alone — it is already pending review — so a
-//     demoted-then-reviewed target that still conforms is never re-demoted, and
-//     re-checking an already-conforming target changes nothing. Replaying the same
-//     event therefore demotes nothing new and creates no duplicate task
-//     (createReviewTasksForLocales dedups per open locale).
-//   - RV-E publishes NOTHING onto the event bus (it stores demoted blocks and
-//     creates review tasks, neither of which re-enters this group) and never
-//     re-publishes a concept/brand event, so it cannot re-trigger itself. It also
-//     never publishes review.completed nor starts a convergence run — that is the
-//     review-completion path's job (subscribeReviewCompletion). RV-E's whole
-//     effect is to raise the block-derived pending-review count; a person or
-//     bulk approve-passing then re-drives the loop to delivery.
+// One re-check answers for a burst of concept events (recheckQueue). The queue
+// hears each concept event from a fan-out subscription as it is published, so
+// the group's first delivery of a burst checks every concept in it.
 func (s *Server) subscribeReviewRecheck() {
 	if s.EventBus == nil {
 		return
 	}
+	if s.recheckQueue == nil {
+		s.recheckQueue = newRecheckQueue()
+	}
+	s.EventBus.SubscribeAll(s.recheckQueue.note)
 	s.EventBus.SubscribeGroup(reviewRecheckGroup, s.handleReviewRecheckEvent)
 }
 
@@ -111,16 +90,25 @@ func (s *Server) handleReviewRecheckEvent(ev platev.Event) error {
 	ctx := context.Background()
 	switch ev.Type {
 	case knowledge.EventConceptCreated, knowledge.EventConceptUpdated, knowledge.EventConceptTermStatusChanged:
-		// Concept events carry the workspace id on WorkspaceID and the concept on
-		// Data["concept_id"] (publishKnowledgeEvents). A governed term-status flip
-		// arrives as concept.term.status_changed; a governed forbidden-concept
-		// creation as concept.created; other governed edits as concept.updated —
-		// all three are handled the same way (re-check the concept's forbidden terms).
+		// Concept events carry the workspace on WorkspaceID and the concept on
+		// Data["concept_id"] (publishKnowledgeEvents). A term-status change, a
+		// new concept and any other governed edit are handled the same way.
 		conceptID := ev.Data["concept_id"]
 		if ev.WorkspaceID == "" || conceptID == "" {
 			return nil
 		}
-		return s.recheckConceptViolations(ctx, ev.WorkspaceID, conceptID, ev.Actor)
+		if s.recheckQueue == nil {
+			return s.recheckConceptViolations(ctx, ev.WorkspaceID, []string{conceptID}, ev.Actor)
+		}
+		covered, batch := s.recheckQueue.take(ev, ev.WorkspaceID, conceptID)
+		if covered {
+			return nil // a completed recheck already checked this change
+		}
+		if err := s.recheckConceptViolations(ctx, ev.WorkspaceID, batch.concepts, ev.Actor); err != nil {
+			return err
+		}
+		s.recheckQueue.cover(batch)
+		return nil
 	case EventVoiceRulePromoted, EventVoiceRuleAutoPromoted:
 		// Brand rule events stash the workspace id on ProjectID and the promoted
 		// term on Data["term"] (publishVoiceRuleEvent); WorkspaceID wins if a future
@@ -140,14 +128,13 @@ func (s *Server) handleReviewRecheckEvent(ev platev.Event) error {
 	return nil
 }
 
-// recheckConceptViolations re-checks every existing established target in
-// the workspace against the changed concept, demoting and re-queuing the ones that
-// now violate it in EITHER direction: a forbidden/competitor term now PRESENT in
-// the target (RV-E), or a mandated preferred/approved rendering now ABSENT from a
-// target whose source uses the concept (RV-F). It reuses the concept where-used
-// machinery's approach (a single-concept in-memory terms + LookupAll, exactly
-// as knowledge.Engine.ConceptUsage) as the violation oracle.
-func (s *Server) recheckConceptViolations(ctx context.Context, wsID, conceptID, actor string) error {
+// recheckConceptViolations re-checks the workspace's established targets
+// against the changed concepts, in one pass over each project. A target that
+// violates any of them in either direction is demoted and its locale returned
+// to review. The oracle is the concept usage approach
+// (knowledge.Engine.ConceptUsage): a terms store holding one concept, matched
+// with LookupAll.
+func (s *Server) recheckConceptViolations(ctx context.Context, wsID string, conceptIDs []string, actor string) error {
 	tb, err := s.workspaceTermsByID(ctx, wsID)
 	if err != nil || tb == nil {
 		slog.WarnContext(ctx, "review recheck: workspace terms unavailable", "workspace", wsID, "error", err)
@@ -156,51 +143,56 @@ func (s *Server) recheckConceptViolations(ctx context.Context, wsID, conceptID, 
 		}
 		return err
 	}
-	concept, ok, err := tb.GetConcept(ctx, conceptID)
-	if err != nil {
-		return fmt.Errorf("read concept %s: %w", conceptID, err)
+	// A target can violate a concept that carries a forbidden or competitor term
+	// (by presence) or a preferred or approved term (by absence). A concept with
+	// neither, such as one whose definition changed, cannot be violated. Nor can
+	// a concept deleted between the event and this read.
+	type checked struct {
+		concept terms.Concept
+		// A terms store holding only this concept, as ConceptUsage uses
+		// behind GET /concepts/:cid/blast-radius, so a target that trips only
+		// an older, unrelated term is not swept up.
+		tb terms.Terminology
 	}
-	if !ok {
-		return nil // deleted between the event and this read; nothing to check against
+	var changed []checked
+	for _, conceptID := range conceptIDs {
+		concept, ok, err := tb.GetConcept(ctx, conceptID)
+		if err != nil {
+			return fmt.Errorf("read concept %s: %w", conceptID, err)
+		}
+		if !ok || (!conceptHasForbiddenTerm(concept) && !conceptHasMandatedTerm(concept)) {
+			continue
+		}
+		cTB := terms.NewInMemoryStore()
+		if err := cTB.AddConcept(ctx, concept); err != nil {
+			return fmt.Errorf("build single-concept terms: %w", err)
+		}
+		changed = append(changed, checked{concept: concept, tb: cTB})
 	}
-	// A concept a target can violate carries either a forbidden/competitor term
-	// (violated by PRESENCE) or a preferred/approved term (a mandated rendering,
-	// violated by ABSENCE). A concept with neither — e.g. a plain definition edit
-	// that fired concept.updated — cannot be violated, so there is nothing to
-	// re-check.
-	hasForbidden := conceptHasForbiddenTerm(concept)
-	hasMandated := conceptHasMandatedTerm(concept)
-	if !hasForbidden && !hasMandated {
+	if len(changed) == 0 {
 		return nil
 	}
-	// Single-concept terms so LookupAll matches only this concept's terms — the
-	// same isolation ConceptUsage uses behind GET /concepts/:cid/blast-radius.
-	cTB := terms.NewInMemoryStore()
-	if err := cTB.AddConcept(ctx, concept); err != nil {
-		return fmt.Errorf("build single-concept terms: %w", err)
-	}
-	// A target violates the concept when its verdict against a terms holding
-	// only this concept is a violation, the SAME predicate the dashboard
-	// ship/compliant pass and bulk approve-passing run (blockTermCompliance), so
-	// the re-check oracle and the ship gate can never disagree. A target with no
-	// text is unchecked and is left as it is. Scoping to cTB (this one concept)
-	// keeps the re-check from sweeping up targets that only trip an OLDER,
-	// unrelated term. Both the PRESENCE (RV-E) and ABSENCE (RV-F) directions are
-	// covered by the shared predicate; no voice profile applies to a concept
-	// change, hence nil.
-	// A target is re-checked only in a locale the workspace terms govern, by the
-	// same per-locale test the ship gate applies (terms.RuleForConcept), so
-	// a concept change cannot demote a target the gate does not hold to terms.
+	// A target violates a concept when blockTermCompliance, against a store
+	// holding only that concept, says so: the predicate the ship gate and bulk
+	// approve-passing use. No voice profile applies to a concept change.
+	// Demoting a target that violates any changed concept is what checking the
+	// concepts one after another would do.
 	//
-	// A project the concept does not apply in (termscope.AppliesIn) is not
-	// re-checked, and a project's governed locales are those of the concepts
-	// that apply in it.
+	// A target is re-checked only in a locale the workspace terms govern
+	// (terms.RuleForConcept), and a project only against the concepts that
+	// apply in it (termscope.AppliesIn).
 	workspaceConcepts, err := tb.Concepts(ctx)
 	if err != nil {
 		return fmt.Errorf("read workspace concepts: %w", err)
 	}
 	oracleFor := func(proj *platstore.Project) recheckOracle {
-		if !termscope.AppliesIn(concept, proj.ID) {
+		var applies []terms.Terminology
+		for _, c := range changed {
+			if termscope.AppliesIn(c.concept, proj.ID) {
+				applies = append(applies, c.tb)
+			}
+		}
+		if len(applies) == 0 {
 			return nil
 		}
 		projectConcepts := termscope.Filter(workspaceConcepts, proj.ID)
@@ -221,11 +213,22 @@ func (s *Server) recheckConceptViolations(ctx context.Context, wsID, conceptID, 
 			return g
 		}
 		return func(sb *venue.StoredBlock, srcLoc, tgtLoc model.LocaleID) bool {
-			return governed(srcLoc, tgtLoc) &&
-				blockTermCompliance(ctx, sb.Block, srcLoc, tgtLoc, cTB, nil) == platstore.TermComplianceViolation
+			if !governed(srcLoc, tgtLoc) {
+				return false
+			}
+			for _, cTB := range applies {
+				if blockTermCompliance(ctx, sb.Block, srcLoc, tgtLoc, cTB, nil) == platstore.TermComplianceViolation {
+					return true
+				}
+			}
+			return false
 		}
 	}
-	return s.recheckWorkspaceTargets(ctx, wsID, "concept:"+conceptID, oracleFor, actor)
+	ids := make([]string, 0, len(changed))
+	for _, c := range changed {
+		ids = append(ids, c.concept.ID)
+	}
+	return s.recheckWorkspaceTargets(ctx, wsID, "concept:"+strings.Join(ids, ","), oracleFor, actor)
 }
 
 // recheckRuleViolations re-checks existing established targets against a
@@ -285,7 +288,7 @@ func (s *Server) recheckWorkspaceTargets(ctx context.Context, wsID, reason strin
 	if s.ContentStore == nil {
 		return nil
 	}
-	projects, err := s.ContentStore.ListProjects(ctx)
+	projects, err := workspaceProjects(ctx, s.ContentStore, wsID)
 	if err != nil {
 		slog.WarnContext(ctx, "review recheck: list projects failed", "reason", reason, "error", err)
 		return fmt.Errorf("list projects: %w", err)
@@ -317,15 +320,13 @@ func (s *Server) recheckWorkspaceTargets(ctx context.Context, wsID, reason strin
 // locales for review. A conforming target is never touched (no needless churn),
 // and a project with no failure produces no store write, no task, and no event.
 func (s *Server) recheckProjectTargets(ctx context.Context, proj *platstore.Project, reason string, violates recheckOracle, actor string) error {
-	changed := map[string]*venue.StoredBlock{} // deduped by block id — one store write per block
+	changed := map[string]*venue.StoredBlock{} // by block id: one store write per block
 	states := map[string]changes.BlockState{}  // each changed block as the pass read it
 	affected := map[model.LocaleID]bool{}
 
-	// A batch at a time. What survives a batch is only what this pass demoted,
-	// which on a conforming project is nothing at all — the common case now
-	// holds a page rather than the corpus. A recheck runs on a governed change,
-	// across every project in the workspace, so it is exactly the sweep that
-	// must not scale its memory with the content it sweeps.
+	// A batch at a time. What outlives a batch is only what this pass demoted,
+	// which on a conforming project is nothing, so memory holds a page rather
+	// than the corpus. The re-check sweeps every project of the workspace.
 	err := platstore.EachBlockBatch(ctx, s.ContentStore,
 		platstore.BlockQuery{ProjectID: proj.ID, Stream: "main"},
 		platstore.DefaultBlockBatch,
@@ -339,10 +340,9 @@ func (s *Server) recheckProjectTargets(ctx context.Context, proj *platstore.Proj
 					if !ok {
 						continue
 					}
-					// RV-E pulls back only APPROVED work. A target below reviewed is
-					// already pending review, so re-checking it would change nothing —
-					// leaving it alone is what makes replays idempotent and avoids
-					// demoting a target that was already re-queued.
+					// Only established work is pulled back. A target below it is
+					// already pending review, and leaving it alone makes a replay
+					// change nothing.
 					if model.TargetStatus(t.Status).Rank() < model.TargetStatusEstablished.Rank() {
 						continue
 					}
@@ -350,7 +350,7 @@ func (s *Server) recheckProjectTargets(ctx context.Context, proj *platstore.Proj
 						continue
 					}
 					if !violates(sb, proj.DefaultSourceLanguage, loc) {
-						continue // still conforms — untouched
+						continue // still conforms
 					}
 					// Demote to draft, as a decide reject does (applyBlockReview):
 					// the translation is now wrong (it carries a forbidden term), so it
@@ -426,8 +426,8 @@ func (s *Server) workspaceTermsByID(ctx context.Context, wsID string) (terms.Sto
 	return s.wsStores.getTerms(ctx, slug)
 }
 
-// conceptHasForbiddenTerm reports whether a concept carries any forbidden or
-// competitor term — the only kind a target can violate by containing it.
+// conceptHasForbiddenTerm reports whether a concept carries a forbidden or
+// competitor term, the only kind a target violates by containing it.
 func conceptHasForbiddenTerm(c terms.Concept) bool {
 	for _, term := range c.Terms {
 		if term.Status == model.TermForbidden || term.CompetitorTerm {
@@ -437,12 +437,11 @@ func conceptHasForbiddenTerm(c terms.Concept) bool {
 	return false
 }
 
-// conceptHasMandatedTerm reports whether a concept carries any preferred or
-// approved term — a mandated rendering a translation is required to use, so the
-// concept can be violated by ABSENCE (a target that fails to use it). This is a
-// cheap pre-filter that lets the re-check skip the whole workspace scan for a
-// concept nothing can violate; the per-block ABSENCE check (blockTermCompliance →
-// targetMissingMandatedTerm) scopes the mandate to the actual target locale.
+// conceptHasMandatedTerm reports whether a concept carries a preferred or
+// approved term, a rendering a translation must use, so a target can violate
+// it by absence. It lets the re-check skip the workspace for a concept nothing
+// can violate. The per-block check (blockTermCompliance) narrows the mandate
+// to the target locale.
 func conceptHasMandatedTerm(c terms.Concept) bool {
 	for _, term := range c.Terms {
 		if term.Status == model.TermPreferred || term.Status == model.TermApproved {
@@ -460,4 +459,31 @@ func sortedLocales(set map[model.LocaleID]bool) []model.LocaleID {
 	}
 	slices.SortFunc(out, func(a, b model.LocaleID) int { return strings.Compare(string(a), string(b)) })
 	return out
+}
+
+// workspaceProjects lists one workspace's active projects, in the query when
+// the store beneath cs's decorators can (platstore.WorkspaceProjectLister),
+// and otherwise by filtering ListProjects.
+func workspaceProjects(ctx context.Context, cs platstore.ContentStore, wsID string) ([]*platstore.Project, error) {
+	for inner := cs; inner != nil; {
+		if l, ok := inner.(platstore.WorkspaceProjectLister); ok {
+			return l.ListWorkspaceProjects(ctx, wsID)
+		}
+		w, ok := inner.(interface{ Unwrap() platstore.ContentStore })
+		if !ok {
+			break
+		}
+		inner = w.Unwrap()
+	}
+	all, err := cs.ListProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*platstore.Project, 0, len(all))
+	for _, p := range all {
+		if p != nil && p.WorkspaceID == wsID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
