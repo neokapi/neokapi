@@ -421,8 +421,10 @@ convergence_runs.current_stage text NOT NULL DEFAULT ''::text
 convergence_runs.error text NOT NULL DEFAULT ''::text
 convergence_runs.failing_checks integer NOT NULL DEFAULT 0
 convergence_runs.finished_at text NOT NULL DEFAULT ''::text
+convergence_runs.heartbeat_at text NOT NULL DEFAULT ''::text
 convergence_runs.id text NOT NULL
 convergence_runs.last_activity text NOT NULL DEFAULT ''::text
+convergence_runs.owner text NOT NULL DEFAULT ''::text
 convergence_runs.passes integer NOT NULL DEFAULT 0
 convergence_runs.project_id text NOT NULL
 convergence_runs.stall_reason text NOT NULL DEFAULT ''::text

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -98,7 +99,29 @@ type convergenceOrchestrator struct {
 	// rather than on the run row: it is analytics-only, and a replica that did
 	// not drive the run has nothing to report anyway.
 	tokens map[string]int // runID → AI tokens used
+
+	// instanceID names this process on the runs it drives (the run row's
+	// owner). Each orchestrator draws its own, so two tasks, or two tasks of a
+	// rolling deploy, never mistake each other's runs for their own.
+	instanceID string
+	// heartbeatInterval is how often the process renews its runs' heartbeat,
+	// and runLease how long a heartbeat holds before a sweep may fail its run.
+	heartbeatInterval time.Duration
+	runLease          time.Duration
+	// stopHeartbeat ends the heartbeat loop, and heartbeatDone closes when it
+	// has ended. Both are nil until StartHeartbeat.
+	stopHeartbeat context.CancelFunc
+	heartbeatDone chan struct{}
 }
+
+// The run lease: a process renews the heartbeat of every run it drives each
+// runHeartbeatInterval, and a run whose heartbeat is older than runLeaseTTL is
+// taken to have no live loop. The lease spans several renewals, so one slow
+// database round trip does not cost a live run.
+const (
+	runHeartbeatInterval = 20 * time.Second
+	runLeaseTTL          = 90 * time.Second
+)
 
 // runStream normalizes a run's stream scope: pre-stream rows carry "".
 func runStream(stream string) string {
@@ -114,6 +137,10 @@ func newConvergenceOrchestrator(s *Server) *convergenceOrchestrator {
 		hub:     newConvergenceHub(),
 		cancels: map[string]context.CancelFunc{},
 		tokens:  map[string]int{},
+
+		instanceID:        id.New(),
+		heartbeatInterval: runHeartbeatInterval,
+		runLease:          runLeaseTTL,
 	}
 }
 
@@ -229,21 +256,99 @@ func (s *Server) startOnPushRun(ev platev.Event, trigger string) error {
 	})
 }
 
-// SweepInterruptedRuns reconciles zombie runs on startup: any run left in
-// 'running' by a crash or restart has no in-process loop, so it is marked
-// failed. Runs before the orchestrator accepts work, so the one-run guard is
-// not blocked forever by a dead row (F3).
+// SweepInterruptedRuns fails the runs no process drives any more: running
+// runs whose heartbeat has expired, left behind by a process that crashed or
+// was killed. A run another process still renews is left alone, so a second
+// task, or the next task of a rolling deploy, does not fail the live runs of
+// the first. Runs at startup and on every heartbeat, so a dead row does not
+// hold the one-run guard for longer than the lease (F3).
 func (o *convergenceOrchestrator) SweepInterruptedRuns(ctx context.Context) {
 	if o.server.ConvergenceRunStore == nil {
 		return
 	}
-	n, err := o.server.ConvergenceRunStore.FailInterruptedRuns(ctx, "interrupted by server restart")
+	n, err := o.server.ConvergenceRunStore.FailExpiredRuns(ctx, "interrupted: the server driving the run stopped",
+		time.Now().Add(-o.runLease))
 	if err != nil {
-		slog.Warn("convergence: startup sweep failed", "error", err)
+		slog.Warn("convergence: sweep of interrupted runs failed", "error", err)
 		return
 	}
 	if n > 0 {
-		slog.Info("convergence: swept interrupted runs on startup", "count", n)
+		slog.Info("convergence: swept interrupted runs", "count", n)
+	}
+}
+
+// StartHeartbeat starts the loop that renews the heartbeat of the runs this
+// process drives, stops a run that was ended elsewhere, and sweeps runs whose
+// heartbeat expired. Close stops it.
+func (o *convergenceOrchestrator) StartHeartbeat() {
+	if o.server.ConvergenceRunStore == nil || o.stopHeartbeat != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	o.stopHeartbeat = cancel
+	o.heartbeatDone = make(chan struct{})
+	go func() {
+		defer close(o.heartbeatDone)
+		ticker := time.NewTicker(o.heartbeatInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				o.heartbeat(ctx)
+			}
+		}
+	}()
+}
+
+// heartbeat renews this process's runs, stops each local loop whose run is no
+// longer running in the database, and sweeps runs whose heartbeat expired.
+//
+// A cancel that reached another process persisted the canceled state on the
+// row (Cancel); this is how the loop driving the run hears of it. The row is
+// read rather than a message passed, so the cancel holds even when the two
+// processes share nothing but the database.
+func (o *convergenceOrchestrator) heartbeat(ctx context.Context) {
+	// The loops to check are the ones registered before the read. A run
+	// StartRun registers after it began may have been inserted after the read
+	// too, and its absence from the answer would mean nothing.
+	o.mu.Lock()
+	local := maps.Clone(o.cancels)
+	o.mu.Unlock()
+
+	live, err := o.server.ConvergenceRunStore.RenewOwnedRuns(ctx, o.instanceID, time.Now())
+	if err != nil {
+		slog.Warn("convergence: renewing run heartbeats failed", "error", err)
+	} else {
+		for runID, cancel := range local {
+			if !live[runID] {
+				slog.Info("convergence: run ended elsewhere; stopping its loop", "run", runID)
+				cancel()
+			}
+		}
+	}
+	o.SweepInterruptedRuns(ctx)
+}
+
+// Close stops the heartbeat and fails the runs this process drives: their
+// loops end with the process, and failing them now frees each project's
+// one-run guard at once rather than when the lease expires.
+func (o *convergenceOrchestrator) Close(ctx context.Context) {
+	if o.stopHeartbeat != nil {
+		o.stopHeartbeat()
+		<-o.heartbeatDone
+	}
+	if o.server.ConvergenceRunStore == nil {
+		return
+	}
+	n, err := o.server.ConvergenceRunStore.FailOwnedRuns(ctx, o.instanceID, "interrupted by server shutdown")
+	if err != nil {
+		slog.Warn("convergence: failing this server's runs at shutdown failed", "error", err)
+		return
+	}
+	if n > 0 {
+		slog.Info("convergence: failed this server's runs at shutdown", "count", n)
 	}
 }
 
@@ -270,7 +375,10 @@ func (o *convergenceOrchestrator) StartRun(ctx context.Context, projectID, strea
 	if stream == "" {
 		stream = "main"
 	}
-	run := &bstore.ConvergenceRun{ProjectID: projectID, Stream: stream, Trigger: trigger, State: bstore.ConvergenceRunRunning}
+	run := &bstore.ConvergenceRun{
+		ProjectID: projectID, Stream: stream, Trigger: trigger, State: bstore.ConvergenceRunRunning,
+		Owner: o.instanceID,
+	}
 	if err := store.CreateRunGuarded(ctx, run); err != nil {
 		if errors.Is(err, bstore.ErrActiveRunExists) {
 			if active, aerr := store.ActiveRun(ctx, projectID); aerr == nil && active != nil {
@@ -293,10 +401,11 @@ func (o *convergenceOrchestrator) StartRun(ctx context.Context, projectID, strea
 }
 
 // Cancel stops a run. It signals the in-process loop when this replica owns it,
-// and ALWAYS persists a terminal state on the DB row when the run is still
-// running, so a run adopted from another replica or orphaned by a restart is
-// reconciled rather than left 'running' (F3). The bool reports whether a live
-// loop was signaled.
+// and otherwise persists the canceled state on the DB row when the run is
+// still running. The replica that drives the run reads that state on its next
+// heartbeat and stops its loop, and a run orphaned by a restart is reconciled
+// rather than left 'running' (F3). The bool reports whether a live loop was
+// signaled.
 func (o *convergenceOrchestrator) Cancel(ctx context.Context, run *bstore.ConvergenceRun) (bool, error) {
 	o.mu.Lock()
 	cancel := o.cancels[run.ID]

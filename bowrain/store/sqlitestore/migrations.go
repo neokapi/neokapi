@@ -1339,6 +1339,18 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     51,
+		Description: "the server instance that drives a convergence run, and its heartbeat",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 70; Apply adds the columns.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "convergence_runs", []string{
+				"owner TEXT NOT NULL DEFAULT ''",
+				"heartbeat_at TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

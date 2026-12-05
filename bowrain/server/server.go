@@ -747,10 +747,12 @@ func NewServer(cfg Config) *Server {
 	// projects; manual projects converge only on demand (kapi up / REST).
 	if s.ConvergenceRunStore != nil {
 		s.convergence = newConvergenceOrchestrator(s)
-		// Reconcile zombie runs left 'running' by a crash/restart before
-		// accepting new work, so the one-run guard is never blocked by a dead
-		// row (F3). Startup wiring, no request context exists yet.
+		// Reconcile runs whose server stopped renewing them before accepting
+		// new work, so the one-run guard is not held by a dead row (F3), then
+		// keep this server's own runs renewed. Runs another server still
+		// renews are left alone. Startup wiring, no request context exists yet.
 		s.convergence.SweepInterruptedRuns(context.Background())
+		s.convergence.StartHeartbeat()
 		s.subscribeConvergeOnPush()
 		s.subscribeForgeDelivery()
 		// Governed review → delivery continuation (RV-B): when a project's review
@@ -2281,6 +2283,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// already bounded by its own timeout.
 	s.awaitActions(ctx)
 	s.planSnapshots.Close(ctx)
+	if s.convergence != nil {
+		s.convergence.Close(ctx)
+	}
 	if s.DailyDigestWorker != nil {
 		s.DailyDigestWorker.Close()
 	}
