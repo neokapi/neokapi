@@ -70,17 +70,55 @@ type GraphDelta struct {
 // agrees with the live occurrence query about what counts as a use.
 //
 // The delta is deterministic: nodes and edges come back in id order, and repeat
-// uses of one term in one block fold onto one counted edge.
+// uses of one term in one block fold onto one counted edge. It holds the whole
+// subgraph at once; a writer for a large project uses EachConceptGraph, which
+// holds one concept's.
 func BuildGraph(ctx context.Context, src Sources, scope contextgraph.Scope) (*GraphDelta, error) {
+	nodes := map[string]graph.Node{}
+	edges := map[string]graph.Edge{}
+	err := EachConceptGraph(ctx, src, scope, func(d *GraphDelta) error {
+		for _, n := range d.Nodes {
+			nodes[n.ID] = n
+		}
+		for _, e := range d.Edges {
+			edges[e.ID] = e
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := &GraphDelta{}
+	for _, n := range nodes {
+		out.Nodes = append(out.Nodes, n)
+	}
+	for _, e := range edges {
+		out.Edges = append(out.Edges, e)
+	}
+	sort.Slice(out.Nodes, func(i, j int) bool { return out.Nodes[i].ID < out.Nodes[j].ID })
+	sort.Slice(out.Edges, func(i, j int) bool { return out.Edges[i].ID < out.Edges[j].ID })
+	return out, nil
+}
+
+// EachConceptGraph computes the same subgraph as BuildGraph one concept at a
+// time, and passes each concept's part to fn before it reads the next. Memory
+// is bounded by the largest concept's part rather than by the project's whole
+// subgraph, which grows with every concept and every language.
+//
+// Each part is complete on its own: it carries the concept node, the block and
+// collection nodes its edges reference, and the edges. A uses_term edge's id
+// names its concept, so no edge spans two parts and each part's counts are
+// final. A block used by two concepts appears, with the same properties, in
+// both parts. An error from fn stops the walk and is returned.
+func EachConceptGraph(ctx context.Context, src Sources, scope contextgraph.Scope, fn func(*GraphDelta) error) error {
 	if src.Terms == nil {
-		return nil, errors.New("occurrence: no terms store")
+		return errors.New("occurrence: no terms store")
 	}
 	concepts, err := src.Terms.Concepts(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("occurrence: list concepts: %w", err)
+		return fmt.Errorf("occurrence: list concepts: %w", err)
 	}
 
-	agg := newGraphAggregator(scope)
 	for _, c := range concepts {
 		res, err := Find(ctx, src, Query{Subject: c.ID})
 		if errors.Is(err, ErrUnknownSubject) {
@@ -88,8 +126,9 @@ func BuildGraph(ctx context.Context, src Sources, scope contextgraph.Scope) (*Gr
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
+		agg := newGraphAggregator(scope)
 		// The concept node's label is the first term's text, so a graph dump
 		// is legible without a second lookup. A hint, not identity.
 		termHint := ""
@@ -101,8 +140,11 @@ func BuildGraph(ctx context.Context, src Sources, scope contextgraph.Scope) (*Gr
 		for _, occ := range res.Occurrences {
 			agg.occurrence(occ, standings[termKey{occ.Term, occ.TermLocale}])
 		}
+		if err := fn(agg.delta()); err != nil {
+			return err
+		}
 	}
-	return agg.delta(), nil
+	return nil
 }
 
 // graphAggregator folds occurrences into a deduplicated node/edge set.

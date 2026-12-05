@@ -7,6 +7,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	coreg "github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/occurrence"
@@ -78,6 +79,11 @@ func (p ProjectSubgraph) validate() error {
 // touched. Concept and coordinate nodes are workspace vocabulary and are
 // refreshed rather than purged, a project stream is in no position to decide
 // that the workspace has stopped holding a concept.
+//
+// The clear and the rewrite share one transaction, and the term occurrences are
+// written one concept at a time. The occurrence subgraph grows with every
+// concept and every language a project holds; built whole before it was
+// written, it took the server past its memory limit after a push.
 func MaterializeProjectContextGraph(ctx context.Context, g *SQLGraphStore, in ProjectSubgraph) (int, error) {
 	if g == nil {
 		return 0, nil
@@ -87,84 +93,95 @@ func MaterializeProjectContextGraph(ctx context.Context, g *SQLGraphStore, in Pr
 	}
 	scope := in.Scope()
 
-	delta := &occurrence.GraphDelta{}
-	if in.Terms != nil {
-		blocks, err := blockwire.Open(in.Content, in.ProjectID, in.Stream)
-		if err != nil {
-			return 0, fmt.Errorf("materialize context graph: open blocks: %w", err)
-		}
-		occ, err := occurrence.BuildGraph(ctx, occurrence.Sources{Terms: in.Terms, Blocks: blocks}, scope)
-		if err != nil {
-			return 0, fmt.Errorf("materialize context graph: %w", err)
-		}
-		delta.Nodes = append(delta.Nodes, occ.Nodes...)
-		delta.Edges = append(delta.Edges, occ.Edges...)
-	}
-
+	// The governance and blessing subgraphs hold one row per collection and
+	// per decision, so they are built before the transaction opens.
 	governance, err := governanceSubgraph(ctx, scope, in)
 	if err != nil {
 		return 0, err
 	}
-	delta.Nodes = append(delta.Nodes, governance.Nodes...)
-	delta.Edges = append(delta.Edges, governance.Edges...)
-
 	blessings, err := blessingSubgraph(ctx, scope, in)
 	if err != nil {
 		return 0, err
 	}
-	delta.Nodes = append(delta.Nodes, blessings.Nodes...)
-	delta.Edges = append(delta.Edges, blessings.Edges...)
-
-	scopeProps := scope.Properties()
-	if _, err := g.DeleteEdgesByLabelInScope(ctx, scopeProps,
-		contextgraph.EdgeUsesTerm, contextgraph.EdgeInCollection,
-		contextgraph.EdgeGovernedBy, contextgraph.EdgeBlesses); err != nil {
-		return 0, fmt.Errorf("materialize context graph: clear edges: %w", err)
-	}
-	if _, err := g.DeleteNodesByLabelInScope(ctx, scopeProps,
-		contextgraph.NodeBlock, contextgraph.NodeCollection, contextgraph.NodeUnitState); err != nil {
-		return 0, fmt.Errorf("materialize context graph: clear nodes: %w", err)
+	var blocks blockstore.Store
+	if in.Terms != nil {
+		if blocks, err = blockwire.Open(in.Content, in.ProjectID, in.Stream); err != nil {
+			return 0, fmt.Errorf("materialize context graph: open blocks: %w", err)
+		}
 	}
 
-	nodes := dedupeNodes(delta.Nodes, in.ProjectName)
-	edges := make([]*coreg.Edge, len(delta.Edges))
-	for i := range delta.Edges {
-		edges[i] = &delta.Edges[i]
+	edgeCount := 0
+	written := nodeLedger{}
+	writtenEdges := map[string]struct{}{}
+	err = g.ReplaceInScope(ctx, scope.Properties(),
+		[]string{contextgraph.EdgeUsesTerm, contextgraph.EdgeInCollection, contextgraph.EdgeGovernedBy, contextgraph.EdgeBlesses},
+		[]string{contextgraph.NodeBlock, contextgraph.NodeCollection, contextgraph.NodeUnitState},
+		func(w *ScopeWriter) error {
+			write := func(d *occurrence.GraphDelta) error {
+				if err := w.UpsertNodes(ctx, written.admit(d.Nodes, in.ProjectName)); err != nil {
+					return fmt.Errorf("materialize context graph: write nodes: %w", err)
+				}
+				edges := make([]*coreg.Edge, 0, len(d.Edges))
+				for i := range d.Edges {
+					e := &d.Edges[i]
+					// A uses_term edge names its concept, so it is in one
+					// part only. Any other edge, such as a block's
+					// in_collection, can recur in every concept's part.
+					if e.Label != contextgraph.EdgeUsesTerm {
+						if _, dup := writtenEdges[e.ID]; dup {
+							continue
+						}
+						writtenEdges[e.ID] = struct{}{}
+					}
+					edges = append(edges, e)
+				}
+				if err := w.UpsertEdges(ctx, edges); err != nil {
+					return fmt.Errorf("materialize context graph: write edges: %w", err)
+				}
+				edgeCount += len(edges)
+				return nil
+			}
+			if err := write(governance); err != nil {
+				return err
+			}
+			if err := write(blessings); err != nil {
+				return err
+			}
+			if blocks == nil {
+				return nil
+			}
+			if err := occurrence.EachConceptGraph(ctx, occurrence.Sources{Terms: in.Terms, Blocks: blocks}, scope, write); err != nil {
+				return fmt.Errorf("materialize context graph: %w", err)
+			}
+			return nil
+		})
+	if err != nil {
+		return 0, err
 	}
-	if err := g.BulkUpsertNodes(ctx, nodes); err != nil {
-		return 0, fmt.Errorf("materialize context graph: write nodes: %w", err)
-	}
-	if err := g.BulkUpsertEdges(ctx, edges); err != nil {
-		return 0, fmt.Errorf("materialize context graph: write edges: %w", err)
-	}
-	return len(delta.Edges), nil
+	return edgeCount, nil
 }
 
-// dedupeNodes collapses nodes contributed by more than one builder, keeping the
-// richest description of each, and stamps the project's display name on the
-// instance nodes. The name is a property precisely so a rename is an update
-// here rather than a re-key of every id.
-func dedupeNodes(in []coreg.Node, projectName string) []*coreg.Node {
-	byID := make(map[string]coreg.Node, len(in))
-	order := make([]string, 0, len(in))
-	for _, n := range in {
-		if prev, ok := byID[n.ID]; ok {
-			if len(prev.Properties) >= len(n.Properties) {
-				continue
-			}
-			byID[n.ID] = n
+// nodeLedger records how many properties each node written so far carried, so
+// a node contributed by more than one builder keeps its richest description.
+// It holds an id and a count per node rather than the node.
+type nodeLedger map[string]int
+
+// admit returns the nodes that are new, or richer than the one already
+// written under their id, with the project's display name stamped on the
+// instance nodes. The name is a property so a rename is an update here rather
+// than a re-key of every id.
+func (l nodeLedger) admit(nodes []coreg.Node, projectName string) []*coreg.Node {
+	out := make([]*coreg.Node, 0, len(nodes))
+	for i := range nodes {
+		n := &nodes[i]
+		if prev, ok := l[n.ID]; ok && prev >= len(n.Properties) {
 			continue
 		}
-		byID[n.ID] = n
-		order = append(order, n.ID)
-	}
-	out := make([]*coreg.Node, 0, len(order))
-	for _, id := range order {
-		n := byID[id]
+		l[n.ID] = len(n.Properties)
 		if projectName != "" && n.Properties[contextgraph.PropProject] != "" {
 			n.Properties[contextgraph.PropProjectName] = projectName
 		}
-		out = append(out, &n)
+		out = append(out, n)
 	}
 	return out
 }
