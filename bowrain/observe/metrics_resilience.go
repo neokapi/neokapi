@@ -6,7 +6,7 @@ import (
 )
 
 // Circuit-breaker and outbound-dependency series. The "dependency" label is a
-// breaker name from bowrain/resilience — a bounded, code-declared identifier
+// breaker name from bowrain/resilience: a bounded, code-declared identifier
 // such as "ai:bedrock" or "connector:figma", never a workspace, URL, or job ID.
 var (
 	// BreakerState is the current position of each dependency's circuit:
@@ -25,7 +25,7 @@ var (
 	)
 
 	// BreakerTransitionsTotal counts state changes. A high open→half-open→open
-	// rate means the dependency is flapping rather than simply down.
+	// rate means the dependency is flapping rather than down.
 	// PromQL: rate(bowrain_dependency_breaker_transitions_total{to="open"}[15m])
 	BreakerTransitionsTotal = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -38,7 +38,7 @@ var (
 	)
 
 	// BreakerRejectionsTotal counts calls short-circuited without being
-	// attempted. This is the load an open breaker is shedding — the number to
+	// attempted. This is the load an open breaker is shedding, and the number to
 	// quote when explaining why work was deferred rather than run.
 	// PromQL: rate(bowrain_dependency_breaker_rejections_total[5m])
 	BreakerRejectionsTotal = promauto.NewCounterVec(
@@ -67,7 +67,7 @@ var (
 	)
 
 	// DependencyCallDuration measures outbound call latency. Rejections are not
-	// observed here — they took no upstream time and would flatten the quantiles.
+	// observed here: they took no upstream time and would flatten the quantiles.
 	// PromQL: histogram_quantile(0.99, rate(bowrain_dependency_call_duration_seconds_bucket[5m]))
 	DependencyCallDuration = promauto.NewHistogramVec(
 		prometheus.HistogramOpts{
@@ -98,7 +98,7 @@ var (
 
 	// EventsDroppedTotal counts events the in-process bus threw away because a
 	// subscriber's buffer was full. It has no pending list and no redelivery,
-	// so a drop here is permanent — this series is the only evidence it
+	// so a drop here is permanent. This series is the only evidence it
 	// happened, and a non-zero rate is the signal that the deployment has
 	// outgrown the in-process bus and needs Redis.
 	// PromQL: rate(bowrain_events_dropped_total[5m])
@@ -110,5 +110,35 @@ var (
 			Help:      "Events dropped by the in-process event bus because a subscriber's buffer was full.",
 		},
 		[]string{"event_type"},
+	)
+
+	// EventStreamCapDroppedTotal counts entries the Redis event bus trimmed
+	// from its stream at the hard cap, below the position of a consumer
+	// group that had not read them. The bus otherwise trims only what every
+	// group has read, so any increase means a group stopped reading and lost
+	// events; the error log line names the group.
+	// PromQL: increase(bowrain_events_stream_cap_dropped_total[1h]) > 0
+	EventStreamCapDroppedTotal = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Namespace: "bowrain",
+			Subsystem: "events",
+			Name:      "stream_cap_dropped_total",
+			Help:      "Event stream entries trimmed at the hard cap before every consumer group had read them.",
+		},
+	)
+
+	// EventStreamLength is the Redis event stream's length after the last
+	// trim. It stays far below the hard cap (200,000) while every group
+	// reads; each append also caps the stream there, and that drop is not
+	// counted, so the alert is on the length approaching the cap.
+	// PromQL: max(bowrain_events_stream_length)
+	// Alert:  max(bowrain_events_stream_length) > 160000
+	EventStreamLength = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Namespace: "bowrain",
+			Subsystem: "events",
+			Name:      "stream_length",
+			Help:      "Length of the Redis event stream after the last trim.",
+		},
 	)
 )

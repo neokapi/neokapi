@@ -66,7 +66,9 @@ type queuedEvent struct {
 }
 
 // Publish queues the event for the stream. See the note at the top of this
-// file for what is promised. The MAXLEN cap keeps Redis bounded.
+// file for what is promised. Each append caps the stream at the hard cap, a
+// backstop; the bus trims it below the slowest consumer group long before
+// (bus_redis_trim.go).
 //
 // It holds the publish gate while it hands the event over, and Close takes the
 // gate before the publisher's last write. So an event is either queued before
@@ -220,7 +222,9 @@ func (b *RedisEventBus) writeBatch(parent context.Context, client *redis.Client,
 	for i, qe := range batch {
 		cmds[i] = pipe.XAdd(ctx, &redis.XAddArgs{
 			Stream: b.stream,
-			MaxLen: eventStreamMaxLen,
+			// The backstop: the stream stays bounded even when no trim runs.
+			// The trimmer keeps it well below this (bus_redis_trim.go).
+			MaxLen: b.hardCap,
 			Approx: true,
 			Values: map[string]any{"data": qe.data, "type": string(qe.eventType)},
 		})

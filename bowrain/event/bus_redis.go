@@ -33,8 +33,8 @@ import (
 //     SSE/gRPC relays, even across instances. One tail reader feeds every
 //     fan-out subscription of the process (bus_redis_fanout.go).
 //
-// Publish queues an XADD, capped with MAXLEN, for the bus's one publisher
-// (bus_redis_publish.go).
+// Publish queues an XADD for the bus's one publisher (bus_redis_publish.go),
+// and a trimmer keeps the stream bounded (bus_redis_trim.go).
 type RedisEventBus struct {
 	// Connections. A blocking read holds its connection for the whole block
 	// time, so each consumer group, the fan-out tail and the publisher own one
@@ -84,6 +84,16 @@ type RedisEventBus struct {
 	reclaimInterval time.Duration
 	reclaimMinIdle  time.Duration
 
+	// The trimmer (bus_redis_trim.go): hardCap is the length past which
+	// entries are dropped even below a group's position (each append caps the
+	// stream there too), trimFloor is the trim's first step, stopTrim ends
+	// the trimmer, and trimDone closes once it has ended. All are fixed before
+	// the publisher and the trimmer start.
+	hardCap   int64
+	trimFloor func(context.Context) (trimResult, error)
+	stopTrim  context.CancelFunc
+	trimDone  chan struct{}
+
 	mu     sync.Mutex
 	subs   map[string]*redisEventSub
 	tail   *redisEventSub // the fan-out tail reader, started by the first fan-out subscription
@@ -108,8 +118,10 @@ type redisEventSub struct {
 
 const (
 	defaultEventStream = "bowrain:events"
-	eventStreamMaxLen  = 10000
-	eventReadBlock     = 5 * time.Second
+	// eventStreamMaxLen is the history kept when no consumer group reads
+	// the stream (bus_redis_trim.go).
+	eventStreamMaxLen = 10000
+	eventReadBlock    = 5 * time.Second
 
 	// commandPoolSize is the ceiling of the command pool. Its commands each
 	// take one round trip, so a small pool serves many callers.
@@ -135,7 +147,7 @@ const (
 	defaultReclaimMinIdle  = time.Minute
 
 	// reclaimBatch bounds one XAUTOCLAIM call; reclaimSweepMax bounds one
-	// sweep (the next tick resumes, the PEL is capped by the stream MAXLEN
+	// sweep (the next tick resumes, the PEL is capped by the stream's hard cap
 	// anyway, so a sweep can never be unbounded for long).
 	reclaimBatch    = 64
 	reclaimSweepMax = 1024
@@ -155,12 +167,17 @@ type publishTuning struct {
 	retryMin   time.Duration
 	fullWait   time.Duration
 	closeFlush time.Duration
+	// trimInterval is how often the bus trims the stream.
+	trimInterval time.Duration
+	// hardCap is the stream length past which entries are dropped.
+	hardCap int64
 }
 
 func defaultPublishTuning() publishTuning {
 	return publishTuning{
 		queue: publishQueueSize, timeout: defaultPublishTimeout, retryMin: publishRetryMin,
 		fullWait: publishFullWait, closeFlush: closeFlushTimeout,
+		trimInterval: defaultTrimInterval, hardCap: eventStreamHardCap,
 	}
 }
 
@@ -225,8 +242,14 @@ func newRedisEventBus(redisURL, password string, tune publishTuning) (*RedisEven
 		subs:            make(map[string]*redisEventSub),
 		fanout:          make(map[string]*fanoutSub),
 		inflight:        make(map[[2]string]struct{}),
+		hardCap:         tune.hardCap,
+		trimDone:        make(chan struct{}),
 	}
+	b.trimFloor = b.trimBelowFloor
 	go b.runPublisher()
+	trimCtx, stopTrim := context.WithCancel(context.Background())
+	b.stopTrim = stopTrim
+	go b.runTrimmer(trimCtx, tune.trimInterval)
 	return b, nil
 }
 
@@ -602,6 +625,9 @@ func (b *RedisEventBus) Close() {
 	b.fanMu.Lock()
 	b.fanout = make(map[string]*fanoutSub)
 	b.fanMu.Unlock()
+
+	b.stopTrim()
+	<-b.trimDone
 
 	// Every reader is told to stop before any is waited for.
 	for _, rs := range subs {
