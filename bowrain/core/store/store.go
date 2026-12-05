@@ -336,3 +336,10 @@ type PushApplyStore interface {
 	// RecordPushApply), and false for a job no committed run applied.
 	PushApplied(ctx context.Context, jobID string) ([]byte, bool, error)
 }
+
+// WorkspaceProjectLister is the optional capability of listing one
+// workspace's active projects in the query, the projects ListProjects returns
+// for that workspace.
+type WorkspaceProjectLister interface {
+	ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*Project, error)
+}

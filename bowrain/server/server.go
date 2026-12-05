@@ -80,6 +80,9 @@ type Server struct {
 
 	// wsStores manages per-workspace content memory and terminology stores.
 	wsStores *workspaceStores
+	// recheckQueue lets one review recheck answer for a burst of concept
+	// events (review_recheck_queue.go). Set by subscribeReviewRecheck.
+	recheckQueue *recheckQueue
 	// termSnapshots keeps each workspace's terms snapshot under the revision
 	// it was read at (termSnapshotCache).
 	termSnapshots termSnapshotCache

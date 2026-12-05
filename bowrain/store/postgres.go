@@ -246,6 +246,28 @@ func (s *PostgresStore) RestoreProject(ctx context.Context, id string) error {
 	return nil
 }
 
+// ListWorkspaceProjects lists the active projects of one workspace, by name:
+// ListProjects narrowed in the query to the workspace rather than over every
+// tenant's projects.
+func (s *PostgresStore) ListWorkspaceProjects(ctx context.Context, workspaceID string) ([]*platstore.Project, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+storeutil.ProjectColumns+`
+		 FROM projects WHERE workspace_id=$1 AND archived=FALSE ORDER BY name`, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list workspace projects: %w", err)
+	}
+	defer rows.Close()
+	result := make([]*platstore.Project, 0)
+	for rows.Next() {
+		p, err := scanProject(rows)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, p)
+	}
+	return result, rows.Err()
+}
+
 func (s *PostgresStore) ListArchivedProjects(ctx context.Context, workspaceID string) ([]*platstore.Project, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+storeutil.ProjectColumns+`
