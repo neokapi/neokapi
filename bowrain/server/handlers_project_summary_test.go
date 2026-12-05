@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -140,7 +141,7 @@ func TestGetProjectCarriesAggregates(t *testing.T) {
 }
 
 // TestGetProjectSummaryView asserts ?view=summary answers with the project's
-// metadata, collections, streams and aggregates but no embedded item rows —
+// metadata, collections, streams and aggregates but no embedded item rows:
 // the shape every project surface that is not the source view reads.
 func TestGetProjectSummaryView(t *testing.T) {
 	srv, token := newTestServer(t)
@@ -194,4 +195,39 @@ func TestGetProjectSummaryView(t *testing.T) {
 	// An unrecognised view falls back to the full detail rather than silently
 	// serving a shape the caller did not ask for.
 	assert.Len(t, get("?view=nonsense").Items, 3)
+}
+
+// itemCountsOnlyStore answers the item listing and the per-item aggregate.
+// Every other method, GetBlocks among them, panics on the nil embedded
+// interface, so a builder that reads blocks fails the test.
+type itemCountsOnlyStore struct {
+	platstore.ContentStore
+	items  []*platstore.Item
+	totals map[string]platstore.ItemBlockTotals
+}
+
+func (s *itemCountsOnlyStore) ListItems(context.Context, string, string) ([]*platstore.Item, error) {
+	return s.items, nil
+}
+
+func (s *itemCountsOnlyStore) CountItemBlocks(context.Context, string, string) (map[string]platstore.ItemBlockTotals, error) {
+	return s.totals, nil
+}
+
+// The detail view's per-item counts come from one aggregate and decode no
+// block, so its cost does not grow with the project's block count.
+func TestProjectItemsReadNoBlocks(t *testing.T) {
+	cs := &itemCountsOnlyStore{
+		items: []*platstore.Item{{ID: "i1", Name: "a.json", CollectionID: "docs"}, {ID: "i2", Name: "empty.json"}},
+		totals: map[string]platstore.ItemBlockTotals{
+			"a.json": {Blocks: 3, Words: 7},
+		},
+	}
+	items, tally, err := editorBuildProjectItems(t.Context(), cs, "p1", "main")
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	assert.Equal(t, 3, items[0].BlockCount)
+	assert.Equal(t, 7, items[0].WordCount)
+	assert.Zero(t, items[1].BlockCount, "an item holding no blocks counts none")
+	assert.Equal(t, map[string]int{"docs": 1, "": 1}, tally)
 }

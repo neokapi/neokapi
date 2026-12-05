@@ -208,12 +208,15 @@ func (d *DiffEngine) loadItemHashes(ctx context.Context, projectID, stream strin
 		return nil, err
 	}
 
+	byItem, err := d.blockHashesByItem(ctx, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+
 	itemHashes := make(map[string]string, len(items))
 	for _, item := range items {
-		blockHashes, err := d.loadBlockHashes(ctx, view, projectID, stream, item.Name)
-		if err != nil {
-			return nil, err
-		}
+		blockHashes := recordHashes(byItem[item.Name])
+		view.SetBlockHashes(ctx, item.Name, blockHashes)
 		// An item holding no blocks is not content, as in LoadTree: the row
 		// can stand to anchor decisions after its file was removed. Hashing it
 		// would give the venue a file no producer declares, and every push of
@@ -226,6 +229,15 @@ func (d *DiffEngine) loadItemHashes(ctx context.Context, projectID, stream strin
 
 	view.SetItemHashes(ctx, itemHashes)
 	return itemHashes, nil
+}
+
+// recordHashes maps each block's durable key to its transfer hash.
+func recordHashes(rows []platstore.BlockHashRow) map[string]string {
+	hashes := make(map[string]string, len(rows))
+	for _, r := range rows {
+		hashes[r.Key()] = model.ComputeRecordHash(r.ContentHash, r.ContextHash, r.SourceRevision)
+	}
+	return hashes
 }
 
 // loadBlockHashes loads block-level hashes for a single item, through the

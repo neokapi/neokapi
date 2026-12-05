@@ -14,7 +14,7 @@ import (
 // each block, in document order.
 //
 // It exists so a producer can stop asking. The block-level negotiation it
-// replaces ran once per item, sequentially, before any content moved — a few
+// replaces ran once per item, sequentially, before any content moved. A few
 // hundred files were a few hundred round trips, and a first push, having no
 // cache, paid that for every item it held. One read answers the same question
 // for the whole stream, and the answer is cacheable because it is exactly what
@@ -25,6 +25,10 @@ import (
 // decide what was renamed.
 func (d *DiffEngine) LoadTree(ctx context.Context, projectID, stream string, scope venue.Scope) (venue.Tree, error) {
 	items, err := d.contentStore.ListItems(ctx, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+	byItem, err := d.blockHashesByItem(ctx, projectID, stream)
 	if err != nil {
 		return nil, err
 	}
@@ -40,10 +44,7 @@ func (d *DiffEngine) LoadTree(ctx context.Context, projectID, stream string, sco
 		if len(scope) > 0 && !scope.Covers(item.Name) {
 			continue
 		}
-		ti, err := d.loadTreeItem(ctx, projectID, stream, item.Name)
-		if err != nil {
-			return nil, err
-		}
+		ti := treeItem(item.Name, byItem[item.Name])
 		// An item holding no blocks is not content. Two things mint one: a
 		// decision naming a file the venue holds no content for, and a removal
 		// that leaves the item row standing to anchor the decisions it holds.
@@ -59,39 +60,34 @@ func (d *DiffEngine) LoadTree(ctx context.Context, projectID, stream string, sco
 	return tree, nil
 }
 
-// loadTreeItem reduces one item's stored blocks to its tree entry.
-//
-// Document order is the store's own order, which is the order the reader
-// produced — the order rename similarity is measured in. It is read from the
-// rows rather than the hash cache for that reason: the cache holds a map, and
-// a map has no order.
-func (d *DiffEngine) loadTreeItem(ctx context.Context, projectID, stream, itemName string) (venue.TreeItem, error) {
-	blocks, err := d.contentStore.GetBlocks(ctx, platstore.BlockQuery{
-		ProjectID: projectID,
-		Stream:    stream,
-		ItemName:  itemName,
-	})
+// blockHashesByItem reads the stream's hash columns in one query and groups
+// them by item, each item's rows in the order the store reads that item. The
+// tree and the item hashes need nothing else from a block, so no block is
+// decoded and the read costs one query whatever the item count.
+func (d *DiffEngine) blockHashesByItem(ctx context.Context, projectID, stream string) (map[string][]platstore.BlockHashRow, error) {
+	rows, err := d.contentStore.ListBlockHashes(ctx, projectID, stream)
 	if err != nil {
-		return venue.TreeItem{}, err
+		return nil, err
 	}
+	byItem := make(map[string][]platstore.BlockHashRow)
+	for _, r := range rows {
+		byItem[r.ItemName] = append(byItem[r.ItemName], r)
+	}
+	return byItem, nil
+}
+
+// treeItem reduces one item's hash rows to its tree entry.
+func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
 	ti := venue.TreeItem{Path: itemName}
-	for _, sb := range blocks {
-		if sb == nil || sb.Block == nil {
-			continue
-		}
+	for _, r := range rows {
 		// The durable key, matching what a producer computes and what a prune
-		// is expressed in. Falling back to the row id keeps a block stored
-		// before durable keying addressable.
-		key := sb.SourceID
-		if key == "" {
-			key = sb.Block.ID
-		}
-		ti.Keys = append(ti.Keys, key)
-		ti.Content = append(ti.Content, sb.ContentHash)
-		ti.Context = append(ti.Context, sb.ContextHash)
-		ti.Record = append(ti.Record, model.ComputeRecordHash(sb.ContentHash, sb.ContextHash, sb.SourceRevision))
+		// is expressed in.
+		ti.Keys = append(ti.Keys, r.Key())
+		ti.Content = append(ti.Content, r.ContentHash)
+		ti.Context = append(ti.Context, r.ContextHash)
+		ti.Record = append(ti.Record, model.ComputeRecordHash(r.ContentHash, r.ContextHash, r.SourceRevision))
 	}
-	return ti, nil
+	return ti
 }
 
 // TreeRootHash folds a tree to one value, so a producer holding a warm mirror

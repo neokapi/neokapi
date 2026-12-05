@@ -553,6 +553,14 @@ func (s *EventEmittingStore) GetBlockStats(ctx context.Context, projectID, strea
 	return s.inner.GetBlockStats(ctx, projectID, stream)
 }
 
+func (s *EventEmittingStore) CountItemBlocks(ctx context.Context, projectID, stream string) (map[string]store.ItemBlockTotals, error) {
+	return s.inner.CountItemBlocks(ctx, projectID, stream)
+}
+
+func (s *EventEmittingStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]store.BlockHashRow, error) {
+	return s.inner.ListBlockHashes(ctx, projectID, stream)
+}
+
 func (s *EventEmittingStore) ListPendingReview(ctx context.Context, query store.PendingReviewQuery) ([]store.PendingReviewRef, int, error) {
 	return s.inner.ListPendingReview(ctx, query)
 }

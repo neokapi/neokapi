@@ -1522,6 +1522,76 @@ func (s *SQLiteStore) GetBlockStats(ctx context.Context, projectID, stream strin
 	return result, nil
 }
 
+// CountItemBlocks aggregates each item's blocks and translatable source words
+// in SQL, as the Postgres store does.
+func (s *SQLiteStore) CountItemBlocks(ctx context.Context, projectID, stream string) (map[string]platstore.ItemBlockTotals, error) {
+	stream = storeutil.DefaultStream(stream)
+
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item_name, count(*),
+			COALESCE(sum(CASE WHEN translatable THEN word_count ELSE 0 END), 0)
+		 FROM blocks WHERE project_id = ? AND stream = ?
+		 GROUP BY item_name`, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("count item blocks: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]platstore.ItemBlockTotals{}
+	for rows.Next() {
+		var name string
+		var t platstore.ItemBlockTotals
+		if err := rows.Scan(&name, &t.Blocks, &t.Words); err != nil {
+			return nil, fmt.Errorf("scan item blocks: %w", err)
+		}
+		out[name] = t
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	legacy, err := s.db.QueryContext(ctx,
+		`SELECT item_name, source_json FROM blocks
+		 WHERE project_id = ? AND stream = ? AND translatable AND word_count IS NULL`,
+		projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("count legacy item words: %w", err)
+	}
+	defer legacy.Close()
+	for legacy.Next() {
+		var name, sourceJSON string
+		if err := legacy.Scan(&name, &sourceJSON); err != nil {
+			return nil, fmt.Errorf("scan legacy item words: %w", err)
+		}
+		t := out[name]
+		t.Words += model.CountWordsInRunsJSON(sourceJSON)
+		out[name] = t
+	}
+	return out, legacy.Err()
+}
+
+// ListBlockHashes reads the stream's identity and hash columns in one query.
+func (s *SQLiteStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]platstore.BlockHashRow, error) {
+	stream = storeutil.DefaultStream(stream)
+
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision
+		 FROM blocks b WHERE b.project_id = ? AND b.stream = ?
+		 ORDER BY b.item_name, `+bstore.BlockIDOrder, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("list block hashes: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.BlockHashRow
+	for rows.Next() {
+		var r platstore.BlockHashRow
+		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision); err != nil {
+			return nil, fmt.Errorf("scan block hash: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 func (s *SQLiteStore) DeleteBlock(ctx context.Context, projectID, stream, blockID string) error {
 	stream = storeutil.DefaultStream(stream)
 	tx, err := s.db.BeginTx(ctx, nil)

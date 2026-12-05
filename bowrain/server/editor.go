@@ -1410,26 +1410,18 @@ func editorBuildProjectItems(ctx context.Context, cs store.ContentStore, projID,
 		return nil, nil, fmt.Errorf("list items: %w", err)
 	}
 
+	// One aggregate answers every item's counts, so the detail view decodes
+	// no block and costs the same few queries whatever the project's size.
+	totals, err := cs.CountItemBlocks(ctx, projID, stream)
+	if err != nil {
+		return nil, nil, fmt.Errorf("count item blocks: %w", err)
+	}
+
 	itemCounts := map[string]int{}
 	out := make([]ProjectItemResponse, 0, len(items))
 
 	for _, item := range items {
-		blocks, err := cs.GetBlocks(ctx, store.BlockQuery{
-			ProjectID: projID,
-			Stream:    stream,
-			ItemName:  item.Name,
-		})
-		if err != nil {
-			return nil, nil, fmt.Errorf("get blocks for %q: %w", item.Name, err)
-		}
-
-		wordCount := 0
-		for _, sb := range blocks {
-			if sb.Block.Translatable {
-				wordCount += model.CountWords(sb.Block.SourceText())
-			}
-		}
-
+		t := totals[item.Name]
 		out = append(out, ProjectItemResponse{
 			ID:           item.ID,
 			Name:         item.Name,
@@ -1438,8 +1430,8 @@ func editorBuildProjectItems(ctx context.Context, cs store.ContentStore, projID,
 			Type:         item.ItemType,
 			CollectionID: item.CollectionID,
 			Size:         0,
-			BlockCount:   len(blocks),
-			WordCount:    wordCount,
+			BlockCount:   t.Blocks,
+			WordCount:    t.Words,
 		})
 		itemCounts[item.CollectionID]++
 	}

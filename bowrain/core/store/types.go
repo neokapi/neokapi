@@ -96,7 +96,7 @@ type BlockQuery struct {
 	// target side of Text. It names a locale-only target variant ("fr"), the
 	// variant the editor writes. Empty leaves both filters source-only.
 	TargetLocale string
-	// Status keeps only blocks whose TargetLocale target sits in one bucket —
+	// Status keeps only blocks whose TargetLocale target sits in one bucket:
 	// BlockStatusNotStarted, BlockStatusDraft, BlockStatusTranslated or
 	// BlockStatusEstablished. Empty keeps every bucket.
 	Status string
@@ -238,7 +238,7 @@ type PendingReviewQuery struct {
 	Locales []string
 	// CollectionID narrows the queue to the items of one collection. Nil
 	// imposes no constraint; a non-nil empty string selects the items belonging
-	// to no collection — the ungrouped bucket the dashboard rollups also name.
+	// to no collection, the ungrouped bucket the dashboard rollups also name.
 	// A pointer rather than a string because the empty collection is a scope,
 	// not the absence of one.
 	CollectionID *string
@@ -327,7 +327,7 @@ type Collection struct {
 	// ContextHash is the hash of the context entry this row was reconciled
 	// from (core/venue.ComputeContextEntryHash). It is what makes a
 	// re-push idempotent: an entry arriving with an unchanged hash leaves the
-	// row — and its UpdatedAt — untouched.
+	// row and its UpdatedAt untouched.
 	ContextHash string `json:"context_hash,omitempty"`
 
 	// Preview is where this collection's strings can be read in place: the
@@ -504,7 +504,7 @@ type ChangeSet struct {
 }
 
 // ---------------------------------------------------------------------------
-// Assets (binary media content — Bowrain AD-007)
+// Assets (binary media content, Bowrain AD-007)
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
@@ -512,7 +512,7 @@ type ChangeSet struct {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Pulse Dashboard Types (public activity dashboard — Bowrain AD-017)
+// Pulse Dashboard Types (public activity dashboard, Bowrain AD-017)
 // ---------------------------------------------------------------------------
 
 // PulseOverview is the top-level response for a workspace's public dashboard.
@@ -637,7 +637,7 @@ type PulseHeatmapDay struct {
 
 // BlockStatRow is a lightweight projection of a block for dashboard aggregation.
 // It avoids full deserialization of source segments, target segments, properties,
-// and annotations — only the fields needed for word/block counting are included.
+// and annotations. Only the fields needed for word/block counting are included.
 type BlockStatRow struct {
 	ItemName      string   // which item (file) this block belongs to
 	Translatable  bool     // whether the block is translatable
@@ -647,6 +647,33 @@ type BlockStatRow struct {
 	// a review decision (Edition.Status at reviewed or above on the lifecycle
 	// ladder). Used to derive per-locale ship states without deserializing runs.
 	ApprovedLocales []string
+}
+
+// ItemBlockTotals is one item's block count and the source words of its
+// translatable blocks.
+type ItemBlockTotals struct {
+	Blocks int
+	Words  int
+}
+
+// BlockHashRow is a block's identity and hash columns: what a sync tree or an
+// item hash is folded from.
+type BlockHashRow struct {
+	ItemName       string
+	ID             string
+	SourceID       string
+	ContentHash    string
+	ContextHash    string
+	SourceRevision string
+}
+
+// Key is the block's durable key: its source id, or its row id for a block
+// stored before durable keying.
+func (r BlockHashRow) Key() string {
+	if r.SourceID != "" {
+		return r.SourceID
+	}
+	return r.ID
 }
 
 // ---------------------------------------------------------------------------
@@ -693,7 +720,7 @@ type LocaleTranslationStats struct {
 	// carries a review decision (Edition.Status established).
 	ApprovedBlocks int `json:"approved_blocks"`
 	// FailingChecks counts translated blocks whose target for this locale fails
-	// the project's ship gate — a rule-based check with error severity, OR a
+	// the project's ship gate: a rule-based check with error severity, OR a
 	// terminology violation (a forbidden/competitor term used, or a mandated preferred/
 	// approved rendering missing). Only computed for locales at full coverage in
 	// some scope (checks cannot promote an under-covered locale, so the expensive
@@ -706,8 +733,8 @@ type LocaleTranslationStats struct {
 	// producers that do not grade terminology leave it 0 (omitted from JSON).
 	TermsNotCheckedBlocks int `json:"terms_not_checked_blocks,omitempty"`
 	// StaleBlocks counts this scope's (block, locale) pairs whose recorded
-	// decision blessed source wording the block no longer carries — the basis
-	// the decision names against the block's current content hash. A stale pair
+	// decision blessed source wording the block no longer carries, found by comparing the basis
+	// the decision names with the block's current content hash. A stale pair
 	// withholds the scope from shipping whether or not any coverage bar was
 	// declared (see DeriveShipState). Additive: producers that do not grade the
 	// basis leave it 0 (omitted from JSON).
@@ -895,7 +922,7 @@ type ItemTranslationStats struct {
 // Channel and Coordinates project what the collection row already persists, so
 // a consumer can group the rollup by the point in context space the content
 // occupies without a second round trip. Both are omitted for a collection that
-// declares neither — including the ungrouped bucket.
+// declares neither, the ungrouped bucket included.
 type CollectionTranslationStats struct {
 	CollectionID   string `json:"collection_id"`
 	CollectionName string `json:"collection_name"`
@@ -925,8 +952,8 @@ type CollectionTranslationStats struct {
 }
 
 // DecisionStore is the optional capability of a content store that keeps the
-// decision ledger (Bowrain side of core/state). Optional — assert for it —
-// so every existing ContentStore fake keeps compiling; both real stores
+// decision ledger (Bowrain side of core/state). It is optional, so
+// callers assert for it and every existing ContentStore fake keeps compiling; both real stores
 // implement it.
 type DecisionStore interface {
 	// UpsertUnitDecisions records decisions idempotently, keyed by
@@ -945,13 +972,12 @@ type DecisionStore interface {
 	// equality join and never a re-derivation. A decision is current while its
 	// basis is the block's source revision, stale when it names another, and
 	// unknown when it names none (BasisStale). Decisions naming a unit this
-	// store holds no block for are omitted — there is nothing to grade them
-	// against.
+	// store holds no block for are omitted, since nothing grades them.
 	TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]DecisionBasisTally, error)
 	// RecordDraftBases stamps each named unit's ledger row with the source the
 	// platform's latest draft of it was made against. The decision half of
 	// the row is never touched, and a unit with no row is not given one: the
-	// stamp qualifies a record, it is not a record on its own. An empty
+	// stamp only qualifies an existing record. An empty
 	// Basis clears the mark, which is how a rejection puts a unit back in line
 	// for a draft.
 	RecordDraftBases(ctx context.Context, projectID, stream string, drafts []DraftBasis) error
@@ -986,7 +1012,7 @@ type DecisionBasisTally struct {
 	// (model.Edition.Derived) names such a source (AddDerivedStale).
 	Stale int
 	// BasisUnknown counts records that name no basis: a translation written
-	// outside kapi, made from no recorded source. Unknown is never stale —
+	// outside kapi, made from no recorded source. Unknown is never stale:
 	// reading that silence as drift would re-draft a person's translation on
 	// a guess.
 	BasisUnknown int
@@ -1104,8 +1130,8 @@ const (
 )
 
 // ChannelAliasStore is the optional capability of a content store that keeps
-// channel-slug equivalence proposals. Optional — assert for it — so every
-// existing ContentStore fake keeps compiling.
+// channel-slug equivalence proposals. It is optional, so callers
+// assert for it and every existing ContentStore fake keeps compiling.
 type ChannelAliasStore interface {
 	// UpsertChannelAliasProposals records proposals idempotently, keyed by
 	// (workspace, profile, proposed, existing). A proposal a reviewer already
