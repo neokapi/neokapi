@@ -1,6 +1,7 @@
 package event
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -101,17 +102,71 @@ func TestEventEmittingStoreBlocks(t *testing.T) {
 	require.Eventually(t, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
-		return len(events) == 3
+		return len(events) == 2
 	}, 2*time.Second, 10*time.Millisecond)
 
 	mu.Lock()
 	defer mu.Unlock()
-	// 2 updates + 1 delete
+	// One update naming both blocks, then the delete.
+	assert.Equal(t, platev.EventBlockUpdated, events[0].Type)
+	assert.Equal(t, []string{"b1", "b2"}, platev.BlockIDs(events[0]))
+	assert.Equal(t, "2", events[0].Data["block_count"])
+	assert.Empty(t, events[0].Data["block_id"], "a batch of two names no single block")
+	assert.Equal(t, platev.EventBlockDeleted, events[1].Type)
+}
+
+// A write of many blocks announces them in batches of blockEventBatch, and the
+// batches together name every block once. A one-block write still names its
+// block in block_id.
+func TestEventEmittingStoreBlocksInBatches(t *testing.T) {
+	es, bus := newTestEventStore(t)
+	ctx := t.Context()
+
+	var events []platev.Event
+	var mu sync.Mutex
+	bus.Subscribe(platev.EventBlockUpdated, func(e platev.Event) {
+		mu.Lock()
+		events = append(events, e)
+		mu.Unlock()
+	})
+
+	p := &store.Project{Name: "Test", DefaultSourceLanguage: model.LocaleEnglish}
+	require.NoError(t, es.CreateProject(ctx, p))
+
+	const n = 2*blockEventBatch + 500
+	blocks := make([]*model.Block, n)
+	for i := range blocks {
+		blocks[i] = model.NewBlock(fmt.Sprintf("b%05d", i), "text")
+	}
+	require.NoError(t, es.StoreBlocksForItem(ctx, p.ID, "main", "doc.json", blocks))
+	require.NoError(t, es.StoreBlocks(ctx, p.ID, "main", []*model.Block{model.NewBlock("solo", "one")}))
+
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(events) == 4
+	}, 5*time.Second, 10*time.Millisecond)
+
+	mu.Lock()
+	defer mu.Unlock()
+	seen := map[string]int{}
+	for _, ev := range events[:3] {
+		assert.Equal(t, "doc.json", ev.Data["item_name"])
+		for _, id := range platev.BlockIDs(ev) {
+			seen[id]++
+		}
+	}
+	assert.Len(t, seen, n, "the batches name every stored block")
+	for id, times := range seen {
+		require.Equal(t, 1, times, "block %s is named once", id)
+	}
+	assert.Equal(t, "solo", events[3].Data["block_id"])
+	assert.Equal(t, []string{"solo"}, platev.BlockIDs(events[3]))
 }
 
 // The optional capabilities must survive the wrapper. An assertion sees the
 // wrapper's method set, not the inner store's, so a capability the wrapper does
-// not carry explicitly vanishes exactly where the server holds the wrapper —
+// not carry explicitly vanishes exactly where the server holds the wrapper,
 // which is everywhere the HTTP handlers run.
 func TestEventEmittingStoreCarriesOptionalCapabilities(t *testing.T) {
 	es, _ := newTestEventStore(t)

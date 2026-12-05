@@ -16,8 +16,8 @@ var _ store.ItemBlockReplaceStore = (*EventEmittingStore)(nil)
 // publishes each step's events itself.
 //
 // After a replacement commits it publishes what StoreBlocksForItem and
-// PruneItemBlocks publish: block.updated for each stored block, and one
-// block.updated naming the item when the replacement removed blocks.
+// PruneItemBlocks publish: block.updated for each batch of stored blocks, and
+// one block.updated naming the item when the replacement removed blocks.
 func (s *EventEmittingStore) ReplaceItemBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) (int, error) {
 	rs, ok := s.inner.(store.ItemBlockReplaceStore)
 	if !ok {
@@ -60,16 +60,11 @@ func (s *EventEmittingStore) ReplaceItem(ctx context.Context, projectID, stream 
 }
 
 // publishReplacedBlocks publishes what StoreBlocksForItem and PruneItemBlocks
-// publish: block.updated for each stored block, and one block.updated naming
-// the item when the replacement removed blocks.
+// publish: block.updated for each batch of stored blocks, and one
+// block.updated naming the item when the replacement removed blocks.
 func (s *EventEmittingStore) publishReplacedBlocks(ctx context.Context, projectID, itemName string, blocks []*model.Block, removed int) {
-	for _, b := range blocks {
-		s.publish(ctx, platev.Event{
-			Type:      platev.EventBlockUpdated,
-			Source:    "store",
-			ProjectID: projectID,
-			Data:      map[string]string{"block_id": b.ID, "item_name": itemName},
-		})
+	for _, ev := range blockUpdatedEvents(projectID, itemName, blockIDs(blocks)) {
+		s.publish(ctx, ev)
 	}
 	if removed > 0 {
 		s.publish(ctx, platev.Event{

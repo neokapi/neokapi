@@ -41,7 +41,7 @@ webhook delivery live in `bowrain/event`.
 | Event                        | Emitted when                                   |
 | ---------------------------- | ---------------------------------------------- |
 | `block.created`              | A block is stored for the first time           |
-| `block.updated`              | A block is updated                             |
+| `block.updated`              | Blocks are updated. A write of many blocks sends one event per 1,000 blocks, listing them in `block_ids` with their number in `block_count`; a one-block event also names it in `block_id` |
 | `block.deleted`              | A block is deleted                             |
 | `project.created`            | A project is created                           |
 | `project.updated`            | A project is updated                           |
@@ -64,6 +64,7 @@ webhook delivery live in `bowrain/event`.
 | `review.completed`           | A project's review queue is emptied            |
 | `review.decided`             | One block's target is approved, rejected, or un-reviewed |
 | `review.bulk_approved`       | An approve-passing pass promotes a language's passing targets |
+| `review.push_decided`        | A push moves review states in a language: one event per push and language, with the count per decision in `decisions` and the push's `correlation_id` |
 | `source.approval.proposed`   | A push contains a source approval the pusher may not make, and it is sent to a reviewer |
 | `source.approval.accepted` / `source.approval.declined` | A reviewer accepts or declines a proposed source approval |
 | `source.approval.lapsed`     | The source of a proposed approval changes before anyone decides it |

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -520,18 +521,12 @@ func TestPushReviewGovernance_ApprovalWithdrawal(t *testing.T) {
 		assert.Equal(t, string(model.TargetStatusTranslated), d.Status)
 		assert.True(t, jobGovernance(t, deps, "push-job-withdraw-ok").Empty())
 
-		var decided []platev.Event
-		for _, ev := range bus.published() {
-			if ev.Type == platev.EventReviewDecided {
-				decided = append(decided, ev)
-			}
-		}
-		require.Len(t, decided, 1, "one entry for one rung change, however many times the push stated it")
+		decided := pushDecided(t, bus)
+		require.Len(t, decided, 1, "one entry for the push's rungs in the language")
 		assert.Equal(t, "u-reviewer-2", decided[0].Actor)
-		assert.Equal(t, "unreviewed", decided[0].Data["decision"])
+		assert.Equal(t, `{"unreviewed":1}`, decided[0].Data["decisions"],
+			"one rung change, however many times the push stated it")
 		assert.Equal(t, "push", decided[0].Data["via"])
-		assert.Equal(t, string(model.TargetStatusEstablished), decided[0].Before["status"])
-		assert.Equal(t, string(model.TargetStatusTranslated), decided[0].After["status"])
 	})
 
 	t.Run("a rejection of an established target is held to the same permission", func(t *testing.T) {
@@ -671,14 +666,29 @@ func seedHandWritten(t *testing.T, deps *WorkerDeps, projectID, item, author, lo
 	require.NoError(t, deps.ContentStore.StoreBlocks(wctx, projectID, "main", []*model.Block{rows[0].Block}))
 }
 
-// A rung a push moved is a review decision, so it leaves the same audit entry a
-// decision made on the platform leaves: who, which block, which language, and
-// the rungs it moved between. The marker says it arrived by push, because that
-// is the one thing the web entry cannot be confused with.
+// pushDecided is the review.push_decided records a push published, and fails
+// the test if it published any per-target review.decided.
+func pushDecided(t *testing.T, bus *recordingBus) []platev.Event {
+	t.Helper()
+	var decided []platev.Event
+	for _, ev := range bus.published() {
+		switch ev.Type {
+		case platev.EventReviewPushDecided:
+			decided = append(decided, ev)
+		case platev.EventReviewDecided:
+			t.Errorf("a push recorded a per-target review.decided for %s; it records one review.push_decided per language", ev.ResourceID)
+		}
+	}
+	return decided
+}
+
+// The rungs a push moved are review decisions, and the audit trail records
+// them as one entry per language for the push: who, which language, and how
+// many targets moved by which decision. The marker says they arrived by push.
+// The per-target record is the decision ledger.
 //
-// One entry per target. A push states a promotion twice, on the block and in
-// the decision record, and the audit trail records the change rather than the
-// statements of it.
+// A push states a promotion twice, on the block and in the decision record,
+// and the audit trail counts the change rather than the statements of it.
 func TestPushReviewGovernance_AuditsAcceptedRungs(t *testing.T) {
 	const item = "en.json"
 	const locale = "fr"
@@ -713,24 +723,57 @@ func TestPushReviewGovernance_AuditsAcceptedRungs(t *testing.T) {
 			}
 			require.NoError(t, push.run(t, deps, "job-audit-"+tc.name))
 
-			var decided []platev.Event
-			for _, ev := range bus.published() {
-				if ev.Type == platev.EventReviewDecided {
-					decided = append(decided, ev)
-				}
-			}
-			require.Len(t, decided, 1, "one entry for one rung change, however many times the push stated it")
+			decided := pushDecided(t, bus)
+			require.Len(t, decided, 1, "one entry for the push's rungs in the language")
 			ev := decided[0]
 			assert.Equal(t, "u-reviewer", ev.Actor)
 			assert.Equal(t, pid, ev.ProjectID)
-			assert.Equal(t, "block", ev.ResourceType)
-			assert.NotEmpty(t, ev.ResourceID)
+			assert.Equal(t, "locale", ev.ResourceType)
+			assert.Equal(t, locale, ev.ResourceID)
 			assert.Equal(t, locale, ev.Data["locale"])
-			assert.Equal(t, tc.decision, ev.Data["decision"],
-				"the audit label is the one the review surfaces use for the rung")
+			assert.Equal(t, "1", ev.Data["decided"])
+			assert.Equal(t, `{"`+tc.decision+`":1}`, ev.Data["decisions"],
+				"one rung change, labelled as the review surfaces label the rung")
 			assert.Equal(t, "push", ev.Data["via"])
-			assert.Equal(t, string(tc.rung), ev.After["status"])
+			assert.NotEmpty(t, ev.Data["correlation_id"], "the entry names the push's change log rows")
 		})
+	}
+}
+
+// A push of many approved targets is one audit entry, not one per target.
+func TestPushReviewGovernance_AuditsManyRungsAsOneEntry(t *testing.T) {
+	const item = "en.json"
+	const locale = "fr"
+	const n = 300
+
+	deps := newTestWorkerDeps(t)
+	deps.ReviewAuthority = pushAuthority{review: map[string]bool{locale: true}}
+	bus := &recordingBus{}
+	deps.EventBus = bus
+	pid := "gov-audit-many"
+	require.NoError(t, deps.ContentStore.CreateProject(t.Context(),
+		&store.Project{ID: pid, Name: "Audited", DefaultSourceLanguage: "en"}))
+
+	push := governedPush{projectID: pid, actor: "u-reviewer", item: item}
+	for i := range n {
+		unit := fmt.Sprintf("b%03d", i)
+		push.blocks = append(push.blocks, reviewedBlock(unit, "Hello "+unit, locale, "Bonjour "+unit, model.TargetStatusEstablished))
+		push.decisions = append(push.decisions, venue.UnitDecision{
+			ItemName: item, Unit: unit, Variant: locale,
+			Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+			Updated: "2026-09-03T10:00:00Z",
+		})
+	}
+	require.NoError(t, push.run(t, deps, "job-audit-many"))
+
+	decided := pushDecided(t, bus)
+	require.Len(t, decided, 1, "one audit entry for the whole push")
+	assert.Equal(t, strconv.Itoa(n), decided[0].Data["decided"])
+	assert.Equal(t, fmt.Sprintf(`{"approved":%d}`, n), decided[0].Data["decisions"])
+	for i := range n {
+		d, ok := heldDecision(t, deps, pid, fmt.Sprintf("b%03d", i), locale)
+		require.True(t, ok, "the ledger holds each target's decision")
+		require.Equal(t, venue.ReviewStateApproved, d.ReviewState)
 	}
 }
 
