@@ -45,7 +45,7 @@ func commitWithPartsAs(t *testing.T, s *Server, projectID, user string, perms pl
 }
 
 // queuedManifest reads the manifest the commit handed the worker.
-func queuedManifest(t *testing.T, s *Server, rec *httptest.ResponseRecorder) pushCommitManifest {
+func queuedManifest(t *testing.T, s *Server, rec *httptest.ResponseRecorder) pushManifestWhole {
 	t.Helper()
 	var resp struct {
 		PushID string `json:"push_id"`
@@ -59,7 +59,7 @@ func queuedManifest(t *testing.T, s *Server, rec *httptest.ResponseRecorder) pus
 	defer r.Close()
 	raw, err := io.ReadAll(r)
 	require.NoError(t, err)
-	var m pushCommitManifest
+	var m pushManifestWhole
 	require.NoError(t, json.Unmarshal(raw, &m))
 	return m
 }

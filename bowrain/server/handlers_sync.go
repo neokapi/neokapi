@@ -193,15 +193,50 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 	})
 }
 
-// pushCommitManifest is the body of POST /sync/push/commit, and the manifest
-// the push worker reads (jobs.syncPushManifest).
+// pushCommitManifest is the body of POST /sync/push/commit as the handler
+// decodes it. The manifest the push worker reads (jobs.syncPushManifest) has
+// the same members, and pushManifestWhole spells it out.
+//
+// The members split in two. pushCommitHead holds what the handler reads or
+// sets. The parts after it are what the worker reads and the handler passes
+// on. A commit body runs to tens of megabytes, nearly all of it in those
+// parts, so the handler keeps them as the bytes the client sent rather than
+// decoding them and encoding them again (readPushCommit, encodePushManifest).
+// The raw parts are skipped here. The typed ones are decoded, so a body whose
+// tree, scope, property keys or context objects do not decode is refused with
+// the error it always got.
 type pushCommitManifest struct {
-	UploadID  string          `json:"upload_id"`
-	ProjectID string          `json:"project_id"`
-	Stream    string          `json:"stream"`
-	Chunks    []chunkRef      `json:"chunks"`
-	Items     json.RawMessage `json:"items"`
-	ActorID   string          `json:"actor_id"`
+	pushCommitHead
+
+	Items     skippedJSON `json:"items"`
+	Contexts  skippedJSON `json:"contexts"`
+	Decisions skippedJSON `json:"decisions"`
+	Writes    skippedJSON `json:"writes"`
+	// BlockPropertyKeys declares what this producer's readers record, so
+	// the worker knows which stored properties this push is authoritative
+	// about. See core/venue.BlockPropertyKeys.
+	BlockPropertyKeys []string `json:"block_property_keys"`
+	// Scope is the set of paths this push is authoritative over, and Tree
+	// is what the producer read within it: per item, the block keys it
+	// holds and the content hash of each. Together they are how a push says
+	// what is GONE: a deletion sends no block, so the payload cannot say
+	// it, and absence is only an answer inside a declared scope. See
+	// core/venue.Tree and core/venue.Scope.
+	Scope venue.Scope `json:"scope"`
+	Tree  venue.Tree  `json:"tree"`
+	// ContextObjects are the context ledger objects the project's context
+	// lives in, when it lives here. Checked here (names, reach, key) and
+	// stored by the worker in the push's transaction.
+	ContextObjects []apiclient.ContextObjectWire `json:"context_objects"`
+}
+
+// pushCommitHead is the part of the manifest the handler reads or sets.
+type pushCommitHead struct {
+	UploadID  string     `json:"upload_id"`
+	ProjectID string     `json:"project_id"`
+	Stream    string     `json:"stream"`
+	Chunks    []chunkRef `json:"chunks"`
+	ActorID   string     `json:"actor_id"`
 	// ActorTool and ActorTokenID name the tool and its token when a tool
 	// token made the push; ActorID is then the member who issued it. Set
 	// here from the signed-in caller, never from the client.
@@ -215,35 +250,11 @@ type pushCommitManifest struct {
 	ActorReview   *jobs.PushReviewReach `json:"actor_review,omitempty"`
 	WorkspaceSlug string                `json:"workspace_slug"`
 	ConnectorID   string                `json:"connector_id"`
-	// Contexts is the context content type, passed through to the worker
-	// verbatim like Items: this handler validates the transport, the worker
-	// reconciles the content.
-	Contexts json.RawMessage `json:"contexts"`
-	// Decisions is the decisions content type, passed through the same way:
-	// the worker upserts it into the unit_decisions ledger after the chunks.
-	Decisions json.RawMessage `json:"decisions"`
-	// Writes are the edition writes beside the decisions (see
-	// venue.EditionWrite): how each translation the project holds came
-	// to be. Passed through to the worker, which records them.
-	Writes json.RawMessage `json:"writes"`
 	// ExpectedRef is the compare-and-swap assertion: the governance
 	// components this push last observed. Checked here so a client waiting
 	// on `kapi push` is told at once, and again in the worker, which is
 	// where the write actually lands.
 	ExpectedRef ref.Ref `json:"expected_ref"`
-	// BlockPropertyKeys declares what this producer's readers record, so
-	// the worker knows which stored properties this push is authoritative
-	// about. Passed through verbatim like Items; see
-	// core/venue.BlockPropertyKeys.
-	BlockPropertyKeys []string `json:"block_property_keys"`
-	// Scope is the set of paths this push is authoritative over, and Tree
-	// is what the producer read within it: per item, the block keys it
-	// holds and the content hash of each. Together they are how a push says
-	// what is GONE: a deletion sends no block, so the payload cannot say
-	// it, and absence is only an answer inside a declared scope. Passed
-	// through verbatim like Items; see core/venue.Tree and core/venue.Scope.
-	Scope venue.Scope `json:"scope"`
-	Tree  venue.Tree  `json:"tree"`
 	// ContentModelEpoch is the generation this push wrote, recorded on the
 	// stream now that it has been accepted.
 	ContentModelEpoch int `json:"content_model_epoch"`
@@ -260,16 +271,12 @@ type pushCommitManifest struct {
 	Terms           json.RawMessage `json:"terms"`
 	TermsAuthor     string          `json:"terms_author"`
 	TermsOnBehalfOf string          `json:"terms_on_behalf_of"`
-	// ContextObjects are the context ledger objects the project's context
-	// lives in, when it lives here. Checked here (names, reach, key) and
-	// stored by the worker in the push's transaction. ContextKey,
-	// ContextOperations and ContextEvent are set here: the key to bind, the
-	// operations the project did not hold, and the context change the worker
-	// publishes once the push commits.
-	ContextObjects    []apiclient.ContextObjectWire `json:"context_objects"`
-	ContextKey        string                        `json:"context_key"`
-	ContextOperations int                           `json:"context_operations"`
-	ContextEvent      map[string]string             `json:"context_event"`
+	// ContextKey, ContextOperations and ContextEvent are set here: the key
+	// to bind, the context operations the project did not hold, and the
+	// context change the worker publishes once the push commits.
+	ContextKey        string            `json:"context_key"`
+	ContextOperations int               `json:"context_operations"`
+	ContextEvent      map[string]string `json:"context_event"`
 }
 
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.
@@ -279,10 +286,11 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		return err
 	}
 
-	var manifest pushCommitManifest
-	if err := c.Bind(&manifest); err != nil {
+	manifestPtr, parts, err := readPushCommit(c)
+	if err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
+	manifest := *manifestPtr
 	if err := store.ValidateRecipeSettings(manifest.Settings); err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
@@ -324,7 +332,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// components rather than one number.
 	if err := s.assertGovernance(c.Request().Context(), manifest.ProjectID, manifest.Stream,
 		manifest.ExpectedRef,
-		writtenComponents(carriesRecords(manifest.Contexts), carriesDecisions(manifest.Decisions))...); err != nil {
+		writtenComponents(carriesRecords(parts["contexts"]), carriesDecisions(parts["decisions"]))...); err != nil {
 		if resp, ok := governanceConflict(c, err); ok {
 			return resp
 		}
@@ -374,8 +382,12 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 
 	pushID := id.New()
 
-	// Serialize manifest for the worker.
-	manifestJSON, _ := json.Marshal(manifest)
+	// Serialize manifest for the worker: the handler's fields, and the parts
+	// it passes on as the body carried them.
+	manifestJSON, err := encodePushManifest(&manifest.pushCommitHead, parts)
+	if err != nil {
+		return serverErr(c, err)
+	}
 
 	// Store manifest as a blob for the worker to read.
 	ref, err := s.BlobStore.Upload(c.Request().Context(), manifestJSON, storage.UploadOptions{
@@ -426,7 +438,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		"status":  "queued",
 	}
 	// What this request can already say the platform will not accept.
-	if precheck := s.precheckPushVerdicts(c, manifest.Decisions, sourceLanguage); !precheck.Empty() {
+	if precheck := s.precheckPushVerdicts(c, parts["decisions"], sourceLanguage); !precheck.Empty() {
 		resp["governance"] = precheck
 	}
 	if len(appliedSettings) > 0 {
