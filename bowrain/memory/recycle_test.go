@@ -13,7 +13,8 @@ import (
 	fw "github.com/neokapi/neokapi/memory"
 )
 
-// A variant written before the cosmetic key existed gets one in the
+// A variant written before the cosmetic key existed, or under an older key
+// version, gets a current key in the
 // background after the store opens. Opening does not wait for it.
 func TestCosmeticKeyBackfill(t *testing.T) {
 	db := pgtest.NewTestDB(t)
@@ -29,7 +30,8 @@ func TestCosmeticKeyBackfill(t *testing.T) {
 			},
 		}))
 	}
-	_, err = db.ExecContext(t.Context(), "UPDATE tm_variants SET cosmetic_key = NULL WHERE workspace_id = 'ws-backfill'")
+	// One row written before the column, one under an older key version.
+	_, err = db.ExecContext(t.Context(), "UPDATE tm_variants SET cosmetic_key = CASE entry_id WHEN 'e0' THEN 'get started' END WHERE workspace_id = 'ws-backfill'")
 	require.NoError(t, err)
 
 	release := make(chan struct{})
@@ -54,10 +56,10 @@ func TestCosmeticKeyBackfill(t *testing.T) {
 		return out
 	}
 	for _, k := range keys() {
-		assert.False(t, k.Valid, "nothing is filled before the backfill runs")
+		assert.NotContains(t, k.String, cosmeticKeyVersion, "nothing is filled before the backfill runs")
 	}
 
 	close(release)
 	<-reopened.cosmeticFilled
-	assert.Equal(t, []sql.NullString{{String: "get started", Valid: true}, {String: "save {{name}}", Valid: true}}, keys())
+	assert.Equal(t, []sql.NullString{{String: "1:get started", Valid: true}, {String: "1:save {{name}}", Valid: true}}, keys())
 }

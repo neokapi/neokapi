@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
-	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/memory"
 )
@@ -235,7 +234,7 @@ func (tm *PostgresStore) writeVariants(ctx context.Context, r storage.Runner, en
 		if _, err := r.ExecContext(ctx, `INSERT INTO tm_variants
 			(workspace_id, entry_id, locale, coded, plain, struct_key, general_key, cosmetic_key)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			tm.workspaceID, entry.ID, string(loc), string(coded), plain, sk, gk, edit.WordsKey(plain)); err != nil {
+			tm.workspaceID, entry.ID, string(loc), string(coded), plain, sk, gk, storedCosmeticKey(plain)); err != nil {
 			return fmt.Errorf("insert variant %s: %w", loc, err)
 		}
 	}

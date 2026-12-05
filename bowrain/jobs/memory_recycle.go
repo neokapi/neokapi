@@ -189,7 +189,7 @@ func (m exactAndCosmetic) Lookup(ctx context.Context, source *model.Block, sourc
 	src, _ := source.Edition(source.Authoritative(model.AuthorityPolicy{}))
 	limit, opts := widen(opts)
 	matches, err := m.ContentMemory.Lookup(ctx, source, sourceLocale, targetLocale, opts)
-	return narrow(matches, model.FlattenRuns(src.Runs), sourceLocale, limit), err
+	return narrow(matches, model.FlattenRuns(src.Runs), model.RunsText(src.Runs), sourceLocale, targetLocale, limit), err
 }
 
 func (m exactAndCosmetic) LookupSegment(ctx context.Context, source *model.Block, segmentIdx int, sourceLocale, targetLocale model.LocaleID, opts memory.LookupOptions) ([]memory.Match, error) {
@@ -198,13 +198,13 @@ func (m exactAndCosmetic) LookupSegment(ctx context.Context, source *model.Block
 	}
 	limit, opts := widen(opts)
 	matches, err := m.ContentMemory.LookupSegment(ctx, source, segmentIdx, sourceLocale, targetLocale, opts)
-	return narrow(matches, model.FlattenRuns(source.SourceSegmentRuns(segmentIdx)), sourceLocale, limit), err
+	return narrow(matches, model.FlattenRuns(source.SourceSegmentRuns(segmentIdx)), model.RunsText(source.SourceSegmentRuns(segmentIdx)), sourceLocale, targetLocale, limit), err
 }
 
 func (m exactAndCosmetic) LookupText(ctx context.Context, source string, sourceLocale, targetLocale model.LocaleID, opts memory.LookupOptions) ([]memory.Match, error) {
 	limit, opts := widen(opts)
 	matches, err := m.ContentMemory.LookupText(ctx, source, sourceLocale, targetLocale, opts)
-	return narrow(matches, source, sourceLocale, limit), err
+	return narrow(matches, source, source, sourceLocale, targetLocale, limit), err
 }
 
 // widen asks for every match, so narrowing keeps the best of the two kinds
@@ -215,10 +215,15 @@ func widen(opts memory.LookupOptions) (int, memory.LookupOptions) {
 	return limit, opts
 }
 
-func narrow(matches []memory.Match, text string, sourceLocale model.LocaleID, limit int) []memory.Match {
+// narrow keeps the exact and cosmetic matches whose target writes the
+// source text's placeholders (bowrainmemory.SameTextPlaceholders).
+func narrow(matches []memory.Match, text, placeholderText string, sourceLocale, targetLocale model.LocaleID, limit int) []memory.Match {
 	key := edit.WordsKey(text)
 	var out []memory.Match
 	for _, m := range matches {
+		if !bowrainmemory.SameTextPlaceholders(placeholderText, m.Entry.Variant(targetLocale)) {
+			continue
+		}
 		if m.MatchType.IsExact() || (key != "" && edit.WordsKey(m.Entry.VariantText(sourceLocale)) == key) {
 			out = append(out, m)
 		}

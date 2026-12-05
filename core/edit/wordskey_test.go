@@ -66,6 +66,10 @@ func TestPlaceholdersAreNotWords(t *testing.T) {
 		assert.Equal(t, edit.WordsKey(c[0]), edit.WordsKey(c[1]), "%q / %q", c[0], c[1])
 	}
 	assert.Equal(t, []string{"{{name}}", "%1$s", "<b>", "</b>"}, edit.Placeholders("{{ name }} moved %1$s to <b>x</b>"))
+	// Braces around words hold text to translate: an ICU plural branch is not
+	// a placeholder, and neither is its argument list.
+	assert.Empty(t, edit.Placeholders("{count, plural, one {# berth} other {# berths}} at this terminal."))
+	assert.Equal(t, []string{"{vessel}", "{until}"}, edit.Placeholders("{vessel} is alongside until {until}."))
 	assert.Equal(t, []string{"get", "started"}, slicesCollect(edit.Words("Get {{x}} started")))
 }
 

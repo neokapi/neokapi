@@ -235,17 +235,34 @@ func placeholderAt(s string, i int, prev rune) (int, string) {
 }
 
 // closeAt returns the length of rest up to and including the first closer
-// after from, when no brace comes between and the span stays short.
+// after from, when what lies between is a variable name: an identifier, an
+// index or a dotted path, with spacing only around it. Braces around words,
+// such as an ICU plural branch ("{# berths}"), hold text to translate and are
+// not a placeholder.
 func closeAt(rest string, from int, closer string) int {
 	for j := from; j < len(rest) && j < maxPlaceholder; j++ {
-		switch {
-		case strings.HasPrefix(rest[j:], closer):
+		if strings.HasPrefix(rest[j:], closer) {
+			if !isVariableName(strings.TrimSpace(rest[from:j])) {
+				return 0
+			}
 			return j + len(closer)
-		case rest[j] == '{' || rest[j] == '}':
+		}
+		if rest[j] == '{' || rest[j] == '}' {
 			return 0
 		}
 	}
 	return 0
+}
+
+// isVariableName reports whether s is empty ("{}") or made of letters,
+// digits, '_', '.' and '-' only.
+func isVariableName(s string) bool {
+	for _, r := range s {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '.' && r != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // identAt returns the end of an identifier ([A-Za-z_][A-Za-z0-9_]*) starting

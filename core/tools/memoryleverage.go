@@ -327,27 +327,7 @@ func recordWholeBlockMatch(v tool.VariantView, conf *MemoryLeverageConfig, trans
 // belongs, and nothing downstream signals it. Every leverage fill is gated on
 // this, leaving such a block untranslated so the locale falls back to source.
 func fillWouldDropCodes(v tool.VariantView, candidate []model.Run) bool {
-	return model.DiffRunCodes(v.SourceRuns(), candidate).Lossy() || placeholdersDiffer(v.SourceRuns(), candidate)
-}
-
-// placeholdersDiffer reports whether the placeholders written as text in the
-// source and in candidate differ (edit.Placeholders: {{name}}, %s, <b> and the
-// like). A reader that keeps a variable as text rather than an inline code
-// gives DiffRunCodes nothing to compare, so the text is checked as well.
-func placeholdersDiffer(source, candidate []model.Run) bool {
-	count := map[string]int{}
-	for _, p := range edit.Placeholders(model.RunsText(source)) {
-		count[p]++
-	}
-	for _, p := range edit.Placeholders(model.RunsText(candidate)) {
-		count[p]--
-	}
-	for _, n := range count {
-		if n != 0 {
-			return true
-		}
-	}
-	return false
+	return model.DiffRunCodes(v.SourceRuns(), candidate).Lossy()
 }
 
 // fillBreaksTermRules reports whether committing candidate as v's target would
@@ -420,7 +400,7 @@ func leverageBlock(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 		MatchType: matchType,
 		ToolID:    "recycle",
 	})
-	if !model.DiffRunCodes(v.SourceRuns(), targetRuns).Balanced() || placeholdersDiffer(v.SourceRuns(), targetRuns) {
+	if !model.DiffRunCodes(v.SourceRuns(), targetRuns).Balanced() {
 		// The entry's inline codes do not line up with the block's source.
 		// Either direction disqualifies the fill: extra codes would inject
 		// foreign markup, missing codes would silently drop a placeholder the

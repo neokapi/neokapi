@@ -57,19 +57,19 @@ func (tm *PostgresStore) startCosmeticBackfill(ctx context.Context) {
 	}()
 }
 
-// backfillCosmeticKeys fills the cosmetic key (edit.WordsKey of the plain
-// text) of every variant that has none and returns how many it filled. The
-// key follows core/edit's word rules, which SQL cannot express, so it is
-// computed here, a batch at a time. A workspace with nothing left to fill
-// costs one indexed read.
+// backfillCosmeticKeys fills the cosmetic key (storedCosmeticKey) of every
+// variant that has none, or one from an older cosmeticKeyVersion, and returns
+// how many it filled. The key follows core/edit's word rules, which SQL
+// cannot express, so it is computed here, a batch at a time. A workspace with
+// nothing left to fill costs one read of its variants' keys.
 func (tm *PostgresStore) backfillCosmeticKeys(ctx context.Context) (int, error) {
 	const batch = 1000
 	filled := 0
 	for {
 		rows, err := tm.db.QueryContext(ctx, `
 			SELECT entry_id, locale, plain FROM tm_variants
-			WHERE workspace_id = $1 AND cosmetic_key IS NULL
-			LIMIT $2`, tm.workspaceID, batch)
+			WHERE workspace_id = $1 AND (cosmetic_key IS NULL OR cosmetic_key NOT LIKE $3)
+			LIMIT $2`, tm.workspaceID, batch, cosmeticKeyVersion+"%")
 		if err != nil {
 			return filled, fmt.Errorf("read variants without a cosmetic key: %w", err)
 		}
@@ -80,7 +80,7 @@ func (tm *PostgresStore) backfillCosmeticKeys(ctx context.Context) (int, error) 
 				rows.Close()
 				return filled, fmt.Errorf("scan variant without a cosmetic key: %w", err)
 			}
-			ids, locales, keys = append(ids, id), append(locales, loc), append(keys, edit.WordsKey(plain))
+			ids, locales, keys = append(ids, id), append(locales, loc), append(keys, storedCosmeticKey(plain))
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -95,8 +95,8 @@ func (tm *PostgresStore) backfillCosmeticKeys(ctx context.Context) (int, error) 
 			UPDATE tm_variants AS v SET cosmetic_key = u.k
 			FROM unnest($2::text[], $3::text[], $4::text[]) AS u(id, loc, k)
 			WHERE v.workspace_id = $1 AND v.entry_id = u.id AND v.locale = u.loc
-				AND v.cosmetic_key IS NULL`,
-			tm.workspaceID, ids, locales, keys); err != nil {
+				AND (v.cosmetic_key IS NULL OR v.cosmetic_key NOT LIKE $5)`,
+			tm.workspaceID, ids, locales, keys, cosmeticKeyVersion+"%"); err != nil {
 			return filled, fmt.Errorf("fill cosmetic keys: %w", err)
 		}
 		filled += len(ids)
@@ -158,7 +158,8 @@ func (tm *PostgresStore) NewRecycleMemory() *RecycleMemory {
 // recycleQuery is the keys one lookup asks with.
 type recycleQuery struct {
 	plain, structKey, generalKey string
-	cosmetic                     string // edit.WordsKey(plain)
+	cosmetic                     string   // queryCosmeticKey(plain)
+	placeholders                 []string // sorted edit.Placeholders of the source text
 	entities                     []*model.EntityAnnotation
 	modes                        map[fw.MatchMode]bool
 }
@@ -166,18 +167,59 @@ type recycleQuery struct {
 func blockQuery(runs []model.Run, entities []*model.EntityAnnotation) recycleQuery {
 	plain := fw.NormalizeText(model.FlattenRuns(runs))
 	return recycleQuery{
-		plain:      plain,
-		structKey:  fw.NormalizeText(model.RunsStructuralText(runs)),
-		generalKey: fw.NormalizeText(model.RunsGeneralizedText(runs)),
-		cosmetic:   edit.WordsKey(plain),
-		entities:   entities,
-		modes:      fw.MatchModesEnabled(nil),
+		plain:        plain,
+		structKey:    fw.NormalizeText(model.RunsStructuralText(runs)),
+		generalKey:   fw.NormalizeText(model.RunsGeneralizedText(runs)),
+		cosmetic:     queryCosmeticKey(plain),
+		placeholders: textPlaceholders(model.RunsText(runs)),
+		entities:     entities,
+		modes:        fw.MatchModesEnabled(nil),
 	}
 }
 
 func textQuery(text string) recycleQuery {
 	n := fw.NormalizeText(text)
-	return recycleQuery{plain: n, structKey: n, generalKey: n, cosmetic: edit.WordsKey(n), modes: fw.MatchModesEnabled([]fw.MatchMode{fw.MatchModePlain})}
+	return recycleQuery{plain: n, structKey: n, generalKey: n, cosmetic: queryCosmeticKey(n), placeholders: textPlaceholders(text), modes: fw.MatchModesEnabled([]fw.MatchMode{fw.MatchModePlain})}
+}
+
+// cosmeticKeyVersion prefixes every stored cosmetic key. A change to
+// edit.WordsKey changes the keys a lookup asks with, so it must bump this:
+// the backfill then recomputes every key written under the old rules, which
+// would otherwise never match again.
+const cosmeticKeyVersion = "1:"
+
+// storedCosmeticKey is the cosmetic_key a variant's plain text is stored
+// under. A text with no words stores the bare version, which no lookup asks
+// for.
+func storedCosmeticKey(plain string) string {
+	return cosmeticKeyVersion + edit.WordsKey(plain)
+}
+
+// queryCosmeticKey is the key a lookup asks with, or "" for a text with no
+// words, which matches nothing.
+func queryCosmeticKey(plain string) string {
+	k := edit.WordsKey(plain)
+	if k == "" {
+		return ""
+	}
+	return cosmeticKeyVersion + k
+}
+
+// textPlaceholders returns the placeholders a text writes as text
+// (edit.Placeholders), sorted, so two texts compare by the set they carry.
+func textPlaceholders(text string) []string {
+	p := edit.Placeholders(text)
+	slices.Sort(p)
+	return p
+}
+
+// SameTextPlaceholders reports whether a memory target writes the same
+// placeholders as text ({{name}}, %s, <b>) as the source does. A reader that
+// keeps a variable as text gives the inline-code check nothing to compare, so
+// the recycle pass compares the text as well and never reuses an answer that
+// drops, adds or renames one.
+func SameTextPlaceholders(sourceText string, target []model.Run) bool {
+	return slices.Equal(textPlaceholders(sourceText), textPlaceholders(model.RunsText(target)))
 }
 
 func (q recycleQuery) columnKey(column string) string {
@@ -375,6 +417,7 @@ func (m *RecycleMemory) lookup(ctx context.Context, q recycleQuery, sourceLocale
 	opts = fw.ApplyDefaults(opts)
 	q.modes = fw.MatchModesEnabled(opts.MatchModes)
 	locale := model.NormalizeLocale(sourceLocale)
+	target := model.NormalizeLocale(targetLocale)
 	if err := m.ensure(ctx, locale, []recycleQuery{q}); err != nil {
 		return nil, err
 	}
@@ -396,6 +439,11 @@ func (m *RecycleMemory) lookup(ctx context.Context, q recycleQuery, sourceLocale
 				if e.ProjectID == opts.ProjectID {
 					continue
 				}
+			}
+			if !slices.Equal(textPlaceholders(model.RunsText(e.Variant(target))), q.placeholders) {
+				// The answer drops, adds or renames a variable the source
+				// writes as text, which the inline-code check cannot see.
+				continue
 			}
 			out = append(out, e)
 		}

@@ -25,6 +25,9 @@ func recycleMemoryFixture(t *testing.T) *bmemory.PostgresStore {
 		{"exact", "Save changes", "Lagre endringer"},
 		{"cosmetic", "get started", "Kom i gang"},
 		{"near", recycleLongSource, "Velg prosjektet du vil oversette"},
+		// An approved answer that adds a variable the source does not have.
+		{"booked", "Berth booked for {vessel}.", "Kaiplass booket for {vessel} {until}."},
+		{"placeholder", "Project {{name}}", "Prosjekt {{name}}"},
 	} {
 		require.NoError(t, tm.Add(t.Context(), fw.Entry{
 			ID:          e.id,
@@ -46,6 +49,11 @@ func recycleFixtureBlocks() []*venue.StoredBlock {
 		// One word changed in a long sentence: a 98 fuzzy match.
 		"near": "Select the project you want to translate, then open its settings and choose the source languages",
 		"new":  "Delete the workspace",
+		// Exact source, but the answer adds {until}: never reused.
+		"booked": "Berth booked for {vessel}.",
+		// "Project name" has the words of "Project {{name}}" less its
+		// variable: not a cosmetic edit.
+		"projectname": "Project name",
 	} {
 		b := model.NewBlock(id, text)
 		b.SourceLocale = "en"
@@ -73,7 +81,7 @@ func TestRecycleReusesExactAndCosmeticMatchesOnly(t *testing.T) {
 	for _, b := range res.remainder {
 		remainder[b.ID] = true
 	}
-	assert.Equal(t, map[string]bool{"near": true, "new": true}, remainder)
+	assert.Equal(t, map[string]bool{"near": true, "new": true, "booked": true, "projectname": true}, remainder)
 }
 
 // The server's memory answers the pass from a few batched reads; any other
