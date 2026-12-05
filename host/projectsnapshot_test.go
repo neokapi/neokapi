@@ -215,6 +215,11 @@ func TestProjectSnapshot_NoticesAValidityBoundary(t *testing.T) {
 		app.governance = &governanceRun{at: parsed, noted: map[string]bool{}}
 	}
 	at("2098-12-31T10:00:00Z")
+	// The first check of the project writes to the workspace. Where the
+	// workspace keeps no write-ahead log (the storage_oneconn mode and the
+	// browser), that moves workspace.db's modification time, so the run is
+	// too recent to record from. The run after it records.
+	_, _ = cacheCheck(t, app, root, true, nil)
 	_, _ = snapshotCheck(t, app, root)
 	at("2098-12-31T11:00:00Z")
 	_, served := snapshotCheck(t, app, root)
