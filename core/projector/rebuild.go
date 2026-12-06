@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/history"
+	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/workhome"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -58,7 +59,8 @@ func projectionTable(name string) bool {
 	case strings.HasPrefix(name, "tm_"), strings.HasPrefix(name, "tb_"):
 		return !strings.HasSuffix(name, "_migrations")
 	case name == "voice_profiles", name == "voice_profile_versions", name == "surface_profiles", name == "language_allowance", name == "unit_decision",
-		name == "document_adoption", name == "block_history", name == "block_history_op":
+		name == "document_adoption", name == "block_history", name == "block_history_op",
+		name == projectdb.SettingsTable:
 		return true
 	case slices.Contains(workhome.Tables, name):
 		return true

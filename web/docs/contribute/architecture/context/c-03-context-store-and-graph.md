@@ -166,9 +166,9 @@ in [Note: Workspace storage](../../implementation/context/workspace-storage.md).
 />
 
 A write to the terms, the content memory, the voice profiles, the widened
-rules or the decision ledger records an operation carrying the rows it writes
-(`terms.write`, `memory.write`, `voice.write`, `rules.write`,
-`decision.record`), then applies every operation the store has not yet seen and
+rules, the decision ledger or the project's settings records an operation
+carrying the rows it writes (`terms.write`, `memory.write`, `voice.write`,
+`rules.write`, `decision.record`, `settings.write`), then applies every operation the store has not yet seen and
 moves the store's cursor. A write another process made, or one merged in from
 another machine, is applied by the next write. A document adoption is a
 `document.adopt` operation and an applied edit a `content.edit`.

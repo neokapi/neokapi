@@ -140,6 +140,15 @@
       ]
     }
   },
+  "project_setting_migrations": {
+    "1": {
+      "description": "project settings",
+      "identity": "d5ac3da59e3bf53c0d03c18f30690a01",
+      "names": [
+        "project settings"
+      ]
+    }
+  },
   "project_snapshot_migrations": {
     "1": {
       "description": "whole-project results keyed by the fingerprint of their inputs",

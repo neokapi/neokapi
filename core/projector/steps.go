@@ -58,6 +58,10 @@ type step struct {
 
 	// surface.write
 	surfaceStep
+
+	// settings.write
+	PutSettings    map[string]string `json:"put_settings,omitempty"`
+	DeleteSettings []string          `json:"delete_settings,omitempty"`
 }
 
 // stamp fills every timestamp the store would take from the clock with the
@@ -258,6 +262,8 @@ func (p *Projector) applyStep(ctx context.Context, kind string, s step) error {
 			return errNoSubsystem
 		}
 		return state.ApplyAdoptions(ctx, p.st.Raw, s.Adoptions)
+	case KindSettings:
+		return p.applySettings(ctx, s)
 	}
 	return fmt.Errorf("projector: %q is not an operation kind the projector applies", kind)
 }

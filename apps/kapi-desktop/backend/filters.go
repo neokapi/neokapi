@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/storage/filelock"
 )
 
@@ -161,12 +162,21 @@ func (a *App) editFilters(tabID string, createShared bool, edit func(*filterSett
 	if err != nil {
 		return err
 	}
+	var settings *projector.Settings
 	if db != nil {
 		unlock, err := lockFilters(db.ContextPath() + ".filters.lock")
 		if err != nil {
 			return err
 		}
 		defer unlock()
+		// The shared filters are a project setting, written through the
+		// projector like every other part of the context store.
+		root, _ := projectRoot(op)
+		p, err := a.hostEngine().Projector(context.Background(), root)
+		if err != nil {
+			return err
+		}
+		settings = p.Settings()
 	}
 	previous, err := readFilterSettings(layout, db)
 	if err != nil {
@@ -174,7 +184,7 @@ func (a *App) editFilters(tabID string, createShared bool, edit func(*filterSett
 	}
 	next := previous
 	edit(&next)
-	return next.persist(layout, db, previous, createShared)
+	return next.persist(layout, settings, previous, createShared)
 }
 
 func lockFilters(path string) (func(), error) {
@@ -210,7 +220,7 @@ func readFilterSettings(layout project.Layout, db *projectdb.DB) (filterSettings
 }
 
 // A scope change writes the destination before removing the source. Both locks stay held through rollback.
-func (s filterSettings) persist(layout project.Layout, db *projectdb.DB, previous filterSettings, sharedFirst bool) error {
+func (s filterSettings) persist(layout project.Layout, db *projector.Settings, previous filterSettings, sharedFirst bool) error {
 	sharedChanged := !reflect.DeepEqual(s.shared, previous.shared)
 	if reflect.DeepEqual(s.local, previous.local) {
 		if sharedChanged {
@@ -296,8 +306,12 @@ func readSharedFilters(db *projectdb.DB) ([]ProjectFilter, error) {
 	return filters, nil
 }
 
-// writeSharedFilters replaces the shared filters in the project's context store.
-func writeSharedFilters(db *projectdb.DB, filters []ProjectFilter) error {
+// writeSharedFilters replaces the shared filters in the project's context
+// store, as a project setting written through the projector.
+func writeSharedFilters(db *projector.Settings, filters []ProjectFilter) error {
+	if db == nil {
+		return errors.New("the project has no context store for shared filters")
+	}
 	if filters == nil {
 		filters = []ProjectFilter{}
 	}
@@ -305,7 +319,7 @@ func writeSharedFilters(db *projectdb.DB, filters []ProjectFilter) error {
 	if err != nil {
 		return err
 	}
-	return db.PutSetting(context.Background(), projectdb.SettingSavedFilters, string(data))
+	return db.Put(context.Background(), projectdb.SettingSavedFilters, string(data))
 }
 
 func withoutFilter(filters []ProjectFilter, filterID string) []ProjectFilter {

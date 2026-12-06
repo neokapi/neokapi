@@ -12,4 +12,5 @@ import (
 // every migration of them.
 func TestMigrationLedgerRecord(t *testing.T) {
 	storage.RecordOrCheckLedger(t, "core", metaMigrationsTable, metaMigrations, storage.CoreShippedLedgers())
+	storage.RecordOrCheckLedger(t, "core", settingsMigrationsTable, settingsMigrations, storage.CoreShippedLedgers())
 }

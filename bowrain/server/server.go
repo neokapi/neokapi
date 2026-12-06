@@ -1925,6 +1925,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// Navigation over the project's context graph: /:ws/:id/context/neighbours,
 	// /similar and /map, the answers `kapi context` gives locally.
 	s.registerContextNavRoutes(g)
+	s.registerPinnedRoutes(g)
 	// Decide: the questions about a project's suggestions, answered by a
 	// member, and the workspace's queue of them.
 	s.registerRulesDecideRoutes(g)

@@ -153,8 +153,8 @@ func TestFilterEditPreservesBothStoresOnFailure(t *testing.T) {
 	before := getFilters(t, app, "t")
 	db, err := app.projectStore(app.getOpenProject("t"))
 	require.NoError(t, err)
-	_, err = db.Raw().ExecContext(t.Context(), `CREATE TRIGGER refuse_filter_edits BEFORE INSERT ON store_meta
-		WHEN NEW.key = 'setting.saved-filters' BEGIN SELECT RAISE(ABORT, 'read-only setting'); END`)
+	_, err = db.Raw().ExecContext(t.Context(), `CREATE TRIGGER refuse_filter_edits BEFORE INSERT ON project_setting
+		WHEN NEW.name = 'saved-filters' BEGIN SELECT RAISE(ABORT, 'read-only setting'); END`)
 	require.NoError(t, err)
 
 	for _, filter := range []ProjectFilter{*personal, *shared} {

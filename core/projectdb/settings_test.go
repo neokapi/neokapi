@@ -8,11 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/projectdb"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // A project setting is written in one checkout and read in another: it lives
-// in the project's context store, and never in a checkout's projection.
+// in the project's context store, written through the projector, and never in
+// a checkout's projection.
 func TestSetting_SharedByEveryCheckoutOfTheProject(t *testing.T) {
 	base := t.TempDir()
 	ws, err := workspace.OpenLocal(t.Context(), filepath.Join(base, "workspaces", "default"))
@@ -27,13 +29,18 @@ func TestSetting_SharedByEveryCheckoutOfTheProject(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ok, "an unwritten setting reads as absent")
 
-	require.NoError(t, first.PutSetting(ctx, projectdb.SettingSavedFilters, `[{"id":"a"}]`))
+	writeFirst, err := projector.ForProject(ws, "prj_settings", first)
+	require.NoError(t, err)
+	writeSecond, err := projector.ForProject(ws, "prj_settings", second)
+	require.NoError(t, err)
+
+	require.NoError(t, writeFirst.Settings().Put(ctx, projectdb.SettingSavedFilters, `[{"id":"a"}]`))
 	got, ok, err := second.Setting(ctx, projectdb.SettingSavedFilters)
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.JSONEq(t, `[{"id":"a"}]`, got)
 
-	require.NoError(t, second.PutSetting(ctx, projectdb.SettingSavedFilters, `[]`))
+	require.NoError(t, writeSecond.Settings().Put(ctx, projectdb.SettingSavedFilters, `[]`))
 	got, _, err = first.Setting(ctx, projectdb.SettingSavedFilters)
 	require.NoError(t, err)
 	assert.Equal(t, `[]`, got, "a write replaces the value")
