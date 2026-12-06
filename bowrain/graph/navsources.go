@@ -167,9 +167,9 @@ func (h decisionHealth) FileHealth(ctx context.Context) ([]contextnav.FileHealth
 }
 
 // decisionReader reads one decision from the server's ledger, one row per
-// question (UnitDecisionReader). The server keeps no operation log of its voice
-// profiles and terms, so it offers no ContextHistory: the decision context
-// reports the decision and says the reconstruction is unavailable.
+// question (UnitDecisionReader). The reconstruction is ProjectContext's
+// (History), which the route adds when the project has a governance document
+// and an operation log.
 type decisionReader struct {
 	reader    platstore.UnitDecisionReader
 	projectID string

@@ -18,9 +18,11 @@ import (
 // approval records its governing fingerprint through, so the fingerprint it
 // predicts is the one an approval made after the change would record.
 //
-// The server holds no recipe. It evaluates an added term rule, and answers a
-// move or a voice change as not evaluable rather than guessing what a recipe
-// it has never seen would resolve to.
+// It answers a project whose stream holds no governance document, or whose
+// context holds no operation log; ProjectContext.Impact answers the rest. It
+// evaluates an added term rule, and answers a move or a voice change as not
+// evaluable rather than guessing what a recipe it has not received would
+// resolve to.
 type ImpactGovernance struct {
 	Content platstore.ContentStore
 	// Binding carries the project-wide half of the binding: the stores, the
@@ -34,7 +36,7 @@ func (g ImpactGovernance) ResolveChange(ctx context.Context, change contextnav.C
 	case contextnav.ChangeTermRule:
 	case contextnav.ChangeMove, contextnav.ChangeVoice:
 		return &contextnav.GovernanceDelta{Unsupported: fmt.Sprintf(
-			"the server holds no recipe, so it cannot apply a %s; run `kapi context impact` in a checkout of the project", change.Kind)}, nil
+			"the server holds no governance document and operation log for this project, so it cannot apply a %s; push from a checkout of the project, or run `kapi context impact` there", change.Kind)}, nil
 	default:
 		return &contextnav.GovernanceDelta{Unsupported: fmt.Sprintf("the server cannot evaluate a %s change", change.Kind)}, nil
 	}

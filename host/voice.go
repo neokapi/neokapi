@@ -12,6 +12,7 @@ import (
 
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/governing"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/profile/packs"
@@ -486,18 +487,9 @@ func (a *App) resolveVoiceForGovernance(ctx context.Context, root string, store 
 		return nil, "", false, err
 	}
 
-	// The recipe's match enters the shared chain at the collection tier. No
-	// store is passed: every tier this caller binds carries an already-loaded
-	// profile, because a recipe's `profile:` name was resolved against the local
-	// store above (matching id, then slug, then name — which
-	// Store.GetProfile does not do).
-	resolved, err := coreprofile.ResolveProfileFromContext(ctx, coreprofile.ResolveContext{
-		CollectionProfile: profile,
-		CollectionConfig:  map[string]string{coreprofile.PropertyChannel: rc.Channel},
-		Locale:            model.LocaleID(opts.Locale),
-		Channel:           opts.Channel,
-		Persona:           opts.Persona,
-	}, nil)
+	// The recipe's match enters the shared chain at the collection tier
+	// (governing.ComposeVoice), as it does on every venue.
+	resolved, err := governing.ComposeVoice(ctx, profile, rc, opts.Locale, opts.Channel, opts.Persona)
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -538,31 +530,14 @@ func (a *App) LoadCollectionVoice(ctx context.Context, proj *project.KapiProject
 //
 // The profile comes from the project's voice store in the user's workspace,
 // selected by name: the profile the recipe binds, or for a profile that binds
-// none, the stored profile named after it. A `voice.yaml` in the checkout
-// selects nothing; `kapi store import` reads one into the store.
-func (a *App) loadVoiceAtGovernance(ctx context.Context, root string, store coreprofile.Store, rc *project.ResolvedGovernance) (*coreprofile.VoiceProfile, string, bool, error) {
-	if rc == nil {
-		return nil, "", false, nil
-	}
-	if p, ok := profileVoiceByName(ctx, store, rc); ok {
-		return p, "store:" + p.ID, true, nil
-	}
-	return a.loadBoundVoiceProfile(ctx, rc.Voice, root, store, rc.VoiceField)
-}
-
-// profileVoiceByName answers a matched profile that binds no `voice:` of its
-// own with the stored voice profile of the same name, ahead of the project
-// default. The name is the recipe's profile key and the profile is the store's,
-// and both travel with the project, so every checkout resolves the same voice.
-func profileVoiceByName(ctx context.Context, store coreprofile.Store, rc *project.ResolvedGovernance) (*coreprofile.VoiceProfile, bool) {
-	if rc.Profile == "" || rc.VoiceField != project.DefaultVoiceField {
-		return nil, false
-	}
-	p, err := lookupProfileIn(ctx, store, rc.Profile)
-	if err != nil {
-		return nil, false
-	}
-	return p, true
+// none, the stored profile named after it (governing.LoadVoice, the ladder
+// every venue loads through). A `voice.yaml` in the checkout selects nothing;
+// `kapi store import` reads one into the store.
+func (a *App) loadVoiceAtGovernance(ctx context.Context, _ string, store coreprofile.Store, rc *project.ResolvedGovernance) (*coreprofile.VoiceProfile, string, bool, error) {
+	return governing.LoadVoice(ctx, store, rc, governing.VoiceOptions{
+		Lookup:  lookupProfileIn,
+		NotHeld: boundVoiceNotHeld,
+	})
 }
 
 // VoiceConventionalName is the voice profile's filename at a conventional
@@ -574,32 +549,6 @@ func profileVoiceByName(ctx context.Context, store coreprofile.Store, rc *projec
 // that profile's. A per-profile scope belongs in the path, not in the filename.
 // `kapi store import` is the one reader of either file.
 const VoiceConventionalName = "voice.yaml"
-
-// loadBoundVoiceProfile turns a resolved voice binding into a VoiceProfile,
-// out of the project's voice store. Returns found=false when the binding is nil
-// (nothing bound at this point, nor project-wide). field names the recipe key
-// the binding came from, and a `profile:` the store does not hold is an error
-// that names it (boundVoiceNotHeld).
-func (a *App) loadBoundVoiceProfile(ctx context.Context, bv *project.VoiceBinding, root string, store coreprofile.Store, field string) (*coreprofile.VoiceProfile, string, bool, error) {
-	if bv == nil {
-		return nil, "", false, nil
-	}
-	switch {
-	case bv.Pack != "":
-		p, err := packs.Load(bv.Pack)
-		if err != nil {
-			return nil, "", false, err
-		}
-		return p, "pack:" + bv.Pack, true, nil
-	case bv.Profile != "":
-		p, err := lookupProfileIn(ctx, store, bv.Profile)
-		if err != nil {
-			return nil, "", false, boundVoiceNotHeld(field, bv.Profile, err)
-		}
-		return p, "store:" + bv.Profile, true, nil
-	}
-	return nil, "", false, nil
-}
 
 // lookupStoreProfile finds a profile in the voice store this command resolves,
 // by ID or by name.
@@ -613,30 +562,15 @@ func (a *App) lookupStoreProfile(cmd Command, name string) (*coreprofile.VoicePr
 }
 
 // lookupProfileIn finds a profile in a voice store by ID, slugged name, then
-// case-insensitive name. A nil store — no project, and no standalone file on
-// disk — reads as profile-not-found.
-func lookupProfileIn(ctx context.Context, store coreprofile.Store, name string) (*coreprofile.VoiceProfile, error) {
-	notFound := voiceProfileNotFound(name)
-	if store == nil {
-		return nil, notFound
+// case-insensitive name (governing.LookupProfile). A nil store — no project,
+// and no standalone file on disk — reads as profile-not-found, worded with
+// what can put a profile there.
+func lookupProfileIn(ctx context.Context, store governing.ProfileReader, name string) (*coreprofile.VoiceProfile, error) {
+	p, err := governing.LookupProfile(ctx, store, name)
+	if errors.Is(err, governing.ErrVoiceProfileNotFound) {
+		return nil, voiceProfileNotFound(name)
 	}
-
-	if p, gerr := store.GetProfile(ctx, name); gerr == nil {
-		return p, nil
-	}
-	if p, gerr := store.GetProfile(ctx, slugify(name)); gerr == nil {
-		return p, nil
-	}
-	profiles, lerr := store.ListProfiles(ctx, LocalScope)
-	if lerr != nil {
-		return nil, lerr
-	}
-	for _, p := range profiles {
-		if strings.EqualFold(p.Name, name) {
-			return p, nil
-		}
-	}
-	return nil, notFound
+	return p, err
 }
 
 // BuildVoiceProvider resolves an LLM provider from --provider/--api-key/

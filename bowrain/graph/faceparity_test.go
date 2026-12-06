@@ -115,7 +115,7 @@ func TestFaceParity_ServerImpactMatchesTheRecord(t *testing.T) {
 
 	move, err := contextnav.Impact(ctx, src, contextnav.Change{Kind: contextnav.ChangeMove, Collection: "App", To: fixture.NavPoint})
 	require.NoError(t, err)
-	assert.False(t, move.Evaluated, "the server holds no recipe to move a collection in")
+	assert.False(t, move.Evaluated, "without the project's operation log the server resolves no move")
 }
 
 // Explain, asked of the server's own sources over the pushed fixture and the
