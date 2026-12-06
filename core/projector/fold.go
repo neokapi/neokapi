@@ -56,6 +56,14 @@ type TermsFold struct {
 	RelationStreams map[string]string
 	// Widened holds the concepts a person put in force across the workspace.
 	Widened map[string]bool
+	// Touched holds every concept an admitted write put or deleted, and
+	// TouchedRelations every relation: what the log holds an account of,
+	// whether or not the concept stands at the end of it.
+	Touched          map[string]bool
+	TouchedRelations map[string]bool
+	// ScopeTouched holds every concept an admitted rules.write widened or
+	// narrowed.
+	ScopeTouched map[string]bool
 	// Suggestions are the writes the gate refused that nothing has kept or
 	// dropped since, in log order.
 	Suggestions []workspace.Op
@@ -153,6 +161,7 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 	out := &TermsFold{
 		Streams: map[string]string{}, Revisions: map[string]string{},
 		RelationStreams: map[string]string{}, Widened: map[string]bool{},
+		Touched: map[string]bool{}, TouchedRelations: map[string]bool{}, ScopeTouched: map[string]bool{},
 	}
 	rels := map[string]terms.ConceptRelation{}
 	pending := map[string]workspace.Op{}
@@ -177,11 +186,13 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 				for _, r := range s.WidenRules {
 					if id, ok := strings.CutPrefix(r.ID, RuleKindConcept+":"); ok && r.Kind == RuleKindConcept {
 						out.Widened[id] = true
+						out.ScopeTouched[id] = true
 					}
 				}
 				for _, rid := range s.NarrowRules {
 					if id, ok := strings.CutPrefix(rid, RuleKindConcept+":"); ok {
 						delete(out.Widened, id)
+						out.ScopeTouched[id] = true
 					}
 				}
 				continue
@@ -193,19 +204,23 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 					c.CreatedAt = prev.CreatedAt
 				}
 				held[c.ID] = c
+				out.Touched[c.ID] = true
 				out.Streams[c.ID] = s.Stream
 				out.Revisions[c.ID] = op.ID
 			}
 			for _, id := range s.DeleteConcepts {
+				out.Touched[id] = true
 				delete(held, id)
 				delete(out.Streams, id)
 				delete(out.Revisions, id)
 			}
 			for _, r := range s.PutRelations {
 				rels[r.ID] = r
+				out.TouchedRelations[r.ID] = true
 				out.RelationStreams[r.ID] = s.Stream
 			}
 			for _, id := range s.DeleteRelations {
+				out.TouchedRelations[id] = true
 				delete(rels, id)
 				delete(out.RelationStreams, id)
 			}

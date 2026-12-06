@@ -370,6 +370,23 @@ person widens it (`projector.WidenConcept`). A project no push has bound holds
 no log, and while a workspace has one, its store writes the rows directly and
 records each write in the logs it can reach.
 
+Rows written before every write was recorded can hold what no log accounts
+for. Before the venue first replaces the rows from the fold, it records these
+in its own segment, as the rows hold them (`termslog` seeding):
+
+- A concept no log mentions is put in each project it applies in.
+- A concept the rows hold for the whole workspace, with no widening or
+  narrowing in any log, is widened.
+- A relation no log mentions is put where both of its concepts stand.
+- A concept only a log holds is deleted when its terms match exactly one
+  concept no log mentions. The venue's id stands, since bindings and decisions
+  name it.
+
+Seeding again records nothing. A row it cannot account for, such as two
+concepts a checkout's copy matches equally, keeps the workspace writing its
+rows directly. The venue logs the reason, and the rebuild route answers 409
+with it.
+
 Each operation passes the one policy function at fold time, under its recorded
 actor and that member's role where the write lands: the project for a term or
 a voice profile, the workspace for a widening. A person who may make the

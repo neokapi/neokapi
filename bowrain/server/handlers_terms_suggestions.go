@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -204,6 +205,15 @@ func (s *Server) HandleRebuildTerms(c *echo.Context) error {
 	}
 	if !ok {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: "the workspace's terms are not recorded in the projects' logs"})
+	}
+	conflicts, err := rec.Conflicts(ctx, tb)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if len(conflicts) > 0 {
+		// The rows stay as written: folding the logs would lose or duplicate
+		// what they hold.
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: termslog.ErrUnaccounted.Error() + ": " + strings.Join(conflicts, "; ")})
 	}
 	if err := rec.MaterializeStore(ctx, tb); err != nil {
 		return serverErr(c, err)

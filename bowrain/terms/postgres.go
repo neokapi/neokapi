@@ -45,9 +45,10 @@ type PostgresStore struct {
 // records, by the workspace's id, which the caller resolved.
 type Recorder interface {
 	// Projected reports whether the store's rows are what the logs fold to,
-	// which holds once every project of the workspace has a log. Until then
-	// the store writes its rows directly, and RecordTerms only records.
-	Projected(ctx context.Context, q storage.Runner) (bool, error)
+	// which holds once every project of the workspace has a log and the logs
+	// can account for every row. Until then the store writes its rows
+	// directly, and RecordTerms only records.
+	Projected(ctx context.Context, store *PostgresStore) (bool, error)
 	RecordTerms(ctx context.Context, tx storage.Runner, store *PostgresStore, w Write) error
 }
 
@@ -77,7 +78,7 @@ func (tb *PostgresStore) projected(ctx context.Context) (bool, error) {
 	if tb.recorder == nil {
 		return false, nil
 	}
-	return tb.recorder.Projected(ctx, tb.run())
+	return tb.recorder.Projected(ctx, tb)
 }
 
 // record hands one write the store made directly to the recorder, on tx, for a
