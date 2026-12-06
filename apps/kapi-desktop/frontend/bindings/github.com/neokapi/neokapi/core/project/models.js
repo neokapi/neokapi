@@ -1899,7 +1899,7 @@ export class Profile {
         }
         if (/** @type {any} */(false)) {
             /**
-             * ValidFrom and ValidTo bound the profile's governance in time — from when
+             * ValidFrom and ValidTo bound the profile's governance in time, from when
              * until when this profile is the one in force. Recipe-declared as a date
              * (`YYYY-MM-DD`) or an RFC3339 instant, parsed and range-checked at load;
              * empty is unbounded. The window is the same half-open model terms and graph
