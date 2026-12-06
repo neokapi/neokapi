@@ -403,14 +403,12 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		return err
 	}
 
-	// The governance document is read here, so a document this build cannot
-	// resolve from refuses the push before anything is stored or queued.
-	if len(manifest.Governance) > 0 && string(manifest.Governance) != "null" {
-		if _, err := project.DecodeGovernance(manifest.Governance); err != nil {
-			return apiErr(c, http.StatusBadRequest, "invalid governance document: "+err.Error())
-		}
-	} else {
-		manifest.Governance = nil
+	// The governance document is read and authorized here, so a document
+	// this build cannot resolve from, or one the pusher may not put in
+	// force, refuses the push before anything is stored or queued.
+	governanceFrom, refused, err := s.acceptPushGovernance(c, &manifest)
+	if refused || err != nil {
+		return err
 	}
 
 	appliedSettings, refusedSettings, err := s.applyRecipeSettings(c, manifest.ProjectID, manifest.Stream, manifest.Settings)
@@ -462,6 +460,10 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		}
 	}
 
+	if len(manifest.Governance) > 0 {
+		s.auditGovernance(c, manifest.ProjectID, manifest.Stream, pushID, governanceFrom, project.GovernanceDigest(manifest.Governance))
+	}
+
 	// Raise the stream's model generation to the one this push carried, now
 	// that it is accepted. On commit rather than at init: a push that
 	// negotiated and then failed must not close a stream to producers whose
@@ -486,6 +488,87 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		resp["settings_refused"] = refusedSettings
 	}
 	return c.JSON(http.StatusAccepted, resp)
+}
+
+// acceptPushGovernance reads the governance document a push commit carries
+// and decides whether the pusher may put it in force. A document the stream
+// holds already is dropped from the manifest: it changes nothing and needs no
+// permission. Any other document needs one of the permissions that govern the
+// project's context (governingPermissions), as the context ledger does, and
+// one that loosens what the held document puts in force
+// (store.GovernanceLoosens) needs manage_project, as a loosening recipe
+// setting does. It refuses, writing the answer, a document over
+// store.MaxGovernanceDocument, one this build cannot read, or one the pusher
+// may not put in force. from is the digest of the document it replaces, empty
+// for the stream's first.
+func (s *Server) acceptPushGovernance(c *echo.Context, m *pushCommitManifest) (from string, refused bool, err error) {
+	if len(m.Governance) == 0 || string(m.Governance) == "null" {
+		m.Governance = nil
+		return "", false, nil
+	}
+	if len(m.Governance) > store.MaxGovernanceDocument {
+		return "", true, apiErr(c, http.StatusRequestEntityTooLarge, fmt.Sprintf(
+			"the governance document is %d bytes, more than the %d a push may carry", len(m.Governance), store.MaxGovernanceDocument))
+	}
+	next, err := project.DecodeGovernance(m.Governance)
+	if err != nil {
+		return "", true, apiErr(c, http.StatusBadRequest, "invalid governance document: "+err.Error())
+	}
+	ctx := c.Request().Context()
+	var held *store.ProjectGovernance
+	if r, ok := store.Governance(s.ContentStore); ok {
+		if held, err = r.GetProjectGovernance(ctx, m.ProjectID, m.Stream); err != nil {
+			return "", true, serverErr(c, err)
+		}
+	}
+	digest := project.GovernanceDigest(m.Governance)
+	if held != nil && held.Digest == digest {
+		m.Governance = nil
+		return "", false, nil
+	}
+	if perms, _ := c.Get("project_permissions").(platauth.Permission); perms&governingPermissions == 0 {
+		if err := s.requirePermission(c, governingPermissions); err != nil {
+			return "", true, err
+		}
+	}
+	if held == nil {
+		return "", false, nil
+	}
+	heldProject, err := store.DecodeGovernance(held)
+	if err != nil {
+		// A held document this build cannot read: the push replaces it.
+		return held.Digest, false, nil //nolint:nilerr // an unreadable held document constrains nothing
+	}
+	if loosens := store.GovernanceLoosens(heldProject, next); len(loosens) > 0 && !hasPermission(c, platauth.PermManageProject) {
+		s.emitAuthzDenied(c, platauth.PermManageProject, "governance_loosens")
+		return "", true, c.JSON(http.StatusForbidden, ErrorResponse{
+			Error:   "the recipe loosens the governance the project holds, which needs manage_project: " + strings.Join(loosens, "; "),
+			Message: "Ask someone who may manage the project to push this recipe, or keep the limits and voices it holds.",
+			Details: strings.Join(loosens, "\n"),
+		})
+	}
+	return held.Digest, false, nil
+}
+
+// auditGovernance records that a push replaces a stream's governance
+// document: the pusher, the stream, the push and the digests before and after.
+// It is recorded when the push is accepted, as a recipe setting a push changes
+// is, and the push's transaction writes the document.
+func (s *Server) auditGovernance(c *echo.Context, projectID, stream, pushID, from, to string) {
+	workspaceID := ""
+	if proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID); err == nil && proj != nil {
+		workspaceID = proj.WorkspaceID
+	}
+	s.emitAudit(c, auditEvent{
+		Type:         platev.EventProjectSettingChanged,
+		WorkspaceID:  workspaceID,
+		ProjectID:    projectID,
+		ResourceType: "project_governance",
+		ResourceID:   stream,
+		Data:         map[string]string{"stream": stream, "source": "push", "push_id": pushID},
+		Before:       map[string]string{"governance_digest": from},
+		After:        map[string]string{"governance_digest": to},
+	})
 }
 
 // settingsPusher describes the caller of a push for the recipe-settings
