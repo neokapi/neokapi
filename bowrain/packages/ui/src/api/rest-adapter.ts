@@ -3860,7 +3860,11 @@ export class RestApiAdapter implements ApiAdapter {
     const params = new URLSearchParams({ decision });
     if (query.stream) params.set("stream", query.stream);
     if (query.limit) params.set("limit", String(query.limit));
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/decision?${params}`);
+    const answer = await this.fetchJSON<DecisionContextAnswer>(
+      `${this.projectEp(workspaceSlug, projectId)}/context/decision?${params}`,
+    );
+    // An older server sends an empty list as null; the page reads lists.
+    return { ...answer, changes: answer.changes ?? [], since: answer.since ?? [] };
   }
 
   async getContextImpact(

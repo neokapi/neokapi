@@ -782,6 +782,23 @@ const projectFeedRoute = createRoute({
   },
 });
 
+// One feed entry's own feed: the nodes a push, a review summary or a context
+// change touched.
+const projectFeedEntryRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "p/$projectId/s/$stream/feed/$entry",
+  component: lazyRouteComponent(
+    () => import("./workspace/project-feed-entry"),
+    "ProjectFeedEntryRoute",
+  ),
+  pendingComponent: TablePageSkeleton,
+  loader: async ({ context: { queryClient, api, activeWorkspace }, params }) => {
+    await queryClient.ensureQueryData(
+      projectQueryOptions(api, activeWorkspace.slug, params.projectId, params.stream),
+    );
+  },
+});
+
 // A project's pinned collections. `collection` selects one, so its link is
 // how a member shares it.
 const projectPinnedRoute = createRoute({
@@ -1245,6 +1262,7 @@ const routeTree = rootRoute.addChildren([
     automationsRoute,
     runsRoute,
     projectFeedRoute,
+    projectFeedEntryRoute,
     projectPinnedRoute,
     connectorsRoute,
     contextRoute.addChildren([

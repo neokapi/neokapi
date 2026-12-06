@@ -2,8 +2,11 @@
 // decision was made beside what governs now, rule by rule, the operations
 // recorded since, and what a re-draft would receive. A venue that cannot
 // reconstruct the context at the decision's instant says so, and every row
-// it cannot answer reads "Not available here" rather than a guess.
+// it cannot answer reads "Not available here" rather than a guess. An
+// approval whose context has moved says so above the comparison, with the
+// re-draft beside it; a queued re-draft names its job.
 
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { Badge, Button, SimpleTooltip, When, cn } from "@neokapi/ui-primitives";
 import { useResource } from "@neokapi/concept-ui";
@@ -14,6 +17,7 @@ import type {
   DecisionContextAnswer,
   GoverningContext,
   NeighboursAnswer,
+  RedraftResult,
   RelationSubject,
   Shelf,
 } from "../types";
@@ -28,8 +32,11 @@ export interface DecisionFocusProps {
   pager?: (relation: string) => (offset: number) => Promise<Shelf>;
   /** Hand the decision back to a person. Absent, the button is drawn disabled. */
   onSendBack?: () => void;
-  /** Draft the translation again under the context now. Absent, drawn disabled. */
-  onRedraft?: () => void;
+  /**
+   * Draft the translation again under the context now. Absent, drawn
+   * disabled. A promise of the queued job turns the button into a queued state.
+   */
+  onRedraft?: () => Promise<RedraftResult | void> | void;
   actions?: ReactNode;
 }
 
@@ -111,9 +118,12 @@ function DecidedUnder({ ctx }: { ctx: DecisionContextAnswer }) {
           <tbody>
             {RULES.map((rule) => {
               const change = moved.get(rule);
-              const then = change?.from ?? ruleValue(ctx.then, rule);
-              const now = change?.to ?? ruleValue(ctx.now, rule);
               const known = ctx.then !== undefined && ctx.now !== undefined;
+              // The comparison diffs the limit in force; with no change listed
+              // it is the same limit at approval and now.
+              const same = rule === "constraints" && known ? t("Unchanged") : undefined;
+              const then = change?.from ?? ruleValue(ctx.then, rule) ?? same;
+              const now = change?.to ?? ruleValue(ctx.now, rule) ?? same;
               return (
                 <tr key={rule} className="border-t" data-rule={rule}>
                   <td className="py-2 pr-3">{ruleLabel(rule)}</td>
@@ -214,14 +224,16 @@ function RedraftReceives({ ctx }: { ctx: DecisionContextAnswer }) {
 function ActionButton({
   onClick,
   variant,
+  disabled,
   children,
 }: {
   onClick?: () => void;
   variant: "warning" | "default";
+  disabled?: boolean;
   children: ReactNode;
 }) {
   const button = (
-    <Button size="sm" variant={variant} onClick={onClick} disabled={!onClick}>
+    <Button size="sm" variant={variant} onClick={onClick} disabled={!onClick || disabled}>
       {children}
     </Button>
   );
@@ -231,6 +243,62 @@ function ActionButton({
     <SimpleTooltip content={t("Not available on this venue yet")}>
       <span>{button}</span>
     </SimpleTooltip>
+  );
+}
+
+/** Where a re-draft stands on this page. */
+type RedraftState =
+  | { state: "idle" }
+  | { state: "busy" }
+  | { state: "queued"; job?: RedraftResult }
+  | { state: "failed"; error: string };
+
+function RedraftStatus({ redraft }: { redraft: RedraftState }) {
+  if (redraft.state === "queued") {
+    return (
+      <p className="text-[11px] text-muted-foreground" data-testid="redraft-queued" role="status">
+        {redraft.job
+          ? t("Re-draft queued as job {id}. The draft lands in review when it is done.", {
+              id: redraft.job.job_id,
+            })
+          : t("Re-draft queued. The draft lands in review when it is done.")}
+      </p>
+    );
+  }
+  if (redraft.state === "failed") {
+    return (
+      <p className="text-[11px] text-destructive" role="alert">
+        {redraft.error}
+      </p>
+    );
+  }
+  return null;
+}
+
+/** The stale approval: the context it was approved under has moved. */
+function StaleApproval({
+  ctx,
+  redraftButton,
+}: {
+  ctx: DecisionContextAnswer;
+  redraftButton: ReactNode;
+}) {
+  return (
+    <section
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/60 bg-warning/10 p-3"
+      data-testid="stale-approval"
+    >
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="text-sm font-medium">{t("Approved under an older context")}</p>
+        <p className="text-[11px] text-muted-foreground">
+          {t(
+            "{count, plural, one {# rule has} other {# rules have}} moved since approval. A re-draft drafts the translation again under the rules in force now.",
+            { count: ctx.changes_total || ctx.changes.length },
+          )}
+        </p>
+      </div>
+      {redraftButton}
+    </section>
   );
 }
 
@@ -249,6 +317,32 @@ export function DecisionFocus({
     [source, subject.ref.id],
   );
   const decision = ctx.data?.decision;
+  const [redraft, setRedraft] = useState<RedraftState>({ state: "idle" });
+  const runRedraft = onRedraft
+    ? async () => {
+        setRedraft({ state: "busy" });
+        try {
+          const job = await onRedraft();
+          setRedraft({ state: "queued", job: job || undefined });
+        } catch (err) {
+          setRedraft({ state: "failed", error: err instanceof Error ? err.message : String(err) });
+        }
+      }
+    : undefined;
+  const redraftButton = (
+    <ActionButton
+      variant="default"
+      onClick={runRedraft ? () => void runRedraft() : undefined}
+      disabled={redraft.state === "busy" || redraft.state === "queued"}
+    >
+      {redraft.state === "queued"
+        ? t("Re-draft queued")
+        : redraft.state === "busy"
+          ? t("Queueing…")
+          : t("Re-draft")}
+    </ActionButton>
+  );
+  const stale = ctx.data?.check === "differs";
 
   const title = (
     <div className="flex flex-wrap items-center gap-2">
@@ -272,9 +366,7 @@ export function DecisionFocus({
       <ActionButton variant="warning" onClick={onSendBack}>
         {t("Send back")}
       </ActionButton>
-      <ActionButton variant="default" onClick={onRedraft}>
-        {t("Re-draft")}
-      </ActionButton>
+      {!stale && redraftButton}
     </div>
   );
 
@@ -291,6 +383,7 @@ export function DecisionFocus({
             )}
           </p>
         )}
+        <RedraftStatus redraft={redraft} />
       </NodeCard>
       {!source.decisionContext ? null : ctx.loading ? (
         <PaneSkeleton rows={4} />
@@ -299,6 +392,7 @@ export function DecisionFocus({
       ) : ctx.data ? (
         <>
           <NoteStrip notes={ctx.data.notes ?? []} className="mb-0" />
+          {stale && <StaleApproval ctx={ctx.data} redraftButton={redraftButton} />}
           <div className={cn("grid items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3")}>
             <div className="@2xl:col-span-2">
               <DecidedUnder ctx={ctx.data} />

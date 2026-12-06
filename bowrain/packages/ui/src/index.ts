@@ -1346,3 +1346,5 @@ export type { PulseSettingsProps } from "./components/pulse";
 export { ProjectFeedView, projectFeedKey } from "./project-feed/ProjectFeedView";
 export { FeedCard, FeedAvatar, FeedPreview } from "./project-feed/FeedCard";
 export type { ProjectFeedViewProps } from "./project-feed/ProjectFeedView";
+export { FeedTouchedView, TOUCHING_KINDS } from "./project-feed/FeedTouchedView";
+export type { FeedTouchedViewProps } from "./project-feed/FeedTouchedView";

@@ -27,6 +27,8 @@ export interface ImpactPreviewProps {
   initial?: Partial<{ term: string; replacement: string; locale: string }>;
   /** Apply the previewed change. Absent, Apply is drawn disabled. */
   onApply?: (change: ImpactChange) => void;
+  /** Why Apply is disabled, as its tooltip, when the surface cannot apply. */
+  applyNote?: string;
   className?: string;
 }
 
@@ -166,7 +168,13 @@ function Result({ answer, onlyChanged }: { answer: ImpactAnswer; onlyChanged: bo
   );
 }
 
-export function ImpactPreview({ source, initial, onApply, className }: ImpactPreviewProps) {
+export function ImpactPreview({
+  source,
+  initial,
+  onApply,
+  applyNote,
+  className,
+}: ImpactPreviewProps) {
   const [kind, setKind] = useState<Kind>("term_rule");
   const [fields, setFields] = useState<Record<string, string>>({
     term: initial?.term ?? "",
@@ -303,7 +311,9 @@ export function ImpactPreview({ source, initial, onApply, className }: ImpactPre
                 {onApply ? (
                   apply
                 ) : (
-                  <SimpleTooltip content={t("A person applies the change through a change set")}>
+                  <SimpleTooltip
+                    content={applyNote ?? t("A person applies the change through a change set")}
+                  >
                     <span>{apply}</span>
                   </SimpleTooltip>
                 )}

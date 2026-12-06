@@ -207,7 +207,8 @@ func DecisionContext(ctx context.Context, src Sources, req DecisionContextReques
 
 	changes := diffGoverning(then, now)
 	ans.ChangesTotal = len(changes)
-	ans.Changes = changes[:min(len(changes), limit)]
+	// A copy, so no change reads as an empty list rather than null on the wire.
+	ans.Changes = append([]ContextChange{}, changes[:min(len(changes), limit)]...)
 
 	ops, total, err := src.History.OperationsSince(ctx, d.At, limit)
 	if err != nil {

@@ -76,6 +76,8 @@ export function shelfTitle(relation: string, subject: NodeKind): string {
       return t("Same place and kind");
     case "similar_wording":
       return t("Similar wording");
+    case "previous_versions":
+      return t("Previous versions");
     case "same_terms":
       return t("Same terms");
     default:

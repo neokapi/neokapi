@@ -9,6 +9,7 @@ import { isBannedStatus } from "@neokapi/concept-ui";
 import type { TermStatus } from "@neokapi/concept-ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { NavItem, NodeKind, RelationSubject, Shelf } from "../types";
+import { History } from "lucide-react";
 import { KIND_ICON, shelfTitle } from "./labels";
 import { lastSegment, nodeLabel, pointAxes } from "./model";
 
@@ -69,7 +70,8 @@ export function ShelfRow({
   relation: string;
   onOpen: (ref: RelationSubject) => void;
 }) {
-  const Icon = KIND_ICON[item.ref.kind];
+  // A previous version is listed on a shelf but is not a node, so it has no kind mark.
+  const Icon = KIND_ICON[item.ref.kind] ?? History;
   const facts: string[] = [];
   if (item.ref.kind === "block") {
     if (item.kind) facts.push(item.kind);
