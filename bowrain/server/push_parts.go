@@ -102,10 +102,8 @@ func (s *Server) acceptPushLedger(c *echo.Context, m *pushCommitManifest) (bool,
 	if len(m.ContextObjects) == 0 {
 		return false, nil
 	}
-	if perms, _ := c.Get("project_permissions").(platauth.Permission); perms&contextObjectWritePermission == 0 {
-		if err := s.requirePermission(c, contextObjectWritePermission); err != nil {
-			return true, err
-		}
+	if err := s.requirePushPermission(c); err != nil {
+		return true, err
 	}
 	batch, refused, err := contextBatchOf(c, m.ContextObjects)
 	if refused || err != nil {

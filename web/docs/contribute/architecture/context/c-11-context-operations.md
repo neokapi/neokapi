@@ -361,8 +361,34 @@ operation a checkout records for the same write (`projector.TermsWrite`,
 transaction. An approval made at the venue records the fingerprint folded from
 the log, so the decision context reconstructs it as a checkout's.
 
-The venue's own stores are kept beside the log as read models for queries and
-are not yet rebuilt from it.
+The venue's terms store is a projection of its projects' logs, as a
+checkout's is of its own, once every project of the workspace has a log. A
+write to it is checked against the rows, recorded, and then folded
+(`projector.FoldTerms`); `termslog.Log` is the one writer of the rows. A concept
+applies in the projects whose logs hold it, and across the workspace once a
+person widens it (`projector.WidenConcept`). A project no push has bound holds
+no log, and while a workspace has one, its store writes the rows directly and
+records each write in the logs it can reach.
+
+Each operation passes the one policy function at fold time, under its recorded
+actor and that member's role where the write lands: the project for a term or
+a voice profile, the workspace for a widening. A person who may make the
+write writes with effect. Any other write, a pushed one included, folds in as
+a suggestion until a person keeps or drops it (`projector.KeepSuggestion`,
+`projector.DropSuggestion`). Every reader of the venue's log reads it through
+this gate (`termslog.ReadGated`): the terms rows, the governing context, the
+decision context, impact and navigation. A concept several projects hold
+changes only for someone who may manage terms in all of them.
+
+An operation is attributed to the member who pushed the copy the venue
+accepted first, and one with no member takes effect only from a segment the
+venue wrote itself. Versions of a concept in two projects are ordered by when
+the venue accepted them, never by the ids a client chose. Pushing needs a
+permission that writes to the project; a member who can only view it pushes
+nothing.
+
+The venue's voice profiles are recorded in the log on every write and read by
+folding it, and their store is not yet rebuilt from it.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
 from the log (`projector.SettingsAsOf`). Pinned collections are settings, and

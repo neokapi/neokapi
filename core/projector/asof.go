@@ -3,7 +3,6 @@ package projector
 import (
 	"context"
 	"slices"
-	"sort"
 	"time"
 
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -62,38 +61,16 @@ func projectOps(ctx context.Context, log LogReader, key workspace.ProjectKey, ki
 // The concepts come back sorted by id, the order the terms store lists them
 // in, with the shadow namespace left out as the store's listing leaves it out.
 func ConceptsAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time) ([]terms.Concept, error) {
-	ops, err := projectOps(ctx, log, key, KindTerms, at)
+	fold, err := FoldTerms(ctx, log, key, at, nil)
 	if err != nil {
 		return nil, err
 	}
-	held := map[string]terms.Concept{}
-	for _, op := range ops {
-		steps, _, err := decodeSteps(ctx, log, op)
-		if err != nil {
-			return nil, err
-		}
-		for _, s := range steps {
-			s.stamp(op.At)
-			for _, c := range s.PutConcepts {
-				c = terms.NormalizedConcept(c)
-				if prev, ok := held[c.ID]; ok && !prev.CreatedAt.IsZero() {
-					c.CreatedAt = prev.CreatedAt
-				}
-				held[c.ID] = c
-			}
-			for _, id := range s.DeleteConcepts {
-				delete(held, id)
-			}
+	out := make([]terms.Concept, 0, len(fold.Concepts))
+	for _, c := range fold.Concepts {
+		if !terms.IsShadowID(c.ID) {
+			out = append(out, c)
 		}
 	}
-	out := make([]terms.Concept, 0, len(held))
-	for id, c := range held {
-		if terms.IsShadowID(id) {
-			continue
-		}
-		out = append(out, c)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
 }
 

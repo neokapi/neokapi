@@ -1,0 +1,281 @@
+package termslog
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/partjoin"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+)
+
+// The server's log, read through the review gate. Every reader of a project's
+// log on the server reads it through ReadProjectLog and Gate.Admit: the terms
+// read model, the governing context it resolves, the decision context, impact
+// and navigation. A store write its pusher could not make is applied nowhere.
+// It is a suggestion, listed beside the log, or nothing.
+
+// Entry is one operation of a project's log with where the server accepted
+// it: the segment it was read from, the writer that segment is named under,
+// the member who pushed it, and its place in the order the server accepted
+// operations in.
+type Entry struct {
+	Op       workspace.Op
+	Segment  string
+	Writer   string
+	PushedBy platstore.Pusher
+	// AcceptedAt is when the server stored the segment, in nanoseconds, and
+	// Accepted the operation's place in the project's accepted order.
+	AcceptedAt int64
+	Accepted   int64
+}
+
+// ObjectReader reads a project's context objects.
+type ObjectReader interface {
+	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
+	GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error)
+}
+
+// segmentCache holds decoded segments by project, key and name. A segment is
+// never replaced, so a name read once is never read again.
+var segmentCache sync.Map
+
+type cachedSegment struct {
+	ops      []workspace.Op
+	pushedBy platstore.Pusher
+	pushedAt int64
+}
+
+// ReadProjectLog reads a project's log: each operation once, as the copy the
+// server accepted first, attributed to the segment that copy came from, and
+// numbered in the order the server accepted operations (segments by the
+// instant each was stored, then by name, then by position).
+func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key workspace.ProjectKey) ([]Entry, error) {
+	names, err := r.ListContextObjects(ctx, projectID, workspace.RemoteLogDir)
+	if err != nil {
+		return nil, err
+	}
+	type seg struct {
+		name string
+		cachedSegment
+	}
+	segs := make([]seg, 0, len(names))
+	for _, name := range names {
+		ck := partjoin.NUL(projectID, string(key), name)
+		if v, ok := segmentCache.Load(ck); ok {
+			segs = append(segs, seg{name, v.(cachedSegment)})
+			continue
+		}
+		obj, err := r.GetContextObject(ctx, projectID, name)
+		if err != nil {
+			return nil, err
+		}
+		ops, err := workspace.DecodeSegment(obj.Data, key)
+		if err != nil {
+			return nil, fmt.Errorf("termslog: segment %s: %w", name, err)
+		}
+		c := cachedSegment{ops: ops, pushedBy: obj.PushedBy, pushedAt: obj.PushedAt.UnixNano()}
+		segmentCache.Store(ck, c)
+		segs = append(segs, seg{name, c})
+	}
+	slices.SortFunc(segs, func(a, b seg) int {
+		if a.pushedAt != b.pushedAt {
+			if a.pushedAt < b.pushedAt {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.name, b.name)
+	})
+	seen := map[string]bool{}
+	var out []Entry
+	for _, s := range segs {
+		writer := segmentWriter(s.name)
+		for _, op := range s.ops {
+			if seen[op.ID] {
+				continue
+			}
+			seen[op.ID] = true
+			out = append(out, Entry{Op: op, Segment: s.name, Writer: writer, PushedBy: s.pushedBy, AcceptedAt: s.pushedAt, Accepted: int64(len(out) + 1)})
+		}
+	}
+	return out, nil
+}
+
+// segmentWriter is the writer id a segment is named under.
+func segmentWriter(name string) string {
+	rest := strings.TrimPrefix(name, workspace.RemoteLogDir)
+	rest = strings.TrimPrefix(rest, "/")
+	writer, _, _ := strings.Cut(rest, "/")
+	return writer
+}
+
+// Gate is the review gate over a project's log: the one policy function
+// applied to each store write's attributed actor, with that member's
+// permission where the write lands.
+type Gate struct {
+	// Project resolves a member's permissions on a project.
+	Project Permissions
+	// Workspace resolves a member's permissions on the workspace, which a
+	// widening needs, since it lands in every project.
+	Workspace func(ctx context.Context, userID string) (platauth.Permission, error)
+}
+
+// gated reports whether an operation kind writes a store the gate governs.
+func gated(kind string) bool {
+	return kind == projector.KindTerms || kind == projector.KindVoice || kind == projector.KindRules
+}
+
+// Admit splits a project's log into the operations that take effect and the
+// suggestions: store writes the gate refused that no admitted keep or drop
+// has resolved. Operations that write no governed store pass as they are.
+func (g *Gate) Admit(ctx context.Context, projectID string, entries []Entry) (admitted []Entry, suggestions []workspace.Op) {
+	cache := map[string]platauth.Permission{}
+	wsCache := map[string]platauth.Permission{}
+	perm := func(user string) platauth.Permission {
+		if p, ok := cache[user]; ok {
+			return p
+		}
+		var p platauth.Permission
+		if g.Project != nil {
+			p, _ = g.Project(ctx, projectID, user)
+		}
+		cache[user] = p
+		return p
+	}
+	wsPerm := func(user string) platauth.Permission {
+		if p, ok := wsCache[user]; ok {
+			return p
+		}
+		var p platauth.Permission
+		if g.Workspace != nil {
+			p, _ = g.Workspace(ctx, user)
+		}
+		wsCache[user] = p
+		return p
+	}
+	pending := map[string]workspace.Op{}
+	var order []string
+	for _, e := range entries {
+		if !gated(e.Op.Kind) {
+			admitted = append(admitted, e)
+			continue
+		}
+		if !g.admits(e, perm, wsPerm) {
+			pending[e.Op.ID] = e.Op
+			order = append(order, e.Op.ID)
+			continue
+		}
+		admitted = append(admitted, e)
+		if cause, ok := resolves(e.Op); ok {
+			delete(pending, cause)
+		}
+	}
+	for _, id := range order {
+		if op, ok := pending[id]; ok {
+			suggestions = append(suggestions, op)
+		}
+	}
+	return admitted, suggestions
+}
+
+// admits decides one store write. An operation with no pusher takes effect
+// only from a segment the server wrote itself; any other is refused.
+func (g *Gate) admits(e Entry, perm, wsPerm func(string) platauth.Permission) bool {
+	if e.PushedBy == (platstore.Pusher{}) {
+		return e.Writer == Writer
+	}
+	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: e.PushedBy.UserID}
+	if e.PushedBy.Tool != "" {
+		actor = contextop.Actor{Kind: contextop.ActorTool, Name: e.PushedBy.Tool, OnBehalfOf: e.PushedBy.UserID}
+	}
+	kind := contextop.KindEdit
+	if e.Op.Kind == projector.KindRules {
+		kind = contextop.KindWiden
+	}
+	if contextop.PersonDecides(contextop.Transition{Actor: actor, Kind: kind, Widening: kind == contextop.KindWiden}) != nil {
+		return false
+	}
+	if e.PushedBy.UserID == "" {
+		return false
+	}
+	switch e.Op.Kind {
+	case projector.KindRules:
+		// A widening lands in every project of the workspace.
+		return wsPerm(e.PushedBy.UserID).Has(platauth.PermManageTerms)
+	case projector.KindVoice:
+		return perm(e.PushedBy.UserID).Has(platauth.PermManageVoice)
+	default:
+		return perm(e.PushedBy.UserID).Has(platauth.PermManageTerms)
+	}
+}
+
+// resolves names the suggestion an operation keeps or drops.
+func resolves(op workspace.Op) (string, bool) {
+	var body struct {
+		Origin projector.Origin `json:"origin"`
+	}
+	if json.Unmarshal(op.Payload, &body) != nil {
+		return "", false
+	}
+	if body.Origin.By != projector.OriginKeep && body.Origin.By != projector.OriginDrop {
+		return "", false
+	}
+	return body.Origin.Cause, body.Origin.Cause != ""
+}
+
+// GatedReader is a project's log as the gate admitted it, for every fold the
+// server runs over it: a store write the gate refused is not in it.
+func GatedReader(r ObjectReader, projectID string, admitted []Entry) projector.LogReader {
+	ops := make([]workspace.Op, 0, len(admitted))
+	for _, e := range admitted {
+		ops = append(ops, e.Op)
+	}
+	workspace.SortOps(ops)
+	for i := range ops {
+		ops[i].Seq = int64(i + 1)
+	}
+	return &gatedLog{ops: ops, r: r, project: projectID}
+}
+
+type gatedLog struct {
+	ops     []workspace.Op
+	r       ObjectReader
+	project string
+}
+
+func (m *gatedLog) Select(_ context.Context, q workspace.OpQuery) ([]workspace.Op, error) {
+	var out []workspace.Op
+	for _, op := range m.ops {
+		if op.Seq <= q.After ||
+			(q.KindPrefix != "" && !strings.HasPrefix(op.Kind, q.KindPrefix)) ||
+			(q.Project != "" && op.Project != q.Project) ||
+			(q.Subject != "" && op.Subject != q.Subject) {
+			continue
+		}
+		out = append(out, op)
+		if q.Limit > 0 && len(out) == q.Limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (m *gatedLog) Blob(ctx context.Context, digest string) ([]byte, error) {
+	obj, err := m.r.GetContextObject(ctx, m.project, workspace.BlobObjectName(digest))
+	if errors.Is(err, platstore.ErrNoContextObject) {
+		return nil, fmt.Errorf("%w: %s", workspace.ErrNoBlob, digest)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return obj.Data, nil
+}

@@ -1,0 +1,251 @@
+package terms
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/neokapi/neokapi/bowrain/storage"
+	fw "github.com/neokapi/neokapi/terms"
+)
+
+// A workspace's terms are a read model of the logs of its projects. A store
+// opened with a recorder (WithRecorder) writes no row itself: each write is
+// checked against the rows, recorded as an operation, and the recorder then
+// brings the rows to what the logs fold to through Replace, the one writer of
+// the terms tables.
+
+// ProjectedConcept is one concept as the logs fold it: the concept, the stream
+// it was last put on, and its revision, which names what it was folded from.
+type ProjectedConcept struct {
+	Concept  fw.Concept
+	Stream   string
+	Revision string
+}
+
+// ProjectedRelation is one relation as the logs fold it.
+type ProjectedRelation struct {
+	Relation fw.ConceptRelation
+	Stream   string
+}
+
+// Projection is a workspace's terms as the logs of its projects fold them.
+type Projection struct {
+	Concepts  []ProjectedConcept
+	Relations []ProjectedRelation
+}
+
+// Replace brings the workspace's terms rows to p: a concept whose revision
+// differs is written again with its terms, one p does not hold is deleted, and
+// the relations are written as p holds them. The workspace's terms revision
+// moves when anything changed. It is the one writer of the terms tables for a
+// store whose writes are recorded.
+func (tb *PostgresStore) Replace(ctx context.Context, p Projection) error {
+	tx, err := tb.begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	held := map[string]string{}
+	rows, err := tx.QueryContext(ctx, `SELECT id, revision FROM tb_concepts WHERE workspace_id = $1`, tb.workspaceID)
+	if err != nil {
+		return fmt.Errorf("read the concepts held: %w", err)
+	}
+	for rows.Next() {
+		var id, rev string
+		if err := rows.Scan(&id, &rev); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("read the concepts held: %w", err)
+		}
+		held[id] = rev
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	changed := false
+	want := map[string]bool{}
+	for _, pc := range p.Concepts {
+		want[pc.Concept.ID] = true
+		if rev, ok := held[pc.Concept.ID]; ok && rev == pc.Revision {
+			continue
+		}
+		if err := tb.putConceptRow(ctx, tx, pc); err != nil {
+			return err
+		}
+		changed = true
+	}
+	var gone []string
+	for id := range held {
+		if !want[id] {
+			gone = append(gone, id)
+		}
+	}
+	if len(gone) > 0 {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tb_concepts WHERE workspace_id = $1 AND id = ANY($2)`, tb.workspaceID, gone); err != nil {
+			return fmt.Errorf("delete concepts: %w", err)
+		}
+		changed = true
+	}
+	relChanged, err := tb.replaceRelations(ctx, tx, p.Relations)
+	if err != nil {
+		return err
+	}
+	if !changed && !relChanged {
+		return tx.Commit()
+	}
+	if err := tb.bumpRevision(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// putConceptRow writes one projected concept's row and its terms.
+func (tb *PostgresStore) putConceptRow(ctx context.Context, tx storage.Runner, pc ProjectedConcept) error {
+	concept := fw.NormalizedConcept(pc.Concept)
+	var propsJSON []byte
+	if len(concept.Properties) > 0 {
+		propsJSON, _ = json.Marshal(concept.Properties)
+	}
+	source := concept.Source
+	if source == "" {
+		source = fw.TermSourceTerminology
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO tb_concepts (id, workspace_id, stream, domain, definition, properties, source, do_not_translate, advisory, created_at, updated_at, revision)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		ON CONFLICT (workspace_id, id) DO UPDATE SET
+			stream = EXCLUDED.stream, domain = EXCLUDED.domain, definition = EXCLUDED.definition,
+			properties = EXCLUDED.properties, source = EXCLUDED.source, do_not_translate = EXCLUDED.do_not_translate,
+			advisory = EXCLUDED.advisory, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at,
+			revision = EXCLUDED.revision`,
+		concept.ID, tb.workspaceID, pc.Stream, concept.Domain, concept.Definition,
+		nullableString(propsJSON), string(source), concept.DoNotTranslate, concept.Advisory,
+		concept.CreatedAt, concept.UpdatedAt, pc.Revision); err != nil {
+		return fmt.Errorf("write concept %s: %w", concept.ID, err)
+	}
+	return tb.writeTerms(ctx, tx, concept)
+}
+
+// writeTerms replaces a concept's terms rows.
+func (tb *PostgresStore) writeTerms(ctx context.Context, tx storage.Runner, concept fw.Concept) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM tb_terms WHERE workspace_id = $1 AND concept_id = $2", tb.workspaceID, concept.ID); err != nil {
+		return fmt.Errorf("delete old terms: %w", err)
+	}
+	for _, term := range concept.Terms {
+		validFrom, validTo, tags := pgValidityColumns(term.Validity)
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO tb_terms (workspace_id, concept_id, text, text_lower, text_normalized, locale, status, part_of_speech, gender, note, competitor_term, valid_from, valid_to, tags, forms)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		`, tb.workspaceID, concept.ID, term.Text, strings.ToLower(term.Text), fw.NormalizeTerm(term.Text),
+			string(term.Locale), string(term.Status),
+			term.PartOfSpeech, term.Gender, term.Note, term.CompetitorTerm,
+			validFrom, validTo, tags, fw.FormsColumn(term.Forms)); err != nil {
+			return fmt.Errorf("insert term: %w", err)
+		}
+	}
+	return nil
+}
+
+// replaceRelations writes the workspace's relations as want holds them and
+// reports whether any row changed.
+func (tb *PostgresStore) replaceRelations(ctx context.Context, tx storage.Runner, want []ProjectedRelation) (bool, error) {
+	held, err := tb.Bind(tx).ListRelations(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	streams := map[string]string{}
+	rows, err := tx.QueryContext(ctx, `SELECT id, stream FROM tb_relations WHERE workspace_id = $1`, tb.workspaceID)
+	if err != nil {
+		return false, fmt.Errorf("read the relations held: %w", err)
+	}
+	for rows.Next() {
+		var id, stream string
+		if err := rows.Scan(&id, &stream); err != nil {
+			_ = rows.Close()
+			return false, err
+		}
+		streams[id] = stream
+	}
+	if err := rows.Close(); err != nil {
+		return false, err
+	}
+	same := len(held) == len(want)
+	if same {
+		byID := map[string]fw.ConceptRelation{}
+		for _, r := range held {
+			byID[r.ID] = r
+		}
+		for _, w := range want {
+			h, ok := byID[w.Relation.ID]
+			if !ok || streams[w.Relation.ID] != w.Stream || !sameRelation(h, w.Relation) {
+				same = false
+				break
+			}
+		}
+	}
+	if same {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tb_relations WHERE workspace_id = $1`, tb.workspaceID); err != nil {
+		return false, fmt.Errorf("delete relations: %w", err)
+	}
+	for _, w := range want {
+		rel := w.Relation
+		validFrom, validTo, tags := pgValidityColumns(rel.Validity)
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO tb_relations (id, workspace_id, source_id, target_id, relation, note, stream, valid_from, valid_to, tags, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			rel.ID, tb.workspaceID, rel.SourceID, rel.TargetID, rel.RelationType, rel.Note, w.Stream,
+			validFrom, validTo, tags, rel.CreatedAt); err != nil {
+			return false, fmt.Errorf("write relation %s: %w", rel.ID, err)
+		}
+	}
+	return true, nil
+}
+
+// sameRelation reports whether two relations say the same thing.
+func sameRelation(a, b fw.ConceptRelation) bool {
+	ja, _ := json.Marshal(struct {
+		S, T, R, N string
+		V          any
+	}{a.SourceID, a.TargetID, a.RelationType, a.Note, a.Validity})
+	jb, _ := json.Marshal(struct {
+		S, T, R, N string
+		V          any
+	}{b.SourceID, b.TargetID, b.RelationType, b.Note, b.Validity})
+	return string(ja) == string(jb)
+}
+
+// Locked runs fn on a transaction that holds the workspace's terms lock, with
+// this store bound to it, and commits when fn returns nil. It is how a write
+// recorded straight in a log, by a push or a review decision, reaches the rows
+// without crossing a recorded write.
+func (tb *PostgresStore) Locked(ctx context.Context, fn func(bound *PostgresStore) error) error {
+	tx, err := tb.begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := tb.lockWorkspace(ctx, tx); err != nil {
+		return err
+	}
+	if err := fn(tb.Bind(tx)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// lockWorkspace serializes the recorded writes of one workspace's terms, on
+// tx, so each write folds the logs as the one before it left them.
+func (tb *PostgresStore) lockWorkspace(ctx context.Context, tx storage.Runner) error {
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('tb_projection:' || $1))`, tb.workspaceID); err != nil {
+		return fmt.Errorf("lock the workspace's terms: %w", err)
+	}
+	return nil
+}

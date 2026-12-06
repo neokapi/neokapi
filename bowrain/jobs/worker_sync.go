@@ -403,6 +403,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if termsResult != nil {
 			parts.Terms = termsResult.Outcome
 		}
+		// The terms operations the ledger carried reach the workspace's terms
+		// through the review gate, on the same transaction.
+		if !ledger.empty() {
+			if err := materializePushedTerms(ctx, st, manifest.WorkspaceSlug, workspaceID); err != nil {
+				return fmt.Errorf("terms: %w", err)
+			}
+		}
 		parts.VoiceLeft = contextResult.VoiceLeft
 		// The audit trail of what the push decided, on the same transaction,
 		// so it commits with the push.

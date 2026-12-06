@@ -29,7 +29,7 @@ func newTransitionDeps(t *testing.T) (*WorkerDeps, *storage.PgDB) {
 	require.NoError(t, err)
 
 	deps := &WorkerDeps{ContentStore: cs, VoiceStore: voice}
-	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks)
+	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks, nil)
 	require.NoError(t, err)
 	deps.PushTransition = transition
 	return deps, db

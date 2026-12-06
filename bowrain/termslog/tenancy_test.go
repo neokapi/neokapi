@@ -21,7 +21,7 @@ import (
 // the slug "ws-b", and workspace "ws-b" has the slug "bee". Each terms store
 // records into its own workspace's projects only.
 func TestRecordTerms_ASlugThatSpellsAnotherWorkspacesIDReachesOnlyItsOwn(t *testing.T) {
-	ctx := t.Context()
+	ctx := managerCtx(t)
 	db := pgtest.NewTestDB(t)
 	cs, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
@@ -67,7 +67,7 @@ func TestRecordTerms_ASlugThatSpellsAnotherWorkspacesIDReachesOnlyItsOwn(t *test
 		require.NoError(t, err)
 		opened, err := sqlterms.NewPostgresStoreFromDB(db, key)
 		require.NoError(t, err)
-		tb := opened.WithRecorder(&termslog.Log{WorkspaceID: wsID, Content: cs})
+		tb := opened.WithRecorder(&termslog.Log{WorkspaceID: wsID, Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions})
 		require.NoError(t, tb.AddConcept(ctx, concept(conceptID, conceptID)))
 	}
 	write("ws-b", "c-of-a")

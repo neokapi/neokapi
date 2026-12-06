@@ -35,7 +35,7 @@ const (
 // store recording into their logs.
 func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 	t.Helper()
-	ctx := t.Context()
+	ctx := managerCtx(t)
 	db := pgtest.NewTestDB(t)
 	cs, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
@@ -52,7 +52,33 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 	}
 	opened, err := sqlterms.NewPostgresStoreFromDB(db, "harbour")
 	require.NoError(t, err)
-	return cs, opened.WithRecorder(&termslog.Log{WorkspaceID: "ws-harbour", Content: cs})
+	return cs, opened.WithRecorder(&termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions})
+}
+
+// rolePermissions gives "ann" every permission, "vi" the view permission
+// alone, and anyone else none.
+func rolePermissions(_ context.Context, _, userID string) (platauth.Permission, error) {
+	switch userID {
+	case "ann", "pm":
+		return platauth.PermAll, nil
+	case "vi":
+		return platauth.PermViewContent, nil
+	}
+	return 0, nil
+}
+
+// workspacePermissions gives "ann" every permission on the workspace, and
+// anyone else none: "pm" manages terms in the projects, not the workspace.
+func workspacePermissions(_ context.Context, userID string) (platauth.Permission, error) {
+	if userID == "ann" {
+		return platauth.PermAll, nil
+	}
+	return 0, nil
+}
+
+// managerCtx is a context whose terms writes are "ann"'s, who manages terms.
+func managerCtx(t *testing.T) context.Context {
+	return termslog.WithWriter(t.Context(), platstore.Pusher{UserID: "ann"})
 }
 
 // logOf reads a project's log as segments of its key.
@@ -112,7 +138,7 @@ func concept(id, text string) terms.Concept {
 // concepts apply.
 func TestRecordTerms_DeletesAndRelations(t *testing.T) {
 	cs, tb := fixture(t)
-	ctx := t.Context()
+	ctx := managerCtx(t)
 
 	require.NoError(t, tb.AddConcept(ctx, concept("c-berth", "berth")))
 	require.NoError(t, tb.AddConcept(ctx, concept("c-quay", "quay")))
@@ -176,7 +202,7 @@ func TestRecordTerms_DeletesAndRelations(t *testing.T) {
 // transaction.
 func TestRecordTerms_ARefusedWriteRecordsNothing(t *testing.T) {
 	cs, tb := fixture(t)
-	ctx := t.Context()
+	ctx := managerCtx(t)
 	require.NoError(t, tb.AddConcept(ctx, concept("c-berth", "berth")))
 	_, err := tb.UpdateConcept(ctx, concept("c-berth", "mooring"), "", "not-the-revision")
 	require.Error(t, err)
