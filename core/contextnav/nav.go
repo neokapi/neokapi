@@ -286,6 +286,12 @@ type Sources struct {
 	// SourceLocale is the project's source language, which names a block's
 	// source text and picks it out of a previous answer.
 	SourceLocale model.LocaleID
+	// Constraints resolves the limit that binds at a block's place. A venue
+	// that holds no governance leaves it nil.
+	Constraints ConstraintResolver
+	// OverLimits counts the blocks over a limit per file, as the venue last
+	// checked them, for the map.
+	OverLimits OverLimitIndex
 	// Venue names the venue in notes: "this project", "the server".
 	Venue string
 }

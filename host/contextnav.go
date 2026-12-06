@@ -43,6 +43,9 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		return contextnav.Sources{}, done, err
 	}
 	a.AttachContextAssets(ctx, root, proj)
+	// The surface profiles and the allowance the context store holds, which
+	// the limits at a block's place read.
+	a.AttachContextAssets(ctx, root, proj)
 	history := &navHistory{a: a, cmd: cmd, proj: proj, root: root, recipe: recipe}
 	done = history.close
 	src := contextnav.Sources{
@@ -55,6 +58,7 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		Governance: impactResolver{app: a, cmd: cmd, root: root, before: proj},
 
 		SourceLocale: proj.Defaults.SourceLanguage,
+		Constraints:  contextnav.RecipeConstraints{Project: proj},
 	}
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.

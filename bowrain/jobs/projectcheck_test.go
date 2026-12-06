@@ -11,6 +11,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	fwterms "github.com/neokapi/neokapi/terms"
@@ -122,6 +123,8 @@ func TestProjectCheck_EndToEnd(t *testing.T) {
 	pattern := rules[`voice.style:\bLocalizely\b`]
 	assert.Equal(t, 1, pattern.Count, "the pattern names the voice rule: %+v", a.Rules)
 	assert.Contains(t, pattern.Message, "Name no competitor")
+	require.NotNil(t, a.OverLimit, "the check counts the blocks over a limit")
+	assert.Zero(t, *a.OverLimit, "no limit binds where no collection places the item")
 	b := byItem[idOf["docs/b.md"]]
 	assert.Zero(t, b.Findings)
 	assert.Zero(t, b.Fixable)
@@ -156,4 +159,13 @@ func TestProjectCheck_EmptyStreamIsDone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, StatusCompleted, got.Status, got.Error)
 	assert.Equal(t, 100, got.Progress)
+}
+
+func TestOverALimitCountsALengthFindingOnce(t *testing.T) {
+	assert.False(t, overALimit(nil))
+	assert.False(t, overALimit([]ItemFinding{{Finding: check.Finding{Category: "terms"}}}))
+	assert.True(t, overALimit([]ItemFinding{
+		{Finding: check.Finding{Category: check.CategoryMaxChars}},
+		{Finding: check.Finding{Category: check.CategoryMaxLines}},
+	}))
 }

@@ -53,8 +53,8 @@ type MapRequest struct {
 type Health struct {
 	Stale          *int `json:"stale,omitempty"`
 	AwaitingReview *int `json:"awaiting_review,omitempty"`
-	// OverLimit counts blocks over a length or other limit, once constraints
-	// bind at points (#4054). Always nil today.
+	// OverLimit counts the blocks whose source runs past a limit (a hard
+	// limit or the surface's guidance), as the venue last checked them.
 	OverLimit *int `json:"over_limit,omitempty"`
 }
 
@@ -107,10 +107,24 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 		ans.Unavailable = append(ans.Unavailable,
 			fmt.Sprintf("stale and awaiting_review: %s does not grade its decisions per file yet.", src.venue()))
 	}
-	ans.Unavailable = append(ans.Unavailable, "over_limit: limits bind at points once constraints are built (#4054).")
+	var over map[[2]string]int
+	if src.OverLimits != nil {
+		rows, err := src.OverLimits.FileOverLimits(ctx)
+		if err != nil {
+			return nil, err
+		}
+		over = map[[2]string]int{}
+		for _, r := range rows {
+			over[[2]string{r.Collection, r.Document}] += r.Blocks
+		}
+		ans.Notes = append(ans.Notes, "over_limit counts the blocks over a limit as the last check of each file found them.")
+	} else {
+		ans.Unavailable = append(ans.Unavailable,
+			fmt.Sprintf("over_limit: %s does not record a check per file.", src.venue()))
+	}
 
 	if !req.Zoom {
-		return ans, mapPoints(ctx, src, cat, health, ans)
+		return ans, mapPoints(ctx, src, cat, health, over, ans)
 	}
 	ans.Zoom, ans.Point = true, req.Point
 	by := req.By
@@ -137,6 +151,10 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 			if health != nil {
 				h := health[[2]string{r.Collection, r.Document}]
 				t.Health = Health{Stale: new(h.Stale), AwaitingReview: new(h.AwaitingReview)}
+			}
+			// A file the venue has not checked for limits says nothing.
+			if n, ok := over[[2]string{r.Collection, r.Document}]; ok {
+				t.Health.OverLimit = new(n)
 			}
 			ans.Tiles = append(ans.Tiles, t)
 		}
@@ -166,7 +184,7 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 }
 
 // mapPoints lays the project's collections out by the point each sits at.
-func mapPoints(ctx context.Context, src Sources, cat blockstore.Catalog, health map[[2]string]FileHealth, ans *MapSummary) error {
+func mapPoints(ctx context.Context, src Sources, cat blockstore.Catalog, health map[[2]string]FileHealth, over map[[2]string]int, ans *MapSummary) error {
 	rows, err := cat.CountBlocks(ctx, blockstore.CountQuery{By: blockstore.CountByCollection})
 	if err != nil {
 		return err
@@ -179,6 +197,9 @@ func mapPoints(ctx context.Context, src Sources, cat blockstore.Catalog, health 
 			t = &Tile{Ref: it.Ref, Point: point}
 			if health != nil {
 				t.Health = Health{Stale: new(0), AwaitingReview: new(0)}
+			}
+			if over != nil {
+				t.Health.OverLimit = new(0)
 			}
 			tiles[point] = t
 		}
@@ -209,6 +230,10 @@ func mapPoints(ctx context.Context, src Sources, cat blockstore.Catalog, health 
 		t := tileAt(pointOf[key[0]])
 		*t.Health.Stale += h.Stale
 		*t.Health.AwaitingReview += h.AwaitingReview
+	}
+	for key, n := range over {
+		t := tileAt(pointOf[key[0]])
+		*t.Health.OverLimit += n
 	}
 	for _, t := range tiles {
 		ans.Tiles = append(ans.Tiles, *t)

@@ -37,6 +37,19 @@ func (p *KapiProject) UseContextAssets(a ContextAssets) {
 	p.assets = &a
 }
 
+// WithContextAssets returns a copy of p with the context store's assets
+// attached, and leaves p as it is. A venue that shares one decoded project
+// between requests (a server decoding a governance document once per digest)
+// attaches each request's assets to its own copy.
+func (p *KapiProject) WithContextAssets(a ContextAssets) *KapiProject {
+	if p == nil {
+		return nil
+	}
+	cp := *p
+	cp.assets = &a
+	return &cp
+}
+
 // RecipeFile returns the absolute path of the recipe p was loaded from,
 // empty for a project built in memory.
 func (p *KapiProject) RecipeFile() string {

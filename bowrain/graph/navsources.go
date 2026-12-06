@@ -51,7 +51,13 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 		return contextnav.Sources{}, fmt.Errorf("navigation: read the governance document: %w", err)
 	}
 	if governance != nil {
+		// The surface profiles and the allowance come from the project's
+		// operation log, attached to this request's copy of the document.
+		if governance, err = platstore.WithProjectContextAssets(ctx, content, projectID, governance); err != nil {
+			return contextnav.Sources{}, fmt.Errorf("navigation: read the surface profiles: %w", err)
+		}
 		src.Trace = governance
+		src.Constraints = contextnav.RecipeConstraints{Project: governance}
 		src.Placements = contextnav.RecipePlacements(governance)
 		src.At = time.Now().UTC()
 		src.SourceLocale = governance.Defaults.SourceLanguage
@@ -86,6 +92,9 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 	}
 	if ds, ok := content.(platstore.DecisionStore); ok {
 		src.Health = decisionHealth{content: content, decisions: ds, projectID: projectID, stream: stream, collections: names}
+	}
+	if tallies, ok := platstore.ItemCheckTallies(content); ok {
+		src.OverLimits = overLimits{content: content, tallies: tallies, projectID: projectID, stream: stream, collections: names}
 	}
 	if gt, ok := content.(platstore.GoverningTallier); ok {
 		src.Approvals = approvalTallies{content: content, tallier: gt, projectID: projectID, stream: stream, collections: names}
@@ -278,6 +287,48 @@ func (p ProjectVersions) Versions(ctx context.Context, q memory.VersionQuery, ex
 	for _, v := range vs {
 		if v.Entry.ProjectID == "" || v.Entry.ProjectID == p.ProjectID {
 			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+// overLimits counts the blocks over a limit per file from the project-wide
+// check's tallies (platstore.ItemCheckTally.OverLimit), one row per item. A
+// tally recorded before the count was kept says nothing, and its file is left
+// out.
+type overLimits struct {
+	content     platstore.ContentStore
+	tallies     platstore.ItemCheckTallyStore
+	projectID   string
+	stream      string
+	collections map[string]string
+}
+
+func (o overLimits) FileOverLimits(ctx context.Context) ([]contextnav.FileOverLimit, error) {
+	rows, err := o.tallies.ListItemCheckTallies(ctx, o.projectID, o.stream)
+	if err != nil {
+		return nil, fmt.Errorf("navigation: read the check tallies: %w", err)
+	}
+	counted := map[string]int{}
+	for _, t := range rows {
+		if t.OverLimit != nil {
+			counted[t.ItemID] = *t.OverLimit
+		}
+	}
+	if len(counted) == 0 {
+		return nil, nil
+	}
+	items, err := o.content.ListItems(ctx, o.projectID, o.stream)
+	if err != nil {
+		return nil, fmt.Errorf("navigation: list items: %w", err)
+	}
+	out := []contextnav.FileOverLimit{}
+	for _, it := range items {
+		if it == nil {
+			continue
+		}
+		if n, ok := counted[it.ID]; ok {
+			out = append(out, contextnav.FileOverLimit{Collection: o.collections[it.CollectionID], Document: it.Name, Blocks: n})
 		}
 	}
 	return out, nil

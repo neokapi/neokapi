@@ -29,8 +29,11 @@ type NeighboursAnswer struct {
 	// Content is a block's text in each language it holds, set when the node
 	// is a block.
 	Content *BlockContent `json:"content,omitempty"`
-	Shelves []Shelf       `json:"shelves"`
-	Notes   []string      `json:"notes"`
+	// Limits measures each of a block's editions against the limit it is
+	// held to, set when the node is a block and a limit binds at its place.
+	Limits  []BlockLimit `json:"limits,omitempty"`
+	Shelves []Shelf      `json:"shelves"`
+	Notes   []string     `json:"notes"`
 }
 
 // coUseSample is how many of a concept's blocks are read for the terms used
@@ -115,6 +118,9 @@ func (n *nav) block(ctx context.Context, key string, ans *NeighboursAnswer) erro
 	}
 	ans.Subject = n.src.blockItem(b, collection)
 	ans.Content = contentOf(b, n.src.SourceLocale)
+	if err := n.limitsOf(b, collection, ans); err != nil {
+		return err
+	}
 	place := n.src.placementOf(collection)
 
 	if ok, off := n.wants("uses_term"); ok {

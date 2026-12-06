@@ -2250,4 +2250,16 @@ var Migrations = []storage.Migration{
 				ON unit_decisions(project_id, stream, decided_by, decided_at DESC);
 		`,
 	},
+	{
+		Version:     73,
+		Description: "the blocks over a limit in a check tally",
+		SQL: `
+			-- How many of an item's blocks run past a length limit at the
+			-- last project-wide check. NULL on a tally recorded before the
+			-- column, which counted none, so the map reports the file as
+			-- unchecked for limits rather than as within them. Adding a
+			-- nullable column rewrites no rows.
+			ALTER TABLE item_check_tallies ADD COLUMN IF NOT EXISTS over_limit INTEGER;
+		`,
+	},
 }

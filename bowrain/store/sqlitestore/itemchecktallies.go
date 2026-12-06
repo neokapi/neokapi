@@ -2,6 +2,7 @@ package sqlitestore
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -23,12 +24,12 @@ func (s *SQLiteStore) PutItemCheckTally(ctx context.Context, t platstore.ItemChe
 		at = time.Now()
 	}
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO item_check_tallies (project_id, stream, item_id, findings, fixable, rules, checked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO item_check_tallies (project_id, stream, item_id, findings, fixable, rules, over_limit, checked_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (project_id, stream, item_id) DO UPDATE
 		   SET findings = excluded.findings, fixable = excluded.fixable, rules = excluded.rules,
-		       checked_at = excluded.checked_at`,
-		t.ProjectID, stream, t.ItemID, t.Findings, t.Fixable, platstore.EncodeRuleTallies(t.Rules), at.UTC().Format(time.RFC3339Nano)); err != nil {
+		       over_limit = excluded.over_limit, checked_at = excluded.checked_at`,
+		t.ProjectID, stream, t.ItemID, t.Findings, t.Fixable, platstore.EncodeRuleTallies(t.Rules), nullableCount(t.OverLimit), at.UTC().Format(time.RFC3339Nano)); err != nil {
 		return fmt.Errorf("record the check tally of item %s: %w", t.ItemID, err)
 	}
 	return nil
@@ -40,7 +41,7 @@ func (s *SQLiteStore) ListItemCheckTallies(ctx context.Context, projectID, strea
 		stream = "main"
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT item_id, findings, fixable, rules, checked_at
+		SELECT item_id, findings, fixable, rules, over_limit, checked_at
 		  FROM item_check_tallies WHERE project_id = ? AND stream = ? ORDER BY item_id`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list the check tallies of project %s: %w", projectID, err)
@@ -50,10 +51,15 @@ func (s *SQLiteStore) ListItemCheckTallies(ctx context.Context, projectID, strea
 	for rows.Next() {
 		t := platstore.ItemCheckTally{ProjectID: projectID, Stream: stream}
 		var at, rules string
-		if err := rows.Scan(&t.ItemID, &t.Findings, &t.Fixable, &rules, &at); err != nil {
+		var over sql.NullInt64
+		if err := rows.Scan(&t.ItemID, &t.Findings, &t.Fixable, &rules, &over, &at); err != nil {
 			return nil, fmt.Errorf("list the check tallies of project %s: %w", projectID, err)
 		}
 		t.Rules = platstore.DecodeRuleTallies([]byte(rules))
+		if over.Valid {
+			n := int(over.Int64)
+			t.OverLimit = &n
+		}
 		if t.CheckedAt, err = time.Parse(time.RFC3339Nano, at); err != nil {
 			return nil, fmt.Errorf("list the check tallies of project %s: the time %q: %w", projectID, at, err)
 		}
@@ -79,3 +85,11 @@ func (s *SQLiteStore) DeleteItemCheckTally(ctx context.Context, projectID, strea
 }
 
 var _ platstore.ItemCheckTallyStore = (*SQLiteStore)(nil)
+
+// nullableCount writes a count that may be unknown: NULL for nil.
+func nullableCount(n *int) any {
+	if n == nil {
+		return nil
+	}
+	return int64(*n)
+}

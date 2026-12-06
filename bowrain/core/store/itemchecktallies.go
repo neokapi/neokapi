@@ -16,7 +16,11 @@ type ItemCheckTally struct {
 	Fixable   int
 	// Rules counts the findings by the rule that raised them, the most
 	// findings first, at most RuleTallyLimit rules.
-	Rules     []RuleTally
+	Rules []RuleTally
+	// OverLimit counts the blocks whose source runs past a length limit: a
+	// hard limit or the surface's guidance at the item's point. Nil for a
+	// tally recorded before the count was kept, which does not say.
+	OverLimit *int
 	CheckedAt time.Time
 }
 

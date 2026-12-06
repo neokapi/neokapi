@@ -1351,6 +1351,17 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     52,
+		Description: "the blocks over a limit in a check tally",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 73; Apply adds the column.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "item_check_tallies", []string{
+				"over_limit INTEGER",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table
