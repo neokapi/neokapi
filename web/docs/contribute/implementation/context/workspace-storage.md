@@ -1,7 +1,7 @@
 ---
 sidebar_position: 4
 title: "Workspace storage"
-description: Implementation note for C-03. The files a workspace keeps, the tables each pool holds, how a cross-file query is run, the three settings every pool is opened with, what the contention harness measured, and how a read-only workspace is opened.
+description: Implementation note for C-03. The files a workspace keeps, the tables each pool holds, the backend, the projector and the operation format, the block history and the workspace home, sharing through a remote, the three settings every pool is opened with, what the contention harness measured, the browser build and where the workspace is stored.
 keywords: [workspace, context store, projection, SQLite, ATTACH, WAL, advisory lock, write gate, contention, read-only, implementation note, neokapi]
 ---
 
@@ -71,6 +71,51 @@ Callers name a capability rather than a file: `Blocks()` and
 `BlocksAutocommit()` come from the projection, and `Memory()`, `Terms()`,
 `Voice()`, `Work()`, `History()`, `Heads()` and `Raw()` from the context
 store.
+
+## The backend
+
+`core/workspace.Backend` is where a workspace's authoritative copy is held:
+
+| Method | What it answers |
+| --- | --- |
+| `Describe` | which backend this is, where the workspace is, whether it can be written |
+| `Registry` | the workspace-wide database: registry, graph, operation log, widened rules, agent sessions |
+| `Project` | one project's context store, created on first use |
+| `HasProject` | whether a project's context store exists, without creating it |
+| `Forget` | drop one project's context store |
+| `Record` | append operations, minting an id for each one received without an id; an id or content address the log holds is not written twice |
+| `RecordIf` | `Record`, appending only while each named subject's last operation is still at the position the writer read (`ErrHeadMoved` otherwise) |
+| `SubjectHead` | the local position of the last operation on one subject of one project |
+| `Since` | read operations back from a local arrival position |
+| `Select` | read one project's operations, or one kind's, from a position |
+| `PutBlob`, `Blob` | keep the bytes an operation names under the digest of those bytes, up to 64 MiB each |
+| `Head` | the arrival position of the last operation, recorded here or merged in |
+| `Close` | release every handle the backend owns |
+
+`Registry` and `Project` answer with handles the backend owns: a caller reads
+and writes through one and closes the backend, never a handle. One adapter
+ships, `workspace.LocalBackend`. `core/workspace/workspacetest.RunConformance`
+is the suite every adapter passes: one table of behaviours, driven against
+whatever backend a factory hands back.
+
+## Projects register on first use
+
+Opening a project records it in `workspace.db`: its key, the display name the
+recipe carries, the checkout paths it has been seen at on this machine, and
+when it was last active. Re-opening replaces the display name, adds the
+checkout to the list, and moves the last-active time forward; a registration
+that has not changed writes nothing, so the log's revision holds for unchanged
+context.
+
+Checkout paths are hints, machine-local and normalized through
+`host.NormalizeCheckoutPath`, so a directory reached through a symlinked parent
+and the same directory reached directly are one entry. A surface listing
+projects offers them to open; a checkout that has moved stays in the list
+until the project is opened somewhere else.
+
+The project's settings (`projectdb.DB.Setting`) are team choices that are
+neither content nor governance, such as the saved filters a team shares. They
+sit in the context store.
 
 ## The projector
 
@@ -311,6 +356,70 @@ a checkpoint empties the tables again, replays the whole log and reports the
 checkpoint under `Failed`; one that meets operations of a kind in
 `projector.RetiredKinds` counts them under `Retired`.
 
+### Recording, forgetting and rebuilding
+
+A write records an operation carrying the rows it puts or removes, with every
+timestamp the store would take from the clock filled in from the operation's
+instant, and a write that would leave the store as it is records nothing. An
+operation larger than 32 KiB keeps its steps in a blob it names; a batch of
+entries or concepts is split so each blob stays well inside the 64 MiB bound. A
+pass that writes many rows (an import, a convergence run's absorbed record)
+collects them into one batch, recorded as one operation per store.
+
+Applying a `voice.write` step writes each profile it contains. A profile the
+store lacks is created, and a profile it holds is updated when its content
+differs, with the replaced version archived. A writer that records into the
+project's log without a checkout of its own, such as a shared server, builds
+the operation with `projector.VoiceWrite`. That writer cannot know which
+profiles a checkout holds, so the same operation applies to a checkout that
+never held the profile and to one holding an older version, and removing a
+profile the checkout lacks is not an error. The profile's id is its name as
+`profile.Slug` spells it. The writer records the operation beside the
+`context.edit` that names the change; the history reads the context operation,
+and the store applies the `voice.write`.
+
+`Workspace.Forget` records a `project.forget` operation when it removes a
+project's context store, and a store that has applied nothing starts after the
+project's latest one, so a project registered again begins with an empty
+context. A rebuild starts there too. The operations before the removal stay in
+the log for history and count as not held: the log records one again when it is
+received again, a pull counts it as new, and a push leaves out everything
+before the removal. The removal also clears what the workspace recorded about
+the project's remotes, so a project imported or pulled again after a reset gets
+its context back.
+
+On a log one machine wrote, a rebuild leaves the rows the writes left; the
+voice store stamps an edit and the version it archives from the clock, so those
+two columns are the exception. A log written before an operation kind was
+retired still holds operations of that kind, because the project resets data
+rather than migrating it. A rebuild leaves them out and counts them
+(`RebuildReport.Retired`, from `projector.RetiredKinds`): `unit.record`, the
+ledger's entries before they were `decision.record`, is one, and
+`kapi store import` reads those decisions in again from the shards.
+
+A checkpoint (`Projector.Checkpoint`, behind `kapi store rebuild
+--checkpoint`) writes every projection table as it stands, with the project's
+widened rules, into a `.kpz` of kind `kapi-checkpoint`, stores it as a blob and
+records a `checkpoint.write` operation naming it and the last operation it
+includes. A checkpoint that cannot be loaded costs a replay of the whole log,
+and the rebuild reports it.
+
+`App.Projector` in host hands out `projector.Terms`, `projector.Memory` and
+`projector.Voice`, which answer reads from the projection and record every
+write. Code that only reads takes a view (`projector.TermsView`, `MemoryView`,
+`VoiceView`) whose writes are refused. `make check-projection-writes`
+type-checks the Apache modules and fails on a store write, or a store handed to
+an interface that can write it, anywhere outside the projector,
+`history.Store.Put` and the workspace home's `workhome.Store.Apply` and
+`Replace` among them. A write method reached through a type that embeds the
+store counts as a direct call. The guard also reads the store packages: an
+exported method that writes the database must be in its list of writes or in
+its list of writes the log does not project (a search-index rebuild, the
+workspace's project registry). The few functions that open a store a person
+named on the command line are listed with the reason.
+
+### Measured costs
+
 Measured in process on an M-series laptop, 16 goroutine writers
 (`KAPI_MEASURE_OPLOG=1 go test -tags fts5 ./core/projector -run Measure -v`):
 
@@ -337,6 +446,204 @@ Measured in process on an M-series laptop, 16 goroutine writers
 The projector adds about a millisecond to a single write. The tail under 16
 writers belongs to the content memory's row-by-row FTS5 maintenance described
 below, which the direct writes show just the same.
+
+## Edits and the block history
+
+The operation format and the `block_history` columns are under
+[the projector](#the-projector). This section covers who records an edit and
+how the history is read.
+
+`core/change` defines the hook an applier of change sets calls once the homes
+committed (`change.Recorder`), and `host.App.EditRecorder` is the project's
+recorder: it records every document of a change set through one
+`Projector.RecordEdits` call. Every flow the host runs records each document it
+writes through the same recorder, as one `content.edit` with the actor
+`tool:<flow>`. Its transitions carry each translation's basis, the kind of
+operation the run's change to the edition comes to (as `change.Diff` would send
+it), the tool that made it (the tool's stamp, or the run's only tool, leaving
+out the counter a convergence pass adds), and, as the row's producer, the stamp
+the producing tool left (provider, model and governing context fingerprint).
+The basis is the source the run read before it ran, so a source edited while
+the run worked reads as drift. A run that reproduces a person's or an agent's
+wording records nothing over their write. `kapi pull` records a venue's
+translation with a basis only where the venue's record states it was made from
+the source the checkout holds (`host.WithStatedBases`); any other pulled
+translation is recorded with none. Kapi Desktop, `kapi apply`, ksed, the MCP
+edit tools and the browser engine edit content through the change service, so
+their edits reach the same recorder under their own origins.
+
+`history.Store.Wrote` answers who wrote the content an edition holds: the
+change that left the edition at that revision, a recorded write before an
+observed one. `LastWrite` and `Latest` read the most recent change to one
+edition or to every edition of a document in one pass, and `Edition` and
+`Document` read the changes back, most recent first. A read of the change
+service that shows at most a page of blocks calls `LastWrite` for each edition
+it shows; a longer read calls `Latest` once. Either way a read calls `Wrote`
+only for an edition whose most recent change did not leave the revision it
+holds, which happens after a branch switch.
+
+An edit made outside kapi records nothing when it happens. The change service
+shows each block it reads to its observer (`change.Observer`), and the host's
+(`host/changes_observe.go`) compares every edition with the changes the history
+records for it. An edition whose revision no recorded change left is recorded
+as one hash-only `content.edit` for the document, with the actor `external` and
+the origin `observed`, starting from the revision the history last recorded. A
+revision an earlier change left is explained, so a checkout of another branch
+records nothing. The read checks the history when it ends
+(`history.Store.Reached`), so a writer in another process that recorded its own
+change while the read ran explains it. An edition the history has never
+recorded is left alone. A flow's read of the document it has just committed is
+left unobserved (`change.Unobserved`), and so is every read of a run that
+prints its change set instead of writing it.
+
+A project that declares redaction keeps no withheld value in a record: the
+recorder redacts the runs it keeps and the note with the project's rules, the
+originals going to the project vault, and leaves the change set out. A policy
+that detects entities needs a read's entity annotations, which a record's runs
+do not carry, so under one a record keeps revisions and hashes only, and the
+workspace home keeps no edition at all: a change to a translation with no file
+is refused, and a gated run leaves its held-back drafts in the producer's
+cache.
+
+When two logs that recorded one edit under different ids merge, the log keeps
+the older id, and its rows take the place of the ones the newer id projected
+(`block_history_op`). The identity evidence on every transition is what lets
+history re-attach after a reorder: reconciliation against the history's priors
+(`history.Store.Priors`, `reconcile.Blocks`) finds a recorded block among
+siblings whose positions moved.
+
+The block history is part of the workspace log, so a checkout reads another
+machine's history with `kapi context sync`. Until it pulls, a translation whose
+source was edited before the clone's first pass is not graded stale there.
+`kapi up` and `kapi status` say so in one line (`host.HistoryNotPulledNote`)
+when the project names a backend, translations exist on disk and the history
+records nothing.
+
+## The workspace home
+
+The operation fields and the three head tables are under
+[the projector](#the-projector). This section covers the behaviour.
+
+Each write to an edition with no file is one `content.edit` that carries the
+result: the runs, status and origin of each block's edition it leaves, the
+basis it was made from, the block's identity signals, and the stamp its
+producer serves a draft again by. The operation names its subject, the
+document's key and the edition, and the writer appends it with
+`workspace.Backend.RecordIf`. The projector's lock is per process, so this
+check is what makes two processes writing one edition (Kapi Desktop and an
+agent's MCP server) take turns. The head a writer expects is read from the log
+(`SubjectHead`), never from a projection, because a position is local to one
+log. A head that moves after a change set settled, and before its commit,
+refuses the change set `doc_changed` with nothing landed.
+
+A write advances the head when it was staged on the head it finds there;
+otherwise it is **divergent** and changes nothing. Two machines that wrote one
+edition from one head therefore reach the same head after their logs merge,
+whichever log received which write first. A pull then **rebases**
+(`Projector.RebaseWorkspace`): a divergent write each of whose blocks still
+holds the revision it started from is applied onto the head as a new
+`content.edit` naming it as its cause, addressed so that two machines rebasing
+one write onto one head make one operation. A divergent write that changed a
+block the head has moved since is a **conflict**, which `kapi status` names and
+Kapi Desktop shows with both wordings. A person's or an agent's write that
+advances the head settles the conflict for every block it writes. Keeping the
+wording the head holds is such a write too: a `set_content` that leaves a
+contested block as it stands is recorded (`change.ContestedSession`). A
+delivery's release of the whole edition settles every conflict on it.
+
+The file home reaches the workspace home through a keeper
+(`filehome.Keeper`): under `on-converge` a translation whose file does not
+exist is stored in the workspace home, so a change set never delivers a file
+the ship gate withholds; under `manual` it is written to its file, unless the
+workspace still keeps a draft of it. Once the edition's file exists, the file
+is its home, and a gated run keeps no draft of a translation whose file exists.
+
+Every delivery (`kapi merge`, or `kapi up` for a locale that cleared its gate)
+writes the file from what the workspace keeps, with the basis each draft was
+made from, then releases what it read there with a `content.edit` that removes
+each block. The release expects the head the delivery read, so an edit that
+lands in between is delivered by reading again. A run that delivers a locale
+first replaces the drafts the workspace kept from an earlier run with its own.
+
+A translation's file can also appear by another path: a person writes it,
+`kapi pull` or a checkout brings it, or a recipe switched to `manual` has its
+pass write it. The end of every run **settles** such an edition: the workspace
+releases each block the file already holds and each draft a tool made, and
+keeps the wording a person or an agent wrote that the file does not hold.
+`kapi status` lists that wording as a conflict, and `kapi merge` writes it into
+the file. A person deciding it in Kapi Desktop writes the chosen wording into
+the file, and the workspace then releases its copy (`host.ReleaseKeptWording`).
+
+Whole documents (a native document opened for editing that has no file of its
+own, such as a source a `.kpz` carries) fold by the same rule into
+`document_head`. A change reads the document at its head through its format,
+applies the operations, writes it through the same format, and commits by a
+conditional record of the new bytes (`workhome.Documents`).
+
+Deleting the checkout's `work/` loses no kept draft: the next `kapi up` writes
+the overlays a producer serves them from back into the block store from the
+stamps the workspace home keeps, and the pass calls no provider for them. A
+draft a person or an agent edited since is restored from the latest draft a
+producer wrote for it, which the log keeps. Deleting the redaction vault loses
+the withheld values, in kept drafts too.
+
+## Sharing through a remote
+
+A recipe's `context.backend` (`local`, `file`, `git` or `s3`) names where a
+project's context is shared. `kapi context sync` pulls, settles a merge when
+`--merged` names one, and pushes (`host.App.SyncProjectContext`);
+`kapi context sync --status` reports the backend and the last known distance
+without contacting it. Every shared backend is a `workspace.Remote` holding the
+same layout:
+
+| Path | Holds |
+| --- | --- |
+| `log/<writer>/<first-op-id>.jsonl` | the operations one workspace pushed, one JSON object a line, in id order |
+| `blobs/<sha256>` | the payloads those operations name |
+| `checkpoints/<op-id>.kpz` | the projections as of one operation (`kpz.KindCheckpoint`) |
+
+`<writer>` is an id each workspace mints once (`Workspace.WriterID`), so a
+machine only adds files under its own name and no lock is taken. A remote owes
+three things, stated by `workspacetest.RunRemoteConformance`: list a directory,
+read an object, and create an object that is not there (a second create of the
+same bytes is nothing; of other bytes, `ErrObjectExists`).
+
+| Adapter | Create-only write | Access |
+| --- | --- | --- |
+| `FileRemote` | a temporary file linked into place | the filesystem's |
+| `GitRemote` | one commit per push on the ref, pushed without force; a push that loses a race fetches the new tip, lays its files over it and pushes again | the repository's remote |
+| `host/s3remote` | `PutObject` with `If-None-Match: *` | the AWS credential chain |
+| `MemoryRemote` | a map, packed into a transfer file | none |
+| the browser engine's folder remote (`kapiSyncContext`) | the `FileRemote` layout in a folder the page holds, each file written under a dot-name and moved into place | the folder the person granted the page |
+
+`workspace.Sync` moves one project's operations. A **pull** lists `log/`, reads
+the segments this workspace has not seen, merges their operations into the log
+by id (`workspace.Merge`) and hands them to the projector: a catch-up when every
+merged operation sorts after the ones applied, a rebuild in id order when one
+sorts before. A **push** writes the operations the remote is not known to hold
+as new segments, with the blobs they name, and a checkpoint once the remote has
+gained `CheckpointEvery` operations since its last. An operation names its
+blobs in its payload's top-level `blob` field and `blobs` list
+(`workspace.BlobRefs`). A first pull into a log that holds nothing of the
+project starts from the newest checkpoint whose segment list covers every
+operation up to it, and still merges every segment. The kinds
+`projector.LocalKinds` lists never leave the machine: `project.register`,
+`project.forget` and checkpoints. A rule a person widened to the whole
+workspace is a `rules.write` operation recorded under the project where it was
+set, synced with it.
+
+What the workspace records about a remote is kept in `workspace.db`, keyed by
+the project and the remote: the operation ids the remote holds, the segments
+read and whether they are merged, and the last contact. The sync line every
+context answer and `kapi status` carry (`N to push, M to pull`) is counted from
+it without reaching the remote. The push count splits the context operations
+(`context.*` kinds) from the store writes beside them, and a remote never
+contacted reports no pull count. A remote that cannot be reached is
+`ErrRemoteUnreachable`, and the CLI exits with status 5.
+
+A **transfer file** is the same layout in one `.kpz` (`kpz.KindContext`):
+`kapi store export` pushes the project into a `MemoryRemote` and packs it, and
+`kapi store import <file>.kpz` unpacks one and pulls from it.
 
 ## Joining across the two files
 
@@ -438,7 +745,7 @@ store saturates and the tail goes with it.
 the in-process permit alone, sixteen agents recorded zero failed writes but a
 66 ms p99 and a 778 ms maximum on a write whose median was 0.45 ms. The tail was
 `busy_timeout` rather than the work: a writer that loses the race sleeps a fixed
-step of the backoff ladder (1, 2, 5, 10, 15, 20, 25, 25, 25, 50, 50, 100 ms) and
+step of the backoff ladder (1, 2, 5, 10, 15 and 20 ms, then 25 ms three times, 50 ms twice and 100 ms) and
 wakes to try again, so a lock that freed a millisecond later stays untaken for
 the rest of the step. Waiting on the cross-process lock instead took that p99
 to 21 ms and the maximum to 57 ms on the same configuration.
@@ -467,6 +774,14 @@ underscore, so `OneDrive - Contoso` matches and `OneDriveProjects` does not. The
 message names the folder, the product and the way out, which is to set
 `KAPI_DATA_DIR` to a directory outside it.
 
+SQLite keeps a database, a write-ahead log and a shared-memory index consistent
+with each other through byte-range locks the operating system enforces. A sync
+client copies each of the three whenever it detects a change, takes no lock,
+and replaces a file under an open handle when a second machine writes. The
+result is a database whose log describes a state the main file is not in,
+reported as corruption long after the copy. The cost of the rule is a false
+positive on a directory that merely carries one of those names.
+
 ## Adoption out of the embedded layout
 
 `projectdb.Open` checks whether the context store holds any user table at all
@@ -488,9 +803,89 @@ whole pass is best-effort: a project that cannot be adopted keeps both copies an
 works from the context store, which `kapi store import` fills from the
 checkout's own files.
 
+## Locales, presence and drift
+
+Every subsystem keys its rows by the canonical BCP-47 locale beside the text:
+the content memory's variants, the terms store's terms, the block cache's
+`targets/<locale>` overlays and its `block_texts` rows. The stores apply
+`locale.Normalize` on every write, read and list, so a producer writing
+`targets/nb_NO` and a reader asking for `targets/nb-NO` address one overlay.
+Rows a store wrote before it normalized locales are keyed by whatever spelling
+the recipe used then; `projectdb.NonCanonicalLocales` reports them across both
+pools with the pool each row is in, and `kapi status` and `kapi up` print the
+report once with the remedy for that pool. The projection is derived, so
+deleting the database and running `kapi up` derives every row again. The
+context store is a projection of the log, and the stores normalize as they
+write, so `kapi store rebuild` writes its rows again under the canonical
+spelling.
+
+An empty subsystem inside an existing database behaves exactly as an absent
+store does: the terminology gate enforces nothing on a project whose terms
+tables are empty, `kapi up --plan` never creates state, and `kapi pack`
+carries only non-empty parts. `projectdb.DB.DetectStoreDrift` reads "store
+missing" as *the block cache holds no blocks*.
+
+## The browser build
+
+`core/storage` has a driver for every build, and the browser's
+(`core/storage/driver_js.go`) runs the SQL on the official SQLite WebAssembly
+build, reached through a bridge the page installs before the engine starts. The
+workspace, its operation log, the projector, the content memory, the terms
+store, the voice store, the decision ledger, the context graph and the block
+cache are the native code there, a lab's writes are operations in the log, and
+the projector is their one writer. The workspace sits under the engine's data
+root, `/.kapi-data`.
+
+The driver declares what it gives a store in a profile
+(`storage.DriverProfile`): one connection per file, no WAL and no lock another
+process honours. The engine runs in a dedicated Worker, where the databases and
+the engine's files are in the origin private file system (SQLite's
+`opfs-sahpool` VFS) and survive a reload. One tab holds them; a page that
+cannot (another tab holds them, or the browser lacks the API) keeps them in
+memory, and the profile reports durability accordingly. A tab takes the
+workspace over by stealing the Web Lock that names its owner; the owner's
+Worker learns of it when its lock request is rejected, and its page carries on
+in memory. The browser copy is a cache of the log, so a page exports the
+workspace as a `.kpz` and imports it back, stores a terms store outside every
+project as a terms bundle, and syncs a project's context through a folder it
+was given.
+
+A database file belongs to its driver, so code calls `storage.Exists`,
+`storage.Remove`, `storage.Rename` and `storage.List` for one, never the file
+system. A SQLite file the page's file system holds is read into memory the
+first time a store opens its path. FTS5 word search uses `unicode61` there, the
+module having no ICU tokenizer. `make test-stores-oneconn` runs the store suites
+natively with every pool held to one connection and WAL off, and
+`make test-wasm-stores` runs them under `GOOS=js` over the browser driver. The
+[WASM Engine ABI](../surfaces/wasm-engine-abi.md) note has the mechanics.
+
+## Where the workspace is stored
+
+The data root is `host.DataDir()`, resolved in order:
+
+```text
+$KAPI_DATA_DIR            the whole path, used as given
+$XDG_DATA_HOME/kapi       on every platform, when the variable is set
+macOS                     ~/Library/Application Support/kapi
+Linux and the rest        ~/.local/share/kapi
+Windows                   %LocalAppData%\kapi
+```
+
+Inside a `go test` binary, unless `$KAPI_DATA_DIR` names a root outright, the
+answer is a directory of that process's own under the system temporary
+directory. The first resolution in a test binary removes the roots of test
+binaries that are no longer running. A root is named by its process id, and on
+macOS, where ids wrap at 99999, a root last written before the process now
+holding its id started is removed as well. A package whose `TestMain` runs
+through `devenvtest.Main(m, host.RemoveTestDataDir)` removes its own root when
+its tests finish. A released binary is not a test binary, which is why every
+in-repo surface that launches one sets `$KAPI_DATA_DIR` as part of the
+isolation contract.
+
 ## Related
 
 - [C-03: The context store and graph](/contribute/architecture/context/c-03-context-store-and-graph):
   the decision this note implements.
 - [C-04: Block state and the decision record](/contribute/architecture/context/c-04-block-state-and-decisions):
   the ledger in the context pool.
+- [Note: Context graph](context-graph.md): the graph copy in `workspace.db`.

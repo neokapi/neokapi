@@ -13,6 +13,7 @@ import { CycleDiagram } from "./CycleDiagram";
 import { PlaceGraphDiagram } from "./PlaceGraphDiagram";
 import { TypeDiagram } from "./TypeDiagram";
 import { GatedLoopDiagram } from "./GatedLoopDiagram";
+import { RelationGraphDiagram } from "./RelationGraphDiagram";
 import { withDiagramTheme } from "./storyEnv";
 
 /*
@@ -463,6 +464,30 @@ export const GatedLoopMonolingual: Story = {
         { kind: "done", label: "on brand" },
       ]}
       caption="A monolingual project stops after the first half: settle the source until it reaches translate_after."
+    />
+  ),
+};
+
+export const RelationGraph: Story = {
+  name: "RelationGraphDiagram (typed relations)",
+  render: () => (
+    <RelationGraphDiagram
+      nodes={[
+        { id: "decision", label: "decision", sub: "decision ledger", col: 0, row: 0, accent: true },
+        { id: "term", label: "term", sub: "terms store", col: 0, row: 1.5, accent: true },
+        { id: "block", label: "block", sub: "block cache", col: 1, row: 0.75, accent: true },
+        { id: "collection", label: "collection", sub: "recipe", col: 2, row: 0, accent: true },
+        { id: "point", label: "point", sub: "recipe", col: 2, row: 1.5 },
+      ]}
+      edges={[
+        { from: "decision", to: "block", label: "approves" },
+        { from: "term", to: "block", label: "used in" },
+        { from: "block", to: "collection", label: "in" },
+        { from: "block", to: "point", label: "sits at", dashed: true },
+        { from: "collection", to: "point", label: "sits at" },
+      ]}
+      legend={{ accent: "in the graph copy", dashed: "not in the graph copy" }}
+      caption="Things, the stores that hold them, and the relations between them."
     />
   ),
 };

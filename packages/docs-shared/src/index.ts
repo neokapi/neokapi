@@ -68,6 +68,8 @@ export type {
   LoopDone,
   LoopRole,
 } from "./diagram";
+export { RelationGraphDiagram } from "./diagram";
+export type { RelationGraphDiagramProps, RelationNode, RelationEdge } from "./diagram";
 
 // Capability evidence: the operation inventory and observation history shared
 // by the format maturity dashboard and the connector maturity page.
