@@ -65,45 +65,14 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 	return src, done, nil
 }
 
-// RecipePlacements resolves where each collection the recipe declares sits:
-// the point its content resolves to and the voice bound there. A collection
-// that declares no channel sits at the project default, as resolution puts
-// it.
+// RecipePlacements resolves where each collection the recipe declares sits
+// (contextnav.RecipePlacements).
 func RecipePlacements(proj *project.KapiProject) []contextnav.Placement {
-	if proj == nil {
-		return nil
-	}
-	out := make([]contextnav.Placement, 0, len(proj.Collections))
-	for _, c := range proj.Collections {
-		rc, err := proj.ResolveGovernance(c.Name)
-		if err != nil {
-			// A channel that does not resolve is a recipe error the loader
-			// reports; the collection is left unplaced rather than misplaced.
-			continue
-		}
-		ref := rc.Ref()
-		out = append(out, contextnav.Placement{
-			Collection: project.CollectionLabel(c.Name),
-			Profile:    ref.Profile,
-			Channel:    ref.Channel,
-			Voice:      voiceName(rc.Voice),
-		})
-	}
-	return out
+	return contextnav.RecipePlacements(proj)
 }
 
-// voiceName is how a binding names its voice profile.
-func voiceName(v *project.VoiceBinding) string {
-	switch {
-	case v == nil:
-		return ""
-	case v.Profile != "":
-		return v.Profile
-	case v.Pack != "":
-		return "pack:" + v.Pack
-	}
-	return ""
-}
+// voiceName is how a binding names its voice profile (contextnav.VoiceName).
+func voiceName(v *project.VoiceBinding) string { return contextnav.VoiceName(v) }
 
 // ledgerIndex reads the local decision ledger for navigation.
 type ledgerIndex struct{ work *state.WorkStore }

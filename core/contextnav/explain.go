@@ -166,12 +166,12 @@ func Explain(ctx context.Context, src Sources, req ExplainRequest) (*ExplainAnsw
 	}
 
 	if src.Trace == nil {
-		// The venue holds no recipe. A block's collection still records the
-		// point it was pushed at.
+		// The venue holds no recipe and no governance document. A block's
+		// collection still records the point it was pushed at.
 		if collection != "" {
 			ans.Point = src.placementOf(collection).Point()
 		}
-		why := capitalize(src.venue()) + " holds the point each collection was recorded at, not the recipe that resolves it, so it cannot trace the layers."
+		why := capitalize(src.venue()) + " holds the point each collection was recorded at and no governance document to trace the layers from. The next push from a checkout of the project carries one."
 		ans.Aspects = append([]Aspect{
 			{Aspect: AspectVoice, Status: AspectUnavailable, Note: why},
 			{Aspect: AspectTerms, Status: AspectUnavailable, Note: why},

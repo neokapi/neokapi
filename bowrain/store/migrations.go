@@ -57,6 +57,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	53  the findings of each rule in a check tally and in a translation's deck facts.
 //	54  the target languages each person follows in a project.
 //	55  context sessions and the cards they hold.
+//	71  the recipe's governance document a push carries, per stream.
 
 // Migrations is the complete PostgreSQL content store schema as a single
 // consolidated baseline and subsequent migrations, including hash-partitioned
@@ -2216,6 +2217,25 @@ var Migrations = []storage.Migration{
 			-- Adding a column with a constant default rewrites no rows.
 			ALTER TABLE convergence_runs ADD COLUMN IF NOT EXISTS owner TEXT NOT NULL DEFAULT '';
 			ALTER TABLE convergence_runs ADD COLUMN IF NOT EXISTS heartbeat_at TEXT NOT NULL DEFAULT '';
+		`,
+	},
+	{
+		Version:     71,
+		Description: "the recipe's governance document a push carries, per stream",
+		SQL: `
+			-- One row per stream: the governance document the last push
+			-- that carried one wrote (core/project.EncodeGovernance), and
+			-- its digest, which the push negotiation compares. A new table,
+			-- so no existing row is read or locked.
+			CREATE TABLE IF NOT EXISTS project_governance (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				digest     TEXT NOT NULL,
+				document   BYTEA NOT NULL,
+				pushed_by  TEXT NOT NULL DEFAULT '',
+				pushed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream)
+			);
 		`,
 	},
 }

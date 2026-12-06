@@ -128,9 +128,9 @@ func (s *Server) HandleContextMap(c *echo.Context) error {
 }
 
 // HandleContextExplain answers GET /:ws/:id/context/explain?block=<key> or
-// ?path=<file>. The server holds each collection's recorded point and no
-// recipe, so the answer names the point and reports the voice and terms layers
-// as unavailable.
+// ?path=<file>, traced through the governance document the stream's last push
+// carried. A stream that holds none answers with each collection's recorded
+// point and reports the layers as unavailable.
 func (s *Server) HandleContextExplain(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err

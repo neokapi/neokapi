@@ -254,6 +254,25 @@ import`) is the same layout in one `.kpz`.
 The remote layout, the adapters and the sync bookkeeping are in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#sharing-through-a-remote).
 
+### A hosted venue holds the recipe's governance {#hosted-venue-governance}
+
+A hosted venue holds no checkout, so a push carries the recipe's governance
+part as one versioned document (`project.EncodeGovernance`). The document is
+the recipe minus what governs nothing: flows, plugins and their requirements,
+gates, the preset, the context backend and platform keys. It holds the
+profiles with their channels and windows, the defaults, the typed axes and
+places, and every collection and content item with its bindings and
+constraints. A field added to any of them travels with no change to the wire.
+
+The venue keeps one document per stream and replaces it inside the push's
+transaction. The push init compares digests, so an unchanged recipe sends
+nothing. The venue decodes the document into a `KapiProject`
+(`project.DecodeGovernance`) and resolves through `ResolveGovernanceFor`,
+`TraceGovernance` and `CoordinatesAt`, the resolver a checkout runs. Its
+checks, drafts and navigation answers therefore resolve a point as a checkout
+of the same recipe does. A stream that no push has given a document resolves
+each collection at the point its push recorded and traces nothing.
+
 ### The graph copy answers traversals
 
 `graph_nodes` and `graph_edges` are a property graph in `workspace.db`:

@@ -547,6 +547,11 @@
       "description": "the server instance that drives a convergence run, and its heartbeat",
       "identity": "f2127ffccda4aa772edca038e804d27f",
       "names": ["the server instance that drives a convergence run, and its heartbeat"]
+    },
+    "71": {
+      "description": "the recipe's governance document a push carries, per stream",
+      "identity": "dceb1573e4b17e3bb36bcfa18cf6ee1e",
+      "names": ["the recipe's governance document a push carries, per stream"]
     }
   },
   "tb_schema_migrations": {

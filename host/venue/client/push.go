@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 
 	"google.golang.org/protobuf/proto"
@@ -61,6 +62,11 @@ type PushInitRequest struct {
 	// stamps every source revision under its own and would read every basis
 	// the push carries as stale.
 	SourceLanguage model.LocaleID `json:"source_language,omitempty"`
+
+	// GovernanceDigest is the digest of the recipe's governance document
+	// (core/project.GovernanceDigest), so the venue can answer whether it
+	// holds that document already.
+	GovernanceDigest string `json:"governance_digest,omitempty"`
 }
 
 // PushInitResponse is the response from the init endpoint.
@@ -113,6 +119,11 @@ type PushInitResponse struct {
 	// Parts names the parts beside content this venue applies with a push
 	// (PushParts). A venue that names none predates them.
 	Parts []string `json:"parts,omitempty"`
+
+	// GovernanceDigest is the digest of the governance document the venue
+	// holds for the stream, empty when it holds none. The commit carries the
+	// push's document only when the two differ.
+	GovernanceDigest string `json:"governance_digest,omitempty"`
 }
 
 // PushCommitRequest finalizes the push.
@@ -186,6 +197,12 @@ type PushCommitRequest struct {
 	// when the project's context lives on the venue. The venue stores them in
 	// the push's transaction.
 	ContextObjects []ContextObjectWire `json:"context_objects,omitempty"`
+
+	// Governance is the recipe's governance document
+	// (core/project.EncodeGovernance), when the venue holds another one or
+	// none. The venue replaces the stream's document with it in the push's
+	// transaction.
+	Governance json.RawMessage `json:"governance,omitempty"`
 }
 
 // PushUnchanged is the push id a push reports when the negotiation found
@@ -300,6 +317,31 @@ type PushContext struct {
 	Entries  []*pb.SyncContextEntry
 	Hash     string
 	Settings venue.ProjectSettings
+	// Governance is the recipe's governance document and GovernanceDigest its
+	// digest (core/project.EncodeGovernance). Empty for a caller with no
+	// recipe.
+	Governance       json.RawMessage
+	GovernanceDigest string
+}
+
+// governanceDigest returns the digest the init negotiation names, or "".
+func (p *PushContext) governanceDigest() string {
+	if p == nil {
+		return ""
+	}
+	return p.GovernanceDigest
+}
+
+// governanceToSend returns the governance document the commit carries: the
+// push's own, when the venue takes the part and holds another document.
+func (p *PushContext) governanceToSend(initResp *PushInitResponse) json.RawMessage {
+	if p == nil || len(p.Governance) == 0 || !slices.Contains(initResp.Parts, PartGovernance) {
+		return nil
+	}
+	if initResp.GovernanceDigest == p.GovernanceDigest {
+		return nil
+	}
+	return p.Governance
 }
 
 // NewPushContext stamps each entry's content hash, folds them into the push's
@@ -480,6 +522,7 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		AllowModelDowngrade: settings.allowDowngrade,
 		Settings:            pushCtx.settings(),
 		SourceLanguage:      settings.source,
+		GovernanceDigest:    pushCtx.governanceDigest(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push init: %w", err)
@@ -491,6 +534,7 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 	// now, and the commit carries only a setting that differs and that the
 	// venue said this push may apply.
 	sendSettings := pushCtx.settingsToSend(initResp)
+	sendGovernance := pushCtx.governanceToSend(initResp)
 
 	if initResp.Status == "unchanged" {
 		// Content and context are already in force. A caller carrying
@@ -500,7 +544,7 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		// passes decisions when they changed, and settings are sent only when
 		// they differ, so the common unchanged push still takes this exit.
 		if len(decisions) == 0 && len(settings.writes) == 0 && len(sendSettings) == 0 &&
-			settings.terms == nil && len(settings.ledger) == 0 {
+			settings.terms == nil && len(settings.ledger) == 0 && len(sendGovernance) == 0 {
 			resp := &SyncPushResponse{
 				PushID:                PushUnchanged,
 				UndeclaredCollections: initResp.UndeclaredCollections,
@@ -517,6 +561,7 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 			Settings:       sendSettings,
 			Terms:          settings.terms,
 			ContextObjects: settings.ledger,
+			Governance:     sendGovernance,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("push commit (records, terms and context): %w", err)
@@ -672,6 +717,7 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		Settings:          sendSettings,
 		Terms:             settings.terms,
 		ContextObjects:    settings.ledger,
+		Governance:        sendGovernance,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push commit: %w", err)

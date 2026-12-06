@@ -132,7 +132,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 				return checks, errors.New("check collection is unavailable")
 			}
 			rc.CollectionConfig = col.ConnectorConfig
-			checks.Constraints = col.Constraints()
+			checks.Constraints = store.ItemConstraints(ctx, b.Store, projectID, stream, col, itemName)
 		}
 	}
 	if workspaceID == "" {

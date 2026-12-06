@@ -3,6 +3,7 @@ package transfer
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/profile"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
@@ -65,4 +66,26 @@ func TestBuildPushContext_CarriesRecipeSettings(t *testing.T) {
 	t.Run("no venue binding carries none", func(t *testing.T) {
 		assert.Nil(t, build(t, coreproj.Defaults{TranslateAfter: "none"}, nil))
 	})
+}
+
+// TestBuildPushContext_CarriesTheGovernanceDocument pins that a push carries
+// the recipe's governance part as one document, which resolves as the recipe
+// does and leaves out the platform block.
+func TestBuildPushContext_CarriesTheGovernanceDocument(t *testing.T) {
+	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
+		Defaults: coreproj.Defaults{SourceLanguage: "en", Constraints: constraint.Constraint{MaxChars: 50}},
+		Server:   &bproject.ServerSpec{URL: "https://bowrain.example.com/team/proj"},
+	})
+	require.NoError(t, err)
+	pushCtx, _, err := BuildPushContext(t.Context(), &host.App{}, proj, false)
+	require.NoError(t, err)
+	require.NotEmpty(t, pushCtx.Governance)
+	assert.Equal(t, coreproj.GovernanceDigest(pushCtx.Governance), pushCtx.GovernanceDigest)
+	assert.NotContains(t, string(pushCtx.Governance), "bowrain.example.com", "the platform block stays out")
+
+	held, err := coreproj.DecodeGovernance(pushCtx.Governance)
+	require.NoError(t, err)
+	rc, err := held.ResolveGovernanceFor(coreproj.GovernancePoint{})
+	require.NoError(t, err)
+	assert.Equal(t, 50, rc.Constraints.MaxChars)
 }

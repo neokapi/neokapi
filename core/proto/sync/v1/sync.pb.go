@@ -1680,16 +1680,9 @@ type SyncContextEntry struct {
 	// Priority is the collection's review priority as the recipe resolves it:
 	// "high" or "low", empty for normal. A venue deals high collections first
 	// and low ones last. It is part of content_hash.
-	Priority string `protobuf:"bytes,11,opt,name=priority,proto3" json:"priority,omitempty"`
-	// ConstraintsJson is the length and modality constraints the recipe binds
-	// at the collection's point (core/constraint.Constraint as JSON), resolved
-	// by the client through the profile, the channel and the collection. A
-	// content item's own constraints do not travel: the server's finest point
-	// is the collection. Empty when the point binds none. It is part of
-	// content_hash.
-	ConstraintsJson []byte `protobuf:"bytes,12,opt,name=constraints_json,json=constraintsJson,proto3" json:"constraints_json,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	Priority      string `protobuf:"bytes,11,opt,name=priority,proto3" json:"priority,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SyncContextEntry) Reset() {
@@ -1797,13 +1790,6 @@ func (x *SyncContextEntry) GetPriority() string {
 		return x.Priority
 	}
 	return ""
-}
-
-func (x *SyncContextEntry) GetConstraintsJson() []byte {
-	if x != nil {
-		return x.ConstraintsJson
-	}
-	return nil
 }
 
 // SyncPreviewSource is a place a collection's strings can be seen in situ.
@@ -2351,7 +2337,7 @@ const file_core_proto_sync_v1_sync_proto_rawDesc = "" +
 	"\fcontent_hash\x18\x0f \x01(\tR\vcontentHash\x1a=\n" +
 	"\x0fPropertiesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa3\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x90\x04\n" +
 	"\x10SyncContextEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12T\n" +
 	"\vcoordinates\x18\x02 \x03(\v22.neokapi.sync.v1.SyncContextEntry.CoordinatesEntryR\vcoordinates\x12\x18\n" +
@@ -2365,11 +2351,10 @@ const file_core_proto_sync_v1_sync_proto_rawDesc = "" +
 	"\vsource_only\x18\n" +
 	" \x01(\bR\n" +
 	"sourceOnly\x12\x1a\n" +
-	"\bpriority\x18\v \x01(\tR\bpriority\x12)\n" +
-	"\x10constraints_json\x18\f \x01(\fR\x0fconstraintsJson\x1a>\n" +
+	"\bpriority\x18\v \x01(\tR\bpriority\x1a>\n" +
 	"\x10CoordinatesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"9\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\f\x10\rR\x10constraints_json\"9\n" +
 	"\x11SyncPreviewSource\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\"\x87\x03\n" +
