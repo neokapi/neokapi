@@ -46,6 +46,7 @@ type (
 	StatusFacts  = fixture.StatusFacts
 	FindingFacts = fixture.FindingFacts
 	CheckFacts   = fixture.CheckFacts
+	NavFacts     = fixture.NavFacts
 )
 
 // PosixSourceLocale and PosixTargetLocale are what every face must answer about

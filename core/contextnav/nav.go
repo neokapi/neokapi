@@ -1,0 +1,317 @@
+// Package contextnav answers the navigation questions over a project's context
+// graph (C-06): what a node links to, what is like a block, and how a
+// project's content sits on its points.
+//
+// Each question is written once here, against narrow read interfaces that the
+// local project and the server both satisfy, so a person at a terminal, an
+// agent over MCP and someone on the web walk one graph and read one answer. The
+// venue supplies the reads (Sources); this package decides the shape of the
+// answer, its grouping, its ranking and its paging.
+//
+// Every question is a read. Nothing here writes to a store, a cache or the
+// operation log, and each answer is assembled from bounded queries: a page of a
+// relation and its count, never the whole of it.
+package contextnav
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/contextgraph"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
+)
+
+// Kind is the kind of node a reference names. The spellings match the
+// explorer's RelationSubject kinds (packages/context-explorer).
+type Kind string
+
+// The node kinds navigation starts from and steps to.
+const (
+	KindBlock      Kind = "block"
+	KindConcept    Kind = "concept"
+	KindPoint      Kind = "point"
+	KindCollection Kind = "collection"
+	KindDocument   Kind = "document"
+	KindVoice      Kind = "voice"
+	KindDecision   Kind = "decision"
+	KindPerson     Kind = "person"
+)
+
+// Ref names one node: its kind and its id within the project. It is written
+// `kind:id` on the command line and in a tool's arguments, and it is the
+// RelationSubject the explorer renders.
+type Ref struct {
+	Kind  Kind   `json:"kind"`
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
+}
+
+// String is the `kind:id` form ParseRef reads.
+func (r Ref) String() string { return string(r.Kind) + ":" + r.ID }
+
+// ParseRef reads a `kind:id` reference. `term:` is accepted for a concept,
+// since a person names a term and the graph holds its concept. A point is
+// written `profile/channel`, and the project's default point as `point:`
+// with nothing after the colon.
+func ParseRef(s string) (Ref, error) {
+	kind, id, ok := strings.Cut(strings.TrimSpace(s), ":")
+	if !ok {
+		return Ref{}, fmt.Errorf("name a node as kind:id (block, concept, point, collection, document, voice, decision or person), not %q", s)
+	}
+	k := Kind(strings.ToLower(strings.TrimSpace(kind)))
+	if k == "term" {
+		k = KindConcept
+	}
+	switch k {
+	case KindBlock, KindConcept, KindCollection, KindDocument, KindVoice, KindDecision:
+		if id == "" {
+			return Ref{}, fmt.Errorf("%s: an id is required after the colon", k)
+		}
+	case KindPoint, KindPerson:
+		// An empty point is the project default; an empty person is the person
+		// at the keyboard of a single-player project.
+	default:
+		return Ref{}, fmt.Errorf("unknown node kind %q: use block, concept, point, collection, document, voice, decision or person", kind)
+	}
+	return Ref{Kind: k, ID: id}, nil
+}
+
+// Item is one node an answer lists: a reference to step to, and what a reader
+// needs to recognise it without stepping.
+type Item struct {
+	Ref Ref `json:"ref"`
+	// Text is the block's source text, shortened, for a block item.
+	Text string `json:"text,omitempty"`
+	// Document and Collection place a block or a decision.
+	Document   string `json:"document,omitempty"`
+	Collection string `json:"collection,omitempty"`
+	// Point is the point the item sits at, written `profile/channel`, empty
+	// for the project default.
+	Point string `json:"point,omitempty"`
+	// Kind is a block's type, as its reader set it.
+	Kind string `json:"kind,omitempty"`
+	// Locale is a decision's variant or a use's language.
+	Locale string `json:"locale,omitempty"`
+	// Status is a term's status in a use, or a decision's verdict.
+	Status string `json:"status,omitempty"`
+	// Weight is how strongly the item relates: occurrences of a term, terms
+	// shared with a block, matched words, blocks in a collection.
+	Weight int `json:"weight,omitempty"`
+	// At is when a decision was recorded.
+	At *time.Time `json:"at,omitempty"`
+}
+
+// Shelf is one kind of connection from a node, with how many there are and a
+// page of them. The explorer draws one shelf per relation.
+type Shelf struct {
+	// Relation names the connection, from the subject's side: uses_term,
+	// used_in, in_collection, sits_at, holds, governs, blessed_by, blesses,
+	// decided_by, decided, same_document, binds.
+	Relation string `json:"relation"`
+	// Kind is the kind of node the items are.
+	Kind Kind `json:"kind"`
+	// Total is how many nodes the relation reaches. Floor is set when the
+	// venue could only count a lower bound.
+	Total int  `json:"total"`
+	Floor bool `json:"floor,omitempty"`
+	// Offset is where this page starts within Total.
+	Offset int    `json:"offset,omitempty"`
+	Items  []Item `json:"items"`
+	// Note says what limits the shelf, when something does.
+	Note string `json:"note,omitempty"`
+}
+
+// Placement is where one collection sits: the point its content resolves to
+// and the voice bound there. A venue resolves it from what it holds (the
+// recipe locally, the collection's recorded context on the server).
+type Placement struct {
+	Collection string `json:"collection"`
+	Profile    string `json:"profile,omitempty"`
+	Channel    string `json:"channel,omitempty"`
+	Voice      string `json:"voice,omitempty"`
+}
+
+// Point is the placement's point, written `profile/channel`, empty for the
+// project default.
+func (p Placement) Point() string { return PointKey(p.Profile, p.Channel) }
+
+// PointKey writes a point the way TermUse.point does: `profile/channel`, the
+// half that is set when only one is, and empty for the project default.
+func PointKey(profile, channel string) string {
+	switch {
+	case profile == "" && channel == "":
+		return ""
+	case channel == "":
+		return profile
+	case profile == "":
+		return channel
+	}
+	return profile + "/" + channel
+}
+
+// Decision is one recorded decision, as a venue's ledger holds it.
+type Decision struct {
+	Document string `json:"document"`
+	// Path is the file the document key names, where the venue knows it.
+	Path        string    `json:"path,omitempty"`
+	Unit        string    `json:"unit"`
+	Variant     string    `json:"variant"`
+	Status      string    `json:"status,omitempty"`
+	ReviewState string    `json:"review_state,omitempty"`
+	Actor       string    `json:"actor,omitempty"`
+	At          time.Time `json:"at"`
+}
+
+// The separator and escape of a decision's id. A part holding neither is
+// written as it is, so an ordinary id reads `document|unit|variant`.
+const (
+	decisionSep byte = '|'
+	decisionEsc byte = '~'
+)
+
+// DecisionRefID is a decision's id within a project: the block it was made on
+// and the variant, `document|unit|variant`, each part escaped so that no two
+// decisions share an id (core/partjoin).
+func DecisionRefID(document, unit, variant string) string {
+	return partjoin.Join(decisionSep, decisionEsc, document, unit, variant)
+}
+
+// ParseDecisionRefID reads a DecisionRefID back into its parts.
+func ParseDecisionRefID(id string) (document, unit, variant string, err error) {
+	parts := strings.Split(id, string(decisionSep))
+	if len(parts) != 3 {
+		return "", "", "", fmt.Errorf("a decision is named document|unit|variant, not %q", id)
+	}
+	for i, p := range parts {
+		parts[i] = strings.NewReplacer(
+			string([]byte{decisionEsc, '0'}), string(decisionSep),
+			string([]byte{decisionEsc, '1'}), string(decisionEsc),
+		).Replace(p)
+	}
+	return parts[0], parts[1], parts[2], nil
+}
+
+// DecisionIndex reads a venue's decision ledger one bounded question at a
+// time.
+type DecisionIndex interface {
+	// DecisionsBy returns a page of the decisions one person recorded, the
+	// newest first, and how many there are in all. An empty actor is the
+	// person at the keyboard of a single-player project.
+	DecisionsBy(ctx context.Context, actor string, limit int) ([]Decision, int, error)
+	// DecisionsOn returns the decisions held for one block, one per variant.
+	DecisionsOn(ctx context.Context, document, unit string) ([]Decision, error)
+}
+
+// Sources is what one venue offers the questions. Every field but Scope may be
+// nil; a question that needs a missing source says so in its notes rather than
+// answering as if the source held nothing.
+type Sources struct {
+	// Scope is the project (and stream) the graph's rows were written under.
+	Scope contextgraph.Scope
+	// Graph is the context graph, read for term uses and decisions.
+	Graph contextgraph.EdgeReader
+	// Blocks is the block store. Navigation needs blockstore.Catalog for
+	// counts, pages and reading one block by its key, and
+	// blockstore.TextSearcher for similar wording.
+	Blocks blockstore.Store
+	// Placements is where each collection sits.
+	Placements []Placement
+	// Decisions reads the decision ledger.
+	Decisions DecisionIndex
+	// Health counts stale approvals and blocks awaiting review per file.
+	Health HealthIndex
+	// Venue names the venue in notes: "this project", "the server".
+	Venue string
+}
+
+// ErrNotFound is returned when the node a question starts at does not exist.
+var ErrNotFound = errors.New("contextnav: no such node")
+
+// catalog returns the block store's catalog, or nil.
+func (s Sources) catalog() blockstore.Catalog {
+	c, _ := s.Blocks.(blockstore.Catalog)
+	return c
+}
+
+func (s Sources) venue() string {
+	if s.Venue == "" {
+		return "this venue"
+	}
+	return s.Venue
+}
+
+// placementOf returns the placement of a collection, the project default when
+// the venue records none for it.
+func (s Sources) placementOf(collection string) Placement {
+	for _, p := range s.Placements {
+		if p.Collection == collection {
+			return p
+		}
+	}
+	return Placement{Collection: collection}
+}
+
+// collectionsAt returns the collections whose content sits at a point.
+func (s Sources) collectionsAt(point string) []string {
+	out := []string{}
+	for _, p := range s.Placements {
+		if p.Point() == point {
+			out = append(out, p.Collection)
+		}
+	}
+	return out
+}
+
+// blockItem describes a block for a list. collection is the collection the
+// caller found the block in; a block read by its key alone carries none, and
+// its point is then left unstated rather than guessed.
+func (s Sources) blockItem(b *blockstore.Block, collection string) Item {
+	it := Item{
+		Ref:        Ref{Kind: KindBlock, ID: b.Hash, Label: b.ID},
+		Text:       snippet(model.FlattenRuns(b.SourceRuns())),
+		Document:   b.Properties.File,
+		Collection: collection,
+		Point:      s.placementOf(collection).Point(),
+		Kind:       string(b.Type),
+	}
+	if collection == "" {
+		it.Point = ""
+	}
+	return it
+}
+
+// snippetRunes caps the text an item carries.
+const snippetRunes = 120
+
+func snippet(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if utf8.RuneCountInString(s) <= snippetRunes {
+		return s
+	}
+	r := []rune(s)
+	return strings.TrimSpace(string(r[:snippetRunes-1])) + "…"
+}
+
+// pageBounds clamps a requested page.
+func pageBounds(limit, max int) int {
+	if limit <= 0 {
+		return DefaultLimit
+	}
+	if limit > max {
+		return max
+	}
+	return limit
+}
+
+// DefaultLimit is the page size of a shelf when the caller names none, and
+// MaxLimit the largest page a caller may ask for.
+const (
+	DefaultLimit = 10
+	MaxLimit     = 100
+)

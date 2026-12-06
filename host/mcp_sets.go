@@ -31,6 +31,9 @@ const (
 	// MCPSetReview is the review queue, the review picture of one block, and
 	// apply_edits, which records an agent's pre-review as a decide operation.
 	MCPSetReview = "review"
+	// MCPSetExplore walks the context graph: a node's neighbours, the blocks
+	// like a block, and the project map.
+	MCPSetExplore = "explore"
 	// MCPSetAll is every set.
 	MCPSetAll = "all"
 )
@@ -50,6 +53,7 @@ var mcpToolSets = map[string][]string{
 	},
 	MCPSetTranslation: {"translate", "up", "up_plan", "stats"},
 	MCPSetReview:      {"review_queue", "review_block", "apply_edits"},
+	MCPSetExplore:     {"context_neighbours", "context_similar", "context_map"},
 }
 
 // mcpResourceSet is the set the context:// resources belong to.
@@ -58,7 +62,7 @@ const mcpResourceSet = MCPSetWriting
 // MCPToolSetNames lists the set names `--tools` takes, in the order help
 // prints them.
 func MCPToolSetNames() []string {
-	return []string{MCPSetWriting, MCPSetContent, MCPSetTranslation, MCPSetReview, MCPSetAll}
+	return []string{MCPSetWriting, MCPSetContent, MCPSetTranslation, MCPSetReview, MCPSetExplore, MCPSetAll}
 }
 
 // MCPToolSetTools returns the tools one set serves, nil for an unknown name.

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T08:38:35Z",
+  "generatedAt": "2026-12-06T14:40:08Z",
   "commands": [
     {
       "id": "add",
@@ -783,6 +783,82 @@
       "demoMode": false
     },
     {
+      "id": "context.map",
+      "path": [
+        "context",
+        "map"
+      ],
+      "use": "map [point]",
+      "short": "▒ Šĥöŵ ĥöŵ ţĥé þŕöĵéçţ'š çöñţéñţ šîţš öñ îţš þöîñţš ▒",
+      "long": "▒ Šĥöŵ ţĥé þŕöĵéçţ'š çöñţéñţ ļàîđ öüţ öñ îţš þöîñţš (þŕöđüçţ àñđ çĥàññéļ): ĥöŵ\nḿàñý ƃļöçķš šîţ àţ éàçĥ, àñđ ĥöŵ ţĥéîŕ đéçîšîöñš šţàñđ. Ñàḿé à þöîñţ ţö ļàý\nţĥàţ þöîñţ öüţ ƃý ƒîļé, öŕ ƃý ķîñđ ŵîţĥ --ƃý ķîñđ. Ţĥé þŕöĵéçţ đéƒàüļţ þöîñţ\nîš ŵŕîţţéñ àš àñ éḿþţý šţŕîñĝ (\"\").\n\nÀ ĥéàļţĥ ḿéàšüŕé ţĥé þŕöĵéçţ çàññöţ àñšŵéŕ îš ļîšţéđ àš ñöţ šĥöŵñ, ñéṽéŕ àš\nžéŕö. Ţĥé ţéẋţ öüţþüţ šĥöŵš ţĥé ļàŕĝéšţ ţîļéš; --ĵšöñ ļîšţš éṽéŕý ţîļé. ▒",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "by",
+          "usage": "▒ ĥöŵ à ñàḿéđ þöîñţ îš ļàîđ öüţ: đöçüḿéñţ (đéƒàüļţ) öŕ ķîñđ ▒",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context map",
+        "kapi context map support/docs",
+        "kapi context map support/docs --by kind --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.neighbours",
+      "path": [
+        "context",
+        "neighbours"
+      ],
+      "use": "neighbours \u003ckind:id\u003e",
+      "short": "▒ Ļîšţ ŵĥàţ öñé ñöđé öƒ ţĥé çöñţéẋţ ĝŕàþĥ ļîñķš ţö ▒",
+      "long": "▒ Ļîšţ ţĥé öñé-šţéþ ļîñķš öƒ öñé ñöđé öƒ ţĥé þŕöĵéçţ'š çöñţéẋţ ĝŕàþĥ, öñé šĥéļƒ\nþéŕ ķîñđ öƒ çöññéçţîöñ, éàçĥ ŵîţĥ îţš çöüñţ àñđ ţĥé ƒîŕšţ ƒéŵ îţéḿš.\n\nÀ ñöđé îš ñàḿéđ ķîñđ:îđ:\n\n  ƃļöçķ:\u003ccontent key\u003e      à ƃļöçķ, àš ţĥé öţĥéŕ àñšŵéŕš ñàḿé îţ\n  çöñçéþţ:\u003cid\u003e             à çöñçéþţ îñ ţĥé ţéŕḿš šţöŕé (ţéŕḿ:\u003cid\u003e ŵöŕķš ţöö)\n  þöîñţ:\u003cþŕöƒîļé/çĥàññéļ\u003e  à þöîñţ; þöîñţ: àļöñé îš ţĥé þŕöĵéçţ đéƒàüļţ\n  çöļļéçţîöñ:\u003cname\u003e        à çöļļéçţîöñ ţĥé ŕéçîþé đéçļàŕéš\n  đöçüḿéñţ:\u003cpath\u003e          à ƒîļé\n  ṽöîçé:\u003cname\u003e             à ṽöîçé þŕöƒîļé\n  đéçîšîöñ:\u003cđöç|üñîţ|ļöç\u003e  à ŕéçöŕđéđ đéçîšîöñ\n  þéŕšöñ:\u003cactor\u003e           à þéŕšöñ ŵĥö ŕéçöŕđéđ đéçîšîöñš\n\nŢĥé ţéẋţ öüţþüţ îš à šüḿḿàŕý. --ĵšöñ ĝîṽéš éṽéŕý šĥéļƒ ŵîţĥ îţš þàĝé öƒ îţéḿš,\nàñđ éàçĥ îţéḿ'š ŕéƒ îš à ñöđé ýöü çàñ àšķ àƃöüţ ñéẋţ. ▒",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "limit",
+          "usage": "▒ îţéḿš þéŕ šĥéļƒ ▒",
+          "default": "10",
+          "type": "int"
+        },
+        {
+          "name": "offset",
+          "usage": "▒ ŵĥéŕé ţĥé þàĝé öƒ --ŕéļàţîöñ šţàŕţš ▒",
+          "default": "0",
+          "type": "int"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "relation",
+          "usage": "▒ šĥöŵ öñé šĥéļƒ öñļý, é.ĝ. üšéđ_îñ ▒",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context neighbours term:c-memory",
+        "kapi context neighbours point:support/docs",
+        "kapi context neighbours concept:c-memory --relation used_in --offset 10 --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
       "id": "context.note",
       "path": [
         "context",
@@ -1106,6 +1182,44 @@
         "kapi context search widget",
         "kapi context search \"sign in\" --locale en",
         "kapi context search widget --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.similar",
+      "path": [
+        "context",
+        "similar"
+      ],
+      "use": "similar \u003cblock:key\u003e",
+      "short": "▒ Ļîšţ ţĥé ƃļöçķš ļîķé öñé ƃļöçķ ▒",
+      "long": "▒ Ļîšţ ţĥé ƃļöçķš ļîķé öñé ƃļöçķ, îñ öñé öƒ ţĥŕéé ŵàýš:\n\n  þöîñţ    ţĥé ƃļöçķš öƒ ţĥé šàḿé ķîñđ àţ ţĥé šàḿé þöîñţ\n  ţéŕḿš    ţĥé ƃļöçķš ţĥàţ üšé ţĥé šàḿé ţéŕḿš, ḿöšţ šĥàŕéđ ƒîŕšţ\n  ŵöŕđîñĝ  ţĥé ƃļöçķš ţĥàţ šĥàŕé îţš đîšţîñçţîṽé ŵöŕđš\n\nÀ ŵöŕđîñĝ ḿàţçĥ îš àþþŕöẋîḿàţé. Îţ îš ƒöŕ à þéŕšöñ ţö ŕéàđ; ķàþî ñéṽéŕ àçţš öñ\nîţ îñ à ŕüñ. ▒",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "limit",
+          "usage": "▒ ḿàẋ ƃļöçķš ▒",
+          "default": "10",
+          "type": "int"
+        },
+        {
+          "name": "mode",
+          "usage": "▒ þöîñţ, ţéŕḿš öŕ ŵöŕđîñĝ ▒",
+          "default": "point",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context similar block:k1_3f2a --mode terms",
+        "kapi context similar block:k1_3f2a --mode wording --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

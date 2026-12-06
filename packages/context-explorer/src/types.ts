@@ -163,12 +163,27 @@ export interface ContentAnswer {
   notes: string[];
 }
 
-/** What a relations question is about. */
+/**
+ * What a relations question is about, and the node a navigation answer names
+ * (core/contextnav Ref). A point's id is written `profile/channel`, empty for
+ * the project default; a decision's is `document|unit|variant`.
+ */
 export interface RelationSubject {
-  kind: "concept" | "block" | "collection";
+  kind: NodeKind;
   id: string;
   label?: string;
 }
+
+/** The kinds of node navigation starts from and steps to. */
+export type NodeKind =
+  | "concept"
+  | "block"
+  | "collection"
+  | "point"
+  | "document"
+  | "voice"
+  | "decision"
+  | "person";
 
 /** One occurrence of a concept in content. */
 export interface OccurrenceRow {
@@ -246,6 +261,91 @@ export interface RelationsAnswer {
   occurrences_total?: number;
   projects: ProjectUse[];
   blessings: BlessingRow[];
+  notes: string[];
+}
+
+/**
+ * One node a navigation answer lists (core/contextnav Item): where to step
+ * next, and what identifies it without stepping.
+ */
+export interface NavItem {
+  ref: RelationSubject;
+  /** A block's source text, shortened. */
+  text?: string;
+  document?: string;
+  collection?: string;
+  /** The point the item sits at, `profile/channel`; absent for the project default. */
+  point?: string;
+  /** A block's type, as its reader set it. */
+  kind?: string;
+  locale?: string;
+  status?: string;
+  /** How strongly it relates: occurrences, shared terms, matched words, blocks. */
+  weight?: number;
+  /** When a decision was recorded (RFC 3339). */
+  at?: string;
+}
+
+/** One kind of connection from a node: a count and a page of items. */
+export interface Shelf {
+  /** uses_term, used_in, used_with, in_collection, sits_at, holds, governs, binds, blessed_by, blesses, decided_by, decided, same_document, same_point_kind, similar_wording, same_terms. */
+  relation: string;
+  kind: NodeKind;
+  total: number;
+  /** True when the venue could count only a lower bound. */
+  floor?: boolean;
+  offset?: number;
+  items: NavItem[];
+  note?: string;
+}
+
+/** A node and its one-hop links, one shelf per relation. */
+export interface NeighboursAnswer {
+  subject: NavItem;
+  shelves: Shelf[];
+  notes: string[];
+}
+
+/** The ways a block can be like another. A wording match is approximate. */
+export type SimilarMode = "point" | "wording" | "terms";
+
+/** A block and the blocks like it, strongest first. */
+export interface SimilarAnswer {
+  subject: NavItem;
+  mode: SimilarMode;
+  approximate?: boolean;
+  shelf: Shelf;
+  notes: string[];
+}
+
+/** How a tile's content stands. An absent measure is one the venue cannot answer. */
+export interface TileHealth {
+  stale?: number;
+  awaiting_review?: number;
+  /** Blocks over a limit, once constraints bind at points. */
+  over_limit?: number;
+}
+
+/** One cell of the project map: a point, a file or a block kind. */
+export interface MapTile {
+  ref: RelationSubject | { kind: "kind"; id: string; label?: string };
+  point?: string;
+  voice?: string;
+  collections?: number;
+  blocks: number;
+  translatable: number;
+  health: TileHealth;
+}
+
+/** The project's content on its points, or one point by document or kind. */
+export interface MapSummary {
+  by: "point" | "document" | "kind";
+  point?: string;
+  zoom?: boolean;
+  tiles: MapTile[];
+  blocks: number;
+  /** Each health measure the answer could not give, and why. */
+  unavailable: string[];
   notes: string[];
 }
 

@@ -27,7 +27,7 @@ func TestParseMCPToolSets(t *testing.T) {
 	_, err = ParseMCPToolSets([]string{"writing,editing"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `unknown tool set "editing"`)
-	assert.Contains(t, err.Error(), "writing, content, translation, review, all", "the refusal lists the sets")
+	assert.Contains(t, err.Error(), "writing, content, translation, review, explore, all", "the refusal lists the sets")
 }
 
 // Each set serves every tool it lists, whichever other sets are named: a tool

@@ -16,11 +16,15 @@ import type { Dimension, ScopeTuple } from "./scope";
 import type {
   ContentAnswer,
   GovernanceAnswer,
+  MapSummary,
+  NeighboursAnswer,
   RelationSubject,
   RelationsAnswer,
   RungOption,
   ScopedQuery,
   SearchAnswer,
+  SimilarAnswer,
+  SimilarMode,
 } from "./types";
 
 /** A value that may be returned synchronously or as a promise. */
@@ -68,6 +72,18 @@ export interface ContextDataSource {
 
   /** By-content search across every store the tuple's scope holds. */
   search?(query: string, q: ScopedQuery): Awaitable<SearchAnswer>;
+
+  /** What one node links to (`kapi context neighbours`, GET /:ws/:id/context/neighbours). */
+  neighbours?(
+    node: RelationSubject,
+    page?: { relation?: string; limit?: number; offset?: number },
+  ): Awaitable<NeighboursAnswer>;
+
+  /** The blocks like one block (`kapi context similar`). */
+  similar?(block: string, mode: SimilarMode, limit?: number): Awaitable<SimilarAnswer>;
+
+  /** The project map, or one point laid out by document or kind (`kapi context map`). */
+  map?(zoom?: { point: string; by?: "document" | "kind" }): Awaitable<MapSummary>;
 
   /**
    * The values one dimension can take under the given tuple — the filter bar's

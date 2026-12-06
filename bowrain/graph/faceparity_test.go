@@ -62,6 +62,43 @@ func TestFaceParity_ServerGraphMatchesTheRecord(t *testing.T) {
 	}
 }
 
+// The navigation questions, asked of the server's own sources over the pushed
+// fixture, answer what the record says every local face answers.
+func TestFaceParity_ServerNavigationMatchesTheRecord(t *testing.T) {
+	p := fixture.Write(t)
+	f := newWriterFixture(t)
+	ctx := t.Context()
+	want := fixture.Golden(t)
+
+	for _, c := range fixture.Concepts() {
+		require.NoError(t, f.terms.AddConcept(ctx, c))
+	}
+	proj := f.pushFixture(t, ctx, p)
+	require.Positive(t, f.materialize(t, ctx, proj))
+
+	src, err := NavSources(ctx, f.content, f.graph, writerWorkspace, proj.ID, writerStream)
+	require.NoError(t, err)
+	before := f.navDigest(t, ctx, proj.ID)
+	assert.Equal(t, want.Nav, fixture.NavFactsFrom(fixture.AskNav(t, ctx, src)),
+		"the server walks the graph the record describes")
+	assert.Equal(t, before, f.navDigest(t, ctx, proj.ID), "navigation wrote nothing")
+}
+
+// navDigest counts what a navigation question must leave as it found it on
+// the server: the project's blocks, its decisions and its graph rows.
+func (f *writerFixture) navDigest(t *testing.T, ctx context.Context, projectID string) [3]int {
+	t.Helper()
+	blocks, err := f.content.GetBlocks(ctx, platstore.BlockQuery{ProjectID: projectID, Stream: writerStream})
+	require.NoError(t, err)
+	ds, ok := f.content.(platstore.DecisionStore)
+	require.True(t, ok, "the Postgres store keeps the decision ledger")
+	decisions, err := ds.ListUnitDecisions(ctx, projectID, writerStream)
+	require.NoError(t, err)
+	nodes, err := f.graph.FindNodes(ctx, contextgraph.NodeBlock, map[string]string{contextgraph.PropProject: projectID})
+	require.NoError(t, err)
+	return [3]int{len(blocks), len(decisions), len(nodes)}
+}
+
 // pushFixture stores the fixture's extracted blocks as one project on the
 // server, collection by collection and document by document, the way a push
 // lands them: the blocks the local faces counted are the blocks the server
@@ -87,13 +124,22 @@ func (f *writerFixture) pushFixture(t *testing.T, ctx context.Context, p fixture
 		collID := proj.ID + "-" + eb.Collection
 		if !collections[eb.Collection] {
 			collections[eb.Collection] = true
+			// The collection carries the point the recipe resolves it to, as a
+			// push records it, so the server places it where the local faces
+			// do.
+			coords := map[string]string{}
+			if rc, rerr := recipe.ResolveGovernance(eb.Collection); rerr == nil {
+				if ref := rc.Ref(); ref.Profile != "" || ref.Channel != "" {
+					coords[fwproject.ProductAxis], coords[fwproject.ChannelAxis] = ref.Profile, ref.Channel
+				}
+			}
 			require.NoError(t, f.content.CreateCollection(ctx, &platstore.Collection{
 				ID:        collID,
 				ProjectID: proj.ID,
 				Name:      eb.Collection,
 				Kind:      platstore.CollectionUploaded,
 				Stream:    writerStream,
-				Context:   map[string]string{},
+				Context:   coords,
 				Owner:     venue.ContextOwnerRecipe,
 			})) //nolint:exhaustruct // the writer reads name, context and stream
 		}

@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest"
+	facefixture "github.com/neokapi/neokapi/host/facetest/fixture"
 	"github.com/neokapi/neokapi/host/output"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -66,6 +68,25 @@ func TestFaceParity_CLIMatchesTheRecord(t *testing.T) {
 		var report check.Report
 		require.NoError(t, json.Unmarshal([]byte(out), &report))
 		assert.Equal(t, want.Check, facetest.CheckFactsFrom(report))
+	})
+
+	t.Run("context navigation", func(t *testing.T) {
+		verb := func(out any, args ...string) {
+			t.Helper()
+			raw := runVerb(t, &App{}, NewContextCmd, append(append([]string{"context"}, args...), "--json")...)
+			require.NoError(t, json.Unmarshal([]byte(raw), out), "%v --json is a structured document", args)
+		}
+		ans := facefixture.NavAnswers{
+			Concept: &contextnav.NeighboursAnswer{}, Map: &contextnav.MapSummary{},
+			Zoom: &contextnav.MapSummary{}, SameTerms: &contextnav.SimilarAnswer{},
+		}
+		verb(ans.Concept, "neighbours", "term:"+facefixture.NavConcept)
+		verb(ans.Map, "map")
+		verb(ans.Zoom, "map", facefixture.NavPoint)
+		doc := &contextnav.NeighboursAnswer{}
+		verb(doc, "neighbours", "document:"+facefixture.NavDocument)
+		verb(ans.SameTerms, "similar", "block:"+facefixture.NavBlockKey(t, doc), "--mode", "terms")
+		assert.Equal(t, want.Nav, facefixture.NavFactsFrom(ans))
 	})
 }
 

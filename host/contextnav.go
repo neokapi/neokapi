@@ -1,0 +1,189 @@
+package host
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+
+	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
+)
+
+// Navigation over the local project's context graph (C-06). The questions are
+// answered by core/contextnav; this file assembles the sources a local project
+// offers them, once, for the CLI verbs, the MCP tools and the desktop alike.
+// The server assembles its own sources over its stores and asks the same
+// functions, so both venues give one answer.
+
+// ContextNavSources assembles the local project's navigation sources: the
+// block cache, the context graph, the decision ledger and the recipe's
+// placements. The returned function releases them.
+func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.Sources, func(), error) {
+	done := func() {}
+	recipe, err := ResolveProjectPath(cmd)
+	if err != nil {
+		return contextnav.Sources{}, done, err
+	}
+	if recipe == "" {
+		return contextnav.Sources{}, done, errors.New("navigation answers inside a project: run it in one, or name one with --project")
+	}
+	proj, err := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return contextnav.Sources{}, done, fmt.Errorf("load project %s: %w", DisplayName(recipe), err)
+	}
+
+	root := filepath.Dir(recipe)
+	db, err := a.ProjectDB(ctx, root)
+	if err != nil {
+		return contextnav.Sources{}, done, err
+	}
+	src := contextnav.Sources{
+		Scope:      ProjectScope(proj),
+		Placements: RecipePlacements(proj),
+		Venue:      "this project",
+	}
+	if db != nil {
+		// Autocommit: a navigation read must never take the write permit.
+		src.Blocks = db.BlocksAutocommit()
+		if w := db.Work(); w != nil {
+			src.Decisions = ledgerIndex{work: w}
+		}
+		if g, gerr := a.ProjectGraph(ctx, root); gerr == nil {
+			src.Graph = g
+		}
+	}
+	return src, done, nil
+}
+
+// RecipePlacements resolves where each collection the recipe declares sits:
+// the point its content resolves to and the voice bound there. A collection
+// that declares no channel sits at the project default, as resolution puts
+// it.
+func RecipePlacements(proj *project.KapiProject) []contextnav.Placement {
+	if proj == nil {
+		return nil
+	}
+	out := make([]contextnav.Placement, 0, len(proj.Collections))
+	for _, c := range proj.Collections {
+		rc, err := proj.ResolveGovernance(c.Name)
+		if err != nil {
+			// A channel that does not resolve is a recipe error the loader
+			// reports; the collection is left unplaced rather than misplaced.
+			continue
+		}
+		ref := rc.Ref()
+		out = append(out, contextnav.Placement{
+			Collection: project.CollectionLabel(c.Name),
+			Profile:    ref.Profile,
+			Channel:    ref.Channel,
+			Voice:      voiceName(rc.Voice),
+		})
+	}
+	return out
+}
+
+// voiceName is how a binding names its voice profile.
+func voiceName(v *project.VoiceBinding) string {
+	switch {
+	case v == nil:
+		return ""
+	case v.Profile != "":
+		return v.Profile
+	case v.Pack != "":
+		return "pack:" + v.Pack
+	}
+	return ""
+}
+
+// ledgerIndex reads the local decision ledger for navigation.
+type ledgerIndex struct{ work *state.WorkStore }
+
+// documentKey turns a file path into the key the ledger records decisions
+// under, leaving a value that is already a key as it is.
+func (l ledgerIndex) documentKey(ctx context.Context, document string) string {
+	if key, ok, err := l.work.DocumentKey(ctx, document); err == nil && ok {
+		return key
+	}
+	return document
+}
+
+func (l ledgerIndex) DecisionsOn(ctx context.Context, document, unit string) ([]contextnav.Decision, error) {
+	entries, err := l.work.UnitDecisions(ctx, l.documentKey(ctx, document), unit)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := l.work.DocumentPaths(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contextnav.Decision, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, decisionOf(e, paths))
+	}
+	return out, nil
+}
+
+func (l ledgerIndex) DecisionsBy(ctx context.Context, actor string, limit int) ([]contextnav.Decision, int, error) {
+	entries, total, err := l.work.EntriesBy(ctx, actor, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	paths, err := l.work.DocumentPaths(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]contextnav.Decision, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, decisionOf(e, paths))
+	}
+	return out, total, nil
+}
+
+// decisionOf describes a ledger entry. paths turns the document key the entry
+// is recorded under into the file it names in this checkout.
+func decisionOf(e state.Entry, paths map[string]string) contextnav.Decision {
+	variant, _ := e.State.Variant.MarshalText()
+	return contextnav.Decision{
+		Document:    e.State.Scope,
+		Path:        paths[e.State.Scope],
+		Unit:        e.State.Unit,
+		Variant:     string(variant),
+		Status:      string(e.State.Status),
+		ReviewState: e.State.Decision.ReviewState,
+		Actor:       e.Actor,
+		At:          e.Recorded,
+	}
+}
+
+// ContextNeighbours answers what one node links to, in the local project.
+func (a *App) ContextNeighbours(ctx context.Context, cmd Command, req contextnav.NeighboursRequest) (*contextnav.NeighboursAnswer, error) {
+	src, done, err := a.ContextNavSources(ctx, cmd)
+	defer done()
+	if err != nil {
+		return nil, err
+	}
+	return contextnav.Neighbours(ctx, src, req)
+}
+
+// ContextSimilar answers which blocks are like one block, in the local
+// project.
+func (a *App) ContextSimilar(ctx context.Context, cmd Command, req contextnav.SimilarRequest) (*contextnav.SimilarAnswer, error) {
+	src, done, err := a.ContextNavSources(ctx, cmd)
+	defer done()
+	if err != nil {
+		return nil, err
+	}
+	return contextnav.Similar(ctx, src, req)
+}
+
+// ContextMap answers how the local project's content sits on its points.
+func (a *App) ContextMap(ctx context.Context, cmd Command, req contextnav.MapRequest) (*contextnav.MapSummary, error) {
+	src, done, err := a.ContextNavSources(ctx, cmd)
+	defer done()
+	if err != nil {
+		return nil, err
+	}
+	return contextnav.MapSummaryOf(ctx, src, req)
+}

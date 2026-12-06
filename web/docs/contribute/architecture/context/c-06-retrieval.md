@@ -2,8 +2,8 @@
 id: c-06-retrieval
 sidebar_position: 6
 title: "C-06: Context retrieval"
-description: "Architecture decision: a project's context is retrieved through two primitives, by location and by content, offered identically on the CLI and over MCP, with the rendering a property of the address and the scope stated on every answer. The atlas reads the whole context at once, rules files carry the by-location answer to agents that call nothing, and four navigation questions (explain, decision context, impact, neighbours) walk the context graph."
-keywords: [context retrieval, kapi context, context search, MCP, resources, rules files, atlas, navigation, explain, impact, staleness, scope, neokapi, architecture decision]
+description: "Architecture decision: a project's context is retrieved through two primitives, by location and by content, offered identically on the CLI and over MCP, with the rendering a property of the address and the scope stated on every answer. The atlas reads the whole context at once, rules files carry the by-location answer to agents that call nothing, and six navigation questions (neighbours, similar, map summary, explain, decision context, impact) walk the context graph."
+keywords: [context retrieval, kapi context, context search, MCP, resources, rules files, atlas, navigation, neighbours, project map, explain, impact, staleness, scope, neokapi, architecture decision]
 ---
 
 # C-06: Context retrieval
@@ -192,29 +192,43 @@ The document is specified in
 
 ### Navigating the graph {#navigating-the-graph}
 
-:::note[Decided, not yet built]
-The four navigation questions, on the CLI, over MCP and in the interfaces.
-Tracked in #4056.
-:::
-
-The primitives answer at a point and the atlas answers for everything. Four
+The primitives answer at a point and the atlas answers for everything. Six
 questions walk the graph between them, each starting at a node of the logical
 model:
 
 | Question | Starts at | Answers | Owning AD |
 | --- | --- | --- | --- |
+| **neighbours** | any node | its typed one-hop links, one shelf per relation with a count and a page: a block's terms, collection, point, decisions and neighbours in its file; a term's blocks, points and the terms used beside it; a point's collections and voice; a voice's points; a decision's block and person; a person's decisions | [C-03](c-03-context-store-and-graph.md) |
+| **similar** | a block | the blocks like it: the same kind at the same point, the same terms, or similar wording | [C-03](c-03-context-store-and-graph.md) |
+| **map summary** | the project, or one point | block counts and health per point, then per file or per kind within a point | [C-04](c-04-block-state-and-decisions.md#stale-and-rejected-blocks-are-work) |
 | **explain** | a block | per aspect (voice, terms, constraints, span rules), the resolution layers checked, the binding that won, and its validity window | [C-02](c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance) |
 | **decision context** | a decision | the context at the decision's instant, reconstructed from the operation log, and what differs now | [C-04](c-04-block-state-and-decisions.md#decision-context) |
 | **impact** | a proposed change | the points and governance that change, the approvals that go stale, and the cost | [C-05](c-05-freshness.md#impact-freshness-before-a-change) |
-| **neighbours** | any node | its typed one-hop links: a block's collection, points, terms, decisions, memory entries and prior version; a term's blocks; a decision's block and operation | [C-03](c-03-context-store-and-graph.md) |
 
-Explain extends `--explain`, which today reports the point and the binding,
-into a trace per aspect. Neighbours is what lets a view or an agent step from
-an atlas record to the records related to it. Each question is specified
-against the logical model rather than a table, so it holds whatever the graph's
-storage becomes. The four follow the parity rule of the primitives: one host
-function per question, wrapped by the CLI verb, the MCP tool and the interface,
-with tests that pin the three to one answer. The mapping onto the stores is in
+:::note[Decided, not yet built]
+Explain, decision context and impact. Tracked in #4056.
+:::
+
+Each question is written once, in `core/contextnav`, against narrow read
+interfaces: the block store's catalog (counts and pages by collection, file and
+kind), its text index, the context graph, the decision ledger, and where each
+collection sits. A local project assembles those sources over its own stores
+(`host.App.ContextNavSources`), a hosted venue over its stores, and both ask
+the same functions, so the venues answer alike. The parity rule of the
+primitives holds: the CLI verb (`kapi context neighbours`, `similar`, `map`),
+the MCP tool (`context_neighbours`, `context_similar`, `context_map`, served in
+the `explore` tool set) and a venue's route wrap one function, and the face
+parity record pins them to one answer.
+
+Every question reads and writes nothing, and each reads a bounded amount: a
+count and a page of a relation, never the whole of it. A shelf the venue can
+only bound says so (`floor`), and a measure the venue cannot answer is named in
+the answer rather than reported as zero. Similar wording is an approximate
+match. A person starts it to look around, and no run decides on it. Explain
+extends `--explain`, which reports the point and the binding, into a trace per
+aspect. Each question is specified against the logical model rather than a
+table, so it holds whatever the graph's storage becomes. The mapping onto the
+stores is in
 [Note: Context graph](../../implementation/context/context-graph.md#navigation-over-the-graph).
 
 ## Consequences

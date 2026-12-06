@@ -10,8 +10,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest"
+	"github.com/neokapi/neokapi/host/facetest/fixture"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -143,7 +145,43 @@ func referenceAnswers(t *testing.T, p facetest.Project) facetest.Answers {
 		ContextSearch: facetest.SearchFactsFrom(searchResult),
 		Status:        hostStatusFacts(t, p),
 		Check:         mcpCheckFacts(t, p),
+		Nav:           hostNavFacts(t, a, p),
 	}
+}
+
+// hostNavFacts asks the navigation questions over the sources the host layer
+// assembles for the fixture, the ones every local face asks through.
+func hostNavFacts(t *testing.T, a *host.App, p facetest.Project) facetest.NavFacts {
+	t.Helper()
+	src, done, err := a.ContextNavSources(t.Context(), hostCommand(t, t.Context(), "context-nav", p))
+	defer done()
+	require.NoError(t, err)
+	return fixture.NavFactsFrom(fixture.AskNav(t, t.Context(), src))
+}
+
+// mcpNavFacts asks the navigation tools.
+func mcpNavFacts(t *testing.T, p facetest.Project) facetest.NavFacts {
+	t.Helper()
+	a := &host.App{}
+	a.InitRegistries()
+	session := mcpSession(t, a)
+	call := func(name string, args map[string]any, out any) {
+		t.Helper()
+		res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+		require.NoError(t, err)
+		require.False(t, res.IsError, "%s failed: %+v", name, res.Content)
+		require.NoError(t, json.Unmarshal(structuredJSON(t, res), out))
+	}
+	var ans fixture.NavAnswers
+	ans.Concept, ans.Map, ans.Zoom = &contextnav.NeighboursAnswer{}, &contextnav.MapSummary{}, &contextnav.MapSummary{}
+	call("context_neighbours", map[string]any{"node": "concept:" + fixture.NavConcept}, ans.Concept)
+	call("context_map", map[string]any{}, ans.Map)
+	call("context_map", map[string]any{"zoom": true, "point": fixture.NavPoint}, ans.Zoom)
+	doc := &contextnav.NeighboursAnswer{}
+	call("context_neighbours", map[string]any{"node": "document:" + fixture.NavDocument}, doc)
+	ans.SameTerms = &contextnav.SimilarAnswer{}
+	call("context_similar", map[string]any{"block": fixture.NavBlockKey(t, doc), "mode": "terms"}, ans.SameTerms)
+	return fixture.NavFactsFrom(ans)
 }
 
 // TestFaceParity_MCPMatchesTheRecord is the MCP leg: the tools and resources
@@ -170,6 +208,8 @@ func TestFaceParity_MCPMatchesTheRecord(t *testing.T) {
 		"context_search answers what the record says is known")
 	assert.Equal(t, want.Check, mcpCheckFacts(t, p),
 		"check_file finds what the record says is wrong")
+	assert.Equal(t, want.Nav, mcpNavFacts(t, p),
+		"the navigation tools walk the graph the record describes")
 }
 
 // The host layer and the record agree, so a change to the shared resolution
@@ -183,4 +223,5 @@ func TestFaceParity_TheRecordMatchesTheHostLayer(t *testing.T) {
 	assert.Equal(t, want.ContextSearch, got.ContextSearch)
 	assert.Equal(t, want.Status, got.Status)
 	assert.Equal(t, want.Check, got.Check)
+	assert.Equal(t, want.Nav, got.Nav)
 }
