@@ -37,6 +37,7 @@ type KapiProject struct {
     SourceGate    gate.Gate            `yaml:"source_gate,omitempty"`
 
     Requires    RequiresMap                `yaml:"requires,omitempty"` // plugin name → semver constraint
+    Context     *ContextBackend            `yaml:"context,omitempty"`  // where the context is shared: local, file, git, s3 or a hosted venue
     Extras      map[string]yaml.Node       `yaml:",inline"`            // unknown keys (extensions)
 }
 
@@ -53,6 +54,7 @@ type Defaults struct {
     ParallelBlocks  int                       `yaml:"parallel_blocks,omitempty"`
     Encoding        string                    `yaml:"encoding,omitempty"`
     Formats         map[string]FormatDefaults `yaml:"formats,omitempty"`
+    Engine          string                    `yaml:"engine,omitempty"`       // "native" or a declared plugin, for an extension several engines claim
     Exclude         []string                  `yaml:"exclude,omitempty"`
     Merge           MergeDefaults             `yaml:"merge,omitempty"`
     Memory          MemoryDefaults            `yaml:"memory,omitempty"`
@@ -62,6 +64,7 @@ type Defaults struct {
     Comments        CommentDefaults           `yaml:"comments,omitempty"`     // directives and channel for every declared comment
     Voice           *VoiceBinding             `yaml:"voice,omitempty"`
     Coordinates     map[string]string         `yaml:"coordinates,omitempty"`  // the declared axes of the default point
+    Priority        string                    `yaml:"priority,omitempty"`     // review priority: high | normal (default) | low
     Tools           map[string]map[string]any `yaml:"tools,omitempty"`        // per-tool presets
     Locales         map[string]LocaleDefaults `yaml:"locales,omitempty"`      // per-target-language presets
     Extras          map[string]yaml.Node      `yaml:",inline"`
@@ -78,6 +81,8 @@ type Collection struct {
     Channel         string            `yaml:"channel,omitempty"`     // `profile/channel` (named collections only)
     Coordinates     map[string]string `yaml:"coordinates,omitempty"` // declared axes; overlays defaults.coordinates per axis
     SourceOnly      bool              `yaml:"source_only,omitempty"` // no target language; read and checked, never written
+    Priority        string            `yaml:"priority,omitempty"`    // review priority; defaults.priority otherwise
+    Redaction       *RedactionSpec    `yaml:"redaction,omitempty"`   // redaction policy for the collection's files
     // Bare-entry fields (short form):
     Path   string      `yaml:"path,omitempty"`   // doublestar glob for source files
     Format *FormatSpec `yaml:"format,omitempty"` // format ID; auto-detect per file if empty
@@ -198,35 +203,11 @@ file per product-and-channel pair. A channel the profile declares no override
 for is not an error: the base voice applies, which is the right answer for a
 voice that reads the same everywhere.
 
-A voice profile can declare shared `constraints` beside `tone` and `style`:
-
-```yaml
-constraints:
-  - id: service/no-unsupported-assurance
-    version: 1
-    source: service-facts.md#assurances
-    statement: Do not promise a risk-free service.
-    kind: prohibited_pattern
-    regex: '(?i)\b(risk-free)\b'
-  - id: service/recording
-    version: 1
-    source: service-facts.md#recording
-    statement: Appointments are not recorded.
-    kind: guidance
-```
-
-The critical pattern remains applicable when a channel replaces its style
-section. The guidance statement is passed to writers and is explicitly outside
-deterministic semantic verification. `kapi context` exposes resolved constraint
-records and the full declared coordinate point in JSON. The text form includes
-the same constraint guidance and coordinates.
-
-`scope` can name exact `locale`, `channel` and `persona` values; populated values
-must all match. An `exceptions` entry needs a nonempty scope, a reason,
-`approved_by` and `approval_ref`. Approval provenance in a local file is asserted
-by the author. Custom recipe coordinates are shown in context answers but do
-not act as constraint predicates. See [C-07](/contribute/architecture/context/c-07-voice-profiles)
-for resolution, validation and store-update semantics.
+A voice profile's own `constraints:` list (statements about wording, with
+scopes and exceptions) belongs to the voice, not to the recipe; see
+[C-07](/contribute/architecture/context/c-07-voice-profiles). The constraints
+C-02 binds at points (length, element kind, modality) are a separate kind of
+governance.
 
 The remaining axes are **declared**. `defaults.coordinates` sets the project's
 values on these axes. A collection's own `coordinates:` overlays the defaults
@@ -339,6 +320,51 @@ with two rungs of its own: the claiming item's `comments.channel`, then
 and `ResolveGovernanceForPath` are the as-declared views over the same walk (a
 zero `At` applies no window); `ResolveGovernanceAt` is the as-of view.
 
+```go
+type GovernancePoint struct {
+    Profile    string    // a profile named directly, with no location under it
+    Collection string    // a content collection, by name
+    Path       string    // a project-relative, slash-separated file path
+    Comments   bool      // the point the comments in the file at Path sit at
+    NoReader   bool      // no installed format reader parses the file at Path
+    At         time.Time // the run's wall clock; the zero value is the as-declared view
+}
+
+type ResolvedGovernance struct {
+    Channel    string
+    Voice      *VoiceBinding       // the matched profile's, else defaults.voice
+    TermStore  string              // a standalone terms store bound by the profile
+    VoiceField string              // the recipe key Voice came from, for error messages
+    Profile    string              // the profile's own key, a voice-store name
+    Validity   *graph.Validity
+    Fallback   *GovernanceFallback // a binding skipped for its window, and what governs instead
+}
+```
+
+| View | Call | Windows |
+| --- | --- | --- |
+| As declared | `ResolveGovernance(collection)`; `At` is the zero value | carried on the result, not applied |
+| As of | `ResolveGovernanceAt(collection, at)`, or `ResolveGovernanceFor` with a non-zero `At` | applied |
+
+`ProfileWindows()` lists the profiles that bound anything, for surfaces that
+report which governance applies and until when.
+
+**Which item claims a path.** A path is matched against every item in recipe
+order, and each layer of the file resolves at the first item that claims it
+(`fileClaims`), the same walk that assigns a file to its collection. An item
+claims only a file's comments when it declares `comments: {only: true}`, or
+when it declares the comments of a file no reader parses (`NoReader`) and names
+no format. A point for the file's own content resolves at the first other item
+that claims the path (`ContentItemForPath`). A point for its comments resolves
+at the first item that claims only the comments, or at the values' item when
+that item declares the comments and comes first (`CommentItemForPath`). Every
+block read from a file whose comments an item claims and whose values no item
+claims is a comment (`ClaimsOnlyComments`), so the project check, the review of
+a source unit and the places `context_search` reports a term in use resolve
+those blocks at the comments' point. `kapi context <path>` and a check of
+files named on the command line or through MCP `check_file` answer for the
+file's own content.
+
 A run resolves per FILE and executes once per distinct resolution:
 `groupInputsByBinding` (host) partitions the input set through that function,
 and each group gets its own bindings and its own tool chain. The chain is built
@@ -447,6 +473,68 @@ sessions. See
 [C-03](/contribute/architecture/context/c-03-context-store-and-graph) for the stores'
 shape and their rebuild guarantees, and
 [Workspace storage](./workspace-storage.md) for the files and tables.
+
+## Runtime: ProjectContext and the store
+
+The interfaces [C-01](/contribute/architecture/context/c-01-project-model#the-store-interface)
+describes.
+
+```go
+// core/blockstore
+type Store interface {
+    Begin(ctx context.Context) (Session, error)
+    Capabilities() Capabilities
+    Close() error
+}
+
+type Session interface {
+    Capabilities() Capabilities
+    Blocks(filter BlockFilter) iter.Seq2[*Block, error]
+    GetBlock(hash string) (*Block, error)
+    PutBlock(collection string, b *Block) error
+    GetOverlay(kind, blockHash string) (Overlay, error)
+    PutOverlay(s Overlay) error
+    ListOverlays(kind string) iter.Seq2[Overlay, error]
+    Commit() error
+    Rollback() error
+    Close() error
+}
+
+type Capabilities struct {
+    RandomAccess, Concurrent, Remote, Writable, Persistent bool
+}
+
+// core/tool/session.go
+type SessionTool interface {
+    Tool
+    SessionProcess(ctx context.Context, sess blockstore.Session,
+        in <-chan *model.Part, out chan<- *model.Part) error
+}
+
+// core/project
+type ProjectContext struct {
+    Project        *KapiProject
+    ProjectDir     string
+    SourceLocale   model.LocaleID
+    TargetLocales  []model.LocaleID
+    AllowedSources []string // "built-in" plus each declared plugin
+    Encoding       string
+    Concurrency    int
+    ParallelBlocks int
+    LocaleFormat   string
+    FormatDefaults map[string]FormatDefaults
+    Engine         string   // defaults.engine
+}
+```
+
+`ProjectContext.DetectFormat` delegates to
+`FormatRegistry.Detect(path, DetectOptions{AllowedSources, PriorityOverrides})`,
+with the overrides taken from `defaults.formats.<format>.priority`.
+`ConfigureReader` applies `defaults.formats.<format>.config` onto any component
+exposing `Config() format.DataFormatConfig`; `ConfigureWriter` sets the
+writer's encoding. Preset selection is resolved separately, through
+`resolver.ResolveFormatConfig`, before the reader opens. `AllowedTools()`
+filters the tool registry to built-ins and declared plugins.
 
 ## Extensions and the venue
 
@@ -757,8 +845,6 @@ flows:
   full-pipeline:
     steps:
       - tool: recycle
-        config:
-          fuzzy_threshold: 75
       - tool: translate
         config:
           provider: anthropic
