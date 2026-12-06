@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/neokapi/neokapi/core/governing"
 	"github.com/neokapi/neokapi/core/profile/packs"
 )
 
 // ErrVoiceProfileNotFound reports a voice profile the store holds under no id,
-// slug or name matching the one asked for.
-var ErrVoiceProfileNotFound = errors.New("voice profile not found")
+// slug or name matching the one asked for (governing.ErrVoiceProfileNotFound).
+var ErrVoiceProfileNotFound = governing.ErrVoiceProfileNotFound
 
 // voiceProfileNotFound is the error for a name the voice store does not hold.
 //

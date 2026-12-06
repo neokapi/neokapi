@@ -218,9 +218,16 @@ primitives holds: the CLI verb (`kapi context neighbours`, `similar`, `map`,
 wrap one function, and the face parity record pins them to one answer.
 Explain also reads the resolution trace
 (`project.KapiProject.TraceGovernance`), and the decision context reads a
-history source that reconstructs the governing context at an instant. A venue
-without a recipe or an operation log offers neither, and its answer says which
-aspects it cannot trace and that it cannot reconstruct.
+history source that reconstructs the governing context at an instant.
+
+A hosted venue traces over the recipe's governance document a push carried
+([C-03](c-03-context-store-and-graph.md#hosted-venue-governance)) and
+reconstructs from the project's operation log it holds. It resolves the voice,
+the term rules and the fingerprint through `core/governing` and impact through
+`contextnav.RecipeImpact`, as a checkout does, so both venues compute one
+fingerprint for one project. Without the document a venue traces nothing.
+Without the log it neither reconstructs a decision's context nor evaluates a
+move or a voice change. Each answer says what it could not do.
 
 Every question reads and writes nothing, and each reads a bounded amount: a
 count and a page of a relation, never the whole of it. A shelf the venue can

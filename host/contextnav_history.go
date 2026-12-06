@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/governing"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -132,7 +133,12 @@ func (h *navHistory) GoverningAt(ctx context.Context, document, variant string, 
 		store = voiceAsOf{Store: store, voices: voices}
 	}
 	voice, src, found, err := h.a.ResolveVoiceProfile(ctx, h.proj, h.root, VoiceResolveOptions{Store: store, Point: point})
-	if err != nil {
+	switch {
+	case err != nil && past && errors.Is(err, ErrVoiceProfileNotFound):
+		// The bound voice was not in the log at the instant: no voice
+		// governed then (governing.VoiceNotHeldThen).
+		in.Limits = append(in.Limits, governing.VoiceNotHeldThen(contextnav.VoiceName(rc.Voice)))
+	case err != nil:
 		return nil, fmt.Errorf("resolve the voice profile: %w", err)
 	}
 	if found {

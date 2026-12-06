@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/contextnav"
@@ -30,14 +32,58 @@ func (s *Server) registerContextNavRoutes(g *echo.Group) {
 	g.GET("/:id/context/decision", s.HandleContextDecision)
 }
 
-// navSources opens the navigation sources for the request's project.
+// navSources opens the navigation sources for the request's project. When the
+// stream holds a governance document and the project's context holds an
+// operation log, the decision context reconstructs from them.
 func (s *Server) navSources(c *echo.Context) (contextnav.Sources, error) {
 	wsID, _ := c.Get("workspace_id").(string)
 	var g contextgraph.EdgeReader
 	if s.GraphStore != nil {
 		g = s.GraphStore
 	}
-	return platgraph.NavSources(c.Request().Context(), s.ContentStore, g, wsID, c.Param("id"), c.QueryParam("stream"))
+	ctx := c.Request().Context()
+	src, err := platgraph.NavSources(ctx, s.ContentStore, g, wsID, c.Param("id"), c.QueryParam("stream"))
+	if err != nil {
+		return src, err
+	}
+	pc, err := s.navProjectContext(ctx, c.Param("id"), src.Scope.Stream)
+	if err != nil {
+		return src, err
+	}
+	if pc.Ready() {
+		src.History = pc.History()
+	}
+	return src, nil
+}
+
+// navProjectContext is what the server resolves a project's governing
+// context from: the stream's governance document and the project's operation
+// log. Either may be missing, and the answer then says what it cannot
+// reconstruct (platgraph.ProjectContext.Ready).
+func (s *Server) navProjectContext(ctx context.Context, projectID, stream string) (platgraph.ProjectContext, error) {
+	var pc platgraph.ProjectContext
+	governance, err := platstore.GovernanceProject(ctx, s.ContentStore, projectID, stream)
+	if err != nil || governance == nil {
+		return pc, err
+	}
+	pc.Project = governance
+	pc.Source = governance.Defaults.SourceLanguage
+	if pc.Source == "" {
+		if proj, perr := s.ContentStore.GetProject(ctx, projectID); perr == nil && proj != nil {
+			pc.Source = proj.DefaultSourceLanguage
+		}
+	}
+	if _, ok := s.contextObjects(); !ok {
+		return pc, nil
+	}
+	if pc.Log, pc.Key, err = s.ProjectLog(ctx, projectID); err != nil {
+		return pc, err
+	}
+	// The ledger reads the log; nothing here records through it.
+	if pc.Ledger, err = s.ContextSettler(projectID); err != nil {
+		return pc, err
+	}
+	return pc, nil
 }
 
 // navError answers a navigation failure: a node that does not exist is a 404,
@@ -154,9 +200,10 @@ func (s *Server) HandleContextExplain(c *echo.Context) error {
 }
 
 // HandleContextDecision answers GET /:ws/:id/context/decision?decision=<id>,
-// the id written document|unit|variant. The server answers with the decision
-// and the fingerprint it recorded; it keeps no operation log to reconstruct the
-// context from, and the answer says so.
+// the id written document|unit|variant: the decision, the governing context
+// reconstructed at its instant from the project's operation log over the
+// stream's governance document, and what differs now. A project the server
+// holds neither for answers with the decision and says it cannot reconstruct.
 func (s *Server) HandleContextDecision(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err

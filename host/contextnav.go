@@ -71,9 +71,6 @@ func RecipePlacements(proj *project.KapiProject) []contextnav.Placement {
 	return contextnav.RecipePlacements(proj)
 }
 
-// voiceName is how a binding names its voice profile (contextnav.VoiceName).
-func voiceName(v *project.VoiceBinding) string { return contextnav.VoiceName(v) }
-
 // ledgerIndex reads the local decision ledger for navigation.
 type ledgerIndex struct{ work *state.WorkStore }
 

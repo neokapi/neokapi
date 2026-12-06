@@ -88,14 +88,14 @@ func TestContextImpactRoute(t *testing.T) {
 		assert.Zero(t, ans.Totals.Collections)
 	})
 
-	t.Run("a recipe change is not evaluable on the server", func(t *testing.T) {
+	t.Run("a recipe change is not evaluable without the governance document and the log", func(t *testing.T) {
 		for _, q := range []string{"kind=move&collection=Docs&to=support/web", "kind=voice&profile=support&voice=plain"} {
 			rec := get("/api/v1/test/imp-proj/context/impact?"+q, ownerToken)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			var ans contextnav.ImpactAnswer
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &ans))
 			assert.False(t, ans.Evaluated, q)
-			assert.Contains(t, ans.Unsupported, "no recipe", q)
+			assert.Contains(t, ans.Unsupported, "no governance document and operation log", q)
 		}
 	})
 

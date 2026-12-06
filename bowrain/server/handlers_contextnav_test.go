@@ -77,7 +77,7 @@ func TestContextNavRoutes(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, get("/api/v1/test/nav-proj/context/explain", ownerToken).Code)
 	})
 
-	t.Run("the decision context reports the decision and no reconstruction", func(t *testing.T) {
+	t.Run("the decision context of a project with no governance document reports the decision and no reconstruction", func(t *testing.T) {
 		ds, ok := s.ContentStore.(platstore.DecisionStore)
 		require.True(t, ok)
 		_, err := ds.UpsertUnitDecisions(t.Context(), "nav-proj", "main", []venue.UnitDecision{{

@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -15,9 +16,12 @@ import (
 // freshness before a change"): kind=term_rule with term, replacement, scope
 // and locale, or kind=move (collection, to) or kind=voice (profile, voice).
 // It asks core/contextnav.Impact, the function `kapi context impact` asks,
-// over the server's sources and platgraph.ImpactGovernance. The server holds
-// no recipe, so a move or a voice change is answered as not evaluable. The
-// route reads; nothing is written.
+// over the server's sources. A project whose stream holds a governance
+// document and whose context holds an operation log is resolved as a checkout
+// resolves it (platgraph.ProjectContext.Impact), every kind of change
+// included. Otherwise a term rule is resolved over the server's own stores
+// (platgraph.ImpactGovernance), and a move or a voice change is answered as
+// not evaluable. The route reads; nothing is written.
 func (s *Server) HandleContextImpact(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -38,6 +42,18 @@ func (s *Server) HandleContextImpact(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 	projectID := c.Param("id")
+	pc, err := s.navProjectContext(ctx, projectID, src.Scope.Stream)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if pc.Ready() {
+		src.Governance = pc.Impact(time.Now().UTC())
+		ans, err := contextnav.Impact(ctx, src, change)
+		if err != nil {
+			return navError(c, err)
+		}
+		return c.JSON(http.StatusOK, ans)
+	}
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
 		return serverErr(c, err)
