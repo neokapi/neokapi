@@ -231,12 +231,20 @@ import type {
 } from "../types/channel-proposals";
 import type { ConceptProjects, ConceptProjectsQuery } from "../types/context-graph";
 import type {
+  CreatePinnedInput,
   DecisionContextAnswer,
   ExplainAnswer,
+  FeedTouched,
   ImpactAnswer,
   ImpactChange,
   MapSummary,
   NeighboursAnswer,
+  PinnedCollection,
+  PinnedItemInput,
+  PinnedListAnswer,
+  RedraftRequest,
+  RedraftResult,
+  RenamePinnedInput,
   SimilarAnswer,
   SimilarMode,
 } from "@neokapi/context-explorer";
@@ -3879,6 +3887,102 @@ export class RestApiAdapter implements ApiAdapter {
     }
     if (query.stream) params.set("stream", query.stream);
     return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/impact?${params}`);
+  }
+
+  async redraftBlock(
+    workspaceSlug: string,
+    projectId: string,
+    req: RedraftRequest,
+    query: { stream?: string } = {},
+  ): Promise<RedraftResult> {
+    const qs = query.stream ? `?stream=${encodeURIComponent(query.stream)}` : "";
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/redraft${qs}`, {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+  }
+
+  private pinnedEp(ws: string, projectId: string, collectionId?: string): string {
+    const base = `${this.projectEp(ws, projectId)}/context/pinned`;
+    return collectionId ? `${base}/${encodeURIComponent(collectionId)}` : base;
+  }
+
+  async listPinned(workspaceSlug: string, projectId: string): Promise<PinnedCollection[]> {
+    const answer = await this.fetchJSON<PinnedListAnswer>(this.pinnedEp(workspaceSlug, projectId));
+    return answer.collections ?? [];
+  }
+
+  async createPinned(
+    workspaceSlug: string,
+    projectId: string,
+    input: CreatePinnedInput,
+  ): Promise<PinnedCollection> {
+    return this.fetchJSON(this.pinnedEp(workspaceSlug, projectId), {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async renamePinned(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+    input: RenamePinnedInput,
+  ): Promise<PinnedCollection> {
+    return this.fetchJSON(this.pinnedEp(workspaceSlug, projectId, collectionId), {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+  }
+
+  async deletePinned(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+  ): Promise<void> {
+    await this.fetchJSON(this.pinnedEp(workspaceSlug, projectId, collectionId), {
+      method: "DELETE",
+    });
+  }
+
+  async pinItems(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+    items: PinnedItemInput[],
+  ): Promise<PinnedCollection> {
+    return this.fetchJSON(`${this.pinnedEp(workspaceSlug, projectId, collectionId)}/items`, {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    });
+  }
+
+  async unpinItems(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+    refs: string[],
+  ): Promise<PinnedCollection> {
+    return this.fetchJSON(`${this.pinnedEp(workspaceSlug, projectId, collectionId)}/items/remove`, {
+      method: "POST",
+      body: JSON.stringify({ refs }),
+    });
+  }
+
+  async getFeedTouched(
+    workspaceSlug: string,
+    projectId: string,
+    entryId: string,
+    query: { limit?: number; offset?: number } = {},
+  ): Promise<FeedTouched> {
+    const params = new URLSearchParams();
+    if (query.limit) params.set("limit", String(query.limit));
+    if (query.offset) params.set("offset", String(query.offset));
+    const qs = params.size ? `?${params}` : "";
+    const answer = await this.fetchJSON<FeedTouched>(
+      `${this.projectEp(workspaceSlug, projectId)}/feed/${encodeURIComponent(entryId)}/touched${qs}`,
+    );
+    return { ...answer, items: answer.items ?? [], notes: answer.notes ?? [] };
   }
 
   async listObservations(workspaceSlug: string, conceptId: string): Promise<Observation[]> {

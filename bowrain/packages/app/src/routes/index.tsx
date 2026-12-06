@@ -782,6 +782,23 @@ const projectFeedRoute = createRoute({
   },
 });
 
+// A project's pinned collections. `collection` selects one, so its link is
+// how a member shares it.
+const projectPinnedRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "p/$projectId/s/$stream/pinned",
+  component: lazyRouteComponent(() => import("./workspace/project-pinned"), "ProjectPinnedRoute"),
+  pendingComponent: TablePageSkeleton,
+  validateSearch: (search: Record<string, unknown>): { collection?: string } => ({
+    collection: typeof search.collection === "string" ? search.collection : undefined,
+  }),
+  loader: async ({ context: { queryClient, api, activeWorkspace }, params }) => {
+    await queryClient.ensureQueryData(
+      projectQueryOptions(api, activeWorkspace.slug, params.projectId, params.stream),
+    );
+  },
+});
+
 const connectorsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "p/$projectId/s/$stream/connectors",
@@ -1228,6 +1245,7 @@ const routeTree = rootRoute.addChildren([
     automationsRoute,
     runsRoute,
     projectFeedRoute,
+    projectPinnedRoute,
     connectorsRoute,
     contextRoute.addChildren([
       contextIndexRoute,

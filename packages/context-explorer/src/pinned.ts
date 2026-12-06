@@ -84,3 +84,29 @@ export interface PinnedCollectionsSource {
   /** Unpins nodes named `kind:id`. */
   unpin(id: string, refs: string[]): Awaitable<PinnedCollection>;
 }
+
+/** The node a pinned item names, written `kind:id` as the routes take it. */
+export function pinnedRef(item: Pick<PinnedItem, "ref">): string {
+  return `${item.ref.kind}:${item.ref.id}`;
+}
+
+/** True when the collection holds the node. */
+export function holdsNode(
+  collection: PinnedCollection,
+  ref: Pick<RelationSubject, "kind" | "id">,
+): boolean {
+  return collection.items.some((i) => i.ref.kind === ref.kind && i.ref.id === ref.id);
+}
+
+/** The collections that hold the node. */
+export function collectionsHolding(
+  collections: readonly PinnedCollection[],
+  ref: Pick<RelationSubject, "kind" | "id">,
+): PinnedCollection[] {
+  return collections.filter((c) => holdsNode(c, ref));
+}
+
+/** The content keys of the blocks a collection holds, in the order they were pinned. */
+export function pinnedBlocks(collection: PinnedCollection): string[] {
+  return collection.items.filter((i) => i.ref.kind === "block").map((i) => i.ref.id);
+}

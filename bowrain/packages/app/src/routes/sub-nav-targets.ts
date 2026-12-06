@@ -62,6 +62,7 @@ export const projectSectionTargets = {
   automations: "/$workspace/p/$projectId/s/$stream/automations",
   runs: "/$workspace/p/$projectId/s/$stream/runs",
   feed: "/$workspace/p/$projectId/s/$stream/feed",
+  pinned: "/$workspace/p/$projectId/s/$stream/pinned",
   connectors: "/$workspace/p/$projectId/s/$stream/connectors",
 } as const;
 

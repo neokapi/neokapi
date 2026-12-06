@@ -39,6 +39,7 @@ import {
   subNavConfig,
   viewLabel,
   type BreadcrumbItem,
+  pinnedKey,
 } from "@neokapi/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUIStore } from "../stores/ui-store";
@@ -78,6 +79,7 @@ const PROJECT_SURFACE_LABELS: Record<string, string> = {
   source: "Source content",
   automations: "Automations",
   runs: "Runs",
+  pinned: "Pinned",
   connectors: "Connectors",
 };
 
@@ -458,6 +460,15 @@ export function WorkspaceLayout() {
   // caches. No-op on web (the hook gates on kind === "desktop").
   useDesktopFreshness(ws, activeProjectId);
 
+  // A project's Pinned section wears its collection count. The query is the
+  // one the Pinned page and every Pin button read, so a pin moves it.
+  const { data: pinnedCollections } = useQuery({
+    queryKey: pinnedKey(ws, activeProjectId),
+    queryFn: () => adapter.listPinned!(ws, activeProjectId!),
+    enabled: !!ws && !!activeProjectId && !!adapter.listPinned,
+    staleTime: 30_000,
+  });
+
   // Subscribe to the project query so the breadcrumb and panel title update
   // when its name loads. Project routes use the same query key, so requests
   // are deduplicated.
@@ -526,6 +537,7 @@ export function WorkspaceLayout() {
       onOpenAutomations: openSection("automations"),
       onOpenRuns: openSection("runs"),
       onOpenFeed: openSection("feed"),
+      onOpenPinned: openSection("pinned"),
       onOpenConnectors: openSection("connectors"),
     };
   }, [
@@ -852,7 +864,10 @@ export function WorkspaceLayout() {
               activeView={effectiveView}
               onViewChange={handleViewChange}
               hiddenSubNavIds={bravoEnabled ? undefined : ["bravo"]}
-              subNavCounts={{ changes: pendingChangesets?.length ?? 0 }}
+              subNavCounts={{
+                changes: pendingChangesets?.length ?? 0,
+                pinned: pinnedCollections?.length ?? 0,
+              }}
               user={user}
               onSignOut={serverMode === "server" ? requestSignOut : undefined}
               collapsed={sidebarCollapsed}

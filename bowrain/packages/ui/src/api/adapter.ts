@@ -216,12 +216,19 @@ import type {
 } from "../types/channel-proposals";
 import type { ConceptProjects, ConceptProjectsQuery } from "../types/context-graph";
 import type {
+  CreatePinnedInput,
   DecisionContextAnswer,
   ExplainAnswer,
+  FeedTouched,
   ImpactAnswer,
   ImpactChange,
   MapSummary,
   NeighboursAnswer,
+  PinnedCollection,
+  PinnedItemInput,
+  RedraftRequest,
+  RedraftResult,
+  RenamePinnedInput,
   SimilarAnswer,
   SimilarMode,
 } from "@neokapi/context-explorer";
@@ -1551,6 +1558,50 @@ export interface ApiAdapter {
     change: ImpactChange,
     query?: { stream?: string },
   ): Promise<ImpactAnswer>;
+  /**
+   * Draft one block again into one language, under the governance in force
+   * now (POST /:ws/:id/context/redraft). Answers with the queued job.
+   */
+  redraftBlock?(
+    workspaceSlug: string,
+    projectId: string,
+    req: RedraftRequest,
+    query?: { stream?: string },
+  ): Promise<RedraftResult>;
+  /** The project's pinned collections, every one shared with the team (GET /:ws/:id/context/pinned). */
+  listPinned?(workspaceSlug: string, projectId: string): Promise<PinnedCollection[]>;
+  createPinned?(
+    workspaceSlug: string,
+    projectId: string,
+    input: CreatePinnedInput,
+  ): Promise<PinnedCollection>;
+  renamePinned?(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+    input: RenamePinnedInput,
+  ): Promise<PinnedCollection>;
+  deletePinned?(workspaceSlug: string, projectId: string, collectionId: string): Promise<void>;
+  pinItems?(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+    items: PinnedItemInput[],
+  ): Promise<PinnedCollection>;
+  /** Unpins nodes named `kind:id`. */
+  unpinItems?(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+    refs: string[],
+  ): Promise<PinnedCollection>;
+  /** A page of the nodes one feed entry affected (GET /:ws/:id/feed/:entry/touched). */
+  getFeedTouched?(
+    workspaceSlug: string,
+    projectId: string,
+    entryId: string,
+    query?: { limit?: number; offset?: number },
+  ): Promise<FeedTouched>;
   listObservations(workspaceSlug: string, conceptId: string): Promise<Observation[]>;
   addObservation(
     workspaceSlug: string,

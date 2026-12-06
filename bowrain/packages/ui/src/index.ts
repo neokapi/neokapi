@@ -1121,6 +1121,12 @@ export type {
   ExplorerPlace,
   ExplorerView,
 } from "./context-explorer/ExplorerSection";
+export { PinnedSection } from "./context-explorer/PinnedSection";
+export type { PinnedSectionProps } from "./context-explorer/PinnedSection";
+export { PinButton } from "./context-explorer/PinButton";
+export type { PinButtonProps } from "./context-explorer/PinButton";
+export { usePinned, pinnedKey } from "./context-explorer/usePinned";
+export type { PinnedApi } from "./context-explorer/usePinned";
 export {
   createRestContextSource,
   withProjectNavigation,

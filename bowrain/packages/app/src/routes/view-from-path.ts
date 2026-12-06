@@ -30,6 +30,7 @@ export type ProjectSection =
   | "automations"
   | "runs"
   | "feed"
+  | "pinned"
   | "connectors";
 
 /**
@@ -58,6 +59,7 @@ export function projectViewFromPath(
     case "automations":
     case "runs":
     case "feed":
+    case "pinned":
     case "connectors":
       return parts[3];
     default:

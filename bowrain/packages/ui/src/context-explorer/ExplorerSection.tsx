@@ -35,6 +35,7 @@ import { Activity, Focus, Map as MapIcon } from "lucide-react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ContextHub } from "../context-hub/shell/ContextHub";
+import { PinButton } from "./PinButton";
 import { createRestContextSource, withProjectNavigation } from "./restContextSource";
 
 /** The workspace is where the reader already is; everything below it moves. */
@@ -136,6 +137,9 @@ export function ExplorerSection({
   const actionsFor = (subject: NavItem) => (
     <>
       {focusActions?.(subject)}
+      {project && !source && subject.ref.id && (
+        <PinButton projectId={project.id} target={subject.ref} />
+      )}
       {subject.ref.kind === "concept" && client.impact && (
         <Button
           variant="outline"
