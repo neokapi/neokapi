@@ -6,6 +6,7 @@ export {
     Context,
     History,
     Judgement,
+    Length,
     MemoryMatch,
     Neighbour,
     Neighbourhood,

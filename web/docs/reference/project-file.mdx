@@ -149,6 +149,7 @@ collections:
 | `base`             | string          | The directory of this collection; every `path`, `target` and item `base` below is written relative to it |
 | `channel`          | string          | The point in the context space this collection's content sits at, always `profile/channel` (see [Profiles and channels](#profiles-and-channels)) |
 | `coordinates`      | map             | Declared axes (`brand`, `mode`) the collection sits at, overlaid per axis on `defaults.coordinates`; product and channel come from `channel:` and are rejected here (see [Declared axes](#declared-axes)) |
+| `constraints`      | Constraint      | Length and modality constraints on this collection's content, layered over the ones its channel resolves to (see [Constraints](#constraints)) |
 | `content`          | ContentItem[]   | The collection's content items                                                                            |
 | `source_language`  | string          | Overrides `defaults.source_language` for this collection                                                  |
 | `target_languages` | string[]        | Overrides `defaults.target_languages` for this collection                                                 |
@@ -180,6 +181,7 @@ intent, and loading fails if the collection contradicts it. See
 | `target_languages` | string[]      | Overrides the collection's and the project's target languages                             |
 | `channel`          | string        | Overrides the collection's `channel:` for the files this item matches (see [Profiles and channels](#profiles-and-channels)) |
 | `coordinates`      | map           | The declared axes of the files this item matches, overlaid per axis on the collection's `coordinates:`. For example, one neighbourhood inside a campaign's city (see [Declared axes](#declared-axes)) |
+| `constraints`      | Constraint    | Length and modality constraints on the files this item matches, layered over the collection's (see [Constraints](#constraints)) |
 | `redaction`        | RedactionSpec | The redaction policy for the files this item matches. It replaces the collection's `redaction:` and `defaults.redaction` for those files (see [redaction](#redaction)) |
 | `comments`         | bool or map   | Declares the comments in the matched files as content to check: Go source, read for its comments alone, and YAML, XML-based, HTML, Markdown, MDX, PO and properties formats, whose comments are checked beside the values their readers extract. The map form declares them too, and its `directives` list names markers your own tools read at the start of a comment line, which are set aside beside those under `defaults.comments.directives`. Its `channel` places the comments at a point of their own, a qualified `profile/channel`: each comment is checked under that point's voice and terms, and the rest of the file stays at the item's point. Its `only: true` declares the files for their comments alone: kapi checks the comments and reads none of the values, so `kapi up`, flow runs, `kapi merge`, `kapi extract`, `kapi inspect --stats`, `kapi status` coverage and the `--ship` gates leave the values alone, and the item cannot also set `target`, `target_languages`, `redaction`, `format.config` or `format.preset`. Go source is read for its comments alone with or without `only`. A format that supplies no comments makes the check report that it did not run (see [Comments in source code](/kapi/recipes/verify-content#comments-in-source-code)) |
 
@@ -319,10 +321,11 @@ collections:
 
 | Field        | Type              | Description                                                                                       |
 | ------------ | ----------------- | -------------------------------------------------------------------------------------------------- |
-| `channels`   | Channel[]         | The surfaces this product ships on. A slug, or `{id, concept}` in long form                        |
+| `channels`   | Channel[]         | The surfaces this product ships on. A slug, or `{id, concept, constraints}` in long form |
 | `voice`      | VoiceBinding      | The voice profile for this product's content, in the same forms as `defaults.voice`. Unset keeps `defaults.voice` |
 | `termstore`  | string            | The name of a terms store for this product's content: a store `kapi terms` manages, the name `--termstore` takes. A path or a file name (`.db`, `.json`) is a load error. Unset, the project's own terms apply |
 | `concept`    | string            | The concept that names this product, for display. Carried and shape-checked, never resolved during matching |
+| `constraints`| Constraint        | Length and modality constraints on this product's content, layered over `defaults.constraints` (see [Constraints](#constraints)) |
 | `valid_from` | string            | Date (`YYYY-MM-DD`) or RFC3339 instant this profile starts governing, inclusive. Unset is unbounded (see [Profile validity](#profile-validity)) |
 | `valid_to`   | string            | Date or RFC3339 instant it stops, exclusive. Unset is unbounded                                    |
 
@@ -373,6 +376,77 @@ files from a checkout before they affect governance.
 The channel then refines the voice that resolved: a matching entry under the
 voice profile's own `channels:` replaces its tone, its style, or both. Word
 rules are terms, which apply on every channel.
+
+#### Constraints
+
+`constraints:` limits the slot a text fills: how many characters or lines it
+may take, how much longer a translation into each language may run, the kind of
+element it is and how it reaches a reader. You declare it beside a voice and
+terms, at any layer of a point: `defaults:`, a profile, a channel in long form,
+a collection, or a content item.
+
+```yaml
+defaults:
+  constraints:
+    allowance: {nb: 15%, de: 30%}
+profiles:
+  app:
+    channels:
+      - id: mobile
+        constraints:
+          max_chars: 30
+          max_lines: 1
+          modality: screen
+      - desktop
+collections:
+  - name: app-strings
+    channel: app/mobile
+    content:
+      - path: "src/locales/en/buttons.json"
+        constraints: {kind: button, max_chars: 20}
+      - path: "src/locales/en/*.json"
+```
+
+| Field       | Type   | Description |
+| ----------- | ------ | ----------- |
+| `max_chars` | int    | The most characters the source may hold, counted as Unicode code points. A translation may run longer by its language's allowance. Unset is unlimited |
+| `max_lines` | int    | The most lines the text may take, source and translation alike. Unset is unlimited |
+| `allowance` | map    | How much longer than `max_chars` a translation may run, keyed by language: `15%`, `+15%` or `15`. A regional tag (`nb-NO`) falls back to its language, then to `"*"`. A negative allowance tightens the limit |
+| `kind`      | string | The element the text fills, as a slug: `button`, `label`, `heading` |
+| `modality`  | string | How the text reaches a reader: `screen`, `notification` or `speech` |
+
+The layers combine from the coarsest to the finest: `defaults.constraints`, the
+governing profile's, its channel's, the collection's, then the content item's.
+Each layer replaces only the fields it sets, and an allowance entry replaces the
+coarser entry for that language. In the example, `buttons.json` is held to 20
+characters, one line, on screen, and a Norwegian translation of it to 23. A
+profile outside its validity window contributes no constraints. A file's
+comments carry none, because a comment fills no slot.
+
+A format can record a limit on a block: a design tool's maximum length or
+content type, or an XLIFF 1.2 `maxwidth` counted in characters (`size-unit="char"`).
+A block's own limit and the recipe's limit both apply, and the stricter one
+wins.
+
+The constraints are used in four places:
+
+- [`kapi check`](/reference/commands/check) holds the source to the limit and
+  each translation to the limit with its language's allowance, reported under
+  `length.max-chars-exceeded` and `length.max-lines-exceeded`. `--max-chars`
+  overrides the declared character limit for every block.
+- The translate prompt states the limit, so a draft is written to fit.
+- Review shows the limit beside the unit's character and line counts.
+- They are part of the governing context. Changing the limit or the allowance
+  for a language makes the approvals made under the old limit stale.
+
+[`kapi context <path>`](/reference/commands/context) states the constraints at
+a file's point, and the rules files carry them. On a connected project the
+constraints at each collection's point travel with the push, so the server
+holds its drafts and checks to the same limits. A content item's own
+constraints apply locally.
+
+A voice profile's own `constraints:` list is a different thing: statements
+about wording inside the voice (see [Voice profiles](/framework/checks/voice)).
 
 #### Declared axes
 
@@ -599,6 +673,7 @@ bounded profile against the current time and labels it `active`, `upcoming` or
 | `comments`         | map                 | `directives`: markers your own tools read at the start of a comment line, set aside wherever kapi reads the project's comments. `channel`: the point, a qualified `profile/channel`, at which every declared item's comments sit unless the item names its own (see [Comments in source code](/kapi/recipes/verify-content#comments-in-source-code)) |
 | `voice`            | VoiceBinding        | Bind a voice profile as standing project context (see [voice](#voice)). A profile's own `voice:` overrides it for that product's content |
 | `coordinates`      | map                 | The project's default point on the declared axes (`brand`, `mode`), inherited by every collection; `product` and `channel` are derived from `channel:` and rejected here (see [Declared axes](#declared-axes)) |
+| `constraints`      | Constraint          | The project's default length and modality constraints, the coarsest layer every point resolves through (see [Constraints](#constraints)) |
 | `priority`         | string              | The review priority every collection takes unless it sets its own: `high`, `normal` (the default) or `low` |
 | `tools`            | map                 | Project-level tool presets, keyed by tool name: config applied wherever that tool runs in a project flow. A step's own `config` overrides a preset per key. `term_rules:` is the key `term-check`, `translate`, `recycle`, `dnt-check` and `pseudo-translate` take here (one term, what to use instead, and `advisory: true` for a rule that reports without failing), and the terminology gate holds every target language to it (see [Term rules](#term-rules)) |
 | `locales`          | map                 | Per-target-language overrides keyed by locale. Each entry's `tools:` presets merge over `defaults.tools` and under a step's own config whenever a flow runs for that locale, so one locale can enable redaction or a different model without forking the flow (see [the kapi loop](/kapi/convergence)). A `term_rules:` preset here governs that locale at the terminology gate |

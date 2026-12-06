@@ -249,6 +249,121 @@ export class Judgement {
 }
 
 /**
+ * Length is the constraint on one unit's slot, with what its two sides hold.
+ * The limit is the point's constraint combined with the block's own format
+ * facts, strictest-wins, and resolved for the language under review: a
+ * translation's character limit includes its language's allowance.
+ */
+export class Length {
+    /**
+     * Creates a new Length instance.
+     * @param {Partial<Length>} [$$source = {}] - The source object to create the Length.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * MaxChars is the character limit for the language under review, zero
+             * when only lines are limited. BaseChars is the source limit it was
+             * reached from and Allowance the percentage added to it.
+             * @member
+             * @type {number | undefined}
+             */
+            this["max_chars"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["base_chars"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["allowance"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * MaxLines is the line limit, zero when none.
+             * @member
+             * @type {number | undefined}
+             */
+            this["max_lines"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Kind is the element the text fills and Modality how it reaches a
+             * reader.
+             * @member
+             * @type {string | undefined}
+             */
+            this["kind"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["modality"] = undefined;
+        }
+        if (!("source_chars" in $$source)) {
+            /**
+             * SourceChars and SourceLines count the source; TargetChars and
+             * TargetLines count the translation, and are absent at the source
+             * language or when no translation is held.
+             * @member
+             * @type {number}
+             */
+            this["source_chars"] = 0;
+        }
+        if (!("source_lines" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["source_lines"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | null | undefined}
+             */
+            this["target_chars"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | null | undefined}
+             */
+            this["target_lines"] = undefined;
+        }
+        if (!("exceeds" in $$source)) {
+            /**
+             * Exceeds reports that the side under review breaks the limit: the
+             * translation, or the source at the source language.
+             * @member
+             * @type {boolean}
+             */
+            this["exceeds"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Length instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {Length}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Length(/** @type {Partial<Length>} */($$parsedSource));
+    }
+}
+
+/**
  * MemoryMatch is the content memory's best answer for this unit's source.
  */
 export class MemoryMatch {
@@ -599,6 +714,16 @@ export class Point {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Length is the constraint on the slot this unit fills, resolved for the
+             * language under review, with the unit's counts: the limit the translate
+             * prompt carried. nil when neither the recipe nor the format sets one.
+             * @member
+             * @type {Length | null | undefined}
+             */
+            this["length"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Profiles are the recipe's bounded governance profiles read against now:
              * which voice is in force, and until when.
              * @member
@@ -630,7 +755,8 @@ export class Point {
         const $$createField9_0 = $$createType21;
         const $$createField10_0 = $$createType23;
         const $$createField12_0 = $$createType25;
-        const $$createField13_0 = $$createType26;
+        const $$createField13_0 = $$createType27;
+        const $$createField14_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("coordinates" in $$parsedSource) {
             $$parsedSource["coordinates"] = $$createField8_0($$parsedSource["coordinates"]);
@@ -641,11 +767,14 @@ export class Point {
         if ("term_rules" in $$parsedSource) {
             $$parsedSource["term_rules"] = $$createField10_0($$parsedSource["term_rules"]);
         }
+        if ("length" in $$parsedSource) {
+            $$parsedSource["length"] = $$createField12_0($$parsedSource["length"]);
+        }
         if ("profiles" in $$parsedSource) {
-            $$parsedSource["profiles"] = $$createField12_0($$parsedSource["profiles"]);
+            $$parsedSource["profiles"] = $$createField13_0($$parsedSource["profiles"]);
         }
         if ("notes" in $$parsedSource) {
-            $$parsedSource["notes"] = $$createField13_0($$parsedSource["notes"]);
+            $$parsedSource["notes"] = $$createField14_0($$parsedSource["notes"]);
         }
         return new Point(/** @type {Partial<Point>} */($$parsedSource));
     }
@@ -867,8 +996,8 @@ export class Provenance {
      * @returns {Provenance}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType28;
-        const $$createField7_0 = $$createType26;
+        const $$createField0_0 = $$createType30;
+        const $$createField7_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("origin" in $$parsedSource) {
             $$parsedSource["origin"] = $$createField0_0($$parsedSource["origin"]);
@@ -920,7 +1049,7 @@ export class Rejection {
      * @returns {Rejection}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType26;
+        const $$createField1_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("reasons" in $$parsedSource) {
             $$parsedSource["reasons"] = $$createField1_0($$parsedSource["reasons"]);
@@ -1016,8 +1145,10 @@ const $$createType20 = Voice.createFrom;
 const $$createType21 = $Create.Nullable($$createType20);
 const $$createType22 = profile$0.TermRule.createFrom;
 const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = ProfileValidity.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = $Create.Array($Create.Any);
-const $$createType27 = model$0.Origin.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
+const $$createType24 = Length.createFrom;
+const $$createType25 = $Create.Nullable($$createType24);
+const $$createType26 = ProfileValidity.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = $Create.Array($Create.Any);
+const $$createType29 = model$0.Origin.createFrom;
+const $$createType30 = $Create.Nullable($$createType29);

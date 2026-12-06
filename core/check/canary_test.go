@@ -96,7 +96,7 @@ func TestCanaryOutcome_StatusFor(t *testing.T) {
 // TestSourceCanaries_AreCaughtByTheirCheckers gives each source checker its own
 // canaries, and an inert checker the same canaries, which it must miss.
 func TestSourceCanaries_AreCaughtByTheirCheckers(t *testing.T) {
-	length, err := NewSourceLengthTool(10, 3)
+	length, err := NewSourceLengthTool(LengthLimits{MaxChars: 10, MaxWords: 3})
 	require.NoError(t, err)
 	rules := []PatternRule{
 		{Name: "forbidden-1", Pattern: `(?i)\btodo\b`, MustNotMatch: true},
@@ -114,7 +114,7 @@ func TestSourceCanaries_AreCaughtByTheirCheckers(t *testing.T) {
 		probes   int
 	}{
 		{"hygiene", HygieneCanaries(), NewContentLintTool(), 2},
-		{"length", LengthCanaries(10, 3), length, 2},
+		{"length", LengthCanaries(LengthLimits{MaxChars: 10, MaxWords: 3}), length, 2},
 		{"pattern", patternCanaries, pattern, 2},
 	}
 	for _, tt := range tests {

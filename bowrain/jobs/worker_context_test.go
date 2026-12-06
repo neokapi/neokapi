@@ -345,3 +345,14 @@ func pushVoice(t *testing.T, deps *WorkerDeps, name string, profile *coreprofile
 	entry := contextEntry("docs", nil, "", name, raw)
 	return reconcileContext(t.Context(), deps.ContentStore, deps.VoiceStore, "p1", "main", "ws1", "user-1", nil, []*pb.SyncContextEntry{entry})
 }
+
+func TestGovernanceConfig_Constraints(t *testing.T) {
+	set := governanceConfig(nil, "", &pb.SyncContextEntry{Channel: "web", ConstraintsJson: []byte(`{"max_chars":30,"allowance":{"nb":15}}`)})
+	col := &store.Collection{ConnectorConfig: set}
+	assert.Equal(t, 34, col.Constraints().For("nb").MaxChars)
+
+	cleared := governanceConfig(set, "", &pb.SyncContextEntry{Channel: "web"})
+	_, ok := cleared[store.CollectionConfigConstraints]
+	assert.False(t, ok, "a push that binds no constraints removes the stored ones")
+	assert.True(t, (&store.Collection{ConnectorConfig: cleared}).Constraints().IsZero())
+}

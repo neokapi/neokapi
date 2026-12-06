@@ -24,24 +24,17 @@ import (
 // The context content type's server half: turning the collections a recipe
 // declares into rows the resolution path reads.
 //
-// What "reconcile" means here is narrow and deliberate. A declared collection
-// gets a store.Collection row, and the governance resolved for its point is
-// written where core/profile already looks for it — bowrain/core/voicescope
-// reads Collection.ConnectorConfig into brand.ResolveContext.CollectionConfig,
-// where PropertyProfileID and PropertyChannel are the keys that decide which
-// voice governs the content. Nothing here invents a second place to put
-// governance; it fills the one that was already being read and found empty.
+// A declared collection gets a store.Collection row, and the governance
+// resolved for its point is written into Collection.ConnectorConfig, which
+// bowrain/core/voicescope reads to decide which voice governs the content.
 //
 // Two properties the tests pin:
 //
 //   - IDEMPOTENT. An entry whose stored context hash is unchanged is left
-//     alone — not rewritten with identical values, which would churn
-//     UpdatedAt and make "when did this collection last change?" unanswerable.
+//     alone, so UpdatedAt says when the collection last changed.
 //   - NON-DESTRUCTIVE. A collection the recipe no longer declares is reported
-//     and left standing. The push init already told the client about it; the
-//     worker says so again in the log and on the completion event. Deleting it
-//     would take the content grouped under it, and a recipe edit is not consent
-//     to that.
+//     and left standing, because deleting it would take the content grouped
+//     under it.
 
 // contextReconcileResult counts what a reconcile did, for the log line and the
 // push-completed event.
@@ -75,7 +68,7 @@ func (r *contextReconcileResult) total() int {
 
 // parseContextEntries decodes the manifest's context payload. An unparseable
 // payload fails the push rather than storing the items into a structure that
-// was only half described — the same reasoning as the item metadata above it.
+// was only half described, the same reasoning as the item metadata above it.
 func parseContextEntries(raw json.RawMessage) ([]*pb.SyncContextEntry, error) {
 	if len(raw) == 0 {
 		return nil, nil
@@ -174,7 +167,7 @@ func reconcileContext(
 		claiming := !venue.IsRecipeOwned(current.Owner)
 
 		// Idempotence. The stored hash covers exactly the fields this entry
-		// carries, so an unchanged hash means the recipe has not moved — and
+		// carries, so an unchanged hash means the recipe has not moved, and
 		// rewriting the row would churn UpdatedAt for nothing. The governance
 		// keys are still compared, because the profile id is minted server-side
 		// and can change without the recipe changing (a hub rename, a first
@@ -240,13 +233,14 @@ func reconcileContext(
 
 // governanceConfig returns the collection's connector config with the resolved
 // governance written into the two keys core/profile reads, the bound profile id
-// and the channel, and the recipe's source_only declaration and review
-// priority (store.CollectionConfigSourceOnly, store.CollectionConfigPriority). Every other key is carried through untouched: a collection
-// may also hold connector settings, and governance has no business dropping
-// them.
+// and the channel, the recipe's source_only declaration and review priority
+// (store.CollectionConfigSourceOnly, store.CollectionConfigPriority), and the
+// constraints at the collection's point (store.CollectionConfigConstraints).
+// Every other key is carried through untouched: a collection may also hold
+// connector settings, and governance has no business dropping them.
 //
-// An empty profile id or channel, or a collection that is not source-only, REMOVES the key rather than storing an empty
-// value, so "no voice bound at this point" reads the same as "never bound one".
+// An empty value REMOVES the key rather than storing an empty one, so "no voice
+// bound at this point" reads the same as "never bound one".
 func governanceConfig(current map[string]string, profileID string, e *pb.SyncContextEntry) map[string]string {
 	out := make(map[string]string, len(current)+4)
 	maps.Copy(out, current)
@@ -255,10 +249,11 @@ func governanceConfig(current map[string]string, profileID string, e *pb.SyncCon
 		only = "true"
 	}
 	for key, value := range map[string]string{
-		coreprofile.PropertyProfileID:    profileID,
-		coreprofile.PropertyChannel:      e.GetChannel(),
-		store.CollectionConfigSourceOnly: only,
-		store.CollectionConfigPriority:   e.GetPriority(),
+		coreprofile.PropertyProfileID:     profileID,
+		coreprofile.PropertyChannel:       e.GetChannel(),
+		store.CollectionConfigSourceOnly:  only,
+		store.CollectionConfigPriority:    e.GetPriority(),
+		store.CollectionConfigConstraints: string(e.GetConstraintsJson()),
 	} {
 		if value == "" {
 			delete(out, key)
@@ -343,7 +338,7 @@ func (b *profileBinder) bind(ctx context.Context, e *pb.SyncContextEntry) (strin
 //
 // The write goes through voicewrite.Apply, which records it on the project's
 // ledger. recorded is the operation the pushing client recorded for the
-// write: when the push's ledger objects or the project's ledger hold it, it
+// write. When the push's ledger objects or the project's ledger hold it, it
 // is the record, with its actor, note and agent host, and no second
 // operation is appended. Otherwise the write is recorded as the pusher's.
 func (b *profileBinder) upsert(ctx context.Context, name string, existing, pushed *coreprofile.VoiceProfile, recorded string) (string, error) {
@@ -405,8 +400,8 @@ func decodeVoiceProfile(raw []byte) (*coreprofile.VoiceProfile, error) {
 	return &p, nil
 }
 
-// sameAuthoredVoice compares the authored surface of two profiles — everything
-// a recipe can write — ignoring the server-managed metadata (id, workspace,
+// sameAuthoredVoice compares the authored surface of two profiles, everything
+// a recipe can write, ignoring the server-managed metadata (id, workspace,
 // version, timestamps, autonomy) that would otherwise make every comparison
 // unequal. It compares exactly what upsert copies, so a push that differs only
 // in what upsert would not write never makes a version.

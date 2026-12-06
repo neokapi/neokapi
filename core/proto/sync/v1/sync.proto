@@ -478,6 +478,14 @@ message SyncContextEntry {
   // "high" or "low", empty for normal. A venue deals high collections first
   // and low ones last. It is part of content_hash.
   string priority = 11;
+
+  // ConstraintsJson is the length and modality constraints the recipe binds
+  // at the collection's point (core/constraint.Constraint as JSON), resolved
+  // by the client through the profile, the channel and the collection. A
+  // content item's own constraints do not travel: the server's finest point
+  // is the collection. Empty when the point binds none. It is part of
+  // content_hash.
+  bytes constraints_json = 12;
 }
 
 // SyncPreviewSource is a place a collection's strings can be seen in situ.

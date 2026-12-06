@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -115,7 +116,7 @@ func TestContextImpactOfATermRule(t *testing.T) {
 	defer release()
 	voice, _, _, err := a.ResolveVoiceProfile(t.Context(), proj, p.Root, host.VoiceResolveOptions{Store: voices, Point: point})
 	require.NoError(t, err)
-	_, _, stamped := coreprofile.GovernanceContext(voice, rules)
+	_, _, stamped := coreprofile.GovernanceContext(voice, rules, constraint.Limit{})
 	require.Equal(t, stamped, current, "impact reads the fingerprint producers stamp")
 
 	db, err := a.ProjectDB(t.Context(), filepath.Dir(p.Recipe))

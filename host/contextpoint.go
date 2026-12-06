@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -150,6 +152,11 @@ type ContextAnswer struct {
 	// leads with: its description and the tone and style fields it sets. The
 	// full guide is Voice.Guide.
 	VoiceBrief string `json:"voice_brief,omitempty"`
+	// Limits are the length and modality constraints the recipe binds at this
+	// point, nil when it binds none. A block in a file can carry a stricter
+	// limit of its own, which the check and the translate prompt combine with
+	// these (constraint.ForBlock).
+	Limits *ContextLimits `json:"limits,omitempty"`
 	// Attention holds what a person or an agent must act on before relying on
 	// the answer: context files nothing has read in, a voice or terms binding
 	// that failed to load, a location governed by a profile of its own. The
@@ -168,6 +175,35 @@ type ContextAnswer struct {
 	// explain makes the text rendering add how the answer was reached: the
 	// point, the binding, the project and revision, and every note.
 	explain bool
+}
+
+// ContextLimits are the constraints bound at a point.
+type ContextLimits struct {
+	// Declared is the constraint as the recipe layers it at the point, with
+	// the allowance per language.
+	Declared constraint.Constraint `json:"declared"`
+	// Limit is Declared resolved for the language the request asked about,
+	// nil when it named none.
+	Limit *constraint.Limit `json:"limit,omitempty"`
+	// From names the recipe keys the constraint came from, coarsest first.
+	From []string `json:"from"`
+}
+
+// line renders the limits as the one line the text answer shows.
+func (l *ContextLimits) line() string {
+	limit := l.Declared.For("")
+	if l.Limit != nil {
+		limit = *l.Limit
+	}
+	out := limit.Describe()
+	if l.Limit == nil && len(l.Declared.Allowance) > 0 {
+		var parts []string
+		for _, lang := range slices.Sorted(maps.Keys(l.Declared.Allowance)) {
+			parts = append(parts, fmt.Sprintf("%s %s", lang, l.Declared.Allowance[lang]))
+		}
+		out += "; a translation may run longer: " + strings.Join(parts, ", ")
+	}
+	return capitalSentence(out)
 }
 
 // Explain makes the text rendering add how the answer was reached, the
@@ -798,6 +834,13 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 		// Nothing resolved, but the answer still names what was addressed.
 		res.Point.Profile = req.Profile
 	}
+	if src.Governance != nil && !src.Governance.Constraints.IsZero() {
+		res.Limits = &ContextLimits{Declared: src.Governance.Constraints, From: src.Governance.ConstraintFields}
+		if req.Locale != "" {
+			l := src.Governance.Constraints.For(string(req.Locale))
+			res.Limits.Limit = &l
+		}
+	}
 
 	// The suggestions at this point, apart from the rules in force. The rules
 	// come from the resolution a check reads, so an answer can never mention a
@@ -1072,6 +1115,10 @@ func (r *ContextAnswer) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "\n%s", r.VoiceBrief)
 	}
 
+	if r.Limits != nil {
+		fmt.Fprintf(w, "\nLimits: %s\n", r.Limits.line())
+	}
+
 	if len(r.Rules) > 0 {
 		fmt.Fprintln(w, "\nSay this, not that:")
 		showLocale := rulesSpanLocales(r.Rules)
@@ -1110,7 +1157,7 @@ func (r *ContextAnswer) FormatText(w io.Writer) error {
 	recordable := r.Scope != ScopeProfile
 	subject := r.subject()
 	switch {
-	case r.VoiceBrief == "" && len(r.Rules) == 0 && len(r.EstablishedNotes) == 0 && len(r.Suggestions) == 0 && len(r.Elsewhere) == 0:
+	case r.VoiceBrief == "" && r.Limits == nil && len(r.Rules) == 0 && len(r.EstablishedNotes) == 0 && len(r.Suggestions) == 0 && len(r.Elsewhere) == 0:
 		fmt.Fprintf(w, "\nNothing is recorded for %s yet. Write as the surrounding files do.\n", subject)
 		if recordable {
 			fmt.Fprintln(w, "\n"+recordingAdvice)

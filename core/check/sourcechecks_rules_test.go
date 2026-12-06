@@ -3,6 +3,8 @@ package check
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/core/constraint"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -14,7 +16,7 @@ import (
 func TestSourceChecksNameTheRulesTheirCanariesExpect(t *testing.T) {
 	canaries := map[string][]Canary{
 		ContentLintID:   HygieneCanaries(),
-		SourceLengthID:  LengthCanaries(80, 12),
+		SourceLengthID:  LengthCanaries(LengthLimits{MaxChars: 80, MaxWords: 12, Point: constraint.Constraint{MaxLines: 2}}),
 		CommentStyleID:  append(append(CommentSentenceCanaries(CommentLimits{SentenceWords: 20}), CommentLengthCanaries(CommentLimits{CommentWords: 40, DocWords: 60, PackageDocWords: 80})...), CommentDensityCanary(CommentLimits{DensityRatio: 1})),
 		SourcePatternID: nil,
 	}

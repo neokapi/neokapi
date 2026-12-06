@@ -92,9 +92,10 @@ type Collection struct {
 // ContentItem additionally carries its own `base` (yaml:"base,omitempty"), the
 // directory its matched paths are made relative to for target-token expansion,
 // its own `channel`, its own `coordinates` (declared axes refining the
-// collection's point for the files it matches), a per-item `redaction`, and
-// `comments` (ContentComments: `true`, or a mapping carrying `directives`,
-// `channel` and `only`).
+// collection's point for the files it matches), a per-item `redaction`, its own
+// `constraints`, and `comments` (ContentComments: `true`, or a mapping carrying
+// `directives`, `channel` and `only`). Defaults, a Collection and a long-form
+// Channel carry `constraints` too (core/constraint.Constraint).
 
 // Profile binds governance to one product and declares its channels.
 type Profile struct {
@@ -104,6 +105,17 @@ type Profile struct {
     Concept   string        `yaml:"concept,omitempty"`   // display only; never resolved
     ValidFrom string        `yaml:"valid_from,omitempty"`
     ValidTo   string        `yaml:"valid_to,omitempty"`
+    // Length and modality constraints, layered over defaults.constraints.
+    Constraints constraint.Constraint `yaml:"constraints,omitempty"`
+}
+
+// Constraint is the set of constraints on one slot (core/constraint).
+type Constraint struct {
+    MaxChars  int                `yaml:"max_chars,omitempty"`
+    MaxLines  int                `yaml:"max_lines,omitempty"`
+    Allowance map[string]Percent `yaml:"allowance,omitempty"` // nb: 15%, "*": 10%
+    Kind      string             `yaml:"kind,omitempty"`      // button, label, heading
+    Modality  string             `yaml:"modality,omitempty"`  // screen, notification, speech
 }
 ```
 
@@ -337,6 +349,9 @@ type ResolvedGovernance struct {
     VoiceField string              // the recipe key Voice came from, for error messages
     Profile    string              // the profile's own key, a voice-store name
     Validity   *graph.Validity
+    // The constraints layered along the point's path, and the keys they came from.
+    Constraints      constraint.Constraint
+    ConstraintFields []string
     Fallback   *GovernanceFallback // a binding skipped for its window, and what governs instead
 }
 ```

@@ -35,6 +35,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/change/filehome"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/locale"
@@ -328,6 +329,12 @@ type Defaults struct {
 	// derived from a collection's `channel:`, and a default that could shadow
 	// them would let a recipe contradict its own point. Declared axes only.
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
+
+	// Constraints are the project's default length and modality constraints:
+	// the coarsest layer a point's constraints resolve through
+	// (ResolvedGovernance.Constraints). A profile, a channel, a collection and
+	// a content item each layer their own over it.
+	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 
 	// Priority is the review priority every collection takes unless it sets
 	// its own: high, normal or low. Empty is normal.
@@ -799,6 +806,10 @@ type Collection struct {
 	// The structural axes come from `channel:` above and are not written here.
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
+	// Constraints bind length and modality constraints to this collection's
+	// content, layered over the ones its channel resolves to.
+	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
+
 	// SourceOnly declares that this collection has no target language and is
 	// never translated: a run reads it, checks it, and writes nothing back.
 	// Package descriptions and installer strings are the usual case.
@@ -1020,6 +1031,11 @@ type ContentItem struct {
 	// a campaign at the Oslo market can sit at one district of it. It is
 	// validated like a collection's coordinates (CoordinatesAt).
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
+
+	// Constraints bind length and modality constraints to the files this item
+	// matches, layered over the collection's: the finest point a recipe
+	// declares them at.
+	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 
 	// Extras captures unknown keys at the per-item level. Platform layers
 	// decode their per-item fields from here.
@@ -1574,6 +1590,9 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 	if err := p.Defaults.Voice.validate("defaults.voice"); err != nil {
 		return err
 	}
+	if err := p.Defaults.Constraints.Validate("defaults.constraints"); err != nil {
+		return err
+	}
 	if _, known := model.ResolveTranslateAfter(p.Defaults.TranslateAfter); !known {
 		return fmt.Errorf("defaults.translate_after: %q is not a source level. Use written (the default), established or none", p.Defaults.TranslateAfter)
 	}
@@ -1595,6 +1614,14 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 		}
 		if !ValidPriority(c.Priority) {
 			return fmt.Errorf("collections[%d].priority: %q is not one of high, normal, low", i, c.Priority)
+		}
+		if err := c.Constraints.Validate(fmt.Sprintf("collections[%d].constraints", i)); err != nil {
+			return err
+		}
+		for j := range c.Content {
+			if err := c.Content[j].Constraints.Validate(fmt.Sprintf("collections[%d].content[%d].constraints", i, j)); err != nil {
+				return err
+			}
 		}
 		if err := c.Redaction.validateAt(fmt.Sprintf("collections[%d].redaction", i)); err != nil {
 			return err

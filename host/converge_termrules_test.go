@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"github.com/neokapi/neokapi/core/constraint"
 	"os"
 	"path/filepath"
 	"sync"
@@ -215,7 +216,7 @@ func TestConverge_ProducerAndStalenessGateResolveOneContext(t *testing.T) {
 		require.NotNil(t, b)
 		require.Equal(t, coreprofile.TermRuleMap(b.termRules), coreprofile.TermRuleMap(rec.rulesFor(u.Locale)),
 			"the run handed its %s tools the rules this set carries", u.Locale)
-		_, _, produced := coreprofile.GovernanceContext(b.profile, b.termRules)
+		_, _, produced := coreprofile.GovernanceContext(b.profile, b.termRules, constraint.Limit{})
 
 		want, ferr := fps.at(t.Context(), a.unitGovernancePoint(root, u), u.Locale)
 		require.NoError(t, ferr)

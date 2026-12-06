@@ -51,7 +51,7 @@ func IsRecipeOwned(owner string) bool {
 
 // ComputeContextEntryHash hashes one context entry over the fields the protocol
 // owns: the collection name, its coordinates, its resolved governance, and its
-// owner, its preview and whether it is source-only. The authored profile content is folded in as well, so editing the
+// owner, its preview, whether it is source-only and its constraints. The authored profile content is folded in as well, so editing the
 // voice a collection is governed by changes the entry's hash and the push
 // carries the new governance instead of being skipped by the fast path.
 //
@@ -80,6 +80,9 @@ func ComputeContextEntryHash(e *pb.SyncContextEntry) string {
 	}
 	if p := e.GetPriority(); p != "" {
 		tail = append(tail, "priority:"+p)
+	}
+	if c := e.GetConstraintsJson(); len(c) > 0 {
+		tail = append(tail, "constraints:"+string(c))
 	}
 	h.Write([]byte(partjoin.NUL(tail...)))
 	return hex.EncodeToString(h.Sum(nil))

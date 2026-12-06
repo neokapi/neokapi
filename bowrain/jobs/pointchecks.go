@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
@@ -41,6 +43,10 @@ type PointChecks struct {
 	// DNT are the terms that must survive verbatim. Empty leaves that check
 	// out of the set.
 	DNT []string
+	// Constraints are the length and modality constraints the recipe binds at
+	// the item's collection, as the push carried them. Each block is held to
+	// them combined with its own format facts, the way `kapi check` holds it.
+	Constraints constraint.Constraint
 }
 
 // OfSource reports a set of checks at the source locale: there is no
@@ -126,6 +132,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 				return checks, errors.New("check collection is unavailable")
 			}
 			rc.CollectionConfig = col.ConnectorConfig
+			checks.Constraints = col.Constraints()
 		}
 	}
 	if workspaceID == "" {
@@ -157,7 +164,7 @@ func StandardFindings(ctx context.Context, block *model.Block, checks PointCheck
 		return nil, errors.New("check block is unavailable")
 	}
 	if checks.OfSource() {
-		return nil, nil
+		return LengthFindings(block, checks), nil
 	}
 	scratch := *block
 	scratch.Annotations = nil // fresh findings surface; SetAnno re-creates lazily
@@ -184,7 +191,30 @@ func StandardFindings(ctx context.Context, block *model.Block, checks PointCheck
 		}
 	}
 
-	return check.Findings(tool.NewBlockViewWithContext(ctx, &scratch)), nil
+	return append(check.Findings(tool.NewBlockViewWithContext(ctx, &scratch)), LengthFindings(block, checks)...), nil
+}
+
+// LengthFindings holds a block to the constraint it resolves to at the point:
+// the source at the source locale, and the translation for checks'
+// TargetLocale with that language's allowance. It is the length check `kapi
+// check` runs (check.LengthLimits), so the two venues agree on a block.
+func LengthFindings(block *model.Block, checks PointChecks) []check.Finding {
+	if block == nil || !block.Translatable {
+		return nil
+	}
+	limits := check.LengthLimits{Point: checks.Constraints}
+	c := limits.For(comment.IsBlock(block), constraint.FromBlock(block))
+	if c.IsZero() {
+		return nil
+	}
+	if checks.OfSource() || checks.TargetLocale == "" {
+		return check.ConstraintFindings(c.For(""), block.SourceText(), "Source")
+	}
+	if !block.HasTarget(checks.TargetLocale) {
+		return nil
+	}
+	return check.ConstraintFindings(c.For(string(checks.TargetLocale)), block.TargetText(checks.TargetLocale),
+		fmt.Sprintf("Translation (%s)", checks.TargetLocale))
 }
 
 // VoiceFindings runs the vocabulary governing the point on a scratch copy of

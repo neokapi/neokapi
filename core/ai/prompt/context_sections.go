@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/partjoin"
 )
 
@@ -41,6 +42,12 @@ type Context struct {
 	// note. A host supplies them; they change what the model is asked, so
 	// they are part of Digest.
 	Rejections []Rejection
+
+	// Limit is the constraint on the slot the translation fills, resolved for
+	// the target language: the point's constraints and the block's own facts,
+	// combined strictest-wins (constraint.ForBlock). It is part of Digest,
+	// because a draft made to fit one limit does not answer another.
+	Limit constraint.Limit
 }
 
 // Rejection is one earlier draft of a block a reviewer rejected. The JSON
@@ -74,7 +81,7 @@ func (p *PriorVersion) empty() bool {
 // Empty reports whether there is nothing to say about this block.
 func (c Context) Empty() bool {
 	return strings.TrimSpace(c.Key) == "" && len(c.Before) == 0 && len(c.After) == 0 &&
-		c.Prior.empty() && len(c.Rejections) == 0
+		c.Prior.empty() && len(c.Rejections) == 0 && c.Limit.IsZero()
 }
 
 // Digest fingerprints the *neighbourhood*, the part of the context that is not a
@@ -84,10 +91,15 @@ func (c Context) Empty() bool {
 // the block already accounts for it. The neighbours do not, and a block whose
 // neighbours changed must be re-translated even though its own text did not.
 func (c Context) Digest() string {
-	if len(c.Before) == 0 && len(c.After) == 0 && c.Prior.empty() && len(c.Rejections) == 0 {
+	if len(c.Before) == 0 && len(c.After) == 0 && c.Prior.empty() && len(c.Rejections) == 0 && c.Limit.IsZero() {
 		return ""
 	}
 	var b strings.Builder
+	// Written only when set, so a block with no constraint keeps the digest it
+	// had before constraints reached the prompt.
+	if fp := c.Limit.Fingerprint(); fp != "" {
+		partjoin.WriteNUL(&b, "limit", fp)
+	}
 	// The rejections belong in the digest for the reason the prior version
 	// does: a draft made with one reviewer's note must not be served after the
 	// note changed.
@@ -170,6 +182,40 @@ func (c Context) sections() []Section {
 	}
 
 	return out
+}
+
+// limitSections renders the slot's constraint as a rule the translation must
+// meet. It sits with the framework's constraints rather than with the
+// reference material, because a translation that does not fit the slot is cut
+// off or overflows where it ships.
+func (c Context) limitSections() []Section {
+	if c.Limit.IsZero() {
+		return nil
+	}
+	return []Section{{
+		Kind:    KindConstraint,
+		Origin:  "constraints (recipe and format)",
+		Heading: "The translation fills a constrained slot. It must meet these limits; shorten the wording rather than exceed them:",
+		Text:    c.Limit.Describe(),
+	}}
+}
+
+// SegmentLimit is the constraint on one batch segment, as the payload carries
+// it. Zero fields are left out.
+type SegmentLimit struct {
+	MaxChars int    `json:"max_chars,omitempty"`
+	MaxLines int    `json:"max_lines,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	Modality string `json:"modality,omitempty"`
+}
+
+// SegmentLimitOf renders a resolved limit for the batch payload, nil when it
+// constrains nothing.
+func SegmentLimitOf(l constraint.Limit) *SegmentLimit {
+	if l.IsZero() {
+		return nil
+	}
+	return &SegmentLimit{MaxChars: l.MaxChars, MaxLines: l.MaxLines, Kind: l.Kind, Modality: l.Modality}
 }
 
 // MaxNoteRunes bounds a reviewer's note as a prompt carries it. A longer note

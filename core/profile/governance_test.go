@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"github.com/neokapi/neokapi/core/constraint"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,7 +21,7 @@ func TestGovernanceContextUnchangedWithoutDoNotTranslate(t *testing.T) {
 		{Term: "workspace", Replacement: "arbeidsomrade", Forms: []string{"workspaces"}},
 	}
 
-	_, _, fp := GovernanceContext(nil, rules)
+	_, _, fp := GovernanceContext(nil, rules, constraint.Limit{})
 	assert.Equal(t, "8acdbd20c5dab3de", fp,
 		"a project with no do-not-translate concept keeps the fingerprint it had")
 }
@@ -35,8 +36,8 @@ func TestGovernanceContextMovesWhenDoNotTranslateChanges(t *testing.T) {
 	plain := []TermRule{{Term: "kapi", ConceptID: "c-kapi"}}
 	kept := []TermRule{{Term: "kapi", ConceptID: "c-kapi", DoNotTranslate: true}}
 
-	_, _, plainFP := GovernanceContext(nil, plain)
-	_, _, keptFP := GovernanceContext(nil, kept)
+	_, _, plainFP := GovernanceContext(nil, plain, constraint.Limit{})
+	_, _, keptFP := GovernanceContext(nil, kept, constraint.Limit{})
 
 	assert.NotEqual(t, plainFP, keptFP, "the flag governs generation, so it moves the stamp")
 	assert.NotEmpty(t, keptFP, "a do-not-translate rule is governance, not an ad-hoc run")
@@ -49,12 +50,12 @@ func TestGovernanceContextReturnsWhenDoNotTranslateIsCleared(t *testing.T) {
 	t.Parallel()
 
 	rules := []TermRule{{Term: "save", Replacement: "lagre"}}
-	_, _, before := GovernanceContext(nil, rules)
+	_, _, before := GovernanceContext(nil, rules, constraint.Limit{})
 
 	kept := []TermRule{{Term: "save", Replacement: "lagre", DoNotTranslate: true}}
-	_, _, during := GovernanceContext(nil, kept)
+	_, _, during := GovernanceContext(nil, kept, constraint.Limit{})
 
-	_, _, after := GovernanceContext(nil, rules)
+	_, _, after := GovernanceContext(nil, rules, constraint.Limit{})
 
 	assert.NotEqual(t, before, during)
 	assert.Equal(t, before, after)

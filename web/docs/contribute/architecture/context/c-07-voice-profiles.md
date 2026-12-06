@@ -124,11 +124,6 @@ wording, and a point constraint is a limit on the element. A voice profile never
 because one voice applies across buttons, headings and spoken prompts that each
 carry their own limits.
 
-:::note[Decided, not yet built]
-Point-bound shape constraints are not yet resolved, and the length check takes
-one limit per run. Tracked in #4054.
-:::
-
 ### Findings and scoring
 
 A finding is `profile.VoiceFinding`, an alias of `check.Finding` from the

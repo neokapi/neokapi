@@ -110,6 +110,9 @@ func BuildTranslateConfig(ctx context.Context, b TranslateBinding) tools.AITrans
 		Context:        tools.ContextNeighbours,
 		ContextWindow:  tools.DefaultContextWindow,
 		ReviewFeedback: b.reviewFeedback(ctx),
+		// The constraints the recipe declares at the collection's point, as the
+		// push carried them, so a hosted draft fits the limit a local one does.
+		Constraints: col.Constraints(),
 	}
 	if provider := b.memoryProvider(); provider != nil {
 		cfg.Memory = provider
@@ -141,7 +144,7 @@ func (b TranslateBinding) GoverningFingerprintAt(ctx context.Context, col *store
 	if len(extra) > 0 {
 		rules = append(slices.Clone(rules), extra...)
 	}
-	_, _, fingerprint := coreprofile.GovernanceContext(b.VoiceProfile(ctx, col), rules)
+	_, _, fingerprint := coreprofile.GovernanceContext(b.VoiceProfile(ctx, col), rules, col.Constraints().For(string(b.TargetLocale)))
 	return fingerprint
 }
 

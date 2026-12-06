@@ -5,27 +5,32 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/tool"
 )
 
 // GovernanceContext resolves the provenance fields that record what governed a
 // translation producer when it wrote a target: the profile's id, the revision
 // pinned at production time, and a fingerprint of the rendered guidance plus the
-// terminology in force. Every producer — AI, MT, recycled memory — stamps these
+// terminology in force. Every producer (AI, MT, recycled memory) stamps these
 // onto model.Origin through this one function, so a target's governance stamp
 // does not depend on which engine wrote it: two producers under one context
 // yield the same fingerprint and fall stale together when that context moves.
 //
-// All three results are empty when the producer was ungoverned — no profile and
-// no terminology — which reads correctly as an ad-hoc run.
-func GovernanceContext(p *VoiceProfile, rules []TermRule) (profileID, profileVersion, contextFP string) {
+// limit is the point's constraint resolved for the target language
+// (constraint.Constraint.For). Only the point's constraint enters: a block's
+// own format facts travel with the block's content.
+//
+// All three results are empty when the producer was ungoverned (no profile, no
+// terminology and no constraint), which reads correctly as an ad-hoc run.
+func GovernanceContext(p *VoiceProfile, rules []TermRule, limit constraint.Limit) (profileID, profileVersion, contextFP string) {
 	if p != nil {
 		profileID = p.ID
 		if p.Version > 0 {
 			profileVersion = strconv.Itoa(p.Version)
 		}
 	}
-	contextFP = tool.ContextFingerprint(RenderVoiceGuideCompact(p), TermRuleMap(rules), DoNotTranslateTerms(rules))
+	contextFP = tool.ContextFingerprint(RenderVoiceGuideCompact(p), TermRuleMap(rules), DoNotTranslateTerms(rules), limit.Fingerprint())
 	return
 }
 
@@ -64,13 +69,10 @@ func DoNotTranslateTerms(rules []TermRule) []string {
 // moved since. A second projection that dropped a different rule would make
 // every target read as stale against a context nobody changed.
 //
-// A rule with no replacement is dropped: it says which wording to reach for
-// without saying what to reach past, which a prompt line of this shape cannot
-// carry. A do-not-translate rule is one of those, and DoNotTranslateTerms
-// carries it instead. A
-// duplicated term keeps its FIRST rule, so one set of rules resolves the same
-// way on every run — a prompt has to be deterministic, and so does a
-// fingerprint over it.
+// A rule with no replacement is dropped, because a prompt line of this shape
+// cannot carry it. A do-not-translate rule is one of those, and
+// DoNotTranslateTerms carries it instead. A duplicated term keeps its FIRST
+// rule, so one set of rules resolves the same way on every run.
 func TermRuleMap(rules []TermRule) map[string]string {
 	terms := make(map[string]string, len(rules))
 	for _, r := range rules {

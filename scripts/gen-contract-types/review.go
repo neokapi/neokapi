@@ -31,6 +31,8 @@ var reviewTypes = []emitType{
 		"The review model: one decision bound to the context it is made in, in\nthe five layers a reviewer reads them. Mirrors core/review.Context.\n\nEvery review client renders this object: Kapi Desktop and the MCP tools\nread it from the host, the platform's review surfaces read it as the\nbody of the REST review context. The bar it exists for is that a\nreviewer sees at least what the model was told."},
 	{"ReviewPoint", reflect.TypeFor[review.Point](),
 		"Where the unit's file sits and what governs it there.\nMirrors core/review.Point."},
+	{"ReviewLength", reflect.TypeFor[review.Length](),
+		"The constraint on the unit's slot, resolved for the language under\nreview, with the counts of its source and translation.\nMirrors core/review.Length."},
 	{"ReviewVoice", reflect.TypeFor[review.Voice](),
 		"The voice profile in force, with the guidance it renders: the same\nprose the translate prompt carried. Mirrors core/review.Voice."},
 	{"ReviewProfileValidity", reflect.TypeFor[review.ProfileValidity](),

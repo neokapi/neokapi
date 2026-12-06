@@ -10,6 +10,9 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
+	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/review"
@@ -202,6 +205,11 @@ func (s *Server) fillReviewPoint(
 				if len(coll.Context) > 0 {
 					p.Coordinates = coll.Context
 				}
+				// The limit the collection's constraints and the block's own
+				// facts set for this unit, as the hosted check and translate
+				// prompt read it (jobs.LengthFindings).
+				c := check.LengthLimits{Point: coll.Constraints()}.For(comment.IsBlock(sb.Block), constraint.FromBlock(sb.Block))
+				p.Length = review.LengthOf(c, sb.Block, loc, p.IsSource)
 			}
 		}
 	}

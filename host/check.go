@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"io"
 	"os"
 	"path/filepath"
@@ -1014,13 +1015,17 @@ type checkRunOptions struct {
 	// terms is the project's terms store, when it binds one: the vocabulary the
 	// project decided, enforced beside the profile's own lists. nil for a run
 	// with no project or no terminology.
-	terms    terms.Terminology
-	maxChars int
-	maxWords int
-	forbid   []string
-	require  []string
-	voice    bool
-	voiceMin float64
+	terms terms.Terminology
+	// constraints are the length and modality constraints in force at the
+	// file's point. Each block is held to them combined with its own format
+	// facts; --max-chars overrides the character limit (check.LengthLimits).
+	constraints constraint.Constraint
+	maxChars    int
+	maxWords    int
+	forbid      []string
+	require     []string
+	voice       bool
+	voiceMin    float64
 	// formats binds each file to the format and reader config the project
 	// declared for it; nil outside a project.
 	formats *checkFormats
@@ -1054,6 +1059,12 @@ type checkRunOptions struct {
 	// resolved once for the run and shared by every translation it checks.
 	// nil resolves one per translation.
 	identity *targetIdentity
+}
+
+// lengthLimits is what the length checker holds the file's blocks to: the
+// point's constraints and the run's flags.
+func (o checkRunOptions) lengthLimits() check.LengthLimits {
+	return check.LengthLimits{Point: o.constraints, MaxChars: o.maxChars, MaxWords: o.maxWords}
 }
 
 // source is the language the run reads content in: the one it resolved for
@@ -1093,11 +1104,12 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		return nil, fmt.Errorf("hygiene check %s: %w", DisplayName(file), err)
 	}
 
-	// Length: only when a limit is set.
-	if opts.maxChars > 0 || opts.maxWords > 0 {
+	// Length: when the run sets a limit, the point binds a constraint, or a
+	// format recorded a limit on a block.
+	if limits := opts.lengthLimits(); limits.Configured() || check.HasConstraintFacts(blocks) {
 		start = time.Now()
 		before := len(diags)
-		lengthTool, err := check.NewSourceLengthTool(opts.maxChars, opts.maxWords)
+		lengthTool, err := check.NewSourceLengthTool(limits)
 		if err != nil {
 			return nil, err
 		}
@@ -1106,12 +1118,12 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		}
 		diags = append(diags, mapBlockDeltas(blocks, seen, check.FamilyLength, file)...)
 		if err := opts.execution.probed(check.FamilyLength, file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
-			return probeTool(ctx, lengthTool, check.LengthCanaries(opts.maxChars, opts.maxWords), "")
+			return probeTool(ctx, lengthTool, check.LengthCanaries(limits), "")
 		}); err != nil {
 			return nil, fmt.Errorf("length check %s: %w", DisplayName(file), err)
 		}
 	} else {
-		opts.execution.skipped(check.FamilyLength, file, "No length limit was configured.")
+		opts.execution.skipped(check.FamilyLength, file, "No length limit was configured or declared.")
 	}
 
 	// Pattern: forbidden (must-not-match) and required (must-match).
@@ -1385,6 +1397,40 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 		}
 	} else {
 		execution.skipped("terms.target", file, "No terms govern this file in its target language.")
+	}
+
+	// Each translation is held to the constraint its block resolves to, in the
+	// target language: the point's limit and the block's own facts, with the
+	// language's allowance.
+	if limits := opts.lengthLimits(); limits.Point.MaxChars > 0 || limits.Point.MaxLines > 0 || limits.MaxChars > 0 || check.HasConstraintFacts(blocks) {
+		start = time.Now()
+		before := len(diags)
+		subject := fmt.Sprintf("Translation (%s)", loc)
+		for _, b := range blocks {
+			if !b.Translatable || !b.HasTarget(loc) {
+				continue
+			}
+			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b)).For(string(loc))
+			for _, f := range check.ConstraintFindings(limit, b.TargetText(loc), subject) {
+				diags = append(diags, check.DiagnosticFrom(f, check.FamilyLength, check.Location{File: DisplayName(file), Block: blockKey(b)}))
+			}
+		}
+		if err := execution.probed("length.target", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
+			canary := limits.For(false, constraint.Constraint{}).For(string(loc))
+			if canary.MaxChars == 0 {
+				canary = constraint.Constraint{MaxChars: 4}.For(string(loc))
+			}
+			probe := check.CanaryBlock("source")
+			probe.SetTargetText(loc, strings.Repeat("x", canary.MaxChars+1))
+			return check.Probe([]check.Canary{{Name: "a translation over its limit", Block: probe, Expect: check.CategoryMaxChars}}, "",
+				func(b *model.Block) ([]check.Finding, error) {
+					return check.ConstraintFindings(canary, b.TargetText(loc), subject), nil
+				})
+		}); err != nil {
+			return nil, fmt.Errorf("length check %s (%s): %w", DisplayName(file), loc, err)
+		}
+	} else {
+		execution.skipped("length.target", file, "No length limit was configured or declared.")
 	}
 
 	if len(dntTerms) > 0 {

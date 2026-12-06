@@ -44,7 +44,7 @@ func TestGoverningFingerprintFoldsTheSameContextATranslationCarries(t *testing.T
 	cfg := BuildTranslateConfig(t.Context(), b)
 	require.NotNil(t, cfg.Profile)
 	require.NotEmpty(t, cfg.TermRules)
-	_, _, want := coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules)
+	_, _, want := coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 
 	assert.Equal(t, want, b.GoverningFingerprint(t.Context()))
 	assert.NotEmpty(t, b.GoverningFingerprint(t.Context()))

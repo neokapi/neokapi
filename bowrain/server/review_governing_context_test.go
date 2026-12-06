@@ -99,7 +99,7 @@ func TestPlatformApprovalRecordsTheGoverningContext(t *testing.T) {
 		ItemName:         sb.ItemName,
 		TargetLocale:     "fr",
 	})
-	_, _, want := coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules)
+	_, _, want := coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 	assert.Equal(t, want, governing, "a decision and a translation must name one context")
 
 	ledger.write(t.Context(), []venue.UnitDecision{

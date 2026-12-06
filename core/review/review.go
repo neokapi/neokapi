@@ -24,6 +24,7 @@ package review
 
 import (
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/state"
@@ -92,6 +93,10 @@ type Point struct {
 	// TermsTotal is how many rules the point binds in all, so a capped list
 	// says what it is a part of.
 	TermsTotal int `json:"terms_total"`
+	// Length is the constraint on the slot this unit fills, resolved for the
+	// language under review, with the unit's counts: the limit the translate
+	// prompt carried. nil when neither the recipe nor the format sets one.
+	Length *Length `json:"length,omitempty"`
 	// Profiles are the recipe's bounded governance profiles read against now:
 	// which voice is in force, and until when.
 	Profiles []ProfileValidity `json:"profiles,omitempty"`
@@ -99,6 +104,66 @@ type Point struct {
 	// a thin point is never ambiguous between "nothing governs here" and
 	// "nothing could be read".
 	Notes []string `json:"notes,omitempty"`
+}
+
+// Length is the constraint on one unit's slot, with what its two sides hold.
+// The limit is the point's constraint combined with the block's own format
+// facts, strictest-wins, and resolved for the language under review: a
+// translation's character limit includes its language's allowance.
+type Length struct {
+	// MaxChars is the character limit for the language under review, zero
+	// when only lines are limited. BaseChars is the source limit it was
+	// reached from and Allowance the percentage added to it.
+	MaxChars  int     `json:"max_chars,omitempty"`
+	BaseChars int     `json:"base_chars,omitempty"`
+	Allowance float64 `json:"allowance,omitempty"`
+	// MaxLines is the line limit, zero when none.
+	MaxLines int `json:"max_lines,omitempty"`
+	// Kind is the element the text fills and Modality how it reaches a
+	// reader.
+	Kind     string `json:"kind,omitempty"`
+	Modality string `json:"modality,omitempty"`
+	// SourceChars and SourceLines count the source; TargetChars and
+	// TargetLines count the translation, and are absent at the source
+	// language or when no translation is held.
+	SourceChars int  `json:"source_chars"`
+	SourceLines int  `json:"source_lines"`
+	TargetChars *int `json:"target_chars,omitempty"`
+	TargetLines *int `json:"target_lines,omitempty"`
+	// Exceeds reports that the side under review breaks the limit: the
+	// translation, or the source at the source language.
+	Exceeds bool `json:"exceeds"`
+}
+
+// LengthOf measures a unit against the constraint its slot resolves to. loc is
+// the language under review; isSource reports that it is the source language.
+// nil when the constraint is zero.
+func LengthOf(c constraint.Constraint, b *model.Block, loc model.LocaleID, isSource bool) *Length {
+	if c.IsZero() || b == nil {
+		return nil
+	}
+	lang := string(loc)
+	if isSource {
+		lang = ""
+	}
+	limit := c.For(lang)
+	out := &Length{
+		MaxChars: limit.MaxChars, BaseChars: limit.BaseChars, Allowance: float64(limit.Allowance),
+		MaxLines: limit.MaxLines, Kind: limit.Kind, Modality: limit.Modality,
+	}
+	src := b.SourceText()
+	out.SourceChars, out.SourceLines = constraint.Count(src)
+	if isSource || loc == "" {
+		out.Exceeds = len(limit.Exceeds(src)) > 0
+		return out
+	}
+	if b.HasTarget(loc) {
+		tgt := b.TargetText(loc)
+		chars, lines := constraint.Count(tgt)
+		out.TargetChars, out.TargetLines = &chars, &lines
+		out.Exceeds = len(limit.Exceeds(tgt)) > 0
+	}
+	return out
 }
 
 // Voice is the voice in force at a point, with the guidance it renders. It is

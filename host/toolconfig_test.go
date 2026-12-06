@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"github.com/neokapi/neokapi/core/constraint"
 	"maps"
 	"os"
 	"path/filepath"
@@ -329,8 +330,8 @@ func TestToolConfigForUnit_TermRuleMapIsUnchanged(t *testing.T) {
 	runProfile, _ := runCfg["profile"].(*coreprofile.VoiceProfile)
 	unitProfile, _ := unitCfg["profile"].(*coreprofile.VoiceProfile)
 
-	_, _, runFP := coreprofile.GovernanceContext(runProfile, runRules)
-	_, _, unitFP := coreprofile.GovernanceContext(unitProfile, unitRules)
+	_, _, runFP := coreprofile.GovernanceContext(runProfile, runRules, constraint.Limit{})
+	_, _, unitFP := coreprofile.GovernanceContext(unitProfile, unitRules, constraint.Limit{})
 	assert.Equal(t, runFP, unitFP,
 		"a Review proposal stamps the same governing context a run stamps")
 }

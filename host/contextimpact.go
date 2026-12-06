@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"maps"
 	"slices"
 	"strings"
@@ -52,6 +53,9 @@ type impactResolver struct {
 // per file.
 type governanceKey struct {
 	profile, channel, voice, voiceField, termStore, coordinates, locale string
+	// limit is the constraint at the point for the locale, which the
+	// fingerprint folds in.
+	limit string
 	// extra marks the resolution that carries the change's added term rule.
 	extra bool
 }
@@ -82,6 +86,7 @@ func (r impactResolver) ResolveChange(ctx context.Context, change contextnav.Cha
 		key := governanceKey{
 			profile: rc.Profile, channel: rc.Channel, voice: voiceName(rc.Voice), voiceField: rc.VoiceField,
 			termStore: rc.TermStore, coordinates: coordinatesKey(proj.CoordinatesAt(point, rc)), locale: locale,
+			limit: rc.Constraints.For(locale).Fingerprint(),
 			extra: isAfter && change.AddsTermRuleAt(rc.Profile, locale),
 		}
 		if g, ok := cache[key]; ok {
@@ -199,7 +204,13 @@ func (a *App) governingContextAt(ctx context.Context, cmd Command, proj *project
 		}
 		rules = append(slices.Clone(rules), extra...)
 	}
-	id, version, fingerprint := coreprofile.GovernanceContext(p, rules)
+	// The constraint in force at the point, resolved for the locale, as the
+	// flow's bindings hand it to every producer (resolveBindingParts).
+	var limit constraint.Limit
+	if rc != nil {
+		limit = rc.Constraints.For(locale)
+	}
+	id, version, fingerprint := coreprofile.GovernanceContext(p, rules, limit)
 	return governingContext{fingerprint: fingerprint, profileID: id, profileVersion: version}, res, nil
 }
 

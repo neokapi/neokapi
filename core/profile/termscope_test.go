@@ -1,6 +1,7 @@
 package profile_test
 
 import (
+	"github.com/neokapi/neokapi/core/constraint"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/profile"
@@ -151,8 +152,8 @@ func TestScopingDoesNotMoveTheFingerprint(t *testing.T) {
 	scoped := profile.ScopeTermRules(all, "Add this to your cart")
 	require.Len(t, scoped, 1, "the prompt would carry one rule")
 
-	_, _, fpAll := profile.GovernanceContext(nil, all)
-	_, _, fpScoped := profile.GovernanceContext(nil, scoped)
+	_, _, fpAll := profile.GovernanceContext(nil, all, constraint.Limit{})
+	_, _, fpScoped := profile.GovernanceContext(nil, scoped, constraint.Limit{})
 
 	assert.NotEqual(t, fpAll, fpScoped,
 		"the fingerprint must be computed over every rule, never over the scoped subset")

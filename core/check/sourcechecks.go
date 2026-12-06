@@ -3,7 +3,9 @@ package check
 import (
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -24,13 +26,13 @@ import (
 // checker to (host.collectFileDiagnostics reports the content-lint checker's
 // findings under `hygiene`), not the id here.
 //
-// They are exported because a checker off the registry is still something a user
-// meets and something documentation is written for, and this file is the only
-// record of which ones exist. [SourceChecks] is the list, with the family and
-// the categories each reports; the reference generator holds the authored
-// dossiers under `scripts/gen-refs/nativedocs` to it, so retiring a checker
-// fails the build until its dossier goes with it, adding one fails until it has
-// a dossier, and a dossier names exactly the rule ids the checker reports.
+// They are exported because a user meets these checkers and documentation is
+// written for them, and this file is the only record of which ones exist.
+// [SourceChecks] is the list, with the family and the categories each reports.
+// The reference generator holds the authored dossiers under
+// `scripts/gen-refs/nativedocs` to it: retiring a checker fails the build until
+// its dossier goes with it, adding one fails until it has a dossier, and a
+// dossier names exactly the rule ids the checker reports.
 const (
 	ContentLintID   = "content-lint"
 	SourceLengthID  = "length-check"
@@ -59,6 +61,7 @@ const (
 // The categories the length checker reports, under [FamilyLength].
 const (
 	CategoryMaxChars = "max-chars-exceeded"
+	CategoryMaxLines = "max-lines-exceeded"
 	CategoryMaxWords = "max-words-exceeded"
 )
 
@@ -95,7 +98,7 @@ func SourceChecks() []SourceCheck {
 			CategoryEmpty, CategoryLeadingWhitespace, CategoryTrailingWhitespace,
 			CategoryDoubleSpaces, CategoryDoubledWord, CategoryControlChar,
 		}},
-		{ID: SourceLengthID, Family: FamilyLength, Categories: []string{CategoryMaxChars, CategoryMaxWords}},
+		{ID: SourceLengthID, Family: FamilyLength, Categories: []string{CategoryMaxChars, CategoryMaxLines, CategoryMaxWords}},
 		{ID: SourcePatternID, Family: FamilyPattern, Categories: []string{CategoryForbiddenPattern, CategoryPatternMissing}},
 		{ID: CommentStyleID, Family: FamilyComment, Categories: []string{CategorySentenceLength, CategoryCommentLength, CategoryCommentDensity}},
 	}
@@ -201,45 +204,113 @@ func contentLintFindings(text string, isComment bool) []Finding {
 	return findings
 }
 
+// LengthLimits is what the length checker holds a block to: the constraints
+// in force at the point the blocks sit at, and the limits `kapi check
+// --max-chars/--max-words` set for the run.
+//
+// Each block is held to the point's constraint combined strictest-wins with
+// the block's own format facts (constraint.ForBlock). MaxChars, when set,
+// overrides the resolved character limit for every block; a translation still
+// takes its language's allowance over it. A comment is held to MaxChars and
+// MaxWords alone, because it fills no slot.
+type LengthLimits struct {
+	Point    constraint.Constraint
+	MaxChars int
+	MaxWords int
+}
+
+// Configured reports whether the run asks for a length check whatever the
+// blocks hold: a flag or a point constraint with a number in it.
+func (l LengthLimits) Configured() bool {
+	return l.MaxChars > 0 || l.MaxWords > 0 || l.Point.MaxChars > 0 || l.Point.MaxLines > 0
+}
+
+// For resolves the constraint one block is held to.
+func (l LengthLimits) For(isComment bool, facts constraint.Constraint) constraint.Constraint {
+	var c constraint.Constraint
+	if !isComment {
+		c = constraint.Strictest(l.Point, facts)
+	}
+	if l.MaxChars > 0 {
+		c.MaxChars = l.MaxChars
+	}
+	return c
+}
+
+// HasConstraintFacts reports whether any translatable block carries a
+// constraint fact a format recorded (constraint.FromBlock).
+func HasConstraintFacts(blocks []*model.Block) bool {
+	for _, b := range blocks {
+		if b != nil && b.Translatable && !comment.IsBlock(b) {
+			if c := constraint.FromBlock(b); c.MaxChars > 0 || c.MaxLines > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // NewSourceLengthTool creates the source-scope length checker behind `kapi
-// check --max-chars/--max-words`: it validates the source text's absolute
-// character and word counts (0 disables a limit). It errors on negative
-// limits, mirroring the retired length-check config validation.
-func NewSourceLengthTool(maxChars, maxWords int) (*tool.BaseTool, error) {
-	if maxChars < 0 {
+// check`: it holds each block's source to the constraint resolved for it
+// (LengthLimits.For) and to the run's word limit. It errors on negative
+// limits.
+func NewSourceLengthTool(l LengthLimits) (*tool.BaseTool, error) {
+	if l.MaxChars < 0 {
 		return nil, errors.New("length-check: MaxChars must be non-negative")
 	}
-	if maxWords < 0 {
+	if l.MaxWords < 0 {
 		return nil, errors.New("length-check: MaxWords must be non-negative")
 	}
 	t := &tool.BaseTool{
 		ToolName:        SourceLengthID,
-		ToolDescription: "Verifies source length constraints (chars, words)",
+		ToolDescription: "Verifies source length constraints (chars, lines, words)",
 	}
 	t.Annotate = func(v tool.BlockView) error {
 		if !v.Translatable() {
 			return nil
 		}
-		Annotate(v, SourceLengthID, absoluteLengthFindings(v.SourceText(), "Source", maxChars, maxWords))
+		isComment := v.Type() == comment.BlockType && v.Property(comment.PropLanguage) != ""
+		limit := l.For(isComment, constraint.FromFacts(v.DisplayHint(), v.Properties())).For("")
+		findings := ConstraintFindings(limit, v.SourceText(), "Source")
+		Annotate(v, SourceLengthID, append(findings, wordLimitFindings(v.SourceText(), "Source", l.MaxWords)...))
 		return nil
 	}
 	return t, nil
 }
 
-// absoluteLengthFindings runs the absolute-length checks (max chars, max
-// words) over a single text, attributing each finding to subject ("Source").
-func absoluteLengthFindings(text, subject string, maxChars, maxWords int) []Finding {
+// ConstraintFindings holds text to a resolved limit, attributing each finding
+// to subject ("Source", "Translation (nb)"). The message names the count, the
+// limit and, for a translation, the allowance the limit took.
+func ConstraintFindings(limit constraint.Limit, text, subject string) []Finding {
 	var findings []Finding
-	if maxChars > 0 {
-		charCount := len([]rune(text))
-		if charCount > maxChars {
+	for _, v := range limit.Exceeds(text) {
+		switch v.Measure {
+		case "chars":
+			bound := strconv.Itoa(v.Max)
+			if note := limit.AllowanceNote(); note != "" {
+				bound += " (" + note + ")"
+			}
 			findings = append(findings, Finding{
 				Category: CategoryMaxChars,
 				Fails:    true,
-				Message:  fmt.Sprintf("%s has %d characters, exceeds maximum of %d", subject, charCount, maxChars),
+				Message:  fmt.Sprintf("%s has %d characters, exceeds maximum of %s", subject, v.Count, bound),
+				Metadata: map[string]string{"count": strconv.Itoa(v.Count), "max_chars": strconv.Itoa(v.Max)},
+			})
+		case "lines":
+			findings = append(findings, Finding{
+				Category: CategoryMaxLines,
+				Fails:    true,
+				Message:  fmt.Sprintf("%s has %d lines, exceeds maximum of %d", subject, v.Count, v.Max),
+				Metadata: map[string]string{"count": strconv.Itoa(v.Count), "max_lines": strconv.Itoa(v.Max)},
 			})
 		}
 	}
+	return findings
+}
+
+// wordLimitFindings holds text to an absolute word limit.
+func wordLimitFindings(text, subject string, maxWords int) []Finding {
+	var findings []Finding
 	if maxWords > 0 {
 		wordCount := model.CountWords(text)
 		if wordCount > maxWords {
@@ -336,14 +407,30 @@ func HygieneCanaries() []Canary {
 }
 
 // LengthCanaries returns, for each limit that is set, text one past it.
-func LengthCanaries(maxChars, maxWords int) []Canary {
+//
+// A run whose only limits are a format's block facts gets a canary carrying
+// such a fact, so the checker is shown to read them.
+func LengthCanaries(l LengthLimits) []Canary {
 	var out []Canary
+	maxChars, maxWords := l.For(false, constraint.Constraint{}).MaxChars, l.MaxWords
 	if maxChars > 0 {
 		out = append(out, Canary{
 			Name:   fmt.Sprintf("%d characters", maxChars+1),
 			Block:  CanaryBlock(strings.Repeat("x", maxChars+1)),
 			Expect: CategoryMaxChars,
 		})
+	}
+	if lines := l.Point.MaxLines; lines > 0 {
+		out = append(out, Canary{
+			Name:   fmt.Sprintf("%d lines", lines+1),
+			Block:  CanaryBlock(strings.TrimSuffix(strings.Repeat("x\n", lines+1), "\n")),
+			Expect: CategoryMaxLines,
+		})
+	}
+	if maxChars == 0 && l.Point.MaxLines == 0 {
+		b := CanaryBlock("xxxxx")
+		b.DisplayHint = &model.DisplayHint{MaxLength: 4}
+		out = append(out, Canary{Name: "5 characters in a 4-character slot", Block: b, Expect: CategoryMaxChars})
 	}
 	if maxWords > 0 {
 		out = append(out, Canary{

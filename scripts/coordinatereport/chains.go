@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"strings"
 	"time"
 
@@ -83,7 +84,7 @@ type voiceAndTerms struct {
 // way every producer computes it, so the report cannot drift from production by
 // having its own idea of what governance is.
 func (v voiceAndTerms) fingerprint() string {
-	_, _, fp := coreprofile.GovernanceContext(v.profile, v.rules)
+	_, _, fp := coreprofile.GovernanceContext(v.profile, v.rules, constraint.Limit{})
 	return fp
 }
 

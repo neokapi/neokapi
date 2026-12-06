@@ -275,19 +275,51 @@ Three kinds of governance bind at a point and resolve together:
   with `termstore:`, filtered to the concepts in scope at the point
   ([C-08](c-08-terms.md)). The recipe's `term_rules:` for the language are
   added.
-- **Constraints** on the slot the text fills: a maximum number of characters
-  or lines, with an allowance per target language; the element kind (button,
-  label, heading); and the modality (screen, notification, speech). Format
-  facts enter as block-level constraint facts: `DisplayHint.MaxLength` and
-  `DisplayHint.ContentType`, and XLIFF size limits. The check applies them to
-  source and target, the translate prompt receives them, and review shows them.
-  They are distinct from a voice profile's `constraints:` list, which holds
-  statements about wording inside the voice ([C-07](c-07-voice-profiles.md)).
+- **Constraints** on the slot the text fills (`core/constraint.Constraint`):
+  a maximum number of characters or lines, with an allowance per target
+  language; the element kind (button, label, heading); and the modality
+  (screen, notification, speech). They are distinct from a voice profile's
+  `constraints:` list, which holds statements about wording inside the voice
+  ([C-07](c-07-voice-profiles.md)).
 
-:::note[Decided, not yet built]
-Constraints are not yet governance: nothing reads `DisplayHint`, and the length
-check takes one limit per run. Tracked in #4054.
-:::
+A recipe declares `constraints:` under `defaults:`, a profile, a channel in
+long form, a collection and a content item. Resolution layers them from the
+coarsest to the finest along the point's path (`Constraint.Over`): each layer
+replaces the fields it sets, and an allowance entry replaces the coarser entry
+for its language. Only the profile and channel that govern contribute, so a
+profile outside its window lends its constraints no more than its voice. A
+point for a file's comments carries none, because a comment fills no slot. The
+result is `ResolvedGovernance.Constraints`, with the recipe keys it came from.
+
+Format facts enter as block-level constraint facts (`constraint.FromBlock`):
+`DisplayHint.MaxLength` and `DisplayHint.ContentType`, and a size limit a
+reader keeps as properties, `maxwidth` with a character `size-unit`. A limit in
+pixels, points or bytes is not measured. A block's facts and its point's
+constraint combine by `constraint.Strictest`, which compares the character
+limit per language after each allowance, keeps the smallest line limit, and
+keeps every distinct kind and modality. The same function combines the
+constraints of a block at several points.
+
+The constraint is used where the voice and the terms are:
+
+- `kapi check` holds the source to the limit and each translation to the
+  limit with its language's allowance (`check.LengthLimits`). `--max-chars`
+  overrides the resolved character limit for every block.
+- The translate prompt carries each block's limit, resolved for the target
+  language, as a rule the draft must meet: a section on the single path and a
+  `limit` on each segment of a batch.
+- The review model carries the limit with the unit's counts (`review.Length`),
+  and the unit's findings include a translation over its limit.
+- The point's constraint, resolved for the locale, folds into the governing
+  fingerprint ([C-05](c-05-freshness.md)), so a changed limit or allowance makes
+  the targets and approvals made under the old one stale. A block's own facts
+  travel with its content and stay out of the fingerprint.
+- The by-location answer and the rules files state the constraints at a point.
+
+A push carries the constraints at each collection's point
+(`SyncContextEntry.constraints_json`), and the server applies them in its check,
+its translate prompt and its review context. A content item's own constraints
+stay local, because the server's finest point is the collection.
 
 ### One resolver
 

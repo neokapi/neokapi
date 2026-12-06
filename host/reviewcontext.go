@@ -3,6 +3,8 @@ package host
 import (
 	"context"
 	"fmt"
+	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -135,6 +137,9 @@ type reviewPointEntry struct {
 	point ReviewPoint
 	voice *coreprofile.VoiceProfile
 	terms terms.Terminology
+	// constraints are the length and modality constraints the recipe binds at
+	// the point; each unit combines them with its block's own facts.
+	constraints constraint.Constraint
 }
 
 // NewReviewPointResolver returns a resolver bound to one project.
@@ -228,6 +233,9 @@ func (r *ReviewPointResolver) resolve(ctx context.Context, collection, rel, loca
 	if proj != nil {
 		governing := &project.ResolvedGovernance{Profile: e.point.Profile, Channel: e.point.Channel}
 		e.point.Coordinates = proj.CoordinatesAt(point, governing)
+		if rc, err := proj.ResolveGovernanceFor(point); err == nil {
+			e.constraints = rc.Constraints
+		}
 	}
 
 	// The rules the terms gate holds the target to: the terms bound here and the
@@ -302,6 +310,7 @@ func (a *App) AssembleReviewContext(ctx context.Context, req ReviewContextReques
 	entry.point.TermRules = review.LeadTermRules(entry.point.TermRules, block.SourceText())
 	entry.point.Language = req.Locale
 	entry.point.IsSource = req.Locale != "" && req.Locale == req.SourceLang
+	entry.point.Length = review.LengthOf(lengthConstraint(entry.constraints, block), block, loc, entry.point.IsSource)
 
 	return &ReviewContext{
 		Point:         entry.point,
@@ -443,6 +452,15 @@ func unitFindings(ctx context.Context, entry reviewPointEntry, b *model.Block, s
 		}
 	}
 
+	// The translation is held to the limit its slot resolves to, with the
+	// language's allowance: the length check `kapi check` runs on targets.
+	if b.HasTarget(loc) {
+		limit := lengthConstraint(entry.constraints, b).For(string(loc))
+		for _, f := range check.ConstraintFindings(limit, b.TargetText(loc), fmt.Sprintf("Translation (%s)", loc)) {
+			out = append(out, UnitFinding{Finding: f, Target: true})
+		}
+	}
+
 	if dnt := ProtectedTerms(entry.point.TermRules); len(dnt) > 0 {
 		cfg := coretools.NewDNTCheckConfig(loc)
 		cfg.Terms = dnt
@@ -455,6 +473,12 @@ func unitFindings(ctx context.Context, entry reviewPointEntry, b *model.Block, s
 		}
 	}
 	return out
+}
+
+// lengthConstraint is the constraint a unit is held to: the point's, combined
+// with the block's own facts (check.LengthLimits.For).
+func lengthConstraint(point constraint.Constraint, b *model.Block) constraint.Constraint {
+	return check.LengthLimits{Point: point}.For(comment.IsBlock(b), constraint.FromBlock(b))
 }
 
 // ProtectedTerms names the terms that must survive translation verbatim at a
