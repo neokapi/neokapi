@@ -3,11 +3,11 @@
 //
 // Review is discovery, never a gate. Checks report a suggestion from the moment
 // it is recorded, and keep reporting one nobody answers, so the digest is news
-// rather than a queue: it puts the few things that need a person first
+// rather than a queue. It puts the few things that need a person first
 // (conflicts), then what became established and how, then the suggestions
-// grouped by theme, then the content drifting away from an established rule,
-// and last the project in numbers. It has nothing to clear and never counts
-// unread work.
+// grouped by theme. The content drifting away from an established rule comes
+// next, and the project in numbers last. It has nothing to clear and never
+// counts unread work.
 //
 // "Since you last looked" is a marker per project in this machine account's
 // config (ContextDigestMarkerPath), never in the operation log: when a person
