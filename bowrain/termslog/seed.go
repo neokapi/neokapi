@@ -14,6 +14,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
@@ -101,12 +102,15 @@ func (p *seedPlan) empty() bool {
 // termSet names a concept by its terms, for matching a checkout's copy of a
 // concept with the server's. Empty for a concept with no terms.
 func termSet(c terms.Concept) string {
+	if len(c.Terms) == 0 {
+		return ""
+	}
 	keys := make([]string, 0, len(c.Terms))
 	for _, t := range c.Terms {
-		keys = append(keys, strings.ToLower(string(t.Locale))+"\x00"+terms.NormalizeTerm(t.Text))
+		keys = append(keys, partjoin.NUL(strings.ToLower(string(t.Locale)), terms.NormalizeTerm(t.Text)))
 	}
 	slices.Sort(keys)
-	return strings.Join(slices.Compact(keys), "\x01")
+	return partjoin.NUL(slices.Compact(keys)...)
 }
 
 // planSeed works out what the logs must record so that folding them gives
