@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FocusPage } from "../explore/FocusPage";
+import { ImpactPreview } from "../explore/ImpactPreview";
 import { ProjectMap } from "../explore/ProjectMap";
+import { WhyPanel } from "../explore/WhyPanel";
 import type { MapSummary } from "../types";
 import { EXPLORE_MAP, makeExploreSource } from "./explore-fixtures";
 
@@ -109,5 +111,51 @@ export const MapStates: StoryObj<typeof ProjectMap> = {
         <ProjectMap summary={EXPLORE_MAP} current="kapimart/web" compact />
       </div>
     </div>
+  ),
+};
+
+/** A decision on a venue that cannot reconstruct its context: every rule says so. */
+export const DecidedUnderServer: Story = {
+  render: () => (
+    <FocusPage
+      source={makeExploreSource()}
+      node={{ kind: "decision", id: "web/en/faq.md|u-faq|fr" }}
+      project="KapiMart"
+      scope={scope}
+      onOpen={noop}
+    />
+  ),
+};
+
+/** A decision whose voice profile has moved since, on a venue that reads the operation log. */
+export const DecidedUnderLocal: Story = {
+  render: () => (
+    <FocusPage
+      source={makeExploreSource({ venue: "local" })}
+      node={{ kind: "decision", id: "web/en/faq.md|u-faq|fr" }}
+      project="KapiMart"
+      scope={scope}
+      onOpen={noop}
+      onSendBack={noop}
+    />
+  ),
+};
+
+/** The Why panel where the recipe is read and one binding wins. */
+export const WhyLocal: StoryObj<typeof WhyPanel> = {
+  render: () => (
+    <div style={{ maxWidth: 320 }}>
+      <WhyPanel source={makeExploreSource({ venue: "local" })} block="faq" />
+    </div>
+  ),
+};
+
+/** A proposed term rule, before it is previewed. */
+export const Impact: StoryObj<typeof ImpactPreview> = {
+  render: () => (
+    <ImpactPreview
+      source={makeExploreSource()}
+      initial={{ term: "prod", replacement: "production" }}
+    />
   ),
 };

@@ -410,6 +410,9 @@ export function withProjectNavigation(
   const neighbours = api.getContextNeighbours.bind(api);
   const similar = api.getContextSimilar?.bind(api);
   const map = api.getContextMap?.bind(api);
+  const explain = api.getContextExplain?.bind(api);
+  const decision = api.getContextDecision?.bind(api);
+  const impact = api.getContextImpact?.bind(api);
   return {
     ...source,
     neighbours: (node, page) =>
@@ -420,5 +423,12 @@ export function withProjectNavigation(
     map: map
       ? (zoom) => map(workspaceSlug, projectId, { stream, point: zoom?.point, by: zoom?.by })
       : undefined,
+    explain: explain
+      ? (subject) => explain(workspaceSlug, projectId, subject, { stream })
+      : undefined,
+    decisionContext: decision
+      ? (id, limit) => decision(workspaceSlug, projectId, id, { stream, limit })
+      : undefined,
+    impact: impact ? (change) => impact(workspaceSlug, projectId, change, { stream }) : undefined,
   };
 }

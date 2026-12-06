@@ -231,6 +231,10 @@ import type {
 } from "../types/channel-proposals";
 import type { ConceptProjects, ConceptProjectsQuery } from "../types/context-graph";
 import type {
+  DecisionContextAnswer,
+  ExplainAnswer,
+  ImpactAnswer,
+  ImpactChange,
   MapSummary,
   NeighboursAnswer,
   SimilarAnswer,
@@ -3824,6 +3828,57 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON(
       `${this.projectEp(workspaceSlug, projectId)}/context/map${search ? `?${search}` : ""}`,
     );
+  }
+
+  async getContextExplain(
+    workspaceSlug: string,
+    projectId: string,
+    subject: { block: string } | { path: string },
+    query: { stream?: string } = {},
+  ): Promise<ExplainAnswer> {
+    const params = new URLSearchParams(
+      "block" in subject ? { block: subject.block } : { path: subject.path },
+    );
+    if (query.stream) params.set("stream", query.stream);
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/explain?${params}`);
+  }
+
+  async getContextDecision(
+    workspaceSlug: string,
+    projectId: string,
+    decision: string,
+    query: { stream?: string; limit?: number } = {},
+  ): Promise<DecisionContextAnswer> {
+    const params = new URLSearchParams({ decision });
+    if (query.stream) params.set("stream", query.stream);
+    if (query.limit) params.set("limit", String(query.limit));
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/decision?${params}`);
+  }
+
+  async getContextImpact(
+    workspaceSlug: string,
+    projectId: string,
+    change: ImpactChange,
+    query: { stream?: string } = {},
+  ): Promise<ImpactAnswer> {
+    const params = new URLSearchParams({ kind: change.kind });
+    const fields: Record<string, string | undefined> =
+      change.kind === "constraint" ? {} : (change as unknown as Record<string, string | undefined>);
+    for (const key of [
+      "term",
+      "replacement",
+      "scope",
+      "locale",
+      "collection",
+      "to",
+      "profile",
+      "voice",
+    ]) {
+      const value = fields[key];
+      if (value) params.set(key, value);
+    }
+    if (query.stream) params.set("stream", query.stream);
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/impact?${params}`);
   }
 
   async listObservations(workspaceSlug: string, conceptId: string): Promise<Observation[]> {

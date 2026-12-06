@@ -145,7 +145,7 @@ export function TermFocus({ source, answer, scope, onOpen, pager, actions }: Ter
   return (
     <div className="flex flex-col gap-4">
       <NodeCard subject={subject} stats={stats} actions={actions} />
-      <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
         {where && <WhereUsed shelf={where} onOpen={onOpen} />}
         {source.relates && (
           <BreaksTheTerm source={source} subject={subject.ref} scope={scope} onOpen={onOpen} />

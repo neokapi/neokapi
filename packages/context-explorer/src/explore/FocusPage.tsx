@@ -10,6 +10,8 @@ import type { ScopeTuple } from "../scope";
 import type { MapTile, NavItem, NeighboursAnswer, RelationSubject, Shelf } from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
 import { BlockFocus } from "./BlockFocus";
+import { DecisionFocus } from "./DecisionFocus";
+import { WhyPanel } from "./WhyPanel";
 import { FocusTrail } from "./FocusTrail";
 import { NodeCard } from "./NodeCard";
 import { PointFocus } from "./PointFocus";
@@ -33,6 +35,10 @@ export interface FocusPageProps {
   actions?: (subject: NavItem) => ReactNode;
   /** Docked at the page's trailing edge, such as the Why panel. */
   aside?: (subject: NavItem) => ReactNode;
+  /** Hand a decision back to a person, from its decided-under page. */
+  onSendBack?: (decision: NavItem) => void;
+  /** Draft a decision's translation again under the context now. */
+  onRedraft?: (decision: NavItem) => void;
   className?: string;
 }
 
@@ -103,7 +109,7 @@ function NodeFocus({
             : undefined
         }
       />
-      <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
         {answer.shelves.map((shelf) => (
           <ShelfCard
             key={shelf.relation}
@@ -126,6 +132,8 @@ export function FocusPage({
   onOpen,
   actions,
   aside,
+  onSendBack,
+  onRedraft,
   className,
 }: FocusPageProps) {
   const { data, loading, error } = useNeighbours(source, node);
@@ -203,12 +211,30 @@ export function FocusPage({
           />
         );
         break;
+      case "decision":
+        body = (
+          <DecisionFocus
+            source={source}
+            answer={data}
+            onOpen={open}
+            pager={pager}
+            actions={subjectActions}
+            onSendBack={onSendBack ? () => onSendBack(data.subject) : undefined}
+            onRedraft={onRedraft ? () => onRedraft(data.subject) : undefined}
+          />
+        );
+        break;
       default:
         body = <NodeFocus answer={data} onOpen={open} pager={pager} actions={subjectActions} />;
     }
   }
 
-  const side = subject && aside ? aside(subject) : undefined;
+  // A block's page docks the Why panel unless the surface brings its own.
+  let side: ReactNode;
+  if (subject && aside) side = aside(subject);
+  else if (subject?.ref.kind === "block" && source.explain) {
+    side = <WhyPanel source={source} block={subject.ref.id} />;
+  }
 
   return (
     <div className={cn("flex flex-col gap-4", className)} data-testid="focus-page">
@@ -223,7 +249,7 @@ export function FocusPage({
         <div className="hidden lg:block lg:sticky lg:top-4">
           <DockedMap source={source} current={currentPoint(data, node)} onOpen={open} />
         </div>
-        <div className="min-w-0">{body}</div>
+        <div className="@container min-w-0">{body}</div>
         {side && <div className="min-w-0 xl:sticky xl:top-4">{side}</div>}
       </div>
     </div>

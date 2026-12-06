@@ -109,7 +109,7 @@ export function BlockFocus({ source, answer, onOpen, pager, actions }: BlockFocu
   return (
     <div className="flex flex-col gap-4">
       <NodeCard subject={subject} stats={stats} actions={actions} />
-      <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
         {terms && (
           <ShelfCard
             shelf={terms}

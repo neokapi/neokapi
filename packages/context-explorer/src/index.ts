@@ -117,6 +117,12 @@ export type { ProjectMapProps } from "./explore/ProjectMap";
 export { ShelfCard, ShelfRow } from "./explore/ShelfCard";
 export type { ShelfCardProps } from "./explore/ShelfCard";
 export { NodeCard } from "./explore/NodeCard";
+export { WhyPanel } from "./explore/WhyPanel";
+export type { WhyPanelProps } from "./explore/WhyPanel";
+export { DecisionFocus } from "./explore/DecisionFocus";
+export type { DecisionFocusProps } from "./explore/DecisionFocus";
+export { ImpactPreview } from "./explore/ImpactPreview";
+export type { ImpactPreviewProps } from "./explore/ImpactPreview";
 export type { NodeCardProps } from "./explore/NodeCard";
 export { KIND_ICON, kindLabel, shelfTitle } from "./explore/labels";
 export {
