@@ -22,6 +22,9 @@ import (
 // package carries both, and once pushed the server's log holds them and folds
 // to the kept concept, as the checkout's own store holds it.
 func TestContextLogPush_KapisOperationsReachTheServersLog(t *testing.T) {
+	// A named data root, as every released binary runs: the context
+	// operations and the store writes share the machine's workspace.
+	t.Setenv("KAPI_DATA_DIR", t.TempDir())
 	p := facetest.Write(t)
 	ctx := t.Context()
 	a := &host.App{}
@@ -73,7 +76,7 @@ func TestContextLogPush_KapisOperationsReachTheServersLog(t *testing.T) {
 
 	folded, err := projector.ConceptsAsOf(ctx, log, key, time.Time{})
 	require.NoError(t, err)
-	require.Equal(t, len(local), len(folded), "the server's log folds to the checkout's terms")
+	require.Len(t, folded, len(local), "the server's log folds to the checkout's terms")
 	for i := range local {
 		assert.Equal(t, local[i].ID, folded[i].ID)
 		assert.Equal(t, local[i].Terms, folded[i].Terms)

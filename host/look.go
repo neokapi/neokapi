@@ -407,7 +407,7 @@ func lookNext(m *LookProject) string {
 // reads the stamp alone. A pass that cannot run leaves the Overview to count what
 // the log holds, and the Overview prints nothing about it either way.
 func (a *App) lookFirstPass(ctx context.Context, recipe string) {
-	ws, err := a.projectWorkspace(ctx, filepath.Dir(recipe))
+	ws, err := a.Workspace(ctx)
 	if err != nil || ws == nil || ws.Describe().ReadOnly {
 		return
 	}

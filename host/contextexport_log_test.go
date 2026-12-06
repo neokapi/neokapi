@@ -14,15 +14,12 @@ import (
 
 // The context a push carries is the project's operation log: the one the
 // projector writes and the stores are projections of, which holds the context
-// operations kapi records as well as the store writes they lead to. An App
-// left to choose its own workspace (no SetWorkspaceRoot) records an
-// observation and keeps it, and the package holds the observation, the keep,
-// and the terms write the keep made.
+// operations kapi records as well as the store writes they lead to. An App on
+// a named data root, as every released binary runs, records an observation
+// and keeps it, and the package holds the observation, the keep, and the
+// terms write the keep made.
 func TestProjectContextPackage_CarriesTheProjectsOperationLog(t *testing.T) {
 	isolateCheckExecution(t)
-	// No data root named: a test binary then keeps each checkout's context in
-	// a workspace of its own, which is where a second log could hide.
-	t.Setenv("KAPI_DATA_DIR", "")
 	app := &App{SourceLang: "en"}
 	t.Cleanup(app.Shutdown)
 	root := contextOpsProject(t, "ctxexportlog")

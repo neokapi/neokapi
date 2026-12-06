@@ -1343,10 +1343,7 @@ func (a *App) contextOpsAt(ctx context.Context, recipePath string) (*contextOpsS
 		return nil, errors.New("no kapi project: context operations belong to a project")
 	}
 
-	// The project's own log: the one the projector writes its stores from and
-	// a push or an export carries, so an operation recorded here travels with
-	// the store writes it leads to.
-	ws, err := a.projectWorkspace(ctx, filepath.Dir(resolved))
+	ws, err := a.Workspace(ctx)
 	if err != nil {
 		return nil, err
 	}

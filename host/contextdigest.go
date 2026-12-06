@@ -151,12 +151,9 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 	if err != nil {
 		return rulesview.Digest{}, err
 	}
-	key, proj, projectWS, err := a.digestProject(ctx, ws, req)
+	key, proj, err := a.digestProject(ctx, ws, req)
 	if err != nil {
 		return rulesview.Digest{}, err
-	}
-	if projectWS != nil {
-		ws = projectWS
 	}
 	records, err := a.contextLedger(ctx, ws).Records(ctx, contextop.Filter{})
 	if err != nil {
@@ -182,23 +179,20 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 
 // digestProject resolves the project a digest is for, and loads its recipe
 // when a checkout of it is on this machine.
-//
-// A project named by its recipe is read from the log its checkout records in,
-// which is returned; one named by key is read from ws, and nil is returned.
-func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req ContextDigestRequest) (workspace.ProjectKey, *project.KapiProject, *workspace.Workspace, error) {
+func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req ContextDigestRequest) (workspace.ProjectKey, *project.KapiProject, error) {
 	if req.Key == "" {
 		s, err := a.contextOps(ctx, req.Project)
 		if err != nil {
-			return "", nil, nil, err
+			return "", nil, err
 		}
-		return s.key, s.proj, s.ws, nil
+		return s.key, s.proj, nil
 	}
 	reg, ok, err := ws.Lookup(ctx, req.Key)
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, err
 	}
 	if !ok {
-		return "", nil, nil, fmt.Errorf("this workspace holds no project %q", req.Key)
+		return "", nil, fmt.Errorf("this workspace holds no project %q", req.Key)
 	}
 	for _, dir := range reg.Checkouts {
 		recipe := filepath.Join(dir, project.RecipeFileName)
@@ -206,10 +200,10 @@ func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req Co
 			continue
 		}
 		if proj, lerr := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true}); lerr == nil {
-			return req.Key, proj, nil, nil
+			return req.Key, proj, nil
 		}
 	}
-	return req.Key, nil, nil, nil
+	return req.Key, nil, nil
 }
 
 // ContextNews is what one project's digest holds that the person has not seen:
