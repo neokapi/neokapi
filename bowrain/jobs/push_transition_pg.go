@@ -25,7 +25,10 @@ import (
 // any push opens a transaction. A push then opens a workspace's terms store
 // without a statement of its own, so nothing it does inside its transaction
 // reaches the pool.
-func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *bstore.PostgresStore, voice *voicepg.PostgresVoiceStore, ks *knowledge.PostgresKnowledgeStore) (PushTransitionFunc, error) {
+//
+// gate returns the terms review gate of a workspace (termslog); nil admits no
+// member's terms write, which then stands as a suggestion.
+func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *bstore.PostgresStore, voice *voicepg.PostgresVoiceStore, ks *knowledge.PostgresKnowledgeStore, gate func(workspaceID string) *termslog.Gate) (PushTransitionFunc, error) {
 	if err := sqlterms.MigratePostgres(ctx, db); err != nil {
 		return nil, err
 	}
@@ -41,6 +44,10 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 						return nil, errors.New("open the terms store: the project names no workspace")
 					}
 					rec := &termslog.Log{WorkspaceID: workspaceID, Content: content}
+					if gate != nil {
+						g := gate(workspaceID)
+						rec.Permissions, rec.WorkspacePermissions = g.Project, g.Workspace
+					}
 					return sqlterms.ForWorkspace(db, slug).Bind(tx).WithRecorder(rec), nil
 				},
 			}

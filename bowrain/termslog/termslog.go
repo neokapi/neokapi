@@ -1,44 +1,62 @@
-// Package termslog records the server's writes to a workspace's terms in the
-// operation log of each project they reach.
+// Package termslog keeps a workspace's terms as a read model of the operation
+// logs of its projects.
 //
 // A checkout's terms store is a projection of the project's log: every write
 // is a terms.write operation first (core/projector). The server keeps one terms
-// store per workspace, shared by its projects, and every write to it goes
-// through sqlterms.PostgresStore, which hands the write to a Recorder on the
-// write's own transaction. Log is that recorder. It appends the terms.write
-// operation a checkout records for the same write
-// (core/projector.TermsWrite) to the log of every project of the workspace
-// whose context is bound, so the server's log and a checkout's hold one
-// history of the terms and fold to the same concepts
-// (core/projector.ConceptsAsOf).
+// store per workspace, shared by its projects. Every write to it goes through
+// sqlterms.PostgresStore, which checks the write against the rows and hands it
+// to a Recorder on the write's own transaction. Log is that recorder:
 //
-// A concept limited to some projects (termscope) is put in the logs of those
-// projects and removed from the others, so a project's log folds to the
-// concepts that apply in it. A relation is put where both its concepts apply.
+//   - It appends the terms.write a checkout records for the same write
+//     (core/projector.TermsWrite) to the log of each bound project of the
+//     workspace, under the member who made it, and the widening or narrowing
+//     (core/projector.WidenConcept) a concept's scope implies.
+//   - It then folds every project's log (core/projector.FoldTerms) through the
+//     review gate and brings the rows to the union (PostgresStore.Replace), the
+//     one writer of the terms tables.
+//
+// A concept applies in the projects whose logs hold it, and in every project
+// once a person widens it. The review gate applies the one policy function
+// (contextop.PersonDecides) to each operation's attributed actor, with that
+// member's permission on the project: a person who may manage terms writes
+// with effect, and any other write stands as a suggestion until a person keeps
+// or drops it. An operation pushed from a checkout passes the same gate.
 package termslog
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // Writer is the writer id the server's segments are named under
 // (workspace.SegmentName), as the server's other writes to the log are.
 const Writer = "bowrain"
 
+// Permissions resolves a member's permissions on a project.
+type Permissions func(ctx context.Context, projectID, userID string) (platauth.Permission, error)
+
 // Log records terms writes in the logs of one workspace's projects, held in
-// the content store's database.
+// the content store's database, and keeps the workspace's terms rows as what
+// those logs fold to.
 type Log struct {
 	// WorkspaceID is the id of the workspace whose terms store this records,
 	// resolved by the caller through the workspace lookup. Only the projects
@@ -47,53 +65,164 @@ type Log struct {
 	// Content is the content store whose database holds the projects and
 	// their logs.
 	Content *bstore.PostgresStore
-	// Pool, when set, is where the record is written instead of the write's
-	// transaction: for a terms store on another database than Content's.
-	// The record is then written before the terms write commits, and a
-	// record that fails refuses the write.
+	// Pool, when set, is where the logs are read and written instead of the
+	// write's transaction: for a terms store on another database than
+	// Content's.
 	Pool storage.Runner
+	// Permissions resolves the members' permissions for the review gate.
+	Permissions Permissions
+	// Writer is who writes when the context names nobody (WithWriter).
+	Writer platstore.Pusher
+	// WorkspacePermissions resolves a member's permissions on the workspace,
+	// which a widening needs.
+	WorkspacePermissions func(ctx context.Context, userID string) (platauth.Permission, error)
+	// Tool, when set, records every write as this tool's, on behalf of the
+	// member the context names: a job's writes are a tool's suggestions.
+	Tool string
 }
 
 var _ sqlterms.Recorder = (*Log)(nil)
 
+type writerKey struct{}
+
+// WithWriter returns ctx naming the member, or the tool on behalf of a
+// member, whose terms writes it carries. The writes are recorded under it,
+// and the review gate decides by it.
+func WithWriter(ctx context.Context, w platstore.Pusher) context.Context {
+	return context.WithValue(ctx, writerKey{}, w)
+}
+
+// writerOf is the writer ctx names (WithWriter), or the member a request
+// authenticated as and the tool its token acts as, or fallback.
+func writerOf(ctx context.Context, fallback platstore.Pusher) platstore.Pusher {
+	if w, ok := ctx.Value(writerKey{}).(platstore.Pusher); ok && (w.UserID != "" || w.Tool != "") {
+		return w
+	}
+	if actor := platev.ActorFromContext(ctx); actor != "" {
+		w := platstore.Pusher{UserID: actor}
+		if t, ok := platev.ToolFromContext(ctx); ok {
+			w.Tool, w.TokenID = t.Name, t.TokenID
+		}
+		return w
+	}
+	return fallback
+}
+
+// runner is where the logs are read and written for a write on tx.
+func (l *Log) runner(tx storage.Runner) storage.Runner {
+	if l.Pool != nil {
+		return l.Pool
+	}
+	return tx
+}
+
 // RecordTerms implements sqlterms.Recorder.
-func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, w sqlterms.Write) error {
+func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterms.PostgresStore, w sqlterms.Write) error {
 	if l.WorkspaceID == "" {
 		return errors.New("termslog: the recorder names no workspace")
 	}
-	q := tx
-	if l.Pool != nil {
-		q = l.Pool
-	}
+	q := l.runner(tx)
 	projects, err := l.Content.LedgerReadsOn(q).WorkspaceProjects(ctx, l.WorkspaceID)
 	if err != nil {
 		return err
 	}
+	pusher := writerOf(ctx, l.Writer)
+	if l.Tool != "" {
+		pusher.Tool = l.Tool
+	}
+	if pusher.UserID == "" && pusher.Tool == "" {
+		pusher = platstore.Pusher{Tool: Writer}
+	}
 	at := time.Now().UTC()
-	id := workspace.NewOpID(at, "")
+	first := workspace.NewOpID(at, "")
 	for _, p := range projects {
 		if p.Key == "" {
 			continue
 		}
-		change := Scoped(w, p.ID)
-		if change.Empty() {
+		ops, err := l.projectOps(w, workspace.ProjectKey(p.Key), p.ID, at, first)
+		if err != nil {
+			return err
+		}
+		if len(ops) == 0 {
 			continue
 		}
-		op, err := projector.TermsWrite(workspace.ProjectKey(p.Key), at, projector.Origin{By: Writer}, change)
+		data, err := workspace.EncodeSegment(ops)
+		if err != nil {
+			return err
+		}
+		obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, first), Data: data}
+		if _, err := bstore.PutContextObjectsOn(ctx, q, p.ID, pusher, []platstore.ContextObject{obj}); err != nil {
+			return fmt.Errorf("record the terms write in project %s: %w", p.ID, err)
+		}
+	}
+	projected, err := l.Projected(ctx, tx)
+	if err != nil || !projected {
+		return err
+	}
+	return l.Materialize(ctx, tx, store)
+}
+
+// Projected implements sqlterms.Recorder: the workspace's terms rows are what
+// its projects' logs fold to once every project of the workspace has a log. A
+// project no push has bound holds none, so the terms that apply in it would
+// have nowhere to live; until each is bound, the store writes its rows
+// directly and records each write in the logs it can reach.
+func (l *Log) Projected(ctx context.Context, tx storage.Runner) (bool, error) {
+	projects, err := l.Content.LedgerReadsOn(l.runner(tx)).WorkspaceProjects(ctx, l.WorkspaceID)
+	if err != nil {
+		return false, err
+	}
+	if len(projects) == 0 {
+		return false, nil
+	}
+	for _, p := range projects {
+		if p.Key == "" {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// projectOps are the operations one project's log records for a write: the
+// part of it that reaches the project (Scoped), and a widening for each
+// concept put for the whole workspace, or a narrowing for one the write took
+// back from it.
+func (l *Log) projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at time.Time, first string) ([]workspace.Op, error) {
+	var ops []workspace.Op
+	id := first
+	add := func(op workspace.Op, err error) error {
 		if err != nil {
 			return err
 		}
 		op.ID = id
-		data, err := workspace.EncodeSegment([]workspace.Op{op})
-		if err != nil {
-			return err
-		}
-		obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, id), Data: data}
-		if _, err := bstore.PutContextObjectsOn(ctx, q, p.ID, platstore.Pusher{}, []platstore.ContextObject{obj}); err != nil {
-			return fmt.Errorf("record the terms write in project %s: %w", p.ID, err)
+		id = workspace.NewOpID(at, id)
+		ops = append(ops, op)
+		return nil
+	}
+	origin := projector.Origin{By: Writer}
+	if change := Scoped(w, projectID); !change.Empty() {
+		if err := add(projector.TermsWrite(key, at, origin, change)); err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	prior := map[string]terms.Concept{}
+	for _, c := range w.Prior {
+		prior[c.ID] = c
+	}
+	for _, c := range w.PutConcepts {
+		before, held := prior[c.ID]
+		switch {
+		case termscope.Workspace(c) && (!held || !termscope.Workspace(before)):
+			if err := add(projector.WidenConcept(key, at, origin, c.ID)); err != nil {
+				return nil, err
+			}
+		case !termscope.Workspace(c) && held && termscope.Workspace(before):
+			if err := add(projector.NarrowConcept(key, at, origin, c.ID)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return ops, nil
 }
 
 // Scoped is the part of a write a project's log records: the concepts put that
@@ -127,6 +256,256 @@ func Scoped(w sqlterms.Write, projectID string) projector.TermsChange {
 	return out
 }
 
+// Materialize brings the workspace's terms rows to what the logs of its
+// projects fold to, on tx. It is how a write lands, and how a push or a
+// review decision recorded straight in a log reaches the rows.
+func (l *Log) Materialize(ctx context.Context, tx storage.Runner, store *sqlterms.PostgresStore) error {
+	p, err := l.Fold(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return store.Replace(ctx, p.Projection)
+}
+
+// MaterializeStore is Materialize under the workspace's terms lock, on the
+// transaction store is bound to or one of its own. A workspace whose rows are
+// not yet folded from the logs (Projected) is left as it is.
+func (l *Log) MaterializeStore(ctx context.Context, store *sqlterms.PostgresStore) error {
+	return store.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
+		projected, err := l.Projected(ctx, bound.Runner())
+		if err != nil || !projected {
+			return err
+		}
+		return l.Materialize(ctx, bound.Runner(), bound)
+	})
+}
+
+// Folded is the workspace's terms as its projects' logs fold them, with the
+// suggestions each project's log holds.
+type Folded struct {
+	sqlterms.Projection
+	// Suggestions are the writes the review gate refused that nothing has
+	// kept or dropped, by project id, and SuggestedBy names who made each.
+	Suggestions map[string][]workspace.Op
+	SuggestedBy map[string]platstore.Pusher
+}
+
+// gate is the review gate this log folds through.
+func (l *Log) gate() *Gate {
+	return &Gate{Project: l.Permissions, Workspace: l.WorkspacePermissions}
+}
+
+// Readable is a project's log as the review gate admitted it, and what the
+// gate refused.
+type Readable struct {
+	Reader      projector.LogReader
+	Admitted    []Entry
+	Suggestions []workspace.Op
+	SuggestedBy map[string]platstore.Pusher
+}
+
+// ProjectLog reads a project's log on q through the review gate.
+func (l *Log) ProjectLog(ctx context.Context, q storage.Runner, projectID string, key workspace.ProjectKey) (*Readable, error) {
+	return ReadGated(ctx, l.Content.LedgerReadsOn(q), l.gate(), projectID, key)
+}
+
+// ReadGated reads a project's log through a gate: every reader of the log on
+// the server reads it here.
+func ReadGated(ctx context.Context, r ObjectReader, g *Gate, projectID string, key workspace.ProjectKey) (*Readable, error) {
+	entries, err := ReadProjectLog(ctx, r, projectID, key)
+	if err != nil {
+		return nil, err
+	}
+	admitted, suggestions := g.Admit(ctx, projectID, entries)
+	by := map[string]platstore.Pusher{}
+	for _, e := range entries {
+		by[e.Op.ID] = e.PushedBy
+	}
+	out := &Readable{Reader: GatedReader(r, projectID, admitted), Admitted: admitted, Suggestions: suggestions, SuggestedBy: map[string]platstore.Pusher{}}
+	for _, s := range suggestions {
+		out.SuggestedBy[s.ID] = by[s.ID]
+	}
+	return out, nil
+}
+
+// candidate is one project's version of a concept.
+type candidate struct {
+	project    string
+	concept    terms.Concept
+	stream     string
+	op         string
+	acceptedAt int64
+	accepted   int64
+	pushedBy   platstore.Pusher
+	writer     string
+	full       workspace.Op
+}
+
+// newer orders candidates by the server's accepted sequence, newest first,
+// never by the operation ids a client chose.
+func newer(a, b candidate) int {
+	if a.acceptedAt != b.acceptedAt {
+		if a.acceptedAt > b.acceptedAt {
+			return -1
+		}
+		return 1
+	}
+	if a.accepted != b.accepted {
+		if a.accepted > b.accepted {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(b.project, a.project)
+}
+
+// Fold folds the logs of the workspace's bound projects through the review
+// gate into the workspace's terms.
+//
+// A concept applies in the projects whose logs hold it, and in every project
+// once widened. Its row is the newest version, in the order the server
+// accepted the writes, whose author may manage terms in every project the
+// concept applies in. A newer version by someone who may not stays a
+// suggestion for the others; with no such version, the concept keeps the
+// version that first spread it.
+func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
+	q := l.runner(tx)
+	projects, err := l.Content.LedgerReadsOn(q).WorkspaceProjects(ctx, l.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	g := l.gate()
+	candidates := map[string][]candidate{}
+	widened := map[string]bool{}
+	rels := map[string]sqlterms.ProjectedRelation{}
+	var bound []string
+	out := &Folded{Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{}}
+	for _, p := range projects {
+		if p.Key == "" {
+			continue
+		}
+		bound = append(bound, p.ID)
+		key := workspace.ProjectKey(p.Key)
+		rd, err := ReadGated(ctx, l.Content.LedgerReadsOn(q), g, p.ID, key)
+		if err != nil {
+			return nil, err
+		}
+		fold, err := projector.FoldTerms(ctx, rd.Reader, key, time.Time{}, nil)
+		if err != nil {
+			return nil, err
+		}
+		byOp := map[string]Entry{}
+		for _, e := range rd.Admitted {
+			byOp[e.Op.ID] = e
+		}
+		for _, c := range fold.Concepts {
+			e := byOp[fold.Revisions[c.ID]]
+			candidates[c.ID] = append(candidates[c.ID], candidate{
+				project: p.ID, concept: c, stream: fold.Streams[c.ID], op: e.Op.ID,
+				acceptedAt: e.AcceptedAt, accepted: e.Accepted, pushedBy: e.PushedBy, writer: e.Writer, full: e.Op,
+			})
+		}
+		for id := range fold.Widened {
+			widened[id] = true
+		}
+		for _, r := range fold.Relations {
+			rels[r.ID] = sqlterms.ProjectedRelation{Relation: r, Stream: fold.RelationStreams[r.ID]}
+		}
+		if len(rd.Suggestions) > 0 {
+			out.Suggestions[p.ID] = append(out.Suggestions[p.ID], rd.Suggestions...)
+		}
+		maps.Copy(out.SuggestedBy, rd.SuggestedBy)
+	}
+	held := map[string]bool{}
+	for _, id := range sortedKeys(candidates) {
+		cs := candidates[id]
+		lands := map[string]bool{}
+		var projectsOf []string
+		for _, c := range cs {
+			if !lands[c.project] {
+				lands[c.project] = true
+				projectsOf = append(projectsOf, c.project)
+			}
+		}
+		slices.Sort(projectsOf)
+		landing := projectsOf
+		if widened[id] {
+			landing = bound
+		}
+		slices.SortFunc(cs, newer)
+		win := -1
+		for i, c := range cs {
+			if l.mayManageTermsIn(ctx, g, c, landing) {
+				win = i
+				break
+			}
+		}
+		if win < 0 {
+			win = len(cs) - 1
+		}
+		for _, c := range cs[:win] {
+			// A newer version by someone who may not manage terms where the
+			// concept applies stays a suggestion.
+			if c.op != cs[win].op {
+				out.Suggestions[c.project] = append(out.Suggestions[c.project], c.full)
+				out.SuggestedBy[c.op] = c.pushedBy
+			}
+		}
+		w := cs[win]
+		concept := w.concept
+		if widened[id] {
+			termscope.Limit(&concept)
+		} else {
+			termscope.Limit(&concept, projectsOf...)
+		}
+		scope := "workspace"
+		if !widened[id] {
+			scope = strings.Join(projectsOf, ",")
+		}
+		sum := sha256.Sum256([]byte(partjoin.NUL(w.op, scope)))
+		out.Concepts = append(out.Concepts, sqlterms.ProjectedConcept{
+			Concept: concept, Stream: w.stream, Revision: hex.EncodeToString(sum[:12]),
+		})
+		held[id] = true
+	}
+	for _, id := range sortedKeys(rels) {
+		r := rels[id]
+		if !held[r.Relation.SourceID] || !held[r.Relation.TargetID] {
+			continue
+		}
+		out.Relations = append(out.Relations, r)
+	}
+	return out, nil
+}
+
+// mayManageTermsIn reports whether a version's author may manage terms in
+// every project of landing. A write the server recorded itself, before writes
+// carried their author, was already checked by the route that made it.
+func (l *Log) mayManageTermsIn(ctx context.Context, g *Gate, c candidate, landing []string) bool {
+	if c.pushedBy == (platstore.Pusher{}) {
+		return c.writer == Writer
+	}
+	if c.pushedBy.Tool != "" || c.pushedBy.UserID == "" || g.Project == nil {
+		return false
+	}
+	for _, p := range landing {
+		perms, err := g.Project(ctx, p, c.pushedBy.UserID)
+		if err != nil || !perms.Has(platauth.PermManageTerms) {
+			return false
+		}
+	}
+	return true
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // Workspaces finds a workspace by its slug or by its id.
 type Workspaces interface {
 	GetWorkspaceBySlug(ctx context.Context, slug string) (*platauth.Workspace, error)
@@ -149,4 +528,37 @@ func ResolveWorkspace(ctx context.Context, ws Workspaces, key string) (string, e
 		return w.ID, nil
 	}
 	return "", fmt.Errorf("termslog: no workspace keys its terms by %q", key)
+}
+
+// WorkspaceRolePermissions resolves a member's permissions on the workspace:
+// the default permissions of the member's workspace role.
+func WorkspaceRolePermissions(as interface {
+	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
+}, workspaceID string) func(ctx context.Context, userID string) (platauth.Permission, error) {
+	return func(ctx context.Context, userID string) (platauth.Permission, error) {
+		m, err := as.GetMembership(ctx, workspaceID, userID)
+		if err != nil || m == nil {
+			return 0, err
+		}
+		return platauth.DefaultPermissionsForRole(m.Role).Permissions, nil
+	}
+}
+
+// MemberPermissions resolves a member's permissions on a project through the
+// auth store: an explicit project membership decides, and otherwise the
+// member's workspace role gives the default permissions of that role.
+func MemberPermissions(as interface {
+	ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error)
+	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
+}, workspaceID string) Permissions {
+	return func(ctx context.Context, projectID, userID string) (platauth.Permission, error) {
+		if resolved, err := as.ResolveProjectPermissions(ctx, projectID, userID); err == nil && resolved != nil {
+			return resolved.Permissions, nil
+		}
+		m, err := as.GetMembership(ctx, workspaceID, userID)
+		if err != nil || m == nil {
+			return 0, err
+		}
+		return platauth.DefaultPermissionsForRole(m.Role).Permissions, nil
+	}
 }

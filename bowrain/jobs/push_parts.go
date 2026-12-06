@@ -11,6 +11,8 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/venue"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -92,12 +94,37 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, strea
 	if err != nil {
 		return nil, fmt.Errorf("open the workspace's terms store: %w", err)
 	}
+	// The edits are recorded as the pusher's, and the review gate decides by
+	// the pusher's permissions whether each takes effect.
+	ctx = termslog.WithWriter(ctx, pusherOf(ctx, t.Author))
 	return termspush.Apply(ctx, termspush.Stores{Terms: tb, Knowledge: st.Knowledge}, termspush.Params{
 		WorkspaceID: workspaceID,
 		Stream:      stream,
 		Actor:       t.Author,
 		OnBehalfOf:  t.OnBehalfOf,
 	}, t.Edits)
+}
+
+// materializePushedTerms brings the workspace's terms rows to what its
+// projects' logs fold to, after a push stored ledger segments that may carry
+// terms operations. A deployment whose terms are not recorded does nothing.
+func materializePushedTerms(ctx context.Context, st PushStores, slug, workspaceID string) error {
+	if st.Terms == nil || slug == "" || workspaceID == "" {
+		return nil
+	}
+	tb, err := st.Terms(ctx, slug, workspaceID)
+	if err != nil {
+		return fmt.Errorf("open the workspace's terms store: %w", err)
+	}
+	pg, ok := tb.(*sqlterms.PostgresStore)
+	if !ok {
+		return nil
+	}
+	rec, ok := pg.RecorderOf().(*termslog.Log)
+	if !ok {
+		return nil
+	}
+	return rec.MaterializeStore(ctx, pg)
 }
 
 // recordPushParts writes what the terms and ledger parts did on the job row,

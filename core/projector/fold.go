@@ -1,0 +1,269 @@
+package projector
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
+)
+
+// A venue that keeps its stores as read models of the log folds each project's
+// log through FoldTerms, the fold ConceptsAsOf runs, with two additions a
+// checkout has no use for.
+//
+// A review gate (Admit) decides, operation by operation, whether a write takes
+// effect. A write the gate refuses changes nothing in the fold and stands as a
+// suggestion until a later write that takes effect keeps or drops it
+// (KeepSuggestion, DropSuggestion).
+//
+// A concept applies in the project whose log holds it, and in every project
+// once a person widens it (WidenConcept): a rules.write widening a rule of kind
+// RuleKindConcept.
+
+// Admit decides whether an operation takes effect in a fold. Nil admits every
+// operation, as a checkout's own projector does.
+type Admit func(op workspace.Op) bool
+
+// RuleKindConcept is the kind of widened rule that puts a concept in force
+// across the workspace.
+const RuleKindConcept = "concept"
+
+// Origins that resolve a suggestion.
+const (
+	// OriginKeep re-records a suggestion's steps under the person who kept it.
+	OriginKeep = "keep"
+	// OriginDrop sets a suggestion aside and writes nothing.
+	OriginDrop = "drop"
+)
+
+// TermsFold is a project's terms as its log folds them, through a gate.
+type TermsFold struct {
+	// Concepts are sorted by id, the shadow namespace included.
+	Concepts []terms.Concept
+	// Streams names the stream each concept was last put on.
+	Streams map[string]string
+	// Revisions names, per concept, the operation that last put it.
+	Revisions map[string]string
+	// Relations are sorted by id, and RelationStreams names each one's stream.
+	Relations       []terms.ConceptRelation
+	RelationStreams map[string]string
+	// Widened holds the concepts a person put in force across the workspace.
+	Widened map[string]bool
+	// Suggestions are the writes the gate refused that nothing has kept or
+	// dropped since, in log order.
+	Suggestions []workspace.Op
+}
+
+// conceptRuleID is the widened rule id of a concept.
+func conceptRuleID(id string) string { return RuleKindConcept + ":" + id }
+
+// WidenConcept returns the rules.write operation of project key that puts a
+// concept in force across the workspace, as recorded at at.
+func WidenConcept(key workspace.ProjectKey, at time.Time, origin Origin, conceptID string) (workspace.Op, error) {
+	if conceptID == "" {
+		return workspace.Op{}, errors.New("projector: widen a concept by its id")
+	}
+	at = at.UTC()
+	s := step{WidenRules: []workspace.Rule{{ID: conceptRuleID(conceptID), Kind: RuleKindConcept, Origin: key, At: at}}}
+	return encodeOp(key, KindRules, at, origin, s)
+}
+
+// NarrowConcept returns the rules.write operation of project key that takes a
+// widened concept back to the projects whose logs hold it.
+func NarrowConcept(key workspace.ProjectKey, at time.Time, origin Origin, conceptID string) (workspace.Op, error) {
+	if conceptID == "" {
+		return workspace.Op{}, errors.New("projector: narrow a concept by its id")
+	}
+	return encodeOp(key, KindRules, at.UTC(), origin, step{NarrowRules: []string{conceptRuleID(conceptID)}})
+}
+
+// KeepSuggestion returns the operation that keeps a suggestion: its steps,
+// recorded again with OriginKeep and the suggestion as the cause, so the write
+// takes effect under whoever records it.
+func KeepSuggestion(ctx context.Context, log LogReader, suggestion workspace.Op, at time.Time) (workspace.Op, error) {
+	steps, _, err := decodeSteps(ctx, log, suggestion)
+	if err != nil {
+		return workspace.Op{}, err
+	}
+	body, err := json.Marshal(payload{Origin: Origin{By: OriginKeep, Cause: suggestion.ID}, Steps: steps})
+	if err != nil {
+		return workspace.Op{}, fmt.Errorf("projector: encode %s: %w", suggestion.Kind, err)
+	}
+	return workspace.Op{Project: suggestion.Project, Kind: suggestion.Kind, Payload: body, At: at.UTC()}, nil
+}
+
+// DropSuggestion returns the operation that sets a suggestion aside. It
+// carries no steps.
+func DropSuggestion(suggestion workspace.Op, at time.Time) (workspace.Op, error) {
+	body, err := json.Marshal(payload{Origin: Origin{By: OriginDrop, Cause: suggestion.ID}})
+	if err != nil {
+		return workspace.Op{}, err
+	}
+	return workspace.Op{Project: suggestion.Project, Kind: suggestion.Kind, Payload: body, At: at.UTC()}, nil
+}
+
+func encodeOp(key workspace.ProjectKey, kind string, at time.Time, origin Origin, s step) (workspace.Op, error) {
+	body, err := json.Marshal(payload{Origin: origin, Steps: []step{s}})
+	if err != nil {
+		return workspace.Op{}, fmt.Errorf("projector: encode %s: %w", kind, err)
+	}
+	return workspace.Op{Project: key, Kind: kind, Payload: body, At: at}, nil
+}
+
+// gatedOps returns a project's operations of the given kinds as a rebuild
+// replays them, through an instant, merged in log order.
+func gatedOps(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time, kinds ...string) ([]workspace.Op, error) {
+	var all []workspace.Op
+	for _, kind := range kinds {
+		ops, err := projectOps(ctx, log, key, kind, at)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, ops...)
+	}
+	workspace.SortOps(all)
+	return all, nil
+}
+
+// resolution is what an admitted operation says about a suggestion.
+func resolution(origin Origin) (cause string, ok bool) {
+	if origin.By == OriginKeep || origin.By == OriginDrop {
+		return origin.Cause, origin.Cause != ""
+	}
+	return "", false
+}
+
+// FoldTerms folds a project's terms writes and concept widenings accepted at
+// or before an instant, through admit (the zero instant folds the whole log).
+// Puts and deletes apply as ConceptsAsOf applies them; relations and widenings
+// apply in log order beside them.
+func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time, admit Admit) (*TermsFold, error) {
+	ops, err := gatedOps(ctx, log, key, at, KindTerms, KindRules)
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]terms.Concept{}
+	out := &TermsFold{
+		Streams: map[string]string{}, Revisions: map[string]string{},
+		RelationStreams: map[string]string{}, Widened: map[string]bool{},
+	}
+	rels := map[string]terms.ConceptRelation{}
+	pending := map[string]workspace.Op{}
+	var order []string
+	for _, op := range ops {
+		steps, origin, err := decodeSteps(ctx, log, op)
+		if err != nil {
+			return nil, err
+		}
+		if admit != nil && !admit(op) {
+			if op.Kind == KindTerms || widensConcepts(steps) {
+				pending[op.ID] = op
+				order = append(order, op.ID)
+			}
+			continue
+		}
+		if cause, ok := resolution(origin); ok {
+			delete(pending, cause)
+		}
+		for _, s := range steps {
+			if op.Kind == KindRules {
+				for _, r := range s.WidenRules {
+					if id, ok := strings.CutPrefix(r.ID, RuleKindConcept+":"); ok && r.Kind == RuleKindConcept {
+						out.Widened[id] = true
+					}
+				}
+				for _, rid := range s.NarrowRules {
+					if id, ok := strings.CutPrefix(rid, RuleKindConcept+":"); ok {
+						delete(out.Widened, id)
+					}
+				}
+				continue
+			}
+			s.stamp(op.At)
+			for _, c := range s.PutConcepts {
+				c = terms.NormalizedConcept(c)
+				if prev, ok := held[c.ID]; ok && !prev.CreatedAt.IsZero() {
+					c.CreatedAt = prev.CreatedAt
+				}
+				held[c.ID] = c
+				out.Streams[c.ID] = s.Stream
+				out.Revisions[c.ID] = op.ID
+			}
+			for _, id := range s.DeleteConcepts {
+				delete(held, id)
+				delete(out.Streams, id)
+				delete(out.Revisions, id)
+			}
+			for _, r := range s.PutRelations {
+				rels[r.ID] = r
+				out.RelationStreams[r.ID] = s.Stream
+			}
+			for _, id := range s.DeleteRelations {
+				delete(rels, id)
+				delete(out.RelationStreams, id)
+			}
+		}
+	}
+	for _, c := range held {
+		out.Concepts = append(out.Concepts, c)
+	}
+	sort.Slice(out.Concepts, func(i, j int) bool { return out.Concepts[i].ID < out.Concepts[j].ID })
+	for id, r := range rels {
+		// A relation stands while both of its concepts do.
+		if _, ok := held[r.SourceID]; !ok {
+			delete(out.RelationStreams, id)
+			continue
+		}
+		if _, ok := held[r.TargetID]; !ok {
+			delete(out.RelationStreams, id)
+			continue
+		}
+		out.Relations = append(out.Relations, r)
+	}
+	sort.Slice(out.Relations, func(i, j int) bool { return out.Relations[i].ID < out.Relations[j].ID })
+	for _, id := range order {
+		if op, ok := pending[id]; ok {
+			out.Suggestions = append(out.Suggestions, op)
+		}
+	}
+	return out, nil
+}
+
+// widensConcepts reports whether a rules.write's steps widen or narrow a
+// concept.
+func widensConcepts(steps []step) bool {
+	for _, s := range steps {
+		if slices.ContainsFunc(s.WidenRules, func(r workspace.Rule) bool { return r.Kind == RuleKindConcept }) {
+			return true
+		}
+		if slices.ContainsFunc(s.NarrowRules, func(id string) bool { return strings.HasPrefix(id, RuleKindConcept+":") }) {
+			return true
+		}
+	}
+	return false
+}
+
+// TermsChangeOf reads the change a terms.write operation carries, its steps
+// merged in order, for a reader that shows a suggestion.
+func TermsChangeOf(ctx context.Context, log LogReader, op workspace.Op) (TermsChange, error) {
+	steps, _, err := decodeSteps(ctx, log, op)
+	if err != nil {
+		return TermsChange{}, err
+	}
+	var out TermsChange
+	for _, s := range steps {
+		out.Stream = s.Stream
+		out.PutConcepts = append(out.PutConcepts, s.PutConcepts...)
+		out.DeleteConcepts = append(out.DeleteConcepts, s.DeleteConcepts...)
+		out.PutRelations = append(out.PutRelations, s.PutRelations...)
+		out.DeleteRelations = append(out.DeleteRelations, s.DeleteRelations...)
+	}
+	return out, nil
+}

@@ -104,12 +104,14 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	}
 	require.NoError(t, contextRemote(t, hs.URL, "test", proj.ID, token).Put(ctx, objects...))
 
-	// The workspace's terms hold the concepts the checkout pulled, at the
-	// same ids.
+	// The push brought the checkout's concepts into the workspace's terms, at
+	// the same ids: the rows are what the pushed log folds to.
 	tb, err := srv.wsStores.getTerms(ctx, "test")
 	require.NoError(t, err)
 	for _, c := range fixture.Concepts() {
-		require.NoError(t, tb.AddConcept(ctx, c))
+		_, held, err := tb.GetConcept(ctx, c.ID)
+		require.NoError(t, err)
+		require.True(t, held, "concept %s from the pushed log", c.ID)
 	}
 
 	// The web: the same edit through the concept route.

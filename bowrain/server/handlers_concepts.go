@@ -49,6 +49,7 @@ func (s *Server) registerConceptRoutes(g *echo.Group) {
 	g.GET("/concepts/export/json", s.HandleExportConceptsJSON)
 
 	g.POST("/concepts/bulk-delete", s.HandleBulkDeleteConcepts)
+	g.POST("/concepts/rebuild", s.HandleRebuildTerms)
 
 	g.GET("/concepts/:cid", s.HandleGetConcept)
 	g.PUT("/concepts/:cid", s.HandleUpdateConcept)

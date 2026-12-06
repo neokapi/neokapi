@@ -14,6 +14,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -355,6 +356,11 @@ func checkPushContent(member LedgerMember, fresh []workspace.Op, byID map[string
 	}
 	for _, op := range fresh {
 		kind, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
+		if !ok && op.Kind == projector.KindTerms {
+			// A terms write folds through the review gate, which keeps one
+			// its pusher may not make as a suggestion.
+			continue
+		}
 		if !ok {
 			return &PushContentError{Op: op.ID, OpKind: op.Kind}
 		}

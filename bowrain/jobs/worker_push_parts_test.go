@@ -1,22 +1,26 @@
 package jobs
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicestore "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/model"
@@ -62,7 +66,13 @@ func newPartsEnv(t *testing.T) *partsEnv {
 	bs, err := bloblocal.New(t.TempDir())
 	require.NoError(t, err)
 	deps := &WorkerDeps{JobStore: js, ContentStore: cs, VoiceStore: voice, BlobStore: bs}
-	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks)
+	// The push's author manages terms, so the review gate gives the
+	// terminology part effect.
+	all := func(context.Context, string, string) (platauth.Permission, error) { return platauth.PermAll, nil }
+	manager := func(string) *termslog.Gate {
+		return &termslog.Gate{Project: all, Workspace: func(context.Context, string) (platauth.Permission, error) { return platauth.PermAll, nil }}
+	}
+	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks, manager)
 	require.NoError(t, err)
 	deps.PushTransition = transition
 	require.NoError(t, cs.CreateProject(t.Context(), &store.Project{
@@ -165,7 +175,16 @@ func (e *partsEnv) contextKey(t *testing.T) string {
 
 var (
 	partsSegment     = workspace.SegmentName("w1", "000000000000000000000001")
-	partsSegmentData = []byte("{\"id\":\"000000000000000000000001\"}\n")
+	partsSegmentData = func() []byte {
+		data, err := workspace.EncodeSegment([]workspace.Op{{
+			ID: "000000000000000000000001", Project: "prj_parts", Kind: "context.observe",
+			Payload: []byte(`{}`), At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		}})
+		if err != nil {
+			panic(err)
+		}
+		return data
+	}()
 )
 
 // partsTerms is one ordinary concept create and, when proposal is set, one
@@ -216,8 +235,10 @@ func TestPushParts_AllPartsLandTogether(t *testing.T) {
 	assert.Equal(t, "prj_parts", e.contextKey(t), "and bound the project's context")
 
 	// The ordinary create is recorded beside it, in the same transaction, as
-	// the terms.write a checkout records for the same write.
-	var recorded []string
+	// the terms.write a checkout records for the same write, with the
+	// widening that puts a concept created for the whole workspace in force
+	// across it.
+	var recorded, widened []string
 	for _, name := range ledger {
 		if name == partsSegment {
 			continue
@@ -227,21 +248,31 @@ func TestPushParts_AllPartsLandTogether(t *testing.T) {
 		ops, err := workspace.DecodeSegment(obj.Data, "prj_parts")
 		require.NoError(t, err)
 		for _, op := range ops {
-			require.Equal(t, projector.KindTerms, op.Kind)
 			var body struct {
 				Steps []struct {
-					PutConcepts []terms.Concept `json:"put_concepts"`
+					PutConcepts []terms.Concept  `json:"put_concepts"`
+					WidenRules  []workspace.Rule `json:"widen_rules"`
 				} `json:"steps"`
 			}
 			require.NoError(t, json.Unmarshal(op.Payload, &body))
 			for _, s := range body.Steps {
-				for _, c := range s.PutConcepts {
-					recorded = append(recorded, c.ID)
+				switch op.Kind {
+				case projector.KindTerms:
+					for _, c := range s.PutConcepts {
+						recorded = append(recorded, c.ID)
+					}
+				case projector.KindRules:
+					for _, r := range s.WidenRules {
+						widened = append(widened, r.ID)
+					}
+				default:
+					t.Fatalf("unexpected operation kind %s", op.Kind)
 				}
 			}
 		}
 	}
 	assert.Equal(t, []string{concepts[0].ID}, recorded, "the create is recorded in the project's log")
+	assert.Equal(t, []string{projector.RuleKindConcept + ":" + concepts[0].ID}, widened, "and its widening")
 
 	open, err := e.ks.ListOpenChangeSetsByOrigin(ctx, partsWorkspace, "kapi-push/concepts")
 	require.NoError(t, err)

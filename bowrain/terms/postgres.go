@@ -38,40 +38,70 @@ type PostgresStore struct {
 
 // Recorder records a write to a workspace's terms in the operation log of
 // every project the write reaches, as the terms.write operation a checkout
-// records for the same write (core/projector.TermsWrite). It runs on tx, the
-// transaction that makes the write, so the rows and their record commit
-// together or not at all. A recorder is bound to the one workspace whose store
-// it records, by the workspace's id, which the caller resolved.
+// records for the same write (core/projector.TermsWrite), and then brings the
+// rows to what the logs fold to through store.Replace. It runs on tx, the
+// transaction that makes the write, so the record and the rows commit together
+// or not at all. A recorder is bound to the one workspace whose store it
+// records, by the workspace's id, which the caller resolved.
 type Recorder interface {
-	RecordTerms(ctx context.Context, tx storage.Runner, w Write) error
+	// Projected reports whether the store's rows are what the logs fold to,
+	// which holds once every project of the workspace has a log. Until then
+	// the store writes its rows directly, and RecordTerms only records.
+	Projected(ctx context.Context, q storage.Runner) (bool, error)
+	RecordTerms(ctx context.Context, tx storage.Runner, store *PostgresStore, w Write) error
 }
 
-// Write is one write the store made: the change a terms.write operation
-// carries, and the concepts at either end of each relation it put, read on
-// the write's transaction, which say the projects a relation reaches.
+// Write is one write asked of the store: the change a terms.write operation
+// carries, the concepts it puts or deletes as the store held them before
+// (Prior), and the concepts at either end of each relation it puts, which say
+// the projects a relation reaches.
 type Write struct {
 	projector.TermsChange
+	Prior     []fw.Concept
 	Endpoints []fw.Concept
 }
 
-// WithRecorder returns this store with its writes recorded through r. The
-// receiver is left alone.
+// WithRecorder returns this store with its writes recorded through r: it then
+// writes no row itself, and every row is what the logs fold to. The receiver
+// is left alone. A store with no recorder writes its rows directly, for a
+// caller with no log, as a projector with no log applies writes directly.
 func (tb *PostgresStore) WithRecorder(r Recorder) *PostgresStore {
 	out := *tb
 	out.recorder = r
 	return &out
 }
 
-// record hands one write to the recorder, on tx.
+// projected reports whether a write goes to the logs alone, its rows folded
+// from them, rather than to the rows and the logs both.
+func (tb *PostgresStore) projected(ctx context.Context) (bool, error) {
+	if tb.recorder == nil {
+		return false, nil
+	}
+	return tb.recorder.Projected(ctx, tb.run())
+}
+
+// record hands one write the store made directly to the recorder, on tx, for a
+// store whose rows are not yet folded from the logs.
 func (tb *PostgresStore) record(ctx context.Context, tx storage.Runner, w Write) error {
 	if tb.recorder == nil || w.Empty() {
 		return nil
 	}
-	if err := tb.recorder.RecordTerms(ctx, tx, w); err != nil {
+	if err := tb.recorder.RecordTerms(ctx, tx, tb.Bind(tx), w); err != nil {
 		return fmt.Errorf("record the terms write: %w", err)
 	}
 	return nil
 }
+
+// Recorded reports whether this store's writes are recorded in a log.
+func (tb *PostgresStore) Recorded() bool { return tb.recorder != nil }
+
+// Runner is where this store's statements go: the transaction it was bound
+// into, or the pool.
+func (tb *PostgresStore) Runner() storage.Runner { return tb.run() }
+
+// RecorderOf is the recorder this store's writes go through, nil for a store
+// that writes its rows directly.
+func (tb *PostgresStore) RecorderOf() Recorder { return tb.recorder }
 
 // Bind returns this store with its statements directed at tx, for a caller
 // that owns the transaction and is putting more than one store in it. A write
@@ -445,6 +475,11 @@ const (
 // moves the workspace's terms revision, in one transaction. It returns the
 // concept's new revision.
 func (tb *PostgresStore) writeConcept(ctx context.Context, concept fw.Concept, stream string, mode conceptWrite, base string) (string, error) {
+	if projected, err := tb.projected(ctx); err != nil {
+		return "", err
+	} else if projected {
+		return tb.recordConcept(ctx, concept, stream, mode, base)
+	}
 	var propsJSON []byte
 	if len(concept.Properties) > 0 {
 		propsJSON, _ = json.Marshal(concept.Properties)
@@ -582,6 +617,11 @@ func (tb *PostgresStore) DeleteConceptAt(ctx context.Context, id, base string) e
 	if base == "" {
 		return errors.New("delete concept: a base revision is required")
 	}
+	if projected, err := tb.projected(ctx); err != nil {
+		return err
+	} else if projected {
+		return tb.recordDeletes(ctx, map[string]string{id: base}, true)
+	}
 	return tb.write(ctx, func(tx storage.Runner) error {
 		result, err := tx.ExecContext(ctx,
 			"DELETE FROM tb_concepts WHERE workspace_id = $1 AND id = $2 AND revision = $3", tb.workspaceID, id, base)
@@ -613,6 +653,11 @@ func (tb *PostgresStore) DeleteConceptAt(ctx context.Context, id, base string) e
 func (tb *PostgresStore) DeleteConceptsAt(ctx context.Context, revs map[string]string) error {
 	if len(revs) == 0 {
 		return nil
+	}
+	if projected, err := tb.projected(ctx); err != nil {
+		return err
+	} else if projected {
+		return tb.recordDeletes(ctx, revs, false)
 	}
 	ids := slices.Sorted(maps.Keys(revs))
 	bases := make([]string, len(ids))
@@ -678,6 +723,11 @@ func (tb *PostgresStore) AddRelationWithStream(ctx context.Context, rel fw.Conce
 	if err := fw.ValidateRelation(rel); err != nil {
 		return err
 	}
+	if projected, err := tb.projected(ctx); err != nil {
+		return err
+	} else if projected {
+		return tb.recordRelation(ctx, rel, stream)
+	}
 	if err := tb.requireConcept(ctx, "source", rel.SourceID); err != nil {
 		return err
 	}
@@ -739,6 +789,11 @@ func (tb *PostgresStore) requireConcept(ctx context.Context, role, id string) er
 
 // DeleteRelation removes a relation by ID.
 func (tb *PostgresStore) DeleteRelation(ctx context.Context, id string) error {
+	if projected, err := tb.projected(ctx); err != nil {
+		return err
+	} else if projected {
+		return tb.recordRelationDelete(ctx, id)
+	}
 	return tb.write(ctx, func(tx storage.Runner) error {
 		result, err := tx.ExecContext(ctx, "DELETE FROM tb_relations WHERE workspace_id = $1 AND id = $2", tb.workspaceID, id)
 		if err != nil {

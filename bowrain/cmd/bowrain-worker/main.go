@@ -285,7 +285,18 @@ func runWorker(dbURL string) error {
 		slog.Warn("knowledge store unavailable; pushes that propose governed terminology fail", "error", kerr)
 		ks = nil
 	}
-	pushTransition, terr := jobs.NewPostgresPushTransition(ctx, pgdb, pgCS, bs, ks)
+	// The terms review gate reads each member's permissions from the auth
+	// store; without it no member's terms write takes effect.
+	var termsGate func(string) *termslog.Gate
+	if authStore != nil {
+		termsGate = func(wsID string) *termslog.Gate {
+			return &termslog.Gate{
+				Project:   termslog.MemberPermissions(authStore, wsID),
+				Workspace: termslog.WorkspaceRolePermissions(authStore, wsID),
+			}
+		}
+	}
+	pushTransition, terr := jobs.NewPostgresPushTransition(ctx, pgdb, pgCS, bs, ks, termsGate)
 	if terr != nil {
 		return fmt.Errorf("prepare the push transaction: %w", terr)
 	}
@@ -813,7 +824,13 @@ func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, w
 		if err != nil {
 			return nil, err
 		}
-		tb := opened.WithRecorder(&termslog.Log{WorkspaceID: wsID, Content: content})
+		// A job writes as a tool, so what it files stands as a suggestion
+		// until a person keeps it.
+		tb := opened.WithRecorder(&termslog.Log{
+			WorkspaceID: wsID, Content: content, Tool: "bowrain-worker",
+			Permissions:          termslog.MemberPermissions(workspaces, wsID),
+			WorkspacePermissions: termslog.WorkspaceRolePermissions(workspaces, wsID),
+		})
 		actual, _ := cache.LoadOrStore(workspaceSlug, fwterms.Terminology(tb))
 		return actual.(fwterms.Terminology), nil
 	})

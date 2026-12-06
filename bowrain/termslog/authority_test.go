@@ -1,0 +1,146 @@
+package termslog_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
+)
+
+// authorityFixture is the harbour workspace with permissions that differ by
+// project: "ann" manages terms everywhere, the workspace included; "pa"
+// manages terms in p-a alone; "pm" manages terms in both projects but not the
+// workspace.
+func authorityFixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore, *termslog.Log) {
+	t.Helper()
+	cs, tb := fixture(t)
+	rec := &termslog.Log{
+		WorkspaceID: "ws-harbour", Content: cs,
+		Permissions: func(_ context.Context, projectID, userID string) (platauth.Permission, error) {
+			switch {
+			case userID == "ann", userID == "pm":
+				return platauth.PermAll, nil
+			case userID == "pa" && projectID == "p-a":
+				return platauth.PermAll, nil
+			}
+			return platauth.PermViewContent, nil
+		},
+		WorkspacePermissions: workspacePermissions,
+	}
+	return cs, tb.WithRecorder(rec), rec
+}
+
+// store puts one operation in a project's log as a segment named under writer
+// (with the pusher's id after it) and pushed by pushedBy, with id.
+func store(t *testing.T, cs *bstore.PostgresStore, projectID, writer string, pushedBy platstore.Pusher, id string) func(workspace.Op, error) {
+	return func(op workspace.Op, err error) {
+		t.Helper()
+		require.NoError(t, err)
+		op.ID = id
+		data, err := workspace.EncodeSegment([]workspace.Op{op})
+		require.NoError(t, err)
+		require.NoError(t, cs.PutContextObjects(t.Context(), projectID, pushedBy,
+			[]platstore.ContextObject{{Name: workspace.SegmentName(writer+pushedBy.UserID, id), Data: data}}))
+	}
+}
+
+func putIn(key workspace.ProjectKey, c terms.Concept) (workspace.Op, error) {
+	return projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{c}})
+}
+
+// A widening lands in every project, so it needs manage_terms on the
+// workspace: a member who manages terms in every project but not the
+// workspace widens nothing, and the concept stays in the project that holds
+// it.
+func TestAuthority_AWideningNeedsTheWorkspace(t *testing.T) {
+	cs, tb, rec := authorityFixture(t)
+	ctx := t.Context()
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "pm"}, nextOpID())(putIn(keyA, concept("c-berth", "berth")))
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "pm"}, nextOpID())(projector.WidenConcept(keyA, time.Now(), projector.Origin{}, "c-berth"))
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "p-a"}}, rows(t, tb))
+
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, nextOpID())(projector.WidenConcept(keyA, time.Now(), projector.Origin{}, "c-berth"))
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "workspace"}}, rows(t, tb))
+}
+
+// A put to a concept other projects hold changes it only for someone who may
+// manage terms where it lands; otherwise it stays a suggestion and the shared
+// concept keeps the version that may stand everywhere.
+func TestAuthority_AShareConceptChangesOnlyForWhoMayManageItEverywhere(t *testing.T) {
+	cs, tb, rec := authorityFixture(t)
+	ctx := t.Context()
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, nextOpID())(putIn(keyA, concept("c-pier", "pier")))
+	store(t, cs, "p-b", "kapi", platstore.Pusher{UserID: "ann"}, nextOpID())(putIn(keyB, concept("c-pier", "pier")))
+	banned := concept("c-pier", "pier")
+	banned.Terms[0].Status = "forbidden"
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "pa"}, nextOpID())(putIn(keyA, banned))
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Equal(t, map[string][2]string{"c-pier": {"approved", "p-a,p-b"}}, rows(t, tb),
+		"pa manages terms in p-a alone, and c-pier lands in p-b too")
+	folded, err := rec.Fold(ctx, cs.DB())
+	require.NoError(t, err)
+	require.Len(t, folded.Suggestions["p-a"], 1)
+	assert.Equal(t, "pa", folded.SuggestedBy[folded.Suggestions["p-a"][0].ID].UserID)
+}
+
+// Versions of one concept in two projects are ordered by when the server
+// accepted them, never by the ids a client chose.
+func TestAuthority_ConflictsFollowTheServersAcceptedOrder(t *testing.T) {
+	cs, tb, rec := authorityFixture(t)
+	ctx := t.Context()
+	late := workspace.NewOpID(time.Now().Add(24*time.Hour), "")
+	early := workspace.NewOpID(time.Now().Add(-24*time.Hour), "")
+	first := concept("c-quay", "quay")
+	second := concept("c-quay", "quay")
+	second.Terms[0].Status = "preferred"
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, late)(putIn(keyA, first))
+	store(t, cs, "p-b", "kapi", platstore.Pusher{UserID: "ann"}, early)(putIn(keyB, second))
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Equal(t, map[string][2]string{"c-quay": {"preferred", "p-a,p-b"}}, rows(t, tb),
+		"the version the server accepted last stands, though its id sorts first")
+}
+
+// An operation with no pusher takes effect only from a segment the server
+// wrote itself; anywhere else it is refused.
+func TestAuthority_AnUnattributedOperationFailsClosed(t *testing.T) {
+	cs, tb, rec := authorityFixture(t)
+	ctx := t.Context()
+	store(t, cs, "p-a", "kapi", platstore.Pusher{}, nextOpID())(putIn(keyA, concept("c-forged", "forged")))
+	store(t, cs, "p-a", termslog.Writer, platstore.Pusher{}, nextOpID())(putIn(keyA, concept("c-server", "server")))
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Equal(t, map[string][2]string{"c-server": {"approved", "p-a"}}, rows(t, tb))
+}
+
+// One operation in two segments is attributed by the copy the server accepted
+// first, and only by it: a manager pushing a viewer's operation again does not
+// make it the manager's.
+func TestAuthority_AttributionComesFromTheKeptCopy(t *testing.T) {
+	cs, tb, rec := authorityFixture(t)
+	ctx := t.Context()
+	id := nextOpID()
+	op, err := putIn(keyA, concept("c-copy", "copy"))
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "vi"}, id)(op, err)
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, id)(op, err)
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Empty(t, rows(t, tb), "the viewer's copy was accepted first, so the operation is the viewer's")
+
+	id = nextOpID()
+	op, err = putIn(keyA, concept("c-kept", "kept"))
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, id)(op, err)
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "vi"}, id)(op, err)
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Equal(t, map[string][2]string{"c-kept": {"approved", "p-a"}}, rows(t, tb))
+}
