@@ -118,6 +118,24 @@ func TestFaceParity_ServerImpactMatchesTheRecord(t *testing.T) {
 	assert.False(t, move.Evaluated, "the server holds no recipe to move a collection in")
 }
 
+// Explain, asked of the server's own sources over the pushed fixture and the
+// governance document its push carried, traces what the record says every
+// local face traces: the same point, the same winning voice and terms, the
+// same layers.
+func TestFaceParity_ServerExplainMatchesTheRecord(t *testing.T) {
+	p := fixture.Write(t)
+	f := newWriterFixture(t)
+	ctx := t.Context()
+	want := fixture.Golden(t)
+
+	proj := f.pushFixture(t, ctx, p)
+	src, err := NavSources(ctx, f.content, f.graph, writerWorkspace, proj.ID, writerStream)
+	require.NoError(t, err)
+	ans, err := contextnav.Explain(ctx, src, contextnav.ExplainRequest{Path: fixture.ExplainPath})
+	require.NoError(t, err)
+	assert.Equal(t, want.Governance.Explain, fixture.ExplainFactsFrom(ans), "the server traces what the record says")
+}
+
 // navDigest counts what a navigation question must leave as it found it on
 // the server: the project's blocks, its decisions and its graph rows.
 func (f *writerFixture) navDigest(t *testing.T, ctx context.Context, projectID string) [3]int {
@@ -139,6 +157,9 @@ func (f *writerFixture) navDigest(t *testing.T, ctx context.Context, projectID s
 // writer reads.
 func (f *writerFixture) pushFixture(t *testing.T, ctx context.Context, p fixture.Project) *platstore.Project {
 	t.Helper()
+	// The recipe as the local faces hold it once they imported the project's
+	// context: the import binds the stored voice as defaults.voice.
+	require.NoError(t, fwproject.BindVoice(ctx, p.Recipe, "", fixture.VoiceID))
 	recipe, err := fwproject.Load(p.Recipe)
 	require.NoError(t, err)
 
@@ -192,5 +213,23 @@ func (f *writerFixture) pushFixture(t *testing.T, ctx context.Context, p fixture
 	for _, doc := range order {
 		require.NoError(t, f.content.StoreBlocksForItem(ctx, proj.ID, writerStream, doc, byDocument[doc]))
 	}
+	f.pushGovernance(t, ctx, proj.ID, recipe)
 	return proj
+}
+
+// pushGovernance stores the recipe's governance document for the stream, on a
+// push's transaction, as a push that carries it lands it.
+func (f *writerFixture) pushGovernance(t *testing.T, ctx context.Context, projectID string, recipe *fwproject.KapiProject) {
+	t.Helper()
+	doc, digest, err := fwproject.EncodeGovernance(recipe)
+	require.NoError(t, err)
+	applier, ok := f.content.(platstore.PushApplyStore)
+	require.True(t, ok, "the Postgres store applies a push")
+	require.NoError(t, applier.ApplyPush(ctx, func(tx platstore.PushApplier) error {
+		w, ok := tx.(platstore.GovernanceWriter)
+		require.True(t, ok, "a push's transaction writes the governance document")
+		return w.PutProjectGovernance(ctx, &platstore.ProjectGovernance{
+			ProjectID: projectID, Stream: writerStream, Digest: digest, Document: doc,
+		})
+	}))
 }

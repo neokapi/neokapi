@@ -112,13 +112,6 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 		}
 		if governance != nil {
 			entry.Channel = governance.Channel
-			// The constraints at the collection's point, so the server holds
-			// its drafts and checks to the limits a local run does.
-			if !governance.Constraints.IsZero() {
-				if entry.ConstraintsJson, err = json.Marshal(governance.Constraints); err != nil {
-					return nil, nil, fmt.Errorf("encode constraints for collection %q: %w", coll.Name, err)
-				}
-			}
 		}
 		// Where this collection's strings can be read in place. A repository
 		// fact the server cannot derive, so it travels with the collection's
@@ -168,6 +161,12 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 		return nil, nil, fmt.Errorf("resolve the recipe's project settings: %w", err)
 	}
 	pushCtx.Settings = settings
+	// The recipe's governance part travels as one document, so the venue
+	// resolves governance at any point (a content item's constraints, a
+	// profile's window, a typed axis) through the resolver a run uses.
+	if pushCtx.Governance, pushCtx.GovernanceDigest, err = project.EncodeGovernance(kapiProject); err != nil {
+		return nil, nil, err
+	}
 	return pushCtx, voiceResult, nil
 }
 

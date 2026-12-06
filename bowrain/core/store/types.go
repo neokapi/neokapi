@@ -4,11 +4,9 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
-	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -374,25 +372,6 @@ func (c *Collection) Priority() string {
 // SourceOnly reports whether the collection's content has no target language.
 func (c *Collection) SourceOnly() bool {
 	return c != nil && c.ConnectorConfig[CollectionConfigSourceOnly] == "true"
-}
-
-// CollectionConfigConstraints is the ConnectorConfig key a recipe's length and
-// modality constraints at the collection's point are stored under, as the JSON
-// the push carries (SyncContextEntry.constraints_json).
-const CollectionConfigConstraints = "constraints"
-
-// Constraints returns the length and modality constraints the recipe binds at
-// the collection's point. A collection that stores none, or a value this
-// build cannot read, constrains nothing.
-func (c *Collection) Constraints() constraint.Constraint {
-	if c == nil || c.ConnectorConfig[CollectionConfigConstraints] == "" {
-		return constraint.Constraint{}
-	}
-	var out constraint.Constraint
-	if err := json.Unmarshal([]byte(c.ConnectorConfig[CollectionConfigConstraints]), &out); err != nil {
-		return constraint.Constraint{}
-	}
-	return out
 }
 
 // ---------------------------------------------------------------------------

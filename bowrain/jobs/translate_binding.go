@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/constraint"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -112,7 +113,7 @@ func BuildTranslateConfig(ctx context.Context, b TranslateBinding) tools.AITrans
 		ReviewFeedback: b.reviewFeedback(ctx),
 		// The constraints the recipe declares at the collection's point, as the
 		// push carried them, so a hosted draft fits the limit a local one does.
-		Constraints: col.Constraints(),
+		Constraints: b.constraints(ctx, col),
 	}
 	if provider := b.memoryProvider(); provider != nil {
 		cfg.Memory = provider
@@ -144,7 +145,7 @@ func (b TranslateBinding) GoverningFingerprintAt(ctx context.Context, col *store
 	if len(extra) > 0 {
 		rules = append(slices.Clone(rules), extra...)
 	}
-	_, _, fingerprint := coreprofile.GovernanceContext(b.VoiceProfile(ctx, col), rules, col.Constraints().For(string(b.TargetLocale)))
+	_, _, fingerprint := coreprofile.GovernanceContext(b.VoiceProfile(ctx, col), rules, b.constraints(ctx, col).For(string(b.TargetLocale)))
 	return fingerprint
 }
 
@@ -169,6 +170,12 @@ func CollectionPoint(col *store.Collection) string {
 		channel = col.ConnectorConfig[coreprofile.PropertyChannel]
 	}
 	return memory.NewPoint(col.Context[coreproject.ProductAxis], channel, col.Name)
+}
+
+// constraints is the constraint the stream's governance document binds at the
+// item's point (store.ItemConstraints).
+func (b TranslateBinding) constraints(ctx context.Context, col *store.Collection) constraint.Constraint {
+	return store.ItemConstraints(ctx, b.Store, b.ProjectID, b.stream(), col, b.ItemName)
 }
 
 // stream is the stream this binding reads, defaulting to main.

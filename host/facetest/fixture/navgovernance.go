@@ -8,13 +8,17 @@ import (
 	"github.com/neokapi/neokapi/core/contextnav"
 )
 
-// The governance questions the local faces are asked about the fixture:
-// explain, for the guide, and the decision context, for an approval of the app
-// catalog's one nb translation. The server holds no recipe and no operation
-// log, so it is held to its own answers in its route tests rather than here.
+// The governance questions the faces are asked about the fixture: explain, for
+// the guide, and the decision context, for an approval of the app catalog's
+// one nb translation.
 const (
 	// ExplainPath is the file explain is asked about.
 	ExplainPath = "docs/guide.md"
+	// VoiceID is the id the fixture's voice profile is stored under when the
+	// local faces import the project's context, which the import binds as
+	// the recipe's defaults.voice. A venue that receives the recipe from a
+	// push receives it with that binding.
+	VoiceID = "fjordline"
 	// DecisionTarget and DecisionKey name the translation a face approves
 	// before it asks about the decision.
 	DecisionTarget = "app/nb.json"

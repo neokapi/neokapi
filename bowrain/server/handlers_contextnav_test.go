@@ -58,7 +58,7 @@ func TestContextNavRoutes(t *testing.T) {
 		assert.Equal(t, "Departing soon", n.Shelves[0].Items[0].Text)
 	})
 
-	t.Run("explain names what the server cannot trace", func(t *testing.T) {
+	t.Run("explain before any push carried governance names what it cannot trace", func(t *testing.T) {
 		rec := get("/api/v1/test/nav-proj/context/explain?path=en.json", ownerToken)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		var e contextnav.ExplainAnswer

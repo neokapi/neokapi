@@ -15,8 +15,12 @@ import (
 
 // NavSources assembles what the server offers the navigation questions
 // (core/contextnav) for one project's stream: the block store over the content
-// tables, the workspace context graph, the collections' recorded points and
-// the decision ledger's grading. The local project assembles the same sources
+// tables, the workspace context graph, the decision ledger's grading, and the
+// recipe's governance document the last push carried, which places each
+// collection and traces governance at a point through the framework's
+// resolver (project.KapiProject.TraceGovernance). A stream that holds no
+// document places each collection at the point its push recorded and traces
+// nothing. The local project assembles the same sources
 // over its own stores (host.App.ContextNavSources), and both ask the same
 // functions, so the server and kapi answer alike.
 func NavSources(ctx context.Context, content platstore.ContentStore, g contextgraph.EdgeReader, workspaceID, projectID, stream string) (contextnav.Sources, error) {
@@ -40,12 +44,24 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 		Blocks: blocks,
 		Venue:  "the server",
 	}
+	governance, err := platstore.GovernanceProject(ctx, content, projectID, stream)
+	if err != nil {
+		return contextnav.Sources{}, fmt.Errorf("navigation: read the governance document: %w", err)
+	}
+	if governance != nil {
+		src.Trace = governance
+		src.Placements = contextnav.RecipePlacements(governance)
+		src.At = time.Now().UTC()
+	}
 	names := map[string]string{}
 	for _, c := range collections {
 		if c == nil || c.Name == "" {
 			continue
 		}
 		names[c.ID] = c.Name
+		if governance != nil {
+			continue
+		}
 		// The point comes off the collection's recorded context, as the
 		// graph writer reads it (governanceSubgraph).
 		src.Placements = append(src.Placements, contextnav.Placement{

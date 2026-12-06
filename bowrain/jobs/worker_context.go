@@ -234,9 +234,9 @@ func reconcileContext(
 // governanceConfig returns the collection's connector config with the resolved
 // governance written into the two keys core/profile reads, the bound profile id
 // and the channel, the recipe's source_only declaration and review priority
-// (store.CollectionConfigSourceOnly, store.CollectionConfigPriority), and the
-// constraints at the collection's point (store.CollectionConfigConstraints).
-// Every other key is carried through untouched: a collection may also hold
+// (store.CollectionConfigSourceOnly, store.CollectionConfigPriority). The
+// constraints are resolved from the stream's governance document instead
+// (store.GovernanceConstraints). Every other key is carried through untouched: a collection may also hold
 // connector settings, and governance has no business dropping them.
 //
 // An empty value REMOVES the key rather than storing an empty one, so "no voice
@@ -249,11 +249,10 @@ func governanceConfig(current map[string]string, profileID string, e *pb.SyncCon
 		only = "true"
 	}
 	for key, value := range map[string]string{
-		coreprofile.PropertyProfileID:     profileID,
-		coreprofile.PropertyChannel:       e.GetChannel(),
-		store.CollectionConfigSourceOnly:  only,
-		store.CollectionConfigPriority:    e.GetPriority(),
-		store.CollectionConfigConstraints: string(e.GetConstraintsJson()),
+		coreprofile.PropertyProfileID:    profileID,
+		coreprofile.PropertyChannel:      e.GetChannel(),
+		store.CollectionConfigSourceOnly: only,
+		store.CollectionConfigPriority:   e.GetPriority(),
 	} {
 		if value == "" {
 			delete(out, key)
