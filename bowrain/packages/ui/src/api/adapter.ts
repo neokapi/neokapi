@@ -215,6 +215,12 @@ import type {
   ChannelProposalStatus,
 } from "../types/channel-proposals";
 import type { ConceptProjects, ConceptProjectsQuery } from "../types/context-graph";
+import type {
+  MapSummary,
+  NeighboursAnswer,
+  SimilarAnswer,
+  SimilarMode,
+} from "@neokapi/context-explorer";
 
 /**
  * ApiAdapter abstracts the communication layer so that the same
@@ -1490,6 +1496,33 @@ export interface ApiAdapter {
     conceptId: string,
     query?: ConceptProjectsQuery,
   ): Promise<ConceptProjects>;
+  /**
+   * What one node of a project's context graph links to, one shelf per
+   * relation (GET /:ws/:id/context/neighbours). `node` is written `kind:id`.
+   */
+  getContextNeighbours?(
+    workspaceSlug: string,
+    projectId: string,
+    node: string,
+    query?: { stream?: string; relation?: string; limit?: number; offset?: number },
+  ): Promise<NeighboursAnswer>;
+  /** The blocks like one block, strongest first (GET /:ws/:id/context/similar). */
+  getContextSimilar?(
+    workspaceSlug: string,
+    projectId: string,
+    block: string,
+    mode: SimilarMode,
+    query?: { stream?: string; limit?: number },
+  ): Promise<SimilarAnswer>;
+  /**
+   * The project's content on its points, or one point laid out by document or
+   * kind (GET /:ws/:id/context/map).
+   */
+  getContextMap?(
+    workspaceSlug: string,
+    projectId: string,
+    query?: { stream?: string; point?: string; by?: "document" | "kind" },
+  ): Promise<MapSummary>;
   listObservations(workspaceSlug: string, conceptId: string): Promise<Observation[]>;
   addObservation(
     workspaceSlug: string,

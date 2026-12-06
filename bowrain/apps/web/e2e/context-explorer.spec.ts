@@ -136,4 +136,38 @@ test.describe("Context explorer", () => {
       await expect(group).toHaveAttribute("data-kind", /terms|precedent|content|profiles/);
     }
   });
+
+  test("Focus walks from the project map to a block's page", async ({ page }) => {
+    await injectAuthCookie(page, token);
+    await page.goto(`/${wsSlug}/context/explorer?project=${projectId}&view=focus`);
+
+    // No node: the project map is the page, a tile per point holding blocks.
+    const tile = page.getByTestId("map-tile").first();
+    await expect(tile).toBeVisible({ timeout: 15000 });
+    await tile.click();
+    await expect(page).toHaveURL(/node=point/, { timeout: 10000 });
+
+    // The point's page lists its files; a file's page lists its blocks.
+    const file = page.getByRole("button", { name: /about-us\.html/ });
+    await expect(file).toBeVisible({ timeout: 15000 });
+    await file.click();
+    await expect(page).toHaveURL(/node=document/, { timeout: 10000 });
+
+    const row = page.locator('[data-relation="holds"] [data-testid="shelf-row"]').first();
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await row.click();
+    await expect(page).toHaveURL(/node=block/, { timeout: 10000 });
+
+    // The block's page: its card, its shelves, the map docked with its place outlined.
+    await expect(page.getByTestId("node-card")).toBeVisible({ timeout: 15000 });
+    for (const relation of ["uses_term", "same_document", "sits_at"]) {
+      await expect(page.locator(`[data-relation="${relation}"]`)).toBeVisible();
+    }
+    await expect(page.getByText("More like this")).toBeVisible();
+    await expect(page.locator('[data-testid="map-tile"][aria-current="location"]')).toBeVisible();
+
+    // The trail climbs back to the file.
+    await page.getByRole("navigation", { name: "Trail" }).getByText("about-us.html").click();
+    await expect(page).toHaveURL(/node=document/, { timeout: 10000 });
+  });
 });

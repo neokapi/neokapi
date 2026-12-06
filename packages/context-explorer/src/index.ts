@@ -96,6 +96,35 @@ export type {
   TermUse,
 } from "./types";
 
+// ── Explore: the project map and the Focus pages made of shelves ──
+export { ExploreMap } from "./explore/ExploreMap";
+export type { ExploreMapProps } from "./explore/ExploreMap";
+export { FocusPage } from "./explore/FocusPage";
+export type { FocusPageProps } from "./explore/FocusPage";
+export { FocusTrail } from "./explore/FocusTrail";
+export type { FocusTrailProps } from "./explore/FocusTrail";
+export { ProjectMap, tileId } from "./explore/ProjectMap";
+export type { ProjectMapProps } from "./explore/ProjectMap";
+export { ShelfCard, ShelfRow } from "./explore/ShelfCard";
+export type { ShelfCardProps } from "./explore/ShelfCard";
+export { NodeCard } from "./explore/NodeCard";
+export type { NodeCardProps } from "./explore/NodeCard";
+export { KIND_ICON, kindLabel, shelfTitle } from "./explore/labels";
+export {
+  bars,
+  lastSegment,
+  nodeLabel,
+  parseRef,
+  pointAxes,
+  refString,
+  shelfOf,
+  squarify,
+  tileTint,
+  tileTone,
+  trailOf,
+} from "./explore/model";
+export type { PointAxis, TileRect, TileTone, TrailStep } from "./explore/model";
+
 // ── Presentational atoms (for surfaces composing their own layout) ──
 export {
   AddressChip,

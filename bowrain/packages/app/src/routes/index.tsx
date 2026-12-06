@@ -854,6 +854,9 @@ const explorerSearch = (
   path?: string;
   coordinate?: string;
   locale?: string;
+  view?: "map" | "focus";
+  node?: string;
+  zoom?: string;
 } => {
   const str = (key: string) =>
     typeof search[key] === "string" ? (search[key] as string) : undefined;
@@ -864,6 +867,9 @@ const explorerSearch = (
     path: str("path"),
     coordinate: str("coordinate"),
     locale: str("locale"),
+    view: str("view") === "focus" ? "focus" : undefined,
+    node: str("node"),
+    zoom: str("zoom"),
   };
 };
 

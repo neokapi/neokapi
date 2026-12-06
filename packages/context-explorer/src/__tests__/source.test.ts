@@ -22,7 +22,7 @@ describe("deriveCapabilities", () => {
     const caps = deriveCapabilities({
       ...bare,
       lives: () => ({
-        point: {},
+        point: { default: true },
         scope: "project",
         collections: [],
         items: [],

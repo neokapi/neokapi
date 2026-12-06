@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { deriveCapabilities } from "@neokapi/context-explorer";
 import type { ApiAdapter } from "../api/adapter";
-import { WORKSPACE_FREE_DIMENSIONS, createRestContextSource } from "./restContextSource";
+import {
+  WORKSPACE_FREE_DIMENSIONS,
+  createRestContextSource,
+  withProjectNavigation,
+} from "./restContextSource";
 
 const WS = "acme";
 
@@ -448,5 +452,48 @@ describe("createRestContextSource", () => {
     const source = createRestContextSource(fakeApi(), WS);
     const points = await source.options!({ workspace: WS }, "coordinate");
     expect(points.map((o) => o.value)).toEqual(["support/docs"]);
+  });
+});
+
+describe("withProjectNavigation", () => {
+  it("asks the project's navigation routes, with the stream", async () => {
+    const getContextNeighbours = vi.fn().mockResolvedValue({ subject: {}, shelves: [], notes: [] });
+    const getContextSimilar = vi.fn().mockResolvedValue({});
+    const getContextMap = vi.fn().mockResolvedValue({});
+    const api = fakeApi({ getContextNeighbours, getContextSimilar, getContextMap });
+    const source = withProjectNavigation(
+      createRestContextSource(api, WS),
+      api,
+      WS,
+      "p-site",
+      "next",
+    );
+
+    await source.neighbours!(
+      { kind: "point", id: "support/docs" },
+      { relation: "holds", offset: 8 },
+    );
+    expect(getContextNeighbours).toHaveBeenCalledWith(WS, "p-site", "point:support/docs", {
+      stream: "next",
+      relation: "holds",
+      offset: 8,
+    });
+    await source.similar!("k1_abc", "wording", 5);
+    expect(getContextSimilar).toHaveBeenCalledWith(WS, "p-site", "k1_abc", "wording", {
+      stream: "next",
+      limit: 5,
+    });
+    await source.map!({ point: "", by: "kind" });
+    expect(getContextMap).toHaveBeenCalledWith(WS, "p-site", {
+      stream: "next",
+      point: "",
+      by: "kind",
+    });
+  });
+
+  it("adds nothing without a project", () => {
+    const api = fakeApi({ getContextNeighbours: vi.fn() });
+    const base = createRestContextSource(api, WS);
+    expect(withProjectNavigation(base, api, WS, undefined)).toBe(base);
   });
 });
