@@ -377,9 +377,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		// collection, and a reconcile that outlived a failed push would leave
 		// the project governed by a declaration that never landed.
 		var rerr error
+		voiceLedger := newPushVoiceLedger(ctx, deps, tx, projectID, manifest.ActorID, ledger)
+		voiceLedger.bindProjection(st, workspaceID)
 		contextResult, rerr = reconcileContext(ctx, tx, st.Voice,
 			projectID, stream, workspaceID, manifest.ActorID,
-			newPushVoiceLedger(ctx, deps, tx, projectID, manifest.ActorID, ledger), contextEntries)
+			voiceLedger, contextEntries)
 		if rerr != nil {
 			return rerr
 		}
@@ -423,6 +425,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if !ledger.empty() {
 			if err := materializePushedTerms(ctx, st, manifest.WorkspaceSlug, workspaceID); err != nil {
 				return fmt.Errorf("terms: %w", err)
+			}
+		}
+		// The voice operations the push carried reach the workspace's voice
+		// profiles through the review gate, on the same transaction.
+		if !ledger.empty() {
+			if err := voiceLedger.materialize(ctx); err != nil {
+				return fmt.Errorf("voice: %w", err)
 			}
 		}
 		parts.VoiceLeft = contextResult.VoiceLeft

@@ -18,6 +18,29 @@ import (
 // PostgresAuthStore implements AuthStore using PostgreSQL.
 type PostgresAuthStore struct {
 	db *storage.PgDB
+	// tx, when set, is the transaction the permission reads run on (Bind).
+	tx storage.Runner
+}
+
+// Bind returns this store with its permission reads (GetMembership,
+// ResolveProjectPermissions) directed at tx, for a caller that holds a lock on
+// tx and must not wait on the pool for a second connection. The receiver is
+// left alone.
+func (s *PostgresAuthStore) Bind(tx storage.Runner) *PostgresAuthStore {
+	bound := *s
+	bound.tx = tx
+	return &bound
+}
+
+// DB is the database this store was built on.
+func (s *PostgresAuthStore) DB() *storage.PgDB { return s.db }
+
+// reads is where the permission reads go: the bound transaction, or the pool.
+func (s *PostgresAuthStore) reads() storage.Runner {
+	if s.tx != nil {
+		return s.tx
+	}
+	return s.db
 }
 
 // NewAuthStoreFromDB wraps an existing PgDB for auth use.
@@ -358,7 +381,7 @@ func (s *PostgresAuthStore) ListMembers(ctx context.Context, workspaceID string)
 }
 
 func (s *PostgresAuthStore) GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error) {
-	row := s.db.QueryRowContext(ctx,
+	row := s.reads().QueryRowContext(ctx,
 		`SELECT workspace_id, user_id, role, joined_at
 		 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`,
 		workspaceID, userID)
@@ -928,7 +951,7 @@ func (s *PostgresAuthStore) AddProjectMember(ctx context.Context, pm *platauth.P
 		langs = marshalLanguages(pm.Languages)
 	}
 	// A membership is billed to the workspace whose content it governs unless the
-	// caller says otherwise, which nothing does yet — see
+	// caller says otherwise, which nothing does yet. See
 	// ProjectMembership.BilledToWorkspaceID.
 	billedTo := pm.BilledToWorkspaceID
 	if billedTo == "" {
@@ -1009,7 +1032,7 @@ func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, 
 func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error) {
 	// Union direct project membership with any group-role bindings the user has
 	// on this project. A user with only a group binding still resolves here.
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := s.reads().QueryContext(ctx,
 		`SELECT rt.permissions, pm.languages, pm.coordinates
 		 FROM project_members pm
 		 JOIN role_templates rt ON rt.workspace_id = pm.workspace_id AND rt.id = pm.role_id
@@ -1081,7 +1104,7 @@ type scanner = storage.Scanner
 //
 // Deliberately best-effort. The defaults are written before the overlay, so a
 // malformed column yields the documented default rather than an absent or
-// zero-valued setting — this is a preference about which term sources feed
+// zero-valued setting. This is a preference about which term sources feed
 // Pulse, not a policy whose empty value grants anything. Both callers are
 // workspace row scanners, so propagating would make a whole workspace
 // unreadable over one unparseable preference, which is a worse outcome than
@@ -1096,7 +1119,7 @@ func parsePulseTermSources(raw string, dst *platauth.PulseTermSources) {
 }
 
 // ---------------------------------------------------------------------------
-// Scan helpers (PostgreSQL — uses time.Time directly for TIMESTAMPTZ)
+// Scan helpers (PostgreSQL, which uses time.Time directly for TIMESTAMPTZ)
 // ---------------------------------------------------------------------------
 
 func scanUserPg(row scanner) (*platauth.User, error) {

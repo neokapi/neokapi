@@ -40,7 +40,7 @@ func textRun(s string) model.Run {
 //	                kept); de translated (placeholder kept); it drops the
 //	                placeholder (failing check); es untranslated.
 //
-// Expected per-locale states — global: fr established, de translated,
+// Expected per-locale states, global: fr established, de translated,
 // es pending (partial coverage), it pending (failing check). Collection col-a:
 // everything fully covered and clean (fr established, de/es/it translated);
 // col-b: fr established, de translated, es pending (no target), it pending
@@ -214,9 +214,9 @@ func assertNotGoverned(t *testing.T, ls platstore.LocaleTranslationStats, notGov
 }
 
 // TestApplyShipStates_ComplianceVoiceScores covers the voice half of the
-// compliance rate: a persisted voice score below the profile's min bar demotes a
-// checks-passing block, the latest score per block+locale wins, a block the
-// governing profile has not scored is not checked, and a locale no concept
+// compliance rate. A persisted voice score below the profile's min bar demotes a
+// checks-passing block, and the latest score per block and locale wins. A block
+// the governing profile has not scored is not checked, and a locale no concept
 // answers for is not governed by terms. The gate's terms govern fr and de, and
 // its voice profile governs every locale.
 func TestApplyShipStates_ComplianceVoiceScores(t *testing.T) {
@@ -230,11 +230,11 @@ func TestApplyShipStates_ComplianceVoiceScores(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx := t.Context()
-	profile := &coreprofile.VoiceProfile{ID: "p-ship", Scope: "ws-1", Name: "Ship Voice", MinScore: 80}
+	profile := &coreprofile.VoiceProfile{ID: "ship-voice", Scope: "ws-1", Name: "Ship Voice", MinScore: 80}
 	require.NoError(t, bs.CreateProfile(ctx, profile))
 
 	// The content store assigns block IDs on store; scores must reference the
-	// STORED ids (exactly as the worker does — it scores blocks read back from
+	// STORED ids (exactly as the worker does, it scores blocks read back from
 	// the store).
 	storedID := func(item string) string {
 		blocks, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: item})
@@ -254,7 +254,7 @@ func TestApplyShipStates_ComplianceVoiceScores(t *testing.T) {
 	}
 	// de: b1 scores below the bar (checks pass, voice fails); b2 unscored.
 	score(b1, "de", 60, now)
-	// fr: an old failing score superseded by a fresh passing one — latest wins.
+	// fr: an old failing score superseded by a fresh passing one, latest wins.
 	score(b1, "fr", 40, now.Add(-time.Hour))
 	score(b1, "fr", 95, now)
 	score(b2, "fr", 100, now)
@@ -296,7 +296,7 @@ func TestApplyShipStates_ComplianceVoiceScores(t *testing.T) {
 //
 // A decision blesses a pairing. Rewriting the source under an approved
 // translation leaves a target that renders a sentence the project no longer
-// has, and no machine has looked at the new source either — so the locale is
+// has, and no machine has looked at the new source either, so the locale is
 // not shippable on anyone's review. Restoring the source converges back on the
 // decision already recorded.
 func TestApplyShipStates_StaleBasisWithholdsLocale(t *testing.T) {
@@ -383,7 +383,7 @@ func TestApplyShipStates_StaleBasisWithholdsLocale(t *testing.T) {
 // TestApplyShipStates_MissingBasisShipsAndIsCounted: a decision recorded before
 // the basis was tracked says nothing about the source it blessed. Reading that
 // silence as drift would withhold every locale of every project holding older
-// decisions, so the unit keeps its rung and ships as it did — and the
+// decisions, so the unit keeps its rung and ships as it did, and the
 // assumption is counted rather than left silent.
 func TestApplyShipStates_MissingBasisShipsAndIsCounted(t *testing.T) {
 	db := pgtest.NewTestDB(t)

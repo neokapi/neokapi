@@ -1,0 +1,188 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/termslog"
+	platvoice "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+)
+
+// A workspace's voice profiles are what its projects' logs fold to through
+// the review gate (voicelog), once every project is bound. A voice write the
+// gate refuses (a member who may not manage voice in every project, a tool,
+// an agent) stands as a suggestion in the project's log. These routes list a
+// project's voice suggestions and let a member who manages voice keep one,
+// which records its write again under them, or drop it. Both are operations
+// in the log; the rows follow.
+
+// registerVoiceSuggestionRoutes adds the suggestion routes under the project
+// group /:ws.
+func (s *Server) registerVoiceSuggestionRoutes(g *echo.Group) {
+	g.GET("/:id/voice/suggestions", s.HandleListVoiceSuggestions)
+	g.POST("/:id/voice/suggestions/:op/keep", s.HandleKeepVoiceSuggestion)
+	g.POST("/:id/voice/suggestions/:op/drop", s.HandleDropVoiceSuggestion)
+}
+
+// VoiceSuggestion is one voice write awaiting review.
+type VoiceSuggestion struct {
+	ID string `json:"id"`
+	// By is the member who made it, and Tool the tool when one acted for
+	// them.
+	By     string                `json:"by"`
+	Tool   string                `json:"tool,omitempty"`
+	At     time.Time             `json:"at"`
+	Change projector.VoiceChange `json:"change"`
+}
+
+// VoiceSuggestionsResponse lists a project's voice suggestions, oldest first.
+type VoiceSuggestionsResponse struct {
+	Suggestions []VoiceSuggestion `json:"suggestions"`
+}
+
+// errVoiceNotProjected is a workspace whose voice rows are not folded from
+// the logs: a deployment whose voice store and logs do not share a database.
+var errVoiceNotProjected = errors.New("the workspace's voice profiles are not kept in the projects' logs")
+
+// projectVoiceSuggestions folds a project's workspace voice and returns the
+// project's voice suggestions, where their steps are read from, and who made
+// each.
+func (s *Server) projectVoiceSuggestions(ctx context.Context, projectID string) ([]workspace.Op, *projectLogView, error) {
+	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if proj == nil || proj.WorkspaceID == "" {
+		return nil, nil, errors.New("the project is in no workspace")
+	}
+	cs, ok := postgresContentStore(s.ContentStore)
+	vs, vok := s.VoiceStore.(*platvoice.PostgresVoiceStore)
+	if !ok || !vok || vs.DB() != cs.DB() {
+		return nil, nil, errVoiceNotProjected
+	}
+	folded, err := s.voiceLog(proj.WorkspaceID, cs).Fold(ctx, cs.DB())
+	if err != nil {
+		return nil, nil, err
+	}
+	objects, ok := s.contextObjects()
+	if !ok {
+		return nil, nil, errors.New("context objects not configured")
+	}
+	reader := termslog.GatedReader(objects, projectID, nil)
+	var ops []workspace.Op
+	for _, sg := range folded.Suggestions[projectID] {
+		if sg.Payload != nil {
+			ops = append(ops, sg)
+		}
+	}
+	return ops, &projectLogView{reader: reader, by: folded.SuggestedBy}, nil
+}
+
+// HandleListVoiceSuggestions answers GET /:ws/:id/voice/suggestions.
+func (s *Server) HandleListVoiceSuggestions(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	ops, view, err := s.projectVoiceSuggestions(ctx, c.Param("id"))
+	if errors.Is(err, errVoiceNotProjected) {
+		return c.JSON(http.StatusOK, VoiceSuggestionsResponse{Suggestions: []VoiceSuggestion{}})
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	out := VoiceSuggestionsResponse{Suggestions: []VoiceSuggestion{}}
+	for _, sg := range ops {
+		change, err := projector.VoiceChangeOf(ctx, view.reader, sg)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		by := view.by[sg.ID]
+		out.Suggestions = append(out.Suggestions, VoiceSuggestion{ID: sg.ID, By: by.UserID, Tool: by.Tool, At: sg.At, Change: change})
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// HandleKeepVoiceSuggestion answers POST /:ws/:id/voice/suggestions/:op/keep.
+func (s *Server) HandleKeepVoiceSuggestion(c *echo.Context) error {
+	return s.resolveVoiceSuggestion(c, projector.OriginKeep)
+}
+
+// HandleDropVoiceSuggestion answers POST /:ws/:id/voice/suggestions/:op/drop.
+func (s *Server) HandleDropVoiceSuggestion(c *echo.Context) error {
+	return s.resolveVoiceSuggestion(c, projector.OriginDrop)
+}
+
+// resolveVoiceSuggestion records a keep or a drop of one voice suggestion
+// under the member, in the project's log, and brings the rows to the logs.
+func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
+	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	projectID := c.Param("id")
+	ops, view, err := s.projectVoiceSuggestions(ctx, projectID)
+	if errors.Is(err, errVoiceNotProjected) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such suggestion awaiting review"})
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	var target *workspace.Op
+	for i := range ops {
+		if ops[i].ID == c.Param("op") {
+			target = &ops[i]
+		}
+	}
+	if target == nil {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such suggestion awaiting review"})
+	}
+	var op workspace.Op
+	if by == projector.OriginKeep {
+		op, err = projector.KeepSuggestion(ctx, view.reader, *target, time.Now())
+	} else {
+		op, err = projector.DropSuggestion(*target, time.Now())
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	objects, _ := s.contextObjects()
+	log := &contextLog{
+		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
+		member: ledgerMemberOf(c), nameOf: s.displayName,
+	}
+	if _, err := log.Record(ctx, op); err != nil {
+		return serverErr(c, err)
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.materializeVoice(ctx, wsID); err != nil {
+		return serverErr(c, err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+// HandleRebuildVoice answers POST /:ws/voice-profiles/rebuild: it seeds the
+// profiles the server kept under server ids into the projects' logs, and
+// brings the workspace's voice rows to what those logs fold to.
+func (s *Server) HandleRebuildVoice(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+		return err
+	}
+	wsID, _ := c.Get("workspace_id").(string)
+	cs, ok := postgresContentStore(s.ContentStore)
+	vs, vok := s.VoiceStore.(*platvoice.PostgresVoiceStore)
+	if !ok || !vok || vs.DB() != cs.DB() {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: errVoiceNotProjected.Error()})
+	}
+	if err := s.voiceLog(wsID, cs).MaterializeStore(c.Request().Context(), vs); err != nil {
+		return serverErr(c, err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}

@@ -64,16 +64,16 @@ func (s *Server) HandleCreateVoiceCorrection(c *echo.Context) error {
 		CorrectedAt:   time.Now().UTC(),
 	}
 
-	if err := s.VoiceStore.StoreCorrection(c.Request().Context(), correction); err != nil {
+	if err := s.requestVoice(c).StoreCorrection(c.Request().Context(), correction); err != nil {
 		return serverErr(c, err)
 	}
 
 	// Progressive autonomy: if this correction pushes its term over the profile's
-	// auto-promote threshold, promote the rule now (no human review). Best-effort —
+	// auto-promote threshold, promote the rule now (no human review). Best-effort,
 	// a hiccup here never fails the correction that was already stored.
 	wsID, _ := c.Get("workspace_id").(string)
 	resp := map[string]any{"correction": correction}
-	if profile, err := s.VoiceStore.GetProfile(c.Request().Context(), req.ProfileID); err == nil {
+	if profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), req.ProfileID); err == nil {
 		if term, promoted := s.maybeAutoPromote(c, profile, wsID, userID, correction); promoted {
 			resp["auto_promoted"] = term
 		}
@@ -142,7 +142,7 @@ func (s *Server) HandlePromoteSuggestedRule(c *echo.Context) error {
 		CorrectionCount: req.CorrectionCount,
 	}
 
-	profile, err := s.VoiceStore.GetProfile(c.Request().Context(), profileID)
+	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), profileID)
 	if err != nil || !profileInRequestWorkspace(c, profile) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
 	}
@@ -154,7 +154,7 @@ func (s *Server) HandlePromoteSuggestedRule(c *echo.Context) error {
 	if changed {
 		// Record the decision so the candidate leaves the review list and the
 		// promotion is traceable to the concept it landed in.
-		_ = s.VoiceStore.RecordRuleDecision(c.Request().Context(), &coreprofile.RuleDecision{
+		_ = s.requestVoice(c).RecordRuleDecision(c.Request().Context(), &coreprofile.RuleDecision{
 			ProfileID:       profileID,
 			Term:            req.Term,
 			Replacement:     req.Replacement,
@@ -201,7 +201,7 @@ func (s *Server) HandleDemoteSuggestedRule(c *echo.Context) error {
 
 	profileID := c.Param("id")
 	ctx := c.Request().Context()
-	profile, err := s.VoiceStore.GetProfile(ctx, profileID)
+	profile, err := s.requestVoice(c).GetProfile(ctx, profileID)
 	if err != nil || !profileInRequestWorkspace(c, profile) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
 	}

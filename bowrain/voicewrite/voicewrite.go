@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
+	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
@@ -103,11 +105,38 @@ type BaseUpdater interface {
 	UpdateProfileAt(ctx context.Context, profile *coreprofile.VoiceProfile, base string) error
 }
 
+// Projection is a ledger whose workspace keeps its voice rows as a read model
+// of the logs (bowrain/voicelog). A ledger that implements it and reports the
+// workspace Projected has Apply write no row: Apply checks the write against
+// the rows under the workspace's lock, records it, and Materialize brings the
+// rows to what the logs fold to.
+type Projection interface {
+	// Projected reports whether the workspace's voice rows are what its
+	// projects' logs fold to.
+	Projected(ctx context.Context) (bool, error)
+	// Lock serializes the recorded writes of the workspace's voice profiles.
+	Lock(ctx context.Context) error
+	// Materialize brings the rows to what the logs fold to.
+	Materialize(ctx context.Context) error
+}
+
+// Revisioned is a voice store that reports the revision of the profiles it
+// holds.
+type Revisioned interface {
+	Revisions(ctx context.Context, ids []string) (map[string]string, error)
+}
+
+// ErrStale is a write based on a revision the profile no longer has.
+var ErrStale = storage.ErrStale
+
 // Result is what Apply did.
 type Result struct {
 	// Profile is the profile as the store holds it after the write, nil after
 	// a removal.
 	Profile *coreprofile.VoiceProfile
+	// Suggested reports a write the review gate refused: it is recorded as a
+	// suggestion and left the rows as they were.
+	Suggested bool
 	// Op is the id of the operation that records the write: the one Apply
 	// appended, or Recorded when a project held it. Empty when no project
 	// holds a ledger.
@@ -120,6 +149,16 @@ type Result struct {
 // nil ledger records nothing.
 func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write) (Result, error) {
 	var res Result
+	proj, _ := ledger.(Projection)
+	if proj != nil {
+		projected, err := proj.Projected(ctx)
+		if err != nil {
+			return res, err
+		}
+		if projected {
+			return applyRecorded(ctx, voice, ledger, proj, w)
+		}
+	}
 	switch {
 	case w.Before == nil && w.After == nil:
 		return res, errors.New("voicewrite: no profile to write")
@@ -161,32 +200,152 @@ func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write)
 	if ledger == nil {
 		return res, nil
 	}
+	op, err := record(ctx, ledger, w, stored)
+	res.Op = op
+	return res, err
+}
 
+// applyRecorded is Apply for a workspace whose rows are what the logs fold
+// to: it checks the write against the rows under the workspace's lock, records
+// it, and brings the rows to the logs.
+func applyRecorded(ctx context.Context, voice coreprofile.Store, ledger Ledger, proj Projection, w Write) (Result, error) {
+	var res Result
+	if err := proj.Lock(ctx); err != nil {
+		return res, err
+	}
+	stored, err := checkWrite(ctx, voice, w)
+	if err != nil {
+		return res, err
+	}
+	op, err := record(ctx, ledger, w, stored)
+	if err != nil {
+		return res, err
+	}
+	res.Op = op
+	if err := proj.Materialize(ctx); err != nil {
+		return res, err
+	}
+	if stored == nil {
+		if _, err := voice.GetProfile(ctx, w.Before.ID); err == nil {
+			res.Suggested = true
+		}
+		return res, nil
+	}
+	held, err := voice.GetProfile(ctx, stored.ID)
+	if err != nil || !sameContent(held, stored) {
+		res.Suggested = true
+		if w.Before != nil {
+			if before, err := voice.GetProfile(ctx, w.Before.ID); err == nil {
+				res.Profile = before
+			}
+		}
+		return res, nil
+	}
+	res.Profile = held
+	return res, nil
+}
+
+// checkWrite checks a write against the rows, the way the store's own writes
+// check it, and returns the profile the write leaves: stored under the id its
+// name spells, with the constraints it holds when an update omits them.
+func checkWrite(ctx context.Context, voice coreprofile.Store, w Write) (*coreprofile.VoiceProfile, error) {
+	revs, ok := voice.(Revisioned)
+	if !ok {
+		return nil, errors.New("voicewrite: the store cannot report the revisions a recorded write is checked against")
+	}
+	holds := func(id string) (string, bool, error) {
+		got, err := revs.Revisions(ctx, []string{id})
+		if err != nil {
+			return "", false, err
+		}
+		rev, ok := got[id]
+		return rev, ok, nil
+	}
+	switch {
+	case w.Before == nil && w.After == nil:
+		return nil, errors.New("voicewrite: no profile to write")
+	case w.Before != nil:
+		if w.Base == "" {
+			return nil, ErrNoBase
+		}
+		rev, ok, err := holds(w.Before.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, platvoice.ErrProfileNotFound
+		}
+		if rev != w.Base {
+			return nil, ErrStale
+		}
+	}
+	if w.After == nil {
+		return nil, nil
+	}
+	slug := ProfileSlug(w.After.Name)
+	if slug == "" {
+		return nil, platvoice.ErrNoSlug
+	}
+	if w.Before == nil || slug != w.Before.ID {
+		if _, ok, err := holds(slug); err != nil {
+			return nil, err
+		} else if ok {
+			return nil, platvoice.ErrProfileExists
+		}
+	}
+	stored := *w.After
+	stored.ID = slug
+	if w.Before != nil {
+		current, err := voice.GetProfile(ctx, w.Before.ID)
+		if err != nil {
+			return nil, err
+		}
+		if stored.Constraints == nil {
+			stored.Constraints = current.Constraints
+		}
+	}
+	w.After.ID = slug
+	return &stored, nil
+}
+
+// sameContent reports whether two profiles say the same thing about how to
+// write.
+func sameContent(a, b *coreprofile.VoiceProfile) bool {
+	fa, errA := contextop.VoiceFingerprint(coreprofile.Authored(a))
+	fb, errB := contextop.VoiceFingerprint(coreprofile.Authored(b))
+	return errA == nil && errB == nil && fa == fb
+}
+
+// record writes the operation that records a write which left stored in the
+// logs of the ledger's projects, unless each holds the operation the writer's
+// client recorded for it. It returns the operation's id.
+func record(ctx context.Context, ledger Ledger, w Write, stored *coreprofile.VoiceProfile) (string, error) {
+	var opID string
 	projects, err := ledger.Projects(ctx)
 	if err != nil {
-		return res, fmt.Errorf("list the ledgers to record the voice profile write in: %w", err)
+		return "", fmt.Errorf("list the ledgers to record the voice profile write in: %w", err)
 	}
-	var record []Project
+	var into []Project
 	for _, p := range projects {
 		if w.Recorded != "" {
 			held, ok, err := ledger.Find(ctx, p, w.Recorded)
 			if err != nil {
-				return res, err
+				return "", err
 			}
 			if ok && recordedThis(held, w.PushedBy, stored) {
-				res.Op = w.Recorded
+				opID = w.Recorded
 				continue
 			}
 		}
-		record = append(record, p)
+		into = append(into, p)
 	}
-	if len(record) == 0 {
-		return res, nil
+	if len(into) == 0 {
+		return opID, nil
 	}
 
 	edit, err := contextop.NewVoiceEdit(w.Before, stored)
 	if err != nil {
-		return res, err
+		return "", err
 	}
 	what := "edited"
 	switch {
@@ -204,7 +363,7 @@ func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write)
 		actor = contextop.Actor{Kind: contextop.ActorPerson, Session: actor.Session}
 	}
 	put, remove := storeWrite(w.Before, stored)
-	log := &segmentLog{ledger: ledger, projects: record, pushedBy: w.PushedBy, put: put, remove: remove}
+	log := &segmentLog{ledger: ledger, projects: into, pushedBy: w.PushedBy, put: put, remove: remove}
 	appended, err := contextop.NewLedger(log, writerDecided).Append(ctx, contextop.Record{
 		Actor:   actor,
 		Kind:    contextop.KindEdit,
@@ -213,10 +372,9 @@ func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write)
 		Voice:   edit,
 	})
 	if err != nil {
-		return res, fmt.Errorf("record the voice profile write: %w", err)
+		return "", fmt.Errorf("record the voice profile write: %w", err)
 	}
-	res.Op = appended.ID
-	return res, nil
+	return appended.ID, nil
 }
 
 // storeWrite is what a checkout's voice store is to put and remove for a

@@ -34,12 +34,12 @@ func TestLoopTools_SuggestedRulesAndPromote(t *testing.T) {
 	}
 
 	// promote_rule names no language and no project: it cannot place the term.
-	_, _, err = ms.handlePromoteRule(ctx, nil, promoteRuleInput{ProfileID: "p1", Term: "utilize", Replacement: "use"})
+	_, _, err = ms.handlePromoteRule(ctx, nil, promoteRuleInput{WorkspaceID: "ws1", ProfileID: "p1", Term: "utilize", Replacement: "use"})
 	require.ErrorContains(t, err, "locale or project_id is required")
 
 	// promote_rule → utilize becomes a forbidden term in the workspace terms
 	// store, joined to the concept of its replacement.
-	_, prom, err := ms.handlePromoteRule(ctx, nil, promoteRuleInput{ProfileID: "p1", Term: "utilize", Replacement: "use", Locale: "en"})
+	_, prom, err := ms.handlePromoteRule(ctx, nil, promoteRuleInput{WorkspaceID: "ws1", ProfileID: "p1", Term: "utilize", Replacement: "use", Locale: "en"})
 	require.NoError(t, err)
 	assert.True(t, prom.Promoted)
 	concepts, err := tb.Concepts(ctx)
@@ -50,7 +50,7 @@ func TestLoopTools_SuggestedRulesAndPromote(t *testing.T) {
 	assert.Equal(t, "use", rules[0].Replacement)
 
 	// Promoting it again changes nothing.
-	_, prom, err = ms.handlePromoteRule(ctx, nil, promoteRuleInput{ProfileID: "p1", Term: "utilize", Replacement: "use", Locale: "en"})
+	_, prom, err = ms.handlePromoteRule(ctx, nil, promoteRuleInput{WorkspaceID: "ws1", ProfileID: "p1", Term: "utilize", Replacement: "use", Locale: "en"})
 	require.NoError(t, err)
 	assert.False(t, prom.Promoted)
 

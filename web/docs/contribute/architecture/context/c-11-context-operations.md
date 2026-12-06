@@ -421,8 +421,14 @@ nothing. A push is refused, rather than demoted, when the request may not make
 an operation the gate would admit, so a token narrower than its member's role
 stays narrow.
 
-The venue's voice profiles are recorded in the log on every write and read by
-folding it, and their store is not yet rebuilt from it.
+The venue's voice profiles are a projection in the same way. A profile is
+keyed by its name slug within the workspace, as a checkout keys it, and applies
+across the workspace. A write is checked against the rows, recorded
+(`voicewrite.Apply`), and folded (`projector.FoldVoice`) through the same gate.
+`voicelog.Log` writes the rows and their versions. A profile's row is the
+newest version, in accepted order, whose author may manage voice in every bound
+project; a newer one stands as a suggestion. A profile the rows held before any
+log did is seeded into each bound project's log as the venue's own write.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
 from the log (`projector.SettingsAsOf`). Pinned collections are settings, and

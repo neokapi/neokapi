@@ -2,11 +2,18 @@ package server
 
 import (
 	"context"
+	"log/slog"
+	"time"
 
+	"github.com/labstack/echo/v5"
+
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/bowrain/voicelog"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -31,15 +38,17 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 		var res voicewrite.Result
 		err := vs.DB().Transition(ctx, func(tx storage.Runner) error {
 			applier := cs.Bind(tx)
+			voice := vs.Bind(tx).InWorkspace(wsID)
 			// Every read the write makes runs on this transaction, never a
 			// second pooled connection.
 			ledger := &workspaceVoiceLedger{wsID: wsID, reads: cs.LedgerReadsOn(tx),
 				put: func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
 					_, err := applier.PutContextObjects(ctx, projectID, pushedBy, []platstore.ContextObject{obj})
 					return err
-				}}
+				},
+				log: s.voiceLog(wsID, cs), voice: voice}
 			var err error
-			res, err = voicewrite.Apply(ctx, vs.Bind(tx), ledger, w)
+			res, err = voicewrite.Apply(ctx, voice, ledger, w)
 			return err
 		})
 		return res, err
@@ -51,7 +60,89 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 				return objects.PutContextObjects(ctx, projectID, pushedBy, []platstore.ContextObject{obj})
 			}}
 	}
-	return voicewrite.Apply(ctx, s.VoiceStore, ledger, w)
+	return voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, w)
+}
+
+// voiceLog is the voice read model of a workspace, over the logs the content
+// store holds.
+func (s *Server) voiceLog(wsID string, cs *bstore.PostgresStore) *voicelog.Log {
+	l := &voicelog.Log{WorkspaceID: wsID, Content: cs, Gate: s.workspaceGate(wsID)}
+	if as, ok := s.AuthStore.(*auth.PostgresAuthStore); ok && as.DB() == cs.DB() {
+		l.GateOn = func(q storage.Runner) *termslog.Gate {
+			bound := as.Bind(q)
+			return &termslog.Gate{
+				Project:   termslog.MemberPermissions(bound, wsID),
+				Workspace: termslog.WorkspaceRolePermissions(bound, wsID),
+			}
+		}
+	}
+	return l
+}
+
+// workspaceGate is the review gate of a workspace: each member's permissions
+// on a project, and on the workspace for a widening.
+func (s *Server) workspaceGate(wsID string) *termslog.Gate {
+	if s.AuthStore == nil {
+		return &termslog.Gate{}
+	}
+	return &termslog.Gate{
+		Project:   termslog.MemberPermissions(s.AuthStore, wsID),
+		Workspace: termslog.WorkspaceRolePermissions(s.AuthStore, wsID),
+	}
+}
+
+// seedLegacyVoice moves the voice profiles a server kept under server ids,
+// before profile ids were name slugs, into its projects' logs and its rows
+// under slug ids (voicelog.SeedAll). A failure is logged and leaves the
+// legacy rows for the next start or a rebuild.
+func (s *Server) seedLegacyVoice() {
+	vs, vok := s.VoiceStore.(*platvoice.PostgresVoiceStore)
+	cs, cok := postgresContentStore(s.ContentStore)
+	if !vok || !cok || vs.DB() != cs.DB() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := voicelog.SeedAll(ctx, vs, cs, s.workspaceGate); err != nil {
+		slog.Error("seed the voice profiles kept under server ids", "error", err)
+	}
+}
+
+// materializeVoice brings a workspace's voice rows to what its projects' logs
+// fold to, after something was recorded straight in a log (a push, a review
+// decision). A deployment whose voice store and logs do not share a database
+// does nothing.
+func (s *Server) materializeVoice(ctx context.Context, wsID string) error {
+	vs, vok := s.VoiceStore.(*platvoice.PostgresVoiceStore)
+	cs, cok := postgresContentStore(s.ContentStore)
+	if !vok || !cok || vs.DB() != cs.DB() || wsID == "" {
+		return nil
+	}
+	return s.voiceLog(wsID, cs).MaterializeStore(ctx, vs)
+}
+
+// voiceIn is the voice store reading and writing the profiles of one
+// workspace. A profile id is its name slug, unique only within a workspace.
+func (s *Server) voiceIn(wsID string) coreprofile.Store {
+	return platvoice.In(s.VoiceStore, wsID)
+}
+
+// projectVoice is the voice store of a project's workspace. A project that
+// cannot be read gets a store that names no workspace, which finds no profile.
+func (s *Server) projectVoice(ctx context.Context, projectID string) coreprofile.Store {
+	wsID := ""
+	if s.ContentStore != nil {
+		if p, err := s.ContentStore.GetProject(ctx, projectID); err == nil && p != nil {
+			wsID = p.WorkspaceID
+		}
+	}
+	return s.voiceIn(wsID)
+}
+
+// requestVoice is the voice store of the workspace a request addresses.
+func (s *Server) requestVoice(c *echo.Context) coreprofile.Store {
+	wsID, _ := c.Get("workspace_id").(string)
+	return s.voiceIn(wsID)
 }
 
 // memberVoiceWrite is a write of a voice profile by the actor a request acts
@@ -99,6 +190,28 @@ type workspaceVoiceLedger struct {
 	wsID  string
 	reads voiceLedgerReads
 	put   func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error
+	// log and voice, when set, keep the workspace's voice rows as a read
+	// model of the logs, on the write's transaction (voicewrite.Projection).
+	log   *voicelog.Log
+	voice *platvoice.PostgresVoiceStore
+}
+
+var _ voicewrite.Projection = (*workspaceVoiceLedger)(nil)
+
+// Projected implements voicewrite.Projection.
+func (l *workspaceVoiceLedger) Projected(ctx context.Context) (bool, error) {
+	if l.log == nil || l.voice == nil {
+		return false, nil
+	}
+	return l.log.Projected(ctx, l.voice.Runner())
+}
+
+// Lock implements voicewrite.Projection.
+func (l *workspaceVoiceLedger) Lock(ctx context.Context) error { return l.voice.Lock(ctx) }
+
+// Materialize implements voicewrite.Projection.
+func (l *workspaceVoiceLedger) Materialize(ctx context.Context) error {
+	return l.log.Materialize(ctx, l.voice)
 }
 
 // voiceLedgerReads is what the ledger of a voice write reads.

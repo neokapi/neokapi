@@ -18,7 +18,7 @@ import (
 
 // Correction-learning loop tools: an AI assistant can see the candidate rules a
 // team's corrections have produced, preview the impact of promoting one, and
-// promote it — so the loop is drivable from any MCP client, not only the web UI.
+// promote it: so the loop is drivable from any MCP client, not only the web UI.
 
 // registerLoopTools registers the correction-learning loop tools. The
 // blast-radius preview needs the content store; it is only registered when one
@@ -65,7 +65,7 @@ func (s *MCPServer) handleGetSuggestedRules(ctx context.Context, req *mcp.CallTo
 	if err != nil {
 		return nil, getSuggestedRulesOutput{}, fmt.Errorf("get suggested rules: %w", err)
 	}
-	decisions, err := s.voiceStore.ListRuleDecisions(ctx, input.ProfileID)
+	decisions, err := voicescope.InWorkspace(s.voiceStore, input.WorkspaceID).ListRuleDecisions(ctx, input.ProfileID)
 	if err != nil {
 		return nil, getSuggestedRulesOutput{}, fmt.Errorf("list rule decisions: %w", err)
 	}
@@ -73,6 +73,7 @@ func (s *MCPServer) handleGetSuggestedRules(ctx context.Context, req *mcp.CallTo
 }
 
 type promoteRuleInput struct {
+	WorkspaceID string `json:"workspace_id" jsonschema:"the workspace the voice profile belongs to"`
 	ProfileID   string `json:"profile_id" jsonschema:"the voice profile whose corrections produced the rule; the rule lands in the terms store of its workspace"`
 	Term        string `json:"term" jsonschema:"the term to forbid (what was repeatedly corrected away)"`
 	Replacement string `json:"replacement,omitempty" jsonschema:"the preferred replacement (what it was corrected to)"`
@@ -89,9 +90,9 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 	if input.Term == "" {
 		return nil, promoteRuleOutput{}, errors.New("term is required")
 	}
-	profile, err := s.voiceStore.GetProfile(ctx, input.ProfileID)
+	profile, err := s.workspaceProfile(ctx, input.WorkspaceID, callerID(req), input.ProfileID)
 	if err != nil {
-		return nil, promoteRuleOutput{}, fmt.Errorf("get profile: %w", err)
+		return nil, promoteRuleOutput{}, err
 	}
 	if profile == nil {
 		return nil, promoteRuleOutput{}, fmt.Errorf("voice profile %q not found", input.ProfileID)
@@ -128,7 +129,7 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 	}
 	out := promoteRuleOutput{Promoted: changed}
 	if changed {
-		_ = s.voiceStore.RecordRuleDecision(ctx, &coreprofile.RuleDecision{
+		_ = voicescope.InWorkspace(s.voiceStore, profile.Scope).RecordRuleDecision(ctx, &coreprofile.RuleDecision{
 			ProfileID:   input.ProfileID,
 			Term:        input.Term,
 			Replacement: input.Replacement,

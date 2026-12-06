@@ -91,7 +91,7 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 
 	// The profile bound at this point, with a raised bar.
 	profile := &coreprofile.VoiceProfile{
-		ID: "p-ctx", Scope: wsID, Name: "Bowrain Voice", MinScore: 90,
+		ID: "bowrain-voice", Scope: wsID, Name: "Bowrain Voice", MinScore: 90,
 		Tone: coreprofile.ToneProfile{Formality: "neutral", Guidelines: "Say what the product does"},
 	}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
@@ -140,7 +140,7 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	assert.False(t, got.Point.IsSource)
 	require.NotNil(t, got.Point.Voice, "the profile bound at this point")
 	assert.Equal(t, "Bowrain Voice", got.Point.Voice.Name)
-	assert.Equal(t, "store:p-ctx", got.Point.Voice.Source, "loaded from the voice store, named the way the host names it")
+	assert.Equal(t, "store:bowrain-voice", got.Point.Voice.Source, "loaded from the voice store, named the way the host names it")
 	assert.Contains(t, got.Point.Voice.Guide, "Say what the product does")
 	require.Len(t, got.Point.TermRules, 1)
 	assert.Equal(t, "leverage", got.Point.TermRules[0].Term)

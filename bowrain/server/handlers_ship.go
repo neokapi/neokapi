@@ -28,7 +28,7 @@ const ShipFeedProperty = "ship_feed_public"
 // which moves as a loop runs, and the ETag makes revalidation a cheap 304.
 const shipFeedCacheMaxAge = 60 * time.Second
 
-// shipManifestEntry is one locale's standing in the public feed — the same
+// shipManifestEntry is one locale's standing in the public feed, the same
 // shape the CLI's ship.json carries (host.ShipEntry) and the
 // @neokapi/i18n-react picker consumes: shippable (safe to offer) and the ship
 // state (established carries no AI badge).
@@ -63,7 +63,7 @@ func (s *Server) workspaceMayPublishProjects(ctx context.Context, workspaceID st
 }
 
 // HandlePublicShipManifest serves a project's per-locale ship manifest over a
-// public, cacheable URL — the hosted twin of `kapi status --ship --emit
+// public, cacheable URL, the hosted twin of `kapi status --ship --emit
 // ship.json`. The body is byte-shape-identical to that file (locale →
 // {shippable, state}), so @neokapi/i18n-react's loadShipStatus consumes it
 // unchanged by pointing at this URL instead of a bundled file. No auth: a
@@ -78,7 +78,7 @@ func (s *Server) HandlePublicShipManifest(c *echo.Context) error {
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	// A project that has not opted in is answered exactly like one that does not
-	// exist — 404, never 403 — so the feed reveals nothing about projects that
+	// exist, 404, never 403, so the feed reveals nothing about projects that
 	// did not choose to publish it.
 	if err != nil || proj == nil || proj.Properties[ShipFeedProperty] != "true" {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "not found"})
@@ -128,7 +128,7 @@ func (s *Server) shipDashboardStats(ctx context.Context, proj *store.Project, st
 		return nil, err
 	}
 	gate := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID)
-	if err := applyShipStates(ctx, s.ContentStore, s.VoiceStore, proj.ID, stream, gate, stats); err != nil {
+	if err := applyShipStates(ctx, s.ContentStore, s.voiceIn(proj.WorkspaceID), proj.ID, stream, gate, stats); err != nil {
 		return nil, err
 	}
 	s.dashboardCache.Store(key, &dashboardCacheEntry{stats: stats, expiresAt: time.Now().Add(dashboardCacheTTL)})
@@ -160,7 +160,7 @@ func shipManifestFromStats(stats *store.TranslationDashboardStats) map[string]sh
 	return out
 }
 
-// shipETag is a strong validator over the manifest body — a truncated SHA-256,
+// shipETag is a strong validator over the manifest body, a truncated SHA-256,
 // enough to distinguish any two manifests a picker would revalidate against.
 func shipETag(body []byte) string {
 	sum := sha256.Sum256(body)

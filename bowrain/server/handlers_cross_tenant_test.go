@@ -115,32 +115,32 @@ func TestCrossTenantVoiceProfileIDOR(t *testing.T) {
 	s.VoiceStore = bs
 
 	ctx := t.Context()
-	victim := &coreprofile.VoiceProfile{ID: "victim-bp", Scope: "test-ws", Name: "Victim"}
+	victim := &coreprofile.VoiceProfile{ID: "victim", Scope: "test-ws", Name: "Victim"}
 	require.NoError(t, bs.CreateProfile(ctx, victim))
 
 	t.Run("read via foreign workspace slug is 404", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound,
-			do(t, s, http.MethodGet, "/api/v1/attacker/voice-profiles/victim-bp", attackerToken, ""),
+			do(t, s, http.MethodGet, "/api/v1/attacker/voice-profiles/victim", attackerToken, ""),
 			"cross-tenant voice profile read must be denied (fail-closed 404)")
 	})
 	t.Run("update via foreign workspace slug is 404", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound,
-			do(t, s, http.MethodPut, "/api/v1/attacker/voice-profiles/victim-bp", attackerToken, `{"name":"pwned"}`),
+			do(t, s, http.MethodPut, "/api/v1/attacker/voice-profiles/victim", attackerToken, `{"name":"pwned"}`),
 			"cross-tenant voice profile update must be denied (fail-closed 404)")
 	})
 	t.Run("delete via foreign workspace slug is 404", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound,
-			do(t, s, http.MethodDelete, "/api/v1/attacker/voice-profiles/victim-bp", attackerToken, ""),
+			do(t, s, http.MethodDelete, "/api/v1/attacker/voice-profiles/victim", attackerToken, ""),
 			"cross-tenant voice profile delete must be denied (fail-closed 404)")
 	})
 	t.Run("check via foreign workspace slug is 404", func(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound,
-			do(t, s, http.MethodPost, "/api/v1/attacker/voice-profiles/victim-bp/check", attackerToken, `{"text":"hi"}`),
+			do(t, s, http.MethodPost, "/api/v1/attacker/voice-profiles/victim/check", attackerToken, `{"text":"hi"}`),
 			"cross-tenant voice profile check must be denied (fail-closed 404)")
 	})
 
 	// The victim profile is neither modified nor deleted.
-	got, err := bs.GetProfile(ctx, "victim-bp")
+	got, err := bs.InWorkspace("test-ws").GetProfile(ctx, "victim")
 	require.NoError(t, err, "victim profile must survive the cross-tenant attempts")
 	assert.Equal(t, "Victim", got.Name, "victim profile must not have been renamed")
 }
@@ -183,7 +183,7 @@ func TestCrossTenantJobIDOR(t *testing.T) {
 // route under /:ws, including sibling routes whose :id is a NON-project resource
 // (/:ws/jobs/:id, /:ws/voice-profiles/:id, ...). For those GetProject returns
 // sql.ErrNoRows, which the guard must treat as "not a project route" and fall
-// through — NOT as a cross-tenant hit. The earlier (buggy) guard 404'd every
+// through: NOT as a cross-tenant hit. The earlier (buggy) guard 404'd every
 // such request (and emitted a spurious cross_workspace_project audit), silently
 // breaking a broad swath of the authenticated workspace API. These cases fail
 // (404) against that bug and pass (200) with the fix.
@@ -217,7 +217,7 @@ func TestWorkspaceSiblingIDRoutesNotGuarded(t *testing.T) {
 		require.NoError(t, err)
 		s.VoiceStore = bs
 
-		profile := &coreprofile.VoiceProfile{ID: "bp-sibling-1", Scope: "test-ws", Name: "Sib"}
+		profile := &coreprofile.VoiceProfile{ID: "sib", Scope: "test-ws", Name: "Sib"}
 		require.NoError(t, bs.CreateProfile(ctx, profile))
 
 		code := do(t, s, http.MethodGet, "/api/v1/test/voice-profiles/"+profile.ID, ownerToken, "")
@@ -233,10 +233,9 @@ func TestWorkspaceSiblingIDRoutesNotGuarded(t *testing.T) {
 // One registered GitHub App serves every workspace on a shared instance, and
 // the app JWT behind s.GitHubApp can mint an access token for ANY installation
 // of that app. The installation id in the path is GitHub's own opaque integer
-// and proves nothing on its own, so the ownership record is the whole of what
-// stands between workspace A and workspace B's repositories — which is why
-// every setup endpoint consults it FIRST, before the GitHub App is so much as
-// considered. The guard fails closed with 404 (anti-enumeration, matching
+// and proves nothing on its own. The ownership record is all that stands
+// between workspace A and workspace B's repositories, so every setup endpoint
+// consults it FIRST, before the GitHub App is considered. The guard fails closed with 404 (anti-enumeration, matching
 // ProjectAccessMiddleware), so an installation another workspace owns reads
 // exactly like one that has never existed.
 func TestCrossTenantGitHubInstallationIDOR(t *testing.T) {
@@ -290,7 +289,7 @@ func TestCrossTenantGitHubInstallationIDOR(t *testing.T) {
 
 	// The legitimate owner still passes the guard: its request proceeds to the
 	// next gate (no GitHub App is configured in this harness) rather than being
-	// turned away as not-found. This is the over-application regression guard —
+	// turned away as not-found. This is the over-application regression guard,
 	// a gate that 404s everyone protects nothing anyone can use.
 	t.Run("the owning workspace still reaches its installation", func(t *testing.T) {
 		code := do(t, s, http.MethodGet,

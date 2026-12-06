@@ -23,9 +23,9 @@ import (
 func TestConcurrentVoiceEditsLandOnceAndArchiveWhatTheyReplace(t *testing.T) {
 	s, wsID, _, _ := voiceWriteHarness(t)
 	ctx := t.Context()
-	profile := &coreprofile.VoiceProfile{ID: "vp-race", Scope: wsID, Name: "Docs", Version: 1}
-	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
-	base := voiceRevisionOf(t, s, profile.ID)
+	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1}
+	createVoiceProfile(t, s, profile)
+	base := voiceRevisionOf(t, s, wsID, profile.ID)
 
 	const writers = 8
 	codes := make([]int, writers)
@@ -55,10 +55,10 @@ func TestConcurrentVoiceEditsLandOnceAndArchiveWhatTheyReplace(t *testing.T) {
 	}
 	assert.Equal(t, 1, landed, "one edit lands on the version they all read")
 
-	stored, err := s.VoiceStore.GetProfile(ctx, profile.ID)
+	stored, err := s.voiceIn(wsID).GetProfile(ctx, profile.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 1+landed, stored.Version)
-	versions, err := s.VoiceStore.ListProfileVersions(ctx, profile.ID)
+	versions, err := s.voiceIn(wsID).ListProfileVersions(ctx, profile.ID)
 	require.NoError(t, err)
 	assert.Len(t, versions, landed, "every version an edit replaced is archived")
 }
@@ -68,9 +68,9 @@ func TestConcurrentVoiceEditsLandOnceAndArchiveWhatTheyReplace(t *testing.T) {
 func TestVoiceDeleteIsBasedOnARevision(t *testing.T) {
 	s, wsID, _, _ := voiceWriteHarness(t)
 	ctx := t.Context()
-	profile := &coreprofile.VoiceProfile{ID: "vp-del", Scope: wsID, Name: "Docs", Version: 1}
-	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
-	read := voiceRevisionOf(t, s, profile.ID)
+	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1}
+	createVoiceProfile(t, s, profile)
+	read := voiceRevisionOf(t, s, wsID, profile.ID)
 	c, rec := voiceRequest(s, http.MethodPut, `{"name":"Docs","description":"edited"}`, wsID, "member-b", "id", profile.ID)
 	require.NoError(t, s.HandleUpdateVoiceProfile(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -88,9 +88,9 @@ func TestVoiceDeleteIsBasedOnARevision(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusPreconditionRequired, del("/"))
 	assert.Equal(t, http.StatusConflict, del("/?base_revision="+read), "a delete made over a later edit is refused")
-	_, err := s.VoiceStore.GetProfile(ctx, profile.ID)
+	_, err := s.voiceIn(wsID).GetProfile(ctx, profile.ID)
 	require.NoError(t, err, "the profile stays")
-	assert.Equal(t, http.StatusNoContent, del("/?base_revision="+voiceRevisionOf(t, s, profile.ID)))
+	assert.Equal(t, http.StatusNoContent, del("/?base_revision="+voiceRevisionOf(t, s, wsID, profile.ID)))
 }
 
 // An update based on a revision a later edit replaced is refused, with the
@@ -98,9 +98,9 @@ func TestVoiceDeleteIsBasedOnARevision(t *testing.T) {
 func TestVoiceUpdateOnAnOlderRevisionIsRefused(t *testing.T) {
 	s, wsID, _, _ := voiceWriteHarness(t)
 	ctx := t.Context()
-	profile := &coreprofile.VoiceProfile{ID: "vp-stale", Scope: wsID, Name: "Docs", Version: 1}
-	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
-	read := voiceRevisionOf(t, s, profile.ID)
+	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: wsID, Name: "Docs", Version: 1}
+	createVoiceProfile(t, s, profile)
+	read := voiceRevisionOf(t, s, wsID, profile.ID)
 
 	put := func(body string) *httptest.ResponseRecorder {
 		c, rec := voiceRequest(s, http.MethodPut, body, wsID, "member-b", "id", profile.ID)
@@ -112,7 +112,7 @@ func TestVoiceUpdateOnAnOlderRevisionIsRefused(t *testing.T) {
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "voice_profile_changed")
 
-	stored, err := s.VoiceStore.GetProfile(ctx, profile.ID)
+	stored, err := s.voiceIn(wsID).GetProfile(ctx, profile.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "first", stored.Description, "a refused update writes nothing")
 }

@@ -144,7 +144,7 @@ func (s *Server) announceShipGatesForProject(ctx context.Context, projectID, str
 		return
 	}
 	gate := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID)
-	if err := applyShipStates(ctx, s.ContentStore, s.VoiceStore, proj.ID, stream, gate, stats); err != nil {
+	if err := applyShipStates(ctx, s.ContentStore, s.voiceIn(proj.WorkspaceID), proj.ID, stream, gate, stats); err != nil {
 		slog.WarnContext(ctx, "ship gate: could not derive the project's ship states", "project", projectID, "error", err)
 		return
 	}

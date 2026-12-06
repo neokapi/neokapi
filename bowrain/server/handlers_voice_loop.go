@@ -51,7 +51,7 @@ func (s *Server) HandleListCandidates(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	decisions, err := s.VoiceStore.ListRuleDecisions(ctx, profileID)
+	decisions, err := s.requestVoice(c).ListRuleDecisions(ctx, profileID)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -90,7 +90,7 @@ func (s *Server) HandleRejectSuggestedRule(c *echo.Context) error {
 		DecidedBy:       userID,
 		DecidedAt:       time.Now().UTC(),
 	}
-	if err := s.VoiceStore.RecordRuleDecision(c.Request().Context(), decision); err != nil {
+	if err := s.requestVoice(c).RecordRuleDecision(c.Request().Context(), decision); err != nil {
 		return serverErr(c, err)
 	}
 	s.publishVoiceRuleEvent(c, EventVoiceRuleRejected, platev.ContextActorPerson, platev.ContextOpDrop, wsID, userID, profileID, req.Term, req.Replacement)
@@ -107,10 +107,10 @@ type EvaluateRuleRequest struct {
 }
 
 // HandleEvaluateRulePromotion computes the blast radius of promoting a candidate
-// rule: it runs the workspace terms store's word rules over the project's stored
-// content with and without the rule, and reports how many blocks the change would newly
-// flag, what it resolves, and the per-item breakdown — the number a reviewer sees
-// before the rule lands. Nothing is persisted.
+// rule. It runs the workspace terms store's word rules over the project's stored
+// content with and without the rule. It reports how many blocks the change would
+// newly flag, what it resolves, and the per-item breakdown: the number a
+// reviewer sees before the rule lands. Nothing is persisted.
 func (s *Server) HandleEvaluateRulePromotion(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
 		return err
@@ -127,7 +127,7 @@ func (s *Server) HandleEvaluateRulePromotion(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	profile, err := s.VoiceStore.GetProfile(ctx, c.Param("id"))
+	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
 	if err != nil || !profileInRequestWorkspace(c, profile) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
 	}
@@ -229,7 +229,7 @@ func driftConfigFromQuery(c *echo.Context) (coreprofile.DriftConfig, int) {
 }
 
 // HandleGetVoiceDrift returns the current voice compliance drift analysis
-// for a project — the recent vs. baseline average and whether compliance has
+// for a project, the recent vs. baseline average and whether compliance has
 // drifted. Safe/read-only: it never fires an alert (use drift-check for that).
 func (s *Server) HandleGetVoiceDrift(c *echo.Context) error {
 	if s.VoiceStore == nil {
@@ -306,7 +306,7 @@ func (s *Server) maybeAutoPromote(ctx *echo.Context, profile *coreprofile.VoiceP
 			return "", false
 		}
 		// Skip if a human (or a prior auto-run) already decided this term.
-		if existing, _ := s.VoiceStore.GetRuleDecision(rctx, profile.ID, sug.Term); existing != nil {
+		if existing, _ := s.voiceIn(wsID).GetRuleDecision(rctx, profile.ID, sug.Term); existing != nil {
 			return "", false
 		}
 
@@ -319,7 +319,7 @@ func (s *Server) maybeAutoPromote(ctx *echo.Context, profile *coreprofile.VoiceP
 		if !changed {
 			return "", false
 		}
-		_ = s.VoiceStore.RecordRuleDecision(rctx, &coreprofile.RuleDecision{
+		_ = s.voiceIn(wsID).RecordRuleDecision(rctx, &coreprofile.RuleDecision{
 			ProfileID:       profile.ID,
 			Term:            sug.Term,
 			Replacement:     sug.Replacement,

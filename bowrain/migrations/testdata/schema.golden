@@ -1295,16 +1295,19 @@ voice_corrections.finding_id text NOT NULL DEFAULT ''::text
 voice_corrections.id text NOT NULL
 voice_corrections.original_text text NOT NULL
 voice_corrections.profile_id text NOT NULL
+voice_corrections.workspace_id text NOT NULL
 voice_profile_tags.created_at timestamp with time zone NOT NULL DEFAULT now()
 voice_profile_tags.created_by text NOT NULL DEFAULT ''::text
 voice_profile_tags.name text NOT NULL
 voice_profile_tags.profile_id text NOT NULL
 voice_profile_tags.version integer NOT NULL
+voice_profile_tags.workspace_id text NOT NULL
 voice_profile_versions.created_at timestamp with time zone NOT NULL DEFAULT now()
 voice_profile_versions.note text NOT NULL DEFAULT ''::text
 voice_profile_versions.profile_id text NOT NULL
 voice_profile_versions.snapshot jsonb NOT NULL
 voice_profile_versions.version integer NOT NULL
+voice_profile_versions.workspace_id text NOT NULL
 voice_profiles.autonomy jsonb NOT NULL DEFAULT '{}'::jsonb
 voice_profiles.channels jsonb NOT NULL DEFAULT '{}'::jsonb
 voice_profiles.constraints jsonb NOT NULL DEFAULT '[]'::jsonb
@@ -1324,6 +1327,25 @@ voice_profiles.updated_at timestamp with time zone NOT NULL DEFAULT now()
 voice_profiles.updated_by text NOT NULL DEFAULT ''::text
 voice_profiles.version integer NOT NULL DEFAULT 1
 voice_profiles.workspace_id text NOT NULL
+voice_profiles_legacy.autonomy jsonb NULL
+voice_profiles_legacy.channels jsonb NULL
+voice_profiles_legacy.constraints jsonb NULL
+voice_profiles_legacy.created_at timestamp with time zone NULL
+voice_profiles_legacy.created_by text NULL
+voice_profiles_legacy.description text NULL
+voice_profiles_legacy.examples jsonb NULL
+voice_profiles_legacy.id text NULL
+voice_profiles_legacy.locales jsonb NULL
+voice_profiles_legacy.min_score integer NULL
+voice_profiles_legacy.name text NULL
+voice_profiles_legacy.personas jsonb NULL
+voice_profiles_legacy.revision text NULL
+voice_profiles_legacy.style jsonb NULL
+voice_profiles_legacy.tone jsonb NULL
+voice_profiles_legacy.updated_at timestamp with time zone NULL
+voice_profiles_legacy.updated_by text NULL
+voice_profiles_legacy.version integer NULL
+voice_profiles_legacy.workspace_id text NULL
 voice_rule_decisions.auto boolean NOT NULL DEFAULT false
 voice_rule_decisions.concept_id text NOT NULL DEFAULT ''::text
 voice_rule_decisions.correction_count integer NOT NULL DEFAULT 0
@@ -1335,6 +1357,7 @@ voice_rule_decisions.promoted_version integer NOT NULL DEFAULT 0
 voice_rule_decisions.replacement text NOT NULL DEFAULT ''::text
 voice_rule_decisions.status text NOT NULL
 voice_rule_decisions.term text NOT NULL
+voice_rule_decisions.workspace_id text NOT NULL
 voice_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 voice_schema_migrations.description text NOT NULL
 voice_schema_migrations.identity text NOT NULL DEFAULT ''::text
@@ -1636,11 +1659,11 @@ version_blocks version_blocks_version_id_fkey FOREIGN KEY (version_id) REFERENCE
 versions versions_pkey PRIMARY KEY (id)
 versions versions_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 voice_corrections voice_corrections_pkey PRIMARY KEY (id)
-voice_profile_tags voice_profile_tags_pkey PRIMARY KEY (profile_id, name)
-voice_profile_versions voice_profile_versions_pkey PRIMARY KEY (profile_id, version)
-voice_profiles voice_profiles_pkey PRIMARY KEY (id)
+voice_profile_tags voice_profile_tags_pkey PRIMARY KEY (workspace_id, profile_id, name)
+voice_profile_versions voice_profile_versions_pkey PRIMARY KEY (workspace_id, profile_id, version)
+voice_profiles voice_profiles_pkey PRIMARY KEY (workspace_id, id)
 voice_profiles voice_profiles_workspace_id_name_key UNIQUE (workspace_id, name)
-voice_rule_decisions voice_rule_decisions_pkey PRIMARY KEY (profile_id, term)
+voice_rule_decisions voice_rule_decisions_pkey PRIMARY KEY (workspace_id, profile_id, term)
 voice_schema_migrations voice_schema_migrations_pkey PRIMARY KEY (version)
 voice_scores voice_scores_pkey PRIMARY KEY (id)
 workspace_invites workspace_invites_code_key UNIQUE (code)
@@ -1721,6 +1744,7 @@ CREATE INDEX idx_blocks_item_id ON public.blocks USING btree (project_id, stream
 CREATE INDEX idx_blocks_item_position ON public.blocks USING btree (project_id, stream, item_name, "position")
 CREATE INDEX idx_blocks_project ON public.blocks USING btree (project_id)
 CREATE INDEX idx_bvc_profile_dim ON public.voice_corrections USING btree (profile_id, dimension)
+CREATE INDEX idx_bvc_workspace_profile_dim ON public.voice_corrections USING btree (workspace_id, profile_id, dimension)
 CREATE INDEX idx_bvs_profile_score ON public.voice_scores USING btree (profile_id, score)
 CREATE INDEX idx_bvs_project_locale ON public.voice_scores USING btree (project_id, locale)
 CREATE INDEX idx_bvs_project_stream ON public.voice_scores USING btree (project_id, stream)
@@ -2058,11 +2082,11 @@ CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
 CREATE UNIQUE INDEX version_blocks_pkey ON public.version_blocks USING btree (version_id, block_id)
 CREATE UNIQUE INDEX versions_pkey ON public.versions USING btree (id)
 CREATE UNIQUE INDEX voice_corrections_pkey ON public.voice_corrections USING btree (id)
-CREATE UNIQUE INDEX voice_profile_tags_pkey ON public.voice_profile_tags USING btree (profile_id, name)
-CREATE UNIQUE INDEX voice_profile_versions_pkey ON public.voice_profile_versions USING btree (profile_id, version)
-CREATE UNIQUE INDEX voice_profiles_pkey ON public.voice_profiles USING btree (id)
+CREATE UNIQUE INDEX voice_profile_tags_pkey ON public.voice_profile_tags USING btree (workspace_id, profile_id, name)
+CREATE UNIQUE INDEX voice_profile_versions_pkey ON public.voice_profile_versions USING btree (workspace_id, profile_id, version)
+CREATE UNIQUE INDEX voice_profiles_pkey ON public.voice_profiles USING btree (workspace_id, id)
 CREATE UNIQUE INDEX voice_profiles_workspace_id_name_key ON public.voice_profiles USING btree (workspace_id, name)
-CREATE UNIQUE INDEX voice_rule_decisions_pkey ON public.voice_rule_decisions USING btree (profile_id, term)
+CREATE UNIQUE INDEX voice_rule_decisions_pkey ON public.voice_rule_decisions USING btree (workspace_id, profile_id, term)
 CREATE UNIQUE INDEX voice_schema_migrations_pkey ON public.voice_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX voice_scores_pkey ON public.voice_scores USING btree (id)
 CREATE UNIQUE INDEX workspace_invites_code_key ON public.workspace_invites USING btree (code)

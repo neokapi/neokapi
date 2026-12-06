@@ -164,36 +164,9 @@ func VoicesAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at
 // profiles here, so it reads what every machine holding the same operations
 // holds.
 func VoiceProfilesAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time) (map[string]*coreprofile.VoiceProfile, error) {
-	ops, err := projectOps(ctx, log, key, KindVoice, at)
+	fold, err := FoldVoice(ctx, log, key, at)
 	if err != nil {
 		return nil, err
 	}
-	held := map[string]*coreprofile.VoiceProfile{}
-	for _, op := range ops {
-		steps, _, err := decodeSteps(ctx, log, op)
-		if err != nil {
-			return nil, err
-		}
-		for _, s := range steps {
-			for _, prof := range append(slices.Clip(s.CreateProfiles), s.UpdateProfiles...) {
-				prev, ok := held[prof.ID]
-				if ok && sameProfile(prev, prof) {
-					continue
-				}
-				next := *prof
-				next.Version = 1
-				if ok {
-					next.Version = prev.Version + 1
-					if next.Constraints == nil {
-						next.Constraints = prev.Constraints
-					}
-				}
-				held[prof.ID] = &next
-			}
-			for _, id := range s.DeleteProfiles {
-				delete(held, id)
-			}
-		}
-	}
-	return held, nil
+	return fold.Profiles, nil
 }

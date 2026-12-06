@@ -21,8 +21,43 @@ type PostgresVoiceStore struct {
 	db *storage.PgDB
 	// tx is the transition this store was bound into, or nil for the pool. A
 	// push writes voice profiles and content in one transaction, so the same
-	// store has to be able to run either way — see storage.PgDB.Transition.
+	// store has to be able to run either way. See storage.PgDB.Transition.
 	tx storage.Runner
+	// ws is the workspace this store reads and writes profiles of
+	// (InWorkspace). A profile's id is its name slug, unique only within a
+	// workspace, so every read or write that names a profile by id needs one.
+	ws string
+}
+
+// ErrNoWorkspace is a read or write of a profile by id on a store that names
+// no workspace (InWorkspace). Profile ids are name slugs, unique only within a
+// workspace.
+var ErrNoWorkspace = errors.New("voice: a profile id names a profile only within a workspace (InWorkspace)")
+
+// ErrNoSlug is a profile name with no letter a to z or digit, which spells no
+// id.
+var ErrNoSlug = errors.New("voice: a profile name needs a letter a to z or a digit to spell its id")
+
+// ErrProfileExists is a create, or a rename, to an id the workspace holds.
+var ErrProfileExists = errors.New("voice: the workspace holds a profile with that id")
+
+// InWorkspace returns this store reading and writing the profiles of one
+// workspace. The receiver is left alone.
+func (s *PostgresVoiceStore) InWorkspace(workspaceID string) *PostgresVoiceStore {
+	scoped := *s
+	scoped.ws = workspaceID
+	return &scoped
+}
+
+// Workspace is the workspace this store is scoped to, empty for none.
+func (s *PostgresVoiceStore) Workspace() string { return s.ws }
+
+// workspace is the workspace an id-keyed statement filters by.
+func (s *PostgresVoiceStore) workspace() (string, error) {
+	if s.ws == "" {
+		return "", ErrNoWorkspace
+	}
+	return s.ws, nil
 }
 
 // Bind returns this store with its statements directed at tx, for a caller that
@@ -65,16 +100,27 @@ func (s *PostgresVoiceStore) Close() error {
 
 // profileColumns is the one column list every profile read selects, in the
 // order scanProfile scans. Spelled once because a column added to the table and
-// forgotten in one of the reads is invisible — the row still scans, the field
+// forgotten in one of the reads is invisible: the row still scans, the field
 // just comes back zero, which is exactly how min_score reached the API, the
 // wire and four UI surfaces while the store silently dropped it.
 const profileColumns = `id, workspace_id, name, description, tone, style, examples,
 	locales, channels, personas, autonomy, constraints, min_score, version, created_at, updated_at, created_by, updated_by`
 
 func (s *PostgresVoiceStore) CreateProfile(ctx context.Context, profile *coreprofile.VoiceProfile) error {
-	if profile.ID == "" {
-		profile.ID = id.New()
+	if s.ws != "" && profile.Scope == "" {
+		profile.Scope = s.ws
 	}
+	if profile.Scope == "" || (s.ws != "" && profile.Scope != s.ws) {
+		return fmt.Errorf("create voice profile %q: %w", profile.Name, ErrNoWorkspace)
+	}
+	slug := coreprofile.Slug(profile.Name)
+	if slug == "" {
+		return ErrNoSlug
+	}
+	if profile.ID != "" && profile.ID != slug {
+		return fmt.Errorf("create voice profile %q: its id is its name slug %q, not %q", profile.Name, slug, profile.ID)
+	}
+	profile.ID = slug
 	now := time.Now().UTC()
 	profile.CreatedAt = now
 	profile.UpdatedAt = now
@@ -124,6 +170,9 @@ func (s *PostgresVoiceStore) CreateProfile(ctx context.Context, profile *corepro
 		string(tone), string(style), string(examples),
 		string(locales), string(channels), string(personas), string(autonomy), string(constraints),
 		profile.MinScore, profile.Version, now, now, profile.CreatedBy, profile.UpdatedBy)
+	if isUniqueViolation(err) {
+		return ErrProfileExists
+	}
 	if err != nil {
 		return fmt.Errorf("insert voice profile: %w", err)
 	}
@@ -131,9 +180,13 @@ func (s *PostgresVoiceStore) CreateProfile(ctx context.Context, profile *corepro
 }
 
 func (s *PostgresVoiceStore) GetProfile(ctx context.Context, profileID string) (*coreprofile.VoiceProfile, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return nil, err
+	}
 	row := s.run().QueryRowContext(ctx,
 		`SELECT `+profileColumns+`
-		 FROM voice_profiles WHERE id = $1`, profileID)
+		 FROM voice_profiles WHERE workspace_id = $1 AND id = $2`, ws, profileID)
 	return scanProfile(row)
 }
 
@@ -156,14 +209,12 @@ func (s *PostgresVoiceStore) Revisions(ctx context.Context, ids []string) (map[s
 	if len(ids) == 0 {
 		return out, nil
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		placeholders[i] = fmt.Sprintf("$%d", i+1)
-		args[i] = id
+	ws, err := s.workspace()
+	if err != nil {
+		return nil, err
 	}
 	rows, err := s.run().QueryContext(ctx,
-		`SELECT id, revision FROM voice_profiles WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+		`SELECT id, revision FROM voice_profiles WHERE workspace_id = $1 AND id = ANY($2)`, ws, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read voice profile revisions: %w", err)
 	}
@@ -194,6 +245,14 @@ func (s *PostgresVoiceStore) UpdateProfileAt(ctx context.Context, profile *corep
 }
 
 func (s *PostgresVoiceStore) updateProfileAt(ctx context.Context, r storage.Runner, profile *coreprofile.VoiceProfile, base string) error {
+	ws, err := s.workspace()
+	if err != nil {
+		return err
+	}
+	slug := coreprofile.Slug(profile.Name)
+	if slug == "" {
+		return ErrNoSlug
+	}
 	// The row lock is the weakest an update takes (NO KEY UPDATE), so rows
 	// that only reference the profile (a version, a tag, a rule decision) do
 	// not hold it up. Only another update or delete of the profile does, and
@@ -203,9 +262,9 @@ func (s *PostgresVoiceStore) updateProfileAt(ctx context.Context, r storage.Runn
 	// wait as the transaction's own setting says. A writer whose wait ends
 	// finds out whether its revision is still current.
 	var current string
-	err := storage.BoundedLock(ctx, r, func() error {
+	err = storage.BoundedLock(ctx, r, func() error {
 		return r.QueryRowContext(ctx,
-			`SELECT revision FROM voice_profiles WHERE id = $1 FOR NO KEY UPDATE`, profile.ID).Scan(&current)
+			`SELECT revision FROM voice_profiles WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE`, ws, profile.ID).Scan(&current)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrProfileNotFound
@@ -220,7 +279,7 @@ func (s *PostgresVoiceStore) updateProfileAt(ctx context.Context, r storage.Runn
 		return storage.ErrStale
 	}
 	existing, err := scanProfile(r.QueryRowContext(ctx,
-		`SELECT `+profileColumns+` FROM voice_profiles WHERE id = $1`, profile.ID))
+		`SELECT `+profileColumns+` FROM voice_profiles WHERE workspace_id = $1 AND id = $2`, ws, profile.ID))
 	if err != nil {
 		return fmt.Errorf("get existing profile for versioning: %w", err)
 	}
@@ -234,11 +293,20 @@ func (s *PostgresVoiceStore) updateProfileAt(ctx context.Context, r storage.Runn
 		return fmt.Errorf("snapshot voice profile: %w", err)
 	}
 	if _, err := r.ExecContext(ctx,
-		`INSERT INTO voice_profile_versions (profile_id, version, snapshot, note, created_at)
-		 VALUES ($1, $2, $3, $4, NOW())`,
-		existing.ID, existing.Version, string(snapshotJSON),
+		`INSERT INTO voice_profile_versions (workspace_id, profile_id, version, snapshot, note, created_at)
+		 VALUES ($1, $2, $3, $4, $5, NOW())`,
+		ws, existing.ID, existing.Version, string(snapshotJSON),
 		profile.VersionNote); err != nil {
 		return fmt.Errorf("archive voice profile version %d: %w", existing.Version, err)
+	}
+	// A rename moves the profile to the id its new name spells, with its
+	// versions, as a checkout's store keys it.
+	if slug != existing.ID {
+		if _, err := r.ExecContext(ctx,
+			`UPDATE voice_profile_versions SET profile_id = $3 WHERE workspace_id = $1 AND profile_id = $2`,
+			ws, existing.ID, slug); err != nil {
+			return fmt.Errorf("move voice profile versions: %w", err)
+		}
 	}
 
 	now := time.Now().UTC()
@@ -282,12 +350,15 @@ func (s *PostgresVoiceStore) updateProfileAt(ctx context.Context, r storage.Runn
 		`UPDATE voice_profiles
 		 SET name=$1, description=$2, tone=$3, style=$4, examples=$5,
 		     locales=$6, channels=$7, personas=$8, autonomy=$9, constraints=$10, min_score=$11,
-		     version=$12, updated_at=$13, revision=$15, updated_by=$16
-		 WHERE id=$14`,
+		     version=$12, updated_at=$13, revision=$15, updated_by=$16, id=$18
+		 WHERE workspace_id=$17 AND id=$14`,
 		profile.Name, profile.Description,
 		string(tone), string(style), string(examples),
 		string(locales), string(channels), string(personas), string(autonomy), string(constraints),
-		profile.MinScore, profile.Version, now, profile.ID, storage.NewRevision(), profile.UpdatedBy)
+		profile.MinScore, profile.Version, now, profile.ID, storage.NewRevision(), profile.UpdatedBy, ws, slug)
+	if isUniqueViolation(err) {
+		return ErrProfileExists
+	}
 	if err != nil {
 		return fmt.Errorf("update voice profile: %w", err)
 	}
@@ -298,13 +369,18 @@ func (s *PostgresVoiceStore) updateProfileAt(ctx context.Context, r storage.Runn
 	if n == 0 {
 		return ErrProfileNotFound
 	}
+	profile.ID = slug
 	return nil
 }
 
 // DeleteProfileAt removes the profile when it is still at revision base: one
 // that changed since is storage.ErrStale, one that is gone ErrProfileNotFound.
 func (s *PostgresVoiceStore) DeleteProfileAt(ctx context.Context, profileID, base string) error {
-	res, err := s.run().ExecContext(ctx, `DELETE FROM voice_profiles WHERE id = $1 AND revision = $2`, profileID, base)
+	ws, err := s.workspace()
+	if err != nil {
+		return err
+	}
+	res, err := s.run().ExecContext(ctx, `DELETE FROM voice_profiles WHERE workspace_id = $1 AND id = $2 AND revision = $3`, ws, profileID, base)
 	if err != nil {
 		return fmt.Errorf("delete voice profile: %w", err)
 	}
@@ -316,7 +392,7 @@ func (s *PostgresVoiceStore) DeleteProfileAt(ctx context.Context, profileID, bas
 		return nil
 	}
 	var one int
-	err = s.run().QueryRowContext(ctx, `SELECT 1 FROM voice_profiles WHERE id = $1`, profileID).Scan(&one)
+	err = s.run().QueryRowContext(ctx, `SELECT 1 FROM voice_profiles WHERE workspace_id = $1 AND id = $2`, ws, profileID).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrProfileNotFound
 	}
@@ -327,7 +403,11 @@ func (s *PostgresVoiceStore) DeleteProfileAt(ctx context.Context, profileID, bas
 }
 
 func (s *PostgresVoiceStore) DeleteProfile(ctx context.Context, profileID string) error {
-	res, err := s.run().ExecContext(ctx, `DELETE FROM voice_profiles WHERE id=$1`, profileID)
+	ws, err := s.workspace()
+	if err != nil {
+		return err
+	}
+	res, err := s.run().ExecContext(ctx, `DELETE FROM voice_profiles WHERE workspace_id = $1 AND id = $2`, ws, profileID)
 	if err != nil {
 		return fmt.Errorf("delete voice profile: %w", err)
 	}
@@ -396,8 +476,8 @@ func (s *PostgresVoiceStore) StoreScore(ctx context.Context, score *coreprofile.
 }
 
 // GetScores returns the persisted scores for a project, newest first. An empty
-// locale means ALL locales — the project-wide read the score endpoints and the
-// voice rollup use — not "rows stored with an empty locale".
+// locale means ALL locales, the project-wide read the score endpoints and the
+// voice rollup use, and never "rows stored with an empty locale".
 func (s *PostgresVoiceStore) GetScores(ctx context.Context, projectID string, loc model.LocaleID) ([]*coreprofile.StoredScore, error) {
 	query := `SELECT id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
 		 FROM voice_scores WHERE project_id = $1 AND locale = $2
@@ -453,6 +533,10 @@ func (s *PostgresVoiceStore) GetScoreTrends(ctx context.Context, projectID strin
 // ---------------------------------------------------------------------------
 
 func (s *PostgresVoiceStore) StoreCorrection(ctx context.Context, correction *coreprofile.Correction) error {
+	ws, err := s.workspace()
+	if err != nil {
+		return err
+	}
 	if correction.ID == "" {
 		correction.ID = id.New()
 	}
@@ -460,12 +544,12 @@ func (s *PostgresVoiceStore) StoreCorrection(ctx context.Context, correction *co
 		correction.CorrectedAt = time.Now().UTC()
 	}
 
-	_, err := s.run().ExecContext(ctx,
-		`INSERT INTO voice_corrections (id, profile_id, block_id, dimension, original_text, corrected_text, finding_id, corrected_by, corrected_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+	_, err = s.run().ExecContext(ctx,
+		`INSERT INTO voice_corrections (id, profile_id, block_id, dimension, original_text, corrected_text, finding_id, corrected_by, corrected_at, workspace_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		correction.ID, correction.ProfileID, correction.BlockID,
 		string(correction.Dimension), correction.OriginalText, correction.CorrectedText,
-		correction.FindingID, correction.CorrectedBy, correction.CorrectedAt)
+		correction.FindingID, correction.CorrectedBy, correction.CorrectedAt, ws)
 	if err != nil {
 		return fmt.Errorf("insert brand correction: %w", err)
 	}
@@ -476,8 +560,8 @@ func (s *PostgresVoiceStore) GetSuggestedRules(ctx context.Context, workspaceID 
 	rows, err := s.run().QueryContext(ctx,
 		`SELECT c.original_text, c.corrected_text, COUNT(*) AS cnt, c.dimension
 		 FROM voice_corrections c
-		 JOIN voice_profiles p ON p.id = c.profile_id
-		 WHERE p.workspace_id = $1
+		 JOIN voice_profiles p ON p.workspace_id = c.workspace_id AND p.id = c.profile_id
+		 WHERE c.workspace_id = $1
 		 GROUP BY c.original_text, c.corrected_text, c.dimension
 		 HAVING COUNT(*) >= $2
 		 ORDER BY cnt DESC`, workspaceID, minCount)
@@ -538,8 +622,7 @@ func (s *PostgresVoiceStore) collectDecisionConcepts(ctx context.Context, worksp
 	rows, err := s.run().QueryContext(ctx,
 		`SELECT d.term, d.concept_id
 		 FROM voice_rule_decisions d
-		 JOIN voice_profiles p ON p.id = d.profile_id
-		 WHERE p.workspace_id = $1 AND d.concept_id <> ''`, workspaceID)
+		 WHERE d.workspace_id = $1 AND d.concept_id <> ''`, workspaceID)
 	if err != nil {
 		return fmt.Errorf("load rule-decision concepts: %w", err)
 	}
@@ -559,14 +642,18 @@ func (s *PostgresVoiceStore) collectDecisionConcepts(ctx context.Context, worksp
 // ---------------------------------------------------------------------------
 
 func (s *PostgresVoiceStore) RecordRuleDecision(ctx context.Context, d *coreprofile.RuleDecision) error {
+	ws, err := s.workspace()
+	if err != nil {
+		return err
+	}
 	if d.DecidedAt.IsZero() {
 		d.DecidedAt = time.Now().UTC()
 	}
-	_, err := s.run().ExecContext(ctx,
+	_, err = s.run().ExecContext(ctx,
 		`INSERT INTO voice_rule_decisions
-		   (profile_id, term, replacement, dimension, status, correction_count, promoted_version, auto, concept_id, decided_by, decided_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-		 ON CONFLICT (profile_id, term) DO UPDATE SET
+		   (profile_id, term, replacement, dimension, status, correction_count, promoted_version, auto, concept_id, decided_by, decided_at, workspace_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		 ON CONFLICT (workspace_id, profile_id, term) DO UPDATE SET
 		   replacement = EXCLUDED.replacement,
 		   dimension = EXCLUDED.dimension,
 		   status = EXCLUDED.status,
@@ -577,7 +664,7 @@ func (s *PostgresVoiceStore) RecordRuleDecision(ctx context.Context, d *coreprof
 		   decided_by = EXCLUDED.decided_by,
 		   decided_at = EXCLUDED.decided_at`,
 		d.ProfileID, d.Term, d.Replacement, string(d.Dimension), string(d.Status),
-		d.CorrectionCount, d.PromotedVersion, d.Auto, d.ConceptID, d.DecidedBy, d.DecidedAt)
+		d.CorrectionCount, d.PromotedVersion, d.Auto, d.ConceptID, d.DecidedBy, d.DecidedAt, ws)
 	if err != nil {
 		return fmt.Errorf("record rule decision: %w", err)
 	}
@@ -585,9 +672,13 @@ func (s *PostgresVoiceStore) RecordRuleDecision(ctx context.Context, d *coreprof
 }
 
 func (s *PostgresVoiceStore) GetRuleDecision(ctx context.Context, profileID, term string) (*coreprofile.RuleDecision, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return nil, err
+	}
 	row := s.run().QueryRowContext(ctx,
 		`SELECT profile_id, term, replacement, dimension, status, correction_count, promoted_version, auto, concept_id, decided_by, decided_at
-		 FROM voice_rule_decisions WHERE profile_id = $1 AND LOWER(term) = LOWER($2)`, profileID, term)
+		 FROM voice_rule_decisions WHERE workspace_id = $3 AND profile_id = $1 AND LOWER(term) = LOWER($2)`, profileID, term, ws)
 	var d coreprofile.RuleDecision
 	var dim, status string
 	if err := row.Scan(&d.ProfileID, &d.Term, &d.Replacement, &dim, &status,
@@ -603,9 +694,13 @@ func (s *PostgresVoiceStore) GetRuleDecision(ctx context.Context, profileID, ter
 }
 
 func (s *PostgresVoiceStore) ListRuleDecisions(ctx context.Context, profileID string) ([]*coreprofile.RuleDecision, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.run().QueryContext(ctx,
 		`SELECT profile_id, term, replacement, dimension, status, correction_count, promoted_version, auto, concept_id, decided_by, decided_at
-		 FROM voice_rule_decisions WHERE profile_id = $1 ORDER BY decided_at DESC`, profileID)
+		 FROM voice_rule_decisions WHERE workspace_id = $2 AND profile_id = $1 ORDER BY decided_at DESC`, profileID, ws)
 	if err != nil {
 		return nil, fmt.Errorf("list rule decisions: %w", err)
 	}
@@ -630,9 +725,13 @@ func (s *PostgresVoiceStore) ListRuleDecisions(ctx context.Context, profileID st
 // ---------------------------------------------------------------------------
 
 func (s *PostgresVoiceStore) ListProfileVersions(ctx context.Context, profileID string) ([]*coreprofile.ProfileVersion, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.run().QueryContext(ctx,
 		`SELECT profile_id, version, snapshot, note, created_at
-		 FROM voice_profile_versions WHERE profile_id = $1 ORDER BY version DESC`, profileID)
+		 FROM voice_profile_versions WHERE workspace_id = $2 AND profile_id = $1 ORDER BY version DESC`, profileID, ws)
 	if err != nil {
 		return nil, fmt.Errorf("list profile versions: %w", err)
 	}
@@ -654,11 +753,15 @@ func (s *PostgresVoiceStore) ListProfileVersions(ctx context.Context, profileID 
 }
 
 func (s *PostgresVoiceStore) GetProfileVersion(ctx context.Context, profileID string, version int) (*coreprofile.ProfileVersion, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return nil, err
+	}
 	var v coreprofile.ProfileVersion
 	var snapshotJSON string
-	err := s.run().QueryRowContext(ctx,
+	err = s.run().QueryRowContext(ctx,
 		`SELECT profile_id, version, snapshot, note, created_at
-		 FROM voice_profile_versions WHERE profile_id = $1 AND version = $2`, profileID, version).
+		 FROM voice_profile_versions WHERE workspace_id = $3 AND profile_id = $1 AND version = $2`, profileID, version, ws).
 		Scan(&v.ProfileID, &v.Version, &snapshotJSON, &v.Note, &v.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("profile version not found: %s v%d", profileID, version)
@@ -673,9 +776,13 @@ func (s *PostgresVoiceStore) GetProfileVersion(ctx context.Context, profileID st
 }
 
 func (s *PostgresVoiceStore) GetProfileAtTag(ctx context.Context, profileID, tagName string) (*coreprofile.VoiceProfile, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return nil, err
+	}
 	var version int
-	err := s.run().QueryRowContext(ctx,
-		`SELECT version FROM voice_profile_tags WHERE profile_id = $1 AND name = $2`, profileID, tagName).
+	err = s.run().QueryRowContext(ctx,
+		`SELECT version FROM voice_profile_tags WHERE workspace_id = $3 AND profile_id = $1 AND name = $2`, profileID, tagName, ws).
 		Scan(&version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("profile tag not found: %s/%s", profileID, tagName)
@@ -696,13 +803,17 @@ func (s *PostgresVoiceStore) GetProfileAtTag(ctx context.Context, profileID, tag
 // ---------------------------------------------------------------------------
 
 func (s *PostgresVoiceStore) CreateProfileTag(ctx context.Context, tag *coreprofile.ProfileTag) error {
+	ws, err := s.workspace()
+	if err != nil {
+		return err
+	}
 	if tag.CreatedAt.IsZero() {
 		tag.CreatedAt = time.Now().UTC()
 	}
-	_, err := s.run().ExecContext(ctx,
-		`INSERT INTO voice_profile_tags (profile_id, name, version, created_by, created_at)
-		 VALUES ($1, $2, $3, $4, $5)`,
-		tag.ProfileID, tag.Name, tag.Version, tag.CreatedBy, tag.CreatedAt)
+	_, err = s.run().ExecContext(ctx,
+		`INSERT INTO voice_profile_tags (workspace_id, profile_id, name, version, created_by, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6)`,
+		ws, tag.ProfileID, tag.Name, tag.Version, tag.CreatedBy, tag.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("create profile tag: %w", err)
 	}
@@ -710,9 +821,13 @@ func (s *PostgresVoiceStore) CreateProfileTag(ctx context.Context, tag *coreprof
 }
 
 func (s *PostgresVoiceStore) ListProfileTags(ctx context.Context, profileID string) ([]*coreprofile.ProfileTag, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.run().QueryContext(ctx,
 		`SELECT profile_id, name, version, created_by, created_at
-		 FROM voice_profile_tags WHERE profile_id = $1 ORDER BY name`, profileID)
+		 FROM voice_profile_tags WHERE workspace_id = $2 AND profile_id = $1 ORDER BY name`, profileID, ws)
 	if err != nil {
 		return nil, fmt.Errorf("list profile tags: %w", err)
 	}
@@ -730,8 +845,12 @@ func (s *PostgresVoiceStore) ListProfileTags(ctx context.Context, profileID stri
 }
 
 func (s *PostgresVoiceStore) DeleteProfileTag(ctx context.Context, profileID, tagName string) error {
+	ws, err := s.workspace()
+	if err != nil {
+		return err
+	}
 	res, err := s.run().ExecContext(ctx,
-		`DELETE FROM voice_profile_tags WHERE profile_id = $1 AND name = $2`, profileID, tagName)
+		`DELETE FROM voice_profile_tags WHERE workspace_id = $3 AND profile_id = $1 AND name = $2`, profileID, tagName, ws)
 	if err != nil {
 		return fmt.Errorf("delete profile tag: %w", err)
 	}
@@ -807,7 +926,7 @@ func scanProfile(row scanner) (*coreprofile.VoiceProfile, error) {
 		&p.MinScore, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.CreatedBy, &p.UpdatedBy)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("voice profile not found")
+			return nil, ErrProfileNotFound
 		}
 		return nil, fmt.Errorf("scan voice profile: %w", err)
 	}

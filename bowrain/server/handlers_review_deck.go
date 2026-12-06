@@ -300,7 +300,7 @@ func (s *Server) classifyDeck(ctx context.Context, wsID string, decks store.Revi
 		}
 		if gate == nil {
 			gate = s.resolveTermGate(ctx, proj, q.Stream, wsID)
-			scored = latestVoiceScores(ctx, s.VoiceStore, proj.ID, q.Stream)[string(locale.Normalize(targetLoc))]
+			scored = latestVoiceScores(ctx, s.projectVoice(ctx, proj.ID), proj.ID, q.Stream)[string(locale.Normalize(targetLoc))]
 		}
 		ids := make([]string, 0, len(entries))
 		for _, e := range entries {

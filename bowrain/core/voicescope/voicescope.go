@@ -70,7 +70,7 @@ type WorkspaceDefault interface {
 // the effective profile through the hierarchical ladder. An explicit profile ID
 // short-circuits the store reads and always wins; otherwise the project,
 // stream, and collection bindings and the workspace default are consulted in
-// specificity order. Returns (nil, nil) when nothing is bound at any level —
+// specificity order. Returns (nil, nil) when nothing is bound at any level,
 // the same "no profile" outcome callers already handle.
 //
 // Store-read failures for a scope are non-fatal: that rung is simply skipped,
@@ -87,17 +87,38 @@ func Resolve(ctx context.Context, cs ScopeStore, wd WorkspaceDefault, bs corepro
 		Channel:           sc.Channel,
 		Persona:           sc.Persona,
 	}
+	workspaceID := sc.WorkspaceID
 	if sc.ExplicitProfileID == "" {
-		populateContext(ctx, cs, wd, &rc, sc)
+		workspaceID = populateContext(ctx, cs, wd, &rc, sc)
+	} else if workspaceID == "" && cs != nil && sc.ProjectID != "" {
+		if p, err := cs.GetProject(ctx, sc.ProjectID); err == nil && p != nil {
+			workspaceID = p.WorkspaceID
+		}
 	}
-	return coreprofile.ResolveProfileFromContext(ctx, rc, bs)
+	return coreprofile.ResolveProfileFromContext(ctx, rc, InWorkspace(bs, workspaceID))
+}
+
+// WorkspaceScoped is a voice store whose profile ids are unique only within a
+// workspace: the platform keys a profile by its name slug, as a checkout does.
+type WorkspaceScoped interface {
+	ScopedTo(workspaceID string) coreprofile.Store
+}
+
+// InWorkspace is bs reading the profiles of one workspace when it keys them
+// by workspace (WorkspaceScoped), and bs as it is otherwise.
+func InWorkspace(bs coreprofile.Store, workspaceID string) coreprofile.Store {
+	if scoped, ok := bs.(WorkspaceScoped); ok {
+		return scoped.ScopedTo(workspaceID)
+	}
+	return bs
 }
 
 // populateContext fills rc's Project/Stream/Collection maps and workspace
 // default from the stores. The project is read first so its WorkspaceID can
 // stand in for an unspecified Scope.WorkspaceID (the common case in surfaces
-// that only know the project).
-func populateContext(ctx context.Context, cs ScopeStore, wd WorkspaceDefault, rc *coreprofile.ResolveContext, sc Scope) {
+// that only know the project). It returns the workspace the profiles resolve
+// in.
+func populateContext(ctx context.Context, cs ScopeStore, wd WorkspaceDefault, rc *coreprofile.ResolveContext, sc Scope) string {
 	workspaceID := sc.WorkspaceID
 
 	if cs != nil && sc.ProjectID != "" {
@@ -124,4 +145,5 @@ func populateContext(ctx context.Context, cs ScopeStore, wd WorkspaceDefault, rc
 			rc.RootProfileID = id
 		}
 	}
+	return workspaceID
 }

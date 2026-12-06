@@ -5,17 +5,24 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bvoice "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/bowrain/voicewrite"
+	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// voiceRevisionOf is a profile's current revision, the base a client that
-// read it names when it writes.
-func voiceRevisionOf(t *testing.T, s *Server, id string) string {
+// voiceRevisionOf is the current revision of a profile of workspace wsID,
+// the base a client that read it names when it writes.
+func voiceRevisionOf(t *testing.T, s *Server, wsID, id string) string {
 	t.Helper()
-	store, ok := s.VoiceStore.(voiceRevisions)
+	store, ok := s.voiceIn(wsID).(voiceRevisions)
 	require.True(t, ok, "the voice store keeps revisions")
 	revs, err := store.Revisions(t.Context(), []string{id})
 	require.NoError(t, err)
@@ -30,7 +37,7 @@ func voiceRevisionNamed(t *testing.T, s *Server, wsID, name string) string {
 	require.NoError(t, err)
 	for _, p := range profiles {
 		if strings.EqualFold(p.Name, name) {
-			return voiceRevisionOf(t, s, p.ID)
+			return voiceRevisionOf(t, s, wsID, p.ID)
 		}
 	}
 	return ""
@@ -51,12 +58,51 @@ func withBaseRevision(t *testing.T, body, base string) string {
 	return string(out)
 }
 
-// updateVoiceProfileAt writes p through the store on its current revision.
+// createVoiceProfile creates p as the server's own write (writeVoiceProfile),
+// recorded in the projects' logs where the workspace keeps them.
+func createVoiceProfile(t *testing.T, s *Server, p *coreprofile.VoiceProfile) {
+	t.Helper()
+	res, err := s.writeVoiceProfile(t.Context(), p.Scope, voicewrite.Write{
+		After: p, Actor: contextop.Actor{Kind: contextop.ActorPerson}, Note: "written by the test",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, res.Profile)
+	p.ID = res.Profile.ID
+}
+
+// updateVoiceProfileAt writes p as a write made before the ledger recorded
+// voice writes. Where the workspace's rows are what its projects' logs fold to,
+// it is a voice.write in a segment of the server's own in each bound project's
+// log, with no edit record. Otherwise it writes the row on its current
+// revision.
 func updateVoiceProfileAt(ctx context.Context, t *testing.T, s *Server, p *coreprofile.VoiceProfile) error {
 	t.Helper()
-	store, ok := s.VoiceStore.(interface {
+	vs, vok := s.VoiceStore.(*bvoice.PostgresVoiceStore)
+	cs, cok := postgresContentStore(s.ContentStore)
+	if vok && cok && vs.DB() == cs.DB() {
+		projected, err := s.voiceLog(p.Scope, cs).Projected(ctx, cs.DB())
+		require.NoError(t, err)
+		if projected {
+			projects, err := cs.LedgerReadsOn(cs.DB()).WorkspaceProjects(ctx, p.Scope)
+			require.NoError(t, err)
+			put := coreprofile.Authored(p)
+			put.ID = coreprofile.Slug(p.Name)
+			at := time.Now()
+			for _, proj := range projects {
+				op, err := projector.VoiceWrite(workspace.ProjectKey(proj.Key), at, projector.Origin{By: "test"}, []*coreprofile.VoiceProfile{put}, nil)
+				require.NoError(t, err)
+				op.ID = workspace.NewOpID(at, "")
+				data, err := workspace.EncodeSegment([]workspace.Op{op})
+				require.NoError(t, err)
+				require.NoError(t, cs.PutContextObjects(ctx, proj.ID, platstore.Pusher{},
+					[]platstore.ContextObject{{Name: workspace.SegmentName(voicewrite.Writer, op.ID), Data: data}}))
+			}
+			return s.materializeVoice(ctx, p.Scope)
+		}
+	}
+	store, ok := s.voiceIn(p.Scope).(interface {
 		UpdateProfileAt(ctx context.Context, p *coreprofile.VoiceProfile, base string) error
 	})
 	require.True(t, ok, "the voice store checks the revision an update names")
-	return store.UpdateProfileAt(ctx, p, voiceRevisionOf(t, s, p.ID))
+	return store.UpdateProfileAt(ctx, p, voiceRevisionOf(t, s, p.Scope, p.ID))
 }

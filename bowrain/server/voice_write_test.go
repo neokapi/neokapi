@@ -15,6 +15,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	bvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/id"
@@ -60,7 +61,7 @@ func voiceRequest(s *Server, method, body, wsID, userID string, params ...string
 			if params[i] != "id" {
 				continue
 			}
-			if store, ok := s.VoiceStore.(voiceRevisions); ok {
+			if store, ok := s.voiceIn(wsID).(voiceRevisions); ok {
 				if revs, err := store.Revisions(context.Background(), []string{params[i+1]}); err == nil {
 					target = "/?base_revision=" + revs[params[i+1]]
 				}
@@ -142,11 +143,22 @@ type voiceStoreStep struct {
 }
 
 // ownerProfile stores a profile the owner wrote before the ledger recorded
-// voice writes: it is in the store, and no operation names it.
+// voice writes: a row kept under a server id, which the seed moves into the
+// projects' logs as the server's own write, under its name slug. No edit
+// record names it.
 func ownerProfile(t *testing.T, s *Server, wsID, owner string) *coreprofile.VoiceProfile {
 	t.Helper()
-	p := &coreprofile.VoiceProfile{ID: id.New(), Name: "Docs", Scope: wsID, CreatedBy: owner}
-	require.NoError(t, s.VoiceStore.CreateProfile(t.Context(), p))
+	ctx := t.Context()
+	vs, ok := s.VoiceStore.(*bvoice.PostgresVoiceStore)
+	require.True(t, ok)
+	_, err := vs.DB().ExecContext(ctx,
+		`INSERT INTO voice_profiles_legacy (id, workspace_id, name, description, tone, style, examples, locales, channels, personas, autonomy, constraints, min_score, version, created_at, updated_at, created_by, updated_by, revision)
+		 VALUES ($1, $2, 'Docs', '', '{}', '{}', '[]', '{}', '{}', '{}', '{}', '[]', 0, 1, NOW(), NOW(), $3, $3, 'r')`,
+		id.New(), wsID, owner)
+	require.NoError(t, err)
+	require.NoError(t, s.materializeVoice(ctx, wsID))
+	p, err := s.voiceIn(wsID).GetProfile(ctx, "docs")
+	require.NoError(t, err)
 	return p
 }
 
@@ -264,7 +276,7 @@ func TestVoiceProfileWrites_RecordOneLedgerOperation(t *testing.T) {
 				return
 			}
 			require.Len(t, step.Put, 1)
-			stored, err := s.VoiceStore.GetProfile(t.Context(), profileID)
+			stored, err := s.voiceIn(wsID).GetProfile(t.Context(), profileID)
 			require.NoError(t, err)
 			assert.Equal(t, coreprofile.Slug(stored.Name), step.Put[0].ID)
 			assert.Equal(t, stored.Name, step.Put[0].Name)
@@ -329,7 +341,7 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 	// A push from a claude-code shell adds a third: the client's operation
 	// is in the project's ledger, and the push writes the profile carrying
 	// its id, so no second operation is recorded.
-	before, err := s.VoiceStore.GetProfile(ctx, profile.ID)
+	before, err := s.voiceIn(wsID).GetProfile(ctx, profile.ID)
 	require.NoError(t, err)
 	after := *before
 	after.Style.ProhibitedPatterns = append(append([]coreprofile.Pattern{}, before.Style.ProhibitedPatterns...),
@@ -340,8 +352,8 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 		put: func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
 			return objects.PutContextObjects(ctx, projectID, pushedBy, []platstore.ContextObject{obj})
 		}}
-	res, err := voicewrite.Apply(ctx, s.VoiceStore, ledger, voicewrite.Write{
-		Before: before, After: &after, Base: voiceRevisionOf(t, s, profile.ID), Actor: contextop.Actor{Kind: contextop.ActorPerson},
+	res, err := voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, voicewrite.Write{
+		Before: before, After: &after, Base: voiceRevisionOf(t, s, wsID, profile.ID), Actor: contextop.Actor{Kind: contextop.ActorPerson},
 		PushedBy: platstore.Member("member-b"), Note: "pushed with `kapi push`", Recorded: clientOp,
 	})
 	require.NoError(t, err)
@@ -423,7 +435,7 @@ func voiceRequestBase(s *Server, method, body, wsID string, params ...string) st
 			id = params[i+1]
 		}
 	}
-	store, ok := s.VoiceStore.(voiceRevisions)
+	store, ok := s.voiceIn(wsID).(voiceRevisions)
 	if !ok {
 		return body
 	}

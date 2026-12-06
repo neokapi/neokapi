@@ -10,6 +10,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/bowrain/voicelog"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -59,6 +60,13 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 			}
 			if voice != nil {
 				st.Voice = voice.Bind(tx)
+				st.VoiceLog = func(workspaceID string) *voicelog.Log {
+					g := &termslog.Gate{}
+					if gate != nil {
+						g = gate(workspaceID)
+					}
+					return &voicelog.Log{WorkspaceID: workspaceID, Content: content, Gate: g}
+				}
 			}
 			if ks != nil {
 				st.Knowledge = ks.Bind(tx)

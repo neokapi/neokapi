@@ -10,16 +10,17 @@ import (
 // registerPrompts registers voice prompt templates on the MCP server.
 //
 // Prompts:
-//   - write_in_voice   — write content in voice
-//   - rewrite_in_voice — rewrite text to match voice
-//   - check_draft      — check draft against guidelines
+//   - write_in_voice: write content in voice
+//   - rewrite_in_voice: rewrite text to match voice
+//   - check_draft: check draft against guidelines
 func (s *MCPServer) registerPrompts() {
-	// write_in_voice — write new content in a voice.
+	// write_in_voice: write new content in a voice.
 	s.server.AddPrompt(
 		&mcp.Prompt{
 			Name:        "write_in_voice",
 			Description: "Write new content following a voice profile's guidelines.",
 			Arguments: []*mcp.PromptArgument{
+				{Name: "workspace_id", Description: "the workspace the voice profile belongs to", Required: true},
 				{Name: "profile_id", Description: "the voice profile ID", Required: true},
 				{Name: "topic", Description: "the topic or subject to write about", Required: true},
 				{Name: "content_type", Description: "the type of content (e.g., blog post, email, social media)", Required: false},
@@ -29,12 +30,13 @@ func (s *MCPServer) registerPrompts() {
 		s.handleWriteInVoice,
 	)
 
-	// rewrite_in_voice — rewrite existing text to match a voice.
+	// rewrite_in_voice: rewrite existing text to match a voice.
 	s.server.AddPrompt(
 		&mcp.Prompt{
 			Name:        "rewrite_in_voice",
 			Description: "Rewrite existing text to match a voice profile's tone, style, and vocabulary.",
 			Arguments: []*mcp.PromptArgument{
+				{Name: "workspace_id", Description: "the workspace the voice profile belongs to", Required: true},
 				{Name: "profile_id", Description: "the voice profile ID", Required: true},
 				{Name: "text", Description: "the text to rewrite", Required: true},
 				{Name: "locale", Description: "target locale for locale-specific voice adjustments", Required: false},
@@ -44,12 +46,13 @@ func (s *MCPServer) registerPrompts() {
 		s.handleRewriteInVoicePrompt,
 	)
 
-	// check_draft — check a draft against voice guidelines.
+	// check_draft: check a draft against voice guidelines.
 	s.server.AddPrompt(
 		&mcp.Prompt{
 			Name:        "check_draft",
 			Description: "Check a draft against voice guidelines and suggest improvements.",
 			Arguments: []*mcp.PromptArgument{
+				{Name: "workspace_id", Description: "the workspace the voice profile belongs to", Required: true},
 				{Name: "profile_id", Description: "the voice profile ID", Required: true},
 				{Name: "draft", Description: "the draft text to check", Required: true},
 				{Name: "locale", Description: "target locale for locale-specific checks", Required: false},
@@ -65,9 +68,9 @@ func (s *MCPServer) handleWriteInVoice(ctx context.Context, req *mcp.GetPromptRe
 	contentType := req.Params.Arguments["content_type"]
 	locale := req.Params.Arguments["locale"]
 
-	profile, err := s.voiceStore.GetProfile(ctx, profileID)
+	profile, err := s.workspaceProfile(ctx, req.Params.Arguments["workspace_id"], extraCaller(req.GetExtra()), profileID)
 	if err != nil {
-		return nil, fmt.Errorf("get profile: %w", err)
+		return nil, err
 	}
 
 	resolved := resolveProfile(profile, locale, "")
@@ -96,9 +99,9 @@ func (s *MCPServer) handleRewriteInVoicePrompt(ctx context.Context, req *mcp.Get
 	locale := req.Params.Arguments["locale"]
 	channel := req.Params.Arguments["channel"]
 
-	profile, err := s.voiceStore.GetProfile(ctx, profileID)
+	profile, err := s.workspaceProfile(ctx, req.Params.Arguments["workspace_id"], extraCaller(req.GetExtra()), profileID)
 	if err != nil {
-		return nil, fmt.Errorf("get profile: %w", err)
+		return nil, err
 	}
 
 	resolved := resolveProfile(profile, locale, channel)
@@ -121,9 +124,9 @@ func (s *MCPServer) handleCheckDraft(ctx context.Context, req *mcp.GetPromptRequ
 	draft := req.Params.Arguments["draft"]
 	locale := req.Params.Arguments["locale"]
 
-	profile, err := s.voiceStore.GetProfile(ctx, profileID)
+	profile, err := s.workspaceProfile(ctx, req.Params.Arguments["workspace_id"], extraCaller(req.GetExtra()), profileID)
 	if err != nil {
-		return nil, fmt.Errorf("get profile: %w", err)
+		return nil, err
 	}
 
 	resolved := resolveProfile(profile, locale, "")

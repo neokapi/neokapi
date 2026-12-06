@@ -51,6 +51,7 @@ func TestPostgresVoiceStore_ProfileVersioning(t *testing.T) {
 	ctx := t.Context()
 
 	p := newTestProfile("ws-ver", "Acme")
+	store = store.InWorkspace(p.Scope)
 	require.NoError(t, store.CreateProfile(ctx, p))
 	require.NotEmpty(t, p.ID)
 	require.Equal(t, 1, p.Version, "CreateProfile pins the baseline at version 1")
@@ -158,6 +159,7 @@ func TestPostgresVoiceStore_VersionsCarryNoAuthor(t *testing.T) {
 			assert.Zero(t, columns, "a version row carries no author")
 
 			p := newTestProfile("ws-noauthor", "Acme")
+			store = store.InWorkspace(p.Scope)
 			require.NoError(t, store.CreateProfile(ctx, p))
 			p.Name = "Acme Edited"
 			require.NoError(t, store.UpdateProfileAt(ctx, p, revisionOf(t, store, p.ID)))
@@ -170,17 +172,16 @@ func TestPostgresVoiceStore_VersionsCarryNoAuthor(t *testing.T) {
 }
 
 // TestPostgresVoiceStore_MinScoreRoundTrips pins the profile's own compliance bar
-// onto every read the store answers. min_score was declared on the model, sent
-// on the wire, and read by four UI surfaces, but the store's column list never
-// carried it: every profile came back with the zero value, so ComplianceBar
-// answered the default 80 for every workspace no matter what was authored, and
-// the ship gate judged a min_score-90 profile at 80. A missing column does not
-// fail a scan — it just returns a zero — so only a round-trip catches it.
+// onto every read the store answers. A column missing from the store's column
+// list fails no scan; the field comes back zero. ComplianceBar then answers the
+// default 80 whatever was authored, and the ship gate judges a min_score-90
+// profile at 80. Only a round trip catches it.
 func TestPostgresVoiceStore_MinScoreRoundTrips(t *testing.T) {
 	store := newVoiceStore(t)
 	ctx := t.Context()
 
 	p := newTestProfile("ws-bar", "Strict")
+	store = store.InWorkspace(p.Scope)
 	p.MinScore = 90
 	require.NoError(t, store.CreateProfile(ctx, p))
 
@@ -210,7 +211,7 @@ func TestPostgresVoiceStore_MinScoreRoundTrips(t *testing.T) {
 	assert.Equal(t, coreprofile.DefaultMinScore, got.ComplianceBar())
 
 	// A profile that never set a bar reads back as unset, not as the default
-	// baked into the column — the two are different states on the wire.
+	// baked into the column, the two are different states on the wire.
 	plain := newTestProfile("ws-bar", "Default")
 	require.NoError(t, store.CreateProfile(ctx, plain))
 	got, err = store.GetProfile(ctx, plain.ID)
@@ -227,6 +228,7 @@ func TestPostgresVoiceStore_RuleDecisions(t *testing.T) {
 	ctx := t.Context()
 
 	p := newTestProfile("ws-dec", "Acme")
+	store = store.InWorkspace(p.Scope)
 	require.NoError(t, store.CreateProfile(ctx, p))
 
 	t0 := time.Now().UTC().Truncate(time.Second)
@@ -305,6 +307,7 @@ func TestPostgresVoiceStore_PromotionClosedLoop(t *testing.T) {
 	ctx := t.Context()
 
 	p := newTestProfile("ws-loop", "Acme")
+	store = store.InWorkspace(p.Scope)
 	require.NoError(t, store.CreateProfile(ctx, p))
 
 	// Three corrections of the same utilize→use edit.
@@ -360,6 +363,7 @@ func TestPostgresVoiceStore_Tags(t *testing.T) {
 	ctx := t.Context()
 
 	p := newTestProfile("ws-tag", "Acme")
+	store = store.InWorkspace(p.Scope)
 	require.NoError(t, store.CreateProfile(ctx, p))
 
 	// Edit once so version 1 gets archived (tags can only resolve archived versions).
@@ -428,8 +432,8 @@ func storeScore(t *testing.T, store *PostgresVoiceStore, project, id, locale str
 
 // TestPostgresVoiceStore_GetScoresEmptyLocale pins the recently-fixed empty-locale
 // contract: GetScores with an empty locale means ALL locales (the project-wide
-// read), newest-first — including a row that happens to be stored with an empty
-// locale — and is NOT "only rows stored with an empty locale". A non-empty locale
+// read), newest-first: including a row that happens to be stored with an empty
+// locale: and is NOT "only rows stored with an empty locale". A non-empty locale
 // filters (case-insensitively, at the normalized boundary), and results are
 // scoped to the project.
 func TestPostgresVoiceStore_GetScoresEmptyLocale(t *testing.T) {
@@ -528,13 +532,14 @@ func TestPostgresVoiceStore_ScoresByStreamAndTrends(t *testing.T) {
 func TestPostgresVoiceStore_ConstraintsPersist(t *testing.T) {
 	store := newVoiceStore(t)
 	p := newTestProfile("ws-constraints", "Constraints")
+	store = store.InWorkspace(p.Scope)
 	p.Constraints = []coreprofile.Constraint{{ID: "assurance", Version: 1, Source: "facts.md", Statement: "No risk-free promises", Kind: coreprofile.ConstraintProhibitedPattern, Regex: "risk-free"}}
 	require.NoError(t, store.CreateProfile(t.Context(), p))
 	got, err := store.GetProfile(t.Context(), p.ID)
 	require.NoError(t, err)
 	assert.Equal(t, p.Constraints, got.Constraints)
 	got.Constraints = nil
-	got.Name = "Older client edit"
+	got.Description = "Older client edit"
 	require.NoError(t, store.UpdateProfileAt(t.Context(), got, revisionOf(t, store, got.ID)))
 	got, err = store.GetProfile(t.Context(), p.ID)
 	require.NoError(t, err)

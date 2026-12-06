@@ -19,6 +19,7 @@ func TestUpdateProfileAt_LockBoundEndsWithTheLockStatement(t *testing.T) {
 	ctx := t.Context()
 
 	p := newTestProfile("ws-bound", "Bound")
+	store = store.InWorkspace(p.Scope)
 	require.NoError(t, store.CreateProfile(ctx, p))
 	revs, err := store.Revisions(ctx, []string{p.ID})
 	require.NoError(t, err)

@@ -57,16 +57,15 @@ type pendingReviewResponse struct {
 
 // HandleListPendingReview pages the translation review queue. One indexed
 // query answers what the review session once assembled client-side with a
-// blocks fetch per item — minutes of "gathering" at dogfood scale, and only
+// blocks fetch per item, minutes of "gathering" at dogfood scale, and only
 // ever the first dashboard page of it.
 //
 // The optional `collection` query parameter narrows the queue to one
 // collection's items, server-side. PRESENCE of the key is the filter, not its
-// value: `?collection=` selects the items in no collection — the ungrouped
-// bucket the dashboard rollups name — which is a scope of its own and not the
-// absence of one. A reviewer arriving from a collection card used to get the
-// project's whole queue and filter it in the browser over a bounded slice, so a
-// collection larger than the slice showed fewer entries than its card counted.
+// value: `?collection=` selects the items in no collection, the ungrouped
+// bucket the dashboard rollups name, which is a scope of its own and not the
+// absence of one. The filter runs on the server, so a collection larger than a
+// page shows every entry its card counts.
 func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -154,16 +153,16 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		}
 	}
 
-	// The two bars beyond the rule-based checks that approve-passing applies,
-	// resolved ONCE for the page: the terminology gate (one terms snapshot + a
-	// voice profile per locale, then offline per block) and the project's
-	// persisted voice scores (one read, latest per block+locale, each paired with
-	// the bar of the profile that produced it). Both are the same helpers
-	// shipstate.go uses, so the queue's verdict is the predicate the bulk pass
-	// will actually apply.
+	// The two bars beyond the rule-based checks that approve-passing applies are
+	// resolved ONCE for the page. One is the terminology gate: one terms snapshot
+	// and a voice profile per locale, then offline per block. The other is the
+	// project's persisted voice scores: one read, latest per block and locale,
+	// each paired with the bar of the profile that produced it. Both are the
+	// helpers shipstate.go uses, so the queue's verdict is the predicate the bulk
+	// pass applies.
 	wsID, _ := c.Get("workspace_id").(string)
 	gate := s.resolveTermGate(ctx, proj, streamParam(c), wsID)
-	scores := latestVoiceScores(ctx, s.VoiceStore, pid, streamParam(c))
+	scores := latestVoiceScores(ctx, s.projectVoice(ctx, pid), pid, streamParam(c))
 
 	entries := make([]pendingReviewEntry, 0, len(refs))
 	for _, r := range refs {

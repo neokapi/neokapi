@@ -689,6 +689,11 @@
     }
   },
   "voice_schema_migrations": {
+    "10": {
+      "description": "voice profile ids are name slugs within a workspace",
+      "identity": "2cfcf9b6adfa5017123f21a13724c00c",
+      "names": ["voice profile ids are name slugs within a workspace"]
+    },
     "5": {
       "description": "voice baseline (folds 1-4) + shared constraints",
       "identity": "0f69bc74654badb6d1c02b6aaecb68a2",

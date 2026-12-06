@@ -14,19 +14,19 @@ import (
 
 // registerPhase1Tools registers the basic voice tools.
 func (s *MCPServer) registerPhase1Tools() {
-	// check_vocabulary — validate text against brand terms.
+	// check_vocabulary: validate text against brand terms.
 	mcp.AddTool(s.server, &mcp.Tool{
 		Name:        "check_vocabulary",
 		Description: "Check text against the word rules of the workspace terms store and the patterns of a voice profile. Returns forbidden and competitor term violations with suggested replacements. Prefer retrieving the guidance first (get_voice_guide) and writing to it. This reports what a rule caught after the fact.",
 	}, s.handleCheckVocabulary)
 
-	// list_profiles — list available voice profiles in a workspace.
+	// list_profiles: list available voice profiles in a workspace.
 	mcp.AddTool(s.server, &mcp.Tool{
 		Name:        "list_profiles",
 		Description: "Context discovery: list the profiles this workspace holds: the named bundles of coordinates content is written under (audience, surface, register, market). Start here when you do not yet know which profile governs the content at hand.",
 	}, s.handleListProfiles)
 
-	// get_voice_guide — formatted voice guide for LLM consumption.
+	// get_voice_guide: formatted voice guide for LLM consumption.
 	mcp.AddTool(s.server, &mcp.Tool{
 		Name:        "get_voice_guide",
 		Description: "Context retrieval: get the voice guidance that applies under a profile, formatted for a model to read. Includes tone, style rules, vocabulary constraints, and examples. Retrieve this BEFORE generating content, not after a check fails.",
@@ -35,9 +35,10 @@ func (s *MCPServer) registerPhase1Tools() {
 
 // checkVocabularyInput is the input for the check_vocabulary tool.
 type checkVocabularyInput struct {
-	ProfileID string `json:"profile_id" jsonschema:"the voice profile ID to check against"`
-	Text      string `json:"text" jsonschema:"the text to validate"`
-	Locale    string `json:"locale,omitempty" jsonschema:"optional locale for locale-specific overrides"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"the workspace the voice profile belongs to"`
+	ProfileID   string `json:"profile_id" jsonschema:"the voice profile ID to check against"`
+	Text        string `json:"text" jsonschema:"the text to validate"`
+	Locale      string `json:"locale,omitempty" jsonschema:"optional locale for locale-specific overrides"`
 }
 
 // checkVocabularyOutput is the output for the check_vocabulary tool.
@@ -47,9 +48,9 @@ type checkVocabularyOutput struct {
 }
 
 func (s *MCPServer) handleCheckVocabulary(ctx context.Context, req *mcp.CallToolRequest, input checkVocabularyInput) (*mcp.CallToolResult, checkVocabularyOutput, error) {
-	profile, err := s.voiceStore.GetProfile(ctx, input.ProfileID)
+	profile, err := s.workspaceProfile(ctx, input.WorkspaceID, callerID(req), input.ProfileID)
 	if err != nil {
-		return nil, checkVocabularyOutput{}, fmt.Errorf("get profile: %w", err)
+		return nil, checkVocabularyOutput{}, err
 	}
 
 	if input.Locale != "" {
@@ -109,9 +110,10 @@ func (s *MCPServer) handleListProfiles(ctx context.Context, req *mcp.CallToolReq
 
 // getVoiceGuideInput is the input for the get_voice_guide tool.
 type getVoiceGuideInput struct {
-	ProfileID string `json:"profile_id" jsonschema:"the voice profile ID"`
-	Locale    string `json:"locale,omitempty" jsonschema:"optional locale for locale-specific overrides"`
-	Channel   string `json:"channel,omitempty" jsonschema:"optional channel for channel-specific overrides"`
+	WorkspaceID string `json:"workspace_id" jsonschema:"the workspace the voice profile belongs to"`
+	ProfileID   string `json:"profile_id" jsonschema:"the voice profile ID"`
+	Locale      string `json:"locale,omitempty" jsonschema:"optional locale for locale-specific overrides"`
+	Channel     string `json:"channel,omitempty" jsonschema:"optional channel for channel-specific overrides"`
 }
 
 // getVoiceGuideOutput is the output for the get_voice_guide tool.
@@ -120,9 +122,9 @@ type getVoiceGuideOutput struct {
 }
 
 func (s *MCPServer) handleGetVoiceGuide(ctx context.Context, req *mcp.CallToolRequest, input getVoiceGuideInput) (*mcp.CallToolResult, getVoiceGuideOutput, error) {
-	profile, err := s.voiceStore.GetProfile(ctx, input.ProfileID)
+	profile, err := s.workspaceProfile(ctx, input.WorkspaceID, callerID(req), input.ProfileID)
 	if err != nil {
-		return nil, getVoiceGuideOutput{}, fmt.Errorf("get profile: %w", err)
+		return nil, getVoiceGuideOutput{}, err
 	}
 
 	resolved := coreprofile.ResolveProfile(profile, model.LocaleID(input.Locale), input.Channel, "")
