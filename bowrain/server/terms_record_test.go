@@ -26,7 +26,7 @@ func withPostgresTerms(t *testing.T, s *Server) *bstore.PostgresStore {
 	require.True(t, ok)
 	s.wsStores.termsFactory = nil
 	s.wsStores.pgDB = cs.DB()
-	s.wsStores.termsRecorder = termsRecorder(cs, cs.DB())
+	s.wsStores.termsRecorder = s.termsRecorder(cs, cs.DB())
 	return cs
 }
 

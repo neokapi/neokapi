@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -28,14 +29,18 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 	if err := sqlterms.MigratePostgres(ctx, db); err != nil {
 		return nil, err
 	}
-	// A push's terms writes are recorded in the logs of the projects they
-	// reach, on the push's transaction (termslog).
-	rec := &termslog.Log{Content: content}
 	return func(ctx context.Context, fn func(PushStores) error) error {
 		return db.Transition(ctx, func(tx storage.Runner) error {
 			st := PushStores{
 				Content: content.Bind(tx),
-				Terms: func(_ context.Context, slug string) (terms.Store, error) {
+				// A push's terms writes are recorded in the logs of the
+				// projects of the pushed project's workspace, on the push's
+				// transaction (termslog).
+				Terms: func(_ context.Context, slug, workspaceID string) (terms.Store, error) {
+					if workspaceID == "" {
+						return nil, errors.New("open the terms store: the project names no workspace")
+					}
+					rec := &termslog.Log{WorkspaceID: workspaceID, Content: content}
 					return sqlterms.ForWorkspace(db, slug).Bind(tx).WithRecorder(rec), nil
 				},
 			}

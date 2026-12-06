@@ -44,10 +44,12 @@ type PushStores struct {
 	Content store.PushApplier
 	// Voice holds the workspace's voice profiles the context reconcile writes.
 	Voice coreprofile.Store
-	// Terms opens a workspace's terms store on the transaction, by slug. Nil
+	// Terms opens a workspace's terms store on the transaction, by slug, with
+	// its writes recorded in the logs of the projects of the workspace whose
+	// id is workspaceID, which the caller read from the project's own row. Nil
 	// when the deployment cannot put terms in the transaction, in which case
 	// a push carrying terminology edits is refused.
-	Terms func(ctx context.Context, workspaceSlug string) (terms.Store, error)
+	Terms func(ctx context.Context, workspaceSlug, workspaceID string) (terms.Store, error)
 	// Knowledge records the change-set a push proposes. Nil like Terms.
 	Knowledge knowledge.Store
 }

@@ -300,7 +300,7 @@ func runWorker(dbURL string) error {
 		// carries a verdict fails rather than landing ungoverned.
 		translationDeps.ReviewAuthority = auth.NewReviewAuthority(authStore)
 	}
-	translationDeps.TermsResolver = newWorkerTermsResolver(pgdb, &termslog.Log{Content: pgCS})
+	translationDeps.TermsResolver = newWorkerTermsResolver(pgdb, pgCS, authStore)
 
 	// Product analytics (epic 018): the worker emits content_pushed after sync
 	// push processing. Keyless deployments stay silent (nil tracker). Mirrors
@@ -793,8 +793,10 @@ func (a *workerWorkspaceDefault) WorkspaceVoiceProfileID(ctx context.Context, wo
 // a translation without terminology rather than failing.
 //
 // Every write through a resolved store is recorded in the operation log of
-// the projects it reaches (termslog).
-func newWorkerTermsResolver(pgdb *storage.PgDB, rec sqlterms.Recorder) jobs.TermsResolver {
+// the projects of the workspace the slug resolves to through the auth store
+// (termslog.ResolveWorkspace). Without the auth store no workspace resolves,
+// and every job runs without terminology rather than writing terms unrecorded.
+func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, workspaces *auth.PostgresAuthStore) jobs.TermsResolver {
 	var cache sync.Map // workspaceSlug -> fwterms.Terminology
 	return jobs.TermsResolverFunc(func(workspaceSlug string) (fwterms.Terminology, error) {
 		if v, ok := cache.Load(workspaceSlug); ok {
@@ -804,7 +806,14 @@ func newWorkerTermsResolver(pgdb *storage.PgDB, rec sqlterms.Recorder) jobs.Term
 		if err != nil {
 			return nil, err
 		}
-		tb := opened.WithRecorder(rec)
+		if workspaces == nil {
+			return nil, errors.New("the auth store is unavailable, so terms writes cannot be recorded")
+		}
+		wsID, err := termslog.ResolveWorkspace(context.Background(), workspaces, workspaceSlug)
+		if err != nil {
+			return nil, err
+		}
+		tb := opened.WithRecorder(&termslog.Log{WorkspaceID: wsID, Content: content})
 		actual, _ := cache.LoadOrStore(workspaceSlug, fwterms.Terminology(tb))
 		return actual.(fwterms.Terminology), nil
 	})

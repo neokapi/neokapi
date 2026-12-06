@@ -633,7 +633,7 @@ func NewServer(cfg Config) *Server {
 			s.SweepStore = pg.Sweep
 			s.wsStores.pgDB = pg.DB
 			if pgStore, ok := pg.Content.(*bstore.PostgresStore); ok {
-				s.wsStores.termsRecorder = termsRecorder(pgStore, pg.DB)
+				s.wsStores.termsRecorder = s.termsRecorder(pgStore, pg.DB)
 			}
 			pgSQL := pg.DB.DB // embedded *sql.DB
 			// Workspace-scoped AI provider configs (Epic 004), sealed at rest with

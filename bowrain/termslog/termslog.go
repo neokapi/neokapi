@@ -19,9 +19,11 @@ package termslog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -35,9 +37,13 @@ import (
 // (workspace.SegmentName), as the server's other writes to the log are.
 const Writer = "bowrain"
 
-// Log records terms writes in the logs of a workspace's projects, held in the
-// content store's database.
+// Log records terms writes in the logs of one workspace's projects, held in
+// the content store's database.
 type Log struct {
+	// WorkspaceID is the id of the workspace whose terms store this records,
+	// resolved by the caller through the workspace lookup. Only the projects
+	// filed under this id are recorded in; a slug is never matched here.
+	WorkspaceID string
 	// Content is the content store whose database holds the projects and
 	// their logs.
 	Content *bstore.PostgresStore
@@ -51,12 +57,15 @@ type Log struct {
 var _ sqlterms.Recorder = (*Log)(nil)
 
 // RecordTerms implements sqlterms.Recorder.
-func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, ws string, w sqlterms.Write) error {
+func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, w sqlterms.Write) error {
+	if l.WorkspaceID == "" {
+		return errors.New("termslog: the recorder names no workspace")
+	}
 	q := tx
 	if l.Pool != nil {
 		q = l.Pool
 	}
-	projects, err := l.Content.LedgerReadsOn(q).WorkspaceProjects(ctx, ws)
+	projects, err := l.Content.LedgerReadsOn(q).WorkspaceProjects(ctx, l.WorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -116,4 +125,28 @@ func Scoped(w sqlterms.Write, projectID string) projector.TermsChange {
 		}
 	}
 	return out
+}
+
+// Workspaces finds a workspace by its slug or by its id.
+type Workspaces interface {
+	GetWorkspaceBySlug(ctx context.Context, slug string) (*platauth.Workspace, error)
+	GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error)
+}
+
+// ResolveWorkspace returns the id of the one workspace whose terms store is
+// keyed by key. The server keys a workspace's terms by its slug, and by its id
+// only for a workspace that has no slug. The slug is looked up first, so a
+// slug that spells another workspace's id names the workspace that owns the
+// slug; an id is accepted only when that workspace has no slug of its own.
+func ResolveWorkspace(ctx context.Context, ws Workspaces, key string) (string, error) {
+	if key == "" {
+		return "", errors.New("termslog: no workspace named")
+	}
+	if w, err := ws.GetWorkspaceBySlug(ctx, key); err == nil && w != nil {
+		return w.ID, nil
+	}
+	if w, err := ws.GetWorkspace(ctx, key); err == nil && w != nil && w.Slug == "" {
+		return w.ID, nil
+	}
+	return "", fmt.Errorf("termslog: no workspace keys its terms by %q", key)
 }

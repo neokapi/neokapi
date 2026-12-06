@@ -52,7 +52,7 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 	}
 	opened, err := sqlterms.NewPostgresStoreFromDB(db, "harbour")
 	require.NoError(t, err)
-	return cs, opened.WithRecorder(&termslog.Log{Content: cs})
+	return cs, opened.WithRecorder(&termslog.Log{WorkspaceID: "ws-harbour", Content: cs})
 }
 
 // logOf reads a project's log as segments of its key.

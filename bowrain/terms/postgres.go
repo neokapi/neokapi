@@ -40,9 +40,10 @@ type PostgresStore struct {
 // every project the write reaches, as the terms.write operation a checkout
 // records for the same write (core/projector.TermsWrite). It runs on tx, the
 // transaction that makes the write, so the rows and their record commit
-// together or not at all.
+// together or not at all. A recorder is bound to the one workspace whose store
+// it records, by the workspace's id, which the caller resolved.
 type Recorder interface {
-	RecordTerms(ctx context.Context, tx storage.Runner, workspace string, w Write) error
+	RecordTerms(ctx context.Context, tx storage.Runner, w Write) error
 }
 
 // Write is one write the store made: the change a terms.write operation
@@ -66,7 +67,7 @@ func (tb *PostgresStore) record(ctx context.Context, tx storage.Runner, w Write)
 	if tb.recorder == nil || w.Empty() {
 		return nil
 	}
-	if err := tb.recorder.RecordTerms(ctx, tx, tb.workspaceID, w); err != nil {
+	if err := tb.recorder.RecordTerms(ctx, tx, w); err != nil {
 		return fmt.Errorf("record the terms write: %w", err)
 	}
 	return nil

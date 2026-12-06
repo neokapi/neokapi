@@ -49,24 +49,24 @@ type ContextProject struct {
 	Key string
 }
 
-// WorkspaceProjects returns the projects of a workspace that are not archived,
-// with their context keys, in id order. The workspace is named by its slug or
-// its id, as the workspace's terms are keyed by either.
-func (r LedgerReads) WorkspaceProjects(ctx context.Context, workspace string) ([]ContextProject, error) {
+// WorkspaceProjects returns the projects of the workspace with id workspaceID
+// that are not archived, with their context keys, in id order. The id is
+// matched alone: a caller holding a slug resolves it to the workspace's id
+// first, so a slug that spells another workspace's id reads nothing of it.
+func (r LedgerReads) WorkspaceProjects(ctx context.Context, workspaceID string) ([]ContextProject, error) {
 	rows, err := r.q.QueryContext(ctx, `
-		SELECT p.id, p.context_key FROM projects p
-		WHERE p.archived = FALSE AND (p.workspace_id = $1
-		   OR p.workspace_id IN (SELECT w.id FROM workspaces w WHERE w.slug = $1))
-		ORDER BY p.id`, workspace)
+		SELECT id, context_key FROM projects
+		WHERE archived = FALSE AND workspace_id = $1
+		ORDER BY id`, workspaceID)
 	if err != nil {
-		return nil, fmt.Errorf("list the projects of workspace %s: %w", workspace, err)
+		return nil, fmt.Errorf("list the projects of workspace %s: %w", workspaceID, err)
 	}
 	defer rows.Close()
 	var out []ContextProject
 	for rows.Next() {
 		var p ContextProject
 		if err := rows.Scan(&p.ID, &p.Key); err != nil {
-			return nil, fmt.Errorf("list the projects of workspace %s: %w", workspace, err)
+			return nil, fmt.Errorf("list the projects of workspace %s: %w", workspaceID, err)
 		}
 		out = append(out, p)
 	}
