@@ -345,6 +345,22 @@ export interface ContentText {
   truncated?: boolean;
 }
 
+/**
+ * The nodes one feed entry affected (GET /:ws/:id/feed/:entry/touched): the
+ * blocks a push wrote, the blocks a review roll-up decided on, or for a
+ * context change the collections it re-governs and the blocks that hold its
+ * term. `floor` marks a count that is a lower bound.
+ */
+export interface FeedTouched {
+  entry: string;
+  kind: string;
+  total: number;
+  floor?: boolean;
+  offset?: number;
+  items: NavItem[];
+  notes: string[];
+}
+
 /** The ways a block can be like another. A wording match is approximate. */
 export type SimilarMode = "point" | "wording" | "terms";
 
