@@ -175,7 +175,7 @@ func TestReadModel_AnUnboundProjectKeepsTheRowsAsWritten(t *testing.T) {
 		ID: "p-web", Name: "web", DefaultSourceLanguage: "en", WorkspaceID: "ws-harbour", Properties: map[string]string{},
 	}))
 	rec := tb.RecorderOf().(*termslog.Log)
-	projected, err := rec.Projected(ctx, cs.DB())
+	projected, err := rec.Projected(ctx, tb)
 	require.NoError(t, err)
 	assert.False(t, projected)
 

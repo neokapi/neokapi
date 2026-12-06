@@ -249,3 +249,70 @@ func (tb *PostgresStore) lockWorkspace(ctx context.Context, tx storage.Runner) e
 	}
 	return nil
 }
+
+// Held is the workspace's terms as the rows hold them, the shadow namespace
+// included: every concept with its stream and revision, and every relation
+// with its stream. It is what a fold of the logs is checked against before it
+// replaces the rows.
+func (tb *PostgresStore) Held(ctx context.Context) (Projection, error) {
+	var out Projection
+	type held struct{ stream, revision string }
+	byID := map[string]held{}
+	rows, err := tb.run().QueryContext(ctx, `SELECT id, stream, revision FROM tb_concepts WHERE workspace_id = $1 ORDER BY id`, tb.workspaceID)
+	if err != nil {
+		return out, fmt.Errorf("read the concepts held: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		var h held
+		if err := rows.Scan(&id, &h.stream, &h.revision); err != nil {
+			_ = rows.Close()
+			return out, fmt.Errorf("read the concepts held: %w", err)
+		}
+		ids = append(ids, id)
+		byID[id] = h
+	}
+	if err := rows.Close(); err != nil {
+		return out, err
+	}
+	concepts, err := tb.scanConcepts(ctx, ids)
+	if err != nil {
+		return out, err
+	}
+	for _, c := range concepts {
+		h := byID[c.ID]
+		out.Concepts = append(out.Concepts, ProjectedConcept{Concept: c, Stream: h.stream, Revision: h.revision})
+	}
+	relRows, err := tb.run().QueryContext(ctx, `
+		SELECT id, source_id, target_id, relation, note, valid_from, valid_to, tags, created_at
+		FROM tb_relations WHERE workspace_id = $1 ORDER BY id`, tb.workspaceID)
+	if err != nil {
+		return out, fmt.Errorf("read the relations held: %w", err)
+	}
+	rels, err := pgScanRelations(relRows, nil)
+	_ = relRows.Close()
+	if err != nil {
+		return out, err
+	}
+	streams := map[string]string{}
+	srows, err := tb.run().QueryContext(ctx, `SELECT id, stream FROM tb_relations WHERE workspace_id = $1`, tb.workspaceID)
+	if err != nil {
+		return out, fmt.Errorf("read the relations held: %w", err)
+	}
+	for srows.Next() {
+		var id, stream string
+		if err := srows.Scan(&id, &stream); err != nil {
+			_ = srows.Close()
+			return out, err
+		}
+		streams[id] = stream
+	}
+	if err := srows.Close(); err != nil {
+		return out, err
+	}
+	for _, r := range rels {
+		out.Relations = append(out.Relations, ProjectedRelation{Relation: r, Stream: streams[r.ID]})
+	}
+	return out, nil
+}
