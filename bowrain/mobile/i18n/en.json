@@ -1240,5 +1240,45 @@
     "noneWith": "No other term shares a block with it",
     "statBlocks": "blocks",
     "statPlaces": "places"
+  },
+  "why": {
+    "title": "Why this?",
+    "link": "Why this?",
+    "voice": "Voice",
+    "term": "Term",
+    "terms": "Terms",
+    "length": "Length",
+    "upTo_one": "Up to {{count}} character",
+    "upTo_other": "Up to {{count}} characters",
+    "kept": "Kept as is",
+    "lastTime": "Last time",
+    "unavailable": "Not available here",
+    "nothing": "Nothing governs this block yet",
+    "openInExplore": "Open in Explore"
+  },
+  "decision": {
+    "stale": "Approved under another context",
+    "approvedUnder": "Approved under",
+    "now": "Now",
+    "none": "none",
+    "voiceLine": "Voice: {{voice}}",
+    "termsLine_one": "{{count}} term",
+    "termsLine_other": "{{count}} terms",
+    "change": {
+      "point": "Place: {{from}} → {{to}}",
+      "voice": "Voice: {{from}} → {{to}}",
+      "terms": "Term {{subject}}: {{from}} → {{to}}",
+      "constraints": "Limit: {{from}} → {{to}}"
+    },
+    "sendBack": "Send back",
+    "redraft": "Re-draft",
+    "redraftUnavailable": "Re-drafting from here is not available yet",
+    "status": {
+      "approved": "Approved",
+      "rejected": "Sent back",
+      "established": "Approved",
+      "translated": "Translated",
+      "draft": "Draft"
+    }
   }
 }

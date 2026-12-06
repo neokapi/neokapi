@@ -47,6 +47,7 @@ export function ReviewCard({
   sourceLanguage,
   where,
   onDetails,
+  onWhy,
 }: {
   card: DeckCard;
   sourceLanguage: string;
@@ -54,6 +55,8 @@ export function ReviewCard({
   where?: string[];
   /** Opens the details sheet; without it the footer is plain text. */
   onDetails?: () => void;
+  /** Opens the "Why this?" sheet: what governs the card's text. */
+  onWhy?: () => void;
 }) {
   const { t } = useTranslation();
   const muted = useCSSVariable("--color-muted-foreground") as string | undefined;
@@ -151,6 +154,16 @@ export function ReviewCard({
               <Text className="text-foreground text-sm">{n.text}</Text>
             </View>
           ))}
+          {onWhy ? (
+            <Pressable
+              testID="card-why-this"
+              accessibilityRole="button"
+              onPress={onWhy}
+              className="min-h-11 flex-row items-center self-start active:opacity-60"
+            >
+              <Text className="text-primary text-sm font-semibold">{t("why.link")}</Text>
+            </Pressable>
+          ) : null}
           {card.ownWork ? (
             <View className="bg-warning rounded-xl px-3 py-2">
               <Text className="text-warning-foreground text-sm">{t("card.ownWork")}</Text>

@@ -8,10 +8,18 @@ import type { MapTile, NavItem, RelationSubject } from "@neokapi/bowrain-client"
 import { trailOf } from "@neokapi/context-explorer/explore/model.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { BlockPage } from "../../../../../components/explore/BlockPage";
+import { DecisionPage } from "../../../../../components/explore/DecisionPage";
 import { ExploreMap } from "../../../../../components/explore/ExploreMap";
 import { NodeShelves } from "../../../../../components/explore/NodeShelves";
 import { KindIcon, Trail, type TrailChip } from "../../../../../components/explore/parts";
@@ -20,11 +28,13 @@ import { QueryState } from "../../../../../components/List";
 import {
   itemTitle,
   openNode,
+  openWhy,
   parseRef,
   refString,
   tileRef,
   useExploreMap,
   useNode,
+  useProjectName,
 } from "../../../../../lib/explore";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { useRecentProject } from "../../../../../lib/recentProject";
@@ -76,6 +86,21 @@ function NodeCard({ subject }: { subject: NavItem }) {
   );
 }
 
+/** The "Why this?" link under a block's card. */
+function WhyLink({ onPress }: { onPress: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Pressable
+      testID="explore-why"
+      accessibilityRole="button"
+      onPress={onPress}
+      className="min-h-11 flex-row items-center self-start active:opacity-70"
+    >
+      <Text className="text-primary text-base font-semibold">{t("why.link")}</Text>
+    </Pressable>
+  );
+}
+
 export default function NodeScreen() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -92,6 +117,7 @@ export default function NodeScreen() {
   const scope = { workspace: ws, project };
   const answer = useNode(scope, node);
   const recent = useRecentProject();
+  const projectNameOf = useProjectName();
   const pull = usePullRefresh(() =>
     qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("explore-") }),
   );
@@ -107,7 +133,8 @@ export default function NodeScreen() {
       }
     : undefined;
 
-  const projectName = recent?.ws === ws && recent.project === project ? recent.name : undefined;
+  const projectName =
+    recent?.ws === ws && recent.project === project ? recent.name : projectNameOf(ws, project);
   const steps: TrailChip[] = [
     {
       key: "project",
@@ -145,6 +172,14 @@ export default function NodeScreen() {
         ) : answer.data && subject ? (
           kind === "block" ? (
             <BlockPage
+              scope={scope}
+              node={node}
+              answer={{ ...answer.data, subject }}
+              onOpen={open}
+              actions={<WhyLink onPress={() => openWhy(ws, project, { block: parsed.id })} />}
+            />
+          ) : kind === "decision" ? (
+            <DecisionPage
               scope={scope}
               node={node}
               answer={{ ...answer.data, subject }}
