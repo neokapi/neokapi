@@ -40,6 +40,7 @@ import (
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/version"
@@ -299,7 +300,7 @@ func runWorker(dbURL string) error {
 		// carries a verdict fails rather than landing ungoverned.
 		translationDeps.ReviewAuthority = auth.NewReviewAuthority(authStore)
 	}
-	translationDeps.TermsResolver = newWorkerTermsResolver(pgdb)
+	translationDeps.TermsResolver = newWorkerTermsResolver(pgdb, pgCS, authStore)
 
 	// Product analytics (epic 018): the worker emits content_pushed after sync
 	// push processing. Keyless deployments stay silent (nil tracker). Mirrors
@@ -790,16 +791,29 @@ func (a *workerWorkspaceDefault) WorkspaceVoiceProfileID(ctx context.Context, wo
 // term-check enforce. It caches one store per workspace slug (mirrors
 // newWorkerMemoryResolver); a resolution failure yields nil so the job degrades to
 // a translation without terminology rather than failing.
-func newWorkerTermsResolver(pgdb *storage.PgDB) jobs.TermsResolver {
+//
+// Every write through a resolved store is recorded in the operation log of
+// the projects of the workspace the slug resolves to through the auth store
+// (termslog.ResolveWorkspace). Without the auth store no workspace resolves,
+// and every job runs without terminology rather than writing terms unrecorded.
+func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, workspaces *auth.PostgresAuthStore) jobs.TermsResolver {
 	var cache sync.Map // workspaceSlug -> fwterms.Terminology
 	return jobs.TermsResolverFunc(func(workspaceSlug string) (fwterms.Terminology, error) {
 		if v, ok := cache.Load(workspaceSlug); ok {
 			return v.(fwterms.Terminology), nil
 		}
-		tb, err := sqlterms.NewPostgresStoreFromDB(pgdb, workspaceSlug)
+		opened, err := sqlterms.NewPostgresStoreFromDB(pgdb, workspaceSlug)
 		if err != nil {
 			return nil, err
 		}
+		if workspaces == nil {
+			return nil, errors.New("the auth store is unavailable, so terms writes cannot be recorded")
+		}
+		wsID, err := termslog.ResolveWorkspace(context.Background(), workspaces, workspaceSlug)
+		if err != nil {
+			return nil, err
+		}
+		tb := opened.WithRecorder(&termslog.Log{WorkspaceID: wsID, Content: content})
 		actual, _ := cache.LoadOrStore(workspaceSlug, fwterms.Terminology(tb))
 		return actual.(fwterms.Terminology), nil
 	})

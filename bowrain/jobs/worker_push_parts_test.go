@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicestore "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projector"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	corestorage "github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/venue"
@@ -210,8 +211,37 @@ func TestPushParts_AllPartsLandTogether(t *testing.T) {
 	concepts := e.concepts(t)
 	require.Len(t, concepts, 1, "the ordinary create landed")
 	assert.Equal(t, "The main call to action.", concepts[0].Definition)
-	assert.Equal(t, []string{partsSegment}, e.contextObjects(t), "the ledger landed")
+	ledger := e.contextObjects(t)
+	assert.Contains(t, ledger, partsSegment, "the ledger landed")
 	assert.Equal(t, "prj_parts", e.contextKey(t), "and bound the project's context")
+
+	// The ordinary create is recorded beside it, in the same transaction, as
+	// the terms.write a checkout records for the same write.
+	var recorded []string
+	for _, name := range ledger {
+		if name == partsSegment {
+			continue
+		}
+		obj, err := e.cs.GetContextObject(ctx, partsProject, name)
+		require.NoError(t, err)
+		ops, err := workspace.DecodeSegment(obj.Data, "prj_parts")
+		require.NoError(t, err)
+		for _, op := range ops {
+			require.Equal(t, projector.KindTerms, op.Kind)
+			var body struct {
+				Steps []struct {
+					PutConcepts []terms.Concept `json:"put_concepts"`
+				} `json:"steps"`
+			}
+			require.NoError(t, json.Unmarshal(op.Payload, &body))
+			for _, s := range body.Steps {
+				for _, c := range s.PutConcepts {
+					recorded = append(recorded, c.ID)
+				}
+			}
+		}
+	}
+	assert.Equal(t, []string{concepts[0].ID}, recorded, "the create is recorded in the project's log")
 
 	open, err := e.ks.ListOpenChangeSetsByOrigin(ctx, partsWorkspace, "kapi-push/concepts")
 	require.NoError(t, err)

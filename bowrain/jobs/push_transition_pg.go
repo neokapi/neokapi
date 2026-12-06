@@ -2,11 +2,13 @@ package jobs
 
 import (
 	"context"
+	"errors"
 
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -31,8 +33,15 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 		return db.Transition(ctx, func(tx storage.Runner) error {
 			st := PushStores{
 				Content: content.Bind(tx),
-				Terms: func(_ context.Context, slug string) (terms.Store, error) {
-					return sqlterms.ForWorkspace(db, slug).Bind(tx), nil
+				// A push's terms writes are recorded in the logs of the
+				// projects of the pushed project's workspace, on the push's
+				// transaction (termslog).
+				Terms: func(_ context.Context, slug, workspaceID string) (terms.Store, error) {
+					if workspaceID == "" {
+						return nil, errors.New("open the terms store: the project names no workspace")
+					}
+					rec := &termslog.Log{WorkspaceID: workspaceID, Content: content}
+					return sqlterms.ForWorkspace(db, slug).Bind(tx).WithRecorder(rec), nil
 				},
 			}
 			if voice != nil {

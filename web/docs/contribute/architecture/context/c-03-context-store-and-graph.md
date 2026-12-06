@@ -183,6 +183,10 @@ Callers reach the stores through the projector, which hands out writable
 stores and read-only views. `make check-projection-writes` fails on a store
 write anywhere outside the projector.
 
+A hosted venue records each write to its terms and voice profiles as the same
+operation, in the log of every project the write reaches, and resolves
+governance by folding that log ([C-11](c-11-context-operations.md#surfaces)).
+
 The operation format, checkpoints, the voice and forget semantics and the
 measured costs are in
 [Note: Workspace storage](../../implementation/context/workspace-storage.md#the-projector).

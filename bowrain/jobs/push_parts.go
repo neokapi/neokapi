@@ -88,7 +88,7 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, strea
 	if slug == "" {
 		return nil, errors.New("terminology edits need the project to be in a workspace")
 	}
-	tb, err := st.Terms(ctx, slug)
+	tb, err := st.Terms(ctx, slug, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("open the workspace's terms store: %w", err)
 	}

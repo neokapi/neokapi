@@ -55,6 +55,20 @@ func (p ProjectContext) resolver(ctx context.Context, at time.Time) (governing.R
 	return governing.Resolver{Project: p.Project, Voices: governing.Profiles(voices), Concepts: concepts, Source: p.Source}, nil
 }
 
+// Fingerprint is the governing fingerprint in force now for a document's
+// variant, folded from the whole log as the decision context folds it at a
+// decision's instant (contextnav.DecisionContext). A decision that records it
+// is reconstructed as made under the context it names, as long as the log has
+// not moved since.
+func (p ProjectContext) Fingerprint(ctx context.Context, document, variant string) (string, error) {
+	in, err := logHistory{p}.GoverningAt(ctx, document, variant, time.Time{})
+	if err != nil {
+		return "", err
+	}
+	_, _, fingerprint := coreprofile.GovernanceContext(in.Voice, in.Rules, in.Limit)
+	return fingerprint, nil
+}
+
 // History reconstructs the governing context at an instant for the decision
 // context (contextnav.ContextHistory).
 func (p ProjectContext) History() contextnav.ContextHistory { return logHistory{p} }

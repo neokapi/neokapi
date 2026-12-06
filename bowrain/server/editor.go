@@ -86,6 +86,12 @@ type workspaceStores struct {
 	// afterwards.
 	memoryFactory func(wsSlug string) memory.Store
 	termsFactory  func() terms.Store
+
+	// termsRecorder returns the recorder of a workspace's PostgreSQL terms
+	// store, bound to the workspace the slug resolves to, which records every
+	// write in the operation log of the projects it reaches (termslog). It is
+	// installed with pgDB. A slug it cannot resolve refuses to open the store.
+	termsRecorder func(ctx context.Context, wsSlug string) (sqlterms.Recorder, error)
 }
 
 func newWorkspaceStores() *workspaceStores {
@@ -172,8 +178,16 @@ func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterm
 	if err != nil {
 		return nil, err
 	}
-	w.terms = opened
-	return opened, nil
+	if ws.termsRecorder == nil {
+		w.terms = opened
+		return opened, nil
+	}
+	rec, err := ws.termsRecorder(ctx, wsSlug)
+	if err != nil {
+		return nil, err
+	}
+	w.terms = opened.WithRecorder(rec)
+	return w.terms, nil
 }
 
 // ---------------------------------------------------------------------------

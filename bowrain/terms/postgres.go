@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projector"
 	fw "github.com/neokapi/neokapi/terms"
 )
 
@@ -29,6 +30,47 @@ type PostgresStore struct {
 	// push applies terminology edits in the same transaction as its content,
 	// so the same store runs either way (see Bind).
 	tx storage.Runner
+	// recorder records each write in the operation log of the projects it
+	// reaches, on the write's transaction (see WithRecorder). Nil records
+	// nothing.
+	recorder Recorder
+}
+
+// Recorder records a write to a workspace's terms in the operation log of
+// every project the write reaches, as the terms.write operation a checkout
+// records for the same write (core/projector.TermsWrite). It runs on tx, the
+// transaction that makes the write, so the rows and their record commit
+// together or not at all. A recorder is bound to the one workspace whose store
+// it records, by the workspace's id, which the caller resolved.
+type Recorder interface {
+	RecordTerms(ctx context.Context, tx storage.Runner, w Write) error
+}
+
+// Write is one write the store made: the change a terms.write operation
+// carries, and the concepts at either end of each relation it put, read on
+// the write's transaction, which say the projects a relation reaches.
+type Write struct {
+	projector.TermsChange
+	Endpoints []fw.Concept
+}
+
+// WithRecorder returns this store with its writes recorded through r. The
+// receiver is left alone.
+func (tb *PostgresStore) WithRecorder(r Recorder) *PostgresStore {
+	out := *tb
+	out.recorder = r
+	return &out
+}
+
+// record hands one write to the recorder, on tx.
+func (tb *PostgresStore) record(ctx context.Context, tx storage.Runner, w Write) error {
+	if tb.recorder == nil || w.Empty() {
+		return nil
+	}
+	if err := tb.recorder.RecordTerms(ctx, tx, w); err != nil {
+		return fmt.Errorf("record the terms write: %w", err)
+	}
+	return nil
 }
 
 // Bind returns this store with its statements directed at tx, for a caller
@@ -497,6 +539,10 @@ func (tb *PostgresStore) writeConcept(ctx context.Context, concept fw.Concept, s
 			return "", fmt.Errorf("insert term: %w", err)
 		}
 	}
+	if err := tb.record(ctx, tx, Write{
+		Stream: stream, PutConcepts: []fw.Concept{concept}}); err != nil {
+		return "", err
+	}
 	if err := tb.bumpRevision(ctx, tx); err != nil {
 		return "", err
 	}
@@ -547,7 +593,7 @@ func (tb *PostgresStore) DeleteConceptAt(ctx context.Context, id, base string) e
 			return fmt.Errorf("rows affected: %w", err)
 		}
 		if rows > 0 {
-			return nil
+			return tb.record(ctx, tx, Write{DeleteConcepts: []string{id}})
 		}
 		current, rev, err := tb.Bind(tx).scanConceptAt(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -611,7 +657,13 @@ func (tb *PostgresStore) DeleteConceptsAt(ctx context.Context, revs map[string]s
 			// every row this statement deleted.
 			return &StaleConceptError{Current: current, Revision: rev}
 		}
-		return nil
+		var gone []string
+		for _, id := range ids {
+			if deleted[id] {
+				gone = append(gone, id)
+			}
+		}
+		return tb.record(ctx, tx, Write{DeleteConcepts: gone})
 	})
 }
 
@@ -658,7 +710,18 @@ func (tb *PostgresStore) AddRelationWithStream(ctx context.Context, rel fw.Conce
 		if err != nil {
 			return fmt.Errorf("upsert relation: %w", err)
 		}
-		return nil
+		if tb.recorder == nil {
+			return nil
+		}
+		w := Write{Stream: stream, PutRelations: []fw.ConceptRelation{rel}}
+		for _, end := range []string{rel.SourceID, rel.TargetID} {
+			c, err := tb.Bind(tx).scanConcept(ctx, end)
+			if err != nil {
+				return fmt.Errorf("read concept %s for the record of a relation: %w", end, err)
+			}
+			w.Endpoints = append(w.Endpoints, c)
+		}
+		return tb.record(ctx, tx, w)
 	})
 }
 
@@ -688,7 +751,7 @@ func (tb *PostgresStore) DeleteRelation(ctx context.Context, id string) error {
 		if rows == 0 {
 			return fmt.Errorf("relation not found: %s", id)
 		}
-		return nil
+		return tb.record(ctx, tx, Write{DeleteRelations: []string{id}})
 	})
 }
 
