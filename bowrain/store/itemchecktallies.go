@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -23,12 +24,12 @@ func (s *PostgresStore) PutItemCheckTally(ctx context.Context, t platstore.ItemC
 		at = time.Now()
 	}
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO item_check_tallies (project_id, stream, item_id, findings, fixable, rules, checked_at)
-		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+		INSERT INTO item_check_tallies (project_id, stream, item_id, findings, fixable, rules, over_limit, checked_at)
+		VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
 		ON CONFLICT (project_id, stream, item_id) DO UPDATE
 		   SET findings = EXCLUDED.findings, fixable = EXCLUDED.fixable, rules = EXCLUDED.rules,
-		       checked_at = EXCLUDED.checked_at`,
-		t.ProjectID, stream, t.ItemID, t.Findings, t.Fixable, platstore.EncodeRuleTallies(t.Rules), at.UTC()); err != nil {
+		       over_limit = EXCLUDED.over_limit, checked_at = EXCLUDED.checked_at`,
+		t.ProjectID, stream, t.ItemID, t.Findings, t.Fixable, platstore.EncodeRuleTallies(t.Rules), nullableInt(t.OverLimit), at.UTC()); err != nil {
 		return fmt.Errorf("record the check tally of item %s: %w", t.ItemID, err)
 	}
 	return nil
@@ -40,7 +41,7 @@ func (s *PostgresStore) ListItemCheckTallies(ctx context.Context, projectID, str
 		stream = "main"
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT item_id, findings, fixable, rules, checked_at
+		SELECT item_id, findings, fixable, rules, over_limit, checked_at
 		  FROM item_check_tallies WHERE project_id = $1 AND stream = $2 ORDER BY item_id`, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list the check tallies of project %s: %w", projectID, err)
@@ -50,10 +51,12 @@ func (s *PostgresStore) ListItemCheckTallies(ctx context.Context, projectID, str
 	for rows.Next() {
 		t := platstore.ItemCheckTally{ProjectID: projectID, Stream: stream}
 		var rules []byte
-		if err := rows.Scan(&t.ItemID, &t.Findings, &t.Fixable, &rules, &t.CheckedAt); err != nil {
+		var over sql.NullInt64
+		if err := rows.Scan(&t.ItemID, &t.Findings, &t.Fixable, &rules, &over, &t.CheckedAt); err != nil {
 			return nil, fmt.Errorf("list the check tallies of project %s: %w", projectID, err)
 		}
 		t.Rules = platstore.DecodeRuleTallies(rules)
+		t.OverLimit = intFromNull(over)
 		t.CheckedAt = t.CheckedAt.UTC()
 		out = append(out, t)
 	}
@@ -77,3 +80,20 @@ func (s *PostgresStore) DeleteItemCheckTally(ctx context.Context, projectID, str
 }
 
 var _ platstore.ItemCheckTallyStore = (*PostgresStore)(nil)
+
+// nullableInt writes a count that may be unknown: NULL for nil.
+func nullableInt(n *int) any {
+	if n == nil {
+		return nil
+	}
+	return int64(*n)
+}
+
+// intFromNull reads a count that may be unknown.
+func intFromNull(n sql.NullInt64) *int {
+	if !n.Valid {
+		return nil
+	}
+	v := int(n.Int64)
+	return &v
+}

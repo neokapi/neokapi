@@ -321,6 +321,8 @@ export interface NeighboursAnswer {
   subject: NavItem;
   /** A block's text in each language it holds, on a block's page. */
   content?: BlockContent;
+  /** Each edition measured against the limit it is held to, when a limit binds at the block's place. */
+  limits?: BlockLimit[];
   shelves: Shelf[];
   notes: string[];
 }
@@ -333,6 +335,50 @@ export interface BlockContent {
   source: ContentText;
   targets: ContentText[];
   cap: number;
+}
+
+/**
+ * One edition of a block measured against its limit (core/contextnav
+ * BlockLimit): the hard limit and the surface's guidance for its language,
+ * what the text counts, and whether it runs over.
+ */
+export interface BlockLimit {
+  locale?: string;
+  limit: ResolvedLimit;
+  chars: number;
+  lines: number;
+  words: number;
+  /** Past a hard limit. */
+  over?: boolean;
+  /** Past the surface's guidance only. */
+  over_guidance?: boolean;
+  /** The overrun fails a check. */
+  fails?: boolean;
+}
+
+/** A constraint resolved for one language (core/constraint Limit). */
+export interface ResolvedLimit {
+  language?: string;
+  /** The hard character limit after the language's allowance; absent is unlimited. */
+  max_chars?: number;
+  base_chars?: number;
+  allowance?: number;
+  max_lines?: number;
+  kind?: string;
+  surface?: string;
+  form_factor?: string;
+  modality?: string;
+  /** The surface's guidance for the slot kind. */
+  guide?: {
+    max_chars?: number;
+    base_chars?: number;
+    allowance?: number;
+    max_lines?: number;
+    max_words?: number;
+    max_seconds?: number;
+    words_per_minute?: number;
+    fails?: boolean;
+  };
 }
 
 /** One edition of a block as plain text. */
@@ -377,7 +423,7 @@ export interface SimilarAnswer {
 export interface TileHealth {
   stale?: number;
   awaiting_review?: number;
-  /** Blocks over a limit, once constraints bind at points. */
+  /** Blocks whose source runs past a limit, as the last check of each file found them. */
   over_limit?: number;
 }
 

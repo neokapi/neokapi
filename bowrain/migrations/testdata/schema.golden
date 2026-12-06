@@ -560,6 +560,7 @@ item_check_tallies.checked_at timestamp with time zone NOT NULL DEFAULT now()
 item_check_tallies.findings integer NOT NULL DEFAULT 0
 item_check_tallies.fixable integer NOT NULL DEFAULT 0
 item_check_tallies.item_id text NOT NULL
+item_check_tallies.over_limit integer NULL
 item_check_tallies.project_id text NOT NULL
 item_check_tallies.rules jsonb NOT NULL DEFAULT '[]'::jsonb
 item_check_tallies.stream text NOT NULL DEFAULT 'main'::text

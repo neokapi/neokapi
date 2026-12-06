@@ -217,10 +217,14 @@ func (pc ProjectCheck) Run(ctx context.Context) (ProjectCheckResult, error) {
 		}
 		tally := store.ItemCheckTally{ProjectID: pc.ProjectID, Stream: stream, ItemID: it.ID, CheckedAt: res.CheckedAt}
 		var rules store.RuleTallies
+		overLimit := 0
 		_, err := CheckItemSource(ctx, pc.Binding, ItemCheck{
 			ProjectID: pc.ProjectID, Stream: stream, WorkspaceID: pc.WorkspaceID, Item: it.Name, Doc: doc,
 		}, func(_ *venue.StoredBlock, found []ItemFinding) error {
 			tally.Findings += len(found)
+			if overALimit(found) {
+				overLimit++
+			}
 			for _, f := range found {
 				if f.Fix != nil {
 					tally.Fixable++
@@ -233,6 +237,7 @@ func (pc ProjectCheck) Run(ctx context.Context) (ProjectCheckResult, error) {
 			return res, fmt.Errorf("project check: %s: %w", it.Name, err)
 		}
 		tally.Rules = rules.Top(store.RuleTallyLimit)
+		tally.OverLimit = &overLimit
 		if err := pc.Tallies.PutItemCheckTally(ctx, tally); err != nil {
 			return res, err
 		}
@@ -337,4 +342,16 @@ func processProjectCheckJob(ctx context.Context, deps *WorkerDeps, job *Translat
 		return fmt.Errorf("set completed: %w", err)
 	}
 	return nil
+}
+
+// overALimit reports whether a block's findings include a length finding: its
+// source runs past a hard limit or the surface's guidance (check.ConstraintFindings).
+func overALimit(found []ItemFinding) bool {
+	for _, f := range found {
+		switch f.Finding.Category {
+		case check.CategoryMaxChars, check.CategoryMaxLines, check.CategoryMaxWords, check.CategoryMaxSeconds:
+			return true
+		}
+	}
+	return false
 }

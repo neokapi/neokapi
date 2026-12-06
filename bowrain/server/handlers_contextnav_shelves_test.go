@@ -168,3 +168,68 @@ func ledgerDigest(t *testing.T, s *Server, projectID string) [2]int {
 	require.NoError(t, err)
 	return [2]int{len(blocks), len(decisions)}
 }
+
+// The map reports the blocks over a limit per file from the project-wide
+// check's tallies, and a tally recorded before the count was kept says
+// nothing about its file.
+func TestContextNavMap_OverLimitFromTheCheckTallies(t *testing.T) {
+	s, token := newTestServer(t)
+	ctx := t.Context()
+	require.NoError(t, s.ContentStore.CreateProject(ctx, &platstore.Project{
+		ID: "limit-proj", Name: "Limits", DefaultSourceLanguage: "en", WorkspaceID: "test-ws",
+	}))
+	require.NoError(t, s.ContentStore.CreateCollection(ctx, &platstore.Collection{
+		ID: "limit-ui", ProjectID: "limit-proj", Name: "ui", Kind: platstore.CollectionUploaded, Stream: "main",
+	})) //nolint:exhaustruct // name and stream place it
+	for name, text := range map[string]string{"a.json": "A rather long button label", "b.json": "Short"} {
+		require.NoError(t, s.ContentStore.StoreItem(ctx, "limit-proj", "main", &platstore.Item{
+			ProjectID: "limit-proj", Name: name, Format: "json", ItemType: "file", CollectionID: "limit-ui",
+		}))
+		require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, "limit-proj", "main", name, []*model.Block{model.NewBlock("k-"+name, text)}))
+	}
+	tallies, ok := platstore.ItemCheckTallies(s.ContentStore)
+	require.True(t, ok)
+	itemID := func(name string) string {
+		it, err := s.ContentStore.GetItem(ctx, "limit-proj", "main", name)
+		require.NoError(t, err)
+		return it.ID
+	}
+	two := 2
+	require.NoError(t, tallies.PutItemCheckTally(ctx, platstore.ItemCheckTally{
+		ProjectID: "limit-proj", Stream: "main", ItemID: itemID("a.json"), Findings: 2, OverLimit: &two,
+	}))
+	require.NoError(t, tallies.PutItemCheckTally(ctx, platstore.ItemCheckTally{
+		ProjectID: "limit-proj", Stream: "main", ItemID: itemID("b.json"), Findings: 0,
+	}))
+	got, err := tallies.ListItemCheckTallies(ctx, "limit-proj", "main")
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+
+	mapOf := func(query string) contextnav.MapSummary {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/test/limit-proj/context/map"+query, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		s.GetEcho().ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var m contextnav.MapSummary
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &m))
+		return m
+	}
+	m := mapOf("")
+	for _, u := range m.Unavailable {
+		assert.NotContains(t, u, "over_limit")
+	}
+	require.Len(t, m.Tiles, 1)
+	require.NotNil(t, m.Tiles[0].Health.OverLimit)
+	assert.Equal(t, 2, *m.Tiles[0].Health.OverLimit)
+
+	zoom := mapOf("?zoom=true&point=")
+	byDoc := map[string]*int{}
+	for _, tile := range zoom.Tiles {
+		byDoc[tile.Ref.ID] = tile.Health.OverLimit
+	}
+	require.NotNil(t, byDoc["a.json"])
+	assert.Equal(t, 2, *byDoc["a.json"])
+	assert.Nil(t, byDoc["b.json"], "a tally recorded before the count was kept says nothing")
+}

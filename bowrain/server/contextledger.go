@@ -3,8 +3,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +13,6 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
-	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -424,51 +421,20 @@ func segmentPushers(segments map[string]readSegment) map[string]platstore.Pusher
 	return out
 }
 
-// mergeSegments merges the operations of every segment in id order, holding
-// one operation per id and per content address, and numbers them from 1. The
-// segments are read in name order, so where two hold one id the operation
-// kept is the same on every reading.
+// mergeSegments merges the operations of every segment
+// (platstore.MergeLogSegments).
 func mergeSegments(segments map[string]readSegment) []workspace.Op {
-	names := make([]string, 0, len(segments))
-	for name := range segments {
-		names = append(names, name)
+	ops := make(map[string][]workspace.Op, len(segments))
+	for name, seg := range segments {
+		ops[name] = seg.ops
 	}
-	slices.Sort(names)
-	all := []workspace.Op{}
-	for _, name := range names {
-		all = append(all, segments[name].ops...)
-	}
-	slices.SortStableFunc(all, func(a, b workspace.Op) int { return strings.Compare(a.ID, b.ID) })
-	ids := map[string]bool{}
-	addresses := map[string]bool{}
-	out := all[:0]
-	for _, op := range all {
-		if ids[op.ID] || (op.Address != "" && addresses[op.Address]) {
-			continue
-		}
-		ids[op.ID] = true
-		if op.Address != "" {
-			addresses[op.Address] = true
-		}
-		op.Seq = int64(len(out) + 1)
-		out = append(out, op)
-	}
-	return out
+	return platstore.MergeLogSegments(ops)
 }
 
-// listDigest names a project key and a list of segments with their digests.
+// listDigest names a project key and a list of segments with their digests
+// (platstore.LogListDigest).
 func listDigest(key workspace.ProjectKey, digests map[string]string) string {
-	names := make([]string, 0, len(digests))
-	for name := range digests {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	parts := []string{string(key)}
-	for _, name := range names {
-		parts = append(parts, name, digests[name])
-	}
-	sum := sha256.Sum256([]byte(partjoin.NUL(parts...)))
-	return hex.EncodeToString(sum[:])
+	return platstore.LogListDigest(key, digests)
 }
 
 // segmentKeys returns the project keys a segment's operations name, in the

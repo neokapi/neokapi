@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -42,8 +43,14 @@ func (p ProjectContext) Ready() bool {
 }
 
 // resolver folds the log at an instant (the whole log for the zero instant)
-// into the voice profiles and concepts a checkout's stores held then.
+// into the voice profiles, concepts, surface profiles and allowance a
+// checkout's stores held then. The surface assets are attached to a copy of
+// the project, since the decoded document is shared between requests.
 func (p ProjectContext) resolver(ctx context.Context, at time.Time) (governing.Resolver, error) {
+	assets, err := platstore.ContextAssetsAsOf(ctx, p.Log, p.Key, at)
+	if err != nil {
+		return governing.Resolver{}, err
+	}
 	voices, err := projector.VoiceProfilesAsOf(ctx, p.Log, p.Key, at)
 	if err != nil {
 		return governing.Resolver{}, fmt.Errorf("fold the voice writes: %w", err)
@@ -52,7 +59,7 @@ func (p ProjectContext) resolver(ctx context.Context, at time.Time) (governing.R
 	if err != nil {
 		return governing.Resolver{}, fmt.Errorf("fold the terms writes: %w", err)
 	}
-	return governing.Resolver{Project: p.Project, Voices: governing.Profiles(voices), Concepts: concepts, Source: p.Source}, nil
+	return governing.Resolver{Project: p.Project.WithContextAssets(assets), Voices: governing.Profiles(voices), Concepts: concepts, Source: p.Source}, nil
 }
 
 // Fingerprint is the governing fingerprint in force now for a document's
