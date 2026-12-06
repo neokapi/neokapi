@@ -6,9 +6,17 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as surface$0 from "../surface/models.js";
+
 /**
- * Constraint is the set of constraints on one slot. The zero value constrains
+ * Constraint is what a slot's text is held to. The zero value constrains
  * nothing.
+ * 
+ * A recipe authors Kind, MaxChars and MaxLines on a content item. Allowance
+ * and Profile come from the context store, and Surface and Modality from the
+ * point's channel.
  */
 export class Constraint {
     /**
@@ -18,7 +26,7 @@ export class Constraint {
     constructor($$source = {}) {
         if (/** @type {any} */(false)) {
             /**
-             * MaxChars is the most characters the source may hold, counted as Unicode
+             * MaxChars is the hard character limit on the source, counted as Unicode
              * code points. A translation may run longer by its language's Allowance.
              * Zero is unlimited.
              * @member
@@ -28,8 +36,8 @@ export class Constraint {
         }
         if (/** @type {any} */(false)) {
             /**
-             * MaxLines is the most lines the text may take, counted as line breaks
-             * plus one. It applies to source and target alike. Zero is unlimited.
+             * MaxLines is the hard line limit, counted as line breaks plus one. It
+             * applies to source and target alike. Zero is unlimited.
              * @member
              * @type {number | undefined}
              */
@@ -37,10 +45,10 @@ export class Constraint {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Allowance is how much longer than MaxChars a translation into a
-             * language may run, in percent, keyed by language (`nb`, `pt-BR`) or by
-             * AnyLanguage. A regional tag falls back to its language, then to
-             * AnyLanguage. A negative allowance tightens the limit.
+             * Allowance is how much longer than a character limit, hard or guidance,
+             * a translation into a language may run, in percent, keyed by language
+             * (`nb`, `pt-BR`) or by AnyLanguage. A regional tag falls back to its
+             * language, then to AnyLanguage. A negative allowance tightens the limit.
              * @member
              * @type {{ [_ in string]?: Percent } | undefined}
              */
@@ -48,7 +56,8 @@ export class Constraint {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Kind is the element the text fills: button, label, heading, and so on.
+             * Kind is the slot kind the text fills: button, label, heading, and so
+             * on. It selects the surface profile's guidance.
              * @member
              * @type {string | undefined}
              */
@@ -56,12 +65,30 @@ export class Constraint {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Surface is the id of the surface the text renders on, as the point's
+             * channel or binding names it.
+             * @member
+             * @type {string | undefined}
+             */
+            this["surface"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Modality is how the text reaches its reader: screen, notification or
-             * speech.
+             * speech. The channel's own modality, else the surface profile's.
              * @member
              * @type {string | undefined}
              */
             this["modality"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Profile is the surface profile Surface names, nil when the recipe
+             * declares none by that id.
+             * @member
+             * @type {surface$0.Profile | null | undefined}
+             */
+            this["surface_profile"] = undefined;
         }
 
         Object.assign(this, $$source);
@@ -74,11 +101,102 @@ export class Constraint {
      */
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType0;
+        const $$createField6_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("allowance" in $$parsedSource) {
             $$parsedSource["allowance"] = $$createField2_0($$parsedSource["allowance"]);
         }
+        if ("surface_profile" in $$parsedSource) {
+            $$parsedSource["surface_profile"] = $$createField6_0($$parsedSource["surface_profile"]);
+        }
         return new Constraint(/** @type {Partial<Constraint>} */($$parsedSource));
+    }
+}
+
+/**
+ * Guide is a surface profile's guidance for one slot, resolved for one
+ * language.
+ */
+export class Guide {
+    /**
+     * Creates a new Guide instance.
+     * @param {Partial<Guide>} [$$source = {}] - The source object to create the Guide.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * MaxChars is the typical most characters after the language's
+             * allowance; BaseChars is the profile's number before it.
+             * @member
+             * @type {number | undefined}
+             */
+            this["max_chars"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["base_chars"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {Percent | undefined}
+             */
+            this["allowance"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["max_lines"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * MaxWords and MaxSeconds are the speech measures.
+             * @member
+             * @type {number | undefined}
+             */
+            this["max_words"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["max_seconds"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * WordsPerMinute is the surface's speaking rate, which turns a word count
+             * into seconds. Zero leaves MaxSeconds unmeasured.
+             * @member
+             * @type {number | undefined}
+             */
+            this["words_per_minute"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Fails reports whether a text over the guidance fails the check.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["fails"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Guide instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {Guide}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Guide(/** @type {Partial<Guide>} */($$parsedSource));
     }
 }
 
@@ -103,8 +221,8 @@ export class Limit {
         }
         if (/** @type {any} */(false)) {
             /**
-             * MaxChars is the character limit after the language's allowance. Zero is
-             * unlimited.
+             * MaxChars is the hard character limit after the language's allowance.
+             * Zero is unlimited.
              * @member
              * @type {number | undefined}
              */
@@ -120,7 +238,7 @@ export class Limit {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Allowance is the allowance applied, zero when none was.
+             * Allowance is the language's allowance, zero when none applies.
              * @member
              * @type {Percent | undefined}
              */
@@ -128,7 +246,7 @@ export class Limit {
         }
         if (/** @type {any} */(false)) {
             /**
-             * MaxLines is the line limit. Zero is unlimited.
+             * MaxLines is the hard line limit. Zero is unlimited.
              * @member
              * @type {number | undefined}
              */
@@ -136,7 +254,7 @@ export class Limit {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Kind and Modality describe the slot.
+             * Kind, Surface, FormFactor and Modality describe the slot.
              * @member
              * @type {string | undefined}
              */
@@ -147,7 +265,30 @@ export class Limit {
              * @member
              * @type {string | undefined}
              */
+            this["surface"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["form_factor"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
             this["modality"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Guide is the surface profile's guidance for the slot's kind, nil when
+             * the surface gives none.
+             * @member
+             * @type {Guide | null | undefined}
+             */
+            this["guide"] = undefined;
         }
 
         Object.assign(this, $$source);
@@ -159,7 +300,11 @@ export class Limit {
      * @returns {Limit}
      */
     static createFrom($$source = {}) {
+        const $$createField9_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("guide" in $$parsedSource) {
+            $$parsedSource["guide"] = $$createField9_0($$parsedSource["guide"]);
+        }
         return new Limit(/** @type {Partial<Limit>} */($$parsedSource));
     }
 }
@@ -172,3 +317,7 @@ export class Limit {
 
 // Private type creation functions
 const $$createType0 = $Create.Map($Create.Any, $Create.Any);
+const $$createType1 = surface$0.Profile.createFrom;
+const $$createType2 = $Create.Nullable($$createType1);
+const $$createType3 = Guide.createFrom;
+const $$createType4 = $Create.Nullable($$createType3);

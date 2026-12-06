@@ -105,7 +105,7 @@
               "usage": "with --ship: scope the target-side gates to a single target locale (e.g. fr)"
             },
             "max-chars": {
-              "usage": "flag content longer than this many characters, overriding the limit the recipe or the format sets (0 = off)"
+              "usage": "flag content longer than this many characters, overriding the hard limit a content item or the format sets (0 = off)"
             },
             "max-words": {
               "usage": "flag content with more than this many words (0 = off)"
@@ -156,7 +156,7 @@
               "usage": "voice-similarity cutoff (cosine, 0-1) below which a block is flagged off-voice"
             }
           },
-          "long": "Run content checks over one or more files and return structured findings\nplus a verdict (passed, failed, or did not run): the content-first counterpart\nto a test runner.\n\nEach finding either fails or reports, as the rule that raised it says. An\nestablished term fails unless the rule is marked advisory. A voice pattern rule\nand a style measure report unless the rule is marked \"fails: true\", and a\nsuggested rule reports. The check fails when at least one finding fails. The\nscore is reported beside the findings and never decides the verdict.\n\nThe default checkset is source-side and needs no translation: text hygiene\n(empty, doubled spaces/words, stray whitespace), length limits (the constraints\nthe recipe binds at each file's point and the limits a format records, or\n--max-chars/--max-words), forbidden/required patterns (--forbid/--require), and\nbrand terms and voice rules when a profile is bound (--profile/--pack/\n--profile-file). --max-chars overrides the declared character limit for every\nblock; a translation still takes its language's allowance over it.\n\nBilingual checks (do-not-translate, placeholder integrity) are an\nopt-in: pass --target \u003cfile\u003e --target-lang \u003clang\u003e to check a translated target\nagainst its source.\n\nEach finding carries a stable rule id (\u003ccheck\u003e.\u003ccategory\u003e) and a block location,\nso an assistant can fix the exact block and track rules across iterations. Output\nis a human table by default; --output-format json|yaml emits the kapi.check/v2\nReport. Configuration warnings, such as an unknown key in a voice profile, follow\nthe verdict and fill the report's warnings array. They name configuration to fix\nand never change the score, the verdict or the exit code.\n\nA report longer than 50 lines prints as a summary: the verdict and counts, the\nfindings counted by rule and by file, the first 50 findings in full with the\nfailing ones first, and each repeated warning on one line with the number of\nfiles it names. --all prints every finding and warning. --json and\n--output-format yaml always carry the complete report.\n\nPositional paths accept glob patterns and directories, expanded by kapi itself.\nQuote the pattern and `**` recurses identically in every shell. Inside a .kapi\nproject, check with no file arguments checks the project's declared content;\nnaming files narrows it to those.\n\nProject gate mode (--ship): it runs the project's bound quality gates (voice,\nterminology, rule-based checks) plus its ship/source coverage gates over the\nproject's content, and exits non-zero when any gate is unmet: the pre-release\nbar. Target drift never blocks an ordinary build (see 'kapi status'); --ship is\nthe explicit, opt-in enforcement point. With no file arguments it checks the\nproject's source-only content and declared source/target pairs. Named source\nfiles receive content checks; named targets retain their source pairing.\n\nDiff scope (--diff-file, --diff-against, --staged, --diff-range): check only\nthe content blocks a unified diff touches, each block whole, and report the\nlines each spans. Every file the diff names is listed with what became of it:\nchecked, untouched, out of scope (inside a project, content the recipe does\nnot declare), deleted, or did not run (a changed file whose blocks cannot be\nlocated). --diff-file reads a diff from a file, or from standard input with -.\n--diff-against runs git diff against a revision, read-only, and treats\nuntracked files as added. --staged checks what a commit made now would record:\nthe staged changes, each file read from the index, leaving out unstaged edits\nand untracked files. --diff-range A..B checks the change between two commits,\nand A...B the change B made since it left A, each file read from B, so it reads\nnothing from the working tree and runs the same from any checkout. The recipe,\nvoice profiles and terms on disk govern every one of these checks. Named files\nnarrow the scope. The loop for an agent: edit, run 'kapi check --diff-against\nHEAD', repair, run it again. A pre-commit hook runs 'kapi check --staged', and\na pull request check runs 'kapi check --diff-range origin/main...HEAD'.\n\nExit codes: 0 pass, 3 when a finding fails, 4 when the check did not run, 1\noperational. A check did not run when it examined no content, or when one of its\nchecks reported nothing on the known-bad sample it is given beside the content.\n--no-fail exits 0 when a finding fails (report mode for a fix loop); it never\nturns a check that did not run into a pass.",
+          "long": "Run content checks over one or more files and return structured findings\nplus a verdict (passed, failed, or did not run): the content-first counterpart\nto a test runner.\n\nEach finding either fails or reports, as the rule that raised it says. An\nestablished term fails unless the rule is marked advisory. A voice pattern rule\nand a style measure report unless the rule is marked \"fails: true\", and a\nsuggested rule reports. The check fails when at least one finding fails. The\nscore is reported beside the findings and never decides the verdict.\n\nThe default checkset is source-side and needs no translation: text hygiene\n(empty, doubled spaces/words, stray whitespace), length limits (the hard\nlimits a content item or a format sets, which fail, the guidance of the surface\nbound at each file's point, which reports, or --max-chars/--max-words),\nforbidden/required patterns (--forbid/--require), and brand terms and voice\nrules when a profile is bound (--profile/--pack/--profile-file). --max-chars\noverrides the hard character limit for every block; a translation still takes\nits language's allowance over it.\n\nBilingual checks (do-not-translate, placeholder integrity) are an\nopt-in: pass --target \u003cfile\u003e --target-lang \u003clang\u003e to check a translated target\nagainst its source.\n\nEach finding carries a stable rule id (\u003ccheck\u003e.\u003ccategory\u003e) and a block location,\nso an assistant can fix the exact block and track rules across iterations. Output\nis a human table by default; --output-format json|yaml emits the kapi.check/v2\nReport. Configuration warnings, such as an unknown key in a voice profile, follow\nthe verdict and fill the report's warnings array. They name configuration to fix\nand never change the score, the verdict or the exit code.\n\nA report longer than 50 lines prints as a summary: the verdict and counts, the\nfindings counted by rule and by file, the first 50 findings in full with the\nfailing ones first, and each repeated warning on one line with the number of\nfiles it names. --all prints every finding and warning. --json and\n--output-format yaml always carry the complete report.\n\nPositional paths accept glob patterns and directories, expanded by kapi itself.\nQuote the pattern and `**` recurses identically in every shell. Inside a .kapi\nproject, check with no file arguments checks the project's declared content;\nnaming files narrows it to those.\n\nProject gate mode (--ship): it runs the project's bound quality gates (voice,\nterminology, rule-based checks) plus its ship/source coverage gates over the\nproject's content, and exits non-zero when any gate is unmet: the pre-release\nbar. Target drift never blocks an ordinary build (see 'kapi status'); --ship is\nthe explicit, opt-in enforcement point. With no file arguments it checks the\nproject's source-only content and declared source/target pairs. Named source\nfiles receive content checks; named targets retain their source pairing.\n\nDiff scope (--diff-file, --diff-against, --staged, --diff-range): check only\nthe content blocks a unified diff touches, each block whole, and report the\nlines each spans. Every file the diff names is listed with what became of it:\nchecked, untouched, out of scope (inside a project, content the recipe does\nnot declare), deleted, or did not run (a changed file whose blocks cannot be\nlocated). --diff-file reads a diff from a file, or from standard input with -.\n--diff-against runs git diff against a revision, read-only, and treats\nuntracked files as added. --staged checks what a commit made now would record:\nthe staged changes, each file read from the index, leaving out unstaged edits\nand untracked files. --diff-range A..B checks the change between two commits,\nand A...B the change B made since it left A, each file read from B, so it reads\nnothing from the working tree and runs the same from any checkout. The recipe,\nvoice profiles and terms on disk govern every one of these checks. Named files\nnarrow the scope. The loop for an agent: edit, run 'kapi check --diff-against\nHEAD', repair, run it again. A pre-commit hook runs 'kapi check --staged', and\na pull request check runs 'kapi check --diff-range origin/main...HEAD'.\n\nExit codes: 0 pass, 3 when a finding fails, 4 when the check did not run, 1\noperational. A check did not run when it examined no content, or when one of its\nchecks reported nothing on the known-bad sample it is given beside the content.\n--no-fail exits 0 when a finding fails (report mode for a fix loop); it never\nturns a check that did not run into a pass.",
           "short": "Verify content against its rules and fail on a failing finding, like tests over code"
         },
         "completion": {
@@ -629,6 +629,165 @@
             },
             "long": "Read the files this project declares and file what kapi can see in them as\nsuggestions:\n\n  - a word spelled more than one way in the files, such as e-mail and email:\n    the most frequent form, instead of the others\n  - in a project that binds no voice, the words on a starter voice pack's\n    avoid list, when three or more of them appear in the files\n  - the reader addressed as you, when most blocks with a personal pronoun\n    contain you and none contains we\n\nEach suggestion is filed as suggested by kapi and waits for you in \"kapi context review\".\nChecks report it and none fails on it until you keep it. Nothing else is\nwritten: not the recipe, not a rules file. Without --ai no AI model is used.\n\n--ai then asks the connected AI model about the same blocks, through\nterm-extract and voice-infer, and files what it proposes the same way: the\nterms in the files, and voice measures such as how the reader is addressed\nand how long the sentences are. A term is filed only when it appears in two\nor more blocks exactly as the model wrote it. In a project that binds\na voice, no voice measures are filed. These suggestions are filed as\nsuggested by kapi with the model's name. Without --ai the command needs no network; with it,\nkapi reaches the model's provider. With no AI provider configured, or no key\nfor the one configured, --ai refuses before anything is filed; \"kapi models\nsetup\" connects one.\n\nRunning it again files nothing new. A suggestion you dropped stays dropped,\nand one the files have changed is filed again as it now stands. --dry-run\nprints what it would file and records nothing; with --ai it still asks the\nmodel.",
             "short": "File what kapi can see in the files as suggestions for you to decide"
+          },
+          "surface": {
+            "allowance": {
+              "example": "  kapi context surface allowance nb 15%\n  kapi context surface allowance '*' 10%\n  kapi context surface allowance de --remove",
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "remove": {
+                  "usage": "clear the language's allowance"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "long": "Set the allowance for a language, as a percentage: 15%, +15% or 15. A\nregional tag (nb-NO) falls back to its language, then to \"*\". A negative\nallowance tightens the limit. --remove clears the language's entry.",
+              "short": "Set how much longer a translation into a language may run"
+            },
+            "edit": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "long": "Open a surface profile as YAML in your editor and store what you save.\nA document you save unchanged, or an editor that exits with an error, leaves\nthe store as it was. Your editor is $VISUAL, or $EDITOR when $VISUAL is unset.",
+              "short": "Edit a surface profile in your editor"
+            },
+            "example": "  kapi context surface new -o phone.yaml\n  kapi context surface import phone.yaml\n  kapi context surface list\n  kapi context surface show phone\n  kapi context surface allowance nb 15%",
+            "import": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "long": "Read a surface profile YAML and store it in this project's context store,\nreplacing a profile held under the same id. A document with no 'id' takes the\nfile's base name.",
+              "short": "Store a surface profile YAML in the project's context store"
+            },
+            "list": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "short": "List the surface profiles and the allowance per language"
+            },
+            "long": "Keep the surface profiles and the allowance per language in this\nproject's context store.\n\nA surface profile describes one rendering environment: its form factor, its\nmodality (screen, notification or speech), and for each slot kind (button,\ntab, label, heading, title, toast, notification-title, body) how much text\nsuch a slot typically holds. A channel in the recipe names a profile with\n'surface: \u003cid\u003e'. A text over a profile's guidance is reported, and fails only\nwhere the slot is marked 'fails: true'.\n\nThe allowance says how much longer a translation into a language may run. It\nwidens every character limit for that language, the surface's guidance and a\nslot's hard limit alike.\n\nEvery change is recorded in the project's operation log, which 'kapi context\nlog' shows. No surface profile ships with kapi.",
+            "new": {
+              "flags": {
+                "out": {
+                  "usage": "write to a file instead of stdout"
+                }
+              },
+              "long": "Write a commented surface profile YAML. It holds no numbers: fill in the\nlengths your design holds, then 'kapi context surface import' it.",
+              "short": "Write a surface profile YAML to fill in"
+            },
+            "remove": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "short": "Remove a surface profile from the project's context store"
+            },
+            "short": "Keep the surface profiles and the allowance per language a project writes for",
+            "show": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "short": "Print a surface profile as the YAML import reads"
+            }
           },
           "sync": {
             "example": "  kapi context sync\n  kapi context sync --status\n  kapi context sync --no-push\n  kapi context sync --files-only\n  kapi context sync --merged HEAD~1..HEAD\n  kapi context sync --merged \"$BEFORE..$AFTER\" --pr 412 --merger asgeir",

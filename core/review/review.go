@@ -108,8 +108,9 @@ type Point struct {
 
 // Length is the constraint on one unit's slot, with what its two sides hold.
 // The limit is the point's constraint combined with the block's own format
-// facts, strictest-wins, and resolved for the language under review: a
-// translation's character limit includes its language's allowance.
+// facts (constraint.Resolve), and resolved for the language under review: a
+// translation's character limits, hard and guidance, include its language's
+// allowance.
 type Length struct {
 	// MaxChars is the character limit for the language under review, zero
 	// when only lines are limited. BaseChars is the source limit it was
@@ -117,12 +118,21 @@ type Length struct {
 	MaxChars  int     `json:"max_chars,omitempty"`
 	BaseChars int     `json:"base_chars,omitempty"`
 	Allowance float64 `json:"allowance,omitempty"`
-	// MaxLines is the line limit, zero when none.
+	// MaxLines is the hard line limit, zero when none.
 	MaxLines int `json:"max_lines,omitempty"`
-	// Kind is the element the text fills and Modality how it reaches a
-	// reader.
+	// Kind is the element the text fills, Surface the surface it renders on
+	// and Modality how it reaches a reader.
 	Kind     string `json:"kind,omitempty"`
+	Surface  string `json:"surface,omitempty"`
 	Modality string `json:"modality,omitempty"`
+	// GuideChars, GuideLines, GuideWords and GuideSeconds are the surface
+	// profile's typical lengths for the slot's kind, zero when it gives
+	// none. GuideFails reports that a person marked them to fail.
+	GuideChars   int     `json:"guide_chars,omitempty"`
+	GuideLines   int     `json:"guide_lines,omitempty"`
+	GuideWords   int     `json:"guide_words,omitempty"`
+	GuideSeconds float64 `json:"guide_seconds,omitempty"`
+	GuideFails   bool    `json:"guide_fails,omitempty"`
 	// SourceChars and SourceLines count the source; TargetChars and
 	// TargetLines count the translation, and are absent at the source
 	// language or when no translation is held.
@@ -130,9 +140,13 @@ type Length struct {
 	SourceLines int  `json:"source_lines"`
 	TargetChars *int `json:"target_chars,omitempty"`
 	TargetLines *int `json:"target_lines,omitempty"`
-	// Exceeds reports that the side under review breaks the limit: the
+	// Exceeds reports that the side under review breaks a limit that fails:
+	// a hard limit, or guidance a person marked to fail. The side is the
 	// translation, or the source at the source language.
 	Exceeds bool `json:"exceeds"`
+	// OverGuide reports that the side under review runs past the surface's
+	// guidance, whether or not that fails.
+	OverGuide bool `json:"over_guide,omitempty"`
 }
 
 // LengthOf measures a unit against the constraint its slot resolves to. loc is
@@ -149,21 +163,36 @@ func LengthOf(c constraint.Constraint, b *model.Block, loc model.LocaleID, isSou
 	limit := c.For(lang)
 	out := &Length{
 		MaxChars: limit.MaxChars, BaseChars: limit.BaseChars, Allowance: float64(limit.Allowance),
-		MaxLines: limit.MaxLines, Kind: limit.Kind, Modality: limit.Modality,
+		MaxLines: limit.MaxLines, Kind: limit.Kind, Surface: limit.Surface, Modality: limit.Modality,
+	}
+	if g := limit.Guide; g != nil {
+		out.GuideChars, out.GuideLines, out.GuideWords, out.GuideSeconds, out.GuideFails = g.MaxChars, g.MaxLines, g.MaxWords, g.MaxSeconds, g.Fails
 	}
 	src := b.SourceText()
 	out.SourceChars, out.SourceLines = constraint.Count(src)
 	if isSource || loc == "" {
-		out.Exceeds = len(limit.Exceeds(src)) > 0
+		out.measure(limit, src)
 		return out
 	}
 	if b.HasTarget(loc) {
 		tgt := b.TargetText(loc)
 		chars, lines := constraint.Count(tgt)
 		out.TargetChars, out.TargetLines = &chars, &lines
-		out.Exceeds = len(limit.Exceeds(tgt)) > 0
+		out.measure(limit, tgt)
 	}
 	return out
+}
+
+// measure sets Exceeds and OverGuide from what text breaks.
+func (l *Length) measure(limit constraint.Limit, text string) {
+	for _, v := range limit.Exceeds(text) {
+		if v.Fails {
+			l.Exceeds = true
+		}
+		if v.Guidance {
+			l.OverGuide = true
+		}
+	}
 }
 
 // Voice is the voice in force at a point, with the guidance it renders. It is

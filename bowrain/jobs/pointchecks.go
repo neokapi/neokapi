@@ -203,7 +203,7 @@ func LengthFindings(block *model.Block, checks PointChecks) []check.Finding {
 		return nil
 	}
 	limits := check.LengthLimits{Point: checks.Constraints}
-	c := limits.For(comment.IsBlock(block), constraint.FromBlock(block))
+	c := limits.For(comment.IsBlock(block), constraint.FromBlock(block), block.Name)
 	if c.IsZero() {
 		return nil
 	}

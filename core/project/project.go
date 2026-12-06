@@ -107,6 +107,15 @@ type KapiProject struct {
 	// the project's own terms. See profiles.go.
 	Profiles map[string]Profile `yaml:"profiles,omitempty" json:"profiles,omitempty"`
 
+	// RetiredSurfaces holds a `surfaces:` block, which a recipe no longer
+	// carries: surface profiles live in the context store. Validate rejects it
+	// with where they live now (surfaces.go).
+	RetiredSurfaces yaml.Node `yaml:"surfaces,omitempty" json:"-"`
+
+	// assets are the context-store assets a host attached (UseContextAssets):
+	// the surface profiles and the allowance per language.
+	assets *ContextAssets
+
 	// Places declares the project's own places, by id, beside the built-in
 	// gazetteer of world, regions, countries and ISO 3166-2 subdivisions
 	// (core/place): a city, a district, a sales territory. Each one sits
@@ -330,11 +339,11 @@ type Defaults struct {
 	// them would let a recipe contradict its own point. Declared axes only.
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Constraints are the project's default length and modality constraints:
-	// the coarsest layer a point's constraints resolve through
-	// (ResolvedGovernance.Constraints). A profile, a channel, a collection and
-	// a content item each layer their own over it.
-	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
+	// RetiredSurface and RetiredConstraints hold `defaults.surface` and
+	// `defaults.constraints`, which a recipe no longer carries. Validate
+	// rejects them with where the values live now (surfaces.go).
+	RetiredSurface     yaml.Node `yaml:"surface,omitempty" json:"-"`
+	RetiredConstraints yaml.Node `yaml:"constraints,omitempty" json:"-"`
 
 	// Priority is the review priority every collection takes unless it sets
 	// its own: high, normal or low. Empty is normal.
@@ -806,10 +815,6 @@ type Collection struct {
 	// The structural axes come from `channel:` above and are not written here.
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Constraints bind length and modality constraints to this collection's
-	// content, layered over the ones its channel resolves to.
-	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
-
 	// SourceOnly declares that this collection has no target language and is
 	// never translated: a run reads it, checks it, and writes nothing back.
 	// Package descriptions and installer strings are the usual case.
@@ -1032,9 +1037,10 @@ type ContentItem struct {
 	// validated like a collection's coordinates (CoordinatesAt).
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Constraints bind length and modality constraints to the files this item
-	// matches, layered over the collection's: the finest point a recipe
-	// declares them at.
+	// Constraints describe the slot the files this item matches fill, for a
+	// format that cannot say so itself: its kind (`kind: button`), which
+	// selects the surface guidance, and exact hard limits (`max_chars`,
+	// `max_lines`), which fail a text over them.
 	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 
 	// Extras captures unknown keys at the per-item level. Platform layers
@@ -1590,7 +1596,7 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 	if err := p.Defaults.Voice.validate("defaults.voice"); err != nil {
 		return err
 	}
-	if err := p.Defaults.Constraints.Validate("defaults.constraints"); err != nil {
+	if err := p.validateSurfaces(); err != nil {
 		return err
 	}
 	if _, known := model.ResolveTranslateAfter(p.Defaults.TranslateAfter); !known {
@@ -1614,14 +1620,6 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 		}
 		if !ValidPriority(c.Priority) {
 			return fmt.Errorf("collections[%d].priority: %q is not one of high, normal, low", i, c.Priority)
-		}
-		if err := c.Constraints.Validate(fmt.Sprintf("collections[%d].constraints", i)); err != nil {
-			return err
-		}
-		for j := range c.Content {
-			if err := c.Content[j].Constraints.Validate(fmt.Sprintf("collections[%d].content[%d].constraints", i, j)); err != nil {
-				return err
-			}
 		}
 		if err := c.Redaction.validateAt(fmt.Sprintf("collections[%d].redaction", i)); err != nil {
 			return err

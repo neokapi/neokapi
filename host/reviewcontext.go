@@ -229,7 +229,7 @@ func (r *ReviewPointResolver) resolve(ctx context.Context, collection, rel, loca
 
 	// The coordinates of the point the unit sits at, under the governance the
 	// answer resolved there.
-	proj := r.recipe()
+	proj := r.recipe(ctx)
 	if proj != nil {
 		governing := &project.ResolvedGovernance{Profile: e.point.Profile, Channel: e.point.Channel}
 		e.point.Coordinates = proj.CoordinatesAt(point, governing)
@@ -254,7 +254,7 @@ func (r *ReviewPointResolver) resolve(ctx context.Context, collection, rel, loca
 }
 
 // recipe reads the project the resolver is bound to, or nil when there is none.
-func (r *ReviewPointResolver) recipe() *project.KapiProject {
+func (r *ReviewPointResolver) recipe(ctx context.Context) *project.KapiProject {
 	path, err := ResolveProjectPath(r.cmd)
 	if err != nil || path == "" {
 		return nil
@@ -263,6 +263,7 @@ func (r *ReviewPointResolver) recipe() *project.KapiProject {
 	if lerr != nil {
 		return nil
 	}
+	r.app.AttachContextAssets(ctx, filepath.Dir(path), proj)
 	return proj
 }
 
@@ -478,7 +479,7 @@ func unitFindings(ctx context.Context, entry reviewPointEntry, b *model.Block, s
 // lengthConstraint is the constraint a unit is held to: the point's, combined
 // with the block's own facts (check.LengthLimits.For).
 func lengthConstraint(point constraint.Constraint, b *model.Block) constraint.Constraint {
-	return check.LengthLimits{Point: point}.For(comment.IsBlock(b), constraint.FromBlock(b))
+	return check.LengthLimits{Point: point}.For(comment.IsBlock(b), constraint.FromBlock(b), b.Name)
 }
 
 // ProtectedTerms names the terms that must survive translation verbatim at a

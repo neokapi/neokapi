@@ -152,10 +152,11 @@ type ContextAnswer struct {
 	// leads with: its description and the tone and style fields it sets. The
 	// full guide is Voice.Guide.
 	VoiceBrief string `json:"voice_brief,omitempty"`
-	// Limits are the length and modality constraints the recipe binds at this
-	// point, nil when it binds none. A block in a file can carry a stricter
-	// limit of its own, which the check and the translate prompt combine with
-	// these (constraint.ForBlock).
+	// Limits are what the recipe binds at this point: the surface with its
+	// guidance per slot kind, the modality, the allowance, and a content
+	// item's slot kind and hard limits. nil when it binds none. A block in a
+	// file can carry a hard limit and a kind of its own, which the check and
+	// the translate prompt combine with these (constraint.Resolve).
 	Limits *ContextLimits `json:"limits,omitempty"`
 	// Attention holds what a person or an agent must act on before relying on
 	// the answer: context files nothing has read in, a voice or terms binding
@@ -196,6 +197,18 @@ func (l *ContextLimits) line() string {
 		limit = *l.Limit
 	}
 	out := limit.Describe()
+	if limit.Guide == nil {
+		lang := ""
+		if l.Limit != nil {
+			lang = l.Limit.Language
+		}
+		if g := l.Declared.SurfaceGuidance(lang); g != "" {
+			if out != "" {
+				out += "; "
+			}
+			out += "surface guidance per element (reports unless marked to fail): " + g
+		}
+	}
 	if l.Limit == nil && len(l.Declared.Allowance) > 0 {
 		var parts []string
 		for _, lang := range slices.Sorted(maps.Keys(l.Declared.Allowance)) {
@@ -447,6 +460,7 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 		src.RecipeErr = fmt.Errorf("this project's recipe could not be read, so no point could be resolved: %w", lerr)
 		return src, noop
 	}
+	a.AttachContextAssets(ctx, root, proj)
 	src.Recipe = proj
 	src.Profiles = profileHits(proj.ProfileWindows(), src.At)
 

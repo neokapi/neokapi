@@ -929,7 +929,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 
 	// The vocabulary decided for the project, enforced beside the profile's lists
 	// and resolved at the same point the profile is.
-	terminology, err := a.newCheckTerms(cmd)
+	terminology, err := a.newCheckTerms(CmdContext(cmd), cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -1544,7 +1544,7 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 	ctx := CmdContext(cmd)
 	gate = verifyGateResult{Gate: gateTerms, Pass: true, Findings: []verifyFinding{}, Coverage: &verifyCoverage{}}
 	execution := newCheckExecution()
-	vocab, err := a.newCheckTerms(cmd)
+	vocab, err := a.newCheckTerms(CmdContext(cmd), cmd)
 	if err != nil {
 		return gate, false, err
 	}

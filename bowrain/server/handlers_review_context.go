@@ -209,7 +209,7 @@ func (s *Server) fillReviewPoint(
 				// facts set for this unit, as the hosted check and translate
 				// prompt read it (jobs.LengthFindings).
 				point := store.ItemConstraints(ctx, s.ContentStore, proj.ID, stream, coll, sb.ItemName)
-				c := check.LengthLimits{Point: point}.For(comment.IsBlock(sb.Block), constraint.FromBlock(sb.Block))
+				c := check.LengthLimits{Point: point}.For(comment.IsBlock(sb.Block), constraint.FromBlock(sb.Block), sb.Block.Name)
 				p.Length = review.LengthOf(c, sb.Block, loc, p.IsSource)
 			}
 		}

@@ -188,16 +188,49 @@ func (c Context) sections() []Section {
 // meet. It sits with the framework's constraints rather than with the
 // reference material, because a translation that does not fit the slot is cut
 // off or overflows where it ships.
+//
+// The hard limits and the slot description come first, as a rule. The
+// surface's guidance follows as a target to aim for, stated as binding only
+// when a person marked the slot to fail.
 func (c Context) limitSections() []Section {
 	if c.Limit.IsZero() {
 		return nil
 	}
-	return []Section{{
-		Kind:    KindConstraint,
-		Origin:  "constraints (recipe and format)",
-		Heading: "The translation fills a constrained slot. It must meet these limits; shorten the wording rather than exceed them:",
-		Text:    c.Limit.Describe(),
-	}}
+	var out []Section
+	hard, slot := c.Limit.HardText(), c.Limit.SlotText()
+	switch {
+	case hard != "":
+		text := hard
+		if slot != "" {
+			text += "; " + slot
+		}
+		out = append(out, Section{
+			Kind:    KindConstraint,
+			Origin:  "constraints (slot)",
+			Heading: "The translation fills a constrained slot. It must meet these limits; shorten the wording rather than exceed them:",
+			Text:    text,
+		})
+	case slot != "":
+		out = append(out, Section{
+			Kind:    KindConstraint,
+			Origin:  "constraints (slot)",
+			Heading: "The translation fills this slot:",
+			Text:    slot,
+		})
+	}
+	if guide := c.Limit.GuideText(); guide != "" {
+		heading := "The surface gives typical lengths for this slot. Aim to stay within them:"
+		if c.Limit.Guide.Fails {
+			heading = "The surface sets these lengths for this slot. Stay within them; shorten the wording rather than exceed them:"
+		}
+		out = append(out, Section{
+			Kind:    KindConstraint,
+			Origin:  "surface profile " + c.Limit.Surface,
+			Heading: heading,
+			Text:    guide,
+		})
+	}
+	return out
 }
 
 // SegmentLimit is the constraint on one batch segment, as the payload carries
@@ -206,7 +239,20 @@ type SegmentLimit struct {
 	MaxChars int    `json:"max_chars,omitempty"`
 	MaxLines int    `json:"max_lines,omitempty"`
 	Kind     string `json:"kind,omitempty"`
+	Surface  string `json:"surface,omitempty"`
 	Modality string `json:"modality,omitempty"`
+	// Guide is the surface's typical lengths for the slot.
+	Guide *SegmentGuide `json:"guide,omitempty"`
+}
+
+// SegmentGuide is a surface's guidance for one batch segment.
+type SegmentGuide struct {
+	MaxChars   int     `json:"max_chars,omitempty"`
+	MaxLines   int     `json:"max_lines,omitempty"`
+	MaxWords   int     `json:"max_words,omitempty"`
+	MaxSeconds float64 `json:"max_seconds,omitempty"`
+	// Binding is true when a person marked the slot to fail past it.
+	Binding bool `json:"binding,omitempty"`
 }
 
 // SegmentLimitOf renders a resolved limit for the batch payload, nil when it
@@ -215,7 +261,11 @@ func SegmentLimitOf(l constraint.Limit) *SegmentLimit {
 	if l.IsZero() {
 		return nil
 	}
-	return &SegmentLimit{MaxChars: l.MaxChars, MaxLines: l.MaxLines, Kind: l.Kind, Modality: l.Modality}
+	out := &SegmentLimit{MaxChars: l.MaxChars, MaxLines: l.MaxLines, Kind: l.Kind, Surface: l.Surface, Modality: l.Modality}
+	if g := l.Guide; g != nil {
+		out.Guide = &SegmentGuide{MaxChars: g.MaxChars, MaxLines: g.MaxLines, MaxWords: g.MaxWords, MaxSeconds: g.MaxSeconds, Binding: g.Fails}
+	}
+	return out
 }
 
 // MaxNoteRunes bounds a reviewer's note as a prompt carries it. A longer note

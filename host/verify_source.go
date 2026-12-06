@@ -101,7 +101,7 @@ func (r *sourceCheckResolvers) get(a *App, cmd Command, warnings *voiceWarnings)
 		r.voice = voice
 	}
 	if r.vocab == nil {
-		vocab, err := a.newCheckTerms(cmd)
+		vocab, err := a.newCheckTerms(CmdContext(cmd), cmd)
 		if err != nil {
 			return nil, nil, err
 		}

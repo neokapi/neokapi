@@ -113,12 +113,23 @@ export class Channel {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Constraints bind length and modality constraints to the content that
-             * ships on this channel, layered over the profile's.
+             * Surface is the surface this channel renders on: phone, tablet,
+             * desktop, watch, tv or another slug. It is a coordinate and carries no
+             * numbers; the surface profile the context store holds under this id
+             * gives the guidance.
              * @member
-             * @type {constraint$0.Constraint | undefined}
+             * @type {string | undefined}
              */
-            this["constraints"] = undefined;
+            this["surface"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Modality is how this channel's text reaches its reader: screen,
+             * notification or speech. Empty takes the surface profile's.
+             * @member
+             * @type {string | undefined}
+             */
+            this["modality"] = undefined;
         }
 
         Object.assign(this, $$source);
@@ -130,11 +141,7 @@ export class Channel {
      * @returns {Channel}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("constraints" in $$parsedSource) {
-            $$parsedSource["constraints"] = $$createField2_0($$parsedSource["constraints"]);
-        }
         return new Channel(/** @type {Partial<Channel>} */($$parsedSource));
     }
 }
@@ -232,15 +239,6 @@ export class Collection {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Constraints bind length and modality constraints to this collection's
-             * content, layered over the ones its channel resolves to.
-             * @member
-             * @type {constraint$0.Constraint | undefined}
-             */
-            this["constraints"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
              * SourceOnly declares that this collection has no target language and is
              * never translated: a run reads it, checks it, and writes nothing back.
              * Package descriptions and installer strings are the usual case.
@@ -309,12 +307,11 @@ export class Collection {
      * @returns {Collection}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType2;
-        const $$createField3_0 = $$createType4;
-        const $$createField6_0 = $$createType5;
-        const $$createField7_0 = $$createType1;
-        const $$createField10_0 = $$createType7;
-        const $$createField12_0 = $$createType9;
+        const $$createField2_0 = $$createType1;
+        const $$createField3_0 = $$createType3;
+        const $$createField6_0 = $$createType4;
+        const $$createField9_0 = $$createType6;
+        const $$createField11_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target_languages" in $$parsedSource) {
             $$parsedSource["target_languages"] = $$createField2_0($$parsedSource["target_languages"]);
@@ -325,14 +322,11 @@ export class Collection {
         if ("coordinates" in $$parsedSource) {
             $$parsedSource["coordinates"] = $$createField6_0($$parsedSource["coordinates"]);
         }
-        if ("constraints" in $$parsedSource) {
-            $$parsedSource["constraints"] = $$createField7_0($$parsedSource["constraints"]);
-        }
         if ("redaction" in $$parsedSource) {
-            $$parsedSource["redaction"] = $$createField10_0($$parsedSource["redaction"]);
+            $$parsedSource["redaction"] = $$createField9_0($$parsedSource["redaction"]);
         }
         if ("format" in $$parsedSource) {
-            $$parsedSource["format"] = $$createField12_0($$parsedSource["format"]);
+            $$parsedSource["format"] = $$createField11_0($$parsedSource["format"]);
         }
         return new Collection(/** @type {Partial<Collection>} */($$parsedSource));
     }
@@ -556,9 +550,10 @@ export class ContentItem {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Constraints bind length and modality constraints to the files this item
-             * matches, layered over the collection's: the finest point a recipe
-             * declares them at.
+             * Constraints describe the slot the files this item matches fill, for a
+             * format that cannot say so itself: its kind (`kind: button`), which
+             * selects the surface guidance, and exact hard limits (`max_chars`,
+             * `max_lines`), which fail a text over them.
              * @member
              * @type {constraint$0.Constraint | undefined}
              */
@@ -574,12 +569,12 @@ export class ContentItem {
      * @returns {ContentItem}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType9;
-        const $$createField5_0 = $$createType2;
-        const $$createField7_0 = $$createType7;
-        const $$createField8_0 = $$createType10;
-        const $$createField9_0 = $$createType5;
-        const $$createField10_0 = $$createType1;
+        const $$createField1_0 = $$createType8;
+        const $$createField5_0 = $$createType1;
+        const $$createField7_0 = $$createType6;
+        const $$createField8_0 = $$createType9;
+        const $$createField9_0 = $$createType4;
+        const $$createField10_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("format" in $$parsedSource) {
             $$parsedSource["format"] = $$createField1_0($$parsedSource["format"]);
@@ -937,17 +932,6 @@ export class Defaults {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Constraints are the project's default length and modality constraints:
-             * the coarsest layer a point's constraints resolve through
-             * (ResolvedGovernance.Constraints). A profile, a channel, a collection and
-             * a content item each layer their own over it.
-             * @member
-             * @type {constraint$0.Constraint | undefined}
-             */
-            this["constraints"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
              * Priority is the review priority every collection takes unless it sets
              * its own: high, normal or low. Empty is normal.
              * @member
@@ -993,20 +977,19 @@ export class Defaults {
      * @returns {Defaults}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType2;
+        const $$createField1_0 = $$createType1;
         const $$createField10_0 = $$createType12;
         const $$createField12_0 = $$createType0;
         const $$createField13_0 = $$createType13;
         const $$createField14_0 = $$createType14;
         const $$createField15_0 = $$createType15;
         const $$createField16_0 = $$createType16;
-        const $$createField17_0 = $$createType7;
+        const $$createField17_0 = $$createType6;
         const $$createField18_0 = $$createType17;
         const $$createField19_0 = $$createType19;
-        const $$createField20_0 = $$createType5;
-        const $$createField21_0 = $$createType1;
-        const $$createField23_0 = $$createType21;
-        const $$createField24_0 = $$createType23;
+        const $$createField20_0 = $$createType4;
+        const $$createField22_0 = $$createType21;
+        const $$createField23_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target_languages" in $$parsedSource) {
             $$parsedSource["target_languages"] = $$createField1_0($$parsedSource["target_languages"]);
@@ -1041,14 +1024,11 @@ export class Defaults {
         if ("coordinates" in $$parsedSource) {
             $$parsedSource["coordinates"] = $$createField20_0($$parsedSource["coordinates"]);
         }
-        if ("constraints" in $$parsedSource) {
-            $$parsedSource["constraints"] = $$createField21_0($$parsedSource["constraints"]);
-        }
         if ("tools" in $$parsedSource) {
-            $$parsedSource["tools"] = $$createField23_0($$parsedSource["tools"]);
+            $$parsedSource["tools"] = $$createField22_0($$parsedSource["tools"]);
         }
         if ("locales" in $$parsedSource) {
-            $$parsedSource["locales"] = $$createField24_0($$parsedSource["locales"]);
+            $$parsedSource["locales"] = $$createField23_0($$parsedSource["locales"]);
         }
         return new Defaults(/** @type {Partial<Defaults>} */($$parsedSource));
     }
@@ -1917,16 +1897,6 @@ export class Profile {
              */
             this["valid_to"] = undefined;
         }
-        if (/** @type {any} */(false)) {
-            /**
-             * Constraints bind length and modality constraints to this product's
-             * content. They layer over defaults.constraints, and a channel's own
-             * constraints layer over them (ResolvedGovernance.Constraints).
-             * @member
-             * @type {constraint$0.Constraint | undefined}
-             */
-            this["constraints"] = undefined;
-        }
 
         Object.assign(this, $$source);
     }
@@ -1939,16 +1909,12 @@ export class Profile {
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType49;
         const $$createField1_0 = $$createType19;
-        const $$createField6_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("channels" in $$parsedSource) {
             $$parsedSource["channels"] = $$createField0_0($$parsedSource["channels"]);
         }
         if ("voice" in $$parsedSource) {
             $$parsedSource["voice"] = $$createField1_0($$parsedSource["voice"]);
-        }
-        if ("constraints" in $$parsedSource) {
-            $$parsedSource["constraints"] = $$createField6_0($$parsedSource["constraints"]);
         }
         return new Profile(/** @type {Partial<Profile>} */($$parsedSource));
     }
@@ -2238,16 +2204,16 @@ export class VoiceBinding {
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = constraint$0.Constraint.createFrom;
-const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = ContentItem.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $Create.Map($Create.Any, $Create.Any);
-const $$createType6 = RedactionSpec.createFrom;
-const $$createType7 = $Create.Nullable($$createType6);
-const $$createType8 = FormatSpec.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = ContentComments.createFrom;
+const $$createType1 = $Create.Array($Create.Any);
+const $$createType2 = ContentItem.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $Create.Map($Create.Any, $Create.Any);
+const $$createType5 = RedactionSpec.createFrom;
+const $$createType6 = $Create.Nullable($$createType5);
+const $$createType7 = FormatSpec.createFrom;
+const $$createType8 = $Create.Nullable($$createType7);
+const $$createType9 = ContentComments.createFrom;
+const $$createType10 = constraint$0.Constraint.createFrom;
 const $$createType11 = FormatDefaults.createFrom;
 const $$createType12 = $Create.Map($Create.Any, $$createType11);
 const $$createType13 = MergeDefaults.createFrom;
@@ -2287,7 +2253,7 @@ const $$createType41 = $Create.Array($$createType40);
 const $$createType42 = $Create.Map($Create.Any, $$createType24);
 var $$createType43 = /** @type {(...args: any[]) => any} */(function $$initCreateType43(...args) {
     if ($$createType43 === $$initCreateType43) {
-        $$createType43 = $$createType5;
+        $$createType43 = $$createType4;
     }
     return $$createType43(...args);
 });

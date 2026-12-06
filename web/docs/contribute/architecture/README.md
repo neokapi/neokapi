@@ -67,7 +67,7 @@ file.
 | AD | Title | Scope |
 | --- | --- | --- |
 | [C-01](context/c-01-project-model.md) | The project model | the `kapi.yaml` recipe and its single save, project identity, checkout state under the data root, the store interface, `ProjectContext` |
-| [C-02](context/c-02-coordinates-and-governance.md) | Coordinates and governance | the product × channel space and the declared axes, resolution layers down to the block, governance (voice, terms, constraints), span facts versus points, validity windows |
+| [C-02](context/c-02-coordinates-and-governance.md) | Coordinates and governance | the product × channel space and the declared axes, resolution layers down to the block, governance (voice, terms, surface, constraints), span facts versus points, validity windows |
 | [C-03](context/c-03-context-store-and-graph.md) | The context store and graph | the checkout's projection at the checkout's `work/store.db`, the workspace holding each project's context store, the property graph and its query shapes |
 | [C-04](context/c-04-block-state-and-decisions.md) | Block state and the decision record | the decision ledger, document identity, the shards a checkout writes, basis and target-hash staleness |
 | [C-05](context/c-05-freshness.md) | Freshness and the composite ref | one ref per stream, compare-and-swap per component, the staleness gate |
@@ -78,6 +78,7 @@ file.
 | [C-10](context/c-10-redaction.md) | Redaction and clearance | the placeholder model, the local vault, the three policy readers |
 | [C-11](context/c-11-context-operations.md) | Context operations | the append-only operation log, candidates that checks report, the policy for who decides |
 | [C-12](context/c-12-places.md) | Places | the gazetteer a geo axis reads, declared places, containment and overlap, the map's outlines |
+| [C-13](context/c-13-surface-profiles.md) | Surface profiles | rendering environments and their guidance per slot kind, the strength of guidance against hard slot limits, the allowance |
 
 ## S: Surfaces
 

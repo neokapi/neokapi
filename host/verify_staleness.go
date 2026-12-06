@@ -292,6 +292,7 @@ type contextFingerprints struct {
 }
 
 func newContextFingerprints(a *App, cmd Command, proj *project.KapiProject, root string) (*contextFingerprints, error) {
+	a.AttachContextAssets(CmdContext(cmd), root, proj)
 	store, release, err := a.VoiceLookupStore(cmd)
 	if err != nil {
 		return nil, err

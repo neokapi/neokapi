@@ -271,7 +271,7 @@ func constraintsAspect(rc *project.ResolvedGovernance) Aspect {
 		a.Layers = append(a.Layers, Layer{Field: f, State: LayerLayered})
 	}
 	if rc.Constraints.IsZero() {
-		a.Note = "No length or modality constraint binds at this point."
+		a.Note = "No surface, allowance or slot limit binds at this point."
 		return a
 	}
 	c := rc.Constraints
@@ -294,6 +294,13 @@ func constraintText(c constraint.Constraint) string {
 	}
 	if c.Kind != "" {
 		parts = append(parts, "kind "+c.Kind)
+	}
+	if c.Surface != "" {
+		s := "surface " + c.Surface
+		if c.HasGuidance() {
+			s += fmt.Sprintf(" (guidance for %d slot kinds)", len(c.Profile.Slots))
+		}
+		parts = append(parts, s)
 	}
 	if c.Modality != "" {
 		parts = append(parts, "modality "+c.Modality)

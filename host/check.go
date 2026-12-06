@@ -809,7 +809,7 @@ func (a *App) newCheckResolution(cmd Command, execution *checkExecution) (*check
 	// The vocabulary decided for the project travels with the profile: a term
 	// retired in the project's terms is a finding here, not only in retrieval.
 	// Resolved per file for the same reason the profile is; see checkTerms.
-	vocab, err := a.newCheckTerms(cmd)
+	vocab, err := a.newCheckTerms(CmdContext(cmd), cmd)
 	if err != nil {
 		voice.close()
 		return nil, err
@@ -1400,9 +1400,9 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 	}
 
 	// Each translation is held to the constraint its block resolves to, in the
-	// target language: the point's limit and the block's own facts, with the
-	// language's allowance.
-	if limits := opts.lengthLimits(); limits.Point.MaxChars > 0 || limits.Point.MaxLines > 0 || limits.MaxChars > 0 || check.HasConstraintFacts(blocks) {
+	// target language: the point's surface guidance and the block's hard
+	// limits, with the language's allowance.
+	if limits := opts.lengthLimits(); limits.Point.Measures() || limits.MaxChars > 0 || check.HasConstraintFacts(blocks) {
 		start = time.Now()
 		before := len(diags)
 		subject := fmt.Sprintf("Translation (%s)", loc)
@@ -1410,13 +1410,13 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 			if !b.Translatable || !b.HasTarget(loc) {
 				continue
 			}
-			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b)).For(string(loc))
+			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b), b.Name).For(string(loc))
 			for _, f := range check.ConstraintFindings(limit, b.TargetText(loc), subject) {
 				diags = append(diags, check.DiagnosticFrom(f, check.FamilyLength, check.Location{File: DisplayName(file), Block: blockKey(b)}))
 			}
 		}
 		if err := execution.probed("length.target", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
-			canary := limits.For(false, constraint.Constraint{}).For(string(loc))
+			canary := limits.For(false, constraint.Constraint{}, "").For(string(loc))
 			if canary.MaxChars == 0 {
 				canary = constraint.Constraint{MaxChars: 4}.For(string(loc))
 			}
@@ -1806,13 +1806,13 @@ func (a *App) projectCheckVoice(cmd Command, warnings *voiceWarnings, open func(
 	if lerr != nil {
 		return nil, fmt.Errorf("load project for voice: %w", lerr)
 	}
-	return a.checkVoiceAt(cmd, warnings, projectPath, proj, open)
+	return a.checkVoiceAt(CmdContext(cmd), cmd, warnings, projectPath, proj, open)
 }
 
 // checkVoiceAt builds the resolver for proj, the project whose recipe is
 // projectPath, with the voice store open returns for the project's root. An
 // empty projectPath is no project, and the resolver answers none.
-func (a *App) checkVoiceAt(cmd Command, warnings *voiceWarnings, projectPath string, proj *project.KapiProject, open func(root string) (profile.Store, func(), error)) (*checkVoice, error) {
+func (a *App) checkVoiceAt(ctx context.Context, cmd Command, warnings *voiceWarnings, projectPath string, proj *project.KapiProject, open func(root string) (profile.Store, func(), error)) (*checkVoice, error) {
 	v := &checkVoice{app: a, cmd: cmd, cache: map[[2]string]checkedVoice{}, warnings: warnings}
 	if projectPath == "" {
 		return v, nil
@@ -1822,6 +1822,7 @@ func (a *App) checkVoiceAt(cmd Command, warnings *voiceWarnings, projectPath str
 		return nil, serr
 	}
 	v.proj, v.root, v.store, v.release = proj, filepath.Dir(projectPath), store, release
+	a.AttachContextAssets(ctx, v.root, proj)
 	v.memo = newGovernanceMemo(proj)
 	return v, nil
 }
@@ -1879,7 +1880,7 @@ type checkTerms struct {
 // newCheckTerms builds the resolver for one run. Outside a project the
 // vocabulary is the terms store the invocation names with --termstore, and with
 // none the resolver answers nil for every file.
-func (a *App) newCheckTerms(cmd Command) (*checkTerms, error) {
+func (a *App) newCheckTerms(ctx context.Context, cmd Command) (*checkTerms, error) {
 	named, err := a.namedTermsStore(cmd)
 	if err != nil {
 		return nil, err
@@ -1895,7 +1896,7 @@ func (a *App) newCheckTerms(cmd Command) (*checkTerms, error) {
 	// The project is this run's own, and the run asks about each file's
 	// point several times over.
 	proj.MemoizeClaims()
-	t := a.checkTermsAt(cmd, projectPath, proj)
+	t := a.checkTermsAt(ctx, cmd, projectPath, proj)
 	t.named = named
 	return t, nil
 }
@@ -1929,12 +1930,13 @@ func (t *checkTerms) governs() bool {
 
 // checkTermsAt builds the resolver for proj, the project whose recipe is
 // projectPath. An empty projectPath is no project.
-func (a *App) checkTermsAt(cmd Command, projectPath string, proj *project.KapiProject) *checkTerms {
+func (a *App) checkTermsAt(ctx context.Context, cmd Command, projectPath string, proj *project.KapiProject) *checkTerms {
 	t := &checkTerms{app: a, cmd: cmd, cache: map[termsAt]terms.Terminology{}}
 	if projectPath == "" {
 		return t
 	}
 	t.proj, t.root, t.recipe = proj, filepath.Dir(projectPath), projectPath
+	a.AttachContextAssets(ctx, t.root, proj)
 	t.memo = newGovernanceMemo(proj)
 	// A candidate is advice, and advice is not worth failing a check to
 	// produce: a workspace a sandbox cannot open, or a log this build cannot
@@ -2010,7 +2012,7 @@ func (t *checkTerms) coordinatesAt(point project.GovernancePoint) (map[string]st
 // silent about every term the project itself retired, which is a different
 // answer about the same file.
 func (a *App) ProjectTermsForFile(ctx context.Context, cmd Command, file string) (terms.Terminology, error) {
-	resolver, err := a.newCheckTerms(cmd)
+	resolver, err := a.newCheckTerms(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -2019,7 +2021,7 @@ func (a *App) ProjectTermsForFile(ctx context.Context, cmd Command, file string)
 
 // projectTermsAt is ProjectTermsForFile at a point the caller resolved for file.
 func (a *App) projectTermsAt(ctx context.Context, cmd Command, point project.GovernancePoint, file string) (terms.Terminology, error) {
-	resolver, err := a.newCheckTerms(cmd)
+	resolver, err := a.newCheckTerms(ctx, cmd)
 	if err != nil || resolver == nil || resolver.proj == nil {
 		return nil, err
 	}

@@ -407,6 +407,7 @@ func (a *App) rulesProject(ctx context.Context, recipePath string) (*EnvCommand,
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("load project for the rules files: %w", err)
 	}
+	a.AttachContextAssets(ctx, filepath.Dir(resolved), proj)
 	cmd := NewEnvCommand(ctx, "rules")
 	cmd.Flags().String(projectFlagName, resolved, "")
 	cmd.SetOut(io.Discard)
@@ -545,7 +546,7 @@ func rulesPointKey(proj *project.KapiProject, sample string, at time.Time) rules
 	}
 	sort.Strings(axes)
 	return rulesPoint{ref: rc.Ref().String(), voice: rc.VoiceField, termStore: rc.TermStore, axes: strings.Join(axes, ","),
-		limits: rc.Constraints.For("").Fingerprint() + fmt.Sprint(rc.Constraints.Allowance)}
+		limits: rc.Constraints.For("").Fingerprint() + fmt.Sprint(rc.Constraints.Allowance) + rc.Constraints.SurfaceGuidance("")}
 }
 
 // rulesPoint is the key rulesPointKey returns: the path alone when the path

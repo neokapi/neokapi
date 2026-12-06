@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"testing"
 
+	"strings"
+
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/surface"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -16,7 +19,6 @@ func TestDecodeRecipeForm(t *testing.T) {
 max_chars: 40
 max_lines: 2
 kind: button
-modality: screen
 allowance:
   nb: +15%
   de: 30
@@ -27,7 +29,10 @@ allowance:
 	assert.Equal(t, Percent(15), c.Allowance["nb"])
 	assert.Equal(t, Percent(30), c.Allowance["de"])
 	assert.Equal(t, Percent(10), c.Allowance["*"])
-	require.NoError(t, c.Validate("defaults.constraints"))
+	require.Error(t, c.ValidateAllowance("defaults.constraints"), "a limit is not set under defaults")
+	require.Error(t, c.ValidateSlot("collections[0].content[0].constraints"), "an allowance is not set on an item")
+	require.NoError(t, Constraint{Allowance: c.Allowance}.ValidateAllowance("defaults.constraints"))
+	require.NoError(t, Constraint{MaxChars: 40, Kind: "button"}.ValidateSlot("collections[0].content[0].constraints"))
 
 	out, err := yaml.Marshal(c)
 	require.NoError(t, err)
@@ -45,21 +50,28 @@ func TestValidate(t *testing.T) {
 		c    Constraint
 		want string
 	}{
-		"negative chars":   {Constraint{MaxChars: -1}, "max_chars"},
-		"negative lines":   {Constraint{MaxLines: -1}, "max_lines"},
-		"bad language":     {Constraint{MaxChars: 10, Allowance: map[string]Percent{"no such": 5}}, "not a language tag"},
-		"no room":          {Constraint{MaxChars: 10, Allowance: map[string]Percent{"ja": -100}}, "leaves no room"},
-		"bad kind":         {Constraint{Kind: "Big Button"}, "kind"},
-		"unknown modality": {Constraint{Modality: "print"}, "modality"},
+		"negative chars": {Constraint{MaxChars: -1}, "max_chars"},
+		"negative lines": {Constraint{MaxLines: -1}, "max_lines"},
+		"bad language":   {Constraint{Allowance: map[string]Percent{"no such": 5}}, "not a language tag"},
+		"no room":        {Constraint{Allowance: map[string]Percent{"ja": -100}}, "leaves no room"},
+		"bad kind":       {Constraint{Kind: "Big Button"}, "kind"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := tc.c.Validate("x")
+			err := tc.c.ValidateSlot("x")
+			if len(tc.c.Allowance) > 0 {
+				err = tc.c.ValidateAllowance("x")
+			}
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
 	var p Percent
 	require.Error(t, p.UnmarshalYAML(&yaml.Node{Kind: yaml.ScalarNode, Value: "lots"}))
+
+	var c Constraint
+	err := yaml.Unmarshal([]byte("modality: screen"), &c)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write it on the channel")
 }
 
 func TestForAppliesTheLanguageAllowance(t *testing.T) {
@@ -130,7 +142,7 @@ func TestCountAndExceeds(t *testing.T) {
 	assert.Equal(t, 0, lines)
 
 	l := Constraint{MaxChars: 10, MaxLines: 1}.For("nb")
-	assert.Equal(t, []Violation{{Measure: "chars", Count: 18, Max: 10}, {Measure: "lines", Count: 2, Max: 1}}, l.Exceeds("Lagre endringer\nnå"))
+	assert.Equal(t, []Violation{{Measure: "chars", Count: 18, Max: 10, Fails: true}, {Measure: "lines", Count: 2, Max: 1, Fails: true}}, l.Exceeds("Lagre endringer\nnå"))
 	assert.Empty(t, l.Exceeds("Lagre"))
 }
 
@@ -159,6 +171,64 @@ func TestFromBlock(t *testing.T) {
 	assert.Equal(t, 12, FromBlock(both).MaxChars, "the smaller of two facts")
 
 	got := ForBlock(Constraint{MaxChars: 30, Allowance: map[string]Percent{"nb": 15}}, xliff)
-	assert.Equal(t, 12, got.For("nb").MaxChars, "the block fact is stricter than the point")
+	assert.Equal(t, 12, got.For("").MaxChars, "the block fact is stricter than the point")
+	assert.Equal(t, 13, got.For("nb").MaxChars, "and the point's allowance applies to it")
 	assert.True(t, FromBlock(nil).IsZero())
+}
+
+func phone() *surface.Profile {
+	return &surface.Profile{
+		ID: "phone", FormFactor: "phone", Modality: surface.ModalityScreen,
+		Slots: map[string]surface.Slot{
+			"button":  {MaxChars: 20, MaxLines: 1},
+			"heading": {MaxChars: 30, Fails: true},
+			"toast":   {MaxChars: 30, Fails: true, Advisory: true},
+		},
+	}
+}
+
+func TestGuidanceReportsAndHardLimitsFail(t *testing.T) {
+	point := Constraint{Surface: "phone", Profile: phone(), Allowance: map[string]Percent{"nb": 15}}
+
+	button := Resolve(point, Constraint{}, "button.save").For("nb")
+	assert.Equal(t, "button", button.Kind, "the kind read from the key, among the kinds the surface declares")
+	require.NotNil(t, button.Guide)
+	assert.Equal(t, 23, button.Guide.MaxChars)
+	v := button.Exceeds("Lagre alle endringene nå")
+	require.Len(t, v, 1)
+	assert.Equal(t, Violation{Measure: MeasureChars, Count: 24, Max: 23, Guidance: true}, v[0], "guidance reports")
+
+	hard := Resolve(point, Constraint{MaxChars: 20}, "button.save").For("nb")
+	v = hard.Exceeds("Lagre alle endringene nå")
+	require.Len(t, v, 1, "one overrun is one violation")
+	assert.True(t, v[0].Fails)
+	assert.False(t, v[0].Guidance)
+
+	heading := Resolve(point, Constraint{Kind: "heading"}, "").For("")
+	assert.True(t, heading.Exceeds(strings.Repeat("x", 31))[0].Fails, "a slot marked fails: true fails")
+	toast := Resolve(point, Constraint{Kind: "toast"}, "").For("")
+	assert.False(t, toast.Exceeds(strings.Repeat("x", 31))[0].Fails, "advisory beside fails still wins")
+
+	assert.Empty(t, Resolve(point, Constraint{}, "greeting.hello").Kind, "a key naming no declared kind")
+	assert.Equal(t, "label", Resolve(Constraint{Kind: "label"}, Constraint{Kind: "button"}, "").Kind, "the recipe's selector outranks the format")
+}
+
+func TestSpeechGuidanceCountsWordsAndSeconds(t *testing.T) {
+	p := &surface.Profile{ID: "speaker", Modality: surface.ModalitySpeech, WordsPerMinute: 120,
+		Slots: map[string]surface.Slot{"body": {MaxWords: 10, MaxSeconds: 4}}}
+	l := Constraint{Kind: "body", Surface: "speaker", Profile: p}.For("")
+	v := l.Exceeds("one two three four five six seven eight nine")
+	require.Len(t, v, 1)
+	assert.Equal(t, MeasureSeconds, v[0].Measure, "9 words at 120 per minute is 5 seconds")
+	assert.Contains(t, l.Describe(), "about 4 seconds spoken")
+}
+
+func TestDescribeNamesSurfaceKindAndGuidance(t *testing.T) {
+	c := Constraint{MaxChars: 20, Kind: "button", Surface: "phone", Profile: phone(), Allowance: map[string]Percent{"nb": 15}}
+	assert.Equal(t, "at most 23 characters (20 + 15% for nb); element: button, surface: phone, modality: screen; "+
+		"guidance for a button on this surface: about 23 characters (20 + 15% for nb), 1 line", c.For("nb").Describe())
+
+	a := c.For("nb").Fingerprint()
+	c.Profile.Slots["button"] = surface.Slot{MaxChars: 18}
+	assert.NotEqual(t, a, c.For("nb").Fingerprint(), "a changed guidance moves the fingerprint")
 }

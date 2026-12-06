@@ -27,7 +27,7 @@ profiles:
   app:
     channels:
       - id: buttons
-        constraints: {max_chars: 30}
+        surface: phone
 collections:
   - name: ui
     channel: app/buttons
@@ -131,8 +131,9 @@ func TestPushCarriesTheGovernanceDocument(t *testing.T) {
 	// The server's own checks and drafts read the item's constraint from it.
 	coll := &platstore.Collection{Name: "ui"}
 	assert.Equal(t, 20, platstore.ItemConstraints(ctx, srv.ContentStore, projectID, "main", coll, "locales/toolbar.json").MaxChars)
-	assert.Equal(t, 30, platstore.ItemConstraints(ctx, srv.ContentStore, projectID, "main", coll, "locales/menu.json").MaxChars,
-		"an item without its own limit takes its channel's")
+	menu := platstore.ItemConstraints(ctx, srv.ContentStore, projectID, "main", coll, "locales/menu.json")
+	assert.Zero(t, menu.MaxChars, "an item without its own limit has no hard limit")
+	assert.Equal(t, "phone", menu.Surface, "and sits at its channel's surface")
 }
 
 // A governance document the server cannot read refuses the push before
