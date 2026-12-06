@@ -788,6 +788,12 @@ pre_reviews.stream text NOT NULL DEFAULT 'main'::text
 processed_stripe_events.event_id text NOT NULL
 processed_stripe_events.event_type text NOT NULL
 processed_stripe_events.processed_at timestamp with time zone NOT NULL DEFAULT now()
+project_governance.digest text NOT NULL
+project_governance.document bytea NOT NULL
+project_governance.project_id text NOT NULL
+project_governance.pushed_at timestamp with time zone NOT NULL DEFAULT now()
+project_governance.pushed_by text NOT NULL DEFAULT ''::text
+project_governance.stream text NOT NULL
 project_members.billed_to_workspace_id text NOT NULL DEFAULT ''::text
 project_members.coordinates text NOT NULL DEFAULT '{}'::text
 project_members.created_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1540,6 +1546,8 @@ platform_config_schema_migrations platform_config_schema_migrations_pkey PRIMARY
 pre_reviews pre_reviews_pkey PRIMARY KEY (project_id, stream, block_id, locale)
 pre_reviews pre_reviews_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 processed_stripe_events processed_stripe_events_pkey PRIMARY KEY (event_id)
+project_governance project_governance_pkey PRIMARY KEY (project_id, stream)
+project_governance project_governance_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 project_members project_members_pkey PRIMARY KEY (project_id, user_id)
 project_members project_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 projects projects_pkey PRIMARY KEY (id)
@@ -1989,6 +1997,7 @@ CREATE UNIQUE INDEX platform_config_pkey ON public.platform_config USING btree (
 CREATE UNIQUE INDEX platform_config_schema_migrations_pkey ON public.platform_config_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX pre_reviews_pkey ON public.pre_reviews USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX processed_stripe_events_pkey ON public.processed_stripe_events USING btree (event_id)
+CREATE UNIQUE INDEX project_governance_pkey ON public.project_governance USING btree (project_id, stream)
 CREATE UNIQUE INDEX project_members_pkey ON public.project_members USING btree (project_id, user_id)
 CREATE UNIQUE INDEX projects_pkey ON public.projects USING btree (id)
 CREATE UNIQUE INDEX proposed_source_changes_pkey ON public.proposed_source_changes USING btree (id)

@@ -65,21 +65,25 @@ type governanceCache struct {
 	mu      sync.Mutex
 	max     int
 	order   *list.List // front is the most recently used
-	entries map[string]*list.Element
+	entries map[streamKey]*list.Element
 }
 
+// streamKey names one stream of one project.
+type streamKey struct{ project, stream string }
+
 type governanceEntry struct {
-	key, digest string
-	project     *project.KapiProject
+	key     streamKey
+	digest  string
+	project *project.KapiProject
 }
 
 func newGovernanceCache(maxEntries int) *governanceCache {
-	return &governanceCache{max: maxEntries, order: list.New(), entries: map[string]*list.Element{}}
+	return &governanceCache{max: maxEntries, order: list.New(), entries: map[streamKey]*list.Element{}}
 }
 
 // get returns the project decoded for a stream's document, when the cache
 // holds the document of that digest.
-func (c *governanceCache) get(key, digest string) (*project.KapiProject, bool) {
+func (c *governanceCache) get(key streamKey, digest string) (*project.KapiProject, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	el, ok := c.entries[key]
@@ -92,7 +96,7 @@ func (c *governanceCache) get(key, digest string) (*project.KapiProject, bool) {
 
 // put holds a stream's decoded document, replacing the one it held, and
 // drops the least recently used stream past the bound.
-func (c *governanceCache) put(key, digest string, p *project.KapiProject) {
+func (c *governanceCache) put(key streamKey, digest string, p *project.KapiProject) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if el, ok := c.entries[key]; ok {
@@ -152,7 +156,7 @@ func GovernanceProject(ctx context.Context, s any, projectID, stream string) (*p
 // DecodeGovernance decodes a stream's governance document, once per document
 // the stream holds.
 func DecodeGovernance(g *ProjectGovernance) (*project.KapiProject, error) {
-	key := g.ProjectID + "\x00" + g.Stream
+	key := streamKey{project: g.ProjectID, stream: g.Stream}
 	if p, ok := decoded.get(key, g.Digest); ok {
 		return p, nil
 	}

@@ -15,21 +15,21 @@ import (
 func TestGovernanceCache_IsBounded(t *testing.T) {
 	c := newGovernanceCache(2)
 	p := &project.KapiProject{}
-	c.put("a", "d1", p)
-	c.put("a", "d2", p)
+	c.put(streamKey{project: "a"}, "d1", p)
+	c.put(streamKey{project: "a"}, "d2", p)
 	assert.Equal(t, 1, c.len(), "a replaced document is not held")
-	_, ok := c.get("a", "d1")
+	_, ok := c.get(streamKey{project: "a"}, "d1")
 	assert.False(t, ok)
-	_, ok = c.get("a", "d2")
+	_, ok = c.get(streamKey{project: "a"}, "d2")
 	assert.True(t, ok)
 
-	c.put("b", "d1", p)
-	_, _ = c.get("a", "d2") // a is now the most recently used
-	c.put("c", "d1", p)
+	c.put(streamKey{project: "b"}, "d1", p)
+	_, _ = c.get(streamKey{project: "a"}, "d2") // a is now the most recently used
+	c.put(streamKey{project: "c"}, "d1", p)
 	assert.Equal(t, 2, c.len())
-	_, ok = c.get("b", "d1")
+	_, ok = c.get(streamKey{project: "b"}, "d1")
 	assert.False(t, ok, "the least recently used stream is dropped")
-	_, ok = c.get("a", "d2")
+	_, ok = c.get(streamKey{project: "a"}, "d2")
 	assert.True(t, ok)
 }
 
