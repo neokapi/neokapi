@@ -30,7 +30,7 @@ retired:
 | --- | --- |
 | **F: Foundations** | what the framework is, what a unit of content is, and how it is identified and serialized |
 | **E: Engine** | how content is read, processed, written, and extended |
-| **C: Context** | a project's rules and decisions, where they are kept, and where they apply |
+| **C: Context** | the context graph: a project's rules and decisions, where they are kept, and the points where they apply |
 | **S: Surfaces** | the CLI, the desktop app, agent surfaces, and the runtime libraries |
 | **M: Multilingual** | what it takes for content to exist in more than one language |
 | **A: Assurance** | how the framework is tested and verified |
@@ -44,7 +44,7 @@ file.
 | AD | Title | Scope |
 | --- | --- | --- |
 | [F-01](foundations/f-01-framework-and-modules.md) | The framework and its modules | the Go modules, `go.work`, the enforced dependency direction |
-| [F-02](foundations/f-02-content-model.md) | The content model | Part and Resource, Block, Run, Overlay, the semantic vocabulary, Layers |
+| [F-02](foundations/f-02-content-model.md) | The content model | Part and Resource, Block, Run, Overlay and span facts, the semantic vocabulary, Layers |
 | [F-03](foundations/f-03-identity.md) | Identity | short ids, the durable content key, occurrences |
 | [F-04](foundations/f-04-wire-schema.md) | The content-model wire schema | the canonical proto, `protoconvert`, frozen field numbers, the drift guard |
 
@@ -66,8 +66,8 @@ file.
 
 | AD | Title | Scope |
 | --- | --- | --- |
-| [C-01](context/c-01-project-model.md) | The project model | the `kapi.yaml` recipe, the `.kapi/` layout, the store interface, `ProjectContext` |
-| [C-02](context/c-02-coordinates-and-governance.md) | Coordinates and governance | the product × channel space and the declared axes, per-file resolution, validity windows |
+| [C-01](context/c-01-project-model.md) | The project model | the `kapi.yaml` recipe and its single save, project identity, checkout state under the data root, the store interface, `ProjectContext` |
+| [C-02](context/c-02-coordinates-and-governance.md) | Coordinates and governance | the product × channel space and the declared axes, resolution layers down to the block, governance (voice, terms, constraints), span facts versus points, validity windows |
 | [C-03](context/c-03-context-store-and-graph.md) | The context store and graph | the checkout's projection at the checkout's `work/store.db`, the workspace holding each project's context store, the property graph and its query shapes |
 | [C-04](context/c-04-block-state-and-decisions.md) | Block state and the decision record | the decision ledger, document identity, the shards a checkout writes, basis and target-hash staleness |
 | [C-05](context/c-05-freshness.md) | Freshness and the composite ref | one ref per stream, compare-and-swap per component, the staleness gate |

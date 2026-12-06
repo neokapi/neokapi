@@ -382,6 +382,31 @@ rather than a runtime flag. Annotations are reached through the
 | Alt-translations | annotation `alt-translation` | Candidate translations with scores |
 | Editor anchors | overlay `editor-anchor` | An integration binding into the native editor that owns the format (a Word content control, a Figma node), set by a connector rather than a tool |
 
+#### Span facts {#span-facts}
+
+Some facts belong to particular words rather than to the block: a phrase in
+another language, a quotation, a legal passage, a product name, a citation, a
+code reference. These are **span facts**, carried as stand-off overlays beside
+the `NoTranslate` run flag and the term and entity overlays. A `language`
+overlay records the BCP 47 tag of the words it covers, and a `role` overlay
+records their kind (quotation, legal, product name, citation, code). Like every
+overlay they anchor to runs, follow the text through edits, and reach the
+target by the alignment overlay.
+
+A span fact is never a coordinate. A block sits at a point in the context space
+([C-02](../context/c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance)),
+the governance bound there resolves once for the whole block, and its rules may
+target span kinds: keep a foreign-language quotation as written, keep a legal
+passage verbatim, never translate a product name. A check applies a span's own
+language rules to that span. Text that ships on its own is its own block, so a
+span never needs a point of its own.
+
+:::note[Decided, not yet built]
+The `language` and `role` overlays and span-kind rules are decided; today an
+inline `lang` survives only as an attribute on a paired code, and nothing
+interprets it. Tracked in #4055.
+:::
+
 Both overlay span values and annotation values are typed payloads registered with
 one payload registry (`RegisterPayload` / `NewPayload`), so the wire and store
 layers rehydrate the typed value from its type name.
@@ -565,7 +590,7 @@ them into structure:
 - **It is reversible by construction.** Desegmentation is "drop the overlay."
   There is no inverse operation to get wrong and no inter-segment material to
   lose: the gaps between segment spans are runs that no span covers.
-- **It is uniform.** Terms, entities, and findings are the same kind of overlay,
+- **It is uniform.** Terms, entities, span facts and findings are the same kind of overlay,
   anchored the same run-aware way, rather than each re-detecting boundaries at
   render time.
 - **Several layers coexist.** A primary sentence segmentation (`LayerPrimary`, the

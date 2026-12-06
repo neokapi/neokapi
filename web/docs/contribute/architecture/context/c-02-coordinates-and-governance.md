@@ -2,491 +2,408 @@
 id: c-02-coordinates-and-governance
 sidebar_position: 2
 title: "C-02: Coordinates and governance"
-description: "Architecture decision: content sits at a point in the context space. Two structural axes, the product it belongs to and the channel it ships on, are derived from the recipe; declared axes such as brand and mode are stated once and inherited. One resolver returns the governance that applies at that point, at an instant, for every caller."
-keywords: [coordinates, context space, governance, profiles, channels, brand, mode, axes, geo, market, places, range, validity, voice profile, neokapi, architecture decision]
+description: "Architecture decision: content sits at a point in the context space. Two structural axes, the product and the channel, are derived from the recipe; declared axes such as brand and mode are stated once and inherited. A point resolves through layers from the project defaults down to the block. Governance (voice, terms and constraints) binds at points, and one resolver returns what applies at a point, at an instant, for every caller. Facts about spans of words are overlays, not points."
+keywords: [coordinates, context space, governance, points, profiles, channels, brand, mode, axes, geo, range, validity, constraints, span facts, voice profile, neokapi, architecture decision]
 ---
+
+import { AxisLadderDiagram, TypeDiagram } from "@neokapi/docs-shared";
 
 # C-02: Coordinates and governance
 
 ## Summary
 
-Content is written for a **point** in the context space. Two axes are
-**structural**: the **product** the content belongs to and the **channel** it
-ships on. Neither is a taxonomy a recipe invents. A key under `profiles:` *is*
-the product-axis value, and the channels that profile declares *are* the
-channel-axis values it can carry. The remaining axes are **declared**: a project
-names the dimensions its content actually varies along (a brand, a document
-mode, a market) once under `defaults.coordinates`, and a collection that sits
-elsewhere overrides the one axis it differs on. A declared axis is an open
-category unless the recipe types it under `axes:`. The typed kinds are a geo
-axis whose values are places, so a country contains its cities; a range, so the
-age range `13-17` contains `14-16`; a closed list of values; and an ordered
-list such as a lifecycle.
+Content is written for a **point** in the context space: where it ships and for
+whom. Two axes are **structural**. A key under `profiles:` is the **product**,
+and the channels that profile declares are the **channel** values it can carry.
+The other axes are **declared**: a project names the dimensions its content
+varies along (a brand, a document mode, a market) once under
+`defaults.coordinates`, and a collection or content item that sits elsewhere
+overrides only the axis it differs on. The `axes:` block can type a declared
+axis as a closed list, an ordered list, a range or a geo axis of places.
 
-Governance (a voice profile, a vocabulary) binds to a point. One function,
-`KapiProject.ResolveGovernanceFor`, returns *what applies here, at this instant*,
-and every caller goes through it: a run, a check, a push, and the by-location
-retrieval answer. Resolution walks the declared bindings from the finest point to
-the coarsest, and a binding whose validity window excludes the instant is skipped
-exactly as if the recipe had not declared it, with the transition reported
-rather than applied silently.
+A point resolves through layers, from the project defaults down to the content
+item today and down to the **block** by decision. A block may sit at several
+points.
 
-The resolved point is what is sent and stored: as coordinates on the wire, and as the
-coordinate a collection is `governed_by` in the context graph
-([C-03](c-03-context-store-and-graph.md)).
+**Governance** binds at points: a voice profile, terms, and constraints on the
+slot the text fills. One function, `KapiProject.ResolveGovernanceFor`, returns
+what applies at a point, at an instant, and every caller goes through it: a
+run, a check, a push and the by-location retrieval answer. A binding outside its
+validity window is skipped as if undeclared, and the transition is reported.
+
+Facts about spans of words inside a block (a quotation in another language, a
+legal passage, a product name) are overlays on the content
+([F-02](../foundations/f-02-content-model.md#span-facts)), never points.
+Governance resolves at the block's point, and its rules may target span kinds.
 
 ## Context
 
 A project is not always one voice, and a voice does not read the same
-everywhere. One repository can ship more than one product, and a project-wide
-binding then applies to the wrong one half the time. Which product a page belongs to
-and which channel it appears on are the two things that determine how it should
-read.
+everywhere. One repository can ship several products, and a single strings file
+can feed a mobile app and a desktop app with different length limits. A
+project-wide binding applies to the wrong content part of the time.
 
-A free-form taxonomy declared alongside the collections that use it has to be
-kept in step with them by hand, and drifts. Deriving the structural axes from
-what the recipe already declares removes both the taxonomy and the drift: the
-profile that applies to a product and the channels that product ships on are the
-same declaration. The axes a project has to name for itself are stated in one
-place and inherited, for the same reason `defaults.voice` is a default with a
-per-collection override rather than a field repeated on every entry.
+A free-form taxonomy declared beside the collections that use it drifts out of
+step with them. Deriving the structural axes from what the recipe already
+declares removes the taxonomy: the profile that governs a product and the
+channels it ships on are one declaration. The axes a project names for itself
+are stated once and inherited, as `defaults.voice` is a default with a
+per-collection override.
 
 ## Decision
 
-### The space is structural
+### The structural axes
 
 ```yaml
 profiles:
   northsea:
     channels: [docs, app]
-    voice:
-      profile: northsea
   acme:
     channels: [docs, landing]
-    # no `voice:`; the profile the store holds under "acme" answers
+    voice:
+      profile: acme-2026
 
 collections:
   - name: northsea-docs
-    channel: northsea/docs    # both products ship `docs`, so qualify it
+    channel: northsea/docs
   - name: acme-landing
     channel: acme/landing
 ```
 
-A `channel:` is always written `profile/channel`: a channel is a surface *of* a
-product, and the binding reads as one. A bare channel name is a load error that
-spells out the qualified form(s), so the fix is a copy-paste. A collection that
-binds no channel is governed by the project's default point: `defaults.voice`
-and the project's own terms.
+A `channel:` is always written `profile/channel`, because a channel is a surface
+of a product. A bare channel name is a load error that spells out the qualified
+forms. A collection that binds no channel sits at the project's default point.
 
-The channel is what the framework interprets. Once a profile is selected, the
-channel selects the matching override *inside* that profile's voice
-([C-07](c-07-voice-profiles.md)). A landing-page register is therefore authored
-once, in the voice it varies; a channel the profile does not mention leaves the
-base voice in place, which is the right answer for a voice that reads the same
-everywhere.
+Profile names and channels are slugs: machine identifiers, never translated,
+compared byte for byte. Either may carry a concept reference for display, and
+resolution never reads it, so editing a term never moves governance.
 
-Profile names and channels are **slugs** (lowercase letters, digits and
-hyphens), and they are machine identifiers: stable, never translated, compared
-byte for byte. Each may *carry* a concept reference for display, and resolution
-never looks at it. Concepts are designed to be renamed and deprecated as
-vocabulary is revised, and governance that moved when someone edited a term
-would be governance nobody could rely on.
+The framework names the two structural axes `product` and `channel`
+(`project.ProductAxis`, `project.ChannelAxis`). They are derived from
+`channel:` and never written under `coordinates:` or `axes:`;
+`project.DeclarableAxis` rejects them wherever a coordinate is edited, so a
+recipe cannot contradict its own point.
 
-The two structural axes are named by the framework. They are sent as `product`
-and `channel` (`project.ProductAxis`, `project.ChannelAxis`), and
-`ChannelRef.Coordinates()` renders a resolved point as that map, omitting the
-axes it does not set.
+A profile that binds no `voice:` is answered by the voice profile the store
+holds under the profile's own name, before `defaults.voice`. Only governance is
+scoped to a profile. Content memory and the decision record stay project-wide,
+because a recycled translation and an approval are facts about a unit wherever
+it is governed from.
 
 ### Declared axes
 
 The coordinate map is open. The wire carries it as `map<string,string>`, the
-context entry's hash folds whatever it finds in sorted order, and the graph
-writes each axis as a property, so a project names the dimensions its content
-varies along:
+context entry's hash folds it in sorted order, and the graph writes each axis
+as a property.
 
 ```yaml
 defaults:
   coordinates:
-    brand: northsea        # every collection sits here unless it sets its own value
+    brand: northsea
     mode: reference
 
 collections:
   - name: northsea-tutorials
     channel: northsea/docs
     coordinates:
-      mode: tutorial       # moves on one axis; inherits the brand
+      mode: tutorial                 # moves on one axis; inherits the brand
     content:
       - path: "tutorials/first-steps/**/*.md"
         coordinates:
-          audience: new-customers   # one item refines the collection's point
-      - path: "tutorials/**/*.md"
+          audience: new-customers    # one item refines the collection's point
 ```
 
-`KapiProject.CoordinatesAt(pt, rc)` returns the coordinates of a point in the
-content. Every caller that works on a file or a collection uses it: a run, a
-check, a push, the by-location answer, the review context and the recording of
-a context operation. It overlays four layers with `project.MergeCoordinates`:
-
-1. the project's `defaults.coordinates`;
-2. the axes derived from the governance resolved at the point (`rc`, from
-   `ResolveGovernanceFor` at the same point);
-3. the coordinates of the collection that contains the point;
-4. the coordinates of the content item whose path matches it.
-
-The item and the collection are the same ones governance resolution uses, so
-an item's `coordinates:` refines its collection's point the way its `channel:`
-refines the collection's channel. Per axis, the most specific layer wins. An
-empty value leaves the broader layer's value in place. A blank value is an
-incomplete edit, and treating it as an erasure would let a typo move content
-off its point.
-
-The structural axes are never written under `coordinates:`. They are derived
-from `channel:`, and a declared value that could shadow them would let a recipe
-contradict its own point; `project.DeclarableAxis` rejects `product` and
-`channel` wherever a coordinate is edited.
-
-Two declared axes are spelled by the framework so the spelling is one thing
-rather than each recipe's own. `project.BrandAxis` (`brand`) is coarser than
-product: a workspace has brands, a brand has products, a product ships channels.
-Brand is an axis rather than a subsystem. Content sits *at* a brand the way it
-sits at a product, and the governance that applies there (a voice profile, terms, gates) is
-bound at the point rather than being part of it. `project.ModeAxis` (`mode`)
-carries what kind of document sits at a point in the Diátaxis sense, with
-`tutorial`, `how-to`, `reference` and `explanation` as conventional values rather
-than an enum. Correct style is a function of mode: hedging is wrong in a tutorial
-and right in an explanation, so one profile applied flatly across all four is
-wrong for at least one of them.
+Two declared axes are spelled by the framework. `project.BrandAxis` (`brand`)
+is coarser than product: a workspace has brands, a brand has products, a
+product ships channels. Brand is a coordinate: content sits at a brand as it
+sits at a product, and the voice profile, terms and gates that apply there are
+bound at the point. `project.ModeAxis` (`mode`) carries the kind of document in
+the Diátaxis sense, with `tutorial`, `how-to`, `reference` and `explanation` as
+conventional values. Style depends on mode: hedging is wrong in a tutorial and
+right in an explanation.
 
 ### Declared axes can be typed
 
-An axis that the recipe only writes values for is an open category. Any value
-is legal, and two values match when they are equal. Equality is enough for a
-brand. A market or an audience age needs containment: a rule about the Nordic
-market should apply to content written for Norway. The top-level `axes:` block
-types the axes that need it:
-
-```yaml
-places:
-  nordics:
-    name: Nordics
-    of: [no, se, dk, fi, is]
-  oslo:
-    name: Oslo
-    type: locality
-    within: no-03
-
-axes:
-  market:
-    kind: geo
-    label: Market
-  audience:
-    values: [general, new-customers, specialists]
-  age:
-    kind: range
-    unit: years
-  lifecycle:
-    kind: ordered
-    values: [preview, current, sunset]
-```
-
-`core/axis` defines the four kinds and the comparison rules that every caller
-uses (`axis.Space`, built from the block by `KapiProject.AxisSpace()`):
+An untyped axis is an open category: any slug is legal, and values match by
+equality. The top-level `axes:` block types the axes that need more, and
+`core/axis` holds the comparison every caller uses (`axis.Space`, built by
+`KapiProject.AxisSpace()`):
 
 | Kind | Values | `Contains(outer, inner)` |
 | --- | --- | --- |
-| `category` (the default) | any slug; `values:` closes the axis | equality |
+| `category` (default) | any slug; `values:` closes the axis | equality |
 | `ordered` | the declared `values:`, in order | equality |
-| `geo` | place ids from the project's gazetteer: `world`, UN M49 region slugs, ISO 3166-1 countries and ISO 3166-2 subdivisions in lower case, and the places the recipe declares under `places:` | the inner place sits within the outer one, as the gazetteer declares: a city in its county, a county in its country, a country in a territory made of it, everything in `world` |
-| `range` | an interval: `13-17`, an open upper bound `65-`, or one number | interval inclusion: `13-17` holds `14-16` and not `18-` |
+| `geo` | place ids from the project's gazetteer ([C-12](c-12-places.md)) | the inner place sits within the outer one |
+| `range` | an interval: `13-17`, `65-`, or one number | interval inclusion |
 
-A geo axis uses the project's gazetteer (`core/place`,
-[C-12](c-12-places.md)). The gazetteer holds the built-in world, M49 regions,
-countries and subdivisions, and the places the recipe declares under
-`places:`, each sitting within places or made of places. `axis.Space` carries
-the gazetteer beside the typed axes, and its zero value uses the built-in
-places. A geo axis takes no `values:` and no `labels:`; a place's name is
-declared on the place. `kapi context places` looks up an id. A locale tag can
-also identify a place. `place.OfLocale` returns the subdivision in a `-u-sd-`
-extension (`nb-NO-u-sd-no03` sits at `no-03`), else the place of the region
-subtag (`fr-CA` at `ca`, `es-419` at `latin-america-and-the-caribbean`). For
-`fr` it returns no place.
+A rule's scope is matched against a point by containment, from the scope to the
+point (`contextop.Scope.CoversIn`, `terms.AtPointIn`): a rule scoped to
+`market: nordics` applies at `market: no`. A point's own coordinates are single
+values. `axis.Space.Overlaps` reports whether two values can overlap at all.
+An axis absent from `axes:` stays an open category, so recipes without the
+block load unchanged.
 
-A rule's scope is matched by containment (`contextop.Scope.CoversIn`,
-`terms.AtPointIn`): a rule scoped to `market: nordics` applies at a point that
-sits at `market: no`. A point's own coordinates are single values. Containment
-is tested from the rule's scope to the point, in that direction only.
-`axis.Space.Overlaps` reports whether two values can overlap at all: two places
-that share ground, or two intervals that intersect.
+### Resolution layers, down to the block
 
-The block adds types to axes the recipe already writes and declares no axis of
-its own. `product` and `channel` are rejected under `axes:`, as they are under
-`coordinates:`. An axis absent from the block is an open category, so recipes
-without an `axes:` block load unchanged.
+<AxisLadderDiagram
+  rungs={[
+    { grade: "1", name: "project defaults", gloss: "defaults.coordinates, defaults.voice" },
+    { grade: "2", name: "governance axes", gloss: "product and channel from channel:" },
+    { grade: "3", name: "collection", gloss: "its channel: and coordinates:" },
+    { grade: "4", name: "content item", gloss: "its channel:, coordinates:, comments" },
+    { grade: "5", name: "block", gloss: "format signals, selectors, render location" },
+  ]}
+  caption="The layers a point resolves through, coarsest first. Per axis the finest layer that sets a value wins."
+/>
 
-### A profile's name is a binding
+`KapiProject.CoordinatesAt(pt, rc)` computes a point's coordinates by overlaying
+the layers with `project.MergeCoordinates`: the project's defaults, the axes
+derived from the governance resolved at the point, the collection that contains
+it, and the content item whose path matches it. Per axis, the most specific
+layer wins. An empty value leaves the broader value in place, because a blank
+is an incomplete edit, and reading it as an erasure would let a typo move
+content off its point. The item and collection are the ones governance
+resolution uses, so coordinates and governance cannot disagree about where a
+file sits.
 
-A profile that binds no `voice:` of its own is answered by the profile the
-project's voice store holds under its own key from `profiles:`, before
-`defaults.voice` is. So a profile declaring only its channels is a complete
-profile, and a project that names its voice profiles after its products states
-each binding once. The name selects out of the store and nothing else, so every
-checkout holding the same store and recipe resolves the same voice.
+Within a file, one block-level distinction is built: the comments in a file can
+sit at a point of their own. An item's `comments.channel`, then
+`defaults.comments.channel`, place a file's comments apart from the values its
+reader extracts, so a style written for code comments applies to the comments
+of a YAML file and leaves its values to the voice they ship under.
 
-A directory of context files takes the same shape: each profile's own voice and
-terms under `.kapi/profiles/<name>/`, the project default flat in `.kapi/`, and
-`kapi store import` reads it into the store
-([C-11](c-11-context-operations.md)). The import scopes a profile's terms to
-that profile. It stores a profile's voice under the id the file declares, and
-when that id is not the profile's name it writes `profiles.<name>.voice` into
-the recipe, so the binding is stored in the recipe. Governance is
-the only thing that splits this way. The content memory and the unit-state
-record stay top-level ([C-01](c-01-project-model.md)), because a recycled
-translation and an approval are facts about a unit, true wherever it is governed
-from.
+The block layer generalises this. A block's point comes from three sources:
 
-### One resolver, one ladder
+- **format signals**: key prefixes, JSON paths, XLIFF attributes and
+  design-tool frames that already say where a string ships;
+- **recipe selectors** inside a content item, which place matching blocks of a
+  file;
+- **render locations** a connector reports, where a string was seen in the
+  running product.
 
-`GovernancePoint` names the place to resolve for and the instant to resolve at:
+A block may sit at **several points**: one key in a shared strings file can
+ship on mobile and on desktop. Constraints then combine by taking the
+strictest. A voice or term conflict between the points is reported and never
+silently resolved by choosing one.
 
-```go
-type GovernancePoint struct {
-    Profile    string    // a profile named directly, with no location under it
-    Collection string    // a content collection, by name
-    Path       string    // a project-relative, slash-separated file path
-    Comments   bool      // the point the comments in the file at Path sit at
-    NoReader   bool      // no installed format reader parses the file at Path
-    At         time.Time // the run's wall clock; the zero value is the as-declared view
-}
+A **span never takes a point**. Text that ships on its own (a tooltip, a button
+label, an alert) is its own block, and the reader or a recipe selector splits
+it out. A span inside a block carries facts about its words, below.
 
-func (p *KapiProject) ResolveGovernanceFor(pt GovernancePoint) (*ResolvedGovernance, error)
-```
+:::note[Decided, not yet built]
+Today the content item is the finest point for a file's values, and every block
+of a file shares it apart from comments. Tracked in #4053.
+:::
 
-Resolution walks the declared bindings **from the finest to the coarsest**:
+### Three levels: point, span facts, governance
 
-1. **A content item's own `channel:`**. A file is the finest declared point, so
-   one file in a collection can ship on a different channel, or under a different
-   profile, than its neighbours. A path is matched against every item in recipe
-   order, and each layer of the file resolves at the first item that claims it
-   (`fileClaims`), the same walk that assigns a file to its collection. An item
-   that claims only the file's comments applies only to those comments, wherever
-   the recipe lists it. A point for the file's own content resolves at the
-   first other item that claims the path (`ContentItemForPath`). A point for
-   its comments resolves at the first item that claims only the comments, or at
-   the values' item when that item declares the comments and comes first
-   (`CommentItemForPath`). An item claims only the comments when it declares
-   `comments: {only: true}`, or when it declares the comments of a file no
-   reader parses (`NoReader`) and names no format.
-2. **The collection's `channel:`**, for a path no item claims and for a caller
-   that names a collection rather than a file.
-3. **The project's default point**: `defaults.voice` and the project's own
-   terms.
+<TypeDiagram
+  caption="A block sits at one or more points. Governance binds at points, and its rules may target span facts, which overlay the block's runs."
+  boxes={[
+    {
+      name: "Governance",
+      col: 0,
+      role: "qa",
+      fields: [
+        { name: "voice", type: "voice profile" },
+        { name: "terms", type: "terms store" },
+        { name: "constraints", type: "length, kind, modality" },
+        { name: "span rules", type: "by span kind" },
+      ],
+    },
+    {
+      name: "Point",
+      col: 1,
+      role: "io",
+      fields: [
+        { name: "product, channel", type: "structural" },
+        { name: "brand, mode, …", type: "declared axes" },
+      ],
+    },
+    {
+      name: "Span fact",
+      col: 1,
+      role: "annotate",
+      fields: [
+        { name: "language", type: "BCP 47" },
+        { name: "role", type: "quotation, legal, …" },
+      ],
+    },
+    {
+      name: "Block",
+      col: 2,
+      role: "translate",
+      fields: [
+        { name: "Editions", type: "[]Run" },
+        { name: "Overlays", type: "[]Overlay" },
+      ],
+    },
+  ]}
+  edges={[
+    { from: 0, to: 1, label: "binds at" },
+    { from: 0, to: 2, label: "rules target" },
+    { from: 1, to: 3, label: "places" },
+    { from: 2, to: 3, label: "overlays" },
+  ]}
+/>
 
-`kapi context <path>` and a check of files named on the command
-line or through MCP `check_file` answer for a file's own content. Every block
-the project reads from a file whose comments an item claims and whose values no
-item claims is a comment (`ClaimsOnlyComments`), so a surface holding those
-blocks resolves them at the
-comments' point: a check of the project's declared content, the review of a
-source unit, and the places `context_search` reports a term in use.
+| Level | Answers | Carried as |
+| --- | --- | --- |
+| **Point** | where the content ships and for whom | coordinates, resolved per block |
+| **Span facts** | properties of particular words: their language, their role (quotation, legal, product name, citation, code) | stand-off overlays on the runs ([F-02](../foundations/f-02-content-model.md#span-facts)) |
+| **Governance** | what applies: voice, terms, constraints, span rules | bindings at points, resolved by `ResolveGovernanceFor` |
 
-The comments in a file can sit at a point of their own. A point that names them
-(`Comments`) puts two rungs above the first: the claiming item's
-`comments.channel`, then `defaults.comments.channel`. Both take the same
-qualified `profile/channel` form and the same validator as a collection's
-`channel:`. The values a file's reader extracts stay at the item's point, so a
-style written for code comments applies to the comments of a YAML file and leaves
-its values to the voice they ship under.
+Governance resolves once, at the block's point. Its rules may then target span
+kinds: keep foreign-language quotations as written, keep a legal passage
+verbatim, never translate a product name. A check applies a span's own language
+rules to that span. A quotation inside a paragraph therefore leaves the
+paragraph's point whole.
 
-`Profile` outranks both location forms and does not fall through: a caller that
-asked about a specific product is not served by the project default, so a name
-the recipe does not declare is an error rather than a silent substitution. That
-is the point an ad-hoc question occupies, where there is no content location to
-refine the answer with.
+:::note[Decided, not yet built]
+Language and role overlays and span-kind rules are decided; today an inline
+`lang` survives only as an attribute on a paired code. Tracked in #4055.
+:::
 
-The result is resolved already, so a caller applies it without knowing where it
-came from:
+### What governance binds
 
-```go
-type ResolvedGovernance struct {
-    Channel    string
-    Voice      *VoiceBinding      // the matched profile's, else defaults.voice
-    TermStore  string             // a standalone terms store bound by the profile
-    VoiceField string             // the recipe key Voice came from, for error messages
-    Profile    string             // the profile's own key, a voice-store name
-    Validity   *graph.Validity
-    Fallback   *GovernanceFallback
-}
-```
+Three kinds of governance bind at a point and resolve together:
 
-`VoiceField` names the recipe line to fix when a profile cannot be loaded: the
-difference between "your project has a broken voice" and "line 14 of your
-recipe".
+- **A voice profile**: the profile's voice, with the channel selecting the
+  matching override inside it ([C-07](c-07-voice-profiles.md)). A channel the
+  voice does not mention leaves the base voice in place.
+- **Terms**: the project's terms store, or a standalone store a profile binds
+  with `termstore:`, filtered to the concepts in scope at the point
+  ([C-08](c-08-terms.md)). The recipe's `term_rules:` for the language are
+  added.
+- **Constraints** on the slot the text fills: a maximum number of characters
+  or lines, with an allowance per target language; the element kind (button,
+  label, heading); and the modality (screen, notification, speech). Format
+  facts enter as block-level constraint facts: `DisplayHint.MaxLength` and
+  `DisplayHint.ContentType`, and XLIFF size limits. The check applies them to
+  source and target, the translate prompt receives them, and review shows them.
+  They are distinct from a voice profile's `constraints:` list, which holds
+  statements about wording inside the voice ([C-07](c-07-voice-profiles.md)).
+
+:::note[Decided, not yet built]
+Constraints are not yet governance: nothing reads `DisplayHint`, and the length
+check takes one limit per run. Tracked in #4054.
+:::
+
+### One resolver
+
+`GovernancePoint` names the point and the instant: a profile named directly, a
+collection, or a project-relative path, with flags for a file's comments and
+for a file no installed reader parses, and the instant `At`.
+`ResolveGovernanceFor` walks the declared bindings **from the finest to the
+coarsest**:
+
+1. the content item's own `channel:` (for comments, first the item's
+   `comments.channel`, then `defaults.comments.channel`);
+2. the collection's `channel:`;
+3. the project's default point: `defaults.voice` and the project's own terms.
+
+A path is matched against items in recipe order, and the first item that claims
+it governs, which is the same walk that assigns a file to its collection. A
+named `Profile` outranks both location forms and does not fall through: a name
+the recipe does not declare is an error, because a caller that asked about one
+product is not served by the project default.
+
+The result (`ResolvedGovernance`) is ready to apply: the channel, the voice
+binding, the terms store, the profile's name, the recipe key the voice came
+from (so an unloadable profile names the line to fix), the validity window and
+any fallback. The struct listings and the comment-claim rules are in
+[kapi.yaml project file](../../implementation/context/kapi-project-file.md#the-context-space).
 
 ### Governance expires
 
-A profile bounds its governance in time with `valid_from` / `valid_to`, authored
-as a bare date or an RFC3339 instant:
+A profile bounds its governance with `valid_from` and `valid_to`, a bare date
+or an RFC3339 instant. The window is the half-open model terms and graph edges
+use (`graph.Validity`): from inclusive, to exclusive, a bare date read as
+midnight UTC.
 
-```yaml
-profiles:
-  northsea-2025:
-    channels: [landing]
-    voice:
-      profile: northsea-2025
-    valid_from: 2025-09-01
-    valid_to: 2026-03-01
-```
+At resolution, a binding outside its window at `pt.At` is skipped exactly as if
+the recipe did not declare it, and the walk continues. The result carries a
+`GovernanceFallback` naming the profile that stopped applying, the boundary
+that excluded the instant, and what applies instead. `kapi run`, `kapi check`
+and the by-location answer report it, because a governance change nobody is
+told about reads as a bug.
 
-The window is the **same half-open model** terms and graph edges carry
-(`valid_from` inclusive, `valid_to` exclusive), parsed into the shared
-`graph.Validity` vocabulary, so a profile's "from when until when" reads and
-matches identically to a term's. A bare date is read as midnight UTC, which makes
-a `valid_to` date exclude that whole day, the reading "until" invites.
-
-At resolution, a binding whose profile is outside its window at `pt.At` is
-skipped **exactly as if the recipe did not declare it**, and the ladder continues
-to the next rung. The skip is not silent: the result carries a
-`GovernanceFallback` naming the profile that stopped applying, which boundary
-excluded the instant, and what applies in its place. `kapi run` and `kapi check`
-print it (`host/governance.go`) and the by-location retrieval answer carries it
-as a note (`host/contextpoint.go`). Governance changing on a date has to be
-visible, because a governance change nobody is told about is indistinguishable
-from a bug.
-
-Two views of the same recipe follow:
-
-| View | Call | Windows |
-| --- | --- | --- |
-| **As declared** | `ResolveGovernance(collection)`; `At` is the zero value | carried on the result, not applied |
-| **As of** | `ResolveGovernanceAt(collection, at)`, or `ResolveGovernanceFor` with a non-zero `At` | applied; an out-of-window binding does not apply |
-
-A surface reporting what the recipe *declares* uses the first. Every run takes the
-second. `ProfileWindows()` lists the profiles that bound anything, for surfaces
-that report which governance applies and until when.
+There are two views of one recipe. **As declared** (`ResolveGovernance`, a zero
+`At`) carries windows without applying them, for surfaces that report the
+recipe. **As of** (`ResolveGovernanceAt`, or a non-zero `At`) applies them, and
+every run uses it with one instant fixed for the whole run.
 
 ### The resolved point is what is sent {#the-resolved-point-is-what-travels}
 
-`ResolvedGovernance.Ref()` renders the resolution back as the point it names, so
-a caller carrying coordinates (a push, a graph write) carries what actually
-governed rather than what the recipe declared. A resolution that fell through to
-the default point renders as the zero ref, which puts no structural coordinates
-on the wire. The declared axes are still sent: the entry a push carries for a
-collection is the merged point, so a collection binding no channel in a project
-that declares a brand sits at that brand.
+`ResolvedGovernance.Ref()` renders the resolution as the point it names, so a
+push or a graph write carries what governed rather than what the recipe
+declared. A resolution that fell through to the default point carries no
+structural coordinates; the declared axes are still sent as the merged point.
 
-That is what makes governance and retrieval agree by construction rather than by
-convention: the coordinate a collection is `governed_by` in the graph, the
-coordinates on the wire, and the answer `kapi context <path>` gives are the same
-resolution.
+The coordinate a collection is `governed_by` in the context graph
+([C-03](c-03-context-store-and-graph.md)), the coordinates on the wire and the
+answer `kapi context <path>` gives are therefore one resolution.
 
-It is also where a learned rule is scoped. A context operation records the
-merged point its evidence was seen at, and its rule applies only where that
-point is covered, with each axis compared as `axes:` types it
-([C-11](c-11-context-operations.md)). A rule proposed from a
-file at `brand: northsea, mode: reference` does not apply to a tutorial. To
-widen it, a person names the axis it should stop being specific about, or
-asking for the whole workspace. A project with no declared axes resolves the
-empty point, so everything it learns holds across the project, which is the
-right answer for a project that has not yet split.
+A learned rule is scoped the same way. A context operation records the merged
+point its evidence was seen at, and its rule applies only where that point is
+covered, each axis compared as `axes:` types it
+([C-11](c-11-context-operations.md)). A rule proposed from a reference page
+does not apply to a tutorial until a person widens it.
 
-### Validation happens at load
+### Validation at load
 
-Every collection and every item is resolved once when the recipe loads, so a
-project that loaded cleanly has no channel reference left to fail on later. The
-errors are written to be fixed without reading this page: an unqualified channel
-lists the qualified forms that would work, a channel naming an undeclared profile
-lists the declared profiles, and a channel a profile does not declare lists the
-channels it does.
+Every collection and item is resolved when the recipe loads, so a project that
+loaded cleanly has no channel reference left to fail. The `places:` and `axes:`
+blocks and every coordinate value are checked in the same pass
+(`place.New`, `axis.Space.Check`, `axis.Space.Validate`). Each error names the
+recipe key and the fix: the qualified channel forms, the declared profiles, the
+legal values of a closed axis, the nearest place id. The full list is in
+[kapi.yaml project file](../../implementation/context/kapi-project-file.md#validation-rules).
 
-The `places:` and `axes:` blocks are checked in the same pass. The declared
-places build the project's gazetteer (`place.New`). It rejects an id that a
-built-in place uses, a place that sets both or neither of `within:` and `of:`,
-a listed id that is not a place, and a place that contains itself through a
-cycle ([C-12](c-12-places.md#declared-places)). `axis.Space.Check` validates
-the axes: each axis name is a slug, each kind is known, an ordered axis
-declares its values, and a geo axis has neither values nor labels. Then
-`axis.Space.Validate` checks every value under `defaults.coordinates`, a
-collection's `coordinates:` and a content item's `coordinates:` against its
-axis. The error for a closed axis lists the legal values. The error for a geo
-value that is not a place id gives the lower-case or hyphenated spelling that
-is one, or else the closest matches and the `kapi context places` command. The
-error for a range written upside down gives it the right way round. `SetField`
-runs the same check when a change set writes `defaults.coordinates.<axis>`.
+A `recipe` operation in a `kapi apply` change set edits the coordinate surface
+(`defaults.coordinates.<axis>` and `collections.<name>.channel`) through
+`project.SetField`, with the same refusals. A collection is addressed by name,
+because an index moves when an unrelated entry is added above it.
 
-### The point is edited through the one write verb
+### Runs and checks
 
-A `recipe` operation in a `kapi apply` change set sets one recipe field, and
-the coordinate surface is part of what it may set:
-`defaults.coordinates.<axis>` declares or withdraws one axis of the default point
-(an empty value withdraws it, so the operation stays total), and
-`collections.<name>.channel` places a named collection. Each goes through
-`core/project.SetField`, which rejects `product` and `channel` under
-`coordinates:` and preserves the recipe's formatting. A collection is addressed
-by name because a name is what a decision is about; an index moves when an
-unrelated entry is added above it.
+A run builds its tool chain before reading content, so it resolves governance
+per file, groups the files by what they resolve to, and executes once per
+group. A recipe where nothing binds a channel runs as one group.
 
-### One run, one resolution per collection
-
-The tool chain is assembled before any content is read and bakes the resolved
-profile into the steps that need it, so a run does not switch voice per file: it
-resolves governance per collection and executes once per distinct resolution. A
-recipe where no collection binds a channel runs unsplit, exactly as one that has
-never heard of the context space.
-
-A gate is the exception: `kapi check` reads rather than writes, so it resolves
-per file and checks each one against the voice **and the vocabulary** that apply where
-it sits. For a file whose comments sit apart it resolves per block: each comment
-is held to its own point and each other block to the file's, and every finding
-and every recorded context names the point its block was checked at. Both halves resolve through the same point, so a profile that binds its
-own `termstore:` applies to exactly the files its channels cover, which is how a
-surface keeps a name the vocabulary retired.
-
-The terminology gate of `kapi check --ship`, the loop checks and the coverage
-they feed resolve terms at the same point for each unit and its language, and
-add the `term_rules:` the recipe declares for that language
-([C-08](c-08-terms.md#the-terms-gate)). The gate runs when terms apply to any unit
-in scope, whether the project defaults, a profile or the recipe's own rules bind
-them. A unit where neither the bound terms nor the recipe's rules answer for its
-language counts as not governed and holds no bar, and `kapi status` and
-`ship.json` name a language as not governed only when terms apply to none of its
-content.
-
-### Not yet built: a point beneath the file
-
-A content item's own `channel:` is the finest declared point for a file, and its
-`comments.channel` for the comments in that file, so the finest governed units
-are a file's reader content and its comments, for voice and for vocabulary alike. The case
-that remains open is a passage (*the retired name is permitted in these two
-paragraphs of the migration guide*), which needs a point beneath the file that
-nothing declares yet.
+`kapi check` reads rather than writes, so it resolves per file and, where a
+file's comments sit apart, per block. Every finding and recorded context names
+the point its block was checked at. The terminology gate of
+`kapi check --ship`, the loop checks and coverage resolve terms at the same
+point for each unit and language ([C-08](c-08-terms.md#the-terms-gate)). A
+unit where neither the bound terms nor the recipe's rules answer for its
+language counts as not governed.
 
 ## Consequences
 
-- A repository holding several products has several profiles, and the profiles
-  distinguish their content.
-- Adding a channel to a product is one line in the profile; nothing else has to
-  learn about it.
-- A project states its brand once and every collection inherits it; a
-  collection that sits elsewhere moves on that one axis.
-- A rule kept for a place holds in every place inside it, from a territory
-  down to a neighbourhood, and one kept for an age range holds for the narrower
-  ranges inside it, without a copy per value.
-- Governance with an end date is expressible, and the day it ends is announced by
-  every surface that resolves it rather than discovered by a reader.
-- Because the structural axes are resolved from the recipe rather than declared
-  beside it, a collection cannot claim a point that does not exist.
+- A repository holding several products has several profiles, and a project
+  states its brand once.
+- A rule kept for a place or an age range holds in every place or range inside
+  it, without a copy per value.
+- Governance with an end date is expressible, and every surface that resolves
+  it announces the day it ends.
+- With points at the block, one shared file can serve several surfaces, and the
+  strictest limit of every surface a block ships on applies to it.
+- Span facts keep the context space to places and audiences, so a quotation or
+  a product name never fragments a block's point.
 
 ## See also
 
-- [C-01: The project model](c-01-project-model.md): the recipe and the layout
-  these bindings are in.
+- [C-01: The project model](c-01-project-model.md): the recipe these bindings
+  are in.
 - [C-03: The context store and graph](c-03-context-store-and-graph.md):
   coordinate nodes and the `governed_by` edge.
-- [C-06: Context retrieval](c-06-retrieval.md): the by-location answer, which is
-  this resolution rendered.
-- [C-07: Voice profiles](c-07-voice-profiles.md): what a profile binds, and how
-  a channel refines it.
-- [C-12: Places](c-12-places.md): the gazetteer a geo axis reads, and how
-  places contain one another.
-- [kapi.yaml project file](../../implementation/context/kapi-project-file.md): the
-  schema reference.
+- [C-06: Context retrieval](c-06-retrieval.md): the by-location answer, which
+  renders this resolution.
+- [C-07: Voice profiles](c-07-voice-profiles.md) and [C-08: Terms](c-08-terms.md):
+  what a binding carries.
+- [C-12: Places](c-12-places.md): the gazetteer a geo axis reads.
+- [F-02: The content model](../foundations/f-02-content-model.md#span-facts):
+  span facts as overlays.
+- [kapi.yaml project file](../../implementation/context/kapi-project-file.md):
+  the schema, struct listings and validation rules.
