@@ -45,6 +45,7 @@ export type {
   PinnedItem,
   PinnedItemInput,
   PinnedListAnswer,
+  RenamePinnedInput,
 } from "./pinned";
 
 // ── The scope tuple and its `context://` addresses ──

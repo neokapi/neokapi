@@ -2,10 +2,15 @@
 // nodes (blocks, concepts, points, documents, decisions) a team keeps at hand
 // while it works through the project.
 //
+// Every collection is shared with the project's team: anyone who can read the
+// project sees all of them.
+//
 // Pinned collections are project settings (core/projectdb), so they are a
 // projection of the operation log: every change is a settings.write written
-// through core/projector, locally or at a hosted venue, and every machine
-// holding the same operations reads the same collections.
+// through core/projector, and every machine holding the same operations reads
+// the same collections. A hosted venue keeps the namespace to its own routes,
+// which record the signed-in member as each write's author, and attributes a
+// collection and each item to the author of the write that created it.
 //
 // A collection is stored as one setting for its header and one per item, so
 // two people adding items to one collection at once both keep theirs, and a
@@ -32,7 +37,9 @@ const Prefix = "pinned."
 
 const itemInfix = ".item."
 
-// Header is what a collection says about itself.
+// Header is what a collection says about itself. CreatedBy, UpdatedBy and an
+// item's AddedBy are what the writer recorded; a venue that attributes writes
+// answers with the attributed author in their place.
 type Header struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -41,9 +48,6 @@ type Header struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedBy   string    `json:"updated_by,omitempty"`
 	UpdatedAt   time.Time `json:"updated_at"`
-	// Shared reports that the collection is shared with the project's team.
-	// A collection that is not shared is listed to its creator alone.
-	Shared bool `json:"shared"`
 }
 
 // Item is one pinned node.
@@ -66,9 +70,11 @@ func NewID() string { return id.New() }
 func headerKey(id string) string                   { return Prefix + id }
 func itemKey(id string, ref contextnav.Ref) string { return Prefix + id + itemInfix + ref.String() }
 
-// Visible reports whether a collection is listed to a member: a shared one to
-// everyone, any other to its creator.
-func (c Collection) Visible(member string) bool { return c.Shared || c.CreatedBy == member }
+// HeaderKey is the setting a collection's header is stored under.
+func HeaderKey(id string) string { return headerKey(id) }
+
+// ItemKey is the setting one item of a collection is stored under.
+func ItemKey(id string, ref contextnav.Ref) string { return itemKey(id, ref) }
 
 // FromSettings reads the pinned collections out of a project's settings,
 // sorted by name and then id. A value that does not decode is skipped, and an

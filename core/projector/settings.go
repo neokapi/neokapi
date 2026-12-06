@@ -116,6 +116,54 @@ func SettingsAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, 
 	return held, nil
 }
 
+// SettingNames returns the names a settings.write operation puts or removes,
+// reading its steps from log when they sit in a blob. A venue reads it to
+// keep a namespace of settings to the writers it owns.
+func SettingNames(ctx context.Context, log LogReader, op workspace.Op) ([]string, error) {
+	if op.Kind != KindSettings {
+		return nil, nil
+	}
+	steps, _, err := decodeSteps(ctx, log, op)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, s := range steps {
+		names = append(names, slices.Sorted(maps.Keys(s.PutSettings))...)
+		names = append(names, s.DeleteSettings...)
+	}
+	return names, nil
+}
+
+// SettingsFirstWritten names, for each setting the project holds now, the
+// operation that first put it since it was last removed: the write that
+// created what the setting holds. A venue attributes a setting to the writer
+// of that operation.
+func SettingsFirstWritten(ctx context.Context, log LogReader, key workspace.ProjectKey) (map[string]string, error) {
+	ops, err := projectOps(ctx, log, key, KindSettings, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	first := map[string]string{}
+	for _, op := range ops {
+		steps, _, err := decodeSteps(ctx, log, op)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range steps {
+			for name := range s.PutSettings {
+				if _, held := first[name]; !held {
+					first[name] = op.ID
+				}
+			}
+			for _, name := range s.DeleteSettings {
+				delete(first, name)
+			}
+		}
+	}
+	return first, nil
+}
+
 // applySettings writes one settings step into the project_setting table.
 func (p *Projector) applySettings(ctx context.Context, s step) error {
 	raw := p.st.Raw

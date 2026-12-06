@@ -72,6 +72,30 @@ func TestSettingsWriteCarriesWhatACheckoutRecords(t *testing.T) {
 	assert.Equal(t, map[string]string{"c": "3"}, got)
 }
 
+// SettingNames reads what an operation writes; SettingsFirstWritten names the
+// operation that created each setting as it stands, counting from its last
+// removal.
+func TestSettingNamesAndFirstWrites(t *testing.T) {
+	p, ws, _ := open(t)
+	ctx := t.Context()
+	require.NoError(t, p.Settings().Put(ctx, "pinned.a", "1"))
+	require.NoError(t, p.Settings().Write(ctx, map[string]string{"pinned.a": "2", "pinned.b": "1"}, []string{"gone"}))
+	require.NoError(t, p.Settings().Delete(ctx, "pinned.b"))
+	require.NoError(t, p.Settings().Put(ctx, "pinned.b", "again"))
+
+	ops, err := ws.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: projector.KindSettings})
+	require.NoError(t, err)
+	require.Len(t, ops, 4)
+	workspace.SortOps(ops)
+	names, err := projector.SettingNames(ctx, ws, ops[1])
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"pinned.a", "pinned.b", "gone"}, names)
+
+	first, err := projector.SettingsFirstWritten(ctx, ws, key)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"pinned.a": ops[0].ID, "pinned.b": ops[3].ID}, first)
+}
+
 func TestSettingsWriteRefusesAnEmptyChange(t *testing.T) {
 	_, err := projector.SettingsWrite(key, time.Now(), projector.Origin{}, nil, nil)
 	require.Error(t, err)

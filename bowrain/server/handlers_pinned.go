@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -10,31 +11,37 @@ import (
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/pinned"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// Pinned collections are project settings (core/pinned), a projection of the
-// project's operation log. These routes read them by folding the log
-// (projector.SettingsAsOf) and change them by appending a settings.write
-// through the log's one writer (contextLog.Record). The server keeps no table
-// of its own for them.
+// Pinned collections are project settings (core/pinned) folded from the
+// project's log. These routes append each change through the log's one writer
+// (contextLog.Record), whose segment carries the signed-in member, and a push
+// may not write the namespace (pushedPinnedWrite), so every write has an
+// author the server stamped.
 //
-// Any member who can view the project may list, create and pin. A collection
-// that is not shared is its creator's alone. A shared one takes pins from every
-// member; its creator or a project manager shares or deletes it.
+// Every collection is the team's: anyone who can view the project lists them,
+// and any member who can write to it pins and unpins. The author of the write
+// that created one, or a project manager, renames and deletes it.
+
+// pinnedWritePermission is what pinning needs: any permission that writes to
+// the project.
+const pinnedWritePermission = platauth.PermEditSource | platauth.PermTranslate | platauth.PermReview |
+	platauth.PermManageTerms | platauth.PermManageProject
 
 // registerPinnedRoutes adds the pinned-collection routes under the project
 // group /:ws.
 func (s *Server) registerPinnedRoutes(g *echo.Group) {
 	g.GET("/:id/context/pinned", s.HandleListPinned)
 	g.POST("/:id/context/pinned", s.HandleCreatePinned)
+	g.PATCH("/:id/context/pinned/:cid", s.HandleRenamePinned)
 	g.DELETE("/:id/context/pinned/:cid", s.HandleDeletePinned)
 	g.POST("/:id/context/pinned/:cid/items", s.HandleAddPinnedItems)
 	g.POST("/:id/context/pinned/:cid/items/remove", s.HandleRemovePinnedItems)
-	g.POST("/:id/context/pinned/:cid/share", s.HandleSharePinned)
 }
 
 // PinnedItemInput names one node to pin, as `kind:id`.
@@ -47,8 +54,13 @@ type PinnedItemInput struct {
 type CreatePinnedRequest struct {
 	Name        string            `json:"name"`
 	Description string            `json:"description,omitempty"`
-	Shared      bool              `json:"shared"`
 	Items       []PinnedItemInput `json:"items,omitempty"`
+}
+
+// RenamePinnedRequest renames a collection and replaces its description.
+type RenamePinnedRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
 }
 
 // PinnedItemsRequest adds items to a collection.
@@ -61,54 +73,103 @@ type UnpinRequest struct {
 	Refs []string `json:"refs"`
 }
 
-// SharePinnedRequest shares a collection with the team, or takes it back.
-type SharePinnedRequest struct {
-	Shared bool `json:"shared"`
-}
-
-// PinnedListResponse is the collections a member sees.
+// PinnedListResponse is the project's collections.
 type PinnedListResponse struct {
 	Collections []pinned.Collection `json:"collections"`
 }
 
-// pinnedLog is the project's log for reading and writing pinned collections,
-// as member, and the project key its operations are recorded under.
-func (s *Server) pinnedLog(ctx context.Context, projectID string, member LedgerMember) (*contextLog, workspace.ProjectKey, error) {
+// pinnedRequest is what every pinned route reads: the member, the log, and the
+// collections folded from it with their authors attributed.
+type pinnedRequest struct {
+	member      LedgerMember
+	log         *contextLog
+	key         workspace.ProjectKey
+	settings    map[string]string
+	collections []pinned.Collection
+}
+
+func (s *Server) openPinned(c *echo.Context) (*pinnedRequest, error) {
+	ctx := c.Request().Context()
 	objects, ok := s.contextObjects()
 	if !ok {
-		return nil, "", errors.New("context objects not configured")
+		return nil, errors.New("context objects not configured")
 	}
+	projectID := c.Param("id")
 	key, err := objects.ContextKey(ctx, projectID)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return &contextLog{
-		objects: objects,
-		cache:   s.contextLogs.project(projectID),
-		project: projectID,
-		member:  member,
-		nameOf:  s.displayName,
-	}, workspace.ProjectKey(key), nil
+	r := &pinnedRequest{
+		member: ledgerMemberOf(c),
+		key:    workspace.ProjectKey(key),
+		log: &contextLog{
+			objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
+			member: ledgerMemberOf(c), nameOf: s.displayName,
+		},
+		settings: map[string]string{},
+	}
+	if r.key == "" {
+		return r, nil
+	}
+	if r.settings, err = projector.SettingsAsOf(ctx, r.log, r.key, time.Time{}); err != nil {
+		return nil, err
+	}
+	first, err := projector.SettingsFirstWritten(ctx, r.log, r.key)
+	if err != nil {
+		return nil, err
+	}
+	_, _, pushers, err := r.log.cache.readPushers(ctx, objects, projectID)
+	if err != nil {
+		return nil, err
+	}
+	author := func(name string) string { return pushers[first[name]].UserID }
+	for _, col := range pinned.FromSettings(r.settings) {
+		col.CreatedBy = author(pinned.HeaderKey(col.ID))
+		for i := range col.Items {
+			col.Items[i].AddedBy = author(pinned.ItemKey(col.ID, col.Items[i].Ref))
+		}
+		r.collections = append(r.collections, col)
+	}
+	return r, nil
 }
 
-// pinnedSettings is the project's settings, folded from its log.
-func pinnedSettings(ctx context.Context, log *contextLog, key workspace.ProjectKey) (map[string]string, error) {
-	if key == "" {
-		return map[string]string{}, nil
+// collection finds a collection, or answers 404 and reports false.
+func (r *pinnedRequest) collection(c *echo.Context) (pinned.Collection, bool, error) {
+	for _, col := range r.collections {
+		if col.ID == c.Param("cid") {
+			return col, true, nil
+		}
 	}
-	return projector.SettingsAsOf(ctx, log, key, time.Time{})
+	return pinned.Collection{}, false, c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such pinned collection"})
 }
 
-// writePinned appends a change to the project's log as one settings.write.
-func writePinned(ctx context.Context, log *contextLog, key workspace.ProjectKey, ch pinned.Change) error {
-	if key == "" {
+// owns reports whether the member may rename or delete a collection.
+func (r *pinnedRequest) owns(col pinned.Collection) bool {
+	return (col.CreatedBy != "" && col.CreatedBy == r.member.UserID) || r.member.Permissions.Has(platauth.PermManageProject)
+}
+
+// touched is a collection's header after a change by the member, as the log
+// holds it (the writer's own record, not the attributed author).
+func (r *pinnedRequest) touched(col pinned.Collection, at time.Time) (pinned.Header, error) {
+	stored, ok := pinned.Find(r.settings, col.ID)
+	if !ok {
+		return pinned.Header{}, fmt.Errorf("pinned collection %s is not held", col.ID)
+	}
+	h := stored.Header
+	h.UpdatedBy, h.UpdatedAt = r.member.UserID, at
+	return h, nil
+}
+
+// write appends a change to the project's log as one settings.write.
+func (r *pinnedRequest) write(ctx context.Context, ch pinned.Change) error {
+	if r.key == "" {
 		return ErrNoContextKey
 	}
-	op, err := projector.SettingsWrite(key, time.Now(), projector.Origin{By: contextLedgerWriter}, ch.Put, ch.Remove)
+	op, err := projector.SettingsWrite(r.key, time.Now(), projector.Origin{By: contextLedgerWriter}, ch.Put, ch.Remove)
 	if err != nil {
 		return err
 	}
-	_, err = log.Record(ctx, op)
+	_, err = r.log.Record(ctx, op)
 	return err
 }
 
@@ -118,6 +179,14 @@ func pinnedError(c *echo.Context, err error) error {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
 	}
 	return serverErr(c, err)
+}
+
+// requirePinnedWrite refuses a member who cannot write to the project.
+func (s *Server) requirePinnedWrite(c *echo.Context) error {
+	if perms, _ := c.Get("project_permissions").(platauth.Permission); perms&pinnedWritePermission != 0 {
+		return nil
+	}
+	return s.requirePermission(c, pinnedWritePermission)
 }
 
 // pinnedItems reads the items of a request as pins by member, refusing a
@@ -134,51 +203,7 @@ func pinnedItems(in []PinnedItemInput, member string, at time.Time) ([]pinned.It
 	return out, nil
 }
 
-// pinnedRequest opens what every pinned route needs: the member, the log and
-// the settings folded from it.
-type pinnedRequest struct {
-	member   LedgerMember
-	log      *contextLog
-	key      workspace.ProjectKey
-	settings map[string]string
-}
-
-func (s *Server) openPinned(c *echo.Context) (*pinnedRequest, error) {
-	member := ledgerMemberOf(c)
-	log, key, err := s.pinnedLog(c.Request().Context(), c.Param("id"), member)
-	if err != nil {
-		return nil, err
-	}
-	settings, err := pinnedSettings(c.Request().Context(), log, key)
-	if err != nil {
-		return nil, err
-	}
-	return &pinnedRequest{member: member, log: log, key: key, settings: settings}, nil
-}
-
-// collection finds a collection the member sees, or answers 404.
-func (r *pinnedRequest) collection(c *echo.Context) (pinned.Collection, error) {
-	col, ok := pinned.Find(r.settings, c.Param("cid"))
-	if !ok || !col.Visible(r.member.UserID) {
-		return pinned.Collection{}, c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such pinned collection"})
-	}
-	return col, nil
-}
-
-// owns reports whether the member may share, unshare or delete a collection.
-func (r *pinnedRequest) owns(col pinned.Collection) bool {
-	return col.CreatedBy == r.member.UserID || r.member.Permissions.Has(platauth.PermManageProject)
-}
-
-// touched is a collection's header after a change by the member.
-func (r *pinnedRequest) touched(col pinned.Collection, at time.Time) pinned.Header {
-	h := col.Header
-	h.UpdatedBy, h.UpdatedAt = r.member.UserID, at
-	return h
-}
-
-// HandleListPinned answers GET /:ws/:id/context/pinned: the collections the
-// member sees.
+// HandleListPinned answers GET /:ws/:id/context/pinned.
 func (s *Server) HandleListPinned(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -187,18 +212,16 @@ func (s *Server) HandleListPinned(c *echo.Context) error {
 	if err != nil {
 		return pinnedError(c, err)
 	}
-	out := PinnedListResponse{Collections: []pinned.Collection{}}
-	for _, col := range pinned.FromSettings(r.settings) {
-		if col.Visible(r.member.UserID) {
-			out.Collections = append(out.Collections, col)
-		}
+	out := PinnedListResponse{Collections: r.collections}
+	if out.Collections == nil {
+		out.Collections = []pinned.Collection{}
 	}
 	return c.JSON(http.StatusOK, out)
 }
 
 // HandleCreatePinned answers POST /:ws/:id/context/pinned.
 func (s *Server) HandleCreatePinned(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+	if err := s.requirePinnedWrite(c); err != nil {
 		return err
 	}
 	var req CreatePinnedRequest
@@ -212,7 +235,7 @@ func (s *Server) HandleCreatePinned(c *echo.Context) error {
 	at := time.Now().UTC()
 	h := pinned.Header{
 		ID: pinned.NewID(), Name: strings.TrimSpace(req.Name), Description: strings.TrimSpace(req.Description),
-		CreatedBy: r.member.UserID, CreatedAt: at, UpdatedBy: r.member.UserID, UpdatedAt: at, Shared: req.Shared,
+		CreatedBy: r.member.UserID, CreatedAt: at, UpdatedBy: r.member.UserID, UpdatedAt: at,
 	}
 	header, err := pinned.PutHeader(h)
 	if err != nil {
@@ -226,18 +249,50 @@ func (s *Server) HandleCreatePinned(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
-	if err := writePinned(c.Request().Context(), r.log, r.key, pinned.Merge(header, add)); err != nil {
+	if err := r.write(c.Request().Context(), pinned.Merge(header, add)); err != nil {
 		return pinnedError(c, err)
 	}
-	if items == nil {
-		items = []pinned.Item{}
+	return s.answerPinned(c, h.ID, http.StatusCreated)
+}
+
+// HandleRenamePinned answers PATCH /:ws/:id/context/pinned/:cid.
+func (s *Server) HandleRenamePinned(c *echo.Context) error {
+	if err := s.requirePinnedWrite(c); err != nil {
+		return err
 	}
-	return c.JSON(http.StatusCreated, pinned.Collection{Header: h, Items: items})
+	var req RenamePinnedRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	r, err := s.openPinned(c)
+	if err != nil {
+		return pinnedError(c, err)
+	}
+	col, ok, err := r.collection(c)
+	if !ok {
+		return err
+	}
+	if !r.owns(col) {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "only the collection's creator or a project manager renames it"})
+	}
+	h, err := r.touched(col, time.Now().UTC())
+	if err != nil {
+		return serverErr(c, err)
+	}
+	h.Name, h.Description = strings.TrimSpace(req.Name), strings.TrimSpace(req.Description)
+	header, err := pinned.PutHeader(h)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if err := r.write(c.Request().Context(), header); err != nil {
+		return pinnedError(c, err)
+	}
+	return s.answerPinned(c, col.ID, http.StatusOK)
 }
 
 // HandleAddPinnedItems answers POST /:ws/:id/context/pinned/:cid/items.
 func (s *Server) HandleAddPinnedItems(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+	if err := s.requirePinnedWrite(c); err != nil {
 		return err
 	}
 	var req PinnedItemsRequest
@@ -248,8 +303,8 @@ func (s *Server) HandleAddPinnedItems(c *echo.Context) error {
 	if err != nil {
 		return pinnedError(c, err)
 	}
-	col, err := r.collection(c)
-	if err != nil || col.ID == "" {
+	col, ok, err := r.collection(c)
+	if !ok {
 		return err
 	}
 	at := time.Now().UTC()
@@ -261,16 +316,23 @@ func (s *Server) HandleAddPinnedItems(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
-	header, err := pinned.PutHeader(r.touched(col, at))
+	h, err := r.touched(col, at)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return s.writePinnedAndAnswer(c, r, col.ID, pinned.Merge(header, add))
+	header, err := pinned.PutHeader(h)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if err := r.write(c.Request().Context(), pinned.Merge(header, add)); err != nil {
+		return pinnedError(c, err)
+	}
+	return s.answerPinned(c, col.ID, http.StatusOK)
 }
 
 // HandleRemovePinnedItems answers POST /:ws/:id/context/pinned/:cid/items/remove.
 func (s *Server) HandleRemovePinnedItems(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+	if err := s.requirePinnedWrite(c); err != nil {
 		return err
 	}
 	var req UnpinRequest
@@ -281,8 +343,8 @@ func (s *Server) HandleRemovePinnedItems(c *echo.Context) error {
 	if err != nil {
 		return pinnedError(c, err)
 	}
-	col, err := r.collection(c)
-	if err != nil || col.ID == "" {
+	col, ok, err := r.collection(c)
+	if !ok {
 		return err
 	}
 	refs := make([]contextnav.Ref, 0, len(req.Refs))
@@ -293,75 +355,99 @@ func (s *Server) HandleRemovePinnedItems(c *echo.Context) error {
 		}
 		refs = append(refs, ref)
 	}
-	header, err := pinned.PutHeader(r.touched(col, time.Now().UTC()))
+	h, err := r.touched(col, time.Now().UTC())
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return s.writePinnedAndAnswer(c, r, col.ID, pinned.Merge(header, pinned.RemoveItems(col.ID, refs)))
-}
-
-// HandleSharePinned answers POST /:ws/:id/context/pinned/:cid/share.
-func (s *Server) HandleSharePinned(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	var req SharePinnedRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-	r, err := s.openPinned(c)
-	if err != nil {
-		return pinnedError(c, err)
-	}
-	col, err := r.collection(c)
-	if err != nil || col.ID == "" {
-		return err
-	}
-	if !r.owns(col) {
-		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "only the collection's creator or a project manager shares it"})
-	}
-	h := r.touched(col, time.Now().UTC())
-	h.Shared = req.Shared
 	header, err := pinned.PutHeader(h)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return s.writePinnedAndAnswer(c, r, col.ID, header)
+	if err := r.write(c.Request().Context(), pinned.Merge(header, pinned.RemoveItems(col.ID, refs))); err != nil {
+		return pinnedError(c, err)
+	}
+	return s.answerPinned(c, col.ID, http.StatusOK)
 }
 
 // HandleDeletePinned answers DELETE /:ws/:id/context/pinned/:cid.
 func (s *Server) HandleDeletePinned(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+	if err := s.requirePinnedWrite(c); err != nil {
 		return err
 	}
 	r, err := s.openPinned(c)
 	if err != nil {
 		return pinnedError(c, err)
 	}
-	col, err := r.collection(c)
-	if err != nil || col.ID == "" {
+	col, ok, err := r.collection(c)
+	if !ok {
 		return err
 	}
 	if !r.owns(col) {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "only the collection's creator or a project manager deletes it"})
 	}
-	if err := writePinned(c.Request().Context(), r.log, r.key, pinned.Delete(r.settings, col.ID)); err != nil {
+	if err := r.write(c.Request().Context(), pinned.Delete(r.settings, col.ID)); err != nil {
 		return pinnedError(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
 
-// writePinnedAndAnswer writes a change to collection cid and answers with the
-// collection as the log now folds it.
-func (s *Server) writePinnedAndAnswer(c *echo.Context, r *pinnedRequest, cid string, ch pinned.Change) error {
-	ctx := c.Request().Context()
-	if err := writePinned(ctx, r.log, r.key, ch); err != nil {
-		return pinnedError(c, err)
-	}
-	settings, err := pinnedSettings(ctx, r.log, r.key)
+// answerPinned answers with collection cid as the log now folds it, with its
+// authors attributed.
+func (s *Server) answerPinned(c *echo.Context, cid string, status int) error {
+	r, err := s.openPinned(c)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	col, _ := pinned.Find(settings, cid)
-	return c.JSON(http.StatusOK, col)
+	for _, col := range r.collections {
+		if col.ID == cid {
+			return c.JSON(status, col)
+		}
+	}
+	return serverErr(c, fmt.Errorf("pinned collection %s is not held after the write", cid))
+}
+
+// pushedPinnedWrite returns the id of the first pushed operation that writes a
+// setting in the pinned namespace, empty when none does.
+func pushedPinnedWrite(ctx context.Context, ops []workspace.Op, blobs projector.LogReader) (string, error) {
+	for _, op := range ops {
+		names, err := projector.SettingNames(ctx, blobs, op)
+		if err != nil {
+			return "", err
+		}
+		for _, name := range names {
+			if strings.HasPrefix(name, pinned.Prefix) {
+				return op.ID, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+// batchBlobs reads the blobs a pushed operation names: from the batch that
+// carries it, or from what the project holds.
+type batchBlobs struct {
+	batch   []platstore.ContextObject
+	cos     platstore.ContextObjectStore
+	project string
+}
+
+func (batchBlobs) Select(context.Context, workspace.OpQuery) ([]workspace.Op, error) {
+	return nil, nil
+}
+
+func (b batchBlobs) Blob(ctx context.Context, digest string) ([]byte, error) {
+	name := workspace.BlobObjectName(digest)
+	for _, obj := range b.batch {
+		if obj.Name == name {
+			return obj.Data, nil
+		}
+	}
+	obj, err := b.cos.GetContextObject(ctx, b.project, name)
+	if errors.Is(err, platstore.ErrNoContextObject) {
+		return nil, fmt.Errorf("%w: %s", workspace.ErrNoBlob, digest)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return obj.Data, nil
 }

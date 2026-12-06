@@ -24,7 +24,7 @@ func TestPinnedCollections(t *testing.T) {
 	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	settings := map[string]string{"saved-filters": "[]"}
 
-	h := pinned.Header{ID: "c1", Name: "Release blockers", CreatedBy: "ann", CreatedAt: at, UpdatedAt: at, Shared: true}
+	h := pinned.Header{ID: "c1", Name: "Release blockers", CreatedBy: "ann", CreatedAt: at, UpdatedAt: at}
 	ch, err := pinned.PutHeader(h)
 	require.NoError(t, err)
 	apply(settings, ch)
@@ -39,9 +39,9 @@ func TestPinnedCollections(t *testing.T) {
 	apply(settings, a)
 	apply(settings, b)
 
-	private, err := pinned.PutHeader(pinned.Header{ID: "c0", Name: "my scratch", CreatedBy: "bo", CreatedAt: at, UpdatedAt: at})
+	other, err := pinned.PutHeader(pinned.Header{ID: "c0", Name: "my scratch", CreatedBy: "bo", CreatedAt: at, UpdatedAt: at})
 	require.NoError(t, err)
-	apply(settings, private)
+	apply(settings, other)
 
 	got := pinned.FromSettings(settings)
 	require.Len(t, got, 2)
@@ -50,9 +50,8 @@ func TestPinnedCollections(t *testing.T) {
 	require.Len(t, got[1].Items, 2)
 	assert.Equal(t, berth, got[1].Items[0].Ref)
 	assert.Equal(t, block, got[1].Items[1].Ref)
-	assert.True(t, got[0].Visible("bo"))
-	assert.False(t, got[0].Visible("ann"), "a collection that is not shared is its creator's")
-	assert.True(t, got[1].Visible("cy"))
+	assert.Equal(t, "pinned.c1.item.concept:c-berth", pinned.ItemKey("c1", berth))
+	assert.Equal(t, "pinned.c1", pinned.HeaderKey("c1"))
 
 	apply(settings, pinned.RemoveItems("c1", []contextnav.Ref{berth}))
 	c1, ok := pinned.Find(settings, "c1")

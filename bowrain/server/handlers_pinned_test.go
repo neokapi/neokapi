@@ -14,7 +14,6 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/pinned"
 	"github.com/neokapi/neokapi/core/project"
@@ -71,60 +70,62 @@ func listPinned(t *testing.T, s *Server, pid, token string) []pinned.Collection 
 	return out.Collections
 }
 
-// One history both ways: a collection kapi pins travels in a push and the web
-// lists it; an item the web pins is a settings.write in the project's log,
-// which a pull applies to the checkout's store; both fold to one set of
-// collections.
+// pinnedProject creates a project of the test workspace.
+func pinnedProject(t *testing.T, s *Server) *platstore.Project {
+	t.Helper()
+	p := &platstore.Project{
+		Name: "pins", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"},
+		WorkspaceID: "test-ws", Properties: map[string]string{},
+	}
+	require.NoError(t, s.ContentStore.CreateProject(t.Context(), p))
+	return p
+}
+
+// One history both ways. A project setting kapi writes travels in a push and
+// the server folds it; a collection the web pins is a settings.write in the
+// project's log, which a pull applies to the checkout's store. Both sides fold
+// to the same settings and the same collections.
 func TestPinned_KapiAndTheWebShareOneHistory(t *testing.T) {
 	s, token := newTestServer(t)
 	hs := httptest.NewServer(s.GetEcho())
 	t.Cleanup(hs.Close)
 	ctx := t.Context()
-	p := &platstore.Project{
-		Name: "pins", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"},
-		WorkspaceID: "test-ws", Properties: map[string]string{},
-	}
-	require.NoError(t, s.ContentStore.CreateProject(ctx, p))
+	p := pinnedProject(t, s)
 
 	// Before any push the project holds no log to write to.
 	rec := memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned", token, `{"name":"x"}`)
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 
-	// kapi: a shared collection with one pin, through the checkout's projector.
+	// kapi: a shared filter, through the checkout's projector, pushed.
 	co := openPinnedCheckout(t, "prj_pinnedpinnedpinnedpinnedpin")
-	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
-	header, err := pinned.PutHeader(pinned.Header{ID: "release", Name: "Release blockers", CreatedBy: "test-user", CreatedAt: at, UpdatedAt: at, Shared: true})
-	require.NoError(t, err)
-	add, err := pinned.AddItems("release", []pinned.Item{{Ref: contextnav.Ref{Kind: contextnav.KindConcept, ID: "c-berth"}, AddedBy: "test-user", AddedAt: at}})
-	require.NoError(t, err)
-	ch := pinned.Merge(header, add)
-	require.NoError(t, co.w.Settings().Write(ctx, ch.Put, ch.Remove))
-
+	require.NoError(t, co.w.Settings().Put(ctx, projectdb.SettingSavedFilters, `[{"id":"docs"}]`))
 	sync := co.ws.NewSync(contextRemote(t, hs.URL, "test", p.ID, token), co.key, co.w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds})
-	_, err = sync.Push(ctx)
+	_, err := sync.Push(ctx)
 	require.NoError(t, err)
 
-	got := listPinned(t, s, p.ID, token)
-	require.Len(t, got, 1)
-	assert.Equal(t, "Release blockers", got[0].Name)
-	require.Len(t, got[0].Items, 1)
-
-	// The web: pin a block to the same collection.
-	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned/release/items", token,
+	// The web: a collection with one pin, then a second pin.
+	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned", token,
+		`{"name":"Release blockers","items":[{"ref":"concept:c-berth"}]}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var created pinned.Collection
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
+	assert.Equal(t, "test-user", created.CreatedBy, "the creator is the member who wrote it")
+	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned/"+created.ID+"/items", token,
 		`{"items":[{"ref":"block:k1_greeting","note":"check the tone"}]}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	// kapi pulls the web's pin.
+	// kapi pulls the web's collection.
 	_, err = sync.Pull(ctx)
 	require.NoError(t, err)
 	local, err := co.db.Settings(ctx, pinned.Prefix)
 	require.NoError(t, err)
 	server := listPinned(t, s, p.ID, token)
 	assert.Equal(t, server, pinned.FromSettings(local), "the checkout and the server hold one set of collections")
+	require.Len(t, server, 1)
 	require.Len(t, server[0].Items, 2)
 	assert.Equal(t, "check the tone", server[0].Items[1].Note)
 
-	// The server's log folds to the checkout's settings, operation for operation.
+	// The server's log folds to the checkout's settings, the kapi filter included.
 	log, key, err := s.ProjectLog(ctx, p.ID)
 	require.NoError(t, err)
 	fromServer, err := projector.SettingsAsOf(ctx, log, key, time.Time{})
@@ -132,65 +133,96 @@ func TestPinned_KapiAndTheWebShareOneHistory(t *testing.T) {
 	fromKapi, err := projector.SettingsAsOf(ctx, co.ws, co.key, time.Time{})
 	require.NoError(t, err)
 	assert.Equal(t, fromKapi, fromServer)
+	assert.Equal(t, `[{"id":"docs"}]`, fromServer[projectdb.SettingSavedFilters])
+
+	// A second push from the checkout, which now holds the server's writes,
+	// is accepted: the server's own operations come back unchanged.
+	require.NoError(t, co.w.Settings().Put(ctx, projectdb.SettingSavedFilters, `[]`))
+	_, err = sync.Push(ctx)
+	require.NoError(t, err)
 }
 
-// A collection that is not shared is its creator's until they share it; only
-// the creator or a project manager shares or deletes one; unpinning and
-// deleting leave nothing behind.
-func TestPinned_VisibilityAndOwnership(t *testing.T) {
-	s, owner := newTestServer(t)
+// A push may not write pinned collections: the namespace changes only through
+// the pinned routes, which record the signed-in member as the author, so a
+// forged creator cannot reach the log.
+func TestPinned_APushedPinnedWriteIsRefused(t *testing.T) {
+	s, token := newTestServer(t)
 	hs := httptest.NewServer(s.GetEcho())
 	t.Cleanup(hs.Close)
 	ctx := t.Context()
-	p := &platstore.Project{
-		Name: "pins", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"},
-		WorkspaceID: "test-ws", Properties: map[string]string{},
-	}
-	require.NoError(t, s.ContentStore.CreateProject(ctx, p))
-	_, err := s.ContentStore.(platstore.ContextObjectStore).BindContextKey(ctx, p.ID, "prj_pinnedvisibilityvisibilityvi")
+	p := pinnedProject(t, s)
+
+	co := openPinnedCheckout(t, "prj_pinnedforgedforgedforgedforg")
+	header, err := pinned.PutHeader(pinned.Header{ID: "forged", Name: "Mine now", CreatedBy: "someone-else"})
 	require.NoError(t, err)
-	member := memberToken(t, s, "bo", platauth.RoleMember)
+	require.NoError(t, co.w.Settings().Write(ctx, header.Put, nil))
+	sync := co.ws.NewSync(contextRemote(t, hs.URL, "test", p.ID, token), co.key, co.w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds})
+	_, err = sync.Push(ctx)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "pinned")
 
-	rec := memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned", member,
-		`{"name":"Bo's scratch","items":[{"ref":"concept:c-berth"}]}`)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	var created pinned.Collection
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
-	assert.False(t, created.Shared)
-	assert.Equal(t, "bo", created.CreatedBy)
+	names, err := s.ContentStore.(platstore.ContextObjectStore).ListContextObjects(ctx, p.ID, workspace.RemoteLogDir)
+	require.NoError(t, err)
+	assert.Empty(t, names, "nothing of the push landed")
+}
 
-	assert.Len(t, listPinned(t, s, p.ID, member), 1)
-	assert.Empty(t, listPinned(t, s, p.ID, owner), "a collection that is not shared is its creator's")
-	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned/"+created.ID+"/items", owner,
-		`{"items":[{"ref":"block:k1_x"}]}`)
-	assert.Equal(t, http.StatusNotFound, rec.Code)
-
-	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned/"+created.ID+"/share", member, `{"shared":true}`)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Len(t, listPinned(t, s, p.ID, owner), 1, "shared with the team")
-
-	// A third member pins to the shared collection but may not delete it.
+// Every collection is the team's: any member who can write to the project
+// pins and unpins; only its creator, as the log attributes it, or a project
+// manager renames and deletes it; a viewer reads and pins nothing.
+func TestPinned_Ownership(t *testing.T) {
+	s, owner := newTestServer(t)
+	ctx := t.Context()
+	p := pinnedProject(t, s)
+	_, err := s.ContentStore.(platstore.ContextObjectStore).BindContextKey(ctx, p.ID, "prj_pinnedownershipownershipowne")
+	require.NoError(t, err)
+	bo := memberToken(t, s, "bo", platauth.RoleMember)
 	cy := memberToken(t, s, "cy", platauth.RoleMember)
-	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned/"+created.ID+"/items", cy,
-		`{"items":[{"ref":"block:k1_x"}]}`)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = memoryReq(t, s, http.MethodDelete, "/api/v1/test/"+p.ID+"/context/pinned/"+created.ID, cy, "")
-	assert.Equal(t, http.StatusForbidden, rec.Code)
-	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned", cy, `{"items":[{"ref":"nonsense"}],"name":"x"}`)
-	assert.Equal(t, http.StatusBadRequest, rec.Code, "a reference that names no node is refused")
+	viewer := memberToken(t, s, "vi", platauth.RoleViewer)
+	base := "/api/v1/test/" + p.ID + "/context/pinned"
 
-	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/context/pinned/"+created.ID+"/items/remove", cy, `{"refs":["concept:c-berth"]}`)
+	rec := memoryReq(t, s, http.MethodPost, base, bo, `{"name":"Bo's list","items":[{"ref":"concept:c-berth"}]}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var col pinned.Collection
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &col))
+	assert.Equal(t, "bo", col.CreatedBy)
+
+	for _, token := range []string{owner, cy, viewer} {
+		assert.Len(t, listPinned(t, s, p.ID, token), 1, "every collection is the team's")
+	}
+
+	// Any member pins and unpins.
+	rec = memoryReq(t, s, http.MethodPost, base+"/"+col.ID+"/items", cy, `{"items":[{"ref":"block:k1_x"}]}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var after pinned.Collection
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &after))
-	require.Len(t, after.Items, 1)
-	assert.Equal(t, "k1_x", after.Items[0].Ref.ID)
-	assert.Equal(t, "cy", after.UpdatedBy)
+	require.Len(t, after.Items, 2)
+	assert.Equal(t, "cy", after.Items[1].AddedBy)
+	rec = memoryReq(t, s, http.MethodPost, base+"/"+col.ID+"/items/remove", cy, `{"refs":["concept:c-berth"]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "bo", listPinned(t, s, p.ID, owner)[0].CreatedBy, "the creator stays the author of the first write")
 
-	// The workspace owner manages the project and may delete it.
-	rec = memoryReq(t, s, http.MethodDelete, "/api/v1/test/"+p.ID+"/context/pinned/"+created.ID, owner, "")
+	// A viewer pins nothing; a reference that names no node is refused.
+	rec = memoryReq(t, s, http.MethodPost, base+"/"+col.ID+"/items", viewer, `{"items":[{"ref":"block:k1_y"}]}`)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	rec = memoryReq(t, s, http.MethodPost, base, cy, `{"items":[{"ref":"nonsense"}],"name":"x"}`)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+
+	// A member who did not create it neither renames nor deletes it.
+	rec = memoryReq(t, s, http.MethodPatch, base+"/"+col.ID, cy, `{"name":"Cy's now"}`)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	rec = memoryReq(t, s, http.MethodDelete, base+"/"+col.ID, cy, "")
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+
+	// Its creator renames it; a project manager deletes it.
+	rec = memoryReq(t, s, http.MethodPatch, base+"/"+col.ID, bo, `{"name":"Release blockers"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &after))
+	assert.Equal(t, "Release blockers", after.Name)
+	assert.Equal(t, "bo", after.CreatedBy)
+	rec = memoryReq(t, s, http.MethodDelete, base+"/"+col.ID, owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
-	assert.Empty(t, listPinned(t, s, p.ID, member))
+	assert.Empty(t, listPinned(t, s, p.ID, bo))
+
 	log, key, err := s.ProjectLog(ctx, p.ID)
 	require.NoError(t, err)
 	settings, err := projector.SettingsAsOf(ctx, log, key, time.Time{})
