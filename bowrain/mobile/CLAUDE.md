@@ -59,6 +59,11 @@ reads. Read that note before changing a screen.
     paths `/workspaces`, `/:ws` and `/:ws/:project`.
   - `(tabs)/review/`: the languages waiting across projects
     (`GET /auth/me/review`).
+  - `(tabs)/explore/`: the map of the last project opened, a page for each
+    thing opened from it (`[ws]/[project]/node?ref=kind:id`), and the sheet
+    that picks the project. It reads the navigation routes
+    (`GET /:ws/:id/context/*`) and draws them with the shared model in
+    `@neokapi/context-explorer` (`explore/model.ts`).
   - `(tabs)/activity/`: the feed of the last project opened, the entry
     detail, and the sheet that picks the project.
   - `(tabs)/account/`: the grouped account screen.

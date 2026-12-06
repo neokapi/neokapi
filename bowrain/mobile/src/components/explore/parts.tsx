@@ -1,0 +1,265 @@
+// The pieces Explore's pages are made of: the trail of places above a node,
+// a chip, a node's card in a shelf, and the shelf itself, which swipes across
+// for more of one kind and pages from the server as it nears its end.
+import type {
+  NavItem,
+  NodeKind,
+  RelationSubject,
+  Shelf as ShelfData,
+} from "@neokapi/bowrain-client";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import type { TFunction } from "i18next";
+import type { ComponentProps, ReactNode } from "react";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { useTranslation } from "react-i18next";
+import { useCSSVariable } from "uniwind";
+
+import { itemTitle, pointName } from "../../lib/explore";
+import { useLargeText } from "../../lib/textScale";
+
+type IconName = ComponentProps<typeof Ionicons>["name"];
+
+const KIND_ICON: Record<NodeKind, IconName> = {
+  block: "reorder-three-outline",
+  concept: "pricetag-outline",
+  point: "location-outline",
+  collection: "folder-outline",
+  document: "document-text-outline",
+  voice: "chatbubble-ellipses-outline",
+  decision: "checkmark-done-outline",
+  person: "person-outline",
+};
+
+export function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number }) {
+  const muted = useCSSVariable("--color-muted-foreground");
+  return <Ionicons name={KIND_ICON[kind] ?? "ellipse-outline"} size={size} color={String(muted)} />;
+}
+
+/** A small rounded choice: a lens, a mode, a step of the trail. */
+export function Chip({
+  label,
+  selected = false,
+  disabled = false,
+  onPress,
+  testID,
+  icon,
+}: {
+  label: string;
+  selected?: boolean;
+  disabled?: boolean;
+  onPress?: () => void;
+  testID?: string;
+  icon?: ReactNode;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled || !onPress}
+      onPress={onPress}
+      className={`min-h-11 flex-row items-center gap-1.5 rounded-full border px-3.5 active:opacity-70 ${
+        selected ? "bg-primary border-primary" : "bg-card border-border"
+      } ${disabled ? "opacity-40" : ""}`}
+    >
+      {icon}
+      <Text
+        numberOfLines={1}
+        className={`text-sm font-medium ${selected ? "text-primary-foreground" : "text-foreground"}`}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** One step of the trail: the project's map, or a node to open. */
+export interface TrailChip {
+  key: string;
+  label: string;
+  kind?: NodeKind;
+  onPress?: () => void;
+}
+
+/**
+ * The trail of places above a node, coarsest first: the altitude of the page.
+ * The last chip is the page itself and opens nothing.
+ */
+export function Trail({ steps }: { steps: TrailChip[] }) {
+  const muted = useCSSVariable("--color-muted-foreground");
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerClassName="items-center gap-1 px-4 py-2"
+      testID="explore-trail"
+    >
+      {steps.map((s, i) => (
+        <View key={s.key} className="flex-row items-center gap-1">
+          {i > 0 ? <Ionicons name="chevron-forward" size={14} color={String(muted)} /> : null}
+          <Chip
+            label={s.label}
+            onPress={i < steps.length - 1 ? s.onPress : undefined}
+            selected={i === steps.length - 1}
+            icon={s.kind && i < steps.length - 1 ? <KindIcon kind={s.kind} size={14} /> : undefined}
+          />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+/** What a card says under its title: where the node sits and how it relates. */
+function itemFacts(item: NavItem, t: TFunction): string {
+  const facts: string[] = [];
+  if (item.ref.kind === "block") {
+    if (item.kind) facts.push(item.kind);
+    if (item.document) facts.push(item.document.split("/").pop() ?? item.document);
+  } else if (item.ref.kind === "decision") {
+    if (item.locale) facts.push(item.locale);
+    if (item.status) facts.push(item.status);
+  } else if (item.ref.kind === "concept" && item.status) {
+    facts.push(item.status);
+  }
+  if (item.ref.kind !== "point" && item.point) {
+    facts.push(pointName(item.point, t("explore.projectDefault")));
+  }
+  // What a weight counts depends on the kind: a term's occurrences, the
+  // blocks a place, a collection or a file holds. A block's weight (shared
+  // terms, matched words) only orders the shelf.
+  if (item.weight && item.ref.kind === "concept") {
+    facts.push(t("explore.weight", { count: item.weight }));
+  } else if (item.weight && ["point", "collection", "document"].includes(item.ref.kind)) {
+    facts.push(t("explore.blocks", { count: item.weight }));
+  }
+  return facts.join(" · ");
+}
+
+/** A node in a shelf: its kind, what it is called, and where it sits. */
+export function ItemCard({
+  item,
+  onOpen,
+  width,
+}: {
+  item: NavItem;
+  onOpen: (ref: RelationSubject) => void;
+  width: number;
+}) {
+  const { t } = useTranslation();
+  const { large, lines } = useLargeText();
+  const title = itemTitle(item, t("explore.projectDefault"));
+  const facts = itemFacts(item, t);
+  return (
+    <Pressable
+      testID={`explore-item-${item.ref.kind}`}
+      accessibilityRole="button"
+      accessibilityLabel={facts ? `${title}, ${facts}` : title}
+      onPress={() => onOpen(item.ref)}
+      style={{ width }}
+      className="bg-card border-border min-h-24 gap-1.5 rounded-2xl border p-3.5 active:opacity-70"
+    >
+      <View className="flex-row items-center gap-1.5">
+        <KindIcon kind={item.ref.kind} />
+        <Text className="text-muted-foreground text-xs uppercase">
+          {t(`explore.kind.${item.ref.kind}`)}
+        </Text>
+      </View>
+      <Text className="text-foreground text-base" numberOfLines={large ? lines + 1 : 3}>
+        {title}
+      </Text>
+      {facts ? (
+        <Text className="text-muted-foreground text-sm" numberOfLines={large ? lines : 1}>
+          {facts}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** A shelf's title from the subject's side, as the catalog words it. */
+export function shelfTitle(relation: string, subject: NodeKind, t: TFunction): string {
+  if (relation === "sits_at") {
+    return subject === "concept" ? t("explore.shelf.sits_at_term") : t("explore.shelf.sits_at");
+  }
+  const key = `explore.shelf.${relation}`;
+  const label = t(key);
+  return label === key ? relation : label;
+}
+
+/**
+ * One kind of connection: a header with its count, then the nodes, swiped
+ * across. When the server holds more than the page shows, reaching the end
+ * reads the next page.
+ */
+export function Shelf({
+  shelf,
+  title,
+  onOpen,
+  controls,
+  empty,
+  more,
+  loadingMore = false,
+  onEndReached,
+  children,
+  testID,
+}: {
+  shelf: ShelfData;
+  title: string;
+  onOpen: (ref: RelationSubject) => void;
+  controls?: ReactNode;
+  empty?: string;
+  /** Items read after the first page. */
+  more?: NavItem[];
+  loadingMore?: boolean;
+  onEndReached?: () => void;
+  /** Drawn in place of the cards: a loading or failed state, or another layout. */
+  children?: ReactNode;
+  testID?: string;
+}) {
+  const { t } = useTranslation();
+  const items = [...shelf.items, ...(more ?? [])];
+  const count = shelf.floor ? t("explore.atLeast", { count: shelf.total }) : String(shelf.total);
+  return (
+    <View className="gap-2.5 py-3" testID={testID}>
+      <View className="flex-row items-baseline gap-2 px-5">
+        <Text accessibilityRole="header" className="text-foreground text-lg font-semibold">
+          {title}
+        </Text>
+        <Text className="text-muted-foreground text-base tabular-nums">{count}</Text>
+      </View>
+      {controls ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2 px-4"
+        >
+          {controls}
+        </ScrollView>
+      ) : null}
+      {children ??
+        (items.length === 0 ? (
+          <Text className="text-muted-foreground px-5 text-base">
+            {empty ?? t("explore.emptyShelf")}
+          </Text>
+        ) : (
+          <FlatList
+            horizontal
+            data={items}
+            keyExtractor={(it, i) => `${it.ref.kind}:${it.ref.id}:${i}`}
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-3 px-4"
+            renderItem={({ item }) => <ItemCard item={item} onOpen={onOpen} width={240} />}
+            onEndReachedThreshold={0.6}
+            onEndReached={onEndReached}
+            ListFooterComponent={
+              loadingMore ? (
+                <View className="h-24 justify-center px-4">
+                  <ActivityIndicator />
+                </View>
+              ) : undefined
+            }
+          />
+        ))}
+    </View>
+  );
+}

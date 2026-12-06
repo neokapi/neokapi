@@ -10,7 +10,7 @@
 // ambiguous between "no answer here" and "nowhere to look": the staleness note
 // the engine stamps when the graph moved under the reader rides this field.
 
-import type { ScopeTuple } from "./scope";
+import type { ScopeTuple } from "./scope.ts";
 
 /** How much of the graph an answer could have come from. */
 export type AnswerScope = "project" | "profile" | "workspace";

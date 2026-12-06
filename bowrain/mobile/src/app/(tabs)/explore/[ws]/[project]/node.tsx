@@ -1,0 +1,179 @@
+// A thing's page in Explore: a block, a term, a place, a file, or any other
+// node of the context graph, written `kind:id` in the `ref` parameter. The
+// trail at the top is the page's altitude: the project, then the place and
+// the file above the node. A chip opens that level; Back returns along the
+// way the person came. Below it the page draws the node's card and a shelf
+// per kind of connection; a place also draws its files as a map.
+import type { MapTile, NavItem, RelationSubject } from "@neokapi/bowrain-client";
+import { trailOf } from "@neokapi/context-explorer/explore/model.ts";
+import { useQueryClient } from "@tanstack/react-query";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { RefreshControl, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { useTranslation } from "react-i18next";
+
+import { BlockPage } from "../../../../../components/explore/BlockPage";
+import { ExploreMap } from "../../../../../components/explore/ExploreMap";
+import { NodeShelves } from "../../../../../components/explore/NodeShelves";
+import { KindIcon, Trail, type TrailChip } from "../../../../../components/explore/parts";
+import { TermPage } from "../../../../../components/explore/TermPage";
+import { QueryState } from "../../../../../components/List";
+import {
+  itemTitle,
+  openNode,
+  parseRef,
+  refString,
+  tileRef,
+  useExploreMap,
+  useNode,
+} from "../../../../../lib/explore";
+import { usePullRefresh } from "../../../../../lib/pullRefresh";
+import { useRecentProject } from "../../../../../lib/recentProject";
+import { routeValue } from "../../../../../lib/routeParams";
+
+/** A place's files, laid out as a map. */
+function PlaceMap({ ws, project, point }: { ws: string; project: string; point: string }) {
+  const { t } = useTranslation();
+  const { width } = useWindowDimensions();
+  const map = useExploreMap({ workspace: ws, project }, point);
+  const tiles = map.data?.tiles ?? [];
+  const open = (tile: MapTile) => {
+    const ref = tileRef(tile);
+    if (ref) openNode(ws, project, ref);
+  };
+  if (!map.data) return <QueryState query={map} />;
+  if (tiles.length === 0) return null;
+  const w = width - 32;
+  return (
+    <View className="gap-2.5 py-3">
+      <View className="flex-row items-baseline gap-2 px-5">
+        <Text accessibilityRole="header" className="text-foreground text-lg font-semibold">
+          {t("explore.files")}
+        </Text>
+        <Text className="text-muted-foreground text-base tabular-nums">{tiles.length}</Text>
+      </View>
+      <View className="px-4">
+        <ExploreMap tiles={tiles} width={w} height={Math.round(w * 0.6)} onOpen={open} />
+      </View>
+    </View>
+  );
+}
+
+/** The card of a node with no page of its own: its kind and its name. */
+function NodeCard({ subject }: { subject: NavItem }) {
+  const { t } = useTranslation();
+  return (
+    <View className="bg-card border-border mx-4 gap-2 rounded-2xl border p-4">
+      <View className="flex-row items-center gap-1.5">
+        <KindIcon kind={subject.ref.kind} />
+        <Text className="text-muted-foreground text-xs uppercase">
+          {t(`explore.kind.${subject.ref.kind}`)}
+        </Text>
+      </View>
+      <Text className="text-foreground text-2xl font-semibold">
+        {itemTitle(subject, t("explore.projectDefault"))}
+      </Text>
+    </View>
+  );
+}
+
+export default function NodeScreen() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const params = useLocalSearchParams<{
+    ws: string;
+    project: string;
+    ref: string;
+    label?: string;
+  }>();
+  const ws = routeValue(params.ws) ?? "";
+  const project = routeValue(params.project) ?? "";
+  const parsed = parseRef(routeValue(params.ref));
+  const node = parsed ? refString(parsed) : "";
+  const scope = { workspace: ws, project };
+  const answer = useNode(scope, node);
+  const recent = useRecentProject();
+  const pull = usePullRefresh(() =>
+    qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("explore-") }),
+  );
+
+  const open = (ref: RelationSubject) => openNode(ws, project, ref);
+  const subject: NavItem | undefined = answer.data
+    ? {
+        ...answer.data.subject,
+        ref: {
+          ...answer.data.subject.ref,
+          label: answer.data.subject.ref.label || routeValue(params.label),
+        },
+      }
+    : undefined;
+
+  const projectName = recent?.ws === ws && recent.project === project ? recent.name : undefined;
+  const steps: TrailChip[] = [
+    {
+      key: "project",
+      label: projectName ?? project,
+      onPress: () => router.dismissTo("/explore"),
+    },
+    ...(subject
+      ? trailOf(subject).map((s, i) => ({
+          key: `${i}:${s.ref ? refString(s.ref) : ""}`,
+          label:
+            s.ref?.kind === "point"
+              ? itemTitle({ ref: s.ref }, t("explore.projectDefault"))
+              : s.label,
+          kind: s.ref?.kind,
+          onPress: s.ref ? () => open(s.ref!) : undefined,
+        }))
+      : []),
+  ];
+
+  const kind = parsed?.kind;
+  const title = kind ? t(`explore.kind.${kind}`) : t("explore.title");
+
+  return (
+    <View collapsable={false} className="bg-background flex-1">
+      <Stack.Screen options={{ title }} />
+      <ScrollView
+        testID="explore-node"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName="gap-2 pb-10"
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      >
+        <Trail steps={steps} />
+        {!parsed ? (
+          <Text className="text-muted-foreground px-5 text-base">{t("common.loadFailed")}</Text>
+        ) : answer.data && subject ? (
+          kind === "block" ? (
+            <BlockPage
+              scope={scope}
+              node={node}
+              answer={{ ...answer.data, subject }}
+              onOpen={open}
+            />
+          ) : kind === "concept" ? (
+            <TermPage
+              scope={scope}
+              node={node}
+              answer={{ ...answer.data, subject }}
+              onOpen={open}
+            />
+          ) : (
+            <View className="gap-1">
+              <NodeCard subject={subject} />
+              {kind === "point" ? <PlaceMap ws={ws} project={project} point={parsed.id} /> : null}
+              <NodeShelves
+                scope={scope}
+                node={node}
+                subject={parsed.kind}
+                shelves={answer.data.shelves}
+                onOpen={open}
+              />
+            </View>
+          )
+        ) : (
+          <QueryState query={answer} />
+        )}
+      </ScrollView>
+    </View>
+  );
+}
