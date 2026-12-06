@@ -59,7 +59,6 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 	}
 
 	kapiProject := &proj.Recipe.KapiProject
-	app.AttachContextAssets(ctx, proj.Root, kapiProject)
 	store, release, err := app.ProjectVoiceStore(ctx, proj.Root)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open the project's voice store: %w", err)

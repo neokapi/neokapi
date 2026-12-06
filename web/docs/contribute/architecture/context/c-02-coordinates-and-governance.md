@@ -341,13 +341,14 @@ The result is used where the voice and the terms are:
 - The by-location answer and the rules files state the surface, its guidance
   per slot kind and the allowance at a point.
 
-The surface profiles and the allowance reach the server with the context
-store, as the voice profiles do. Until the push carries the context store's
-surface writes, the constraint at each collection's point travels resolved,
-surface profile and allowance included (`SyncContextEntry.constraints_json`),
-and the server applies it in its check, its translate prompt and its review
-context. A content item's kind and hard limits stay local, because the
-server's finest point is the collection.
+The server resolves the same constraint through `ResolveGovernanceFor` over
+the recipe governance a push carries, so a channel's surface and a content
+item's kind and hard limits apply in its check, its translate prompt and its
+review context. The surface profiles and the allowance reach it in the
+project's operation log, as the voice profiles do, and
+`projector.SurfacesAsOf` folds them for a venue that holds the log and no
+store. A server that attaches none resolves a surface as a coordinate with no
+guidance and no allowance.
 
 ### One resolver
 

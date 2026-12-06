@@ -10,7 +10,7 @@ import (
 )
 
 // governedRecipe exercises every part of governance a venue resolves: profiles
-// with channels, windows, a terms store and constraints, typed axes over
+// with channels (one naming a surface), windows, a terms store, typed axes over
 // declared places, coordinates at each level, item-level channels and
 // constraints, a comments channel, and the parts a governance document leaves
 // out.
@@ -24,8 +24,6 @@ defaults:
     profile: house
   coordinates:
     market: nordics
-  constraints:
-    max_chars: 400
   comments:
     channel: promo/legal
   tools:
@@ -37,7 +35,8 @@ profiles:
     channels:
       - landing
       - id: legal
-        constraints: {max_chars: 120}
+        surface: phone
+        modality: screen
     voice: {profile: promo}
     termstore: promo-terms
     valid_from: 2026-01-01

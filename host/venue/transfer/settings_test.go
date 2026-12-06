@@ -73,7 +73,11 @@ func TestBuildPushContext_CarriesRecipeSettings(t *testing.T) {
 // does and leaves out the platform block.
 func TestBuildPushContext_CarriesTheGovernanceDocument(t *testing.T) {
 	proj, err := bproject.InitProject(t.Context(), t.TempDir(), &bproject.Recipe{
-		Defaults: coreproj.Defaults{SourceLanguage: "en", Constraints: constraint.Constraint{MaxChars: 50}},
+		Defaults: coreproj.Defaults{SourceLanguage: "en"},
+		Profiles: map[string]coreproj.Profile{"app": {Channels: []coreproj.Channel{{ID: "mobile", Surface: "phone", Modality: "screen"}}}},
+		Collections: []coreproj.Collection{{Name: "ui", Channel: "app/mobile", Content: []coreproj.ContentItem{{
+			Path: "ui/*.json", Constraints: constraint.Constraint{Kind: "button", MaxChars: 50},
+		}}}},
 		Server:   &bproject.ServerSpec{URL: "https://bowrain.example.com/team/proj"},
 	})
 	require.NoError(t, err)
@@ -85,7 +89,8 @@ func TestBuildPushContext_CarriesTheGovernanceDocument(t *testing.T) {
 
 	held, err := coreproj.DecodeGovernance(pushCtx.Governance)
 	require.NoError(t, err)
-	rc, err := held.ResolveGovernanceFor(coreproj.GovernancePoint{})
+	rc, err := held.ResolveGovernanceFor(coreproj.GovernancePoint{Path: "ui/a.json"})
 	require.NoError(t, err)
-	assert.Equal(t, 50, rc.Constraints.MaxChars)
+	assert.Equal(t, 50, rc.Constraints.MaxChars, "the content item's hard limit travels")
+	assert.Equal(t, "phone", rc.Constraints.Surface, "and the channel's surface")
 }
