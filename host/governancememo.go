@@ -98,7 +98,6 @@ func (a *App) resolveGovernanceIn(cmd Command, memo *governanceMemo, proj *proje
 	if proj == nil {
 		return a.ResolveGovernanceAtPoint(cmd, proj, pt)
 	}
-	a.attachRecipeAssets(CmdContext(cmd), proj)
 	rc, err := memo.resolve(proj, pt)
 	if err != nil {
 		return nil, err

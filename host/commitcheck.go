@@ -190,7 +190,7 @@ func (a *App) commitSourceLocale(cmd Command, proj *project.KapiProject) string 
 // carries, read in the project's source language. It keeps no execution
 // record, so the analyzers run without their canaries.
 func (a *App) newCommitResolution(ctx context.Context, cmd Command, in commitProject) (*checkResolution, error) {
-	voice, err := a.checkVoiceAt(cmd, nil, in.recipe, in.proj, func(root string) (profile.Store, func(), error) {
+	voice, err := a.checkVoiceAt(ctx, cmd, nil, in.recipe, in.proj, func(root string) (profile.Store, func(), error) {
 		store, release, err := a.ProjectVoiceStore(ctx, root)
 		if errors.Is(err, errNoProjectStore) {
 			return nil, func() {}, nil
@@ -200,7 +200,7 @@ func (a *App) newCommitResolution(ctx context.Context, cmd Command, in commitPro
 	if err != nil {
 		return nil, err
 	}
-	vocab := a.checkTermsAt(cmd, in.recipe, in.proj)
+	vocab := a.checkTermsAt(ctx, cmd, in.recipe, in.proj)
 	vocab.sourceLocale = in.source
 	opts := checkRunOptions{sourceLocale: in.source, editionsOnly: true}
 	return &checkResolution{voice: voice, vocab: vocab, opts: opts}, nil

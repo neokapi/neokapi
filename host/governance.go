@@ -70,7 +70,6 @@ func (a *App) ResolveGovernanceAtPoint(cmd Command, proj *project.KapiProject, p
 	if proj == nil {
 		return &project.ResolvedGovernance{VoiceField: project.DefaultVoiceField}, nil
 	}
-	a.attachRecipeAssets(CmdContext(cmd), proj)
 	rc, err := proj.ResolveGovernanceFor(pt)
 	if err != nil {
 		return nil, err

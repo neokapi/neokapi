@@ -1806,13 +1806,13 @@ func (a *App) projectCheckVoice(cmd Command, warnings *voiceWarnings, open func(
 	if lerr != nil {
 		return nil, fmt.Errorf("load project for voice: %w", lerr)
 	}
-	return a.checkVoiceAt(cmd, warnings, projectPath, proj, open)
+	return a.checkVoiceAt(CmdContext(cmd), cmd, warnings, projectPath, proj, open)
 }
 
 // checkVoiceAt builds the resolver for proj, the project whose recipe is
 // projectPath, with the voice store open returns for the project's root. An
 // empty projectPath is no project, and the resolver answers none.
-func (a *App) checkVoiceAt(cmd Command, warnings *voiceWarnings, projectPath string, proj *project.KapiProject, open func(root string) (profile.Store, func(), error)) (*checkVoice, error) {
+func (a *App) checkVoiceAt(ctx context.Context, cmd Command, warnings *voiceWarnings, projectPath string, proj *project.KapiProject, open func(root string) (profile.Store, func(), error)) (*checkVoice, error) {
 	v := &checkVoice{app: a, cmd: cmd, cache: map[[2]string]checkedVoice{}, warnings: warnings}
 	if projectPath == "" {
 		return v, nil
@@ -1822,7 +1822,7 @@ func (a *App) checkVoiceAt(cmd Command, warnings *voiceWarnings, projectPath str
 		return nil, serr
 	}
 	v.proj, v.root, v.store, v.release = proj, filepath.Dir(projectPath), store, release
-	a.AttachContextAssets(CmdContext(cmd), v.root, proj)
+	a.AttachContextAssets(ctx, v.root, proj)
 	v.memo = newGovernanceMemo(proj)
 	return v, nil
 }
@@ -1896,7 +1896,7 @@ func (a *App) newCheckTerms(cmd Command) (*checkTerms, error) {
 	// The project is this run's own, and the run asks about each file's
 	// point several times over.
 	proj.MemoizeClaims()
-	t := a.checkTermsAt(cmd, projectPath, proj)
+	t := a.checkTermsAt(CmdContext(cmd), cmd, projectPath, proj)
 	t.named = named
 	return t, nil
 }
@@ -1930,13 +1930,13 @@ func (t *checkTerms) governs() bool {
 
 // checkTermsAt builds the resolver for proj, the project whose recipe is
 // projectPath. An empty projectPath is no project.
-func (a *App) checkTermsAt(cmd Command, projectPath string, proj *project.KapiProject) *checkTerms {
+func (a *App) checkTermsAt(ctx context.Context, cmd Command, projectPath string, proj *project.KapiProject) *checkTerms {
 	t := &checkTerms{app: a, cmd: cmd, cache: map[termsAt]terms.Terminology{}}
 	if projectPath == "" {
 		return t
 	}
 	t.proj, t.root, t.recipe = proj, filepath.Dir(projectPath), projectPath
-	a.AttachContextAssets(CmdContext(cmd), t.root, proj)
+	a.AttachContextAssets(ctx, t.root, proj)
 	t.memo = newGovernanceMemo(proj)
 	// A candidate is advice, and advice is not worth failing a check to
 	// produce: a workspace a sandbox cannot open, or a log this build cannot

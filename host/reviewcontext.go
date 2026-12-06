@@ -229,7 +229,7 @@ func (r *ReviewPointResolver) resolve(ctx context.Context, collection, rel, loca
 
 	// The coordinates of the point the unit sits at, under the governance the
 	// answer resolved there.
-	proj := r.recipe()
+	proj := r.recipe(ctx)
 	if proj != nil {
 		governing := &project.ResolvedGovernance{Profile: e.point.Profile, Channel: e.point.Channel}
 		e.point.Coordinates = proj.CoordinatesAt(point, governing)
@@ -254,7 +254,7 @@ func (r *ReviewPointResolver) resolve(ctx context.Context, collection, rel, loca
 }
 
 // recipe reads the project the resolver is bound to, or nil when there is none.
-func (r *ReviewPointResolver) recipe() *project.KapiProject {
+func (r *ReviewPointResolver) recipe(ctx context.Context) *project.KapiProject {
 	path, err := ResolveProjectPath(r.cmd)
 	if err != nil || path == "" {
 		return nil
@@ -263,7 +263,7 @@ func (r *ReviewPointResolver) recipe() *project.KapiProject {
 	if lerr != nil {
 		return nil
 	}
-	r.app.AttachContextAssets(CmdContext(r.cmd), filepath.Dir(path), proj)
+	r.app.AttachContextAssets(ctx, filepath.Dir(path), proj)
 	return proj
 }
 
