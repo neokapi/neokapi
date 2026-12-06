@@ -1590,6 +1590,8 @@ export async function injectMockBackend(page: Page) {
           ],
         ],
         ["GET", /^\/api\/v1\/[^/]+\/context\/queue$/, () => ({ projects: [] })],
+        // A project's pinned collections, which its Pinned section counts.
+        ["GET", /^\/api\/v1\/[^/]+\/[^/]+\/context\/pinned$/, () => ({ collections: [] })],
       ];
 
       mock[IDS.ProxyRequest] = (method: string, path: string, body: string) => {
