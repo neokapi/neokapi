@@ -1,0 +1,58 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+)
+
+// The project's operation log, read: the segments the machines sharing the
+// project pushed and the server's own ledger writer recorded, with the blobs
+// they name. It is what the server reconstructs a project's context from
+// (core/projector.ConceptsAsOf, VoiceProfilesAsOf), the folds a checkout
+// reads its own log through. Reading writes nothing; the one writer of the log
+// on the server stays contextLog.Record.
+
+var _ projector.LogReader = (*contextLog)(nil)
+
+// Blob implements projector.LogReader: the bytes a pushed operation names,
+// kept as the object the context layout names for them
+// (workspace.BlobObjectName). Bytes that are not the address's are refused.
+func (l *contextLog) Blob(ctx context.Context, digest string) ([]byte, error) {
+	obj, err := l.objects.GetContextObject(ctx, l.project, workspace.BlobObjectName(digest))
+	if errors.Is(err, platstore.ErrNoContextObject) {
+		return nil, fmt.Errorf("%w: %s", workspace.ErrNoBlob, digest)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if workspace.BlobAddress(obj.Data) != digest {
+		return nil, fmt.Errorf("context log: blob %s does not hold the bytes its address names", digest)
+	}
+	return obj.Data, nil
+}
+
+// ProjectLog returns a project's operation log for reading, and the project
+// key its operations are recorded under. The key is empty when no push has
+// bound the project's context to one: the server then holds no log.
+func (s *Server) ProjectLog(ctx context.Context, projectID string) (projector.LogReader, workspace.ProjectKey, error) {
+	objects, ok := s.contextObjects()
+	if !ok {
+		return nil, "", errors.New("context objects not configured")
+	}
+	key, err := objects.ContextKey(ctx, projectID)
+	if err != nil {
+		return nil, "", err
+	}
+	log := &contextLog{
+		objects: objects,
+		cache:   s.contextLogs.project(projectID),
+		project: projectID,
+		nameOf:  s.displayName,
+	}
+	return log, workspace.ProjectKey(key), nil
+}

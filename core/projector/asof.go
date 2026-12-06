@@ -156,3 +156,49 @@ func VoicesAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at
 	}
 	return out, nil
 }
+
+// VoiceProfilesAsOf folds the project's voice writes the log accepted at or
+// before an instant into the profiles the voice store held then, by id, as the
+// projector applies them (putProfile): a put the store holds word for word
+// records no revision, an update that omits the constraints keeps the held
+// ones, and a delete removes the profile. Each profile's Version counts the
+// revisions it took, as the store numbers them. The zero instant folds the
+// whole log.
+//
+// A venue that holds the log and no voice store of its own reads its voice
+// profiles here, so it reads what every machine holding the same operations
+// holds.
+func VoiceProfilesAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time) (map[string]*coreprofile.VoiceProfile, error) {
+	ops, err := projectOps(ctx, log, key, KindVoice, at)
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]*coreprofile.VoiceProfile{}
+	for _, op := range ops {
+		steps, _, err := decodeSteps(ctx, log, op)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range steps {
+			for _, prof := range append(slices.Clip(s.CreateProfiles), s.UpdateProfiles...) {
+				prev, ok := held[prof.ID]
+				if ok && sameProfile(prev, prof) {
+					continue
+				}
+				next := *prof
+				next.Version = 1
+				if ok {
+					next.Version = prev.Version + 1
+					if next.Constraints == nil {
+						next.Constraints = prev.Constraints
+					}
+				}
+				held[prof.ID] = &next
+			}
+			for _, id := range s.DeleteProfiles {
+				delete(held, id)
+			}
+		}
+	}
+	return held, nil
+}
