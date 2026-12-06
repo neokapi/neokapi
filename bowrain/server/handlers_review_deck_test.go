@@ -14,8 +14,8 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
+	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextnav"
