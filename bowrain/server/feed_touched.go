@@ -1,0 +1,259 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/labstack/echo/v5"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/contextnav"
+)
+
+// The bounds of a touched list. A push's blocks are paged in the database; a
+// review roll-up lists at most feedDecisionLimit decisions; a context change
+// searches each of its sampled terms for at most touchedTermHits blocks.
+const (
+	touchedDefaultLimit = 50
+	touchedMaxLimit     = 100
+	touchedTermHits     = 200
+)
+
+// FeedTouchedResponse is a page of the nodes one feed entry affected, as
+// navigation names them (core/contextnav.Item): blocks by content key,
+// collections and terms. Total counts them all; Floor says the count is a
+// lower bound, because a search stopped at its cap.
+type FeedTouchedResponse struct {
+	Entry  string            `json:"entry"`
+	Kind   string            `json:"kind"`
+	Total  int               `json:"total"`
+	Floor  bool              `json:"floor,omitempty"`
+	Offset int               `json:"offset,omitempty"`
+	Items  []contextnav.Item `json:"items"`
+	Notes  []string          `json:"notes"`
+}
+
+// HandleFeedTouched lists what a feed entry affected:
+// GET /:ws/:id/feed/:entry/touched, paged with limit and offset.
+//
+//   - A push lists the blocks it wrote, read from the change log and block
+//     history rows its correlation id names.
+//   - A review roll-up lists the blocks its decisions were made on.
+//   - A context change lists, for a term rule, the collections the rule
+//     re-governs (impact's resolution) and the blocks whose source holds the
+//     term; for a voice profile, the collections whose point binds it.
+//
+// Every read is bounded, and the route writes nothing.
+func (s *Server) HandleFeedTouched(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
+	if s.ActivityStore == nil {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "this server keeps no feed"})
+	}
+	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
+	if err != nil || proj == nil {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	}
+	entry, err := s.ActivityStore.Get(ctx, c.Param("entry"))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if entry == nil || entry.ProjectID != proj.ID || entry.Kind == "" {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no feed entry with that id in this project"})
+	}
+	limit, offset := pageParams(c, touchedDefaultLimit, touchedMaxLimit)
+	stream := entry.Stream
+	if stream == "" {
+		stream = streamParamWithProject(c, proj)
+	}
+	resp := FeedTouchedResponse{Entry: entry.ID, Kind: string(entry.Kind), Offset: offset, Items: []contextnav.Item{}, Notes: []string{}}
+	reader, ok := platstore.TouchedBlocks(s.ContentStore)
+	if !ok {
+		resp.Notes = append(resp.Notes, "This server cannot list the blocks a feed entry touched.")
+		return c.JSON(http.StatusOK, resp)
+	}
+
+	switch entry.Kind {
+	case bstore.FeedKindPush:
+		correlation := entry.Data["correlation_id"]
+		if correlation == "" {
+			resp.Notes = append(resp.Notes, "The push records no correlation id, so the blocks it wrote cannot be named.")
+			break
+		}
+		rows, total, err := reader.BlocksWrittenUnder(ctx, proj.ID, stream, correlation, limit, offset)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		resp.Total = total
+		resp.Items = touchedItems(rows)
+	case bstore.FeedKindReviewSummary:
+		items, err := s.reviewTouched(ctx, entry, proj.ID, stream, reader)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		resp.Total, resp.Items = len(items), pageOf(items, offset, limit)
+	case bstore.FeedKindContextChange:
+		items, floor, notes, err := s.contextTouched(c, platev.ParseContextChange(entry.Data))
+		if err != nil {
+			return navError(c, err)
+		}
+		resp.Total, resp.Floor, resp.Items = len(items), floor, pageOf(items, offset, limit)
+		resp.Notes = append(resp.Notes, notes...)
+	default:
+		resp.Notes = append(resp.Notes, "A "+string(entry.Kind)+" entry names no blocks, terms or collections of its own.")
+	}
+	return c.JSON(http.StatusOK, resp)
+}
+
+// reviewTouched is the blocks a review roll-up's decisions were made on, one
+// per block, in reading order.
+func (s *Server) reviewTouched(ctx context.Context, entry *bstore.Activity, projectID, stream string, reader platstore.TouchedBlockReader) ([]contextnav.Item, error) {
+	if s.AuditLogger == nil {
+		return []contextnav.Item{}, nil
+	}
+	rows, err := s.AuditLogger.RollupEntries(ctx, entry.ID, feedDecisionLimit)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, r := range rows {
+		if r.EventType == string(platev.EventReviewDecided) && r.ResourceType == "block" && !slices.Contains(ids, r.ResourceID) {
+			ids = append(ids, r.ResourceID)
+		}
+	}
+	blocks, err := reader.TouchedBlocksByID(ctx, projectID, stream, ids)
+	if err != nil {
+		return nil, err
+	}
+	return touchedItems(blocks), nil
+}
+
+// contextTouched resolves what a context change affects. A term rule's reach
+// is impact's: the collections whose governing fingerprint the rule moves,
+// over the navigation sources impact asks. Its blocks are the ones whose
+// source holds the term, found by the block store's text search.
+func (s *Server) contextTouched(c *echo.Context, change platev.ContextChange) ([]contextnav.Item, bool, []string, error) {
+	ctx := c.Request().Context()
+	items := []contextnav.Item{}
+	notes := []string{}
+	floor := false
+	switch change.ItemKind {
+	case platev.ContextItemTermRule, platev.ContextItemTerm:
+	case platev.ContextItemVoiceProfile, platev.ContextItemVoiceRule:
+		src, err := s.navSources(c)
+		if err != nil {
+			return nil, false, nil, err
+		}
+		voice := change.ItemID
+		for _, p := range src.Placements {
+			if voice != "" && p.Voice == voice {
+				items = append(items, contextnav.Item{Ref: contextnav.Ref{Kind: contextnav.KindCollection, ID: p.Collection}, Point: p.Point()})
+			}
+		}
+		if voice != "" {
+			items = append([]contextnav.Item{{Ref: contextnav.Ref{Kind: contextnav.KindVoice, ID: voice}}}, items...)
+		}
+		return items, false, notes, nil
+	default:
+		if len(change.Samples) == 0 {
+			notes = append(notes, "This context change names no term, rule or voice profile to follow.")
+			return items, false, notes, nil
+		}
+	}
+
+	src, err := s.impactSources(c)
+	if err != nil {
+		return nil, false, nil, err
+	}
+	seenCollection := map[string]bool{}
+	seenBlock := map[string]bool{}
+	var blocks []contextnav.Item
+	for _, sample := range change.Samples {
+		term := strings.TrimSpace(sample.Term)
+		if term == "" {
+			continue
+		}
+		if sample.Replacement != "" {
+			ans, err := contextnav.Impact(ctx, src, contextnav.Change{Kind: contextnav.ChangeTermRule, Term: term, Replacement: sample.Replacement})
+			if err != nil {
+				return nil, false, nil, err
+			}
+			if !ans.Evaluated {
+				notes = append(notes, ans.Unsupported)
+			}
+			for _, sc := range ans.Scopes {
+				if sc.Changed && !seenCollection[sc.Collection] {
+					seenCollection[sc.Collection] = true
+					items = append(items, contextnav.Item{
+						Ref:   contextnav.Ref{Kind: contextnav.KindCollection, ID: sc.Collection},
+						Point: sc.After.Point, Weight: sc.Translatable,
+					})
+				}
+			}
+		}
+		hits, err := blockstore.SearchText(ctx, src.Blocks, term, blockstore.TextSearchOptions{
+			Locales: []string{blockstore.SourceLocale}, Limit: touchedTermHits,
+		})
+		if err != nil {
+			return nil, false, nil, err
+		}
+		if len(hits) >= touchedTermHits {
+			floor = true
+		}
+		needle := strings.ToLower(term)
+		for _, h := range hits {
+			// The search narrows and may overreach; the text decides.
+			if h.Block == nil || seenBlock[h.Hash] || !strings.Contains(strings.ToLower(h.Text), needle) {
+				continue
+			}
+			seenBlock[h.Hash] = true
+			blocks = append(blocks, contextnav.Item{
+				Ref:        contextnav.Ref{Kind: contextnav.KindBlock, ID: h.Hash, Label: h.Block.ID},
+				Text:       touchedSnippet(h.Text),
+				Document:   h.Block.Properties.File,
+				Collection: h.Collection,
+			})
+		}
+	}
+	if floor {
+		notes = append(notes, "A term matched more blocks than one search reads; the count is a lower bound.")
+	}
+	return append(items, blocks...), floor, notes, nil
+}
+
+// touchedItems names stored blocks as navigation does.
+func touchedItems(rows []platstore.TouchedBlock) []contextnav.Item {
+	out := make([]contextnav.Item, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, contextnav.Item{
+			Ref:        contextnav.Ref{Kind: contextnav.KindBlock, ID: r.ContentHash, Label: r.SourceID},
+			Document:   r.ItemName,
+			Collection: r.Collection,
+		})
+	}
+	return out
+}
+
+func pageOf[T any](all []T, offset, limit int) []T {
+	if offset >= len(all) {
+		return []T{}
+	}
+	return slices.Clone(all[offset:min(offset+limit, len(all))])
+}
+
+// touchedSnippet shortens a matched text for a list.
+func touchedSnippet(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > 120 {
+		return strings.TrimSpace(string(r[:119])) + "…"
+	}
+	return s
+}

@@ -81,6 +81,7 @@ export type {
   FingerprintPair,
   GovernanceAnswer,
   GoverningContext,
+  FeedTouched,
   ImpactAnswer,
   ImpactChange,
   ImpactScope,

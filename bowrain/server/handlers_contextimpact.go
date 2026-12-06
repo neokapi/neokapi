@@ -36,27 +36,39 @@ func (s *Server) HandleContextImpact(c *echo.Context) error {
 	if err := change.Validate(); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	src, err := s.impactSources(c)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	ans, err := contextnav.Impact(c.Request().Context(), src, change)
+	if err != nil {
+		return navError(c, err)
+	}
+	return c.JSON(http.StatusOK, ans)
+}
+
+// impactSources is the navigation sources with the governance resolver impact
+// asks: the project's governing context when the server holds a governance
+// document and an operation log, the server's own stores for a term rule
+// otherwise.
+func (s *Server) impactSources(c *echo.Context) (contextnav.Sources, error) {
 	ctx := c.Request().Context()
 	src, err := s.navSources(c)
 	if err != nil {
-		return serverErr(c, err)
+		return src, err
 	}
 	projectID := c.Param("id")
 	pc, err := s.navProjectContext(ctx, projectID, src.Scope.Stream)
 	if err != nil {
-		return serverErr(c, err)
+		return src, err
 	}
 	if pc.Ready() {
 		src.Governance = pc.Impact(time.Now().UTC())
-		ans, err := contextnav.Impact(ctx, src, change)
-		if err != nil {
-			return navError(c, err)
-		}
-		return c.JSON(http.StatusOK, ans)
+		return src, nil
 	}
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return serverErr(c, err)
+		return src, err
 	}
 	slug := ""
 	if proj != nil && s.AuthStore != nil && proj.WorkspaceID != "" {
@@ -74,9 +86,5 @@ func (s *Server) HandleContextImpact(c *echo.Context) error {
 		binding.WorkspaceID = proj.WorkspaceID
 	}
 	src.Governance = platgraph.ImpactGovernance{Content: s.ContentStore, Binding: binding}
-	ans, err := contextnav.Impact(ctx, src, change)
-	if err != nil {
-		return navError(c, err)
-	}
-	return c.JSON(http.StatusOK, ans)
+	return src, nil
 }
