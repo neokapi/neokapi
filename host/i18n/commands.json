@@ -365,6 +365,38 @@
             "short": "List what was recorded, or what this session recorded"
           },
           "long": "Ask what this project keeps to before you write a file: the voice, the\nwords to use and to avoid, and what has been suggested but not yet decided.\n\n  kapi context \u003cpath\u003e          what applies to that file\n  kapi context \u003cpath\u003e --comments\n                               what applies to a comment written in it\n  kapi context --profile \u003cn\u003e   the same answer for a named profile\n  kapi context search \u003cword\u003e   what the project says about one word\n\nThe answer is the text an assistant reads too. --explain adds how it was\nreached; --json gives all of it as data.\n\nRules grow out of ordinary work. An assistant notes what it sees and what you\nchange, and each note arrives as a suggestion: checks report it and none fails\non it until you keep it. suggest files what kapi can see in the files the same\nway. Decide about suggestions with review, lay out the whole context with\natlas, look up the places a geo axis takes with places, share the context with\nthe rest of the team with sync, and go back to an earlier state with reset.",
+          "map": {
+            "example": "  kapi context map\n  kapi context map support/docs\n  kapi context map support/docs --by kind --json",
+            "flags": {
+              "by": {
+                "usage": "how a named point is laid out: document (default) or kind"
+              },
+              "project": {
+                "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+              }
+            },
+            "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
+            "short": "Show how the project's content sits on its points"
+          },
+          "neighbours": {
+            "example": "  kapi context neighbours term:c-memory\n  kapi context neighbours point:support/docs\n  kapi context neighbours concept:c-memory --relation used_in --offset 10 --json",
+            "flags": {
+              "limit": {
+                "usage": "items per shelf"
+              },
+              "offset": {
+                "usage": "where the page of --relation starts"
+              },
+              "project": {
+                "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+              },
+              "relation": {
+                "usage": "show one shelf only, e.g. used_in"
+              }
+            },
+            "long": "List the one-step links of one node of the project's context graph, one shelf\nper kind of connection, each with its count and the first few items.\n\nA node is named kind:id:\n\n  block:\u003ccontent key\u003e      a block, as the other answers name it\n  concept:\u003cid\u003e             a concept in the terms store (term:\u003cid\u003e works too)\n  point:\u003cprofile/channel\u003e  a point; point: alone is the project default\n  collection:\u003cname\u003e        a collection the recipe declares\n  document:\u003cpath\u003e          a file\n  voice:\u003cname\u003e             a voice profile\n  decision:\u003cdoc|unit|loc\u003e  a recorded decision\n  person:\u003cactor\u003e           a person who recorded decisions\n\nThe text output is a summary. --json gives every shelf with its page of items,\nand each item's ref is a node you can ask about next.",
+            "short": "List what one node of the context graph links to"
+          },
           "note": {
             "example": "  kapi context note \"the docs address the reader as you\"\n  kapi context note --term Quickcast --instead-of \"Quick cast\" \\\n    --seen-in README.md --quote \"Quickcast forecasts the next hour.\"\n  kapi context note --from \"sign in\" --to \"log in\" --seen-in web/src/auth.tsx --suggest\n  kapi context note --term \"Summer sale\" --instead-of \"Spring sale\" --seen-in promo/no.md \\\n    --point market=no --valid-to 2026-09-01\n  kapi context note --withdraw 0n794e2gk7 --why \"recorded the wrong way round\"",
             "flags": {
@@ -518,6 +550,22 @@
             "short": "Search the project's terms and approved wording for a word or phrase"
           },
           "short": "Ask what applies before you write a file",
+          "similar": {
+            "example": "  kapi context similar block:k1_3f2a --mode terms\n  kapi context similar block:k1_3f2a --mode wording --json",
+            "flags": {
+              "limit": {
+                "usage": "max blocks"
+              },
+              "mode": {
+                "usage": "point, terms or wording"
+              },
+              "project": {
+                "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+              }
+            },
+            "long": "List the blocks like one block, in one of three ways:\n\n  point    the blocks of the same kind at the same point\n  terms    the blocks that use the same terms, most shared first\n  wording  the blocks that share its distinctive words\n\nA wording match is approximate. It is for a person to read; kapi never acts on\nit in a run.",
+            "short": "List the blocks like one block"
+          },
           "suggest": {
             "example": "  kapi context suggest\n  kapi context suggest --dry-run\n  kapi context suggest --ai\n  kapi context suggest --json",
             "flags": {
