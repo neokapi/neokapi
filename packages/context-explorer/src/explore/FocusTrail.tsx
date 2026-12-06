@@ -55,7 +55,9 @@ export function FocusTrail({ project, steps, onOpen, className }: FocusTrailProp
                   )}
                 >
                   <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="truncate">{step.label}</span>
+                  <span className="truncate" translate="no">
+                    {step.label}
+                  </span>
                 </button>
               </li>
             </Fragment>
