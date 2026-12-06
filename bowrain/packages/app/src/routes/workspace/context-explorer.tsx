@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { ExplorerSection } from "@neokapi/ui";
+import type { ExplorerPlace } from "@neokapi/ui";
 import type { ScopeTuple } from "@neokapi/context-explorer";
 import type { WorkspaceRouteContext } from "..";
 
 /**
  * The point a link carries, mirrored in the URL so a reader can share where
  * they were standing. Only the dimensions the reader moved appear — an address
- * that always spelled every axis would be noise on the common case.
+ * that always spelled every axis would be noise on the common case. `view`,
+ * `node` and `zoom` say which view shows and what it shows: a Focus page's
+ * node, or the point the Map is zoomed into.
  */
 export interface ExplorerSearch {
   project?: string;
@@ -16,6 +19,9 @@ export interface ExplorerSearch {
   path?: string;
   coordinate?: string;
   locale?: string;
+  view?: "map" | "focus";
+  node?: string;
+  zoom?: string;
 }
 
 export function ExplorerRoute() {
@@ -48,23 +54,54 @@ export function ExplorerRoute() {
     ],
   );
 
+  const place = useMemo<ExplorerPlace>(
+    () => ({ view: search.view ?? "map", node: search.node, zoom: search.zoom }),
+    [search.view, search.node, search.zoom],
+  );
+
   const onScopeChange = useCallback(
     (next: ScopeTuple) => {
       void navigate({
         to: ".",
-        search: {
+        search: (prev: ExplorerSearch) => ({
+          ...prev,
           project: next.project,
           stream: next.stream,
           collection: next.collection,
           path: next.path,
           coordinate: next.coordinate,
           locale: next.locale,
-        },
+        }),
         replace: true,
       });
     },
     [navigate],
   );
 
-  return <ExplorerSection scope={scope} onScopeChange={onScopeChange} />;
+  // A move between views or nodes is a step the reader can go back from, so
+  // it pushes; a scope change inside one view replaces.
+  const onPlaceChange = useCallback(
+    (next: ExplorerPlace, nextScope?: ScopeTuple) => {
+      void navigate({
+        to: ".",
+        search: (prev: ExplorerSearch) => ({
+          ...prev,
+          ...(nextScope ? { project: nextScope.project, stream: nextScope.stream } : {}),
+          view: next.view === "focus" ? ("focus" as const) : undefined,
+          node: next.node,
+          zoom: next.zoom,
+        }),
+      });
+    },
+    [navigate],
+  );
+
+  return (
+    <ExplorerSection
+      scope={scope}
+      onScopeChange={onScopeChange}
+      place={place}
+      onPlaceChange={onPlaceChange}
+    />
+  );
 }

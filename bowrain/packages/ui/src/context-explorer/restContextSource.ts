@@ -287,6 +287,8 @@ export function createRestContextSource(api: ApiAdapter, workspaceSlug: string):
           block_id: use.block_id,
           matched: use.term ?? subject.label ?? subject.id,
           snippet: use.text ?? "",
+          status: use.status,
+          discouraged: use.discouraged,
         })),
         occurrences_total: usage.occurrences,
         projects: (usage.projects ?? []).map((p) => ({
@@ -388,5 +390,35 @@ export function createRestContextSource(api: ApiAdapter, workspaceSlug: string):
           return [];
       }
     },
+  };
+}
+
+/**
+ * The explorer's source with the navigation questions of one project added:
+ * a node's shelves, the blocks like a block, and the project map. They are
+ * asked of the project's own context graph, so they need a project; a source
+ * with no project answers the workspace questions only.
+ */
+export function withProjectNavigation(
+  source: ContextDataSource,
+  api: ApiAdapter,
+  workspaceSlug: string,
+  projectId: string | undefined,
+  stream?: string,
+): ContextDataSource {
+  if (!projectId || !api.getContextNeighbours) return source;
+  const neighbours = api.getContextNeighbours.bind(api);
+  const similar = api.getContextSimilar?.bind(api);
+  const map = api.getContextMap?.bind(api);
+  return {
+    ...source,
+    neighbours: (node, page) =>
+      neighbours(workspaceSlug, projectId, `${node.kind}:${node.id}`, { stream, ...page }),
+    similar: similar
+      ? (block, mode, limit) => similar(workspaceSlug, projectId, block, mode, { stream, limit })
+      : undefined,
+    map: map
+      ? (zoom) => map(workspaceSlug, projectId, { stream, point: zoom?.point, by: zoom?.by })
+      : undefined,
   };
 }

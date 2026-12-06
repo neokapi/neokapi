@@ -1,47 +1,198 @@
 // ExplorerSection — the context explorer inside the Context hub.
 //
 // It frames @neokapi/context-explorer in the hub's page shell and drives it
-// with a source built over the workspace's ApiAdapter. The same components run
-// in Kapi Desktop against one project on disk; the only difference is which
-// dimensions the mount pins. Here it pins the workspace and nothing else, so
-// the ladder starts above the projects and "which projects use this concept"
-// is a question the surface can actually answer.
+// with a source built over the workspace's ApiAdapter. Two views share it:
+//
+//   • Map: the scope explorer (what governs, what lives, how it relates) at a
+//     point in the workspace, with the chosen project's map of points above it.
+//   • Focus: one node of a project's context graph as a page of shelves, with
+//     the project map docked beside it.
+//
+// The same components run in Kapi Desktop against one project on disk; the
+// only difference is which dimensions the mount pins. Here it pins the
+// workspace and nothing else.
 import { useMemo } from "react";
-import { ContextExplorer, ScopeProvider } from "@neokapi/context-explorer";
-import type { ContextDataSource, Dimension, ScopeTuple } from "@neokapi/context-explorer";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ContextExplorer,
+  ExploreMap,
+  FocusPage,
+  ScopeProvider,
+  parseRef,
+  refString,
+} from "@neokapi/context-explorer";
+import type {
+  ContextDataSource,
+  Dimension,
+  NavItem,
+  RelationSubject,
+  ScopeTuple,
+} from "@neokapi/context-explorer";
+import { Button, EmptyState, ToggleGroup, ToggleGroupItem } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
+import { Focus, Map as MapIcon } from "lucide-react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ContextHub } from "../context-hub/shell/ContextHub";
-import { createRestContextSource } from "./restContextSource";
+import { createRestContextSource, withProjectNavigation } from "./restContextSource";
 
 /** The workspace is where the reader already is; everything below it moves. */
 const PINNED: Dimension[] = ["workspace"];
+
+/** Which of the explorer's two views is showing. */
+export type ExplorerView = "map" | "focus";
+
+/** Where the explorer stands, beyond the scope tuple. */
+export interface ExplorerPlace {
+  view: ExplorerView;
+  /** The node a Focus page shows, written `kind:id`. */
+  node?: string;
+  /** The point the Map view is zoomed into. */
+  zoom?: string;
+}
 
 export interface ExplorerSectionProps {
   /** The point to open at, when a link carried one. */
   scope?: ScopeTuple;
   /** Mirror the tuple into the URL, so a point can be linked to. */
   onScopeChange?: (next: ScopeTuple) => void;
+  /** The view and node to show; the Map view when absent. */
+  place?: ExplorerPlace;
+  /** Mirror the view and node into the URL. */
+  onPlaceChange?: (next: ExplorerPlace, scope?: ScopeTuple) => void;
+  /** The page's actions for a Focus subject, such as Pin. */
+  focusActions?: (subject: NavItem) => React.ReactNode;
   /** Injected in tests and stories; production reads the workspace API. */
   source?: ContextDataSource;
 }
 
-export function ExplorerSection({ scope, onScopeChange, source }: ExplorerSectionProps) {
+export function ExplorerSection({
+  scope,
+  onScopeChange,
+  place = { view: "map" },
+  onPlaceChange,
+  focusActions,
+  source,
+}: ExplorerSectionProps) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
-  const client = useMemo(() => source ?? createRestContextSource(api, ws), [source, api, ws]);
+
+  const projects = useQuery({
+    queryKey: ["explorer", "projects", ws],
+    queryFn: () => api.listProjects(ws),
+    enabled: !!ws && !source,
+    staleTime: 60_000,
+  });
+  // A link may name the project by id or by name; the navigation routes take an id.
+  const project = projects.data?.find((p) => p.id === scope?.project || p.name === scope?.project);
+  const stream = scope?.stream;
+
+  const client = useMemo(
+    () =>
+      source ??
+      withProjectNavigation(createRestContextSource(api, ws), api, ws, project?.id, stream),
+    [source, api, ws, project?.id, stream],
+  );
   const at = useMemo<ScopeTuple>(() => ({ workspace: ws, ...scope }), [ws, scope]);
+  const node = parseRef(place.node);
+  const projectLabel = project?.name ?? scope?.project ?? "";
+
+  const go = (next: ExplorerPlace, nextScope?: ScopeTuple) => onPlaceChange?.(next, nextScope);
+  const openNode = (ref: RelationSubject | undefined) =>
+    go({ view: "focus", node: ref ? refString(ref) : undefined });
+
+  const viewSwitch = (
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      size="sm"
+      value={place.view}
+      onValueChange={(v: string) => v && go({ view: v as ExplorerView })}
+      aria-label={t("View")}
+    >
+      <ToggleGroupItem value="map" className="gap-1.5 text-xs">
+        <MapIcon className="size-3.5" aria-hidden />
+        {t("Map")}
+      </ToggleGroupItem>
+      <ToggleGroupItem value="focus" className="gap-1.5 text-xs">
+        <Focus className="size-3.5" aria-hidden />
+        {t("Focus")}
+      </ToggleGroupItem>
+    </ToggleGroup>
+  );
+
+  if (place.view === "focus") {
+    return (
+      <ContextHub title={t("Explorer")} actions={viewSwitch} width="full">
+        {client.neighbours ? (
+          <FocusPage
+            source={client}
+            node={node}
+            project={projectLabel}
+            scope={at}
+            onOpen={openNode}
+            actions={focusActions}
+          />
+        ) : (
+          <ChooseProject
+            projects={projects.data ?? []}
+            loading={projects.isLoading}
+            onChoose={(id) => go({ view: "focus" }, { ...scope, project: id })}
+          />
+        )}
+      </ContextHub>
+    );
+  }
 
   return (
-    <ContextHub
-      title="Explorer"
-      description="Stand at a point in the workspace and ask what governs there, what lives there, and how it relates."
-      width="wide"
-    >
-      <ScopeProvider source={client} pinned={PINNED} scope={at} onScopeChange={onScopeChange}>
-        <ContextExplorer />
-      </ScopeProvider>
+    <ContextHub title={t("Explorer")} actions={viewSwitch} width="wide">
+      <div className="flex flex-col gap-8">
+        {client.map && (
+          <ExploreMap
+            key={project?.id}
+            source={client}
+            project={projectLabel}
+            point={place.zoom}
+            onZoom={(zoom) => go({ view: "map", zoom })}
+            onOpen={openNode}
+          />
+        )}
+        <ScopeProvider source={client} pinned={PINNED} scope={at} onScopeChange={onScopeChange}>
+          <ContextExplorer />
+        </ScopeProvider>
+      </div>
     </ContextHub>
+  );
+}
+
+/** Focus walks one project's graph, so it starts by asking which. */
+function ChooseProject({
+  projects,
+  loading,
+  onChoose,
+}: {
+  projects: { id: string; name: string }[];
+  loading: boolean;
+  onChoose: (id: string) => void;
+}) {
+  if (loading) return null;
+  return (
+    <div className="mx-auto w-full max-w-xl">
+      <EmptyState
+        title={projects.length ? t("Choose a project to explore") : t("No projects yet")}
+        action={
+          projects.length ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {projects.map((p) => (
+                <Button key={p.id} variant="outline" size="sm" onClick={() => onChoose(p.id)}>
+                  {p.name}
+                </Button>
+              ))}
+            </div>
+          ) : undefined
+        }
+      />
+    </div>
   );
 }

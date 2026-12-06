@@ -230,6 +230,12 @@ import type {
   ChannelProposalStatus,
 } from "../types/channel-proposals";
 import type { ConceptProjects, ConceptProjectsQuery } from "../types/context-graph";
+import type {
+  MapSummary,
+  NeighboursAnswer,
+  SimilarAnswer,
+  SimilarMode,
+} from "@neokapi/context-explorer";
 import { flowDefinitionFromWire, flowDefinitionsFromWire } from "./flowDefinition";
 
 /**
@@ -3770,6 +3776,53 @@ export class RestApiAdapter implements ApiAdapter {
       `/api/v1/${workspaceSlug}/context/concepts/${encodeConceptSegment(conceptId)}/projects${
         search ? `?${search}` : ""
       }`,
+    );
+  }
+
+  async getContextNeighbours(
+    workspaceSlug: string,
+    projectId: string,
+    node: string,
+    query: { stream?: string; relation?: string; limit?: number; offset?: number } = {},
+  ): Promise<NeighboursAnswer> {
+    const params = new URLSearchParams({ node });
+    if (query.stream) params.set("stream", query.stream);
+    if (query.relation) params.set("relation", query.relation);
+    if (query.limit) params.set("limit", String(query.limit));
+    if (query.offset) params.set("offset", String(query.offset));
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/context/neighbours?${params}`,
+    );
+  }
+
+  async getContextSimilar(
+    workspaceSlug: string,
+    projectId: string,
+    block: string,
+    mode: SimilarMode,
+    query: { stream?: string; limit?: number } = {},
+  ): Promise<SimilarAnswer> {
+    const params = new URLSearchParams({ block, mode });
+    if (query.stream) params.set("stream", query.stream);
+    if (query.limit) params.set("limit", String(query.limit));
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/similar?${params}`);
+  }
+
+  async getContextMap(
+    workspaceSlug: string,
+    projectId: string,
+    query: { stream?: string; point?: string; by?: "document" | "kind" } = {},
+  ): Promise<MapSummary> {
+    const params = new URLSearchParams();
+    if (query.stream) params.set("stream", query.stream);
+    if (query.point !== undefined) {
+      params.set("zoom", "true");
+      params.set("point", query.point);
+      if (query.by) params.set("by", query.by);
+    }
+    const search = params.toString();
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/context/map${search ? `?${search}` : ""}`,
     );
   }
 

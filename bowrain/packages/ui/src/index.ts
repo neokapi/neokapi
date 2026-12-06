@@ -1116,9 +1116,14 @@ export type {
 // Context explorer — the framework component set (@neokapi/context-explorer)
 // with the dimensions free, over the workspace's own endpoints.
 export { ExplorerSection } from "./context-explorer/ExplorerSection";
-export type { ExplorerSectionProps } from "./context-explorer/ExplorerSection";
+export type {
+  ExplorerSectionProps,
+  ExplorerPlace,
+  ExplorerView,
+} from "./context-explorer/ExplorerSection";
 export {
   createRestContextSource,
+  withProjectNavigation,
   WORKSPACE_FREE_DIMENSIONS,
 } from "./context-explorer/restContextSource";
 

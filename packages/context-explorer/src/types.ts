@@ -199,6 +199,10 @@ export interface OccurrenceRow {
   /** The project the occurrence sits in; absent at a project-reach answer. */
   project?: string;
   stream?: string;
+  /** The status of the spelling this use reached for, where the venue reads it. */
+  status?: string;
+  /** True when the use reached for a spelling the project discourages. */
+  discouraged?: boolean;
 }
 
 /** One of a concept's terms as one project uses it, and how it stands there. */
