@@ -1008,7 +1008,11 @@ async function ensureScreensProject(
     if (!recipe.includes(`/${ws}/${pid}`)) {
       throw new Error(`screens project: kapi share connected another place than ${ws}/${pid}:\n${recipe}`);
     }
-    fs.appendFileSync(path.join(co.dir, "kapi.yaml"), "context:\n  backend: bowrain\n");
+    // `kapi share --via bowrain` writes `context: {backend: bowrain}`, so the
+    // project's context is already kept on the server.
+    if (!/^context:/m.test(recipe)) {
+      throw new Error(`screens project: kapi share left the context off the server:\n${recipe}`);
+    }
     console.log(`  · checkout connected to ${BASE}/${ws}/${pid}`);
     await co.kapi(["push"]);
     console.log(`  · pushed ${Object.keys(SCREENS_FILES).length} files`);

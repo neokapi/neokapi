@@ -47,10 +47,25 @@ func toKBF(sb *venue.StoredBlock) *kbf.Block {
 		b.ID = sb.SourceID
 	}
 	b.Properties.File = sb.ItemName
-	if b.Hash == "" && sb.Identity != nil {
-		b.Hash = sb.Identity.ContentHash
-	}
+	b.Hash = ContentKey(sb)
 	return b
+}
+
+// ContentKey is the key navigation names a stored block by (a `block:` node,
+// core/contextnav): its content hash, falling back to the identity's. A
+// surface that shows a block carries it, so a reader can open the block's
+// page directly.
+func ContentKey(sb *venue.StoredBlock) string {
+	if sb == nil {
+		return ""
+	}
+	if sb.ContentHash != "" {
+		return sb.ContentHash
+	}
+	if sb.Identity != nil {
+		return sb.Identity.ContentHash
+	}
+	return ""
 }
 
 // fromKBF produces the minimal model.Block needed to round-trip a

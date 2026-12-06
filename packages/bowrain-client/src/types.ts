@@ -519,6 +519,8 @@ export interface DeckCard {
   collectionId: string;
   /** The block's key in its item, such as `errors.network.timeout`. */
   name?: string;
+  /** The block's content key: `block:<contentKey>` opens its navigation page and its Why. */
+  contentKey?: string;
   source: Run[];
   target: Run[];
   /** The translation's revision the card shows, sent back as `if_match`. */

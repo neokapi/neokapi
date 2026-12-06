@@ -140,6 +140,27 @@ func (h logHistory) OperationsSince(ctx context.Context, since time.Time, limit 
 	return out, len(records), nil
 }
 
+// ConceptOperations lists the context operations on a concept's term rules,
+// the newest first (contextnav.ConceptDecisionReader).
+func (h logHistory) ConceptOperations(ctx context.Context, conceptID string, limit int) ([]contextnav.Operation, int, error) {
+	if h.p.Ledger == nil {
+		return nil, 0, errors.New("navigation: no context ledger")
+	}
+	space := h.p.Project.AxisSpace()
+	records, err := h.p.Ledger.WithAxes(func(workspace.ProjectKey) axis.Space { return space }).Records(ctx, contextop.Filter{
+		Project: h.p.Key, Subjects: true,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	concepts, err := projector.ConceptsAsOf(ctx, h.p.Log, h.p.Key, time.Time{})
+	if err != nil {
+		return nil, 0, fmt.Errorf("fold the terms writes: %w", err)
+	}
+	ops, total := contextnav.OperationsOnConcept(records, contextnav.ConceptOf(concepts, conceptID), limit)
+	return ops, total, nil
+}
+
 // Impact resolves the governing context before and after a proposed change
 // to the recipe (contextnav.GovernanceResolver), through the resolution a
 // checkout's impact runs (contextnav.RecipeImpact), over the voice profiles

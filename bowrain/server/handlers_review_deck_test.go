@@ -14,9 +14,11 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 	"github.com/neokapi/neokapi/memory"
@@ -316,6 +318,16 @@ func TestReviewDeck_CardChangeSetsAreGuarded(t *testing.T) {
 	deck := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}})
 	require.Len(t, deck.Cards, 1)
 	card := deck.Cards[0]
+	// The card names its block as navigation does, so "Why this?" opens the
+	// block's own page rather than its file.
+	require.NotEmpty(t, card.ContentKey)
+	src, err := platgraph.NavSources(t.Context(), s.ContentStore, nil, wsID, projID, "main")
+	require.NoError(t, err)
+	page, err := contextnav.Neighbours(t.Context(), src, contextnav.NeighboursRequest{
+		Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: card.ContentKey}, Relation: "in_collection",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "b1", page.Subject.Ref.Label, "the content key opens the card's block")
 	fr := at("greetings.txt", bid, "fr")
 	reviewer := changeCaller{user: "u-reviewer", perms: testReviewer, ws: wsID}
 

@@ -173,7 +173,7 @@ What each question reads:
 | Question | Reads | Bound |
 | --- | --- | --- |
 | neighbours of a block | the catalog row for its key, its `uses_term` edges, its file's page, the ledger rows for its unit, the version chain of its structural key | one page per shelf; each text in `content` up to 2,000 characters |
-| neighbours of a concept | its incoming `uses_term` edges; the outgoing edges of up to 50 of its blocks for the terms used beside it, and the ledger rows on those blocks | the concept's degree; a sampled shelf is marked `floor` |
+| neighbours of a concept | its incoming `uses_term` edges; the outgoing edges of up to 50 of its blocks for the terms used beside it, and the ledger rows on those blocks; the project's context operations for `decided_by` | the concept's degree; a sampled shelf is marked `floor`; one page of operations |
 | neighbours of a point, collection, file or voice | the placements and one grouped catalog count | one aggregate |
 | neighbours of a decision or person | the ledger rows of one unit, or a page of one actor's entries | one page |
 | similar, point and kind | one catalog page filtered by collection and kind | one page |
@@ -191,6 +191,17 @@ and marked `truncated` when cut. List items keep the 120-character source in
 for the block's structural key, one item per translation (`kind: version`,
 with the prior source in `text` and the approved translation in `target`),
 and leaves out the answer the block holds now.
+
+A block is named by its content key in every answer (`Ref.ID`; the label is
+its structural key), and `neighbours` of `block:<content key>` reads it
+directly, with its text in each language. The review deck's cards carry the
+same key as `content_key`, so a card opens its block's page and its Why.
+
+A term's `decided_by` shelf lists the context operations on its rules, the
+newest first: a rule that names the concept, or one that names none and
+whose term or replacement is one of the concept's terms. A checkout reads
+the ledger `kapi context log` reads; a hosted venue reads the project's
+operation log, and a term with no context graph still answers it.
 
 Term uses come from the `uses_term` edges, as of the last extraction, the same
 reading every other surface reports a usage count from. A health measure a
