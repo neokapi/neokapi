@@ -38,6 +38,15 @@ export type { ContextSearchPanelProps } from "./ContextSearchPanel";
 // ── Data source + capabilities ──
 export { deriveCapabilities, MINIMAL_CAPABILITIES } from "./source";
 export type { ContextDataSource, ExplorerCapabilities, Awaitable } from "./source";
+export type {
+  CreatePinnedInput,
+  PinnedCollection,
+  PinnedCollectionsSource,
+  PinnedItem,
+  PinnedItemInput,
+  PinnedListAnswer,
+  RenamePinnedInput,
+} from "./pinned";
 
 // ── The scope tuple and its `context://` addresses ──
 export {

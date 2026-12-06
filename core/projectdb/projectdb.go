@@ -205,6 +205,9 @@ func (d *DB) bind(ctx context.Context) error {
 			return fmt.Errorf("projectdb: migrate context metadata: %w", err)
 		}
 	}
+	if err := MigrateSettings(d.context); err != nil {
+		return err
+	}
 	blocks, err := sqlitestore.NewFromDB(d.projection, false)
 	if err != nil {
 		return fmt.Errorf("projectdb: bind block store: %w", err)

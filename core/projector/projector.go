@@ -84,12 +84,12 @@ const (
 )
 
 // Kinds is every kind the projector applies.
-var Kinds = []string{KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit}
+var Kinds = []string{KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit, KindSettings}
 
 // projects reports whether an operation kind is one the projector applies.
 func projects(kind string) bool {
 	switch kind {
-	case KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit:
+	case KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit, KindSettings:
 		return true
 	}
 	return false
@@ -218,6 +218,11 @@ func New(log Log, key workspace.ProjectKey, st Stores) (*Projector, error) {
 	if log != nil {
 		if err := storage.Migrate(st.Raw, "projector_migrations", cursorMigrations); err != nil {
 			return nil, fmt.Errorf("projector: migrate: %w", err)
+		}
+	}
+	if st.Raw != nil {
+		if err := projectdb.MigrateSettings(st.Raw); err != nil {
+			return nil, err
 		}
 	}
 	mu := &sync.Mutex{}

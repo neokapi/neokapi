@@ -53,6 +53,9 @@ const (
 	// contextOperationConflictCode answers a push carrying an operation id
 	// the project holds with other content, with status 409.
 	contextOperationConflictCode = apiclient.ContextOperationConflictCode
+	// contextPinnedNamespaceCode answers a push carrying a settings write to
+	// pinned collections, with status 403.
+	contextPinnedNamespaceCode = "context_pinned_namespace"
 )
 
 // requestBodyLimit bounds every request body the server reads, in bytes
@@ -346,6 +349,17 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 				Code:    toolPushVerdictCode,
 			})
 		}
+	}
+	// Pinned collections are written through their own routes, which record
+	// the signed-in member as each write's author; a pushed write to them
+	// could claim any author, so the namespace refuses pushes.
+	if id, err := pushedPinnedWrite(ctx, fresh, batchBlobs{batch: batch, cos: cos, project: projectID}); err != nil {
+		return accepted, true, c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error(), Code: contextInvalidSegmentCode})
+	} else if id != "" {
+		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{
+			Error:   fmt.Sprintf("operation %s writes pinned collections, which change only through the pinned-collection routes", workspace.ShortOpID(id)),
+			Details: id, Code: contextPinnedNamespaceCode,
+		})
 	}
 	if err := checkPushContent(member, fresh, byID); err != nil {
 		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})

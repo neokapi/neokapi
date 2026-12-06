@@ -364,6 +364,15 @@ the log, so the decision context reconstructs it as a checkout's.
 The venue's own stores are kept beside the log as read models for queries and
 are not yet rebuilt from it.
 
+Project settings (`settings.write`) have no store at the venue: it folds them
+from the log (`projector.SettingsAsOf`). Pinned collections are settings, and
+every one is shared with the project's team; there is no private collection to
+share. The venue writes the `pinned.` namespace only through its own routes,
+which record the signed-in member as the author, and refuses a push that
+writes it. A collection's creator is the author of the write that created it
+(`projector.SettingsFirstWritten`), and the creator or a member who manages
+the project renames or deletes it.
+
 The agent tools `context_note` and `context_session_summary` wrap host calls
 and add no rule. Keeping, dropping, widening and resetting are left out of the
 agent tool set ([S-03](../surfaces/s-03-agent-surfaces.md)). The MCP server
