@@ -77,10 +77,11 @@ func itoa(n int) string {
 	return string(b)
 }
 
-// A push that replaces the governance document needs a permission that
-// governs the project's context, one that loosens it needs manage_project,
-// and each replacement is audited. A document the stream holds already needs
-// nothing, and one over the size bound is refused.
+// A push that changes the stream's governance document needs
+// manage_project, and each replacement is audited. A document the stream
+// holds already needs nothing, a replacement that lands after the check
+// fails the compare-and-swap, an unreadable held document is replaced only
+// with manage_project, and a document over the size bound is refused.
 func TestPushGovernance_Authorization(t *testing.T) {
 	srv, token := newTestServer(t)
 	pid := createProject(t, srv, token)
@@ -110,22 +111,24 @@ func TestPushGovernance_Authorization(t *testing.T) {
 		return g.Digest
 	}
 
-	pusher := platauth.PermViewContent | platauth.PermManageFiles
-	governor := pusher | platauth.PermManageTerms
+	member := platauth.DefaultPermissionsForRole(platauth.RoleMember).Permissions
 	admin := platauth.DefaultPermissionsForRole(platauth.RoleAdmin).Permissions
+	require.True(t, member.Has(platauth.PermManageFiles), "a member may push")
+	require.False(t, member.Has(platauth.PermManageProject))
 	require.True(t, admin.Has(platauth.PermManageProject))
 
 	first := governanceDoc(t, 12, "house")
 
-	t.Run("a pusher who governs no context is refused", func(t *testing.T) {
-		rec := commitWithGovernance(t, srv, pid, pusher, first)
+	t.Run("a member without manage_project who changes the digest is refused", func(t *testing.T) {
+		rec := commitWithGovernance(t, srv, pid, member, first)
 		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "manage_project")
 		assert.Empty(t, held(), "nothing was stored")
 		assert.Zero(t, auditedCount())
 	})
 
-	t.Run("a member who governs context puts it in force, and it is audited", func(t *testing.T) {
-		rec := commitWithGovernance(t, srv, pid, governor, first)
+	t.Run("a pusher with manage_project puts it in force, and it is audited", func(t *testing.T) {
+		rec := commitWithGovernance(t, srv, pid, admin, first)
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		assert.Equal(t, project.GovernanceDigest(first), held())
 		require.Eventually(t, func() bool { return auditedCount() == 1 }, 5*time.Second, 10*time.Millisecond)
@@ -139,39 +142,39 @@ func TestPushGovernance_Authorization(t *testing.T) {
 		assert.Equal(t, map[string]string{"governance_digest": project.GovernanceDigest(first)}, ev.After)
 	})
 
-	t.Run("the document the stream holds needs no permission and changes nothing", func(t *testing.T) {
+	t.Run("the same digest pushes fine for a member and changes nothing", func(t *testing.T) {
 		before := auditedCount()
-		rec := commitWithGovernance(t, srv, pid, pusher, first)
+		rec := commitWithGovernance(t, srv, pid, member, first)
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
 		assert.Equal(t, project.GovernanceDigest(first), held())
 		assert.Equal(t, before, auditedCount(), "nothing was replaced, so nothing is audited")
 	})
 
-	t.Run("a member may tighten", func(t *testing.T) {
-		tighter := governanceDoc(t, 10, "house")
-		rec := commitWithGovernance(t, srv, pid, governor, tighter)
-		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-		assert.Equal(t, project.GovernanceDigest(tighter), held())
+	t.Run("a member who changes it again is refused, whatever the change", func(t *testing.T) {
+		rec := commitWithGovernance(t, srv, pid, member, governanceDoc(t, 10, "house"))
+		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		assert.Equal(t, project.GovernanceDigest(first), held())
 	})
 
-	t.Run("a member may not loosen a limit or a voice, and is told who can", func(t *testing.T) {
-		current := held()
-		for name, doc := range map[string][]byte{
-			"a raised limit": governanceDoc(t, 40, "house"),
-			"another voice":  governanceDoc(t, 10, "promo"),
-		} {
-			rec := commitWithGovernance(t, srv, pid, governor, doc)
-			require.Equal(t, http.StatusForbidden, rec.Code, name)
-			assert.Contains(t, rec.Body.String(), "manage_project", name)
-			assert.Equal(t, current, held(), "%s: the server keeps what it holds", name)
-		}
+	t.Run("a replacement that lands after the check fails the compare-and-swap", func(t *testing.T) {
+		queued := governanceDoc(t, 8, "promo")
+		rec := commitGovernanceQueued(t, srv, pid, admin, queued)
+		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+		between := governanceDoc(t, 9, "promo")
+		putGovernance(t, srv, pid, between)
+		drainPushQueue(t, srv)
+		assert.Equal(t, project.GovernanceDigest(between), held(),
+			"the queued push was checked against another document, so it does not replace this one")
 	})
 
-	t.Run("an admin loosens", func(t *testing.T) {
-		looser := governanceDoc(t, 40, "promo")
-		rec := commitWithGovernance(t, srv, pid, admin, looser)
+	t.Run("a held document this server cannot read is replaced only with manage_project", func(t *testing.T) {
+		putGovernance(t, srv, pid, []byte(`{"version":99,"recipe":{}}`))
+		next := governanceDoc(t, 10, "house")
+		rec := commitWithGovernance(t, srv, pid, member, next)
+		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		rec = commitWithGovernance(t, srv, pid, admin, next)
 		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-		assert.Equal(t, project.GovernanceDigest(looser), held())
+		assert.Equal(t, project.GovernanceDigest(next), held())
 	})
 
 	t.Run("a document over the size bound is refused", func(t *testing.T) {
@@ -180,29 +183,5 @@ func TestPushGovernance_Authorization(t *testing.T) {
 		rec := commitWithGovernance(t, srv, pid, admin, big)
 		require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 		assert.Equal(t, current, held())
-	})
-
-	t.Run("a replacement that lands after the check refuses the push", func(t *testing.T) {
-		current := held()
-		queued := governanceDoc(t, 8, "promo")
-		rec := commitGovernanceQueued(t, srv, pid, admin, queued)
-		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-		between := governanceDoc(t, 9, "promo")
-		putGovernance(t, srv, pid, between)
-		require.NotEqual(t, current, held())
-		drainPushQueue(t, srv)
-		assert.Equal(t, project.GovernanceDigest(between), held(),
-			"the queued push was checked against another document, so it does not replace this one")
-	})
-
-	t.Run("a held document this server cannot read is replaced only by someone who may manage the project", func(t *testing.T) {
-		putGovernance(t, srv, pid, []byte(`{"version":99,"recipe":{}}`))
-		next := governanceDoc(t, 10, "house")
-		rec := commitWithGovernance(t, srv, pid, governor, next)
-		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-		assert.Contains(t, rec.Body.String(), "manage_project")
-		rec = commitWithGovernance(t, srv, pid, admin, next)
-		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
-		assert.Equal(t, project.GovernanceDigest(next), held())
 	})
 }
