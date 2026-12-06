@@ -14,6 +14,7 @@ import { PlaceGraphDiagram } from "./PlaceGraphDiagram";
 import { TypeDiagram } from "./TypeDiagram";
 import { GatedLoopDiagram } from "./GatedLoopDiagram";
 import { RelationGraphDiagram } from "./RelationGraphDiagram";
+import { ReuseLadderDiagram } from "./ReuseLadderDiagram";
 import { withDiagramTheme } from "./storyEnv";
 
 /*
@@ -488,6 +489,25 @@ export const RelationGraph: Story = {
       ]}
       legend={{ accent: "in the graph copy", dashed: "not in the graph copy" }}
       caption="Things, the stores that hold them, and the relations between them."
+    />
+  ),
+};
+
+export const ReuseLadder: Story = {
+  name: "ReuseLadderDiagram (cascade of tests)",
+  render: () => (
+    <ReuseLadderDiagram
+      rungs={[
+        {
+          label: "exact match",
+          sub: "plain, structural or general key",
+          outcome: "fill the target",
+        },
+        { label: "cosmetic edit", sub: "same words", outcome: "fill the target" },
+        { label: "prior version", sub: "governance unchanged", outcome: "reference to the AI" },
+      ]}
+      fallthrough={{ label: "fresh draft" }}
+      caption="Automatic reuse: each block takes the first rung it passes."
     />
   ),
 };
