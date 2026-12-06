@@ -153,7 +153,7 @@ func referenceAnswers(t *testing.T, p facetest.Project) facetest.Answers {
 // assembles for the fixture, the ones every local face asks through.
 func hostNavFacts(t *testing.T, a *host.App, p facetest.Project) facetest.NavFacts {
 	t.Helper()
-	src, done, err := a.ContextNavSources(hostCommand(t, t.Context(), "context-nav", p))
+	src, done, err := a.ContextNavSources(t.Context(), hostCommand(t, t.Context(), "context-nav", p))
 	defer done()
 	require.NoError(t, err)
 	return fixture.NavFactsFrom(fixture.AskNav(t, t.Context(), src))

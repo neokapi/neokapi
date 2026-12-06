@@ -213,7 +213,7 @@ func (n *nav) termsOfBlock(ctx context.Context, key string, off int) (Shelf, err
 func (n *nav) decisionsOnBlock(ctx context.Context, document, unit, key string, off int) (Shelf, error) {
 	shelf := Shelf{Relation: "blessed_by", Kind: KindDecision, Items: []Item{}}
 	if n.src.Decisions == nil {
-		shelf.Note = fmt.Sprintf("%s does not read its decision ledger here.", capitalize(n.src.venue()))
+		shelf.Note = capitalize(n.src.venue()) + " does not read its decision ledger here."
 		return shelf, nil
 	}
 	ds, err := n.src.Decisions.DecisionsOn(ctx, document, unit)

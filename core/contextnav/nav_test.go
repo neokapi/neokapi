@@ -1,6 +1,7 @@
 package contextnav
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,14 +41,15 @@ func TestDecisionRefIDRoundTrips(t *testing.T) {
 		id := DecisionRefID(parts[0], parts[1], parts[2])
 		d, u, v, err := ParseDecisionRefID(id)
 		require.NoError(t, err, id)
-		assert.Equal(t, parts, [3]string{d, u, v}, id)
+		got := [3]string{d, u, v}
+		assert.Equal(t, parts, got, id)
 	}
 	assert.Equal(t, "docs/a.md|p1|nb", DecisionRefID("docs/a.md", "p1", "nb"), "an ordinary id reads plainly")
 	assert.NotEqual(t, DecisionRefID("a|b", "c", "nb"), DecisionRefID("a", "b|c", "nb"))
 }
 
 func TestPointKey(t *testing.T) {
-	assert.Equal(t, "", PointKey("", ""))
+	assert.Empty(t, PointKey("", ""))
 	assert.Equal(t, "support", PointKey("support", ""))
 	assert.Equal(t, "docs", PointKey("", "docs"))
 	assert.Equal(t, "support/docs", PointKey("support", "docs"))
@@ -60,11 +62,7 @@ func TestDistinctiveWordsTakesTheLongestOnce(t *testing.T) {
 }
 
 func TestSnippetCapsLongText(t *testing.T) {
-	long := ""
-	for range 50 {
-		long += "word "
-	}
-	s := snippet(long)
+	s := snippet(strings.Repeat("word ", 50))
 	assert.LessOrEqual(t, len([]rune(s)), snippetRunes)
 	assert.Equal(t, "a b", snippet("  a \n b "))
 }

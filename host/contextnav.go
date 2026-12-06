@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/project"
@@ -19,7 +20,7 @@ import (
 // ContextNavSources assembles the local project's navigation sources: the
 // block cache, the context graph, the decision ledger and the recipe's
 // placements. The returned function releases them.
-func (a *App) ContextNavSources(cmd Command) (contextnav.Sources, func(), error) {
+func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.Sources, func(), error) {
 	done := func() {}
 	recipe, err := ResolveProjectPath(cmd)
 	if err != nil {
@@ -32,11 +33,12 @@ func (a *App) ContextNavSources(cmd Command) (contextnav.Sources, func(), error)
 	if err != nil {
 		return contextnav.Sources{}, done, fmt.Errorf("load project %s: %w", DisplayName(recipe), err)
 	}
-	db, root, err := a.ProjectStoreFor(cmd)
+
+	root := filepath.Dir(recipe)
+	db, err := a.ProjectDB(ctx, root)
 	if err != nil {
 		return contextnav.Sources{}, done, err
 	}
-	ctx := CmdContext(cmd)
 	src := contextnav.Sources{
 		Scope:      ProjectScope(proj),
 		Placements: RecipePlacements(proj),
@@ -156,32 +158,32 @@ func decisionOf(e state.Entry, paths map[string]string) contextnav.Decision {
 }
 
 // ContextNeighbours answers what one node links to, in the local project.
-func (a *App) ContextNeighbours(cmd Command, req contextnav.NeighboursRequest) (*contextnav.NeighboursAnswer, error) {
-	src, done, err := a.ContextNavSources(cmd)
+func (a *App) ContextNeighbours(ctx context.Context, cmd Command, req contextnav.NeighboursRequest) (*contextnav.NeighboursAnswer, error) {
+	src, done, err := a.ContextNavSources(ctx, cmd)
 	defer done()
 	if err != nil {
 		return nil, err
 	}
-	return contextnav.Neighbours(CmdContext(cmd), src, req)
+	return contextnav.Neighbours(ctx, src, req)
 }
 
 // ContextSimilar answers which blocks are like one block, in the local
 // project.
-func (a *App) ContextSimilar(cmd Command, req contextnav.SimilarRequest) (*contextnav.SimilarAnswer, error) {
-	src, done, err := a.ContextNavSources(cmd)
+func (a *App) ContextSimilar(ctx context.Context, cmd Command, req contextnav.SimilarRequest) (*contextnav.SimilarAnswer, error) {
+	src, done, err := a.ContextNavSources(ctx, cmd)
 	defer done()
 	if err != nil {
 		return nil, err
 	}
-	return contextnav.Similar(CmdContext(cmd), src, req)
+	return contextnav.Similar(ctx, src, req)
 }
 
 // ContextMap answers how the local project's content sits on its points.
-func (a *App) ContextMap(cmd Command, req contextnav.MapRequest) (*contextnav.MapSummary, error) {
-	src, done, err := a.ContextNavSources(cmd)
+func (a *App) ContextMap(ctx context.Context, cmd Command, req contextnav.MapRequest) (*contextnav.MapSummary, error) {
+	src, done, err := a.ContextNavSources(ctx, cmd)
 	defer done()
 	if err != nil {
 		return nil, err
 	}
-	return contextnav.MapSummaryOf(CmdContext(cmd), src, req)
+	return contextnav.MapSummaryOf(ctx, src, req)
 }

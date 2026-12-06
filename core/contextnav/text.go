@@ -3,6 +3,7 @@ package contextnav
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 )
 
@@ -74,7 +75,7 @@ func (m *MapSummary) FormatText(w io.Writer) error {
 }
 
 func writeShelf(b *strings.Builder, s Shelf) {
-	total := fmt.Sprint(s.Total)
+	total := strconv.Itoa(s.Total)
 	if s.Floor {
 		total = "at least " + total
 	}

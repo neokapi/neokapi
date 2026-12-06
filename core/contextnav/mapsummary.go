@@ -136,7 +136,7 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 			}
 			if health != nil {
 				h := health[[2]string{r.Collection, r.Document}]
-				t.Health = Health{Stale: intp(h.Stale), AwaitingReview: intp(h.AwaitingReview)}
+				t.Health = Health{Stale: new(h.Stale), AwaitingReview: new(h.AwaitingReview)}
 			}
 			ans.Tiles = append(ans.Tiles, t)
 		}
@@ -178,7 +178,7 @@ func mapPoints(ctx context.Context, src Sources, cat blockstore.Catalog, health 
 			it := pointItem(point)
 			t = &Tile{Ref: it.Ref, Point: point}
 			if health != nil {
-				t.Health = Health{Stale: intp(0), AwaitingReview: intp(0)}
+				t.Health = Health{Stale: new(0), AwaitingReview: new(0)}
 			}
 			tiles[point] = t
 		}
@@ -215,7 +215,7 @@ func mapPoints(ctx context.Context, src Sources, cat blockstore.Catalog, health 
 	}
 	sortTiles(ans)
 	if len(rows) == 0 {
-		ans.Notes = append(ans.Notes, fmt.Sprintf("%s holds no extracted content yet.", capitalize(src.venue())))
+		ans.Notes = append(ans.Notes, capitalize(src.venue())+" holds no extracted content yet.")
 	}
 	return nil
 }
@@ -232,5 +232,3 @@ func sortTiles(ans *MapSummary) {
 		ans.Blocks += t.Blocks
 	}
 }
-
-func intp(n int) *int { return &n }

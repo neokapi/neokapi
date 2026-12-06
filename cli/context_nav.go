@@ -43,7 +43,7 @@ and each item's ref is a node you can ask about next.`,
 			relation, _ := cmd.Flags().GetString("relation")
 			limit, _ := cmd.Flags().GetInt("limit")
 			offset, _ := cmd.Flags().GetInt("offset")
-			res, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{
+			res, err := a.ContextNeighbours(cmd.Context(), cmd, contextnav.NeighboursRequest{
 				Node: ref, Relation: relation, Limit: limit, Offset: offset,
 			})
 			if err != nil {
@@ -85,7 +85,7 @@ it in a run.`,
 				key = ref.ID
 			}
 			limit, _ := cmd.Flags().GetInt("limit")
-			res, err := a.ContextSimilar(cmd, contextnav.SimilarRequest{Block: key, Mode: mode, Limit: limit})
+			res, err := a.ContextSimilar(cmd.Context(), cmd, contextnav.SimilarRequest{Block: key, Mode: mode, Limit: limit})
 			if err != nil {
 				return err
 			}
@@ -119,7 +119,7 @@ zero. The text output shows the largest tiles; --json lists every tile.`,
 			if len(args) == 1 {
 				req.Zoom, req.Point = true, args[0]
 			}
-			res, err := a.ContextMap(cmd, req)
+			res, err := a.ContextMap(cmd.Context(), cmd, req)
 			if err != nil {
 				return err
 			}

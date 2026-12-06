@@ -60,7 +60,7 @@ func (a *App) handleContextNeighbours(ctx context.Context, _ *mcp.CallToolReques
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{
+	res, err := a.ContextNeighbours(ctx, cmd, contextnav.NeighboursRequest{
 		Node: ref, Relation: in.Relation, Limit: in.Limit, Offset: in.Offset,
 	})
 	if err != nil {
@@ -89,7 +89,7 @@ func (a *App) handleContextSimilar(ctx context.Context, _ *mcp.CallToolRequest, 
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := a.ContextSimilar(cmd, contextnav.SimilarRequest{Block: key, Mode: mode, Limit: in.Limit})
+	res, err := a.ContextSimilar(ctx, cmd, contextnav.SimilarRequest{Block: key, Mode: mode, Limit: in.Limit})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -108,7 +108,7 @@ func (a *App) handleContextMap(ctx context.Context, _ *mcp.CallToolRequest, in c
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := a.ContextMap(cmd, contextnav.MapRequest{Point: in.Point, Zoom: in.Zoom, By: contextnav.MapBy(in.By)})
+	res, err := a.ContextMap(ctx, cmd, contextnav.MapRequest{Point: in.Point, Zoom: in.Zoom, By: contextnav.MapBy(in.By)})
 	if err != nil {
 		return nil, nil, err
 	}

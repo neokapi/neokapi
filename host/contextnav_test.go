@@ -72,7 +72,7 @@ func storeDigest(t *testing.T, a *host.App, p facetest.Project) string {
 // needle, through the navigation API itself: the document's blocks.
 func blockKeyOf(t *testing.T, a *host.App, cmd host.Command, document, needle string) string {
 	t.Helper()
-	ans, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{
+	ans, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{
 		Node: contextnav.Ref{Kind: contextnav.KindDocument, ID: document},
 	})
 	require.NoError(t, err)
@@ -102,7 +102,7 @@ func TestContextNeighboursOfAConcept(t *testing.T) {
 	a, p, cmd := navFixture(t)
 	before := storeDigest(t, a, p)
 
-	ans, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{
+	ans, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{
 		Node: contextnav.Ref{Kind: contextnav.KindConcept, ID: "c-memory"},
 	})
 	require.NoError(t, err)
@@ -129,7 +129,7 @@ func TestContextNeighboursOfABlockAndPaging(t *testing.T) {
 	key := blockKeyOf(t, a, cmd, "docs/legacy.md", "translation memory")
 	before := storeDigest(t, a, p)
 
-	ans, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: key}})
+	ans, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: key}})
 	require.NoError(t, err)
 	terms := shelf(t, ans.Shelves, "uses_term")
 	require.Len(t, terms.Items, 1)
@@ -139,7 +139,7 @@ func TestContextNeighboursOfABlockAndPaging(t *testing.T) {
 	assert.Equal(t, 1, shelf(t, ans.Shelves, "same_document").Total, "the page's heading is its one neighbour")
 
 	// One shelf, paged.
-	page, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{
+	page, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{
 		Node: contextnav.Ref{Kind: contextnav.KindConcept, ID: "c-memory"}, Relation: "used_in", Limit: 1, Offset: 1,
 	})
 	require.NoError(t, err)
@@ -155,14 +155,14 @@ func TestContextNeighboursOfAPointAndAVoice(t *testing.T) {
 	a, p, cmd := navFixture(t)
 	before := storeDigest(t, a, p)
 
-	ans, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindPoint, ID: "support/docs"}})
+	ans, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindPoint, ID: "support/docs"}})
 	require.NoError(t, err)
 	holds := shelf(t, ans.Shelves, "holds")
 	require.Len(t, holds.Items, 1)
 	assert.Equal(t, "Docs", holds.Items[0].Ref.ID)
 	assert.Equal(t, 4, holds.Items[0].Weight, "two pages, a heading and a paragraph each")
 
-	def, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindPoint}})
+	def, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindPoint}})
 	require.NoError(t, err)
 	assert.Equal(t, "App", shelf(t, def.Shelves, "holds").Items[0].Ref.ID, "the App collection sits at the project default")
 
@@ -174,12 +174,12 @@ func TestContextSimilar(t *testing.T) {
 	guide := blockKeyOf(t, a, cmd, "docs/guide.md", "content memory")
 	before := storeDigest(t, a, p)
 
-	byTerms, err := a.ContextSimilar(cmd, contextnav.SimilarRequest{Block: guide, Mode: contextnav.SimilarTerms})
+	byTerms, err := a.ContextSimilar(t.Context(), cmd, contextnav.SimilarRequest{Block: guide, Mode: contextnav.SimilarTerms})
 	require.NoError(t, err)
 	require.Len(t, byTerms.Shelf.Items, 1)
 	assert.Equal(t, "docs/legacy.md", byTerms.Shelf.Items[0].Document, "the legacy page uses the same concept")
 
-	atPoint, err := a.ContextSimilar(cmd, contextnav.SimilarRequest{Block: guide, Mode: contextnav.SimilarPoint})
+	atPoint, err := a.ContextSimilar(t.Context(), cmd, contextnav.SimilarRequest{Block: guide, Mode: contextnav.SimilarPoint})
 	require.NoError(t, err)
 	for _, it := range atPoint.Shelf.Items {
 		assert.Equal(t, "support/docs", it.Point)
@@ -187,7 +187,7 @@ func TestContextSimilar(t *testing.T) {
 	}
 	assert.NotEmpty(t, atPoint.Shelf.Items)
 
-	wording, err := a.ContextSimilar(cmd, contextnav.SimilarRequest{Block: guide, Mode: contextnav.SimilarWording})
+	wording, err := a.ContextSimilar(t.Context(), cmd, contextnav.SimilarRequest{Block: guide, Mode: contextnav.SimilarWording})
 	require.NoError(t, err)
 	assert.True(t, wording.Approximate)
 	require.NotEmpty(t, wording.Shelf.Items, "the legacy page shares the word memory")
@@ -200,7 +200,7 @@ func TestContextMap(t *testing.T) {
 	a, p, cmd := navFixture(t)
 	before := storeDigest(t, a, p)
 
-	m, err := a.ContextMap(cmd, contextnav.MapRequest{})
+	m, err := a.ContextMap(t.Context(), cmd, contextnav.MapRequest{})
 	require.NoError(t, err)
 	byPoint := map[string]contextnav.Tile{}
 	for _, tile := range m.Tiles {
@@ -212,7 +212,7 @@ func TestContextMap(t *testing.T) {
 	assert.Nil(t, byPoint["support/docs"].Health.Stale, "the local project does not grade decisions per file yet")
 	assert.NotEmpty(t, m.Unavailable, "and says so")
 
-	zoom, err := a.ContextMap(cmd, contextnav.MapRequest{Zoom: true, Point: "support/docs"})
+	zoom, err := a.ContextMap(t.Context(), cmd, contextnav.MapRequest{Zoom: true, Point: "support/docs"})
 	require.NoError(t, err)
 	docs := map[string]int{}
 	for _, tile := range zoom.Tiles {
@@ -225,7 +225,7 @@ func TestContextMap(t *testing.T) {
 
 func TestContextNavOverMCPIsTheHostAnswer(t *testing.T) {
 	a, p, cmd := navFixture(t)
-	want, err := a.ContextNeighbours(cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindConcept, ID: "c-memory"}})
+	want, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindConcept, ID: "c-memory"}})
 	require.NoError(t, err)
 
 	session := mcpSession(t, a)
@@ -236,7 +236,7 @@ func TestContextNavOverMCPIsTheHostAnswer(t *testing.T) {
 	require.NoError(t, json.Unmarshal(structuredJSON(t, res), &got))
 	assert.Equal(t, want, &got)
 
-	wantMap, err := a.ContextMap(cmd, contextnav.MapRequest{})
+	wantMap, err := a.ContextMap(t.Context(), cmd, contextnav.MapRequest{})
 	require.NoError(t, err)
 	res, err = session.CallTool(t.Context(), mcpCall("context_map", map[string]any{"project": p.Recipe}))
 	require.NoError(t, err)

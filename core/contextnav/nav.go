@@ -217,8 +217,8 @@ type Sources struct {
 	// Graph is the context graph, read for term uses and decisions.
 	Graph contextgraph.EdgeReader
 	// Blocks is the block store. Navigation needs blockstore.Catalog for
-	// counts and pages, blockstore.TextSearcher for similar wording, and the
-	// session's GetBlock to read one block.
+	// counts, pages and reading one block by its key, and
+	// blockstore.TextSearcher for similar wording.
 	Blocks blockstore.Store
 	// Placements is where each collection sits.
 	Placements []Placement
@@ -266,23 +266,6 @@ func (s Sources) collectionsAt(point string) []string {
 		}
 	}
 	return out
-}
-
-// getBlock reads one block by its content key, nil when the store holds none.
-func (s Sources) getBlock(ctx context.Context, key string) (*blockstore.Block, error) {
-	if s.Blocks == nil {
-		return nil, nil
-	}
-	sess, err := s.Blocks.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer sess.Close()
-	b, err := sess.GetBlock(key)
-	if errors.Is(err, blockstore.ErrNotFound) || errors.Is(err, blockstore.ErrCapability) {
-		return nil, nil
-	}
-	return b, err
 }
 
 // blockItem describes a block for a list. collection is the collection the
