@@ -230,7 +230,7 @@ func (a *App) governingFingerprintFor(ctx context.Context, projectPath string, p
 		return "", fmt.Errorf("resolve the governing context: %w", err)
 	}
 	defer fps.close()
-	g, err := fps.at(a.unitGovernancePoint(root, u), u.Locale)
+	g, err := fps.at(ctx, a.unitGovernancePoint(root, u), u.Locale)
 	if err != nil {
 		return "", fmt.Errorf("resolve the governing context: %w", err)
 	}

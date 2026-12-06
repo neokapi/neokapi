@@ -347,6 +347,36 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 	return out, derived.Err()
 }
 
+// TallyGoverningBases implements platstore.GoverningTallier: the SQLite mirror
+// of the Postgres grouped read of approvals by governing fingerprint.
+func (s *SQLiteStore) TallyGoverningBases(ctx context.Context, projectID, stream string) ([]platstore.GoverningBasisTally, error) {
+	stream = storeutil.DefaultStream(stream)
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT d.item_name, d.variant, d.governing_fingerprint, COUNT(*)
+		 FROM unit_decisions d
+		 JOIN blocks b ON b.project_id = d.project_id
+			AND b.stream = d.stream
+			AND b.item_id = d.item_id
+			AND b.source_id = d.unit
+		 WHERE d.project_id = ? AND d.stream = ? AND d.review_state = ? AND b.translatable
+		 GROUP BY d.item_name, d.variant, d.governing_fingerprint
+		 ORDER BY d.item_name, d.variant, d.governing_fingerprint`,
+		projectID, stream, venue.ReviewStateApproved)
+	if err != nil {
+		return nil, fmt.Errorf("tally governing bases: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.GoverningBasisTally
+	for rows.Next() {
+		var t platstore.GoverningBasisTally
+		if err := rows.Scan(&t.ItemName, &t.Variant, &t.Fingerprint, &t.Approvals); err != nil {
+			return nil, fmt.Errorf("scan governing basis tally: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // RecordDraftBases implements platstore.DecisionStore, mirroring the Postgres
 // stamp: one UPDATE per unit, keyed on the item by identity, and no row
 // created for a unit the ledger does not hold.

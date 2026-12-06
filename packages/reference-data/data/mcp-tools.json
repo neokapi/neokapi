@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T14:40:08Z",
+  "generatedAt": "2026-12-06T15:30:36Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -259,6 +259,73 @@
           "type": "array",
           "required": false,
           "description": "regex that MUST appear in the content"
+        }
+      ]
+    },
+    {
+      "name": "context_impact",
+      "description": "Say what a proposed governance change would do, without making it: which collections it re-governs, how many approvals would go stale (their governing context would no longer match, so the staleness gate would fail them) and an estimate of the tokens re-drafting them would take. `kind` is move (collection, to), voice (product, voice) or term_rule (term, replacement, scope, locale). Nothing is written. Constraint changes are not evaluable yet.",
+      "surface": "explore",
+      "params": [
+        {
+          "name": "kind",
+          "type": "string",
+          "required": true,
+          "description": "move, voice or term_rule"
+        },
+        {
+          "name": "collection",
+          "type": "string",
+          "required": false,
+          "description": "move: the collection to move"
+        },
+        {
+          "name": "locale",
+          "type": "string",
+          "required": false,
+          "description": "term_rule: the target language of the replacement (default: every target language)"
+        },
+        {
+          "name": "product",
+          "type": "string",
+          "required": false,
+          "description": "voice: the recipe product whose voice is re-bound, or defaults for defaults.voice"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+        },
+        {
+          "name": "replacement",
+          "type": "string",
+          "required": false,
+          "description": "term_rule: the wording to use instead"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "required": false,
+          "description": "term_rule: the recipe product the rule holds under (default: everywhere)"
+        },
+        {
+          "name": "term",
+          "type": "string",
+          "required": false,
+          "description": "term_rule: the term the rule is about"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "required": false,
+          "description": "move: the point it moves to, written product/channel"
+        },
+        {
+          "name": "voice",
+          "type": "string",
+          "required": false,
+          "description": "voice: the voice to bind, by name, or pack:\u003cname\u003e for a starter pack"
         }
       ]
     },

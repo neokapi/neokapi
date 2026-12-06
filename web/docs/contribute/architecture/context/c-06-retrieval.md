@@ -206,7 +206,7 @@ model:
 | **impact** | a proposed change | the points and governance that change, the approvals that go stale, and the cost | [C-05](c-05-freshness.md#impact-freshness-before-a-change) |
 
 :::note[Decided, not yet built]
-Explain, decision context and impact. Tracked in #4056.
+Explain and decision context. Tracked in #4056.
 :::
 
 Each question is written once, in `core/contextnav`, against narrow read
@@ -215,9 +215,9 @@ kind), its text index, the context graph, the decision ledger, and where each
 collection sits. A local project assembles those sources over its own stores
 (`host.App.ContextNavSources`), a hosted venue over its stores, and both ask
 the same functions, so the venues answer alike. The parity rule of the
-primitives holds: the CLI verb (`kapi context neighbours`, `similar`, `map`),
-the MCP tool (`context_neighbours`, `context_similar`, `context_map`, served in
-the `explore` tool set) and a venue's route wrap one function, and the face
+primitives holds: the CLI verb (`kapi context neighbours`, `similar`, `map`,
+`impact`), the MCP tool (`context_neighbours`, `context_similar`, `context_map`,
+`context_impact`, served in the `explore` tool set) and a venue's route wrap one function, and the face
 parity record pins them to one answer.
 
 Every question reads and writes nothing, and each reads a bounded amount: a

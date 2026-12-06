@@ -349,6 +349,80 @@ export interface MapSummary {
   notes: string[];
 }
 
+/**
+ * A proposed governance change (`kapi context impact`). `kind` says which
+ * fields are read. `constraint` is reserved: constraints are not built yet
+ * (#4054), and every venue answers it as not evaluated.
+ */
+export type ImpactChange =
+  | { kind: "move"; collection: string; to: string }
+  | { kind: "voice"; profile: string; voice: string }
+  | { kind: "term_rule"; term: string; replacement: string; scope?: string; locale?: string }
+  | { kind: "constraint"; constraint: { point: string; constraint: string; value?: string } };
+
+/** A governing fingerprint now, and the one the change would put in force. */
+export interface FingerprintPair {
+  before: string;
+  after: string;
+}
+
+/** The point a collection resolves to, and the voice bound there. */
+export interface ScopeGovernance {
+  point?: string;
+  voice?: string;
+}
+
+/** One collection in one target language under a change. */
+export interface LocaleImpact {
+  locale: string;
+  fingerprint: FingerprintPair;
+  changed: boolean;
+  /** Approvals standing under the context in force now. */
+  current: number;
+  /** Current approvals the change would make stale. */
+  would_stale: number;
+  already_stale: number;
+  /** Approvals with no governing basis: reported, never failed. */
+  unstamped: number;
+  /** Stamped drafts the change would make stale; absent where the venue does not grade drafts. */
+  drafts?: number;
+  token_estimate: number;
+}
+
+/** One collection under a change. */
+export interface ImpactScope {
+  collection: string;
+  before: ScopeGovernance;
+  after: ScopeGovernance;
+  changed: boolean;
+  blocks: number;
+  translatable: number;
+  /** Tokens to re-draft every translatable block once, priced as `kapi up --plan` prices a block. */
+  source_tokens: number;
+  locales: LocaleImpact[];
+}
+
+/** What a proposed change would do. */
+export interface ImpactAnswer {
+  change: ImpactChange & Record<string, unknown>;
+  evaluated: boolean;
+  /** Why the venue cannot evaluate this kind of change. */
+  unsupported?: string;
+  locales: string[];
+  scopes: ImpactScope[];
+  totals: {
+    collections: number;
+    blocks: number;
+    would_stale: number;
+    already_stale: number;
+    unstamped: number;
+    drafts?: number;
+    token_estimate: number;
+  };
+  unavailable: string[];
+  notes: string[];
+}
+
 /** One kind of by-content result. Kinds are never merged into one ranking. */
 export type SearchGroup =
   | { kind: "terms"; hits: TermHit[] }

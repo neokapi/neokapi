@@ -216,7 +216,7 @@ func BenchmarkCommitCheck(b *testing.B) {
 	current, err := newContextFingerprints(probe, probeCmd, proj, filepath.Dir(p.recipe))
 	require.NoError(b, err)
 	current.source = p.source
-	governing, err := current.at(probe.GovernancePointFor("", largest), p.source)
+	governing, err := current.at(b.Context(), probe.GovernancePointFor("", largest), p.source)
 	current.close()
 	require.NoError(b, err)
 	require.NotEmpty(b, governing.profileID, "a voice profile governs the documentation")

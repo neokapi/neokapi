@@ -1488,6 +1488,58 @@
     }
   },
   {
+    "name": "context_impact",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "description": "move: the collection to move",
+          "type": "string"
+        },
+        "kind": {
+          "description": "move, voice or term_rule",
+          "type": "string"
+        },
+        "locale": {
+          "description": "term_rule: the target language of the replacement (default: every target language)",
+          "type": "string"
+        },
+        "product": {
+          "description": "voice: the recipe product whose voice is re-bound, or defaults for defaults.voice",
+          "type": "string"
+        },
+        "project": {
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "type": "string"
+        },
+        "replacement": {
+          "description": "term_rule: the wording to use instead",
+          "type": "string"
+        },
+        "scope": {
+          "description": "term_rule: the recipe product the rule holds under (default: everywhere)",
+          "type": "string"
+        },
+        "term": {
+          "description": "term_rule: the term the rule is about",
+          "type": "string"
+        },
+        "to": {
+          "description": "move: the point it moves to, written product/channel",
+          "type": "string"
+        },
+        "voice": {
+          "description": "voice: the voice to bind, by name, or pack:\u003cname\u003e for a starter pack",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "context_map",
     "input_schema": {
       "additionalProperties": false,

@@ -226,6 +226,11 @@ type Sources struct {
 	Decisions DecisionIndex
 	// Health counts stale approvals and blocks awaiting review per file.
 	Health HealthIndex
+	// Governance resolves the governing context before and after a proposed
+	// change, for impact.
+	Governance GovernanceResolver
+	// Approvals tallies the ledger by governing basis, for impact.
+	Approvals ApprovalIndex
 	// Venue names the venue in notes: "this project", "the server".
 	Venue string
 }

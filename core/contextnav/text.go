@@ -147,3 +147,77 @@ func relationTitle(r string) string {
 	}
 	return r
 }
+
+// FormatText renders the impact as a summary: the collections the change
+// re-governs, with what would go stale in each language, then the totals.
+func (a *ImpactAnswer) FormatText(w io.Writer) error {
+	b := &strings.Builder{}
+	fmt.Fprintf(b, "%s\n", a.Change.Describe())
+	if !a.Evaluated {
+		fmt.Fprintf(b, "Not evaluated: %s\n", a.Unsupported)
+		_, err := io.WriteString(w, b.String())
+		return err
+	}
+	changed := 0
+	for _, sc := range a.Scopes {
+		if !sc.Changed {
+			continue
+		}
+		changed++
+		if changed > 2*textItems {
+			continue
+		}
+		line := fmt.Sprintf("  %-24s %s", sc.Collection, governanceLine(sc.Before))
+		if sc.After != sc.Before {
+			line += " → " + governanceLine(sc.After)
+		}
+		fmt.Fprintf(b, "%s  %d blocks\n", line, sc.Blocks)
+		for _, li := range sc.Locales {
+			if !li.Changed && li.WouldStale == 0 {
+				continue
+			}
+			l := fmt.Sprintf("    %-8s %d approvals would go stale", li.Locale, li.WouldStale)
+			if li.Drafts != nil && *li.Drafts > 0 {
+				l += fmt.Sprintf(", %d drafts", *li.Drafts)
+			}
+			if li.TokenEstimate > 0 {
+				l += fmt.Sprintf(", ≈%d tokens to re-draft", li.TokenEstimate)
+			}
+			fmt.Fprintln(b, l)
+		}
+	}
+	if rest := changed - 2*textItems; rest > 0 {
+		fmt.Fprintf(b, "  and %d more collections (--json lists every one)\n", rest)
+	}
+	t := a.Totals
+	fmt.Fprintf(b, "%d of %d collections change governance; %d approvals would go stale",
+		t.Collections, len(a.Scopes), t.WouldStale)
+	if t.Drafts != nil {
+		fmt.Fprintf(b, ", %d drafts", *t.Drafts)
+	}
+	fmt.Fprintf(b, "; ≈%d tokens to re-draft\n", t.TokenEstimate)
+	if t.AlreadyStale > 0 {
+		fmt.Fprintf(b, "%d approvals are stale already\n", t.AlreadyStale)
+	}
+	if t.Unstamped > 0 {
+		fmt.Fprintf(b, "%d approvals carry no governing basis: the gate reports them and never fails them\n", t.Unstamped)
+	}
+	for _, u := range a.Unavailable {
+		fmt.Fprintf(b, "Not shown: %s\n", u)
+	}
+	writeNotes(b, a.Notes)
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// governanceLine names a collection's point and voice.
+func governanceLine(g ScopeGovernance) string {
+	point := g.Point
+	if point == "" {
+		point = "project default"
+	}
+	if g.Voice != "" {
+		return point + " (voice " + g.Voice + ")"
+	}
+	return point
+}

@@ -107,5 +107,17 @@
     "same_terms": [
       "docs/legacy.md"
     ]
+  },
+  "impact": {
+    "evaluated": true,
+    "changed": {
+      "App": 3,
+      "Docs": 4
+    },
+    "source_tokens": {
+      "App": 7,
+      "Docs": 23
+    },
+    "would_stale": 0
   }
 }

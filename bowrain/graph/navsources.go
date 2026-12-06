@@ -56,7 +56,48 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 	if ds, ok := content.(platstore.DecisionStore); ok {
 		src.Health = decisionHealth{content: content, decisions: ds, projectID: projectID, stream: stream, collections: names}
 	}
+	if gt, ok := content.(platstore.GoverningTallier); ok {
+		src.Approvals = approvalTallies{content: content, tallier: gt, projectID: projectID, stream: stream, collections: names}
+	}
 	return src, nil
+}
+
+// approvalTallies grades the server's approvals by the governing fingerprint
+// each recorded, through the ledger's one grouped read (TallyGoverningBases).
+type approvalTallies struct {
+	content     platstore.ContentStore
+	tallier     platstore.GoverningTallier
+	projectID   string
+	stream      string
+	collections map[string]string
+}
+
+func (a approvalTallies) GoverningTallies(ctx context.Context) (contextnav.GoverningTallies, error) {
+	rows, err := a.tallier.TallyGoverningBases(ctx, a.projectID, a.stream)
+	if err != nil {
+		return contextnav.GoverningTallies{}, fmt.Errorf("navigation: tally approvals: %w", err)
+	}
+	out := contextnav.GoverningTallies{Rows: make([]contextnav.GoverningTally, 0, len(rows))}
+	if len(rows) == 0 {
+		return out, nil
+	}
+	items, err := a.content.ListItems(ctx, a.projectID, a.stream)
+	if err != nil {
+		return contextnav.GoverningTallies{}, fmt.Errorf("navigation: list items: %w", err)
+	}
+	collectionOf := make(map[string]string, len(items))
+	for _, it := range items {
+		if it != nil {
+			collectionOf[it.Name] = a.collections[it.CollectionID]
+		}
+	}
+	for _, r := range rows {
+		out.Rows = append(out.Rows, contextnav.GoverningTally{
+			Collection: collectionOf[r.ItemName], Document: r.ItemName,
+			Locale: r.Variant, Basis: r.Fingerprint, Approvals: r.Approvals,
+		})
+	}
+	return out, nil
 }
 
 // decisionHealth grades the server's decisions per file through the ledger's

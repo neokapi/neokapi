@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/storage"
 )
@@ -1004,6 +1005,84 @@ SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
 		}
 	}
 	return out, nil
+}
+
+// GoverningTally counts the records in force in this checkout on one document,
+// in one variant, with one review state, that stand under one governing basis
+// (UnitState.GoverningBasis).
+type GoverningTally struct {
+	Scope       string
+	Variant     model.EditionKey
+	ReviewState string
+	Basis       string
+	Count       int
+}
+
+// GoverningTallies tallies what applies in this checkout by document, variant,
+// review state and governing basis, in one grouped query over the view, so a
+// caller grading the ledger against the context in force never loads it.
+//
+// The query groups by the fields the basis is read from; the basis itself is
+// UnitState.GoverningBasis, applied once per group, so the grading here and
+// the staleness gate's read one definition.
+//
+// Each view row finds the entry in force at its pairing (the most recent, as
+// applies reads it) through the pairing index, rather than ranking the whole
+// ledger first: on a 29k-unit checkout the ranking took twice as long as the
+// lookups.
+func (w *WorkStore) GoverningTallies(ctx context.Context) ([]GoverningTally, error) {
+	const query = `
+SELECT v.scope, v.variant,
+       COALESCE(json_extract(d.payload, '$.status'), ''),
+       COALESCE(json_extract(d.payload, '$.decision.reviewState'), ''),
+       COALESCE(json_extract(d.payload, '$.governingFingerprint'), ''),
+       COALESCE(json_extract(d.payload, '$.origin.context_fingerprint'), ''),
+       COUNT(*)
+  FROM unit_view v
+  JOIN unit_decision d ON d.rowid = (
+       SELECT x.rowid FROM unit_decision x
+        WHERE x.scope = v.scope AND x.unit = v.unit AND x.variant = v.variant
+          AND x.content_hash = v.content_hash AND x.target_hash = v.target_hash
+          AND x.basis = v.basis AND x.revision = v.revision
+        ORDER BY x.recorded_at DESC, x.rowid DESC LIMIT 1)
+ WHERE v.checkout = ? AND d.revoked = 0
+ GROUP BY 1, 2, 3, 4, 5, 6`
+	rows, err := w.db.QueryContext(ctx, query, w.checkout)
+	if err != nil {
+		return nil, fmt.Errorf("state: tally governing bases: %w", err)
+	}
+	defer rows.Close()
+
+	type groupKey struct {
+		scope, variant, review, basis string
+	}
+	index := map[groupKey]int{}
+	var out []GoverningTally
+	for rows.Next() {
+		var scope, variant, status, review, governing, stamp string
+		var n int
+		if err := rows.Scan(&scope, &variant, &status, &review, &governing, &stamp, &n); err != nil {
+			return nil, fmt.Errorf("state: scan governing tally: %w", err)
+		}
+		u := UnitState{
+			Status:               model.TargetStatus(status),
+			Decision:             Decision{ReviewState: review},
+			GoverningFingerprint: governing,
+			Origin:               model.Origin{ContextFingerprint: stamp},
+		}
+		k := groupKey{scope: scope, variant: variant, review: review, basis: u.GoverningBasis()}
+		if i, ok := index[k]; ok {
+			out[i].Count += n
+			continue
+		}
+		var ek model.EditionKey
+		if err := ek.UnmarshalText([]byte(variant)); err != nil {
+			continue
+		}
+		index[k] = len(out)
+		out = append(out, GoverningTally{Scope: scope, Variant: ek, ReviewState: review, Basis: k.basis, Count: n})
+	}
+	return out, rows.Err()
 }
 
 // EntriesBy returns a page of the entries one actor recorded, the newest first,

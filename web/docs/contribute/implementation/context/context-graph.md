@@ -160,6 +160,8 @@ assembles from its own stores:
 | placements | the recipe, resolved per collection (`host.RecipePlacements`) | each collection's recorded `product` and `channel` |
 | decision ledger | `unit_decision`, by unit and by actor | not read yet |
 | health per file | not graded yet | `TallyDecisionBasis`, one aggregate |
+| governing context before and after a change | the recipe and an in-memory copy with the change applied, folded per collection and language through the function the staleness gate uses (`host.App.governingContextAt`) | `jobs.TranslateBinding.GoverningFingerprintAt` per collection and language; term rules only |
+| approvals by governing basis | `unit_decision` in force for each `unit_view` row, grouped by file, variant, review state and basis (`state.WorkStore.GoverningTallies`) | `unit_decisions` grouped by item, variant and `governing_fingerprint` (`TallyGoverningBases`) |
 
 What each question reads:
 
@@ -173,6 +175,7 @@ What each question reads:
 | similar, wording | the text index for the block's longest word, then the next only while fewer than 50 candidates are found; each candidate is scored on its four longest words in its own text | one text search in the ordinary case, at most four |
 | similar, terms | the block's concepts, then up to 500 blocks per concept | marked `floor` past the cap |
 | map summary | one grouped catalog count, and the venue's per-file grading | one aggregate each |
+| impact | one grouped catalog count; the ledger tally by basis; the governing context per distinct governance, language and recipe; up to 100 translatable blocks per re-governed collection to price a re-draft | one aggregate each, and one resolution per distinct governance |
 
 Term uses come from the `uses_term` edges, as of the last extraction, the same
 reading every other surface reports a usage count from. A health measure a
@@ -180,4 +183,13 @@ venue cannot grade is listed in the answer's `unavailable`; locally the stale
 and awaiting-review counts wait on an indexed source revision in the block
 cache (#4062), and `over_limit` waits on constraints (#4054).
 
-Explain, decision context and impact are decided and not yet built (#4056).
+Impact keys each resolution on what the governing context is resolved from:
+the governing profile, channel, voice binding and terms store, the coordinates
+of the point, the language, and whether the change's term rule holds there. A
+project's files therefore resolve once per distinct governance, not once per
+file. A file whose item declares a channel of its own is graded at its own
+point. The re-draft rate is the mean `tool.EstimateTokens` over the source of
+the blocks read, which is every translatable block when a collection holds 100
+or fewer.
+
+Explain and decision context are decided and not yet built (#4056).

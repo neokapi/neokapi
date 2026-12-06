@@ -8,7 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/contextgraph"
+	"github.com/neokapi/neokapi/core/contextnav"
 	coregraph "github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	fwproject "github.com/neokapi/neokapi/core/project"
@@ -84,6 +86,38 @@ func TestFaceParity_ServerNavigationMatchesTheRecord(t *testing.T) {
 	assert.Equal(t, before, f.navDigest(t, ctx, proj.ID), "navigation wrote nothing")
 }
 
+// The impact question, asked of the server's own sources and governance over
+// the pushed fixture, predicts what the record says every local face
+// predicts: the same collections re-governed, priced alike.
+func TestFaceParity_ServerImpactMatchesTheRecord(t *testing.T) {
+	p := fixture.Write(t)
+	f := newWriterFixture(t)
+	ctx := t.Context()
+	want := fixture.Golden(t)
+
+	for _, c := range fixture.Concepts() {
+		require.NoError(t, f.terms.AddConcept(ctx, c))
+	}
+	proj := f.pushFixture(t, ctx, p)
+	require.Positive(t, f.materialize(t, ctx, proj))
+
+	src, err := NavSources(ctx, f.content, f.graph, writerWorkspace, proj.ID, writerStream)
+	require.NoError(t, err)
+	src.Governance = ImpactGovernance{Content: f.content, Binding: jobs.TranslateBinding{
+		Store: f.content, Terms: f.terms, Project: proj, WorkspaceID: writerWorkspace,
+		ProjectID: proj.ID, Stream: writerStream,
+	}}
+	before := f.navDigest(t, ctx, proj.ID)
+	ans, err := contextnav.Impact(ctx, src, fixture.NavImpactChange())
+	require.NoError(t, err)
+	assert.Equal(t, want.Impact, fixture.ImpactFactsFrom(ans), "the server predicts what the record says")
+	assert.Equal(t, before, f.navDigest(t, ctx, proj.ID), "impact wrote nothing")
+
+	move, err := contextnav.Impact(ctx, src, contextnav.Change{Kind: contextnav.ChangeMove, Collection: "App", To: fixture.NavPoint})
+	require.NoError(t, err)
+	assert.False(t, move.Evaluated, "the server holds no recipe to move a collection in")
+}
+
 // navDigest counts what a navigation question must leave as it found it on
 // the server: the project's blocks, its decisions and its graph rows.
 func (f *writerFixture) navDigest(t *testing.T, ctx context.Context, projectID string) [3]int {
@@ -111,6 +145,7 @@ func (f *writerFixture) pushFixture(t *testing.T, ctx context.Context, p fixture
 	proj := &platstore.Project{
 		Name:                  recipe.Name,
 		DefaultSourceLanguage: "en",
+		TargetLanguages:       recipe.Defaults.TargetLanguages,
 		WorkspaceID:           writerWorkspace,
 		DefaultStream:         writerStream,
 		Properties:            map[string]string{},

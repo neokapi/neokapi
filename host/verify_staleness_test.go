@@ -102,7 +102,7 @@ func newStalenessFixture(t *testing.T) *stalenessFixture {
 
 	fps, err := newContextFingerprints(a, cmd, proj, root)
 	require.NoError(t, err)
-	governing, err := fps.at(a.unitGovernancePoint(root, units[0]), units[0].Locale)
+	governing, err := fps.at(t.Context(), a.unitGovernancePoint(root, units[0]), units[0].Locale)
 	require.NoError(t, err)
 	require.NotEmpty(t, governing.fingerprint, "a governed project must stamp a fingerprint")
 
@@ -261,7 +261,7 @@ func TestStalenessGate_UngovernedProducerStampMatches(t *testing.T) {
 
 	fps, err := newContextFingerprints(a, cmd, proj, root)
 	require.NoError(t, err)
-	governing, err := fps.at(a.unitGovernancePoint(root, units[0]), units[0].Locale)
+	governing, err := fps.at(t.Context(), a.unitGovernancePoint(root, units[0]), units[0].Locale)
 	fps.close()
 	require.NoError(t, err)
 	require.Empty(t, governing.fingerprint, "nothing governs the fixture")

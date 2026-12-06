@@ -16,6 +16,8 @@ import type { Dimension, ScopeTuple } from "./scope";
 import type {
   ContentAnswer,
   GovernanceAnswer,
+  ImpactAnswer,
+  ImpactChange,
   MapSummary,
   NeighboursAnswer,
   RelationSubject,
@@ -84,6 +86,9 @@ export interface ContextDataSource {
 
   /** The project map, or one point laid out by document or kind (`kapi context map`). */
   map?(zoom?: { point: string; by?: "document" | "kind" }): Awaitable<MapSummary>;
+
+  /** What a proposed governance change would do, without making it (`kapi context impact`). */
+  impact?(change: ImpactChange): Awaitable<ImpactAnswer>;
 
   /**
    * The values one dimension can take under the given tuple — the filter bar's

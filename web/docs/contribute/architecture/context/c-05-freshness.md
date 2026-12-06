@@ -233,19 +233,35 @@ component is added.
 
 ### Impact: freshness before a change
 
-:::note[Decided, not yet built]
-The impact question over a proposed governance change. Tracked in #4056.
-:::
-
 The comparison above runs after a change: it reports that governance moved.
 **Impact** runs the same resolution before a change is made. For a proposed
-change (moving a collection, editing a voice override, adding a term rule,
-tightening a constraint), it resolves the governance at every affected point
-before and after, and reports the blocks whose point or governance changes, the
-approvals whose governing basis would no longer match (and so would fail the
-staleness gate), and the cost of re-drafting them, priced as `kapi up --plan`
-prices pending work. It records nothing, so a person sees what a
-change costs before making it. Impact is one of the navigation questions of
+change, it resolves the governing context of every collection, per target
+language, twice: once over what the venue holds, and once over an in-memory
+copy with the change applied. Both resolutions fold through the function the
+producers stamp with and the staleness gate compares against, so the
+fingerprint impact predicts is the one the gate computes after the change.
+
+The answer lists the collections whose point, voice or fingerprint changes, with
+their blocks. It counts the approvals whose governing basis matches the
+fingerprint now and not the one after, which would fail the staleness gate. It
+counts the approvals already stale and the ones that carry no basis, which the
+gate reports and never fails. Re-drafting what would go stale is priced as
+`kapi up --plan` prices pending work. The ledger is counted in one grouped
+query by file, language and basis. Nothing is recorded, and the recipe file is
+left as it was.
+
+Three kinds of change are evaluated:
+
+| Change | Applied to | Venues |
+| --- | --- | --- |
+| move a collection to another point | the recipe's copy | local |
+| bind another voice where a profile, or `defaults.voice`, binds one | the recipe's copy | local |
+| add a term rule (term, replacement, the profile it holds under, the language) | the term rules in memory, after the ones in force | local and server |
+
+The server holds no recipe, so it answers a move or a voice change as not
+evaluable and says why. A constraint change is a fourth kind, reserved until
+constraints bind at points (#4054); every venue answers it as not evaluable.
+Impact is one of the navigation questions of
 [C-06](c-06-retrieval.md#navigating-the-graph).
 
 ### Streams

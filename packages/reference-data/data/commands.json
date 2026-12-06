@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T14:40:08Z",
+  "generatedAt": "2026-12-06T15:30:36Z",
   "commands": [
     {
       "id": "add",
@@ -710,6 +710,58 @@
         "kapi context atlas",
         "kapi context atlas --json \u003e atlas.json",
         "kapi context atlas --all-projects --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.impact",
+      "path": [
+        "context",
+        "impact"
+      ],
+      "use": "impact",
+      "short": "Show what a governance change would do before you make it",
+      "long": "Show what one proposed change would do to the project, without making it:\nwhich collections it moves or re-governs, how many approvals would go stale\nbecause the context they were approved under would no longer be in force, and\nroughly how many tokens re-drafting them would take.\n\nName one change:\n\n  --move \u003ccollection\u003e=\u003cprofile/channel\u003e   move a collection to another point\n  --voice \u003cprofile\u003e=\u003cvoice\u003e               bind another voice to a profile\n                                          (defaults=\u003cvoice\u003e for defaults.voice,\n                                          pack:\u003cname\u003e for a starter pack)\n  --term-rule \u003cterm\u003e=\u003creplacement\u003e        add a term rule, held under --scope\n                                          (a profile, default everywhere) for\n                                          --locale (default every target language)\n\nAn approval goes stale when its governing context no longer matches the one in\nforce, which is what the staleness gate in kapi verify checks. The token\nestimate prices each block as kapi up --plan does, before content-memory reuse.\nThe recipe, the voice and the terms are changed in memory only.\n\nThe text output is a summary. --json lists every collection and language.",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "locale",
+          "usage": "with --term-rule: the target language of the replacement",
+          "type": "string"
+        },
+        {
+          "name": "move",
+          "usage": "move a collection: \u003ccollection\u003e=\u003cprofile/channel\u003e",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "usage": "with --term-rule: the profile the rule holds under",
+          "type": "string"
+        },
+        {
+          "name": "term-rule",
+          "usage": "add a term rule: \u003cterm\u003e=\u003creplacement\u003e",
+          "type": "string"
+        },
+        {
+          "name": "voice",
+          "usage": "bind a voice: \u003cprofile\u003e=\u003cvoice\u003e, or defaults=\u003cvoice\u003e",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context impact --move Docs=support/web",
+        "kapi context impact --voice support=plain",
+        "kapi context impact --term-rule berth=kai --locale nb --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

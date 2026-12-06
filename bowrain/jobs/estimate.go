@@ -2,10 +2,10 @@ package jobs
 
 import (
 	"context"
-	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
@@ -187,15 +187,7 @@ func memoryHoldsPair(ctx context.Context, tm memory.Store, source, target model.
 	return held(source) && held(target)
 }
 
-// estimateSourceTokens approximates the input token count of a source text as
-// chars/4 (rounded up), the same source-only chars-per-token heuristic the CLI
-// `up --plan` planner uses (host.EstimateTokens), so the server estimate and the
-// CLI plan quote the same token basis. Kept local so the jobs package needs no
-// host dependency.
-func estimateSourceTokens(text string) int {
-	chars := utf8.RuneCountInString(text)
-	if chars == 0 {
-		return 0
-	}
-	return (chars + 3) / 4
-}
+// estimateSourceTokens approximates the input token count of a source text
+// through tool.EstimateTokens, the rule the CLI `up --plan` planner prices
+// with, so the server estimate and the CLI plan quote the same token basis.
+func estimateSourceTokens(text string) int { return tool.EstimateTokens(text) }

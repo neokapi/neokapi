@@ -146,7 +146,33 @@ func referenceAnswers(t *testing.T, p facetest.Project) facetest.Answers {
 		Status:        hostStatusFacts(t, p),
 		Check:         mcpCheckFacts(t, p),
 		Nav:           hostNavFacts(t, a, p),
+		Impact:        hostImpactFacts(t, a, p),
 	}
+}
+
+// hostImpactFacts asks the impact question through the host layer.
+func hostImpactFacts(t *testing.T, a *host.App, p facetest.Project) facetest.ImpactFacts {
+	t.Helper()
+	ans, err := a.ContextImpact(t.Context(), hostCommand(t, t.Context(), "context-impact", p), fixture.NavImpactChange())
+	require.NoError(t, err)
+	return fixture.ImpactFactsFrom(ans)
+}
+
+// mcpImpactFacts asks the context_impact tool.
+func mcpImpactFacts(t *testing.T, p facetest.Project) facetest.ImpactFacts {
+	t.Helper()
+	a := &host.App{}
+	a.InitRegistries()
+	session := mcpSession(t, a)
+	res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "context_impact", Arguments: map[string]any{
+		"kind": "term_rule", "term": fixture.NavImpactTerm, "replacement": fixture.NavImpactReplacement,
+		"locale": fixture.NavImpactLocale,
+	}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, "context_impact failed: %+v", res.Content)
+	var ans contextnav.ImpactAnswer
+	require.NoError(t, json.Unmarshal(structuredJSON(t, res), &ans))
+	return fixture.ImpactFactsFrom(&ans)
 }
 
 // hostNavFacts asks the navigation questions over the sources the host layer
@@ -210,6 +236,8 @@ func TestFaceParity_MCPMatchesTheRecord(t *testing.T) {
 		"check_file finds what the record says is wrong")
 	assert.Equal(t, want.Nav, mcpNavFacts(t, p),
 		"the navigation tools walk the graph the record describes")
+	assert.Equal(t, want.Impact, mcpImpactFacts(t, p),
+		"context_impact predicts what the record says the rule would do")
 }
 
 // The host layer and the record agree, so a change to the shared resolution
@@ -224,4 +252,5 @@ func TestFaceParity_TheRecordMatchesTheHostLayer(t *testing.T) {
 	assert.Equal(t, want.Status, got.Status)
 	assert.Equal(t, want.Check, got.Check)
 	assert.Equal(t, want.Nav, got.Nav)
+	assert.Equal(t, want.Impact, got.Impact)
 }

@@ -41,6 +41,15 @@ func registerContextNavMCPTools(server *mcp.Server, a *App) {
 			"health per point. Set `zoom` with `point` to lay one point out by document or by kind. A health " +
 			"measure the project cannot answer is named in `unavailable` rather than reported as zero.",
 	}, a.handleContextMap)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "context_impact",
+		Description: "Say what a proposed governance change would do, without making it: which collections it " +
+			"re-governs, how many approvals would go stale (their governing context would no longer match, so " +
+			"the staleness gate would fail them) and an estimate of the tokens re-drafting them would take. " +
+			"`kind` is move (collection, to), voice (product, voice) or term_rule (term, replacement, scope, " +
+			"locale). Nothing is written. Constraint changes are not evaluable yet.",
+	}, a.handleContextImpact)
 }
 
 type contextNeighboursInput struct {
@@ -128,4 +137,37 @@ func blockKeyArg(s string) (string, error) {
 		return "", errors.New("name a block, as block:<content key>")
 	}
 	return s, nil
+}
+
+type contextImpactInput struct {
+	Kind        string `json:"kind" jsonschema:"move, voice or term_rule"`
+	Collection  string `json:"collection,omitempty" jsonschema:"move: the collection to move"`
+	To          string `json:"to,omitempty" jsonschema:"move: the point it moves to, written product/channel"`
+	Product     string `json:"product,omitempty" jsonschema:"voice: the recipe product whose voice is re-bound, or defaults for defaults.voice"`
+	Voice       string `json:"voice,omitempty" jsonschema:"voice: the voice to bind, by name, or pack:<name> for a starter pack"`
+	Term        string `json:"term,omitempty" jsonschema:"term_rule: the term the rule is about"`
+	Replacement string `json:"replacement,omitempty" jsonschema:"term_rule: the wording to use instead"`
+	Scope       string `json:"scope,omitempty" jsonschema:"term_rule: the recipe product the rule holds under (default: everywhere)"`
+	Locale      string `json:"locale,omitempty" jsonschema:"term_rule: the target language of the replacement (default: every target language)"`
+	Project     string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+}
+
+func (a *App) handleContextImpact(ctx context.Context, _ *mcp.CallToolRequest, in contextImpactInput) (*mcp.CallToolResult, *contextnav.ImpactAnswer, error) {
+	change := contextnav.Change{
+		Kind: contextnav.ChangeKind(in.Kind), Collection: in.Collection, To: in.To,
+		Profile: in.Product, Voice: in.Voice,
+		Term: in.Term, Replacement: in.Replacement, Scope: in.Scope, Locale: in.Locale,
+	}
+	if err := change.Validate(); err != nil {
+		return nil, nil, err
+	}
+	cmd, _, err := a.mcpCallCommand(ctx, "context-impact", in.Project)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := a.ContextImpact(ctx, cmd, change)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }

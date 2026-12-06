@@ -40,7 +40,7 @@ func governingNow(t *testing.T, a *App, recipe, root string) string {
 	fps, err := newContextFingerprints(a, cmd, proj, root)
 	require.NoError(t, err)
 	defer fps.close()
-	g, err := fps.at(a.unitGovernancePoint(root, units[0]), units[0].Locale)
+	g, err := fps.at(t.Context(), a.unitGovernancePoint(root, units[0]), units[0].Locale)
 	require.NoError(t, err)
 	require.NotEmpty(t, g.fingerprint, "a governed project stamps a fingerprint")
 	return g.fingerprint
