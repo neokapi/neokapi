@@ -12,6 +12,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/review"
 	"github.com/neokapi/neokapi/core/change"
@@ -154,6 +155,11 @@ type reviewLedger struct {
 	// approve walks thousands of blocks across a handful of items, and the
 	// context is a property of where the unit sits, not of the block.
 	governing map[[2]string]string
+
+	// The project's governance document and operation log, resolved on first
+	// need and remembered, a failure included.
+	logResolved bool
+	logContext  platgraph.ProjectContext
 }
 
 // newReviewLedger opens a ledger over the request's content store, or reports
@@ -178,16 +184,18 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 }
 
 // governingFingerprint is the context in force where a unit sits, for the
-// locale being decided: the voice guidance and term rules the platform would
-// translate that unit under, folded by the one function every producer stamps
-// with.
+// locale being decided: the voice guidance and term rules that govern it.
 //
-// It is resolved through jobs.TranslateBinding, the binding the editor
-// translate and the worker's queued jobs already read their governing context
-// from, so an approval records the same context a translation of the same unit
-// would be produced under. Best-effort throughout: a workspace with no voice
-// and no terminology yields the empty fingerprint, which reads as an ad-hoc
-// decision rather than failing the review the person just made.
+// Where a push has given the stream a governance document and bound the
+// project's operation log, the context is folded from the log through the
+// recipe (platgraph.ProjectContext.Fingerprint). A checkout resolves it the
+// same way, and so does the decision context, so an approval here records what
+// the same approval in kapi records.
+//
+// Otherwise it is resolved through jobs.TranslateBinding, the binding the
+// editor translate and the worker's jobs read. Best-effort throughout: no
+// voice and no terminology yields the empty fingerprint, which reads as an
+// ad-hoc decision rather than failing the review.
 //
 // Cached per (item, locale) for the life of the ledger.
 func (l *reviewLedger) governingFingerprint(ctx context.Context, itemName, locale string) string {
@@ -197,6 +205,15 @@ func (l *reviewLedger) governingFingerprint(ctx context.Context, itemName, local
 	key := [2]string{itemName, locale}
 	if fingerprint, ok := l.governing[key]; ok {
 		return fingerprint
+	}
+	if pc := l.projectContext(ctx); pc.Ready() {
+		fingerprint, err := pc.Fingerprint(ctx, itemName, locale)
+		if err == nil {
+			l.governing[key] = fingerprint
+			return fingerprint
+		}
+		slog.WarnContext(ctx, "governing context not folded from the operation log; resolving it from the stores",
+			"project", l.projectID, "stream", l.stream, "item", itemName, "error", err)
 	}
 	voiceCtx := l.srv.editorVoiceContext()
 	b := jobs.TranslateBinding{
@@ -214,6 +231,21 @@ func (l *reviewLedger) governingFingerprint(ctx context.Context, itemName, local
 	fingerprint := b.GoverningFingerprint(ctx)
 	l.governing[key] = fingerprint
 	return fingerprint
+}
+
+// projectContext is the stream's governance document and the project's
+// operation log, resolved once per ledger.
+func (l *reviewLedger) projectContext(ctx context.Context) platgraph.ProjectContext {
+	if !l.logResolved {
+		l.logResolved = true
+		pc, err := l.srv.navProjectContext(ctx, l.projectID, l.stream)
+		if err != nil {
+			slog.WarnContext(ctx, "project governance context unavailable",
+				"project", l.projectID, "stream", l.stream, "error", err)
+		}
+		l.logContext = pc
+	}
+	return l.logContext
 }
 
 // write files a batch of verdicts and promotes what they bless.
@@ -354,7 +386,9 @@ func unitDecisionFor(sb *venue.StoredBlock, locale string, status model.TargetSt
 	case prev != nil:
 		basis, basisGoverning = prev.Basis, prev.GoverningFingerprint
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
+	// The instant keeps its fraction: the decision context folds the log as of
+	// it, and a write made earlier in the same second governed the decision.
+	now := time.Now().UTC().Format(time.RFC3339Nano)
 	return venue.UnitDecision{
 		ItemName:             sb.ItemName,
 		Unit:                 sb.SourceID,

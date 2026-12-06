@@ -355,8 +355,14 @@ A hosted venue holds the log a project's machines push, as the segments of
 the remote layout, and records its own operations through one ledger writer.
 It reconstructs the project's context by folding that log
 (`projector.ConceptsAsOf`, `projector.VoiceProfilesAsOf`), as a checkout reads
-its own. The venue's own stores of terms and voice profiles are written by
-their own routes and are not projections of the log.
+its own. Every write to the venue's terms and voice profiles appends the
+operation a checkout records for the same write (`projector.TermsWrite`,
+`projector.VoiceWrite`) to the log of each project it reaches, in the write's
+transaction. An approval made at the venue records the fingerprint folded from
+the log, so the decision context reconstructs it as a checkout's.
+
+The venue's own stores are kept beside the log as read models for queries and
+are not yet rebuilt from it.
 
 The agent tools `context_note` and `context_session_summary` wrap host calls
 and add no rule. Keeping, dropping, widening and resetting are left out of the
