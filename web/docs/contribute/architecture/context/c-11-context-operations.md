@@ -193,9 +193,12 @@ with the file's path and the SHA-256 of its bytes as evidence, and stores the
 parsed content in the log, so a second machine replaying the log needs neither
 the file nor its bytes. The policy refuses an agent's import and prints the
 command for a person, because importing applies the files to everyone working in
-the project. `host.App.ContextFilesUnread` detects context files beside an
-empty store without reading them, and every surface reports it
-([details](../../implementation/context/context-operations.md#checkout-context-files)).
+the project. Skip stamps in the workspace are keyed by the checkout path and the
+file's project-relative path, so two checkouts never skip each other's files,
+and `--force` reads regardless. `host.App.ContextFilesUnread` detects context
+files beside an empty store from file metadata, without reading them, and
+`kapi check` reports it as a configuration warning that names the import
+command.
 
 ### Scope is set by evidence, and widened deliberately
 
@@ -254,7 +257,7 @@ status as it stood then. `Ledger.Histories` reports each subject's status
 changes over the log, bounded so the cost stays small
 ([details](../../implementation/context/context-operations.md#reading-the-log-as-of-an-instant)).
 Navigation reconstructs a decision's context from these folds
-([C-06](c-06-retrieval.md)).
+([C-04](c-04-block-state-and-decisions.md#decision-context)).
 
 ### The atlas reads the whole context at once
 

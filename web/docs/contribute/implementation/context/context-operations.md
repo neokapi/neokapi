@@ -258,17 +258,11 @@ status and every change. Cost grows with the square of the log length, so past
 `limit` instants (`HistoryLimit`, 500) each subject reports only its first and
 current status and the result is marked incomplete.
 
-## Checkout context files
+## Imports in the store
 
-`kapi store import` keeps skip stamps in the workspace, keyed by the normalized
-checkout path and the file's project-relative path, so two checkouts never skip
-each other's files. `--force` reads regardless. Each file is one projector
-batch, one store operation per store it writes, with large payloads in a blob.
-
-`host.App.ContextFilesUnread` detects context files beside an empty project
-store from file metadata and a presence query, without reading the files, and
-returns the list and the import command. `kapi check` reports it as a
-configuration warning.
+An import writes each file as one projector batch: one store operation per store
+it writes, with large payloads in a blob. Which files are read, and when, is in
+[C-11](/contribute/architecture/context/c-11-context-operations).
 
 ## Operation ids
 
