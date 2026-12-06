@@ -9,30 +9,24 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/graph"
 	"gopkg.in/yaml.v3"
 )
 
 // The context space.
 //
-// Content is written for a point in a two-axis space: the PRODUCT it belongs to
-// and the CHANNEL it ships on. The space is structural rather than declared — a
-// key under `profiles:` is a product, the channels that profile lists are the
-// channels that product ships on, and a collection names the point its content
-// sits at with one `channel:` reference.
+// Content is written for a point: the PRODUCT it belongs to and the CHANNEL it
+// ships on. A key under `profiles:` is a product, its channels are the
+// channels that product ships on, and a collection names its point with one
+// `channel:` reference.
 //
-// A profile binds governance — a voice, a vocabulary — to its whole product.
-// The channel then refines it: after a profile is selected, the collection's
-// channel selects the matching override inside that profile's voice
-// (profile.VoiceProfile.Channels). A channel the profile declares no override
-// for is not an error — the base voice applies, which is the right answer for a
-// voice that reads the same everywhere.
+// A profile binds governance (a voice, terms, constraints) to its product. The
+// channel selects the matching override inside the profile's voice; a channel
+// with no override keeps the base voice.
 //
-// Values are slugs, never concept references. A concept is designed to be
-// renamed and deprecated as vocabulary is revised, and governance that moved
-// when someone edited a term would be governance nobody could rely on. A
-// profile and a channel may each *carry* a concept for display; resolution
-// never looks at it.
+// Values are slugs, never concept references: a concept can be renamed, and
+// governance must not move when a term is edited.
 
 // The axes of the context space, as they travel on the sync wire.
 //
@@ -40,9 +34,9 @@ import (
 // does not get to invent them: a profile IS the product value and a channel IS
 // the channel value, both derived from one `channel:` key.
 //
-// The rest are DECLARED. The coordinate map is open — the wire carries
+// The rest are DECLARED. The coordinate map is open, the wire carries
 // map<string,string>, the entry hash folds whatever it finds in sorted order,
-// and the graph writes each axis as a property — so a project names the
+// and the graph writes each axis as a property, so a project names the
 // dimensions its content actually varies along. Brand is the one that comes up
 // first and often enough to have a constant, but nothing here is a closed set.
 const (
@@ -54,7 +48,7 @@ const (
 	// workspace has brands, a brand has products, a product ships channels.
 	//
 	// It is an axis rather than a subsystem. Content sits AT a brand the way it
-	// sits at a product; what GOVERNS it there — a voice profile, terms, gates —
+	// sits at a product; what GOVERNS it there (a voice profile, terms, gates)
 	// is bound at the point rather than being part of it. Named here so the
 	// spelling is one thing rather than each recipe's own.
 	BrandAxis = "brand"
@@ -68,7 +62,7 @@ const (
 	// and right in an explanation; a list is right in reference and wrong in
 	// explanation. One profile applied flatly across a tutorial, a reference
 	// page and an architecture note is wrong for at least one of them, and no
-	// amount of tone or vocabulary fixes that — it is a different axis.
+	// amount of tone or vocabulary fixes that, it is a different axis.
 	//
 	// The values below are conventions rather than an enum, because the
 	// coordinate map is open and a project that splits its documentation some
@@ -97,7 +91,7 @@ const slugRule = "lowercase letters, digits and hyphens, starting with a letter 
 // identifiers: stable, never translated, and comparable byte for byte.
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-// conceptPattern is the shape of a concept reference — an identifier carrying
+// conceptPattern is the shape of a concept reference, an identifier carrying
 // no whitespace, conventionally `term:<id>`. The reference is not resolved
 // here: a recipe has to load without a terms store, so validation only rejects
 // what could never be an id.
@@ -147,7 +141,7 @@ type Profile struct {
 	// display. Carried and shape-checked; never resolved during matching.
 	Concept string `yaml:"concept,omitempty" json:"concept,omitempty"`
 
-	// ValidFrom and ValidTo bound the profile's governance in time — from when
+	// ValidFrom and ValidTo bound the profile's governance in time, from when
 	// until when this profile is the one in force. Recipe-declared as a date
 	// (`YYYY-MM-DD`) or an RFC3339 instant, parsed and range-checked at load;
 	// empty is unbounded. The window is the same half-open model terms and graph
@@ -155,10 +149,15 @@ type Profile struct {
 	// honours it and `kapi context search` surfaces it.
 	ValidFrom string `yaml:"valid_from,omitempty" json:"valid_from,omitempty"`
 	ValidTo   string `yaml:"valid_to,omitempty" json:"valid_to,omitempty"`
+
+	// Constraints bind length and modality constraints to this product's
+	// content. They layer over defaults.constraints, and a channel's own
+	// constraints layer over them (ResolvedGovernance.Constraints).
+	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 }
 
 // Validity parses the profile's declared window into the shared graph.Validity
-// vocabulary — the same temporal model the terms store and the graph edges use,
+// vocabulary, the same temporal model the terms store and the graph edges use,
 // so a profile's "from when until when" reads and matches identically to a
 // term's. It returns nil when the profile declares no bounds, and an error when
 // a bound is unparseable or the range is inverted.
@@ -212,6 +211,9 @@ type Channel struct {
 	// Concept optionally references the concept that names this channel, for
 	// display. Carried and shape-checked; never resolved during matching.
 	Concept string `yaml:"concept,omitempty" json:"concept,omitempty"`
+	// Constraints bind length and modality constraints to the content that
+	// ships on this channel, layered over the profile's.
+	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 }
 
 // UnmarshalYAML accepts both forms: a scalar is the id, a mapping is the full
@@ -233,7 +235,7 @@ func (c *Channel) UnmarshalYAML(node *yaml.Node) error {
 // MarshalYAML writes back the form the channel was authored in, so saving a
 // recipe does not expand a plain list of slugs into a list of mappings.
 func (c Channel) MarshalYAML() (any, error) {
-	if c.Concept == "" {
+	if c.Concept == "" && c.Constraints.IsZero() {
 		return c.ID, nil
 	}
 	type channelAlias Channel
@@ -313,7 +315,7 @@ func (r ChannelRef) String() string {
 // ResolveChannel resolves one `channel:` reference against the declared
 // profiles.
 //
-// A reference is always the qualified `profile/channel` — a channel is a
+// A reference is always the qualified `profile/channel`, a channel is a
 // surface OF a product, and the binding reads as one. A bare channel name is
 // an error that spells out the qualified form(s), so the fix is a copy-paste.
 //
@@ -380,8 +382,18 @@ type ResolvedGovernance struct {
 	Profile string
 	// Validity is the matched profile's declared window, nil when the profile
 	// (or the default point) bounds nothing. ResolveGovernance carries it
-	// unfiltered — the as-declared view — while ResolveGovernanceAt applies it.
+	// unfiltered, the as-declared view, while ResolveGovernanceAt applies it.
 	Validity *graph.Validity
+	// Constraints are the length and modality constraints in force at the
+	// point: defaults.constraints, then the profile's, the channel's, the
+	// collection's and the content item's, each layered over the one before
+	// (constraint.Constraint.Over). A point for a file's comments carries
+	// none: constraints describe the slot a text fills, and a comment fills
+	// no slot.
+	Constraints constraint.Constraint
+	// ConstraintFields names the recipe keys Constraints came from, coarsest
+	// first, so an answer can say where a limit was declared.
+	ConstraintFields []string
 	// Fallback records a binding that did NOT govern because the resolution
 	// instant fell outside its window, and what governs in its place. nil when
 	// every declared binding was in force (the ordinary case) and for the
@@ -399,7 +411,7 @@ type GovernanceFallback struct {
 	// Expired distinguishes the two boundaries: true when the instant is at or
 	// after valid_to, false when it is before valid_from.
 	Expired bool
-	// Boundary is the bound that excluded it — valid_to when Expired, else
+	// Boundary is the bound that excluded it, valid_to when Expired, else
 	// valid_from.
 	Boundary time.Time
 	// Governing names the profile that governs in its place, empty when
@@ -408,7 +420,7 @@ type GovernanceFallback struct {
 }
 
 // String renders the transition as the note a run, a check or a retrieval
-// answer prints — it names the rule that stopped applying, the date it stopped,
+// answer prints, it names the rule that stopped applying, the date it stopped,
 // and what took over, because a governance change nobody is told about is
 // indistinguishable from a bug.
 func (f *GovernanceFallback) String() string {
@@ -464,7 +476,7 @@ func (rc *ResolvedGovernance) ActiveAt(at time.Time) bool {
 // run, a check, a retrieval answer and a push cannot disagree about what
 // governs a file.
 type GovernancePoint struct {
-	// Profile names a profile directly, with no channel — the point a caller
+	// Profile names a profile directly, with no channel, the point a caller
 	// holds when it has a profile and no content location (an ad-hoc run, a
 	// question asked of one product's governance). It outranks Collection and
 	// Path, which name a location instead, and a name the recipe does not
@@ -490,7 +502,7 @@ type GovernancePoint struct {
 	// those comments. A caller holding the format registry sets it; the zero
 	// value treats the file as readable.
 	NoReader bool
-	// At is the instant to resolve at — the run's wall clock. A profile whose
+	// At is the instant to resolve at, the run's wall clock. A profile whose
 	// window excludes it does not govern, and resolution falls through to the
 	// next binding as if it were absent. The zero value is the AS-DECLARED
 	// view: every declared binding governs and carries its window unapplied,
@@ -499,7 +511,7 @@ type GovernancePoint struct {
 }
 
 // ResolveGovernanceFor resolves the governance in force at one point, at one
-// instant — the single resolution every production caller uses.
+// instant, the single resolution every production caller uses.
 //
 // Resolution walks the declared bindings from the finest to the coarsest: a
 // content item's own `channel:`, then its collection's, then the project's
@@ -523,6 +535,7 @@ func (p *KapiProject) ResolveGovernanceFor(pt GovernancePoint) (*ResolvedGoverna
 				skipped.Governing = rc.Profile
 				rc.Fallback = skipped
 			}
+			p.constrain(rc, pt)
 			return rc, nil
 		}
 		if skipped == nil {
@@ -531,7 +544,56 @@ func (p *KapiProject) ResolveGovernanceFor(pt GovernancePoint) (*ResolvedGoverna
 	}
 	rc := p.governanceAt(ChannelRef{})
 	rc.Fallback = skipped
+	p.constrain(rc, pt)
 	return rc, nil
+}
+
+// constrain layers the constraints declared along the point's path onto rc,
+// coarsest first: the project defaults, the governing profile, its channel,
+// then the collection and the content item the point sits in. The profile and
+// channel are the ones that governed, so a profile outside its window lends
+// its constraints no more than its voice.
+func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
+	if pt.Comments {
+		return
+	}
+	layer := func(field string, c constraint.Constraint) {
+		if c.IsZero() {
+			return
+		}
+		rc.Constraints = c.Over(rc.Constraints)
+		rc.ConstraintFields = append(rc.ConstraintFields, field)
+	}
+	layer("defaults.constraints", p.Defaults.Constraints)
+	if prof, ok := p.Profiles[rc.Profile]; ok && rc.Profile != "" {
+		layer(fmt.Sprintf("profiles.%s.constraints", rc.Profile), prof.Constraints)
+		for i, ch := range prof.Channels {
+			if ch.ID == rc.Channel && rc.Channel != "" {
+				layer(fmt.Sprintf("profiles.%s.channels[%d].constraints", rc.Profile, i), ch.Constraints)
+			}
+		}
+	}
+	item, i := p.pointAt(pt)
+	if i < 0 {
+		return
+	}
+	coll := &p.Collections[i]
+	layer(fmt.Sprintf("collections[%d].constraints", i), coll.Constraints)
+	if item != nil && !coll.IsBareEntry() {
+		if j := contentIndex(coll, item); j >= 0 {
+			layer(fmt.Sprintf("collections[%d].content[%d].constraints", i, j), item.Constraints)
+		}
+	}
+}
+
+// contentIndex finds item's position among coll's content items, by path.
+func contentIndex(coll *Collection, item *ContentItem) int {
+	for j := range coll.Content {
+		if coll.effectivePath(j) == item.Path {
+			return j
+		}
+	}
+	return -1
 }
 
 // ResolveGovernance returns the governance the recipe declares for the named
@@ -540,21 +602,21 @@ func (p *KapiProject) ResolveGovernanceFor(pt GovernancePoint) (*ResolvedGoverna
 // ResolveGovernanceFor with a non-zero At is the view a run takes.
 //
 // An empty or unknown collection name resolves the project's default point, so
-// a caller holding a path no collection claims — an ad-hoc file, a pattern that
-// matched nothing — keeps the project's voice rather than none.
+// a caller holding a path no collection claims, an ad-hoc file, a pattern that
+// matched nothing, keeps the project's voice rather than none.
 func (p *KapiProject) ResolveGovernance(collection string) (*ResolvedGovernance, error) {
 	return p.ResolveGovernanceFor(GovernancePoint{Collection: collection})
 }
 
 // ResolveGovernanceForPath returns the governance the recipe declares over one
-// file, resolving the point the file sits at rather than its collection's as a
-// whole: a per-item `channel:` override wins over the collection's, so one file
-// in a docs collection can ship on a different channel, or under a different
-// profile, than its neighbours.
+// file, at the point the file sits at rather than its collection's. A per-item
+// `channel:` override wins over the collection's, so one file in a docs
+// collection can ship on a different channel, or under a different profile,
+// than its neighbours.
 //
 // relPath is project-relative and slash-separated; matching uses the same
 // first-match-wins glob walk as CollectionForPath. A path no item claims
-// resolves the project's default point. Windows are carried, not applied —
+// resolves the project's default point. Windows are carried, not applied,
 // ResolveGovernanceFor with a non-zero At applies them.
 func (p *KapiProject) ResolveGovernanceForPath(relPath string) (*ResolvedGovernance, error) {
 	return p.ResolveGovernanceFor(GovernancePoint{Path: relPath})
@@ -619,9 +681,9 @@ func (p *KapiProject) declaredChannelsFor(pt GovernancePoint) ([]string, string,
 }
 
 // pointAt returns the content item and the collection a point sits in. A path
-// is matched against every item by the claims rule (fileClaims): a point for
+// is matched against every item by the claims rule (fileClaims). A point for
 // the file's own content sits at the item that claims its values
-// (ContentItemForPath), and a point for its comments at the item that claims
+// (ContentItemForPath). A point for its comments sits at the item that claims
 // them (CommentItemForPath), or at the values' item when no item declares the
 // comments. A path no item claims, or a point with no path, sits in the
 // collection pt.Collection names, with no item. A point that names a profile
@@ -713,7 +775,7 @@ type ProfileWindow struct {
 }
 
 // ProfileWindows returns every profile that declares a validity window, in name
-// order. Profiles that bound nothing are omitted — there is no window to report.
+// order. Profiles that bound nothing are omitted, there is no window to report.
 func (p *KapiProject) ProfileWindows() []ProfileWindow {
 	var out []ProfileWindow
 	for _, name := range sortedKeys(p.Profiles) {
@@ -727,7 +789,7 @@ func (p *KapiProject) ProfileWindows() []ProfileWindow {
 }
 
 // HasContextSpace reports whether the recipe governs content through the
-// context space at all — it declares profiles. False for every recipe that
+// context space at all, it declares profiles. False for every recipe that
 // never opted in, which is what lets a caller skip the whole mechanism.
 func (p *KapiProject) HasContextSpace() bool {
 	return len(p.Profiles) > 0
@@ -916,7 +978,7 @@ func (p *KapiProject) excludes(relPath string) bool {
 }
 
 // CollectionForPath returns the name of the content collection whose item
-// claims relPath — a project-relative, slash-separated path — so a run can
+// claims relPath, a project-relative, slash-separated path, so a run can
 // resolve the governance for the file it is about to process. The item is the
 // one ItemForPath names. Returns "" when nothing matches or the claiming item
 // is an unnamed bare entry: both mean "the project's default point governs
@@ -939,9 +1001,10 @@ func (p *KapiProject) ContentItemForPath(relPath string, noReader bool) (item Co
 }
 
 // CommentItemForPath returns the item that claims relPath's comments, at whose
-// point they sit: the first item in recipe order whose pattern matches it and
-// that claims only its comments (noReader as for ContentItemForPath), or the
-// item ContentItemForPath names when it declares the comments and comes first.
+// point they sit. That is the first item in recipe order whose pattern matches
+// it and that claims only its comments (noReader as for ContentItemForPath), or
+// the item ContentItemForPath names when it declares the comments and comes
+// first.
 // ok is false when no item declares the file's comments.
 func (p *KapiProject) CommentItemForPath(relPath string, noReader bool) (item ContentItem, collIdx int, ok bool) {
 	return p.claimsAt(relPath, noReader).comments.at()
@@ -970,7 +1033,7 @@ func (p *KapiProject) ClaimsOnlyComments(relPath string, noReader bool) bool {
 // ---------------------------------------------------------------------------
 
 // validateContextSpace checks the context model at load: the declared profiles
-// and every collection's channel reference — so an unresolvable recipe fails on
+// and every collection's channel reference, so an unresolvable recipe fails on
 // load rather than at the moment a run has to pick a voice.
 func (p *KapiProject) validateContextSpace() error {
 	if err := p.validateProfiles(); err != nil {
@@ -1049,6 +1112,14 @@ func (p *KapiProject) validateProfiles() error {
 		}
 		if _, err := prof.Validity(); err != nil {
 			return fmt.Errorf("profiles.%s: %w", name, err)
+		}
+		if err := prof.Constraints.Validate(fmt.Sprintf("profiles.%s.constraints", name)); err != nil {
+			return err
+		}
+		for i, ch := range prof.Channels {
+			if err := ch.Constraints.Validate(fmt.Sprintf("profiles.%s.channels[%d].constraints", name, i)); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

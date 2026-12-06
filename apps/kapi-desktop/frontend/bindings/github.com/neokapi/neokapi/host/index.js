@@ -34,6 +34,7 @@ export {
     ContextEditionOf,
     ContextElsewhere,
     ContextFilesNotice,
+    ContextLimits,
     ContextNews,
     ContextOperation,
     ContextPoint,

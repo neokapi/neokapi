@@ -142,7 +142,7 @@ func TestEditorTranslateConfigMemoryAnswersAtThePoint(t *testing.T) {
 
 	// What the tool will compute for this profile + these rules, and therefore
 	// what a prior answer has to have been approved under to be offered.
-	_, _, fingerprint := coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules)
+	_, _, fingerprint := coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 	require.NotEmpty(t, fingerprint)
 
 	now := time.Now()

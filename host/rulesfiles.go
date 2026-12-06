@@ -27,25 +27,13 @@ import (
 // The rules files: a project's context, written where agents load it without a
 // tool call (AD C-06, S-03).
 //
-// kapi writes the rules that hold across the project into `.kapi/rules.md`,
-// and the rules of each folder whose rules differ from the root's into
-// `.claude/rules/kapi-<folder>.md`, scoped to that folder by a `paths:`
-// frontmatter list, so Claude Code loads it when it reads a file there. Each
-// file states what holds in its folder: the voice in force, what to write and
-// what not, the wording a rule held elsewhere leaves as it is here, the notes a
-// person kept, and a line pointing to `kapi check`.
+// The project's rules go into `.kapi/rules.md`, and each folder that differs
+// from the root gets `.claude/rules/kapi-<folder>.md`, scoped by a `paths:`
+// list. `kapi check` stays the gate.
 //
-// The files are a projection of the context, refreshed when it changes, and
-// `kapi check` stays the gate.
-//
-// kapi owns these files as a whole. A person's AGENTS.md and CLAUDE.md load the
-// root file through one import line, `@.kapi/rules.md`, which kapi adds only
-// when a person sets the rules files up (`kapi init`, `kapi connect`, `kapi
-// context sync --files-only`). A refresh after a decision, a sync or `kapi up`
-// writes kapi's own files and nothing else, so an unattended run never edits a
-// file a person wrote. The output is deterministic and budgeted, so a refresh
-// that changes nothing changes no byte and the files stay short enough to load
-// on every session.
+// kapi owns these files. AGENTS.md and CLAUDE.md import the root file with
+// `@.kapi/rules.md`, a line kapi adds only when a person sets the files up. A
+// refresh writes kapi's own files alone, deterministically.
 
 const (
 	// rulesFileRules caps the rules one file lists, rulesFileKeep the
@@ -180,6 +168,9 @@ type rulesSection struct {
 	VoiceReplaces bool
 	// NoVoice says no voice is bound here although the root binds one.
 	NoVoice bool
+	// Limits states the length and modality constraints bound here, empty
+	// when they are the root's.
+	Limits string
 	// Rules are what to write and what not.
 	Rules []ContextRule
 	// Keep are the wordings a rule held elsewhere leaves as they are.
@@ -191,7 +182,7 @@ type rulesSection struct {
 }
 
 func (s rulesSection) empty() bool {
-	return s.Voice == "" && !s.NoVoice && len(s.Rules) == 0 && len(s.Keep) == 0 &&
+	return s.Voice == "" && !s.NoVoice && s.Limits == "" && len(s.Rules) == 0 && len(s.Keep) == 0 &&
 		len(s.Notes) == 0 && len(s.Unheld) == 0
 }
 
@@ -219,6 +210,8 @@ type rulesPlan struct {
 type rulesPointAnswer struct {
 	voiceName string
 	voice     string
+	// limits is the constraints bound at the point, as one line.
+	limits    string
 	rules     []ContextRule
 	elsewhere []ContextElsewhere
 	notes     []rulesNote
@@ -241,11 +234,11 @@ const (
 	rulesSetUp
 )
 
-// WriteRulesFiles sets up a project's rules files: it writes kapi's own
-// files, deletes the per-folder files no folder needs any more, takes the
-// section an earlier kapi wrote out of every AGENTS.md and CLAUDE.md, and
-// adds the line `@.kapi/rules.md` to the root's AGENTS.md and CLAUDE.md,
-// creating them when they do not exist. It edits files a person wrote, so
+// WriteRulesFiles sets up a project's rules files. It writes kapi's own
+// files, deletes the per-folder files no folder needs any more, and takes the
+// section an earlier kapi wrote out of every AGENTS.md and CLAUDE.md. It adds
+// the line `@.kapi/rules.md` to the root's AGENTS.md and CLAUDE.md, creating
+// them when they do not exist. It edits files a person wrote, so
 // only a command a person runs calls it: `kapi init`, `kapi connect`, `kapi
 // context sync --files-only` and their desktop counterparts. recipePath names
 // the project; empty resolves it the way every command does.
@@ -551,14 +544,15 @@ func rulesPointKey(proj *project.KapiProject, sample string, at time.Time) rules
 		axes = append(axes, strconv.Quote(axis)+"="+strconv.Quote(value))
 	}
 	sort.Strings(axes)
-	return rulesPoint{ref: rc.Ref().String(), voice: rc.VoiceField, termStore: rc.TermStore, axes: strings.Join(axes, ",")}
+	return rulesPoint{ref: rc.Ref().String(), voice: rc.VoiceField, termStore: rc.TermStore, axes: strings.Join(axes, ","),
+		limits: rc.Constraints.For("").Fingerprint() + fmt.Sprint(rc.Constraints.Allowance)}
 }
 
 // rulesPoint is the key rulesPointKey returns: the path alone when the path
 // resolves to no governance, otherwise what governs there, with the point's
 // coordinates as quoted axis=value pairs, sorted.
 type rulesPoint struct {
-	path, ref, voice, termStore, axes string
+	path, ref, voice, termStore, axes, limits string
 }
 
 // rulesAnswerAt reads the rules in force for the file at abs.
@@ -577,6 +571,9 @@ func (a *App) rulesAnswerAt(cmd Command, abs string, sources map[string]bool) (r
 	// agent's note stays a suggestion, answered by `kapi context <path>` and
 	// review, until a person keeps it.
 	out := rulesPointAnswer{voice: strings.TrimSpace(res.VoiceBrief)}
+	if res.Limits != nil {
+		out.limits = res.Limits.line()
+	}
 	if res.Voice != nil {
 		out.voiceName = res.Voice.Name
 	}
@@ -665,7 +662,7 @@ func ruleAWriterCanBreak(r ContextRule) bool {
 // neutraliseAnswer neutralises every stored value an answer carries into the
 // rules files.
 func neutraliseAnswer(in rulesPointAnswer) rulesPointAnswer {
-	out := rulesPointAnswer{voiceName: in.voiceName, voice: neutraliseBlock(in.voice)}
+	out := rulesPointAnswer{voiceName: in.voiceName, voice: neutraliseBlock(in.voice), limits: neutraliseLine(in.limits)}
 	for _, e := range in.elsewhere {
 		e.Keep = neutraliseAll(e.Keep)
 		e.Instead = neutraliseLine(e.Instead)
@@ -855,6 +852,12 @@ func deltaSection(base, here rulesPointAnswer, folder map[[2]string]bool) rulesS
 		s.VoiceReplaces = base.voice != ""
 	case here.voice == "" && base.voice != "":
 		s.NoVoice = true
+	}
+	switch {
+	case here.limits != "" && here.limits != base.limits:
+		s.Limits = here.limits
+	case here.limits == "" && base.limits != "":
+		s.Limits = "None: the project's limits do not apply to these files."
 	}
 	return s
 }
@@ -1054,6 +1057,9 @@ func renderSectionBody(s rulesSection, sample string) string {
 		}
 	case s.NoVoice:
 		b.WriteString("\nNo voice is bound here: the project's voice does not apply to these files.\n")
+	}
+	if s.Limits != "" {
+		b.WriteString("\nLimits: " + s.Limits + "\n")
 	}
 	if len(s.Rules) > 0 {
 		b.WriteString("\nSay this, not that:\n")

@@ -3,6 +3,7 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"strconv"
 	"strings"
 
@@ -62,6 +63,12 @@ type MemoryLeverageConfig struct {
 	// recycleOrigin for the stamp.
 	Profile   *coreprofile.VoiceProfile `json:"-" schema:"-"`
 	TermRules []coreprofile.TermRule    `json:"term_rules,omitempty" schema:"-"`
+
+	// Constraints are the length and modality constraints in force at the
+	// point, injected by the flow's bindings. They enter the governance stamp
+	// resolved for the target language, so a changed limit makes the target
+	// stale.
+	Constraints constraint.Constraint `json:"constraints,omitzero" schema:"-"`
 
 	// ReviewFeedback names the units a reviewer rejected a draft of. Only a
 	// host grants it (tool.TakeReviewFeedback). Recycling fills none of them:
@@ -128,6 +135,7 @@ func (c *MemoryLeverageConfig) Reset() {
 	c.Point = ""
 	c.Profile = nil
 	c.TermRules = nil
+	c.Constraints = constraint.Constraint{}
 	c.profileID = ""
 	c.profileVersion = ""
 	c.contextFP = ""
@@ -208,7 +216,7 @@ func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 		cfg.FillTarget = true
 		cfg.FillTargetThreshold = 0 // 0 means accept any score
 	}
-	cfg.profileID, cfg.profileVersion, cfg.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules)
+	cfg.profileID, cfg.profileVersion, cfg.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 
 	t := &tool.BaseTool{
 		ToolName:        "recycle",

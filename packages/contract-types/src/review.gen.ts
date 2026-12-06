@@ -44,8 +44,28 @@ export interface ReviewPoint {
   voice?: ReviewVoice;
   term_rules?: TermRule[];
   terms_total: number;
+  length?: ReviewLength;
   profiles?: ReviewProfileValidity[];
   notes?: string[];
+}
+
+/**
+ * The constraint on the unit's slot, resolved for the language under
+ * review, with the counts of its source and translation.
+ * Mirrors core/review.Length.
+ */
+export interface ReviewLength {
+  max_chars?: number;
+  base_chars?: number;
+  allowance?: number;
+  max_lines?: number;
+  kind?: string;
+  modality?: string;
+  source_chars: number;
+  source_lines: number;
+  target_chars?: number;
+  target_lines?: number;
+  exceeds: boolean;
 }
 
 /**

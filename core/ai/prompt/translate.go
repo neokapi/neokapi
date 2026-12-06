@@ -232,6 +232,7 @@ func (t Translate) Single(source string, preserveTags bool) []Turn {
 func (t Translate) SingleWithContext(source string, preserveTags bool, blockCtx Context) []Turn {
 	system := []Section{t.task()}
 	system = append(system, t.constraints(preserveTags)...)
+	system = append(system, blockCtx.limitSections()...)
 	system = append(system, dataNotInstruction)
 	system = append(system, blockCtx.sections()...)
 	system = append(system, t.steering()...)
@@ -273,6 +274,10 @@ type BatchSegment struct {
 	// RejectedDrafts are earlier drafts of this segment a reviewer rejected,
 	// with the reasons and the note. Per segment, like Prior.
 	RejectedDrafts []Rejection `json:"rejected_drafts,omitempty"`
+
+	// Limit is the constraint on the slot this segment fills, resolved for the
+	// target language. Per segment, because a format states a limit per block.
+	Limit *SegmentLimit `json:"limit,omitempty"`
 }
 
 // BatchSegments labels texts for a batched call, in order.
@@ -331,7 +336,7 @@ func (t Translate) Batch(segments []BatchSegment) []Turn {
 // Per-segment keys ride inside the payload (they differ per segment); the
 // neighbourhood is one shared section (it does not).
 func (t Translate) BatchWithContext(segments []BatchSegment, batchCtx Context) []Turn {
-	var keyRule, priorRule string
+	var keyRule, priorRule, limitRule string
 	rejected := false
 	segments = slices.Clone(segments)
 	for i, seg := range segments {
@@ -346,6 +351,11 @@ func (t Translate) BatchWithContext(segments []BatchSegment, batchCtx Context) [
 				"Where the source is unchanged, keep that wording; where it moved, translate the current text and change only " +
 				"what the edit requires. It is reference for its own segment alone. Never carry it across to another segment, " +
 				"and never return it as a translation."
+		}
+		if limitRule == "" && seg.Limit != nil {
+			limitRule = " A segment may carry `limit`: the most characters (`max_chars`) and lines (`max_lines`) its translation " +
+				"may take, and the element (`kind`) and modality it fills. That segment's translation must fit its limit; " +
+				"shorten the wording rather than exceed it. Never return the limit."
 		}
 		if len(seg.RejectedDrafts) > 0 {
 			rejected = true
@@ -365,7 +375,7 @@ func (t Translate) BatchWithContext(segments []BatchSegment, batchCtx Context) [
 				"rendering each as a specialist writing natively in that domain and language would. "+
 				"Return one translation per segment, echoing each segment's id exactly. "+
 				"Return every id you were given, and no others.%s",
-			LanguageName(t.SourceLocale), LanguageName(t.TargetLocale), keyRule+priorRule,
+			LanguageName(t.SourceLocale), LanguageName(t.TargetLocale), keyRule+priorRule+limitRule,
 		),
 	}}
 	system = append(system, t.constraints(true)...)

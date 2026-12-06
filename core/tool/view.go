@@ -16,7 +16,7 @@ import (
 //
 // A tool's capability is expressed by which handler field it sets on BaseTool:
 //   - Annotate(BlockView), analysis / annotation (the default; no content
-//     writes possible, the methods simply don't exist here)
+//     writes possible, the methods don't exist here)
 //   - Produce(VariantView), writes target content
 //   - Transform(BlockView), a read-only edit producer returning an EditPlan;
 //     the framework applier is the sole source mutator (AD-006)
@@ -114,6 +114,10 @@ type BlockReader interface {
 	// to write; writing to the returned map has no effect.
 	Properties() map[string]string
 	Property(key string) string
+	// DisplayHint returns a copy of the block's rendering guidance, nil when
+	// the reader recorded none. Its MaxLength and ContentType are constraint
+	// facts (core/constraint.FromFacts).
+	DisplayHint() *model.DisplayHint
 
 	// SourceStatus reports the block's authoring lifecycle state (written →
 	// established); "" means no committed status yet.
@@ -462,6 +466,13 @@ func (v *blockView) SetProperty(key, value string) {
 	v.b.Properties[key] = value
 }
 func (v *blockView) Property(key string) string { return v.b.Properties[key] }
+func (v *blockView) DisplayHint() *model.DisplayHint {
+	if v.b.DisplayHint == nil {
+		return nil
+	}
+	h := *v.b.DisplayHint
+	return &h
+}
 
 func (v *blockView) SourceStatus() model.SourceStatus {
 	return model.SourceStatus(authoritative(v.b).Status)

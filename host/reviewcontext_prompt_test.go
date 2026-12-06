@@ -24,6 +24,8 @@ var promptContextAnswers = map[string]string{
 	"Prior":  "History.Prior",
 	// The rejected drafts a unit's next draft is told about.
 	"Rejections": "History.Rejections",
+	// The limit the draft must fit, with the unit's counts.
+	"Limit": "Point.Length",
 }
 
 func TestReviewContextAnswersPromptContext(t *testing.T) {

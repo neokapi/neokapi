@@ -41,9 +41,12 @@ suggested rule reports. The check fails when at least one finding fails. The
 score is reported beside the findings and never decides the verdict.
 
 The default checkset is source-side and needs no translation: text hygiene
-(empty, doubled spaces/words, stray whitespace), length limits (--max-chars/
---max-words), forbidden/required patterns (--forbid/--require), and brand
-terms and voice rules when a profile is bound (--profile/--pack/--profile-file).
+(empty, doubled spaces/words, stray whitespace), length limits (the constraints
+the recipe binds at each file's point and the limits a format records, or
+--max-chars/--max-words), forbidden/required patterns (--forbid/--require), and
+brand terms and voice rules when a profile is bound (--profile/--pack/
+--profile-file). --max-chars overrides the declared character limit for every
+block; a translation still takes its language's allowance over it.
 
 Bilingual checks (do-not-translate, placeholder integrity) are an
 opt-in: pass --target <file> --target-lang <lang> to check a translated target
@@ -105,7 +108,7 @@ turns a check that did not run into a pass.`,
 	f.String("target", "", "translated target file to check against the (single) source, enabling bilingual checks")
 	f.String("target-lang", "", "locale of the --target file (e.g. de)")
 	f.StringSlice("dnt", nil, "do-not-translate terms that must survive verbatim into the target (with --target)")
-	f.Int("max-chars", 0, "flag content longer than this many characters (0 = off)")
+	f.Int("max-chars", 0, "flag content longer than this many characters, overriding the limit the recipe or the format sets (0 = off)")
 	f.Int("max-words", 0, "flag content with more than this many words (0 = off)")
 	f.StringSlice("forbid", nil, "regex that must NOT appear in the content (repeatable)")
 	f.StringSlice("require", nil, "regex that MUST appear in the content (repeatable)")

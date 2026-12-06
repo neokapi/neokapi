@@ -123,7 +123,7 @@ func TestContentLintDoubledWordReportsTheWord(t *testing.T) {
 
 func TestSourceLengthToolMaxCharsAndWords(t *testing.T) {
 	t.Parallel()
-	tl, err := check.NewSourceLengthTool(10, 2)
+	tl, err := check.NewSourceLengthTool(check.LengthLimits{MaxChars: 10, MaxWords: 2})
 	require.NoError(t, err)
 
 	block := model.NewBlock("tu1", "Hello world, this is long") // 25 chars, 5 words
@@ -141,9 +141,9 @@ func TestSourceLengthToolMaxCharsAndWords(t *testing.T) {
 
 func TestSourceLengthToolRejectsNegativeLimits(t *testing.T) {
 	t.Parallel()
-	_, err := check.NewSourceLengthTool(-1, 0)
+	_, err := check.NewSourceLengthTool(check.LengthLimits{MaxChars: -1})
 	require.ErrorContains(t, err, "MaxChars")
-	_, err = check.NewSourceLengthTool(0, -1)
+	_, err = check.NewSourceLengthTool(check.LengthLimits{MaxWords: -1})
 	require.ErrorContains(t, err, "MaxWords")
 }
 

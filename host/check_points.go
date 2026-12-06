@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"github.com/neokapi/neokapi/core/constraint"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/comment"
@@ -29,6 +30,10 @@ type atPoint struct {
 	// coordinates are the point's coordinates, which an established rule's
 	// scope is matched against when a check counts its uses.
 	coordinates map[string]string
+	// constraints are the length and modality constraints in force at the
+	// point (project.ResolvedGovernance.Constraints). A point for a file's
+	// comments carries none.
+	constraints constraint.Constraint
 }
 
 // fileGovernance is what one file's blocks are held to: the governance at the
@@ -94,6 +99,7 @@ func (a *App) governFile(ctx context.Context, voice *checkVoice, vocab *checkTer
 			// Outside a project the named store governs and no point does.
 			if rc != nil {
 				at.point = &check.Point{Profile: rc.Profile, Channel: rc.Channel}
+				at.constraints = rc.Constraints
 			}
 			if at.context, err = vocab.contextAt(point); err != nil {
 				return fileGovernance{}, err
@@ -125,6 +131,7 @@ func (o checkRunOptions) govern(g fileGovernance) checkRunOptions {
 	o.profile, o.voiceContext, o.terms, o.point = g.content.profile, g.content.voiceContext, g.content.terms, g.content.point
 	o.context = g.content.context
 	o.keep = g.content.keep
+	o.constraints = g.content.constraints
 	o.comments = nil
 	if g.apart() {
 		comments := g.comments
@@ -135,7 +142,7 @@ func (o checkRunOptions) govern(g fileGovernance) checkRunOptions {
 
 // here is the governance at the file's own point.
 func (o checkRunOptions) here() atPoint {
-	return atPoint{point: o.point, profile: o.profile, voiceContext: o.voiceContext, terms: o.terms, context: o.context, keep: o.keep}
+	return atPoint{point: o.point, profile: o.profile, voiceContext: o.voiceContext, terms: o.terms, context: o.context, keep: o.keep, constraints: o.constraints}
 }
 
 // pointGroup is the blocks of one file held to one point.

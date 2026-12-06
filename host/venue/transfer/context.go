@@ -18,17 +18,12 @@ import (
 // collections the recipe declares, the point each occupies in the project's
 // context space, and the governance resolved for that point.
 //
-// It replaces the separate voice profile upload this file's predecessor
-// performed. That upload was a REST call made after the content transport had
-// already finished, which meant a push could — and on a 403 routinely did —
-// leave content stored against governance that never landed. Carrying the
-// voice inside the push makes one push one consistent state: the worker
-// reconciles the collections and upserts their voices in the same job that
-// stores the blocks.
+// Carrying the governance inside the push makes one push one consistent state:
+// the worker reconciles the collections and upserts their voices in the same
+// job that stores the blocks.
 //
-// The worker matches a profile by name within the workspace. One the
-// workspace does not hold is created from the push. One it holds lives there:
-// people edit it on the venue, and the push leaves it as it is and says so
+// The worker matches a profile by name within the workspace and creates one
+// the workspace does not hold. One it holds is left as it is
 // (VoiceActionLeft).
 
 // PushVoiceResult holds what the governance half of a push amounted to.
@@ -47,18 +42,16 @@ const VoiceActionLeft = "left"
 // push carries, and reports what happened to the governance.
 //
 // Exported because a push arrives by two routes and both must declare the same
-// context. `kapi-bowrain push` runs the cobra command below; `kapi push` is
-// dispatched over the Mode-C daemon RPC and lands in the daemon's Push handler,
-// which has a project and a connector but none of this command's plumbing.
-// Leaving the daemon route without it is what let a push carry 21,894 blocks
-// and reconcile zero collections: no context hash on the wire reads, correctly,
-// as "this push makes no claim about the declared context".
+// context. `kapi-bowrain push` runs the cobra command below. `kapi push` is
+// dispatched over the daemon RPC to the daemon's Push handler, which has a
+// project and a connector but none of this command's plumbing. A push with no
+// context hash on the wire makes no claim about the declared context.
 //
 // A dry run resolves everything and returns the entries without a caller ever
 // sending them, so `--dry-run` reports the governance it would carry.
 //
 // Returns (nil, nil, nil) when the project is not connected to a server: there
-// is no context to reconcile against, and this is not an error — the same
+// is no context to reconcile against, and this is not an error, the same
 // silent skip the terminology push makes.
 func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project, dryRun bool) (*apiclient.PushContext, *PushVoiceResult, error) {
 	if app == nil || proj == nil || proj.Recipe == nil {
@@ -119,6 +112,13 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 		}
 		if governance != nil {
 			entry.Channel = governance.Channel
+			// The constraints at the collection's point, so the server holds
+			// its drafts and checks to the limits a local run does.
+			if !governance.Constraints.IsZero() {
+				if entry.ConstraintsJson, err = json.Marshal(governance.Constraints); err != nil {
+					return nil, nil, fmt.Errorf("encode constraints for collection %q: %w", coll.Name, err)
+				}
+			}
 		}
 		// Where this collection's strings can be read in place. A repository
 		// fact the server cannot derive, so it travels with the collection's
@@ -154,8 +154,8 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 		entries = append(entries, entry)
 	}
 
-	// A recipe that declares no collections still makes a claim — the empty one
-	// — which is what lets a recipe that just dropped its last collection be
+	// A recipe that declares no collections still makes a claim, the empty one,
+	// which is what lets a recipe that just dropped its last collection be
 	// told the server still holds it. Only a caller with no recipe at all
 	// (a nil PushContext) says nothing.
 	//

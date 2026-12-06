@@ -1,44 +1,58 @@
 # Native reference doc for the `length-check` source-side check.
-# Source: core/check/sourcechecks.go (NewSourceLengthTool,
-# absoluteLengthFindings); flags in cli/check.go.
-# A check, not a registry tool: it is configured by CLI flags, not a schema.
+# Source: core/check/sourcechecks.go (NewSourceLengthTool, LengthLimits,
+# ConstraintFindings); flags in cli/check.go; constraints in core/constraint.
+# A check, not a registry tool: it is configured by the recipe's constraints
+# and by CLI flags, not a schema.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Length Check
-description: Hold each source block to an absolute character or word limit.
+description: Hold each block to the length constraints of the slot it fills, in the source and in each translation.
 rules:
   - id: length.max-chars-exceeded
     severity: major
-    reports: The block's source text holds more characters than `--max-chars` allows. The finding names the limit and the count.
-    fix: Shorten the source text, or raise the limit when the ceiling is wrong for this content.
+    reports: The block's text holds more characters than its limit allows. In a translation the limit includes the language's allowance. The finding names the count and the limit.
+    fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
+  - id: length.max-lines-exceeded
+    severity: major
+    reports: The block's text takes more lines than its slot allows. The finding names the count and the limit.
+    fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
   - id: length.max-words-exceeded
     severity: major
     reports: The block's source text holds more words than `--max-words` allows. The finding names the limit and the count.
     fix: Shorten the source text, or raise the limit when the ceiling is wrong for this content.
 overview: |
-  The **Length Check** holds every translatable block's source text to an
-  absolute ceiling: `--max-chars` for characters and `--max-words` for words,
-  each reported as `length.max-chars-exceeded` or `length.max-words-exceeded` at
-  major severity.
+  The **Length Check** holds every translatable block to the limits of the slot
+  it fills. The limits come from three places:
 
-  Both are off unless asked for, and a limit of `0` is the way to leave one off.
-  A negative limit is refused rather than ignored, so a typo in a recipe or a
-  script is an error at the point it is written.
+  - the recipe's `constraints:`, bound at the point the file sits at
+    (`defaults`, a profile, a channel, a collection or a content item);
+  - a limit the format records on the block, such as an XLIFF 1.2 `maxwidth`
+    counted in characters or a design tool's maximum length;
+  - `--max-chars` and `--max-words` on the command line.
+
+  A block's recipe constraint and its format limit combine, and the stricter
+  one wins. `--max-chars` overrides the resulting character limit for every
+  block.
+
+  The source is held to the character and line limits as written. Each
+  translation is held to the same limits, with the character limit raised by
+  the allowance the recipe gives its language (`allowance: {nb: 15%}`).
+  Findings are reported as `length.max-chars-exceeded`,
+  `length.max-lines-exceeded` or `length.max-words-exceeded` at major severity.
 
   Characters are counted as runes, so a limit means the same thing whatever
-  script the content is in, and a word is counted the way the rest of the engine
-  counts words.
+  script the content is in. Lines are counted as line breaks plus one. A word is
+  counted the way the rest of the engine counts words.
 
-  The bar is the *source* text, which is what makes this a source-side check: it
-  answers "is what we wrote short enough", the question a UI string or a push
-  notification has before any translation exists. Whether a translation fits
-  where its source did is a different question, asked by the bilingual `qa`
-  check, which compares the two.
+  A code comment fills no slot, so it is held to `--max-chars` and
+  `--max-words` alone.
 parameters:
   --max-chars:
-    description: Maximum characters a source block may hold.
+    description: Maximum characters a block may hold, overriding the declared limit.
     help: |
-      Reports a block whose source is longer than this many characters. Counted
-      in runes. Left off by `0`, which is the default.
+      Reports a block whose text is longer than this many characters. It
+      replaces the limit the recipe or the format sets, and a translation still
+      takes its language's allowance over it. Counted in runes. Left off by
+      `0`, which is the default.
     values: "integer ≥ 0 (default `0`, off)"
   --max-words:
     description: Maximum words a source block may hold.
@@ -47,10 +61,10 @@ parameters:
       `0`, which is the default.
     values: "integer ≥ 0 (default `0`, off)"
 limitations:
-  - Measures the source only; it does not compare a translation against its source.
-  - An absolute ceiling rather than a ratio; there is no percentage-of-source model here.
-  - The limit is one number for the whole run; a per-collection or per-key ceiling is a recipe-level concern.
+  - A format limit counted in pixels, points or bytes is not measured; only a character limit is read.
+  - The word limit applies to the source only.
+  - A placeholder counts for nothing, so the rendered text can run longer than the count.
 processingNotes:
-  - Off unless a limit is given, so an ordinary check run reports nothing from it.
+  - Runs when the recipe binds a limit at the file's point, a block carries a format limit, or a flag sets one.
   - Runs over translatable blocks; content a reader surfaces as structure or code is never measured.
   - A negative limit is an error rather than a silently disabled check.

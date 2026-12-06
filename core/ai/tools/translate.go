@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -85,6 +86,9 @@ type AITranslateTool struct {
 	// point is where this run's content sits, so a block's history is read from
 	// the place it belongs to rather than from wherever the corpus answers first.
 	point string
+	// constraints are the point's length and modality constraints; each
+	// block's own facts are combined with them (limitOf).
+	constraints constraint.Constraint
 	// priorCache memoizes priorVersions by chain unit. See priorFor: one block
 	// asks five times in a run, and every asker must get the same answer.
 	priorMu    sync.Mutex
@@ -230,6 +234,13 @@ type AITranslateConfig struct {
 	// same shape a voice profile's vocabulary uses, so one set of rules can be
 	// rendered into the prompt here and checked by term-check afterwards.
 	TermRules []coreprofile.TermRule `json:"term_rules,omitempty" schema:"-"`
+
+	// Constraints are the length and modality constraints in force at the
+	// point, injected by the flow's bindings. Each block's own format facts
+	// are combined with them strictest-wins, and the result, resolved for the
+	// target language, reaches the prompt as a limit the draft must fit. The
+	// point's constraint also enters the governance stamp.
+	Constraints constraint.Constraint `json:"constraints,omitzero" schema:"-"`
 	// ReviewFeedback is each unit's earlier rejected drafts, keyed by unit key.
 	// Only a host grants it (tool.TakeReviewFeedback); the prompt carries a
 	// unit's rejections, and each draft is stamped with them
@@ -448,10 +459,11 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		concurrency:  cfg.BatchConcurrency,
 		onProgress:   cfg.OnProgress,
 
-		corpus: cfg.Memory,
-		point:  cfg.Point,
+		corpus:      cfg.Memory,
+		point:       cfg.Point,
+		constraints: cfg.Constraints,
 	}
-	t.profileID, t.profileVersion, t.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules)
+	t.profileID, t.profileVersion, t.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 	if sp, ok := p.(aiprovider.StreamingLLMProvider); ok {
 		t.streaming = sp
 	}
@@ -887,7 +899,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 		DoNotTranslate: t.keptVerbatimFor(maskedSource),
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
-		BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey()),
+		BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 	})
 	if err != nil {
 		return "", nil, fmt.Errorf("translate: %w", err)
@@ -904,7 +916,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 			DoNotTranslate: t.keptVerbatimFor(maskedSource),
 			VoiceGuide:     t.voiceGuide,
 			Instruction:    t.instruction,
-			BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey()),
+			BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 		})
 		if rerr != nil {
 			return "", nil, fmt.Errorf("translate: %w", rerr)
@@ -927,7 +939,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run) error {
 	runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
 		if model.RunsHaveInlineCodes(seq) {
-			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey()))
+			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)))
 			return out, err
 		}
 		text, _, err := t.translatePlain(v, model.RunsText(seq))
@@ -1000,14 +1012,14 @@ func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.
 // translateWithInlineCodes translates a block that contains inline codes
 // (translateCoded) and writes the target.
 func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRuns []model.Run) error {
-	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey()))
+	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)))
 	if err != nil {
 		return err
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(v.Context(), v.UnitKey(), model.RunsText(targetRuns)) {
-		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey()))
+		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)))
 		if rerr != nil {
 			return rerr
 		}
@@ -1456,7 +1468,7 @@ func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) 
 	if b == nil {
 		return t.configFP
 	}
-	if d := t.contextFor(ctx, b.ID, b.Name, b.UnitKey(), b.ChainKey()).Digest(); d != "" {
+	if d := t.contextFor(ctx, b.ID, b.Name, b.UnitKey(), b.ChainKey(), t.limitOf(b)).Digest(); d != "" {
 		return blockstore.ReuseConfig(t.configFP+":"+d, b)
 	}
 	return blockstore.ReuseConfig(t.configFP, b)
@@ -1550,14 +1562,20 @@ func (t *AITranslateTool) keptVerbatimFor(texts ...string) []string {
 // neighbours when the tool holds the document in order. The reviewers'
 // rejections are read by unitKey (model.Block.UnitKey), the key review feedback
 // is filed under; unit is the chain key the block's history is read by.
-func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, unit string) prompt.Context {
+//
+// limit is the constraint on the block's slot (limitOf). It reaches the model
+// whatever the context policy: it is a rule the draft must meet, not reference
+// material.
+func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, unit string, limit constraint.Limit) prompt.Context {
 	if t.contextPolicy == ContextNone {
-		return prompt.Context{Rejections: t.rejectionsFor(ctx, unitKey)}
+		return prompt.Context{Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
 	}
-	pc := prompt.Context{Key: strings.TrimSpace(name), Rejections: t.rejectionsFor(ctx, unitKey)}
+	pc := prompt.Context{Key: strings.TrimSpace(name), Rejections: t.rejectionsFor(ctx, unitKey), Limit: limit}
 	for i := range t.docEntries {
 		if t.docEntries[i].block != nil && t.docEntries[i].block.ID == id {
-			return t.blockContext(ctx, t.docEntries[i].block, t.docEntries, i)
+			bc := t.blockContext(ctx, t.docEntries[i].block, t.docEntries, i)
+			bc.Limit = limit
+			return bc
 		}
 	}
 	// No document in hand, so neighbours are unavailable. The prior version does
@@ -1565,6 +1583,19 @@ func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, uni
 	// passed, and the single-block path never buffers a document.
 	t.attachPrior(ctx, unit, &pc)
 	return pc
+}
+
+// limitOf resolves the constraint a block's translation must fit: the point's
+// constraints and the block's own format facts, combined strictest-wins, for
+// the target language.
+func (t *AITranslateTool) limitOf(b *model.Block) constraint.Limit {
+	return constraint.ForBlock(t.constraints, b).For(string(t.targetLocale))
+}
+
+// limitOfView is limitOf for a block the tool holds through a view.
+func (t *AITranslateTool) limitOfView(v tool.BlockReader) constraint.Limit {
+	facts := constraint.FromFacts(v.DisplayHint(), v.Properties())
+	return constraint.Strictest(t.constraints, facts).For(string(t.targetLocale))
 }
 
 // batchContext is the neighbourhood *around a batch*: the blocks before the
@@ -1664,6 +1695,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		}
 		segments[i].Prior = t.priorFor(ctx, entry.block.ChainKey())
 		segments[i].RejectedDrafts = t.rejectionsFor(ctx, entry.block.UnitKey())
+		segments[i].Limit = prompt.SegmentLimitOf(t.limitOf(entry.block))
 	}
 	batchCtx := t.batchContext(entries, t.docEntries)
 	p := prompt.Translate{

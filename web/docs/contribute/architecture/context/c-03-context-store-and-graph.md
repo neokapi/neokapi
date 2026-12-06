@@ -107,9 +107,7 @@ relations and the points they sit at.
 
 :::note[Decided, not yet built]
 A block sits at its own points, one or several, resolved down to the block
-from format signals and recipe selectors, and a governance binding carries
-constraints (length, element kind, modality) beside voice and terms. Tracked in
-#4053 and #4054.
+from format signals and recipe selectors. Tracked in #4053.
 :::
 
 Span facts (a quotation's language, a legal passage, a product name) are

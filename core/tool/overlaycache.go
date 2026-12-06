@@ -26,27 +26,25 @@ func OverlayConfigFingerprint(parts ...string) string {
 }
 
 // ContextFingerprint hashes the governing context as it reached a producer: the
-// rendered voice guidance, the terminology it was given, and the terms it was
-// told to keep verbatim. It backs model.Origin.ContextFingerprint, which says
-// whether the governing inputs moved since a target was produced.
+// rendered voice guidance, the terminology it was given, the terms it was told
+// to keep verbatim, and the constraint in force for the target language
+// (constraint.Limit.Fingerprint). It backs model.Origin.ContextFingerprint,
+// which says whether the governing inputs moved since a target was produced.
 //
-// It is narrower than an engine's OverlayConfigFingerprint, which also covers
-// provider, model and prompt wording, so a model swap does not read as a
-// governance change. Every translation producer computes it the same way, so
-// targets written under one context share a fingerprint and fall stale
-// together.
+// It leaves out provider, model and prompt wording, which an engine's
+// OverlayConfigFingerprint covers, so a model swap does not read as a
+// governance change. Every producer computes it the same way, so targets
+// written under one context fall stale together.
 //
-// The terms map's keys are sorted before hashing, so identical terminology
-// hashes alike on every run; the caller sorts keepVerbatim. It returns "" when
-// there is no governing context, so an ungoverned run reads as ungoverned.
-//
-// An empty keepVerbatim contributes nothing to the hash, so a project that
-// marks no concept do-not-translate keeps the fingerprints it already has.
-func ContextFingerprint(voiceGuide string, terms map[string]string, keepVerbatim []string) string {
-	if voiceGuide == "" && len(terms) == 0 && len(keepVerbatim) == 0 {
+// The terms map's keys are sorted before hashing; the caller sorts
+// keepVerbatim. An empty keepVerbatim or limit contributes nothing, so a
+// project without either keeps the fingerprints it already has. It returns ""
+// when there is no governing context.
+func ContextFingerprint(voiceGuide string, terms map[string]string, keepVerbatim []string, limit string) string {
+	if voiceGuide == "" && len(terms) == 0 && len(keepVerbatim) == 0 && limit == "" {
 		return ""
 	}
-	parts := make([]string, 0, len(terms)*2+len(keepVerbatim)+2)
+	parts := make([]string, 0, len(terms)*2+len(keepVerbatim)+4)
 	parts = append(parts, voiceGuide)
 	for _, src := range slices.Sorted(maps.Keys(terms)) {
 		parts = append(parts, src, terms[src])
@@ -54,6 +52,9 @@ func ContextFingerprint(voiceGuide string, terms map[string]string, keepVerbatim
 	if len(keepVerbatim) > 0 {
 		parts = append(parts, "keep-verbatim")
 		parts = append(parts, keepVerbatim...)
+	}
+	if limit != "" {
+		parts = append(parts, "constraints", limit)
 	}
 	return OverlayConfigFingerprint(parts...)
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"io/fs"
 	"maps"
 	"os"
@@ -2052,6 +2053,11 @@ type ProjectBindings struct {
 	// governing the point, injected into the steps governed by
 	// terminology as config["term_rules"]. nil when unbound.
 	termRules []coreprofile.TermRule
+	// constraints are the length and modality constraints in force at the
+	// point (project.ResolvedGovernance.Constraints), injected into the
+	// producers as config["constraints"]: translate fits its drafts to them,
+	// and every producer folds them into the governance stamp.
+	constraints constraint.Constraint
 	// ToolPresets holds the project-level tool presets (defaults.tools):
 	// per-tool config defaults merged under each step's own config wherever
 	// that tool runs in a project flow (the step wins per key). nil when the
@@ -2178,12 +2184,13 @@ func (a *App) resolveBindingParts(cmd Command, proj *project.KapiProject, projec
 	at := sqlmemory.NewPoint(gov.Profile, gov.Channel, "")
 
 	if profile == nil && len(termRules) == 0 && at == "" && voiceErr == nil && termsErr == nil &&
-		len(proj.Defaults.Tools) == 0 && len(proj.Defaults.Locales) == 0 {
+		gov.Constraints.IsZero() && len(proj.Defaults.Tools) == 0 && len(proj.Defaults.Locales) == 0 {
 		return nil, nil
 	}
 	return &ProjectBindings{
 		profile:       profile,
 		termRules:     termRules,
+		constraints:   gov.Constraints,
 		ToolPresets:   proj.Defaults.Tools,
 		localePresets: proj.Defaults.Locales,
 		point:         at,
@@ -2997,6 +3004,16 @@ func (a *App) applyBindingsFor(b *ProjectBindings, toolName string, s *schema.Co
 		if _, ok := config["term_rules"]; !ok {
 			clone()
 			config["term_rules"] = b.termRules
+		}
+	}
+
+	// Constraints → the producers. Translate renders each block's limit into
+	// its prompt; translate and recycle fold the point's constraint into the
+	// governance stamp the staleness gate recomputes (verify_staleness.go).
+	if !b.constraints.IsZero() && (isTranslateTool(toolName, s) || isMemoryRecycleTool(toolName, s)) {
+		if _, ok := config["constraints"]; !ok {
+			clone()
+			config["constraints"] = b.constraints
 		}
 	}
 

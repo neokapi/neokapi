@@ -186,11 +186,12 @@ in [Note: Decision ledger](../../implementation/context/decision-ledger.md#stale
 ### What governed the decision
 
 A record also carries `governingFingerprint`: the fingerprint of the voice
-guidance and term rules that apply at the block's governance point for its
-locale ([C-05](c-05-freshness.md)). Every translation producer stamps the same
-value on a target's origin, computed by one function
-(`core/profile.GovernanceContext`), so a decision and a produced target are
-compared against one definition of the context.
+guidance, the term rules and the length and modality constraints
+([C-02](c-02-coordinates-and-governance.md#what-governance-binds)) that apply
+at the block's governance point for its locale ([C-05](c-05-freshness.md)).
+Every translation producer stamps the same value on a target's origin, computed
+by one function (`core/profile.GovernanceContext`), so a decision and a
+produced target are compared against one definition of the context.
 
 A decision resolves the context where the decider is deciding and records it
 beside the verdict; the same verdict on the same pairing under a moved context

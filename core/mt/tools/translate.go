@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/neokapi/neokapi/core/constraint"
 	"sync/atomic"
 
 	"github.com/neokapi/neokapi/core/blockstore"
@@ -113,6 +114,12 @@ type MTTranslateConfig struct {
 	// fall stale together when the profile or terms move.
 	Profile   *coreprofile.VoiceProfile `json:"-" schema:"-"`
 	TermRules []coreprofile.TermRule    `json:"term_rules,omitempty" schema:"-"`
+
+	// Constraints are the length and modality constraints in force at the
+	// point, injected by the flow's bindings. They enter the governance stamp
+	// resolved for the target language, so a changed limit makes the target
+	// stale.
+	Constraints constraint.Constraint `json:"constraints,omitzero" schema:"-"`
 	// ReviewFeedback is each unit's earlier rejected drafts. Only a host
 	// grants it (tool.TakeReviewFeedback), and it is never sent to the engine.
 	ReviewFeedback tool.ReviewFeedbackGrant `json:"-" schema:"-"`
@@ -139,7 +146,7 @@ func NewMTTranslateTool(p mtprovider.MTProvider, cfg MTTranslateConfig) *MTTrans
 	// would spend provider calls to replace text people may have reviewed, and
 	// the staleness gate already redrafts when the governing context moves.
 	t.configFP = tool.OverlayConfigFingerprint("mt", string(p.Name()), string(cfg.SourceLocale), string(cfg.TargetLocale))
-	t.profileID, t.profileVersion, t.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules)
+	t.profileID, t.profileVersion, t.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 	// Translate: writes the target locale; source stays read-only.
 	t.Produce = t.translate
 	return t
