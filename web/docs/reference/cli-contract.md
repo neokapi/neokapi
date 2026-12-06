@@ -429,6 +429,19 @@ collection with its `before` and `after` point and voice and, per language,
 the reason in `unsupported`. It reads and records nothing. It was added in one
 additive change.
 
+Two more tools in the `explore` set answer how governance applies, in parity
+with `kapi context explain` and `kapi context decision`. `context_explain`
+takes a `block` or a project-relative `path` and returns one entry per aspect
+in `aspects`, each with `aspect`, `status` (`resolved`, `unavailable` or
+`not_built`), its `layers` and the winning `binding`; the `constraints` aspect
+also carries the `constraint` in force, and an aspect that is `not_built`
+carries the `issue` that builds it. `context_decision` takes a
+`decision` written `document|unit|variant` and returns `then` and `now`, each
+with its `fingerprint`, a `check` (`matches`, `differs`, `unrecorded` or
+`unavailable`), a page of `changes` with `changes_total`, and a page of the
+context operations recorded `since` the decision with `since_total`. Both read
+and record nothing, and both were added in one additive change.
+
 The registry tools on that surface are exactly the CLI-visible ones: a built-in tool appears under `kapi exec`, in `kapi tools list`, and as an MCP tool when it registers a config factory and does not declare itself internal (`registry.ToolRegistry.CLITools`). Wiring a factory for a tool that lacked one is therefore an additive surface change: it adds the tool to all three at once, and the snapshot moves. `whitespace-correct` gained one this way, and `dnt-check`, `placeholder-check`, `xml-validation`, `create-target`, `remove-target`, `inline-codes-remove` and `external-command` followed.
 
 The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a project connected to a server the run happens at that venue by default (the same decision the command makes) and `local` runs the loop on this machine, pushing the results afterwards.

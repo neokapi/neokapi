@@ -97,6 +97,25 @@ func TestFaceParity_CLIMatchesTheRecord(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(raw), &ans), "impact --json is a structured document")
 		assert.Equal(t, want.Impact, facefixture.ImpactFactsFrom(&ans))
 	})
+
+	// Last, because it records an approval the questions above must not see.
+	t.Run("context explain and decision", func(t *testing.T) {
+		verb := func(out any, args ...string) {
+			t.Helper()
+			raw := runVerb(t, &App{}, NewContextCmd, append(append([]string{"context"}, args...), "--json")...)
+			require.NoError(t, json.Unmarshal([]byte(raw), out), "%v --json is a structured document", args)
+		}
+		explain := &contextnav.ExplainAnswer{}
+		verb(explain, "explain", facefixture.ExplainPath)
+		facetest.ApproveDecision(t, p)
+		person := &contextnav.NeighboursAnswer{}
+		verb(person, "neighbours", "person:")
+		decision := &contextnav.DecisionContextAnswer{}
+		verb(decision, "decision", facefixture.DecisionRef(t, person))
+		assert.Equal(t, want.Governance, facetest.GovernanceFacts{
+			Explain: facefixture.ExplainFactsFrom(explain), Decision: facefixture.DecisionFactsFrom(decision),
+		})
+	})
 }
 
 // Status is driven separately: the verb declares its own --json, and it is one

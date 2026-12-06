@@ -402,6 +402,12 @@ func (p *Projector) encode(ctx context.Context, w pending, at time.Time) (worksp
 
 // decode reads the steps an operation carries, from its payload or its blob.
 func (p *Projector) decode(ctx context.Context, op workspace.Op) ([]step, Origin, error) {
+	return decodeSteps(ctx, p.log, op)
+}
+
+// decodeSteps reads the steps an operation carries, from its payload or from
+// the blob it names in log.
+func decodeSteps(ctx context.Context, log LogReader, op workspace.Op) ([]step, Origin, error) {
 	var body payload
 	if len(op.Payload) > 0 {
 		if err := json.Unmarshal(op.Payload, &body); err != nil {
@@ -411,7 +417,7 @@ func (p *Projector) decode(ctx context.Context, op workspace.Op) ([]step, Origin
 	if body.Blob == "" {
 		return body.Steps, body.Origin, nil
 	}
-	data, err := p.log.Blob(ctx, body.Blob)
+	data, err := log.Blob(ctx, body.Blob)
 	if err != nil {
 		return nil, body.Origin, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
 	}

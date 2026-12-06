@@ -26,6 +26,8 @@ func (s *Server) registerContextNavRoutes(g *echo.Group) {
 	g.GET("/:id/context/similar", s.HandleContextSimilar)
 	g.GET("/:id/context/map", s.HandleContextMap)
 	g.GET("/:id/context/impact", s.HandleContextImpact)
+	g.GET("/:id/context/explain", s.HandleContextExplain)
+	g.GET("/:id/context/decision", s.HandleContextDecision)
 }
 
 // navSources opens the navigation sources for the request's project.
@@ -118,6 +120,60 @@ func (s *Server) HandleContextMap(c *echo.Context) error {
 	zoom, _ := strconv.ParseBool(c.QueryParam("zoom"))
 	ans, err := contextnav.MapSummaryOf(c.Request().Context(), src, contextnav.MapRequest{
 		Point: c.QueryParam("point"), Zoom: zoom, By: contextnav.MapBy(c.QueryParam("by")),
+	})
+	if err != nil {
+		return navError(c, err)
+	}
+	return c.JSON(http.StatusOK, ans)
+}
+
+// HandleContextExplain answers GET /:ws/:id/context/explain?block=<key> or
+// ?path=<file>. The server holds each collection's recorded point and no
+// recipe, so the answer names the point and reports the voice and terms layers
+// as unavailable.
+func (s *Server) HandleContextExplain(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	req := contextnav.ExplainRequest{Block: c.QueryParam("block"), Path: c.QueryParam("path")}
+	if ref, perr := contextnav.ParseRef(req.Block); perr == nil {
+		req.Block = ref.ID
+	}
+	if req.Block == "" && req.Path == "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name a block with ?block=<content key> or a file with ?path="})
+	}
+	src, err := s.navSources(c)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	ans, err := contextnav.Explain(c.Request().Context(), src, req)
+	if err != nil {
+		return navError(c, err)
+	}
+	return c.JSON(http.StatusOK, ans)
+}
+
+// HandleContextDecision answers GET /:ws/:id/context/decision?decision=<id>,
+// the id written document|unit|variant. The server answers with the decision
+// and the fingerprint it recorded; it keeps no operation log to reconstruct the
+// context from, and the answer says so.
+func (s *Server) HandleContextDecision(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	id := c.QueryParam("decision")
+	if ref, perr := contextnav.ParseRef(id); perr == nil && ref.Kind == contextnav.KindDecision {
+		id = ref.ID
+	}
+	if _, _, _, perr := contextnav.ParseDecisionRefID(id); perr != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: perr.Error()})
+	}
+	src, err := s.navSources(c)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	ans, err := contextnav.DecisionContext(c.Request().Context(), src, contextnav.DecisionContextRequest{
+		Decision: id, Limit: queryInt(c, "limit"),
 	})
 	if err != nil {
 		return navError(c, err)

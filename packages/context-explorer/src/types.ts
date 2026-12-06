@@ -423,6 +423,119 @@ export interface ImpactAnswer {
   notes: string[];
 }
 
+/** A validity window; each bound a date or an RFC 3339 instant, absent when open. */
+export interface ValidityWindow {
+  from?: string;
+  to?: string;
+}
+
+/** One binding resolution checked for an aspect (core/contextnav Layer). */
+export interface ExplainLayer {
+  /** The recipe key that declared the layer; `defaults` for the project default. */
+  field: string;
+  /** The point the layer names, `profile/channel`; empty for the project default. */
+  point: string;
+  /** What the layer binds for the aspect: a voice profile, a terms store. */
+  binding?: string;
+  binding_field?: string;
+  window?: ValidityWindow;
+  /** `layered` for a constraints layer, where every key contributes. */
+  state: "governs" | "out_of_window" | "not_reached" | "layered";
+}
+
+/** The resolution of one aspect of governance. */
+export interface ExplainAspect {
+  aspect: "voice" | "terms" | "constraints" | "span_rules";
+  /** `not_built` names the issue that builds the aspect; `unavailable` says why in the note. */
+  status: "resolved" | "unavailable" | "not_built";
+  issue?: number;
+  layers?: ExplainLayer[];
+  binding?: string;
+  binding_field?: string;
+  window?: ValidityWindow;
+  /** The constraints aspect's constraint in force: each layer over the coarser ones. */
+  constraint?: {
+    max_chars?: number;
+    max_lines?: number;
+    allowance?: Record<string, number>;
+    kind?: string;
+    modality?: string;
+  };
+  note?: string;
+}
+
+/** How governance resolved for a block or a file (`kapi context explain`). */
+export interface ExplainAnswer {
+  subject: NavItem;
+  document?: string;
+  /** The finest location resolution reads: `file` until block-level points exist. */
+  resolves_through: string;
+  point: string;
+  at?: string;
+  fallback?: string;
+  aspects: ExplainAspect[];
+  notes?: string[];
+}
+
+/** One recorded decision, as a venue's ledger holds it. */
+export interface NavDecision {
+  document: string;
+  path?: string;
+  unit: string;
+  variant: string;
+  status?: string;
+  review_state?: string;
+  actor?: string;
+  at: string;
+  governing_fingerprint?: string;
+}
+
+/** The governing context at an instant. */
+export interface GoverningContext {
+  at: string;
+  point: string;
+  fallback?: string;
+  voice?: { id: string; name?: string; revision?: number; source?: string };
+  term_store?: string;
+  terms: number;
+  fingerprint?: string;
+  /** What was read as it is now rather than reconstructed. */
+  limits?: string[];
+}
+
+/** One way the governing context differs between the decision and now. */
+export interface ContextChange {
+  aspect: "point" | "voice" | "terms" | "constraints";
+  subject?: string;
+  from?: string;
+  to?: string;
+}
+
+/** One context operation recorded since a decision. */
+export interface ContextOperation {
+  id: string;
+  kind: string;
+  subject?: string;
+  actor?: string;
+  status?: string;
+  at: string;
+}
+
+/** The context a decision was made in, beside the context now (`kapi context decision`). */
+export interface DecisionContextAnswer {
+  subject: NavItem;
+  decision: NavDecision;
+  then?: GoverningContext;
+  now?: GoverningContext;
+  /** How the reconstruction compares with the fingerprint the decision recorded. */
+  check: "matches" | "differs" | "unrecorded" | "unavailable";
+  changes: ContextChange[];
+  changes_total: number;
+  since: ContextOperation[];
+  since_total: number;
+  notes?: string[];
+}
+
 /** One kind of by-content result. Kinds are never merged into one ranking. */
 export type SearchGroup =
   | { kind: "terms"; hits: TermHit[] }

@@ -9,19 +9,15 @@ import (
 
 // The context surface (AD C-11), CLI half.
 //
-// `kapi context` is split by audience. A person meets what applies to a file
-// (`kapi context <path>`), a search of the project's terms and approved wording (search), the
-// suggestions waiting for a decision (review), sharing (sync) and going back
-// to an earlier state (reset). An assistant records its suggestions (note) and
-// reads back what its session did (log), listed apart under "For assistants".
-// The maintenance verbs live under `kapi store`.
+// `kapi context` is split by audience. A person asks what applies to a file,
+// searches, reviews suggestions, shares and resets. An assistant records notes
+// and reads back its session's log, listed apart. Maintenance lives under
+// `kapi store`.
 //
-// Retrieval is addressed by LOCATION (`kapi context <path>`, the `context://`
-// resources) or by CONTENT (`kapi context search`, the `context_search` tool),
-// never by store. Each half is two wrappers over one host function, and note
-// is the CLI twin of the context_note tool, because the agent skill drives the
-// CLI: a capability on one surface only teaches an assistant a surface the
-// other does not have.
+// Retrieval is addressed by location or by content, never by store. Each half
+// wraps one host function twice, once here and once as an MCP tool, because
+// the agent skill drives the CLI and a capability on one surface only teaches
+// an assistant half the surface.
 
 // Help groups of `kapi context`.
 const (
@@ -129,6 +125,8 @@ the rest of the team with sync, and go back to an earlier state with reset.`,
 		newContextAtlasCmd(a),
 		newContextMapCmd(a),
 		newContextNeighboursCmd(a),
+		newContextExplainCmd(a),
+		newContextDecisionCmd(a),
 		newContextSimilarCmd(a),
 		newContextImpactCmd(a),
 		newContextPlacesCmd(a),

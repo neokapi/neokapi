@@ -35,19 +35,20 @@ import (
 
 // The fixture and the record, as the host-free package defines them.
 type (
-	Project      = fixture.Project
-	Answers      = fixture.Answers
-	PointFacts   = fixture.PointFacts
-	VoiceFacts   = fixture.VoiceFacts
-	TermFacts    = fixture.TermFacts
-	ContextFacts = fixture.ContextFacts
-	SearchFacts  = fixture.SearchFacts
-	LocaleFacts  = fixture.LocaleFacts
-	StatusFacts  = fixture.StatusFacts
-	FindingFacts = fixture.FindingFacts
-	CheckFacts   = fixture.CheckFacts
-	NavFacts     = fixture.NavFacts
-	ImpactFacts  = fixture.ImpactFacts
+	ImpactFacts     = fixture.ImpactFacts
+	Project         = fixture.Project
+	Answers         = fixture.Answers
+	PointFacts      = fixture.PointFacts
+	VoiceFacts      = fixture.VoiceFacts
+	TermFacts       = fixture.TermFacts
+	ContextFacts    = fixture.ContextFacts
+	SearchFacts     = fixture.SearchFacts
+	LocaleFacts     = fixture.LocaleFacts
+	StatusFacts     = fixture.StatusFacts
+	FindingFacts    = fixture.FindingFacts
+	CheckFacts      = fixture.CheckFacts
+	NavFacts        = fixture.NavFacts
+	GovernanceFacts = fixture.GovernanceFacts
 )
 
 // PosixSourceLocale and PosixTargetLocale are what every face must answer about

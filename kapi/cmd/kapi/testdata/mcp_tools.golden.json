@@ -1488,6 +1488,51 @@
     }
   },
   {
+    "name": "context_decision",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "description": "the decision, as decision:\u003cdocument|unit|variant\u003e or the bare id",
+          "type": "string"
+        },
+        "limit": {
+          "description": "changes and operations listed (default 10, at most 100)",
+          "type": "integer"
+        },
+        "project": {
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "context_explain",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "description": "the block, as block:\u003ccontent key\u003e or the bare key",
+          "type": "string"
+        },
+        "path": {
+          "description": "a project file, relative to the project root",
+          "type": "string"
+        },
+        "project": {
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
     "name": "context_impact",
     "input_schema": {
       "additionalProperties": false,

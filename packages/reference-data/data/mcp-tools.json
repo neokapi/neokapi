@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T15:30:36Z",
+  "generatedAt": "2026-12-06T16:49:45Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -259,6 +259,56 @@
           "type": "array",
           "required": false,
           "description": "regex that MUST appear in the content"
+        }
+      ]
+    },
+    {
+      "name": "context_decision",
+      "description": "Show the context a decision was made in: the voice, terms and point that governed it at its instant, reconstructed from the operation log and checked against the fingerprint the decision recorded (`check`), beside the context now, with what changed and the context operations since. Name the decision as decision:\u003cdocument|unit|variant\u003e, as context_neighbours lists it.",
+      "surface": "explore",
+      "params": [
+        {
+          "name": "decision",
+          "type": "string",
+          "required": true,
+          "description": "the decision, as decision:\u003cdocument|unit|variant\u003e or the bare id"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "description": "changes and operations listed (default 10, at most 100)"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+        }
+      ]
+    },
+    {
+      "name": "context_explain",
+      "description": "Explain how governance resolved for a block or a project file: for each aspect (voice, terms, constraints, span rules), the layers checked, the binding that won and its validity window. Name a block as block:\u003ccontent key\u003e, or set `path`. A block resolves through its file. An aspect with status not_built names the issue that builds it.",
+      "surface": "explore",
+      "params": [
+        {
+          "name": "block",
+          "type": "string",
+          "required": false,
+          "description": "the block, as block:\u003ccontent key\u003e or the bare key"
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": false,
+          "description": "a project file, relative to the project root"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
         }
       ]
     },

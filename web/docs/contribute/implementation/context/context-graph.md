@@ -158,10 +158,12 @@ assembles from its own stores:
 | text index (`blockstore.TextSearcher`) | the FTS5 trigram over `block_texts` | the run-text match over `source_json` |
 | context graph | `graph_nodes` and `graph_edges` in `workspace.db` | the workspace graph in PostgreSQL |
 | placements | the recipe, resolved per collection (`host.RecipePlacements`) | each collection's recorded `product` and `channel` |
-| decision ledger | `unit_decision`, by unit and by actor | not read yet |
+| decision ledger | `unit_decision`, by unit and by actor | one row by item, unit and variant (`UnitDecisionReader`) |
 | health per file | not graded yet | `TallyDecisionBasis`, one aggregate |
 | governing context before and after a change | the recipe and an in-memory copy with the change applied, folded per collection and language through the function the staleness gate uses (`host.App.governingContextAt`) | `jobs.TranslateBinding.GoverningFingerprintAt` per collection and language; term rules only |
 | approvals by governing basis | `unit_decision` in force for each `unit_view` row, grouped by file, variant, review state and basis (`state.WorkStore.GoverningTallies`) | `unit_decisions` grouped by item, variant and `governing_fingerprint` (`TallyGoverningBases`) |
+| resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | none: collections record a point, not the recipe |
+| context history | the workspace log, folded as of an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | none: the server keeps no operation log of its voice profiles and terms |
 
 What each question reads:
 
@@ -176,6 +178,8 @@ What each question reads:
 | similar, terms | the block's concepts, then up to 500 blocks per concept | marked `floor` past the cap |
 | map summary | one grouped catalog count, and the venue's per-file grading | one aggregate each |
 | impact | one grouped catalog count; the ledger tally by basis; the governing context per distinct governance, language and recipe; up to 100 translatable blocks per re-governed collection to price a re-draft | one aggregate each, and one resolution per distinct governance |
+| explain | the catalog row for a block's key, then the recipe's ladder for its file | one row and the recipe |
+| decision context | one ledger row; the project's `terms.write` and `voice.write` operations, folded up to the decision's instant; one archived voice revision; the context operations since the decision | the project's terms and voice writes, a page of operations |
 
 Term uses come from the `uses_term` edges, as of the last extraction, the same
 reading every other surface reports a usage count from. A health measure a
@@ -192,4 +196,13 @@ point. The re-draft rate is the mean `tool.EstimateTokens` over the source of
 the blocks read, which is every translatable block when a collection holds 100
 or fewer.
 
-Explain and decision context are decided and not yet built (#4056).
+Explain lists each layer of the governance ladder with the recipe key that
+declared it, its state (`governs`, `out_of_window` or `not_reached`) and its
+profile's window. The decision context reconstructs the voice revision in force
+at an instant as the current revision less the revisions the log recorded for
+the profile after it, and reads that revision from the voice store's archived
+versions. The terms in force are the concepts the terms writes had left by the
+instant, selected for the point and locale exactly as a run selects them. A
+reset accepted by the instant sets aside what it set aside then. Both fold the
+whole of one project's terms and voice writes, which are few beside its blocks;
+neither reads a block.

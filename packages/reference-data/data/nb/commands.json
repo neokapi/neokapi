@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T15:30:36Z",
+  "generatedAt": "2026-12-06T16:49:45Z",
   "commands": [
     {
       "id": "add",
@@ -710,6 +710,64 @@
         "kapi context atlas",
         "kapi context atlas --json \u003e atlas.json",
         "kapi context atlas --all-projects --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.decision",
+      "path": [
+        "context",
+        "decision"
+      ],
+      "use": "decision \u003cdecision:document|unit|variant\u003e",
+      "short": "Show the context a decision was made in, and what changed since",
+      "long": "Show the context a recorded decision was made in: the point, the voice profile\nand the term rules that governed its block when the decision was recorded,\nreconstructed from the project's operation log, beside the context now.\n\nThe reconstruction is checked against the fingerprint the decision recorded,\nand reported as matches, differs or unrecorded. Then come the changes since,\nand the context operations recorded after the decision.\n\nName a decision as kapi context neighbours lists it. The text output is a\nsummary; --json lists every change.",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "limit",
+          "usage": "changes and operations listed",
+          "default": "10",
+          "type": "int"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context decision 'decision:app/en.json|berth|nb'",
+        "kapi context decision 'decision:app/en.json|berth|nb' --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.explain",
+      "path": [
+        "context",
+        "explain"
+      ],
+      "use": "explain \u003cblock:key | path\u003e",
+      "short": "Show how governance resolved for a block or a file",
+      "long": "Show how the project's governance resolved for one block or one file, aspect\nby aspect: the layers checked from the finest to the project default, the\nbinding that won and its validity window.\n\n  voice        the voice profile bound at the point\n  terms        the terms store that applies there\n  constraints  the length and modality constraint, layered from every key\n               that sets one\n  span rules   not built yet\n\nA block resolves through its file. kapi context \u003cpath\u003e --explain reports the\npoint and the binding; this verb lists every layer behind them. The text\noutput is a summary; --json gives every layer.",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context explain docs/guide.md",
+        "kapi context explain block:k1_3f2a --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

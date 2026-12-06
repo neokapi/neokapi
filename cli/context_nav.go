@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -211,4 +212,75 @@ func impactChangeFromFlags(cmd *cobra.Command) (contextnav.Change, error) {
 	change, err := contextnav.ParseTermRule(rule)
 	change.Scope, change.Locale = scope, locale
 	return change, err
+}
+
+func newContextExplainCmd(a *App) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "explain <block:key | path>",
+		Short: "Show how governance resolved for a block or a file",
+		Long: `Show how the project's governance resolved for one block or one file, aspect
+by aspect: the layers checked from the finest to the project default, the
+binding that won and its validity window.
+
+  voice        the voice profile bound at the point
+  terms        the terms store that applies there
+  constraints  the length and modality constraint, layered from every key
+               that sets one
+  span rules   not built yet
+
+A block resolves through its file. kapi context <path> --explain reports the
+point and the binding; this verb lists every layer behind them. The text
+output is a summary; --json gives every layer.`,
+		Example: "  kapi context explain docs/guide.md\n" +
+			"  kapi context explain block:k1_3f2a --json",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			req := contextnav.ExplainRequest{Path: args[0]}
+			if ref, err := contextnav.ParseRef(args[0]); err == nil && ref.Kind == contextnav.KindBlock {
+				req = contextnav.ExplainRequest{Block: ref.ID}
+			}
+			res, err := a.ContextExplain(CmdContext(cmd), cmd, req)
+			if err != nil {
+				return err
+			}
+			return output.Print(cmd, res)
+		},
+	}
+	AddProjectFlag(cmd)
+	return cmd
+}
+
+func newContextDecisionCmd(a *App) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "decision <decision:document|unit|variant>",
+		Short: "Show the context a decision was made in, and what changed since",
+		Long: `Show the context a recorded decision was made in: the point, the voice profile
+and the term rules that governed its block when the decision was recorded,
+reconstructed from the project's operation log, beside the context now.
+
+The reconstruction is checked against the fingerprint the decision recorded,
+and reported as matches, differs or unrecorded. Then come the changes since,
+and the context operations recorded after the decision.
+
+Name a decision as kapi context neighbours lists it. The text output is a
+summary; --json lists every change.`,
+		Example: "  kapi context decision 'decision:app/en.json|berth|nb'\n" +
+			"  kapi context decision 'decision:app/en.json|berth|nb' --json",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id, err := host.DecisionArg(args[0])
+			if err != nil {
+				return err
+			}
+			limit, _ := cmd.Flags().GetInt("limit")
+			res, err := a.ContextDecisionContext(CmdContext(cmd), cmd, contextnav.DecisionContextRequest{Decision: id, Limit: limit})
+			if err != nil {
+				return err
+			}
+			return output.Print(cmd, res)
+		},
+	}
+	cmd.Flags().Int("limit", contextnav.DefaultLimit, "changes and operations listed")
+	AddProjectFlag(cmd)
+	return cmd
 }

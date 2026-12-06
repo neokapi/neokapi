@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/project"
@@ -39,9 +40,14 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 	if err != nil {
 		return contextnav.Sources{}, done, err
 	}
+	history := &navHistory{a: a, cmd: cmd, proj: proj, root: root, recipe: recipe}
+	done = history.close
 	src := contextnav.Sources{
 		Scope:      ProjectScope(proj),
 		Placements: RecipePlacements(proj),
+		Trace:      proj,
+		At:         a.GovernanceInstant(),
+		History:    history,
 		Venue:      "this project",
 		Governance: impactResolver{app: a, cmd: cmd, root: root, before: proj},
 	}
@@ -156,6 +162,8 @@ func decisionOf(e state.Entry, paths map[string]string) contextnav.Decision {
 		ReviewState: e.State.Decision.ReviewState,
 		Actor:       e.Actor,
 		At:          e.Recorded,
+
+		GoverningFingerprint: e.State.GoverningFingerprint,
 	}
 }
 
@@ -188,4 +196,47 @@ func (a *App) ContextMap(ctx context.Context, cmd Command, req contextnav.MapReq
 		return nil, err
 	}
 	return contextnav.MapSummaryOf(ctx, src, req)
+}
+
+// ContextExplain answers how governance resolved for a block or a file, in the
+// local project.
+func (a *App) ContextExplain(ctx context.Context, cmd Command, req contextnav.ExplainRequest) (*contextnav.ExplainAnswer, error) {
+	src, done, err := a.ContextNavSources(ctx, cmd)
+	defer done()
+	if err != nil {
+		return nil, err
+	}
+	if req.Path != "" && filepath.IsAbs(req.Path) {
+		if recipe, rerr := ResolveProjectPath(cmd); rerr == nil && recipe != "" {
+			if rel, ok := projectRelPath(filepath.Dir(recipe), req.Path); ok {
+				req.Path = rel
+			}
+		}
+	}
+	req.Path = filepath.ToSlash(req.Path)
+	return contextnav.Explain(ctx, src, req)
+}
+
+// ContextDecisionContext answers what governed a decision when it was
+// recorded and what differs now, in the local project.
+func (a *App) ContextDecisionContext(ctx context.Context, cmd Command, req contextnav.DecisionContextRequest) (*contextnav.DecisionContextAnswer, error) {
+	src, done, err := a.ContextNavSources(ctx, cmd)
+	defer done()
+	if err != nil {
+		return nil, err
+	}
+	return contextnav.DecisionContext(ctx, src, req)
+}
+
+// DecisionArg reads a decision argument written as decision:<id> or as the
+// bare id.
+func DecisionArg(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if ref, err := contextnav.ParseRef(s); err == nil && ref.Kind == contextnav.KindDecision {
+		return ref.ID, nil
+	}
+	if _, _, _, err := contextnav.ParseDecisionRefID(s); err != nil {
+		return "", errors.New("name a decision, as decision:<document|unit|variant>")
+	}
+	return s, nil
 }

@@ -303,7 +303,30 @@
             "long": "Read all of this project's context in one pass. The result holds each\nrule, note, content-memory pair and term at its point on the project's axes,\nwith the statuses it has held over time. It also holds each event, with the\ntime it was recorded and, for a window, the time the window opens or closes.\nContent cells count the project's units by collection, language and state.\n\nThe terminal output is a summary by axis. --json prints the full document,\nwhich the desktop's Explore view draws.",
             "short": "Print the project's context records by axis and over time"
           },
+          "decision": {
+            "example": "  kapi context decision 'decision:app/en.json|berth|nb'\n  kapi context decision 'decision:app/en.json|berth|nb' --json",
+            "flags": {
+              "limit": {
+                "usage": "changes and operations listed"
+              },
+              "project": {
+                "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+              }
+            },
+            "long": "Show the context a recorded decision was made in: the point, the voice profile\nand the term rules that governed its block when the decision was recorded,\nreconstructed from the project's operation log, beside the context now.\n\nThe reconstruction is checked against the fingerprint the decision recorded,\nand reported as matches, differs or unrecorded. Then come the changes since,\nand the context operations recorded after the decision.\n\nName a decision as kapi context neighbours lists it. The text output is a\nsummary; --json lists every change.",
+            "short": "Show the context a decision was made in, and what changed since"
+          },
           "example": "  kapi context docs/guide.md\n  kapi context docs/guide.md --explain\n  kapi context cmd/main.go --comments\n  kapi context search widget\n  kapi context suggest\n  kapi context review\n  kapi context atlas\n  kapi context places oslo\n  kapi context sync",
+          "explain": {
+            "example": "  kapi context explain docs/guide.md\n  kapi context explain block:k1_3f2a --json",
+            "flags": {
+              "project": {
+                "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+              }
+            },
+            "long": "Show how the project's governance resolved for one block or one file, aspect\nby aspect: the layers checked from the finest to the project default, the\nbinding that won and its validity window.\n\n  voice        the voice profile bound at the point\n  terms        the terms store that applies there\n  constraints  the length and modality constraint, layered from every key\n               that sets one\n  span rules   not built yet\n\nA block resolves through its file. kapi context \u003cpath\u003e --explain reports the\npoint and the binding; this verb lists every layer behind them. The text\noutput is a summary; --json gives every layer.",
+            "short": "Show how governance resolved for a block or a file"
+          },
           "flags": {
             "comments": {
               "usage": "answer for the comments in the file rather than its content"

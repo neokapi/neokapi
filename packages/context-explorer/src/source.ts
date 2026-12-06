@@ -15,6 +15,8 @@
 import type { Dimension, ScopeTuple } from "./scope";
 import type {
   ContentAnswer,
+  DecisionContextAnswer,
+  ExplainAnswer,
   GovernanceAnswer,
   ImpactAnswer,
   ImpactChange,
@@ -89,6 +91,12 @@ export interface ContextDataSource {
 
   /** What a proposed governance change would do, without making it (`kapi context impact`). */
   impact?(change: ImpactChange): Awaitable<ImpactAnswer>;
+
+  /** How governance resolved for a block or a file (`kapi context explain`). */
+  explain?(subject: { block: string } | { path: string }): Awaitable<ExplainAnswer>;
+
+  /** The context a decision was made in, and what changed since (`kapi context decision`). */
+  decisionContext?(decision: string, limit?: number): Awaitable<DecisionContextAnswer>;
 
   /**
    * The values one dimension can take under the given tuple — the filter bar's

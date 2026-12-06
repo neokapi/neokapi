@@ -22,12 +22,13 @@ import (
 
 // Answers is the record every face is held to.
 type Answers struct {
-	ContextAt     ContextFacts `json:"context_at"`
-	ContextSearch SearchFacts  `json:"context_search"`
-	Status        StatusFacts  `json:"status"`
-	Check         CheckFacts   `json:"check"`
-	Nav           NavFacts     `json:"nav"`
-	Impact        ImpactFacts  `json:"impact"`
+	ContextAt     ContextFacts    `json:"context_at"`
+	ContextSearch SearchFacts     `json:"context_search"`
+	Status        StatusFacts     `json:"status"`
+	Check         CheckFacts      `json:"check"`
+	Nav           NavFacts        `json:"nav"`
+	Impact        ImpactFacts     `json:"impact"`
+	Governance    GovernanceFacts `json:"governance"`
 }
 
 // Findings is the recorded check findings, in their recorded order.

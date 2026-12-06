@@ -50,6 +50,77 @@ func registerContextNavMCPTools(server *mcp.Server, a *App) {
 			"`kind` is move (collection, to), voice (product, voice) or term_rule (term, replacement, scope, " +
 			"locale). Nothing is written. Constraint changes are not evaluable yet.",
 	}, a.handleContextImpact)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "context_explain",
+		Description: "Explain how governance resolved for a block or a project file: for each aspect (voice, " +
+			"terms, constraints, span rules), the layers checked, the binding that won and its validity window. " +
+			"Name a block as block:<content key>, or set `path`. A block resolves through its file. An aspect " +
+			"with status not_built names the issue that builds it.",
+	}, a.handleContextExplain)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "context_decision",
+		Description: "Show the context a decision was made in: the voice, terms and point that governed it at " +
+			"its instant, reconstructed from the operation log and checked against the fingerprint the decision " +
+			"recorded (`check`), beside the context now, with what changed and the context operations since. " +
+			"Name the decision as decision:<document|unit|variant>, as context_neighbours lists it.",
+	}, a.handleContextDecision)
+}
+
+func init() {
+	DeclareMCPPathArgs("context_explain", MCPArgProjectRelative, "path")
+}
+
+type contextExplainInput struct {
+	Block   string `json:"block,omitempty" jsonschema:"the block, as block:<content key> or the bare key"`
+	Path    string `json:"path,omitempty" jsonschema:"a project file, relative to the project root"`
+	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+}
+
+func (a *App) handleContextExplain(ctx context.Context, _ *mcp.CallToolRequest, in contextExplainInput) (*mcp.CallToolResult, *contextnav.ExplainAnswer, error) {
+	req := contextnav.ExplainRequest{Path: in.Path}
+	if in.Block != "" {
+		key, err := blockKeyArg(in.Block)
+		if err != nil {
+			return nil, nil, err
+		}
+		req.Block = key
+	}
+	if req.Block == "" && req.Path == "" {
+		return nil, nil, errors.New("name a block or set path")
+	}
+	cmd, _, err := a.mcpCallCommand(ctx, "context-explain", in.Project)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := a.ContextExplain(ctx, cmd, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
+}
+
+type contextDecisionInput struct {
+	Decision string `json:"decision" jsonschema:"the decision, as decision:<document|unit|variant> or the bare id"`
+	Limit    int    `json:"limit,omitempty" jsonschema:"changes and operations listed (default 10, at most 100)"`
+	Project  string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+}
+
+func (a *App) handleContextDecision(ctx context.Context, _ *mcp.CallToolRequest, in contextDecisionInput) (*mcp.CallToolResult, *contextnav.DecisionContextAnswer, error) {
+	id, err := DecisionArg(in.Decision)
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd, _, err := a.mcpCallCommand(ctx, "context-decision", in.Project)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := a.ContextDecisionContext(ctx, cmd, contextnav.DecisionContextRequest{Decision: id, Limit: in.Limit})
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 type contextNeighboursInput struct {

@@ -147,7 +147,51 @@ func referenceAnswers(t *testing.T, p facetest.Project) facetest.Answers {
 		Check:         mcpCheckFacts(t, p),
 		Nav:           hostNavFacts(t, a, p),
 		Impact:        hostImpactFacts(t, a, p),
+		Governance:    hostGovernanceFacts(t, a, p),
 	}
+}
+
+// hostGovernanceFacts asks explain and the decision context through the host
+// functions every local face wraps.
+func hostGovernanceFacts(t *testing.T, a *host.App, p facetest.Project) facetest.GovernanceFacts {
+	t.Helper()
+	ctx := t.Context()
+	cmd := hostCommand(t, ctx, "context-nav", p)
+	explain, err := a.ContextExplain(ctx, cmd, contextnav.ExplainRequest{Path: fixture.ExplainPath})
+	require.NoError(t, err)
+
+	facetest.ApproveDecision(t, p)
+	person, err := a.ContextNeighbours(ctx, cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindPerson}})
+	require.NoError(t, err)
+	id, err := host.DecisionArg(fixture.DecisionRef(t, person))
+	require.NoError(t, err)
+	decision, err := a.ContextDecisionContext(ctx, cmd, contextnav.DecisionContextRequest{Decision: id})
+	require.NoError(t, err)
+	return facetest.GovernanceFacts{Explain: fixture.ExplainFactsFrom(explain), Decision: fixture.DecisionFactsFrom(decision)}
+}
+
+// mcpGovernanceFacts asks context_explain and context_decision.
+func mcpGovernanceFacts(t *testing.T, p facetest.Project) facetest.GovernanceFacts {
+	t.Helper()
+	a := &host.App{}
+	a.InitRegistries()
+	session := mcpSession(t, a)
+	call := func(name string, args map[string]any, out any) {
+		t.Helper()
+		res, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+		require.NoError(t, err)
+		require.False(t, res.IsError, "%s failed: %+v", name, res.Content)
+		require.NoError(t, json.Unmarshal(structuredJSON(t, res), out))
+	}
+	explain := &contextnav.ExplainAnswer{}
+	call("context_explain", map[string]any{"path": fixture.ExplainPath}, explain)
+
+	facetest.ApproveDecision(t, p)
+	person := &contextnav.NeighboursAnswer{}
+	call("context_neighbours", map[string]any{"node": "person:"}, person)
+	decision := &contextnav.DecisionContextAnswer{}
+	call("context_decision", map[string]any{"decision": fixture.DecisionRef(t, person)}, decision)
+	return facetest.GovernanceFacts{Explain: fixture.ExplainFactsFrom(explain), Decision: fixture.DecisionFactsFrom(decision)}
 }
 
 // hostImpactFacts asks the impact question through the host layer.
@@ -238,6 +282,8 @@ func TestFaceParity_MCPMatchesTheRecord(t *testing.T) {
 		"the navigation tools walk the graph the record describes")
 	assert.Equal(t, want.Impact, mcpImpactFacts(t, p),
 		"context_impact predicts what the record says the rule would do")
+	assert.Equal(t, want.Governance, mcpGovernanceFacts(t, p),
+		"context_explain and context_decision answer what the record says")
 }
 
 // The host layer and the record agree, so a change to the shared resolution
@@ -253,4 +299,5 @@ func TestFaceParity_TheRecordMatchesTheHostLayer(t *testing.T) {
 	assert.Equal(t, want.Check, got.Check)
 	assert.Equal(t, want.Nav, got.Nav)
 	assert.Equal(t, want.Impact, got.Impact)
+	assert.Equal(t, want.Governance, got.Governance)
 }
