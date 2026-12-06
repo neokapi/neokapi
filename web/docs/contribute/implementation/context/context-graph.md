@@ -148,21 +148,36 @@ surface and a rollup across projects.
 
 ## Navigation over the graph
 
-:::note[Decided, not yet built]
-The four navigation questions below are specified in C-06 and none is
-implemented. Tracked in #4056.
-:::
+The navigation questions ([C-06](/contribute/architecture/context/c-06-retrieval#navigating-the-graph))
+are answered by `core/contextnav` over a `contextnav.Sources`, which each venue
+assembles from its own stores:
 
-Each question starts at a node of the logical model and reads the typed stores
-and the operation log. The table names what each one reads; it holds whether
-the generic copy stays or the traversals move to the typed stores.
+| Source | Local project | Server |
+| --- | --- | --- |
+| block catalog (`blockstore.Catalog`) | the block cache: `COUNT` grouped by the `collection` column, file and kind read with `json_extract` from the payload, narrowed by the collection index | the `blocks` table joined to `items` and `collections`, ordered by `position` |
+| text index (`blockstore.TextSearcher`) | the FTS5 trigram over `block_texts` | the run-text match over `source_json` |
+| context graph | `graph_nodes` and `graph_edges` in `workspace.db` | the workspace graph in PostgreSQL |
+| placements | the recipe, resolved per collection (`host.RecipePlacements`) | each collection's recorded `product` and `channel` |
+| decision ledger | `unit_decision`, by unit and by actor | not read yet |
+| health per file | not graded yet | `TallyDecisionBasis`, one aggregate |
 
-| Question | Starts at | Reads | Answers |
-| --- | --- | --- | --- |
-| explain | a block | the resolution layers (`ResolveGovernanceFor`), per aspect: voice, terms, constraints, span rules | each layer checked, the binding that won, its validity window |
-| decision context | a decision | the operation log up to the decision's instant, folded as the projector folds it | the context that applied then, and what differs now |
-| impact | a proposed change | resolution before and after the change, the decision ledger, the freshness comparison ([C-05](/contribute/architecture/context/c-05-freshness)) | the blocks whose point or governance changes, the approvals that go stale, the cost |
-| neighbours | any node | the typed relations of that node | its one-hop links, each with its label |
+What each question reads:
 
-The atlas ([Note: Context atlas](context-atlas.md)) reads every record at once;
-neighbours lets a view or an agent walk from one of those records to the next.
+| Question | Reads | Bound |
+| --- | --- | --- |
+| neighbours of a block | the catalog row for its key, its `uses_term` edges, its file's page, the ledger rows for its unit | one page per shelf |
+| neighbours of a concept | its incoming `uses_term` edges; the outgoing edges of up to 50 of its blocks for the terms used beside it | the concept's degree; a sampled shelf is marked `floor` |
+| neighbours of a point, collection, file or voice | the placements and one grouped catalog count | one aggregate |
+| neighbours of a decision or person | the ledger rows of one unit, or a page of one actor's entries | one page |
+| similar, point and kind | one catalog page filtered by collection and kind | one page |
+| similar, wording | the text index for the block's longest word, then the next only while fewer than 50 candidates are found; each candidate is scored on its four longest words in its own text | one text search in the ordinary case, at most four |
+| similar, terms | the block's concepts, then up to 500 blocks per concept | marked `floor` past the cap |
+| map summary | one grouped catalog count, and the venue's per-file grading | one aggregate each |
+
+Term uses come from the `uses_term` edges, as of the last extraction, the same
+reading every other surface reports a usage count from. A health measure a
+venue cannot grade is listed in the answer's `unavailable`; locally the stale
+and awaiting-review counts wait on an indexed source revision in the block
+cache (#4062), and `over_limit` waits on constraints (#4054).
+
+Explain, decision context and impact are decided and not yet built (#4056).

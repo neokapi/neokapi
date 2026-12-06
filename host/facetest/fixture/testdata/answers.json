@@ -87,5 +87,25 @@
         "suggestion": "Use \"content memory\" instead"
       }
     ]
+  },
+  "nav": {
+    "concept_used_in": [
+      "docs/guide.md",
+      "docs/legacy.md"
+    ],
+    "concept_points": {
+      "support/docs": 2
+    },
+    "map_points": {
+      "": 3,
+      "support/docs": 4
+    },
+    "point_documents": {
+      "docs/guide.md": 2,
+      "docs/legacy.md": 2
+    },
+    "same_terms": [
+      "docs/legacy.md"
+    ]
   }
 }

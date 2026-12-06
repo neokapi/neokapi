@@ -547,7 +547,11 @@ func (s *SQLiteGraphStore) neighborsWhere(nodeID string, direction coreg.Directi
 			placeholders[i] = "?"
 			args = append(args, l)
 		}
-		clauses = append(clauses, "label IN ("+strings.Join(placeholders, ",")+")")
+		// The unary + keeps the planner off idx_graph_edges_label. Without
+		// statistics it prefers that index to the endpoint's, and then reads
+		// every edge carrying the label (every uses_term edge of the workspace)
+		// to find the few on one node.
+		clauses = append(clauses, "+label IN ("+strings.Join(placeholders, ",")+")")
 	}
 
 	return strings.Join(clauses, " AND "), args

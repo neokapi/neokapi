@@ -974,6 +974,83 @@ SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
 	return out, rows.Err()
 }
 
+// UnitDecisions returns the most recent entry the ledger holds for each variant
+// of one unit, whatever pairing it was recorded under, leaving out a variant
+// whose latest entry revokes it. It reads the unit's own rows through the
+// pairing index.
+func (w *WorkStore) UnitDecisions(ctx context.Context, scope, unit string) ([]Entry, error) {
+	rows, err := w.db.QueryContext(ctx, `
+SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
+ WHERE scope = ? AND unit = ?
+ ORDER BY recorded_at DESC, rowid DESC`, scope, unit)
+	if err != nil {
+		return nil, fmt.Errorf("state: read unit decisions: %w", err)
+	}
+	defer rows.Close()
+	all, err := scanEntries(rows)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var out []Entry
+	for _, e := range all {
+		variant, _ := e.State.Variant.MarshalText()
+		if seen[string(variant)] {
+			continue
+		}
+		seen[string(variant)] = true
+		if !e.Revoked {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// EntriesBy returns a page of the entries one actor recorded, the newest first,
+// and how many the actor recorded in all. Revocations are left out. An empty
+// actor is the person at the keyboard of a single-player project.
+func (w *WorkStore) EntriesBy(ctx context.Context, actor string, limit int) ([]Entry, int, error) {
+	if limit <= 0 {
+		return nil, 0, errors.New("state: a page of entries needs a positive limit")
+	}
+	var total int
+	if err := w.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM unit_decision WHERE actor = ? AND revoked = 0`, actor).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("state: count entries by %q: %w", actor, err)
+	}
+	rows, err := w.db.QueryContext(ctx, `
+SELECT id, actor, origin, recorded_at, revoked, payload FROM unit_decision
+ WHERE actor = ? AND revoked = 0
+ ORDER BY recorded_at DESC, rowid DESC LIMIT ?`, actor, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("state: read entries by %q: %w", actor, err)
+	}
+	defer rows.Close()
+	out, err := scanEntries(rows)
+	return out, total, err
+}
+
+// scanEntries reads rows of (id, actor, origin, recorded_at, revoked, payload).
+func scanEntries(rows *sql.Rows) ([]Entry, error) {
+	var out []Entry
+	for rows.Next() {
+		var e Entry
+		var origin, stamp, payload string
+		var revoked int
+		if err := rows.Scan(&e.ID, &e.Actor, &origin, &stamp, &revoked, &payload); err != nil {
+			return nil, fmt.Errorf("state: scan entry: %w", err)
+		}
+		if err := json.Unmarshal([]byte(payload), &e.State); err != nil {
+			return nil, fmt.Errorf("state: parse entry: %w", err)
+		}
+		e.Origin = EntryOrigin(origin)
+		e.Revoked = revoked == 1
+		e.Recorded, _ = time.Parse(entryTimeLayout, stamp)
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 func scanUnits(rows *sql.Rows) ([]UnitState, error) {
 	var out []UnitState
 	for rows.Next() {

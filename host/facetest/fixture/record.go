@@ -26,6 +26,7 @@ type Answers struct {
 	ContextSearch SearchFacts  `json:"context_search"`
 	Status        StatusFacts  `json:"status"`
 	Check         CheckFacts   `json:"check"`
+	Nav           NavFacts     `json:"nav"`
 }
 
 // Findings is the recorded check findings, in their recorded order.

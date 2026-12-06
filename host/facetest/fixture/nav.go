@@ -1,0 +1,122 @@
+package fixture
+
+import (
+	"context"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/stretchr/testify/require"
+)
+
+// The navigation questions the faces and the server are asked about the
+// fixture, and the facts each must agree on.
+const (
+	// NavConcept is the concept whose neighbours are asked for.
+	NavConcept = "c-memory"
+	// NavPoint is the point the map zooms into.
+	NavPoint = "support/docs"
+	// NavDocument and NavBlockText find the block similar is asked about: the
+	// guide's paragraph, which uses the concept.
+	NavDocument  = "docs/guide.md"
+	NavBlockText = "content memory"
+)
+
+// NavFacts is what the navigation questions answer about the fixture, stated
+// in documents and points rather than content keys: the server keys a block by
+// the content hash it computes and the local cache by the key extraction gave
+// it, so the facts name what both hold alike.
+type NavFacts struct {
+	// ConceptUsedIn is the documents NavConcept's used_in shelf lists.
+	ConceptUsedIn []string `json:"concept_used_in"`
+	// ConceptPoints is the blocks using NavConcept, per point.
+	ConceptPoints map[string]int `json:"concept_points"`
+	// MapPoints is the map's blocks per point.
+	MapPoints map[string]int `json:"map_points"`
+	// PointDocuments is NavPoint's blocks per document.
+	PointDocuments map[string]int `json:"point_documents"`
+	// SameTerms is the documents of the blocks that use the guide paragraph's
+	// terms.
+	SameTerms []string `json:"same_terms"`
+}
+
+// NavAnswers is the four answers NavFacts are projected from.
+type NavAnswers struct {
+	Concept   *contextnav.NeighboursAnswer
+	Map       *contextnav.MapSummary
+	Zoom      *contextnav.MapSummary
+	SameTerms *contextnav.SimilarAnswer
+}
+
+// AskNav asks the navigation questions over one venue's sources, the way
+// every face does through its own entry point.
+func AskNav(t *testing.T, ctx context.Context, src contextnav.Sources) NavAnswers {
+	t.Helper()
+	var out NavAnswers
+	var err error
+	out.Concept, err = contextnav.Neighbours(ctx, src, contextnav.NeighboursRequest{
+		Node: contextnav.Ref{Kind: contextnav.KindConcept, ID: NavConcept},
+	})
+	require.NoError(t, err)
+	out.Map, err = contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{})
+	require.NoError(t, err)
+	out.Zoom, err = contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{Zoom: true, Point: NavPoint})
+	require.NoError(t, err)
+	doc, err := contextnav.Neighbours(ctx, src, contextnav.NeighboursRequest{
+		Node: contextnav.Ref{Kind: contextnav.KindDocument, ID: NavDocument},
+	})
+	require.NoError(t, err)
+	key := NavBlockKey(t, doc)
+	out.SameTerms, err = contextnav.Similar(ctx, src, contextnav.SimilarRequest{Block: key, Mode: contextnav.SimilarTerms})
+	require.NoError(t, err)
+	return out
+}
+
+// NavBlockKey finds the guide paragraph's content key in a document's
+// neighbours answer.
+func NavBlockKey(t *testing.T, doc *contextnav.NeighboursAnswer) string {
+	t.Helper()
+	for _, s := range doc.Shelves {
+		for _, it := range s.Items {
+			if it.Ref.Kind == contextnav.KindBlock && strings.Contains(it.Text, NavBlockText) {
+				return it.Ref.ID
+			}
+		}
+	}
+	t.Fatalf("no block of %s holds %q", NavDocument, NavBlockText)
+	return ""
+}
+
+// NavFactsFrom projects the four answers.
+func NavFactsFrom(a NavAnswers) NavFacts {
+	f := NavFacts{
+		ConceptUsedIn:  []string{},
+		ConceptPoints:  map[string]int{},
+		MapPoints:      map[string]int{},
+		PointDocuments: map[string]int{},
+		SameTerms:      []string{},
+	}
+	for _, s := range a.Concept.Shelves {
+		for _, it := range s.Items {
+			switch s.Relation {
+			case "used_in":
+				f.ConceptUsedIn = append(f.ConceptUsedIn, it.Document)
+			case "sits_at":
+				f.ConceptPoints[it.Ref.ID] = it.Weight
+			}
+		}
+	}
+	for _, tile := range a.Map.Tiles {
+		f.MapPoints[tile.Point] = tile.Blocks
+	}
+	for _, tile := range a.Zoom.Tiles {
+		f.PointDocuments[tile.Ref.ID] = tile.Blocks
+	}
+	for _, it := range a.SameTerms.Shelf.Items {
+		f.SameTerms = append(f.SameTerms, it.Document)
+	}
+	sort.Strings(f.ConceptUsedIn)
+	sort.Strings(f.SameTerms)
+	return f
+}

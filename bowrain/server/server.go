@@ -1919,6 +1919,9 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// Context objects: /:ws/:id/context/objects. The objects a project's
 	// context ledger is shared through, in the core/workspace layout.
 	s.registerContextObjectRoutes(g)
+	// Navigation over the project's context graph: /:ws/:id/context/neighbours,
+	// /similar and /map, the answers `kapi context` gives locally.
+	s.registerContextNavRoutes(g)
 	// Decide: the questions about a project's suggestions, answered by a
 	// member, and the workspace's queue of them.
 	s.registerRulesDecideRoutes(g)
