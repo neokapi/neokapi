@@ -37,3 +37,5 @@ export type {
   LoopDone,
   LoopRole,
 } from "./GatedLoopDiagram";
+export { RelationGraphDiagram } from "./RelationGraphDiagram";
+export type { RelationGraphDiagramProps, RelationNode, RelationEdge } from "./RelationGraphDiagram";

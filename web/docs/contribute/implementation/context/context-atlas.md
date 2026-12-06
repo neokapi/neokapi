@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: Context atlas
-description: Implementation note for C-11. The kapi-context-atlas JSON document that `kapi context atlas --json` prints and the desktop's Explore view draws, field by field, with how the host builds each part and which data it omits.
+description: Implementation note for C-06 and C-11. The kapi-context-atlas JSON document that `kapi context atlas --json` prints and the desktop's Explore view draws, field by field, with how the host builds each part and which data it omits.
 keywords: [context atlas, kapi context atlas, axes, places, gazetteer, geometry, map, history, events, content cells, JSON contract, implementation note]
 ---
 
@@ -15,6 +15,8 @@ it differs, an effective time. `host.App.ContextAtlas` builds the document,
 it. The field names below are the contract between these three. See
 [C-11](/contribute/architecture/context/c-11-context-operations#the-atlas-reads-the-whole-context-at-once)
 for how the atlas relates to the other context operations,
+[C-06](/contribute/architecture/context/c-06-retrieval#the-atlas-reads-the-whole-context)
+for how it relates to the retrieval primitives and navigation,
 [C-02](/contribute/architecture/context/c-02-coordinates-and-governance#declared-axes-can-be-typed)
 for typed axes, and [C-12](/contribute/architecture/context/c-12-places) for
 the places a geo axis holds.
@@ -183,6 +185,7 @@ that instant. Before the first entry, the record does not exist.
 | `note` | an operation carrying prose | the operation id | as above |
 | `memory` | an operation carrying a content-memory pair | the operation id | as above |
 | `term` | a concept in the terms store | `term:<concept>` (a concept id that starts `term:` is used as it is) | `established` |
+| `import` | an `import` operation, the provenance of the rows it brought in | the operation id | as for `rule` |
 | `content` | a cell of `kapi status` coverage | `content:<collection>:<locale>:<state>` | `not-started`, `draft`, `translated`, `established`, `stale` |
 
 How each part is built:
@@ -364,6 +367,22 @@ ids that have no outline.
 A place with no outline in either file is drawn at its centroid when it has
 one, and is otherwise listed beside the map. The outlines are used only for
 drawing. Containment comes from the `within` and `of` declarations.
+
+## Navigation from the atlas
+
+:::note[Decided, not yet built]
+Navigation from an atlas record. Tracked in #4056.
+:::
+
+The atlas is a flat set of records: each sits at a point and carries its
+history, and the document holds no relation between two records. The
+navigation questions of
+[C-06](/contribute/architecture/context/c-06-retrieval#navigating-the-graph)
+supply the relations. A view that draws the atlas asks **neighbours** for the
+record a person selects and draws its typed one-hop links (a term's blocks, a
+rule's concept, a content cell's decisions); **explain** and **decision
+context** answer for a block or a decision reached that way. The mapping onto the stores is in
+[Note: Context graph](context-graph.md#navigation-over-the-graph).
 
 ## Cost
 
