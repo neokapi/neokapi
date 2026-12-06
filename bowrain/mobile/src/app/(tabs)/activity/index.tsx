@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
 import { FeedCardItem } from "../../../components/feed/FeedCard";
+import { openTouched } from "../../../components/feed/TouchedLink";
 import { QueryState } from "../../../components/List";
 import { dayLabel, deckLocaleOf, entriesOf, feedKey, useFeed } from "../../../lib/feed";
 import { useFeedEvents } from "../../../lib/feedEvents";
@@ -82,6 +83,11 @@ function ProjectFeed({ recent }: { recent: RecentProject }) {
       const locale = entry.kind === "review_summary" ? undefined : deckLocaleOf(entry);
       if (locale) {
         openLanguage(locale);
+        return;
+      }
+      // A push or a context change opens its own feed: everything it touched.
+      if (entry.kind === "push" || entry.kind === "context_change") {
+        openTouched(ws, project, entry.id);
         return;
       }
       router.push({

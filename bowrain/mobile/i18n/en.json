@@ -12,7 +12,7 @@
     "review": "Review",
     "explore": "Explore",
     "activity": "Activity",
-    "account": "Account"
+    "pinned": "Pinned"
   },
   "signIn": {
     "title": "Bowrain",
@@ -940,6 +940,17 @@
       "changed": "Changed since",
       "bulk_one": "1 more was approved in one pass and is not listed.",
       "bulk_other": "{{count, number}} more were approved in one pass and are not listed."
+    },
+    "touched": {
+      "title": "What it touched",
+      "link": "Everything it touched",
+      "open": "Open",
+      "all": "All",
+      "count_one": "{{count}} thing",
+      "count_other": "{{count}} things",
+      "countFloor_one": "At least {{count}} thing",
+      "countFloor_other": "At least {{count}} things",
+      "empty": "Nothing to list for this entry"
     }
   },
   "activity": {
@@ -1198,7 +1209,8 @@
       "document": "File",
       "voice": "Voice profile",
       "decision": "Decision",
-      "person": "Person"
+      "person": "Person",
+      "version": "Previous version"
     },
     "shelf": {
       "uses_term": "Terms in it",
@@ -1214,7 +1226,8 @@
       "decided": "Decisions",
       "holds": "Holds",
       "binds": "Voice profile",
-      "governs": "Governs"
+      "governs": "Governs",
+      "previous_versions": "Previous versions"
     },
     "weight_one": "{{count}} use",
     "weight_other": "{{count}} uses",
@@ -1239,7 +1252,17 @@
     "noBreaks": "No use reaches for a discouraged spelling",
     "noneWith": "No other term shares a block with it",
     "statBlocks": "blocks",
-    "statPlaces": "places"
+    "statPlaces": "places",
+    "cut_one": "Cut at {{count}} character",
+    "cut_other": "Cut at {{count}} characters",
+    "length_one": "{{count}} character",
+    "length_other": "{{count}} characters",
+    "overLimit_one": "{{count}} over",
+    "overLimit_other": "{{count}} over",
+    "overGuidance": "Past guidance",
+    "noVersions": "No previous version",
+    "decidedTerm": "Decided by",
+    "noOneDecided": "No one has decided this term yet"
   },
   "why": {
     "title": "Why this?",
@@ -1272,13 +1295,65 @@
     },
     "sendBack": "Send back",
     "redraft": "Re-draft",
-    "redraftUnavailable": "Re-drafting from here is not available yet",
     "status": {
       "approved": "Approved",
       "rejected": "Sent back",
       "established": "Approved",
       "translated": "Translated",
       "draft": "Draft"
+    },
+    "redraftQueued": "Re-draft queued",
+    "redraftQueuedBody": "A new {{language}} draft is on its way. It lands in review like any draft.",
+    "redraftFailed": "The re-draft could not be queued"
+  },
+  "pinned": {
+    "title": "Pinned",
+    "pickTitle": "Pinned in",
+    "pickHint": "Shows the pinned collections of another project",
+    "pin": "Pin",
+    "pinned": "Pinned",
+    "pinnedIn_one": "Pinned in {{count}} collection",
+    "pinnedIn_other": "Pinned in {{count}} collections",
+    "pinTitle": "Pin to a collection",
+    "items_one": "{{count}} item",
+    "items_other": "{{count}} items",
+    "newCollection": "New collection",
+    "namePlaceholder": "Collection name",
+    "create": "Create",
+    "failed": "That did not go through. Try again.",
+    "shared": "Everyone in the project sees the collections.",
+    "empty": "Nothing pinned yet",
+    "none": "No pinned collections",
+    "noneBody": "Pin a block, a term or a feed item from its page, or start a collection here.",
+    "collection": "Collection",
+    "team": "Shared with the team",
+    "gone": "This collection is no longer there",
+    "batch": "Start a review batch",
+    "batchUnavailable": "Starting a review batch from a collection is not available yet",
+    "previewChange": "Preview a change",
+    "previewNeedsTerm": "Pin a term to preview a change to it",
+    "share": "Share",
+    "shareMessage": "{{name}}: {{link}}",
+    "rename": "Rename",
+    "save": "Save",
+    "delete": "Delete",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteBody": "The collection goes for everyone in the project. The pinned things stay where they are.",
+    "refused": "Only the collection's creator or a project manager can rename or delete it",
+    "emptyBody": "Pin a block, a term or a feed item from its page.",
+    "unpin": "Unpin",
+    "preview": {
+      "title": "Preview a change",
+      "term": "Term",
+      "insteadLabel": "Say instead",
+      "insteadPlaceholder": "The wording to use instead",
+      "run": "Preview",
+      "notEvaluated": "The server cannot evaluate this change here",
+      "blocks": "blocks",
+      "wouldStale": "approvals would go stale",
+      "collections": "collections",
+      "tokens": "tokens to re-draft",
+      "localeLine": "{{would}} would go stale · {{already}} already stale"
     }
   }
 }

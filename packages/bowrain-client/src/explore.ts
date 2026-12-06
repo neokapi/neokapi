@@ -10,8 +10,11 @@
  */
 
 import type {
+  BlockContent,
   DecisionContextAnswer,
   ExplainAnswer,
+  FeedTouched,
+  ImpactAnswer,
   MapSummary,
   NavItem,
   NeighboursAnswer,
@@ -19,8 +22,17 @@ import type {
   SimilarAnswer,
   SimilarMode,
 } from "@neokapi/context-explorer/types.ts";
+import type { PinnedCollection } from "@neokapi/context-explorer/pinned.ts";
 
 export type {
+  BlockContent,
+  BlockLimit,
+  ContentText,
+  FeedTouched,
+  ImpactAnswer,
+  RedraftResult,
+  ResolvedLimit,
+  ShelfKind,
   ContextChange,
   DecisionContextAnswer,
   ExplainAnswer,
@@ -39,6 +51,11 @@ export type {
   SimilarMode,
   TileHealth,
 } from "@neokapi/context-explorer/types.ts";
+export type {
+  PinnedCollection,
+  PinnedItem,
+  PinnedItemInput,
+} from "@neokapi/context-explorer/pinned.ts";
 
 /** One page of a shelf, as the neighbours route pages it. */
 export interface ShelfQuery {
@@ -131,11 +148,47 @@ export function shelfFromServer(raw: Shelf | null | undefined): Shelf {
   };
 }
 
+function contentFromServer(raw: BlockContent | null | undefined): BlockContent | undefined {
+  if (!raw?.source) return undefined;
+  return { source: raw.source, targets: raw.targets ?? [], cap: raw.cap ?? 0 };
+}
+
 export function neighboursFromServer(raw: NeighboursAnswer | null | undefined): NeighboursAnswer {
   return {
     subject: item(raw?.subject),
+    content: contentFromServer(raw?.content),
+    limits: raw?.limits ?? undefined,
     shelves: (raw?.shelves ?? []).map(shelfFromServer),
     notes: raw?.notes ?? [],
+  };
+}
+
+/** What a feed entry touched, with its items filled. */
+export function touchedFromServer(raw: FeedTouched | null | undefined, entry: string): FeedTouched {
+  return {
+    entry: raw?.entry ?? entry,
+    kind: raw?.kind ?? "",
+    total: raw?.total ?? 0,
+    floor: raw?.floor,
+    offset: raw?.offset,
+    items: (raw?.items ?? []).map(item),
+    notes: raw?.notes ?? [],
+  };
+}
+
+/** A pinned collection with its items filled. */
+export function pinnedFromServer(raw: PinnedCollection): PinnedCollection {
+  return { ...raw, items: raw.items ?? [] };
+}
+
+/** A proposed change's impact with its lists filled. */
+export function impactFromServer(raw: ImpactAnswer): ImpactAnswer {
+  return {
+    ...raw,
+    locales: raw.locales ?? [],
+    scopes: (raw.scopes ?? []).map((s) => ({ ...s, locales: s.locales ?? [] })),
+    unavailable: raw.unavailable ?? [],
+    notes: raw.notes ?? [],
   };
 }
 

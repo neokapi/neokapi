@@ -6,6 +6,7 @@ import type {
   NodeKind,
   RelationSubject,
   Shelf as ShelfData,
+  ShelfKind,
 } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { TFunction } from "i18next";
@@ -19,7 +20,7 @@ import { useLargeText } from "../../lib/textScale";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
-const KIND_ICON: Record<NodeKind, IconName> = {
+const KIND_ICON: Record<ShelfKind, IconName> = {
   block: "reorder-three-outline",
   concept: "pricetag-outline",
   point: "location-outline",
@@ -28,9 +29,10 @@ const KIND_ICON: Record<NodeKind, IconName> = {
   voice: "chatbubble-ellipses-outline",
   decision: "checkmark-done-outline",
   person: "person-outline",
+  version: "time-outline",
 };
 
-export function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number }) {
+export function KindIcon({ kind, size = 16 }: { kind: ShelfKind; size?: number }) {
   const muted = useCSSVariable("--color-muted-foreground");
   return <Ionicons name={KIND_ICON[kind] ?? "ellipse-outline"} size={size} color={String(muted)} />;
 }
@@ -150,6 +152,33 @@ export function ItemCard({
   const { large, lines } = useLargeText();
   const title = itemTitle(item, t("explore.projectDefault"));
   const facts = itemFacts(item, t);
+  // A previous version is listed, never stepped to: its translation, then
+  // the source it translated.
+  if ((item.ref.kind as ShelfKind) === "version") {
+    return (
+      <View
+        testID="explore-item-version"
+        accessible
+        style={{ width }}
+        className="bg-card border-border min-h-24 gap-1.5 rounded-2xl border p-3.5"
+      >
+        <View className="flex-row items-center gap-1.5">
+          <KindIcon kind="version" />
+          <Text className="text-muted-foreground text-xs uppercase">
+            {[t("explore.kind.version"), item.locale].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+        <Text className="text-foreground text-base" numberOfLines={large ? lines + 1 : 3}>
+          {item.target || item.text || ""}
+        </Text>
+        {item.text && item.target ? (
+          <Text className="text-muted-foreground text-sm" numberOfLines={large ? lines : 2}>
+            {item.text}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
   return (
     <Pressable
       testID={`explore-item-${item.ref.kind}`}

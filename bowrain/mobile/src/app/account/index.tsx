@@ -8,14 +8,14 @@ import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { Avatar } from "../../../components/feed/Avatar";
-import { Cell, Section } from "../../../components/Grouped";
-import { appInfo, type AppInfo } from "../../../lib/appInfo";
-import { APPEARANCES, setAppearance, useAppearance } from "../../../lib/appearance";
-import { useAuth } from "../../../lib/auth";
-import { queuedDecisions } from "../../../lib/decisions";
-import { useProfile } from "../../../lib/profile";
-import { serverHost } from "../../../lib/serverChoice";
+import { Avatar } from "../../components/feed/Avatar";
+import { Cell, Section } from "../../components/Grouped";
+import { appInfo, type AppInfo } from "../../lib/appInfo";
+import { APPEARANCES, setAppearance, useAppearance } from "../../lib/appearance";
+import { useAuth } from "../../lib/auth";
+import { queuedDecisions } from "../../lib/decisions";
+import { useProfile } from "../../lib/profile";
+import { serverHost } from "../../lib/serverChoice";
 
 const APPEARANCE_ICONS = { system: "contrast", light: "sunny", dark: "moon" } as const;
 

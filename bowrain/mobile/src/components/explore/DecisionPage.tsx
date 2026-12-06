@@ -1,9 +1,12 @@
 // A decision's page: the decision, then the context it was made under beside
 // the context now (GET /:ws/:id/context/decision). When the two differ, the
-// card reads as stale and offers Send back, which opens the language's deck
-// so the translation can be reviewed again, and Re-draft. The server has no
-// re-draft action yet, so Re-draft is shown and disabled. Below the card,
-// the decision's shelves as the server answers them.
+// card reads as stale. Every decision offers Send back, which opens the
+// language's deck so the translation can be reviewed again, and Re-draft,
+// which asks the
+// server to draft the block again into that language under the context in
+// force now (POST /:ws/:id/context/redraft); the new draft lands in review
+// like any draft. Below the card, the decision's shelves as the server
+// answers them.
 import type {
   DecisionContextAnswer,
   GoverningContext,
@@ -11,7 +14,7 @@ import type {
   ProjectScope,
   RelationSubject,
 } from "@neokapi/bowrain-client";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -67,6 +70,14 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
   const d = ctx.decision;
   const locale = d.variant;
   const at = d.at ? new Date(d.at).toLocaleDateString(i18n.language) : "";
+  const { client } = useAuth();
+  const redraft = useMutation({
+    mutationFn: () =>
+      client.redraft(scope, {
+        decision: ctx.subject.ref.id || `${d.document}|${d.unit}|${d.variant}`,
+      }),
+  });
+  const queued = redraft.isSuccess;
   return (
     <View
       testID="decision-card"
@@ -117,7 +128,7 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
           })}
         </View>
       ) : null}
-      {stale ? (
+      {locale ? (
         <View className="flex-row gap-3 pt-1">
           <Pressable
             testID="decision-send-back"
@@ -138,16 +149,28 @@ function StaleCard({ scope, ctx }: { scope: ProjectScope; ctx: DecisionContextAn
           <Pressable
             testID="decision-redraft"
             accessibilityRole="button"
-            accessibilityState={{ disabled: true }}
-            accessibilityHint={t("decision.redraftUnavailable")}
-            disabled
-            className="bg-primary min-h-11 flex-1 items-center justify-center rounded-full px-4 opacity-40"
+            accessibilityState={{ disabled: queued || redraft.isPending }}
+            disabled={queued || redraft.isPending}
+            onPress={() => redraft.mutate()}
+            className={`bg-primary min-h-11 flex-1 flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-80 ${
+              queued ? "opacity-60" : ""
+            }`}
           >
+            {redraft.isPending ? <ActivityIndicator color="white" /> : null}
             <Text className="text-primary-foreground text-base font-semibold">
-              {t("decision.redraft")}
+              {queued ? t("decision.redraftQueued") : t("decision.redraft")}
             </Text>
           </Pressable>
         </View>
+      ) : null}
+      {queued ? (
+        <Text testID="decision-redraft-queued" className="text-foreground text-sm">
+          {t("decision.redraftQueuedBody", { language: languageLabel(locale, i18n.language) })}
+        </Text>
+      ) : redraft.isError ? (
+        <Text testID="decision-redraft-failed" className="text-reject text-sm">
+          {t("decision.redraftFailed")}
+        </Text>
       ) : null}
     </View>
   );

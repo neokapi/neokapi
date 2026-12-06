@@ -3,14 +3,7 @@
 // loads.
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  Animated,
-  Pressable,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { AccessibilityInfo, Animated, Text, useWindowDimensions, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 

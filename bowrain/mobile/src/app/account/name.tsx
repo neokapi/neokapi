@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { useProfile, useSetName } from "../../../lib/profile";
+import { useProfile, useSetName } from "../../lib/profile";
 
 /** The longest name the server takes, in characters. */
 const MAX_NAME = 80;

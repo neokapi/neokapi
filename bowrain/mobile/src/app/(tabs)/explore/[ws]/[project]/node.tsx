@@ -23,6 +23,7 @@ import { DecisionPage } from "../../../../../components/explore/DecisionPage";
 import { ExploreMap } from "../../../../../components/explore/ExploreMap";
 import { NodeShelves } from "../../../../../components/explore/NodeShelves";
 import { KindIcon, Trail, type TrailChip } from "../../../../../components/explore/parts";
+import { PinButton } from "../../../../../components/explore/PinButton";
 import { TermPage } from "../../../../../components/explore/TermPage";
 import { QueryState } from "../../../../../components/List";
 import {
@@ -176,7 +177,12 @@ export default function NodeScreen() {
               node={node}
               answer={{ ...answer.data, subject }}
               onOpen={open}
-              actions={<WhyLink onPress={() => openWhy(ws, project, { block: parsed.id })} />}
+              actions={
+                <View className="flex-row flex-wrap items-center gap-4">
+                  <PinButton scope={scope} subject={{ ...subject.ref, label: subject.text }} />
+                  <WhyLink onPress={() => openWhy(ws, project, { block: parsed.id })} />
+                </View>
+              }
             />
           ) : kind === "decision" ? (
             <DecisionPage

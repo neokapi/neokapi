@@ -32,6 +32,7 @@ import {
 } from "../../../components/explore/ExploreMap";
 import { Chip, KindIcon } from "../../../components/explore/parts";
 import { QueryState } from "../../../components/List";
+import { ProjectButton } from "../../../components/ProjectPicker";
 import { needsALook, openNode, tileRef, useExploreMap, useTermSearch } from "../../../lib/explore";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { useRecentProject, type RecentProject } from "../../../lib/recentProject";
@@ -39,30 +40,6 @@ import { tileTone } from "@neokapi/context-explorer/explore/model.ts";
 
 function openPicker() {
   router.push("/explore/pick");
-}
-
-/** The button that names the mapped project and picks another. */
-function ProjectButton({ name }: { name: string }) {
-  const { t } = useTranslation();
-  const primary = useCSSVariable("--color-primary");
-  return (
-    <View className="flex-row px-4 pt-2">
-      <Pressable
-        testID="explore-project"
-        accessibilityRole="button"
-        accessibilityLabel={t("activity.projectLabel", { name })}
-        accessibilityHint={t("explore.pickHint")}
-        onPress={openPicker}
-        className="bg-card border-border min-h-11 max-w-full flex-row items-center gap-2 rounded-full border px-3.5 active:opacity-70"
-      >
-        <Ionicons name="folder-open-outline" size={17} color={String(primary)} />
-        <Text className="text-foreground shrink text-base font-medium" numberOfLines={1}>
-          {name}
-        </Text>
-        <Ionicons name="chevron-down" size={15} color={String(primary)} />
-      </Pressable>
-    </View>
-  );
 }
 
 /** The lenses: what the map is drawn by. Places is the one built. */
@@ -223,7 +200,12 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
       contentContainerClassName="gap-4 pb-10"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
-      <ProjectButton name={recent.name ?? recent.project} />
+      <ProjectButton
+        testID="explore-project"
+        name={recent.name ?? recent.project}
+        hint={t("explore.pickHint")}
+        onPress={openPicker}
+      />
       <TermSearch recent={recent} />
       <Lenses />
       {map.data ? (

@@ -19,6 +19,7 @@ import { Avatar } from "../../../../../components/feed/Avatar";
 import { Chip, ChipRow } from "../../../../../components/feed/parts";
 import { Preview } from "../../../../../components/feed/Preview";
 import { ReviewDecisions } from "../../../../../components/feed/ReviewDecisions";
+import { TOUCHED_KINDS, TouchedLink } from "../../../../../components/feed/TouchedLink";
 import {
   actionOf,
   actorLabel,
@@ -331,6 +332,10 @@ export default function FeedEntryDetail() {
           <Preview entry={entry} onOpenLanguage={openLanguage} />
         </View>
       )}
+
+      {TOUCHED_KINDS.includes(entry.kind) ? (
+        <TouchedLink ws={ws} project={project} entry={entry.id} />
+      ) : null}
 
       {deckLocale ? (
         <Pressable

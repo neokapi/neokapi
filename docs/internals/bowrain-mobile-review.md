@@ -538,18 +538,28 @@ keeps its place while another is open.
 | Home | workspaces, a workspace's projects, a project's languages with what each deck holds | `/workspaces`, `/:ws/projects`, `/:ws/:id/permissions`, the deck's counts |
 | Review | every language the person may review, across projects and workspaces, where anything waits, most waiting first | `GET /auth/me/review` (below) |
 | Explore | the map of the project the person last opened: its places (product and channel) sized by blocks and outlined by state, a "Needs a look" shelf, and a term search. Each thing opened gets a page: its card, the trail of places above it, and a shelf per kind of connection | `GET /:ws/:id/context/map`, `.../neighbours`, `.../similar`, `.../explain`, `GET /:ws/concepts?q=`, `GET /:ws/context/concepts/:cid/projects` |
-| Activity | the feed of the project the person last opened; a button at the top picks another. A review entry opens on its decisions, with Undo on the reader's own | `GET /:ws/:id/feed`, `GET /:ws/:id/feed/:entry/decisions` |
-| Account | the person and the name they show under, the account page on the server, the server, appearance, the version and update, sign-out | `GET` and `PATCH /auth/me`, expo-application, expo-updates |
+| Activity | the feed of the project the person last opened; a button at the top picks another. A review entry opens on its decisions, with Undo on the reader's own; a push or a context change opens its own feed of everything it touched, with Open, More like this and Pin on each item | `GET /:ws/:id/feed`, `GET /:ws/:id/feed/:entry/decisions`, `GET /:ws/:id/feed/:entry/touched` |
+| Pinned | the team's pinned collections in the project the person last opened; a collection's items, Preview a change to a pinned term, Share, Rename and Delete | `GET`, `POST`, `PATCH` and `DELETE /:ws/:id/context/pinned`, `GET /:ws/:id/context/impact` |
 
 A review card and a block's page in Explore carry a "Why this?" link. It
 opens a sheet of short rows, read from `GET /:ws/:id/context/explain` and the
 block's shelves: the voice profile in force, the terms in the block, the
 length limit, what is kept as is, and the last decision. Each row opens that
 thing's page in Explore, and "Open in Explore" opens the block (or, from a
-review card, its file). A decision's page sets the context it was approved
-under beside the context now (`GET /:ws/:id/context/decision`); when they
-differ, Send back opens the language's deck. Re-draft is shown disabled until
-the server offers a re-draft action.
+review card that carries no content key, its file). A decision's page sets
+the context it was approved under beside the context now (`GET
+/:ws/:id/context/decision`), and reads as stale when they differ. Send back
+opens the language's deck, and Re-draft queues a new draft of the block in
+that language (`POST /:ws/:id/context/redraft`), which lands in review like
+any draft.
+
+A block's page shows the source and each translation as the server sends
+them, capped at 2,000 characters and marked when cut, and each edition's
+length against the limit it is held to. The server judges the length: over a
+hard limit reads in red with how far over, past the surface's guidance only
+in amber. A block, a term and an item a feed entry touched each carry a Pin
+button, which pins the node to one of the project's collections or starts a
+new one with it. Every collection is the team's.
 
 The deck is not in a tab. It opens over the tab bar from Home, Review or an
 Activity card, because a reviewer needs the whole screen for the card and
@@ -569,9 +579,8 @@ made carries `viewer: true`, and the app words it in the second person: "You
 approved 2". A key with a `_you` variant in the catalog is read for those
 ("You have translations waiting"), and every other key reads as it is.
 
-Account is reached from its tab only; Home carries no second way in. The tab
-bar shows a system symbol for Account: a native tab icon is an image or a
-symbol, and the initials are neither. The feed draws a person as their
+The account screen opens from the person's avatar in the Home header; it
+has no tab. The feed draws a person as their
 initials in a colour fixed by their user id. An email address gives the
 initials of the part before the @.
 

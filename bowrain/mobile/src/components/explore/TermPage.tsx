@@ -11,6 +11,7 @@ import { pointName, useConceptUses } from "../../lib/explore";
 import { languageLabel } from "../../lib/feed";
 import { PagedShelf } from "./NodeShelves";
 import { KindIcon } from "./parts";
+import { PinButton } from "./PinButton";
 
 function SectionHeader({ title, count }: { title: string; count?: number }) {
   return (
@@ -153,6 +154,7 @@ export function TermPage({
   const where = shelfOf(answer.shelves, "sits_at");
   const withIt = shelfOf(answer.shelves, "used_with");
   const usedIn = shelfOf(answer.shelves, "used_in");
+  const decidedBy = shelfOf(answer.shelves, "decided_by");
   const name = subject.ref.label || subject.ref.id;
   return (
     <View className="gap-1">
@@ -183,6 +185,7 @@ export function TermPage({
             </View>
           ) : null}
         </View>
+        <PinButton scope={scope} subject={{ ...subject.ref, label: name }} />
       </View>
       <WhereUsed answer={answer} onOpen={onOpen} />
       <BreaksTheTerm scope={scope} concept={subject.ref.id} onOpen={onOpen} />
@@ -194,6 +197,17 @@ export function TermPage({
           shelf={withIt}
           onOpen={onOpen}
           empty={t("explore.noneWith")}
+        />
+      ) : null}
+      {decidedBy ? (
+        <PagedShelf
+          scope={scope}
+          node={node}
+          subject="concept"
+          shelf={decidedBy}
+          onOpen={onOpen}
+          title={t("explore.decidedTerm")}
+          empty={t("explore.noOneDecided")}
         />
       ) : null}
       {usedIn ? (
