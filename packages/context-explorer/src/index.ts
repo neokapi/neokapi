@@ -47,6 +47,7 @@ export type {
   PinnedListAnswer,
   RenamePinnedInput,
 } from "./pinned";
+export { collectionsHolding, holdsNode, pinnedBlocks, pinnedRef } from "./pinned";
 
 // ── The scope tuple and its `context://` addresses ──
 export {
@@ -141,6 +142,10 @@ export type { DecisionFocusProps } from "./explore/DecisionFocus";
 export { ImpactPreview } from "./explore/ImpactPreview";
 export type { ImpactPreviewProps } from "./explore/ImpactPreview";
 export type { NodeCardProps } from "./explore/NodeCard";
+export { PinMenu } from "./explore/PinMenu";
+export type { PinMenuProps } from "./explore/PinMenu";
+export { PinnedCollections } from "./explore/PinnedCollections";
+export type { PinnedCollectionsProps } from "./explore/PinnedCollections";
 export { KIND_ICON, kindLabel, shelfTitle } from "./explore/labels";
 export {
   bars,

@@ -91,4 +91,5 @@ export {
   RefreshCw,
   ListChecks,
   Map as MapIcon,
+  Pin,
 } from "lucide-react";

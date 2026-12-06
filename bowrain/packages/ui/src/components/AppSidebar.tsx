@@ -40,6 +40,7 @@ import {
   Plug,
   FolderOpen,
   ListChecks,
+  Pin,
 } from "./icons";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { MobileWorkspaceSwitcher } from "./MobileWorkspaceSwitcher";
@@ -97,6 +98,7 @@ export type ProjectView =
   | "automations"
   | "runs"
   | "feed"
+  | "pinned"
   | "connectors";
 
 export type SidebarContext =
@@ -124,6 +126,8 @@ export type SidebarContext =
       onOpenRuns?: () => void;
       /** The project feed: how the project changed, newest first. */
       onOpenFeed?: () => void;
+      /** The project's pinned collections, shared with its team. */
+      onOpenPinned?: () => void;
       onOpenConnectors?: () => void;
     };
 
@@ -226,6 +230,7 @@ export const projectSubNavConfig = (
     { id: "automations", label: t("Automations"), icon: <Sparkles />, on: ctx.onOpenAutomations },
     { id: "runs", label: t("Runs"), icon: <Rocket />, on: ctx.onOpenRuns },
     { id: "feed", label: t("Activity"), icon: <Activity />, on: ctx.onOpenFeed },
+    { id: "pinned", label: t("Pinned"), icon: <Pin />, on: ctx.onOpenPinned },
     { id: "connectors", label: t("Connectors"), icon: <Plug />, on: ctx.onOpenConnectors },
   ]
     .filter((item) => item.on)
@@ -244,6 +249,7 @@ export function openProjectSection(
     automations: ctx.onOpenAutomations,
     runs: ctx.onOpenRuns,
     feed: ctx.onOpenFeed,
+    pinned: ctx.onOpenPinned,
     connectors: ctx.onOpenConnectors,
   }[id];
   run?.();

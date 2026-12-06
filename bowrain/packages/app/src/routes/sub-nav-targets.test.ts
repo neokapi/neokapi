@@ -58,6 +58,7 @@ describe("project section destinations", () => {
     onOpenAutomations: noop,
     onOpenRuns: noop,
     onOpenFeed: noop,
+    onOpenPinned: noop,
     onOpenConnectors: noop,
   }).map((item) => item.id);
 
