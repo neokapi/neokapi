@@ -214,8 +214,11 @@ type ModelUsage struct {
 	CallCount    int64  `json:"call_count"`
 }
 
-// GetUsageByModel returns token usage grouped by model and operation for a workspace.
-// Uses workspace_id (aligned with billing system) with fallback to workspace_slug.
+// GetUsageByModel returns token usage grouped by model and operation for the
+// workspace with id workspaceID. A row is matched by its workspace id; a
+// legacy row recorded with no workspace id is matched by the slug the
+// workspace has, resolved from the id, so a slug that spells another
+// workspace's id never reads that workspace's usage.
 func (s *QuotaStoreDB) GetUsageByModel(ctx context.Context, workspaceID string, from, to time.Time) ([]ModelUsage, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT model, operation,
@@ -224,7 +227,9 @@ func (s *QuotaStoreDB) GetUsageByModel(ctx context.Context, workspaceID string, 
 			COALESCE(SUM(total_tokens), 0),
 			COUNT(*)
 		 FROM ai_usage
-		 WHERE (workspace_id = $1 OR workspace_slug = $1) AND created_at >= $2 AND created_at < $3
+		 WHERE (workspace_id = $1
+		        OR (workspace_id = '' AND workspace_slug = (SELECT slug FROM workspaces WHERE id = $1)))
+		   AND created_at >= $2 AND created_at < $3
 		 GROUP BY model, operation
 		 ORDER BY SUM(total_tokens) DESC`,
 		workspaceID, from, to)

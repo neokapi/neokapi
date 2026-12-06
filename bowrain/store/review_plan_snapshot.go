@@ -135,6 +135,9 @@ func (s *PostgresStore) ReleaseReviewPlanSnapshot(ctx context.Context, claim pla
 }
 
 // MarkReviewPlanSnapshotsChanged implements platstore.ReviewPlanSnapshotStore.
+// workspaces are workspace ids. A snapshot is matched by its workspace id; a
+// legacy row with no workspace id is matched by the slug the workspace has,
+// resolved from the id, so a slug never reaches another workspace's rows.
 func (s *PostgresStore) MarkReviewPlanSnapshotsChanged(ctx context.Context, projectIDs, workspaces []string) error {
 	if len(projectIDs) == 0 && len(workspaces) == 0 {
 		return nil
@@ -148,7 +151,8 @@ func (s *PostgresStore) MarkReviewPlanSnapshotsChanged(ctx context.Context, proj
 	if _, err := s.db.ExecContext(ctx, `
 		UPDATE review_plan_snapshots
 		   SET dirty_seq = dirty_seq + 1, dirty_at = NOW(), first_dirty_at = COALESCE(first_dirty_at, NOW())
-		 WHERE project_id = ANY($1) OR workspace_id = ANY($2) OR workspace_slug = ANY($2)`,
+		 WHERE project_id = ANY($1) OR workspace_id = ANY($2)
+		    OR (workspace_id = '' AND workspace_slug IN (SELECT slug FROM workspaces WHERE id = ANY($2)))`,
 		projectIDs, workspaces); err != nil {
 		return fmt.Errorf("mark review plan snapshots changed: %w", err)
 	}
