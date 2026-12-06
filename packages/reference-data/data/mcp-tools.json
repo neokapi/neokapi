@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T08:38:35Z",
+  "generatedAt": "2026-12-06T14:40:08Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -263,6 +263,74 @@
       ]
     },
     {
+      "name": "context_map",
+      "description": "Lay the project's content out on its points (product and channel): block counts and health per point. Set `zoom` with `point` to lay one point out by document or by kind. A health measure the project cannot answer is named in `unavailable` rather than reported as zero.",
+      "surface": "explore",
+      "params": [
+        {
+          "name": "by",
+          "type": "string",
+          "required": false,
+          "description": "how a zoomed point is grouped: document (default) or kind"
+        },
+        {
+          "name": "point",
+          "type": "string",
+          "required": false,
+          "description": "the point to zoom into, written product/channel; empty is the project default"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+        },
+        {
+          "name": "zoom",
+          "type": "boolean",
+          "required": false,
+          "description": "lay out one point instead of the whole project"
+        }
+      ]
+    },
+    {
+      "name": "context_neighbours",
+      "description": "Walk the project's context graph one step from a node. `node` is kind:id: block:\u003ccontent key\u003e, concept:\u003cid\u003e (or term:\u003cid\u003e), point:\u003cprofile/channel\u003e (point: alone is the project default), collection:\u003cname\u003e, document:\u003cpath\u003e, voice:\u003cname\u003e, decision:\u003cdocument|unit|variant\u003e or person:\u003cactor\u003e. The answer lists one shelf per kind of connection with its count and a page of items; each item's `ref` is the node to step to next. Set `relation` and `offset` to page one shelf.",
+      "surface": "explore",
+      "params": [
+        {
+          "name": "node",
+          "type": "string",
+          "required": true,
+          "description": "the node to start from, as kind:id"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "description": "items per shelf (default 10, at most 100)"
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "description": "where the page of the named shelf starts"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+        },
+        {
+          "name": "relation",
+          "type": "string",
+          "required": false,
+          "description": "one shelf to page, e.g. used_in"
+        }
+      ]
+    },
+    {
       "name": "context_note",
       "description": "Record what you noticed about the writing in this project, as soon as you notice it, including wording your own text does not contain: a product, feature or plan name as written, the spelling variety, or a word chosen over a common alternative. For a name or word, pass `term` with the form found in the files and `instead_of` with the form to avoid: the split form of a one-word name, the other spelling, or the other word. kapi adds the spacing, hyphen and case variants. Say anything else, such as the spelling variety, in `text`. Give `path` and `quote` from a file that was there before you started. Leave alone, with no note, a word spelled more than one way in the files, an interface label, and wording taken from your task. When the person changes your wording, pass `from` (what you wrote), `to` (what they wrote) and `path`, and set `suggest` to also suggest the rule it implies. To take back a note of your own recorded wrongly, pass its id in `withdraw`. Every note is a suggestion: checks report it, none fails on it, and it holds only where you saw it until a person decides about it in review.",
       "surface": "writing",
@@ -455,6 +523,37 @@
           "type": "string",
           "required": false,
           "description": "the session to summarize (default: the latest session with a check run, named in chosen)"
+        }
+      ]
+    },
+    {
+      "name": "context_similar",
+      "description": "List the blocks like one block. `mode` is point (same point and kind), terms (uses the same concepts) or wording (shares its distinctive words). A wording match is approximate: show it to a person, and never decide anything on it alone.",
+      "surface": "explore",
+      "params": [
+        {
+          "name": "block",
+          "type": "string",
+          "required": true,
+          "description": "the block's content key, as block:\u003ckey\u003e or the bare key"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": true,
+          "description": "point, terms or wording"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "description": "max blocks (default 10, at most 100)"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
         }
       ]
     },

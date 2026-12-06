@@ -1488,6 +1488,63 @@
     }
   },
   {
+    "name": "context_map",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "description": "how a zoomed point is grouped: document (default) or kind",
+          "type": "string"
+        },
+        "point": {
+          "description": "the point to zoom into, written product/channel; empty is the project default",
+          "type": "string"
+        },
+        "project": {
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "type": "string"
+        },
+        "zoom": {
+          "description": "lay out one point instead of the whole project",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "name": "context_neighbours",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "description": "items per shelf (default 10, at most 100)",
+          "type": "integer"
+        },
+        "node": {
+          "description": "the node to start from, as kind:id",
+          "type": "string"
+        },
+        "offset": {
+          "description": "where the page of the named shelf starts",
+          "type": "integer"
+        },
+        "project": {
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "type": "string"
+        },
+        "relation": {
+          "description": "one shelf to page, e.g. used_in",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "context_note",
     "input_schema": {
       "additionalProperties": false,
@@ -1647,6 +1704,35 @@
           "type": "string"
         }
       },
+      "type": "object"
+    }
+  },
+  {
+    "name": "context_similar",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "description": "the block's content key, as block:\u003ckey\u003e or the bare key",
+          "type": "string"
+        },
+        "limit": {
+          "description": "max blocks (default 10, at most 100)",
+          "type": "integer"
+        },
+        "mode": {
+          "description": "point, terms or wording",
+          "type": "string"
+        },
+        "project": {
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "block",
+        "mode"
+      ],
       "type": "object"
     }
   },
