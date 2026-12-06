@@ -251,6 +251,8 @@ func mcpNavFacts(t *testing.T, p facetest.Project) facetest.NavFacts {
 	call("context_neighbours", map[string]any{"node": "document:" + fixture.NavDocument}, doc)
 	ans.SameTerms = &contextnav.SimilarAnswer{}
 	call("context_similar", map[string]any{"block": fixture.NavBlockKey(t, doc), "mode": "terms"}, ans.SameTerms)
+	ans.Block = &contextnav.NeighboursAnswer{}
+	call("context_neighbours", map[string]any{"node": "block:" + fixture.NavBlockKey(t, doc)}, ans.Block)
 	return fixture.NavFactsFrom(ans)
 }
 

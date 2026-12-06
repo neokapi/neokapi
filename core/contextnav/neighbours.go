@@ -25,9 +25,12 @@ type NeighboursRequest struct {
 
 // NeighboursAnswer is a node and its connections, one shelf per relation.
 type NeighboursAnswer struct {
-	Subject Item     `json:"subject"`
-	Shelves []Shelf  `json:"shelves"`
-	Notes   []string `json:"notes"`
+	Subject Item `json:"subject"`
+	// Content is a block's text in each language it holds, set when the node
+	// is a block.
+	Content *BlockContent `json:"content,omitempty"`
+	Shelves []Shelf       `json:"shelves"`
+	Notes   []string      `json:"notes"`
 }
 
 // coUseSample is how many of a concept's blocks are read for the terms used
@@ -111,6 +114,7 @@ func (n *nav) block(ctx context.Context, key string, ans *NeighboursAnswer) erro
 		return err
 	}
 	ans.Subject = n.src.blockItem(b, collection)
+	ans.Content = contentOf(b, n.src.SourceLocale)
 	place := n.src.placementOf(collection)
 
 	if ok, off := n.wants("uses_term"); ok {
@@ -154,6 +158,13 @@ func (n *nav) block(ctx context.Context, key string, ans *NeighboursAnswer) erro
 	}
 	if ok, off := n.wants("blessed_by"); ok {
 		shelf, err := n.decisionsOnBlock(ctx, b.Properties.File, b.ID, key, off)
+		if err != nil {
+			return err
+		}
+		ans.Shelves = append(ans.Shelves, shelf)
+	}
+	if ok, off := n.wants("previous_versions"); ok {
+		shelf, err := n.previousVersions(ctx, b, off)
 		if err != nil {
 			return err
 		}
@@ -338,6 +349,18 @@ func (n *nav) concept(ctx context.Context, id string, ans *NeighboursAnswer) err
 		if len(uses) > coUseSample {
 			shelf.Floor = true
 			shelf.Note = fmt.Sprintf("Read from the %d blocks that use it most, of %d.", coUseSample, len(uses))
+		}
+		ans.Shelves = append(ans.Shelves, shelf)
+	}
+	if ok, _ := n.wants("decided"); ok {
+		sample := uses[:min(len(uses), coUseSample)]
+		keys := make([]string, len(sample))
+		for i, u := range sample {
+			keys[i] = u.key
+		}
+		shelf, err := n.decisionsOnConcept(ctx, keys, len(uses))
+		if err != nil {
+			return err
 		}
 		ans.Shelves = append(ans.Shelves, shelf)
 	}

@@ -1828,6 +1828,7 @@ CREATE INDEX idx_translations_project_block ON ONLY public.translations USING bt
 CREATE INDEX idx_translations_project_locale ON ONLY public.translations USING btree (project_id, stream, locale, updated_at DESC)
 CREATE INDEX idx_translations_waiting ON ONLY public.translations USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
 CREATE INDEX idx_unclaimed_expires ON public.unclaimed_projects USING btree (expires_at)
+CREATE INDEX idx_unit_decisions_decider ON public.unit_decisions USING btree (project_id, stream, decided_by, decided_at DESC)
 CREATE INDEX idx_unit_decisions_item ON public.unit_decisions USING btree (project_id, stream, item_id)
 CREATE INDEX idx_unit_decisions_project ON public.unit_decisions USING btree (project_id, stream)
 CREATE INDEX idx_users_oidc_sub ON public.users USING btree (oidc_sub)

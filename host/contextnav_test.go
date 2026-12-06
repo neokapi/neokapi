@@ -124,6 +124,7 @@ func TestContextNeighboursOfAConcept(t *testing.T) {
 	require.Len(t, points.Items, 1)
 	assert.Equal(t, "support/docs", points.Items[0].Ref.ID)
 	assert.Equal(t, 2, points.Items[0].Weight)
+	assert.NotContains(t, shelf(t, ans.Shelves, "decided").Note, "does not read", "the decisions on the blocks using it come from the ledger")
 
 	assert.Equal(t, before, storeDigest(t, a, p), "neighbours wrote nothing")
 }
@@ -141,6 +142,11 @@ func TestContextNeighboursOfABlockAndPaging(t *testing.T) {
 	assert.Equal(t, "deprecated", terms.Items[0].Status, "the block reached for the retired spelling")
 	assert.Equal(t, "support/docs", shelf(t, ans.Shelves, "sits_at").Items[0].Ref.ID)
 	assert.Equal(t, 1, shelf(t, ans.Shelves, "same_document").Total, "the page's heading is its one neighbour")
+	require.NotNil(t, ans.Content, "a block's page carries its text")
+	assert.Contains(t, ans.Content.Source.Text, "translation memory")
+	assert.Equal(t, "en", ans.Content.Source.Locale)
+	assert.NotContains(t, shelf(t, ans.Shelves, "previous_versions").Note, "does not read", "the project reads its content memory's version chain")
+	assert.Empty(t, shelf(t, ans.Shelves, "blessed_by").Note, "the project reads its decision ledger")
 
 	// One shelf, paged.
 	page, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{

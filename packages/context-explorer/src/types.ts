@@ -185,6 +185,13 @@ export type NodeKind =
   | "decision"
   | "person";
 
+/**
+ * The kinds of item a shelf lists: a node, or a block's previous answer from
+ * the content memory (`version`, on the previous_versions shelf), which is
+ * listed and never stepped to.
+ */
+export type ShelfKind = NodeKind | "version";
+
 /** One occurrence of a concept in content. */
 export interface OccurrenceRow {
   concept_id: string;
@@ -273,9 +280,15 @@ export interface RelationsAnswer {
  * next, and what identifies it without stepping.
  */
 export interface NavItem {
+  /**
+   * The node to step to. An item on a `version` shelf carries kind `version`
+   * and the content-memory entry and language as its id; it is not a node.
+   */
   ref: RelationSubject;
-  /** A block's source text, shortened. */
+  /** A block's source text, shortened; for a version, the source it translated. */
   text?: string;
+  /** A previous version's approved translation. */
+  target?: string;
   document?: string;
   collection?: string;
   /** The point the item sits at, `profile/channel`; absent for the project default. */
@@ -292,9 +305,9 @@ export interface NavItem {
 
 /** One kind of connection from a node: a count and a page of items. */
 export interface Shelf {
-  /** uses_term, used_in, used_with, in_collection, sits_at, holds, governs, binds, blessed_by, blesses, decided_by, decided, same_document, same_point_kind, similar_wording, same_terms. */
+  /** uses_term, used_in, used_with, in_collection, sits_at, holds, governs, binds, blessed_by, blesses, decided_by, decided, same_document, previous_versions, same_point_kind, similar_wording, same_terms. */
   relation: string;
-  kind: NodeKind;
+  kind: ShelfKind;
   total: number;
   /** True when the venue could count only a lower bound. */
   floor?: boolean;
@@ -306,8 +319,30 @@ export interface Shelf {
 /** A node and its one-hop links, one shelf per relation. */
 export interface NeighboursAnswer {
   subject: NavItem;
+  /** A block's text in each language it holds, on a block's page. */
+  content?: BlockContent;
   shelves: Shelf[];
   notes: string[];
+}
+
+/**
+ * A block's text in each language it holds (core/contextnav BlockContent).
+ * Each text carries at most `cap` characters and says when it was cut.
+ */
+export interface BlockContent {
+  source: ContentText;
+  targets: ContentText[];
+  cap: number;
+}
+
+/** One edition of a block as plain text. */
+export interface ContentText {
+  /** The source language, or the edition key (`fr`, `fr;tone=formal`) of a translation. */
+  locale?: string;
+  text: string;
+  /** draft, translated or established, when recorded. */
+  status?: string;
+  truncated?: boolean;
 }
 
 /** The ways a block can be like another. A wording match is approximate. */

@@ -158,7 +158,8 @@ assembles from its own stores:
 | text index (`blockstore.TextSearcher`) | the FTS5 trigram over `block_texts` | the run-text match over `source_json` |
 | context graph | `graph_nodes` and `graph_edges` in `workspace.db` | the workspace graph in PostgreSQL |
 | placements | the recipe, resolved per collection (`host.RecipePlacements`) | each collection's recorded `product` and `channel` |
-| decision ledger | `unit_decision`, by unit and by actor | one row by item, unit and variant (`UnitDecisionReader`) |
+| decision ledger | `unit_decision`, by unit and by actor | `unit_decisions` joined to `items` by id: by item and unit on the ledger's key, by a handful of units, and by decider on `idx_unit_decisions_decider` (`DecisionIndexReader`) |
+| previous versions | the project's content memory, by chain key (`memory.VersionReader`) | the workspace's content memory on `idx_tm_ws_unit`, keeping the answers recorded for the project |
 | health per file | not graded yet | `TallyDecisionBasis`, one aggregate |
 | governing context before and after a change | the recipe and an in-memory copy with the change applied, folded per collection and language through the function the staleness gate uses (`host.App.governingContextAt`) | `jobs.TranslateBinding.GoverningFingerprintAt` per collection and language; term rules only |
 | approvals by governing basis | `unit_decision` in force for each `unit_view` row, grouped by file, variant, review state and basis (`state.WorkStore.GoverningTallies`) | `unit_decisions` grouped by item, variant and `governing_fingerprint` (`TallyGoverningBases`) |
@@ -169,8 +170,8 @@ What each question reads:
 
 | Question | Reads | Bound |
 | --- | --- | --- |
-| neighbours of a block | the catalog row for its key, its `uses_term` edges, its file's page, the ledger rows for its unit | one page per shelf |
-| neighbours of a concept | its incoming `uses_term` edges; the outgoing edges of up to 50 of its blocks for the terms used beside it | the concept's degree; a sampled shelf is marked `floor` |
+| neighbours of a block | the catalog row for its key, its `uses_term` edges, its file's page, the ledger rows for its unit, the version chain of its structural key | one page per shelf; each text in `content` up to 2,000 characters |
+| neighbours of a concept | its incoming `uses_term` edges; the outgoing edges of up to 50 of its blocks for the terms used beside it, and the ledger rows on those blocks | the concept's degree; a sampled shelf is marked `floor` |
 | neighbours of a point, collection, file or voice | the placements and one grouped catalog count | one aggregate |
 | neighbours of a decision or person | the ledger rows of one unit, or a page of one actor's entries | one page |
 | similar, point and kind | one catalog page filtered by collection and kind | one page |
@@ -180,6 +181,14 @@ What each question reads:
 | impact | one grouped catalog count; the ledger tally by basis; the governing context per distinct governance, language and recipe; up to 100 translatable blocks per re-governed collection to price a re-draft | one aggregate each, and one resolution per distinct governance |
 | explain | the catalog row for a block's key, then the recipe's ladder for its file | one row and the recipe |
 | decision context | one ledger row; the project's `terms.write` and `voice.write` operations, folded up to the decision's instant; one archived voice revision; the context operations since the decision | the project's terms and voice writes, a page of operations |
+
+A block's page carries `content`: the source and each translation the block
+holds, as plain text, each cut at `contextnav.ContentRunes` (2,000 characters)
+and marked `truncated` when cut. List items keep the 120-character source in
+`text`. The `previous_versions` shelf lists the answers the content memory holds
+for the block's structural key, one item per translation (`kind: version`,
+with the prior source in `text` and the approved translation in `target`),
+and leaves out the answer the block holds now.
 
 Term uses come from the `uses_term` edges, as of the last extraction, the same
 reading every other surface reports a usage count from. A health measure a

@@ -86,6 +86,8 @@ func TestFaceParity_CLIMatchesTheRecord(t *testing.T) {
 		doc := &contextnav.NeighboursAnswer{}
 		verb(doc, "neighbours", "document:"+facefixture.NavDocument)
 		verb(ans.SameTerms, "similar", "block:"+facefixture.NavBlockKey(t, doc), "--mode", "terms")
+		ans.Block = &contextnav.NeighboursAnswer{}
+		verb(ans.Block, "neighbours", "block:"+facefixture.NavBlockKey(t, doc))
 		assert.Equal(t, want.Nav, facefixture.NavFactsFrom(ans))
 	})
 
