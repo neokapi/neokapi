@@ -189,7 +189,7 @@ func (a *App) resolveTextCheckContext(ctx context.Context, projectPath, contextP
 		return fmt.Errorf("resolve context_path voice: %w", err)
 	}
 	defer voice.close()
-	vocab, err := a.newCheckTerms(cmd)
+	vocab, err := a.newCheckTerms(ctx, cmd)
 	if err != nil {
 		return fmt.Errorf("resolve context_path terms: %w", err)
 	}
@@ -253,7 +253,7 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		}
 		defer voice.close()
 	}
-	vocab, err := a.newCheckTerms(cmd)
+	vocab, err := a.newCheckTerms(ctx, cmd)
 	if err != nil {
 		return nil, check.Report{}, err
 	}
@@ -423,7 +423,7 @@ func (a *App) checkDiffMCP(ctx context.Context, cmd Command, recipe string, in c
 		defer voice.close()
 		run.voice = voice
 	}
-	if run.vocab, err = a.newCheckTerms(cmd); err != nil {
+	if run.vocab, err = a.newCheckTerms(ctx, cmd); err != nil {
 		return nil, check.Report{}, err
 	}
 	report, err := a.runDiffCheck(ctx, run)

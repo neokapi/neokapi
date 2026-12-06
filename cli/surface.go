@@ -122,7 +122,7 @@ the store as it was. Your editor is $VISUAL, or $EDITOR when $VISUAL is unset.`,
 			if err != nil {
 				return err
 			}
-			after, err := host.EditInEditor(cmd, "surface-"+args[0]+"-*.yaml", before)
+			after, err := editInEditor(cmd, "kapi-surface-"+args[0]+"-*.yaml", before)
 			if err != nil {
 				return err
 			}
@@ -144,6 +144,28 @@ the store as it was. Your editor is $VISUAL, or $EDITOR when $VISUAL is unset.`,
 	AddProjectFlag(cmd)
 	output.AddFlags(cmd.Flags())
 	return cmd
+}
+
+// editInEditor writes data to a temporary file outside the project, opens the
+// person's editor on it, and returns what they saved. The file is removed.
+func editInEditor(cmd *cobra.Command, pattern string, data []byte) ([]byte, error) {
+	f, err := os.CreateTemp("", pattern)
+	if err != nil {
+		return nil, fmt.Errorf("open a file to edit: %w", err)
+	}
+	path := f.Name()
+	defer func() { _ = os.Remove(path) }()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("write the profile to edit: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return nil, fmt.Errorf("write the profile to edit: %w", err)
+	}
+	if err := host.OpenInEditor(cmd.Context(), cmd, path); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
 }
 
 func newSurfaceListCmd(a *App) *cobra.Command {

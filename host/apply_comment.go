@@ -433,7 +433,7 @@ func (a *App) checkWrittenComments(ctx context.Context, cmd Command, file, diff,
 		return check.Report{}, err
 	}
 	defer voice.close()
-	vocab, err := a.newCheckTerms(cmd)
+	vocab, err := a.newCheckTerms(ctx, cmd)
 	if err != nil {
 		return check.Report{}, err
 	}

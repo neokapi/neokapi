@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -354,27 +353,10 @@ func (a *App) SetAllowance(cmd Command, lang, percent string, remove bool) (Surf
 	return SurfaceChange{Action: "allowance", Language: lang, Allowance: &v}, nil
 }
 
-// EditInEditor writes data to a temporary file named by pattern, opens the
-// person's editor on it ($VISUAL, then $EDITOR), and returns what they saved.
-// The temporary file is removed.
-func EditInEditor(cmd Command, pattern string, data []byte) ([]byte, error) {
-	f, err := os.CreateTemp("", pattern)
-	if err != nil {
-		return nil, err
-	}
-	path := f.Name()
-	defer func() { _ = os.Remove(path) }()
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		return nil, err
-	}
-	if err := f.Close(); err != nil {
-		return nil, err
-	}
-	if err := openInEditor(CmdContext(cmd), cmd, path); err != nil {
-		return nil, err
-	}
-	return os.ReadFile(path)
+// OpenInEditor runs the person's editor ($VISUAL, then $EDITOR) over path and
+// waits for it.
+func OpenInEditor(ctx context.Context, cmd Command, path string) error {
+	return openInEditor(ctx, cmd, path)
 }
 
 // SurfaceTemplate is the commented document `kapi context surface new` writes. It

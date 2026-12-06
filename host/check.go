@@ -809,7 +809,7 @@ func (a *App) newCheckResolution(cmd Command, execution *checkExecution) (*check
 	// The vocabulary decided for the project travels with the profile: a term
 	// retired in the project's terms is a finding here, not only in retrieval.
 	// Resolved per file for the same reason the profile is; see checkTerms.
-	vocab, err := a.newCheckTerms(cmd)
+	vocab, err := a.newCheckTerms(CmdContext(cmd), cmd)
 	if err != nil {
 		voice.close()
 		return nil, err
@@ -1880,7 +1880,7 @@ type checkTerms struct {
 // newCheckTerms builds the resolver for one run. Outside a project the
 // vocabulary is the terms store the invocation names with --termstore, and with
 // none the resolver answers nil for every file.
-func (a *App) newCheckTerms(cmd Command) (*checkTerms, error) {
+func (a *App) newCheckTerms(ctx context.Context, cmd Command) (*checkTerms, error) {
 	named, err := a.namedTermsStore(cmd)
 	if err != nil {
 		return nil, err
@@ -1896,7 +1896,7 @@ func (a *App) newCheckTerms(cmd Command) (*checkTerms, error) {
 	// The project is this run's own, and the run asks about each file's
 	// point several times over.
 	proj.MemoizeClaims()
-	t := a.checkTermsAt(CmdContext(cmd), cmd, projectPath, proj)
+	t := a.checkTermsAt(ctx, cmd, projectPath, proj)
 	t.named = named
 	return t, nil
 }
@@ -2012,7 +2012,7 @@ func (t *checkTerms) coordinatesAt(point project.GovernancePoint) (map[string]st
 // silent about every term the project itself retired, which is a different
 // answer about the same file.
 func (a *App) ProjectTermsForFile(ctx context.Context, cmd Command, file string) (terms.Terminology, error) {
-	resolver, err := a.newCheckTerms(cmd)
+	resolver, err := a.newCheckTerms(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
@@ -2021,7 +2021,7 @@ func (a *App) ProjectTermsForFile(ctx context.Context, cmd Command, file string)
 
 // projectTermsAt is ProjectTermsForFile at a point the caller resolved for file.
 func (a *App) projectTermsAt(ctx context.Context, cmd Command, point project.GovernancePoint, file string) (terms.Terminology, error) {
-	resolver, err := a.newCheckTerms(cmd)
+	resolver, err := a.newCheckTerms(ctx, cmd)
 	if err != nil || resolver == nil || resolver.proj == nil {
 		return nil, err
 	}
