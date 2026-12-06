@@ -1,5 +1,5 @@
 ---
-sidebar_position: 8
+sidebar_position: 9
 title: "Voice profiles"
 description: Implementation note for C-07. The voice profile schema, the term-rule fields and case handling, shared-constraint validation and storage, profile sources, the kapi voice command tree, editing, binding and the MCP tools.
 keywords: [voice profile, term rule, constraints, kapi voice, starter packs, implementation note, neokapi]

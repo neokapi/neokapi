@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 10
 title: "Redaction"
 description: "Implementation detail behind C-10: the vault file format and its version window, redacted .kpz packages, the per-reader placement of redact and unredact, and how a model request is redacted beside the block."
 keywords: [redaction, vault, kpz, egress, placeholders, unredact, implementation, neokapi]

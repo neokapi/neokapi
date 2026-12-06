@@ -1,6 +1,6 @@
 ---
 id: context-operations
-sidebar_position: 7
+sidebar_position: 11
 title: "Context operations"
 description: "Implementation note for C-11: the operation record, how avoided forms are derived, how settling counts evidence, the review request, widening and narrowing, the as-of fold, operation ids, and the command and agent surfaces."
 keywords: [context operations, operation log, settling, review, widen, narrow, reset, operation id, contextop, implementation note, neokapi]
