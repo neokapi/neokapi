@@ -29,6 +29,26 @@ import {
   type ServerReviewInboxProject,
   type ServerReviewLanguages,
 } from "./languages.ts";
+import {
+  conceptUsesFromServer,
+  decisionFromServer,
+  explainFromServer,
+  mapFromServer,
+  neighboursFromServer,
+  shelfFromServer,
+  similarFromServer,
+  type ConceptUses,
+  type DecisionContextAnswer,
+  type ExplainAnswer,
+  type MapQuery,
+  type MapSummary,
+  type NeighboursAnswer,
+  type ServerConceptProjects,
+  type Shelf,
+  type ShelfQuery,
+  type SimilarAnswer,
+  type SimilarMode,
+} from "./explore.ts";
 import type {
   Concept,
   AuthTokens,
@@ -374,9 +394,45 @@ export interface BowrainClient {
   feed(workspace: string, project: string, query?: FeedQuery): Promise<FeedPage>;
   /** The decisions a review entry of the feed counts, newest first. */
   feedDecisions(workspace: string, project: string, entry: string): Promise<FeedDecisions>;
+  /**
+   * A block of one file as the blocks route serves it, found by its unit id
+   * (the `source_id` a navigation answer's block item carries as its label),
+   * or null when the file holds no such unit. The file is read a page at a
+   * time, and at most `UNIT_SCAN_PAGES` pages.
+   */
+  blockOfUnit(scope: ProjectScope, document: string, unit: string): Promise<BlockInfo | null>;
+  /** Concepts whose terms match a search, in the project's terms (`GET /:ws/concepts?q=`). */
+  searchConcepts(workspace: string, project: string, q: string, limit?: number): Promise<Concept[]>;
+  /** A concept's recorded uses in one project (`GET /:ws/context/concepts/:cid/projects`). */
+  conceptUses(workspace: string, project: string, conceptId: string): Promise<ConceptUses>;
+  /** The project's points, or one point by file or kind (`GET /:ws/:id/context/map`). */
+  contextMap(scope: ProjectScope, q?: MapQuery): Promise<MapSummary>;
+  /** What one node links to, one shelf per relation; `node` is written `kind:id`. */
+  contextNeighbours(scope: ProjectScope, node: string, q?: ShelfQuery): Promise<NeighboursAnswer>;
+  /** One page of one shelf of a node. */
+  contextShelf(scope: ProjectScope, node: string, relation: string, offset: number): Promise<Shelf>;
+  /** The blocks like a block, strongest first; a wording match is approximate. */
+  contextSimilar(
+    scope: ProjectScope,
+    block: string,
+    mode: SimilarMode,
+    limit?: number,
+  ): Promise<SimilarAnswer>;
+  /** How governance resolved for a block, by its content key, or a file. */
+  contextExplain(
+    scope: ProjectScope,
+    subject: { block: string } | { path: string },
+  ): Promise<ExplainAnswer>;
+  /** The context a decision was made in, beside the context now; `decision` is document|unit|variant. */
+  contextDecision(scope: ProjectScope, decision: string): Promise<DecisionContextAnswer>;
 }
 
 const DEFAULT_STREAM = "main";
+
+/** Blocks per page when a file is read to find one unit. */
+export const UNIT_SCAN_PAGE = 200;
+/** Pages read at most to find one unit: a file of up to 1,000 blocks. */
+export const UNIT_SCAN_PAGES = 5;
 
 /** Paths of the review endpoints (the "API for the first version" section of the design note). */
 export const ROUTES = {
@@ -392,6 +448,8 @@ export const ROUTES = {
     `/${enc(workspace)}/${enc(project)}/context/deck`,
   contextSessions: (workspace: string, project: string) =>
     `/${enc(workspace)}/${enc(project)}/context/sessions`,
+  contextNav: (s: ProjectScope, verb: string) =>
+    `/${enc(s.workspace)}/${enc(s.project)}/context/${verb}`,
 };
 
 /** The query string of a feed request; `coordinate` repeats once per axis. */
@@ -929,6 +987,98 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
           canUndo: d.can_undo,
         })),
       };
+    },
+
+    async blockOfUnit(scope, document, unit) {
+      for (let page = 0; page < UNIT_SCAN_PAGES; page++) {
+        const rows = await get<BlockInfo[] | null>(
+          `/${enc(scope.workspace)}/${enc(scope.project)}/blocks/${stream(scope)}${query({
+            item: document,
+            limit: UNIT_SCAN_PAGE,
+            offset: page * UNIT_SCAN_PAGE || undefined,
+          })}`,
+        );
+        const found = (rows ?? []).find((b) => b.source_id === unit);
+        if (found) return found;
+        if ((rows ?? []).length < UNIT_SCAN_PAGE) return null;
+      }
+      return null;
+    },
+
+    async searchConcepts(ws, pid, q, limit = 20) {
+      const body = await get<{ concepts?: ServerConcept[] | null }>(
+        `/${enc(ws)}/concepts${query({ q, project: pid, limit })}`,
+      );
+      return (body?.concepts ?? []).map(conceptFromServer);
+    },
+
+    async conceptUses(ws, pid, conceptId) {
+      return conceptUsesFromServer(
+        await get<ServerConceptProjects>(
+          `/${enc(ws)}/context/concepts/${enc(conceptId)}/projects${query({ project: pid, limit: 50 })}`,
+        ),
+      );
+    },
+
+    async contextMap(scope, q = {}) {
+      const zoom = q.point !== undefined;
+      return mapFromServer(
+        await get<MapSummary>(
+          `${ROUTES.contextNav(scope, "map")}${query({
+            stream: scope.stream,
+            zoom: zoom ? "true" : undefined,
+            point: zoom ? q.point : undefined,
+            by: zoom ? q.by : undefined,
+          })}`,
+        ),
+      );
+    },
+
+    async contextNeighbours(scope, node, q = {}) {
+      return neighboursFromServer(
+        await get<NeighboursAnswer>(
+          `${ROUTES.contextNav(scope, "neighbours")}${query({
+            node,
+            stream: scope.stream,
+            relation: q.relation,
+            limit: q.limit,
+            offset: q.offset || undefined,
+          })}`,
+        ),
+      );
+    },
+
+    async contextShelf(scope, node, relation, offset) {
+      const ans = await client.contextNeighbours(scope, node, { relation, offset });
+      return shelfFromServer(ans.shelves.find((sh) => sh.relation === relation));
+    },
+
+    async contextSimilar(scope, block, mode, limit) {
+      return similarFromServer(
+        await get<SimilarAnswer>(
+          `${ROUTES.contextNav(scope, "similar")}${query({ block, mode, stream: scope.stream, limit })}`,
+        ),
+        mode,
+      );
+    },
+
+    async contextExplain(scope, subject) {
+      return explainFromServer(
+        await get<ExplainAnswer>(
+          `${ROUTES.contextNav(scope, "explain")}${query({
+            ...("block" in subject ? { block: subject.block } : { path: subject.path }),
+            stream: scope.stream,
+          })}`,
+        ),
+      );
+    },
+
+    async contextDecision(scope, decision) {
+      return decisionFromServer(
+        await get<DecisionContextAnswer>(
+          `${ROUTES.contextNav(scope, "decision")}${query({ decision, stream: scope.stream })}`,
+        ),
+      );
     },
   };
   return client;

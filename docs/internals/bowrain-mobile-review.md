@@ -537,6 +537,7 @@ keeps its place while another is open.
 | --- | --- | --- |
 | Home | workspaces, a workspace's projects, a project's languages with what each deck holds | `/workspaces`, `/:ws/projects`, `/:ws/:id/permissions`, the deck's counts |
 | Review | every language the person may review, across projects and workspaces, where anything waits, most waiting first | `GET /auth/me/review` (below) |
+| Explore | the map of the project the person last opened: its places (product and channel) sized by blocks and outlined by state, a "Needs a look" shelf, and a term search. Each thing opened gets a page: its card, the trail of places above it, and a shelf per kind of connection | `GET /:ws/:id/context/map`, `.../neighbours`, `.../similar`, `.../explain`, `GET /:ws/concepts?q=`, `GET /:ws/context/concepts/:cid/projects` |
 | Activity | the feed of the project the person last opened; a button at the top picks another. A review entry opens on its decisions, with Undo on the reader's own | `GET /:ws/:id/feed`, `GET /:ws/:id/feed/:entry/decisions` |
 | Account | the person and the name they show under, the account page on the server, the server, appearance, the version and update, sign-out | `GET` and `PATCH /auth/me`, expo-application, expo-updates |
 

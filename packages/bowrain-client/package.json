@@ -21,6 +21,7 @@
     "test": "vp test"
   },
   "dependencies": {
+    "@neokapi/context-explorer": "*",
     "@neokapi/contract-types": "*",
     "@neokapi/kapi-format": "*"
   },

@@ -1,8 +1,9 @@
 // The tab bar: the system's own (UITabBar on iOS, Material on Android). Each
 // tab holds a stack of its own, so a tab keeps its place when another is
 // opened. Home browses workspaces, projects and languages; Review lists the
-// languages waiting for the person across projects; Activity is a project's
-// feed; Account is the person, the server and the app.
+// languages waiting for the person across projects; Explore maps a project
+// and opens a page for each thing in it; Activity is a project's feed;
+// Account is the person, the server and the app.
 import { NativeTabs } from "expo-router/native-tabs";
 import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
@@ -22,6 +23,10 @@ export default function TabsLayout() {
           sf={{ default: "rectangle.stack", selected: "rectangle.stack.fill" }}
           md="stacks"
         />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="explore">
+        <NativeTabs.Trigger.Label>{t("tabs.explore")}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: "map", selected: "map.fill" }} md="map" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="activity">
         <NativeTabs.Trigger.Label>{t("tabs.activity")}</NativeTabs.Trigger.Label>

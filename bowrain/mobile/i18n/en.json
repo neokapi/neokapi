@@ -10,6 +10,7 @@
   "tabs": {
     "home": "Home",
     "review": "Review",
+    "explore": "Explore",
     "activity": "Activity",
     "account": "Account"
   },
@@ -1154,5 +1155,90 @@
     },
     "held_one": "{{count, number}} {{language}} translation is held until the context is decided.",
     "held_other": "{{count, number}} {{language}} translations are held until the context is decided."
+  },
+  "explore": {
+    "title": "Explore",
+    "pickTitle": "Explore a project",
+    "pickHint": "Shows the map of another project",
+    "searchPlaceholder": "Find a term",
+    "noTerms": "No term matches",
+    "lens": {
+      "places": "Places",
+      "terms": "Terms",
+      "voices": "Voices",
+      "people": "People",
+      "time": "Time"
+    },
+    "emptyMap": "Nothing pushed to this project yet",
+    "needsALook": "Needs a look",
+    "allSettled": "Nothing over a limit or stale",
+    "projectDefault": "Project default",
+    "tileLabel": "{{name}}, {{blocks}}, {{state}}",
+    "blocks_one": "{{count}} block",
+    "blocks_other": "{{count}} blocks",
+    "tone": {
+      "over_limit": "Over a limit",
+      "stale": "Stale",
+      "awaiting_review": "Awaiting review",
+      "settled": "Settled",
+      "empty": "Empty"
+    },
+    "overLimitCount_one": "{{count}} over a limit",
+    "overLimitCount_other": "{{count}} over a limit",
+    "staleCount_one": "{{count}} stale",
+    "staleCount_other": "{{count}} stale",
+    "awaitingCount_one": "{{count}} awaiting review",
+    "awaitingCount_other": "{{count}} awaiting review",
+    "files": "Files",
+    "kind": {
+      "block": "Block",
+      "concept": "Term",
+      "point": "Place",
+      "collection": "Collection",
+      "document": "File",
+      "voice": "Voice profile",
+      "decision": "Decision",
+      "person": "Person"
+    },
+    "shelf": {
+      "uses_term": "Terms in it",
+      "used_in": "Used in",
+      "used_with": "Often used with",
+      "sits_at": "Shown on",
+      "sits_at_term": "Where it's used",
+      "in_collection": "In collection",
+      "same_document": "Next to it in the file",
+      "blessed_by": "Decided",
+      "blesses": "Decides",
+      "decided_by": "Decided by",
+      "decided": "Decisions",
+      "holds": "Holds",
+      "binds": "Voice profile",
+      "governs": "Governs"
+    },
+    "weight_one": "{{count}} use",
+    "weight_other": "{{count}} uses",
+    "atLeast": "{{count}}+",
+    "emptyShelf": "Nothing here yet",
+    "moreLikeThis": "More like this",
+    "mode": {
+      "point": "Same place and kind",
+      "wording": "Similar wording",
+      "terms": "Same terms"
+    },
+    "noneAlike": "No block is like this one",
+    "source": "Source",
+    "noTranslation": "Not translated yet",
+    "limit_one": "Limit {{count}} character",
+    "limit_other": "Limit {{count}} characters",
+    "lengthOfLimit": "{{count}} of {{limit}} characters",
+    "noTermsInBlock": "No terms in this block",
+    "nothingDecided": "Nothing decided on this block yet",
+    "notUsed": "Not used anywhere yet",
+    "breaksTerm": "Breaks the term",
+    "noBreaks": "No use reaches for a discouraged spelling",
+    "noneWith": "No other term shares a block with it",
+    "statBlocks": "blocks",
+    "statPlaces": "places"
   }
 }

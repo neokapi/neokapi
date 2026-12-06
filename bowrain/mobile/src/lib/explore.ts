@@ -1,0 +1,184 @@
+// Explore: the queries behind the project map and the pages of things, and
+// the routes that open a node. The answers are the server's navigation routes
+// (GET /:ws/:id/context/*); the shared model in @neokapi/context-explorer
+// reads them (a tile's state, the trail above a node, a shelf's bars), so the
+// app and Bowrain web draw the same answer the same way.
+import type {
+  MapSummary,
+  MapTile,
+  NavItem,
+  ProjectScope,
+  RelationSubject,
+  SimilarMode,
+} from "@neokapi/bowrain-client";
+import { parseRef, refString, tileTone } from "@neokapi/context-explorer/explore/model.ts";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { router } from "expo-router";
+
+import { useAuth } from "./auth";
+
+export { parseRef, refString };
+
+/** The query keys Explore's answers are cached under. */
+export const exploreKeys = {
+  map: (s: ProjectScope, point?: string, by?: string) =>
+    ["explore-map", s.workspace, s.project, point ?? null, by ?? null] as const,
+  node: (s: ProjectScope, ref: string) => ["explore-node", s.workspace, s.project, ref] as const,
+  shelf: (s: ProjectScope, ref: string, relation: string) =>
+    ["explore-shelf", s.workspace, s.project, ref, relation] as const,
+  similar: (s: ProjectScope, block: string, mode: SimilarMode) =>
+    ["explore-similar", s.workspace, s.project, block, mode] as const,
+  block: (s: ProjectScope, id: string) => ["explore-block", s.workspace, s.project, id] as const,
+  uses: (s: ProjectScope, concept: string) =>
+    ["explore-uses", s.workspace, s.project, concept] as const,
+  search: (s: ProjectScope, q: string) => ["explore-search", s.workspace, s.project, q] as const,
+  explain: (s: ProjectScope, block: string) =>
+    ["explore-explain", s.workspace, s.project, block] as const,
+};
+
+/** The project map, or one point laid out by file. */
+export function useExploreMap(scope: ProjectScope, point?: string) {
+  const { client } = useAuth();
+  const by = point !== undefined ? ("document" as const) : undefined;
+  return useQuery({
+    queryKey: exploreKeys.map(scope, point, by),
+    queryFn: ({ signal }) => client.with({ signal }).contextMap(scope, { point, by }),
+  });
+}
+
+/** A node and its shelves. */
+export function useNode(scope: ProjectScope, ref: string) {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: exploreKeys.node(scope, ref),
+    queryFn: ({ signal }) => client.with({ signal }).contextNeighbours(scope, ref),
+    enabled: ref !== "",
+  });
+}
+
+/**
+ * The pages of one shelf after the first, which the node's answer carries.
+ * The first page comes from the node; this reads from its end.
+ */
+export function useShelfPages(
+  scope: ProjectScope,
+  ref: string,
+  relation: string,
+  first: number,
+  total: number,
+) {
+  const { client } = useAuth();
+  return useInfiniteQuery({
+    queryKey: exploreKeys.shelf(scope, ref, relation),
+    queryFn: ({ pageParam, signal }) =>
+      client.with({ signal }).contextShelf(scope, ref, relation, pageParam),
+    initialPageParam: first,
+    getNextPageParam: (last, all) => {
+      const seen = first + all.reduce((n, p) => n + p.items.length, 0);
+      return last.items.length > 0 && seen < total ? seen : undefined;
+    },
+    enabled: false,
+  });
+}
+
+/** The blocks like a block, one way of being alike at a time. */
+export function useSimilar(scope: ProjectScope, block: string, mode: SimilarMode) {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: exploreKeys.similar(scope, block, mode),
+    queryFn: ({ signal }) => client.with({ signal }).contextSimilar(scope, block, mode),
+    enabled: block !== "",
+  });
+}
+
+/** A block's source and translations, found by its file and unit id. */
+export function useBlock(
+  scope: ProjectScope,
+  document: string | undefined,
+  unit: string | undefined,
+) {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: exploreKeys.block(scope, `${document ?? ""}#${unit ?? ""}`),
+    queryFn: ({ signal }) => client.with({ signal }).blockOfUnit(scope, document ?? "", unit ?? ""),
+    enabled: Boolean(document && unit),
+  });
+}
+
+/** How governance resolved for a block. */
+export function useExplain(scope: ProjectScope, block: string) {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: exploreKeys.explain(scope, block),
+    queryFn: ({ signal }) => client.with({ signal }).contextExplain(scope, { block }),
+    enabled: block !== "",
+  });
+}
+
+/** A concept's recorded uses in the project. */
+export function useConceptUses(scope: ProjectScope, concept: string) {
+  const { client } = useAuth();
+  return useQuery({
+    queryKey: exploreKeys.uses(scope, concept),
+    queryFn: ({ signal }) =>
+      client.with({ signal }).conceptUses(scope.workspace, scope.project, concept),
+    enabled: concept !== "",
+  });
+}
+
+/** Terms whose wording matches a search. */
+export function useTermSearch(scope: ProjectScope, q: string) {
+  const { client } = useAuth();
+  const query = q.trim();
+  return useQuery({
+    queryKey: exploreKeys.search(scope, query),
+    queryFn: ({ signal }) =>
+      client.with({ signal }).searchConcepts(scope.workspace, scope.project, query),
+    enabled: query.length >= 2,
+    staleTime: 60 * 1000,
+  });
+}
+
+/** The tile states that ask for a look, most pressing first. */
+const LOOK_ORDER = ["over_limit", "stale", "awaiting_review"] as const;
+
+/**
+ * The tiles the "Needs a look" shelf lists: every tile the server counts
+ * anything over a limit, stale or awaiting review on, most pressing state
+ * first and then by how many blocks it holds.
+ */
+export function needsALook(map: MapSummary | undefined): MapTile[] {
+  const tiles = (map?.tiles ?? []).filter((t) =>
+    (LOOK_ORDER as readonly string[]).includes(tileTone(t)),
+  );
+  const rank = (t: MapTile) => (LOOK_ORDER as readonly string[]).indexOf(tileTone(t));
+  return tiles.sort((a, b) => rank(a) - rank(b) || b.blocks - a.blocks);
+}
+
+/** The reference a map tile opens, or undefined for a tile of block kinds. */
+export function tileRef(tile: MapTile): RelationSubject | undefined {
+  return tile.ref.kind === "kind" ? undefined : (tile.ref as RelationSubject);
+}
+
+/** A point's name as a person reads it: product / channel, or the project default. */
+export function pointName(point: string | undefined, fallback: string): string {
+  if (!point) return fallback;
+  return point.split("/").filter(Boolean).join(" / ");
+}
+
+/** The words a node is called on a page. */
+export function itemTitle(item: NavItem, projectDefault: string): string {
+  const { ref } = item;
+  if (ref.kind === "block") return item.text || ref.label || ref.id;
+  if (ref.kind === "point") return pointName(ref.id, projectDefault);
+  if (ref.kind === "document") return ref.id.split("/").filter(Boolean).pop() ?? ref.id;
+  return ref.label || ref.id;
+}
+
+/** Opens a node's page in the Explore tab. */
+export function openNode(ws: string, project: string, ref: RelationSubject) {
+  router.push({
+    pathname: "/explore/[ws]/[project]/node",
+    params: { ws, project, ref: refString(ref), label: ref.label ?? "" },
+  });
+}

@@ -723,6 +723,9 @@ importers:
       '@neokapi/bowrain-client':
         specifier: '*'
         version: link:../../packages/bowrain-client
+      '@neokapi/context-explorer':
+        specifier: '*'
+        version: link:../../packages/context-explorer
       '@neokapi/contract-types':
         specifier: '*'
         version: link:../../packages/contract-types
@@ -1162,6 +1165,9 @@ importers:
 
   packages/bowrain-client:
     dependencies:
+      '@neokapi/context-explorer':
+        specifier: '*'
+        version: link:../context-explorer
       '@neokapi/contract-types':
         specifier: '*'
         version: link:../contract-types
