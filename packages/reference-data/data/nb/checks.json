@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T15:30:36Z",
+  "generatedAt": "2026-12-06T16:31:39Z",
   "kind": "check",
   "entries": [
     {
@@ -76,6 +76,12 @@
           "severity": "major",
           "reports": "The block's source text holds more characters than `--max-chars` allows. The finding names the limit and the count.",
           "fix": "Shorten the source text, or raise the limit when the ceiling is wrong for this content."
+        },
+        {
+          "id": "length.max-lines-exceeded",
+          "severity": "major",
+          "reports": "The block's text takes more lines than its slot allows. The finding names the count and the limit.",
+          "fix": "Shorten the text or join its lines, or raise the limit when the slot has more room."
         },
         {
           "id": "length.max-words-exceeded",
