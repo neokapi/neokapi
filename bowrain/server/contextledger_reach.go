@@ -344,35 +344,65 @@ func describeSubjectKind(k contextop.SubjectKind) string {
 }
 
 // checkPushContent applies the rule for a pusher who lacks PermManageTerms
-// (a voice or a memory custodian): such a member pushes segments alone, and
-// only operations of the context ledger whose subject their permissions cover
-// (governingPermission of subjectKindOf, for every operation and not only the
-// decisions). Blobs, checkpoints and the store writes a push carries beside
-// the ledger hold terms as well as anything else, so they need
+// (a voice or a memory custodian, a translator): such a member pushes
+// segments alone, holding store writes the review gate decides (terms, voice
+// profiles, widenings), observations, and context operations whose subject
+// their permissions cover (governingPermission of subjectKindOf). A store
+// write or a governed context operation outside their permissions is accepted
+// when demotes reports that the gate refuses it too, and the verdict recorded
+// with it then folds it to a suggestion. Blobs, checkpoints and the other
+// store writes hold terms as well as anything else, so they need
 // PermManageTerms. A member holding PermManageTerms is not limited by it.
-func checkPushContent(member LedgerMember, fresh []workspace.Op, byID map[string]workspace.Op) error {
+func checkPushContent(member LedgerMember, fresh []workspace.Op, byID map[string]workspace.Op, demotes func(workspace.Op, error) bool) error {
 	if member.Permissions.Has(platauth.PermManageTerms) {
 		return nil
 	}
 	for _, op := range fresh {
 		kind, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
-		if !ok && op.Kind == projector.KindTerms {
-			// A terms write folds through the review gate, which keeps one
-			// its pusher may not make as a suggestion.
-			continue
-		}
 		if !ok {
-			return &PushContentError{Op: op.ID, OpKind: op.Kind}
+			err := &PushContentError{Op: op.ID, OpKind: op.Kind}
+			if foldGated(op.Kind) && demotes(op, err) {
+				continue
+			}
+			return err
 		}
 		subject, err := subjectKindOf(op, contextop.Kind(kind), byID)
 		if err != nil {
 			return err
 		}
+		// An observation is a suggestion whoever records it, and evidence
+		// for nothing.
+		if contextop.Kind(kind) == contextop.KindObserve {
+			continue
+		}
 		if need := governingPermission(subject); !member.Permissions.Has(need) {
-			return &ReachError{Kind: contextop.Kind(kind), ID: op.ID, Permission: need}
+			err := &ReachError{Kind: contextop.Kind(kind), ID: op.ID, Permission: need}
+			if demotes(op, err) {
+				continue
+			}
+			return err
 		}
 	}
 	return nil
+}
+
+// foldGated reports whether an operation kind writes a store the review gate
+// decides at fold time (termslog.Gate).
+func foldGated(kind string) bool {
+	return kind == projector.KindTerms || kind == projector.KindVoice || kind == projector.KindRules
+}
+
+// deniedByPermission reports whether err refuses an operation only for want
+// of a permission: a store write a pusher without PermManageTerms may not
+// push, or a context operation whose subject needs a permission the pusher
+// lacks. A refusal for reach, or for a target the log does not hold, is not
+// one.
+func deniedByPermission(err error) bool {
+	if _, ok := errors.AsType[*PushContentError](err); ok {
+		return true
+	}
+	reach, ok := errors.AsType[*ReachError](err)
+	return ok && reach.Permission != 0
 }
 
 // checkPushObjects refuses a blob or a checkpoint from a pusher without

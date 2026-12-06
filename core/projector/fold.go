@@ -118,18 +118,23 @@ func encodeOp(key workspace.ProjectKey, kind string, at time.Time, origin Origin
 }
 
 // gatedOps returns a project's operations of the given kinds as a rebuild
-// replays them, through an instant, merged in log order.
-func gatedOps(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time, kinds ...string) ([]workspace.Op, error) {
-	var all []workspace.Op
+// replays them, through an instant, merged in log order, with the ones a
+// verdict demoted among them and named in demoted.
+func gatedOps(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time, kinds ...string) (all []workspace.Op, demoted map[string]bool, err error) {
+	demoted = map[string]bool{}
 	for _, kind := range kinds {
-		ops, err := projectOps(ctx, log, key, kind, at)
+		ops, refused, err := projectOpsDemoted(ctx, log, key, kind, at)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		all = append(all, ops...)
+		for _, op := range refused {
+			demoted[op.ID] = true
+			all = append(all, op)
+		}
 	}
 	workspace.SortOps(all)
-	return all, nil
+	return all, demoted, nil
 }
 
 // resolution is what an admitted operation says about a suggestion.
@@ -143,9 +148,10 @@ func resolution(origin Origin) (cause string, ok bool) {
 // FoldTerms folds a project's terms writes and concept widenings accepted at
 // or before an instant, through admit (the zero instant folds the whole log).
 // Puts and deletes apply as ConceptsAsOf applies them; relations and widenings
-// apply in log order beside them.
+// apply in log order beside them. A write a hosted venue's verdict demoted
+// (workspace.OpGateVerdict) is refused as admit refuses one.
 func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time, admit Admit) (*TermsFold, error) {
-	ops, err := gatedOps(ctx, log, key, at, KindTerms, KindRules)
+	ops, demoted, err := gatedOps(ctx, log, key, at, KindTerms, KindRules)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +168,7 @@ func FoldTerms(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 		if err != nil {
 			return nil, err
 		}
-		if admit != nil && !admit(op) {
+		if demoted[op.ID] || (admit != nil && !admit(op)) {
 			if op.Kind == KindTerms || widensConcepts(steps) {
 				pending[op.ID] = op
 				order = append(order, op.ID)

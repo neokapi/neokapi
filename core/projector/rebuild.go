@@ -112,6 +112,9 @@ func (p *Projector) rebuildLocked(ctx context.Context) (RebuildReport, error) {
 		head = max(head, op.Seq)
 	}
 	cp, pkg, fromCheckpoint := p.latestCheckpoint(ctx, ops)
+	// An operation a hosted venue's verdict demoted is a suggestion and is
+	// not replayed; a demoted reset sets nothing aside.
+	ops = workspace.WithoutDemoted(ops, workspace.Demoted(ops))
 	// What a reset set aside stays in the log and is not replayed, so the
 	// stores stand as they did before the point the reset names.
 	if aside := workspace.SetAside(ops); len(aside) > 0 {

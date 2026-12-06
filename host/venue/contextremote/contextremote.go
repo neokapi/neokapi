@@ -144,9 +144,12 @@ func (r *Remote) bowrainClient() (*apiclient.BowrainClient, error) {
 	return r.client, r.clientErr
 }
 
-// Describe reports the project.
+// Describe reports the project. The venue judges every operation pushed to
+// it and records its own verdicts, so the remote is governed.
 func (r *Remote) Describe() workspace.RemoteDescriptor {
-	return workspace.RemoteDescriptor{Kind: project.ContextBackendBowrain, Location: r.server + "/" + r.workspace + "/" + r.project}
+	return workspace.RemoteDescriptor{
+		Kind: project.ContextBackendBowrain, Location: r.server + "/" + r.workspace + "/" + r.project, Governed: true,
+	}
 }
 
 // List reads the names under one directory of the layout.

@@ -19,6 +19,10 @@ type LedgerReads struct{ q Runner }
 // LedgerReadsOn is the ledger reads run on q, a transaction or the pool.
 func (s *PostgresStore) LedgerReadsOn(q storage.Runner) LedgerReads { return LedgerReads{q: q} }
 
+// LedgerReadsAt is the ledger reads run on q, for a caller that holds the
+// transaction and not the store.
+func LedgerReadsAt(q storage.Runner) LedgerReads { return LedgerReads{q: q} }
+
 // ListProjects returns the projects that are not archived.
 func (r LedgerReads) ListProjects(ctx context.Context) ([]*platstore.Project, error) {
 	return listProjects(ctx, r.q)

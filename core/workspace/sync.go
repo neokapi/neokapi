@@ -491,6 +491,7 @@ func (s *Sync) fetch(ctx context.Context, db *storage.DB) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
 		}
+		ops = s.fromRemote(ops)
 		address, err := s.w.PutBlob(ctx, data)
 		if err != nil {
 			return nil, err
@@ -508,6 +509,22 @@ VALUES (?, ?, ?, ?, ?) ON CONFLICT(remote, name) DO NOTHING`, s.rid, name, pendi
 		}
 	}
 	return names, nil
+}
+
+// fromRemote returns the operations of a segment this workspace takes from
+// the remote: all of them, less any verdict (OpGateVerdict) from a remote
+// that does not govern what it holds.
+func (s *Sync) fromRemote(ops []Op) []Op {
+	if s.remote.Describe().Governed {
+		return ops
+	}
+	out := ops[:0:0]
+	for _, op := range ops {
+		if op.Kind != OpGateVerdict {
+			out = append(out, op)
+		}
+	}
+	return out
 }
 
 func boolInt(b bool) int {
@@ -589,7 +606,7 @@ func (s *Sync) unapplied(ctx context.Context, db *storage.DB) ([]fetched, error)
 		if err != nil {
 			return nil, fmt.Errorf("workspace: read %s: %w", p.name, err)
 		}
-		out = append(out, fetched{name: p.name, ops: ops})
+		out = append(out, fetched{name: p.name, ops: s.fromRemote(ops)})
 	}
 	return out, nil
 }

@@ -54,6 +54,13 @@ type partsEnv struct {
 
 func newPartsEnv(t *testing.T) *partsEnv {
 	t.Helper()
+	return newPartsEnvGranting(t, platauth.PermAll)
+}
+
+// newPartsEnvGranting is newPartsEnv with a review gate that gives every
+// member granted, on the project and on the workspace.
+func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
+	t.Helper()
 	db := pgtest.NewTestDB(t)
 	js, err := NewJobStore(db)
 	require.NoError(t, err)
@@ -66,11 +73,11 @@ func newPartsEnv(t *testing.T) *partsEnv {
 	bs, err := bloblocal.New(t.TempDir())
 	require.NoError(t, err)
 	deps := &WorkerDeps{JobStore: js, ContentStore: cs, VoiceStore: voice, BlobStore: bs}
-	// The push's author manages terms, so the review gate gives the
+	// newPartsEnv's author manages terms, so the review gate gives the
 	// terminology part effect.
-	all := func(context.Context, string, string) (platauth.Permission, error) { return platauth.PermAll, nil }
+	all := func(context.Context, string, string) (platauth.Permission, error) { return granted, nil }
 	manager := func(string) *termslog.Gate {
-		return &termslog.Gate{Project: all, Workspace: func(context.Context, string) (platauth.Permission, error) { return platauth.PermAll, nil }}
+		return &termslog.Gate{Project: all, Workspace: func(context.Context, string) (platauth.Permission, error) { return granted, nil }}
 	}
 	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks, manager)
 	require.NoError(t, err)
@@ -390,6 +397,64 @@ func TestPushParts_AFailingPartRollsBackTheContent(t *testing.T) {
 			job, err := e.deps.JobStore.GetJob(t.Context(), "job-fail")
 			require.NoError(t, err)
 			assert.Equal(t, StatusFailed, job.Status, "the producer is told the push failed")
+		})
+	}
+}
+
+// The worker records the review gate's verdict on the context operations a
+// push brings, in the push's transaction. A member who may not manage terms
+// keeps a suggestion: the keep is stored, and a verdict in the server's own
+// segment names it. A manager's keep needs none.
+func TestPushParts_TheLedgerIsJudgedWithThePush(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		granted platauth.Permission
+		demoted bool
+	}{
+		{"translator", platauth.PermViewContent | platauth.PermManageFiles, true},
+		{"manager", platauth.PermAll, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPartsEnvGranting(t, tc.granted)
+			ctx := t.Context()
+			at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+			observe := workspace.Op{
+				ID: "000000000000000000000002", Project: "prj_parts", Kind: "context.observe", At: at,
+				Payload: []byte(`{"actor":{"kind":"agent","name":"claude","session":"s1"},"subject":{"kind":"term"}}`),
+			}
+			keep := workspace.Op{
+				ID: "000000000000000000000003", Project: "prj_parts", Kind: "context.keep", At: at,
+				Payload: []byte(`{"actor":{"kind":"person"},"target":"000000000000000000000002"}`),
+			}
+			data, err := workspace.EncodeSegment([]workspace.Op{observe, keep})
+			require.NoError(t, err)
+			segment := workspace.SegmentName("w1", observe.ID)
+			require.NoError(t, e.push(t, "job-judged", map[string]any{
+				"context_objects":    []apiclient.ContextObjectWire{{Name: segment, Data: data}},
+				"context_key":        "prj_parts",
+				"context_operations": 2,
+				"context_fresh":      []string{observe.ID, keep.ID},
+			}))
+
+			var demoted []string
+			for _, name := range e.contextObjects(t) {
+				if name == segment {
+					continue
+				}
+				obj, err := e.cs.GetContextObject(ctx, partsProject, name)
+				require.NoError(t, err)
+				assert.Equal(t, store.Pusher{}, obj.PushedBy, "the verdict is the server's own")
+				ops, err := workspace.DecodeSegment(obj.Data, "prj_parts")
+				require.NoError(t, err)
+				for _, op := range ops {
+					demoted = append(demoted, workspace.VerdictDemotes(op)...)
+				}
+			}
+			if tc.demoted {
+				assert.Equal(t, []string{keep.ID}, demoted, "the verdict names the keep and leaves the observation")
+			} else {
+				assert.Empty(t, demoted)
+			}
 		})
 	}
 }

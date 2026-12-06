@@ -41,6 +41,17 @@ export class RemoteDescriptor {
              */
             this["Location"] = "";
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Governed reports that the remote is a hosted venue that judges every
+             * operation pushed to it and records its verdicts (OpGateVerdict) itself,
+             * refusing one in a push. A workspace merges verdicts from such a remote
+             * alone; from any other, anyone who can write to it could forge one.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["Governed"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

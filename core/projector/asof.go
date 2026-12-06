@@ -27,13 +27,22 @@ type LogReader interface {
 // instant). A reset accepted by the instant sets aside what it set aside then;
 // one accepted later had not happened yet. Operations from before the
 // project's latest removal from the workspace built a context the removal
-// deleted, and are left out.
+// deleted, and are left out. An operation a hosted venue's verdict demotes
+// (workspace.OpGateVerdict) applies nothing, whenever the verdict came.
 func projectOps(ctx context.Context, log LogReader, key workspace.ProjectKey, kind string, at time.Time) ([]workspace.Op, error) {
+	kept, _, err := projectOpsDemoted(ctx, log, key, kind, at)
+	return kept, err
+}
+
+// projectOpsDemoted is projectOps, with the operations of the kind a verdict
+// demoted beside them, in log order, for a fold that lists them as
+// suggestions.
+func projectOpsDemoted(ctx context.Context, log LogReader, key workspace.ProjectKey, kind string, at time.Time) (kept, demoted []workspace.Op, err error) {
 	var ops []workspace.Op
 	for _, prefix := range []string{kind, workspace.OpContextReset, workspace.OpForgetProject} {
 		got, err := log.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: prefix})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, op := range got {
 			if at.IsZero() || !op.At.After(at) {
@@ -41,16 +50,25 @@ func projectOps(ctx context.Context, log LogReader, key workspace.ProjectKey, ki
 			}
 		}
 	}
-	forgot := lastForget(ops)
-	aside := workspace.SetAside(ops)
-	workspace.SortOps(ops)
-	kept := ops[:0]
-	for _, op := range ops {
-		if op.Kind == kind && op.Seq > forgot && !aside[op.ID] {
-			kept = append(kept, op)
-		}
+	verdicts, err := log.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: workspace.OpGateVerdict})
+	if err != nil {
+		return nil, nil, err
 	}
-	return kept, nil
+	refused := workspace.Demoted(verdicts)
+	forgot := lastForget(ops)
+	aside := workspace.SetAside(workspace.WithoutDemoted(ops, refused))
+	workspace.SortOps(ops)
+	for _, op := range ops {
+		if op.Kind != kind || op.Seq <= forgot || aside[op.ID] {
+			continue
+		}
+		if refused[op.ID] {
+			demoted = append(demoted, op)
+			continue
+		}
+		kept = append(kept, op)
+	}
+	return kept, demoted, nil
 }
 
 // ConceptsAsOf folds the terms writes the log accepted at or before an instant
@@ -136,7 +154,7 @@ func VoicesAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at
 
 // VoiceProfilesAsOf folds the project's voice writes the log accepted at or
 // before an instant into the profiles the voice store held then, by id, as the
-// projector applies them (putProfile): a put the store holds word for word
+// projector applies them (putProfile). A put the store holds word for word
 // records no revision, an update that omits the constraints keeps the held
 // ones, and a delete removes the profile. Each profile's Version counts the
 // revisions it took, as the store numbers them. The zero instant folds the

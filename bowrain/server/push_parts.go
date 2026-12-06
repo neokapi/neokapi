@@ -18,10 +18,10 @@ import (
 // acceptPushParts checks the terminology and context ledger parts of a push
 // commit before the push is accepted, and fills in the fields of m the worker
 // reads beside them. The worker applies both parts in the push's transaction,
-// after the content; what this request can already refuse (a missing
-// permission, a governed edit on the direct path, a ledger operation outside
-// the pusher's reach, terminology that moved under a proposal) refuses the
-// whole push here, with nothing stored and nothing queued.
+// after the content. What this request can already refuse refuses the whole
+// push here, with nothing stored and nothing queued: a missing permission, a
+// governed edit on the direct path, a ledger operation outside the pusher's
+// reach, terminology that moved under a proposal.
 //
 // refused reports that the answer has been written.
 func (s *Server) acceptPushParts(c *echo.Context, m *pushCommitManifest) (refused bool, err error) {
@@ -119,6 +119,10 @@ func (s *Server) acceptPushLedger(c *echo.Context, m *pushCommitManifest) (bool,
 	}
 	m.ContextKey = string(accepted.bindKey)
 	m.ContextOperations = len(accepted.fresh)
+	m.ContextFresh = make([]string, 0, len(accepted.fresh))
+	for _, op := range accepted.fresh {
+		m.ContextFresh = append(m.ContextFresh, op.ID)
+	}
 	m.ContextEvent = pushedContextData(c, accepted)
 	return false, nil
 }

@@ -66,9 +66,9 @@ var ErrNotFound = workspace.ErrNoOperation
 // Append records one operation, after the policy has allowed it.
 //
 // The caller fills the actor, the kind, the subject, the evidence, the basis
-// and the scope; Append stamps the moment from Go's clock, resolves the target
-// an acting operation names, puts the transition to the policy, and returns the
-// record as the log now holds it, with the id it was given.
+// and the scope. Append stamps the moment from Go's clock, resolves the target
+// an acting operation names and puts the transition to the policy. It returns
+// the record as the log now holds it, with the id it was given.
 func (l *Ledger) Append(ctx context.Context, r Record) (Record, error) {
 	if !r.Kind.Valid() {
 		return Record{}, fmt.Errorf("contextop: %q is not an operation kind", r.Kind)
@@ -268,21 +268,27 @@ func (l *Ledger) Subject(ctx context.Context, id string) (Record, error) {
 // fold reads the whole log and reports each operation with the status the
 // operations that named it left it at.
 func (l *Ledger) fold(ctx context.Context) ([]Record, error) {
-	ops, err := l.read(ctx)
+	ops, demoted, err := l.read(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return foldOps(ops, l.axes)
+	return foldOps(ops, demoted, l.axes)
 }
 
 // read selects the context operations of the log, less those a project's
-// removal from the workspace left behind, in the order the log received them.
-func (l *Ledger) read(ctx context.Context) ([]workspace.Op, error) {
+// removal from the workspace left behind, in the order the log received them,
+// and the operations a hosted venue's verdicts demote (workspace.Demoted).
+func (l *Ledger) read(ctx context.Context) ([]workspace.Op, map[string]bool, error) {
 	ops, err := l.log.Select(ctx, workspace.OpQuery{KindPrefix: OpKindPrefix})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return l.sinceRemoval(ctx, ops)
+	verdicts, err := l.log.Select(ctx, workspace.OpQuery{KindPrefix: workspace.OpGateVerdict})
+	if err != nil {
+		return nil, nil, err
+	}
+	ops, err = l.sinceRemoval(ctx, ops)
+	return ops, workspace.Demoted(verdicts), err
 }
 
 // RecordsAsOf folds only the operations the log accepted at or before an
@@ -291,11 +297,11 @@ func (l *Ledger) read(ctx context.Context) ([]workspace.Op, error) {
 // after it has not happened yet, and a reset after it sets nothing aside. The
 // fold itself is the one Records runs, over that prefix of the log.
 func (l *Ledger) RecordsAsOf(ctx context.Context, at time.Time, f Filter) ([]Record, error) {
-	ops, err := l.read(ctx)
+	ops, demoted, err := l.read(ctx)
 	if err != nil {
 		return nil, err
 	}
-	all, err := foldOps(acceptedBy(ops, at), l.axes)
+	all, err := foldOps(acceptedBy(ops, at), demoted, l.axes)
 	if err != nil {
 		return nil, err
 	}
@@ -339,11 +345,11 @@ func (l *Ledger) Histories(ctx context.Context, f Filter, limit int) (histories 
 	if limit <= 0 {
 		limit = HistoryLimit
 	}
-	ops, err := l.read(ctx)
+	ops, demoted, err := l.read(ctx)
 	if err != nil {
 		return nil, false, err
 	}
-	decoded, err := decodeOps(ops)
+	decoded, err := decodeOps(ops, demoted)
 	if err != nil {
 		return nil, false, err
 	}
@@ -411,13 +417,15 @@ type decodedOp struct {
 }
 
 // decodeOps decodes every operation of a run of the log.
-func decodeOps(ops []workspace.Op) ([]decodedOp, error) {
+// Each operation demoted names is marked Demoted.
+func decodeOps(ops []workspace.Op, demoted map[string]bool) ([]decodedOp, error) {
 	out := make([]decodedOp, len(ops))
 	for i, op := range ops {
 		r, ok, err := decode(op)
 		if err != nil {
 			return nil, err
 		}
+		r.Demoted = demoted[op.ID]
 		out[i] = decodedOp{op: op, rec: r, ok: ok}
 	}
 	return out, nil
@@ -444,9 +452,10 @@ func acceptedByDecoded(ops []decodedOp, at time.Time) []decodedOp {
 }
 
 // foldOps folds a run of the log's operations into records, each with the
-// status the operations that named it left it at.
-func foldOps(ops []workspace.Op, axes func(workspace.ProjectKey) axis.Space) ([]Record, error) {
-	decoded, err := decodeOps(ops)
+// status the operations that named it left it at. An operation demoted names
+// is a suggestion (Record.Demoted).
+func foldOps(ops []workspace.Op, demoted map[string]bool, axes func(workspace.ProjectKey) axis.Space) ([]Record, error) {
+	decoded, err := decodeOps(ops, demoted)
 	if err != nil {
 		return nil, err
 	}
@@ -468,9 +477,12 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 		}
 		return s
 	}
-	ops := make([]workspace.Op, len(decoded))
-	for i, d := range decoded {
-		ops[i] = d.op
+	ops := make([]workspace.Op, 0, len(decoded))
+	for _, d := range decoded {
+		// A demoted reset sets nothing aside.
+		if !d.rec.Demoted {
+			ops = append(ops, d.op)
+		}
 	}
 	// What a reset set aside stays in the log and takes no part in the fold:
 	// it is reported at StatusReset, beside the operations still in force.
@@ -489,6 +501,11 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 			continue
 		}
 		r.Status = statusAtBirth(r.Kind)
+		if r.Demoted {
+			// A hosted venue refused it: a rule written directly stands as
+			// a suggestion, and a keep, a drop or a widening applies nothing.
+			r.Status = StatusSuggested
+		}
 		r.Established = r.Kind.Bears() && r.Status == StatusEstablished
 		if r.Kind.Bears() {
 			r.Revision = r.ID
@@ -521,7 +538,7 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 	}
 
 	for _, act := range records {
-		if act.Kind.Bears() {
+		if act.Kind.Bears() || act.Demoted {
 			continue
 		}
 		target, ok := bearer(byID, act)

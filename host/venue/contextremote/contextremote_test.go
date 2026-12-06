@@ -24,7 +24,7 @@ func TestNew_PlacesTheProject(t *testing.T) {
 	t.Setenv(projectURLEnvVar, "")
 	r, err := New(Options{URL: "https://bowrain.example/acme/p123/"})
 	require.NoError(t, err)
-	assert.Equal(t, workspace.RemoteDescriptor{Kind: "bowrain", Location: "https://bowrain.example/acme/p123"}, r.Describe())
+	assert.Equal(t, workspace.RemoteDescriptor{Kind: "bowrain", Location: "https://bowrain.example/acme/p123", Governed: true}, r.Describe(), "the venue governs what it holds")
 }
 
 // BOWRAIN_PROJECT_URL points the context at the project it names, as it

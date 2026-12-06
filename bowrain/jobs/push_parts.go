@@ -35,8 +35,9 @@ type pushLedger struct {
 	// when the context was already bound when the handler checked.
 	Key string
 	// Operations counts the ledger operations the project did not hold when
-	// the handler checked.
+	// the handler checked, and Fresh names them.
 	Operations int
+	Fresh      []string
 }
 
 func (l pushLedger) empty() bool { return len(l.Objects) == 0 }

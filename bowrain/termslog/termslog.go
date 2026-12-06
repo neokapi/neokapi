@@ -154,6 +154,17 @@ func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterm
 		if _, err := bstore.PutContextObjectsOn(ctx, q, p.ID, pusher, []platstore.ContextObject{obj}); err != nil {
 			return fmt.Errorf("record the terms write in project %s: %w", p.ID, err)
 		}
+		// What the gate refuses (a tool's write) is a suggestion on every
+		// checkout that pulls the log, too.
+		if l.Permissions != nil {
+			ids := make([]string, 0, len(ops))
+			for _, op := range ops {
+				ids = append(ids, op.ID)
+			}
+			if _, err := RecordVerdicts(ctx, q, l.gate(), p.ID, ids); err != nil {
+				return err
+			}
+		}
 	}
 	projected, err := l.Projected(ctx, tx)
 	if err != nil || !projected {

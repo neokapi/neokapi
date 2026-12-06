@@ -178,9 +178,11 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	assert.Empty(t, list.Suggestions)
 }
 
-// A translator's voice profile edit is refused at the push, and one that
-// reaches the log another way is applied by no fold of it: the voice profiles
-// the server resolves governance from are the manager's.
+// A translator's voice profile edit is accepted at the push and demoted by
+// the verdict recorded with it, so the checkout that made it reads the
+// manager's profile once it pulls. One that reaches the log another way is
+// applied by no fold of it: the voice profiles the server resolves
+// governance from are the manager's.
 func TestTermsGate_AVoiceEditIsGatedInEveryFold(t *testing.T) {
 	s, owner := newTestServer(t)
 	p := gateProject(t, s)
@@ -193,7 +195,13 @@ func TestTermsGate_AVoiceEditIsGatedInEveryFold(t *testing.T) {
 	require.NoError(t, co.w.Voice().CreateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain."}))
 	co.push(t, hs.URL, p.ID, owner)
 	require.NoError(t, co.w.Voice().UpdateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Loud."}))
-	require.Error(t, co.tryPush(t, hs.URL, p.ID, translator), "the push refuses a voice write its pusher may not make")
+	co.push(t, hs.URL, p.ID, translator)
+	_, err := co.ws.NewSync(contextRemote(t, hs.URL, "test", p.ID, translator), co.key, co.w.Syncer(),
+		workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(ctx)
+	require.NoError(t, err)
+	held, err := co.w.Voice().GetProfile(ctx, "house")
+	require.NoError(t, err)
+	assert.Equal(t, "Plain.", held.Description, "the checkout that made the edit reads it as a suggestion")
 
 	// The same write, in the log under the translator's name.
 	ops, err := co.ws.Select(ctx, workspace.OpQuery{Project: co.key, KindPrefix: projector.KindVoice})

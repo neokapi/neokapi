@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -16,6 +17,9 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -56,6 +60,10 @@ const (
 	// contextPinnedNamespaceCode answers a push carrying a settings write to
 	// pinned collections, with status 403.
 	contextPinnedNamespaceCode = "context_pinned_namespace"
+	// contextVerdictCode answers a push carrying a review gate verdict
+	// (workspace.OpGateVerdict), which only the server records, with status
+	// 403.
+	contextVerdictCode = "context_verdict"
 )
 
 // requestBodyLimit bounds every request body the server reads, in bytes
@@ -202,7 +210,7 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if refused || err != nil {
 		return err
 	}
-	err = cos.PutContextObjects(ctx, projectID, requestActorOf(c).pusher(), batch)
+	err = s.putContextObjectsJudged(ctx, cos, projectID, requestActorOf(c).pusher(), batch, accepted.fresh)
 	if exists, ok := errors.AsType[*platstore.ContextObjectExistsError](err); ok {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: "the project already holds that context object with other bytes", Details: exists.Name, Code: contextObjectExistsCode,
@@ -218,6 +226,37 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	}
 	s.emitPushedContext(c, projectID, accepted)
 	return c.NoContent(http.StatusNoContent)
+}
+
+// judgedObjectStore writes a batch of context objects and runs a further
+// write on the same transaction.
+type judgedObjectStore interface {
+	PutContextObjectsThen(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject,
+		then func(ctx context.Context, q storage.Runner) error) error
+}
+
+// putContextObjectsJudged stores a push's objects and, on the same
+// transaction, the verdict naming each of its fresh operations the review
+// gate refuses (termslog.RecordVerdicts), so no reader ever finds a refused
+// edit without its verdict.
+func (s *Server) putContextObjectsJudged(ctx context.Context, cos platstore.ContextObjectStore, projectID string, pusher platstore.Pusher, batch []platstore.ContextObject, fresh []workspace.Op) error {
+	js, ok := cos.(judgedObjectStore)
+	if !ok {
+		// acceptContextBatch accepted nothing a verdict would name.
+		return cos.PutContextObjects(ctx, projectID, pusher, batch)
+	}
+	gate, err := s.termsGate(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(fresh))
+	for _, op := range fresh {
+		ids = append(ids, op.ID)
+	}
+	return js.PutContextObjectsThen(ctx, projectID, pusher, batch, func(ctx context.Context, q storage.Runner) error {
+		_, err := termslog.RecordVerdicts(ctx, q, gate, projectID, ids)
+		return err
+	})
 }
 
 // acceptedContext is what a push accepted by acceptContextBatch carries: the
@@ -358,6 +397,17 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		fresh = append(fresh, op)
 	}
 
+	// A gate verdict is the server's own record of what its review gate
+	// refused. A pushed one could demote another member's edits on every
+	// checkout that pulls it, so no push carries one.
+	for _, op := range fresh {
+		if op.Kind == workspace.OpGateVerdict {
+			return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{
+				Error:   fmt.Sprintf("operation %s is a review gate verdict, which only the server records", workspace.ShortOpID(op.ID)),
+				Details: op.ID, Code: contextVerdictCode,
+			})
+		}
+	}
 	if member.Tool != "" {
 		if ids := verdictOps(fresh); len(ids) > 0 {
 			return accepted, true, c.JSON(http.StatusUnprocessableEntity, ErrorResponse{
@@ -380,7 +430,29 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 			Details: id, Code: contextPinnedNamespaceCode,
 		})
 	}
-	if err := checkPushContent(member, fresh, byID); err != nil {
+	gate, err := s.termsGate(ctx, projectID)
+	if err != nil {
+		return accepted, true, serverErr(c, err)
+	}
+	// An operation the request may not make is accepted when the review
+	// gate refuses it too: it is stored, and the verdict recorded with it
+	// demotes it to a suggestion. One the gate would let take effect is
+	// refused here, so a token narrower than its member's role stays narrow.
+	// A gate that cannot decide leaves the refusal standing. A store that
+	// cannot record a verdict with the push accepts a terms write alone,
+	// which the gate keeps as a suggestion in every fold on the server.
+	_, judged := cos.(judgedObjectStore)
+	demotes := func(op workspace.Op, err error) bool {
+		if !deniedByPermission(err) {
+			return false
+		}
+		if !judged {
+			return op.Kind == projector.KindTerms
+		}
+		refused, gerr := gate.Refuses(ctx, projectID, member.pusher(), op, byID)
+		return gerr == nil && refused
+	}
+	if err := checkPushContent(member, fresh, byID, demotes); err != nil {
 		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
 	}
 	// Permission.Has tests every bit, so the coordinate check is skipped
@@ -389,6 +461,9 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	skipPoints := member.Permissions.Has(governingPermissions) && member.Reach.Unconstrained()
 	for _, op := range fresh {
 		err := checkPermission(member, op, byID)
+		if err != nil && demotes(op, err) {
+			err = nil
+		}
 		if err == nil && !skipPoints {
 			err = checkPoints(ctx, member, op, byID)
 		}

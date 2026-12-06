@@ -51,6 +51,12 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 					return sqlterms.ForWorkspace(db, slug).Bind(tx).WithRecorder(rec), nil
 				},
 			}
+			if gate != nil {
+				st.Verdicts = func(ctx context.Context, projectID, workspaceID string, fresh []string) error {
+					_, err := termslog.RecordVerdicts(ctx, tx, gate(workspaceID), projectID, fresh)
+					return err
+				}
+			}
 			if voice != nil {
 				st.Voice = voice.Bind(tx)
 			}

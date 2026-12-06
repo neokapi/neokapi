@@ -73,6 +73,13 @@ func getContextObject(ctx context.Context, q Runner, projectID, name string) (*p
 // pushes creating one name at once serialize on the primary key: the second
 // insert waits for the first to commit and finds its row.
 func (s *PostgresStore) PutContextObjects(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
+	return s.PutContextObjectsThen(ctx, projectID, pushedBy, batch, nil)
+}
+
+// PutContextObjectsThen is PutContextObjects, running then on the same
+// transaction after the batch is written, so what then writes commits with
+// the batch or not at all. A nil then writes the batch alone.
+func (s *PostgresStore) PutContextObjectsThen(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject, then func(ctx context.Context, q Runner) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("put context objects: %w", err)
@@ -80,6 +87,11 @@ func (s *PostgresStore) PutContextObjects(ctx context.Context, projectID string,
 	defer func() { _ = tx.Rollback() }()
 	if _, err := putContextObjectsTx(ctx, tx, projectID, pushedBy, batch); err != nil {
 		return err
+	}
+	if then != nil {
+		if err := then(ctx, tx); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("put context objects: %w", err)
