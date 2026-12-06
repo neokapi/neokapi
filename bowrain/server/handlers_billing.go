@@ -22,9 +22,9 @@ import (
 // credits_total/used/remaining describe the MONTHLY PLAN bucket (what resets
 // and what an upgrade changes); they are zero for workspaces without a plan
 // allocation (Free, or a still-trialing subscription). spendable_credits is the
-// full balance across every bucket (plan + trial grant + purchased packs) —
-// the number QuotaGuard actually enforces — so the client can show a Free
-// workspace its remaining trial credits.
+// full balance across every bucket (plan, trial grant and purchased packs).
+// QuotaGuard enforces that number, and the client shows a Free workspace its
+// remaining trial credits from it.
 // GET /api/v1/:ws/billing
 func (s *Server) HandleGetBilling(c *echo.Context) error {
 	if s.BillingStore == nil {
@@ -78,14 +78,14 @@ func (s *Server) HandleGetBilling(c *echo.Context) error {
 // BillingUsageResponse is the credit-usage answer: the per-operation spend
 // summed over the whole window, and one page of the ledger behind it.
 //
-// The two halves are narrowed differently on purpose — UsageByOperation covers
-// the window whatever ?operation and ?limit say, Entries is the page those
-// narrow — so they are named rather than left to an anonymous map a reader has
-// to infer the contract of.
+// The two halves are narrowed differently on purpose. UsageByOperation covers
+// the window whatever ?operation and ?limit say, and Entries is the page those
+// narrow. They are named rather than left to an anonymous map a reader has to
+// infer the contract of.
 //
 // UsageByOperation and NetByOperation answer different questions and a client
 // needs both. Usage is spend: debits only, summed positive, which is what a
-// "where did the credits go" breakdown means. Net is every movement, signed —
+// "where did the credits go" breakdown means. Net is every movement, signed,
 // including the purchases, grants, expiries and plan resets that spend
 // excludes. A client deriving the ledger's operation filter from the spend
 // breakdown could not offer the operations the ledger table beside it was
@@ -197,14 +197,16 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	usage, err := pgStore.GetUsageByModel(ctx, ws, from, to)
+	// The usage is matched by the workspace's id, which the route resolved
+	// from its slug.
+	wsID, _ := c.Get("workspace_id").(string)
+	usage, err := pgStore.GetUsageByModel(ctx, wsID, from, to)
 	if err != nil {
 		return serverErr(c, err)
 	}
 
 	// Also fetch runner/container time usage.
 	// Use workspace_id from context (more reliable than slug for runner_usage table).
-	wsID, _ := c.Get("workspace_id").(string)
 	runnerKey := wsID
 	if runnerKey == "" {
 		runnerKey = ws
@@ -223,7 +225,7 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // render exactly the upgrade paths that are actually purchasable here.
 //
 // It carries no dollar amounts: prices live in Stripe (DECISIONS L4). A plan is
-// purchasable only when its Stripe price is configured — on a self-hosted or
+// purchasable only when its Stripe price is configured. On a self-hosted or
 // not-yet-provisioned deployment every plan comes back purchasable=false and the
 // UI shows no upgrade buttons rather than buttons that 503.
 // GET /api/v1/:ws/billing/plans
@@ -254,8 +256,8 @@ func (s *Server) HandleListPlans(c *echo.Context) error {
 
 // priceForPlan resolves a plan to its configured Stripe price ID. Only the
 // self-serve plans have one: Free is the downgrade target rather than a purchase,
-// and Enterprise is sold by hand. An unconfigured price yields "" — the caller
-// turns that into "not purchasable", never into a call to Stripe.
+// and Enterprise is sold by hand. An unconfigured price yields "", which the
+// caller turns into "not purchasable", never into a call to Stripe.
 func (s *Server) priceForPlan(plan billing.Plan) string {
 	switch plan {
 	case billing.PlanPro:
@@ -270,8 +272,8 @@ func (s *Server) priceForPlan(plan billing.Plan) string {
 // HandleCreateCheckout creates a Stripe Checkout session and returns the URL.
 //
 // The client asks for a *plan*, never a price. The price is resolved here from
-// the deployment's configuration — the same server-side pattern HandleBuyCredits
-// already used for the credit pack. (Accepting a client-supplied price_id let any
+// the deployment's configuration, the server-side pattern HandleBuyCredits uses
+// for the credit pack. (Accepting a client-supplied price_id let any
 // authenticated owner check out against any price in the Stripe account,
 // including a $0 one.)
 // POST /api/v1/:ws/billing/checkout

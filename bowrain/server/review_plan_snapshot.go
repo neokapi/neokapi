@@ -290,6 +290,9 @@ type planSnapshotRefresher struct {
 	mu         sync.Mutex
 	projects   map[string]struct{}
 	workspaces map[string]struct{}
+	// slugs are workspaces an event named by slug alone, resolved to their
+	// ids when the marks are written.
+	slugs map[string]struct{}
 
 	flight singleflight.Group
 	// computes counts the snapshots this instance counted and stored.
@@ -368,12 +371,20 @@ func (r *planSnapshotRefresher) hear(ev platev.Event) error {
 		r.touch([]string{ev.ProjectID}, nil)
 		return nil
 	}
-	r.touch([]string{ev.Data["project_id"]}, []string{ev.WorkspaceID, ev.Data["workspace_slug"]})
+	r.touch([]string{ev.Data["project_id"]}, []string{ev.WorkspaceID})
+	if ev.WorkspaceID == "" && ev.Data["workspace_slug"] != "" {
+		r.mu.Lock()
+		if r.slugs == nil {
+			r.slugs = map[string]struct{}{}
+		}
+		r.slugs[ev.Data["workspace_slug"]] = struct{}{}
+		r.mu.Unlock()
+	}
 	return nil
 }
 
-// touch queues marks for the projects and workspaces named.
-func (r *planSnapshotRefresher) touch(projects, workspaces []string) {
+// touch queues marks for the projects and the workspaces named by id.
+func (r *planSnapshotRefresher) touch(projects, workspaceIDs []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, p := range projects {
@@ -381,16 +392,33 @@ func (r *planSnapshotRefresher) touch(projects, workspaces []string) {
 			r.projects[p] = struct{}{}
 		}
 	}
-	for _, w := range workspaces {
+	for _, w := range workspaceIDs {
 		if w != "" {
 			r.workspaces[w] = struct{}{}
 		}
 	}
 }
 
+// resolveSlugs moves the workspaces queued by slug to the ids the auth store
+// names for them. A slug no workspace holds marks nothing.
+func (r *planSnapshotRefresher) resolveSlugs(ctx context.Context) {
+	r.mu.Lock()
+	slugs := r.slugs
+	r.slugs = nil
+	r.mu.Unlock()
+	for slug := range slugs {
+		ws, err := r.s.AuthStore.GetWorkspaceBySlug(ctx, slug)
+		if err != nil || ws == nil {
+			continue
+		}
+		r.touch(nil, []string{ws.ID})
+	}
+}
+
 // flush writes the queued marks in one statement. Marks that fail to write
 // stay queued for the next poll.
 func (r *planSnapshotRefresher) flush(ctx context.Context) {
+	r.resolveSlugs(ctx)
 	r.mu.Lock()
 	projects, workspaces := r.projects, r.workspaces
 	if len(projects) == 0 && len(workspaces) == 0 {
