@@ -407,6 +407,29 @@ export interface FeedTouched {
   notes: string[];
 }
 
+/**
+ * A request to draft one block again into one language (POST
+ * /:ws/:id/context/redraft): a decision id, or a block's content key with
+ * the language and, when the key is ambiguous, the file. The draft is made
+ * with the block's prior version and the governance in force now, and lands
+ * in review like any draft.
+ */
+export interface RedraftRequest {
+  decision?: string;
+  block?: string;
+  document?: string;
+  locale?: string;
+}
+
+/** The queued re-draft job. */
+export interface RedraftResult {
+  job_id: string;
+  status: string;
+  document: string;
+  unit: string;
+  locale: string;
+}
+
 /** The ways a block can be like another. A wording match is approximate. */
 export type SimilarMode = "point" | "wording" | "terms";
 

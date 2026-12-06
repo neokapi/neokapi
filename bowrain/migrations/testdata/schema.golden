@@ -1146,6 +1146,7 @@ translation_jobs.progress integer NOT NULL DEFAULT 0
 translation_jobs.project_id text NOT NULL
 translation_jobs.provider_config_id text NOT NULL DEFAULT ''::text
 translation_jobs.push_id text NOT NULL DEFAULT ''::text
+translation_jobs.redraft_block text NOT NULL DEFAULT ''::text
 translation_jobs.status text NOT NULL DEFAULT 'queued'::text
 translation_jobs.step_id text NOT NULL DEFAULT ''::text
 translation_jobs.stream text NOT NULL DEFAULT ''::text

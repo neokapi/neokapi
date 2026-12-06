@@ -64,6 +64,11 @@
       "description": "record what a push's terms and context ledger parts did",
       "identity": "f62eba39c13ee395846d1cfb5ed9e98a",
       "names": ["record what a push's terms and context ledger parts did"]
+    },
+    "14": {
+      "description": "the one block a re-draft job drafts",
+      "identity": "ea12b48e9e6251692fa96b619c81dcb4",
+      "names": ["the one block a re-draft job drafts"]
     }
   },
   "knowledge_schema_migrations": {
