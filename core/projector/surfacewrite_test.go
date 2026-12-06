@@ -1,11 +1,15 @@
 package projector_test
 
 import (
+	"maps"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/surface"
 	"github.com/neokapi/neokapi/voice"
 )
@@ -14,7 +18,7 @@ import (
 // written as surface.write operations, read back from the projection, and
 // come back the same from a rebuild that replays the log.
 func TestSurfaceWritesGoThroughTheLog(t *testing.T) {
-	p, _, _ := open(t)
+	p, ws, _ := open(t)
 	ctx := t.Context()
 	s := p.Surfaces()
 	require.NotNil(t, s)
@@ -44,7 +48,13 @@ func TestSurfaceWritesGoThroughTheLog(t *testing.T) {
 	}
 	check()
 
-	_, err := p.Rebuild(ctx)
+	// A venue holding only the log folds the same state from it.
+	profiles, allowance, err := projector.SurfacesAsOf(ctx, ws, key, time.Time{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"phone"}, slices.Collect(maps.Keys(profiles)))
+	assert.Equal(t, map[string]float64{"nb": 15}, allowance)
+
+	_, err = p.Rebuild(ctx)
 	require.NoError(t, err)
 	check()
 

@@ -3,9 +3,11 @@ package projector
 import (
 	"context"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/neokapi/neokapi/core/surface"
+	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/voice"
 )
 
@@ -123,4 +125,39 @@ func (s *Surfaces) SetAllowance(ctx context.Context, lang string, percent float6
 // DeleteAllowance removes a language's allowance.
 func (s *Surfaces) DeleteAllowance(ctx context.Context, lang string) error {
 	return s.to.put(ctx, KindSurface, step{DeleteAllowance: []string{lang}})
+}
+
+// SurfacesAsOf folds the project's surface writes the log accepted at or
+// before an instant into the surface profiles, by id, and the allowance per
+// language the store held then, as the projector applies them. The zero
+// instant folds the whole log.
+//
+// A venue that holds the log and no store of its own (a server) reads its
+// surface profiles here and hands them to project.KapiProject.UseContextAssets.
+func SurfacesAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time) (map[string]*surface.Profile, map[string]float64, error) {
+	ops, err := projectOps(ctx, log, key, KindSurface, at)
+	if err != nil {
+		return nil, nil, err
+	}
+	profiles := map[string]*surface.Profile{}
+	allowance := map[string]float64{}
+	for _, op := range ops {
+		steps, _, err := decodeSteps(ctx, log, op)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, s := range steps {
+			for _, p := range s.PutSurfaces {
+				profiles[p.ID] = p.Clone()
+			}
+			for _, id := range s.DeleteSurfaces {
+				delete(profiles, id)
+			}
+			maps.Copy(allowance, s.PutAllowance)
+			for _, lang := range s.DeleteAllowance {
+				delete(allowance, lang)
+			}
+		}
+	}
+	return profiles, allowance, nil
 }
