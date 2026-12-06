@@ -151,6 +151,111 @@ first, then store matches, deduped across the candidate languages. An
 occurrence is a use, not a verdict; the consuming gate determines which uses are
 violations.
 
+## Matching a text
+
+`check.TermMatcher` is the one definition of a use. A store term is found under
+its text and under each form it declares, and the match names the term, so "Two
+alerts" is a use of `alert` when the term lists `alerts`. dnt-check and the model
+sweep's term traps look terms up with `check.FindTerm` directly.
+
+**Two entry points.** `profile.MatchTermRulesInRuns` takes a block's text and the
+runs it flattens from, and searches the search text (`profile.SearchText`): the
+HTML reader keeps a character reference such as `&amp;` or `&eacute;` as an
+inline code, and in the search text the reference stands for the character it
+spells. Each hit is mapped back to offsets of the block's text. A hit whose
+first or last character a reference spells (`caf&eacute;` for `café`) carries
+`Spelled`, the words as the page shows them; no span of the block's text holds
+those words, so the hit has no position and no surface builds an edit from it
+(`check.Fix`, the rewrite and the blast radius skip it).
+`profile.MatchTermRulesInText` takes text with no runs, such as text submitted
+for checking, and reads a reference written in it as its own characters.
+
+**Source side of `term-check`.** An English source also finds a term's regular
+inflections, the endings -s, -es, -ed and -ing and -d after a final e, so "Two
+new alerts" uses `alert`. A derivation is a word of its own ("translation" uses
+`translation`), and a hyphenated compound such as "pseudo-translate" is one
+word. A source in another language finds a term as written or as a declared
+form. The source side reads program syntax as syntax (`check.TermText`): inline
+code and fenced blocks, a quoted kapi command such as 'kapi check --staged', an
+indented example command line up to its shell comment, and a flag name such as
+`--diff-range`. A source word rule reports where a term is written, so it reads
+code and leaves it out only when its `scope` is `prose`. A do-not-translate rule
+reads the source with only placeholders as syntax, so a product name inside a
+command is still held to being kept. Where the terms of two rules cover the same
+words, only the longer one is demanded.
+
+**Target side.** A demanded rule is satisfied when the target contains the
+preferred rendering, any admitted or approved term of the concept, or a declared
+form of one. Containment keeps Norwegian and German compounds working
+("kaiplassene", "Liegeplatzplan"). It also accepts a different word that happens
+to contain a rendering, such as "tilleggskrav" for `tillegg`, which is the
+accepted cost of compounds. A form that changes the word, such as "varsler" for
+`varsel`, is recognised once the term declares it, and a finding for a rule with
+no forms in a language that inflects says so. The gate records, per target
+language, which matching it used. `scripts/contexteval` pins the Norwegian case
+that would regress first, and `scripts/termeval` measures the matching (below).
+
+A plural or select is checked form by form (`TermCheckRunViolations`): each form
+of the target is held to the source's form of the same key, or to the source's
+`other` form when the source has no such form, and the finding names the form.
+`TermCheckOverlays` draws the same decision as term overlays anchored to each
+form.
+
+## The terms gate
+
+`host.App.gateTermRules` merges the terms bound at the point
+(`ResolveTermRulesFor`: the project's store, or the governing profile's
+`termstore:`) with the recipe's declared rules
+(`core/project.KapiProject.DeclaredTermRules`): rules on any flow step, inline
+under `flows:` or in a file in `flows_dir:`, and in the presets under
+`defaults.tools`. Those name no language and hold every target language; a
+preset under `defaults.locales.<lang>.tools` holds that language alone. A recipe
+rule for a term replaces the stored rule (`profile.WithDeclaredTermRules`). The
+users are the terminology gate of `kapi check --ship` and `--gate terms`, the
+loop checks behind `kapi status`, `ship.json` and `kapi up`, `kapi check` with a
+target, and the change service's commit check, which compares the edition
+before and after the change.
+
+## Store details
+
+**Locale.** Every backend normalizes `Term.Locale` on write (`locale.Normalize`)
+and queries in the same form. The concept id `kapi apply` mints for a term
+decided outside any concept, `term:<locale>:<slug>`, embeds the locale in that
+form.
+
+**TBX extensions.** Export writes do-not-translate as a private
+`x-doNotTranslate` concept descrip, each form as an `x-surfaceForm` term note,
+and the advisory marking as an `x-advisory` descrip; `ImportTBX` reads them back
+and other TBX readers skip them. CSV carries `advisory` as a column, and
+`kapi terms import --advisory` marks every imported concept.
+
+**Stream copies.** The SQLite store reserves `terms.ShadowIDPrefix` for
+stream-specific copies of concepts and relations. Ordinary searches, counts and
+relation lists exclude them; `SearchForStream` and `RelationsForStream` include
+copies on the requested stream and the ancestors the caller supplies.
+
+**Lookup across projects.** A project view supplies the eligible concept IDs,
+and the same IDs filter occurrence scans before duplicate and covered matches
+are removed, so a longer term owned by another project leaves the shorter term
+in the active project visible. The SQL stores bound fuzzy candidates by length
+from the minimum score, and normalize rows written before normalized keys
+existed during lookup.
+
+## Commands
+
+`kapi terms occurrences` reports where a concept is used, reading the occurrence
+index in the block cache. It searches each term under its text and every
+declared form, because the block cache's text search matches one string and
+*varsler* does not contain *varsel*.
+
+`kapi terms expand` asks a model for the forms of each term in the term's own
+language, one language at a time and in batches, and keeps a proposal only when
+it opens with the term's first three characters and is spelled differently from
+every other term in that language. By default it asks for target terms and skips
+terms that already declare forms. `kapi terms validate` reports the structural
+errors a store rejects, and warns about a target term with no forms in a
+language that inflects and about a form spelled the same as another term.
+
 ## Pipeline Tools
 
 The terminology tools run as ordinary pipeline stages ([E-03](/contribute/architecture/engine/e-03-tool-system)). Every governed step takes its rules under one key, `term_rules:`, as `[]profile.TermRule`. `term-check` and `dnt-check` are registered in `core/tools/register.go`, so a recipe or `kapi exec` names them; `term-lookup` and `term-enforce` are library stages in `terms/tool.go` that the runner appends behind any registered tool whose schema requires a terms store (`host/flow.go`), and `kapi tools` does not list them:

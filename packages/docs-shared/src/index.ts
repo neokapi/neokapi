@@ -29,6 +29,7 @@ export {
   PlaceGraphDiagram,
   TypeDiagram,
   GatedLoopDiagram,
+  ReuseLadderDiagram,
 } from "./diagram";
 export type {
   ArchitectureDiagramProps,
@@ -67,6 +68,8 @@ export type {
   LoopGate,
   LoopDone,
   LoopRole,
+  ReuseLadderDiagramProps,
+  ReuseRung,
 } from "./diagram";
 export { RelationGraphDiagram } from "./diagram";
 export type { RelationGraphDiagramProps, RelationNode, RelationEdge } from "./diagram";

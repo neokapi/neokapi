@@ -39,3 +39,5 @@ export type {
 } from "./GatedLoopDiagram";
 export { RelationGraphDiagram } from "./RelationGraphDiagram";
 export type { RelationGraphDiagramProps, RelationNode, RelationEdge } from "./RelationGraphDiagram";
+export { ReuseLadderDiagram } from "./ReuseLadderDiagram";
+export type { ReuseLadderDiagramProps, ReuseRung } from "./ReuseLadderDiagram";
