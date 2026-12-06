@@ -2527,6 +2527,17 @@ export class ContextOperation {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Demoted reports that a hosted venue's review gate refused the
+             * operation (workspace.OpGateVerdict): its recorded actor may not make
+             * it there. It is folded, not stored. A demoted operation that carries a
+             * subject is a suggestion, and one that acts on another applies nothing.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["demoted"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Signal is the evidence a signal operation carries.
              * @member
              * @type {contextop$0.Signal | null | undefined}
@@ -2632,13 +2643,13 @@ export class ContextOperation {
         const $$createField8_0 = $$createType69;
         const $$createField9_0 = $$createType70;
         const $$createField15_0 = $$createType0;
-        const $$createField17_0 = $$createType72;
-        const $$createField18_0 = $$createType0;
-        const $$createField19_0 = $$createType74;
-        const $$createField20_0 = $$createType76;
-        const $$createField21_0 = $$createType78;
-        const $$createField22_0 = $$createType80;
-        const $$createField23_0 = $$createType82;
+        const $$createField18_0 = $$createType72;
+        const $$createField19_0 = $$createType0;
+        const $$createField20_0 = $$createType74;
+        const $$createField21_0 = $$createType76;
+        const $$createField22_0 = $$createType78;
+        const $$createField23_0 = $$createType80;
+        const $$createField24_0 = $$createType82;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("actor" in $$parsedSource) {
             $$parsedSource["actor"] = $$createField3_0($$parsedSource["actor"]);
@@ -2662,25 +2673,25 @@ export class ContextOperation {
             $$parsedSource["contested_by"] = $$createField15_0($$parsedSource["contested_by"]);
         }
         if ("signal" in $$parsedSource) {
-            $$parsedSource["signal"] = $$createField17_0($$parsedSource["signal"]);
+            $$parsedSource["signal"] = $$createField18_0($$parsedSource["signal"]);
         }
         if ("because" in $$parsedSource) {
-            $$parsedSource["because"] = $$createField18_0($$parsedSource["because"]);
+            $$parsedSource["because"] = $$createField19_0($$parsedSource["because"]);
         }
         if ("check" in $$parsedSource) {
-            $$parsedSource["check"] = $$createField19_0($$parsedSource["check"]);
+            $$parsedSource["check"] = $$createField20_0($$parsedSource["check"]);
         }
         if ("voice" in $$parsedSource) {
-            $$parsedSource["voice"] = $$createField20_0($$parsedSource["voice"]);
+            $$parsedSource["voice"] = $$createField21_0($$parsedSource["voice"]);
         }
         if ("import" in $$parsedSource) {
-            $$parsedSource["import"] = $$createField21_0($$parsedSource["import"]);
+            $$parsedSource["import"] = $$createField22_0($$parsedSource["import"]);
         }
         if ("standing" in $$parsedSource) {
-            $$parsedSource["standing"] = $$createField22_0($$parsedSource["standing"]);
+            $$parsedSource["standing"] = $$createField23_0($$parsedSource["standing"]);
         }
         if ("attest" in $$parsedSource) {
-            $$parsedSource["attest"] = $$createField23_0($$parsedSource["attest"]);
+            $$parsedSource["attest"] = $$createField24_0($$parsedSource["attest"]);
         }
         return new ContextOperation(/** @type {Partial<ContextOperation>} */($$parsedSource));
     }
