@@ -3,11 +3,11 @@
 //
 // Review is discovery, never a gate. Checks report a suggestion from the moment
 // it is recorded, and keep reporting one nobody answers, so the digest is news
-// rather than a queue: it puts the few things that need a person first
+// rather than a queue. It puts the few things that need a person first
 // (conflicts), then what became established and how, then the suggestions
-// grouped by theme, then the content drifting away from an established rule,
-// and last the project in numbers. It has nothing to clear and never counts
-// unread work.
+// grouped by theme. The content drifting away from an established rule comes
+// next, and the project in numbers last. It has nothing to clear and never
+// counts unread work.
 //
 // "Since you last looked" is a marker per project in this machine account's
 // config (ContextDigestMarkerPath), never in the operation log: when a person
@@ -151,9 +151,12 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 	if err != nil {
 		return rulesview.Digest{}, err
 	}
-	key, proj, err := a.digestProject(ctx, ws, req)
+	key, proj, projectWS, err := a.digestProject(ctx, ws, req)
 	if err != nil {
 		return rulesview.Digest{}, err
+	}
+	if projectWS != nil {
+		ws = projectWS
 	}
 	records, err := a.contextLedger(ctx, ws).Records(ctx, contextop.Filter{})
 	if err != nil {
@@ -179,20 +182,23 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 
 // digestProject resolves the project a digest is for, and loads its recipe
 // when a checkout of it is on this machine.
-func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req ContextDigestRequest) (workspace.ProjectKey, *project.KapiProject, error) {
+//
+// A project named by its recipe is read from the log its checkout records in,
+// which is returned; one named by key is read from ws, and nil is returned.
+func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req ContextDigestRequest) (workspace.ProjectKey, *project.KapiProject, *workspace.Workspace, error) {
 	if req.Key == "" {
 		s, err := a.contextOps(ctx, req.Project)
 		if err != nil {
-			return "", nil, err
+			return "", nil, nil, err
 		}
-		return s.key, s.proj, nil
+		return s.key, s.proj, s.ws, nil
 	}
 	reg, ok, err := ws.Lookup(ctx, req.Key)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	if !ok {
-		return "", nil, fmt.Errorf("this workspace holds no project %q", req.Key)
+		return "", nil, nil, fmt.Errorf("this workspace holds no project %q", req.Key)
 	}
 	for _, dir := range reg.Checkouts {
 		recipe := filepath.Join(dir, project.RecipeFileName)
@@ -200,10 +206,10 @@ func (a *App) digestProject(ctx context.Context, ws *workspace.Workspace, req Co
 			continue
 		}
 		if proj, lerr := project.LoadWithOptions(recipe, project.LoadOptions{SkipRequiresCheck: true}); lerr == nil {
-			return req.Key, proj, nil
+			return req.Key, proj, nil, nil
 		}
 	}
-	return req.Key, nil, nil
+	return req.Key, nil, nil, nil
 }
 
 // ContextNews is what one project's digest holds that the person has not seen:

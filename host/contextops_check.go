@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -66,7 +67,8 @@ func (a *App) newContextRules(cmd Command, recipePath string) (*contextRules, er
 		return nil, nil
 	}
 	ctx := CmdContext(cmd)
-	ws, err := a.Workspace(ctx)
+	// The project's own log, where its context operations are recorded.
+	ws, err := a.projectWorkspace(ctx, filepath.Dir(recipePath))
 	if err != nil {
 		return nil, err
 	}
