@@ -380,12 +380,29 @@ this gate (`termslog.ReadGated`): the terms rows, the governing context, the
 decision context, impact and navigation. A concept several projects hold
 changes only for someone who may manage terms in all of them.
 
+The gate also decides a governing context operation (a keep, a drop, an
+edit, an import, a widening, a reset) by the same function, with the
+permission its subject needs. The venue accepts a pushed operation its pusher
+may not make, and in the transaction that stores it records a verdict
+(`workspace.OpGateVerdict`) in its own segment, naming each operation the gate
+refused. Every reader of the log treats an operation a verdict names as a
+suggestion: `projector.FoldTerms`, `ConceptsAsOf`, `VoiceProfilesAsOf` and
+the ledger, which marks it `Demoted`. A checkout pulls the verdict with the
+log, and its projector folds again when a verdict names a write it had
+applied, so a refused keep reads as a suggestion on the checkout that made
+it. A push carrying a verdict is refused, the venue reads one only from its
+own segment, and a workspace merges one only from a remote that reports itself
+`Governed`. A checkout that shares its context any other way never receives
+one.
+
 An operation is attributed to the member who pushed the copy the venue
 accepted first, and one with no member takes effect only from a segment the
 venue wrote itself. Versions of a concept in two projects are ordered by when
 the venue accepted them, never by the ids a client chose. Pushing needs a
 permission that writes to the project; a member who can only view it pushes
-nothing.
+nothing. A push is refused, rather than demoted, when the request may not make
+an operation the gate would admit, so a token narrower than its member's role
+stays narrow.
 
 The venue's voice profiles are recorded in the log on every write and read by
 folding it, and their store is not yet rebuilt from it.

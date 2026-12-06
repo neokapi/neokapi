@@ -475,6 +475,16 @@ func (p *Projector) catchUpLocked(ctx context.Context, mine map[string]pending) 
 		_, rerr := p.rebuildLocked(ctx)
 		return rerr
 	}
+	// A verdict naming an operation the stores already applied is answered
+	// the same way. One naming an operation still to apply leaves it out.
+	demoted, rebuild, err := p.demotionReached(ctx, ops, start)
+	if err != nil {
+		return err
+	}
+	if rebuild {
+		_, rerr := p.rebuildLocked(ctx)
+		return rerr
+	}
 	var first error
 	last := start
 	foreignBulk, stale := false, false
@@ -512,7 +522,7 @@ func (p *Projector) catchUpLocked(ctx context.Context, mine map[string]pending) 
 	}
 	for _, op := range ops {
 		last = op.Seq
-		if !projects(op.Kind) {
+		if !projects(op.Kind) || demoted[op.ID] {
 			continue
 		}
 		own, isMine := mine[op.ID]
@@ -613,6 +623,37 @@ func (p *Projector) resetReached(ctx context.Context, ops []workspace.Op) (bool,
 		}
 	}
 	return false, nil
+}
+
+// demotionReached reads the operations the log's verdicts demote
+// (workspace.OpGateVerdict), and reports whether a verdict among ops names
+// an operation at or before start, which the stores have already applied.
+// Rebuilding then replays the log without it; it is not a new write.
+func (p *Projector) demotionReached(ctx context.Context, ops []workspace.Op, start int64) (map[string]bool, bool, error) {
+	fresh := false
+	for _, op := range ops {
+		fresh = fresh || op.Kind == workspace.OpGateVerdict
+	}
+	verdicts, err := p.log.Select(ctx, workspace.OpQuery{Project: p.key, KindPrefix: workspace.OpGateVerdict})
+	if err != nil || len(verdicts) == 0 {
+		return nil, false, err
+	}
+	demoted := workspace.Demoted(verdicts)
+	if !fresh || start == 0 {
+		return demoted, false, nil
+	}
+	pending := map[string]bool{}
+	for _, op := range ops {
+		pending[op.ID] = true
+	}
+	for _, op := range ops {
+		for _, id := range workspace.VerdictDemotes(op) {
+			if !pending[id] {
+				return demoted, true, nil
+			}
+		}
+	}
+	return demoted, false, nil
 }
 
 // forgottenAt returns the local position of the project's latest removal from

@@ -294,11 +294,13 @@ type pushCommitHead struct {
 	Terms           json.RawMessage `json:"terms"`
 	TermsAuthor     string          `json:"terms_author"`
 	TermsOnBehalfOf string          `json:"terms_on_behalf_of"`
-	// ContextKey, ContextOperations and ContextEvent are set here: the key
-	// to bind, the context operations the project did not hold, and the
-	// context change the worker publishes once the push commits.
+	// ContextKey, ContextOperations, ContextFresh and ContextEvent are set
+	// here: the key to bind, how many context operations the project did not
+	// hold and their ids, which the worker records the review gate's verdict
+	// on, and the context change the worker publishes once the push commits.
 	ContextKey        string            `json:"context_key"`
 	ContextOperations int               `json:"context_operations"`
+	ContextFresh      []string          `json:"context_fresh"`
 	ContextEvent      map[string]string `json:"context_event"`
 
 	// Governance is the recipe's governance document
@@ -333,7 +335,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	manifest.ProjectID = c.Param("id")
 	// The fields this handler sets are never taken from the client.
 	manifest.TermsAuthor, manifest.TermsOnBehalfOf = "", ""
-	manifest.ContextKey, manifest.ContextOperations, manifest.ContextEvent = "", 0, nil
+	manifest.ContextKey, manifest.ContextOperations, manifest.ContextFresh, manifest.ContextEvent = "", 0, nil, nil
 	manifest.GovernanceFrom = ""
 	// The path is authorized; a manifest-supplied stream never overrides it.
 	manifest.Stream = refParam(c)
@@ -500,11 +502,13 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 // holds already is dropped from the manifest: it changes nothing and needs no
 // permission. Any other document, the stream's first included, changes what
 // governs the project and needs manage_project, as does replacing a held
-// document this server cannot read. It refuses, writing the answer, a
-// document over store.MaxGovernanceDocument, one this build cannot read, or
-// one the pusher may not put in force. from is the digest of the document it
-// replaces, empty for the stream's first; the worker replaces the document
-// only while the stream still holds that one (applyPushGovernance).
+// document this server cannot read. It refuses a document over
+// store.MaxGovernanceDocument, one this build cannot read, or one the pusher
+// may not put in force, and writes the answer.
+//
+// The digest it returns as from names the document it replaces, empty for
+// the stream's first. The worker replaces the document only while the
+// stream still holds that one (applyPushGovernance).
 func (s *Server) acceptPushGovernance(c *echo.Context, m *pushCommitManifest) (from string, refused bool, err error) {
 	if len(m.Governance) == 0 || string(m.Governance) == "null" {
 		m.Governance = nil

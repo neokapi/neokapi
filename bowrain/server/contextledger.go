@@ -127,6 +127,12 @@ func (l *contextLog) Select(ctx context.Context, q workspace.OpQuery) ([]workspa
 			(q.Subject != "" && op.Subject != q.Subject) {
 			continue
 		}
+		// A verdict counts only as the server wrote it, with no pusher; a
+		// push refuses one, and one that reached the log another way is
+		// read as nothing.
+		if op.Kind == workspace.OpGateVerdict && pushers[op.ID] != (platstore.Pusher{}) {
+			continue
+		}
 		if pusher := pushers[op.ID]; pusher.UserID != "" && strings.HasPrefix(op.Kind, contextop.OpKindPrefix) {
 			switch {
 			case pusher.Tool != "":

@@ -514,6 +514,11 @@ type Record struct {
 	// the rule, which is what tells a contested rule from a contested
 	// suggestion.
 	Established bool `json:"established,omitempty"`
+	// Demoted reports that a hosted venue's review gate refused the
+	// operation (workspace.OpGateVerdict): its recorded actor may not make
+	// it there. It is folded, not stored. A demoted operation that carries a
+	// subject is a suggestion, and one that acts on another applies nothing.
+	Demoted bool `json:"demoted,omitempty"`
 	// Signal is the evidence a signal operation carries.
 	Signal *Signal `json:"signal,omitempty"`
 	// Because names the operations an establish operation rested on.

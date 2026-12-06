@@ -38,6 +38,11 @@ type RemoteDescriptor struct {
 	// Location together identify the remote, which is what the workspace keys
 	// what it knows about the remote by.
 	Location string
+	// Governed reports that the remote is a hosted venue that judges every
+	// operation pushed to it and records its verdicts (OpGateVerdict) itself,
+	// refusing one in a push. A workspace merges verdicts from such a remote
+	// alone; from any other, anyone who can write to it could forge one.
+	Governed bool `json:",omitempty"`
 }
 
 // ID identifies the remote for the workspace's sync state.

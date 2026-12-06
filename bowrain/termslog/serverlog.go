@@ -136,40 +136,41 @@ func gated(kind string) bool {
 
 // Admit splits a project's log into the operations that take effect and the
 // suggestions: store writes the gate refused that no admitted keep or drop
-// has resolved. Operations that write no governed store pass as they are.
+// has resolved. A governed context operation the gate refuses (a keep, a
+// drop, an edit by someone who may not make it) is left out of what takes
+// effect, as is a verdict read from anywhere but the server's own segment.
+// Operations that write no governed store pass as they are.
 func (g *Gate) Admit(ctx context.Context, projectID string, entries []Entry) (admitted []Entry, suggestions []workspace.Op) {
-	cache := map[string]platauth.Permission{}
-	wsCache := map[string]platauth.Permission{}
-	perm := func(user string) platauth.Permission {
-		if p, ok := cache[user]; ok {
-			return p
+	perm, wsPerm := g.cachedPermissions(ctx, projectID)
+	byID := make(map[string]workspace.Op, len(entries))
+	var verdicts []workspace.Op
+	for _, e := range entries {
+		byID[e.Op.ID] = e.Op
+		if e.Op.Kind == workspace.OpGateVerdict && trustedVerdict(e) {
+			verdicts = append(verdicts, e.Op)
 		}
-		var p platauth.Permission
-		if g.Project != nil {
-			p, _ = g.Project(ctx, projectID, user)
-		}
-		cache[user] = p
-		return p
 	}
-	wsPerm := func(user string) platauth.Permission {
-		if p, ok := wsCache[user]; ok {
-			return p
-		}
-		var p platauth.Permission
-		if g.Workspace != nil {
-			p, _ = g.Workspace(ctx, user)
-		}
-		wsCache[user] = p
-		return p
-	}
+	// What a verdict demoted stays refused, whatever its pusher may do now.
+	demoted := workspace.Demoted(verdicts)
 	pending := map[string]workspace.Op{}
 	var order []string
 	for _, e := range entries {
-		if !gated(e.Op.Kind) {
-			admitted = append(admitted, e)
+		if e.Op.Kind == workspace.OpGateVerdict {
+			if trustedVerdict(e) {
+				admitted = append(admitted, e)
+			}
 			continue
 		}
-		if !g.admits(e, perm, wsPerm) {
+		// A permission that cannot be resolved admits nothing.
+		refused, err := g.refuses(e, byID, perm, wsPerm)
+		refused = refused || err != nil || demoted[e.Op.ID]
+		if !gated(e.Op.Kind) {
+			if !refused {
+				admitted = append(admitted, e)
+			}
+			continue
+		}
+		if refused {
 			pending[e.Op.ID] = e.Op
 			order = append(order, e.Op.ID)
 			continue
@@ -189,9 +190,9 @@ func (g *Gate) Admit(ctx context.Context, projectID string, entries []Entry) (ad
 
 // admits decides one store write. An operation with no pusher takes effect
 // only from a segment the server wrote itself; any other is refused.
-func (g *Gate) admits(e Entry, perm, wsPerm func(string) platauth.Permission) bool {
+func (g *Gate) admits(e Entry, perm, wsPerm permissionFunc) (bool, error) {
 	if e.PushedBy == (platstore.Pusher{}) {
-		return e.Writer == Writer
+		return e.Writer == Writer, nil
 	}
 	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: e.PushedBy.UserID}
 	if e.PushedBy.Tool != "" {
@@ -202,19 +203,22 @@ func (g *Gate) admits(e Entry, perm, wsPerm func(string) platauth.Permission) bo
 		kind = contextop.KindWiden
 	}
 	if contextop.PersonDecides(contextop.Transition{Actor: actor, Kind: kind, Widening: kind == contextop.KindWiden}) != nil {
-		return false
+		return false, nil
 	}
 	if e.PushedBy.UserID == "" {
-		return false
+		return false, nil
 	}
 	switch e.Op.Kind {
 	case projector.KindRules:
 		// A widening lands in every project of the workspace.
-		return wsPerm(e.PushedBy.UserID).Has(platauth.PermManageTerms)
+		p, err := wsPerm(e.PushedBy.UserID)
+		return p.Has(platauth.PermManageTerms), err
 	case projector.KindVoice:
-		return perm(e.PushedBy.UserID).Has(platauth.PermManageVoice)
+		p, err := perm(e.PushedBy.UserID)
+		return p.Has(platauth.PermManageVoice), err
 	default:
-		return perm(e.PushedBy.UserID).Has(platauth.PermManageTerms)
+		p, err := perm(e.PushedBy.UserID)
+		return p.Has(platauth.PermManageTerms), err
 	}
 }
 

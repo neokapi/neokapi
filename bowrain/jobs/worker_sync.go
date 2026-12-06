@@ -91,11 +91,13 @@ type syncPushManifest struct {
 	// ContextObjects are the context ledger objects the project did not hold,
 	// stored inside the transition. The commit handler checked their reach and
 	// set ContextKey (the key to bind, when the project was unbound),
-	// ContextOperations (the operations the project did not hold) and
-	// ContextEvent (the context change to publish once the push commits).
+	// ContextOperations and ContextFresh (how many operations the project did
+	// not hold, and their ids) and ContextEvent (the context change to
+	// publish once the push commits).
 	ContextObjects    []apiclient.ContextObjectWire `json:"context_objects"`
 	ContextKey        string                        `json:"context_key"`
 	ContextOperations int                           `json:"context_operations"`
+	ContextFresh      []string                      `json:"context_fresh"`
 	ContextEvent      map[string]string             `json:"context_event"`
 
 	// Governance is the recipe's governance document
@@ -313,6 +315,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		Objects:    manifest.ContextObjects,
 		Key:        manifest.ContextKey,
 		Operations: manifest.ContextOperations,
+		Fresh:      manifest.ContextFresh,
 	}
 
 	var writes []venue.EditionWrite
@@ -393,6 +396,18 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		// same transaction: either failing rolls the content back with it.
 		if parts.Ledger, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, ledger); aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
+		}
+		// The review gate's verdict on the operations the ledger brought,
+		// on the same transaction, so they never land without it.
+		// A worker that cannot judge them stores none, since the commit
+		// handler accepted them on the promise of a verdict.
+		if len(ledger.Fresh) > 0 {
+			if st.Verdicts == nil {
+				return errors.New("context ledger: this worker has no review gate to judge the push's context operations")
+			}
+			if err := st.Verdicts(ctx, projectID, workspaceID, ledger.Fresh); err != nil {
+				return fmt.Errorf("context ledger: %w", err)
+			}
 		}
 		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, stream, pushTerms{
 			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf,
