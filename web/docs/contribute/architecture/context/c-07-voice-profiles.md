@@ -116,9 +116,10 @@ selecting a profile never merges two profiles' constraints.
 The **shape** of text is a separate kind of governance. A surface profile
 ([C-13](c-13-surface-profiles.md)) gives the typical length of each slot kind
 on one rendering environment, and the slot sets any hard limit
-([C-02](c-02-coordinates-and-governance.md#what-governance-binds)). Both bind
-at points beside the voice and terms and resolve through
-`ResolveGovernanceFor`. A voice constraint is a statement about wording; a
+([C-02](c-02-coordinates-and-governance.md#what-governance-binds)). A surface
+profile is a context asset in the project's store beside the voice profiles,
+written through the same operation log, and a channel names it. It resolves
+through `ResolveGovernanceFor` with the voice and terms. A voice constraint is a statement about wording; a
 surface's guidance and a slot's limit are about the element. A voice profile
 never holds a length, because one voice applies across buttons, headings and
 spoken prompts that each have their own room.

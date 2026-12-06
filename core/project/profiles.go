@@ -150,15 +150,11 @@ type Profile struct {
 	ValidFrom string `yaml:"valid_from,omitempty" json:"valid_from,omitempty"`
 	ValidTo   string `yaml:"valid_to,omitempty" json:"valid_to,omitempty"`
 
-	// Surface binds the surface profile this product's content renders on,
-	// for a channel that names no surface of its own. nil keeps
-	// defaults.surface. See surfaces.go.
-	Surface *SurfaceBinding `yaml:"surface,omitempty" json:"surface,omitempty"`
-
-	// Constraints holds this product's allowance per target language,
-	// layered over defaults.constraints. It holds no limit: a hard limit
-	// belongs to a content item and guidance to a surface profile.
-	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
+	// RetiredSurface and RetiredConstraints hold a profile's `surface:` and
+	// `constraints:`, which a recipe no longer carries. Validate rejects them
+	// with where the values live now (surfaces.go).
+	RetiredSurface     yaml.Node `yaml:"surface,omitempty" json:"-"`
+	RetiredConstraints yaml.Node `yaml:"constraints,omitempty" json:"-"`
 }
 
 // Validity parses the profile's declared window into the shared graph.Validity
@@ -216,10 +212,10 @@ type Channel struct {
 	// Concept optionally references the concept that names this channel, for
 	// display. Carried and shape-checked; never resolved during matching.
 	Concept string `yaml:"concept,omitempty" json:"concept,omitempty"`
-	// Surface is the surface this channel renders on: the id of a surface
-	// profile under `surfaces:` (phone, tablet, desktop, watch, tv or another
-	// slug). It is a coordinate and carries no numbers; the profile it names
-	// holds the guidance.
+	// Surface is the surface this channel renders on: phone, tablet,
+	// desktop, watch, tv or another slug. It is a coordinate and carries no
+	// numbers; the surface profile the context store holds under this id
+	// gives the guidance.
 	Surface string `yaml:"surface,omitempty" json:"surface,omitempty"`
 	// Modality is how this channel's text reaches its reader: screen,
 	// notification or speech. Empty takes the surface profile's.
@@ -236,7 +232,7 @@ func (c *Channel) UnmarshalYAML(node *yaml.Node) error {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		if k := node.Content[i]; k.Value == "constraints" {
 			return fmt.Errorf("line %d: a channel holds no constraints. Name the surface it renders on (`surface: <id>`) and its `modality:`; "+
-				"the surface profile under `surfaces:` holds the guidance per slot kind, and a content item holds a hard limit", k.Line)
+				"the surface profile in the context store (`kapi context surface`) holds the guidance per slot kind, and a format or a content item holds a hard limit", k.Line)
 		}
 	}
 	type channelAlias Channel
@@ -400,10 +396,10 @@ type ResolvedGovernance struct {
 	// (or the default point) bounds nothing. ResolveGovernance carries it
 	// unfiltered, the as-declared view, while ResolveGovernanceAt applies it.
 	Validity *graph.Validity
-	// Constraints are what the point's text is held to: the allowance, the
-	// surface with its profile, the modality, and the content item's slot
-	// kind and hard limits. Each layer goes over the one before
-	// (constraint.Constraint.Over, see surfaces.go). A point for a file's comments carries
+	// Constraints are what the point's text is held to: the allowance and
+	// the surface profile from the context store, the channel's surface and
+	// modality, and the content item's slot kind and hard limits. Each layer
+	// goes over the one before (constraint.Constraint.Over, see surfaces.go). A point for a file's comments carries
 	// none: constraints describe the slot a text fills, and a comment fills
 	// no slot.
 	Constraints constraint.Constraint

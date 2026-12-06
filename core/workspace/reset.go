@@ -60,7 +60,7 @@ func ResetKind(kind string) bool {
 		return true
 	}
 	switch kind {
-	case "terms.write", "memory.write", "voice.write", "rules.write":
+	case "terms.write", "memory.write", "voice.write", "surface.write", "rules.write":
 		return true
 	}
 	return false

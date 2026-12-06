@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T17:54:42Z",
+  "generatedAt": "2026-12-06T18:52:05Z",
   "commands": [
     {
       "id": "add",
@@ -1370,6 +1370,357 @@
         "kapi context suggest --dry-run",
         "kapi context suggest --ai",
         "kapi context suggest --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface",
+      "path": [
+        "context",
+        "surface"
+      ],
+      "use": "surface",
+      "short": "Keep the surface profiles and the allowance per language a project writes for",
+      "long": "Keep the surface profiles and the allowance per language in this\nproject's context store.\n\nA surface profile describes one rendering environment: its form factor, its\nmodality (screen, notification or speech), and for each slot kind (button,\ntab, label, heading, title, toast, notification-title, body) how much text\nsuch a slot typically holds. A channel in the recipe names a profile with\n'surface: \u003cid\u003e'. A text over a profile's guidance is reported, and fails only\nwhere the slot is marked 'fails: true'.\n\nThe allowance says how much longer a translation into a language may run. It\nwidens every character limit for that language, the surface's guidance and a\nslot's hard limit alike.\n\nEvery change is recorded in the project's operation log, which 'kapi context\nlog' shows. No surface profile ships with kapi.",
+      "groupID": "context-person",
+      "examples": [
+        "kapi context surface new -o phone.yaml",
+        "kapi context surface import phone.yaml",
+        "kapi context surface list",
+        "kapi context surface show phone",
+        "kapi context surface allowance nb 15%"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.allowance",
+      "path": [
+        "context",
+        "surface",
+        "allowance"
+      ],
+      "use": "allowance \u003clang\u003e [percent]",
+      "short": "Set how much longer a translation into a language may run",
+      "long": "Set the allowance for a language, as a percentage: 15%, +15% or 15. A\nregional tag (nb-NO) falls back to its language, then to \"*\". A negative\nallowance tightens the limit. --remove clears the language's entry.",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "colorize output: auto, always, never",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "filter JSON output through a jq expression (implies --json)",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "Output in JSON format",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "Output format: text (alias: table), json, yaml",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "remove",
+          "usage": "clear the language's allowance",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "usage": "Output in text format (default)",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "examples": [
+        "kapi context surface allowance nb 15%",
+        "kapi context surface allowance '*' 10%",
+        "kapi context surface allowance de --remove"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.edit",
+      "path": [
+        "context",
+        "surface",
+        "edit"
+      ],
+      "use": "edit \u003cid\u003e",
+      "short": "Edit a surface profile in your editor",
+      "long": "Open a surface profile as YAML in your editor and store what you save.\nA document you save unchanged, or an editor that exits with an error, leaves\nthe store as it was. Your editor is $VISUAL, or $EDITOR when $VISUAL is unset.",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "colorize output: auto, always, never",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "filter JSON output through a jq expression (implies --json)",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "Output in JSON format",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "Output format: text (alias: table), json, yaml",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "Output in text format (default)",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.import",
+      "path": [
+        "context",
+        "surface",
+        "import"
+      ],
+      "use": "import \u003cfile.yaml\u003e",
+      "short": "Store a surface profile YAML in the project's context store",
+      "long": "Read a surface profile YAML and store it in this project's context store,\nreplacing a profile held under the same id. A document with no 'id' takes the\nfile's base name.",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "colorize output: auto, always, never",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "filter JSON output through a jq expression (implies --json)",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "Output in JSON format",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "Output format: text (alias: table), json, yaml",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "Output in text format (default)",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.list",
+      "path": [
+        "context",
+        "surface",
+        "list"
+      ],
+      "use": "list",
+      "short": "List the surface profiles and the allowance per language",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "colorize output: auto, always, never",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "filter JSON output through a jq expression (implies --json)",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "Output in JSON format",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "Output format: text (alias: table), json, yaml",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "Output in text format (default)",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.new",
+      "path": [
+        "context",
+        "surface",
+        "new"
+      ],
+      "use": "new",
+      "short": "Write a surface profile YAML to fill in",
+      "long": "Write a commented surface profile YAML. It holds no numbers: fill in the\nlengths your design holds, then 'kapi context surface import' it.",
+      "flags": [
+        {
+          "name": "out",
+          "shorthand": "o",
+          "usage": "write to a file instead of stdout",
+          "type": "string"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.remove",
+      "path": [
+        "context",
+        "surface",
+        "remove"
+      ],
+      "use": "remove \u003cid\u003e",
+      "short": "Remove a surface profile from the project's context store",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "colorize output: auto, always, never",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "filter JSON output through a jq expression (implies --json)",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "Output in JSON format",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "Output format: text (alias: table), json, yaml",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "Output in text format (default)",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.show",
+      "path": [
+        "context",
+        "surface",
+        "show"
+      ],
+      "use": "show \u003cid\u003e",
+      "short": "Print a surface profile as the YAML import reads",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "colorize output: auto, always, never",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "filter JSON output through a jq expression (implies --json)",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "Output in JSON format",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "Output format: text (alias: table), json, yaml",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "Output in text format (default)",
+          "default": "false",
+          "type": "bool"
+        }
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

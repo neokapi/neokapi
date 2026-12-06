@@ -287,11 +287,10 @@ Four kinds of governance bind at a point and resolve together:
 
 The channel carries two coordinates that hold no numbers: `surface:` (phone,
 tablet, desktop, watch, tv, or another slug) and `modality:` (screen,
-notification or speech). The surface id names a surface profile declared
-under the recipe's `surfaces:`. Resolution takes the channel's surface, else
-the governing profile's `surface:`, else `defaults.surface`. Only the profile
-and channel that govern contribute, so a profile outside its window lends its
-surface no more than its voice.
+notification or speech). The surface id names a surface profile the
+project's context store holds. Only the profile and channel that govern
+contribute, so a profile outside its window lends its channel's surface no
+more than its voice.
 
 The numbers have two sources, with two strengths:
 
@@ -299,26 +298,30 @@ The numbers have two sources, with two strengths:
   over it reports, and fails only when a person marks the slot `fails: true`
   without `advisory: true`, the strength rule of a tone rule
   ([C-07](c-07-voice-profiles.md)).
-- **Hard limits** come only from the slot, and a text over one fails: a
-  format's facts on the block (`constraint.FromBlock`: `DisplayHint.MaxLength`,
-  and `maxwidth` with a character `size-unit`), and an exact `max_chars` or
-  `max_lines` on a content item's `constraints:`. A limit in pixels, points or
-  bytes is not measured. The strictest hard limit wins.
+- **Hard limits** come from the slot, and a text over one fails. The format
+  carries them (`constraint.FromBlock`: `DisplayHint.MaxLength`, and
+  `maxwidth` with a character `size-unit`). For a format that cannot carry a
+  limit, a content item may state an exact `max_chars` or `max_lines`. A limit
+  in pixels, points or bytes is not measured. The strictest hard limit wins.
 
-The allowance (`allowance: {nb: 15%}`) is declared under `defaults.constraints`
-and a profile's `constraints:`, and widens every character limit for its
-language, hard and guidance alike. A recipe that writes a limit under
-`defaults:`, a profile, a channel or a collection fails to load with the fix.
+The allowance per language is held in the context store beside the surface
+profiles, and widens every character limit for its language, hard and
+guidance alike. The recipe holds only the coordinates and the content item's
+fallback: a `surfaces:` block, `defaults.surface`, `defaults.constraints`, a
+profile's `surface:` or `constraints:`, and a limit on a channel or a
+collection fail to load with where the value lives now.
 
-The slot kind selects the guidance. It is the kind the content item selects
-(`constraints: {kind: button}`), else the kind a format records
+The slot kind selects the guidance. It is the kind a content item selects as a
+hint (`constraints: {kind: button}`), else the kind a format records
 (`DisplayHint.ContentType`), else a kind the block's key names among the kinds
-the surface declares (`button.save`). Resolution layers the declarations along
-the point's path (`Constraint.Over`), and the block's facts join at the block
-(`constraint.Resolve`). A point for a file's comments carries none, because a
-comment fills no slot. The result is `ResolvedGovernance.Constraints`, with the
-recipe keys it came from. `constraint.Strictest` combines the constraints of a
-block at several points.
+the surface declares (`button.save`). The host attaches the store's surface
+profiles and allowance to the recipe (`KapiProject.UseContextAssets`) before it
+resolves; resolution layers the allowance, the channel's surface and modality
+and the content item's slot (`Constraint.Over`), and the block's facts join at
+the block (`constraint.Resolve`). A point for a file's comments carries none,
+because a comment fills no slot. The result is
+`ResolvedGovernance.Constraints`, with the keys it came from.
+`constraint.Strictest` combines the constraints of a block at several points.
 
 The result is used where the voice and the terms are:
 
@@ -338,11 +341,13 @@ The result is used where the voice and the terms are:
 - The by-location answer and the rules files state the surface, its guidance
   per slot kind and the allowance at a point.
 
-A push carries the constraint at each collection's point, the resolved surface
-profile included (`SyncContextEntry.constraints_json`), and the server applies
-it in its check, its translate prompt and its review context. A content item's
-kind and hard limits stay local, because the server's finest point is the
-collection.
+The surface profiles and the allowance reach the server with the context
+store, as the voice profiles do. Until the push carries the context store's
+surface writes, the constraint at each collection's point travels resolved,
+surface profile and allowance included (`SyncContextEntry.constraints_json`),
+and the server applies it in its check, its translate prompt and its review
+context. A content item's kind and hard limits stay local, because the
+server's finest point is the collection.
 
 ### One resolver
 

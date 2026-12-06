@@ -2177,6 +2177,7 @@ func (a *App) resolveBindingParts(cmd Command, proj *project.KapiProject, projec
 	// Resolved directly rather than through ResolveGovernanceAtPoint: this is a
 	// second read of a resolution the run has already reported, and reporting a
 	// closing governance window twice would read as two events.
+	a.attachRecipeAssets(CmdContext(cmd), proj)
 	gov, err := proj.ResolveGovernanceFor(point)
 	if err != nil {
 		return nil, err

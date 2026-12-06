@@ -630,6 +630,165 @@
             "long": "Read the files this project declares and file what kapi can see in them as\nsuggestions:\n\n  - a word spelled more than one way in the files, such as e-mail and email:\n    the most frequent form, instead of the others\n  - in a project that binds no voice, the words on a starter voice pack's\n    avoid list, when three or more of them appear in the files\n  - the reader addressed as you, when most blocks with a personal pronoun\n    contain you and none contains we\n\nEach suggestion is filed as suggested by kapi and waits for you in \"kapi context review\".\nChecks report it and none fails on it until you keep it. Nothing else is\nwritten: not the recipe, not a rules file. Without --ai no AI model is used.\n\n--ai then asks the connected AI model about the same blocks, through\nterm-extract and voice-infer, and files what it proposes the same way: the\nterms in the files, and voice measures such as how the reader is addressed\nand how long the sentences are. A term is filed only when it appears in two\nor more blocks exactly as the model wrote it. In a project that binds\na voice, no voice measures are filed. These suggestions are filed as\nsuggested by kapi with the model's name. Without --ai the command needs no network; with it,\nkapi reaches the model's provider. With no AI provider configured, or no key\nfor the one configured, --ai refuses before anything is filed; \"kapi models\nsetup\" connects one.\n\nRunning it again files nothing new. A suggestion you dropped stays dropped,\nand one the files have changed is filed again as it now stands. --dry-run\nprints what it would file and records nothing; with --ai it still asks the\nmodel.",
             "short": "File what kapi can see in the files as suggestions for you to decide"
           },
+          "surface": {
+            "allowance": {
+              "example": "  kapi context surface allowance nb 15%\n  kapi context surface allowance '*' 10%\n  kapi context surface allowance de --remove",
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "remove": {
+                  "usage": "clear the language's allowance"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "long": "Set the allowance for a language, as a percentage: 15%, +15% or 15. A\nregional tag (nb-NO) falls back to its language, then to \"*\". A negative\nallowance tightens the limit. --remove clears the language's entry.",
+              "short": "Set how much longer a translation into a language may run"
+            },
+            "edit": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "long": "Open a surface profile as YAML in your editor and store what you save.\nA document you save unchanged, or an editor that exits with an error, leaves\nthe store as it was. Your editor is $VISUAL, or $EDITOR when $VISUAL is unset.",
+              "short": "Edit a surface profile in your editor"
+            },
+            "example": "  kapi context surface new -o phone.yaml\n  kapi context surface import phone.yaml\n  kapi context surface list\n  kapi context surface show phone\n  kapi context surface allowance nb 15%",
+            "import": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "long": "Read a surface profile YAML and store it in this project's context store,\nreplacing a profile held under the same id. A document with no 'id' takes the\nfile's base name.",
+              "short": "Store a surface profile YAML in the project's context store"
+            },
+            "list": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "short": "List the surface profiles and the allowance per language"
+            },
+            "long": "Keep the surface profiles and the allowance per language in this\nproject's context store.\n\nA surface profile describes one rendering environment: its form factor, its\nmodality (screen, notification or speech), and for each slot kind (button,\ntab, label, heading, title, toast, notification-title, body) how much text\nsuch a slot typically holds. A channel in the recipe names a profile with\n'surface: \u003cid\u003e'. A text over a profile's guidance is reported, and fails only\nwhere the slot is marked 'fails: true'.\n\nThe allowance says how much longer a translation into a language may run. It\nwidens every character limit for that language, the surface's guidance and a\nslot's hard limit alike.\n\nEvery change is recorded in the project's operation log, which 'kapi context\nlog' shows. No surface profile ships with kapi.",
+            "new": {
+              "flags": {
+                "out": {
+                  "usage": "write to a file instead of stdout"
+                }
+              },
+              "long": "Write a commented surface profile YAML. It holds no numbers: fill in the\nlengths your design holds, then 'kapi context surface import' it.",
+              "short": "Write a surface profile YAML to fill in"
+            },
+            "remove": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "short": "Remove a surface profile from the project's context store"
+            },
+            "short": "Keep the surface profiles and the allowance per language a project writes for",
+            "show": {
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "project": {
+                  "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "short": "Print a surface profile as the YAML import reads"
+            }
+          },
           "sync": {
             "example": "  kapi context sync\n  kapi context sync --status\n  kapi context sync --no-push\n  kapi context sync --files-only\n  kapi context sync --merged HEAD~1..HEAD\n  kapi context sync --merged \"$BEFORE..$AFTER\" --pr 412 --merger asgeir",
             "flags": {

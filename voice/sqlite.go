@@ -140,6 +140,25 @@ var migrations = []storage.Migration{
 		// file again moves the rules a profile held into it.
 		SQL: `ALTER TABLE voice_profiles DROP COLUMN vocabulary;`,
 	},
+	{
+		Version:     6,
+		Description: "surface profiles and the allowance per language",
+		// Context assets beside the voice profiles: the rendering
+		// environments a project writes for (core/surface) and how much
+		// longer a translation into each language may run.
+		SQL: `
+		CREATE TABLE IF NOT EXISTS surface_profiles (
+			id TEXT PRIMARY KEY,
+			body TEXT NOT NULL,
+			updated_at TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS language_allowance (
+			language TEXT PRIMARY KEY,
+			percent REAL NOT NULL,
+			updated_at TEXT NOT NULL
+		);
+		`,
+	},
 }
 
 // profileColumns is the one column list every profile statement is spelled

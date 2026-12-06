@@ -130,6 +130,7 @@ the rest of the team with sync, and go back to an earlier state with reset.`,
 		newContextSimilarCmd(a),
 		newContextImpactCmd(a),
 		newContextPlacesCmd(a),
+		newContextSurfaceCmd(a),
 		newContextResetCmd(a),
 		newContextSyncCmd(a),
 	} {

@@ -2,6 +2,7 @@ package project
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -12,126 +13,93 @@ import (
 
 // Surfaces.
 //
-// A recipe declares surface profiles (core/surface) under `surfaces:`, by id,
-// and a point takes one from its channel's `surface:`, else the governing
-// profile's `surface:`, else `defaults.surface`. A channel's `surface:` and
-// `modality:` carry no numbers: guidance lives in the surface profile, and a
-// hard limit only on the slot (a content item or a format's facts).
-//
-// An undeclared surface id is still a coordinate with no guidance. Once a
-// recipe declares any surface profile, every id it binds must name one.
+// A recipe holds only coordinates here: a channel's `surface:` and
+// `modality:`. A content item may add a slot `kind:` and an exact
+// `max_chars`/`max_lines` for a format that cannot carry a limit itself.
+// Surface profiles and the allowance per language live in the context store,
+// and a host attaches them with UseContextAssets before resolving.
 
-// SurfaceBinding binds a surface profile at `defaults.surface` or a profile's
-// `surface:`. The short form is the id alone, `surface: phone`, which reads
-// as `surface: {profile: phone}`, the same forms a voice binding takes.
-type SurfaceBinding struct {
-	// Profile names a surface profile the recipe declares under `surfaces:`.
-	Profile string `yaml:"profile,omitempty" json:"profile,omitempty"`
-
-	// pack and namedFile keep a form the binding does not accept, so
-	// validate can reject it with the field it sits under.
-	pack, namedFile string
+// ContextAssets are the context-store assets constraint resolution reads: the
+// surface profiles by id and the allowance per language.
+type ContextAssets struct {
+	Surfaces  map[string]*surface.Profile
+	Allowance map[string]constraint.Percent
 }
 
-// UnmarshalYAML reads the short form and the mapping form.
-func (b *SurfaceBinding) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind == yaml.ScalarNode {
-		if namesFile(node.Value) {
-			*b = SurfaceBinding{namedFile: node.Value}
-		} else {
-			*b = SurfaceBinding{Profile: node.Value}
-		}
-		return nil
+// UseContextAssets attaches the context store's surface profiles and
+// allowance, which every later resolution reads. A project with none
+// attached resolves surfaces as coordinates with no guidance and no
+// allowance.
+func (p *KapiProject) UseContextAssets(a ContextAssets) {
+	if p == nil {
+		return
 	}
-	var mapping struct {
-		Profile string `yaml:"profile"`
-		Pack    string `yaml:"pack"`
-	}
-	if err := node.Decode(&mapping); err != nil {
-		return err
-	}
-	*b = SurfaceBinding{Profile: mapping.Profile, pack: mapping.Pack}
-	return nil
+	p.assets = &a
 }
 
-// MarshalYAML writes the short form.
-func (b SurfaceBinding) MarshalYAML() (any, error) { return b.Profile, nil }
-
-// ID returns the bound surface id, empty for a nil binding.
-func (b *SurfaceBinding) ID() string {
-	if b == nil {
+// RecipeFile returns the absolute path of the recipe p was loaded from,
+// empty for a project built in memory.
+func (p *KapiProject) RecipeFile() string {
+	if p == nil || p.basis == nil {
 		return ""
 	}
-	return b.Profile
+	return p.basis.path
 }
 
-func (b *SurfaceBinding) validate(p *KapiProject, field string) error {
-	if b == nil {
+// ContextAssetsAttached reports whether a host attached the context store's
+// assets.
+func (p *KapiProject) ContextAssetsAttached() bool { return p != nil && p.assets != nil }
+
+// SurfaceProfile returns the surface profile the attached context store holds
+// under id, nil when it holds none.
+func (p *KapiProject) SurfaceProfile(id string) *surface.Profile {
+	if p == nil || p.assets == nil {
 		return nil
 	}
-	switch {
-	case b.namedFile != "":
-		return fmt.Errorf("%s: %q names a file; a recipe binds a surface by id. Declare the profile under `surfaces:` and write `surface: <id>`", field, b.namedFile)
-	case b.pack != "":
-		return fmt.Errorf("%s: no built-in surface profiles ship, so there is no pack %q. Declare the profile under `surfaces:` and write `surface: <id>`", field, b.pack)
-	case b.Profile == "":
-		return fmt.Errorf("%s: name a surface profile (`surface: <id>`)", field)
-	}
-	return p.validateSurfaceID(field, b.Profile)
+	return p.assets.Surfaces[id]
 }
 
-// validateSurfaceID checks one surface id a recipe binds.
-func (p *KapiProject) validateSurfaceID(field, id string) error {
-	if !surface.IsSlug(id) {
-		return fmt.Errorf("%s: %q is not a slug (%s)", field, id, slugRule)
-	}
-	if len(p.Surfaces) == 0 {
-		return nil
-	}
-	if _, ok := p.Surfaces[id]; !ok {
-		ids := sortedKeys(p.Surfaces)
-		return fmt.Errorf("%s: no surface profile %q is declared under surfaces: (declared: %s)", field, id, strings.Join(ids, ", "))
-	}
-	return nil
+// AllowanceField names the allowance in a resolution's ConstraintFields: it
+// comes from the context store rather than from a recipe key.
+const AllowanceField = "context store: allowance"
+
+// The fixes the retired keys name.
+const (
+	fixSurfaces  = "a surface profile now lives in the context store: remove the block and store each profile with `kapi context surface import <file.yaml>`"
+	fixBinding   = "a surface is named on a channel, `surface: <id>` beside `modality:`; remove the key and name it on each channel"
+	fixAllowance = "the allowance per language now lives in the context store: remove the key and set it with `kapi context surface allowance <lang> <percent>`"
+)
+
+// retiredSurfaceKey is the error for a recipe key that held a surface
+// profile, a surface binding or an allowance.
+func retiredSurfaceKey(field string, node *yaml.Node, fix string) error {
+	return fmt.Errorf("line %d: %s: %s", node.Line, field, fix)
 }
 
-// validateSurfaces checks the declared surface profiles and every binding to
-// one, and fills each profile's ID from its key.
+// validateSurfaces rejects the retired keys and checks the coordinates and
+// the content items' slot constraints.
 func (p *KapiProject) validateSurfaces() error {
-	for _, id := range sortedKeys(p.Surfaces) {
-		sp := p.Surfaces[id]
-		if !surface.IsSlug(id) {
-			return fmt.Errorf("surfaces: %q is not a slug (%s)", id, slugRule)
-		}
-		if sp == nil {
-			sp = &surface.Profile{}
-			p.Surfaces[id] = sp
-		}
-		sp.ID = id
-		if err := sp.Validate("surfaces." + id); err != nil {
-			return err
-		}
+	if p.RetiredSurfaces.Kind != 0 {
+		return retiredSurfaceKey("surfaces", &p.RetiredSurfaces, fixSurfaces)
 	}
-	if err := p.Defaults.Surface.validate(p, "defaults.surface"); err != nil {
-		return err
+	if p.Defaults.RetiredSurface.Kind != 0 {
+		return retiredSurfaceKey("defaults.surface", &p.Defaults.RetiredSurface, fixBinding)
 	}
-	if err := p.Defaults.Constraints.ValidateAllowance("defaults.constraints"); err != nil {
-		return err
+	if p.Defaults.RetiredConstraints.Kind != 0 {
+		return retiredSurfaceKey("defaults.constraints", &p.Defaults.RetiredConstraints, fixAllowance)
 	}
 	for _, name := range sortedKeys(p.Profiles) {
 		prof := p.Profiles[name]
-		if err := prof.Surface.validate(p, fmt.Sprintf("profiles.%s.surface", name)); err != nil {
-			return err
+		if prof.RetiredSurface.Kind != 0 {
+			return retiredSurfaceKey(fmt.Sprintf("profiles.%s.surface", name), &prof.RetiredSurface, fixBinding)
 		}
-		if err := prof.Constraints.ValidateAllowance(fmt.Sprintf("profiles.%s.constraints", name)); err != nil {
-			return err
+		if prof.RetiredConstraints.Kind != 0 {
+			return retiredSurfaceKey(fmt.Sprintf("profiles.%s.constraints", name), &prof.RetiredConstraints, fixAllowance)
 		}
 		for i, ch := range prof.Channels {
 			field := fmt.Sprintf("profiles.%s.channels[%d]", name, i)
-			if ch.Surface != "" {
-				if err := p.validateSurfaceID(field+".surface", ch.Surface); err != nil {
-					return err
-				}
+			if ch.Surface != "" && !surface.IsSlug(ch.Surface) {
+				return fmt.Errorf("%s.surface: %q is not a slug (%s)", field, ch.Surface, slugRule)
 			}
 			if ch.Modality != "" && !slices.Contains(surface.Modalities(), ch.Modality) {
 				return fmt.Errorf("%s.modality: %q is not one of %s", field, ch.Modality, strings.Join(surface.Modalities(), ", "))
@@ -148,12 +116,12 @@ func (p *KapiProject) validateSurfaces() error {
 	return nil
 }
 
-// constrain resolves what the point's text is held to onto rc, coarsest
-// first: the allowance under defaults and the governing profile, the surface
-// and modality the channel, the profile or the defaults name, then the slot
-// kind and hard limits of the content item the point sits in. The profile
-// and channel are the ones that governed, so a profile outside its window
-// lends its surface no more than its voice.
+// constrain resolves what the point's text is held to onto rc: the allowance
+// from the context store, the surface and modality the governing channel
+// names with the surface profile the store holds for it, then the slot kind
+// and hard limits of the content item the point sits in. The channel is the
+// one that governed, so a profile outside its window lends its channel's
+// surface no more than its voice.
 func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
 	if pt.Comments {
 		return
@@ -165,31 +133,22 @@ func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
 		rc.Constraints = c.Over(rc.Constraints)
 		rc.ConstraintFields = append(rc.ConstraintFields, field)
 	}
-	layer("defaults.constraints", p.Defaults.Constraints)
-	surfaceID, surfaceField := p.Defaults.Surface.ID(), "defaults.surface"
-	var modality, modalityField string
+	if p.assets != nil && len(p.assets.Allowance) > 0 {
+		layer(AllowanceField, constraint.Constraint{Allowance: maps.Clone(p.assets.Allowance)})
+	}
 	if prof, ok := p.Profiles[rc.Profile]; ok && rc.Profile != "" {
-		layer(fmt.Sprintf("profiles.%s.constraints", rc.Profile), prof.Constraints)
-		if id := prof.Surface.ID(); id != "" {
-			surfaceID, surfaceField = id, fmt.Sprintf("profiles.%s.surface", rc.Profile)
-		}
 		for i, ch := range prof.Channels {
 			if ch.ID != rc.Channel || rc.Channel == "" {
 				continue
 			}
 			if ch.Surface != "" {
-				surfaceID, surfaceField = ch.Surface, fmt.Sprintf("profiles.%s.channels[%d].surface", rc.Profile, i)
+				layer(fmt.Sprintf("profiles.%s.channels[%d].surface", rc.Profile, i),
+					constraint.Constraint{Surface: ch.Surface, Profile: p.SurfaceProfile(ch.Surface)})
 			}
 			if ch.Modality != "" {
-				modality, modalityField = ch.Modality, fmt.Sprintf("profiles.%s.channels[%d].modality", rc.Profile, i)
+				layer(fmt.Sprintf("profiles.%s.channels[%d].modality", rc.Profile, i), constraint.Constraint{Modality: ch.Modality})
 			}
 		}
-	}
-	if surfaceID != "" {
-		layer(surfaceField, constraint.Constraint{Surface: surfaceID, Profile: p.Surfaces[surfaceID]})
-	}
-	if modality != "" {
-		layer(modalityField, constraint.Constraint{Modality: modality})
 	}
 	item, i := p.pointAt(pt)
 	if i < 0 || item == nil {
@@ -212,13 +171,4 @@ func contentIndex(coll *Collection, item *ContentItem) int {
 		}
 	}
 	return -1
-}
-
-// SurfaceProfile returns the surface profile the recipe declares under id,
-// nil when it declares none.
-func (p *KapiProject) SurfaceProfile(id string) *surface.Profile {
-	if p == nil {
-		return nil
-	}
-	return p.Surfaces[id]
 }

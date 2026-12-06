@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T17:54:42Z",
+  "generatedAt": "2026-12-06T18:52:05Z",
   "commands": [
     {
       "id": "add",
@@ -1370,6 +1370,357 @@
         "kapi context suggest --dry-run",
         "kapi context suggest --ai",
         "kapi context suggest --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface",
+      "path": [
+        "context",
+        "surface"
+      ],
+      "use": "surface",
+      "short": "▒ Ķééþ ţĥé šüŕƒàçé þŕöƒîļéš àñđ ţĥé àļļöŵàñçé þéŕ ļàñĝüàĝé à þŕöĵéçţ ŵŕîţéš ƒöŕ ▒",
+      "long": "▒ Ķééþ ţĥé šüŕƒàçé þŕöƒîļéš àñđ ţĥé àļļöŵàñçé þéŕ ļàñĝüàĝé îñ ţĥîš\nþŕöĵéçţ'š çöñţéẋţ šţöŕé.\n\nÀ šüŕƒàçé þŕöƒîļé đéšçŕîƃéš öñé ŕéñđéŕîñĝ éñṽîŕöñḿéñţ: îţš ƒöŕḿ ƒàçţöŕ, îţš\nḿöđàļîţý (šçŕééñ, ñöţîƒîçàţîöñ öŕ šþééçĥ), àñđ ƒöŕ éàçĥ šļöţ ķîñđ (ƃüţţöñ,\nţàƃ, ļàƃéļ, ĥéàđîñĝ, ţîţļé, ţöàšţ, ñöţîƒîçàţîöñ-ţîţļé, ƃöđý) ĥöŵ ḿüçĥ ţéẋţ\nšüçĥ à šļöţ ţýþîçàļļý ĥöļđš. À çĥàññéļ îñ ţĥé ŕéçîþé ñàḿéš à þŕöƒîļé ŵîţĥ\n'šüŕƒàçé: \u003cid\u003e'. À ţéẋţ öṽéŕ à þŕöƒîļé'š ĝüîđàñçé îš ŕéþöŕţéđ, àñđ ƒàîļš öñļý\nŵĥéŕé ţĥé šļöţ îš ḿàŕķéđ 'ƒàîļš: ţŕüé'.\n\nŢĥé àļļöŵàñçé šàýš ĥöŵ ḿüçĥ ļöñĝéŕ à ţŕàñšļàţîöñ îñţö à ļàñĝüàĝé ḿàý ŕüñ. Îţ\nŵîđéñš éṽéŕý çĥàŕàçţéŕ ļîḿîţ ƒöŕ ţĥàţ ļàñĝüàĝé, ţĥé šüŕƒàçé'š ĝüîđàñçé àñđ à\nšļöţ'š ĥàŕđ ļîḿîţ àļîķé.\n\nÉṽéŕý çĥàñĝé îš ŕéçöŕđéđ îñ ţĥé þŕöĵéçţ'š öþéŕàţîöñ ļöĝ, ŵĥîçĥ 'ķàþî çöñţéẋţ\nļöĝ' šĥöŵš. Ñö šüŕƒàçé þŕöƒîļé šĥîþš ŵîţĥ ķàþî. ▒",
+      "groupID": "context-person",
+      "examples": [
+        "kapi context surface new -o phone.yaml",
+        "kapi context surface import phone.yaml",
+        "kapi context surface list",
+        "kapi context surface show phone",
+        "kapi context surface allowance nb 15%"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.allowance",
+      "path": [
+        "context",
+        "surface",
+        "allowance"
+      ],
+      "use": "allowance \u003clang\u003e [percent]",
+      "short": "▒ Šéţ ĥöŵ ḿüçĥ ļöñĝéŕ à ţŕàñšļàţîöñ îñţö à ļàñĝüàĝé ḿàý ŕüñ ▒",
+      "long": "▒ Šéţ ţĥé àļļöŵàñçé ƒöŕ à ļàñĝüàĝé, àš à þéŕçéñţàĝé: 15%, +15% öŕ 15. À\nŕéĝîöñàļ ţàĝ (ñƃ-ÑÖ) ƒàļļš ƃàçķ ţö îţš ļàñĝüàĝé, ţĥéñ ţö \"*\". À ñéĝàţîṽé\nàļļöŵàñçé ţîĝĥţéñš ţĥé ļîḿîţ. --ŕéḿöṽé çļéàŕš ţĥé ļàñĝüàĝé'š éñţŕý. ▒",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "▒ çöļöŕîžé öüţþüţ: àüţö, àļŵàýš, ñéṽéŕ ▒",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "▒ ƒîļţéŕ ĴŠÖÑ öüţþüţ ţĥŕöüĝĥ à ĵǫ éẋþŕéššîöñ (îḿþļîéš --ĵšöñ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "▒ Öüţþüţ îñ ĴŠÖÑ ƒöŕḿàţ ▒",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "▒ Öüţþüţ ƒöŕḿàţ: ţéẋţ (àļîàš: ţàƃļé), ĵšöñ, ýàḿļ ▒",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "remove",
+          "usage": "▒ çļéàŕ ţĥé ļàñĝüàĝé'š àļļöŵàñçé ▒",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "text",
+          "usage": "▒ Öüţþüţ îñ ţéẋţ ƒöŕḿàţ (đéƒàüļţ) ▒",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "examples": [
+        "kapi context surface allowance nb 15%",
+        "kapi context surface allowance '*' 10%",
+        "kapi context surface allowance de --remove"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.edit",
+      "path": [
+        "context",
+        "surface",
+        "edit"
+      ],
+      "use": "edit \u003cid\u003e",
+      "short": "▒ Éđîţ à šüŕƒàçé þŕöƒîļé îñ ýöüŕ éđîţöŕ ▒",
+      "long": "▒ Öþéñ à šüŕƒàçé þŕöƒîļé àš ÝÀḾĻ îñ ýöüŕ éđîţöŕ àñđ šţöŕé ŵĥàţ ýöü šàṽé.\nÀ đöçüḿéñţ ýöü šàṽé üñçĥàñĝéđ, öŕ àñ éđîţöŕ ţĥàţ éẋîţš ŵîţĥ àñ éŕŕöŕ, ļéàṽéš\nţĥé šţöŕé àš îţ ŵàš. Ýöüŕ éđîţöŕ îš $ṼÎŠÜÀĻ, öŕ $ÉĐÎŢÖŔ ŵĥéñ $ṼÎŠÜÀĻ îš üñšéţ. ▒",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "▒ çöļöŕîžé öüţþüţ: àüţö, àļŵàýš, ñéṽéŕ ▒",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "▒ ƒîļţéŕ ĴŠÖÑ öüţþüţ ţĥŕöüĝĥ à ĵǫ éẋþŕéššîöñ (îḿþļîéš --ĵšöñ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "▒ Öüţþüţ îñ ĴŠÖÑ ƒöŕḿàţ ▒",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "▒ Öüţþüţ ƒöŕḿàţ: ţéẋţ (àļîàš: ţàƃļé), ĵšöñ, ýàḿļ ▒",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "▒ Öüţþüţ îñ ţéẋţ ƒöŕḿàţ (đéƒàüļţ) ▒",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.import",
+      "path": [
+        "context",
+        "surface",
+        "import"
+      ],
+      "use": "import \u003cfile.yaml\u003e",
+      "short": "▒ Šţöŕé à šüŕƒàçé þŕöƒîļé ÝÀḾĻ îñ ţĥé þŕöĵéçţ'š çöñţéẋţ šţöŕé ▒",
+      "long": "▒ Ŕéàđ à šüŕƒàçé þŕöƒîļé ÝÀḾĻ àñđ šţöŕé îţ îñ ţĥîš þŕöĵéçţ'š çöñţéẋţ šţöŕé,\nŕéþļàçîñĝ à þŕöƒîļé ĥéļđ üñđéŕ ţĥé šàḿé îđ. À đöçüḿéñţ ŵîţĥ ñö 'îđ' ţàķéš ţĥé\nƒîļé'š ƃàšé ñàḿé. ▒",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "▒ çöļöŕîžé öüţþüţ: àüţö, àļŵàýš, ñéṽéŕ ▒",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "▒ ƒîļţéŕ ĴŠÖÑ öüţþüţ ţĥŕöüĝĥ à ĵǫ éẋþŕéššîöñ (îḿþļîéš --ĵšöñ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "▒ Öüţþüţ îñ ĴŠÖÑ ƒöŕḿàţ ▒",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "▒ Öüţþüţ ƒöŕḿàţ: ţéẋţ (àļîàš: ţàƃļé), ĵšöñ, ýàḿļ ▒",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "▒ Öüţþüţ îñ ţéẋţ ƒöŕḿàţ (đéƒàüļţ) ▒",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.list",
+      "path": [
+        "context",
+        "surface",
+        "list"
+      ],
+      "use": "list",
+      "short": "▒ Ļîšţ ţĥé šüŕƒàçé þŕöƒîļéš àñđ ţĥé àļļöŵàñçé þéŕ ļàñĝüàĝé ▒",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "▒ çöļöŕîžé öüţþüţ: àüţö, àļŵàýš, ñéṽéŕ ▒",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "▒ ƒîļţéŕ ĴŠÖÑ öüţþüţ ţĥŕöüĝĥ à ĵǫ éẋþŕéššîöñ (îḿþļîéš --ĵšöñ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "▒ Öüţþüţ îñ ĴŠÖÑ ƒöŕḿàţ ▒",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "▒ Öüţþüţ ƒöŕḿàţ: ţéẋţ (àļîàš: ţàƃļé), ĵšöñ, ýàḿļ ▒",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "▒ Öüţþüţ îñ ţéẋţ ƒöŕḿàţ (đéƒàüļţ) ▒",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.new",
+      "path": [
+        "context",
+        "surface",
+        "new"
+      ],
+      "use": "new",
+      "short": "▒ Ŵŕîţé à šüŕƒàçé þŕöƒîļé ÝÀḾĻ ţö ƒîļļ îñ ▒",
+      "long": "▒ Ŵŕîţé à çöḿḿéñţéđ šüŕƒàçé þŕöƒîļé ÝÀḾĻ. Îţ ĥöļđš ñö ñüḿƃéŕš: ƒîļļ îñ ţĥé\nļéñĝţĥš ýöüŕ đéšîĝñ ĥöļđš, ţĥéñ 'ķàþî çöñţéẋţ šüŕƒàçé îḿþöŕţ' îţ. ▒",
+      "flags": [
+        {
+          "name": "out",
+          "shorthand": "o",
+          "usage": "▒ ŵŕîţé ţö à ƒîļé îñšţéàđ öƒ šţđöüţ ▒",
+          "type": "string"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.remove",
+      "path": [
+        "context",
+        "surface",
+        "remove"
+      ],
+      "use": "remove \u003cid\u003e",
+      "short": "▒ Ŕéḿöṽé à šüŕƒàçé þŕöƒîļé ƒŕöḿ ţĥé þŕöĵéçţ'š çöñţéẋţ šţöŕé ▒",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "▒ çöļöŕîžé öüţþüţ: àüţö, àļŵàýš, ñéṽéŕ ▒",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "▒ ƒîļţéŕ ĴŠÖÑ öüţþüţ ţĥŕöüĝĥ à ĵǫ éẋþŕéššîöñ (îḿþļîéš --ĵšöñ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "▒ Öüţþüţ îñ ĴŠÖÑ ƒöŕḿàţ ▒",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "▒ Öüţþüţ ƒöŕḿàţ: ţéẋţ (àļîàš: ţàƃļé), ĵšöñ, ýàḿļ ▒",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "▒ Öüţþüţ îñ ţéẋţ ƒöŕḿàţ (đéƒàüļţ) ▒",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.show",
+      "path": [
+        "context",
+        "surface",
+        "show"
+      ],
+      "use": "show \u003cid\u003e",
+      "short": "▒ Þŕîñţ à šüŕƒàçé þŕöƒîļé àš ţĥé ÝÀḾĻ îḿþöŕţ ŕéàđš ▒",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "▒ çöļöŕîžé öüţþüţ: àüţö, àļŵàýš, ñéṽéŕ ▒",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "▒ ƒîļţéŕ ĴŠÖÑ öüţþüţ ţĥŕöüĝĥ à ĵǫ éẋþŕéššîöñ (îḿþļîéš --ĵšöñ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "▒ Öüţþüţ îñ ĴŠÖÑ ƒöŕḿàţ ▒",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "output-format",
+          "usage": "▒ Öüţþüţ ƒöŕḿàţ: ţéẋţ (àļîàš: ţàƃļé), ĵšöñ, ýàḿļ ▒",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "▒ Öüţþüţ îñ ţéẋţ ƒöŕḿàţ (đéƒàüļţ) ▒",
+          "default": "false",
+          "type": "bool"
+        }
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

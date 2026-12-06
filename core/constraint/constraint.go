@@ -10,9 +10,10 @@
 // for the slot's kind, and a text over it reports, unless a person marked the
 // slot `fails: true`. The per-language allowance applies to both.
 //
-// A recipe binds the allowance and the surface at points
-// (core/project.ResolveGovernanceFor). The check holds source and target to
-// the result, the translate prompt carries it, and review shows it.
+// A channel names the surface at a point, and the context store holds the
+// surface profile and the allowance (core/project.ResolveGovernanceFor). The
+// check holds source and target to the result, the translate prompt carries
+// it, and review shows it.
 //
 // Three operations combine constraints. Over layers a finer declaration over
 // a coarser one along one point's resolution path. Resolve holds a point's
@@ -55,10 +56,9 @@ const AnyLanguage = "*"
 // Constraint is what a slot's text is held to. The zero value constrains
 // nothing.
 //
-// A recipe authors three parts of it: Allowance under `defaults.constraints`
-// and a profile's `constraints`, and Kind, MaxChars and MaxLines on a content
-// item. Surface, Modality and Profile are resolved from the point's channel
-// and the surface profile it names; a recipe never writes them here.
+// A recipe authors Kind, MaxChars and MaxLines on a content item. Allowance
+// and Profile come from the context store, and Surface and Modality from the
+// point's channel.
 type Constraint struct {
 	// MaxChars is the hard character limit on the source, counted as Unicode
 	// code points. A translation may run longer by its language's Allowance.
@@ -106,7 +106,7 @@ func (c *Constraint) UnmarshalYAML(node *yaml.Node) error {
 		case "modality":
 			return fmt.Errorf("line %d: constraints.modality: modality is a channel coordinate, so write it on the channel (`modality: %s`)", line, node.Content[i+1].Value)
 		case "surface":
-			return fmt.Errorf("line %d: constraints.surface: write `surface:` on the channel, on a profile or under defaults", line)
+			return fmt.Errorf("line %d: constraints.surface: a channel names its surface with `surface: <id>`", line)
 		}
 		return fmt.Errorf("line %d: constraints: unknown key %q (want one of %s)", line, key, strings.Join(recipeKeys, ", "))
 	}
@@ -136,26 +136,21 @@ func (c Constraint) HasGuidance() bool { return c.Profile != nil && len(c.Profil
 // limit or surface guidance.
 func (c Constraint) Measures() bool { return c.HasHardLimit() || c.HasGuidance() }
 
-// ValidateAllowance checks a `constraints:` mapping under `defaults:` or a
-// profile, which holds the allowance alone: the hard limits belong to a
-// content item and the guidance to a surface profile.
+// ValidateAllowance checks an allowance on its own, as the context store
+// holds it.
 func (c Constraint) ValidateAllowance(field string) error {
-	switch {
-	case c.MaxChars != 0, c.MaxLines != 0:
-		return fmt.Errorf("%s: max_chars and max_lines are not set here. A hard limit belongs to the slot, so write it on a content item; "+
-			"give typical lengths per slot kind in a surface profile (`surfaces:`) that the channel's `surface:` names", field)
-	case c.Kind != "":
-		return fmt.Errorf("%s.kind: a slot kind is set on a content item, not here", field)
+	if c.MaxChars != 0 || c.MaxLines != 0 || c.Kind != "" {
+		return fmt.Errorf("%s: an allowance carries no limit and no kind", field)
 	}
 	return c.validate(field)
 }
 
 // ValidateSlot checks a `constraints:` mapping on a content item, which holds
-// the slot's kind and its hard limits. The allowance is set once, under
-// `defaults:` or a profile, and applies to every slot.
+// the slot's kind and its hard limits. The allowance per language lives in
+// the context store and applies to every slot.
 func (c Constraint) ValidateSlot(field string) error {
 	if len(c.Allowance) > 0 {
-		return fmt.Errorf("%s.allowance: set the allowance under defaults.constraints or a profile's constraints, not on a content item", field)
+		return fmt.Errorf("%s.allowance: the allowance per language lives in the context store; set it with `kapi context surface allowance <lang> <percent>`", field)
 	}
 	return c.validate(field)
 }

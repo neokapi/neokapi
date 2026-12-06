@@ -43,7 +43,6 @@ import (
 	"github.com/neokapi/neokapi/core/place"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
-	"github.com/neokapi/neokapi/core/surface"
 	"github.com/neokapi/neokapi/core/yamledit"
 
 	"gopkg.in/yaml.v3"
@@ -108,11 +107,14 @@ type KapiProject struct {
 	// the project's own terms. See profiles.go.
 	Profiles map[string]Profile `yaml:"profiles,omitempty" json:"profiles,omitempty"`
 
-	// Surfaces declares the project's surface profiles, by id: the rendering
-	// environments its content is written for, with guidance per slot kind.
-	// A channel's `surface:`, a profile's `surface:` and `defaults.surface`
-	// bind one by id. See surfaces.go.
-	Surfaces map[string]*surface.Profile `yaml:"surfaces,omitempty" json:"surfaces,omitempty"`
+	// RetiredSurfaces holds a `surfaces:` block, which a recipe no longer
+	// carries: surface profiles live in the context store. Validate rejects it
+	// with where they live now (surfaces.go).
+	RetiredSurfaces yaml.Node `yaml:"surfaces,omitempty" json:"-"`
+
+	// assets are the context-store assets a host attached (UseContextAssets):
+	// the surface profiles and the allowance per language.
+	assets *ContextAssets
 
 	// Places declares the project's own places, by id, beside the built-in
 	// gazetteer of world, regions, countries and ISO 3166-2 subdivisions
@@ -337,14 +339,11 @@ type Defaults struct {
 	// them would let a recipe contradict its own point. Declared axes only.
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Surface binds the surface profile content renders on where neither the
-	// channel nor the profile names one. See surfaces.go.
-	Surface *SurfaceBinding `yaml:"surface,omitempty" json:"surface,omitempty"`
-
-	// Constraints holds the project's allowance per target language: how much
-	// longer than a character limit, hard or guidance, a translation may run.
-	// A profile's constraints layer over it. It holds no limit.
-	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
+	// RetiredSurface and RetiredConstraints hold `defaults.surface` and
+	// `defaults.constraints`, which a recipe no longer carries. Validate
+	// rejects them with where the values live now (surfaces.go).
+	RetiredSurface     yaml.Node `yaml:"surface,omitempty" json:"-"`
+	RetiredConstraints yaml.Node `yaml:"constraints,omitempty" json:"-"`
 
 	// Priority is the review priority every collection takes unless it sets
 	// its own: high, normal or low. Empty is normal.
@@ -1038,9 +1037,10 @@ type ContentItem struct {
 	// validated like a collection's coordinates (CoordinatesAt).
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Constraints describe the slot the files this item matches fill: its
-	// kind (`kind: button`), which selects the surface guidance, and exact
-	// hard limits (`max_chars`, `max_lines`), which fail a text over them.
+	// Constraints describe the slot the files this item matches fill, for a
+	// format that cannot say so itself: its kind (`kind: button`), which
+	// selects the surface guidance, and exact hard limits (`max_chars`,
+	// `max_lines`), which fail a text over them.
 	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 
 	// Extras captures unknown keys at the per-item level. Platform layers

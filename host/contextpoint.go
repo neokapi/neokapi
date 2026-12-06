@@ -460,6 +460,7 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 		src.RecipeErr = fmt.Errorf("this project's recipe could not be read, so no point could be resolved: %w", lerr)
 		return src, noop
 	}
+	a.AttachContextAssets(ctx, root, proj)
 	src.Recipe = proj
 	src.Profiles = profileHits(proj.ProfileWindows(), src.At)
 

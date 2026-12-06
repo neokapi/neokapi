@@ -40,6 +40,7 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 	if err != nil {
 		return contextnav.Sources{}, done, err
 	}
+	a.AttachContextAssets(ctx, root, proj)
 	history := &navHistory{a: a, cmd: cmd, proj: proj, root: root, recipe: recipe}
 	done = history.close
 	src := contextnav.Sources{

@@ -24,9 +24,6 @@ import * as model$0 from "../model/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as place$0 from "../place/models.js";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as surface$0 from "../surface/models.js";
 
 /**
  * AnnotationDefaults narrows which annotation types a writer draws into the
@@ -116,10 +113,10 @@ export class Channel {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Surface is the surface this channel renders on: the id of a surface
-             * profile under `surfaces:` (phone, tablet, desktop, watch, tv or another
-             * slug). It is a coordinate and carries no numbers; the profile it names
-             * holds the guidance.
+             * Surface is the surface this channel renders on: phone, tablet,
+             * desktop, watch, tv or another slug. It is a coordinate and carries no
+             * numbers; the surface profile the context store holds under this id
+             * gives the guidance.
              * @member
              * @type {string | undefined}
              */
@@ -553,9 +550,10 @@ export class ContentItem {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Constraints describe the slot the files this item matches fill: its
-             * kind (`kind: button`), which selects the surface guidance, and exact
-             * hard limits (`max_chars`, `max_lines`), which fail a text over them.
+             * Constraints describe the slot the files this item matches fill, for a
+             * format that cannot say so itself: its kind (`kind: button`), which
+             * selects the surface guidance, and exact hard limits (`max_chars`,
+             * `max_lines`), which fail a text over them.
              * @member
              * @type {constraint$0.Constraint | undefined}
              */
@@ -934,25 +932,6 @@ export class Defaults {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Surface binds the surface profile content renders on where neither the
-             * channel nor the profile names one. See surfaces.go.
-             * @member
-             * @type {SurfaceBinding | null | undefined}
-             */
-            this["surface"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Constraints holds the project's allowance per target language: how much
-             * longer than a character limit, hard or guidance, a translation may run.
-             * A profile's constraints layer over it. It holds no limit.
-             * @member
-             * @type {constraint$0.Constraint | undefined}
-             */
-            this["constraints"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
              * Priority is the review priority every collection takes unless it sets
              * its own: high, normal or low. Empty is normal.
              * @member
@@ -1009,10 +988,8 @@ export class Defaults {
         const $$createField18_0 = $$createType17;
         const $$createField19_0 = $$createType19;
         const $$createField20_0 = $$createType4;
-        const $$createField21_0 = $$createType21;
-        const $$createField22_0 = $$createType10;
-        const $$createField24_0 = $$createType23;
-        const $$createField25_0 = $$createType25;
+        const $$createField22_0 = $$createType21;
+        const $$createField23_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target_languages" in $$parsedSource) {
             $$parsedSource["target_languages"] = $$createField1_0($$parsedSource["target_languages"]);
@@ -1047,17 +1024,11 @@ export class Defaults {
         if ("coordinates" in $$parsedSource) {
             $$parsedSource["coordinates"] = $$createField20_0($$parsedSource["coordinates"]);
         }
-        if ("surface" in $$parsedSource) {
-            $$parsedSource["surface"] = $$createField21_0($$parsedSource["surface"]);
-        }
-        if ("constraints" in $$parsedSource) {
-            $$parsedSource["constraints"] = $$createField22_0($$parsedSource["constraints"]);
-        }
         if ("tools" in $$parsedSource) {
-            $$parsedSource["tools"] = $$createField24_0($$parsedSource["tools"]);
+            $$parsedSource["tools"] = $$createField22_0($$parsedSource["tools"]);
         }
         if ("locales" in $$parsedSource) {
-            $$parsedSource["locales"] = $$createField25_0($$parsedSource["locales"]);
+            $$parsedSource["locales"] = $$createField23_0($$parsedSource["locales"]);
         }
         return new Defaults(/** @type {Partial<Defaults>} */($$parsedSource));
     }
@@ -1177,7 +1148,7 @@ export class FormatDefaults {
      * @returns {FormatDefaults}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType22;
+        const $$createField1_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
             $$parsedSource["config"] = $$createField1_0($$parsedSource["config"]);
@@ -1235,7 +1206,7 @@ export class FormatSpec {
      * @returns {FormatSpec}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType22;
+        const $$createField2_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
             $$parsedSource["config"] = $$createField2_0($$parsedSource["config"]);
@@ -1281,7 +1252,7 @@ export class GateRef {
      * @returns {GateRef}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType26;
+        const $$createField1_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Inline" in $$parsedSource) {
             $$parsedSource["Inline"] = $$createField1_0($$parsedSource["Inline"]);
@@ -1389,17 +1360,6 @@ export class KapiProject {
              * @type {{ [_ in string]?: Profile } | undefined}
              */
             this["profiles"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Surfaces declares the project's surface profiles, by id: the rendering
-             * environments its content is written for, with guidance per slot kind.
-             * A channel's `surface:`, a profile's `surface:` and `defaults.surface`
-             * bind one by id. See surfaces.go.
-             * @member
-             * @type {{ [_ in string]?: surface$0.Profile | null } | undefined}
-             */
-            this["surfaces"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -1528,22 +1488,21 @@ export class KapiProject {
      * @returns {KapiProject}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType29;
-        const $$createField4_0 = $$createType30;
-        const $$createField5_0 = $$createType32;
-        const $$createField7_0 = $$createType35;
-        const $$createField9_0 = $$createType37;
-        const $$createField10_0 = $$createType40;
-        const $$createField11_0 = $$createType42;
-        const $$createField12_0 = $$createType44;
-        const $$createField13_0 = $$createType26;
-        const $$createField14_0 = $$createType46;
-        const $$createField15_0 = $$createType47;
-        const $$createField16_0 = $$createType26;
-        const $$createField17_0 = $$createType46;
-        const $$createField18_0 = $$createType26;
-        const $$createField19_0 = $$createType48;
-        const $$createField20_0 = $$createType50;
+        const $$createField3_0 = $$createType27;
+        const $$createField4_0 = $$createType28;
+        const $$createField5_0 = $$createType30;
+        const $$createField7_0 = $$createType33;
+        const $$createField9_0 = $$createType35;
+        const $$createField10_0 = $$createType37;
+        const $$createField11_0 = $$createType39;
+        const $$createField12_0 = $$createType24;
+        const $$createField13_0 = $$createType41;
+        const $$createField14_0 = $$createType42;
+        const $$createField15_0 = $$createType24;
+        const $$createField16_0 = $$createType41;
+        const $$createField17_0 = $$createType24;
+        const $$createField18_0 = $$createType43;
+        const $$createField19_0 = $$createType45;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("plugins" in $$parsedSource) {
             $$parsedSource["plugins"] = $$createField3_0($$parsedSource["plugins"]);
@@ -1560,38 +1519,35 @@ export class KapiProject {
         if ("profiles" in $$parsedSource) {
             $$parsedSource["profiles"] = $$createField9_0($$parsedSource["profiles"]);
         }
-        if ("surfaces" in $$parsedSource) {
-            $$parsedSource["surfaces"] = $$createField10_0($$parsedSource["surfaces"]);
-        }
         if ("places" in $$parsedSource) {
-            $$parsedSource["places"] = $$createField11_0($$parsedSource["places"]);
+            $$parsedSource["places"] = $$createField10_0($$parsedSource["places"]);
         }
         if ("axes" in $$parsedSource) {
-            $$parsedSource["axes"] = $$createField12_0($$parsedSource["axes"]);
+            $$parsedSource["axes"] = $$createField11_0($$parsedSource["axes"]);
         }
         if ("ship_gate" in $$parsedSource) {
-            $$parsedSource["ship_gate"] = $$createField13_0($$parsedSource["ship_gate"]);
+            $$parsedSource["ship_gate"] = $$createField12_0($$parsedSource["ship_gate"]);
         }
         if ("ship_gates" in $$parsedSource) {
-            $$parsedSource["ship_gates"] = $$createField14_0($$parsedSource["ship_gates"]);
+            $$parsedSource["ship_gates"] = $$createField13_0($$parsedSource["ship_gates"]);
         }
         if ("gates" in $$parsedSource) {
-            $$parsedSource["gates"] = $$createField15_0($$parsedSource["gates"]);
+            $$parsedSource["gates"] = $$createField14_0($$parsedSource["gates"]);
         }
         if ("established_gate" in $$parsedSource) {
-            $$parsedSource["established_gate"] = $$createField16_0($$parsedSource["established_gate"]);
+            $$parsedSource["established_gate"] = $$createField15_0($$parsedSource["established_gate"]);
         }
         if ("established_gates" in $$parsedSource) {
-            $$parsedSource["established_gates"] = $$createField17_0($$parsedSource["established_gates"]);
+            $$parsedSource["established_gates"] = $$createField16_0($$parsedSource["established_gates"]);
         }
         if ("source_gate" in $$parsedSource) {
-            $$parsedSource["source_gate"] = $$createField18_0($$parsedSource["source_gate"]);
+            $$parsedSource["source_gate"] = $$createField17_0($$parsedSource["source_gate"]);
         }
         if ("requires" in $$parsedSource) {
-            $$parsedSource["requires"] = $$createField19_0($$parsedSource["requires"]);
+            $$parsedSource["requires"] = $$createField18_0($$parsedSource["requires"]);
         }
         if ("context" in $$parsedSource) {
-            $$parsedSource["context"] = $$createField20_0($$parsedSource["context"]);
+            $$parsedSource["context"] = $$createField19_0($$parsedSource["context"]);
         }
         return new KapiProject(/** @type {Partial<KapiProject>} */($$parsedSource));
     }
@@ -1626,7 +1582,7 @@ export class LocaleDefaults {
      * @returns {LocaleDefaults}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType23;
+        const $$createField0_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tools" in $$parsedSource) {
             $$parsedSource["tools"] = $$createField0_0($$parsedSource["tools"]);
@@ -1848,7 +1804,7 @@ export class PluginStatus {
      * @returns {PluginStatus}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType52;
+        const $$createField1_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("issues" in $$parsedSource) {
             $$parsedSource["issues"] = $$createField1_0($$parsedSource["issues"]);
@@ -1941,26 +1897,6 @@ export class Profile {
              */
             this["valid_to"] = undefined;
         }
-        if (/** @type {any} */(false)) {
-            /**
-             * Surface binds the surface profile this product's content renders on,
-             * for a channel that names no surface of its own. nil keeps
-             * defaults.surface. See surfaces.go.
-             * @member
-             * @type {SurfaceBinding | null | undefined}
-             */
-            this["surface"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * Constraints holds this product's allowance per target language,
-             * layered over defaults.constraints. It holds no limit: a hard limit
-             * belongs to a content item and guidance to a surface profile.
-             * @member
-             * @type {constraint$0.Constraint | undefined}
-             */
-            this["constraints"] = undefined;
-        }
 
         Object.assign(this, $$source);
     }
@@ -1971,22 +1907,14 @@ export class Profile {
      * @returns {Profile}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType54;
+        const $$createField0_0 = $$createType49;
         const $$createField1_0 = $$createType19;
-        const $$createField6_0 = $$createType21;
-        const $$createField7_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("channels" in $$parsedSource) {
             $$parsedSource["channels"] = $$createField0_0($$parsedSource["channels"]);
         }
         if ("voice" in $$parsedSource) {
             $$parsedSource["voice"] = $$createField1_0($$parsedSource["voice"]);
-        }
-        if ("surface" in $$parsedSource) {
-            $$parsedSource["surface"] = $$createField6_0($$parsedSource["surface"]);
-        }
-        if ("constraints" in $$parsedSource) {
-            $$parsedSource["constraints"] = $$createField7_0($$parsedSource["constraints"]);
         }
         return new Profile(/** @type {Partial<Profile>} */($$parsedSource));
     }
@@ -2142,8 +2070,8 @@ export class ShipGateRule {
      * @returns {ShipGateRule}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType56;
-        const $$createField1_0 = $$createType57;
+        const $$createField0_0 = $$createType51;
+        const $$createField1_0 = $$createType52;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("when" in $$parsedSource) {
             $$parsedSource["when"] = $$createField0_0($$parsedSource["when"]);
@@ -2226,40 +2154,6 @@ export class StoreDrift {
 }
 
 /**
- * SurfaceBinding binds a surface profile at `defaults.surface` or a profile's
- * `surface:`. The short form is the id alone, `surface: phone`, which reads
- * as `surface: {profile: phone}`, the same forms a voice binding takes.
- */
-export class SurfaceBinding {
-    /**
-     * Creates a new SurfaceBinding instance.
-     * @param {Partial<SurfaceBinding>} [$$source = {}] - The source object to create the SurfaceBinding.
-     */
-    constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * Profile names a surface profile the recipe declares under `surfaces:`.
-             * @member
-             * @type {string | undefined}
-             */
-            this["profile"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new SurfaceBinding instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {SurfaceBinding}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new SurfaceBinding(/** @type {Partial<SurfaceBinding>} */($$parsedSource));
-    }
-}
-
-/**
  * VoiceBinding binds a voice profile by name: to the project under
  * `defaults.voice`, or to a region of the context space under a profile's
  * `voice:`. Exactly one source is expected: a profile the project's voice store
@@ -2329,51 +2223,46 @@ const $$createType16 = AnnotationDefaults.createFrom;
 const $$createType17 = CommentDefaults.createFrom;
 const $$createType18 = VoiceBinding.createFrom;
 const $$createType19 = $Create.Nullable($$createType18);
-const $$createType20 = SurfaceBinding.createFrom;
-const $$createType21 = $Create.Nullable($$createType20);
-const $$createType22 = $Create.Map($Create.Any, $Create.Any);
+const $$createType20 = $Create.Map($Create.Any, $Create.Any);
+const $$createType21 = $Create.Map($Create.Any, $$createType20);
+const $$createType22 = LocaleDefaults.createFrom;
 const $$createType23 = $Create.Map($Create.Any, $$createType22);
-const $$createType24 = LocaleDefaults.createFrom;
-const $$createType25 = $Create.Map($Create.Any, $$createType24);
-var $$createType26 = /** @type {(...args: any[]) => any} */(function $$initCreateType26(...args) {
-    if ($$createType26 === $$initCreateType26) {
-        $$createType26 = $$createType27;
+var $$createType24 = /** @type {(...args: any[]) => any} */(function $$initCreateType24(...args) {
+    if ($$createType24 === $$initCreateType24) {
+        $$createType24 = $$createType25;
     }
-    return $$createType26(...args);
+    return $$createType24(...args);
 });
-const $$createType27 = $Create.Map($Create.Any, $Create.Any);
-const $$createType28 = PluginSpec.createFrom;
-const $$createType29 = $Create.Map($Create.Any, $$createType28);
-const $$createType30 = Defaults.createFrom;
-const $$createType31 = Collection.createFrom;
-const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = flow$0.StepsSpec.createFrom;
-const $$createType34 = $Create.Nullable($$createType33);
+const $$createType25 = $Create.Map($Create.Any, $Create.Any);
+const $$createType26 = PluginSpec.createFrom;
+const $$createType27 = $Create.Map($Create.Any, $$createType26);
+const $$createType28 = Defaults.createFrom;
+const $$createType29 = Collection.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = flow$0.StepsSpec.createFrom;
+const $$createType32 = $Create.Nullable($$createType31);
+const $$createType33 = $Create.Map($Create.Any, $$createType32);
+const $$createType34 = Profile.createFrom;
 const $$createType35 = $Create.Map($Create.Any, $$createType34);
-const $$createType36 = Profile.createFrom;
+const $$createType36 = place$0.Place.createFrom;
 const $$createType37 = $Create.Map($Create.Any, $$createType36);
-const $$createType38 = surface$0.Profile.createFrom;
-const $$createType39 = $Create.Nullable($$createType38);
-const $$createType40 = $Create.Map($Create.Any, $$createType39);
-const $$createType41 = place$0.Place.createFrom;
-const $$createType42 = $Create.Map($Create.Any, $$createType41);
-const $$createType43 = axis$0.Spec.createFrom;
-const $$createType44 = $Create.Map($Create.Any, $$createType43);
-const $$createType45 = ShipGateRule.createFrom;
-const $$createType46 = $Create.Array($$createType45);
-const $$createType47 = $Create.Map($Create.Any, $$createType26);
-var $$createType48 = /** @type {(...args: any[]) => any} */(function $$initCreateType48(...args) {
-    if ($$createType48 === $$initCreateType48) {
-        $$createType48 = $$createType4;
+const $$createType38 = axis$0.Spec.createFrom;
+const $$createType39 = $Create.Map($Create.Any, $$createType38);
+const $$createType40 = ShipGateRule.createFrom;
+const $$createType41 = $Create.Array($$createType40);
+const $$createType42 = $Create.Map($Create.Any, $$createType24);
+var $$createType43 = /** @type {(...args: any[]) => any} */(function $$initCreateType43(...args) {
+    if ($$createType43 === $$initCreateType43) {
+        $$createType43 = $$createType4;
     }
-    return $$createType48(...args);
+    return $$createType43(...args);
 });
-const $$createType49 = ContextBackend.createFrom;
-const $$createType50 = $Create.Nullable($$createType49);
-const $$createType51 = PluginIssue.createFrom;
-const $$createType52 = $Create.Array($$createType51);
-const $$createType53 = Channel.createFrom;
-const $$createType54 = $Create.Array($$createType53);
-const $$createType55 = gate$0.Selector.createFrom;
-const $$createType56 = $Create.Nullable($$createType55);
-const $$createType57 = GateRef.createFrom;
+const $$createType44 = ContextBackend.createFrom;
+const $$createType45 = $Create.Nullable($$createType44);
+const $$createType46 = PluginIssue.createFrom;
+const $$createType47 = $Create.Array($$createType46);
+const $$createType48 = Channel.createFrom;
+const $$createType49 = $Create.Array($$createType48);
+const $$createType50 = gate$0.Selector.createFrom;
+const $$createType51 = $Create.Nullable($$createType50);
+const $$createType52 = GateRef.createFrom;

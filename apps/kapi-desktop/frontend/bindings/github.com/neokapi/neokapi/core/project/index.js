@@ -27,7 +27,6 @@ export {
     SegmentationDefaults,
     ShipGateRule,
     StoreDrift,
-    SurfaceBinding,
     VoiceBinding
 } from "./models.js";
 

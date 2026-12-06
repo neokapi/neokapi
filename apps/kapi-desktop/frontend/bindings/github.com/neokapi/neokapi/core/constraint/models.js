@@ -14,10 +14,9 @@ import * as surface$0 from "../surface/models.js";
  * Constraint is what a slot's text is held to. The zero value constrains
  * nothing.
  * 
- * A recipe authors three parts of it: Allowance under `defaults.constraints`
- * and a profile's `constraints`, and Kind, MaxChars and MaxLines on a content
- * item. Surface, Modality and Profile are resolved from the point's channel
- * and the surface profile it names; a recipe never writes them here.
+ * A recipe authors Kind, MaxChars and MaxLines on a content item. Allowance
+ * and Profile come from the context store, and Surface and Modality from the
+ * point's channel.
  */
 export class Constraint {
     /**

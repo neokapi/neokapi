@@ -1,8 +1,8 @@
 # Native reference doc for the `length-check` source-side check.
 # Source: core/check/sourcechecks.go (NewSourceLengthTool, LengthLimits,
 # ConstraintFindings); flags in cli/check.go; constraints in core/constraint.
-# A check, not a registry tool: it is configured by the recipe's surface
-# profiles and content-item constraints and by CLI flags, not a schema.
+# A check, not a registry tool: it is configured by the surface profiles in
+# the context store, the recipe's channels and content items, and CLI flags.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Length Check
 description: Hold each block to the hard limits of the slot it fills and to the guidance of the surface it renders on, in the source and in each translation.
@@ -30,15 +30,16 @@ overview: |
 
   - a limit the format records on the block, such as an XLIFF 1.2 `maxwidth`
     counted in characters or a design tool's maximum length;
-  - an exact `max_chars` or `max_lines` on a content item's `constraints:`;
+  - for a format that cannot carry a limit, an exact `max_chars` or
+    `max_lines` on a content item's `constraints:`;
   - `--max-chars` and `--max-words` on the command line.
 
   When several hard limits apply, the strictest wins. `--max-chars` overrides
   the resulting character limit for every block.
 
-  **Guidance** comes from the surface profile bound at the file's point (the
-  channel's `surface:`, a profile's or `defaults.surface`), for the block's
-  slot kind. The kind is the one the content item selects (`kind: button`),
+  **Guidance** comes from the surface profile the file's channel names
+  (`surface:`), which the project's context store holds, for the block's slot
+  kind. The kind is the one the content item selects (`kind: button`),
   else the one the format records, else the one the block's key names among
   the kinds the surface declares. A text over the guidance reports and does
   not fail, unless the surface marks that slot `fails: true` without
@@ -46,7 +47,8 @@ overview: |
 
   The source is held to the limits as written. Each translation is held to
   the same limits, with every character limit, hard or guidance, raised by
-  the allowance the recipe gives its language (`allowance: {nb: 15%}`).
+  the allowance the context store holds for its language
+  (`kapi context surface allowance nb 15%`).
 
   Characters are counted as runes, so a limit means the same thing whatever
   script the content is in. Lines are counted as line breaks plus one. A word is

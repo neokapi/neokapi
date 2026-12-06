@@ -95,27 +95,28 @@ type Collection struct {
 // collection's point for the files it matches), a per-item `redaction`, its own
 // `constraints` (the slot's kind and hard limits), and `comments`
 // (ContentComments: `true`, or a mapping carrying `directives`, `channel` and
-// `only`). Defaults carry `surface` and `constraints` (the allowance) too.
+// `only`). A `surfaces:` block, `defaults.surface`, `defaults.constraints`
+// and a profile's `surface:` or `constraints:` are retired keys, rejected at
+// load with where the value lives now.
 
 // Profile binds governance to one product and declares its channels.
 type Profile struct {
-    Channels  []Channel       `yaml:"channels,omitempty"`  // a slug, or {id, concept, surface, modality}
-    Voice     *VoiceBinding   `yaml:"voice,omitempty"`     // same forms as defaults.voice
-    TermStore string          `yaml:"termstore,omitempty"` // a terms store, by name
-    Concept   string          `yaml:"concept,omitempty"`   // display only; never resolved
-    ValidFrom string          `yaml:"valid_from,omitempty"`
-    ValidTo   string          `yaml:"valid_to,omitempty"`
-    Surface   *SurfaceBinding `yaml:"surface,omitempty"`   // a surface profile id
-    // The allowance, layered over defaults.constraints.
-    Constraints constraint.Constraint `yaml:"constraints,omitempty"`
+    Channels  []Channel     `yaml:"channels,omitempty"`  // a slug, or {id, concept, surface, modality}
+    Voice     *VoiceBinding `yaml:"voice,omitempty"`     // same forms as defaults.voice
+    TermStore string        `yaml:"termstore,omitempty"` // a terms store, by name
+    Concept   string        `yaml:"concept,omitempty"`   // display only; never resolved
+    ValidFrom string        `yaml:"valid_from,omitempty"`
+    ValidTo   string        `yaml:"valid_to,omitempty"`
 }
 
-// KapiProject.Surfaces holds the surface profiles (core/surface.Profile),
-// keyed by id under the top-level `surfaces:` key.
+// The surface profiles and the allowance per language live in the context
+// store (surface.write operations); a host attaches them with
+// KapiProject.UseContextAssets before resolving.
 
 // Constraint is what one slot's text is held to (core/constraint). A recipe
-// writes Allowance under defaults and a profile, and Kind, MaxChars and
-// MaxLines on a content item; resolution fills Surface, Modality and Profile.
+// writes Kind, MaxChars and MaxLines on a content item; resolution fills
+// Allowance and Profile from the context store and Surface and Modality from
+// the channel.
 type Constraint struct {
     MaxChars  int                `yaml:"max_chars,omitempty"`
     MaxLines  int                `yaml:"max_lines,omitempty"`

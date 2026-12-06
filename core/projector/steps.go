@@ -55,6 +55,9 @@ type step struct {
 
 	// document.adopt
 	Adoptions []state.Adoption `json:"adoptions,omitempty"`
+
+	// surface.write
+	surfaceStep
 }
 
 // stamp fills every timestamp the store would take from the clock with the
@@ -123,6 +126,9 @@ func (s *step) stamp(at time.Time) {
 		if s.Adoptions[i].At.IsZero() {
 			s.Adoptions[i].At = at
 		}
+	}
+	if !s.surfaceStep.empty() && s.SurfacesAt.IsZero() {
+		s.SurfacesAt = at
 	}
 }
 
@@ -240,6 +246,8 @@ func (p *Projector) applyStep(ctx context.Context, kind string, s step) error {
 		return p.applyVoice(ctx, s)
 	case KindRules:
 		return p.applyRules(ctx, s)
+	case KindSurface:
+		return p.applySurface(ctx, s)
 	case KindDecision:
 		if p.st.Raw == nil {
 			return errNoSubsystem

@@ -257,7 +257,7 @@ var ExecSurfaceNonSources = map[string]string{
 	"Plugins":          "which installed plugins the project needs; a plugin is installed code, decided at install",
 	"Preset":           "a built-in preset name, which brings kapi's own configuration",
 	"Profiles":         "voice, terms and concept bindings, which run nothing",
-	"Surfaces":         "surface profiles: guidance per slot kind, which runs nothing",
+	"RetiredSurfaces":  "a retired key, rejected at load",
 	"Places":           "where content is published, read by venue plugins",
 	"Axes":             "context coordinates",
 	"ShipGate":         "a check gate over findings",

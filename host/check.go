@@ -1822,6 +1822,7 @@ func (a *App) checkVoiceAt(cmd Command, warnings *voiceWarnings, projectPath str
 		return nil, serr
 	}
 	v.proj, v.root, v.store, v.release = proj, filepath.Dir(projectPath), store, release
+	a.AttachContextAssets(CmdContext(cmd), v.root, proj)
 	v.memo = newGovernanceMemo(proj)
 	return v, nil
 }
@@ -1935,6 +1936,7 @@ func (a *App) checkTermsAt(cmd Command, projectPath string, proj *project.KapiPr
 		return t
 	}
 	t.proj, t.root, t.recipe = proj, filepath.Dir(projectPath), projectPath
+	a.AttachContextAssets(CmdContext(cmd), t.root, proj)
 	t.memo = newGovernanceMemo(proj)
 	// A candidate is advice, and advice is not worth failing a check to
 	// produce: a workspace a sandbox cannot open, or a log this build cannot

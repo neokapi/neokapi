@@ -407,6 +407,7 @@ func (a *App) rulesProject(ctx context.Context, recipePath string) (*EnvCommand,
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("load project for the rules files: %w", err)
 	}
+	a.AttachContextAssets(ctx, filepath.Dir(resolved), proj)
 	cmd := NewEnvCommand(ctx, "rules")
 	cmd.Flags().String(projectFlagName, resolved, "")
 	cmd.SetOut(io.Discard)

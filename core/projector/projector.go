@@ -84,12 +84,12 @@ const (
 )
 
 // Kinds is every kind the projector applies.
-var Kinds = []string{KindTerms, KindMemory, KindVoice, KindRules, KindDecision, KindAdopt, KindEdit}
+var Kinds = []string{KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit}
 
 // projects reports whether an operation kind is one the projector applies.
 func projects(kind string) bool {
 	switch kind {
-	case KindTerms, KindMemory, KindVoice, KindRules, KindDecision, KindAdopt, KindEdit:
+	case KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit:
 		return true
 	}
 	return false

@@ -14,29 +14,48 @@ import (
 	"github.com/neokapi/neokapi/core/agentrules"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/core/surface"
 )
 
-// stalenessRecipeWith is the staleness fixture's recipe with a phone surface
-// profile whose button guidance is buttonChars, bound under defaults, and the
-// given allowance.
-func stalenessRecipeWith(buttonChars, allowance string) string {
-	return `version: v1
+// stalenessSurfaceRecipe is the staleness fixture's recipe with its catalog
+// on a channel that renders on a phone surface, as button text.
+const stalenessSurfaceRecipe = `version: v1
 name: staleness
-surfaces:
-  phone:
-    slots:
-      button: {max_chars: ` + buttonChars + `}
 defaults:
   source_language: en
   target_languages: [fr]
-  surface: phone
-  constraints:
-    allowance: ` + allowance + `
+profiles:
+  app:
+    channels:
+      - id: mobile
+        surface: phone
 collections:
-  - path: "locales/en/*.json"
-    target: "locales/{lang}/*.json"
+  - name: ui
+    channel: app/mobile
+    content:
+      - path: "locales/en/*.json"
+        target: "locales/{lang}/*.json"
+        constraints: {kind: button}
 `
+
+// putSurface stores a phone surface profile with button guidance of chars in
+// the project's context store, as `kapi context surface import` does.
+func putSurface(t *testing.T, a *App, root string, chars int) {
+	t.Helper()
+	w, err := a.Projector(t.Context(), root)
+	require.NoError(t, err)
+	require.NoError(t, w.Surfaces().Put(t.Context(), &surface.Profile{ID: "phone", FormFactor: "phone", Modality: surface.ModalityScreen,
+		Slots: map[string]surface.Slot{"button": {MaxChars: chars, MaxLines: 1}}}))
+}
+
+// setAllowance sets a language's allowance in the project's context store.
+func setAllowance(t *testing.T, a *App, root, lang string, percent float64) {
+	t.Helper()
+	w, err := a.Projector(t.Context(), root)
+	require.NoError(t, err)
+	require.NoError(t, w.Surfaces().SetAllowance(t.Context(), lang, percent))
 }
 
 // TestConstraintsMoveTheGoverningContext: the surface and allowance in force
@@ -52,11 +71,9 @@ func TestConstraintsMoveTheGoverningContext(t *testing.T) {
 	ctx := context.Background()
 	ref := ReviewUnitRef{File: "locales/fr/app.json", Key: "greeting", Locale: "fr"}
 
-	write := func(buttonChars, allowance string) {
-		require.NoError(t, os.WriteFile(recipe, []byte(stalenessRecipeWith(buttonChars, allowance)), 0o644))
-	}
-
-	write("20", "{fr: 10%}")
+	require.NoError(t, os.WriteFile(recipe, []byte(stalenessSurfaceRecipe), 0o644))
+	putSurface(t, a, root, 20)
+	setAllowance(t, a, root, "fr", 10)
 	first := governingNow(t, a, recipe, root)
 
 	changed, err := decideUnit(ctx, a, recipe, ref, "approved", "")
@@ -73,15 +90,17 @@ func TestConstraintsMoveTheGoverningContext(t *testing.T) {
 
 	// Another language's allowance leaves the French limit, and the
 	// fingerprint, where they were.
-	write("20", "{fr: 10%, de: 40%}")
+	setAllowance(t, a, root, "de", 40)
 	assert.Equal(t, first, governingNow(t, a, recipe, root))
 
 	// The surface's guidance moves: the approval was made under another one.
-	write("9", "{fr: 10%}")
+	putSurface(t, a, root, 9)
 	require.NotEqual(t, first, governingNow(t, a, recipe, root))
+	putSurface(t, a, root, 20)
+	require.Equal(t, first, governingNow(t, a, recipe, root))
 
 	// The French allowance moves: the approval was made under another limit.
-	write("20", "{fr: 30%}")
+	setAllowance(t, a, root, "fr", 30)
 	moved := governingNow(t, a, recipe, root)
 	require.NotEqual(t, first, moved)
 
@@ -109,14 +128,6 @@ name: constraints
 defaults:
   source_language: en
   target_languages: [nb]
-  constraints:
-    allowance: {nb: 15%}
-surfaces:
-  phone:
-    form_factor: phone
-    modality: screen
-    slots:
-      button: {max_chars: 20, max_lines: 1}
 profiles:
   app:
     channels:
@@ -149,6 +160,8 @@ func TestCheckHoldsSourceAndTargetToTheConstraint(t *testing.T) {
 	t.Chdir(root)
 	a := &App{}
 	a.InitRegistries()
+	putSurface(t, a, root, 20)
+	setAllowance(t, a, root, "nb", 15)
 
 	cmd := newCheckCmd(t, root)
 	require.NoError(t, cmd.Flags().Set("target", filepath.Join(root, "locales", "nb", "app.json")))
@@ -186,6 +199,8 @@ func TestCheckHoldsSourceAndTargetToTheConstraint(t *testing.T) {
 func TestContextAnswerAndRulesFilesStateTheLimits(t *testing.T) {
 	root := constraintsCheckProject(t)
 	app, _ := contextOpsApp(t)
+	putSurface(t, app, root, 20)
+	setAllowance(t, app, root, "nb", 15)
 
 	cmd := newCheckCmd(t, root)
 	req := ContextPointRequest{Path: filepath.Join(root, "locales", "en", "app.json"), Locale: "nb"}
@@ -197,7 +212,7 @@ func TestContextAnswerAndRulesFilesStateTheLimits(t *testing.T) {
 	assert.Equal(t, 30, answer.Limits.Declared.MaxChars)
 	require.NotNil(t, answer.Limits.Limit)
 	assert.Equal(t, 34, answer.Limits.Limit.MaxChars)
-	assert.Equal(t, []string{"defaults.constraints", "profiles.app.channels[0].surface", "collections[0].content[0].constraints"}, answer.Limits.From)
+	assert.Equal(t, []string{project.AllowanceField, "profiles.app.channels[0].surface", "collections[0].content[0].constraints"}, answer.Limits.From)
 	var text strings.Builder
 	require.NoError(t, answer.FormatText(&text))
 	assert.Contains(t, text.String(), "Limits: At most 34 characters (30 + 15% for nb); element: button, surface: phone, modality: screen; "+

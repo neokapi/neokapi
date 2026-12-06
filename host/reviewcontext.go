@@ -263,6 +263,7 @@ func (r *ReviewPointResolver) recipe() *project.KapiProject {
 	if lerr != nil {
 		return nil
 	}
+	r.app.AttachContextAssets(CmdContext(r.cmd), filepath.Dir(path), proj)
 	return proj
 }
 

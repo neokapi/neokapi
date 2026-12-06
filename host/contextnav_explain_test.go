@@ -69,12 +69,12 @@ func TestContextExplainTracesAFileAndABlock(t *testing.T) {
 
 	assert.Equal(t, before, storeDigest(t, a, p), "explain wrote nothing")
 
-	// An allowance and a surface bound to the profile, refined by the
-	// content item's slot, are reported with the keys they were layered from.
+	// The channel's surface, refined by the content item's slot, is reported
+	// with the keys it was layered from.
 	raw, err := os.ReadFile(p.Recipe)
 	require.NoError(t, err)
 	recipe := strings.Replace(string(raw), "    channels: [docs]\n",
-		"    channels: [docs]\n    surface: reader\n    constraints:\n      allowance: {nb: 20%}\n", 1)
+		"    channels:\n      - id: docs\n        surface: reader\n", 1)
 	recipe = strings.Replace(recipe, "      - path: \"docs/**/*.md\"\n", "      - path: \"docs/**/*.md\"\n        constraints:\n          max_chars: 80\n          kind: paragraph\n", 1)
 	require.NotEqual(t, string(raw), recipe)
 	require.NoError(t, os.WriteFile(p.Recipe, []byte(recipe), 0o644))
@@ -84,13 +84,13 @@ func TestContextExplainTracesAFileAndABlock(t *testing.T) {
 	require.NotNil(t, c.Constraint)
 	assert.Equal(t, 80, c.Constraint.MaxChars, "the content item's hard limit")
 	assert.Equal(t, "paragraph", c.Constraint.Kind)
-	assert.Equal(t, "reader", c.Constraint.Surface, "and the profile's surface still applies")
+	assert.Equal(t, "reader", c.Constraint.Surface, "and the channel's surface still applies")
 	assert.Equal(t, "collections[0].content[0].constraints", c.BindingField)
 	fields := []string{}
 	for _, l := range c.Layers {
 		fields = append(fields, l.Field)
 	}
-	assert.Equal(t, []string{"profiles.support.constraints", "profiles.support.surface", "collections[0].content[0].constraints"}, fields)
+	assert.Equal(t, []string{"profiles.support.channels[0].surface", "collections[0].content[0].constraints"}, fields)
 }
 
 // approveBerth approves the app catalog's one nb translation the way a review

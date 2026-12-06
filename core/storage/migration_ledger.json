@@ -37,6 +37,13 @@
       "names": [
         "word rules are terms: a voice profile holds none"
       ]
+    },
+    "6": {
+      "description": "surface profiles and the allowance per language",
+      "identity": "7e856a640231254cf08749def603b44a",
+      "names": [
+        "surface profiles and the allowance per language"
+      ]
     }
   },
   "cache_migrations": {
