@@ -351,6 +351,13 @@ id, settles a merge when `--merged` names one, and pushes unless `--no-push` is
 given. `kapi store export` and `import` carry the operations as one file
 ([C-03](c-03-context-store-and-graph.md)).
 
+A hosted venue holds the log a project's machines push, as the segments of
+the remote layout, and records its own operations through one ledger writer.
+It reconstructs the project's context by folding that log
+(`projector.ConceptsAsOf`, `projector.VoiceProfilesAsOf`), as a checkout reads
+its own. The venue's own stores of terms and voice profiles are written by
+their own routes and are not projections of the log.
+
 The agent tools `context_note` and `context_session_summary` wrap host calls
 and add no rule. Keeping, dropping, widening and resetting are left out of the
 agent tool set ([S-03](../surfaces/s-03-agent-surfaces.md)). The MCP server
