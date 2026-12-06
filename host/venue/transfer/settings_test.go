@@ -78,7 +78,7 @@ func TestBuildPushContext_CarriesTheGovernanceDocument(t *testing.T) {
 		Collections: []coreproj.Collection{{Name: "ui", Channel: "app/mobile", Content: []coreproj.ContentItem{{
 			Path: "ui/*.json", Constraints: constraint.Constraint{Kind: "button", MaxChars: 50},
 		}}}},
-		Server:   &bproject.ServerSpec{URL: "https://bowrain.example.com/team/proj"},
+		Server: &bproject.ServerSpec{URL: "https://bowrain.example.com/team/proj"},
 	})
 	require.NoError(t, err)
 	pushCtx, _, err := BuildPushContext(t.Context(), &host.App{}, proj, false)
