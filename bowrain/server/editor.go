@@ -86,6 +86,11 @@ type workspaceStores struct {
 	// afterwards.
 	memoryFactory func(wsSlug string) memory.Store
 	termsFactory  func() terms.Store
+
+	// termsRecorder records every write to a workspace's PostgreSQL terms
+	// store in the operation log of the projects it reaches (termslog). It is
+	// installed with pgDB.
+	termsRecorder sqlterms.Recorder
 }
 
 func newWorkspaceStores() *workspaceStores {
@@ -172,8 +177,8 @@ func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterm
 	if err != nil {
 		return nil, err
 	}
-	w.terms = opened
-	return opened, nil
+	w.terms = opened.WithRecorder(ws.termsRecorder)
+	return w.terms, nil
 }
 
 // ---------------------------------------------------------------------------

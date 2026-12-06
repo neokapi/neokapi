@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -27,12 +28,15 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 	if err := sqlterms.MigratePostgres(ctx, db); err != nil {
 		return nil, err
 	}
+	// A push's terms writes are recorded in the logs of the projects they
+	// reach, on the push's transaction (termslog).
+	rec := &termslog.Log{Content: content}
 	return func(ctx context.Context, fn func(PushStores) error) error {
 		return db.Transition(ctx, func(tx storage.Runner) error {
 			st := PushStores{
 				Content: content.Bind(tx),
 				Terms: func(_ context.Context, slug string) (terms.Store, error) {
-					return sqlterms.ForWorkspace(db, slug).Bind(tx), nil
+					return sqlterms.ForWorkspace(db, slug).Bind(tx).WithRecorder(rec), nil
 				},
 			}
 			if voice != nil {

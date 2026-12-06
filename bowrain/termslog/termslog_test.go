@@ -1,0 +1,187 @@
+package termslog_test
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/auth"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/core/graph"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
+)
+
+const (
+	keyA = workspace.ProjectKey("prj_termslogaaaaaaaaaaaaaaaaaaaa")
+	keyB = workspace.ProjectKey("prj_termslogbbbbbbbbbbbbbbbbbbbb")
+)
+
+// fixture is a workspace "harbour" with two bound projects, and its terms
+// store recording into their logs.
+func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
+	t.Helper()
+	ctx := t.Context()
+	db := pgtest.NewTestDB(t)
+	cs, err := bstore.NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	as, err := auth.NewAuthStoreFromDB(db)
+	require.NoError(t, err)
+	require.NoError(t, as.CreateWorkspace(ctx, &platauth.Workspace{ID: "ws-harbour", Name: "Harbour", Slug: "harbour", Type: platauth.WorkspaceTypeTeam}))
+	for id, key := range map[string]workspace.ProjectKey{"p-a": keyA, "p-b": keyB} {
+		require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
+			ID: id, Name: id, DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb"},
+			WorkspaceID: "ws-harbour", Properties: map[string]string{},
+		}))
+		_, err := cs.BindContextKey(ctx, id, string(key))
+		require.NoError(t, err)
+	}
+	opened, err := sqlterms.NewPostgresStoreFromDB(db, "harbour")
+	require.NoError(t, err)
+	return cs, opened.WithRecorder(&termslog.Log{Content: cs})
+}
+
+// logOf reads a project's log as segments of its key.
+type logOf struct {
+	cs  *bstore.PostgresStore
+	pid string
+	key workspace.ProjectKey
+}
+
+func (l logOf) Select(ctx context.Context, q workspace.OpQuery) ([]workspace.Op, error) {
+	names, err := l.cs.ListContextObjects(ctx, l.pid, workspace.RemoteLogDir)
+	if err != nil {
+		return nil, err
+	}
+	var all []workspace.Op
+	for _, name := range names {
+		obj, err := l.cs.GetContextObject(ctx, l.pid, name)
+		if err != nil {
+			return nil, err
+		}
+		ops, err := workspace.DecodeSegment(obj.Data, l.key)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, ops...)
+	}
+	workspace.SortOps(all)
+	out := all[:0]
+	for i, op := range all {
+		op.Seq = int64(i + 1)
+		if q.KindPrefix == "" || strings.HasPrefix(op.Kind, q.KindPrefix) {
+			out = append(out, op)
+		}
+	}
+	return out, nil
+}
+
+func (logOf) Blob(context.Context, string) ([]byte, error) { return nil, workspace.ErrNoBlob }
+
+func folded(t *testing.T, cs *bstore.PostgresStore, pid string, key workspace.ProjectKey) map[string]string {
+	t.Helper()
+	got, err := projector.ConceptsAsOf(t.Context(), logOf{cs, pid, key}, key, time.Time{})
+	require.NoError(t, err)
+	out := map[string]string{}
+	for _, c := range got {
+		out[c.ID] = c.Terms[0].Text
+	}
+	return out
+}
+
+func concept(id, text string) terms.Concept {
+	return terms.Concept{ID: id, Terms: []terms.Term{{Text: text, Locale: "en", Status: model.TermApproved}}}
+}
+
+// Deletes, single and batched, and relations are recorded as a checkout's
+// store records them; a relation reaches only a project where both of its
+// concepts apply.
+func TestRecordTerms_DeletesAndRelations(t *testing.T) {
+	cs, tb := fixture(t)
+	ctx := t.Context()
+
+	require.NoError(t, tb.AddConcept(ctx, concept("c-berth", "berth")))
+	require.NoError(t, tb.AddConcept(ctx, concept("c-quay", "quay")))
+	limited := concept("c-pier", "pier")
+	termscope.Limit(&limited, "p-a")
+	require.NoError(t, tb.AddConcept(ctx, limited))
+
+	assert.Equal(t, map[string]string{"c-berth": "berth", "c-quay": "quay", "c-pier": "pier"}, folded(t, cs, "p-a", keyA))
+	assert.Equal(t, map[string]string{"c-berth": "berth", "c-quay": "quay"}, folded(t, cs, "p-b", keyB))
+
+	require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{ID: "r-1", SourceID: "c-berth", TargetID: "c-quay", RelationType: graph.LabelRelated}))
+	require.NoError(t, tb.AddRelation(ctx, terms.ConceptRelation{ID: "r-2", SourceID: "c-berth", TargetID: "c-pier", RelationType: graph.LabelRelated}))
+	relations := func(pid string, key workspace.ProjectKey) []string {
+		t.Helper()
+		ops, err := logOf{cs, pid, key}.Select(ctx, workspace.OpQuery{KindPrefix: projector.KindTerms})
+		require.NoError(t, err)
+		held := map[string]bool{}
+		for _, op := range ops {
+			var body struct {
+				Steps []struct {
+					Put []terms.ConceptRelation `json:"put_relations"`
+					Del []string                `json:"delete_relations"`
+				} `json:"steps"`
+			}
+			require.NoError(t, json.Unmarshal(op.Payload, &body))
+			for _, s := range body.Steps {
+				for _, r := range s.Put {
+					held[r.ID] = true
+				}
+				for _, id := range s.Del {
+					delete(held, id)
+				}
+			}
+		}
+		var out []string
+		for id := range held {
+			out = append(out, id)
+		}
+		slices.Sort(out)
+		return out
+	}
+	assert.Equal(t, []string{"r-1", "r-2"}, relations("p-a", keyA))
+	assert.Equal(t, []string{"r-1"}, relations("p-b", keyB), "r-2 reaches a concept p-b does not hold")
+
+	require.NoError(t, tb.DeleteRelation(ctx, "r-1"))
+	assert.Equal(t, []string{"r-2"}, relations("p-a", keyA))
+
+	_, rev, ok, err := tb.GetConceptAt(ctx, "c-quay")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NoError(t, tb.DeleteConceptAt(ctx, "c-quay", rev))
+	revs, err := tb.ConceptRevisions(ctx, []string{"c-berth", "c-pier"})
+	require.NoError(t, err)
+	require.NoError(t, tb.DeleteConceptsAt(ctx, revs))
+
+	assert.Empty(t, folded(t, cs, "p-a", keyA))
+	assert.Empty(t, folded(t, cs, "p-b", keyB))
+}
+
+// A write the store refuses records nothing: the record is on the write's
+// transaction.
+func TestRecordTerms_ARefusedWriteRecordsNothing(t *testing.T) {
+	cs, tb := fixture(t)
+	ctx := t.Context()
+	require.NoError(t, tb.AddConcept(ctx, concept("c-berth", "berth")))
+	_, err := tb.UpdateConcept(ctx, concept("c-berth", "mooring"), "", "not-the-revision")
+	require.Error(t, err)
+	assert.Equal(t, map[string]string{"c-berth": "berth"}, folded(t, cs, "p-a", keyA))
+	names, err := cs.ListContextObjects(ctx, "p-a", workspace.RemoteLogDir)
+	require.NoError(t, err)
+	assert.Len(t, names, 1)
+}

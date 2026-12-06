@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -40,3 +41,42 @@ func (r LedgerReads) GetContextObject(ctx context.Context, projectID, name strin
 
 // LedgerReads is the ledger reads run on the push's own transaction.
 func (a pushApply) LedgerReads() LedgerReads { return LedgerReads{q: a.tx} }
+
+// ContextProject is a project and the key its context is bound to, empty when
+// no push has bound one.
+type ContextProject struct {
+	ID  string
+	Key string
+}
+
+// WorkspaceProjects returns the projects of a workspace that are not archived,
+// with their context keys, in id order. The workspace is named by its slug or
+// its id, as the workspace's terms are keyed by either.
+func (r LedgerReads) WorkspaceProjects(ctx context.Context, workspace string) ([]ContextProject, error) {
+	rows, err := r.q.QueryContext(ctx, `
+		SELECT p.id, p.context_key FROM projects p
+		WHERE p.archived = FALSE AND (p.workspace_id = $1
+		   OR p.workspace_id IN (SELECT w.id FROM workspaces w WHERE w.slug = $1))
+		ORDER BY p.id`, workspace)
+	if err != nil {
+		return nil, fmt.Errorf("list the projects of workspace %s: %w", workspace, err)
+	}
+	defer rows.Close()
+	var out []ContextProject
+	for rows.Next() {
+		var p ContextProject
+		if err := rows.Scan(&p.ID, &p.Key); err != nil {
+			return nil, fmt.Errorf("list the projects of workspace %s: %w", workspace, err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// PutContextObjectsOn writes context objects of a project on q, the
+// transaction of a write that records itself on the project's log, and returns
+// how many the project did not hold. A name held with other bytes is a
+// *platstore.ContextObjectExistsError; the caller rolls q back.
+func PutContextObjectsOn(ctx context.Context, q storage.Runner, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) (int, error) {
+	return putContextObjectsTx(ctx, q, projectID, pushedBy, batch)
+}
