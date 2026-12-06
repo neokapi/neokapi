@@ -638,11 +638,16 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		jobStream = "main"
 	}
 
-	storedBlocks, err := deps.ContentStore.GetBlocks(ctx, store.BlockQuery{
+	query := store.BlockQuery{
 		ProjectID: job.ProjectID,
 		Stream:    jobStream,
 		ItemName:  job.ItemName,
-	})
+	}
+	// A re-draft reads its one block.
+	if job.RedraftBlock != "" {
+		query.IDs = []string{job.RedraftBlock}
+	}
+	storedBlocks, err := deps.ContentStore.GetBlocks(ctx, query)
 	if err != nil {
 		return fmt.Errorf("get blocks: %w", err)
 	}
@@ -674,7 +679,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		if sb == nil || sb.Block == nil {
 			continue
 		}
-		if !ledger.needsDraft(sb, tgtLocale) {
+		// A re-draft is a person's request for a new draft of a block whose
+		// decision may say it owes none.
+		if job.RedraftBlock == "" && !ledger.needsDraft(sb, tgtLocale) {
 			continue
 		}
 		unitByBlockID[sb.Block.ID] = sb
@@ -712,7 +719,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// reused block count.
 	memoryFilled := 0
 	tm := resolveJobMemory(deps, job)
-	if tm != nil {
+	// A re-draft asks for a new answer: recycling would hand back the one the
+	// block holds.
+	if tm != nil && job.RedraftBlock == "" {
 		rules := recycleTermRules(ctx, resolveJobTerms(deps, job), proj, srcLocale, tgtLocale)
 		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, projectMemoryMinScore(proj), ledger, rules)
 		if rerr != nil {

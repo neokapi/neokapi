@@ -31,6 +31,7 @@ func (s *Server) registerContextNavRoutes(g *echo.Group) {
 	g.GET("/:id/context/impact", s.HandleContextImpact)
 	g.GET("/:id/context/explain", s.HandleContextExplain)
 	g.GET("/:id/context/decision", s.HandleContextDecision)
+	g.POST("/:id/context/redraft", s.HandleRedraft)
 }
 
 // navSources opens the navigation sources for the request's project. When the

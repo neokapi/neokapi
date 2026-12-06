@@ -125,6 +125,7 @@ func pinnedEventTypes() []struct {
 		{event.EventBlockCreated, "block.created"},
 		{event.EventBlockUpdated, "block.updated"},
 		{event.EventBlockDeleted, "block.deleted"},
+		{event.EventBlockRedraftRequested, "block.redraft_requested"},
 		{event.EventProjectCreated, "project.created"},
 		{event.EventProjectUpdated, "project.updated"},
 		{event.EventProjectDeleted, "project.deleted"},

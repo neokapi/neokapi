@@ -100,6 +100,8 @@ export type {
   OccurrenceRow,
   PrecedentHit,
   ProfileWindow,
+  RedraftRequest,
+  RedraftResult,
   ResolvedLimit,
   ProjectTermUse,
   ProjectUse,

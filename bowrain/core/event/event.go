@@ -132,6 +132,10 @@ const (
 	EventBlockCreated EventType = "block.created"
 	EventBlockUpdated EventType = "block.updated"
 	EventBlockDeleted EventType = "block.deleted"
+	// EventBlockRedraftRequested records a person asking for one block to be
+	// drafted again into one language. ResourceID is the block's platform
+	// id; Data carries job_id, item, unit, locale and stream.
+	EventBlockRedraftRequested EventType = "block.redraft_requested"
 
 	// Project events
 	EventProjectCreated EventType = "project.created"

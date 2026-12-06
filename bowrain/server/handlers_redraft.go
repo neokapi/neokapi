@@ -1,0 +1,166 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"slices"
+
+	"github.com/labstack/echo/v5"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
+	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
+	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/core/id"
+	"github.com/neokapi/neokapi/core/model"
+)
+
+// redraftRequest names the block to draft again and the language: a decision
+// (`document|unit|variant`, which names all three), or a block by its content
+// key with the language, and the file when the content key alone is
+// ambiguous.
+type redraftRequest struct {
+	Decision string `json:"decision,omitempty"`
+	Block    string `json:"block,omitempty"`
+	Document string `json:"document,omitempty"`
+	Locale   string `json:"locale,omitempty"`
+}
+
+// RedraftResponse is the queued job.
+type RedraftResponse struct {
+	JobID    string `json:"job_id"`
+	Status   string `json:"status"`
+	Document string `json:"document"`
+	Unit     string `json:"unit"`
+	Locale   string `json:"locale"`
+}
+
+// HandleRedraft queues a translation job that drafts one block again into one
+// language: POST /:ws/:id/context/redraft. The job runs on the worker like
+// any translation job (jobs.TranslationJob.RedraftBlock): the draft is made
+// with the block's prior version and the governance in force now, and lands
+// in review like any draft. It needs the permission a translation run needs,
+// for that language, and the request is audited.
+func (s *Server) HandleRedraft(c *echo.Context) error {
+	var req redraftRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	document, unit, locale := req.Document, "", req.Locale
+	if req.Decision != "" {
+		raw := req.Decision
+		if ref, err := contextnav.ParseRef(raw); err == nil && ref.Kind == contextnav.KindDecision {
+			raw = ref.ID
+		}
+		d, u, variant, err := contextnav.ParseDecisionRefID(raw)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		}
+		key, err := model.ParseEditionKey(variant)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("read the decision's variant %q: %v", variant, err)})
+		}
+		document, unit, locale = d, u, string(key.Locale)
+	} else if req.Block == "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name a decision, or a block with its locale"})
+	}
+	if locale == "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "name the language to draft the block into"})
+	}
+	if err := s.requireLanguagePermission(c, platauth.PermTranslate, locale); err != nil {
+		return err
+	}
+	if s.JobStore == nil || s.JobQueue == nil {
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "job system not configured"})
+	}
+	ctx := c.Request().Context()
+	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
+	if err != nil || proj == nil {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	}
+	if !slices.Contains(proj.TargetLanguages, model.LocaleID(locale)) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: locale + " is not one of the project's target languages"})
+	}
+	stream := streamParamWithProject(c, proj)
+
+	if unit == "" {
+		key := req.Block
+		if ref, perr := contextnav.ParseRef(key); perr == nil && ref.Kind == contextnav.KindBlock {
+			key = ref.ID
+		}
+		blocks, err := blockwire.Open(s.ContentStore, proj.ID, stream)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		cat, ok := blocks.(blockstore.Catalog)
+		if !ok {
+			return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "this server cannot find a block by its content key"})
+		}
+		listed, _, err := cat.ListBlocks(ctx, blockstore.ListQuery{Hashes: []string{key}, Document: document, Limit: 2})
+		if err != nil {
+			return serverErr(c, err)
+		}
+		switch len(listed) {
+		case 0:
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no block with that content key in this project"})
+		case 2:
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: "more than one file holds that content key: name the document"})
+		}
+		document, unit = listed[0].Block.Properties.File, listed[0].Block.ID
+	}
+
+	// The block's platform id, read from its file: one item's rows.
+	stored, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: proj.ID, Stream: stream, ItemName: document})
+	if err != nil {
+		return serverErr(c, err)
+	}
+	blockID := ""
+	for _, sb := range stored {
+		if sb != nil && sb.Block != nil && sb.SourceID == unit {
+			blockID = sb.Block.ID
+			break
+		}
+	}
+	if blockID == "" {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no block " + unit + " in " + document})
+	}
+
+	workspaceSlug := c.Param("ws")
+	requester, _ := c.Get("user_id").(string)
+	job := &jobs.TranslationJob{
+		ID:               id.New(),
+		WorkspaceSlug:    workspaceSlug,
+		WorkspaceID:      proj.WorkspaceID,
+		ProjectID:        proj.ID,
+		ItemName:         document,
+		Stream:           stream,
+		TargetLocale:     locale,
+		ProviderConfigID: "platform",
+		Status:           jobs.StatusQueued,
+		CreatedBy:        requester,
+		RedraftBlock:     blockID,
+	}
+	if err := s.JobStore.CreateJob(ctx, job); err != nil {
+		return serverErr(c, err)
+	}
+	if err := s.JobQueue.Enqueue(ctx, job.ID); err != nil {
+		_ = s.JobStore.DeleteJob(ctx, job.ID)
+		return serverErr(c, fmt.Errorf("enqueue failed: %w", err))
+	}
+	s.emitAudit(c, auditEvent{
+		Type:         platev.EventBlockRedraftRequested,
+		WorkspaceID:  proj.WorkspaceID,
+		ProjectID:    proj.ID,
+		ResourceType: "block",
+		ResourceID:   blockID,
+		Data: map[string]string{
+			"job_id": job.ID, "item": document, "unit": unit, "locale": locale, "stream": stream,
+		},
+	})
+	return c.JSON(http.StatusAccepted, RedraftResponse{
+		JobID: job.ID, Status: string(job.Status), Document: document, Unit: unit, Locale: locale,
+	})
+}

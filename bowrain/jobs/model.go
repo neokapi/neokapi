@@ -32,11 +32,18 @@ type TranslationJob struct {
 	StepID           string `json:"step_id,omitempty"` // automation step ID for run visibility (Bowrain AD-013)
 	// CreatedBy identifies the requesting user for failure notifications. Empty
 	// for platform-initiated jobs, whose failures are routed to workspace owners.
-	CreatedBy   string    `json:"created_by,omitempty"`
-	Status      JobStatus `json:"status"`
-	Progress    int       `json:"progress"` // 0-100
-	TotalBlocks int       `json:"total_blocks"`
-	DoneBlocks  int       `json:"done_blocks"`
+	CreatedBy string `json:"created_by,omitempty"`
+	// RedraftBlock names one block of the item, by its platform id, that a
+	// person asked to be drafted again into TargetLocale. The job then drafts
+	// that block alone, whatever its decision says, and never recycles the
+	// answer it holds: the draft is made with its prior version and the
+	// governance in force now, and lands in review like any draft. Empty for
+	// every other translation job.
+	RedraftBlock string    `json:"redraft_block,omitempty"`
+	Status       JobStatus `json:"status"`
+	Progress     int       `json:"progress"` // 0-100
+	TotalBlocks  int       `json:"total_blocks"`
+	DoneBlocks   int       `json:"done_blocks"`
 	// ViaMemory and ViaAI count blocks reused from content memory and sent to AI.
 	// Convergence sums them across jobs for each locale.
 	ViaMemory   int       `json:"via_memory"`
