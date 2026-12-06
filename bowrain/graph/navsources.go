@@ -11,6 +11,8 @@ import (
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/contextnav"
 	fwproject "github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/memory"
 )
 
 // NavSources assembles what the server offers the navigation questions
@@ -52,6 +54,12 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 		src.Trace = governance
 		src.Placements = contextnav.RecipePlacements(governance)
 		src.At = time.Now().UTC()
+		src.SourceLocale = governance.Defaults.SourceLanguage
+	}
+	if src.SourceLocale == "" {
+		if proj, perr := content.GetProject(ctx, projectID); perr == nil && proj != nil {
+			src.SourceLocale = proj.DefaultSourceLanguage
+		}
 	}
 	names := map[string]string{}
 	for _, c := range collections {
@@ -72,6 +80,9 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 	}
 	if r, ok := content.(platstore.UnitDecisionReader); ok {
 		src.Decision = decisionReader{reader: r, projectID: projectID, stream: stream}
+	}
+	if idx, ok := platstore.DecisionIndex(content); ok {
+		src.Decisions = decisionIndex{index: idx, projectID: projectID, stream: stream}
 	}
 	if ds, ok := content.(platstore.DecisionStore); ok {
 		src.Health = decisionHealth{content: content, decisions: ds, projectID: projectID, stream: stream, collections: names}
@@ -181,8 +192,60 @@ func (r decisionReader) DecisionOf(ctx context.Context, document, unit, variant 
 	if err != nil || d == nil {
 		return nil, err
 	}
+	nd := navDecision(d)
+	return &nd, nil
+}
+
+// decisionIndex answers navigation's ledger questions from the server's
+// ledger, each through one indexed query (platstore.DecisionIndexReader): the
+// decisions on a block, on a handful of blocks, and by one person.
+type decisionIndex struct {
+	index     platstore.DecisionIndexReader
+	projectID string
+	stream    string
+}
+
+func (x decisionIndex) DecisionsOn(ctx context.Context, document, unit string) ([]contextnav.Decision, error) {
+	ds, err := x.index.ListUnitDecisionsOn(ctx, x.projectID, x.stream, document, unit)
+	if err != nil {
+		return nil, fmt.Errorf("navigation: decisions on %s: %w", unit, err)
+	}
+	return navDecisions(ds), nil
+}
+
+func (x decisionIndex) DecisionsOnBlocks(ctx context.Context, blocks []contextnav.BlockUnit, limit int) ([]contextnav.Decision, int, error) {
+	units := make([]platstore.ItemUnit, len(blocks))
+	for i, b := range blocks {
+		units[i] = platstore.ItemUnit{ItemName: b.Document, Unit: b.Unit}
+	}
+	ds, total, err := x.index.ListUnitDecisionsOnUnits(ctx, x.projectID, x.stream, units, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("navigation: decisions on blocks: %w", err)
+	}
+	return navDecisions(ds), total, nil
+}
+
+func (x decisionIndex) DecisionsBy(ctx context.Context, actor string, limit int) ([]contextnav.Decision, int, error) {
+	ds, total, err := x.index.ListUnitDecisionsBy(ctx, x.projectID, x.stream, actor, limit)
+	if err != nil {
+		return nil, 0, fmt.Errorf("navigation: decisions by %q: %w", actor, err)
+	}
+	return navDecisions(ds), total, nil
+}
+
+func navDecisions(ds []venue.UnitDecision) []contextnav.Decision {
+	out := make([]contextnav.Decision, 0, len(ds))
+	for i := range ds {
+		out = append(out, navDecision(&ds[i]))
+	}
+	return out
+}
+
+// navDecision describes a ledger row as navigation lists it. On the server a
+// document key is the item's name, which is the file's path.
+func navDecision(d *venue.UnitDecision) contextnav.Decision {
 	at, _ := time.Parse(time.RFC3339Nano, d.DecidedAt)
-	return &contextnav.Decision{
+	return contextnav.Decision{
 		Document:             d.ItemName,
 		Path:                 d.ItemName,
 		Unit:                 d.Unit,
@@ -192,5 +255,30 @@ func (r decisionReader) DecisionOf(ctx context.Context, document, unit, variant 
 		Actor:                d.DecidedBy,
 		At:                   at,
 		GoverningFingerprint: d.GoverningFingerprint,
-	}, nil
+	}
+}
+
+// ProjectVersions reads a block's previous answers from the workspace's
+// content memory, keeping the answers recorded for this project. The memory is
+// the workspace's, and two projects can hold blocks under the same structural
+// key, so an answer another project recorded is not this block's history. An
+// answer that records no project is kept: nothing says it belongs elsewhere.
+type ProjectVersions struct {
+	Reader    memory.VersionReader
+	ProjectID string
+}
+
+// Versions implements memory.VersionReader.
+func (p ProjectVersions) Versions(ctx context.Context, q memory.VersionQuery, excludeID string) ([]memory.Version, error) {
+	vs, err := p.Reader.Versions(ctx, q, excludeID)
+	if err != nil {
+		return nil, err
+	}
+	out := vs[:0]
+	for _, v := range vs {
+		if v.Entry.ProjectID == "" || v.Entry.ProjectID == p.ProjectID {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }

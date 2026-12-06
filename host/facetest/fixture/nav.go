@@ -39,14 +39,20 @@ type NavFacts struct {
 	// SameTerms is the documents of the blocks that use the guide paragraph's
 	// terms.
 	SameTerms []string `json:"same_terms"`
+	// BlockSource is the guide paragraph's source text, as its page carries
+	// it.
+	BlockSource string `json:"block_source"`
+	// BlockShelves is the relations the guide paragraph's page lists.
+	BlockShelves []string `json:"block_shelves"`
 }
 
-// NavAnswers is the four answers NavFacts are projected from.
+// NavAnswers is the five answers NavFacts are projected from.
 type NavAnswers struct {
 	Concept   *contextnav.NeighboursAnswer
 	Map       *contextnav.MapSummary
 	Zoom      *contextnav.MapSummary
 	SameTerms *contextnav.SimilarAnswer
+	Block     *contextnav.NeighboursAnswer
 }
 
 // AskNav asks the navigation questions over one venue's sources, the way
@@ -69,6 +75,10 @@ func AskNav(t *testing.T, ctx context.Context, src contextnav.Sources) NavAnswer
 	require.NoError(t, err)
 	key := NavBlockKey(t, doc)
 	out.SameTerms, err = contextnav.Similar(ctx, src, contextnav.SimilarRequest{Block: key, Mode: contextnav.SimilarTerms})
+	require.NoError(t, err)
+	out.Block, err = contextnav.Neighbours(ctx, src, contextnav.NeighboursRequest{
+		Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: key},
+	})
 	require.NoError(t, err)
 	return out
 }
@@ -96,6 +106,7 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 		MapPoints:      map[string]int{},
 		PointDocuments: map[string]int{},
 		SameTerms:      []string{},
+		BlockShelves:   []string{},
 	}
 	for _, s := range a.Concept.Shelves {
 		for _, it := range s.Items {
@@ -116,8 +127,17 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 	for _, it := range a.SameTerms.Shelf.Items {
 		f.SameTerms = append(f.SameTerms, it.Document)
 	}
+	if a.Block != nil {
+		if a.Block.Content != nil {
+			f.BlockSource = a.Block.Content.Source.Text
+		}
+		for _, s := range a.Block.Shelves {
+			f.BlockShelves = append(f.BlockShelves, s.Relation)
+		}
+	}
 	sort.Strings(f.ConceptUsedIn)
 	sort.Strings(f.SameTerms)
+	sort.Strings(f.BlockShelves)
 	return f
 }
 

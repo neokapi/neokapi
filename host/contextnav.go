@@ -9,7 +9,9 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/memory"
 )
 
 // Navigation over the local project's context graph (C-06). The questions are
@@ -51,6 +53,8 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		History:    history,
 		Venue:      "this project",
 		Governance: impactResolver{app: a, cmd: cmd, root: root, before: proj},
+
+		SourceLocale: proj.Defaults.SourceLanguage,
 	}
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.
@@ -61,6 +65,9 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		}
 		if g, gerr := a.ProjectGraph(ctx, root); gerr == nil {
 			src.Graph = g
+		}
+		if vr, ok := projector.MemoryView(db).(memory.VersionReader); ok {
+			src.Versions = vr
 		}
 	}
 	return src, done, nil

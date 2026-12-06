@@ -13,6 +13,7 @@ import (
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/memory"
 )
 
 // The navigation questions over a project's context graph (C-06), on the
@@ -45,6 +46,13 @@ func (s *Server) navSources(c *echo.Context) (contextnav.Sources, error) {
 	src, err := platgraph.NavSources(ctx, s.ContentStore, g, wsID, c.Param("id"), c.QueryParam("stream"))
 	if err != nil {
 		return src, err
+	}
+	if s.wsStores != nil {
+		if tm, merr := s.wsStores.getMemory(ctx, wsID); merr == nil {
+			if vr, ok := tm.(memory.VersionReader); ok {
+				src.Versions = platgraph.ProjectVersions{Reader: vr, ProjectID: c.Param("id")}
+			}
+		}
 	}
 	pc, err := s.navProjectContext(ctx, c.Param("id"), src.Scope.Stream)
 	if err != nil {

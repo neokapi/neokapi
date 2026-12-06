@@ -3,9 +3,13 @@ package contextnav
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/kbf"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 func TestParseRef(t *testing.T) {
@@ -65,4 +69,28 @@ func TestSnippetCapsLongText(t *testing.T) {
 	s := snippet(strings.Repeat("word ", 50))
 	assert.LessOrEqual(t, len([]rune(s)), snippetRunes)
 	assert.Equal(t, "a b", snippet("  a \n b "))
+}
+
+func TestContentOfCarriesEveryLanguageCapped(t *testing.T) {
+	b := &kbf.Block{ID: "p1", Hash: "k1"}
+	b.SetSourceRuns([]model.Run{model.TextR(strings.Repeat("é", ContentRunes+5))})
+	b.SetEdition("nb", kbf.Edition{Runs: []model.Run{model.TextR("Hei")}, Status: "translated"})
+	b.SetEdition("fr", kbf.Edition{Runs: []model.Run{model.TextR("Salut")}})
+	c := contentOf(b, "en")
+	assert.Equal(t, ContentRunes, c.Cap)
+	assert.Equal(t, "en", c.Source.Locale)
+	assert.True(t, c.Source.Truncated)
+	assert.Len(t, []rune(c.Source.Text), ContentRunes, "cut at the cap, in characters")
+	assert.Equal(t, []ContentText{{Locale: "fr", Text: "Salut"}, {Locale: "nb", Text: "Hei", Status: "translated"}}, c.Targets)
+}
+
+func TestSortDecisionsNewestPagesAlike(t *testing.T) {
+	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	ds := []Decision{
+		{Document: "a", Unit: "u2", Variant: "fr", At: at},
+		{Document: "a", Unit: "u1", Variant: "fr", At: at},
+		{Document: "a", Unit: "u3", Variant: "fr", At: at.Add(time.Hour)},
+	}
+	sortDecisionsNewest(ds)
+	assert.Equal(t, []string{"u3", "u1", "u2"}, []string{ds[0].Unit, ds[1].Unit, ds[2].Unit})
 }

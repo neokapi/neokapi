@@ -2238,4 +2238,16 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     72,
+		Description: "the decisions one person recorded, newest first",
+		SQL: `
+			-- Navigation lists the decisions one person recorded on a
+			-- stream, the newest first, a page at a time
+			-- (ListUnitDecisionsBy). Without this index the page reads
+			-- every decision on the stream to find that person's.
+			CREATE INDEX IF NOT EXISTS idx_unit_decisions_decider
+				ON unit_decisions(project_id, stream, decided_by, decided_at DESC);
+		`,
+	},
 }

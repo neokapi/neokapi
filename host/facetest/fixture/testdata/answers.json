@@ -106,6 +106,15 @@
     },
     "same_terms": [
       "docs/legacy.md"
+    ],
+    "block_source": "Reuse comes from the content memory.",
+    "block_shelves": [
+      "blessed_by",
+      "in_collection",
+      "previous_versions",
+      "same_document",
+      "sits_at",
+      "uses_term"
     ]
   },
   "impact": {

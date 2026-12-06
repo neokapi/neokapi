@@ -25,6 +25,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
+	"github.com/neokapi/neokapi/memory"
 )
 
 // Kind is the kind of node a reference names. The spellings match the
@@ -41,6 +42,9 @@ const (
 	KindVoice      Kind = "voice"
 	KindDecision   Kind = "decision"
 	KindPerson     Kind = "person"
+	// KindVersion is a previous answer the content memory holds for a block.
+	// It is listed on a block's page and is not a node to step to.
+	KindVersion Kind = "version"
 )
 
 // Ref names one node: its kind and its id within the project. It is written
@@ -86,8 +90,11 @@ func ParseRef(s string) (Ref, error) {
 // needs to recognise it without stepping.
 type Item struct {
 	Ref Ref `json:"ref"`
-	// Text is the block's source text, shortened, for a block item.
+	// Text is the block's source text, shortened, for a block item, and the
+	// source a previous version translated, for a version.
 	Text string `json:"text,omitempty"`
+	// Target is a previous version's approved translation.
+	Target string `json:"target,omitempty"`
 	// Document and Collection place a block or a decision.
 	Document   string `json:"document,omitempty"`
 	Collection string `json:"collection,omitempty"`
@@ -273,6 +280,12 @@ type Sources struct {
 	// History reconstructs the governing context at an instant, for the
 	// decision context.
 	History ContextHistory
+	// Versions reads a block's previous answers from the content memory's
+	// version chain, for the block's previous versions.
+	Versions memory.VersionReader
+	// SourceLocale is the project's source language, which names a block's
+	// source text and picks it out of a previous answer.
+	SourceLocale model.LocaleID
 	// Venue names the venue in notes: "this project", "the server".
 	Venue string
 }

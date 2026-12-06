@@ -552,6 +552,11 @@
       "description": "the recipe's governance document a push carries, per stream",
       "identity": "dceb1573e4b17e3bb36bcfa18cf6ee1e",
       "names": ["the recipe's governance document a push carries, per stream"]
+    },
+    "72": {
+      "description": "the decisions one person recorded, newest first",
+      "identity": "6fb16984ddfebd7bc3cda44a7d0a0026",
+      "names": ["the decisions one person recorded, newest first"]
     }
   },
   "tb_schema_migrations": {
