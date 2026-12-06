@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,25 +17,33 @@ import (
 	"github.com/neokapi/neokapi/core/state"
 )
 
-// stalenessRecipeWith is the staleness fixture's recipe with constraints added
-// under defaults.
-func stalenessRecipeWith(constraints string) string {
+// stalenessRecipeWith is the staleness fixture's recipe with a phone surface
+// profile whose button guidance is buttonChars, bound under defaults, and the
+// given allowance.
+func stalenessRecipeWith(buttonChars, allowance string) string {
 	return `version: v1
 name: staleness
+surfaces:
+  phone:
+    slots:
+      button: {max_chars: ` + buttonChars + `}
 defaults:
   source_language: en
   target_languages: [fr]
-` + constraints + `
+  surface: phone
+  constraints:
+    allowance: ` + allowance + `
 collections:
   - path: "locales/en/*.json"
     target: "locales/{lang}/*.json"
 `
 }
 
-// TestConstraintsMoveTheGoverningContext: the constraint in force at a point
-// is part of the governing context, so declaring one, or changing the target
-// language's allowance, moves the fingerprint a producer stamps, and an
-// approval made under the old limit is re-made as a new decision.
+// TestConstraintsMoveTheGoverningContext: the surface and allowance in force
+// at a point are part of the governing context, so changing the surface's
+// guidance, or the target language's allowance, moves the fingerprint a
+// producer stamps, and an approval made under the old guidance is re-made as
+// a new decision.
 func TestConstraintsMoveTheGoverningContext(t *testing.T) {
 	root := writeStalenessProjectWith(t, "")
 	recipe := filepath.Join(root, "kapi.yaml")
@@ -43,11 +52,11 @@ func TestConstraintsMoveTheGoverningContext(t *testing.T) {
 	ctx := context.Background()
 	ref := ReviewUnitRef{File: "locales/fr/app.json", Key: "greeting", Locale: "fr"}
 
-	write := func(constraints string) {
-		require.NoError(t, os.WriteFile(recipe, []byte(stalenessRecipeWith(constraints)), 0o644))
+	write := func(buttonChars, allowance string) {
+		require.NoError(t, os.WriteFile(recipe, []byte(stalenessRecipeWith(buttonChars, allowance)), 0o644))
 	}
 
-	write("  constraints:\n    max_chars: 20\n    allowance: {fr: 10%}")
+	write("20", "{fr: 10%}")
 	first := governingNow(t, a, recipe, root)
 
 	changed, err := decideUnit(ctx, a, recipe, ref, "approved", "")
@@ -64,11 +73,15 @@ func TestConstraintsMoveTheGoverningContext(t *testing.T) {
 
 	// Another language's allowance leaves the French limit, and the
 	// fingerprint, where they were.
-	write("  constraints:\n    max_chars: 20\n    allowance: {fr: 10%, de: 40%}")
+	write("20", "{fr: 10%, de: 40%}")
 	assert.Equal(t, first, governingNow(t, a, recipe, root))
 
+	// The surface's guidance moves: the approval was made under another one.
+	write("9", "{fr: 10%}")
+	require.NotEqual(t, first, governingNow(t, a, recipe, root))
+
 	// The French allowance moves: the approval was made under another limit.
-	write("  constraints:\n    max_chars: 20\n    allowance: {fr: 30%}")
+	write("20", "{fr: 30%}")
 	moved := governingNow(t, a, recipe, root)
 	require.NotEqual(t, first, moved)
 
@@ -80,9 +93,10 @@ func TestConstraintsMoveTheGoverningContext(t *testing.T) {
 	assert.Equal(t, moved, got.GoverningFingerprint)
 }
 
-// constraintsCheckProject writes a project whose mobile channel binds a
-// 20-character limit with a Norwegian allowance, and a source and translation
-// that each break it once.
+// constraintsCheckProject writes a project whose mobile channel renders on a
+// phone surface with 20-character button guidance, whose button catalog has a
+// hard 30-character limit, with a Norwegian allowance. The long source breaks
+// the hard limit and the Norwegian "save" runs past the guidance.
 func constraintsCheckProject(t *testing.T) string {
 	t.Helper()
 	t.Setenv("KAPI_NO_PROJECT", "")
@@ -95,17 +109,26 @@ name: constraints
 defaults:
   source_language: en
   target_languages: [nb]
+  constraints:
+    allowance: {nb: 15%}
+surfaces:
+  phone:
+    form_factor: phone
+    modality: screen
+    slots:
+      button: {max_chars: 20, max_lines: 1}
 profiles:
   app:
     channels:
       - id: mobile
-        constraints: {max_chars: 20, kind: button, allowance: {nb: 15%}}
+        surface: phone
 collections:
   - name: ui
     channel: app/mobile
     content:
       - path: locales/en/*.json
         target: "locales/{lang}"
+        constraints: {kind: button, max_chars: 30}
 `,
 		"locales/en/app.json": "{\n  \"save\": \"Save changes\",\n  \"long\": \"Save all of your changes now please\"\n}\n",
 		"locales/nb/app.json": "{\n  \"save\": \"Lagre alle endringene dine\",\n  \"long\": \"Lagre\"\n}\n",
@@ -118,8 +141,9 @@ collections:
 }
 
 // TestCheckHoldsSourceAndTargetToTheConstraint: the source is held to the
-// point's limit, the translation to the limit with its language's allowance,
-// and --max-chars overrides the declared limit.
+// slot's hard limit, which fails, and the translation to the surface's
+// guidance with its language's allowance, which reports. --max-chars
+// overrides the hard limit.
 func TestCheckHoldsSourceAndTargetToTheConstraint(t *testing.T) {
 	root := constraintsCheckProject(t)
 	t.Chdir(root)
@@ -135,12 +159,12 @@ func TestCheckHoldsSourceAndTargetToTheConstraint(t *testing.T) {
 	var messages []string
 	for _, d := range report.Findings {
 		if strings.HasPrefix(d.Rule, check.FamilyLength+".") {
-			messages = append(messages, d.Location.Block+": "+d.Message)
+			messages = append(messages, fmt.Sprintf("%s: %s (fails=%t)", d.Location.Block, d.Message, d.Fails))
 		}
 	}
 	assert.ElementsMatch(t, []string{
-		"long: Source has 35 characters, exceeds maximum of 20",
-		"save: Translation (nb) has 26 characters, exceeds maximum of 23 (20 + 15% for nb)",
+		"long: Source has 35 characters, exceeds maximum of 30 (fails=true)",
+		"save: Translation (nb) has 26 characters, over the phone button guidance of 23 (20 + 15% for nb) (fails=false)",
 	}, messages)
 
 	// The flag overrides the declared limit; the allowance still applies.
@@ -151,7 +175,9 @@ func TestCheckHoldsSourceAndTargetToTheConstraint(t *testing.T) {
 	report, err = a.ComputeCheck(cmd, []string{filepath.Join(root, "locales", "en", "app.json")})
 	require.NoError(t, err)
 	for _, d := range report.Findings {
-		assert.False(t, strings.HasPrefix(d.Rule, check.FamilyLength+"."), "every text fits 40 characters: %s", d.Message)
+		if strings.HasPrefix(d.Rule, check.FamilyLength+".") {
+			assert.False(t, d.Fails, "every text fits 40 characters, and the guidance only reports: %s", d.Message)
+		}
 	}
 }
 
@@ -168,19 +194,21 @@ func TestContextAnswerAndRulesFilesStateTheLimits(t *testing.T) {
 	answer, err := ResolveContextAt(t.Context(), src, req)
 	require.NoError(t, err)
 	require.NotNil(t, answer.Limits)
-	assert.Equal(t, 20, answer.Limits.Declared.MaxChars)
+	assert.Equal(t, 30, answer.Limits.Declared.MaxChars)
 	require.NotNil(t, answer.Limits.Limit)
-	assert.Equal(t, 23, answer.Limits.Limit.MaxChars)
-	assert.Equal(t, []string{"profiles.app.channels[0].constraints"}, answer.Limits.From)
+	assert.Equal(t, 34, answer.Limits.Limit.MaxChars)
+	assert.Equal(t, []string{"defaults.constraints", "profiles.app.channels[0].surface", "collections[0].content[0].constraints"}, answer.Limits.From)
 	var text strings.Builder
 	require.NoError(t, answer.FormatText(&text))
-	assert.Contains(t, text.String(), "Limits: At most 23 characters (20 + 15% for nb); element: button.")
+	assert.Contains(t, text.String(), "Limits: At most 34 characters (30 + 15% for nb); element: button, surface: phone, modality: screen; "+
+		"guidance for a button on this surface: about 23 characters (20 + 15% for nb), 1 line.")
 
 	_, err = app.WriteRulesFiles(t.Context(), recipeOf(root))
 	require.NoError(t, err)
 	files := rulesFilesIn(t, root)
 	assert.Contains(t, files[agentrules.RootFile]+strings.Join(mapValues(files), ""),
-		"Limits: At most 20 characters; element: button; a translation may run longer: nb 15%.")
+		"Limits: At most 30 characters; element: button, surface: phone, modality: screen; "+
+			"guidance for a button on this surface: about 20 characters, 1 line; a translation may run longer: nb 15%.")
 }
 
 // newCheckCmd is a check command bound to the project at root, with the flags

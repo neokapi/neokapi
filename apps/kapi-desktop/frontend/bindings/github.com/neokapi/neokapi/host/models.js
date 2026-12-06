@@ -1713,10 +1713,11 @@ export class ContextAnswer {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Limits are the length and modality constraints the recipe binds at this
-             * point, nil when it binds none. A block in a file can carry a stricter
-             * limit of its own, which the check and the translate prompt combine with
-             * these (constraint.ForBlock).
+             * Limits are what the recipe binds at this point: the surface with its
+             * guidance per slot kind, the modality, the allowance, and a content
+             * item's slot kind and hard limits. nil when it binds none. A block in a
+             * file can carry a hard limit and a kind of its own, which the check and
+             * the translate prompt combine with these (constraint.Resolve).
              * @member
              * @type {ContextLimits | null | undefined}
              */

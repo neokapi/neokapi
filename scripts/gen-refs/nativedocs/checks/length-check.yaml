@@ -1,43 +1,52 @@
 # Native reference doc for the `length-check` source-side check.
 # Source: core/check/sourcechecks.go (NewSourceLengthTool, LengthLimits,
 # ConstraintFindings); flags in cli/check.go; constraints in core/constraint.
-# A check, not a registry tool: it is configured by the recipe's constraints
-# and by CLI flags, not a schema.
+# A check, not a registry tool: it is configured by the recipe's surface
+# profiles and content-item constraints and by CLI flags, not a schema.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Length Check
-description: Hold each block to the length constraints of the slot it fills, in the source and in each translation.
+description: Hold each block to the hard limits of the slot it fills and to the guidance of the surface it renders on, in the source and in each translation.
 rules:
   - id: length.max-chars-exceeded
     severity: major
-    reports: The block's text holds more characters than its limit allows. In a translation the limit includes the language's allowance. The finding names the count and the limit.
+    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-lines-exceeded
     severity: major
-    reports: The block's text takes more lines than its slot allows. The finding names the count and the limit.
+    reports: The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.
     fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
   - id: length.max-words-exceeded
     severity: major
-    reports: The block's source text holds more words than `--max-words` allows. The finding names the limit and the count.
-    fix: Shorten the source text, or raise the limit when the ceiling is wrong for this content.
+    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.
+    fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
+  - id: length.max-seconds-exceeded
+    severity: major
+    reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.
+    fix: Shorten the text, or raise the guidance when the slot has more time.
 overview: |
-  The **Length Check** holds every translatable block to the limits of the slot
-  it fills. The limits come from three places:
+  The **Length Check** holds every translatable block to two kinds of limit.
 
-  - the recipe's `constraints:`, bound at the point the file sits at
-    (`defaults`, a profile, a channel, a collection or a content item);
+  A **hard limit** comes from the slot itself, and a text over it fails:
+
   - a limit the format records on the block, such as an XLIFF 1.2 `maxwidth`
     counted in characters or a design tool's maximum length;
+  - an exact `max_chars` or `max_lines` on a content item's `constraints:`;
   - `--max-chars` and `--max-words` on the command line.
 
-  A block's recipe constraint and its format limit combine, and the stricter
-  one wins. `--max-chars` overrides the resulting character limit for every
-  block.
+  When several hard limits apply, the strictest wins. `--max-chars` overrides
+  the resulting character limit for every block.
 
-  The source is held to the character and line limits as written. Each
-  translation is held to the same limits, with the character limit raised by
+  **Guidance** comes from the surface profile bound at the file's point (the
+  channel's `surface:`, a profile's or `defaults.surface`), for the block's
+  slot kind. The kind is the one the content item selects (`kind: button`),
+  else the one the format records, else the one the block's key names among
+  the kinds the surface declares. A text over the guidance reports and does
+  not fail, unless the surface marks that slot `fails: true` without
+  `advisory: true`.
+
+  The source is held to the limits as written. Each translation is held to
+  the same limits, with every character limit, hard or guidance, raised by
   the allowance the recipe gives its language (`allowance: {nb: 15%}`).
-  Findings are reported as `length.max-chars-exceeded`,
-  `length.max-lines-exceeded` or `length.max-words-exceeded` at major severity.
 
   Characters are counted as runes, so a limit means the same thing whatever
   script the content is in. Lines are counted as line breaks plus one. A word is
@@ -62,9 +71,10 @@ parameters:
     values: "integer ≥ 0 (default `0`, off)"
 limitations:
   - A format limit counted in pixels, points or bytes is not measured; only a character limit is read.
-  - The word limit applies to the source only.
+  - A surface profile's rendering measure (a width and a font) is recorded and not yet measured; guidance is counted in characters and lines.
+  - The `--max-words` flag applies to the source only.
   - A placeholder counts for nothing, so the rendered text can run longer than the count.
 processingNotes:
-  - Runs when the recipe binds a limit at the file's point, a block carries a format limit, or a flag sets one.
+  - Runs when a content item sets a hard limit, the point's surface gives guidance, a block carries a format limit, or a flag sets one.
   - Runs over translatable blocks; content a reader surfaces as structure or code is never measured.
   - A negative limit is an error rather than a silently disabled check.

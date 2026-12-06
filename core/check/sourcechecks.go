@@ -63,6 +63,9 @@ const (
 	CategoryMaxChars = "max-chars-exceeded"
 	CategoryMaxLines = "max-lines-exceeded"
 	CategoryMaxWords = "max-words-exceeded"
+	// CategoryMaxSeconds is a spoken text over a speech surface's guidance
+	// on duration.
+	CategoryMaxSeconds = "max-seconds-exceeded"
 )
 
 // The categories the pattern checker reports, under [FamilyPattern].
@@ -98,7 +101,7 @@ func SourceChecks() []SourceCheck {
 			CategoryEmpty, CategoryLeadingWhitespace, CategoryTrailingWhitespace,
 			CategoryDoubleSpaces, CategoryDoubledWord, CategoryControlChar,
 		}},
-		{ID: SourceLengthID, Family: FamilyLength, Categories: []string{CategoryMaxChars, CategoryMaxLines, CategoryMaxWords}},
+		{ID: SourceLengthID, Family: FamilyLength, Categories: []string{CategoryMaxChars, CategoryMaxLines, CategoryMaxWords, CategoryMaxSeconds}},
 		{ID: SourcePatternID, Family: FamilyPattern, Categories: []string{CategoryForbiddenPattern, CategoryPatternMissing}},
 		{ID: CommentStyleID, Family: FamilyComment, Categories: []string{CategorySentenceLength, CategoryCommentLength, CategoryCommentDensity}},
 	}
@@ -208,9 +211,10 @@ func contentLintFindings(text string, isComment bool) []Finding {
 // in force at the point the blocks sit at, and the limits `kapi check
 // --max-chars/--max-words` set for the run.
 //
-// Each block is held to the point's constraint combined strictest-wins with
-// the block's own format facts (constraint.ForBlock). MaxChars, when set,
-// overrides the resolved character limit for every block; a translation still
+// Each block is held to the point's constraint together with the block's own
+// format facts (constraint.Resolve): the strictest hard limit, and the
+// surface guidance for the block's slot kind. MaxChars, when set, overrides
+// the resolved hard character limit for every block; a translation still
 // takes its language's allowance over it. A comment is held to MaxChars and
 // MaxWords alone, because it fills no slot.
 type LengthLimits struct {
@@ -220,16 +224,17 @@ type LengthLimits struct {
 }
 
 // Configured reports whether the run asks for a length check whatever the
-// blocks hold: a flag or a point constraint with a number in it.
+// blocks hold: a flag, a hard limit at the point, or surface guidance.
 func (l LengthLimits) Configured() bool {
-	return l.MaxChars > 0 || l.MaxWords > 0 || l.Point.MaxChars > 0 || l.Point.MaxLines > 0
+	return l.MaxChars > 0 || l.MaxWords > 0 || l.Point.Measures()
 }
 
-// For resolves the constraint one block is held to.
-func (l LengthLimits) For(isComment bool, facts constraint.Constraint) constraint.Constraint {
+// For resolves the constraint one block is held to. key is the block's name,
+// from which a slot kind may be read (constraint.Resolve).
+func (l LengthLimits) For(isComment bool, facts constraint.Constraint, key string) constraint.Constraint {
 	var c constraint.Constraint
 	if !isComment {
-		c = constraint.Strictest(l.Point, facts)
+		c = constraint.Resolve(l.Point, facts, key)
 	}
 	if l.MaxChars > 0 {
 		c.MaxChars = l.MaxChars
@@ -270,7 +275,7 @@ func NewSourceLengthTool(l LengthLimits) (*tool.BaseTool, error) {
 			return nil
 		}
 		isComment := v.Type() == comment.BlockType && v.Property(comment.PropLanguage) != ""
-		limit := l.For(isComment, constraint.FromFacts(v.DisplayHint(), v.Properties())).For("")
+		limit := l.For(isComment, constraint.FromFacts(v.DisplayHint(), v.Properties()), v.Name()).For("")
 		findings := ConstraintFindings(limit, v.SourceText(), "Source")
 		Annotate(v, SourceLengthID, append(findings, wordLimitFindings(v.SourceText(), "Source", l.MaxWords)...))
 		return nil
@@ -281,31 +286,68 @@ func NewSourceLengthTool(l LengthLimits) (*tool.BaseTool, error) {
 // ConstraintFindings holds text to a resolved limit, attributing each finding
 // to subject ("Source", "Translation (nb)"). The message names the count, the
 // limit and, for a translation, the allowance the limit took.
+//
+// A hard limit fails. A surface's guidance reports, and fails only when a
+// person marked the slot `fails: true` without `advisory: true`; its message
+// names the surface and the slot kind, and its metadata carries
+// `guidance: true`.
 func ConstraintFindings(limit constraint.Limit, text, subject string) []Finding {
 	var findings []Finding
 	for _, v := range limit.Exceeds(text) {
+		category, unit, key := "", "", ""
 		switch v.Measure {
-		case "chars":
-			bound := strconv.Itoa(v.Max)
-			if note := limit.AllowanceNote(); note != "" {
-				bound += " (" + note + ")"
-			}
-			findings = append(findings, Finding{
-				Category: CategoryMaxChars,
-				Fails:    true,
-				Message:  fmt.Sprintf("%s has %d characters, exceeds maximum of %s", subject, v.Count, bound),
-				Metadata: map[string]string{"count": strconv.Itoa(v.Count), "max_chars": strconv.Itoa(v.Max)},
-			})
-		case "lines":
-			findings = append(findings, Finding{
-				Category: CategoryMaxLines,
-				Fails:    true,
-				Message:  fmt.Sprintf("%s has %d lines, exceeds maximum of %d", subject, v.Count, v.Max),
-				Metadata: map[string]string{"count": strconv.Itoa(v.Count), "max_lines": strconv.Itoa(v.Max)},
-			})
+		case constraint.MeasureChars:
+			category, unit, key = CategoryMaxChars, "characters", "max_chars"
+		case constraint.MeasureLines:
+			category, unit, key = CategoryMaxLines, "lines", "max_lines"
+		case constraint.MeasureWords:
+			category, unit, key = CategoryMaxWords, "words", "max_words"
+		case constraint.MeasureSeconds:
+			category, unit, key = CategoryMaxSeconds, "seconds spoken", "max_seconds"
+		default:
+			continue
 		}
+		bound := strconv.Itoa(v.Max)
+		meta := map[string]string{"count": strconv.Itoa(v.Count), key: strconv.Itoa(v.Max)}
+		var msg string
+		if v.Guidance {
+			if v.Measure == constraint.MeasureChars && limit.Guide.Allowance != 0 {
+				bound += fmt.Sprintf(" (%d + %s for %s)", limit.Guide.BaseChars, limit.Guide.Allowance, limit.Language)
+			}
+			msg = fmt.Sprintf("%s has %d %s, over the %s guidance of %s", subject, v.Count, unit, guidanceSubject(limit), bound)
+			meta["guidance"] = "true"
+			if limit.Surface != "" {
+				meta["surface"] = limit.Surface
+			}
+			if limit.Kind != "" {
+				meta["kind"] = limit.Kind
+			}
+		} else {
+			if v.Measure == constraint.MeasureChars {
+				if note := limit.AllowanceNote(); note != "" {
+					bound += " (" + note + ")"
+				}
+			}
+			msg = fmt.Sprintf("%s has %d %s, exceeds maximum of %s", subject, v.Count, unit, bound)
+		}
+		findings = append(findings, Finding{Category: category, Fails: v.Fails, Message: msg, Metadata: meta})
 	}
 	return findings
+}
+
+// guidanceSubject names whose guidance a text ran past: "phone button".
+func guidanceSubject(l constraint.Limit) string {
+	var parts []string
+	if l.Surface != "" {
+		parts = append(parts, l.Surface)
+	}
+	if l.Kind != "" {
+		parts = append(parts, l.Kind)
+	}
+	if len(parts) == 0 {
+		return "surface"
+	}
+	return strings.Join(parts, " ")
 }
 
 // wordLimitFindings holds text to an absolute word limit.
@@ -412,7 +454,7 @@ func HygieneCanaries() []Canary {
 // such a fact, so the checker is shown to read them.
 func LengthCanaries(l LengthLimits) []Canary {
 	var out []Canary
-	maxChars, maxWords := l.For(false, constraint.Constraint{}).MaxChars, l.MaxWords
+	maxChars, maxWords := l.For(false, constraint.Constraint{}, "").MaxChars, l.MaxWords
 	if maxChars > 0 {
 		out = append(out, Canary{
 			Name:   fmt.Sprintf("%d characters", maxChars+1),

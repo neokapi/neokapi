@@ -186,7 +186,7 @@ in [Note: Decision ledger](../../implementation/context/decision-ledger.md#stale
 ### What governed the decision
 
 A record also carries `governingFingerprint`: the fingerprint of the voice
-guidance, the term rules and the length and modality constraints
+guidance, the term rules, the surface guidance and the slot limits
 ([C-02](c-02-coordinates-and-governance.md#what-governance-binds)) that apply
 at the block's governance point for its locale ([C-05](c-05-freshness.md)).
 Every translation producer stamps the same value on a target's origin, computed

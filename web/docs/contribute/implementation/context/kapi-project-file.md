@@ -93,29 +93,37 @@ type Collection struct {
 // directory its matched paths are made relative to for target-token expansion,
 // its own `channel`, its own `coordinates` (declared axes refining the
 // collection's point for the files it matches), a per-item `redaction`, its own
-// `constraints`, and `comments` (ContentComments: `true`, or a mapping carrying
-// `directives`, `channel` and `only`). Defaults, a Collection and a long-form
-// Channel carry `constraints` too (core/constraint.Constraint).
+// `constraints` (the slot's kind and hard limits), and `comments`
+// (ContentComments: `true`, or a mapping carrying `directives`, `channel` and
+// `only`). Defaults carry `surface` and `constraints` (the allowance) too.
 
 // Profile binds governance to one product and declares its channels.
 type Profile struct {
-    Channels  []Channel     `yaml:"channels,omitempty"`  // a slug, or {id, concept}
-    Voice     *VoiceBinding `yaml:"voice,omitempty"`     // same forms as defaults.voice
-    TermStore string        `yaml:"termstore,omitempty"` // a terms store, by name
-    Concept   string        `yaml:"concept,omitempty"`   // display only; never resolved
-    ValidFrom string        `yaml:"valid_from,omitempty"`
-    ValidTo   string        `yaml:"valid_to,omitempty"`
-    // Length and modality constraints, layered over defaults.constraints.
+    Channels  []Channel       `yaml:"channels,omitempty"`  // a slug, or {id, concept, surface, modality}
+    Voice     *VoiceBinding   `yaml:"voice,omitempty"`     // same forms as defaults.voice
+    TermStore string          `yaml:"termstore,omitempty"` // a terms store, by name
+    Concept   string          `yaml:"concept,omitempty"`   // display only; never resolved
+    ValidFrom string          `yaml:"valid_from,omitempty"`
+    ValidTo   string          `yaml:"valid_to,omitempty"`
+    Surface   *SurfaceBinding `yaml:"surface,omitempty"`   // a surface profile id
+    // The allowance, layered over defaults.constraints.
     Constraints constraint.Constraint `yaml:"constraints,omitempty"`
 }
 
-// Constraint is the set of constraints on one slot (core/constraint).
+// KapiProject.Surfaces holds the surface profiles (core/surface.Profile),
+// keyed by id under the top-level `surfaces:` key.
+
+// Constraint is what one slot's text is held to (core/constraint). A recipe
+// writes Allowance under defaults and a profile, and Kind, MaxChars and
+// MaxLines on a content item; resolution fills Surface, Modality and Profile.
 type Constraint struct {
     MaxChars  int                `yaml:"max_chars,omitempty"`
     MaxLines  int                `yaml:"max_lines,omitempty"`
     Allowance map[string]Percent `yaml:"allowance,omitempty"` // nb: 15%, "*": 10%
     Kind      string             `yaml:"kind,omitempty"`      // button, label, heading
-    Modality  string             `yaml:"modality,omitempty"`  // screen, notification, speech
+    Surface   string             `yaml:"-"`
+    Modality  string             `yaml:"-"`
+    Profile   *surface.Profile   `yaml:"-"`
 }
 ```
 
@@ -217,9 +225,9 @@ voice that reads the same everywhere.
 
 A voice profile's own `constraints:` list (statements about wording, with
 scopes and exceptions) belongs to the voice, not to the recipe; see
-[C-07](/contribute/architecture/context/c-07-voice-profiles). The constraints
-C-02 binds at points (length, element kind, modality) are a separate kind of
-governance.
+[C-07](/contribute/architecture/context/c-07-voice-profiles). The surface
+profiles and slot limits C-02 binds at points are a separate kind of
+governance ([C-13](/contribute/architecture/context/c-13-surface-profiles)).
 
 The remaining axes are **declared**. `defaults.coordinates` sets the project's
 values on these axes. A collection's own `coordinates:` overlays the defaults

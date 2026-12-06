@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T16:49:45Z",
+  "generatedAt": "2026-12-06T17:54:42Z",
   "kind": "check",
   "entries": [
     {
@@ -80,7 +80,7 @@
         {
           "id": "length.max-lines-exceeded",
           "severity": "major",
-          "reports": "The block's text takes more lines than its slot allows. The finding names the count and the limit.",
+          "reports": "The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.",
           "fix": "Shorten the text or join its lines, or raise the limit when the slot has more room."
         },
         {
@@ -88,6 +88,12 @@
           "severity": "major",
           "reports": "The block's source text holds more words than `--max-words` allows. The finding names the limit and the count.",
           "fix": "Shorten the source text, or raise the limit when the ceiling is wrong for this content."
+        },
+        {
+          "id": "length.max-seconds-exceeded",
+          "severity": "major",
+          "reports": "The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.",
+          "fix": "Shorten the text, or raise the guidance when the slot has more time."
         }
       ],
       "doc": {

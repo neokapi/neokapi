@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T16:49:45Z",
+  "generatedAt": "2026-12-06T17:54:42Z",
   "kind": "check",
   "entries": [
     {
@@ -68,30 +68,36 @@
       "source": "built-in",
       "kind": "check",
       "displayName": "Ļéñĝţĥ Çĥéçķ",
-      "description": "Ĥöļđ éàçĥ ƃļöçķ ţö ţĥé ļéñĝţĥ çöñšţŕàîñţš öƒ ţĥé šļöţ îţ ƒîļļš, îñ ţĥé šöüŕçé àñđ îñ éàçĥ ţŕàñšļàţîöñ.",
+      "description": "Ĥöļđ éàçĥ ƃļöçķ ţö ţĥé ĥàŕđ ļîḿîţš öƒ ţĥé šļöţ îţ ƒîļļš àñđ ţö ţĥé ĝüîđàñçé öƒ ţĥé šüŕƒàçé îţ ŕéñđéŕš öñ, îñ ţĥé šöüŕçé àñđ îñ éàçĥ ţŕàñšļàţîöñ.",
       "ruleFamily": "length",
       "rules": [
         {
           "id": "length.max-chars-exceeded",
           "severity": "major",
-          "reports": "The block's text holds more characters than its limit allows. In a translation the limit includes the language's allowance. The finding names the count and the limit.",
+          "reports": "The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.",
           "fix": "Shorten the text, or raise the limit when the ceiling is wrong for this content."
         },
         {
           "id": "length.max-lines-exceeded",
           "severity": "major",
-          "reports": "The block's text takes more lines than its slot allows. The finding names the count and the limit.",
+          "reports": "The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.",
           "fix": "Shorten the text or join its lines, or raise the limit when the slot has more room."
         },
         {
           "id": "length.max-words-exceeded",
           "severity": "major",
-          "reports": "The block's source text holds more words than `--max-words` allows. The finding names the limit and the count.",
-          "fix": "Shorten the source text, or raise the limit when the ceiling is wrong for this content."
+          "reports": "The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.",
+          "fix": "Shorten the text, or raise the limit when the ceiling is wrong for this content."
+        },
+        {
+          "id": "length.max-seconds-exceeded",
+          "severity": "major",
+          "reports": "The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.",
+          "fix": "Shorten the text, or raise the guidance when the slot has more time."
         }
       ],
       "doc": {
-        "overview": "Ţĥé **Ļéñĝţĥ Çĥéçķ** ĥöļđš éṽéŕý ţŕàñšļàţàƃļé ƃļöçķ ţö ţĥé ļîḿîţš öƒ ţĥé šļöţ\nîţ ƒîļļš. Ţĥé ļîḿîţš çöḿé ƒŕöḿ ţĥŕéé þļàçéš:\n\n- ţĥé ŕéçîþé'š `çöñšţŕàîñţš:`, ƃöüñđ àţ ţĥé þöîñţ ţĥé ƒîļé šîţš àţ\n  (`đéƒàüļţš`, à þŕöƒîļé, à çĥàññéļ, à çöļļéçţîöñ öŕ à çöñţéñţ îţéḿ);\n- à ļîḿîţ ţĥé ƒöŕḿàţ ŕéçöŕđš öñ ţĥé ƃļöçķ, šüçĥ àš àñ ẊĻÎƑƑ 1.2 `ḿàẋŵîđţĥ`\n  çöüñţéđ îñ çĥàŕàçţéŕš öŕ à đéšîĝñ ţööļ'š ḿàẋîḿüḿ ļéñĝţĥ;\n- `--ḿàẋ-çĥàŕš` àñđ `--ḿàẋ-ŵöŕđš` öñ ţĥé çöḿḿàñđ ļîñé.\n\nÀ ƃļöçķ'š ŕéçîþé çöñšţŕàîñţ àñđ îţš ƒöŕḿàţ ļîḿîţ çöḿƃîñé, àñđ ţĥé šţŕîçţéŕ\nöñé ŵîñš. `--ḿàẋ-çĥàŕš` öṽéŕŕîđéš ţĥé ŕéšüļţîñĝ çĥàŕàçţéŕ ļîḿîţ ƒöŕ éṽéŕý\nƃļöçķ.\n\nŢĥé šöüŕçé îš ĥéļđ ţö ţĥé çĥàŕàçţéŕ àñđ ļîñé ļîḿîţš àš ŵŕîţţéñ. Éàçĥ\nţŕàñšļàţîöñ îš ĥéļđ ţö ţĥé šàḿé ļîḿîţš, ŵîţĥ ţĥé çĥàŕàçţéŕ ļîḿîţ ŕàîšéđ ƃý\nţĥé àļļöŵàñçé ţĥé ŕéçîþé ĝîṽéš îţš ļàñĝüàĝé (`àļļöŵàñçé: {nb: 15%}`).\nƑîñđîñĝš àŕé ŕéþöŕţéđ àš `ļéñĝţĥ.ḿàẋ-çĥàŕš-éẋçééđéđ`,\n`ļéñĝţĥ.ḿàẋ-ļîñéš-éẋçééđéđ` öŕ `ļéñĝţĥ.ḿàẋ-ŵöŕđš-éẋçééđéđ` àţ ḿàĵöŕ šéṽéŕîţý.\n\nÇĥàŕàçţéŕš àŕé çöüñţéđ àš ŕüñéš, šö à ļîḿîţ ḿéàñš ţĥé šàḿé ţĥîñĝ ŵĥàţéṽéŕ\nšçŕîþţ ţĥé çöñţéñţ îš îñ. Ļîñéš àŕé çöüñţéđ àš ļîñé ƃŕéàķš þļüš öñé. À ŵöŕđ îš\nçöüñţéđ ţĥé ŵàý ţĥé ŕéšţ öƒ ţĥé éñĝîñé çöüñţš ŵöŕđš.\n\nÀ çöđé çöḿḿéñţ ƒîļļš ñö šļöţ, šö îţ îš ĥéļđ ţö `--ḿàẋ-çĥàŕš` àñđ\n`--ḿàẋ-ŵöŕđš` àļöñé.\n",
+        "overview": "Ţĥé **Ļéñĝţĥ Çĥéçķ** ĥöļđš éṽéŕý ţŕàñšļàţàƃļé ƃļöçķ ţö ţŵö ķîñđš öƒ ļîḿîţ.\n\nÀ **ĥàŕđ ļîḿîţ** çöḿéš ƒŕöḿ ţĥé šļöţ îţšéļƒ, àñđ à ţéẋţ öṽéŕ îţ ƒàîļš:\n\n- à ļîḿîţ ţĥé ƒöŕḿàţ ŕéçöŕđš öñ ţĥé ƃļöçķ, šüçĥ àš àñ ẊĻÎƑƑ 1.2 `ḿàẋŵîđţĥ`\n  çöüñţéđ îñ çĥàŕàçţéŕš öŕ à đéšîĝñ ţööļ'š ḿàẋîḿüḿ ļéñĝţĥ;\n- àñ éẋàçţ `ḿàẋ_çĥàŕš` öŕ `ḿàẋ_ļîñéš` öñ à çöñţéñţ îţéḿ'š `çöñšţŕàîñţš:`;\n- `--ḿàẋ-çĥàŕš` àñđ `--ḿàẋ-ŵöŕđš` öñ ţĥé çöḿḿàñđ ļîñé.\n\nŴĥéñ šéṽéŕàļ ĥàŕđ ļîḿîţš àþþļý, ţĥé šţŕîçţéšţ ŵîñš. `--ḿàẋ-çĥàŕš` öṽéŕŕîđéš\nţĥé ŕéšüļţîñĝ çĥàŕàçţéŕ ļîḿîţ ƒöŕ éṽéŕý ƃļöçķ.\n\n**Ĝüîđàñçé** çöḿéš ƒŕöḿ ţĥé šüŕƒàçé þŕöƒîļé ƃöüñđ àţ ţĥé ƒîļé'š þöîñţ (ţĥé\nçĥàññéļ'š `šüŕƒàçé:`, à þŕöƒîļé'š öŕ `đéƒàüļţš.šüŕƒàçé`), ƒöŕ ţĥé ƃļöçķ'š\nšļöţ ķîñđ. Ţĥé ķîñđ îš ţĥé öñé ţĥé çöñţéñţ îţéḿ šéļéçţš (`ķîñđ: ƃüţţöñ`),\néļšé ţĥé öñé ţĥé ƒöŕḿàţ ŕéçöŕđš, éļšé ţĥé öñé ţĥé ƃļöçķ'š ķéý ñàḿéš àḿöñĝ\nţĥé ķîñđš ţĥé šüŕƒàçé đéçļàŕéš. À ţéẋţ öṽéŕ ţĥé ĝüîđàñçé ŕéþöŕţš àñđ đöéš\nñöţ ƒàîļ, üñļéšš ţĥé šüŕƒàçé ḿàŕķš ţĥàţ šļöţ `ƒàîļš: ţŕüé` ŵîţĥöüţ\n`àđṽîšöŕý: ţŕüé`.\n\nŢĥé šöüŕçé îš ĥéļđ ţö ţĥé ļîḿîţš àš ŵŕîţţéñ. Éàçĥ ţŕàñšļàţîöñ îš ĥéļđ ţö\nţĥé šàḿé ļîḿîţš, ŵîţĥ éṽéŕý çĥàŕàçţéŕ ļîḿîţ, ĥàŕđ öŕ ĝüîđàñçé, ŕàîšéđ ƃý\nţĥé àļļöŵàñçé ţĥé ŕéçîþé ĝîṽéš îţš ļàñĝüàĝé (`àļļöŵàñçé: {nb: 15%}`).\n\nÇĥàŕàçţéŕš àŕé çöüñţéđ àš ŕüñéš, šö à ļîḿîţ ḿéàñš ţĥé šàḿé ţĥîñĝ ŵĥàţéṽéŕ\nšçŕîþţ ţĥé çöñţéñţ îš îñ. Ļîñéš àŕé çöüñţéđ àš ļîñé ƃŕéàķš þļüš öñé. À ŵöŕđ îš\nçöüñţéđ ţĥé ŵàý ţĥé ŕéšţ öƒ ţĥé éñĝîñé çöüñţš ŵöŕđš.\n\nÀ çöđé çöḿḿéñţ ƒîļļš ñö šļöţ, šö îţ îš ĥéļđ ţö `--ḿàẋ-çĥàŕš` àñđ\n`--ḿàẋ-ŵöŕđš` àļöñé.\n",
         "parameters": {
           "--max-chars": {
             "description": "Ḿàẋîḿüḿ çĥàŕàçţéŕš à ƃļöçķ ḿàý ĥöļđ, öṽéŕŕîđîñĝ ţĥé đéçļàŕéđ ļîḿîţ.",
@@ -106,11 +112,12 @@
         },
         "limitations": [
           "À ƒöŕḿàţ ļîḿîţ çöüñţéđ îñ þîẋéļš, þöîñţš öŕ ƃýţéš îš ñöţ ḿéàšüŕéđ; öñļý à çĥàŕàçţéŕ ļîḿîţ îš ŕéàđ.",
-          "Ţĥé ŵöŕđ ļîḿîţ àþþļîéš ţö ţĥé šöüŕçé öñļý.",
+          "À šüŕƒàçé þŕöƒîļé'š ŕéñđéŕîñĝ ḿéàšüŕé (à ŵîđţĥ àñđ à ƒöñţ) îš ŕéçöŕđéđ àñđ ñöţ ýéţ ḿéàšüŕéđ; ĝüîđàñçé îš çöüñţéđ îñ çĥàŕàçţéŕš àñđ ļîñéš.",
+          "Ţĥé `--ḿàẋ-ŵöŕđš` ƒļàĝ àþþļîéš ţö ţĥé šöüŕçé öñļý.",
           "À þļàçéĥöļđéŕ çöüñţš ƒöŕ ñöţĥîñĝ, šö ţĥé ŕéñđéŕéđ ţéẋţ çàñ ŕüñ ļöñĝéŕ ţĥàñ ţĥé çöüñţ."
         ],
         "processingNotes": [
-          "Ŕüñš ŵĥéñ ţĥé ŕéçîþé ƃîñđš à ļîḿîţ àţ ţĥé ƒîļé'š þöîñţ, à ƃļöçķ çàŕŕîéš à ƒöŕḿàţ ļîḿîţ, öŕ à ƒļàĝ šéţš öñé.",
+          "Ŕüñš ŵĥéñ à çöñţéñţ îţéḿ šéţš à ĥàŕđ ļîḿîţ, ţĥé þöîñţ'š šüŕƒàçé ĝîṽéš ĝüîđàñçé, à ƃļöçķ çàŕŕîéš à ƒöŕḿàţ ļîḿîţ, öŕ à ƒļàĝ šéţš öñé.",
           "Ŕüñš öṽéŕ ţŕàñšļàţàƃļé ƃļöçķš; çöñţéñţ à ŕéàđéŕ šüŕƒàçéš àš šţŕüçţüŕé öŕ çöđé îš ñéṽéŕ ḿéàšüŕéđ.",
           "À ñéĝàţîṽé ļîḿîţ îš àñ éŕŕöŕ ŕàţĥéŕ ţĥàñ à šîļéñţļý đîšàƃļéđ çĥéçķ."
         ]

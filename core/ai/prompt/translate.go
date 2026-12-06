@@ -354,8 +354,10 @@ func (t Translate) BatchWithContext(segments []BatchSegment, batchCtx Context) [
 		}
 		if limitRule == "" && seg.Limit != nil {
 			limitRule = " A segment may carry `limit`: the most characters (`max_chars`) and lines (`max_lines`) its translation " +
-				"may take, and the element (`kind`) and modality it fills. That segment's translation must fit its limit; " +
-				"shorten the wording rather than exceed it. Never return the limit."
+				"may take, the element (`kind`) it fills, and the surface and modality it renders on. That segment's translation " +
+				"must fit its `max_chars` and `max_lines`; shorten the wording rather than exceed them. A `guide` inside the limit " +
+				"gives the surface's typical lengths for that element: aim to stay within it, and treat it as a limit when it says " +
+				"`binding`. Never return the limit."
 		}
 		if len(seg.RejectedDrafts) > 0 {
 			rejected = true

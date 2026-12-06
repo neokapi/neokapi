@@ -1400,9 +1400,9 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 	}
 
 	// Each translation is held to the constraint its block resolves to, in the
-	// target language: the point's limit and the block's own facts, with the
-	// language's allowance.
-	if limits := opts.lengthLimits(); limits.Point.MaxChars > 0 || limits.Point.MaxLines > 0 || limits.MaxChars > 0 || check.HasConstraintFacts(blocks) {
+	// target language: the point's surface guidance and the block's hard
+	// limits, with the language's allowance.
+	if limits := opts.lengthLimits(); limits.Point.Measures() || limits.MaxChars > 0 || check.HasConstraintFacts(blocks) {
 		start = time.Now()
 		before := len(diags)
 		subject := fmt.Sprintf("Translation (%s)", loc)
@@ -1410,13 +1410,13 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 			if !b.Translatable || !b.HasTarget(loc) {
 				continue
 			}
-			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b)).For(string(loc))
+			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b), b.Name).For(string(loc))
 			for _, f := range check.ConstraintFindings(limit, b.TargetText(loc), subject) {
 				diags = append(diags, check.DiagnosticFrom(f, check.FamilyLength, check.Location{File: DisplayName(file), Block: blockKey(b)}))
 			}
 		}
 		if err := execution.probed("length.target", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
-			canary := limits.For(false, constraint.Constraint{}).For(string(loc))
+			canary := limits.For(false, constraint.Constraint{}, "").For(string(loc))
 			if canary.MaxChars == 0 {
 				canary = constraint.Constraint{MaxChars: 4}.For(string(loc))
 			}

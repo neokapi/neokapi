@@ -1,43 +1,52 @@
 # Native reference doc for the `length-check` source-side check.
 # Source: core/check/sourcechecks.go (NewSourceLengthTool, LengthLimits,
 # ConstraintFindings); flags in cli/check.go; constraints in core/constraint.
-# A check, not a registry tool: it is configured by the recipe's constraints
-# and by CLI flags, not a schema.
+# A check, not a registry tool: it is configured by the recipe's surface
+# profiles and content-item constraints and by CLI flags, not a schema.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Ļéñĝţĥ Çĥéçķ
-description: "Ĥöļđ éàçĥ ƃļöçķ ţö ţĥé ļéñĝţĥ çöñšţŕàîñţš öƒ ţĥé šļöţ îţ ƒîļļš, îñ ţĥé šöüŕçé àñđ îñ éàçĥ ţŕàñšļàţîöñ."
+description: "Ĥöļđ éàçĥ ƃļöçķ ţö ţĥé ĥàŕđ ļîḿîţš öƒ ţĥé šļöţ îţ ƒîļļš àñđ ţö ţĥé ĝüîđàñçé öƒ ţĥé šüŕƒàçé îţ ŕéñđéŕš öñ, îñ ţĥé šöüŕçé àñđ îñ éàçĥ ţŕàñšļàţîöñ."
 rules:
   - id: length.max-chars-exceeded
     severity: major
-    reports: The block's text holds more characters than its limit allows. In a translation the limit includes the language's allowance. The finding names the count and the limit.
+    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.
     fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
   - id: length.max-lines-exceeded
     severity: major
-    reports: The block's text takes more lines than its slot allows. The finding names the count and the limit.
+    reports: The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.
     fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
   - id: length.max-words-exceeded
     severity: major
-    reports: The block's source text holds more words than `--max-words` allows. The finding names the limit and the count.
-    fix: Shorten the source text, or raise the limit when the ceiling is wrong for this content.
+    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.
+    fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
+  - id: length.max-seconds-exceeded
+    severity: major
+    reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.
+    fix: Shorten the text, or raise the guidance when the slot has more time.
 overview: |
-  Ţĥé **Ļéñĝţĥ Çĥéçķ** ĥöļđš éṽéŕý ţŕàñšļàţàƃļé ƃļöçķ ţö ţĥé ļîḿîţš öƒ ţĥé šļöţ
-  îţ ƒîļļš. Ţĥé ļîḿîţš çöḿé ƒŕöḿ ţĥŕéé þļàçéš:
+  Ţĥé **Ļéñĝţĥ Çĥéçķ** ĥöļđš éṽéŕý ţŕàñšļàţàƃļé ƃļöçķ ţö ţŵö ķîñđš öƒ ļîḿîţ.
 
-  - ţĥé ŕéçîþé'š `çöñšţŕàîñţš:`, ƃöüñđ àţ ţĥé þöîñţ ţĥé ƒîļé šîţš àţ
-    (`đéƒàüļţš`, à þŕöƒîļé, à çĥàññéļ, à çöļļéçţîöñ öŕ à çöñţéñţ îţéḿ);
+  À **ĥàŕđ ļîḿîţ** çöḿéš ƒŕöḿ ţĥé šļöţ îţšéļƒ, àñđ à ţéẋţ öṽéŕ îţ ƒàîļš:
+
   - à ļîḿîţ ţĥé ƒöŕḿàţ ŕéçöŕđš öñ ţĥé ƃļöçķ, šüçĥ àš àñ ẊĻÎƑƑ 1.2 `ḿàẋŵîđţĥ`
     çöüñţéđ îñ çĥàŕàçţéŕš öŕ à đéšîĝñ ţööļ'š ḿàẋîḿüḿ ļéñĝţĥ;
+  - àñ éẋàçţ `ḿàẋ_çĥàŕš` öŕ `ḿàẋ_ļîñéš` öñ à çöñţéñţ îţéḿ'š `çöñšţŕàîñţš:`;
   - `--ḿàẋ-çĥàŕš` àñđ `--ḿàẋ-ŵöŕđš` öñ ţĥé çöḿḿàñđ ļîñé.
 
-  À ƃļöçķ'š ŕéçîþé çöñšţŕàîñţ àñđ îţš ƒöŕḿàţ ļîḿîţ çöḿƃîñé, àñđ ţĥé šţŕîçţéŕ
-  öñé ŵîñš. `--ḿàẋ-çĥàŕš` öṽéŕŕîđéš ţĥé ŕéšüļţîñĝ çĥàŕàçţéŕ ļîḿîţ ƒöŕ éṽéŕý
-  ƃļöçķ.
+  Ŵĥéñ šéṽéŕàļ ĥàŕđ ļîḿîţš àþþļý, ţĥé šţŕîçţéšţ ŵîñš. `--ḿàẋ-çĥàŕš` öṽéŕŕîđéš
+  ţĥé ŕéšüļţîñĝ çĥàŕàçţéŕ ļîḿîţ ƒöŕ éṽéŕý ƃļöçķ.
 
-  Ţĥé šöüŕçé îš ĥéļđ ţö ţĥé çĥàŕàçţéŕ àñđ ļîñé ļîḿîţš àš ŵŕîţţéñ. Éàçĥ
-  ţŕàñšļàţîöñ îš ĥéļđ ţö ţĥé šàḿé ļîḿîţš, ŵîţĥ ţĥé çĥàŕàçţéŕ ļîḿîţ ŕàîšéđ ƃý
+  **Ĝüîđàñçé** çöḿéš ƒŕöḿ ţĥé šüŕƒàçé þŕöƒîļé ƃöüñđ àţ ţĥé ƒîļé'š þöîñţ (ţĥé
+  çĥàññéļ'š `šüŕƒàçé:`, à þŕöƒîļé'š öŕ `đéƒàüļţš.šüŕƒàçé`), ƒöŕ ţĥé ƃļöçķ'š
+  šļöţ ķîñđ. Ţĥé ķîñđ îš ţĥé öñé ţĥé çöñţéñţ îţéḿ šéļéçţš (`ķîñđ: ƃüţţöñ`),
+  éļšé ţĥé öñé ţĥé ƒöŕḿàţ ŕéçöŕđš, éļšé ţĥé öñé ţĥé ƃļöçķ'š ķéý ñàḿéš àḿöñĝ
+  ţĥé ķîñđš ţĥé šüŕƒàçé đéçļàŕéš. À ţéẋţ öṽéŕ ţĥé ĝüîđàñçé ŕéþöŕţš àñđ đöéš
+  ñöţ ƒàîļ, üñļéšš ţĥé šüŕƒàçé ḿàŕķš ţĥàţ šļöţ `ƒàîļš: ţŕüé` ŵîţĥöüţ
+  `àđṽîšöŕý: ţŕüé`.
+
+  Ţĥé šöüŕçé îš ĥéļđ ţö ţĥé ļîḿîţš àš ŵŕîţţéñ. Éàçĥ ţŕàñšļàţîöñ îš ĥéļđ ţö
+  ţĥé šàḿé ļîḿîţš, ŵîţĥ éṽéŕý çĥàŕàçţéŕ ļîḿîţ, ĥàŕđ öŕ ĝüîđàñçé, ŕàîšéđ ƃý
   ţĥé àļļöŵàñçé ţĥé ŕéçîþé ĝîṽéš îţš ļàñĝüàĝé (`àļļöŵàñçé: {nb: 15%}`).
-  Ƒîñđîñĝš àŕé ŕéþöŕţéđ àš `ļéñĝţĥ.ḿàẋ-çĥàŕš-éẋçééđéđ`,
-  `ļéñĝţĥ.ḿàẋ-ļîñéš-éẋçééđéđ` öŕ `ļéñĝţĥ.ḿàẋ-ŵöŕđš-éẋçééđéđ` àţ ḿàĵöŕ šéṽéŕîţý.
 
   Çĥàŕàçţéŕš àŕé çöüñţéđ àš ŕüñéš, šö à ļîḿîţ ḿéàñš ţĥé šàḿé ţĥîñĝ ŵĥàţéṽéŕ
   šçŕîþţ ţĥé çöñţéñţ îš îñ. Ļîñéš àŕé çöüñţéđ àš ļîñé ƃŕéàķš þļüš öñé. À ŵöŕđ îš
@@ -62,9 +71,10 @@ parameters:
     values: "îñţéĝéŕ ≥ 0 (đéƒàüļţ `0`, öƒƒ)"
 limitations:
   - "À ƒöŕḿàţ ļîḿîţ çöüñţéđ îñ þîẋéļš, þöîñţš öŕ ƃýţéš îš ñöţ ḿéàšüŕéđ; öñļý à çĥàŕàçţéŕ ļîḿîţ îš ŕéàđ."
-  - Ţĥé ŵöŕđ ļîḿîţ àþþļîéš ţö ţĥé šöüŕçé öñļý.
+  - À šüŕƒàçé þŕöƒîļé'š ŕéñđéŕîñĝ ḿéàšüŕé (à ŵîđţĥ àñđ à ƒöñţ) îš ŕéçöŕđéđ àñđ ñöţ ýéţ ḿéàšüŕéđ; ĝüîđàñçé îš çöüñţéđ îñ çĥàŕàçţéŕš àñđ ļîñéš.
+  - Ţĥé `--ḿàẋ-ŵöŕđš` ƒļàĝ àþþļîéš ţö ţĥé šöüŕçé öñļý.
   - "À þļàçéĥöļđéŕ çöüñţš ƒöŕ ñöţĥîñĝ, šö ţĥé ŕéñđéŕéđ ţéẋţ çàñ ŕüñ ļöñĝéŕ ţĥàñ ţĥé çöüñţ."
 processingNotes:
-  - "Ŕüñš ŵĥéñ ţĥé ŕéçîþé ƃîñđš à ļîḿîţ àţ ţĥé ƒîļé'š þöîñţ, à ƃļöçķ çàŕŕîéš à ƒöŕḿàţ ļîḿîţ, öŕ à ƒļàĝ šéţš öñé."
+  - "Ŕüñš ŵĥéñ à çöñţéñţ îţéḿ šéţš à ĥàŕđ ļîḿîţ, ţĥé þöîñţ'š šüŕƒàçé ĝîṽéš ĝüîđàñçé, à ƃļöçķ çàŕŕîéš à ƒöŕḿàţ ļîḿîţ, öŕ à ƒļàĝ šéţš öñé."
   - Ŕüñš öṽéŕ ţŕàñšļàţàƃļé ƃļöçķš; çöñţéñţ à ŕéàđéŕ šüŕƒàçéš àš šţŕüçţüŕé öŕ çöđé îš ñéṽéŕ ḿéàšüŕéđ.
   - À ñéĝàţîṽé ļîḿîţ îš àñ éŕŕöŕ ŕàţĥéŕ ţĥàñ à šîļéñţļý đîšàƃļéđ çĥéçķ.

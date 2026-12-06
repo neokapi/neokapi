@@ -251,8 +251,9 @@ export class Judgement {
 /**
  * Length is the constraint on one unit's slot, with what its two sides hold.
  * The limit is the point's constraint combined with the block's own format
- * facts, strictest-wins, and resolved for the language under review: a
- * translation's character limit includes its language's allowance.
+ * facts (constraint.Resolve), and resolved for the language under review: a
+ * translation's character limits, hard and guidance, include its language's
+ * allowance.
  */
 export class Length {
     /**
@@ -286,7 +287,7 @@ export class Length {
         }
         if (/** @type {any} */(false)) {
             /**
-             * MaxLines is the line limit, zero when none.
+             * MaxLines is the hard line limit, zero when none.
              * @member
              * @type {number | undefined}
              */
@@ -294,8 +295,8 @@ export class Length {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Kind is the element the text fills and Modality how it reaches a
-             * reader.
+             * Kind is the element the text fills, Surface the surface it renders on
+             * and Modality how it reaches a reader.
              * @member
              * @type {string | undefined}
              */
@@ -306,7 +307,52 @@ export class Length {
              * @member
              * @type {string | undefined}
              */
+            this["surface"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
             this["modality"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * GuideChars, GuideLines, GuideWords and GuideSeconds are the surface
+             * profile's typical lengths for the slot's kind, zero when it gives
+             * none. GuideFails reports that a person marked them to fail.
+             * @member
+             * @type {number | undefined}
+             */
+            this["guide_chars"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["guide_lines"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["guide_words"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["guide_seconds"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["guide_fails"] = undefined;
         }
         if (!("source_chars" in $$source)) {
             /**
@@ -341,12 +387,22 @@ export class Length {
         }
         if (!("exceeds" in $$source)) {
             /**
-             * Exceeds reports that the side under review breaks the limit: the
+             * Exceeds reports that the side under review breaks a limit that fails:
+             * a hard limit, or guidance a person marked to fail. The side is the
              * translation, or the source at the source language.
              * @member
              * @type {boolean}
              */
             this["exceeds"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * OverGuide reports that the side under review runs past the surface's
+             * guidance, whether or not that fails.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["over_guide"] = undefined;
         }
 
         Object.assign(this, $$source);

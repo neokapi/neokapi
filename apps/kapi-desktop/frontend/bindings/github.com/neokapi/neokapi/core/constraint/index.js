@@ -4,6 +4,7 @@
 
 export {
     Constraint,
+    Guide,
     Limit
 } from "./models.js";
 

@@ -43,6 +43,7 @@ import (
 	"github.com/neokapi/neokapi/core/place"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/surface"
 	"github.com/neokapi/neokapi/core/yamledit"
 
 	"gopkg.in/yaml.v3"
@@ -106,6 +107,12 @@ type KapiProject struct {
 	// whole project sits at one point, under defaults.voice and
 	// the project's own terms. See profiles.go.
 	Profiles map[string]Profile `yaml:"profiles,omitempty" json:"profiles,omitempty"`
+
+	// Surfaces declares the project's surface profiles, by id: the rendering
+	// environments its content is written for, with guidance per slot kind.
+	// A channel's `surface:`, a profile's `surface:` and `defaults.surface`
+	// bind one by id. See surfaces.go.
+	Surfaces map[string]*surface.Profile `yaml:"surfaces,omitempty" json:"surfaces,omitempty"`
 
 	// Places declares the project's own places, by id, beside the built-in
 	// gazetteer of world, regions, countries and ISO 3166-2 subdivisions
@@ -330,10 +337,13 @@ type Defaults struct {
 	// them would let a recipe contradict its own point. Declared axes only.
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Constraints are the project's default length and modality constraints:
-	// the coarsest layer a point's constraints resolve through
-	// (ResolvedGovernance.Constraints). A profile, a channel, a collection and
-	// a content item each layer their own over it.
+	// Surface binds the surface profile content renders on where neither the
+	// channel nor the profile names one. See surfaces.go.
+	Surface *SurfaceBinding `yaml:"surface,omitempty" json:"surface,omitempty"`
+
+	// Constraints holds the project's allowance per target language: how much
+	// longer than a character limit, hard or guidance, a translation may run.
+	// A profile's constraints layer over it. It holds no limit.
 	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 
 	// Priority is the review priority every collection takes unless it sets
@@ -806,10 +816,6 @@ type Collection struct {
 	// The structural axes come from `channel:` above and are not written here.
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Constraints bind length and modality constraints to this collection's
-	// content, layered over the ones its channel resolves to.
-	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
-
 	// SourceOnly declares that this collection has no target language and is
 	// never translated: a run reads it, checks it, and writes nothing back.
 	// Package descriptions and installer strings are the usual case.
@@ -1032,9 +1038,9 @@ type ContentItem struct {
 	// validated like a collection's coordinates (CoordinatesAt).
 	Coordinates map[string]string `yaml:"coordinates,omitempty" json:"coordinates,omitempty"`
 
-	// Constraints bind length and modality constraints to the files this item
-	// matches, layered over the collection's: the finest point a recipe
-	// declares them at.
+	// Constraints describe the slot the files this item matches fill: its
+	// kind (`kind: button`), which selects the surface guidance, and exact
+	// hard limits (`max_chars`, `max_lines`), which fail a text over them.
 	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 
 	// Extras captures unknown keys at the per-item level. Platform layers
@@ -1590,7 +1596,7 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 	if err := p.Defaults.Voice.validate("defaults.voice"); err != nil {
 		return err
 	}
-	if err := p.Defaults.Constraints.Validate("defaults.constraints"); err != nil {
+	if err := p.validateSurfaces(); err != nil {
 		return err
 	}
 	if _, known := model.ResolveTranslateAfter(p.Defaults.TranslateAfter); !known {
@@ -1614,14 +1620,6 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 		}
 		if !ValidPriority(c.Priority) {
 			return fmt.Errorf("collections[%d].priority: %q is not one of high, normal, low", i, c.Priority)
-		}
-		if err := c.Constraints.Validate(fmt.Sprintf("collections[%d].constraints", i)); err != nil {
-			return err
-		}
-		for j := range c.Content {
-			if err := c.Content[j].Constraints.Validate(fmt.Sprintf("collections[%d].content[%d].constraints", i, j)); err != nil {
-				return err
-			}
 		}
 		if err := c.Redaction.validateAt(fmt.Sprintf("collections[%d].redaction", i)); err != nil {
 			return err

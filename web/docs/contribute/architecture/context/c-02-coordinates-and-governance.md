@@ -2,8 +2,8 @@
 id: c-02-coordinates-and-governance
 sidebar_position: 2
 title: "C-02: Coordinates and governance"
-description: "Architecture decision: content sits at a point in the context space. Two structural axes, the product and the channel, are derived from the recipe; declared axes such as brand and mode are stated once and inherited. A point resolves through layers from the project defaults down to the block. Governance (voice, terms and constraints) binds at points, and one resolver returns what applies at a point, at an instant, for every caller. Facts about spans of words are overlays, not points."
-keywords: [coordinates, context space, governance, points, profiles, channels, brand, mode, axes, geo, range, validity, constraints, span facts, voice profile, neokapi, architecture decision]
+description: "Architecture decision: content sits at a point in the context space. Two structural axes, the product and the channel, are derived from the recipe; declared axes such as brand and mode are stated once and inherited. A point resolves through layers from the project defaults down to the block. Governance (voice, terms, surface and constraints) binds at points, and one resolver returns what applies at a point, at an instant, for every caller. Facts about spans of words are overlays, not points."
+keywords: [coordinates, context space, governance, points, profiles, channels, brand, mode, axes, geo, range, validity, constraints, surface profile, span facts, voice profile, neokapi, architecture decision]
 ---
 
 import { AxisLadderDiagram, TypeDiagram } from "@neokapi/docs-shared";
@@ -25,8 +25,8 @@ A point resolves through layers, from the project defaults down to the content
 item today and down to the **block** by decision. A block may sit at several
 points.
 
-**Governance** binds at points: a voice profile, terms, and constraints on the
-slot the text fills. One function, `KapiProject.ResolveGovernanceFor`, returns
+**Governance** binds at points: a voice profile, terms, a surface profile, and
+constraints on the slot the text fills. One function, `KapiProject.ResolveGovernanceFor`, returns
 what applies at a point, at an instant, and every caller goes through it: a
 run, a check, a push and the by-location retrieval answer. A binding outside its
 validity window is skipped as if undeclared, and the transition is reported.
@@ -182,7 +182,7 @@ The block layer generalises this. A block's point comes from three sources:
   running product.
 
 A block may sit at **several points**: one key in a shared strings file can
-ship on mobile and on desktop. Constraints then combine by taking the
+ship on mobile and on desktop. Hard limits then combine by taking the
 strictest. A voice or term conflict between the points is reported and never
 silently resolved by choosing one.
 
@@ -207,7 +207,8 @@ of a file shares it apart from comments. Tracked in #4053.
       fields: [
         { name: "voice", type: "voice profile" },
         { name: "terms", type: "terms store" },
-        { name: "constraints", type: "length, kind, modality" },
+        { name: "surface", type: "surface profile" },
+        { name: "constraints", type: "allowance, slot limits" },
         { name: "span rules", type: "by span kind" },
       ],
     },
@@ -217,6 +218,7 @@ of a file shares it apart from comments. Tracked in #4053.
       role: "io",
       fields: [
         { name: "product, channel", type: "structural" },
+        { name: "surface, modality", type: "channel coordinates" },
         { name: "brand, mode, …", type: "declared axes" },
       ],
     },
@@ -251,7 +253,7 @@ of a file shares it apart from comments. Tracked in #4053.
 | --- | --- | --- |
 | **Point** | where the content ships and for whom | coordinates, resolved per block |
 | **Span facts** | properties of particular words: their language, their role (quotation, legal, product name, citation, code) | stand-off overlays on the runs ([F-02](../foundations/f-02-content-model.md#span-facts)) |
-| **Governance** | what applies: voice, terms, constraints, span rules | bindings at points, resolved by `ResolveGovernanceFor` |
+| **Governance** | what applies: voice, terms, surface, constraints, span rules | bindings at points, resolved by `ResolveGovernanceFor` |
 
 Governance resolves once, at the block's point. Its rules may then target span
 kinds: keep foreign-language quotations as written, keep a legal passage
@@ -266,7 +268,7 @@ Language and role overlays and span-kind rules are decided; today an inline
 
 ### What governance binds
 
-Three kinds of governance bind at a point and resolve together:
+Four kinds of governance bind at a point and resolve together:
 
 - **A voice profile**: the profile's voice, with the channel selecting the
   matching override inside it ([C-07](c-07-voice-profiles.md)). A channel the
@@ -275,51 +277,72 @@ Three kinds of governance bind at a point and resolve together:
   with `termstore:`, filtered to the concepts in scope at the point
   ([C-08](c-08-terms.md)). The recipe's `term_rules:` for the language are
   added.
+- **A surface profile**: the rendering environment the text is written for,
+  with guidance per slot kind ([C-13](c-13-surface-profiles.md)).
 - **Constraints** on the slot the text fills (`core/constraint.Constraint`):
-  a maximum number of characters or lines, with an allowance per target
-  language; the element kind (button, label, heading); and the modality
-  (screen, notification, speech). They are distinct from a voice profile's
-  `constraints:` list, which holds statements about wording inside the voice
+  the allowance per target language, the slot kind, and the slot's hard
+  limits. They are distinct from a voice profile's `constraints:` list, which
+  holds statements about wording inside the voice
   ([C-07](c-07-voice-profiles.md)).
 
-A recipe declares `constraints:` under `defaults:`, a profile, a channel in
-long form, a collection and a content item. Resolution layers them from the
-coarsest to the finest along the point's path (`Constraint.Over`): each layer
-replaces the fields it sets, and an allowance entry replaces the coarser entry
-for its language. Only the profile and channel that govern contribute, so a
-profile outside its window lends its constraints no more than its voice. A
-point for a file's comments carries none, because a comment fills no slot. The
-result is `ResolvedGovernance.Constraints`, with the recipe keys it came from.
+The channel carries two coordinates that hold no numbers: `surface:` (phone,
+tablet, desktop, watch, tv, or another slug) and `modality:` (screen,
+notification or speech). The surface id names a surface profile declared
+under the recipe's `surfaces:`. Resolution takes the channel's surface, else
+the governing profile's `surface:`, else `defaults.surface`. Only the profile
+and channel that govern contribute, so a profile outside its window lends its
+surface no more than its voice.
 
-Format facts enter as block-level constraint facts (`constraint.FromBlock`):
-`DisplayHint.MaxLength` and `DisplayHint.ContentType`, and a size limit a
-reader keeps as properties, `maxwidth` with a character `size-unit`. A limit in
-pixels, points or bytes is not measured. A block's facts and its point's
-constraint combine by `constraint.Strictest`, which compares the character
-limit per language after each allowance, keeps the smallest line limit, and
-keeps every distinct kind and modality. The same function combines the
-constraints of a block at several points.
+The numbers have two sources, with two strengths:
 
-The constraint is used where the voice and the terms are:
+- **Guidance** comes from the surface profile, for the slot's kind. A text
+  over it reports, and fails only when a person marks the slot `fails: true`
+  without `advisory: true`, the strength rule of a tone rule
+  ([C-07](c-07-voice-profiles.md)).
+- **Hard limits** come only from the slot, and a text over one fails: a
+  format's facts on the block (`constraint.FromBlock`: `DisplayHint.MaxLength`,
+  and `maxwidth` with a character `size-unit`), and an exact `max_chars` or
+  `max_lines` on a content item's `constraints:`. A limit in pixels, points or
+  bytes is not measured. The strictest hard limit wins.
 
-- `kapi check` holds the source to the limit and each translation to the
-  limit with its language's allowance (`check.LengthLimits`). `--max-chars`
-  overrides the resolved character limit for every block.
-- The translate prompt carries each block's limit, resolved for the target
-  language, as a rule the draft must meet: a section on the single path and a
-  `limit` on each segment of a batch.
-- The review model carries the limit with the unit's counts (`review.Length`),
-  and the unit's findings include a translation over its limit.
+The allowance (`allowance: {nb: 15%}`) is declared under `defaults.constraints`
+and a profile's `constraints:`, and widens every character limit for its
+language, hard and guidance alike. A recipe that writes a limit under
+`defaults:`, a profile, a channel or a collection fails to load with the fix.
+
+The slot kind selects the guidance. It is the kind the content item selects
+(`constraints: {kind: button}`), else the kind a format records
+(`DisplayHint.ContentType`), else a kind the block's key names among the kinds
+the surface declares (`button.save`). Resolution layers the declarations along
+the point's path (`Constraint.Over`), and the block's facts join at the block
+(`constraint.Resolve`). A point for a file's comments carries none, because a
+comment fills no slot. The result is `ResolvedGovernance.Constraints`, with the
+recipe keys it came from. `constraint.Strictest` combines the constraints of a
+block at several points.
+
+The result is used where the voice and the terms are:
+
+- `kapi check` holds the source and each translation to the hard limits, which
+  fail, and to the guidance, which reports (`check.LengthLimits`).
+  `--max-chars` overrides the hard character limit for every block.
+- The translate prompt carries the surface, the slot kind, the hard limits as
+  a rule and the guidance as a target, resolved for the target language: a
+  section on the single path and a `limit` on each segment of a batch.
+- The review model carries the limits and the guidance with the unit's counts
+  (`review.Length`).
 - The point's constraint, resolved for the locale, folds into the governing
-  fingerprint ([C-05](c-05-freshness.md)), so a changed limit or allowance makes
-  the targets and approvals made under the old one stale. A block's own facts
-  travel with its content and stay out of the fingerprint.
-- The by-location answer and the rules files state the constraints at a point.
+  fingerprint ([C-05](c-05-freshness.md)), the surface profile's guidance
+  table and the language's allowance included, so a changed guidance, limit or
+  allowance makes the targets and approvals made under the old one stale. A
+  block's own facts travel with its content and stay out of the fingerprint.
+- The by-location answer and the rules files state the surface, its guidance
+  per slot kind and the allowance at a point.
 
-A push carries the constraints at each collection's point
-(`SyncContextEntry.constraints_json`), and the server applies them in its check,
-its translate prompt and its review context. A content item's own constraints
-stay local, because the server's finest point is the collection.
+A push carries the constraint at each collection's point, the resolved surface
+profile included (`SyncContextEntry.constraints_json`), and the server applies
+it in its check, its translate prompt and its review context. A content item's
+kind and hard limits stay local, because the server's finest point is the
+collection.
 
 ### One resolver
 

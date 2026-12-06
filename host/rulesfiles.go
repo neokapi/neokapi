@@ -545,7 +545,7 @@ func rulesPointKey(proj *project.KapiProject, sample string, at time.Time) rules
 	}
 	sort.Strings(axes)
 	return rulesPoint{ref: rc.Ref().String(), voice: rc.VoiceField, termStore: rc.TermStore, axes: strings.Join(axes, ","),
-		limits: rc.Constraints.For("").Fingerprint() + fmt.Sprint(rc.Constraints.Allowance)}
+		limits: rc.Constraints.For("").Fingerprint() + fmt.Sprint(rc.Constraints.Allowance) + rc.Constraints.SurfaceGuidance("")}
 }
 
 // rulesPoint is the key rulesPointKey returns: the path alone when the path

@@ -1585,9 +1585,9 @@ func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, uni
 	return pc
 }
 
-// limitOf resolves the constraint a block's translation must fit: the point's
-// constraints and the block's own format facts, combined strictest-wins, for
-// the target language.
+// limitOf resolves what a block's translation is held to: the point's
+// constraint and the block's own format facts (constraint.Resolve), for the
+// target language.
 func (t *AITranslateTool) limitOf(b *model.Block) constraint.Limit {
 	return constraint.ForBlock(t.constraints, b).For(string(t.targetLocale))
 }
@@ -1595,7 +1595,7 @@ func (t *AITranslateTool) limitOf(b *model.Block) constraint.Limit {
 // limitOfView is limitOf for a block the tool holds through a view.
 func (t *AITranslateTool) limitOfView(v tool.BlockReader) constraint.Limit {
 	facts := constraint.FromFacts(v.DisplayHint(), v.Properties())
-	return constraint.Strictest(t.constraints, facts).For(string(t.targetLocale))
+	return constraint.Resolve(t.constraints, facts, v.Name()).For(string(t.targetLocale))
 }
 
 // batchContext is the neighbourhood *around a batch*: the blocks before the

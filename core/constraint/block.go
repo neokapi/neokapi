@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/surface"
 )
 
 // The block properties a format reader records a size limit under. The XLIFF
@@ -18,7 +19,7 @@ const (
 
 // FromBlock returns the constraint facts a format recorded on one block: the
 // display hint's maximum length and content type, and a size limit the reader
-// kept as properties.
+// kept as properties. A size limit is a hard limit: the slot sets it.
 //
 // A size limit counts only in characters. XLIFF 1.2 reads a `maxwidth` with no
 // `size-unit` as pixels, and a pixel, point or byte limit cannot be measured on
@@ -38,7 +39,7 @@ func FromFacts(hint *model.DisplayHint, props map[string]string) Constraint {
 		if h.MaxLength > 0 {
 			c.MaxChars = h.MaxLength
 		}
-		if kind := strings.ToLower(strings.TrimSpace(h.ContentType)); kindPattern.MatchString(kind) {
+		if kind := strings.ToLower(strings.TrimSpace(h.ContentType)); surface.IsSlug(kind) {
 			c.Kind = kind
 		}
 	}
@@ -69,8 +70,12 @@ func maxWidthChars(props map[string]string) int {
 	return n
 }
 
-// ForBlock returns the constraint a block is held to at a point: the point's
-// constraint and the block's own facts, combined by Strictest.
+// ForBlock returns what a block is held to at a point: the point's
+// constraint and the block's own facts, combined by Resolve, with the block's
+// name as the key a slot kind may be read from.
 func ForBlock(point Constraint, b *model.Block) Constraint {
-	return Strictest(point, FromBlock(b))
+	if b == nil {
+		return point.clone()
+	}
+	return Resolve(point, FromBlock(b), b.Name)
 }

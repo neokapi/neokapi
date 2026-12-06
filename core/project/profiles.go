@@ -150,9 +150,14 @@ type Profile struct {
 	ValidFrom string `yaml:"valid_from,omitempty" json:"valid_from,omitempty"`
 	ValidTo   string `yaml:"valid_to,omitempty" json:"valid_to,omitempty"`
 
-	// Constraints bind length and modality constraints to this product's
-	// content. They layer over defaults.constraints, and a channel's own
-	// constraints layer over them (ResolvedGovernance.Constraints).
+	// Surface binds the surface profile this product's content renders on,
+	// for a channel that names no surface of its own. nil keeps
+	// defaults.surface. See surfaces.go.
+	Surface *SurfaceBinding `yaml:"surface,omitempty" json:"surface,omitempty"`
+
+	// Constraints holds this product's allowance per target language,
+	// layered over defaults.constraints. It holds no limit: a hard limit
+	// belongs to a content item and guidance to a surface profile.
 	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 }
 
@@ -211,9 +216,14 @@ type Channel struct {
 	// Concept optionally references the concept that names this channel, for
 	// display. Carried and shape-checked; never resolved during matching.
 	Concept string `yaml:"concept,omitempty" json:"concept,omitempty"`
-	// Constraints bind length and modality constraints to the content that
-	// ships on this channel, layered over the profile's.
-	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
+	// Surface is the surface this channel renders on: the id of a surface
+	// profile under `surfaces:` (phone, tablet, desktop, watch, tv or another
+	// slug). It is a coordinate and carries no numbers; the profile it names
+	// holds the guidance.
+	Surface string `yaml:"surface,omitempty" json:"surface,omitempty"`
+	// Modality is how this channel's text reaches its reader: screen,
+	// notification or speech. Empty takes the surface profile's.
+	Modality string `yaml:"modality,omitempty" json:"modality,omitempty"`
 }
 
 // UnmarshalYAML accepts both forms: a scalar is the id, a mapping is the full
@@ -222,6 +232,12 @@ func (c *Channel) UnmarshalYAML(node *yaml.Node) error {
 	if node.Kind == yaml.ScalarNode {
 		c.ID = node.Value
 		return nil
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if k := node.Content[i]; k.Value == "constraints" {
+			return fmt.Errorf("line %d: a channel holds no constraints. Name the surface it renders on (`surface: <id>`) and its `modality:`; "+
+				"the surface profile under `surfaces:` holds the guidance per slot kind, and a content item holds a hard limit", k.Line)
+		}
 	}
 	type channelAlias Channel
 	var alias channelAlias
@@ -235,7 +251,7 @@ func (c *Channel) UnmarshalYAML(node *yaml.Node) error {
 // MarshalYAML writes back the form the channel was authored in, so saving a
 // recipe does not expand a plain list of slugs into a list of mappings.
 func (c Channel) MarshalYAML() (any, error) {
-	if c.Concept == "" && c.Constraints.IsZero() {
+	if c.Concept == "" && c.Surface == "" && c.Modality == "" {
 		return c.ID, nil
 	}
 	type channelAlias Channel
@@ -384,10 +400,10 @@ type ResolvedGovernance struct {
 	// (or the default point) bounds nothing. ResolveGovernance carries it
 	// unfiltered, the as-declared view, while ResolveGovernanceAt applies it.
 	Validity *graph.Validity
-	// Constraints are the length and modality constraints in force at the
-	// point: defaults.constraints, then the profile's, the channel's, the
-	// collection's and the content item's, each layered over the one before
-	// (constraint.Constraint.Over). A point for a file's comments carries
+	// Constraints are what the point's text is held to: the allowance, the
+	// surface with its profile, the modality, and the content item's slot
+	// kind and hard limits. Each layer goes over the one before
+	// (constraint.Constraint.Over, see surfaces.go). A point for a file's comments carries
 	// none: constraints describe the slot a text fills, and a comment fills
 	// no slot.
 	Constraints constraint.Constraint
@@ -528,54 +544,6 @@ func (p *KapiProject) ResolveGovernanceFor(pt GovernancePoint) (*ResolvedGoverna
 		return nil, err
 	}
 	return trace.Resolved, nil
-}
-
-// constrain layers the constraints declared along the point's path onto rc,
-// coarsest first: the project defaults, the governing profile, its channel,
-// then the collection and the content item the point sits in. The profile and
-// channel are the ones that governed, so a profile outside its window lends
-// its constraints no more than its voice.
-func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
-	if pt.Comments {
-		return
-	}
-	layer := func(field string, c constraint.Constraint) {
-		if c.IsZero() {
-			return
-		}
-		rc.Constraints = c.Over(rc.Constraints)
-		rc.ConstraintFields = append(rc.ConstraintFields, field)
-	}
-	layer("defaults.constraints", p.Defaults.Constraints)
-	if prof, ok := p.Profiles[rc.Profile]; ok && rc.Profile != "" {
-		layer(fmt.Sprintf("profiles.%s.constraints", rc.Profile), prof.Constraints)
-		for i, ch := range prof.Channels {
-			if ch.ID == rc.Channel && rc.Channel != "" {
-				layer(fmt.Sprintf("profiles.%s.channels[%d].constraints", rc.Profile, i), ch.Constraints)
-			}
-		}
-	}
-	item, i := p.pointAt(pt)
-	if i < 0 {
-		return
-	}
-	coll := &p.Collections[i]
-	layer(fmt.Sprintf("collections[%d].constraints", i), coll.Constraints)
-	if item != nil && !coll.IsBareEntry() {
-		if j := contentIndex(coll, item); j >= 0 {
-			layer(fmt.Sprintf("collections[%d].content[%d].constraints", i, j), item.Constraints)
-		}
-	}
-}
-
-// contentIndex finds item's position among coll's content items, by path.
-func contentIndex(coll *Collection, item *ContentItem) int {
-	for j := range coll.Content {
-		if coll.effectivePath(j) == item.Path {
-			return j
-		}
-	}
-	return -1
 }
 
 // ResolveGovernance returns the governance the recipe declares for the named
@@ -1112,14 +1080,6 @@ func (p *KapiProject) validateProfiles() error {
 		}
 		if _, err := prof.Validity(); err != nil {
 			return fmt.Errorf("profiles.%s: %w", name, err)
-		}
-		if err := prof.Constraints.Validate(fmt.Sprintf("profiles.%s.constraints", name)); err != nil {
-			return err
-		}
-		for i, ch := range prof.Channels {
-			if err := ch.Constraints.Validate(fmt.Sprintf("profiles.%s.channels[%d].constraints", name, i)); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

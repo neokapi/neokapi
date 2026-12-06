@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T16:49:45Z",
+  "generatedAt": "2026-12-06T17:54:42Z",
   "kind": "check",
   "entries": [
     {
@@ -68,30 +68,36 @@
       "source": "built-in",
       "kind": "check",
       "displayName": "Length Check",
-      "description": "Hold each block to the length constraints of the slot it fills, in the source and in each translation.",
+      "description": "Hold each block to the hard limits of the slot it fills and to the guidance of the surface it renders on, in the source and in each translation.",
       "ruleFamily": "length",
       "rules": [
         {
           "id": "length.max-chars-exceeded",
           "severity": "major",
-          "reports": "The block's text holds more characters than its limit allows. In a translation the limit includes the language's allowance. The finding names the count and the limit.",
+          "reports": "The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.",
           "fix": "Shorten the text, or raise the limit when the ceiling is wrong for this content."
         },
         {
           "id": "length.max-lines-exceeded",
           "severity": "major",
-          "reports": "The block's text takes more lines than its slot allows. The finding names the count and the limit.",
+          "reports": "The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.",
           "fix": "Shorten the text or join its lines, or raise the limit when the slot has more room."
         },
         {
           "id": "length.max-words-exceeded",
           "severity": "major",
-          "reports": "The block's source text holds more words than `--max-words` allows. The finding names the limit and the count.",
-          "fix": "Shorten the source text, or raise the limit when the ceiling is wrong for this content."
+          "reports": "The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.",
+          "fix": "Shorten the text, or raise the limit when the ceiling is wrong for this content."
+        },
+        {
+          "id": "length.max-seconds-exceeded",
+          "severity": "major",
+          "reports": "The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.",
+          "fix": "Shorten the text, or raise the guidance when the slot has more time."
         }
       ],
       "doc": {
-        "overview": "The **Length Check** holds every translatable block to the limits of the slot\nit fills. The limits come from three places:\n\n- the recipe's `constraints:`, bound at the point the file sits at\n  (`defaults`, a profile, a channel, a collection or a content item);\n- a limit the format records on the block, such as an XLIFF 1.2 `maxwidth`\n  counted in characters or a design tool's maximum length;\n- `--max-chars` and `--max-words` on the command line.\n\nA block's recipe constraint and its format limit combine, and the stricter\none wins. `--max-chars` overrides the resulting character limit for every\nblock.\n\nThe source is held to the character and line limits as written. Each\ntranslation is held to the same limits, with the character limit raised by\nthe allowance the recipe gives its language (`allowance: {nb: 15%}`).\nFindings are reported as `length.max-chars-exceeded`,\n`length.max-lines-exceeded` or `length.max-words-exceeded` at major severity.\n\nCharacters are counted as runes, so a limit means the same thing whatever\nscript the content is in. Lines are counted as line breaks plus one. A word is\ncounted the way the rest of the engine counts words.\n\nA code comment fills no slot, so it is held to `--max-chars` and\n`--max-words` alone.\n",
+        "overview": "The **Length Check** holds every translatable block to two kinds of limit.\n\nA **hard limit** comes from the slot itself, and a text over it fails:\n\n- a limit the format records on the block, such as an XLIFF 1.2 `maxwidth`\n  counted in characters or a design tool's maximum length;\n- an exact `max_chars` or `max_lines` on a content item's `constraints:`;\n- `--max-chars` and `--max-words` on the command line.\n\nWhen several hard limits apply, the strictest wins. `--max-chars` overrides\nthe resulting character limit for every block.\n\n**Guidance** comes from the surface profile bound at the file's point (the\nchannel's `surface:`, a profile's or `defaults.surface`), for the block's\nslot kind. The kind is the one the content item selects (`kind: button`),\nelse the one the format records, else the one the block's key names among\nthe kinds the surface declares. A text over the guidance reports and does\nnot fail, unless the surface marks that slot `fails: true` without\n`advisory: true`.\n\nThe source is held to the limits as written. Each translation is held to\nthe same limits, with every character limit, hard or guidance, raised by\nthe allowance the recipe gives its language (`allowance: {nb: 15%}`).\n\nCharacters are counted as runes, so a limit means the same thing whatever\nscript the content is in. Lines are counted as line breaks plus one. A word is\ncounted the way the rest of the engine counts words.\n\nA code comment fills no slot, so it is held to `--max-chars` and\n`--max-words` alone.\n",
         "parameters": {
           "--max-chars": {
             "description": "Maximum characters a block may hold, overriding the declared limit.",
@@ -106,11 +112,12 @@
         },
         "limitations": [
           "A format limit counted in pixels, points or bytes is not measured; only a character limit is read.",
-          "The word limit applies to the source only.",
+          "A surface profile's rendering measure (a width and a font) is recorded and not yet measured; guidance is counted in characters and lines.",
+          "The `--max-words` flag applies to the source only.",
           "A placeholder counts for nothing, so the rendered text can run longer than the count."
         ],
         "processingNotes": [
-          "Runs when the recipe binds a limit at the file's point, a block carries a format limit, or a flag sets one.",
+          "Runs when a content item sets a hard limit, the point's surface gives guidance, a block carries a format limit, or a flag sets one.",
           "Runs over translatable blocks; content a reader surfaces as structure or code is never measured.",
           "A negative limit is an error rather than a silently disabled check."
         ]

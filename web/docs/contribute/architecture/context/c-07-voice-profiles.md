@@ -113,16 +113,18 @@ exact locale, channel and persona coordinates, and may carry an exception with a
 reason and an asserted approver. Overrides cannot add or remove constraints, and
 selecting a profile never merges two profiles' constraints.
 
-Limits on the **shape** of text (a maximum length in characters or lines, the
-element kind such as button or heading, and the modality such as screen,
-notification or speech) are a separate kind of governance. They bind at points
-beside the voice and terms, resolve through `ResolveGovernanceFor`, and are
-read by the check, the translate prompt and review
-([C-02](c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance)).
-The two share a word and nothing else: a voice constraint is a statement about
-wording, and a point constraint is a limit on the element. A voice profile never holds them,
-because one voice applies across buttons, headings and spoken prompts that each
-carry their own limits.
+The **shape** of text is a separate kind of governance. A surface profile
+([C-13](c-13-surface-profiles.md)) gives the typical length of each slot kind
+on one rendering environment, and the slot sets any hard limit
+([C-02](c-02-coordinates-and-governance.md#what-governance-binds)). Both bind
+at points beside the voice and terms and resolve through
+`ResolveGovernanceFor`. A voice constraint is a statement about wording; a
+surface's guidance and a slot's limit are about the element. A voice profile
+never holds a length, because one voice applies across buttons, headings and
+spoken prompts that each have their own room.
+
+Surface guidance follows the strength rule of a tone rule: it reports until a
+person marks a slot `fails: true`, and `advisory: true` beside it still wins.
 
 ### Findings and scoring
 

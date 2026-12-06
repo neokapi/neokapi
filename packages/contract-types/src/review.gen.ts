@@ -60,12 +60,19 @@ export interface ReviewLength {
   allowance?: number;
   max_lines?: number;
   kind?: string;
+  surface?: string;
   modality?: string;
+  guide_chars?: number;
+  guide_lines?: number;
+  guide_words?: number;
+  guide_seconds?: number;
+  guide_fails?: boolean;
   source_chars: number;
   source_lines: number;
   target_chars?: number;
   target_lines?: number;
   exceeds: boolean;
+  over_guide?: boolean;
 }
 
 /**
