@@ -17,6 +17,7 @@ import {
   ContextExplorer,
   ExploreMap,
   FocusPage,
+  ImpactPreview,
   ScopeProvider,
   parseRef,
   refString,
@@ -30,7 +31,7 @@ import type {
 } from "@neokapi/context-explorer";
 import { Button, EmptyState, ToggleGroup, ToggleGroupItem } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Focus, Map as MapIcon } from "lucide-react";
+import { Activity, Focus, Map as MapIcon } from "lucide-react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ContextHub } from "../context-hub/shell/ContextHub";
@@ -39,8 +40,8 @@ import { createRestContextSource, withProjectNavigation } from "./restContextSou
 /** The workspace is where the reader already is; everything below it moves. */
 const PINNED: Dimension[] = ["workspace"];
 
-/** Which of the explorer's two views is showing. */
-export type ExplorerView = "map" | "focus";
+/** Which of the explorer's views is showing. */
+export type ExplorerView = "map" | "focus" | "impact";
 
 /** Where the explorer stands, beyond the scope tuple. */
 export interface ExplorerPlace {
@@ -49,6 +50,8 @@ export interface ExplorerPlace {
   node?: string;
   /** The point the Map view is zoomed into. */
   zoom?: string;
+  /** The term an impact preview starts from. */
+  term?: string;
 }
 
 export interface ExplorerSectionProps {
@@ -62,6 +65,8 @@ export interface ExplorerSectionProps {
   onPlaceChange?: (next: ExplorerPlace, scope?: ScopeTuple) => void;
   /** The page's actions for a Focus subject, such as Pin. */
   focusActions?: (subject: NavItem) => React.ReactNode;
+  /** Hand a decision back to a person: the route opens the review for its language. */
+  onSendBack?: (decision: NavItem, projectId: string) => void;
   /** Injected in tests and stories; production reads the workspace API. */
   source?: ContextDataSource;
 }
@@ -72,6 +77,7 @@ export function ExplorerSection({
   place = { view: "map" },
   onPlaceChange,
   focusActions,
+  onSendBack,
   source,
 }: ExplorerSectionProps) {
   const api = useApi();
@@ -119,8 +125,44 @@ export function ExplorerSection({
         <Focus className="size-3.5" aria-hidden />
         {t("Focus")}
       </ToggleGroupItem>
+      <ToggleGroupItem value="impact" className="gap-1.5 text-xs">
+        <Activity className="size-3.5" aria-hidden />
+        {t("Impact")}
+      </ToggleGroupItem>
     </ToggleGroup>
   );
+
+  // A term's page offers to preview a change to it.
+  const actionsFor = (subject: NavItem) => (
+    <>
+      {focusActions?.(subject)}
+      {subject.ref.kind === "concept" && client.impact && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => go({ view: "impact", term: subject.ref.label || subject.ref.id })}
+        >
+          {t("Preview a change")}
+        </Button>
+      )}
+    </>
+  );
+
+  if (place.view === "impact") {
+    return (
+      <ContextHub title={t("Impact preview")} actions={viewSwitch} width="wide">
+        {client.impact ? (
+          <ImpactPreview key={place.term} source={client} initial={{ term: place.term }} />
+        ) : (
+          <ChooseProject
+            projects={projects.data ?? []}
+            loading={projects.isLoading}
+            onChoose={(id) => go({ view: "impact" }, { ...scope, project: id })}
+          />
+        )}
+      </ContextHub>
+    );
+  }
 
   if (place.view === "focus") {
     return (
@@ -132,7 +174,10 @@ export function ExplorerSection({
             project={projectLabel}
             scope={at}
             onOpen={openNode}
-            actions={focusActions}
+            actions={actionsFor}
+            onSendBack={
+              onSendBack && project ? (decision) => onSendBack(decision, project.id) : undefined
+            }
           />
         ) : (
           <ChooseProject

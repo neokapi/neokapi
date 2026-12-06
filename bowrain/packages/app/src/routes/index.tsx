@@ -854,9 +854,10 @@ const explorerSearch = (
   path?: string;
   coordinate?: string;
   locale?: string;
-  view?: "map" | "focus";
+  view?: "map" | "focus" | "impact";
   node?: string;
   zoom?: string;
+  term?: string;
 } => {
   const str = (key: string) =>
     typeof search[key] === "string" ? (search[key] as string) : undefined;
@@ -867,9 +868,10 @@ const explorerSearch = (
     path: str("path"),
     coordinate: str("coordinate"),
     locale: str("locale"),
-    view: str("view") === "focus" ? "focus" : undefined,
+    view: str("view") === "focus" ? "focus" : str("view") === "impact" ? "impact" : undefined,
     node: str("node"),
     zoom: str("zoom"),
+    term: str("term"),
   };
 };
 

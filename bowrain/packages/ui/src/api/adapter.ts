@@ -216,6 +216,10 @@ import type {
 } from "../types/channel-proposals";
 import type { ConceptProjects, ConceptProjectsQuery } from "../types/context-graph";
 import type {
+  DecisionContextAnswer,
+  ExplainAnswer,
+  ImpactAnswer,
+  ImpactChange,
   MapSummary,
   NeighboursAnswer,
   SimilarAnswer,
@@ -1523,6 +1527,30 @@ export interface ApiAdapter {
     projectId: string,
     query?: { stream?: string; point?: string; by?: "document" | "kind" },
   ): Promise<MapSummary>;
+  /** How governance resolved for a block or a file (GET /:ws/:id/context/explain). */
+  getContextExplain?(
+    workspaceSlug: string,
+    projectId: string,
+    subject: { block: string } | { path: string },
+    query?: { stream?: string },
+  ): Promise<ExplainAnswer>;
+  /**
+   * The context a decision was made in, beside the context now
+   * (GET /:ws/:id/context/decision). `decision` is `document|unit|variant`.
+   */
+  getContextDecision?(
+    workspaceSlug: string,
+    projectId: string,
+    decision: string,
+    query?: { stream?: string; limit?: number },
+  ): Promise<DecisionContextAnswer>;
+  /** What a proposed governance change would do (GET /:ws/:id/context/impact). */
+  getContextImpact?(
+    workspaceSlug: string,
+    projectId: string,
+    change: ImpactChange,
+    query?: { stream?: string },
+  ): Promise<ImpactAnswer>;
   listObservations(workspaceSlug: string, conceptId: string): Promise<Observation[]>;
   addObservation(
     workspaceSlug: string,

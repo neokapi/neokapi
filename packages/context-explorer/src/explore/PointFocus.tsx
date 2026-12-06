@@ -120,7 +120,7 @@ export function PointFocus({ source, answer, onOpen, pager, actions }: PointFocu
   return (
     <div className="flex flex-col gap-4">
       <NodeCard subject={subject} title={title} stats={stats} actions={actions} />
-      <div className="grid items-start gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid items-start gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
         <TileShelf
           title={t("Files")}
           summary={files.data}

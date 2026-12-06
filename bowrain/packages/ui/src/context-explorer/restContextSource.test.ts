@@ -491,6 +491,41 @@ describe("withProjectNavigation", () => {
     });
   });
 
+  it("asks explain, decision context and impact of the project, with the stream", async () => {
+    const getContextExplain = vi.fn().mockResolvedValue({});
+    const getContextDecision = vi.fn().mockResolvedValue({});
+    const getContextImpact = vi.fn().mockResolvedValue({});
+    const api = fakeApi({
+      getContextNeighbours: vi.fn(),
+      getContextExplain,
+      getContextDecision,
+      getContextImpact,
+    });
+    const source = withProjectNavigation(
+      createRestContextSource(api, WS),
+      api,
+      WS,
+      "p-site",
+      "next",
+    );
+
+    await source.explain!({ block: "k1_abc" });
+    expect(getContextExplain).toHaveBeenCalledWith(
+      WS,
+      "p-site",
+      { block: "k1_abc" },
+      { stream: "next" },
+    );
+    await source.decisionContext!("doc|u1|fr", 5);
+    expect(getContextDecision).toHaveBeenCalledWith(WS, "p-site", "doc|u1|fr", {
+      stream: "next",
+      limit: 5,
+    });
+    const change = { kind: "term_rule" as const, term: "prod", replacement: "production" };
+    await source.impact!(change);
+    expect(getContextImpact).toHaveBeenCalledWith(WS, "p-site", change, { stream: "next" });
+  });
+
   it("adds nothing without a project", () => {
     const api = fakeApi({ getContextNeighbours: vi.fn() });
     const base = createRestContextSource(api, WS);

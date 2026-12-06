@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { ExplorerSection } from "@neokapi/ui";
 import type { ExplorerPlace } from "@neokapi/ui";
-import type { ScopeTuple } from "@neokapi/context-explorer";
+import type { NavItem, ScopeTuple } from "@neokapi/context-explorer";
 import type { WorkspaceRouteContext } from "..";
 
 /**
@@ -19,9 +19,10 @@ export interface ExplorerSearch {
   path?: string;
   coordinate?: string;
   locale?: string;
-  view?: "map" | "focus";
+  view?: "map" | "focus" | "impact";
   node?: string;
   zoom?: string;
+  term?: string;
 }
 
 export function ExplorerRoute() {
@@ -55,8 +56,8 @@ export function ExplorerRoute() {
   );
 
   const place = useMemo<ExplorerPlace>(
-    () => ({ view: search.view ?? "map", node: search.node, zoom: search.zoom }),
-    [search.view, search.node, search.zoom],
+    () => ({ view: search.view ?? "map", node: search.node, zoom: search.zoom, term: search.term }),
+    [search.view, search.node, search.zoom, search.term],
   );
 
   const onScopeChange = useCallback(
@@ -87,13 +88,29 @@ export function ExplorerRoute() {
         search: (prev: ExplorerSearch) => ({
           ...prev,
           ...(nextScope ? { project: nextScope.project, stream: nextScope.stream } : {}),
-          view: next.view === "focus" ? ("focus" as const) : undefined,
+          view: next.view === "map" ? undefined : next.view,
           node: next.node,
           zoom: next.zoom,
+          term: next.term,
         }),
       });
     },
     [navigate],
+  );
+
+  // Sending a decision back happens in the project's review session.
+  const onSendBack = useCallback(
+    (_decision: NavItem, projectId: string) => {
+      void navigate({
+        to: "/$workspace/p/$projectId/s/$stream/review",
+        params: {
+          workspace: activeWorkspace?.slug ?? "",
+          projectId,
+          stream: search.stream || "main",
+        },
+      });
+    },
+    [navigate, activeWorkspace?.slug, search.stream],
   );
 
   return (
@@ -102,6 +119,7 @@ export function ExplorerRoute() {
       onScopeChange={onScopeChange}
       place={place}
       onPlaceChange={onPlaceChange}
+      onSendBack={onSendBack}
     />
   );
 }
