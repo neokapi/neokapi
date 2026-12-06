@@ -14,6 +14,7 @@ export default function ExploreLayout() {
     <Stack screenOptions={useStackOptions()}>
       <Stack.Screen name="index" options={{ ...tabRoot, title: t("explore.title") }} />
       <Stack.Screen name="[ws]/[project]/node" options={{ title: "" }} />
+      <Stack.Screen name="[ws]/[project]/similar" options={{ title: t("explore.moreLikeThis") }} />
       <Stack.Screen
         name="pick"
         options={{

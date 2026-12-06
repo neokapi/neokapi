@@ -19,8 +19,8 @@
 // manager renames and deletes it. A push cannot write pinned collections, so
 // `created_by` and `added_by` name the members the venue recorded.
 
-import type { Awaitable } from "./source";
-import type { RelationSubject } from "./types";
+import type { Awaitable } from "./source.ts";
+import type { RelationSubject } from "./types.ts";
 
 /** One pinned node. */
 export interface PinnedItem {

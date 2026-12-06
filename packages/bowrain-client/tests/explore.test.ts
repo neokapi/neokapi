@@ -4,7 +4,6 @@ import {
   createBowrainClient,
   mapFromServer,
   neighboursFromServer,
-  UNIT_SCAN_PAGE,
   type MapSummary,
   type NeighboursAnswer,
 } from "../src/index.ts";
@@ -68,24 +67,33 @@ describe("explore answers", () => {
     ]);
   });
 
-  it("finds a block by its unit id, a page of its file at a time", async () => {
-    const page = (n: number, from: number) =>
-      Array.from({ length: n }, (_, i) => ({
-        id: `b${from + i}`,
-        source_id: `u-${from + i}`,
-        source: "",
-        targets: {},
-      }));
+  it("asks the feed, re-draft and pinned routes", async () => {
     const { client, calls } = clientWith((url) =>
-      url.includes("offset=") ? page(3, UNIT_SCAN_PAGE) : page(UNIT_SCAN_PAGE, 0),
+      url.includes("/touched")
+        ? { entry: "e1", kind: "push", total: 1, items: null }
+        : url.endsWith("/context/pinned")
+          ? {
+              collections: [
+                { id: "c1", name: "Release", created_by: "u1", created_at: "", updated_at: "" },
+              ],
+            }
+          : { id: "c1", name: "Release", items: null, job_id: "j1", status: "queued" },
     );
-    const found = await client.blockOfUnit(scope, "web/en/faq.md", `u-${UNIT_SCAN_PAGE + 1}`);
-    expect(found?.id).toBe(`b${UNIT_SCAN_PAGE + 1}`);
-    expect(calls).toHaveLength(2);
-    expect(calls[0]).toBe(
-      `http://server/api/v1/ws/p/blocks/main?item=web%2Fen%2Ffaq.md&limit=${UNIT_SCAN_PAGE}`,
-    );
-    expect(await client.blockOfUnit(scope, "web/en/faq.md", "u-missing")).toBeNull();
+    const touched = await client.feedTouched("ws", "p", "e1", { offset: 50 });
+    expect(touched.items).toEqual([]);
+    const cols = await client.pinnedCollections(scope);
+    expect(cols[0].items).toEqual([]);
+    await client.pin(scope, "c1", [{ ref: "block:k1" }]);
+    await client.unpin(scope, "c1", ["block:k1"]);
+    const job = await client.redraft(scope, { decision: "a.json|u-1|nb" });
+    expect(job.status).toBe("queued");
+    expect(calls).toEqual([
+      "http://server/api/v1/ws/p/feed/e1/touched?offset=50",
+      "http://server/api/v1/ws/p/context/pinned",
+      "http://server/api/v1/ws/p/context/pinned/c1/items",
+      "http://server/api/v1/ws/p/context/pinned/c1/items/remove",
+      "http://server/api/v1/ws/p/context/redraft",
+    ]);
   });
 
   it("reads a concept's uses with the discouraged ones marked", async () => {

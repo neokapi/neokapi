@@ -38,7 +38,15 @@ import {
   shelfFromServer,
   similarFromServer,
   type ConceptUses,
+  pinnedFromServer,
+  touchedFromServer,
+  impactFromServer,
   type DecisionContextAnswer,
+  type FeedTouched,
+  type ImpactAnswer,
+  type PinnedCollection,
+  type PinnedItemInput,
+  type RedraftResult,
   type ExplainAnswer,
   type MapQuery,
   type MapSummary,
@@ -394,13 +402,6 @@ export interface BowrainClient {
   feed(workspace: string, project: string, query?: FeedQuery): Promise<FeedPage>;
   /** The decisions a review entry of the feed counts, newest first. */
   feedDecisions(workspace: string, project: string, entry: string): Promise<FeedDecisions>;
-  /**
-   * A block of one file as the blocks route serves it, found by its unit id
-   * (the `source_id` a navigation answer's block item carries as its label),
-   * or null when the file holds no such unit. The file is read a page at a
-   * time, and at most `UNIT_SCAN_PAGES` pages.
-   */
-  blockOfUnit(scope: ProjectScope, document: string, unit: string): Promise<BlockInfo | null>;
   /** Concepts whose terms match a search, in the project's terms (`GET /:ws/concepts?q=`). */
   searchConcepts(workspace: string, project: string, q: string, limit?: number): Promise<Concept[]>;
   /** A concept's recorded uses in one project (`GET /:ws/context/concepts/:cid/projects`). */
@@ -425,14 +426,41 @@ export interface BowrainClient {
   ): Promise<ExplainAnswer>;
   /** The context a decision was made in, beside the context now; `decision` is document|unit|variant. */
   contextDecision(scope: ProjectScope, decision: string): Promise<DecisionContextAnswer>;
+  /** What a feed entry touched, a page of node references (`GET /:ws/:id/feed/:entry/touched`). */
+  feedTouched(
+    workspace: string,
+    project: string,
+    entry: string,
+    q?: { limit?: number; offset?: number },
+  ): Promise<FeedTouched>;
+  /** Draft one block again into one language (`POST /:ws/:id/context/redraft`). */
+  redraft(
+    scope: ProjectScope,
+    req: { decision: string } | { block: string; locale: string; document?: string },
+  ): Promise<RedraftResult>;
+  /** What a term rule change would do (`GET /:ws/:id/context/impact?kind=term_rule`). */
+  impactOfTermRule(
+    scope: ProjectScope,
+    change: { term: string; replacement: string; locale?: string },
+  ): Promise<ImpactAnswer>;
+  /** The project's pinned collections, every one shared with the team. */
+  pinnedCollections(scope: ProjectScope): Promise<PinnedCollection[]>;
+  createPinned(
+    scope: ProjectScope,
+    input: { name: string; description?: string; items?: PinnedItemInput[] },
+  ): Promise<PinnedCollection>;
+  renamePinned(
+    scope: ProjectScope,
+    id: string,
+    input: { name: string; description?: string },
+  ): Promise<PinnedCollection>;
+  deletePinned(scope: ProjectScope, id: string): Promise<void>;
+  pin(scope: ProjectScope, id: string, items: PinnedItemInput[]): Promise<PinnedCollection>;
+  /** Unpins nodes named `kind:id`. */
+  unpin(scope: ProjectScope, id: string, refs: string[]): Promise<PinnedCollection>;
 }
 
 const DEFAULT_STREAM = "main";
-
-/** Blocks per page when a file is read to find one unit. */
-export const UNIT_SCAN_PAGE = 200;
-/** Pages read at most to find one unit: a file of up to 1,000 blocks. */
-export const UNIT_SCAN_PAGES = 5;
 
 /** Paths of the review endpoints (the "API for the first version" section of the design note). */
 export const ROUTES = {
@@ -450,6 +478,7 @@ export const ROUTES = {
     `/${enc(workspace)}/${enc(project)}/context/sessions`,
   contextNav: (s: ProjectScope, verb: string) =>
     `/${enc(s.workspace)}/${enc(s.project)}/context/${verb}`,
+  pinned: (s: ProjectScope) => `/${enc(s.workspace)}/${enc(s.project)}/context/pinned`,
 };
 
 /** The query string of a feed request; `coordinate` repeats once per axis. */
@@ -989,22 +1018,6 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       };
     },
 
-    async blockOfUnit(scope, document, unit) {
-      for (let page = 0; page < UNIT_SCAN_PAGES; page++) {
-        const rows = await get<BlockInfo[] | null>(
-          `/${enc(scope.workspace)}/${enc(scope.project)}/blocks/${stream(scope)}${query({
-            item: document,
-            limit: UNIT_SCAN_PAGE,
-            offset: page * UNIT_SCAN_PAGE || undefined,
-          })}`,
-        );
-        const found = (rows ?? []).find((b) => b.source_id === unit);
-        if (found) return found;
-        if ((rows ?? []).length < UNIT_SCAN_PAGE) return null;
-      }
-      return null;
-    },
-
     async searchConcepts(ws, pid, q, limit = 20) {
       const body = await get<{ concepts?: ServerConcept[] | null }>(
         `/${enc(ws)}/concepts${query({ q, project: pid, limit })}`,
@@ -1071,6 +1084,81 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
           })}`,
         ),
       );
+    },
+
+    async feedTouched(ws, pid, entry, q = {}) {
+      return touchedFromServer(
+        await get<FeedTouched>(
+          `${ROUTES.feed(ws, pid)}/${enc(entry)}/touched${query({
+            limit: q.limit,
+            offset: q.offset || undefined,
+          })}`,
+        ),
+        entry,
+      );
+    },
+
+    async redraft(scope, req) {
+      const { body } = await send(ROUTES.contextNav(scope, "redraft"), {
+        method: "POST",
+        body: JSON.stringify(req),
+      });
+      return body as RedraftResult;
+    },
+
+    async impactOfTermRule(scope, change) {
+      return impactFromServer(
+        await get<ImpactAnswer>(
+          `${ROUTES.contextNav(scope, "impact")}${query({
+            kind: "term_rule",
+            term: change.term,
+            replacement: change.replacement,
+            locale: change.locale,
+            stream: scope.stream,
+          })}`,
+        ),
+      );
+    },
+
+    async pinnedCollections(scope) {
+      const body = await get<{ collections?: PinnedCollection[] | null }>(ROUTES.pinned(scope));
+      return (body?.collections ?? []).map(pinnedFromServer);
+    },
+
+    async createPinned(scope, input) {
+      const { body } = await send(ROUTES.pinned(scope), {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      return pinnedFromServer(body as PinnedCollection);
+    },
+
+    async renamePinned(scope, id, input) {
+      const { body } = await send(`${ROUTES.pinned(scope)}/${enc(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
+      });
+      return pinnedFromServer(body as PinnedCollection);
+    },
+
+    async deletePinned(scope, id) {
+      await send(`${ROUTES.pinned(scope)}/${enc(id)}`, { method: "DELETE" });
+    },
+
+    async pin(scope, id, items) {
+      const { body } = await send(`${ROUTES.pinned(scope)}/${enc(id)}/items`, {
+        method: "POST",
+        body: JSON.stringify({ items }),
+      });
+      return pinnedFromServer(body as PinnedCollection);
+    },
+
+    async unpin(scope, id, refs) {
+      const { body } = await send(`${ROUTES.pinned(scope)}/${enc(id)}/items/remove`, {
+        method: "POST",
+        body: JSON.stringify({ refs }),
+      });
+      return pinnedFromServer(body as PinnedCollection);
     },
 
     async contextDecision(scope, decision) {

@@ -1,42 +1,45 @@
 // A block's page: the block's card, then its shelves. The card shows the
-// source and one translation, chosen with the language chips, and the length
-// limit in force at the block with the translation's length beside it. The
-// shelves are the terms in it, the blocks like it (by place and kind, by
-// wording, or by shared terms), what was decided on it, and what sits next to
-// it in its file.
-import {
-  sourceRunsOf,
-  targetRunsOf,
-  type NeighboursAnswer,
-  type ProjectScope,
-  type RelationSubject,
-  type SimilarMode,
+// source and one translation, chosen with the language chips, as the server
+// sends them (plain text, capped, and marked when cut), and each edition's
+// length against the limit it is held to, with the server's judgement: over
+// a hard limit in red, past the surface's guidance only in amber. The shelves
+// are the terms in it, the blocks like it (by place and kind, by wording, or
+// by shared terms), what was decided on it, its previous versions, and what
+// sits next to it in its file.
+import type {
+  BlockLimit,
+  ContentText,
+  NeighboursAnswer,
+  ProjectScope,
+  RelationSubject,
+  SimilarMode,
 } from "@neokapi/bowrain-client";
 import { shelfOf } from "@neokapi/context-explorer/explore/model.ts";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
-import { useBlock, useExplain, useSimilar } from "../../lib/explore";
+import { useSimilar } from "../../lib/explore";
 import { languageLabel } from "../../lib/feed";
-import { RunText } from "../RunText";
 import { PagedShelf } from "./NodeShelves";
 import { Chip, Shelf } from "./parts";
 
 const MODES: SimilarMode[] = ["point", "wording", "terms"];
 
 /** "More like this": one shelf, three ways a block can be like another. */
-function MoreLikeThis({
+export function MoreLikeThis({
   scope,
   block,
   onOpen,
+  initialMode = "point",
 }: {
   scope: ProjectScope;
   block: string;
   onOpen: (ref: RelationSubject) => void;
+  initialMode?: SimilarMode;
 }) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<SimilarMode>("point");
+  const [mode, setMode] = useState<SimilarMode>(initialMode);
   const similar = useSimilar(scope, block, mode);
   const shelf = similar.data?.shelf ?? {
     relation: "similar",
@@ -72,43 +75,94 @@ function MoreLikeThis({
   );
 }
 
-/** The limit in force at the block, from how governance resolved there. */
-function useLimit(scope: ProjectScope, block: string): number | undefined {
-  const explain = useExplain(scope, block);
-  const aspect = explain.data?.aspects.find((a) => a.aspect === "constraints");
-  return aspect?.status === "resolved" ? aspect.constraint?.max_chars : undefined;
-}
-
-function Labelled({ label, children }: { label: string; children: ReactNode }) {
+function Labelled({
+  label,
+  children,
+  testID,
+}: {
+  label: string;
+  children: ReactNode;
+  testID?: string;
+}) {
   return (
-    <View className="gap-1">
+    <View className="gap-1" testID={testID}>
       <Text className="text-muted-foreground text-xs uppercase">{label}</Text>
       {children}
     </View>
   );
 }
 
-/** The block's card: source, one translation, and the length against the limit. */
-function BlockCard({
-  scope,
-  answer,
-  actions,
-}: {
-  scope: ProjectScope;
-  answer: NeighboursAnswer;
-  actions?: ReactNode;
-}) {
+/** One edition's text, and a line saying where the server cut it. */
+function EditionText({ text, cap, testID }: { text: ContentText; cap: number; testID?: string }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Text testID={testID} className="text-foreground text-lg">
+        {text.text}
+      </Text>
+      {text.truncated ? (
+        <Text testID={`${testID}-cut`} className="text-muted-foreground text-sm">
+          {t("explore.cut", { count: cap })}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
+/** The limit an edition is held to, its length, and the server's judgement. */
+export function LimitLine({ limit, testID }: { limit: BlockLimit; testID?: string }) {
+  const { t } = useTranslation();
+  const max = limit.limit.max_chars;
+  const guide = limit.limit.guide?.max_chars;
+  const of = max ?? guide;
+  const text =
+    of !== undefined
+      ? t("explore.lengthOfLimit", { count: limit.chars, limit: of })
+      : t("explore.length", { count: limit.chars });
+  const tone = limit.over
+    ? "text-reject"
+    : limit.over_guidance
+      ? "text-warning-foreground"
+      : "text-muted-foreground";
+  const verdict = limit.over
+    ? t("explore.overLimit", { count: max !== undefined ? limit.chars - max : 0 })
+    : limit.over_guidance
+      ? t("explore.overGuidance")
+      : null;
+  return (
+    <View testID={testID} className="flex-row flex-wrap items-center gap-x-2">
+      <Text className={`text-sm tabular-nums ${tone}`}>{text}</Text>
+      {verdict ? (
+        <View className={`rounded-full px-2 py-0.5 ${limit.over ? "bg-removed" : "bg-warning"}`}>
+          <Text className={`text-xs font-semibold ${tone}`}>{verdict}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The edition key's language: `fr;tone=formal` reads as French. */
+function languageOf(locale: string | undefined): string {
+  return (locale ?? "").split(";")[0];
+}
+
+/** The block's card: source, one translation, and their lengths against the limit. */
+function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const subject = answer.subject;
-  const block = useBlock(scope, subject.document, subject.ref.label);
-  const limit = useLimit(scope, subject.ref.id);
-  const locales = Object.keys(block.data?.targets ?? {}).sort();
+  const content = answer.content;
+  const targets = content?.targets ?? [];
+  const limits = answer.limits ?? [];
   const [picked, setPicked] = useState<string | undefined>(undefined);
-  const locale = picked && locales.includes(picked) ? picked : locales[0];
-  const target = block.data && locale ? targetRunsOf(block.data, locale) : [];
-  const targetText = locale ? (block.data?.targets?.[locale]?.text ?? "") : "";
-  const length = Array.from(targetText).length;
+  const target = targets.find((x) => x.locale === picked) ?? targets[0];
+  const sourceLimit = limits.find((l) => !l.locale || l.locale === content?.source.locale);
+  const targetLimit = target ? limits.find((l) => l.locale === target.locale) : undefined;
   const facts = [subject.kind, subject.document].filter(Boolean).join(" · ");
+  const label = (locale: string | undefined) => {
+    const lang = languageOf(locale);
+    const name = languageLabel(lang, i18n.language);
+    return locale && locale !== lang ? `${name} (${locale.slice(lang.length + 1)})` : name;
+  };
   return (
     <View
       testID="explore-block-card"
@@ -120,40 +174,39 @@ function BlockCard({
         </Text>
       ) : null}
       <Labelled label={t("explore.source")}>
-        {block.data ? (
-          <RunText runs={sourceRunsOf(block.data)} size="lg" />
+        {content ? (
+          <EditionText text={content.source} cap={content.cap} testID="explore-block-source" />
         ) : (
           <Text className="text-foreground text-lg">{subject.text}</Text>
         )}
+        {sourceLimit ? <LimitLine limit={sourceLimit} testID="explore-source-limit" /> : null}
       </Labelled>
-      {locales.length > 1 ? (
+      {targets.length > 1 ? (
         <View className="flex-row flex-wrap gap-2">
-          {locales.map((l) => (
-            <Chip
-              key={l}
-              testID={`explore-locale-${l}`}
-              label={languageLabel(l, i18n.language)}
-              selected={l === locale}
-              onPress={() => setPicked(l)}
-            />
-          ))}
+          {targets.map((x) => {
+            const over = limits.find((l) => l.locale === x.locale)?.over;
+            return (
+              <Chip
+                key={x.locale}
+                testID={`explore-locale-${x.locale}`}
+                label={label(x.locale)}
+                selected={x.locale === target?.locale}
+                onPress={() => setPicked(x.locale)}
+                icon={over ? <View className="bg-reject size-2 rounded-full" /> : undefined}
+              />
+            );
+          })}
         </View>
       ) : null}
-      {locale ? (
-        <Labelled label={languageLabel(locale, i18n.language)}>
-          {target.length > 0 ? (
-            <RunText runs={target} size="lg" testID="explore-block-target" />
+      {target ? (
+        <Labelled label={label(target.locale)}>
+          {target.text ? (
+            <EditionText text={target} cap={content?.cap ?? 0} testID="explore-block-target" />
           ) : (
             <Text className="text-muted-foreground text-base">{t("explore.noTranslation")}</Text>
           )}
+          {targetLimit ? <LimitLine limit={targetLimit} testID="explore-block-limit" /> : null}
         </Labelled>
-      ) : null}
-      {limit !== undefined ? (
-        <Text testID="explore-block-limit" className="text-muted-foreground text-sm tabular-nums">
-          {locale && targetText
-            ? t("explore.lengthOfLimit", { count: length, limit })
-            : t("explore.limit", { count: limit })}
-        </Text>
       ) : null}
       {actions}
     </View>
@@ -171,16 +224,17 @@ export function BlockPage({
   node: string;
   answer: NeighboursAnswer;
   onOpen: (ref: RelationSubject) => void;
-  /** Buttons under the card, such as "Why this?". */
+  /** Buttons under the card: Pin, and "Why this?". */
   actions?: ReactNode;
 }) {
   const { t } = useTranslation();
   const terms = shelfOf(answer.shelves, "uses_term");
   const decided = shelfOf(answer.shelves, "blessed_by");
+  const versions = shelfOf(answer.shelves, "previous_versions");
   const nextTo = shelfOf(answer.shelves, "same_document");
   return (
     <View className="gap-1">
-      <BlockCard scope={scope} answer={answer} actions={actions} />
+      <BlockCard answer={answer} actions={actions} />
       {terms ? (
         <PagedShelf
           scope={scope}
@@ -200,6 +254,16 @@ export function BlockPage({
           shelf={decided}
           onOpen={onOpen}
           empty={t("explore.nothingDecided")}
+        />
+      ) : null}
+      {versions ? (
+        <PagedShelf
+          scope={scope}
+          node={node}
+          subject="block"
+          shelf={versions}
+          onOpen={onOpen}
+          empty={t("explore.noVersions")}
         />
       ) : null}
       {nextTo ? (

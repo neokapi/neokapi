@@ -489,7 +489,13 @@ export default function DeckScreen() {
                   sourceLanguage={sourceLanguage}
                   where={whereOf(top)}
                   onDetails={() => setDetails(top)}
-                  onWhy={() => openWhy(ws, project, { path: top.item })}
+                  onWhy={() =>
+                    openWhy(
+                      ws,
+                      project,
+                      top.contentKey ? { block: top.contentKey } : { path: top.item },
+                    )
+                  }
                 />
               </SwipeCard>
             </View>

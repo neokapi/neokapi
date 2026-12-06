@@ -13,6 +13,7 @@ export default function ActivityLayout() {
     <Stack screenOptions={useStackOptions()}>
       <Stack.Screen name="index" options={{ ...tabRoot, title: t("activity.title") }} />
       <Stack.Screen name="[ws]/[project]/[entry]" options={{ title: t("feed.title") }} />
+      <Stack.Screen name="[ws]/[project]/touched" options={{ title: t("feed.touched.title") }} />
       <Stack.Screen
         name="pick"
         options={{

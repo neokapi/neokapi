@@ -66,7 +66,11 @@ reads. Read that note before changing a screen.
     `@neokapi/context-explorer` (`explore/model.ts`).
   - `(tabs)/activity/`: the feed of the last project opened, the entry
     detail, and the sheet that picks the project.
-  - `(tabs)/account/`: the grouped account screen.
+  - `(tabs)/pinned/`: the team's pinned collections, a collection's items,
+    and the preview of a change to a pinned term.
+  The account screen (`account/`) sits in the root stack and opens from the
+  avatar in the Home header. The pin sheet and the "Why this?" sheet
+  (`[ws]/[project]/pin`, `[ws]/[project]/why`) open over any tab.
 - `src/components/`: the card, the swipe gesture, the action bar, the fix
   sheet, the run renderer and the run editor; the list rows (`List.tsx`),
   the grouped settings list (`Grouped.tsx`) and the feed cards.

@@ -12,7 +12,7 @@
 // capabilities and state the reach of what they show, rather than rendering an
 // empty section that reads as "nothing here".
 
-import type { Dimension, ScopeTuple } from "./scope";
+import type { Dimension, ScopeTuple } from "./scope.ts";
 import type {
   ContentAnswer,
   DecisionContextAnswer,
@@ -29,7 +29,7 @@ import type {
   SearchAnswer,
   SimilarAnswer,
   SimilarMode,
-} from "./types";
+} from "./types.ts";
 
 /** A value that may be returned synchronously or as a promise. */
 export type Awaitable<T> = T | Promise<T>;

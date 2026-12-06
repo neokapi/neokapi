@@ -34,12 +34,14 @@ jest.mock("../lib/recentProject", () => ({
 const mockExplain = jest.fn();
 const mockNeighbours = jest.fn();
 const mockDecision = jest.fn();
+const mockRedraft = jest.fn();
 jest.mock("../lib/auth", () => ({
   useAuth: () => {
     const client = {
       contextExplain: (...a: unknown[]) => mockExplain(...a),
       contextNeighbours: (...a: unknown[]) => mockNeighbours(...a),
       contextDecision: (...a: unknown[]) => mockDecision(...a),
+      redraft: (...a: unknown[]) => mockRedraft(...a),
       with: () => client,
     };
     return { client };
@@ -191,7 +193,6 @@ describe("a decision's page", () => {
     expect(await screen.findByText("Approved under another context")).toBeTruthy();
     expect(screen.getByText("Voice: kapimart r3")).toBeTruthy();
     expect(screen.getByText("Voice: kapimart r4")).toBeTruthy();
-    expect(screen.getByTestId("decision-redraft")).toBeDisabled();
     await fireEvent.press(screen.getByTestId("decision-send-back"));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: "/[ws]/[project]/[locale]",
@@ -199,12 +200,35 @@ describe("a decision's page", () => {
     });
   });
 
-  it("offers no action when the approval still stands", async () => {
+  it("queues a re-draft and says so", async () => {
+    mockParams = { ws: "ws", project: "p", ref };
+    mockNeighbours.mockResolvedValue(decisionNode);
+    mockDecision.mockResolvedValue(ctx("differs"));
+    mockRedraft.mockResolvedValue({
+      job_id: "j1",
+      status: "queued",
+      document: "a.json",
+      unit: "u-1",
+      locale: "nb",
+    });
+    await render(withTestProviders(<NodeScreen />));
+    await fireEvent.press(await screen.findByTestId("decision-redraft"));
+    expect(await screen.findByTestId("decision-redraft-queued")).toBeTruthy();
+    expect(mockRedraft).toHaveBeenCalledWith(
+      { workspace: "ws", project: "p" },
+      { decision: "a.json|u-1|nb" },
+    );
+    expect(screen.getByText("Re-draft queued")).toBeTruthy();
+    expect(screen.getByTestId("decision-redraft")).toBeDisabled();
+  });
+
+  it("reads as standing when the context has not moved", async () => {
     mockParams = { ws: "ws", project: "p", ref };
     mockNeighbours.mockResolvedValue(decisionNode);
     mockDecision.mockResolvedValue(ctx("matches"));
     await render(withTestProviders(<NodeScreen />));
     await screen.findByTestId("decision-card");
-    expect(screen.queryByTestId("decision-send-back")).toBeNull();
+    expect(screen.queryByText("Approved under another context")).toBeNull();
+    expect(screen.getByTestId("decision-redraft")).toBeTruthy();
   });
 });

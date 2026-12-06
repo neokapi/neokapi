@@ -28,7 +28,6 @@ export const exploreKeys = {
     ["explore-shelf", s.workspace, s.project, ref, relation] as const,
   similar: (s: ProjectScope, block: string, mode: SimilarMode) =>
     ["explore-similar", s.workspace, s.project, block, mode] as const,
-  block: (s: ProjectScope, id: string) => ["explore-block", s.workspace, s.project, id] as const,
   uses: (s: ProjectScope, concept: string) =>
     ["explore-uses", s.workspace, s.project, concept] as const,
   search: (s: ProjectScope, q: string) => ["explore-search", s.workspace, s.project, q] as const,
@@ -83,6 +82,31 @@ export function useShelfPages(
   });
 }
 
+/**
+ * A node's own answer and nothing else: what it is called, where it sits. A
+ * list whose items name a node without its text (a pinned item, what a push
+ * touched) reads it per row. Asking for a relation no node has returns the
+ * node with no shelves.
+ */
+export function subjectQuery(
+  client: ReturnType<typeof useAuth>["client"],
+  scope: ProjectScope,
+  ref: RelationSubject,
+) {
+  return {
+    queryKey: ["explore-subject", scope.workspace, scope.project, refString(ref)] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      client.with({ signal }).contextNeighbours(scope, refString(ref), { relation: "subject" }),
+    staleTime: 5 * 60 * 1000,
+  };
+}
+
+/** A node's own answer, for a row that names it without its text. */
+export function useSubject(scope: ProjectScope, ref: RelationSubject, enabled = true) {
+  const { client } = useAuth();
+  return useQuery({ ...subjectQuery(client, scope, ref), enabled });
+}
+
 /** The blocks like a block, one way of being alike at a time. */
 export function useSimilar(scope: ProjectScope, block: string, mode: SimilarMode) {
   const { client } = useAuth();
@@ -90,20 +114,6 @@ export function useSimilar(scope: ProjectScope, block: string, mode: SimilarMode
     queryKey: exploreKeys.similar(scope, block, mode),
     queryFn: ({ signal }) => client.with({ signal }).contextSimilar(scope, block, mode),
     enabled: block !== "",
-  });
-}
-
-/** A block's source and translations, found by its file and unit id. */
-export function useBlock(
-  scope: ProjectScope,
-  document: string | undefined,
-  unit: string | undefined,
-) {
-  const { client } = useAuth();
-  return useQuery({
-    queryKey: exploreKeys.block(scope, `${document ?? ""}#${unit ?? ""}`),
-    queryFn: ({ signal }) => client.with({ signal }).blockOfUnit(scope, document ?? "", unit ?? ""),
-    enabled: Boolean(document && unit),
   });
 }
 

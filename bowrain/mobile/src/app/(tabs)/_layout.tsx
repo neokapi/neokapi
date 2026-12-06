@@ -3,7 +3,8 @@
 // opened. Home browses workspaces, projects and languages; Review lists the
 // languages waiting for the person across projects; Explore maps a project
 // and opens a page for each thing in it; Activity is a project's feed;
-// Account is the person, the server and the app.
+// Pinned holds the team's pinned collections. The account screen opens from
+// the avatar in the Home header.
 import { NativeTabs } from "expo-router/native-tabs";
 import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
@@ -32,12 +33,9 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>{t("tabs.activity")}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: "clock", selected: "clock.fill" }} md="history" />
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="account">
-        <NativeTabs.Trigger.Label>{t("tabs.account")}</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "person.crop.circle", selected: "person.crop.circle.fill" }}
-          md="account_circle"
-        />
+      <NativeTabs.Trigger name="pinned">
+        <NativeTabs.Trigger.Label>{t("tabs.pinned")}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: "pin", selected: "pin.fill" }} md="keep" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

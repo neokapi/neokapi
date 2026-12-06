@@ -35,12 +35,7 @@ jest.mock("../lib/auth", () => ({
       contextNeighbours: (...a: unknown[]) => mockNeighbours(...a),
       contextSimilar: (...a: unknown[]) => mockSimilar(...a),
       contextExplain: async () => ({ aspects: [] }),
-      blockOfUnit: async () => ({
-        id: "b1",
-        source_id: "u-1",
-        source: "Add to cart",
-        targets: { nb: { text: "Legg i handlekurven" } },
-      }),
+      pinnedCollections: async () => [],
       conceptUses: (...a: unknown[]) => mockUses(...a),
       searchConcepts: async () => [],
       with: () => client,
@@ -109,6 +104,22 @@ describe("a block's page", () => {
       point: "kapimart/store",
       kind: "string",
     },
+    content: {
+      source: { locale: "en", text: "Add to cart" },
+      targets: [
+        {
+          locale: "de",
+          text: "In den Warenkorb legen und sofort zur Kasse gehen",
+          status: "translated",
+        },
+        { locale: "nb", text: "Legg i handlekurven", status: "translated", truncated: true },
+      ],
+      cap: 2000,
+    },
+    limits: [
+      { locale: "de", limit: { max_chars: 30 }, chars: 50, lines: 1, words: 9, over: true },
+      { locale: "nb", limit: { max_chars: 30 }, chars: 19, lines: 1, words: 3 },
+    ],
     shelves: [
       {
         relation: "uses_term",
@@ -133,7 +144,17 @@ describe("a block's page", () => {
     });
     await render(withTestProviders(<NodeScreen />));
     await screen.findByTestId("explore-block-card");
-    expect(await screen.findByText("Legg i handlekurven")).toBeTruthy();
+    // The first translation shows, with the server's verdict on its length.
+    expect(
+      await screen.findByText("In den Warenkorb legen und sofort zur Kasse gehen"),
+    ).toBeTruthy();
+    expect(screen.getByText("50 of 30 characters")).toBeTruthy();
+    expect(screen.getByText("20 over")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("explore-locale-nb"));
+    expect(screen.getByText("Legg i handlekurven")).toBeTruthy();
+    expect(screen.getByTestId("explore-block-target-cut")).toBeTruthy();
+    expect(screen.queryByText("20 over")).toBeNull();
+    expect(screen.getByTestId("pin-button")).toBeTruthy();
     expect(screen.getByText("kapimart / store")).toBeTruthy();
     expect(screen.getByText("cart.json")).toBeTruthy();
     expect(screen.getByText("Terms in it")).toBeTruthy();
