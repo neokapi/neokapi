@@ -541,6 +541,16 @@ keeps its place while another is open.
 | Activity | the feed of the project the person last opened; a button at the top picks another. A review entry opens on its decisions, with Undo on the reader's own | `GET /:ws/:id/feed`, `GET /:ws/:id/feed/:entry/decisions` |
 | Account | the person and the name they show under, the account page on the server, the server, appearance, the version and update, sign-out | `GET` and `PATCH /auth/me`, expo-application, expo-updates |
 
+A review card and a block's page in Explore carry a "Why this?" link. It
+opens a sheet of short rows, read from `GET /:ws/:id/context/explain` and the
+block's shelves: the voice profile in force, the terms in the block, the
+length limit, what is kept as is, and the last decision. Each row opens that
+thing's page in Explore, and "Open in Explore" opens the block (or, from a
+review card, its file). A decision's page sets the context it was approved
+under beside the context now (`GET /:ws/:id/context/decision`); when they
+differ, Send back opens the language's deck. Re-draft is shown disabled until
+the server offers a re-draft action.
+
 The deck is not in a tab. It opens over the tab bar from Home, Review or an
 Activity card, because a reviewer needs the whole screen for the card and
 the action bar. Its route, `/:ws/:project/:locale`, and the Home routes keep

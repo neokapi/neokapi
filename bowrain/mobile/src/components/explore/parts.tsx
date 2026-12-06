@@ -125,11 +125,12 @@ function itemFacts(item: NavItem, t: TFunction): string {
     facts.push(pointName(item.point, t("explore.projectDefault")));
   }
   // What a weight counts depends on the kind: a term's occurrences, the
-  // blocks a place, a collection or a file holds. A block's weight (shared
+  // blocks a collection or a file holds. A place's weight counts blocks or
+  // collections depending on the shelf, and a block's (shared
   // terms, matched words) only orders the shelf.
   if (item.weight && item.ref.kind === "concept") {
     facts.push(t("explore.weight", { count: item.weight }));
-  } else if (item.weight && ["point", "collection", "document"].includes(item.ref.kind)) {
+  } else if (item.weight && ["collection", "document"].includes(item.ref.kind)) {
     facts.push(t("explore.blocks", { count: item.weight }));
   }
   return facts.join(" · ");

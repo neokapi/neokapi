@@ -46,6 +46,7 @@ import {
   type SwipeCardHandle,
   type SwipeSide,
 } from "../../../components/SwipeCard";
+import { openWhy } from "../../../lib/explore";
 import { useAuth } from "../../../lib/auth";
 import { UndoSnackbar } from "../../../components/UndoSnackbar";
 import {
@@ -488,6 +489,7 @@ export default function DeckScreen() {
                   sourceLanguage={sourceLanguage}
                   where={whereOf(top)}
                   onDetails={() => setDetails(top)}
+                  onWhy={() => openWhy(ws, project, { path: top.item })}
                 />
               </SwipeCard>
             </View>

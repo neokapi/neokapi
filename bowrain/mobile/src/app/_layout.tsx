@@ -179,6 +179,15 @@ function Screens() {
           name="[ws]/[project]/context"
           options={{ title: t("context.title"), headerTransparent: false }}
         />
+        <Stack.Screen
+          name="[ws]/[project]/why"
+          options={{
+            headerShown: false,
+            presentation: "formSheet",
+            sheetAllowedDetents: [0.6, 1],
+            sheetGrabberVisible: true,
+          }}
+        />
       </Stack.Protected>
       <Stack.Screen name="sign-in" options={{ headerShown: false }} />
       <Stack.Screen

@@ -21,11 +21,14 @@ import type {
 } from "@neokapi/context-explorer/types.ts";
 
 export type {
+  ContextChange,
   DecisionContextAnswer,
   ExplainAnswer,
   ExplainAspect,
   ExplainLayer,
+  GoverningContext,
   MapSummary,
+  NavDecision,
   MapTile,
   NavItem,
   NeighboursAnswer,

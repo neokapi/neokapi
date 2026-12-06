@@ -12,7 +12,7 @@ import type {
   SimilarMode,
 } from "@neokapi/bowrain-client";
 import { parseRef, refString, tileTone } from "@neokapi/context-explorer/explore/model.ts";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 
 import { useAuth } from "./auth";
@@ -34,6 +34,8 @@ export const exploreKeys = {
   search: (s: ProjectScope, q: string) => ["explore-search", s.workspace, s.project, q] as const,
   explain: (s: ProjectScope, block: string) =>
     ["explore-explain", s.workspace, s.project, block] as const,
+  decision: (s: ProjectScope, id: string) =>
+    ["explore-decision", s.workspace, s.project, id] as const,
 };
 
 /** The project map, or one point laid out by file. */
@@ -115,6 +117,26 @@ export function useExplain(scope: ProjectScope, block: string) {
   });
 }
 
+/** How governance resolved for a block by its content key, or for a file. */
+export function useExplainOf(scope: ProjectScope, subject: { block: string } | { path: string }) {
+  const { client } = useAuth();
+  const key = "block" in subject ? subject.block : `path:${subject.path}`;
+  return useQuery({
+    queryKey: exploreKeys.explain(scope, key),
+    queryFn: ({ signal }) => client.with({ signal }).contextExplain(scope, subject),
+    enabled: "block" in subject ? subject.block !== "" : subject.path !== "",
+  });
+}
+
+/** Opens the "Why this?" sheet for a block by its content key, or for a file. */
+export function openWhy(
+  ws: string,
+  project: string,
+  subject: { block: string } | { path: string },
+) {
+  router.push({ pathname: "/[ws]/[project]/why", params: { ws, project, ...subject } });
+}
+
 /** A concept's recorded uses in the project. */
 export function useConceptUses(scope: ProjectScope, concept: string) {
   const { client } = useAuth();
@@ -173,6 +195,17 @@ export function itemTitle(item: NavItem, projectDefault: string): string {
   if (ref.kind === "point") return pointName(ref.id, projectDefault);
   if (ref.kind === "document") return ref.id.split("/").filter(Boolean).pop() ?? ref.id;
   return ref.label || ref.id;
+}
+
+/**
+ * A project's name from the projects list the app has already read for its
+ * workspace (the ["projects", ws] query), or undefined when it has none.
+ */
+export function useProjectName() {
+  const qc = useQueryClient();
+  return (ws: string, project: string): string | undefined =>
+    qc.getQueryData<{ id: string; name: string }[]>(["projects", ws])?.find((p) => p.id === project)
+      ?.name;
 }
 
 /** Opens a node's page in the Explore tab. */
