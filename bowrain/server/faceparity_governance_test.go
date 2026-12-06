@@ -13,6 +13,8 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
@@ -58,6 +60,16 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 		"kind=move&collection=App&to=" + url.QueryEscape(fixture.NavPoint): {Kind: contextnav.ChangeMove, Collection: "App", To: fixture.NavPoint},
 		"kind=term_rule&term=berth&replacement=kai&locale=nb":              {Kind: contextnav.ChangeTermRule, Term: "berth", Replacement: "kai", Locale: "nb"},
 	}
+	// A person states a rule on the concept's term, which the log carries.
+	_, err = a.RecordContextObservation(ctx, host.ContextObserveRequest{
+		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: "Ana"},
+		Project: p.Recipe, Term: "content memory", InsteadOf: []string{"translation memory"},
+	})
+	require.NoError(t, err)
+	localConcept, err := a.ContextNeighbours(ctx, cmd, contextnav.NeighboursRequest{
+		Node: contextnav.Ref{Kind: contextnav.KindConcept, ID: fixture.NavConcept}, Relation: "decided_by",
+	})
+	require.NoError(t, err)
 	localImpact := map[string]*contextnav.ImpactAnswer{}
 	for q, change := range changes {
 		localImpact[q], err = a.ContextImpact(ctx, cmd, change)
@@ -131,6 +143,30 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 	assert.Equal(t, local.Now.Fingerprint, server.Now.Fingerprint, "now")
 	assert.Equal(t, fixture.DecisionFactsFrom(local), fixture.DecisionFactsFrom(&server), "the record's decision facts")
 
+	// Who decided on the concept's term rules. A checkout records a context
+	// operation in its own ledger and the server in the project's log, through
+	// its ledger writer: the same observation, recorded on the server, lists
+	// alike.
+	cos, ok := platstore.ContextObjects(srv.ContentStore)
+	require.True(t, ok)
+	key, err := cos.ContextKey(ctx, proj.ID)
+	require.NoError(t, err)
+	ledger, err := srv.ContextLedger(ctx, proj.ID, LedgerMember{UserID: "test-user"})
+	require.NoError(t, err)
+	rule := profile.TermRule{Term: "translation memory", Replacement: "content memory"}
+	_, err = ledger.Append(ctx, contextop.Record{
+		Project: workspace.ProjectKey(key), Kind: contextop.KindObserve,
+		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule},
+	})
+	require.NoError(t, err)
+	var serverConcept contextnav.NeighboursAnswer
+	get("/context/neighbours?relation=decided_by&node="+url.QueryEscape("concept:"+fixture.NavConcept), &serverConcept)
+	require.Len(t, serverConcept.Shelves, 1)
+	require.Len(t, localConcept.Shelves, 1)
+	require.NotEmpty(t, localConcept.Shelves[0].Items, "the checkout lists the rule stated on its term: %+v", localConcept.Shelves[0])
+	assert.NotContains(t, serverConcept.Shelves[0].Note, "does not read", "the server reads its context operations")
+	assert.Equal(t, conceptDeciders(localConcept.Shelves[0]), conceptDeciders(serverConcept.Shelves[0]), "who decided on the term")
+
 	// Impact: every kind of change is evaluated, to the same fingerprints.
 	for q := range changes {
 		var ans contextnav.ImpactAnswer
@@ -149,6 +185,18 @@ func impactFingerprints(a *contextnav.ImpactAnswer) map[string]map[string]contex
 		for _, l := range s.Locales {
 			out[s.Collection][l.Locale] = l.Fingerprint
 		}
+	}
+	return out
+}
+
+// conceptDeciders is a decided_by shelf as both venues can state it: each
+// operation's kind, status and subject, in order. The actor's name is left
+// out: a checkout names the person at the keyboard, and the server names the
+// member who pushed the segment.
+func conceptDeciders(s contextnav.Shelf) []string {
+	out := []string{}
+	for _, it := range s.Items {
+		out = append(out, it.Kind+"|"+it.Status+"|"+it.Text)
 	}
 	return out
 }

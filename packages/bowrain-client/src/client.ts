@@ -1133,6 +1133,8 @@ export interface ServerDeckCard {
   block_id: string;
   item_name: string;
   key?: string;
+  /** The content key navigation names the block by (`block:<content_key>`). */
+  content_key?: string;
   collection_id?: string;
   locale: string;
   source_runs?: Run[];
@@ -1200,6 +1202,7 @@ export function cardFromServer(c: ServerDeckCard): DeckCard {
     locale: c.locale,
     collectionId: c.collection_id ?? "",
     name: c.key,
+    contentKey: c.content_key || undefined,
     source:
       c.source_runs && c.source_runs.length > 0 ? c.source_runs : [{ text: c.source_text ?? "" }],
     target,

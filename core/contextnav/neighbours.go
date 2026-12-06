@@ -238,12 +238,18 @@ func (n *nav) decisionsOnBlock(ctx context.Context, document, unit, key string, 
 // ─── concept ────────────────────────────────────────────────────
 
 func (n *nav) concept(ctx context.Context, id string, ans *NeighboursAnswer) error {
+	// With no context graph the term's uses cannot be read; the shelves that
+	// read them are empty and the answer says why, and who decided on the
+	// term still answers from the context operations.
+	var edges []*graph.Edge
 	if n.src.Graph == nil {
-		return fmt.Errorf("contextnav: %s has no context graph to read term uses from", n.src.venue())
-	}
-	edges, err := n.src.Graph.EdgesOf(ctx, contextgraph.ConceptNodeID(n.src.Scope, id), graph.Incoming, contextgraph.EdgeUsesTerm)
-	if err != nil {
-		return fmt.Errorf("contextnav: uses of concept %s: %w", id, err)
+		n.note("%s has no context graph to read term uses from.", capitalize(n.src.venue()))
+	} else {
+		var err error
+		edges, err = n.src.Graph.EdgesOf(ctx, contextgraph.ConceptNodeID(n.src.Scope, id), graph.Incoming, contextgraph.EdgeUsesTerm)
+		if err != nil {
+			return fmt.Errorf("contextnav: uses of concept %s: %w", id, err)
+		}
 	}
 	type use struct {
 		key, collection string
@@ -359,6 +365,13 @@ func (n *nav) concept(ctx context.Context, id string, ans *NeighboursAnswer) err
 			keys[i] = u.key
 		}
 		shelf, err := n.decisionsOnConcept(ctx, keys, len(uses))
+		if err != nil {
+			return err
+		}
+		ans.Shelves = append(ans.Shelves, shelf)
+	}
+	if ok, _ := n.wants("decided_by"); ok {
+		shelf, err := n.conceptDecidedBy(ctx, id)
 		if err != nil {
 			return err
 		}

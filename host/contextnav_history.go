@@ -253,3 +253,31 @@ func (v voiceAsOf) asOf(ctx context.Context, p *coreprofile.VoiceProfile) (*core
 	snap := ver.Snapshot
 	return &snap, nil
 }
+
+// ConceptOperations lists the context operations on a concept's term rules,
+// the newest first (contextnav.ConceptDecisionReader).
+func (h *navHistory) ConceptOperations(ctx context.Context, conceptID string, limit int) ([]contextnav.Operation, int, error) {
+	if err := h.open(ctx); err != nil {
+		return nil, 0, err
+	}
+	// The project's context operations, read from the log `kapi context log`
+	// reads.
+	ops, err := h.a.contextOps(ctx, h.recipe)
+	if err != nil {
+		return nil, 0, err
+	}
+	records, err := ops.ledger.Records(ctx, contextop.Filter{Project: ops.key, Subjects: true})
+	if err != nil {
+		return nil, 0, err
+	}
+	concept := contextnav.ConceptOf(nil, conceptID)
+	if h.logged {
+		concepts, err := projector.ConceptsAsOf(ctx, h.ws, h.key, time.Time{})
+		if err != nil {
+			return nil, 0, fmt.Errorf("fold the terms writes: %w", err)
+		}
+		concept = contextnav.ConceptOf(concepts, conceptID)
+	}
+	page, total := contextnav.OperationsOnConcept(records, concept, limit)
+	return page, total, nil
+}

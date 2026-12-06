@@ -17,6 +17,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -59,9 +60,12 @@ type deckNote struct {
 
 // deckCard is one translation waiting for review.
 type deckCard struct {
-	BlockID      string `json:"block_id"`
-	ItemName     string `json:"item_name"`
-	Key          string `json:"key"`
+	BlockID  string `json:"block_id"`
+	ItemName string `json:"item_name"`
+	Key      string `json:"key"`
+	// ContentKey names the block as navigation does: `block:<content_key>`
+	// opens its page, its Why and its decisions (GET .../context/neighbours).
+	ContentKey   string `json:"content_key"`
 	CollectionID string `json:"collection_id"`
 	Locale       string `json:"locale"`
 
@@ -461,6 +465,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 		target, _ := b.TargetEdition(targetLoc)
 		card := deckCard{
 			BlockID:              b.ID,
+			ContentKey:           bwblockstore.ContentKey(sb),
 			ItemName:             r.ItemName,
 			Key:                  b.Name,
 			CollectionID:         r.CollectionID,

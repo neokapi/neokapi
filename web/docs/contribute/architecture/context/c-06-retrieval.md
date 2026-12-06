@@ -198,7 +198,7 @@ model:
 
 | Question | Starts at | Answers | Owning AD |
 | --- | --- | --- | --- |
-| **neighbours** | any node | its typed one-hop links, one shelf per relation with a count and a page: a block's text in each language, terms, collection, point, decisions, previous versions and neighbours in its file; a term's blocks, points, the terms used beside it and the decisions on its blocks; a point's collections and voice; a voice's points; a decision's block and person; a person's decisions | [C-03](c-03-context-store-and-graph.md) |
+| **neighbours** | any node | its typed one-hop links, one shelf per relation with a count and a page: a block's text in each language, terms, collection, point, decisions, previous versions and neighbours in its file; a term's blocks, points, the terms used beside it, the decisions on its blocks and who decided on its rules; a point's collections and voice; a voice's points; a decision's block and person; a person's decisions | [C-03](c-03-context-store-and-graph.md) |
 | **similar** | a block | the blocks like it: the same kind at the same point, the same terms, or similar wording | [C-03](c-03-context-store-and-graph.md) |
 | **map summary** | the project, or one point | block counts and health per point, then per file or per kind within a point | [C-04](c-04-block-state-and-decisions.md#stale-and-rejected-blocks-are-work) |
 | **explain** | a block | per aspect (voice, terms, constraints, span rules), the resolution layers checked, the binding that won, and its validity window | [C-02](c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance) |
