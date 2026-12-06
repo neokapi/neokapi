@@ -24,6 +24,15 @@ import (
 // member holding perms, and lets the worker apply it.
 func commitWithGovernance(t *testing.T, s *Server, projectID string, perms platauth.Permission, doc []byte) *httptest.ResponseRecorder {
 	t.Helper()
+	rec := commitGovernanceQueued(t, s, projectID, perms, doc)
+	drainPushQueue(t, s)
+	return rec
+}
+
+// commitGovernanceQueued commits the push and leaves it queued for the
+// worker.
+func commitGovernanceQueued(t *testing.T, s *Server, projectID string, perms platauth.Permission, doc []byte) *httptest.ResponseRecorder {
+	t.Helper()
 	payload, err := json.Marshal(map[string]any{"governance": json.RawMessage(doc)})
 	require.NoError(t, err)
 	r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(payload))
@@ -37,8 +46,20 @@ func commitWithGovernance(t *testing.T, s *Server, projectID string, perms plata
 	if err := s.HandleSyncPushCommit(c); err != nil {
 		require.ErrorIs(t, err, errAccessDenied)
 	}
-	drainPushQueue(t, s)
 	return rec
+}
+
+// putGovernance stores a governance document for the stream directly, as a
+// push that landed in between would have.
+func putGovernance(t *testing.T, s *Server, projectID string, doc []byte) {
+	t.Helper()
+	applier, ok := s.ContentStore.(platstore.PushApplyStore)
+	require.True(t, ok)
+	require.NoError(t, applier.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
+		return tx.(platstore.GovernanceWriter).PutProjectGovernance(t.Context(), &platstore.ProjectGovernance{
+			ProjectID: projectID, Stream: "main", Digest: project.GovernanceDigest(doc), Document: doc,
+		})
+	}))
 }
 
 // governanceDoc encodes the governed recipe with the toolbar item's limit and
@@ -159,5 +180,29 @@ func TestPushGovernance_Authorization(t *testing.T) {
 		rec := commitWithGovernance(t, srv, pid, admin, big)
 		require.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 		assert.Equal(t, current, held())
+	})
+
+	t.Run("a replacement that lands after the check refuses the push", func(t *testing.T) {
+		current := held()
+		queued := governanceDoc(t, 8, "promo")
+		rec := commitGovernanceQueued(t, srv, pid, admin, queued)
+		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+		between := governanceDoc(t, 9, "promo")
+		putGovernance(t, srv, pid, between)
+		require.NotEqual(t, current, held())
+		drainPushQueue(t, srv)
+		assert.Equal(t, project.GovernanceDigest(between), held(),
+			"the queued push was checked against another document, so it does not replace this one")
+	})
+
+	t.Run("a held document this server cannot read is replaced only by someone who may manage the project", func(t *testing.T) {
+		putGovernance(t, srv, pid, []byte(`{"version":99,"recipe":{}}`))
+		next := governanceDoc(t, 10, "house")
+		rec := commitWithGovernance(t, srv, pid, governor, next)
+		require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "manage_project")
+		rec = commitWithGovernance(t, srv, pid, admin, next)
+		require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+		assert.Equal(t, project.GovernanceDigest(next), held())
 	})
 }

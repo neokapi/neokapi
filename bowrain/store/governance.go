@@ -30,6 +30,28 @@ func getProjectGovernance(ctx context.Context, q Runner, projectID, stream strin
 	return &g, nil
 }
 
+// LockProjectGovernance implements platstore.GovernanceWriter. It takes a
+// transaction-scoped advisory lock on the stream's governance, so two pushes
+// that replace it, including the stream's first document, which has no row
+// to lock, take turns, then reads the digest the stream holds.
+func (a pushApply) LockProjectGovernance(ctx context.Context, projectID, stream string) (string, error) {
+	stream = storeutil.DefaultStream(stream)
+	if _, err := a.tx.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('project_governance:' || $1 || ':' || $2, 0))`, projectID, stream); err != nil {
+		return "", fmt.Errorf("lock the governance of project %s: %w", projectID, err)
+	}
+	var digest string
+	err := a.tx.QueryRowContext(ctx,
+		`SELECT digest FROM project_governance WHERE project_id = $1 AND stream = $2`, projectID, stream).Scan(&digest)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the governance of project %s: %w", projectID, err)
+	}
+	return digest, nil
+}
+
 // PutProjectGovernance replaces the stream's governance document on the
 // push's transaction (platstore.GovernanceWriter).
 func (a pushApply) PutProjectGovernance(ctx context.Context, g *platstore.ProjectGovernance) error {

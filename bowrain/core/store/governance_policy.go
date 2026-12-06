@@ -5,25 +5,34 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/project"
 )
 
 // GovernanceLoosens names what replacing a stream's governance document with
 // another would loosen, as the recipe settings a push may loosen only for a
-// pusher who may manage the project (DecideRecipeSettings). At each point the
-// held document declares (the project default, every profile, every
-// collection and every content item) the replacement loosens when:
+// pusher who may manage the project (DecideRecipeSettings).
+//
+// It compares the two at every point either document declares (the project
+// default, every profile, every collection and every content item) and at
+// every path the caller names, which a venue passes as the content paths its
+// project holds. Each point is resolved as declared and at the instant now, so
+// a window that has already closed cannot hide a change. At a point the
+// replacement loosens when:
 //
 //   - a character or line limit in force, for the source or any language an
 //     allowance names, is lifted or raised;
-//   - a voice binding in force is removed or bound to another voice.
+//   - the constraint's kind or modality changes;
+//   - a voice binding in force is removed or bound to another voice;
+//   - the terms store bound there changes;
+//   - the governing profile's validity window narrows.
 //
-// A held point the replacement no longer declares resolves where its content
-// would now sit. Adding a limit or a voice where there was none tightens, and
-// a nil held document (the first push) loosens nothing.
-func GovernanceLoosens(held, next *project.KapiProject) []string {
+// Lowering a limit, or adding a limit or a voice where there was none,
+// tightens. A nil held document (the first push) loosens nothing.
+func GovernanceLoosens(held, next *project.KapiProject, paths []string, now time.Time) []string {
 	if held == nil || next == nil {
 		return nil
 	}
@@ -35,39 +44,95 @@ func GovernanceLoosens(held, next *project.KapiProject) []string {
 			out = append(out, s)
 		}
 	}
-	for _, pt := range governancePoints(held) {
-		before, err := held.ResolveGovernanceFor(pt.point)
-		if err != nil {
-			continue
-		}
-		after, err := next.ResolveGovernanceFor(pt.point)
-		if err != nil {
-			// A profile the replacement no longer declares: what it bound is
-			// gone with it.
-			after = &project.ResolvedGovernance{}
-		}
-		for _, lang := range limitLanguages(before.Constraints, after.Constraints) {
-			b, a := before.Constraints.For(lang), after.Constraints.For(lang)
-			what := "the source"
-			if lang != "" {
-				what = lang
+	points := append(governancePoints(held), governancePoints(next)...)
+	for _, path := range paths {
+		points = append(points, namedPoint{name: path, point: project.GovernancePoint{Path: path}})
+	}
+	visited := map[project.GovernancePoint]bool{}
+	for _, pt := range points {
+		for _, at := range []time.Time{{}, now} {
+			point := pt.point
+			point.At = at
+			if visited[point] {
+				continue
 			}
-			if lifts(b.MaxChars, a.MaxChars) {
-				add(fmt.Sprintf("%s: the character limit for %s goes from %d to %s", pt.name, what, b.MaxChars, limitText(a.MaxChars)))
-			}
-			if lifts(b.MaxLines, a.MaxLines) {
-				add(fmt.Sprintf("%s: the line limit for %s goes from %d to %s", pt.name, what, b.MaxLines, limitText(a.MaxLines)))
-			}
-		}
-		if bv := voiceOf(before.Voice); bv != "" && bv != voiceOf(after.Voice) {
-			av := voiceOf(after.Voice)
-			if av == "" {
-				av = "none"
-			}
-			add(fmt.Sprintf("%s: the voice goes from %s to %s", pt.name, bv, av))
+			visited[point] = true
+			compareAt(pt.name, point, held, next, add)
 		}
 	}
 	return out
+}
+
+// compareAt reports what the replacement loosens at one point.
+func compareAt(name string, point project.GovernancePoint, held, next *project.KapiProject, add func(string)) {
+	before, err := held.ResolveGovernanceFor(point)
+	if err != nil {
+		// A point the held document does not declare (a profile only the
+		// replacement names) held nothing to loosen.
+		return
+	}
+	after, err := next.ResolveGovernanceFor(point)
+	if err != nil {
+		// A profile the replacement no longer declares: what it bound is
+		// gone with it.
+		after = &project.ResolvedGovernance{}
+	}
+	for _, lang := range limitLanguages(before.Constraints, after.Constraints) {
+		b, a := before.Constraints.For(lang), after.Constraints.For(lang)
+		what := "the source"
+		if lang != "" {
+			what = lang
+		}
+		if lifts(b.MaxChars, a.MaxChars) {
+			add(fmt.Sprintf("%s: the character limit for %s goes from %d to %s", name, what, b.MaxChars, limitText(a.MaxChars)))
+		}
+		if lifts(b.MaxLines, a.MaxLines) {
+			add(fmt.Sprintf("%s: the line limit for %s goes from %d to %s", name, what, b.MaxLines, limitText(a.MaxLines)))
+		}
+	}
+	if b, a := before.Constraints, after.Constraints; b.Kind != a.Kind || b.Modality != a.Modality {
+		add(name + ": the constraint's kind or modality changes")
+	}
+	if bv := voiceOf(before.Voice); bv != "" && bv != voiceOf(after.Voice) {
+		av := voiceOf(after.Voice)
+		if av == "" {
+			av = "none"
+		}
+		add(fmt.Sprintf("%s: the voice goes from %s to %s", name, bv, av))
+	}
+	if before.TermStore != after.TermStore {
+		add(fmt.Sprintf("%s: the terms store goes from %s to %s", name, storeText(before.TermStore), storeText(after.TermStore)))
+	}
+	if before.Profile != "" && before.Profile == after.Profile && narrows(before.Validity, after.Validity) {
+		add(fmt.Sprintf("%s: profile %s's validity window narrows", name, before.Profile))
+	}
+}
+
+// storeText names a terms-store binding, the project's own terms for none.
+func storeText(name string) string {
+	if name == "" {
+		return "the project's own terms"
+	}
+	return name
+}
+
+// narrows reports a validity window the replacement makes shorter: a bound
+// added, a start moved later or an end moved earlier.
+func narrows(before, after *graph.Validity) bool {
+	var bf, bt, af, at *time.Time
+	if before != nil {
+		bf, bt = before.ValidFrom, before.ValidTo
+	}
+	if after != nil {
+		af, at = after.ValidFrom, after.ValidTo
+	}
+	switch {
+	case af != nil && (bf == nil || af.After(*bf)):
+		return true
+	case at != nil && (bt == nil || at.Before(*bt)):
+		return true
+	}
+	return false
 }
 
 type namedPoint struct {

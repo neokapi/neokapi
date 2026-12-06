@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 
@@ -305,6 +306,10 @@ type pushCommitHead struct {
 	// (core/project.EncodeGovernance), checked here and written by the
 	// worker in the push's transaction, replacing the stream's.
 	Governance json.RawMessage `json:"governance,omitempty"`
+	// GovernanceFrom is set here: the digest of the document the stream held
+	// when the push was authorized, empty for none. The worker replaces the
+	// document only while the stream still holds it.
+	GovernanceFrom string `json:"governance_from"`
 }
 
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.
@@ -330,6 +335,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// The fields this handler sets are never taken from the client.
 	manifest.TermsAuthor, manifest.TermsOnBehalfOf = "", ""
 	manifest.ContextKey, manifest.ContextOperations, manifest.ContextEvent = "", 0, nil
+	manifest.GovernanceFrom = ""
 	// The path is authorized; a manifest-supplied stream never overrides it.
 	manifest.Stream = refParam(c)
 	actor := requestActorOf(c)
@@ -531,15 +537,32 @@ func (s *Server) acceptPushGovernance(c *echo.Context, m *pushCommitManifest) (f
 			return "", true, err
 		}
 	}
+	// The worker replaces the document only while the stream still holds the
+	// one decided against here (applyPushGovernance), so a replacement that
+	// lands in between refuses this push rather than slipping past the check.
 	if held == nil {
+		m.GovernanceFrom = ""
 		return "", false, nil
 	}
+	m.GovernanceFrom = held.Digest
 	heldProject, err := store.DecodeGovernance(held)
 	if err != nil {
-		// A held document this build cannot read: the push replaces it.
-		return held.Digest, false, nil //nolint:nilerr // an unreadable held document constrains nothing
+		// A held document this build cannot read cannot be compared, so only
+		// someone who may loosen anything replaces it.
+		if !hasPermission(c, platauth.PermManageProject) {
+			s.emitAuthzDenied(c, platauth.PermManageProject, "governance_unreadable")
+			return "", true, c.JSON(http.StatusForbidden, ErrorResponse{
+				Error:   "the governance document the project holds cannot be read by this server, so replacing it needs manage_project: " + err.Error(),
+				Message: "Ask someone who may manage the project to push this recipe.",
+			})
+		}
+		return held.Digest, false, nil
 	}
-	if loosens := store.GovernanceLoosens(heldProject, next); len(loosens) > 0 && !hasPermission(c, platauth.PermManageProject) {
+	paths, err := s.governancePaths(ctx, m.ProjectID, m.Stream)
+	if err != nil {
+		return "", true, serverErr(c, err)
+	}
+	if loosens := store.GovernanceLoosens(heldProject, next, paths, time.Now().UTC()); len(loosens) > 0 && !hasPermission(c, platauth.PermManageProject) {
 		s.emitAuthzDenied(c, platauth.PermManageProject, "governance_loosens")
 		return "", true, c.JSON(http.StatusForbidden, ErrorResponse{
 			Error:   "the recipe loosens the governance the project holds, which needs manage_project: " + strings.Join(loosens, "; "),
@@ -548,6 +571,31 @@ func (s *Server) acceptPushGovernance(c *echo.Context, m *pushCommitManifest) (f
 		})
 	}
 	return held.Digest, false, nil
+}
+
+// maxGovernancePaths bounds how many of a stream's content paths a
+// governance check resolves, beside the points the documents declare.
+const maxGovernancePaths = 5000
+
+// governancePaths are the content paths a stream holds, the points a
+// replaced governance document is compared at beside the ones it declares,
+// at most maxGovernancePaths of them.
+func (s *Server) governancePaths(ctx context.Context, projectID, stream string) ([]string, error) {
+	items, err := s.ContentStore.ListItems(ctx, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("list the stream's items: %w", err)
+	}
+	paths := make([]string, 0, min(len(items), maxGovernancePaths))
+	for _, it := range items {
+		if it == nil || it.Name == "" {
+			continue
+		}
+		if len(paths) == maxGovernancePaths {
+			break
+		}
+		paths = append(paths, it.Name)
+	}
+	return paths, nil
 }
 
 // auditGovernance records that a push replaces a stream's governance

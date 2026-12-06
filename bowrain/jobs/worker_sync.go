@@ -102,6 +102,9 @@ type syncPushManifest struct {
 	// (core/project.EncodeGovernance), which the commit handler read. It
 	// replaces the stream's document inside the transition.
 	Governance json.RawMessage `json:"governance"`
+	// GovernanceFrom is the digest of the document the stream held when the
+	// commit handler authorized the replacement, empty for none.
+	GovernanceFrom string `json:"governance_from"`
 }
 
 type syncChunkRef struct {
@@ -377,7 +380,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if rerr != nil {
 			return rerr
 		}
-		if gerr := applyPushGovernance(ctx, tx, projectID, stream, manifest.ActorID, manifest.Governance); gerr != nil {
+		if gerr := applyPushGovernance(ctx, tx, projectID, stream, manifest.ActorID, manifest.Governance, manifest.GovernanceFrom); gerr != nil {
 			return gerr
 		}
 		var aerr error

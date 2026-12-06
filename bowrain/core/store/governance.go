@@ -36,6 +36,11 @@ type GovernanceReader interface {
 // GovernanceWriter replaces a stream's governance document, on a push's
 // transaction.
 type GovernanceWriter interface {
+	// LockProjectGovernance returns the digest of the document the stream
+	// holds, empty for none, and holds the stream's governance until the
+	// transaction ends, so a replacement decided against it cannot race
+	// another.
+	LockProjectGovernance(ctx context.Context, projectID, stream string) (string, error)
 	PutProjectGovernance(ctx context.Context, g *ProjectGovernance) error
 }
 
