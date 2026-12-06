@@ -1,8 +1,9 @@
 // A term's page (Apache-2.0): where the term is used, by surface; the uses
-// that break it; the terms it is often used with; and the blocks it is in.
+// that break it; the terms it is often used with; the blocks it is in; the
+// decisions on those blocks; and who decided the term's rules.
 
 import type { ReactNode } from "react";
-import { CoordinateChip } from "@neokapi/ui-primitives";
+import { CoordinateChip, When } from "@neokapi/ui-primitives";
 import { useResource } from "@neokapi/concept-ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { ContextDataSource } from "../source";
@@ -132,11 +133,51 @@ function BreaksTheTerm({
   );
 }
 
+/** "Decided by": who proposed, kept, rejected or changed a rule on the term, newest first. */
+function DecidedBy({ shelf, onOpen }: { shelf: Shelf; onOpen: (ref: RelationSubject) => void }) {
+  return (
+    <ShelfCard shelf={shelf} subject="concept" onOpen={onOpen}>
+      {shelf.items.length === 0 ? (
+        <p className="px-1 py-2 text-xs text-muted-foreground">
+          {shelf.note || t("Nobody has decided a rule on this term yet.")}
+        </p>
+      ) : (
+        <ul className="-mx-1 flex flex-col" data-testid="decided-by">
+          {shelf.items.map((item, i) => (
+            <li key={`${item.ref.id}:${item.at ?? i}`}>
+              <button
+                type="button"
+                onClick={() => onOpen(item.ref)}
+                className="flex w-full min-w-0 flex-col gap-0.5 rounded-md px-2 py-2 text-left hover:bg-muted"
+              >
+                <span className="truncate text-sm">{item.ref.label || item.ref.id}</span>
+                <span className="truncate text-[11px] text-muted-foreground">
+                  <span translate="no">
+                    {[item.kind, item.text, item.status].filter(Boolean).join(" · ")}
+                  </span>
+                  {item.at && (
+                    <>
+                      {" · "}
+                      <When iso={item.at} relative />
+                    </>
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </ShelfCard>
+  );
+}
+
 export function TermFocus({ source, answer, scope, onOpen, pager, actions }: TermFocusProps) {
   const subject = answer.subject;
   const where = shelfOf(answer.shelves, "sits_at");
   const withIt = shelfOf(answer.shelves, "used_with");
   const usedIn = shelfOf(answer.shelves, "used_in");
+  const decided = shelfOf(answer.shelves, "decided");
+  const decidedBy = shelfOf(answer.shelves, "decided_by");
   const stats = [
     { id: "blocks", value: usedIn?.total ?? subject.weight ?? 0, label: t("blocks") },
     where && { id: "places", value: where.total, label: t("places") },
@@ -165,6 +206,16 @@ export function TermFocus({ source, answer, scope, onOpen, pager, actions }: Ter
             subject="concept"
             onOpen={onOpen}
             loadMore={pager?.("used_in")}
+          />
+        )}
+        {decidedBy && <DecidedBy shelf={decidedBy} onOpen={onOpen} />}
+        {decided && (
+          <ShelfCard
+            shelf={decided}
+            subject="concept"
+            onOpen={onOpen}
+            loadMore={pager?.("decided")}
+            emptyText={t("Nothing decided on the blocks that use it yet.")}
           />
         )}
       </div>

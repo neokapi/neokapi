@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vite-plus/test";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { FocusPage } from "../explore/FocusPage";
+import { makeExploreSource } from "../stories/explore-fixtures";
+import type { ContextDataSource } from "../source";
+import type { NeighboursAnswer, RelationSubject } from "../types";
+
+const scope = { project: "kapimart" };
+const DECISION = { kind: "decision" as const, id: "web/en/faq.md|u-faq|fr" };
+
+/** The fixture source, with the block page carrying text, limits and versions. */
+function withBlockData(): ContextDataSource {
+  const base = makeExploreSource({ venue: "local" });
+  return {
+    ...base,
+    neighbours: async (node: RelationSubject, page) => {
+      const answer = (await base.neighbours!(node, page)) as NeighboursAnswer;
+      if (node.kind !== "block") return answer;
+      return {
+        ...answer,
+        content: {
+          source: { locale: "en", text: "Free returns within 30 days", status: "written" },
+          targets: [
+            { locale: "fr", text: "Retours gratuits", status: "established" },
+            { locale: "de", text: "x".repeat(2000), status: "draft", truncated: true },
+          ],
+          cap: 2000,
+        },
+        limits: [
+          { locale: "fr", limit: { max_chars: 20 }, chars: 16, lines: 1, words: 2 },
+          { locale: "de", limit: { max_chars: 24 }, chars: 31, lines: 1, words: 3, over: true },
+        ],
+        shelves: [
+          ...answer.shelves,
+          {
+            relation: "previous_versions",
+            kind: "version",
+            total: 1,
+            items: [
+              {
+                ref: { kind: "version" as never, id: "m1/fr" },
+                text: "Free returns",
+                target: "Retours offerts",
+                locale: "fr",
+                at: "2026-11-01T10:00:00Z",
+              },
+            ],
+          },
+        ],
+      };
+    },
+  };
+}
+
+describe("Block page data", () => {
+  it("shows each edition's text, marks a cut one, and judges each limit", async () => {
+    render(
+      <FocusPage
+        source={withBlockData()}
+        node={{ kind: "block", id: "faq" }}
+        project="KapiMart"
+        scope={scope}
+        onOpen={() => {}}
+      />,
+    );
+    const text = await screen.findByTestId("block-text");
+    expect(within(text).getAllByTestId("edition")).toHaveLength(3);
+    expect(within(text).getByTestId("edition-cut")).toHaveTextContent("2,000 characters");
+    const limits = screen.getByTestId("block-limits");
+    const rows = within(limits).getAllByRole("row");
+    // Header, then the edition over its limit first.
+    expect(rows[1]).toHaveAttribute("data-locale", "de");
+    expect(within(limits).getByTestId("over-limit")).toHaveTextContent("Over the limit");
+    expect(within(screen.getByTestId("versions")).getByText("Retours offerts")).toBeInTheDocument();
+  });
+});
+
+describe("Re-draft", () => {
+  it("queues a re-draft from a stale approval and names the job", async () => {
+    const onRedraft = vi.fn(async () => ({
+      job_id: "job-7",
+      status: "queued",
+      document: "web/en/faq.md",
+      unit: "u-faq",
+      locale: "fr",
+    }));
+    render(
+      <FocusPage
+        source={makeExploreSource({ venue: "local" })}
+        node={DECISION}
+        project="KapiMart"
+        scope={scope}
+        onOpen={() => {}}
+        onRedraft={onRedraft}
+      />,
+    );
+    const stale = await screen.findByTestId("stale-approval");
+    await userEvent.click(within(stale).getByRole("button", { name: "Re-draft" }));
+    expect(onRedraft).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("redraft-queued")).toHaveTextContent("job-7");
+    expect(within(stale).getByRole("button", { name: "Re-draft queued" })).toBeDisabled();
+  });
+});

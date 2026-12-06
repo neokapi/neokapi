@@ -156,7 +156,14 @@ export function ExplorerSection({
     return (
       <ContextHub title={t("Impact preview")} actions={viewSwitch} width="wide">
         {client.impact ? (
-          <ImpactPreview key={place.term} source={client} initial={{ term: place.term }} />
+          <ImpactPreview
+            key={place.term}
+            source={client}
+            initial={{ term: place.term }}
+            applyNote={t(
+              "Applying a change arrives when the server owns governance changes. Until then a person applies it through a change set.",
+            )}
+          />
         ) : (
           <ChooseProject
             projects={projects.data ?? []}
@@ -181,6 +188,12 @@ export function ExplorerSection({
             actions={actionsFor}
             onSendBack={
               onSendBack && project ? (decision) => onSendBack(decision, project.id) : undefined
+            }
+            onRedraft={
+              project && api.redraftBlock && !source
+                ? (decision) =>
+                    api.redraftBlock!(ws, project.id, { decision: decision.ref.id }, { stream })
+                : undefined
             }
           />
         ) : (

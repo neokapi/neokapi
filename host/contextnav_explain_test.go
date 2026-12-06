@@ -144,6 +144,9 @@ func TestContextDecisionContextReconstructsTheDecisionsInstant(t *testing.T) {
 	require.NotNil(t, ans.Now)
 	assert.Equal(t, ans.Then.Fingerprint, ans.Now.Fingerprint, "nothing has moved since")
 	assert.Empty(t, ans.Changes)
+	wire, err := json.Marshal(ans)
+	require.NoError(t, err)
+	assert.Contains(t, string(wire), `"changes":[]`, "no change is an empty list on the wire, never null")
 	require.NotNil(t, ans.Then.Voice)
 	assert.Equal(t, before, storeDigest(t, a, p), "the decision context wrote nothing")
 

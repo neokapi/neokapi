@@ -7,7 +7,14 @@ import { EmptyState, cn } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { ContextDataSource } from "../source";
 import type { ScopeTuple } from "../scope";
-import type { MapTile, NavItem, NeighboursAnswer, RelationSubject, Shelf } from "../types";
+import type {
+  MapTile,
+  NavItem,
+  NeighboursAnswer,
+  RedraftResult,
+  RelationSubject,
+  Shelf,
+} from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
 import { BlockFocus } from "./BlockFocus";
 import { DecisionFocus } from "./DecisionFocus";
@@ -38,7 +45,7 @@ export interface FocusPageProps {
   /** Hand a decision back to a person, from its decided-under page. */
   onSendBack?: (decision: NavItem) => void;
   /** Draft a decision's translation again under the context now. */
-  onRedraft?: (decision: NavItem) => void;
+  onRedraft?: (decision: NavItem) => Promise<RedraftResult | void> | void;
   className?: string;
 }
 

@@ -14,33 +14,22 @@ const OPENS: ReadonlySet<FeedLink["screen"]> = new Set([
   "language",
 ]);
 
+/** Whether the app has the screen a feed link names. */
+export function canOpenFeedLink(link: FeedLink): boolean {
+  return OPENS.has(link.screen) && (link.screen !== "change_set" || !!link.id);
+}
+
 /**
- * A project's feed: how the project changed, newest first. List and detail at
- * full width. Each entry's link names a screen, and this route maps it to the
- * app's own: a push to the stream's languages, a run to Runs, a review summary
- * to the review session, a change set to its page under Context, a coverage
- * milestone to the languages.
+ * Opens the screen a feed entry's link names: a push to the stream's
+ * languages, a run to Runs, a review summary to the review session, a change
+ * set to its page under Context, a coverage milestone to the languages. Answers
+ * undefined for an entry whose link the app cannot open.
  */
-export function ProjectFeedRoute() {
-  const { projectId = "", stream = "main" } = useParams({ strict: false });
-  const { activeWorkspace } = useWorkspace();
-  const api = useApi();
+export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
   const navigate = useNavigate();
-  const ws = activeWorkspace?.slug ?? "";
-
-  const project = useQuery({
-    ...projectQueryOptions(api, ws, projectId, stream),
-    enabled: !!ws && !!projectId,
-  });
-
-  useEffect(() => {
-    if (activeWorkspace) {
-      document.title = `Activity · ${activeWorkspace.name} · Bowrain`;
-    }
-  }, [activeWorkspace]);
-
-  const open = useCallback(
+  return useCallback(
     (entry: FeedEntry) => {
+      if (!canOpenFeedLink(entry.link)) return;
       const params = { workspace: ws, projectId, stream: entry.link.stream || stream };
       switch (entry.link.screen) {
         case "stream":
@@ -65,6 +54,31 @@ export function ProjectFeedRoute() {
     },
     [navigate, ws, projectId, stream],
   );
+}
+
+/**
+ * A project's feed: how the project changed, newest first. A push, a review
+ * summary or a context change opens its own feed, the nodes it touched; any
+ * other entry opens the screen its link names.
+ */
+export function ProjectFeedRoute() {
+  const { projectId = "", stream = "main" } = useParams({ strict: false });
+  const { activeWorkspace } = useWorkspace();
+  const api = useApi();
+  const navigate = useNavigate();
+  const ws = activeWorkspace?.slug ?? "";
+  const open = useOpenFeedLink(ws, projectId, stream);
+
+  const project = useQuery({
+    ...projectQueryOptions(api, ws, projectId, stream),
+    enabled: !!ws && !!projectId,
+  });
+
+  useEffect(() => {
+    if (activeWorkspace) {
+      document.title = `Activity · ${activeWorkspace.name} · Bowrain`;
+    }
+  }, [activeWorkspace]);
 
   return (
     <PageContainer width="wide">
@@ -73,13 +87,22 @@ export function ProjectFeedRoute() {
         projectId={projectId}
         languages={project.data?.target_languages ?? []}
         onOpenLink={open}
+        onOpenTouched={
+          api.getFeedTouched
+            ? (entry) =>
+                void navigate({
+                  to: "/$workspace/p/$projectId/s/$stream/feed/$entry",
+                  params: { workspace: ws, projectId, stream, entry: entry.id },
+                })
+            : undefined
+        }
         onOpenLanguage={() =>
           void navigate({
             to: "/$workspace/p/$projectId/s/$stream/review",
             params: { workspace: ws, projectId, stream },
           })
         }
-        canOpen={(link) => OPENS.has(link.screen) && (link.screen !== "change_set" || !!link.id)}
+        canOpen={canOpenFeedLink}
       />
     </PageContainer>
   );

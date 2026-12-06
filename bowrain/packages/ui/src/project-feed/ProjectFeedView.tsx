@@ -38,6 +38,7 @@ import { Activity } from "../components/icons";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { FeedCard } from "./FeedCard";
+import { TOUCHING_KINDS } from "./FeedTouchedView";
 import { actorKindLabel, kindLabel, languageName } from "./labels";
 
 /** Entries per page. */
@@ -61,6 +62,12 @@ export interface ProjectFeedViewProps {
   onOpenLanguage?: (locale: string) => void;
   /** Whether the app has the screen a link names. Absent, every link opens. */
   canOpen?: (link: FeedLink) => boolean;
+  /**
+   * Opens an entry's own feed: what a push wrote, a review decided on, or a
+   * context change touched. Given, a card of those kinds opens it instead of
+   * the entry's link, which the entry's feed offers in turn.
+   */
+  onOpenTouched?: (entry: FeedEntry) => void;
 }
 
 function DayHeading({ daysAgo, date }: { daysAgo: number; date: Date }) {
@@ -81,6 +88,7 @@ export function ProjectFeedView({
   onOpenLink,
   onOpenLanguage,
   canOpen,
+  onOpenTouched,
 }: ProjectFeedViewProps) {
   const api = useApi();
   const [kinds, setKinds] = useState<FeedKind[]>([]);
@@ -114,6 +122,10 @@ export function ProjectFeedView({
   }, [feed.data]);
 
   const open = (entry: FeedEntry) => {
+    if (onOpenTouched && TOUCHING_KINDS.has(entry.kind)) {
+      onOpenTouched(entry);
+      return;
+    }
     if (!onOpenLink) return;
     if (entry.link.screen === "recipe_diff") return;
     if (canOpen && !canOpen(entry.link)) return;
