@@ -120,3 +120,43 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 	sort.Strings(f.SameTerms)
 	return f
 }
+
+// The impact question the faces and the server are asked: an added term rule
+// for the fixture's target language, which both venues can evaluate.
+const (
+	NavImpactTerm        = "berth"
+	NavImpactReplacement = "kaiplass"
+	NavImpactLocale      = "nb"
+)
+
+// NavImpactChange is the change the impact question proposes.
+func NavImpactChange() contextnav.Change {
+	return contextnav.Change{
+		Kind: contextnav.ChangeTermRule, Term: NavImpactTerm,
+		Replacement: NavImpactReplacement, Locale: NavImpactLocale,
+	}
+}
+
+// ImpactFacts is what the impact question answers about the fixture, in what
+// both venues hold alike: the collections the rule re-governs with their
+// translatable blocks, the token estimate of re-drafting each, and the
+// approvals it would make stale. The fingerprints themselves are left out:
+// the local store binds a voice the server does not hold.
+type ImpactFacts struct {
+	Evaluated    bool           `json:"evaluated"`
+	Changed      map[string]int `json:"changed"`
+	SourceTokens map[string]int `json:"source_tokens"`
+	WouldStale   int            `json:"would_stale"`
+}
+
+// ImpactFactsFrom projects an impact answer.
+func ImpactFactsFrom(a *contextnav.ImpactAnswer) ImpactFacts {
+	f := ImpactFacts{Evaluated: a.Evaluated, Changed: map[string]int{}, SourceTokens: map[string]int{}, WouldStale: a.Totals.WouldStale}
+	for _, s := range a.Scopes {
+		if s.Changed {
+			f.Changed[s.Collection] = s.Translatable
+			f.SourceTokens[s.Collection] = s.SourceTokens
+		}
+	}
+	return f
+}

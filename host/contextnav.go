@@ -43,12 +43,14 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		Scope:      ProjectScope(proj),
 		Placements: RecipePlacements(proj),
 		Venue:      "this project",
+		Governance: impactResolver{app: a, cmd: cmd, root: root, before: proj},
 	}
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.
 		src.Blocks = db.BlocksAutocommit()
 		if w := db.Work(); w != nil {
 			src.Decisions = ledgerIndex{work: w}
+			src.Approvals = ledgerTallies{work: w, proj: proj}
 		}
 		if g, gerr := a.ProjectGraph(ctx, root); gerr == nil {
 			src.Graph = g

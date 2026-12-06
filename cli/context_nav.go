@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+
 	"github.com/spf13/cobra"
 
 	"github.com/neokapi/neokapi/core/contextnav"
@@ -129,4 +131,84 @@ zero. The text output shows the largest tiles; --json lists every tile.`,
 	cmd.Flags().String("by", "", "how a named point is laid out: document (default) or kind")
 	AddProjectFlag(cmd)
 	return cmd
+}
+
+func newContextImpactCmd(a *App) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "impact",
+		Short: "Show what a governance change would do before you make it",
+		Long: `Show what one proposed change would do to the project, without making it:
+which collections it moves or re-governs, how many approvals would go stale
+because the context they were approved under would no longer be in force, and
+roughly how many tokens re-drafting them would take.
+
+Name one change:
+
+  --move <collection>=<profile/channel>   move a collection to another point
+  --voice <profile>=<voice>               bind another voice to a profile
+                                          (defaults=<voice> for defaults.voice,
+                                          pack:<name> for a starter pack)
+  --term-rule <term>=<replacement>        add a term rule, held under --scope
+                                          (a profile, default everywhere) for
+                                          --locale (default every target language)
+
+An approval goes stale when its governing context no longer matches the one in
+force, which is what the staleness gate in kapi verify checks. The token
+estimate prices each block as kapi up --plan does, before content-memory reuse.
+The recipe, the voice and the terms are changed in memory only.
+
+The text output is a summary. --json lists every collection and language.`,
+		Example: "  kapi context impact --move Docs=support/web\n" +
+			"  kapi context impact --voice support=plain\n" +
+			"  kapi context impact --term-rule berth=kai --locale nb --json",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			change, err := impactChangeFromFlags(cmd)
+			if err != nil {
+				return err
+			}
+			res, err := a.ContextImpact(CmdContext(cmd), cmd, change)
+			if err != nil {
+				return err
+			}
+			return output.Print(cmd, res)
+		},
+	}
+	cmd.Flags().String("move", "", "move a collection: <collection>=<profile/channel>")
+	cmd.Flags().String("voice", "", "bind a voice: <profile>=<voice>, or defaults=<voice>")
+	cmd.Flags().String("term-rule", "", "add a term rule: <term>=<replacement>")
+	cmd.Flags().String("scope", "", "with --term-rule: the profile the rule holds under")
+	cmd.Flags().String("locale", "", "with --term-rule: the target language of the replacement")
+	AddProjectFlag(cmd)
+	return cmd
+}
+
+// impactChangeFromFlags reads the one change the flags name.
+func impactChangeFromFlags(cmd *cobra.Command) (contextnav.Change, error) {
+	move, _ := cmd.Flags().GetString("move")
+	voice, _ := cmd.Flags().GetString("voice")
+	rule, _ := cmd.Flags().GetString("term-rule")
+	named := 0
+	for _, v := range []string{move, voice, rule} {
+		if v != "" {
+			named++
+		}
+	}
+	if named != 1 {
+		return contextnav.Change{}, errors.New("name one change: --move, --voice or --term-rule")
+	}
+	scope, _ := cmd.Flags().GetString("scope")
+	locale, _ := cmd.Flags().GetString("locale")
+	if rule == "" && (scope != "" || locale != "") {
+		return contextnav.Change{}, errors.New("--scope and --locale qualify --term-rule")
+	}
+	switch {
+	case move != "":
+		return contextnav.ParseMove(move)
+	case voice != "":
+		return contextnav.ParseVoiceChange(voice)
+	}
+	change, err := contextnav.ParseTermRule(rule)
+	change.Scope, change.Locale = scope, locale
+	return change, err
 }

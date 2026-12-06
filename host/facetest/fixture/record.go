@@ -27,6 +27,7 @@ type Answers struct {
 	Status        StatusFacts  `json:"status"`
 	Check         CheckFacts   `json:"check"`
 	Nav           NavFacts     `json:"nav"`
+	Impact        ImpactFacts  `json:"impact"`
 }
 
 // Findings is the recorded check findings, in their recorded order.

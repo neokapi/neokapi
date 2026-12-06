@@ -97,7 +97,7 @@ func (a *App) verifyStaleness(cmd Command, proj *project.KapiProject, root strin
 			return gate, false, berr
 		}
 		point := a.unitGovernancePoint(root, u)
-		want, ferr := current.at(point, u.Locale)
+		want, ferr := current.at(ctx, point, u.Locale)
 		if ferr != nil {
 			return gate, false, ferr
 		}
@@ -310,33 +310,27 @@ func (c *contextFingerprints) close() {
 	}
 }
 
-func (c *contextFingerprints) at(point project.GovernancePoint, locale string) (governingContext, error) {
+func (c *contextFingerprints) at(ctx context.Context, point project.GovernancePoint, locale string) (governingContext, error) {
 	key := [3]string{point.Collection, point.Path, locale}
 	if g, ok := c.cache[key]; ok {
 		return g, nil
 	}
 
-	p, _, found, err := c.app.ResolveVoiceProfile(CmdContext(c.cmd), c.proj, c.root, VoiceResolveOptions{
-		Store: c.store,
-		Point: point,
-	})
-	if err != nil {
-		return governingContext{}, err
-	}
-	if !found {
-		p = nil
-	}
 	source := c.source
 	if source == "" {
 		source = c.app.SourceLocale()
 	}
-	rules, err := c.app.resolveTermRules(c.cmd, source, locale, point)
+	var rc *project.ResolvedGovernance
+	if c.proj != nil {
+		var err error
+		if rc, err = c.proj.ResolveGovernanceFor(point); err != nil {
+			return governingContext{}, err
+		}
+	}
+	g, _, err := c.app.governingContextAt(ctx, c.cmd, c.proj, c.root, c.store, source, point, rc, locale, nil)
 	if err != nil {
 		return governingContext{}, err
 	}
-
-	id, version, fingerprint := coreprofile.GovernanceContext(p, rules)
-	g := governingContext{fingerprint: fingerprint, profileID: id, profileVersion: version}
 	c.cache[key] = g
 	return g, nil
 }

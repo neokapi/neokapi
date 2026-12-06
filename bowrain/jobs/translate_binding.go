@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
@@ -123,12 +124,24 @@ func BuildTranslateConfig(ctx context.Context, b TranslateBinding) tools.AITrans
 // The value is empty when no voice or terms apply. Resolution is best-effort:
 // unavailable stores are omitted without failing the decision.
 func (b TranslateBinding) GoverningFingerprint(ctx context.Context) string {
+	return b.GoverningFingerprintAt(ctx, b.Collection(ctx), nil)
+}
+
+// GoverningFingerprintAt is GoverningFingerprint for content in a collection
+// the caller already holds, with extra term rules after the ones in force. An
+// impact question asks it with a proposed rule as extra and discards the
+// answer, so the fingerprint it predicts is the one an approval would record
+// once the rule is in force.
+func (b TranslateBinding) GoverningFingerprintAt(ctx context.Context, col *store.Collection, extra []coreprofile.TermRule) string {
 	var source model.LocaleID
 	if b.Project != nil {
 		source = b.Project.DefaultSourceLanguage
 	}
-	col := b.Collection(ctx)
-	_, _, fingerprint := coreprofile.GovernanceContext(b.VoiceProfile(ctx, col), b.termRules(ctx, source))
+	rules := b.termRules(ctx, source)
+	if len(extra) > 0 {
+		rules = append(slices.Clone(rules), extra...)
+	}
+	_, _, fingerprint := coreprofile.GovernanceContext(b.VoiceProfile(ctx, col), rules)
 	return fingerprint
 }
 

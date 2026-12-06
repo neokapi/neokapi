@@ -10,7 +10,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/check"
@@ -998,13 +997,6 @@ func planMemoryExactHit(ctx context.Context, tm memory.ContentMemory, b *model.B
 	return matches[0].Entry.VariantText(target) != ""
 }
 
-// EstimateTokens approximates the token count of a text as chars/4 (rounded
-// up), the widely used chars-per-token rule of thumb. The AI providers here
-// expose no tokenizer, so a real count is not available without a call.
-func EstimateTokens(text string) int {
-	chars := utf8.RuneCountInString(text)
-	if chars == 0 {
-		return 0
-	}
-	return (chars + 3) / 4
-}
+// EstimateTokens approximates the token count of a text as chars/4, rounded
+// up (tool.EstimateTokens, the one pricing rule for pending work).
+func EstimateTokens(text string) int { return tool.EstimateTokens(text) }

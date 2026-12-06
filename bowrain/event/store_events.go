@@ -723,6 +723,17 @@ func (s *EventEmittingStore) TallyDecisionBasis(ctx context.Context, projectID, 
 	return ds.TallyDecisionBasis(ctx, projectID, stream)
 }
 
+// TallyGoverningBases forwards the optional GoverningTallier capability. A
+// store without it holds no ledger to grade, the answer a project with no
+// approvals gives.
+func (s *EventEmittingStore) TallyGoverningBases(ctx context.Context, projectID, stream string) ([]store.GoverningBasisTally, error) {
+	gt, ok := s.inner.(store.GoverningTallier)
+	if !ok {
+		return nil, nil
+	}
+	return gt.TallyGoverningBases(ctx, projectID, stream)
+}
+
 // RecordDraftBases forwards the optional DecisionStore capability. A store
 // that keeps no ledger has no row to stamp, and the loop it serves reads the
 // silence as "no draft recorded", which costs a re-draft and nothing else.

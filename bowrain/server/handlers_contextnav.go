@@ -25,6 +25,7 @@ func (s *Server) registerContextNavRoutes(g *echo.Group) {
 	g.GET("/:id/context/neighbours", s.HandleContextNeighbours)
 	g.GET("/:id/context/similar", s.HandleContextSimilar)
 	g.GET("/:id/context/map", s.HandleContextMap)
+	g.GET("/:id/context/impact", s.HandleContextImpact)
 }
 
 // navSources opens the navigation sources for the request's project.

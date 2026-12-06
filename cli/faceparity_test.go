@@ -88,6 +88,15 @@ func TestFaceParity_CLIMatchesTheRecord(t *testing.T) {
 		verb(ans.SameTerms, "similar", "block:"+facefixture.NavBlockKey(t, doc), "--mode", "terms")
 		assert.Equal(t, want.Nav, facefixture.NavFactsFrom(ans))
 	})
+
+	t.Run("context impact", func(t *testing.T) {
+		raw := runVerb(t, &App{}, NewContextCmd, "context", "impact",
+			"--term-rule", facefixture.NavImpactTerm+"="+facefixture.NavImpactReplacement,
+			"--locale", facefixture.NavImpactLocale, "--json")
+		var ans contextnav.ImpactAnswer
+		require.NoError(t, json.Unmarshal([]byte(raw), &ans), "impact --json is a structured document")
+		assert.Equal(t, want.Impact, facefixture.ImpactFactsFrom(&ans))
+	})
 }
 
 // Status is driven separately: the verb declares its own --json, and it is one

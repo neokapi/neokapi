@@ -418,6 +418,17 @@ next, and `relation` with `offset` pages one shelf. `context_similar` takes a
 names in `unavailable` each health measure the project cannot answer. All three
 read and record nothing. They were added in one additive change.
 
+`context_impact`, in parity with `kapi context impact` and served in the same
+`explore` set, says what a proposed governance change would do without making
+it. It takes a `kind` (`move` with `collection` and `to`, `voice` with
+`product` and `voice`, or `term_rule` with `term`, `replacement` and optional
+`scope` and `locale`) and returns `evaluated`, one entry in `scopes` per
+collection with its `before` and `after` point and voice and, per language,
+`would_stale`, `already_stale`, `unstamped` and `token_estimate`, then
+`totals`. A kind the project cannot evaluate returns `evaluated: false` with
+the reason in `unsupported`. It reads and records nothing. It was added in one
+additive change.
+
 The registry tools on that surface are exactly the CLI-visible ones: a built-in tool appears under `kapi exec`, in `kapi tools list`, and as an MCP tool when it registers a config factory and does not declare itself internal (`registry.ToolRegistry.CLITools`). Wiring a factory for a tool that lacked one is therefore an additive surface change: it adds the tool to all three at once, and the snapshot moves. `whitespace-correct` gained one this way, and `dnt-check`, `placeholder-check`, `xml-validation`, `create-target`, `remove-target`, `inline-codes-remove` and `external-command` followed.
 
 The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a project connected to a server the run happens at that venue by default (the same decision the command makes) and `local` runs the loop on this machine, pushing the results afterwards.

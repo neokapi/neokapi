@@ -162,7 +162,7 @@ func TestStalenessGate_ConvergenceRecordsWhatGovernedIt(t *testing.T) {
 	fps, err := newContextFingerprints(a, fpsCmd, proj, root)
 	require.NoError(t, err)
 	defer fps.close()
-	want, err := fps.at(a.unitGovernancePoint(root, units[0]), units[0].Locale)
+	want, err := fps.at(t.Context(), a.unitGovernancePoint(root, units[0]), units[0].Locale)
 	require.NoError(t, err)
 	require.NotEmpty(t, want.fingerprint, "a governed project stamps a fingerprint")
 

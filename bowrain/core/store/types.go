@@ -985,6 +985,25 @@ type DecisionStore interface {
 	ListDraftBases(ctx context.Context, projectID, stream string) ([]DraftBasis, error)
 }
 
+// GoverningTallier is the optional capability of a decision store that grades
+// its approvals by the governing context they were made under, for an impact
+// question (core/contextnav.Impact). Both persistent stores implement it.
+type GoverningTallier interface {
+	// TallyGoverningBases counts the stream's approvals per (item, variant,
+	// governing fingerprint), in one grouped query, over the units the store
+	// holds a translatable block for, as TallyDecisionBasis counts them.
+	TallyGoverningBases(ctx context.Context, projectID, stream string) ([]GoverningBasisTally, error)
+}
+
+// GoverningBasisTally counts the approvals on one item in one variant that
+// were made under one governing fingerprint (UnitDecision.GoverningFingerprint).
+type GoverningBasisTally struct {
+	ItemName    string
+	Variant     string
+	Fingerprint string
+	Approvals   int
+}
+
 // UnitDecisionReader reads a unit's latest decision. It is separate from
 // DecisionStore so review surfaces can fetch one row without reading the
 // project's full ledger. Both persistent stores implement this optional

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T14:40:08Z",
+  "generatedAt": "2026-12-06T15:30:36Z",
   "commands": [
     {
       "id": "add",
@@ -710,6 +710,58 @@
         "kapi context atlas",
         "kapi context atlas --json \u003e atlas.json",
         "kapi context atlas --all-projects --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.impact",
+      "path": [
+        "context",
+        "impact"
+      ],
+      "use": "impact",
+      "short": "▒ Šĥöŵ ŵĥàţ à ĝöṽéŕñàñçé çĥàñĝé ŵöüļđ đö ƃéƒöŕé ýöü ḿàķé îţ ▒",
+      "long": "▒ Šĥöŵ ŵĥàţ öñé þŕöþöšéđ çĥàñĝé ŵöüļđ đö ţö ţĥé þŕöĵéçţ, ŵîţĥöüţ ḿàķîñĝ îţ:\nŵĥîçĥ çöļļéçţîöñš îţ ḿöṽéš öŕ ŕé-ĝöṽéŕñš, ĥöŵ ḿàñý àþþŕöṽàļš ŵöüļđ ĝö šţàļé\nƃéçàüšé ţĥé çöñţéẋţ ţĥéý ŵéŕé àþþŕöṽéđ üñđéŕ ŵöüļđ ñö ļöñĝéŕ ƃé îñ ƒöŕçé, àñđ\nŕöüĝĥļý ĥöŵ ḿàñý ţöķéñš ŕé-đŕàƒţîñĝ ţĥéḿ ŵöüļđ ţàķé.\n\nÑàḿé öñé çĥàñĝé:\n\n  --ḿöṽé \u003ccollection\u003e=\u003cþŕöƒîļé/çĥàññéļ\u003e   ḿöṽé à çöļļéçţîöñ ţö àñöţĥéŕ þöîñţ\n  --ṽöîçé \u003cprofile\u003e=\u003cvoice\u003e               ƃîñđ àñöţĥéŕ ṽöîçé ţö à þŕöƒîļé\n                                          (đéƒàüļţš=\u003cvoice\u003e ƒöŕ đéƒàüļţš.ṽöîçé,\n                                          þàçķ:\u003cname\u003e ƒöŕ à šţàŕţéŕ þàçķ)\n  --ţéŕḿ-ŕüļé \u003cterm\u003e=\u003creplacement\u003e        àđđ à ţéŕḿ ŕüļé, ĥéļđ üñđéŕ --šçöþé\n                                          (à þŕöƒîļé, đéƒàüļţ éṽéŕýŵĥéŕé) ƒöŕ\n                                          --ļöçàļé (đéƒàüļţ éṽéŕý ţàŕĝéţ ļàñĝüàĝé)\n\nÀñ àþþŕöṽàļ ĝöéš šţàļé ŵĥéñ îţš ĝöṽéŕñîñĝ çöñţéẋţ ñö ļöñĝéŕ ḿàţçĥéš ţĥé öñé îñ\nƒöŕçé, ŵĥîçĥ îš ŵĥàţ ţĥé šţàļéñéšš ĝàţé îñ ķàþî ṽéŕîƒý çĥéçķš. Ţĥé ţöķéñ\néšţîḿàţé þŕîçéš éàçĥ ƃļöçķ àš ķàþî üþ --þļàñ đöéš, ƃéƒöŕé çöñţéñţ-ḿéḿöŕý ŕéüšé.\nŢĥé ŕéçîþé, ţĥé ṽöîçé àñđ ţĥé ţéŕḿš àŕé çĥàñĝéđ îñ ḿéḿöŕý öñļý.\n\nŢĥé ţéẋţ öüţþüţ îš à šüḿḿàŕý. --ĵšöñ ļîšţš éṽéŕý çöļļéçţîöñ àñđ ļàñĝüàĝé. ▒",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "locale",
+          "usage": "▒ ŵîţĥ --ţéŕḿ-ŕüļé: ţĥé ţàŕĝéţ ļàñĝüàĝé öƒ ţĥé ŕéþļàçéḿéñţ ▒",
+          "type": "string"
+        },
+        {
+          "name": "move",
+          "usage": "▒ ḿöṽé à çöļļéçţîöñ: \u003ccollection\u003e=\u003cþŕöƒîļé/çĥàññéļ\u003e ▒",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "usage": "▒ ŵîţĥ --ţéŕḿ-ŕüļé: ţĥé þŕöƒîļé ţĥé ŕüļé ĥöļđš üñđéŕ ▒",
+          "type": "string"
+        },
+        {
+          "name": "term-rule",
+          "usage": "▒ àđđ à ţéŕḿ ŕüļé: \u003cterm\u003e=\u003creplacement\u003e ▒",
+          "type": "string"
+        },
+        {
+          "name": "voice",
+          "usage": "▒ ƃîñđ à ṽöîçé: \u003cprofile\u003e=\u003cvoice\u003e, öŕ đéƒàüļţš=\u003cvoice\u003e ▒",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context impact --move Docs=support/web",
+        "kapi context impact --voice support=plain",
+        "kapi context impact --term-rule berth=kai --locale nb --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

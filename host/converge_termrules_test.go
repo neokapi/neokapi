@@ -217,7 +217,7 @@ func TestConverge_ProducerAndStalenessGateResolveOneContext(t *testing.T) {
 			"the run handed its %s tools the rules this set carries", u.Locale)
 		_, _, produced := coreprofile.GovernanceContext(b.profile, b.termRules)
 
-		want, ferr := fps.at(a.unitGovernancePoint(root, u), u.Locale)
+		want, ferr := fps.at(t.Context(), a.unitGovernancePoint(root, u), u.Locale)
 		require.NoError(t, ferr)
 		require.NotEmpty(t, want.fingerprint)
 		assert.Equal(t, want.fingerprint, produced,

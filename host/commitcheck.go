@@ -115,7 +115,7 @@ func (c *commitCheck) Check(ctx context.Context, changes []change.EditionChange)
 		}
 	}
 
-	fingerprint, err := c.fingerprint(in, res, passes)
+	fingerprint, err := c.fingerprint(ctx, in, res, passes)
 	if err != nil {
 		return nil, "", err
 	}
@@ -444,7 +444,7 @@ func commitFinding(d check.Diagnostic, at change.Ref) change.Finding {
 // fingerprints in sorted order, which a reader of the record recomputes from
 // the documents and languages of its transitions. Ungoverned editions add
 // nothing, and a change set none of whose editions are governed has none.
-func (c *commitCheck) fingerprint(in commitProject, res *checkResolution, passes []*commitPass) (string, error) {
+func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *checkResolution, passes []*commitPass) (string, error) {
 	if in.proj == nil {
 		return "", nil
 	}
@@ -473,7 +473,7 @@ func (c *commitCheck) fingerprint(in commitProject, res *checkResolution, passes
 		key := governed{rc.Profile, rc.Channel, string(p.locale)}
 		fp, ok := resolved[key]
 		if !ok {
-			g, err := current.at(point, string(p.locale))
+			g, err := current.at(ctx, point, string(p.locale))
 			if err != nil {
 				return "", err
 			}

@@ -342,24 +342,20 @@ func (s *PostgresStore) GetUnitDecision(ctx context.Context, projectID, stream, 
 }
 
 // TallyDecisionBasis implements platstore.DecisionStore. The basis a decision
-// blessed and the block's source revision are taken the same way
-// (venue.SourceRevision), so grading is an equality join on (project, item,
-// unit → source_id). Only translatable blocks that the store holds are
-// counted, as in the dashboard's denominators.
+// blessed and the block's source revision are both venue.SourceRevision, so
+// grading is an equality join on (project, item, unit → source_id), over the
+// translatable blocks the store holds.
 //
 // A decision is stale when its basis names another revision than the block's
-// source revision (platstore.BasisStale), and unknown when it names none.
+// (platstore.BasisStale), and unknown when it names none.
 //
 // Owed is a stale decision whose row records no draft against the current
-// source, on a unit that carries a target for the variant, so the count stays
-// inside the translated denominator it is subtracted from.
+// source, on a unit that carries a target for the variant.
 //
-// RejectedOwed reads the verdict beside the basis: a rejection of a
-// translation of the source the block still carries owes the unit a fresh
-// draft, and the draft mark says whether the loop has made one. Stale
-// rejections are left out, so the two counts stay disjoint. A unit held at the
-// stop (platstore.RejectionTally.Holds) is a person's to write and owes the
-// loop nothing.
+// RejectedOwed counts rejections of a translation of the source the block
+// still carries that no draft has answered yet. Stale rejections are left out,
+// so the two counts stay disjoint, and a unit held at the stop
+// (platstore.RejectionTally.Holds) owes the loop nothing.
 func (s *PostgresStore) TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]platstore.DecisionBasisTally, error) {
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
@@ -428,6 +424,38 @@ func (s *PostgresStore) TallyDecisionBasis(ctx context.Context, projectID, strea
 		out = platstore.AddDerivedStale(out, item, variant, n)
 	}
 	return out, derived.Err()
+}
+
+// TallyGoverningBases implements platstore.GoverningTallier: one grouped read
+// of the stream's approvals by item, variant and the governing fingerprint
+// each recorded, over the translatable blocks the store holds, joined as
+// TallyDecisionBasis joins them.
+func (s *PostgresStore) TallyGoverningBases(ctx context.Context, projectID, stream string) ([]platstore.GoverningBasisTally, error) {
+	stream = storeutil.DefaultStream(stream)
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT d.item_name, d.variant, d.governing_fingerprint, COUNT(*)
+		 FROM unit_decisions d
+		 JOIN blocks b ON b.project_id = d.project_id
+			AND b.stream = d.stream
+			AND b.item_id = d.item_id
+			AND b.source_id = d.unit
+		 WHERE d.project_id=$1 AND d.stream=$2 AND d.review_state=$3 AND b.translatable
+		 GROUP BY d.item_name, d.variant, d.governing_fingerprint
+		 ORDER BY d.item_name, d.variant, d.governing_fingerprint`,
+		projectID, stream, venue.ReviewStateApproved)
+	if err != nil {
+		return nil, fmt.Errorf("tally governing bases: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.GoverningBasisTally
+	for rows.Next() {
+		var t platstore.GoverningBasisTally
+		if err := rows.Scan(&t.ItemName, &t.Variant, &t.Fingerprint, &t.Approvals); err != nil {
+			return nil, fmt.Errorf("scan governing basis tally: %w", err)
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }
 
 // RecordDraftBases implements platstore.DecisionStore. One UPDATE per unit,

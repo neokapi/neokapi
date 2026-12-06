@@ -2226,17 +2226,8 @@ func ToolAccepts(s *schema.ComponentSchema, cap string) bool {
 // Returns the zero selection (with nil error) when there is no project and no
 // flag, so callers fall through to the tool's default (no vocabulary).
 func (a *App) ResolveTermsStore(cmd Command, point project.GovernancePoint) (StoreSelection, error) {
-	if cmd != nil {
-		if tbValue, _ := cmd.Flags().GetString("termstore"); tbValue != "" {
-			if strings.ContainsAny(tbValue, "/\\") || strings.HasSuffix(tbValue, ".db") {
-				return StoreSelection{Path: tbValue, Explicit: true}, nil
-			}
-			path, err := resolveNamedResource("terms", tbValue)
-			if err != nil {
-				return StoreSelection{}, fmt.Errorf("resolve terms %q: %w", tbValue, err)
-			}
-			return StoreSelection{Path: path, Explicit: true}, nil
-		}
+	if sel, ok, err := explicitTermsStore(cmd); ok || err != nil {
+		return sel, err
 	}
 
 	projectPath, err := ResolveProjectPath(cmd)
@@ -2249,6 +2240,41 @@ func (a *App) ResolveTermsStore(cmd Command, point project.GovernancePoint) (Sto
 	if lerr != nil {
 		return StoreSelection{}, fmt.Errorf("load project for terms: %w", lerr)
 	}
+	return termsStoreAt(proj, root, point)
+}
+
+// termsStoreIn is ResolveTermsStore over a recipe the caller already holds,
+// which may be an in-memory copy that differs from the file.
+func termsStoreIn(cmd Command, proj *project.KapiProject, root string, point project.GovernancePoint) (StoreSelection, error) {
+	if sel, ok, err := explicitTermsStore(cmd); ok || err != nil {
+		return sel, err
+	}
+	return termsStoreAt(proj, root, point)
+}
+
+// explicitTermsStore is the store an explicit --termstore names, and whether
+// the command names one.
+func explicitTermsStore(cmd Command) (StoreSelection, bool, error) {
+	if cmd == nil {
+		return StoreSelection{}, false, nil
+	}
+	tbValue, _ := cmd.Flags().GetString("termstore")
+	if tbValue == "" {
+		return StoreSelection{}, false, nil
+	}
+	if strings.ContainsAny(tbValue, "/\\") || strings.HasSuffix(tbValue, ".db") {
+		return StoreSelection{Path: tbValue, Explicit: true}, true, nil
+	}
+	path, err := resolveNamedResource("terms", tbValue)
+	if err != nil {
+		return StoreSelection{}, true, fmt.Errorf("resolve terms %q: %w", tbValue, err)
+	}
+	return StoreSelection{Path: path, Explicit: true}, true, nil
+}
+
+// termsStoreAt is the recipe's half of ResolveTermsStore: the `termstore:` of
+// the profile governing the point, else the project's own store.
+func termsStoreAt(proj *project.KapiProject, root string, point project.GovernancePoint) (StoreSelection, error) {
 	rc, rerr := proj.ResolveGovernanceFor(point)
 	if rerr != nil {
 		return StoreSelection{}, rerr
@@ -2340,9 +2366,36 @@ func (a *App) ResolveTermRulesFor(cmd Command, targetLang string, point project.
 // reading the App's, which a long-lived App holds for whichever project
 // resolved one last.
 func (a *App) resolveTermRules(cmd Command, source, targetLang string, point project.GovernancePoint) ([]coreprofile.TermRule, error) {
-	concepts, err := a.projectConcepts(cmd, point)
-	if err != nil || len(concepts) == 0 {
+	sel, err := a.ResolveTermsStore(cmd, point)
+	if err != nil {
 		return nil, err
+	}
+	return a.termRulesFor(cmd, sel, source, targetLang, point)
+}
+
+// resolveTermRulesIn is resolveTermRules over a recipe the caller already
+// holds, which may be an in-memory copy that differs from the file (an impact
+// question applies a proposed change to one and discards it).
+func (a *App) resolveTermRulesIn(cmd Command, proj *project.KapiProject, root, source, targetLang string, point project.GovernancePoint) ([]coreprofile.TermRule, error) {
+	sel, err := termsStoreIn(cmd, proj, root, point)
+	if err != nil {
+		return nil, err
+	}
+	return a.termRulesFor(cmd, sel, source, targetLang, point)
+}
+
+// termRulesFor derives the term rules from the concepts that hold at a point
+// in the store a selection names.
+func (a *App) termRulesFor(cmd Command, sel StoreSelection, source, targetLang string, point project.GovernancePoint) ([]coreprofile.TermRule, error) {
+	concepts, _, err := a.selectionConcepts(cmd, sel)
+	if err != nil {
+		return nil, err
+	}
+	if !zeroPoint(point) {
+		concepts = sel.Holding(concepts)
+	}
+	if len(concepts) == 0 {
+		return nil, nil
 	}
 
 	target := model.LocaleID(targetLang)
@@ -2400,6 +2453,12 @@ func (a *App) storeConcepts(cmd Command, point project.GovernancePoint) ([]sqlte
 	if err != nil {
 		return nil, StoreSelection{}, err
 	}
+	return a.selectionConcepts(cmd, sel)
+}
+
+// selectionConcepts reads every concept in the terms store a selection names,
+// and returns the selection beside them.
+func (a *App) selectionConcepts(cmd Command, sel StoreSelection) ([]sqlterms.Concept, StoreSelection, error) {
 	ctx := CmdContext(cmd)
 	memo := conceptMemoOf(ctx)
 	if sel.InProject() {
