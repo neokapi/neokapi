@@ -106,14 +106,10 @@ func (n *nav) block(ctx context.Context, key string, ans *NeighboursAnswer) erro
 	if cat == nil {
 		return fmt.Errorf("contextnav: %s cannot read a block by its key", n.src.venue())
 	}
-	listed, _, err := cat.ListBlocks(ctx, blockstore.ListQuery{Hashes: []string{key}, Limit: 1})
+	b, collection, err := blockByKey(ctx, cat, key)
 	if err != nil {
 		return err
 	}
-	if len(listed) == 0 {
-		return fmt.Errorf("%w: block %s", ErrNotFound, key)
-	}
-	b, collection := listed[0].Block, listed[0].Collection
 	ans.Subject = n.src.blockItem(b, collection)
 	place := n.src.placementOf(collection)
 
@@ -504,18 +500,9 @@ func (n *nav) decision(ctx context.Context, id string, ans *NeighboursAnswer) er
 	if err != nil {
 		return fmt.Errorf("contextnav: %w", err)
 	}
-	if n.src.Decisions == nil {
-		return fmt.Errorf("contextnav: %s does not read its decision ledger here", n.src.venue())
-	}
-	ds, err := n.src.Decisions.DecisionsOn(ctx, document, unit)
+	d, err := n.src.decisionOf(ctx, document, unit, variant)
 	if err != nil {
 		return err
-	}
-	var d *Decision
-	for i := range ds {
-		if ds[i].Variant == variant {
-			d = &ds[i]
-		}
 	}
 	if d == nil {
 		return fmt.Errorf("%w: decision %s", ErrNotFound, id)

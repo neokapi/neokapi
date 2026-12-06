@@ -523,29 +523,11 @@ type GovernancePoint struct {
 // same resolution for every collection and every item at load, so a project
 // that loaded cleanly has no failure left here.
 func (p *KapiProject) ResolveGovernanceFor(pt GovernancePoint) (*ResolvedGovernance, error) {
-	ladder, err := p.governanceLadder(pt)
+	trace, err := p.TraceGovernance(pt)
 	if err != nil {
 		return nil, err
 	}
-	var skipped *GovernanceFallback
-	for _, ref := range ladder {
-		rc := p.governanceAt(ref)
-		if pt.At.IsZero() || rc.ActiveAt(pt.At) {
-			if skipped != nil {
-				skipped.Governing = rc.Profile
-				rc.Fallback = skipped
-			}
-			p.constrain(rc, pt)
-			return rc, nil
-		}
-		if skipped == nil {
-			skipped = newGovernanceFallback(rc, pt.At)
-		}
-	}
-	rc := p.governanceAt(ChannelRef{})
-	rc.Fallback = skipped
-	p.constrain(rc, pt)
-	return rc, nil
+	return trace.Resolved, nil
 }
 
 // constrain layers the constraints declared along the point's path onto rc,
@@ -622,10 +604,11 @@ func (p *KapiProject) ResolveGovernanceForPath(relPath string) (*ResolvedGoverna
 	return p.ResolveGovernanceFor(GovernancePoint{Path: relPath})
 }
 
-// governanceLadder returns the channel references that could govern a point,
-// finest first, with duplicates collapsed: an item that repeats its
-// collection's channel names one binding, not two.
-func (p *KapiProject) governanceLadder(pt GovernancePoint) ([]ChannelRef, error) {
+// governanceLadder returns the bindings that could govern a point, finest
+// first, each with the recipe key that declared it, and with duplicates
+// collapsed: an item that repeats its collection's channel names one binding,
+// not two, and the finer key is the one reported.
+func (p *KapiProject) governanceLadder(pt GovernancePoint) ([]declaredRung, error) {
 	if pt.Profile != "" {
 		if _, ok := p.Profiles[pt.Profile]; !ok {
 			return nil, fmt.Errorf("profile %q is not declared by this project (declared: %s)",
@@ -633,51 +616,68 @@ func (p *KapiProject) governanceLadder(pt GovernancePoint) ([]ChannelRef, error)
 		}
 		// A profile names one rung and no channel: there is no location under it
 		// to refine the answer with.
-		return []ChannelRef{{Profile: pt.Profile}}, nil
+		return []declaredRung{{ref: ChannelRef{Profile: pt.Profile}, field: "profiles." + pt.Profile}}, nil
 	}
 	declared, subject, err := p.declaredChannelsFor(pt)
 	if err != nil {
 		return nil, err
 	}
-	var ladder []ChannelRef
-	for _, ch := range declared {
-		if ch == "" {
+	var ladder []declaredRung
+	for _, d := range declared {
+		if d.channel == "" {
 			continue
 		}
-		ref, rerr := p.ResolveChannel(ch)
+		ref, rerr := p.ResolveChannel(d.channel)
 		if rerr != nil {
 			return nil, fmt.Errorf("%s: %w", subject, rerr)
 		}
-		if len(ladder) > 0 && ladder[len(ladder)-1] == ref {
+		if len(ladder) > 0 && ladder[len(ladder)-1].ref == ref {
 			continue
 		}
-		ladder = append(ladder, ref)
+		ladder = append(ladder, declaredRung{ref: ref, field: d.field})
 	}
 	return ladder, nil
+}
+
+// declaredRung is one binding a point declares: the channel it resolved to and
+// the recipe key that declared it.
+type declaredRung struct {
+	ref   ChannelRef
+	field string
+}
+
+// declaredChannel is one `channel:` reference a point declares, unresolved,
+// with the recipe key it is written under.
+type declaredChannel struct {
+	channel string
+	field   string
 }
 
 // declaredChannelsFor returns the `channel:` references a point declares, finest
 // first, together with the recipe subject to name in an error. The item and
 // collection come from pointAt; a point for a file's comments starts from the
 // item's `comments.channel`, then `defaults.comments.channel`.
-func (p *KapiProject) declaredChannelsFor(pt GovernancePoint) ([]string, string, error) {
-	var declared []string
+func (p *KapiProject) declaredChannelsFor(pt GovernancePoint) ([]declaredChannel, string, error) {
+	var declared []declaredChannel
 	subject := ""
 	if pt.Comments {
-		declared, subject = []string{p.Defaults.Comments.Channel}, "defaults.comments"
+		declared, subject = []declaredChannel{{p.Defaults.Comments.Channel, "defaults.comments.channel"}}, "defaults.comments"
 	}
 	item, i := p.pointAt(pt)
 	if i < 0 {
 		return declared, subject, nil
 	}
 	coll := &p.Collections[i]
+	collField := fmt.Sprintf("collections[%d].channel", i)
 	if item == nil {
-		return append(declared, coll.Channel), collectionSubject(i, coll.Name), nil
+		return append(declared, declaredChannel{coll.Channel, collField}), collectionSubject(i, coll.Name), nil
 	}
+	itemField := fmt.Sprintf("collections[%d].content[%s]", i, item.Path)
 	if pt.Comments {
-		declared = append([]string{item.Comments.Channel}, declared...)
+		declared = append([]declaredChannel{{item.Comments.Channel, itemField + ".comments.channel"}}, declared...)
 	}
-	return append(declared, item.Channel, coll.Channel), collectionSubject(i, coll.Name), nil
+	return append(declared, declaredChannel{item.Channel, itemField + ".channel"}, declaredChannel{coll.Channel, collField}),
+		collectionSubject(i, coll.Name), nil
 }
 
 // pointAt returns the content item and the collection a point sits in. A path

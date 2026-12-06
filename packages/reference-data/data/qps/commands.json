@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T16:31:39Z",
+  "generatedAt": "2026-12-06T16:49:45Z",
   "commands": [
     {
       "id": "add",
@@ -710,6 +710,64 @@
         "kapi context atlas",
         "kapi context atlas --json \u003e atlas.json",
         "kapi context atlas --all-projects --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.decision",
+      "path": [
+        "context",
+        "decision"
+      ],
+      "use": "decision \u003cdecision:document|unit|variant\u003e",
+      "short": "▒ Šĥöŵ ţĥé çöñţéẋţ à đéçîšîöñ ŵàš ḿàđé îñ, àñđ ŵĥàţ çĥàñĝéđ šîñçé ▒",
+      "long": "▒ Šĥöŵ ţĥé çöñţéẋţ à ŕéçöŕđéđ đéçîšîöñ ŵàš ḿàđé îñ: ţĥé þöîñţ, ţĥé ṽöîçé þŕöƒîļé\nàñđ ţĥé ţéŕḿ ŕüļéš ţĥàţ ĝöṽéŕñéđ îţš ƃļöçķ ŵĥéñ ţĥé đéçîšîöñ ŵàš ŕéçöŕđéđ,\nŕéçöñšţŕüçţéđ ƒŕöḿ ţĥé þŕöĵéçţ'š öþéŕàţîöñ ļöĝ, ƃéšîđé ţĥé çöñţéẋţ ñöŵ.\n\nŢĥé ŕéçöñšţŕüçţîöñ îš çĥéçķéđ àĝàîñšţ ţĥé ƒîñĝéŕþŕîñţ ţĥé đéçîšîöñ ŕéçöŕđéđ,\nàñđ ŕéþöŕţéđ àš ḿàţçĥéš, đîƒƒéŕš öŕ üñŕéçöŕđéđ. Ţĥéñ çöḿé ţĥé çĥàñĝéš šîñçé,\nàñđ ţĥé çöñţéẋţ öþéŕàţîöñš ŕéçöŕđéđ àƒţéŕ ţĥé đéçîšîöñ.\n\nÑàḿé à đéçîšîöñ àš ķàþî çöñţéẋţ ñéîĝĥƃöüŕš ļîšţš îţ. Ţĥé ţéẋţ öüţþüţ îš à\nšüḿḿàŕý; --ĵšöñ ļîšţš éṽéŕý çĥàñĝé. ▒",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "limit",
+          "usage": "▒ çĥàñĝéš àñđ öþéŕàţîöñš ļîšţéđ ▒",
+          "default": "10",
+          "type": "int"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context decision 'decision:app/en.json|berth|nb'",
+        "kapi context decision 'decision:app/en.json|berth|nb' --json"
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.explain",
+      "path": [
+        "context",
+        "explain"
+      ],
+      "use": "explain \u003cblock:key | path\u003e",
+      "short": "▒ Šĥöŵ ĥöŵ ĝöṽéŕñàñçé ŕéšöļṽéđ ƒöŕ à ƃļöçķ öŕ à ƒîļé ▒",
+      "long": "▒ Šĥöŵ ĥöŵ ţĥé þŕöĵéçţ'š ĝöṽéŕñàñçé ŕéšöļṽéđ ƒöŕ öñé ƃļöçķ öŕ öñé ƒîļé, àšþéçţ\nƃý àšþéçţ: ţĥé ļàýéŕš çĥéçķéđ ƒŕöḿ ţĥé ƒîñéšţ ţö ţĥé þŕöĵéçţ đéƒàüļţ, ţĥé\nƃîñđîñĝ ţĥàţ ŵöñ àñđ îţš ṽàļîđîţý ŵîñđöŵ.\n\n  ṽöîçé        ţĥé ṽöîçé þŕöƒîļé ƃöüñđ àţ ţĥé þöîñţ\n  ţéŕḿš        ţĥé ţéŕḿš šţöŕé ţĥàţ àþþļîéš ţĥéŕé\n  çöñšţŕàîñţš  ţĥé ļéñĝţĥ àñđ ḿöđàļîţý çöñšţŕàîñţ, ļàýéŕéđ ƒŕöḿ éṽéŕý ķéý\n               ţĥàţ šéţš öñé\n  šþàñ ŕüļéš   ñöţ ƃüîļţ ýéţ\n\nÀ ƃļöçķ ŕéšöļṽéš ţĥŕöüĝĥ îţš ƒîļé. ķàþî çöñţéẋţ \u003cpath\u003e --éẋþļàîñ ŕéþöŕţš ţĥé\nþöîñţ àñđ ţĥé ƃîñđîñĝ; ţĥîš ṽéŕƃ ļîšţš éṽéŕý ļàýéŕ ƃéĥîñđ ţĥéḿ. Ţĥé ţéẋţ\nöüţþüţ îš à šüḿḿàŕý; --ĵšöñ ĝîṽéš éṽéŕý ļàýéŕ. ▒",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "▒ þàţĥ ţö à ķàþî.ýàḿļ þŕöĵéçţ ŕéçîþé öŕ îţš đîŕéçţöŕý (àüţö-đîšçöṽéŕéđ ƒŕöḿ çŵđ îƒ öḿîţţéđ) ▒",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context explain docs/guide.md",
+        "kapi context explain block:k1_3f2a --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

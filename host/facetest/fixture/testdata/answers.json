@@ -119,5 +119,29 @@
       "Docs": 23
     },
     "would_stale": 0
+  },
+  "governance": {
+    "explain": {
+      "point": "support/docs",
+      "aspects": {
+        "constraints": "resolved",
+        "span_rules": "not_built",
+        "terms": "resolved",
+        "voice": "resolved"
+      },
+      "voice": "fjordline",
+      "terms": "project terms",
+      "voice_layers": [
+        "collections[0].channel governs support/docs",
+        "defaults not_reached"
+      ]
+    },
+    "decision": {
+      "check": "matches",
+      "voice": "Fjordline",
+      "terms": 0,
+      "changes": 0,
+      "moved": false
+    }
   }
 }

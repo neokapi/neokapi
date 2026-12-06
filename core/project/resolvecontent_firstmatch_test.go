@@ -134,7 +134,7 @@ func TestResolveContent_FirstMatchingItemClaimsAFile(t *testing.T) {
 				channels, _, cerr := proj.declaredChannelsFor(GovernancePoint{Path: rel})
 				require.NoError(t, cerr)
 				require.NotEmpty(t, channels)
-				assert.Equal(t, rf.Item.Channel, channels[0], "declaredChannelsFor disagrees for %s", rel)
+				assert.Equal(t, rf.Item.Channel, channels[0].channel, "declaredChannelsFor disagrees for %s", rel)
 			}
 			assert.Equal(t, tt.want, got)
 		})

@@ -205,10 +205,6 @@ model:
 | **decision context** | a decision | the context at the decision's instant, reconstructed from the operation log, and what differs now | [C-04](c-04-block-state-and-decisions.md#decision-context) |
 | **impact** | a proposed change | the points and governance that change, the approvals that go stale, and the cost | [C-05](c-05-freshness.md#impact-freshness-before-a-change) |
 
-:::note[Decided, not yet built]
-Explain and decision context. Tracked in #4056.
-:::
-
 Each question is written once, in `core/contextnav`, against narrow read
 interfaces: the block store's catalog (counts and pages by collection, file and
 kind), its text index, the context graph, the decision ledger, and where each
@@ -216,17 +212,43 @@ collection sits. A local project assembles those sources over its own stores
 (`host.App.ContextNavSources`), a hosted venue over its stores, and both ask
 the same functions, so the venues answer alike. The parity rule of the
 primitives holds: the CLI verb (`kapi context neighbours`, `similar`, `map`,
-`impact`), the MCP tool (`context_neighbours`, `context_similar`, `context_map`,
-`context_impact`, served in the `explore` tool set) and a venue's route wrap one function, and the face
-parity record pins them to one answer.
+`impact`, `explain`, `decision`), the MCP tool (`context_neighbours`,
+`context_similar`, `context_map`, `context_impact`, `context_explain`,
+`context_decision`, served in the `explore` tool set) and a venue's route
+wrap one function, and the face parity record pins them to one answer.
+Explain also reads the resolution trace
+(`project.KapiProject.TraceGovernance`), and the decision context reads a
+history source that reconstructs the governing context at an instant. A venue
+without a recipe or an operation log offers neither, and its answer says which
+aspects it cannot trace and that it cannot reconstruct.
 
 Every question reads and writes nothing, and each reads a bounded amount: a
 count and a page of a relation, never the whole of it. A shelf the venue can
 only bound says so (`floor`), and a measure the venue cannot answer is named in
 the answer rather than reported as zero. Similar wording is an approximate
-match. A person starts it to look around, and no run decides on it. Explain
-extends `--explain`, which reports the point and the binding, into a trace per
-aspect. Each question is specified against the logical model rather than a
+match. A person starts it to look around, and no run decides on it.
+
+Explain extends `--explain`, which reports the point and the binding, into a
+trace per aspect. The trace is the one resolution every run takes:
+`ResolveGovernanceFor` returns the trace's result, so the layers an answer
+lists are the layers a run walked. A block resolves through its file until
+block-level points exist (#4053). The constraints aspect lists every recipe
+key that sets a length or modality constraint at the point, coarsest first,
+and the constraint they layer to: no single layer wins, because each finer key
+overrides only the fields it sets. Span rules (#4055) are listed with the
+status `not_built` and the issue that builds them, so a reader sees the aspect
+exists and is not yet resolved.
+
+The decision context folds each input of the governance fingerprint as of the
+decision's instant: the point, with every profile's window applied at that
+instant, which also gives the constraint in force there; the voice profile at
+the revision the log had recorded by then; and the terms the log had written
+by then. It folds them into a fingerprint with the
+function every producer stamps with, and reports whether the result matches the
+fingerprint the decision recorded. A reconstruction that differs names what it
+read as it is now, such as the recipe, whose history is in version control.
+
+Each question is specified against the logical model rather than a
 table, so it holds whatever the graph's storage becomes. The mapping onto the
 stores is in
 [Note: Context graph](../../implementation/context/context-graph.md#navigation-over-the-graph).

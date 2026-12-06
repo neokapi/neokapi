@@ -32,8 +32,9 @@ func navFixture(t *testing.T) (*host.App, facetest.Project, host.Command) {
 }
 
 // storeDigest fingerprints everything a navigation question must leave as it
-// found it: the block cache, the decision ledger and its views, the context
-// graph and the operation log. The text index the wording search reconciles
+// found it: the block cache, the decision ledger and its views, the terms
+// store, the voice profiles and their revisions, the context graph and the
+// operation log. The text index the wording search reconciles
 // (block_texts) is left out: it is the search's own index, built before a
 // search by design (Note: Context graph, "Finding a term inside blocks").
 func storeDigest(t *testing.T, a *host.App, p facetest.Project) string {
@@ -62,6 +63,9 @@ func storeDigest(t *testing.T, a *host.App, p facetest.Project) string {
 	dump(db.Projection(), `SELECT kind, block_hash, payload FROM overlays ORDER BY kind, block_hash`)
 	dump(db.Raw(), `SELECT id, revoked, payload FROM unit_decision ORDER BY id`)
 	dump(db.Raw(), `SELECT checkout, scope, unit, variant FROM unit_view ORDER BY 1, 2, 3, 4`)
+	dump(db.Raw(), `SELECT id, definition, updated_at FROM tb_concepts ORDER BY id`)
+	dump(db.Raw(), `SELECT id, version, updated_at FROM voice_profiles ORDER BY id`)
+	dump(db.Raw(), `SELECT profile_id, version, created_at FROM voice_profile_versions ORDER BY 1, 2`)
 	dump(db.Graph(), `SELECT seq, id, kind FROM workspace_ops ORDER BY seq`)
 	dump(db.Graph(), `SELECT id, label, properties FROM graph_nodes ORDER BY id`)
 	dump(db.Graph(), `SELECT id, label, properties FROM graph_edges ORDER BY id`)

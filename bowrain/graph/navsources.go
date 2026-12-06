@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
@@ -52,6 +53,9 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 			Profile:    c.Context[fwproject.ProductAxis],
 			Channel:    c.Context[fwproject.ChannelAxis],
 		})
+	}
+	if r, ok := content.(platstore.UnitDecisionReader); ok {
+		src.Decision = decisionReader{reader: r, projectID: projectID, stream: stream}
 	}
 	if ds, ok := content.(platstore.DecisionStore); ok {
 		src.Health = decisionHealth{content: content, decisions: ds, projectID: projectID, stream: stream, collections: names}
@@ -144,4 +148,33 @@ func (h decisionHealth) FileHealth(ctx context.Context) ([]contextnav.FileHealth
 		out = append(out, *byFile[name])
 	}
 	return out, nil
+}
+
+// decisionReader reads one decision from the server's ledger, one row per
+// question (UnitDecisionReader). The server keeps no operation log of its voice
+// profiles and terms, so it offers no ContextHistory: the decision context
+// reports the decision and says the reconstruction is unavailable.
+type decisionReader struct {
+	reader    platstore.UnitDecisionReader
+	projectID string
+	stream    string
+}
+
+func (r decisionReader) DecisionOf(ctx context.Context, document, unit, variant string) (*contextnav.Decision, error) {
+	d, err := r.reader.GetUnitDecision(ctx, r.projectID, r.stream, document, unit, variant)
+	if err != nil || d == nil {
+		return nil, err
+	}
+	at, _ := time.Parse(time.RFC3339Nano, d.DecidedAt)
+	return &contextnav.Decision{
+		Document:             d.ItemName,
+		Path:                 d.ItemName,
+		Unit:                 d.Unit,
+		Variant:              d.Variant,
+		Status:               d.Status,
+		ReviewState:          d.ReviewState,
+		Actor:                d.DecidedBy,
+		At:                   at,
+		GoverningFingerprint: d.GoverningFingerprint,
+	}, nil
 }

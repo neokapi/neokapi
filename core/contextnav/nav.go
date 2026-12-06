@@ -166,6 +166,10 @@ type Decision struct {
 	ReviewState string    `json:"review_state,omitempty"`
 	Actor       string    `json:"actor,omitempty"`
 	At          time.Time `json:"at"`
+	// GoverningFingerprint is the governing context the decision was recorded
+	// under (core/profile.GovernanceContext), empty when the record carries
+	// none.
+	GoverningFingerprint string `json:"governing_fingerprint,omitempty"`
 }
 
 // The separator and escape of a decision's id. A part holding neither is
@@ -208,6 +212,32 @@ type DecisionIndex interface {
 	DecisionsOn(ctx context.Context, document, unit string) ([]Decision, error)
 }
 
+// DecisionReader reads one recorded decision, nil with no error when the
+// ledger holds none.
+type DecisionReader interface {
+	DecisionOf(ctx context.Context, document, unit, variant string) (*Decision, error)
+}
+
+// decisionOf reads one decision through whichever reader the venue offers.
+func (s Sources) decisionOf(ctx context.Context, document, unit, variant string) (*Decision, error) {
+	if s.Decision != nil {
+		return s.Decision.DecisionOf(ctx, document, unit, variant)
+	}
+	if s.Decisions == nil {
+		return nil, fmt.Errorf("contextnav: %s does not read its decision ledger here", s.venue())
+	}
+	ds, err := s.Decisions.DecisionsOn(ctx, document, unit)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ds {
+		if ds[i].Variant == variant {
+			return &ds[i], nil
+		}
+	}
+	return nil, nil
+}
+
 // Sources is what one venue offers the questions. Every field but Scope may be
 // nil; a question that needs a missing source says so in its notes rather than
 // answering as if the source held nothing.
@@ -231,6 +261,18 @@ type Sources struct {
 	Governance GovernanceResolver
 	// Approvals tallies the ledger by governing basis, for impact.
 	Approvals ApprovalIndex
+	// Decision reads one decision without listing its block's variants. A
+	// venue sets it, Decisions, or both.
+	Decision DecisionReader
+	// Governance traces governance resolution at a point. A venue that holds
+	// no recipe leaves it nil.
+	Trace GovernanceTracer
+	// At is the instant governance resolves at, the run's clock. The zero
+	// instant is the as-declared view.
+	At time.Time
+	// History reconstructs the governing context at an instant, for the
+	// decision context.
+	History ContextHistory
 	// Venue names the venue in notes: "this project", "the server".
 	Venue string
 }
@@ -271,6 +313,19 @@ func (s Sources) collectionsAt(point string) []string {
 		}
 	}
 	return out
+}
+
+// blockByKey reads one block by its content key through the catalog, with the
+// collection it is stored under.
+func blockByKey(ctx context.Context, cat blockstore.Catalog, key string) (*blockstore.Block, string, error) {
+	listed, _, err := cat.ListBlocks(ctx, blockstore.ListQuery{Hashes: []string{key}, Limit: 1})
+	if err != nil {
+		return nil, "", err
+	}
+	if len(listed) == 0 {
+		return nil, "", fmt.Errorf("%w: block %s", ErrNotFound, key)
+	}
+	return listed[0].Block, listed[0].Collection, nil
 }
 
 // blockItem describes a block for a list. collection is the collection the

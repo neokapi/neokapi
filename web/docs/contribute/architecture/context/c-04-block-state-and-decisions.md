@@ -202,10 +202,6 @@ translation.
 
 ### Decision context
 
-:::note[Decided, not yet built]
-Navigation from a decision to the context it was made in. Tracked in #4056.
-:::
-
 Every decision has an instant, and every change to the context before it is an
 operation in the log. The **decision context** of a record is the context that
 applied at the decision's block and locale at that instant, reconstructed by

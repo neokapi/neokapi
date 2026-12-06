@@ -32,7 +32,8 @@ const (
 	// apply_edits, which records an agent's pre-review as a decide operation.
 	MCPSetReview = "review"
 	// MCPSetExplore walks the context graph: a node's neighbours, the blocks
-	// like a block, and the project map.
+	// like a block, the project map, how governance resolved for a block, the
+	// context a decision was made in, and what a proposed change would do.
 	MCPSetExplore = "explore"
 	// MCPSetAll is every set.
 	MCPSetAll = "all"
@@ -53,7 +54,7 @@ var mcpToolSets = map[string][]string{
 	},
 	MCPSetTranslation: {"translate", "up", "up_plan", "stats"},
 	MCPSetReview:      {"review_queue", "review_block", "apply_edits"},
-	MCPSetExplore:     {"context_neighbours", "context_similar", "context_map", "context_impact"},
+	MCPSetExplore:     {"context_neighbours", "context_similar", "context_map", "context_explain", "context_decision", "context_impact"},
 }
 
 // mcpResourceSet is the set the context:// resources belong to.
@@ -119,7 +120,7 @@ type MCPSurface struct {
 	// for a caller that builds a server without going through `kapi mcp`.
 	Sets map[string]bool
 	// AllTools exposes every CLI-visible registry tool instead of the curated
-	// set — pipeline steps, format internals, one-off transforms.
+	// set: pipeline steps, format internals, one-off transforms.
 	AllTools bool
 	// AllFlows exposes the flow-running verbs.
 	AllFlows bool
