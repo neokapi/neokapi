@@ -9,6 +9,7 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -356,9 +357,23 @@ func (s *PostgresStore) GetUnitDecision(ctx context.Context, projectID, stream, 
 // still carries that no draft has answered yet. Stale rejections are left out,
 // so the two counts stay disjoint, and a unit held at the stop
 // (platstore.RejectionTally.Holds) owes the loop nothing.
+//
+// Both reads join the project's whole decision ledger to its whole block set,
+// so they run as a whole-set read (storage.WholeSetRead): a stale plan after a
+// large push made the context map take seconds (#4095).
 func (s *PostgresStore) TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]platstore.DecisionBasisTally, error) {
 	stream = storeutil.DefaultStream(stream)
-	rows, err := s.db.QueryContext(ctx,
+	var out []platstore.DecisionBasisTally
+	err := storage.WholeSetRead(ctx, s.db.DB, func(tx *sql.Tx) error {
+		var terr error
+		out, terr = tallyDecisionBasis(ctx, tx, projectID, stream)
+		return terr
+	})
+	return out, err
+}
+
+func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream string) ([]platstore.DecisionBasisTally, error) {
+	rows, err := tx.QueryContext(ctx,
 		`SELECT d.item_name, d.variant,
 			COALESCE(SUM(CASE WHEN `+pgBasisStale+` THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN d.basis = '' THEN 1 ELSE 0 END), 0),
@@ -401,7 +416,8 @@ func (s *PostgresStore) TallyDecisionBasis(ctx context.Context, projectID, strea
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	derived, err := s.db.QueryContext(ctx, `SELECT i.name, t.locale, COUNT(*)
+	rows.Close()
+	derived, err := tx.QueryContext(ctx, `SELECT i.name, t.locale, COUNT(*)
 		 FROM translations t
 		 JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
 		 JOIN items i ON i.project_id = b.project_id AND i.stream = b.stream AND i.id = b.item_id
