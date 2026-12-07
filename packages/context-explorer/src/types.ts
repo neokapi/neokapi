@@ -314,6 +314,8 @@ export interface Shelf {
   offset?: number;
   items: NavItem[];
   note?: string;
+  /** Why a shelf with no items has none, when the venue knows a reason other than no match: "no_terms" when the terms store holds no concept. */
+  empty?: string;
 }
 
 /** A node and its one-hop links, one shelf per relation. */

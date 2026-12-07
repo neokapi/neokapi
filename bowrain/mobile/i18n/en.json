@@ -1266,6 +1266,7 @@
     "limit_other": "Limit {{count}} characters",
     "lengthOfLimit": "{{count}} of {{limit}} characters",
     "noTermsInBlock": "No terms in this block",
+    "noTermsInWorkspace": "No terms in this workspace yet",
     "nothingDecided": "Nothing decided on this block yet",
     "notUsed": "Not used anywhere yet",
     "breaksTerm": "Breaks the term",

@@ -133,7 +133,14 @@ type Shelf struct {
 	Items  []Item `json:"items"`
 	// Note says what limits the shelf, when something does.
 	Note string `json:"note,omitempty"`
+	// Empty says why a shelf with no items has none, when the venue knows a
+	// reason other than that nothing matched: EmptyNoTerms.
+	Empty string `json:"empty,omitempty"`
 }
+
+// EmptyNoTerms marks a uses_term shelf that is empty because the terms store
+// holds no concept, so there was no term for the block to use.
+const EmptyNoTerms = "no_terms"
 
 // Placement is where one collection sits: the point its content resolves to
 // and the voice bound there. A venue resolves it from what it holds (the
@@ -254,6 +261,9 @@ type Sources struct {
 	Scope contextgraph.Scope
 	// Graph is the context graph, read for term uses and decisions.
 	Graph contextgraph.EdgeReader
+	// Terms counts the concepts the project's terms store holds, so a block
+	// with no term uses says whether there was any term to use.
+	Terms TermsCounter
 	// Blocks is the block store. Navigation needs blockstore.Catalog for
 	// counts, pages and reading one block by its key, and
 	// blockstore.TextSearcher for similar wording.
@@ -308,6 +318,11 @@ type Sources struct {
 	Axes axis.Space
 	// Venue names the venue in notes: "this project", "the server".
 	Venue string
+}
+
+// TermsCounter counts the concepts a terms store holds.
+type TermsCounter interface {
+	Count(ctx context.Context) (int, error)
 }
 
 // ErrNotFound is returned when the node a question starts at does not exist.

@@ -72,7 +72,11 @@ func (s *Server) materializeProjectTerms(ctx context.Context, projectID string) 
 	if err != nil || !ok {
 		return err
 	}
-	return rec.MaterializeStore(ctx, tb)
+	if err := rec.MaterializeStore(ctx, tb); err != nil {
+		return err
+	}
+	s.touchTermsGraph(rec.WorkspaceID)
+	return nil
 }
 
 // HandleListTermsSuggestions answers GET /:ws/:id/terms/suggestions.
@@ -229,5 +233,8 @@ func (s *Server) HandleRebuildTerms(c *echo.Context) error {
 	if err := rec.MaterializeStore(ctx, tb); err != nil {
 		return serverErr(c, err)
 	}
+	// The rows the rebuild wrote are the vocabulary the context graph's term
+	// uses are computed from, and the rebuild publishes no concept event.
+	s.touchTermsGraph(rec.WorkspaceID)
 	return c.NoContent(http.StatusNoContent)
 }

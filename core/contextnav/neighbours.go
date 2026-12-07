@@ -220,6 +220,16 @@ func (n *nav) termsOfBlock(ctx context.Context, key string, off int) (Shelf, err
 	sortItems(all)
 	shelf.Total, shelf.Offset, shelf.Items = len(all), off, page(all, off, n.limit)
 	shelf.Note = "Term uses are as of the last extraction."
+	if len(all) == 0 && n.src.Terms != nil {
+		count, err := n.src.Terms.Count(ctx)
+		if err != nil {
+			return shelf, fmt.Errorf("contextnav: count the terms: %w", err)
+		}
+		if count == 0 {
+			shelf.Empty = EmptyNoTerms
+			shelf.Note = "The terms store holds no concepts yet, so no block uses one."
+		}
+	}
 	return shelf, nil
 }
 

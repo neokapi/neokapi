@@ -162,6 +162,7 @@ export function shelfFromServer(raw: Shelf | null | undefined): Shelf {
     offset: raw?.offset,
     items: (raw?.items ?? []).map(item),
     note: raw?.note || undefined,
+    empty: raw?.empty || undefined,
   };
 }
 
