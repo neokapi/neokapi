@@ -489,6 +489,13 @@ describe("withProjectNavigation", () => {
       point: "",
       by: "kind",
     });
+    const where = [{ axis: "market", value: "nordics" }];
+    await source.mapSlice!({ groupBy: "brand", where });
+    expect(getContextMap).toHaveBeenLastCalledWith(WS, "p-site", {
+      stream: "next",
+      groupBy: "brand",
+      where,
+    });
   });
 
   it("asks explain, decision context and impact of the project, with the stream", async () => {

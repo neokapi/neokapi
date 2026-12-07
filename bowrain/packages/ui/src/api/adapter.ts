@@ -217,6 +217,7 @@ import type {
 import type { ConceptProjects, ConceptProjectsQuery } from "../types/context-graph";
 import type {
   CreatePinnedInput,
+  AxisFilter,
   DecisionContextAnswer,
   ExplainAnswer,
   FeedTouched,
@@ -1527,13 +1528,20 @@ export interface ApiAdapter {
     query?: { stream?: string; limit?: number },
   ): Promise<SimilarAnswer>;
   /**
-   * The project's content on its points, or one point laid out by document or
-   * kind (GET /:ws/:id/context/map).
+   * The project's content on its points, one point laid out by document or
+   * kind, or a slice of its files grouped by an axis within filters
+   * (GET /:ws/:id/context/map). `groupBy` or `where` asks for a slice.
    */
   getContextMap?(
     workspaceSlug: string,
     projectId: string,
-    query?: { stream?: string; point?: string; by?: "document" | "kind" },
+    query?: {
+      stream?: string;
+      point?: string;
+      by?: "document" | "kind";
+      groupBy?: string;
+      where?: AxisFilter[];
+    },
   ): Promise<MapSummary>;
   /** How governance resolved for a block or a file (GET /:ws/:id/context/explain). */
   getContextExplain?(

@@ -5,6 +5,7 @@ import { useResource } from "@neokapi/concept-ui";
 import type { ResourceState } from "@neokapi/concept-ui";
 import type { ContextDataSource } from "../source";
 import type {
+  MapSlice,
   MapSummary,
   NeighboursAnswer,
   RelationSubject,
@@ -64,5 +65,17 @@ export function useMap(
   return useResource<MapSummary | null>(
     () => (enabled && source.map ? source.map(zoom) : null),
     [source, zoom?.point, zoom?.by, enabled],
+  );
+}
+
+/** A slice of the project map: its files grouped by an axis within filters. */
+export function useMapSlice(
+  source: ContextDataSource,
+  slice: MapSlice | undefined,
+): ResourceState<MapSummary | null> {
+  const where = (slice?.where ?? []).map((f) => `${f.axis}=${f.value}`).join("\n");
+  return useResource<MapSummary | null>(
+    () => (slice && source.mapSlice ? source.mapSlice(slice) : null),
+    [source, slice?.groupBy, where, !!slice],
   );
 }

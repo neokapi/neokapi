@@ -1,10 +1,9 @@
 // The project map (Apache-2.0): one tile per point, or per file or kind inside
-// one point, sized by how many blocks it holds and shaded by how they stand.
-// Tap a tile to go in. The lens chips choose what the tiles are; Places is the
-// one built, and the others are drawn disabled until their answers exist.
+// one point, or per value of a slice's axis, sized by how many blocks it holds
+// and shaded by how they stand. Tap a tile to go in.
 
 import { useMemo } from "react";
-import { CoordinateChip, SimpleTooltip, cn } from "@neokapi/ui-primitives";
+import { CoordinateChip, cn } from "@neokapi/ui-primitives";
 import { useContainerWidth } from "@neokapi/concept-ui";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { MapSummary, MapTile } from "../types";
@@ -17,8 +16,14 @@ export interface ProjectMapProps {
   current?: string;
   /** Called when a tile is tapped. */
   onOpen?: (tile: MapTile) => void;
-  /** The docked form: no lens chips, no legend, smaller labels. */
+  /** The docked form: no legend, smaller labels. */
   compact?: boolean;
+  /** What a tile is called, when the caller names it (a slice's values). */
+  labelOf?: (tile: MapTile) => string;
+  /** Whether a tile can be tapped; every tile can when absent. */
+  canOpen?: (tile: MapTile) => boolean;
+  /** Leave the legend out, when the caller draws it once for several views. */
+  hideLegend?: boolean;
   className?: string;
 }
 
@@ -27,7 +32,7 @@ export function tileId(tile: MapTile): string {
   return tile.ref.id;
 }
 
-const TONE_CLASS: Record<TileTone, string> = {
+export const TONE_CLASS: Record<TileTone, string> = {
   over_limit: "border-2 border-destructive bg-destructive/5",
   stale: "border border-warning bg-warning/25",
   awaiting_review: "",
@@ -35,29 +40,19 @@ const TONE_CLASS: Record<TileTone, string> = {
   empty: "border border-dashed bg-muted/40",
 };
 
-const TINT_CLASS = {
+export const TINT_CLASS = {
   1: "border border-sky-500/20 bg-sky-500/10",
   2: "border border-sky-500/25 bg-sky-500/20",
   3: "border border-sky-500/30 bg-sky-500/30",
   4: "border border-sky-500/40 bg-sky-500/40",
 } as const;
 
-/** The lenses a map can be read through, in the order the chips are drawn. */
-const LENSES = ["places", "terms", "voices", "people", "time"] as const;
-
-function lensLabel(lens: (typeof LENSES)[number]): string {
-  switch (lens) {
-    case "places":
-      return t("Places");
-    case "terms":
-      return t("Terms");
-    case "voices":
-      return t("Voices");
-    case "people":
-      return t("People");
-    case "time":
-      return t("Time");
-  }
+/** The outline and fill of a tile: its state, or a blue as deep as its share of the largest. */
+export function tileClass(tile: Pick<MapTile, "blocks" | "health">, largest: number): string {
+  const tone = tileTone(tile);
+  return tone === "settled" || tone === "awaiting_review"
+    ? TINT_CLASS[tileTint(tile.blocks, largest)]
+    : TONE_CLASS[tone];
 }
 
 /** What a tile is called: a point by its axes, a file by its name. */
@@ -86,7 +81,16 @@ function TileLabel({ tile, compact }: { tile: MapTile; compact?: boolean }) {
   );
 }
 
-export function ProjectMap({ summary, current, onOpen, compact, className }: ProjectMapProps) {
+export function ProjectMap({
+  summary,
+  current,
+  onOpen,
+  compact,
+  labelOf,
+  canOpen,
+  hideLegend,
+  className,
+}: ProjectMapProps) {
   const largest = useMemo(
     () => summary.tiles.reduce((m, tile) => Math.max(m, tile.blocks), 0),
     [summary.tiles],
@@ -104,41 +108,9 @@ export function ProjectMap({ summary, current, onOpen, compact, className }: Pro
     [summary.tiles, width, height],
   );
   const empty = summary.tiles.filter((tile) => tile.blocks === 0);
-  const overLimitUnavailable = summary.unavailable.find((u) => u.startsWith("over_limit"));
 
   return (
     <div className={cn("flex flex-col gap-3", className)} data-testid="project-map">
-      {!compact && (
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Lens")}>
-          {LENSES.map((lens) => {
-            const built = lens === "places";
-            const chip = (
-              <button
-                key={lens}
-                type="button"
-                disabled={!built}
-                aria-pressed={built}
-                className={cn(
-                  "h-7 rounded-full border px-3 text-xs transition-colors",
-                  built
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "cursor-not-allowed text-muted-foreground opacity-60",
-                )}
-              >
-                {lensLabel(lens)}
-              </button>
-            );
-            return built ? (
-              chip
-            ) : (
-              <SimpleTooltip key={lens} content={t("Not available yet")}>
-                <span>{chip}</span>
-              </SimpleTooltip>
-            );
-          })}
-        </div>
-      )}
-
       <div
         ref={boxRef}
         className="relative w-full overflow-hidden rounded-lg"
@@ -152,21 +124,22 @@ export function ProjectMap({ summary, current, onOpen, compact, className }: Pro
           const over = tile.health?.over_limit ?? 0;
           // A tile too small for two lines keeps its name; the count is in its title.
           const tiny = w < 72 || h < 52;
-          const toneClass =
-            tone === "settled" || tone === "awaiting_review"
-              ? TINT_CLASS[tileTint(tile.blocks, largest)]
-              : TONE_CLASS[tone];
+          const toneClass = tileClass(tile, largest);
+          const label = labelOf?.(tile);
+          const openable = canOpen?.(tile) ?? true;
           return (
             <button
               key={`${tile.ref.kind}:${tile.ref.id}`}
               type="button"
               onClick={() => onOpen?.(tile)}
+              disabled={!openable}
               aria-current={isCurrent ? "location" : undefined}
               data-testid="map-tile"
-              title={`${tile.ref.label || tile.ref.id} · ${tile.blocks}`}
+              data-value={tile.value}
+              title={`${label ?? (tile.ref.label || tile.ref.id)} · ${tile.blocks}`}
               data-tone={tone}
               className={cn(
-                "absolute flex flex-col items-start justify-between gap-1 overflow-hidden rounded-md p-2 text-left text-foreground transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring",
+                "absolute flex flex-col items-start justify-between gap-1 overflow-hidden rounded-md p-2 text-left text-foreground transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:hover:shadow-none",
                 toneClass,
                 isCurrent && "ring-2 ring-foreground ring-offset-1 ring-offset-background",
                 compact ? "text-[11px]" : "text-sm",
@@ -179,7 +152,13 @@ export function ProjectMap({ summary, current, onOpen, compact, className }: Pro
                 height: Math.max(h - 4, 0),
               }}
             >
-              <TileLabel tile={tile} compact={compact || w < 160} />
+              {label !== undefined ? (
+                <span className="truncate font-medium" translate="no">
+                  {label}
+                </span>
+              ) : (
+                <TileLabel tile={tile} compact={compact || w < 160} />
+              )}
               <span
                 hidden={tiny}
                 className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground tabular-nums"
@@ -214,31 +193,39 @@ export function ProjectMap({ summary, current, onOpen, compact, className }: Pro
               onClick={() => onOpen?.(tile)}
               className="rounded-md border border-dashed px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted"
             >
-              {t("{name}, no blocks", { name: tile.ref.label || tile.ref.id || "–" })}
+              {t("{name}, no blocks", {
+                name: labelOf?.(tile) ?? (tile.ref.label || tile.ref.id || "–"),
+              })}
             </button>
           ))}
         </div>
       )}
 
-      {!compact && (
-        <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-          <li className="flex items-center gap-1.5">
-            <span className="size-3 rounded-sm border border-sky-500/40 bg-sky-500/30" />
-            {t("Settled")}
-          </li>
-          <li className="flex items-center gap-1.5">
-            <span className="size-3 rounded-sm border border-warning bg-warning/25" />
-            {t("Stale")}
-          </li>
-          <li
-            className={cn("flex items-center gap-1.5", overLimitUnavailable && "opacity-60")}
-            title={overLimitUnavailable}
-          >
-            <span className="size-3 rounded-sm border-2 border-destructive" />
-            {overLimitUnavailable ? t("Over a limit (not measured yet)") : t("Over a limit")}
-          </li>
-        </ul>
-      )}
+      {!compact && !hideLegend && <MapLegend unavailable={summary.unavailable} />}
     </div>
+  );
+}
+
+/** What a tile's outline and fill say. An unmeasured state is drawn faded, with the reason as its title. */
+export function MapLegend({ unavailable }: { unavailable: readonly string[] }) {
+  const overLimitUnavailable = unavailable.find((u) => u.startsWith("over_limit"));
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+      <li className="flex items-center gap-1.5">
+        <span className="size-3 rounded-sm border border-sky-500/40 bg-sky-500/30" />
+        {t("Settled")}
+      </li>
+      <li className="flex items-center gap-1.5">
+        <span className="size-3 rounded-sm border border-warning bg-warning/25" />
+        {t("Stale")}
+      </li>
+      <li
+        className={cn("flex items-center gap-1.5", overLimitUnavailable && "opacity-60")}
+        title={overLimitUnavailable}
+      >
+        <span className="size-3 rounded-sm border-2 border-destructive" />
+        {overLimitUnavailable ? t("Over a limit (not measured yet)") : t("Over a limit")}
+      </li>
+    </ul>
   );
 }

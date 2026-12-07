@@ -893,10 +893,20 @@ const explorerSearch = (
   view?: "map" | "focus" | "impact";
   node?: string;
   zoom?: string;
+  group?: string;
+  where?: string[];
   term?: string;
 } => {
   const str = (key: string) =>
     typeof search[key] === "string" ? (search[key] as string) : undefined;
+  // The Map's filters, each `axis=value`: one filter may arrive as a string.
+  const list = (key: string) => {
+    const v = search[key];
+    const items = (Array.isArray(v) ? v : [v]).filter(
+      (x): x is string => typeof x === "string" && x !== "",
+    );
+    return items.length ? items : undefined;
+  };
   return {
     project: str("project"),
     stream: str("stream"),
@@ -907,6 +917,8 @@ const explorerSearch = (
     view: str("view") === "focus" ? "focus" : str("view") === "impact" ? "impact" : undefined,
     node: str("node"),
     zoom: str("zoom"),
+    group: str("group"),
+    where: list("where"),
     term: str("term"),
   };
 };

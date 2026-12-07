@@ -21,8 +21,10 @@
   },
   "dependencies": {
     "@neokapi/concept-ui": "*",
+    "@neokapi/context-atlas": "*",
     "@neokapi/i18n-react": "*",
     "@neokapi/ui-primitives": "*",
+    "d3-geo": "3.1.2",
     "lucide-react": "^1.82.0"
   },
   "devDependencies": {
@@ -30,6 +32,7 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.10",
+    "@types/d3-geo": "3.1.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "jsdom": "^31.0.1",

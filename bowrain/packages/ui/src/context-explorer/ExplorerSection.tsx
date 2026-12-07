@@ -19,6 +19,8 @@ import {
   FocusPage,
   ImpactPreview,
   ScopeProvider,
+  formatFilter,
+  parseFilter,
   parseRef,
   refString,
 } from "@neokapi/context-explorer";
@@ -28,6 +30,7 @@ import type {
   NavItem,
   RelationSubject,
   ScopeTuple,
+  SliceState,
 } from "@neokapi/context-explorer";
 import { Button, EmptyState, ToggleGroup, ToggleGroupItem } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -49,8 +52,12 @@ export interface ExplorerPlace {
   view: ExplorerView;
   /** The node a Focus page shows, written `kind:id`. */
   node?: string;
-  /** The point the Map view is zoomed into. */
+  /** The point the Map view is zoomed into, on a source without slices. */
   zoom?: string;
+  /** The axis the Map view groups the project's files by. */
+  group?: string;
+  /** The Map view's filters, each written `axis=value`. */
+  where?: string[];
   /** The term an impact preview starts from. */
   term?: string;
 }
@@ -103,6 +110,13 @@ export function ExplorerSection({
   );
   const at = useMemo<ScopeTuple>(() => ({ workspace: ws, ...scope }), [ws, scope]);
   const node = parseRef(place.node);
+  const slice = useMemo<SliceState>(
+    () => ({
+      groupBy: place.group,
+      where: (place.where ?? []).flatMap((w) => parseFilter(w) ?? []),
+    }),
+    [place.group, place.where],
+  );
   const projectLabel = project?.name ?? scope?.project ?? "";
 
   const go = (next: ExplorerPlace, nextScope?: ScopeTuple) => onPlaceChange?.(next, nextScope);
@@ -217,6 +231,14 @@ export function ExplorerSection({
             project={projectLabel}
             point={place.zoom}
             onZoom={(zoom) => go({ view: "map", zoom })}
+            slice={slice}
+            onSlice={(next) =>
+              go({
+                view: "map",
+                group: next.groupBy,
+                where: next.where.length ? next.where.map(formatFilter) : undefined,
+              })
+            }
             onOpen={openNode}
           />
         )}

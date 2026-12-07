@@ -235,6 +235,7 @@ import type {
   DecisionContextAnswer,
   ExplainAnswer,
   FeedTouched,
+  AxisFilter,
   ImpactAnswer,
   ImpactChange,
   MapSummary,
@@ -3826,11 +3827,21 @@ export class RestApiAdapter implements ApiAdapter {
   async getContextMap(
     workspaceSlug: string,
     projectId: string,
-    query: { stream?: string; point?: string; by?: "document" | "kind" } = {},
+    query: {
+      stream?: string;
+      point?: string;
+      by?: "document" | "kind";
+      groupBy?: string;
+      where?: AxisFilter[];
+    } = {},
   ): Promise<MapSummary> {
     const params = new URLSearchParams();
     if (query.stream) params.set("stream", query.stream);
-    if (query.point !== undefined) {
+    if (query.groupBy !== undefined || (query.where?.length ?? 0) > 0) {
+      // A slice: each filter is its own `where=axis=value` parameter.
+      if (query.groupBy) params.set("group_by", query.groupBy);
+      for (const f of query.where ?? []) params.append("where", `${f.axis}=${f.value}`);
+    } else if (query.point !== undefined) {
       params.set("zoom", "true");
       params.set("point", query.point);
       if (query.by) params.set("by", query.by);
