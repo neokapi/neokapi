@@ -28,6 +28,7 @@ const mockCreate = jest.fn();
 const mockRename = jest.fn();
 const mockNeighbours = jest.fn();
 const mockTouched = jest.fn();
+const mockPinnedReview = jest.fn();
 jest.mock("../lib/auth", () => ({
   useAuth: () => {
     const client = {
@@ -39,6 +40,7 @@ jest.mock("../lib/auth", () => ({
       deletePinned: jest.fn(),
       contextNeighbours: (...a: unknown[]) => mockNeighbours(...a),
       feedTouched: (...a: unknown[]) => mockTouched(...a),
+      pinnedReview: (...a: unknown[]) => mockPinnedReview(...a),
       with: () => client,
     };
     return { client };
@@ -91,17 +93,67 @@ describe("the Pinned tab", () => {
 });
 
 describe("a pinned collection", () => {
-  it("names each item from its own answer, unpins one, and keeps the batch disabled", async () => {
+  it("names each item from its own answer and unpins one", async () => {
     mockParams = { ws: "ws", project: "p", cid: "c1" };
     mockUnpin.mockResolvedValue({ ...release, items: release.items.slice(1) });
     await render(withTestProviders(<PinnedCollectionScreen />));
     expect(await screen.findByText("Shopping Cart")).toBeTruthy();
     expect(await screen.findByText("cart")).toBeTruthy();
-    expect(screen.getByTestId("pinned-batch")).toBeDisabled();
     await fireEvent.press(screen.getByTestId("pinned-unpin-0"));
     await waitFor(() =>
       expect(mockUnpin).toHaveBeenCalledWith({ workspace: "ws", project: "p" }, "c1", ["block:k1"]),
     );
+  });
+
+  it("starts a review batch in a language the server counts", async () => {
+    mockParams = { ws: "ws", project: "p", cid: "c1" };
+    mockPinnedReview.mockResolvedValue({
+      scope: {
+        collection: "c1",
+        name: "Release check",
+        blocks: 4,
+        pinned_blocks: 1,
+        terms: 1,
+        other: 0,
+        term_cap: 100,
+        block_cap: 1000,
+        notes: [],
+      },
+      languages: [
+        { locale: "nb", waiting: 3, fast: 1, closer: 1, desk: 1, unclassified: 0 },
+        { locale: "de", waiting: 0, fast: 0, closer: 0, desk: 0, unclassified: 0 },
+      ],
+    });
+    await render(withTestProviders(<PinnedCollectionScreen />));
+    const batch = await screen.findByTestId("pinned-batch");
+    expect(batch).not.toBeDisabled();
+    await fireEvent.press(batch);
+    expect(await screen.findByText("4 blocks in the batch")).toBeTruthy();
+    expect(mockPinnedReview).toHaveBeenCalledWith({ workspace: "ws", project: "p" }, "c1");
+    expect(screen.getByTestId("pinned-batch-de")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("pinned-batch-nb"));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/[ws]/[project]/[locale]",
+      params: { ws: "ws", project: "p", locale: "nb", pinned: "c1", pinnedName: "Release check" },
+    });
+  });
+
+  it("keeps the batch disabled when nothing pinned names a block", async () => {
+    mockParams = { ws: "ws", project: "p", cid: "c1" };
+    mockList.mockResolvedValue([
+      {
+        ...release,
+        items: [
+          {
+            ref: { kind: "document", id: "a.json" },
+            added_by: "u1",
+            added_at: "2026-12-06T10:00:00Z",
+          },
+        ],
+      },
+    ]);
+    await render(withTestProviders(<PinnedCollectionScreen />));
+    expect(await screen.findByTestId("pinned-batch")).toBeDisabled();
   });
 
   it("says who may rename when the server refuses", async () => {
@@ -139,20 +191,28 @@ describe("the pin sheet", () => {
 });
 
 describe("what a feed entry touched", () => {
-  it("reads a block's text when the entry names it without, and filters by kind", async () => {
+  it("shows each block's text from the page, with no read per row, and filters by kind", async () => {
     mockParams = { ws: "ws", project: "p", entry: "e1" };
     mockTouched.mockResolvedValue({
       entry: "e1",
       kind: "context_change",
       total: 2,
+      text_cap: 120,
       items: [
-        { ref: { kind: "block", id: "k1", label: "u-1" }, document: "a.json" },
+        {
+          ref: { kind: "block", id: "k1", label: "u-1" },
+          document: "a.json",
+          text: "Shopping Cart",
+          targets: { nb: "Handlekurv" },
+        },
         { ref: { kind: "collection", id: "Website" } },
       ],
       notes: [],
     });
     await render(withTestProviders(<Touched />));
     expect(await screen.findByText("Shopping Cart")).toBeTruthy();
+    expect(screen.getByText("Handlekurv")).toBeTruthy();
+    expect(mockNeighbours).not.toHaveBeenCalled();
     expect(screen.getByText("2 things")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("touched-filter-collection"));
     expect(screen.queryByText("Shopping Cart")).toBeNull();

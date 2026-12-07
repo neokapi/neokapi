@@ -22,13 +22,14 @@ import type {
   SimilarAnswer,
   SimilarMode,
 } from "@neokapi/context-explorer/types.ts";
-import type { PinnedCollection } from "@neokapi/context-explorer/pinned.ts";
+import type { PinnedCollection, PinnedReview } from "@neokapi/context-explorer/pinned.ts";
 
 export type {
   BlockContent,
   BlockLimit,
   ContentText,
   FeedTouched,
+  FeedTouchedItem,
   ImpactAnswer,
   RedraftResult,
   ResolvedLimit,
@@ -55,6 +56,9 @@ export type {
   PinnedCollection,
   PinnedItem,
   PinnedItemInput,
+  PinnedReview,
+  PinnedReviewLanguage,
+  PinnedReviewScope,
 } from "@neokapi/context-explorer/pinned.ts";
 
 /** One page of a shelf, as the neighbours route pages it. */
@@ -171,8 +175,17 @@ export function touchedFromServer(raw: FeedTouched | null | undefined, entry: st
     total: raw?.total ?? 0,
     floor: raw?.floor,
     offset: raw?.offset,
-    items: (raw?.items ?? []).map(item),
+    text_cap: raw?.text_cap ?? 0,
+    items: (raw?.items ?? []).map((it) => ({ ...item(it), targets: it?.targets ?? undefined })),
     notes: raw?.notes ?? [],
+  };
+}
+
+/** A pinned collection's review batch with its lists filled. */
+export function pinnedReviewFromServer(raw: PinnedReview): PinnedReview {
+  return {
+    scope: { ...raw.scope, notes: raw.scope?.notes ?? [] },
+    languages: raw.languages ?? [],
   };
 }
 

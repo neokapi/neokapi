@@ -1,6 +1,7 @@
 // IOPort is defined once in the shared @neokapi/contract-types package (#817).
 import type { IOPort, Run, Anchor, ReviewContext as ReviewModel } from "@neokapi/contract-types";
 import type { VoiceFinding, VoiceProfile } from "../voice/types";
+import type { PinnedReviewScope } from "@neokapi/context-explorer";
 export type { IOPort };
 
 /** User info from auth system */
@@ -1908,6 +1909,8 @@ export interface PendingReviewPage {
   total: number;
   limit: number;
   offset: number;
+  /** The pinned collection's block set, when the page was asked for one. */
+  pinned?: PinnedReviewScope;
 }
 
 /**
@@ -1927,6 +1930,8 @@ export interface PendingReviewOptions {
    * presence rather than truthiness.
    */
   collectionId?: string;
+  /** Narrow the queue to a pinned collection's blocks, by the collection's id. */
+  pinned?: string;
 }
 
 // ---------------------------------------------------------------------------

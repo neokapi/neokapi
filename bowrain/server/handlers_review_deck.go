@@ -126,6 +126,8 @@ type reviewDeckResponse struct {
 	Counts     deckCounts            `json:"counts"`
 	NextCursor string                `json:"next_cursor"`
 	Policy     reviewdeck.DeckPolicy `json:"policy"`
+	// Pinned is the block set a `pinned` request narrows the deck to.
+	Pinned *pinnedReviewScope `json:"pinned,omitempty"`
 	// Held is set while the plan holds translations back until the
 	// context is decided: the deck then deals only the exceptions (the
 	// desk group), and Held counts the rest.
@@ -175,7 +177,9 @@ func deckRank(g reviewdeck.DeckGroup) int { return slices.Index(reviewdeck.DeckG
 
 // HandleGetReviewDeck answers the review deck for one language.
 //
-// GET /:ws/:id/review-deck/:ref?locale=nb&limit=50&cursor=&group=&collection=&rule=
+// GET /:ws/:id/review-deck/:ref?locale=nb&limit=50&cursor=&group=&collection=&rule=&pinned=
+//
+// pinned narrows the deck to a pinned collection's blocks (pinnedScopeOf).
 func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -225,6 +229,13 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 		scope := strings.TrimSpace(c.QueryParam("collection"))
 		q.CollectionID = &scope
 	}
+	pin, handled, err := s.pinnedScopeOf(c)
+	if handled || err != nil {
+		return err
+	}
+	if pin != nil {
+		q.ContentKeys = pin.contentKeys()
+	}
 
 	wsID, _ := c.Get("workspace_id").(string)
 	if _, err := s.classifyDeck(ctx, wsID, decks, proj, q, policy, deckClassifyBudget); err != nil {
@@ -254,7 +265,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	}
 	q.Hold = nil
 
-	out := reviewDeckResponse{Locale: loc, Cards: []deckCard{}, Policy: policy}
+	out := reviewDeckResponse{Locale: loc, Cards: []deckCard{}, Policy: policy, Pinned: pin}
 	out.Counts.deckWaiting = counts.waiting(held)
 	if held && (q.CollectionID == nil || pi.heldIn(*q.CollectionID)) {
 		out.Held = &deckHeld{Count: out.Counts.Held, Reason: heldContext}
@@ -512,7 +523,7 @@ func (s *Server) deckCopies(ctx context.Context, decks store.ReviewDeckStore, pr
 		ids = append(ids, c.BlockID)
 	}
 	all := q
-	all.CollectionID = nil
+	all.CollectionID, all.ContentKeys = nil, nil
 	copies, err := decks.ReviewDeckCopies(ctx, all, ids, deckCopyLimit)
 	if err != nil || len(copies) == 0 {
 		return err

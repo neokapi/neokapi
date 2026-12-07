@@ -100,6 +100,8 @@ export default function DeckScreen() {
     sample?: string;
     rule?: string;
     ruleName?: string;
+    pinned?: string;
+    pinnedName?: string;
   }>();
   const { ws, project, locale } = params;
   // The review plan opens the deck on the interface sample under the
@@ -109,6 +111,9 @@ export default function DeckScreen() {
   // A rule narrows the deck to the translations with a finding of it (the
   // review plan's exceptions by rule). Such a deck is dealt as cards.
   const rule = params.rule || undefined;
+  // A pinned collection narrows the deck to its blocks: a review batch, dealt
+  // as cards.
+  const pinned = params.pinned || undefined;
   const collection = collectionFromParam(params.collection);
   const collectionName =
     collection === undefined ? undefined : params.name || t("collections.none");
@@ -138,7 +143,7 @@ export default function DeckScreen() {
   );
   const [chosenView, setView] = useState<"pages" | "cards" | null>(null);
   const hasPages = opensOnPages(pages.data);
-  const mode = rule ? "cards" : (chosenView ?? (hasPages ? "pages" : "cards"));
+  const mode = rule || pinned ? "cards" : (chosenView ?? (hasPages ? "pages" : "cards"));
   const openPage = (p: {
     firstBlockId: string;
     kind: string;
@@ -159,11 +164,11 @@ export default function DeckScreen() {
     });
 
   const deck = useInfiniteQuery({
-    queryKey: ["deck", ws, project, locale, collection ?? null, rule ?? null],
+    queryKey: ["deck", ws, project, locale, collection ?? null, rule ?? null, pinned ?? null],
     queryFn: ({ pageParam, signal }) =>
       client
         .with({ signal })
-        .deck(scope, locale, { limit: PAGE, cursor: pageParam, collection, rule }),
+        .deck(scope, locale, { limit: PAGE, cursor: pageParam, collection, rule, pinned }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -351,6 +356,7 @@ export default function DeckScreen() {
         options={{
           ...(collectionName ? { title: collectionName } : {}),
           ...(rule && params.ruleName ? { title: params.ruleName } : {}),
+          ...(pinned && params.pinnedName ? { title: params.pinnedName } : {}),
           headerRight: () =>
             madeHere > 0 ? (
               <Pressable
@@ -375,7 +381,7 @@ export default function DeckScreen() {
           headerShadowVisible: false,
         }}
       />
-      {!rule && (hasPages || chosenView === "pages") ? (
+      {!rule && !pinned && (hasPages || chosenView === "pages") ? (
         <View className="px-5 pt-2">
           <ViewSwitch value={mode} onChange={setView} />
         </View>

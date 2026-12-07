@@ -11,6 +11,7 @@
 //   DELETE /:ws/:id/context/pinned/:cid                delete
 //   POST   /:ws/:id/context/pinned/:cid/items          pin
 //   POST   /:ws/:id/context/pinned/:cid/items/remove   unpin
+//   GET    /:ws/:id/context/pinned/:cid/review         review batch
 //
 // Every collection is shared with the team: anyone who can read the project
 // lists all of them, and any member who can write to it pins and unpins. There
@@ -109,4 +110,44 @@ export function collectionsHolding(
 /** The content keys of the blocks a collection holds, in the order they were pinned. */
 export function pinnedBlocks(collection: PinnedCollection): string[] {
   return collection.items.filter((i) => i.ref.kind === "block").map((i) => i.ref.id);
+}
+
+/**
+ * The block set a pinned collection makes as a review batch: each pinned
+ * block by its content key, and each pinned term as the blocks that use it,
+ * at most `term_cap` per term and `block_cap` in all. `capped` says a term
+ * or the batch used more blocks than it holds. The review deck and the
+ * pending-review queue take `pinned=<collection id>` to narrow to it.
+ */
+export interface PinnedReviewScope {
+  collection: string;
+  name: string;
+  /** Content keys in the batch. */
+  blocks: number;
+  pinned_blocks: number;
+  terms: number;
+  /** Pinned items that name no blocks. */
+  other: number;
+  term_cap: number;
+  block_cap: number;
+  capped?: boolean;
+  notes: string[];
+}
+
+/** One language of a batch, with what waits for review in it. */
+export interface PinnedReviewLanguage {
+  locale: string;
+  waiting: number;
+  fast: number;
+  closer: number;
+  desk: number;
+  unclassified: number;
+  held?: number;
+}
+
+/** A pinned collection as a review batch (GET …/context/pinned/:cid/review). */
+export interface PinnedReview {
+  scope: PinnedReviewScope;
+  /** Each language the caller may review. */
+  languages: PinnedReviewLanguage[];
 }
