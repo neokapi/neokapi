@@ -59,7 +59,7 @@ function currentPoint(answer: NeighboursAnswer | null | undefined, node?: Relati
 }
 
 function openTile(tile: MapTile, onOpen: (ref: RelationSubject) => void) {
-  if (tile.ref.kind === "kind") return;
+  if (tile.ref.kind === "kind" || tile.ref.kind === "coordinate") return;
   onOpen({ kind: tile.ref.kind, id: tile.ref.id, label: tile.ref.label });
 }
 

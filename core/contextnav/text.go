@@ -40,6 +40,16 @@ func (a *SimilarAnswer) FormatText(w io.Writer) error {
 func (m *MapSummary) FormatText(w io.Writer) error {
 	b := &strings.Builder{}
 	switch {
+	case m.By == MapByAxis:
+		fmt.Fprintf(b, "%d blocks in %d files by %s", m.Blocks, m.Files, m.GroupBy)
+		if len(m.Where) > 0 {
+			where := make([]string, len(m.Where))
+			for i, f := range m.Where {
+				where[i] = f.Axis + ": " + f.Value
+			}
+			fmt.Fprintf(b, ", within %s", strings.Join(where, " › "))
+		}
+		b.WriteString("\n")
 	case !m.Zoom:
 		fmt.Fprintf(b, "%d blocks on %d points\n", m.Blocks, len(m.Tiles))
 	default:
@@ -50,6 +60,9 @@ func (m *MapSummary) FormatText(w io.Writer) error {
 		label := t.Ref.Label
 		if label == "" {
 			label = t.Ref.ID
+		}
+		if m.By == MapByAxis && t.Value == "" {
+			label = "(not set)"
 		}
 		line := fmt.Sprintf("  %-32s %6d blocks", label, t.Blocks)
 		if t.Health.Stale != nil {
@@ -65,6 +78,17 @@ func (m *MapSummary) FormatText(w io.Writer) error {
 	}
 	if rest := len(m.Tiles) - len(shown); rest > 0 {
 		fmt.Fprintf(b, "  and %d more (--json lists every tile)\n", rest)
+	}
+	if m.By == MapByAxis && len(m.Axes) > 0 {
+		next := make([]string, 0, len(m.Axes))
+		for _, a := range m.Axes {
+			if a.Name != m.GroupBy && a.Values > 1 {
+				next = append(next, fmt.Sprintf("%s (%d)", a.Name, a.Values))
+			}
+		}
+		if len(next) > 0 {
+			fmt.Fprintf(b, "Group by next: %s\n", strings.Join(next, ", "))
+		}
 	}
 	for _, u := range m.Unavailable {
 		fmt.Fprintf(b, "Not shown: %s\n", u)

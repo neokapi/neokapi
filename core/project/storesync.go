@@ -189,6 +189,14 @@ type DocumentAdopter interface {
 	AdoptDocuments(ctx context.Context, current []reconcile.DocUnit) (map[string]string, error)
 }
 
+// CoordinateRecorder records the point each extracted file sits at, so the
+// map can group and filter files by an axis with indexed queries. Optional,
+// like DocumentAdopter: the table is derived, and a store without one resolves
+// each file's point when asked.
+type CoordinateRecorder interface {
+	RecordFileCoordinates(ctx context.Context, p *KapiProject) error
+}
+
 // ExtractToBlockStore extracts the given resolved source files into the
 // project's persistent block store, the single extract-into-store path shared
 // by the desktop's Re-extract and the CLI's auto-extract-on-drift.
@@ -343,6 +351,13 @@ func ExtractToBlockStore(
 			stats.Warnings = append(stats.Warnings, fmt.Sprintf(
 				"could not resolve document identity: %v. Decisions will be filed against file paths, "+
 					"so renaming a file will detach the approvals inside it", aerr))
+		}
+	}
+
+	if recorder, ok := stamper.(CoordinateRecorder); ok && pctx.Project != nil {
+		if cerr := recorder.RecordFileCoordinates(ctx, pctx.Project); cerr != nil {
+			stats.Warnings = append(stats.Warnings, fmt.Sprintf(
+				"could not record where each file sits: %v. The map resolves each file's point when asked, which is slower", cerr))
 		}
 	}
 

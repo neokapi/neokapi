@@ -58,6 +58,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	54  the target languages each person follows in a project.
 //	55  context sessions and the cards they hold.
 //	71  the recipe's governance document a push carries, per stream.
+//	75  the point each file of a stream sits at, for the project map.
 
 // Migrations is the complete PostgreSQL content store schema as a single
 // consolidated baseline and subsequent migrations, including hash-partitioned
@@ -2278,6 +2279,39 @@ var Migrations = []storage.Migration{
 			-- are never admitted; on start the server judges the logs again
 			-- and rebuilds the rows of those workspaces from admitted
 			-- operations alone (Server.resetUnmarkedRows).
+		`,
+	},
+	{
+		Version:     75,
+		Description: "the point each file of a stream sits at, for the project map",
+		SQL: `
+			-- One row per file and axis of the point the file sits at, as
+			-- the stream's governance document resolves it, and a row with
+			-- the empty axis for every file. A push replaces a stream's rows
+			-- whole (blockstore.RefreshItemCoordinates), so the rows are
+			-- derived and never migrated: a stream pushed before this
+			-- version holds none, and the map resolves each file's point
+			-- from the governance document until its next push. New tables,
+			-- so no existing row is read or locked.
+			CREATE TABLE IF NOT EXISTS item_coordinates (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				collection TEXT NOT NULL,
+				document   TEXT NOT NULL,
+				axis       TEXT NOT NULL,
+				value      TEXT NOT NULL,
+				PRIMARY KEY (project_id, stream, collection, document, axis)
+			);
+			CREATE INDEX IF NOT EXISTS idx_item_coordinates_axis
+				ON item_coordinates (project_id, stream, axis, value);
+			-- The governance digest a stream's rows were resolved under.
+			CREATE TABLE IF NOT EXISTS item_coordinate_state (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream       TEXT NOT NULL,
+				digest       TEXT NOT NULL,
+				refreshed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream)
+			);
 		`,
 	},
 }

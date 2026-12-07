@@ -38,6 +38,24 @@ func (s *Server) registerContextNavRoutes(g *echo.Group) {
 // stream holds a governance document and the project's context holds an
 // operation log, the decision context reconstructs from them.
 func (s *Server) navSources(c *echo.Context) (contextnav.Sources, error) {
+	src, err := s.navReadSources(c)
+	if err != nil {
+		return src, err
+	}
+	ctx := c.Request().Context()
+	pc, err := s.navProjectContext(ctx, c.Param("id"), src.Scope.Stream)
+	if err != nil {
+		return src, err
+	}
+	if pc.Ready() {
+		src.History = pc.History()
+	}
+	return src, nil
+}
+
+// navReadSources is navSources without the decision context's history,
+// which reads the project's operation log: the map reads none of it.
+func (s *Server) navReadSources(c *echo.Context) (contextnav.Sources, error) {
 	wsID, _ := c.Get("workspace_id").(string)
 	var g contextgraph.EdgeReader
 	if s.GraphStore != nil {
@@ -54,13 +72,6 @@ func (s *Server) navSources(c *echo.Context) (contextnav.Sources, error) {
 				src.Versions = platgraph.ProjectVersions{Reader: vr, ProjectID: c.Param("id")}
 			}
 		}
-	}
-	pc, err := s.navProjectContext(ctx, c.Param("id"), src.Scope.Stream)
-	if err != nil {
-		return src, err
-	}
-	if pc.Ready() {
-		src.History = pc.History()
 	}
 	return src, nil
 }
@@ -162,20 +173,31 @@ func (s *Server) HandleContextSimilar(c *echo.Context) error {
 	return c.JSON(http.StatusOK, ans)
 }
 
-// HandleContextMap answers GET /:ws/:id/context/map, or one point laid out by
-// document or kind with ?zoom=true&point=profile/channel&by=.
+// HandleContextMap answers GET /:ws/:id/context/map, one point laid out by
+// document or kind with ?zoom=true&point=profile/channel&by=, or a slice of
+// the project's files grouped by an axis with ?group_by=<axis> and any number
+// of ?where=<axis>=<value> filters.
 func (s *Server) HandleContextMap(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
-	src, err := s.navSources(c)
+	zoom, _ := strconv.ParseBool(c.QueryParam("zoom"))
+	req := contextnav.MapRequest{
+		Point: c.QueryParam("point"), Zoom: zoom, By: contextnav.MapBy(c.QueryParam("by")),
+		GroupBy: c.QueryParam("group_by"),
+	}
+	for _, w := range c.QueryParams()["where"] {
+		f, ferr := contextnav.ParseAxisFilter(w)
+		if ferr != nil {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: ferr.Error()})
+		}
+		req.Where = append(req.Where, f)
+	}
+	src, err := s.navReadSources(c)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	zoom, _ := strconv.ParseBool(c.QueryParam("zoom"))
-	ans, err := contextnav.MapSummaryOf(c.Request().Context(), src, contextnav.MapRequest{
-		Point: c.QueryParam("point"), Zoom: zoom, By: contextnav.MapBy(c.QueryParam("by")),
-	})
+	ans, err := contextnav.MapSummaryOf(c.Request().Context(), src, req)
 	if err != nil {
 		return navError(c, err)
 	}

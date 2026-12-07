@@ -205,6 +205,9 @@ func (d *DB) bind(ctx context.Context) error {
 			return fmt.Errorf("projectdb: migrate context metadata: %w", err)
 		}
 	}
+	if err := migrateCoordinates(d.projection); err != nil {
+		return err
+	}
 	if err := MigrateSettings(d.context); err != nil {
 		return err
 	}

@@ -21,7 +21,23 @@ const (
 	// guide's paragraph, which uses the concept.
 	NavDocument  = "docs/guide.md"
 	NavBlockText = "content memory"
+	// NavSliceAxis and NavSliceWhere are the slice the map is asked for: the
+	// files within the Nordics, by brand. The Nordics are a declared place
+	// made of countries, so the filter holds the docs at no by containment.
+	NavSliceAxis  = "brand"
+	NavSliceWhere = "market=nordics"
+	// NavMarketAxis is the geo axis the whole project is grouped by.
+	NavMarketAxis = "market"
 )
+
+// NavSliceRequest is the slice question as a map request.
+func NavSliceRequest() contextnav.MapRequest {
+	f, err := contextnav.ParseAxisFilter(NavSliceWhere)
+	if err != nil {
+		panic(err)
+	}
+	return contextnav.MapRequest{GroupBy: NavSliceAxis, Where: []contextnav.AxisFilter{f}}
+}
 
 // NavFacts is what the navigation questions answer about the fixture, stated
 // in documents and points rather than content keys: the server keys a block by
@@ -44,6 +60,14 @@ type NavFacts struct {
 	BlockSource string `json:"block_source"`
 	// BlockShelves is the relations the guide paragraph's page lists.
 	BlockShelves []string `json:"block_shelves"`
+	// SliceBlocks is the slice's blocks per brand.
+	SliceBlocks map[string]int `json:"slice_blocks"`
+	// SliceAxes is the axes the slice offers to group by next.
+	SliceAxes []string `json:"slice_axes"`
+	// MarketBlocks is the project's blocks per market, and MarketPlaces the
+	// place name of each.
+	MarketBlocks map[string]int    `json:"market_blocks"`
+	MarketPlaces map[string]string `json:"market_places"`
 }
 
 // NavAnswers is the five answers NavFacts are projected from.
@@ -53,6 +77,10 @@ type NavAnswers struct {
 	Zoom      *contextnav.MapSummary
 	SameTerms *contextnav.SimilarAnswer
 	Block     *contextnav.NeighboursAnswer
+	// Slice is NavSliceRequest, and Market the project grouped by
+	// NavMarketAxis.
+	Slice  *contextnav.MapSummary
+	Market *contextnav.MapSummary
 }
 
 // AskNav asks the navigation questions over one venue's sources, the way
@@ -68,6 +96,10 @@ func AskNav(t *testing.T, ctx context.Context, src contextnav.Sources) NavAnswer
 	out.Map, err = contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{})
 	require.NoError(t, err)
 	out.Zoom, err = contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{Zoom: true, Point: NavPoint})
+	require.NoError(t, err)
+	out.Slice, err = contextnav.MapSummaryOf(ctx, src, NavSliceRequest())
+	require.NoError(t, err)
+	out.Market, err = contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{GroupBy: NavMarketAxis})
 	require.NoError(t, err)
 	doc, err := contextnav.Neighbours(ctx, src, contextnav.NeighboursRequest{
 		Node: contextnav.Ref{Kind: contextnav.KindDocument, ID: NavDocument},
@@ -107,6 +139,26 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 		PointDocuments: map[string]int{},
 		SameTerms:      []string{},
 		BlockShelves:   []string{},
+		SliceBlocks:    map[string]int{},
+		SliceAxes:      []string{},
+		MarketBlocks:   map[string]int{},
+		MarketPlaces:   map[string]string{},
+	}
+	if a.Slice != nil {
+		for _, tile := range a.Slice.Tiles {
+			f.SliceBlocks[tile.Value] = tile.Blocks
+		}
+		for _, ax := range a.Slice.Axes {
+			f.SliceAxes = append(f.SliceAxes, ax.Name+":"+ax.Kind)
+		}
+	}
+	if a.Market != nil {
+		for _, tile := range a.Market.Tiles {
+			f.MarketBlocks[tile.Value] = tile.Blocks
+			if tile.Place != nil {
+				f.MarketPlaces[tile.Value] = tile.Place.Name
+			}
+		}
 	}
 	for _, s := range a.Concept.Shelves {
 		for _, it := range s.Items {

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T19:15:03Z",
+  "generatedAt": "2026-12-07T20:11:54Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -391,6 +391,12 @@
           "description": "how a zoomed point is grouped: document (default) or kind"
         },
         {
+          "name": "group_by",
+          "type": "string",
+          "required": false,
+          "description": "slice the project's content by an axis instead: product, channel, a declared axis such as brand, mode or market, or collection; the answer's axes list every grouping the slice can take next, the per-document one included"
+        },
+        {
           "name": "point",
           "type": "string",
           "required": false,
@@ -401,6 +407,12 @@
           "type": "string",
           "required": false,
           "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+        },
+        {
+          "name": "where",
+          "type": "array",
+          "required": false,
+          "description": "keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no"
         },
         {
           "name": "zoom",

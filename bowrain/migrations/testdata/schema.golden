@@ -566,6 +566,16 @@ item_check_tallies.over_limit integer NULL
 item_check_tallies.project_id text NOT NULL
 item_check_tallies.rules jsonb NOT NULL DEFAULT '[]'::jsonb
 item_check_tallies.stream text NOT NULL DEFAULT 'main'::text
+item_coordinate_state.digest text NOT NULL
+item_coordinate_state.project_id text NOT NULL
+item_coordinate_state.refreshed_at timestamp with time zone NOT NULL DEFAULT now()
+item_coordinate_state.stream text NOT NULL
+item_coordinates.axis text NOT NULL
+item_coordinates.collection text NOT NULL
+item_coordinates.document text NOT NULL
+item_coordinates.project_id text NOT NULL
+item_coordinates.stream text NOT NULL
+item_coordinates.value text NOT NULL
 items.block_index text NOT NULL DEFAULT '{}'::text
 items.collection_id text NOT NULL DEFAULT ''::text
 items.created_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1530,6 +1540,10 @@ groups groups_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces
 groups groups_workspace_id_name_key UNIQUE (workspace_id, name)
 item_check_tallies item_check_tallies_pkey PRIMARY KEY (project_id, stream, item_id)
 item_check_tallies item_check_tallies_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+item_coordinate_state item_coordinate_state_pkey PRIMARY KEY (project_id, stream)
+item_coordinate_state item_coordinate_state_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+item_coordinates item_coordinates_pkey PRIMARY KEY (project_id, stream, collection, document, axis)
+item_coordinates item_coordinates_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 items items_pkey PRIMARY KEY (project_id, stream, id)
 items items_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 jobs_schema_migrations jobs_schema_migrations_pkey PRIMARY KEY (version)
@@ -1778,6 +1792,7 @@ CREATE INDEX idx_group_bindings_group ON public.group_role_bindings USING btree 
 CREATE INDEX idx_group_bindings_project ON public.group_role_bindings USING btree (project_id)
 CREATE INDEX idx_group_members_user ON public.group_members USING btree (user_id)
 CREATE INDEX idx_groups_workspace ON public.groups USING btree (workspace_id)
+CREATE INDEX idx_item_coordinates_axis ON public.item_coordinates USING btree (project_id, stream, axis, value)
 CREATE INDEX idx_items_collection ON public.items USING btree (project_id, collection_id)
 CREATE INDEX idx_items_project ON public.items USING btree (project_id)
 CREATE INDEX idx_items_project_stream ON public.items USING btree (project_id, stream)
@@ -1993,6 +2008,8 @@ CREATE UNIQUE INDEX idx_provider_configs_ws_name ON public.provider_configs USIN
 CREATE UNIQUE INDEX idx_source_proposals_open_approval ON public.proposed_source_changes USING btree (project_id, stream, item_name, unit, source_revision) WHERE ((kind = 'approve'::text) AND (status = 'open'::text))
 CREATE UNIQUE INDEX idx_stream_tags_unique ON public.stream_tags USING btree (project_id, stream, name)
 CREATE UNIQUE INDEX item_check_tallies_pkey ON public.item_check_tallies USING btree (project_id, stream, item_id)
+CREATE UNIQUE INDEX item_coordinate_state_pkey ON public.item_coordinate_state USING btree (project_id, stream)
+CREATE UNIQUE INDEX item_coordinates_pkey ON public.item_coordinates USING btree (project_id, stream, collection, document, axis)
 CREATE UNIQUE INDEX items_pkey ON public.items USING btree (project_id, stream, id)
 CREATE UNIQUE INDEX jobs_schema_migrations_pkey ON public.jobs_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX kg_changeset_ops_pkey ON public.kg_changeset_ops USING btree (workspace_id, changeset_id, seq)

@@ -177,10 +177,12 @@ func (a *App) handleContextSimilar(ctx context.Context, _ *mcp.CallToolRequest, 
 }
 
 type contextMapInput struct {
-	Point   string `json:"point,omitempty" jsonschema:"the point to zoom into, written product/channel; empty is the project default"`
-	Zoom    bool   `json:"zoom,omitempty" jsonschema:"lay out one point instead of the whole project"`
-	By      string `json:"by,omitempty" jsonschema:"how a zoomed point is grouped: document (default) or kind"`
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Point   string   `json:"point,omitempty" jsonschema:"the point to zoom into, written product/channel; empty is the project default"`
+	Zoom    bool     `json:"zoom,omitempty" jsonschema:"lay out one point instead of the whole project"`
+	By      string   `json:"by,omitempty" jsonschema:"how a zoomed point is grouped: document (default) or kind"`
+	GroupBy string   `json:"group_by,omitempty" jsonschema:"slice the project's content by an axis instead: product, channel, a declared axis such as brand, mode or market, or collection; the answer's axes list every grouping the slice can take next, the per-document one included"`
+	Where   []string `json:"where,omitempty" jsonschema:"keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextMap(ctx context.Context, _ *mcp.CallToolRequest, in contextMapInput) (*mcp.CallToolResult, *contextnav.MapSummary, error) {
@@ -188,7 +190,15 @@ func (a *App) handleContextMap(ctx context.Context, _ *mcp.CallToolRequest, in c
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := a.ContextMap(ctx, cmd, contextnav.MapRequest{Point: in.Point, Zoom: in.Zoom, By: contextnav.MapBy(in.By)})
+	req := contextnav.MapRequest{Point: in.Point, Zoom: in.Zoom, By: contextnav.MapBy(in.By), GroupBy: in.GroupBy}
+	for _, w := range in.Where {
+		f, ferr := contextnav.ParseAxisFilter(w)
+		if ferr != nil {
+			return nil, nil, ferr
+		}
+		req.Where = append(req.Where, f)
+	}
+	res, err := a.ContextMap(ctx, cmd, req)
 	if err != nil {
 		return nil, nil, err
 	}

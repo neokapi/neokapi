@@ -13,6 +13,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -488,6 +489,12 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return aerr
 	}
 	recordPushParts(ctx, deps, job.ID, parts)
+	// The point each file sits at, resolved under the governance document
+	// the stream holds now, for the project map. Derived rows: a failure
+	// leaves the map resolving each file's point when asked.
+	if cerr := blockwire.RefreshItemCoordinates(ctx, deps.ContentStore, projectID, stream); cerr != nil {
+		slog.Warn("sync: record where each file sits", "project_id", projectID, "stream", stream, "error", cerr)
+	}
 	if parts.Ledger != nil {
 		emitLog(deps, job.StepID, "info",
 			fmt.Sprintf("Stored %d context ledger object(s) carrying %d new operation(s)",
