@@ -116,6 +116,9 @@
       "sits_at",
       "uses_term"
     ],
+    "block_terms": [
+      "c-memory"
+    ],
     "slice_blocks": {
       "fjordline": 4
     },

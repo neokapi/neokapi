@@ -66,6 +66,10 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		// Autocommit: a navigation read must never take the write permit.
 		src.Blocks = db.BlocksAutocommit()
 		src.CoordinateIndex = db.Coordinates()
+		// The terms the graph's term uses are computed from.
+		if tb := projector.TermsView(db); tb != nil {
+			src.Terms = tb
+		}
 		if w := db.Work(); w != nil {
 			src.Decisions = ledgerIndex{work: w}
 			src.Approvals = ledgerTallies{work: w, proj: proj}

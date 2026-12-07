@@ -312,6 +312,32 @@ describe("a block's page", () => {
       params: { ws: "ws", project: "p", ref: "concept:km-001", label: "cart" },
     });
   });
+
+  it("says the workspace holds no terms, rather than that the block uses none", async () => {
+    const termless = (empty?: string) =>
+      neighboursFromServer({
+        ...block,
+        shelves: [{ relation: "uses_term", kind: "concept", total: 0, items: [], empty }],
+      });
+    const similar = {
+      subject: block.subject,
+      mode: "point",
+      shelf: { relation: "same_point_kind", kind: "block", total: 0, items: [] },
+      notes: [],
+    };
+    mockParams = { ws: "ws", project: "p", ref: "block:k1" };
+    mockSimilar.mockResolvedValue(similar);
+
+    mockNeighbours.mockResolvedValue(termless("no_terms"));
+    const first = await render(withTestProviders(<NodeScreen />));
+    expect(await screen.findByText("No terms in this workspace yet")).toBeTruthy();
+    expect(screen.queryByText("No terms in this block")).toBeNull();
+    await first.unmount();
+
+    mockNeighbours.mockResolvedValue(termless());
+    await render(withTestProviders(<NodeScreen />));
+    expect(await screen.findByText("No terms in this block")).toBeTruthy();
+  });
 });
 
 describe("a term's page", () => {

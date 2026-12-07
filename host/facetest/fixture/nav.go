@@ -73,6 +73,9 @@ type NavFacts struct {
 	BlockSource string `json:"block_source"`
 	// BlockShelves is the relations the guide paragraph's page lists.
 	BlockShelves []string `json:"block_shelves"`
+	// BlockTerms is the concepts the guide paragraph's page lists as used in
+	// it.
+	BlockTerms []string `json:"block_terms"`
 	// SliceBlocks is the slice's blocks per brand.
 	SliceBlocks map[string]int `json:"slice_blocks"`
 	// SliceAxes is the axes the slice offers to group by next.
@@ -158,6 +161,7 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 		PointDocuments: map[string]int{},
 		SameTerms:      []string{},
 		BlockShelves:   []string{},
+		BlockTerms:     []string{},
 		SliceBlocks:    map[string]int{},
 		SliceAxes:      []string{},
 		MarketBlocks:   map[string]int{},
@@ -210,11 +214,17 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 		}
 		for _, s := range a.Block.Shelves {
 			f.BlockShelves = append(f.BlockShelves, s.Relation)
+			if s.Relation == "uses_term" {
+				for _, it := range s.Items {
+					f.BlockTerms = append(f.BlockTerms, it.Ref.ID)
+				}
+			}
 		}
 	}
 	sort.Strings(f.ConceptUsedIn)
 	sort.Strings(f.SameTerms)
 	sort.Strings(f.BlockShelves)
+	sort.Strings(f.BlockTerms)
 	return f
 }
 

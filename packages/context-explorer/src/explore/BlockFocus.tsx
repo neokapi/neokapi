@@ -325,7 +325,11 @@ export function BlockFocus({ source, answer, onOpen, pager, actions }: BlockFocu
             subject="block"
             onOpen={onOpen}
             loadMore={pager?.("uses_term")}
-            emptyText={t("No terms in this block.")}
+            emptyText={
+              terms.empty === "no_terms"
+                ? t("No terms in this workspace yet.")
+                : t("No terms in this block.")
+            }
           />
         )}
         {source.similar && <MoreLikeThis source={source} block={subject.ref.id} onOpen={onOpen} />}

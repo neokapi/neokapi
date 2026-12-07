@@ -242,7 +242,11 @@ export function BlockPage({
           subject="block"
           shelf={terms}
           onOpen={onOpen}
-          empty={t("explore.noTermsInBlock")}
+          empty={
+            terms.empty === "no_terms"
+              ? t("explore.noTermsInWorkspace")
+              : t("explore.noTermsInBlock")
+          }
         />
       ) : null}
       <MoreLikeThis scope={scope} block={answer.subject.ref.id} onOpen={onOpen} />
