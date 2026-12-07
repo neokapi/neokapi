@@ -135,6 +135,15 @@ snapshot serializer, opens `$VISUAL` or `$EDITOR`, validates what comes back as
 document replaces the full profile, including deleted sections. An editor error
 or an unchanged document leaves the stored profile intact.
 
+The store is the profile's source of truth. A layout's `voice.yaml` is an input
+to it, and an edit leaves the file as it was; the result names the file
+(`authored_in`). `kapi store import` reads a layout file only when its digest
+differs from the stamp this checkout holds and from the latest stamp any
+checkout of the project holds for that path
+(`workspace.LastContextImports`). An edit therefore survives every later run,
+including an import from a second clone or worktree carrying the same bytes,
+until a checkout's file changes. `--force` reads the file regardless.
+
 A word rule is a `term` operation in a `kapi apply` change set:
 
 ```json

@@ -77,6 +77,10 @@ func (a *App) PlanProjectContextImport(ctx context.Context, projectPath string, 
 	if err != nil {
 		return plan, err
 	}
+	last, err := a.lastProjectImports(ctx, projectKey)
+	if err != nil {
+		return plan, err
+	}
 	for _, src := range sources {
 		if !storeHolds(db, src.kind) {
 			plan.Unchanged++
@@ -86,7 +90,7 @@ func (a *App) PlanProjectContextImport(ctx context.Context, projectPath string, 
 		if err != nil {
 			return plan, err
 		}
-		if !req.Force && stamps[importStampKey(projectKey, checkout, src.rel)] == digest {
+		if !req.Force && (stamps[importStampKey(projectKey, checkout, src.rel)] == digest || last[src.rel] == digest) {
 			plan.Unchanged++
 			continue
 		}

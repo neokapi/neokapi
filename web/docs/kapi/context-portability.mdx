@@ -238,10 +238,15 @@ kapi store import ../old-project/.kapi
 ```
 
 Each file read is recorded with its digest, so `kapi context log` shows which
-files the context came from and when. Reading the same files again changes
-nothing, because everything is matched by identity, and a file whose bytes
-have not changed since this checkout read it is skipped. `--force` reads it
-anyway.
+files the context came from and when. kapi skips a file whose bytes have not
+changed since this checkout read it. It also skips a file holding the bytes
+the project last read from that path in another checkout, such as a second
+clone or a git worktree. `--force` reads it anyway.
+
+The project store keeps what you change after an import. When you change a
+voice profile with `kapi voice edit`, `.kapi/voice.yaml` keeps its old
+content, and the next import reads the file again only once its content
+changes. To keep the file in step, make the same change in the file.
 
 ## Meeting a project whose context is still in files
 

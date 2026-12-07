@@ -931,6 +931,30 @@ func importStampsAreKeptPerCheckout(t *testing.T, b workspace.Backend) {
 		workspace.ContextImportStamp{Checkout: "/w/main"}), workspace.ErrNoImportStamp)
 	_, err = w.ContextImports(ctx, "prj_docs", "")
 	require.ErrorIs(t, err, workspace.ErrNoImportStamp)
+
+	// Across checkouts, each file answers with the most recent read: main read
+	// terms.json at dd after branch read it at cc, and only main read
+	// voice.yaml. Another project's stamps stay out.
+	require.NoError(t, w.NoteContextImports(ctx,
+		workspace.ContextImportStamp{Project: "prj_site", Checkout: "/w/main", Path: ".kapi/terms.json", Digest: "ee", At: later.Add(time.Hour)}))
+	last, err := w.LastContextImports(ctx, "prj_docs")
+	require.NoError(t, err)
+	require.Len(t, last, 3, "one stamp per path")
+	assert.Equal(t, ".kapi/terms.json", last[0].Path)
+	assert.Equal(t, "dd", last[0].Digest, "the latest read wins, whichever checkout made it")
+	assert.Equal(t, "/w/main", last[0].Checkout)
+	assert.Equal(t, "bb", last[1].Digest)
+
+	require.NoError(t, w.NoteContextImports(ctx,
+		workspace.ContextImportStamp{Project: "prj_docs", Checkout: "/w/branch", Path: ".kapi/terms.json", Digest: "ff", At: later.Add(2 * time.Hour)}))
+	last, err = w.LastContextImports(ctx, "prj_docs")
+	require.NoError(t, err)
+	assert.Equal(t, "ff", last[0].Digest)
+	assert.Equal(t, "/w/branch", last[0].Checkout)
+
+	none, err := w.LastContextImports(ctx, "prj_none")
+	require.NoError(t, err)
+	assert.Empty(t, none)
 }
 
 func closeIsIdempotent(t *testing.T, b workspace.Backend) {

@@ -14,13 +14,13 @@ import (
 
 // What an import leaves on the record, and what it skips on the next run.
 //
-// Reading a checkout's context files puts them in force on every surface. So
-// an import writes a line per file into the project's context history, with
+// An import writes a line per file into the project's context history, with
 // the file's name and the digest of the bytes read.
 //
-// The digests are also what a second run skips on. They are keyed by the
-// checkout that read them, so two clones of one project each read their own
-// files.
+// The digests are also what a second run skips on. A file is read only when
+// its bytes differ from what this checkout last read and from what the
+// project's store last took in from that path. A profile or concept edited in
+// the store keeps the edit until a checkout's file changes.
 
 // importScribe writes an import's operations into the project's context log.
 //
@@ -176,6 +176,34 @@ func (a *App) loadImportStamps(ctx context.Context, project workspace.ProjectKey
 		stamps[importStampKey(s.Project, s.Checkout, s.Path)] = s.Digest
 	}
 	return stamps, nil
+}
+
+// lastProjectImports reads, for each file any checkout has read into this
+// project's store, the digest of the most recent read.
+//
+// A recipe with neither an id nor a name keys its store by the checkout
+// (projectStores.bindWorkspace), so no two checkouts share one and the answer
+// is empty.
+func (a *App) lastProjectImports(ctx context.Context, project workspace.ProjectKey) (map[string]string, error) {
+	last := map[string]string{}
+	if project == "" {
+		return last, nil
+	}
+	ws, err := a.Workspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ws == nil {
+		return last, nil
+	}
+	held, err := ws.LastContextImports(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range held {
+		last[s.Path] = s.Digest
+	}
+	return last, nil
 }
 
 // saveImportStamps writes the stamps back, so the next run of the same import
