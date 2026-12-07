@@ -9,8 +9,13 @@ import {
   type MapRequest,
 } from "../lib/localContextSource";
 import userEvent from "@testing-library/user-event";
+import type { MapAxis, MapSummary, MapTile } from "@neokapi/context-explorer";
 
-const tile = (value: string, blocks: number, kind: "coordinate" | "document" = "coordinate") => ({
+const tile = (
+  value: string,
+  blocks: number,
+  kind: "coordinate" | "document" = "coordinate",
+): MapTile => ({
   ref: { kind, id: value },
   // The server leaves the empty value of the Not set tile out of the JSON.
   ...(value ? { value } : {}),
@@ -20,7 +25,7 @@ const tile = (value: string, blocks: number, kind: "coordinate" | "document" = "
   health: {},
 });
 
-const axes = [
+const axes: MapAxis[] = [
   { name: "brand", kind: "category", values: 1 },
   { name: "channel", kind: "category", values: 2 },
   { name: "collection", kind: "structure", values: 2 },
@@ -28,7 +33,7 @@ const axes = [
 ];
 
 /** The host's map summary for the project: by channel, by file, or within a filter. */
-function mapAnswer(req: MapRequest) {
+function mapAnswer(req: MapRequest): MapSummary {
   const group = req.group_by ?? "collection";
   const tiles =
     group === "file"
