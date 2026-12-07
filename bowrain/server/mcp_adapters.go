@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/golang-jwt/jwt/v5"
-
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -55,7 +53,9 @@ func (a *mcpMembershipAdapter) WorkspaceGrant(ctx context.Context, workspaceID, 
 	if tokenID == "" {
 		return grant, nil
 	}
-	t, err := exchangedToken(ctx, &platauth.Claims{TokenID: tokenID, RegisteredClaims: jwt.RegisteredClaims{Subject: userID}}, a.auth)
+	claims := &platauth.Claims{TokenID: tokenID}
+	claims.Subject = userID
+	t, err := exchangedToken(ctx, claims, a.auth)
 	if err != nil {
 		return mcpserver.WorkspaceGrant{}, err
 	}
