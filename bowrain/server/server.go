@@ -683,11 +683,6 @@ func NewServer(cfg Config) *Server {
 		}
 	}
 
-	// Operations accepted before the gate recorded its judgements are judged
-	// once, so none folds as a suggestion for want of one
-	// (termslog.BackfillJudgements). Before the voice seed folds the logs.
-	s.backfillJudgements()
-
 	// What the server stored under its writer name before it marked its own
 	// objects is never admitted; the rows of those workspaces are rebuilt from
 	// admitted operations alone (resetUnmarkedRows).

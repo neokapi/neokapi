@@ -273,8 +273,9 @@ func (env *matrixEnv) drainAsDeployed(t *testing.T) {
 	principals := &principal.Resolver{Store: env.s.AuthStore}
 	gate := func(wsID string) *termslog.Gate {
 		return &termslog.Gate{
-			Project:   principals.ProjectPermissions(wsID),
-			Workspace: principals.WorkspacePermissions(wsID),
+			Project:    principals.ProjectPermissions(wsID),
+			Workspace:  principals.WorkspacePermissions(wsID),
+			Principals: principals.PusherPrincipals(wsID),
 		}
 	}
 	transition, err := jobs.NewPostgresPushTransition(ctx, env.cs.DB(), env.cs, voice, ks, gate)

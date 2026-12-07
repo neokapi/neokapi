@@ -52,7 +52,8 @@ func (s *Server) registerContextDeckRoutes(g *echo.Group) {
 	g.GET("/:id/context/deck", s.HandleContextDeck)
 	g.GET("/:id/context/deck/origins/:op", s.HandleContextDeckOrigin)
 	g.GET("/:id/context/deck/examples", s.HandleContextRuleExamples)
-	g.POST("/:id/context/deck/decide", s.refuseTool(s.HandleContextDeckDecide))
+	// A tool's decision is admitted as a suggestion (admission).
+	g.POST("/:id/context/deck/decide", s.HandleContextDeckDecide)
 	s.registerContextSessionRoutes(g)
 }
 
@@ -610,6 +611,12 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			target := st.byID[card.Item.ID]
 			keep := st.record(contextop.KindKeep, target)
 			keep.Scope = target.Scope
+			if !card.decides || st.member.Tool != "" || st.member.Claim != "" {
+				// A reader who may not decide the card, a tool among them,
+				// keeps it as a suggestion (admission); an attestation is a
+				// person's who decides, so none is recorded.
+				return []contextop.Record{keep}, deckOutcomeKept, nil
+			}
 			return []contextop.Record{keep, attest}, deckOutcomeKept, nil
 		}
 		return []contextop.Record{attest}, deckOutcomeAttested, nil
@@ -759,7 +766,7 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 	if err != nil {
 		return contextInboxEntry{}, false, err
 	}
-	cards = slices.DeleteFunc(cards, func(c contextDeckCard) bool { return !slices.Contains(c.Actions, deckActionKeep) })
+	cards = slices.DeleteFunc(cards, func(c contextDeckCard) bool { return !c.decides || !slices.Contains(c.Actions, deckActionKeep) })
 	if cards, err = s.withoutHeld(ctx, p.ID, userID, cards); err != nil {
 		return contextInboxEntry{}, false, err
 	}

@@ -69,6 +69,10 @@ type Principal struct {
 	// it may do with an effect on the whole workspace.
 	Project   platauth.Permission `json:"project"`
 	Workspace platauth.Permission `json:"workspace"`
+	// Elsewhere is what the principal may do on other projects of the
+	// workspace, by project id, each resolved as Project is, where a caller
+	// resolved them (an effect that lands in several projects).
+	Elsewhere map[string]platauth.Permission `json:"elsewhere,omitempty"`
 	// Languages are the languages a language-scoped permission reaches on
 	// ProjectID (empty: all), and Coordinates the region the principal's
 	// grants reach (empty: everywhere).
@@ -84,15 +88,19 @@ func (p Principal) IsTool() bool { return p.Kind == Tool }
 
 // At is what the principal may do with an effect that lands in projectID.
 // An empty projectID is the workspace. A project other than the one the
-// principal was resolved for gets the narrower of the two answers it holds,
-// Project and Workspace: a membership elsewhere is not visible from here, so
-// the principal is judged as its workspace role, never as more.
+// principal was resolved for gets what Elsewhere holds for it. Without that,
+// it gets the narrower of Project and Workspace: a membership elsewhere is not
+// visible from here, so the principal is judged as its workspace role, never
+// as more.
 func (p Principal) At(projectID string) platauth.Permission {
 	switch projectID {
 	case "":
 		return p.Workspace
 	case p.ProjectID:
 		return p.Project
+	}
+	if perm, ok := p.Elsewhere[projectID]; ok {
+		return perm
 	}
 	return p.Project & p.Workspace
 }
@@ -138,6 +146,13 @@ func (p Principal) Actor() contextop.Actor {
 func (p Principal) Narrow(perms platauth.Permission, languages []string, reach platauth.CoordinateReach) Principal {
 	p.Project &= perms
 	p.Workspace &= perms
+	if len(p.Elsewhere) > 0 {
+		narrowed := make(map[string]platauth.Permission, len(p.Elsewhere))
+		for id, perm := range p.Elsewhere {
+			narrowed[id] = perm & perms
+		}
+		p.Elsewhere = narrowed
+	}
 	p.Languages = narrowLanguages(p.Languages, languages)
 	if !reach.Unconstrained() {
 		narrowed, anywhere := p.Coordinates.Intersect(reach)
@@ -365,6 +380,15 @@ func (r *Resolver) OfPusher(ctx context.Context, workspaceID, projectID string, 
 		return Principal{}, ErrNoMember
 	}
 	return r.Resolve(ctx, Request{UserID: by.UserID, ProjectID: projectID, WorkspaceID: workspaceID, Tool: by.Tool, TokenID: by.TokenID})
+}
+
+// PusherPrincipals answers OfPusher on the workspace with id workspaceID,
+// for a writer that judges a stored write by its stamp
+// (termslog.Log.Principals).
+func (r *Resolver) PusherPrincipals(workspaceID string) func(ctx context.Context, projectID string, by platstore.Pusher) (Principal, error) {
+	return func(ctx context.Context, projectID string, by platstore.Pusher) (Principal, error) {
+		return r.OfPusher(ctx, workspaceID, projectID, by)
+	}
 }
 
 type contextKey struct{}

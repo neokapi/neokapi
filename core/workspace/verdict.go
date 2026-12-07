@@ -32,6 +32,10 @@ const OpGateVerdict = "gate.verdict"
 type gateVerdictPayload struct {
 	Demoted    []string `json:"demoted,omitempty"`
 	Reinstated []string `json:"reinstated,omitempty"`
+	// ReinstatedBy is the member whose push reinstated the operations
+	// Reinstated names: who decided them, where the first pusher only
+	// recorded them.
+	ReinstatedBy string `json:"reinstated_by,omitempty"`
 }
 
 // GateVerdict returns the verdict of project key that demotes the operations
@@ -47,6 +51,12 @@ func GateVerdict(key ProjectKey, at time.Time, demoted []string) (Op, error) {
 // operations demoted names and reinstates those reinstated names, as
 // recorded at at. The caller assigns its id.
 func GateVerdictOf(key ProjectKey, at time.Time, demoted, reinstated []string) (Op, error) {
+	return GateVerdictBy(key, at, demoted, reinstated, "")
+}
+
+// GateVerdictBy is GateVerdictOf naming the member by whose push reinstated
+// the operations reinstated names.
+func GateVerdictBy(key ProjectKey, at time.Time, demoted, reinstated []string, by string) (Op, error) {
 	if len(demoted) == 0 && len(reinstated) == 0 {
 		return Op{}, errors.New("workspace: a verdict names the operations it demotes or reinstates")
 	}
@@ -55,7 +65,10 @@ func GateVerdictOf(key ProjectKey, at time.Time, demoted, reinstated []string) (
 		slices.Sort(out)
 		return slices.Compact(out)
 	}
-	body, err := json.Marshal(gateVerdictPayload{Demoted: sorted(demoted), Reinstated: sorted(reinstated)})
+	if len(reinstated) == 0 {
+		by = ""
+	}
+	body, err := json.Marshal(gateVerdictPayload{Demoted: sorted(demoted), Reinstated: sorted(reinstated), ReinstatedBy: by})
 	if err != nil {
 		return Op{}, fmt.Errorf("workspace: encode a verdict: %w", err)
 	}
@@ -69,6 +82,10 @@ func VerdictDemotes(op Op) []string { return verdictPayload(op).Demoted }
 // VerdictReinstates reads the operations a verdict reinstates, nil when op is
 // not a verdict or reinstates none.
 func VerdictReinstates(op Op) []string { return verdictPayload(op).Reinstated }
+
+// VerdictReinstatedBy reads the member a verdict names as having reinstated
+// the operations it reinstates, empty when it names none.
+func VerdictReinstatedBy(op Op) string { return verdictPayload(op).ReinstatedBy }
 
 func verdictPayload(op Op) gateVerdictPayload {
 	var body gateVerdictPayload

@@ -480,6 +480,12 @@ type Record struct {
 	Project workspace.ProjectKey `json:"project,omitempty"`
 	// Actor is who did it.
 	Actor Actor `json:"actor"`
+	// RecordedBy is who recorded the operation, when that is not who
+	// decided it: a hosted venue that reinstates a suggestion because a
+	// member who may make it pushed it again shows that member as Actor,
+	// and the first pusher here. It is set when the log is read, never
+	// stored.
+	RecordedBy *Actor `json:"recorded_by,omitempty"`
 	// Kind is what was done.
 	Kind Kind `json:"kind"`
 	// Subject is what it was about, empty for an operation that acts on another.
@@ -575,6 +581,9 @@ type payload struct {
 	Voice      *VoiceEdit    `json:"voice,omitempty"`
 	Import     *ImportSource `json:"import,omitempty"`
 	Attest     *Attestation  `json:"attest,omitempty"`
+	// RecordedBy is set only by a venue's reader (see Record.RecordedBy);
+	// encode never writes it.
+	RecordedBy *Actor `json:"recorded_by,omitempty"`
 }
 
 // encode renders a record as the workspace operation that carries it.
@@ -641,6 +650,7 @@ func decode(op workspace.Op) (Record, bool, error) {
 		Voice:      body.Voice,
 		Import:     body.Import,
 		Attest:     body.Attest,
+		RecordedBy: body.RecordedBy,
 		At:         op.At.UTC(),
 	}, true, nil
 }

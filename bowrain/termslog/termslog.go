@@ -22,7 +22,7 @@
 // with effect, and any other write stands as a suggestion until a person keeps
 // or drops it. An operation pushed from a checkout passes the same gate. The
 // gate judges each operation once, when the server accepts it, and records
-// what it refuses as a verdict (RecordVerdicts); every fold reads those
+// what it refuses as a verdict (admission.Admit); every fold reads those
 // verdicts and resolves no permission.
 package termslog
 
@@ -82,6 +82,10 @@ type Log struct {
 	Pool storage.Runner
 	// Permissions resolves the members' permissions for the review gate.
 	Permissions Permissions
+	// Principals resolves the principal a write's stamp names, which
+	// admission judges the write by when the context carries none of its
+	// own. Nil resolves a member to no permissions.
+	Principals Principals
 	// Writer is who writes when the context names nobody (WithWriter).
 	Writer platstore.Pusher
 	// WorkspacePermissions resolves a member's permissions on the workspace,
@@ -132,62 +136,22 @@ func (l *Log) runner(tx storage.Runner) storage.Runner {
 	return tx
 }
 
-// RecordTerms implements sqlterms.Recorder.
+// RecordTerms implements sqlterms.Recorder. It records the write in the log
+// of each bound project it reaches, through admission (admitWrite), and
+// brings the rows to what the logs fold to.
 func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterms.PostgresStore, w sqlterms.Write) error {
 	if l.WorkspaceID == "" {
 		return errors.New("termslog: the recorder names no workspace")
 	}
-	q := l.runner(tx)
-	projects, err := bstore.LedgerReadsAt(q).WorkspaceProjects(ctx, l.WorkspaceID)
+	projected, err := l.Projected(ctx, store)
 	if err != nil {
 		return err
 	}
-	pusher := writerOf(ctx, l.Writer)
-	if l.Tool != "" {
-		pusher.Tool = l.Tool
-	}
-	if pusher.IsZero() {
-		pusher = platstore.Pusher{Tool: Writer}
-	}
-	at := time.Now().UTC()
-	first := workspace.NewOpID(at, "")
-	recorded := map[string][]string{}
-	for _, p := range projects {
-		if p.Key == "" {
-			continue
-		}
-		ops, err := l.projectOps(w, workspace.ProjectKey(p.Key), p.ID, at, first)
-		if err != nil {
-			return err
-		}
-		if len(ops) == 0 {
-			continue
-		}
-		data, err := workspace.EncodeSegment(ops)
-		if err != nil {
-			return err
-		}
-		obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, first), Data: data}
-		if _, err := bstore.PutContextObjectsOn(ctx, q, p.ID, pusher, []platstore.ContextObject{obj}); err != nil {
-			return fmt.Errorf("record the terms write in project %s: %w", p.ID, err)
-		}
-		for _, op := range ops {
-			recorded[p.ID] = append(recorded[p.ID], op.ID)
-		}
-	}
-	// The gate judges the write once, now, in every project that records it:
-	// what it refuses (a tool's write, a member's write where the member may
-	// not manage terms) is a suggestion on the server and on every checkout
-	// that pulls the log. One reading of the workspace serves every project.
-	wr := &workspaceReach{g: l.gate(), q: q}
-	for _, p := range sortedKeys(recorded) {
-		if _, err := recordVerdicts(ctx, q, l.gate(), p, recorded[p], wr); err != nil {
-			return err
-		}
-	}
-	projected, err := l.Projected(ctx, store)
-	if err != nil || !projected {
+	if _, err := l.admitWrite(ctx, tx, w, !projected); err != nil {
 		return err
+	}
+	if !projected {
+		return nil
 	}
 	return l.Materialize(ctx, tx, store)
 }
@@ -233,79 +197,6 @@ func (l *Log) allBound(ctx context.Context, q storage.Runner) (bool, error) {
 		}
 	}
 	return true, nil
-}
-
-// projectOps are the operations one project's log records for a write: the
-// part of it that reaches the project (Scoped), and a widening for each
-// concept put for the whole workspace, or a narrowing for one the write took
-// back from it.
-func (l *Log) projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at time.Time, first string) ([]workspace.Op, error) {
-	var ops []workspace.Op
-	id := first
-	add := func(op workspace.Op, err error) error {
-		if err != nil {
-			return err
-		}
-		op.ID = id
-		id = workspace.NewOpID(at, id)
-		ops = append(ops, op)
-		return nil
-	}
-	origin := projector.Origin{By: Writer}
-	if change := Scoped(w, projectID); !change.Empty() {
-		if err := add(projector.TermsWrite(key, at, origin, change)); err != nil {
-			return nil, err
-		}
-	}
-	prior := map[string]terms.Concept{}
-	for _, c := range w.Prior {
-		prior[c.ID] = c
-	}
-	for _, c := range w.PutConcepts {
-		before, held := prior[c.ID]
-		switch {
-		case termscope.Workspace(c) && (!held || !termscope.Workspace(before)):
-			if err := add(projector.WidenConcept(key, at, origin, c.ID)); err != nil {
-				return nil, err
-			}
-		case !termscope.Workspace(c) && held && termscope.Workspace(before):
-			if err := add(projector.NarrowConcept(key, at, origin, c.ID)); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return ops, nil
-}
-
-// Scoped is the part of a write a project's log records: the concepts put that
-// apply in the project, removals of those that do not, the relations put whose
-// two concepts both apply, and every removal the write made. A removal of what
-// a project's store lacks changes nothing there.
-func Scoped(w sqlterms.Write, projectID string) projector.TermsChange {
-	out := projector.TermsChange{
-		Stream:          w.Stream,
-		DeleteConcepts:  append([]string(nil), w.DeleteConcepts...),
-		DeleteRelations: append([]string(nil), w.DeleteRelations...),
-	}
-	for _, c := range w.PutConcepts {
-		if termscope.AppliesIn(c, projectID) {
-			out.PutConcepts = append(out.PutConcepts, c)
-		} else {
-			out.DeleteConcepts = append(out.DeleteConcepts, c.ID)
-		}
-	}
-	applies := map[string]bool{}
-	for _, c := range w.Endpoints {
-		applies[c.ID] = termscope.AppliesIn(c, projectID)
-	}
-	for _, rel := range w.PutRelations {
-		if applies[rel.SourceID] && applies[rel.TargetID] {
-			out.PutRelations = append(out.PutRelations, rel)
-		} else {
-			out.DeleteRelations = append(out.DeleteRelations, rel.ID)
-		}
-	}
-	return out
 }
 
 // Materialize brings the workspace's terms rows to what the logs of its
@@ -490,7 +381,7 @@ func newer(a, b candidate) int {
 // once widened. Its row is the newest version, in the order the server
 // accepted the writes, among the versions the review gate admitted when the
 // server accepted them. The fold resolves no permission: the gate judged each
-// write once, against every project the write reached (RecordVerdicts).
+// write once, against every project the write reached (admission.Admit).
 func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 	q := l.runner(tx)
 	projects, err := bstore.LedgerReadsAt(q).WorkspaceProjects(ctx, l.WorkspaceID)
@@ -572,7 +463,7 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		slices.Sort(projectsOf)
 		// Every candidate is a version the gate admitted when the server
 		// accepted it, judged then against every project the concept applied
-		// in (RecordVerdicts); the newest stands.
+		// in (admission.Admit); the newest stands.
 		slices.SortFunc(cs, newer)
 		w := cs[0]
 		concept := w.concept

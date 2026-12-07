@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -49,11 +51,62 @@ func (s *Server) acceptPushTerms(c *echo.Context, m *pushCommitManifest) (bool, 
 		m.Terms = nil
 		return false, nil
 	}
-	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
-		return true, err
-	}
 	if m.WorkspaceSlug == "" {
 		return true, apiErr(c, http.StatusBadRequest, "terminology edits need the project to be in a workspace")
+	}
+	projected, err := s.termsProjected(c.Request().Context(), m.WorkspaceSlug)
+	if err != nil {
+		return true, serverErr(c, err)
+	}
+	if projected {
+		// Admission judges each edit in the worker, where it lands: an edit
+		// its pusher may not make stands as a suggestion. Only a principal
+		// who may write nothing is refused here.
+		pr, err := s.requireContextWrite(c, "", platauth.PermManageTerms)
+		if err != nil {
+			return true, err
+		}
+		// A claim token writes only to the project it claims.
+		if pr.Kind == principal.Claim {
+			for _, at := range termsLanding(edits) {
+				if at == "" || at != pr.ProjectID {
+					s.emitAuthzDenied(c, platauth.PermManageTerms, "claim_landing")
+					return true, deny(c, "a claim token writes terminology only to the project it claims")
+				}
+			}
+		}
+	} else if refused, err := s.requireTermsLanding(c, edits); refused || err != nil {
+		return true, err
+	}
+	// The worker applies the terms on the push's transaction over the content
+	// store's PostgreSQL pool. A server whose content store cannot do that
+	// refuses here rather than accept a push the worker would then fail.
+	if !appliesPushes(s.ContentStore) {
+		return true, c.JSON(http.StatusServiceUnavailable, ErrorResponse{
+			Error: "this server cannot apply terminology edits in a push's transaction",
+		})
+	}
+	return s.acceptPushTermsEdits(c, m, &edits)
+}
+
+// termsProjected reports whether a workspace's terms rows are what its
+// projects' logs fold to, so admission judges each write and a suggestion
+// can wait in the logs.
+func (s *Server) termsProjected(ctx context.Context, wsSlug string) (bool, error) {
+	tb, rec, ok, err := s.workspaceTermsLog(ctx, wsSlug)
+	if err != nil || !ok {
+		return false, err
+	}
+	return rec.Projected(ctx, tb)
+}
+
+// requireTermsLanding checks a push's terminology edits where they land, for
+// a workspace whose terms are written directly rather than folded from the
+// logs: no suggestion can wait there, so every edit needs manage_terms where
+// it lands.
+func (s *Server) requireTermsLanding(c *echo.Context, edits apiclient.TermsEdits) (bool, error) {
+	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
+		return true, err
 	}
 	// Each edit is judged where it lands: a concept created for one project
 	// by the principal's permission there, and every other edit by its
@@ -68,15 +121,14 @@ func (s *Server) acceptPushTerms(c *echo.Context, m *pushCommitManifest) (bool, 
 			return true, deny(c, "terminology edits need manage_terms in project "+at)
 		}
 	}
-	// The worker applies the terms on the push's transaction over the content
-	// store's PostgreSQL pool. A server whose content store cannot do that
-	// refuses here rather than accept a push the worker would then fail.
-	if !appliesPushes(s.ContentStore) {
-		return true, c.JSON(http.StatusServiceUnavailable, ErrorResponse{
-			Error: "this server cannot apply terminology edits in a push's transaction",
-		})
-	}
-	if err := termspush.Validate(&edits); err != nil {
+	return false, nil
+}
+
+// acceptPushTermsEdits checks what the terminology edits say: no governed
+// edit on the direct path, and a proposal against terminology that has not
+// moved.
+func (s *Server) acceptPushTermsEdits(c *echo.Context, m *pushCommitManifest, edits *apiclient.TermsEdits) (bool, error) {
+	if err := termspush.Validate(edits); err != nil {
 		if errors.Is(err, termspush.ErrGoverned) {
 			return true, conceptGovernedConflict(c, err.Error())
 		}
@@ -90,7 +142,7 @@ func (s *Server) acceptPushTerms(c *echo.Context, m *pushCommitManifest) (bool, 
 	// again in the worker, where the write lands.
 	if s.wsStores != nil {
 		if tb, terr := s.wsStores.getTerms(c.Request().Context(), m.WorkspaceSlug); terr == nil && tb != nil {
-			if err := termspush.AssertRef(c.Request().Context(), tb, &edits); err != nil {
+			if err := termspush.AssertRef(c.Request().Context(), tb, edits); err != nil {
 				if resp, ok := governanceConflict(c, err); ok {
 					return true, resp
 				}
