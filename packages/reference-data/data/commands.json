@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T19:49:45Z",
+  "generatedAt": "2026-12-07T19:15:03Z",
   "commands": [
     {
       "id": "add",
@@ -900,12 +900,12 @@
       ],
       "use": "map [point]",
       "short": "Show how the project's content sits on its points",
-      "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nWithout a point, --by groups the project's files by any axis they sit on:\nproduct, channel, a declared axis such as brand, mode or market, or collection\nor file. --where keeps the files within a value, written axis=value and\nrepeatable. On a geo or range axis a value keeps the values inside it, so\n--where market=nordics keeps content at no. The answer lists every axis the\nslice can be grouped by next.\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
+      "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "by",
-          "usage": "the axis to group by (brand, market, collection, file, ...), or with a named point: document (default) or kind",
+          "usage": "how a named point is laid out: document (default) or kind",
           "type": "string"
         },
         {
@@ -913,20 +913,12 @@
           "shorthand": "p",
           "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
-        },
-        {
-          "name": "where",
-          "usage": "keep the files within axis=value (repeatable)",
-          "default": "[]",
-          "type": "stringArray"
         }
       ],
       "examples": [
         "kapi context map",
         "kapi context map support/docs",
-        "kapi context map support/docs --by kind --json",
-        "kapi context map --by brand",
-        "kapi context map --by channel --where product=support --where market=nordics"
+        "kapi context map support/docs --by kind --json"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
@@ -1109,6 +1101,86 @@
       "offlineCapable": true,
       "runnableInBrowser": true,
       "demoMode": false
+    },
+    {
+      "id": "context.redraft",
+      "path": [
+        "context",
+        "redraft"
+      ],
+      "use": "redraft \u003cdecision:document|unit|variant | block:key\u003e",
+      "short": "Draft one block again into one language",
+      "long": "Draft one block again into one language, with what governs it now and\nits prior version in the prompt. Reviewers' notes on earlier drafts go in\ntoo.\n\nThe draft is made by the project's own flow, in one pass over the block's\nfile: the content memory and the drafts kapi keeps do not answer it, and no\nother block of the file is sent to a provider. It lands where kapi up puts a\ndraft, waiting for review, and the edit is recorded with the origin\nflow:redraft.\n\nName the block by a decision, as kapi context neighbours lists it, which\nnames the language too, or by its content key with --locale. --file picks\nthe file when two files hold the same content key.",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "api-key",
+          "usage": "API key for the AI provider",
+          "type": "string"
+        },
+        {
+          "name": "batching",
+          "usage": "how many blocks share one LLM call: auto (default), single",
+          "type": "string"
+        },
+        {
+          "name": "context",
+          "usage": "what the model is told about a block besides the block: none, key (default), neighbours",
+          "type": "string"
+        },
+        {
+          "name": "credential",
+          "usage": "saved credential name to use (see 'kapi credentials list')",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "usage": "the project-relative file that holds the block, when two files hold its content key",
+          "type": "string"
+        },
+        {
+          "name": "instruction",
+          "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")",
+          "type": "string"
+        },
+        {
+          "name": "local",
+          "usage": "draft on this machine even when the recipe declares a server",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "locale",
+          "shorthand": "l",
+          "usage": "the language to draft the block into (a decision names its own)",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "usage": "AI model name",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "default": "anthropic",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context redraft 'decision:app/en.json|berth|nb'",
+        "kapi context redraft block:k1_4f2a9c --locale nb",
+        "kapi context redraft block:k1_4f2a9c --locale nb --provider ollama"
+      ],
+      "offlineCapable": false,
+      "runnableInBrowser": true,
+      "demoMode": true
     },
     {
       "id": "context.reset",

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T19:49:45Z",
+  "generatedAt": "2026-12-07T19:15:03Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -391,12 +391,6 @@
           "description": "how a zoomed point is grouped: document (default) or kind"
         },
         {
-          "name": "group_by",
-          "type": "string",
-          "required": false,
-          "description": "slice the project's content by an axis instead: product, channel, a declared axis such as brand, mode or market, or collection; the answer's axes list every grouping the slice can take next, the per-document one included"
-        },
-        {
           "name": "point",
           "type": "string",
           "required": false,
@@ -407,12 +401,6 @@
           "type": "string",
           "required": false,
           "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
-        },
-        {
-          "name": "where",
-          "type": "array",
-          "required": false,
-          "description": "keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no"
         },
         {
           "name": "zoom",
@@ -584,6 +572,49 @@
           "type": "string",
           "required": false,
           "description": "markdown (default) or json"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+        }
+      ]
+    },
+    {
+      "name": "context_redraft",
+      "description": "Draft one block again into one language, at a person's request: one pass of the project's own flow over the block's file, with the governance in force now, the block's prior version and any reviewer notes in the prompt. The content memory and kept drafts do not answer it, and no other block is sent to a provider. The draft waits for review; the edit is recorded with the origin flow:redraft. Name the block by `decision` (decision:\u003cdocument|unit|variant\u003e), or by `block` with `locale`. Returns the new draft.",
+      "surface": "review",
+      "params": [
+        {
+          "name": "block",
+          "type": "string",
+          "required": false,
+          "description": "the block as block:\u003ccontent key\u003e or the bare key; give locale with it"
+        },
+        {
+          "name": "decision",
+          "type": "string",
+          "required": false,
+          "description": "the block and language as a decision: decision:\u003cdocument|unit|variant\u003e or the bare id"
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "required": false,
+          "description": "the project-relative file that holds the block, when two files hold its content key"
+        },
+        {
+          "name": "local",
+          "type": "boolean",
+          "required": false,
+          "description": "in a project whose recipe declares a server, draft on this machine; the draft reaches the server with the next push"
+        },
+        {
+          "name": "locale",
+          "type": "string",
+          "required": false,
+          "description": "the language to draft the block into; a decision names its own"
         },
         {
           "name": "project",

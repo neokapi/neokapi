@@ -1766,6 +1766,39 @@
     }
   },
   {
+    "name": "context_redraft",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "block": {
+          "description": "the block as block:\u003ccontent key\u003e or the bare key; give locale with it",
+          "type": "string"
+        },
+        "decision": {
+          "description": "the block and language as a decision: decision:\u003cdocument|unit|variant\u003e or the bare id",
+          "type": "string"
+        },
+        "file": {
+          "description": "the project-relative file that holds the block, when two files hold its content key",
+          "type": "string"
+        },
+        "local": {
+          "description": "in a project whose recipe declares a server, draft on this machine; the draft reaches the server with the next push",
+          "type": "boolean"
+        },
+        "locale": {
+          "description": "the language to draft the block into; a decision names its own",
+          "type": "string"
+        },
+        "project": {
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
     "name": "context_search",
     "input_schema": {
       "additionalProperties": false,

@@ -52,6 +52,10 @@ type ConvergeOptions struct {
 	// pass fills what the content memory answers exactly and calls no
 	// provider.
 	recycleOnly bool
+	// redraft, when set, narrows the run to one unit of one file in one
+	// locale and drafts that unit again (host/redraft.go). The run is a single
+	// pass over that file; every other unit keeps what it holds.
+	redraft *redraftUnit
 }
 
 // ConvergeLocaleResult is the per-locale outcome of a convergence run.
@@ -480,6 +484,12 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			cf.spec = prependTranslateAfter(cf.spec, cf.translateAfter)
 		}
 	}
+	if opts.redraft != nil {
+		// The project's own flow, under its own name in the record: the
+		// edit it writes is recorded as flow:redraft.
+		cf.name, cf.label = redraftFlowName, redraftFlowName
+		untilGate, maxPasses = false, 1
+	}
 	flowName, flowLabel, spec, translateAfter := cf.name, cf.label, cf.spec, cf.translateAfter
 
 	ctx := CmdContext(cmd)
@@ -537,6 +547,13 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 		sources = append(sources, rf.Path)
 	}
 	resolved = kept
+	if opts.redraft != nil {
+		narrowed, nerr := opts.redraft.narrowSources(sources)
+		if nerr != nil {
+			return nerr
+		}
+		sources = narrowed
+	}
 	if len(resolved) == 0 {
 		if !unread.empty() {
 			// Nothing a run could read is nothing converged, never a run that
@@ -554,6 +571,9 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 	// one-language project compiles its own sources into the store this way.
 	locales := contentTargetLocales(proj.Defaults, resolved)
 	monolingual := len(locales) == 0
+	if opts.redraft != nil && !slices.Contains(locales, opts.redraft.Locale) {
+		return fmt.Errorf("%s is not one of the project's target languages", opts.redraft.Locale)
+	}
 
 	// The committed translations, before anything resolves out of the store:
 	// the target documents git carries are content, and the wording a reviewer
@@ -683,8 +703,14 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 	defer func() { a.writeTally = tally }()
 	var productionMu sync.Mutex
 	production := map[string]convergence.PassProduction{}
+	redraftOwed := opts.redraft != nil
 	derive := func(cov []LocaleCoverage, excl *CheckExclusions, unstamped map[string]int) convergence.PassState {
 		pending := localesNeedingWork(cov, locales, unstamped)
+		if redraftOwed {
+			// A re-draft is owed whatever the coverage says: a person asked
+			// for it. Its one pass runs over its one locale.
+			pending, redraftOwed = []model.LocaleID{opts.redraft.Locale}, false
+		}
 		facts.noteRedraftable(cov, pending)
 		waiting := 0
 		if gatedDelivery {
@@ -716,7 +742,10 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			return derive(cov, excl, unstamped), nil
 		},
 		Produce: func(ctx context.Context, locale string, pass int, emit *convergence.Emitter) (convergence.PassProduction, error) {
-			tap := newConvergeTap(locale)
+			tap := newConvergeTap(locale) //nolint:contextcheck // the tap reads each block's file from the context the block arrives with
+			if opts.redraft != nil {
+				tap.redraft = opts.redraft.unitKey(projectDir)
+			}
 			worker := a.convergeWorker(locale, tap)
 			stopWatch := watchTapProgress(tap, pass, emit.Emit)
 			rCtx := flow.ResourceContext{ProjectDir: projectDir, SourceLocale: worker.SourceLang, TargetLocale: locale}
@@ -740,6 +769,9 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 					break
 				}
 				worker.flowReviewFeedback = fb
+				if opts.redraft != nil {
+					worker.flowRedraft = opts.redraft.unitKey(projectDir)
+				}
 				// A quiet worker arms no findings collector of its own
 				// (beginFlowFindings), so the run's placeholder collector
 				// stays armed and taps the worker's chain per file.
@@ -752,6 +784,9 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			stopWatch()
 			if err != nil {
 				return convergence.PassProduction{}, err
+			}
+			if opts.redraft != nil {
+				opts.redraft.noteDrafted(tap)
 			}
 			made := tap.snapshot()
 			productionMu.Lock()

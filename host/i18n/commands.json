@@ -510,6 +510,46 @@
             "long": "Look up places in this project's gazetteer: the world, the UN M49\nregions, the ISO 3166-1 countries and ISO 3166-2 subdivisions, and the places\nthe recipe declares under places:. A geo axis takes a place's id as its value.\n\nWith a query, list the places whose id or name matches it, ignoring case and\naccents. With --within, list the places directly below a place. With neither,\nlist the places the recipe declares. Each line shows the id, the name, the\ntype and the path from the world down to the place.",
             "short": "Look up the places a geo axis takes"
           },
+          "redraft": {
+            "example": "  kapi context redraft 'decision:app/en.json|berth|nb'\n  kapi context redraft block:k1_4f2a9c --locale nb\n  kapi context redraft block:k1_4f2a9c --locale nb --provider ollama",
+            "flags": {
+              "api-key": {
+                "usage": "API key for the AI provider"
+              },
+              "batching": {
+                "usage": "how many blocks share one LLM call: auto (default), single"
+              },
+              "context": {
+                "usage": "what the model is told about a block besides the block: none, key (default), neighbours"
+              },
+              "credential": {
+                "usage": "saved credential name to use (see 'kapi credentials list')"
+              },
+              "file": {
+                "usage": "the project-relative file that holds the block, when two files hold its content key"
+              },
+              "instruction": {
+                "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")"
+              },
+              "local": {
+                "usage": "draft on this machine even when the recipe declares a server"
+              },
+              "locale": {
+                "usage": "the language to draft the block into (a decision names its own)"
+              },
+              "model": {
+                "usage": "AI model name"
+              },
+              "project": {
+                "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
+              },
+              "provider": {
+                "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi"
+              }
+            },
+            "long": "Draft one block again into one language, with what governs it now and\nits prior version in the prompt. Reviewers' notes on earlier drafts go in\ntoo.\n\nThe draft is made by the project's own flow, in one pass over the block's\nfile: the content memory and the drafts kapi keeps do not answer it, and no\nother block of the file is sent to a provider. It lands where kapi up puts a\ndraft, waiting for review, and the edit is recorded with the origin\nflow:redraft.\n\nName the block by a decision, as kapi context neighbours lists it, which\nnames the language too, or by its content key with --locale. --file picks\nthe file when two files hold the same content key.",
+            "short": "Draft one block again into one language"
+          },
           "reset": {
             "example": "  kapi context reset --before s0ab4e399\n  kapi context reset --before 2026-10-01 --dry-run\n  kapi context reset --before 0n794e2gk7 --note \"back to before the import\"",
             "flags": {

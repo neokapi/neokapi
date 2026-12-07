@@ -195,3 +195,28 @@ it as waiting for a person to write the translation.
 
 The reasons and notes come from your review decisions only. A recipe that sets
 `review_feedback` on a step does not load.
+
+## Draft one block again {#draft-one-block-again}
+
+To have one block drafted again now, without waiting for the next `kapi up`,
+run `kapi context redraft`. Name the block by a decision, which names the
+language too, or by its content key with `--locale`:
+
+```bash
+kapi context redraft 'decision:app/en.json|berth|nb'
+kapi context redraft block:k1_4f2a9c --locale nb
+```
+
+The command runs one pass of the project's flow over the block's file, in that
+language. The block is drafted with the rules and terms in force now, its
+previous translation, and the reasons and notes of earlier rejections. The
+content memory and the drafts kapi keeps do not fill it, and no other block of
+the file is sent to the provider. A block that has had three drafts rejected
+is drafted too, because you asked for it.
+
+The new draft waits for review like any other, and the edit is recorded with
+the origin `flow:redraft`. The command prints the draft; `--json` returns it as
+data. A project whose recipe declares a server is refused unless you pass
+`--local`, which drafts on this machine; the draft reaches the server with the
+next push. An assistant does the same through the `context_redraft`
+MCP tool, in the `review` tool set.
