@@ -304,6 +304,11 @@
       "identity": "5408872d834e77a74c4d02889ed55905",
       "names": ["the blocks over a limit in a check tally"]
     },
+    "53": {
+      "description": "the claim token and the server mark a context object was written with",
+      "identity": "5a3b1774ae3db5aaa4265acf545a5b8e",
+      "names": ["the claim token and the server mark a context object was written with"]
+    },
     "6": {
       "description": "convergence run loop-observability columns (stall_reason, stage, activity)",
       "identity": "bd4d529a53d9684a37f615b6158ca7c0",
@@ -572,6 +577,11 @@
       "description": "the blocks over a limit in a check tally",
       "identity": "31d013eee665aed5cfc3c6e753f59f4b",
       "names": ["the blocks over a limit in a check tally"]
+    },
+    "74": {
+      "description": "the claim token and the server mark a context object was written with",
+      "identity": "2910527c3a2ff5739f27e31f96ef52e1",
+      "names": ["the claim token and the server mark a context object was written with"]
     }
   },
   "tb_schema_migrations": {

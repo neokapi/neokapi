@@ -97,7 +97,7 @@ func (env *matrixEnv) systemProvenance(t *testing.T, f *matrixFixture) []string 
 					}
 				}
 			}
-			serverOwn := e.Writer == termslog.Writer && e.PushedBy == (platstore.Pusher{}) && !slices.Contains(f.pushed, e.Segment)
+			serverOwn := e.Writer == termslog.Writer && e.PushedBy.Server && !slices.Contains(f.pushed, e.Segment)
 			if !serverOwn {
 				continue
 			}

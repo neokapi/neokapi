@@ -375,6 +375,8 @@ context_objects.name text NOT NULL
 context_objects.project_id text NOT NULL
 context_objects.pushed_at timestamp with time zone NOT NULL DEFAULT now()
 context_objects.pushed_by text NOT NULL DEFAULT ''::text
+context_objects.pushed_claim text NOT NULL DEFAULT ''::text
+context_objects.pushed_server boolean NOT NULL DEFAULT false
 context_objects.pushed_token text NOT NULL DEFAULT ''::text
 context_objects.pushed_tool text NOT NULL DEFAULT ''::text
 context_objects.sha256 text NOT NULL

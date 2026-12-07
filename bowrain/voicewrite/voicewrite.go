@@ -26,7 +26,7 @@ import (
 
 // Writer is the writer id the server's ledger segments are named under
 // (workspace.SegmentName), beside the writer ids of the machines that push.
-const Writer = "bowrain"
+const Writer = platstore.ServerWriter
 
 // Project is one project whose ledger records a write: its id and the
 // project key its context is bound to.

@@ -3,6 +3,8 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -128,14 +130,23 @@ func (s *Server) acceptPushLedger(c *echo.Context, m *pushCommitManifest) (bool,
 }
 
 // contextBatchOf reads the objects of a push into a batch, refusing a name
-// outside the context layout or a blob whose name is not the address of its
-// bytes. refused reports that the answer has been written.
+// outside the context layout, a segment under the server's writer name, or a
+// blob whose name is not the address of its bytes. refused reports that the
+// answer has been written.
 func contextBatchOf(c *echo.Context, objects []apiclient.ContextObjectWire) ([]platstore.ContextObject, bool, error) {
 	batch := make([]platstore.ContextObject, 0, len(objects))
 	for _, obj := range objects {
 		if !workspace.ValidObjectName(obj.Name) {
 			return nil, true, c.JSON(http.StatusBadRequest, ErrorResponse{
 				Error: "not a name in the context layout", Details: obj.Name, Code: contextObjectInvalidCode,
+			})
+		}
+		if reservedSegment(obj.Name) {
+			slog.WarnContext(c.Request().Context(), "push refused: a segment under the server's writer name",
+				"path", c.Path(), "project_id", c.Param("id"), "object", obj.Name, "reference", requestID(c))
+			return nil, true, c.JSON(http.StatusForbidden, ErrorResponse{
+				Error:   fmt.Sprintf("segment %s is named under writer %s, which only the server writes under", obj.Name, platstore.ServerWriter),
+				Details: obj.Name, Code: contextReservedWriterCode,
 			})
 		}
 		if strings.HasPrefix(obj.Name, workspace.RemoteBlobDir) &&

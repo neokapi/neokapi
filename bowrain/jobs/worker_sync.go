@@ -34,6 +34,9 @@ type syncPushManifest struct {
 	// token made the push; ActorID is then the member who issued it.
 	ActorTool    string `json:"actor_tool"`
 	ActorTokenID string `json:"actor_token_id"`
+	// ActorClaim is the unclaimed project whose claim token made the push,
+	// which names no member: ActorID is then empty.
+	ActorClaim string `json:"actor_claim,omitempty"`
 	// ActorReview is what the request that committed the push could review,
 	// which the commit handler records and no client sets. Absent on a push
 	// committed by a server older than the record.
@@ -169,6 +172,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	// What a tool's push stores and records names the tool, on behalf of
 	// manifest.ActorID.
 	ctx = platev.WithTool(ctx, manifest.tool())
+	// What a claim token's push stores names the claim, never nobody.
+	ctx = withClaim(ctx, manifest.ActorClaim)
 
 	stream := manifest.Stream
 	if stream == "" {

@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/pinned"
@@ -147,7 +146,7 @@ func (env *matrixEnv) verifyProject(t *testing.T, f *matrixFixture, held *admitt
 		if e.Op.Kind != workspace.OpGateVerdict {
 			continue
 		}
-		server := e.Writer == termslog.Writer && e.PushedBy == (platstore.Pusher{})
+		server := e.Writer == termslog.Writer && e.PushedBy.Server
 		if server && !slices.Contains(f.pushed, e.Segment) {
 			verdicts = append(verdicts, e.Op)
 		} else {
@@ -161,7 +160,7 @@ func (env *matrixEnv) verifyProject(t *testing.T, f *matrixFixture, held *admitt
 		if e.Op.Kind == workspace.OpGateVerdict {
 			continue
 		}
-		serverOwn := e.Writer == termslog.Writer && e.PushedBy == (platstore.Pusher{})
+		serverOwn := e.Writer == termslog.Writer && e.PushedBy.Server
 		if serverOwn && slices.Contains(f.pushed, e.Segment) {
 			out = append(out, fmt.Sprintf("%s: operation %s (%s) was pushed and reads as the server's own", projectID, e.Op.ID, e.Op.Kind))
 			continue

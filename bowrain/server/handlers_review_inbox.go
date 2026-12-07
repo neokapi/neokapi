@@ -291,7 +291,12 @@ func (s *Server) inboxProjectAccess(ctx context.Context, userID string, ws *plat
 	})
 	perms := access.permissions
 	if scopes != "" {
-		if resolved, err := platauth.ParseScopes(scopes); err == nil && !resolved.IsFullAccess {
+		resolved, err := platauth.ParseScopes(scopes)
+		switch {
+		case err != nil:
+			// Scopes that cannot be read grant nothing.
+			perms = 0
+		case !resolved.IsFullAccess:
 			perms &= resolved.Permissions
 		}
 	}
@@ -338,7 +343,12 @@ func (s *Server) reviewReach(ctx context.Context, userID string, ws *platauth.Wo
 	})
 	perms, languages := access.permissions, access.languages
 	if scopes != "" {
-		if resolved, err := platauth.ParseScopes(scopes); err == nil && !resolved.IsFullAccess {
+		resolved, err := platauth.ParseScopes(scopes)
+		if err != nil {
+			// Scopes that cannot be read grant nothing.
+			return false, nil
+		}
+		if !resolved.IsFullAccess {
 			perms &= resolved.Permissions
 			if len(resolved.Languages) > 0 {
 				if len(languages) == 0 {

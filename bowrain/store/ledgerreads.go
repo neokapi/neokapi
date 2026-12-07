@@ -108,3 +108,33 @@ func (r LedgerReads) WorkspaceProjects(ctx context.Context, workspaceID string) 
 func PutContextObjectsOn(ctx context.Context, q storage.Runner, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) (int, error) {
 	return putContextObjectsTx(ctx, q, projectID, pushedBy, batch)
 }
+
+// UnmarkedServerWorkspaces returns the workspaces whose projects hold an
+// object stored under the server's writer name or in judged/ with no pusher
+// and no server mark: written before the server marked its own objects, or
+// forged by a claim token's push. The gate reads none of them as the
+// server's, so the server judges those logs again and re-records what the
+// rows hold. One row per workspace.
+func (s *PostgresStore) UnmarkedServerWorkspaces(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT p.workspace_id FROM projects p
+		  WHERE p.workspace_id <> '' AND EXISTS (
+		    SELECT 1 FROM context_objects co
+		     WHERE co.project_id = p.id AND NOT co.pushed_server
+		       AND co.pushed_by = '' AND co.pushed_tool = '' AND co.pushed_claim = ''
+		       AND (co.name LIKE 'log/bowrain/%' OR co.name LIKE 'judged/%'))
+		  ORDER BY p.workspace_id`)
+	if err != nil {
+		return nil, fmt.Errorf("list the workspaces holding unmarked server objects: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var ws string
+		if err := rows.Scan(&ws); err != nil {
+			return nil, fmt.Errorf("list the workspaces holding unmarked server objects: %w", err)
+		}
+		out = append(out, ws)
+	}
+	return out, rows.Err()
+}

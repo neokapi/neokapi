@@ -1362,6 +1362,18 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     53,
+		Description: "the claim token and the server mark a context object was written with",
+		SQL:         `-- Mirrors bowrain/store/migrations.go version 74; Apply adds the columns and marks no existing row.`,
+		Revision:    "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "context_objects", []string{
+				"pushed_claim  TEXT NOT NULL DEFAULT ''",
+				"pushed_server INTEGER NOT NULL DEFAULT 0",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

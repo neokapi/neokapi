@@ -228,6 +228,49 @@ func (l *Log) Materialize(ctx context.Context, store *platvoice.PostgresVoiceSto
 	return store.Replace(ctx, f.Profiles, f.Recorded)
 }
 
+// Reset brings the workspace's voice rows to what the admitted, judged
+// operations of its projects' logs fold to, and drops every row they give no
+// account of. It records nothing: unlike Materialize it seeds no row into the
+// logs. It returns how many profiles it dropped. A workspace whose rows are
+// not yet folded from the logs (Projected) is left as it is.
+func (l *Log) Reset(ctx context.Context, store *platvoice.PostgresVoiceStore) (dropped int, err error) {
+	store = store.InWorkspace(l.WorkspaceID)
+	err = store.DB().Transition(ctx, func(tx storage.Runner) error {
+		bound := store.Bind(tx)
+		if err := bound.Lock(ctx); err != nil {
+			return err
+		}
+		projected, err := l.Projected(ctx, tx)
+		if err != nil || !projected {
+			return err
+		}
+		f, err := l.Fold(ctx, tx)
+		if err != nil {
+			return err
+		}
+		held, err := bound.ListProfiles(ctx, l.WorkspaceID)
+		if err != nil {
+			return err
+		}
+		want := map[string]bool{}
+		for _, p := range f.Profiles {
+			want[p.Profile.ID] = true
+		}
+		recorded := maps.Clone(f.Recorded)
+		if recorded == nil {
+			recorded = map[string]bool{}
+		}
+		for _, h := range held {
+			recorded[h.ID] = true
+			if !want[h.ID] {
+				dropped++
+			}
+		}
+		return bound.Replace(ctx, f.Profiles, recorded)
+	})
+	return dropped, err
+}
+
 // MaterializeStore is Materialize on a transaction of its own that holds the
 // workspace's voice lock. A workspace whose rows are not yet folded from the
 // logs (Projected) only has its legacy rows seeded.

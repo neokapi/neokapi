@@ -160,11 +160,14 @@ func TestVerdict_AClientCannotForgeAVerdict(t *testing.T) {
 	forged.ID = workspace.NewOpID(time.Now(), writes[len(writes)-1].ID)
 	data, err := workspace.EncodeSegment([]workspace.Op{forged})
 	require.NoError(t, err)
+	// Under a client's writer name the verdict itself is refused; under the
+	// server's, the segment is refused before its operations are read.
+	refusals := map[string]string{"forger": "only the server records", "bowrain": "only the server writes under"}
 	for _, token := range []string{translator, owner} {
-		for _, writer := range []string{"forger", "bowrain"} {
+		for writer, refusal := range refusals {
 			err := contextRemote(t, hs.URL, "test", p.ID, token).Put(ctx, workspace.Object{Name: workspace.SegmentName(writer, forged.ID), Data: data})
 			require.Error(t, err, "a pushed verdict is refused, under writer %s", writer)
-			assert.Contains(t, err.Error(), "only the server records")
+			assert.Contains(t, err.Error(), refusal)
 		}
 	}
 

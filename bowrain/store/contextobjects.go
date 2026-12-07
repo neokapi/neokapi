@@ -56,8 +56,8 @@ func getContextObject(ctx context.Context, q Runner, projectID, name string) (*p
 	}
 	obj := platstore.ContextObject{Name: name}
 	err := q.QueryRowContext(ctx,
-		`SELECT data, sha256, pushed_by, pushed_tool, pushed_token, pushed_at FROM context_objects WHERE project_id = $1 AND name = $2`,
-		projectID, name).Scan(&obj.Data, &obj.SHA256, &obj.PushedBy.UserID, &obj.PushedBy.Tool, &obj.PushedBy.TokenID, &obj.PushedAt)
+		`SELECT data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = $1 AND name = $2`,
+		projectID, name).Scan(&obj.Data, &obj.SHA256, &obj.PushedBy.UserID, &obj.PushedBy.Tool, &obj.PushedBy.TokenID, &obj.PushedBy.Claim, &obj.PushedBy.Server, &obj.PushedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: %s", platstore.ErrNoContextObject, name)
 	}
@@ -107,6 +107,9 @@ func putContextObjectsTx(ctx context.Context, tx Runner, projectID string, pushe
 		if err := storeutil.CheckContextObject(obj.Name, obj.Data); err != nil {
 			return 0, err
 		}
+		if err := storeutil.CheckPusher(obj.Name, pushedBy); err != nil {
+			return 0, err
+		}
 	}
 	// Names are written in byte order, so two batches that share names
 	// take their row locks in one order and cannot deadlock.
@@ -121,10 +124,10 @@ func putContextObjectsTx(ctx context.Context, tx Runner, projectID string, pushe
 		}
 		digest := storeutil.ContextObjectDigest(data)
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO context_objects (project_id, name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+			`INSERT INTO context_objects (project_id, name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
 			 ON CONFLICT (project_id, name) DO NOTHING`,
-			projectID, obj.Name, data, digest, pushedBy.UserID, pushedBy.Tool, pushedBy.TokenID)
+			projectID, obj.Name, data, digest, pushedBy.UserID, pushedBy.Tool, pushedBy.TokenID, pushedBy.Claim, pushedBy.Server)
 		if err != nil {
 			return 0, fmt.Errorf("put context object %s: %w", obj.Name, err)
 		}

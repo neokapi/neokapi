@@ -44,6 +44,11 @@ type ContextObject struct {
 // Pusher is who created a context object. A server reads every operation of
 // a segment a tool pushed as the tool's, issued by UserID, whatever actor the
 // operation names.
+//
+// Every object names who created it: a store refuses a put with the zero
+// Pusher (ErrUnattributedObject). The server's own writes carry Server, which
+// only server code sets and no request can: a route builds its pusher from
+// the request's principal (a member, a tool token, or a claim token).
 type Pusher struct {
 	// UserID is the member: the person who pushed, or the member who issued
 	// the tool's token.
@@ -52,10 +57,41 @@ type Pusher struct {
 	// the token's id. Both stay on the object after the token is revoked.
 	Tool    string
 	TokenID string
+	// Claim is the id of the unclaimed project whose claim token made the
+	// push, before anyone signed in. UserID is then empty: a claim token
+	// names no member, so the review gate admits no governed operation it
+	// pushed.
+	Claim string
+	// Server marks an object the server wrote itself: its verdicts,
+	// judgements and seeds. It is the only mark of server authorship; the
+	// segment's name is not one.
+	Server bool
 }
 
 // Member returns a pusher that is the member userID in person.
 func Member(userID string) Pusher { return Pusher{UserID: userID} }
+
+// ServerWriter is the writer id the server names its own segments under
+// (log/bowrain/…). No push may write a segment under it: a client's segments
+// are named after the writer id its checkout minted. A segment under it is
+// written by server code, as the server's own (ServerPusher) or on behalf of
+// the member whose request it records.
+const ServerWriter = "bowrain"
+
+// ServerPusher is the pusher of an object the server writes itself.
+func ServerPusher() Pusher { return Pusher{Server: true} }
+
+// IsZero reports a pusher that names nobody.
+func (p Pusher) IsZero() bool { return p == Pusher{} }
+
+// ErrUnattributedObject reports a put of context objects whose pusher names
+// nobody: no member, tool, claim token or the server.
+var ErrUnattributedObject = errors.New("a context object must name who created it")
+
+// ErrServerObject reports a put that would forge or misplace the server's
+// authorship: a judgement written by anyone but the server, or a server
+// write outside the server's own segments and judgements.
+var ErrServerObject = errors.New("only the server writes that context object")
 
 // ContextObjectStore holds the objects a project's context is shared through.
 // An object is created once: a put of a name the project holds with the same

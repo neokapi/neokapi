@@ -448,6 +448,6 @@ func AppendServerSegment(ctx context.Context, q storage.Runner, projectID string
 		return err
 	}
 	obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, ops[0].ID), Data: data}
-	_, err = bstore.PutContextObjectsOn(ctx, q, projectID, platstore.Pusher{}, []platstore.ContextObject{obj})
+	_, err = bstore.PutContextObjectsOn(ctx, q, projectID, platstore.ServerPusher(), []platstore.ContextObject{obj})
 	return err
 }
