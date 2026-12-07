@@ -13,6 +13,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -68,6 +69,9 @@ type ReachError struct {
 	// Declared and Held are set when the operation declares a subject kind
 	// other than the one the operation it acts on holds.
 	Declared, Held contextop.SubjectKind
+	// Why is set when what the operation is about cannot be read for any
+	// other reason (contextop.UnreadableError).
+	Why string
 }
 
 func (e *ReachError) Error() string {
@@ -81,6 +85,9 @@ func (e *ReachError) Error() string {
 	if e.Target != "" {
 		return fmt.Sprintf("context operation %s (%s) acts on operation %s, which the project's context does not hold",
 			workspace.ShortOpID(e.ID), e.Kind, workspace.ShortOpID(e.Target))
+	}
+	if e.Why != "" {
+		return fmt.Sprintf("context operation %s (%s) is refused: %s", workspace.ShortOpID(e.ID), e.Kind, e.Why)
 	}
 	return fmt.Sprintf("context operation %s (%s) governs %s, outside the coordinates you hold (%s)",
 		workspace.ShortOpID(e.ID), e.Kind, describePoint(e.Point), describeReach(e.Reach))
@@ -107,71 +114,61 @@ func describeReach(r platauth.CoordinateReach) string {
 	return strings.Join(parts, "; ")
 }
 
-// governingKinds are the context operations that establish, change or set
-// aside what governs content: what a person decides. The other kinds say what
-// somebody saw (observe, correct, signal, check) or take back one's own
-// suggestion (withdraw), and govern nothing.
-var governingKinds = []contextop.Kind{
-	contextop.KindKeep, contextop.KindDrop, contextop.KindImport, contextop.KindEdit,
-	contextop.KindWiden, contextop.KindReset, contextop.KindEstablish,
+// governingContext returns the context kind of an operation that
+// establishes, changes or sets aside what governs content, by the kind
+// registry (contextop.RuleOf). ok is false for any other operation.
+func governingContext(op workspace.Op) (contextop.Kind, bool) {
+	rule, err := contextop.RuleOf(op.Kind)
+	if err != nil || !rule.Context() || !rule.Governs() {
+		return "", false
+	}
+	return contextop.Kind(strings.TrimPrefix(op.Kind, contextop.OpKindPrefix)), true
 }
 
-// governingPermission is the permission a decision about a subject of kind
-// needs, the one the server's routes for that store gate on: a note is voice
-// guidance, a memory pair is content memory, and a term rule, or a subject
-// that cannot be read, is terms.
+// governingPermission is the permission keeping or dropping a suggestion
+// about a subject of kind needs (termslog.SubjectPermission), and for a
+// suggestion with no subject, what the registry says a keep of one needs. A
+// subject kind the registry does not declare needs every governing
+// permission at once.
 func governingPermission(kind contextop.SubjectKind) platauth.Permission {
-	switch kind {
-	case contextop.SubjectNote:
-		return platauth.PermManageVoice
-	case contextop.SubjectMemory:
-		return platauth.PermManageMemory
+	if p, ok := termslog.SubjectPermission(kind); ok {
+		return p
 	}
-	return platauth.PermManageTerms
+	if kind == contextop.SubjectNone {
+		if rule, err := contextop.RuleOf(contextop.OpKindPrefix + string(contextop.KindKeep)); err == nil {
+			if p, ok := termslog.NeedPermission(rule.NoSubject); ok {
+				return p
+			}
+		}
+	}
+	return governingPermissions
 }
 
 // governingPermissions is every permission a governing operation can need. A
 // member holding all of them over an unbounded reach may record any decision.
 const governingPermissions = platauth.PermManageTerms | platauth.PermManageVoice | platauth.PermManageMemory
 
-// maxTargetHops bounds how far subjectKindOf follows a chain of operations
-// that act on others.
-const maxTargetHops = 8
-
-// subjectKindOf returns the subject kind a governing operation decides about.
-// An operation that acts on another (a keep, a drop, a widening) decides
-// about what its target holds, followed through any operation that itself
-// acts on another; when it also declares a subject of its own, that kind must
-// be the target's. An operation with no target (an import, an edit) decides
-// about its own subject. A target the log does not hold refuses the
-// operation, since what it decides about cannot be read.
+// subjectKindOf returns the subject kind a context operation decides about
+// (contextop.SubjectOf). One whose subject cannot be read is refused with a
+// *ReachError naming why.
 func subjectKindOf(op workspace.Op, kind contextop.Kind, byID map[string]workspace.Op) (contextop.SubjectKind, error) {
-	own, target := subjectOf(op)
-	if target == "" {
-		return own, nil
+	subject, err := contextop.SubjectOf(op, byID)
+	if err != nil {
+		return "", reachErrorOf(op, kind, err)
 	}
-	resolved := contextop.SubjectKind("")
-	at := target
-	for range maxTargetHops {
-		t, ok := byID[at]
-		if !ok {
-			return "", &ReachError{Kind: kind, ID: op.ID, Target: at}
-		}
-		held, next := subjectOf(t)
-		if held != "" || next == "" {
-			resolved = held
-			break
-		}
-		at = next
+	return subject, nil
+}
+
+// reachErrorOf renders a refusal of the kind registry as a *ReachError.
+func reachErrorOf(op workspace.Op, kind contextop.Kind, err error) error {
+	if u, ok := errors.AsType[*contextop.UnreadableError](err); ok {
+		return &ReachError{Kind: kind, ID: op.ID, Target: u.Target, Declared: u.Declared, Held: u.Held, Why: u.Why}
 	}
-	if own != "" && own != resolved {
-		return "", &ReachError{Kind: kind, ID: op.ID, Declared: own, Held: resolved}
-	}
-	return resolved, nil
+	return &ReachError{Kind: kind, ID: op.ID, Why: err.Error()}
 }
 
 // subjectOf reads the subject kind and the target a context operation's
-// payload carries.
+// payload carries, for a reader that only counts what an operation is about.
 func subjectOf(op workspace.Op) (kind contextop.SubjectKind, target string) {
 	var body struct {
 		Subject struct {
@@ -200,19 +197,19 @@ func checkReach(ctx context.Context, member LedgerMember, op workspace.Op, byID 
 }
 
 // checkPermission refuses a governing context operation whose subject needs a
-// permission the member lacks (governingPermission of subjectKindOf). It
-// runs for every operation, whatever the member's reach.
+// permission the member lacks (termslog.OpPermission), and one whose subject
+// cannot be read. It runs for every operation, whatever the member's reach.
 func checkPermission(member LedgerMember, op workspace.Op, byID map[string]workspace.Op) error {
-	kind, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
-	if !ok || !slices.Contains(governingKinds, contextop.Kind(kind)) {
+	kind, ok := governingContext(op)
+	if !ok {
 		return nil
 	}
-	subject, err := subjectKindOf(op, contextop.Kind(kind), byID)
+	need, err := termslog.OpPermission(op, byID)
 	if err != nil {
-		return err
+		return reachErrorOf(op, kind, err)
 	}
-	if need := governingPermission(subject); !member.Permissions.Has(need) {
-		return &ReachError{Kind: contextop.Kind(kind), ID: op.ID, Permission: need}
+	if !member.Permissions.Has(need) {
+		return &ReachError{Kind: kind, ID: op.ID, Permission: need}
 	}
 	return nil
 }
@@ -220,16 +217,16 @@ func checkPermission(member LedgerMember, op workspace.Op, byID map[string]works
 // checkPoints refuses a governing context operation at a point outside the
 // member's reach, as checkReach describes.
 func checkPoints(ctx context.Context, member LedgerMember, op workspace.Op, byID map[string]workspace.Op) error {
-	kind, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
-	if !ok || !slices.Contains(governingKinds, contextop.Kind(kind)) {
+	kind, ok := governingContext(op)
+	if !ok {
 		return nil
 	}
-	if contextop.Kind(kind) == contextop.KindEstablish && followsFromLog(ctx, op, byID) {
+	if kind == contextop.KindEstablish && followsFromLog(ctx, op, byID) {
 		return nil
 	}
 	own, target := scopeOf(op)
 	var points []map[string]string
-	if target == "" || len(own) > 0 || contextop.Kind(kind) == contextop.KindWiden {
+	if target == "" || len(own) > 0 || kind == contextop.KindWiden {
 		points = append(points, own)
 	}
 	if target != "" {
@@ -237,7 +234,7 @@ func checkPoints(ctx context.Context, member LedgerMember, op workspace.Op, byID
 		if !ok {
 			// An operation the log does not hold has no point to read, so
 			// what acts on it is refused rather than let through.
-			return &ReachError{Kind: contextop.Kind(kind), ID: op.ID, Reach: member.Reach, Target: target}
+			return &ReachError{Kind: kind, ID: op.ID, Reach: member.Reach, Target: target}
 		}
 		at, _ := scopeOf(t)
 		points = append(points, at)
@@ -250,7 +247,7 @@ func checkPoints(ctx context.Context, member LedgerMember, op workspace.Op, byID
 	}
 	for _, point := range points {
 		if !member.Reach.Reaches(point) {
-			return &ReachError{Kind: contextop.Kind(kind), ID: op.ID, Point: point, Reach: member.Reach}
+			return &ReachError{Kind: kind, ID: op.ID, Point: point, Reach: member.Reach}
 		}
 	}
 	return nil
@@ -346,54 +343,114 @@ func describeSubjectKind(k contextop.SubjectKind) string {
 	return string(k)
 }
 
-// checkPushContent applies the rule for a pusher who lacks PermManageTerms
-// (a voice or a memory custodian, a translator): such a member pushes
-// segments alone, holding store writes the review gate decides (terms, voice
-// profiles, widenings), observations, and context operations whose subject
-// their permissions cover (governingPermission of subjectKindOf). A store
-// write or a governed context operation outside their permissions is accepted
-// when demotes reports that the gate refuses it too, and the verdict recorded
-// with it then folds it to a suggestion. Blobs, checkpoints and the other
-// store writes hold terms as well as anything else, so they need
-// PermManageTerms. A member holding PermManageTerms is not limited by it.
+// checkPushContent holds each operation a push carries to the kind registry
+// (contextop.RuleOf), whoever pushes it. A kind the registry does not list,
+// one only the server records, and one whose subject cannot be read are
+// refused. An operation needing a permission the member lacks
+// (termslog.OpPermission) is refused, unless its kind lets a refused write
+// stand as a suggestion and demotes reports that the review gate refuses it
+// too: it is then accepted, and the verdict recorded with it folds it to a
+// suggestion. Settings writes are decided name by name (checkPushSettings).
 func checkPushContent(member LedgerMember, fresh []workspace.Op, byID map[string]workspace.Op, demotes func(workspace.Op, error) bool) error {
-	if member.Permissions.Has(platauth.PermManageTerms) {
-		return nil
-	}
 	for _, op := range fresh {
-		kind, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
-		if !ok {
-			err := &PushContentError{Op: op.ID, OpKind: op.Kind}
-			if foldGated(op.Kind) && demotes(op, err) {
-				continue
-			}
-			return err
-		}
-		subject, err := subjectKindOf(op, contextop.Kind(kind), byID)
+		rule, err := contextop.RuleOf(op.Kind)
 		if err != nil {
-			return err
+			return &PushContentError{Op: op.ID, OpKind: op.Kind, Unknown: true}
 		}
-		// An observation is a suggestion whoever records it, and evidence
-		// for nothing.
-		if contextop.Kind(kind) == contextop.KindObserve {
+		if rule.System {
+			return &PushContentError{Op: op.ID, OpKind: op.Kind, System: true}
+		}
+		if rule.Need == contextop.NeedSetting {
 			continue
 		}
-		if need := governingPermission(subject); !member.Permissions.Has(need) {
-			err := &ReachError{Kind: contextop.Kind(kind), ID: op.ID, Permission: need}
-			if demotes(op, err) {
-				continue
-			}
-			return err
+		kind := contextop.Kind(strings.TrimPrefix(op.Kind, contextop.OpKindPrefix))
+		need, err := termslog.OpPermission(op, byID)
+		if err != nil {
+			return reachErrorOf(op, kind, err)
 		}
+		if member.Permissions.Has(need) {
+			continue
+		}
+		var refusal error = &PushContentError{Op: op.ID, OpKind: op.Kind, Permission: need}
+		if rule.Context() {
+			refusal = &ReachError{Kind: kind, ID: op.ID, Permission: need}
+		}
+		if rule.Suggests && demotes(op, refusal) {
+			continue
+		}
+		return refusal
 	}
 	return nil
 }
 
-// foldGated reports whether an operation kind writes a store the review gate
-// decides at fold time (termslog.Gate).
-func foldGated(kind string) bool {
-	return kind == projector.KindTerms || kind == projector.KindVoice || kind == projector.KindRules
+// checkPushSettings decides each setting a pushed settings write puts or
+// removes by its rule in the registry (contextop.SettingRuleOf). A setting
+// the venue changes only through its own routes (pinned collections) is
+// refused with Routed set. Any other needs its rule's permission and, since a
+// setting governs the project, a person: a tool's push is refused
+// (contextop.PersonDecides). A setting has no suggestion form, so a refused
+// write refuses the push.
+func checkPushSettings(ctx context.Context, member LedgerMember, fresh []workspace.Op, blobs projector.LogReader) (*SettingPushError, error) {
+	for _, op := range fresh {
+		if op.Kind != projector.KindSettings {
+			continue
+		}
+		names, err := projector.SettingNames(ctx, blobs, op)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			rule := contextop.SettingRuleOf(name)
+			if rule.Routed {
+				return &SettingPushError{Op: op.ID, Setting: name, Routed: true}, nil
+			}
+			need, ok := termslog.NeedPermission(rule.Need)
+			if !ok {
+				return &SettingPushError{Op: op.ID, Setting: name}, nil
+			}
+			if !member.Permissions.Has(need) {
+				return &SettingPushError{Op: op.ID, Setting: name, Permission: need}, nil
+			}
+			if member.Tool != "" {
+				actor := contextop.Actor{Kind: contextop.ActorTool, Name: member.Tool, OnBehalfOf: member.UserID}
+				if contextop.PersonDecides(contextop.Transition{Actor: actor, Kind: contextop.KindEdit}) != nil {
+					return &SettingPushError{Op: op.ID, Setting: name, Tool: member.Tool}, nil
+				}
+			}
+		}
+	}
+	return nil, nil
 }
+
+// SettingPushError names a setting a push may not write, and why.
+type SettingPushError struct {
+	Op      string
+	Setting string
+	// Routed is set for a setting that changes only through the venue's own
+	// routes.
+	Routed bool
+	// Permission is set when the member lacks the permission the setting
+	// needs.
+	Permission platauth.Permission
+	// Tool is set when a tool pushed it.
+	Tool string
+}
+
+func (e *SettingPushError) Error() string {
+	id := workspace.ShortOpID(e.Op)
+	switch {
+	case e.Routed:
+		return fmt.Sprintf("operation %s writes pinned collections, which change only through the pinned-collection routes", id)
+	case e.Permission != 0:
+		return fmt.Sprintf("operation %s writes the project setting %s, which needs the %s permission", id, e.Setting, e.Permission)
+	case e.Tool != "":
+		return fmt.Sprintf("operation %s writes the project setting %s, and tool %s may not: only a person changes a project setting", id, e.Setting, e.Tool)
+	}
+	return fmt.Sprintf("operation %s writes the project setting %s, which no member may push", id, e.Setting)
+}
+
+// Is reports ErrOutsideReach.
+func (e *SettingPushError) Is(target error) bool { return target == ErrOutsideReach }
 
 // deniedByPermission reports whether err refuses an operation only for want
 // of a permission: a store write a pusher without PermManageTerms may not
@@ -401,8 +458,8 @@ func foldGated(kind string) bool {
 // lacks. A refusal for reach, or for a target the log does not hold, is not
 // one.
 func deniedByPermission(err error) bool {
-	if _, ok := errors.AsType[*PushContentError](err); ok {
-		return true
+	if pc, ok := errors.AsType[*PushContentError](err); ok {
+		return pc.Permission != 0
 	}
 	reach, ok := errors.AsType[*ReachError](err)
 	return ok && reach.Permission != 0
@@ -422,20 +479,30 @@ func checkPushObjects(member LedgerMember, batch []platstore.ContextObject) erro
 	return nil
 }
 
-// PushContentError names an object or an operation a pusher without
-// PermManageTerms may not push.
+// PushContentError names an object or an operation a pusher may not push.
 type PushContentError struct {
 	Object string
 	Op     string
 	OpKind string
+	// Permission is the permission the operation needs, for one the pusher
+	// lacks it for.
+	Permission platauth.Permission
+	// Unknown is set for a kind the registry does not list, and System for
+	// one only the server records.
+	Unknown, System bool
 }
 
 func (e *PushContentError) Error() string {
-	if e.Object != "" {
+	switch {
+	case e.Object != "":
 		return fmt.Sprintf("object %s needs the %s permission", e.Object, platauth.PermManageTerms)
+	case e.Unknown:
+		return fmt.Sprintf("operation %s has the kind %q, which is not one a project's context holds", workspace.ShortOpID(e.Op), e.OpKind)
+	case e.System:
+		return fmt.Sprintf("operation %s (%s) is one only the server records", workspace.ShortOpID(e.Op), e.OpKind)
 	}
 	return fmt.Sprintf("operation %s (%s) writes a store and needs the %s permission",
-		workspace.ShortOpID(e.Op), e.OpKind, platauth.PermManageTerms)
+		workspace.ShortOpID(e.Op), e.OpKind, e.Permission)
 }
 
 // Is reports ErrOutsideReach.

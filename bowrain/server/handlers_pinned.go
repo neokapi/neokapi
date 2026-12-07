@@ -21,7 +21,7 @@ import (
 // Pinned collections are project settings (core/pinned) folded from the
 // project's log. These routes append each change through the log's one writer
 // (contextLog.Record), whose segment carries the signed-in member, and a push
-// may not write the namespace (pushedPinnedWrite), so every write has an
+// may not write the namespace (checkPushSettings), so every write has an
 // author the server stamped.
 //
 // Every collection is the team's: anyone who can view the project lists them,
@@ -405,23 +405,6 @@ func (s *Server) answerPinned(c *echo.Context, cid string, status int) error {
 		}
 	}
 	return serverErr(c, fmt.Errorf("pinned collection %s is not held after the write", cid))
-}
-
-// pushedPinnedWrite returns the id of the first pushed operation that writes a
-// setting in the pinned namespace, empty when none does.
-func pushedPinnedWrite(ctx context.Context, ops []workspace.Op, blobs projector.LogReader) (string, error) {
-	for _, op := range ops {
-		names, err := projector.SettingNames(ctx, blobs, op)
-		if err != nil {
-			return "", err
-		}
-		for _, name := range names {
-			if strings.HasPrefix(name, pinned.Prefix) {
-				return op.ID, nil
-			}
-		}
-	}
-	return "", nil
 }
 
 // batchBlobs reads the blobs a pushed operation names: from the batch that

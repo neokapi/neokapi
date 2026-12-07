@@ -135,17 +135,24 @@ type Gate struct {
 	Unguarded bool
 }
 
+// gatedStore reports whether an operation of rule writes a store the gate
+// governs: a judged kind outside the context ledger (terms, voice profiles,
+// widened rules).
+func gatedStore(rule contextop.KindRule) bool {
+	return rule.Judged() && !rule.Context()
+}
+
 // gated reports whether an operation kind writes a store the gate governs.
 func gated(kind string) bool {
-	return kind == projector.KindTerms || kind == projector.KindVoice || kind == projector.KindRules
+	rule, err := contextop.RuleOf(kind)
+	return err == nil && gatedStore(rule)
 }
 
 // Admit splits a project's log into the operations that take effect and the
 // suggestions: store writes the gate refused that no admitted keep or drop
-// has resolved. A governed context operation the gate refused (a keep, a
-// drop, an edit by someone who may not make it) is left out of what takes
-// effect, as is a verdict read from anywhere but the server's own segment.
-// Operations that write no governed store pass as they are.
+// has resolved. A governed context operation the gate refused, and a verdict
+// read from anywhere but the server's own segment, take no effect. Other
+// operations pass as they are.
 //
 // The gate judges an operation once, when the server accepts it, and records
 // the judgement (ReadJudged) and each refusal as a verdict (RecordVerdicts).
@@ -207,7 +214,7 @@ func unattributed(e Entry) bool {
 
 // admits decides one store write. An operation no member pushed takes effect
 // only when the server wrote it itself; any other is refused.
-func (g *Gate) admits(e Entry, perm, wsPerm permissionFunc) (bool, error) {
+func (g *Gate) admits(e Entry, rule contextop.KindRule, perm, wsPerm permissionFunc) (bool, error) {
 	if e.PushedBy.UserID == "" {
 		return serverAuthored(e), nil
 	}
@@ -215,28 +222,19 @@ func (g *Gate) admits(e Entry, perm, wsPerm permissionFunc) (bool, error) {
 	if e.PushedBy.Tool != "" {
 		actor = contextop.Actor{Kind: contextop.ActorTool, Name: e.PushedBy.Tool, OnBehalfOf: e.PushedBy.UserID}
 	}
-	kind := contextop.KindEdit
-	if e.Op.Kind == projector.KindRules {
-		kind = contextop.KindWiden
-	}
-	if contextop.PersonDecides(contextop.Transition{Actor: actor, Kind: kind, Widening: kind == contextop.KindWiden}) != nil {
+	// A store write is a direct edit; one that lands in every project
+	// widens too.
+	if contextop.PersonDecides(contextop.Transition{Actor: actor, Kind: contextop.KindEdit, Widening: rule.Reach == contextop.ReachWorkspace}) != nil {
 		return false, nil
 	}
 	if e.PushedBy.UserID == "" {
 		return false, nil
 	}
-	switch e.Op.Kind {
-	case projector.KindRules:
-		// A widening lands in every project of the workspace.
-		p, err := wsPerm(e.PushedBy.UserID)
-		return p.Has(platauth.PermManageTerms), err
-	case projector.KindVoice:
-		p, err := perm(e.PushedBy.UserID)
-		return p.Has(platauth.PermManageVoice), err
-	default:
-		p, err := perm(e.PushedBy.UserID)
-		return p.Has(platauth.PermManageTerms), err
+	need, ok := NeedPermission(rule.Need)
+	if !ok {
+		return false, nil
 	}
+	return reachPermission(rule, perm, wsPerm)(e.PushedBy.UserID, need)
 }
 
 // resolves names the suggestion an operation keeps or drops.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -26,24 +26,52 @@ import (
 // server's own (platstore.ServerPusher). A push carrying one is refused, and
 // the gate drops one read from any other segment.
 
-// governedContextKinds are the context operations the gate decides: the ones
-// that establish, change or set aside what governs content. What somebody
-// saw, a withdrawal of one's own suggestion, an attestation and a check run
-// govern nothing; settling (establish) follows from the log and is checked
-// when it is pushed.
-var governedContextKinds = []contextop.Kind{
-	contextop.KindKeep, contextop.KindDrop, contextop.KindImport, contextop.KindEdit,
-	contextop.KindWiden, contextop.KindReset,
+// NeedPermission is the server's permission for a need of the kind registry
+// (contextop.Need). ok is false for a need no permission meets: a refused
+// one, and NeedSubject and NeedSetting, which the caller resolves first.
+// NeedNothing is met by every member.
+func NeedPermission(n contextop.Need) (platauth.Permission, bool) {
+	switch n {
+	case contextop.NeedNothing:
+		return 0, true
+	case contextop.NeedTerms:
+		return platauth.PermManageTerms, true
+	case contextop.NeedVoice:
+		return platauth.PermManageVoice, true
+	case contextop.NeedMemory:
+		return platauth.PermManageMemory, true
+	case contextop.NeedProject:
+		return platauth.PermManageProject, true
+	}
+	return 0, false
 }
 
-// governedContext reports the context kind an operation records when the
-// gate decides it.
-func governedContext(op workspace.Op) (contextop.Kind, bool) {
-	kind, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
-	if !ok || !slices.Contains(governedContextKinds, contextop.Kind(kind)) {
-		return "", false
+// SubjectPermission is the permission a decision about a subject of kind
+// needs (contextop.SubjectNeed). ok is false for a subject kind the registry
+// does not declare, which nobody may decide about.
+func SubjectPermission(kind contextop.SubjectKind) (platauth.Permission, bool) {
+	need, ok := contextop.SubjectNeed(kind)
+	if !ok {
+		return 0, false
 	}
-	return contextop.Kind(kind), true
+	return NeedPermission(need)
+}
+
+// OpPermission is the permission an operation's author needs, as the log
+// holding byID reads (contextop.NeedOf). A kind the registry does not list, a
+// subject that cannot be read and a need no permission meets are refused
+// with an error. A settings write is refused here: its need depends on the
+// names it writes (contextop.SettingRuleOf).
+func OpPermission(op workspace.Op, byID map[string]workspace.Op) (platauth.Permission, error) {
+	need, err := contextop.NeedOf(op, byID)
+	if err != nil {
+		return 0, err
+	}
+	p, ok := NeedPermission(need)
+	if !ok {
+		return 0, fmt.Errorf("operation %s (%s) needs %q, which no permission meets", workspace.ShortOpID(op.ID), op.Kind, need)
+	}
+	return p, nil
 }
 
 // trustedVerdict reports whether a verdict was read from the server's own
@@ -100,7 +128,7 @@ func (g *Gate) cachedPermissions(ctx context.Context, projectID string) (perm, w
 // tool's token pushed it, the agent or tool the operation names when it names
 // one, and otherwise the member who pushed it. An operation no member pushed
 // takes effect only when the server wrote it itself.
-func admitsContext(e Entry, kind contextop.Kind, byID map[string]workspace.Op, perm permissionFunc) (bool, error) {
+func admitsContext(e Entry, rule contextop.KindRule, byID map[string]workspace.Op, perm, wsPerm permissionFunc) (bool, error) {
 	if e.PushedBy.UserID == "" {
 		return serverAuthored(e), nil
 	}
@@ -110,17 +138,35 @@ func admitsContext(e Entry, kind contextop.Kind, byID map[string]workspace.Op, p
 	} else if named := recordedActor(e.Op); named.Kind != "" && named.Kind != contextop.ActorPerson {
 		actor = named
 	}
+	kind := contextop.Kind(strings.TrimPrefix(rule.Kind, contextop.OpKindPrefix))
 	if contextop.PersonDecides(contextop.Transition{Actor: actor, Kind: kind, Widening: kind == contextop.KindWiden}) != nil {
 		return false, nil
 	}
 	if e.PushedBy.UserID == "" {
 		return false, nil
 	}
-	p, err := perm(e.PushedBy.UserID)
+	// A subject that cannot be read admits nothing.
+	need, err := OpPermission(e.Op, byID)
 	if err != nil {
-		return false, err
+		return false, nil
 	}
-	return p.Has(subjectPermission(e.Op, byID)), nil
+	return reachPermission(rule, perm, wsPerm)(e.PushedBy.UserID, need)
+}
+
+// reachPermission checks a member's permission where an operation of rule
+// lands. A widened rule (rules.write) lands in every project, so it needs the
+// permission on the workspace. Every other operation needs it on the project
+// whose log holds it; a voice write's and a shared concept's reach beyond that
+// project is judged at acceptance (workspaceReach).
+func reachPermission(rule contextop.KindRule, perm, wsPerm permissionFunc) func(user string, need platauth.Permission) (bool, error) {
+	resolve := perm
+	if rule.Kind == projector.KindRules {
+		resolve = wsPerm
+	}
+	return func(user string, need platauth.Permission) (bool, error) {
+		p, err := resolve(user)
+		return p.Has(need), err
+	}
 }
 
 // recordedActor reads the actor a context operation's payload names.
@@ -134,61 +180,21 @@ func recordedActor(op workspace.Op) contextop.Actor {
 	return body.Actor
 }
 
-// maxTargetHops bounds how far subjectPermission follows a chain of
-// operations that act on others.
-const maxTargetHops = 8
-
-// subjectPermission is the permission a decision about a context operation's
-// subject needs, as the server's routes for that store gate on: a note is
-// voice guidance, a memory pair is content memory, and a term rule, or a
-// subject that cannot be read, is terms. An operation that acts on another
-// decides about what its target holds.
-func subjectPermission(op workspace.Op, byID map[string]workspace.Op) platauth.Permission {
-	kind, target := subjectOf(op)
-	for range maxTargetHops {
-		if kind != "" || target == "" {
-			break
-		}
-		t, ok := byID[target]
-		if !ok {
-			break
-		}
-		kind, target = subjectOf(t)
-	}
-	switch kind {
-	case contextop.SubjectNote:
-		return platauth.PermManageVoice
-	case contextop.SubjectMemory:
-		return platauth.PermManageMemory
-	}
-	return platauth.PermManageTerms
-}
-
-// subjectOf reads the subject kind and the target a context operation's
-// payload carries.
-func subjectOf(op workspace.Op) (contextop.SubjectKind, string) {
-	var body struct {
-		Subject struct {
-			Kind contextop.SubjectKind `json:"kind"`
-		} `json:"subject"`
-		Target string `json:"target"`
-	}
-	if len(op.Payload) > 0 {
-		_ = json.Unmarshal(op.Payload, &body)
-	}
-	return body.Subject.Kind, body.Target
-}
-
 // refuses decides whether the gate refuses one operation of a project's log.
 // Operations that write no governed store and record no governed context
 // operation are never refused.
 func (g *Gate) refuses(e Entry, byID map[string]workspace.Op, perm, wsPerm permissionFunc) (bool, error) {
-	if gated(e.Op.Kind) {
-		ok, err := g.admits(e, perm, wsPerm)
+	rule, err := contextop.RuleOf(e.Op.Kind)
+	if err != nil {
+		// A kind the registry does not list is refused.
+		return true, nil
+	}
+	if gatedStore(rule) {
+		ok, err := g.admits(e, rule, perm, wsPerm)
 		return !ok, err
 	}
-	if kind, ok := governedContext(e.Op); ok {
-		ok, err := admitsContext(e, kind, byID, perm)
+	if rule.Context() && rule.Judged() {
+		ok, err := admitsContext(e, rule, byID, perm, wsPerm)
 		return !ok, err
 	}
 	return false, nil
@@ -210,15 +216,14 @@ func (g *Gate) Refuses(ctx context.Context, projectID string, pushedBy platstore
 // judgement and the verdict commit with them. It returns how many operations
 // the verdict names.
 //
-// A permission that cannot be resolved fails the call rather than demote the
-// operation, since a verdict is never taken back.
+// A permission that cannot be resolved fails the call, since a verdict is
+// never taken back.
 //
-// A store write needs its permission beyond its own project too, since the
-// workspace shares one terms store and one set of voice profiles: a voice
-// write needs manage_voice in every bound project of the workspace, and a
-// put of a concept needs manage_terms in every project the concept applies
-// in. The gate judges this here, once, against the workspace as it stands
-// when the write is accepted, and no later fold judges it again.
+// The workspace shares one terms store and one set of voice profiles, so a
+// store write needs its permission beyond its own project. A voice write
+// needs manage_voice in every bound project. A concept put needs
+// manage_terms in every project the concept applies in. The gate judges this
+// once, at acceptance.
 func RecordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID string, fresh []string) (int, error) {
 	return recordVerdicts(ctx, q, g, projectID, fresh, nil)
 }

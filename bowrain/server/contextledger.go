@@ -205,6 +205,13 @@ func (l *contextLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 		if op.ID != "" && !workspace.ValidOpID(op.ID) {
 			return nil, fmt.Errorf("record a context operation: %q is not an operation id", op.ID)
 		}
+		// A kind the registry does not list, or one only the server's
+		// verdict path records, is refused.
+		if rule, err := contextop.RuleOf(op.Kind); err != nil {
+			return nil, fmt.Errorf("record a context operation: %w", err)
+		} else if rule.System {
+			return nil, fmt.Errorf("record a context operation: %s is recorded only by the review gate", op.Kind)
+		}
 		if strings.HasPrefix(op.Kind, contextop.OpKindPrefix) {
 			if err := checkReach(ctx, l.member, op, byID); err != nil {
 				return nil, err

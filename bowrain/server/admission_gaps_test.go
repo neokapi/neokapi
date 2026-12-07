@@ -6,7 +6,6 @@ package server
 // is an exemption. runCell holds every listed cell to still failing, so a PR
 // that closes one deletes it here and lowers matrixGapCeiling.
 var matrixGaps = map[string]matrixGap{
-	"S1.settings/tool-token/own-project/postgres":        {prKinds, "settings.write is on no governed-kind list, so a tool's push takes effect"},
 	"S1.terms/narrowed-token/own-project/postgres":       {prAdmit, "the push is refused rather than demoted when the token is narrower than the role"},
 	"S1.terms/narrowed-token/another-project/postgres":   {prAdmit, "the push is refused rather than demoted when the token is narrower than the role"},
 	"S1.terms/narrowed-token/shared-concept/postgres":    {prAdmit, "the push is refused rather than demoted when the token is narrower than the role"},
@@ -52,4 +51,4 @@ var matrixGaps = map[string]matrixGap{
 // matrixGapCeiling is the size of matrixGaps. It only falls
 // (TestAdmissionMatrix_GapListOnlyShrinks): raising it lists a failing cell
 // instead of fixing it, which is a loosened check.
-const matrixGapCeiling = 41
+const matrixGapCeiling = 40
