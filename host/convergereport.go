@@ -120,6 +120,166 @@ func decisionStatus(decision string) (model.TargetStatus, error) {
 	}
 }
 
+// reviewScope is what recording review decisions on one project reads once and
+// every decision shares: the recipe, the content it resolves to, each file's
+// blocks, the governing context, the document index, the block history and the
+// ledger. Resolving the content walks every collection and detects every
+// file's format, so a batch of decisions that resolved it per decision spent
+// almost all its time there (#4154).
+//
+// A scope reads the files as they are when it first needs them. It lives for
+// one batch, after the batch's content has landed, and nothing it caches is
+// changed by recording a decision.
+type reviewScope struct {
+	app         *App
+	projectPath string
+	proj        *project.KapiProject
+	root        string
+	// units holds the resolved content per target locale.
+	units map[string][]VerifyUnit
+	// blocks holds each unit's bilingual blocks, by unitKey.
+	blocks map[string]scopeBlocks
+	fps    *contextFingerprints
+	docs   *DocumentIndex
+	loop   *loopWrites
+	st     *state.WorkStore
+	// batch holds decisions back for flush to record together. pending is
+	// the held decisions in order, and pendingAt the latest one per unit.
+	batch     bool
+	pending   []state.UnitState
+	pendingAt map[state.Key]int
+}
+
+// scopeBlocks is one unit's read: its blocks, whether the target is missing,
+// and the read's error.
+type scopeBlocks struct {
+	blocks  []*model.Block
+	missing bool
+	err     error
+}
+
+// newReviewScope loads the recipe of the project at projectPath. Everything
+// else is read the first time a decision needs it.
+func (a *App) newReviewScope(ctx context.Context, projectPath, sourceLang string) (*reviewScope, error) {
+	proj, err := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return nil, fmt.Errorf("load project: %w", err)
+	}
+	root := filepath.Dir(projectPath)
+	a.SourceLang = ResolveSourceLocale(sourceLang, proj.Defaults.SourceLanguage)
+	return &reviewScope{
+		app: a, projectPath: projectPath, proj: proj, root: root,
+		units: map[string][]VerifyUnit{}, blocks: map[string]scopeBlocks{},
+		loop: a.newLoopWrites(ctx, root),
+	}, nil
+}
+
+// close releases what the scope opened.
+func (s *reviewScope) close() {
+	if s != nil && s.fps != nil {
+		s.fps.close()
+	}
+}
+
+// unitsFor returns the project's content in locale.
+func (s *reviewScope) unitsFor(locale string) ([]VerifyUnit, error) {
+	if units, ok := s.units[locale]; ok {
+		return units, nil
+	}
+	units, err := s.app.UnitsFromProject(s.proj, s.root, locale)
+	if err != nil {
+		return nil, fmt.Errorf("resolve content: %w", err)
+	}
+	s.units[locale] = units
+	return units, nil
+}
+
+// blocksOf returns a unit's bilingual blocks, read once.
+func (s *reviewScope) blocksOf(ctx context.Context, u VerifyUnit) ([]*model.Block, bool, error) {
+	key := u.SourcePath + "\x00" + u.DisplayPath + "\x00" + u.Locale
+	if r, ok := s.blocks[key]; ok {
+		return r.blocks, r.missing, r.err
+	}
+	blocks, missing, err := s.app.bilingualBlocks(ctx, u)
+	s.blocks[key] = scopeBlocks{blocks: blocks, missing: missing, err: err}
+	return blocks, missing, err
+}
+
+// governing is the fingerprint of the context in force at a unit's
+// governance point for its locale (governingFingerprintFor).
+func (s *reviewScope) governing(ctx context.Context, u VerifyUnit) (string, error) {
+	if s.fps == nil {
+		fps, err := s.app.projectContextFingerprints(ctx, s.projectPath, s.proj, s.root)
+		if err != nil {
+			return "", err
+		}
+		s.fps = fps
+	}
+	g, err := s.fps.at(ctx, s.app.unitGovernancePoint(s.root, u), u.Locale)
+	if err != nil {
+		return "", fmt.Errorf("resolve the governing context: %w", err)
+	}
+	return g.fingerprint, nil
+}
+
+// documentOf is the document a unit's decisions belong to (DocumentIndex.Scope).
+func (s *reviewScope) documentOf(ctx context.Context, sourcePath string) string {
+	if s.docs == nil {
+		idx := s.app.documentIndexOrEmpty(ctx, s.root)
+		s.docs = &idx
+	}
+	return s.docs.Scope(s.root, sourcePath)
+}
+
+// state is the project's ledger.
+func (s *reviewScope) state(ctx context.Context) (*state.WorkStore, error) {
+	if s.st == nil {
+		st, err := s.app.OpenProjectState(ctx, s.root)
+		if err != nil {
+			return nil, err
+		}
+		s.st = st
+	}
+	return s.st, nil
+}
+
+// get returns the record a unit holds: the batch's latest decision on it, else
+// the ledger's.
+func (s *reviewScope) get(ctx context.Context, st *state.WorkStore, k state.Key) (state.UnitState, bool) {
+	if i, ok := s.pendingAt[k]; ok {
+		return s.pending[i], true
+	}
+	return st.Get(ctx, k)
+}
+
+// put records a decision: at once outside a batch, at flush inside one.
+func (s *reviewScope) put(ctx context.Context, st *state.WorkStore, u state.UnitState) error {
+	if !s.batch {
+		return st.Put(ctx, u)
+	}
+	if s.pendingAt == nil {
+		s.pendingAt = map[state.Key]int{}
+	}
+	s.pendingAt[u.Key()] = len(s.pending)
+	s.pending = append(s.pending, u)
+	return nil
+}
+
+// flush records the decisions a batch holds, together (state.WorkStore.PutAll).
+// Nothing is recorded when it fails.
+func (s *reviewScope) flush(ctx context.Context) error {
+	if s == nil || len(s.pending) == 0 {
+		return nil
+	}
+	st, err := s.state(ctx)
+	if err != nil {
+		return err
+	}
+	pending := s.pending
+	s.pending, s.pendingAt = nil, nil
+	return st.PutAll(ctx, pending)
+}
+
 // applyReviewDecision records a person's review decision for one review-queue
 // unit in the project state store (core/state), keyed by unit identity and
 // locale and bound to the translation it judges, so a later edit makes it
@@ -135,32 +295,27 @@ func decisionStatus(decision string) (model.TargetStatus, error) {
 // it, such as the content a change set landed under the commit lock. Nil reads
 // it from the files, as for a parked draft no file carries yet.
 //
+// scope is what the decision reads and where it is recorded; a batch of
+// decisions shares one (reviewScope).
+//
 // It returns changed=false (no error) when the unit is already at this
 // decision for this exact translation.
-func (a *App) applyReviewDecision(ctx context.Context, projectPath, sourceLang string, ref ReviewUnitRef, decision, note string, reasons []string, host string, decided *decidedContent) (bool, error) {
-	a.InitRegistries()
-	ctx = ctxOrBackground(ctx)
+func (a *App) applyReviewDecision(ctx context.Context, scope *reviewScope, ref ReviewUnitRef, decision, note string, reasons []string, host string, decided *decidedContent) (bool, error) {
 	status, err := decisionStatus(decision)
 	if err != nil {
 		return false, err
 	}
-	proj, err := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true})
+	root := scope.root
+	units, err := scope.unitsFor(ref.Locale)
 	if err != nil {
-		return false, fmt.Errorf("load project: %w", err)
-	}
-	root := filepath.Dir(projectPath)
-	a.SourceLang = ResolveSourceLocale(sourceLang, proj.Defaults.SourceLanguage)
-
-	units, err := a.UnitsFromProject(proj, root, ref.Locale)
-	if err != nil {
-		return false, fmt.Errorf("resolve content: %w", err)
+		return false, err
 	}
 
 	for _, u := range units {
 		if u.Locale != ref.Locale || u.DisplayPath != ref.File {
 			continue
 		}
-		blocks, missing, berr := a.bilingualBlocks(ctx, u)
+		blocks, missing, berr := scope.blocksOf(ctx, u)
 		if berr != nil {
 			if errors.Is(berr, errTargetUnreadable) {
 				continue // unreadable target (e.g. a compiled .mo): not decidable per unit
@@ -192,7 +347,7 @@ func (a *App) applyReviewDecision(ctx context.Context, projectPath, sourceLang s
 			// decision is the claim it supports (this answer stands under this
 			// context), and because for most delivered formats the record is
 			// the only carrier the answer has.
-			governing, gerr := a.governingFingerprintFor(ctx, projectPath, proj, root, u)
+			governing, gerr := scope.governing(ctx, u)
 			if gerr != nil {
 				return false, gerr
 			}
@@ -201,15 +356,15 @@ func (a *App) applyReviewDecision(ctx context.Context, projectPath, sourceLang s
 			// unit key lives in, and the half of the decision's identity that
 			// tells one page's `p` from another's. The review queue's display
 			// path is the target file, which no other party names anything by.
-			return a.recordDecisionState(ctx, proj, root, a.documentIndexOrEmpty(ctx, root).Scope(root, u.SourcePath), blockKey(b), loc,
+			return a.recordDecisionState(ctx, scope, scope.documentOf(ctx, u.SourcePath), blockKey(b), loc,
 				content, governing, status, decision, note, reasons, host)
 		}
 	}
 	return false, fmt.Errorf("block %q (%s) under review not found in %s", ref.Key, ref.Locale, ref.File)
 }
 
-// governingFingerprintFor resolves the governing context in force at a unit's
-// governance point for its locale, as the fingerprint a producer running there
+// projectContextFingerprints opens the resolver of the governing context in
+// force at a unit's governance point for its locale, as the fingerprint a producer running there
 // now would stamp (coreprofile.GovernanceContext, through the same resolver the
 // staleness gate compares against). Empty for an ungoverned project.
 //
@@ -217,24 +372,19 @@ func (a *App) applyReviewDecision(ctx context.Context, projectPath, sourceLang s
 // (the desktop, an MCP tool) is given a synthetic one carrying this recipe:
 // resolving through the working directory instead would read whichever
 // project the process happens to sit in.
-func (a *App) governingFingerprintFor(ctx context.Context, projectPath string, proj *project.KapiProject, root string, u VerifyUnit) (string, error) {
+func (a *App) projectContextFingerprints(ctx context.Context, projectPath string, proj *project.KapiProject, root string) (*contextFingerprints, error) {
 	cmd := NewEnvCommand(ctx, "record-decision")
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	AddProjectFlag(cmd)
 	if err := cmd.Flags().Set(projectFlagName, projectPath); err != nil {
-		return "", err
+		return nil, err
 	}
 	fps, err := newContextFingerprints(a, cmd, proj, root)
 	if err != nil {
-		return "", fmt.Errorf("resolve the governing context: %w", err)
+		return nil, fmt.Errorf("resolve the governing context: %w", err)
 	}
-	defer fps.close()
-	g, err := fps.at(ctx, a.unitGovernancePoint(root, u), u.Locale)
-	if err != nil {
-		return "", fmt.Errorf("resolve the governing context: %w", err)
-	}
-	return g.fingerprint, nil
+	return fps, nil
 }
 
 // decidedContent is the pairing a decision is about: the source wording in front
@@ -275,22 +425,22 @@ func (c decidedContent) reading() state.Reading {
 // reviewer. A rejection endorses nothing. It records the verdict, the
 // translation and who turned it down, and leaves the basis where the last
 // approval or the producing run put it, so a rejected re-draft stays stale.
-func (a *App) recordDecisionState(ctx context.Context, proj *project.KapiProject, root, file, unit string, locale model.LocaleID, content decidedContent, governing string, status model.TargetStatus, decision, note string, reasons []string, host string) (bool, error) {
-	st, err := a.OpenProjectState(ctx, root)
+func (a *App) recordDecisionState(ctx context.Context, scope *reviewScope, file, unit string, locale model.LocaleID, content decidedContent, governing string, status model.TargetStatus, decision, note string, reasons []string, host string) (bool, error) {
+	st, err := scope.state(ctx)
 	if err != nil {
 		return false, err
 	}
 	k := state.Key{Scope: file, Unit: unit, Variant: model.Variant(locale)}
 	read := content.reading()
 	th, rev := read.TargetHash, read.Revision
-	prev, hadPrev := st.Get(ctx, k)
+	prev, hadPrev := scope.get(ctx, st, k)
 	if !hadPrev || (undecidedRecord(prev) && !describesTranslation(prev, read)) {
 		// An undecided translation a flow wrote: the source it was made from
 		// and the stamp of the tool that made it are in the block history,
 		// and a decision on it starts from them as it would from a record. An
 		// undecided record that describes another translation (a basis the
 		// loop's last write superseded) yields to it, as coverage reads it.
-		if loop, ok := a.loopRecord(ctx, root, file, unit, locale, content.targetRev); ok {
+		if loop, ok := scope.loop.record(file, unit, locale, content.targetRev); ok {
 			if hadPrev {
 				loop.SourceStatus, loop.ContextHash, loop.AIReview = prev.SourceStatus, prev.ContextHash, prev.AIReview
 			}
@@ -337,7 +487,7 @@ func (a *App) recordDecisionState(ctx context.Context, proj *project.KapiProject
 			next.AIReview = prev.AIReview
 		}
 	}
-	if err := st.Put(ctx, next); err != nil {
+	if err := scope.put(ctx, st, next); err != nil {
 		return false, err
 	}
 	// Durable here. `kapi commit` serializes the record this checkout holds
