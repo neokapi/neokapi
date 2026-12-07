@@ -11,7 +11,7 @@
 // The same components run in Kapi Desktop against one project on disk; the
 // only difference is which dimensions the mount pins. Here it pins the
 // workspace and nothing else.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ContextExplorer,
@@ -27,6 +27,7 @@ import {
 import type {
   ContextDataSource,
   Dimension,
+  DocumentPlace,
   NavItem,
   RelationSubject,
   ScopeTuple,
@@ -38,6 +39,7 @@ import { Activity, Focus, Map as MapIcon } from "lucide-react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ContextHub } from "../context-hub/shell/ContextHub";
+import { FilePreview } from "../components/FilePreview";
 import { PinButton } from "./PinButton";
 import { ShareButton } from "./ShareButton";
 import { createRestContextSource, withProjectNavigation } from "./restContextSource";
@@ -61,6 +63,8 @@ export interface ExplorerPlace {
   where?: string[];
   /** The term an impact preview starts from. */
   term?: string;
+  /** A block's Focus page opens its document at the block. */
+  doc?: boolean;
 }
 
 export interface ExplorerSectionProps {
@@ -119,6 +123,8 @@ export function ExplorerSection({
     [place.group, place.where],
   );
   const projectLabel = project?.name ?? scope?.project ?? "";
+  // The document a block's page opened, read in the preview the review uses.
+  const [docAt, setDocAt] = useState<DocumentPlace | null>(null);
 
   const go = (next: ExplorerPlace, nextScope?: ScopeTuple) => onPlaceChange?.(next, nextScope);
   // The slice travels with the reader between the views, so a Focus page's
@@ -230,12 +236,27 @@ export function ExplorerSection({
             }
             slice={slice}
             onSlice={toSlice}
+            onViewInDocument={project && !source ? setDocAt : undefined}
+            openDocument={place.doc}
           />
         ) : (
           <ChooseProject
             projects={projects.data ?? []}
             loading={projects.isLoading}
             onChoose={(id) => go({ view: "focus" }, { ...scope, project: id })}
+          />
+        )}
+        {project && docAt && (
+          <FilePreview
+            projectId={project.id}
+            itemName={docAt.document}
+            focusBlock={docAt.unit}
+            targetLocales={project.target_languages}
+            sourceLocale={project.default_source_language}
+            onClose={() => {
+              setDocAt(null);
+              if (place.doc) go({ ...place, doc: undefined });
+            }}
           />
         )}
       </ContextHub>

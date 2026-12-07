@@ -1303,6 +1303,9 @@ importers:
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../i18n-react
+      '@neokapi/kapi-format':
+        specifier: '*'
+        version: link:../kapi-format
       '@neokapi/ui-primitives':
         specifier: '*'
         version: link:../ui

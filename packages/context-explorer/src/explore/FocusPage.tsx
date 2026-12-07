@@ -17,7 +17,7 @@ import type {
   Shelf,
 } from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
-import { BlockFocus } from "./BlockFocus";
+import { BlockFocus, type DocumentPlace } from "./BlockFocus";
 import { DockedSlice } from "./DockedSlice";
 import { ExploreMap } from "./ExploreMap";
 import { DecisionFocus } from "./DecisionFocus";
@@ -50,6 +50,10 @@ export interface FocusPageProps {
   onSendBack?: (decision: NavItem) => void;
   /** Draft a decision's translation again under the context now. */
   onRedraft?: (decision: NavItem) => Promise<RedraftResult | void> | void;
+  /** Open a block's document at the block, from the block's page. */
+  onViewInDocument?: (place: DocumentPlace) => void;
+  /** Open a block's document as soon as its page loads. */
+  openDocument?: boolean;
   /** The slice of the project map the docked map keeps, on a source that answers slices. */
   slice?: SliceState;
   /** Go to the Map view at a slice, from a tile of the docked map. */
@@ -149,6 +153,8 @@ export function FocusPage({
   aside,
   onSendBack,
   onRedraft,
+  onViewInDocument,
+  openDocument,
   slice,
   onSlice,
   className,
@@ -214,6 +220,8 @@ export function FocusPage({
             onOpen={open}
             pager={pager}
             actions={subjectActions}
+            onViewInDocument={onViewInDocument}
+            openDocument={openDocument}
           />
         );
         break;

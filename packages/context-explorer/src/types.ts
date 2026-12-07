@@ -10,6 +10,7 @@
 // ambiguous between "no answer here" and "nowhere to look": the staleness note
 // the engine stamps when the graph moved under the reader rides this field.
 
+import type { Run } from "@neokapi/kapi-format";
 import type { ScopeTuple } from "./scope.ts";
 
 /** How much of the graph an answer could have come from. */
@@ -337,6 +338,14 @@ export interface BlockContent {
   source: ContentText;
   targets: ContentText[];
   cap: number;
+  /**
+   * The markup the text is written in: `markdown` for a Markdown document,
+   * and for a value in a data file whose text uses Markdown's syntax.
+   * Absent for plain text.
+   */
+  markup?: "markdown";
+  /** The block's structural key in its document, which a document preview marks it by. */
+  unit?: string;
 }
 
 /**
@@ -388,6 +397,11 @@ export interface ContentText {
   /** The source language, or the edition key (`fr`, `fr;tone=formal`) of a translation. */
   locale?: string;
   text: string;
+  /**
+   * The edition as runs, for a page that draws its placeholders, paired codes
+   * and plural forms. Absent when the text was cut, or from an older server.
+   */
+  runs?: Run[];
   /** draft, translated or established, when recorded. */
   status?: string;
   truncated?: boolean;

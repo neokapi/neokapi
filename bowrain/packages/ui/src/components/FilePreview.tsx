@@ -91,6 +91,12 @@ export interface FilePreviewProps {
    * cannot answer per item.
    */
   hasStory?: boolean;
+  /**
+   * The block to open the document at, by the key the document marks it with
+   * (a block's `source_id`, its structural key). The document scrolls to it
+   * and shows it selected.
+   */
+  focusBlock?: string;
 }
 
 /**
@@ -122,6 +128,7 @@ export function FilePreview({
   preview,
   collectionId,
   hasStory = true,
+  focusBlock,
 }: FilePreviewProps) {
   const { getDisplayName } = useLocales();
   const [side, setSide] = useState<"source" | "target">("source");
@@ -161,6 +168,7 @@ export function FilePreview({
           sourceLocale={sourceLocale}
           targetLocale={locale}
           previewContentMode={side}
+          focusBlockKey={focusBlock}
           onBlockSelect={() => {}}
         />
       ) : null,

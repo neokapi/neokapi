@@ -81,7 +81,45 @@ func TestContentOfCarriesEveryLanguageCapped(t *testing.T) {
 	assert.Equal(t, "en", c.Source.Locale)
 	assert.True(t, c.Source.Truncated)
 	assert.Len(t, []rune(c.Source.Text), ContentRunes, "cut at the cap, in characters")
-	assert.Equal(t, []ContentText{{Locale: "fr", Text: "Salut"}, {Locale: "nb", Text: "Hei", Status: "translated"}}, c.Targets)
+	assert.Nil(t, c.Source.Runs, "a cut text carries no runs")
+	assert.Equal(t, []ContentText{
+		{Locale: "fr", Text: "Salut", Runs: []model.Run{model.TextR("Salut")}},
+		{Locale: "nb", Text: "Hei", Status: "translated", Runs: []model.Run{model.TextR("Hei")}},
+	}, c.Targets)
+	assert.Empty(t, c.Markup, "a block with no Markdown document is plain text")
+}
+
+func TestContentOfCarriesRunsAndMarkup(t *testing.T) {
+	b := &kbf.Block{ID: "p1", Hash: "k1"}
+	b.Properties.File = "checks/comment-style.yaml"
+	runs := []model.Run{
+		model.TextR("Hold to the limits under `style.comments`, for "),
+		model.PhR(model.PlaceholderRun{ID: "1", Equiv: "{n}"}),
+	}
+	b.SetSourceRuns(runs)
+	c := contentOf(b, "en")
+	assert.Equal(t, runs, c.Source.Runs)
+	assert.Equal(t, MarkupMarkdown, c.Markup)
+	assert.Equal(t, "p1", c.Unit, "the structural key a document preview marks the block with")
+}
+
+func TestMarkupOf(t *testing.T) {
+	for _, tc := range []struct {
+		doc, text, want string
+	}{
+		{"docs/guide.md", "Plain words", MarkupMarkdown},
+		{"docs/page.MDX", "Plain words", MarkupMarkdown},
+		{"checks/a.yaml", "Under `style.comments` in the profile.", MarkupMarkdown},
+		{"checks/a.yml", "A **strong** claim", MarkupMarkdown},
+		{"i18n/en.json", "See [the guide](https://example.com).", MarkupMarkdown},
+		{"checks/a.yaml", "- `comment.length`: a comment", MarkupMarkdown},
+		{"checks/a.yaml", "A plain value, with no markup.", ""},
+		{"checks/a.yaml", "Costs $5 * 2 - 1", ""},
+		{"src/App.tsx", "Under `style.comments`", ""},
+		{"", "Under `x`", ""},
+	} {
+		assert.Equal(t, tc.want, markupOf(tc.doc, tc.text), "%s: %q", tc.doc, tc.text)
+	}
 }
 
 func TestSortDecisionsNewestPagesAlike(t *testing.T) {

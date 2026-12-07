@@ -23,6 +23,15 @@ export function webLinkOf(link: string): string {
 }
 
 /**
+ * The link View in document opens: a block's page on the web, which opens the
+ * block's document at the block (`doc=1`). The app has no document preview of
+ * its own yet.
+ */
+export function documentLinkOf(link: string): string {
+  return `${webLinkOf(link)}&doc=1`;
+}
+
+/**
  * The app path that opens an Explore link: the node's page in the Explore
  * tab, or the project's default place, whose page draws the project's map.
  */

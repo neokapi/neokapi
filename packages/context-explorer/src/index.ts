@@ -136,6 +136,7 @@ export type {
 export { ExploreMap } from "./explore/ExploreMap";
 export type { ExploreMapProps } from "./explore/ExploreMap";
 export { FocusPage } from "./explore/FocusPage";
+export type { DocumentPlace } from "./explore/BlockFocus";
 export { DockedSlice, placeFilters } from "./explore/DockedSlice";
 export type { DockedSliceProps } from "./explore/DockedSlice";
 export type { FocusPageProps } from "./explore/FocusPage";

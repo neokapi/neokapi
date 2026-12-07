@@ -1,13 +1,15 @@
 // A block's page (Apache-2.0): the block's card with its text in each
-// language and each edition's limit, then a shelf for each kind of
+// language, drawn from its runs, and each edition's limit, then a shelf for each kind of
 // connection: the terms in it, the blocks like it, what was decided on it,
 // its previous versions, what sits next to it in its file, and where it is
 // shown.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Badge, SectionHeading, When, cn } from "@neokapi/ui-primitives";
+import { Badge, Button, SectionHeading, When, cn } from "@neokapi/ui-primitives";
+import { FileText } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
+import type { Run } from "@neokapi/kapi-format";
 import type { ContextDataSource } from "../source";
 import type {
   BlockContent,
@@ -19,10 +21,17 @@ import type {
   SimilarMode,
 } from "../types";
 import { PaneError, PaneSkeleton } from "../atoms";
+import { EditionRuns } from "./EditionRuns";
 import { NodeCard } from "./NodeCard";
 import { ShelfCard } from "./ShelfCard";
 import { shelfOf } from "./model";
 import { useSimilar } from "./useNav";
+
+/** Where a block sits in its document: the file, and the key it is marked by there. */
+export interface DocumentPlace {
+  document: string;
+  unit?: string;
+}
 
 export interface BlockFocusProps {
   source: ContextDataSource;
@@ -30,6 +39,10 @@ export interface BlockFocusProps {
   onOpen: (ref: RelationSubject) => void;
   pager?: (relation: string) => (offset: number) => Promise<Shelf>;
   actions?: ReactNode;
+  /** Open the block's document at the block. Unset, the page offers no link. */
+  onViewInDocument?: (place: DocumentPlace) => void;
+  /** Open the document as soon as the page has the block, as a link may ask. */
+  openDocument?: boolean;
 }
 
 const MODES: SimilarMode[] = ["point", "wording", "terms"];
@@ -90,20 +103,28 @@ function MoreLikeThis({
   );
 }
 
-/** One edition's text: its language, its status, and a mark where the text was cut. */
+/**
+ * One edition's text: its language, its status, and a mark where the text was
+ * cut. With runs the text draws formatted (EditionRuns); a cut text, or one
+ * from a server that sends no runs, draws as plain text.
+ */
 function EditionText({
   locale,
   text,
+  runs,
   status,
   truncated,
   cap,
+  markdown,
   source,
 }: {
   locale?: string;
   text: string;
+  runs?: Run[];
   status?: string;
   truncated?: boolean;
   cap: number;
+  markdown?: boolean;
   source?: boolean;
 }) {
   return (
@@ -124,10 +145,14 @@ function EditionText({
           </Badge>
         )}
       </div>
-      <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]" translate="no">
-        {text}
-        {truncated && <span aria-hidden>…</span>}
-      </p>
+      {runs?.length && !truncated ? (
+        <EditionRuns runs={runs} markdown={markdown} />
+      ) : (
+        <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere]" translate="no">
+          {text}
+          {truncated && <span aria-hidden>…</span>}
+        </p>
+      )}
       {truncated && (
         <p className="text-[11px] text-muted-foreground" data-testid="edition-cut">
           {t("Cut at {count, plural, one {# character} other {# characters}}", { count: cap })}
@@ -138,16 +163,31 @@ function EditionText({
 }
 
 /** The block's text in its source and each translation it holds. */
-function TextShelf({ content }: { content: BlockContent }) {
+function TextShelf({ content, onView }: { content: BlockContent; onView?: () => void }) {
+  const markdown = content.markup === "markdown";
   return (
     <section
       className="flex min-w-0 flex-col gap-1 rounded-xl border bg-card p-3"
       data-testid="block-text"
     >
-      <SectionHeading count={content.targets.length}>{t("Text and translations")}</SectionHeading>
-      <EditionText {...content.source} cap={content.cap} source />
+      <div className="flex items-center justify-between gap-2">
+        <SectionHeading count={content.targets.length}>{t("Text and translations")}</SectionHeading>
+        {onView && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1.5 text-xs"
+            onClick={onView}
+            data-testid="block-view-in-document"
+          >
+            <FileText className="size-3.5" aria-hidden />
+            {t("View in document")}
+          </Button>
+        )}
+      </div>
+      <EditionText {...content.source} cap={content.cap} markdown={markdown} source />
       {content.targets.map((target) => (
-        <EditionText key={target.locale ?? ""} {...target} cap={content.cap} />
+        <EditionText key={target.locale ?? ""} {...target} cap={content.cap} markdown={markdown} />
       ))}
     </section>
   );
@@ -280,8 +320,27 @@ function VersionsShelf({
   );
 }
 
-export function BlockFocus({ source, answer, onOpen, pager, actions }: BlockFocusProps) {
+export function BlockFocus({
+  source,
+  answer,
+  onOpen,
+  pager,
+  actions,
+  onViewInDocument,
+  openDocument,
+}: BlockFocusProps) {
   const subject: NavItem = answer.subject;
+  const viewDocument =
+    onViewInDocument && subject.document
+      ? () => onViewInDocument({ document: subject.document!, unit: answer.content?.unit })
+      : undefined;
+  // A link that asks for the document opens it once, when the block arrives.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!openDocument || opened.current || !viewDocument) return;
+    opened.current = true;
+    viewDocument();
+  }, [openDocument, viewDocument]);
   const terms = shelfOf(answer.shelves, "uses_term");
   const decided = shelfOf(answer.shelves, "blessed_by");
   const versions = shelfOf(answer.shelves, "previous_versions");
@@ -314,7 +373,7 @@ export function BlockFocus({ source, answer, onOpen, pager, actions }: BlockFocu
       <NodeCard subject={subject} stats={stats} actions={actions} />
       {(answer.content || (answer.limits?.length ?? 0) > 0) && (
         <div className="grid items-start gap-3 @3xl:grid-cols-2">
-          {answer.content && <TextShelf content={answer.content} />}
+          {answer.content && <TextShelf content={answer.content} onView={viewDocument} />}
           {answer.limits && answer.limits.length > 0 && <LimitsShelf limits={answer.limits} />}
         </div>
       )}

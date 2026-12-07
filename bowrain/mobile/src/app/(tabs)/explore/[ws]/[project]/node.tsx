@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import {
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -40,7 +41,8 @@ import {
   useNode,
   useProjectName,
 } from "../../../../../lib/explore";
-import { clearHeldLink } from "../../../../../lib/exploreLink";
+import { useAuth } from "../../../../../lib/auth";
+import { clearHeldLink, documentLinkOf, exploreLink } from "../../../../../lib/exploreLink";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { useRecentProject } from "../../../../../lib/recentProject";
 import { routeValue } from "../../../../../lib/routeParams";
@@ -88,6 +90,29 @@ function NodeCard({ subject }: { subject: NavItem }) {
         {itemTitle(subject, t("explore.projectDefault"))}
       </Text>
     </View>
+  );
+}
+
+/** "View in document": the block's document, at the block, on the web. */
+function DocumentLink({ ws, project, block }: { ws: string; project: string; block: string }) {
+  const { t } = useTranslation();
+  const { session } = useAuth();
+  if (!session) return null;
+  const link = exploreLink(session.serverUrl, {
+    workspace: ws,
+    project,
+    node: { kind: "block", id: block },
+  });
+  return (
+    <Pressable
+      testID="explore-view-document"
+      accessibilityRole="link"
+      accessibilityHint={t("explore.viewInDocumentHint")}
+      onPress={() => void Linking.openURL(documentLinkOf(link)).catch(() => undefined)}
+      className="min-h-11 flex-row items-center self-start active:opacity-70"
+    >
+      <Text className="text-primary text-base font-semibold">{t("explore.viewInDocument")}</Text>
+    </Pressable>
   );
 }
 
@@ -202,6 +227,9 @@ export default function NodeScreen() {
                 <View className="flex-row flex-wrap items-center gap-4">
                   <PinButton scope={scope} subject={{ ...subject.ref, label: subject.text }} />
                   <WhyLink onPress={() => openWhy(ws, project, { block: parsed.id })} />
+                  {subject.document ? (
+                    <DocumentLink ws={ws} project={project} block={parsed.id} />
+                  ) : null}
                 </View>
               }
             />

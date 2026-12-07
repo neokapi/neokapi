@@ -340,6 +340,46 @@ describe("a block's page", () => {
   });
 });
 
+describe("a block's formatted text", () => {
+  it("reads a YAML value's Markdown as the document reads and keeps its placeholder", async () => {
+    const answer = neighboursFromServer({
+      subject: { ref: { kind: "block", id: "k2" }, document: "checks/comment-style.yaml" },
+      content: {
+        source: {
+          locale: "en",
+          text: "Hold to `style.comments` for {count} files.",
+          runs: [
+            { text: "Hold to `style.comments`\nin the **profile**, for " },
+            { ph: { id: "1", type: "var", data: "{count}", equiv: "{count}" } },
+            { text: " files." },
+          ],
+        },
+        targets: [],
+        cap: 2000,
+        markup: "markdown",
+      },
+      shelves: [],
+      notes: [],
+    } as unknown as NeighboursAnswer);
+    mockParams = { ws: "ws", project: "p", ref: "block:k2" };
+    mockNeighbours.mockResolvedValue(answer);
+    mockSimilar.mockResolvedValue({
+      subject: answer.subject,
+      mode: "point",
+      shelf: { relation: "same_point_kind", kind: "block", total: 0, items: [] },
+      notes: [],
+    });
+    await render(withTestProviders(<NodeScreen />));
+    await screen.findByTestId("explore-block-card");
+    // The code span and the strong words are their own spans; the wrapped
+    // line is joined into one paragraph.
+    expect(await screen.findByText("style.comments")).toBeTruthy();
+    expect(screen.getByText("profile")).toBeTruthy();
+    expect(screen.getByText(" in the ")).toBeTruthy();
+    expect(screen.getByTestId("run-chip")).toBeTruthy();
+  });
+});
+
 describe("a term's page", () => {
   it("draws a bar per place and the uses that break the term", async () => {
     mockParams = { ws: "ws", project: "p", ref: "concept:km-001", label: "cart" };
