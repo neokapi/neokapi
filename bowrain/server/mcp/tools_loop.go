@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -97,7 +98,10 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 	if profile == nil {
 		return nil, promoteRuleOutput{}, fmt.Errorf("voice profile %q not found", input.ProfileID)
 	}
-	if err := s.authorizeWorkspace(ctx, req, profile.Scope); err != nil {
+	// Promoting writes a forbidden term into the workspace's terms: it needs
+	// manage_terms there, and the caller is who writes.
+	ctx, err = s.authorizeWorkspaceWrite(ctx, req, profile.Scope, platauth.PermManageTerms)
+	if err != nil {
 		return nil, promoteRuleOutput{}, err
 	}
 	loc, err := s.ruleLocale(ctx, req, input.Locale, input.ProjectID)

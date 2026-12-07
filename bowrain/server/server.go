@@ -1009,7 +1009,7 @@ func NewServer(cfg Config) *Server {
 		// Enforce workspace membership on the workspace-scoped MCP tools so a
 		// client-supplied workspace_id can't be used to reach another tenant.
 		if s.AuthStore != nil && cfg.JWTSecret != "" {
-			mcpOpts = append(mcpOpts, mcpserver.WithMembershipChecker(&mcpMembershipAdapter{auth: s.AuthStore}))
+			mcpOpts = append(mcpOpts, mcpserver.WithMembershipChecker(&mcpMembershipAdapter{auth: s.AuthStore, s: s}))
 		}
 		// Base rung of the voice resolution ladder: the workspace default
 		// profile, resolved from the workspace record when no more-specific

@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -125,7 +126,10 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 	if len(input.Terms) == 0 {
 		return nil, termAddOutput{Added: 0}, nil
 	}
-	if err := s.authorizeWorkspace(ctx, req, input.WorkspaceID); err != nil {
+	// Adding a concept writes the workspace's terms, as the concept route
+	// does: it needs manage_terms, and the caller is who writes.
+	ctx, err := s.authorizeWorkspaceWrite(ctx, req, input.WorkspaceID, platauth.PermManageTerms)
+	if err != nil {
 		return nil, termAddOutput{}, err
 	}
 

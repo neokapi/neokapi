@@ -237,7 +237,7 @@ func (env *matrixEnv) mcpSession(t *testing.T, p principalKind) *mcp.ClientSessi
 		mcpserver.WithMemoryResolver(&memoryResolverAdapter{ws: s.wsStores}),
 		mcpserver.WithTermsResolver(&tbResolverAdapter{s: s}),
 		mcpserver.WithChangeSetProposer(&changeSetProposerAdapter{s: s}),
-		mcpserver.WithMembershipChecker(&mcpMembershipAdapter{auth: s.AuthStore}),
+		mcpserver.WithMembershipChecker(&mcpMembershipAdapter{auth: s.AuthStore, s: s}),
 	)
 	require.NoError(t, err)
 	hs := httptest.NewServer(ms.Handler())
