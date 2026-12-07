@@ -310,6 +310,55 @@ payload, or a subject kind nobody declares. Needs are framework words; a venue
 maps each to a permission of its own, so kapi and a hosted venue read one
 table.
 
+### Admission
+
+`contextop.Admit` judges an append to a project's log once, at admission, by
+the effective principal at the place where the effect lands. Readers apply
+what it recorded and never judge. For each operation it:
+
+1. looks up the kind in the registry, and refuses a kind the registry does not
+   list or one that only the venue records;
+2. works out where the effect lands;
+3. applies `PersonDecides` with the principal's actor, then checks the need at
+   every project and coordinate the effect reaches.
+
+A payload that names an agent or a tool narrows a person who pushed it, and
+never widens anyone. A governed write its author may not make is a
+suggestion, whoever the author is and on every path. Admission refuses a
+viewer, unattributed input, unreadable input, and a write nothing governs
+whose author lacks its need. A refused append writes nothing.
+
+A judgement is upgraded and never downgraded. An operation the log holds as
+a suggestion, sent again with the same bytes by a principal who may make it,
+takes effect: the venue records a verdict that reinstates it
+(`workspace.GateVerdictOf`) and an admitted marker. An operation in effect
+stays in effect whoever sends it again, and other bytes under a held id are
+refused.
+
+A venue runs it on a log transaction (`contextop.LogTx`: `Select` and `Put`).
+On the server, `admission.Admit` writes the segment, a verdict for each
+suggestion and a judgement for each admitted governed operation in one
+transaction, on PostgreSQL and SQLite alike. A push, the push worker and the
+server's context ledger append through it, judged by the request's
+principal; the push worker reads the principal the commit recorded. The
+terms and voice store writers record the same judgement on their own
+transaction (`termslog.RecordVerdicts`). A settings write its author may not
+make is a suggestion as well; a pinned collection, which governs nothing,
+belongs to the members who pin.
+
+### Effect reach
+
+An operation of a project-reach kind lands in its project. A terms write lands
+in its project and in every project that holds a concept it touches: a put, a
+delete, either end of a relation it puts, and the ends of a relation it
+deletes. A widened concept lands in every bound project. A voice profile or a
+widening lands in the workspace and in every bound project. Admission reads
+the landing from the logs of the workspace, counting every operation they
+hold, so it never finds fewer projects than the write reaches. A touched
+concept or relation that no project holds, and that the write cannot create,
+refuses the write. An append that reaches beyond its project holds the
+workspace's lock while it reads and writes.
+
 ### A reset goes back to an earlier point
 
 `host.App.ResetContext` (`kapi context reset --before <point>`) rewinds a
@@ -431,9 +480,9 @@ shared concept, every bound project for a voice profile, and the workspace
 for a widening. A person who may make the write writes with effect. Any
 other write, a pushed one included, is a suggestion until a person keeps or
 drops it (`projector.KeepSuggestion`, `projector.DropSuggestion`). In the
-same transaction the venue records a judgement naming every operation it
-judged, admitted or refused, and a verdict naming each refusal
-(`termslog.RecordVerdicts`). Judgements sit beside the log, where no route
+same transaction the venue records a judgement naming each governed
+operation it admitted, and a verdict naming each suggestion (see
+[Admission](#admission)). Judgements sit beside the log, where no route
 reaches them, so a checkout never pulls or pushes one. Every reader of the
 venue's log reads it through the gate (`termslog.ReadGated`): the terms rows,
 the governing context, the decision context, impact and navigation. The gate

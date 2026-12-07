@@ -227,11 +227,11 @@ func TestToolToken_MintListAndRevoke(t *testing.T) {
 		"the issuer's sign-in is untouched")
 }
 
-// A tool's push that carries a keep a person recorded is refused, naming the
-// operation, and stores nothing. Once the person pushes it with their own
-// sign-in, the keep reads as theirs and the tool's push of the same segments
-// changes nothing.
-func TestToolToken_PushCarryingAPersonsKeepIsRefused(t *testing.T) {
+// A tool's push that carries a keep a person recorded is stored, and the keep
+// stands as a suggestion: a tool never decides. When the person pushes the
+// same keep with their own sign-in, it takes effect: a judgement is upgraded,
+// never downgraded.
+func TestToolToken_PushCarryingAPersonsKeepIsUpgradedByThePerson(t *testing.T) {
 	srv, owner := newTestServer(t)
 	ctx := t.Context()
 	p := &platstore.Project{
@@ -243,34 +243,22 @@ func TestToolToken_PushCarryingAPersonsKeepIsRefused(t *testing.T) {
 
 	d := newDesktop(t, "site")
 	observed := d.observe(t, "use", "utilise")
-	d.keep(t, observed.ID)
+	kept := d.keep(t, observed.ID)
 	segments := d.push(t)
 	base := "/api/v1/test/" + p.ID + "/context/objects"
 
 	tool := &routeRemote{h: srv.GetEcho(), base: base, bearer: toolToken}
-	rec := tool.do(ctx, http.MethodPost, base, pushBody(t, segments))
-	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
-	var refusal ErrorResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &refusal))
-	assert.Equal(t, toolPushVerdictCode, refusal.Code)
-	assert.NotContains(t, refusal.Details, workspace.ShortOpID(observed.ID), "the observation is not a verdict")
-	assert.NotEmpty(t, refusal.Details, "the refusal names the keep")
-
+	require.NoError(t, tool.Put(ctx, segments...))
 	cos, ok := srv.contextObjects()
 	require.True(t, ok)
-	names, err := cos.ListContextObjects(ctx, p.ID, workspace.RemoteLogDir)
-	require.NoError(t, err)
-	assert.Empty(t, names, "a refused push stores no segment")
+	suggested := suggestedOps(t, cos, p.ID)
+	assert.True(t, suggested[kept], "a tool's keep is a suggestion")
+	assert.False(t, suggested[observed.ID], "the observation is no decision")
 
 	person := &routeRemote{h: srv.GetEcho(), base: base, bearer: owner}
 	require.NoError(t, person.Put(ctx, segments...))
-	require.NoError(t, tool.Put(ctx, segments...), "segments the project holds change nothing")
+	assert.False(t, suggestedOps(t, cos, p.ID)[kept], "the person's push of the same keep reinstates it")
 
-	ledger, err := srv.ContextLedger(ctx, p.ID, testMember("test-user"))
-	require.NoError(t, err)
-	records, err := ledger.Records(ctx, contextop.Filter{})
-	require.NoError(t, err)
-	for _, r := range records {
-		assert.Equal(t, contextop.ActorPerson, r.Actor.Kind, "operation %s reads as the person's", r.ID)
-	}
+	require.NoError(t, tool.Put(ctx, segments...))
+	assert.False(t, suggestedOps(t, cos, p.ID)[kept], "the tool pushing it again never lowers it")
 }

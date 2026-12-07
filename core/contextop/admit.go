@@ -88,6 +88,9 @@ type Admission struct {
 	Ops      []workspace.Op
 	Admitted []string
 	Demoted  []string
+	// Reinstated names held operations an earlier verdict demoted that the
+	// principal may make: the venue records that they now take effect.
+	Reinstated []string
 	// Latest is the newest operation id the log holds with the append, so a
 	// verdict recorded beside it sorts after every operation it names.
 	Latest string
@@ -118,6 +121,9 @@ type Judgement struct {
 type Judged struct {
 	Ops  []Judgement
 	Held []string
+	// Reinstated names the held operations, demoted before, that this
+	// append admits.
+	Reinstated []string
 }
 
 // IDs returns the ids of the operations admission decided o for.
@@ -243,13 +249,17 @@ func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		byID[op.ID] = op
 		latest = max(latest, op.ID)
 	}
-	var fresh []workspace.Op
+	demoted := workspace.Demoted(held)
+	var fresh, again []workspace.Op
 	for _, op := range ops {
 		if have, ok := byID[op.ID]; ok {
 			if !SameOp(have, op) {
 				return out, &AdmitError{Reason: RefusedConflict, Op: op.ID, Kind: op.Kind}
 			}
 			out.Held = append(out.Held, op.ID)
+			if demoted[op.ID] {
+				again = append(again, op)
+			}
 			continue
 		}
 		byID[op.ID] = op
@@ -257,6 +267,20 @@ func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		fresh = append(fresh, op)
 	}
 	adm := Admission{Ops: fresh, Latest: latest}
+	// A judgement is upgraded, never downgraded. A held operation that
+	// stands as a suggestion, arriving again with the same content from a
+	// principal who may make it, is reinstated. A held operation that took
+	// effect stays as it is, whoever sends it again.
+	for _, op := range again {
+		j, err := judge(ctx, p, project, op, byID)
+		if err != nil {
+			return out, err
+		}
+		if j.Outcome == Admitted {
+			adm.Reinstated = append(adm.Reinstated, op.ID)
+			out.Reinstated = append(out.Reinstated, op.ID)
+		}
+	}
 	for _, op := range fresh {
 		j, err := judge(ctx, p, project, op, byID)
 		if err != nil {
@@ -306,7 +330,7 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 
 	why := ""
 	actor := actorOf(p.Actor, op, rule)
-	if t, ok := transitionOf(actor, op, rule); ok {
+	if t, ok := transitionOf(actor, op, rule); ok && !ownedByMembers(rule, needs) {
 		if err := PersonDecides(t); err != nil {
 			why = err.Error()
 		}
@@ -337,6 +361,21 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 		return Judgement{Op: op, Outcome: Suggested, Why: why}, nil
 	}
 	return Judgement{}, &AdmitError{Reason: RefusedPermission, Op: op.ID, Kind: op.Kind, Err: errors.New(why)}
+}
+
+// ownedByMembers reports a settings write whose every setting needs nothing,
+// such as a pinned collection: it belongs to the members who pin and governs
+// no content, so no PersonDecides applies to it.
+func ownedByMembers(rule KindRule, needs []opNeed) bool {
+	if rule.Need != NeedSetting || len(needs) == 0 {
+		return false
+	}
+	for _, n := range needs {
+		if n.need != NeedNothing {
+			return false
+		}
+	}
+	return true
 }
 
 // opNeed is one need of an operation, and the setting it is for.

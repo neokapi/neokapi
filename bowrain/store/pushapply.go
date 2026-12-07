@@ -201,6 +201,9 @@ func (a pushApply) PutContextObjects(ctx context.Context, projectID string, push
 	return putContextObjectsTx(ctx, a.tx, projectID, pushedBy, batch)
 }
 
+// ContextTx implements platstore.PushApplier.
+func (a pushApply) ContextTx() platstore.ContextTx { return ContextTxOn(a.tx) }
+
 // BindContextKey binds the project's context to key on the push's
 // transaction, when it is bound to none, and returns the key it is bound to.
 func (a pushApply) BindContextKey(ctx context.Context, projectID, key string) (string, error) {

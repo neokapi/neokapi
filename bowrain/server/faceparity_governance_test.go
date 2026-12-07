@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -162,7 +163,7 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 	require.True(t, ok)
 	key, err := cos.ContextKey(ctx, proj.ID)
 	require.NoError(t, err)
-	ledger, err := srv.ContextLedger(ctx, proj.ID, LedgerMember{UserID: "test-user"})
+	ledger, err := srv.ContextLedger(ctx, proj.ID, LedgerMember{UserID: "test-user", Permissions: platauth.PermViewContent | platauth.PermTranslate})
 	require.NoError(t, err)
 	rule := profile.TermRule{Term: "translation memory", Replacement: "content memory"}
 	_, err = ledger.Append(ctx, contextop.Record{

@@ -327,6 +327,10 @@ func (t contextTx) ContextKey(ctx context.Context, projectID string) (string, er
 	return contextKeyTx(ctx, t.q, projectID)
 }
 
+func (t contextTx) BindContextKey(ctx context.Context, projectID, key string) (string, error) {
+	return bindContextKeyTx(ctx, t.q, projectID, key)
+}
+
 func (t contextTx) PutContextObjects(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
 	_, err := putContextObjectsTx(ctx, t.q, projectID, pushedBy, batch)
 	return err
@@ -375,3 +379,11 @@ func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]p
 }
 
 var _ platstore.ContextTxStore = (*PostgresStore)(nil)
+
+// RunnerOf returns the PostgreSQL transaction a context transaction runs on,
+// for a write that must share it, and false for a transaction of another
+// store.
+func RunnerOf(tx platstore.ContextTx) (Runner, bool) {
+	t, ok := tx.(contextTx)
+	return t.q, ok
+}

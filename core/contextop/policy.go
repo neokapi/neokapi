@@ -128,3 +128,14 @@ func sameActor(a, b Actor) bool {
 // driving the log directly uses, and what an embedding that enforces its own
 // permissions elsewhere passes.
 func Allow(Transition) error { return nil }
+
+// AdmissionDecides is the policy of a ledger whose log judges every append
+// itself (Admit): the log keeps what its author may not make as a
+// suggestion, so the ledger decides only a withdrawal, which needs the
+// suggestion it takes back and the session that recorded it.
+func AdmissionDecides(t Transition) error {
+	if t.Kind == KindWithdraw {
+		return withdrawable(t)
+	}
+	return nil
+}

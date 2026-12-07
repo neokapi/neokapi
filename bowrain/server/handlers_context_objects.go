@@ -2,7 +2,6 @@ package server
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -15,10 +14,9 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/storage"
-	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -216,11 +214,36 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	} else if err != nil {
 		return serverErr(c, err)
 	}
-	accepted, refused, err := s.acceptContextBatch(c, cos, batch, true)
+	// The project's context is bound to the push's key in admission's
+	// transaction, so a refused push binds nothing.
+	accepted, refused, err := s.acceptContextBatch(c, cos, batch, false)
 	if refused || err != nil {
 		return err
 	}
-	err = s.putContextObjectsJudged(ctx, cos, projectID, requestActorOf(c).pusher(), batch, accepted.fresh, accepted.denied)
+	key := accepted.key
+	if key == "" {
+		raw, err := cos.ContextKey(ctx, projectID)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		key = workspace.ProjectKey(raw)
+	}
+	p, err := s.admissionPrincipal(c, projectID)
+	var ops []workspace.Op
+	if err == nil {
+		ops, err = pushedOps(batch, key)
+	}
+	if err == nil {
+		_, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
+			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "",
+		})
+	}
+	if answer, ok := admissionRefusal(c, err); ok {
+		return answer
+	}
+	if mismatch, ok := errors.AsType[*admission.KeyMismatchError](err); ok {
+		return keyMismatch(c, mismatch.Bound, mismatch.Pushed)
+	}
 	if exists, ok := errors.AsType[*platstore.ContextObjectExistsError](err); ok {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: "the project already holds that context object with other bytes", Details: exists.Name, Code: contextObjectExistsCode,
@@ -244,54 +267,6 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// judgedObjectStore writes a batch of context objects and runs a further
-// write on the same transaction.
-type judgedObjectStore interface {
-	PutContextObjectsThen(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject,
-		then func(ctx context.Context, q storage.Runner) error) error
-}
-
-// putContextObjectsJudged stores a push's objects and, on the same
-// transaction, the verdict naming each of its fresh operations the review
-// gate refuses (termslog.RecordVerdicts), so no reader ever finds a refused
-// edit without its verdict.
-//
-// denied names the operations the request's own permissions deny: their
-// judgement demotes them, whatever the member's role allows.
-func (s *Server) putContextObjectsJudged(ctx context.Context, cos platstore.ContextObjectStore, projectID string, pusher platstore.Pusher, batch []platstore.ContextObject, fresh []workspace.Op, denied map[string]bool) error {
-	gate, err := s.termsGate(ctx, projectID)
-	if err != nil {
-		return err
-	}
-	js, ok := cos.(judgedObjectStore)
-	if !ok {
-		// A store with no transaction to judge on: the judgement is
-		// recorded right after the push, and an operation whose judgement
-		// is lost stands as a suggestion.
-		var judgement []platstore.ContextObject
-		if len(fresh) > 0 {
-			if judgement, err = termslog.JudgeBatch(ctx, cos, gate, projectID, fresh[0].Project, pusher, fresh, denied); err != nil {
-				return err
-			}
-		}
-		if err := cos.PutContextObjects(ctx, projectID, pusher, batch); err != nil {
-			return err
-		}
-		if len(judgement) == 0 {
-			return nil
-		}
-		return cos.PutContextObjects(ctx, projectID, platstore.ServerPusher(), judgement)
-	}
-	ids := make([]string, 0, len(fresh))
-	for _, op := range fresh {
-		ids = append(ids, op.ID)
-	}
-	return js.PutContextObjectsThen(ctx, projectID, pusher, batch, func(ctx context.Context, q storage.Runner) error {
-		_, err := termslog.RecordVerdicts(ctx, q, gate, projectID, ids)
-		return err
-	})
-}
-
 // acceptedContext is what a push accepted by acceptContextBatch carries: the
 // operations the project did not hold, every operation by id, and whether
 // the push bound the project's context to its key. When the caller defers the
@@ -302,9 +277,9 @@ type acceptedContext struct {
 	byID    map[string]workspace.Op
 	bound   bool
 	bindKey workspace.ProjectKey
-	// denied names the operations the request's own permissions deny, which
-	// were accepted only to stand as suggestions.
-	denied map[string]bool
+	// key is the project key the push's segments carry, empty for a push
+	// with none.
+	key workspace.ProjectKey
 }
 
 // acceptContextBatch reads the segments of a push before any of it is
@@ -328,7 +303,7 @@ type acceptedContext struct {
 func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObjectStore, batch []platstore.ContextObject, bind bool) (accepted acceptedContext, refused bool, err error) {
 	ctx := c.Request().Context()
 	projectID := c.Param("id")
-	member := ledgerMemberOf(c)
+	member := s.ledgerMemberOf(c)
 	if err := checkPushObjects(member, batch); err != nil {
 		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
 	}
@@ -445,71 +420,9 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 			})
 		}
 	}
-	if member.Tool != "" {
-		if ids := verdictOps(fresh); len(ids) > 0 {
-			return accepted, true, c.JSON(http.StatusUnprocessableEntity, ErrorResponse{
-				Error: fmt.Sprintf("tool %s cannot push review verdicts: operations %s keep, attest or drop context, and only a person records those",
-					member.Tool, strings.Join(ids, ", ")),
-				Message: "Push these operations with your own sign-in first, then run the tool again.",
-				Details: strings.Join(ids, ","),
-				Code:    toolPushVerdictCode,
-			})
-		}
-	}
-	// Each setting a push writes is decided by its rule in the kind
-	// registry. Pinned collections are written through their own routes,
-	// which record the signed-in member as each write's author; a pushed
-	// write to them could claim any author, so the namespace refuses pushes.
-	if refusal, err := checkPushSettings(ctx, member, fresh, batchBlobs{batch: batch, cos: cos, project: projectID}); err != nil {
-		return accepted, true, c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error(), Code: contextInvalidSegmentCode})
-	} else if refusal != nil {
-		code := contextOutsideReachCode
-		if refusal.Routed {
-			code = contextPinnedNamespaceCode
-		}
-		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: refusal.Error(), Details: refusal.Op, Code: code})
-	}
-	gate, err := s.termsGate(ctx, projectID)
-	if err != nil {
-		return accepted, true, serverErr(c, err)
-	}
-	// An operation the request may not make is accepted when the review
-	// gate refuses it too: it is stored, and the verdict recorded with it
-	// demotes it to a suggestion. One the gate would let take effect is
-	// refused here, so a token narrower than its member's role stays narrow.
-	// A gate that cannot decide leaves the refusal standing. Every store asks
-	// the same question, and each operation accepted this way is named in
-	// accepted.denied, so its judgement demotes it whatever its member's role
-	// allows (termslog.JudgeBatch).
-	denied := map[string]bool{}
-	demotes := func(op workspace.Op, err error) bool {
-		if !deniedByPermission(err) {
-			return false
-		}
-		refused, gerr := gate.Refuses(ctx, projectID, member.pusher(), op, byID)
-		if gerr != nil || !refused {
-			return false
-		}
-		denied[op.ID] = true
-		return true
-	}
-	if err := checkPushContent(member, fresh, byID, demotes); err != nil {
-		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
-	}
-	// Permission.Has tests every bit, so the coordinate check is skipped
-	// only for a member holding all three permissions over an unbounded
-	// reach. checkPushContent checked every operation's permission.
-	skipPoints := member.Permissions.Has(governingPermissions) && member.Reach.Unconstrained()
-	for _, op := range fresh {
-		if skipPoints {
-			break
-		}
-		if err := checkPoints(ctx, member, op, byID); err != nil {
-			return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{
-				Error: err.Error(), Details: op.ID, Code: contextOutsideReachCode,
-			})
-		}
-	}
+	// What each operation does is decided by admission (admission.Admit),
+	// when the push is stored: a governed write its pusher may not make
+	// stands as a suggestion there.
 
 	if bound == "" && !bind {
 		accepted.bindKey, accepted.bound = key, true
@@ -526,7 +439,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		}
 		accepted.bound = true
 	}
-	accepted.fresh, accepted.byID, accepted.denied = fresh, byID, denied
+	accepted.fresh, accepted.byID, accepted.key = fresh, byID, key
 	return accepted, false, nil
 }
 

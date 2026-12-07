@@ -93,7 +93,7 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 			}
 			continue
 		}
-		refused := demoted[e.Op.ID] || unattributed(e) || (needsJudgement(e) && !judged[e.Op.ID])
+		refused := demoted[e.Op.ID] || (!judged[e.Op.ID] && (unattributed(e) || needsJudgement(e)))
 		if !gated(e.Op.Kind) {
 			if !refused {
 				admitted = append(admitted, e)

@@ -153,6 +153,9 @@ type ContextTx interface {
 	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
 	GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error)
 	ContextKey(ctx context.Context, projectID string) (string, error)
+	// BindContextKey binds as ContextObjectStore.BindContextKey does, on the
+	// transaction, so a refused write binds nothing.
+	BindContextKey(ctx context.Context, projectID, key string) (string, error)
 	// PutContextObjects creates the objects of batch as
 	// ContextObjectStore.PutContextObjects does, on the transaction. A
 	// refused name fails the call, and the caller's transaction rolls back.

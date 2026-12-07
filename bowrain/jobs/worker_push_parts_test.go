@@ -16,6 +16,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -50,6 +51,9 @@ type partsEnv struct {
 	db   *storage.PgDB
 	cs   *bstore.PostgresStore
 	ks   *knowledge.PostgresKnowledgeStore
+	// granted is what the member who pushes holds, on the project and in the
+	// workspace: the principal the commit handler records in the manifest.
+	granted platauth.Permission
 }
 
 func newPartsEnv(t *testing.T) *partsEnv {
@@ -85,7 +89,7 @@ func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
 	require.NoError(t, cs.CreateProject(t.Context(), &store.Project{
 		ID: partsProject, Name: "Parts", WorkspaceID: partsWorkspace,
 	}))
-	return &partsEnv{deps: deps, db: db, cs: cs, ks: ks}
+	return &partsEnv{deps: deps, db: db, cs: cs, ks: ks, granted: granted}
 }
 
 // termsStore is the workspace's terms store, read through the pool.
@@ -139,6 +143,10 @@ func (e *partsEnv) stagePush(t *testing.T, jobID, first string, parts map[string
 			"record_count": 2, "byte_size": len(data),
 		}},
 		"items": []map[string]string{{"name": "en.json", "format": "json"}},
+		"principal": principal.Principal{
+			Kind: principal.Person, UserID: "user-1", WorkspaceID: partsWorkspace, ProjectID: partsProject,
+			Project: e.granted, Workspace: e.granted,
+		},
 	}
 	maps.Copy(manifest, parts)
 	raw, err := json.Marshal(manifest)
@@ -411,7 +419,7 @@ func TestPushParts_TheLedgerIsJudgedWithThePush(t *testing.T) {
 		granted platauth.Permission
 		demoted bool
 	}{
-		{"translator", platauth.PermViewContent | platauth.PermManageFiles, true},
+		{"translator", platauth.PermViewContent | platauth.PermTranslate, true},
 		{"manager", platauth.PermAll, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

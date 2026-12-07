@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bvoice "github.com/neokapi/neokapi/bowrain/voice"
@@ -48,10 +49,18 @@ func TestVoiceSuggestions_AViewersPushIsKeptByAManager(t *testing.T) {
 	op.ID = workspace.NewOpID(time.Now(), "")
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
-	// Stored as the push route stores it: judged by the review gate on the
-	// same transaction.
-	require.NoError(t, srv.putContextObjectsJudged(ctx, cs, "p-suggest", platstore.Member(viewer.ID),
-		[]platstore.ContextObject{{Name: workspace.SegmentName("kapivi", op.ID), Data: data}}, []workspace.Op{op}, nil))
+	// A translator, who may not manage voice, pushes it: stored as the push
+	// route stores it, through admission.
+	translator := &platauth.User{ID: "translator-user", Email: "translator@example.com", Name: "Tr"}
+	require.NoError(t, srv.AuthStore.CreateUser(ctx, translator))
+	require.NoError(t, srv.AuthStore.AddMember(ctx, "test-ws", translator.ID, platauth.RoleMember))
+	pr, err := srv.principals().OfPusher(ctx, "test-ws", "p-suggest", platstore.Member(translator.ID))
+	require.NoError(t, err)
+	_, err = srv.admitContext(ctx, "p-suggest", voiceSuggestKey, pr, admission.Batch{
+		Ops: []workspace.Op{op}, Pushed: true,
+		Objects: []platstore.ContextObject{{Name: workspace.SegmentName("kapivi", op.ID), Data: data}},
+	})
+	require.NoError(t, err)
 	require.NoError(t, srv.materializeVoice(ctx, "test-ws"))
 
 	description := func() string {
@@ -60,7 +69,7 @@ func TestVoiceSuggestions_AViewersPushIsKeptByAManager(t *testing.T) {
 		require.NoError(t, err)
 		return got.Description
 	}
-	assert.Equal(t, "Plain.", description(), "a viewer's push is a suggestion")
+	assert.Equal(t, "Plain.", description(), "a translator's push is a suggestion")
 
 	rec = memoryReq(t, srv, http.MethodGet, "/api/v1/test/p-suggest/voice/suggestions", token, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -69,7 +78,7 @@ func TestVoiceSuggestions_AViewersPushIsKeptByAManager(t *testing.T) {
 	require.Len(t, listed.Suggestions, 1)
 	sg := listed.Suggestions[0]
 	assert.Equal(t, op.ID, sg.ID)
-	assert.Equal(t, viewer.ID, sg.By)
+	assert.Equal(t, translator.ID, sg.By)
 	require.Len(t, sg.Change.Put, 1)
 	assert.Equal(t, "Shouty!", sg.Change.Put[0].Description)
 

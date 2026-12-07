@@ -11,6 +11,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termspush"
@@ -125,6 +126,32 @@ func (s *Server) acceptPushLedger(c *echo.Context, m *pushCommitManifest) (bool,
 	accepted, refused, err := s.acceptContextBatch(c, cos, batch, false)
 	if refused || err != nil {
 		return true, err
+	}
+	// The worker stores the ledger through admission; what admission would
+	// refuse is answered now.
+	ctx := c.Request().Context()
+	projectID := c.Param("id")
+	key := accepted.key
+	if key == "" {
+		raw, err := cos.ContextKey(ctx, projectID)
+		if err != nil {
+			return true, serverErr(c, err)
+		}
+		key = workspace.ProjectKey(raw)
+	}
+	p, err := s.admissionPrincipal(c, projectID)
+	var ops []workspace.Op
+	if err == nil {
+		ops, err = pushedOps(batch, key)
+	}
+	if err == nil {
+		err = s.judgeContext(ctx, projectID, key, p, admission.Batch{Ops: ops, Objects: batch, Pushed: true})
+	}
+	if answer, ok := admissionRefusal(c, err); ok {
+		return true, answer
+	}
+	if err != nil {
+		return true, serverErr(c, err)
 	}
 	m.ContextKey = string(accepted.bindKey)
 	m.ContextOperations = len(accepted.fresh)

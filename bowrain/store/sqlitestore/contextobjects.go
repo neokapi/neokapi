@@ -211,14 +211,18 @@ func contextKey(ctx context.Context, q queryer, projectID string) (string, error
 // only an unbound project, so of two first pushes naming different keys the
 // one that writes first binds and the other reads its key back.
 func (s *SQLiteStore) BindContextKey(ctx context.Context, projectID, key string) (string, error) {
+	return bindContextKey(ctx, s.db, projectID, key)
+}
+
+func bindContextKey(ctx context.Context, q queryer, projectID, key string) (string, error) {
 	if key == "" {
 		return "", errors.New("bind a context key: the key is empty")
 	}
-	if _, err := s.db.ExecContext(ctx,
+	if _, err := q.ExecContext(ctx,
 		`UPDATE projects SET context_key = ? WHERE id = ? AND context_key = ''`, key, projectID); err != nil {
 		return "", fmt.Errorf("bind the context key of project %s: %w", projectID, err)
 	}
-	return s.ContextKey(ctx, projectID)
+	return contextKey(ctx, q, projectID)
 }
 
 // InContextTx implements platstore.ContextTxStore. The transaction begins
@@ -265,6 +269,10 @@ func (t contextTx) GetContextObject(ctx context.Context, projectID, name string)
 
 func (t contextTx) ContextKey(ctx context.Context, projectID string) (string, error) {
 	return contextKey(ctx, t.q, projectID)
+}
+
+func (t contextTx) BindContextKey(ctx context.Context, projectID, key string) (string, error) {
+	return bindContextKey(ctx, t.q, projectID, key)
 }
 
 func (t contextTx) PutContextObjects(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {

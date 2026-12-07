@@ -414,18 +414,6 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if parts.Ledger, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, ledger); aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
 		}
-		// The review gate's verdict on the operations the ledger brought,
-		// on the same transaction, so they never land without it.
-		// A worker that cannot judge them stores none, since the commit
-		// handler accepted them on the promise of a verdict.
-		if len(ledger.Fresh) > 0 {
-			if st.Verdicts == nil {
-				return errors.New("context ledger: this worker has no review gate to judge the push's context operations")
-			}
-			if err := st.Verdicts(ctx, projectID, workspaceID, ledger.Fresh); err != nil {
-				return fmt.Errorf("context ledger: %w", err)
-			}
-		}
 		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, stream, pushTerms{
 			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf,
 		})
