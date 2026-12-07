@@ -29,18 +29,23 @@ type Reach interface {
 	// Bound returns the projects of the workspace whose logs are bound.
 	Bound(ctx context.Context) ([]string, error)
 	// ConceptProjects returns the projects a concept applies in, every bound
-	// project once it is widened. A concept no project holds applies in
-	// none.
-	ConceptProjects(ctx context.Context, conceptID string) ([]string, error)
+	// project once it is widened. held is false for a concept no project
+	// holds.
+	ConceptProjects(ctx context.Context, conceptID string) (projects []string, held bool, err error)
+	// RelationConcepts returns the two concepts a relation joins. held is
+	// false for a relation no project holds.
+	RelationConcepts(ctx context.Context, relationID string) (concepts []string, held bool, err error)
 }
 
 // Project is the project an append lands in.
 type Project struct {
 	ID  string
 	Key workspace.ProjectKey
-	// Reach answers where a shared or workspace write lands. Nil lands a
-	// shared write in this project alone and a workspace write in the
-	// workspace with no other project.
+	// Reach answers where a shared or workspace write lands. With a Reach, a
+	// concept or relation a write touches that no project holds, and that the
+	// write cannot create, refuses the write. Nil is for a store that keeps
+	// no workspace terms (SQLite), where a shared write lands in this
+	// project's log alone and a workspace write in the workspace.
 	Reach Reach
 }
 
@@ -201,15 +206,34 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 		if err != nil {
 			return contextop.Landing{}, err
 		}
-		for _, c := range change.PutConcepts {
-			projects, err := l.project.Reach.ConceptProjects(ctx, c.ID)
-			if err != nil {
-				return contextop.Landing{}, err
-			}
+		add := func(projects []string) {
 			for _, p := range projects {
 				if !slices.Contains(out.Projects, p) {
 					out.Projects = append(out.Projects, p)
 				}
+			}
+		}
+		for _, t := range touchedBy(change) {
+			concepts := []string{t.concept}
+			if t.relation != "" {
+				joined, held, err := l.project.Reach.RelationConcepts(ctx, t.relation)
+				if err != nil {
+					return contextop.Landing{}, err
+				}
+				if !held && !t.mayCreate {
+					return contextop.Landing{}, fmt.Errorf("relation %s is held by no project, so where its removal lands cannot be read", t.relation)
+				}
+				concepts = joined
+			}
+			for _, id := range concepts {
+				projects, held, err := l.project.Reach.ConceptProjects(ctx, id)
+				if err != nil {
+					return contextop.Landing{}, err
+				}
+				if !held && !t.mayCreate {
+					return contextop.Landing{}, fmt.Errorf("concept %s is held by no project, so where the write lands cannot be read", id)
+				}
+				add(projects)
 			}
 		}
 		return out, nil
