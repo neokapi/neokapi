@@ -111,8 +111,10 @@ type Item struct {
 	// Weight is how strongly the item relates: occurrences of a term, terms
 	// shared with a block, matched words, blocks in a collection.
 	Weight int `json:"weight,omitempty"`
-	// At is when a decision was recorded.
+	// At is when a decision or an operation was recorded.
 	At *time.Time `json:"at,omitempty"`
+	// Actor is who recorded an operation.
+	Actor string `json:"actor,omitempty"`
 }
 
 // Shelf is one kind of connection from a node, with how many there are and a
@@ -306,6 +308,24 @@ type Sources struct {
 	// Axes is the project's typed axes, which a slice's filters compare
 	// values by. The zero space compares every value by equality.
 	Axes axis.Space
+	// TermUses tallies the term uses per concept, for the terms lens.
+	TermUses TermUseIndex
+	// Concepts reads a concept from the terms store, for the terms lens's
+	// labels and statuses.
+	Concepts ConceptReader
+	// DecisionTallies counts decisions per person or day, for the people and
+	// time lenses.
+	DecisionTallies DecisionTallyIndex
+	// Reviews counts the reviews waiting on each person. A venue that
+	// assigns no reviews leaves it nil.
+	Reviews ReviewQueueIndex
+	// FileChecks reads the last check of each file, for the voices lens and
+	// a voice's findings.
+	FileChecks FileCheckIndex
+	// Pushes counts pushes per day, for the time lens.
+	Pushes PushIndex
+	// Voices reads a voice profile, for a voice's rules.
+	Voices VoiceReader
 	// Venue names the venue in notes: "this project", "the server".
 	Venue string
 }

@@ -43,6 +43,17 @@ func registerContextNavMCPTools(server *mcp.Server, a *App) {
 	}, a.handleContextMap)
 
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "context_lens",
+		Description: "Summarise one kind of node of the project, within the same `where` filters context_map " +
+			"takes. `lens` is terms (concepts sized by the blocks that use them, shaded by the blocks that break " +
+			"the term and open suggestions; group_by status), voices (voice profiles sized by the blocks each " +
+			"governs, shaded by check findings, failing tone rules and suggestions), people (people, agents and " +
+			"tools sized by the decisions each recorded, shaded by reviews waiting on them and their suggestions; " +
+			"group_by kind) or time (a strip of days or weeks sized by operations, counted by kind). Each tile's " +
+			"`ref` opens with context_neighbours. A measure the project cannot answer is named in `unavailable`.",
+	}, a.handleContextLens)
+
+	mcp.AddTool(server, &mcp.Tool{
 		Name: "context_impact",
 		Description: "Say what a proposed governance change would do, without making it: which collections it " +
 			"re-governs, how many approvals would go stale (their governing context would no longer match, so " +
@@ -199,6 +210,40 @@ func (a *App) handleContextMap(ctx context.Context, _ *mcp.CallToolRequest, in c
 		req.Where = append(req.Where, f)
 	}
 	res, err := a.ContextMap(ctx, cmd, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
+}
+
+type contextLensInput struct {
+	Lens    string   `json:"lens" jsonschema:"terms, voices, people or time"`
+	GroupBy string   `json:"group_by,omitempty" jsonschema:"terms: status; people: kind; empty lists the tiles ungrouped"`
+	Where   []string `json:"where,omitempty" jsonschema:"keep the content within each filter, written axis=value, as context_map takes them"`
+	Period  string   `json:"period,omitempty" jsonschema:"time: day (default) or week"`
+	Periods int      `json:"periods,omitempty" jsonschema:"time: how many periods the strip holds (default 14 days or 12 weeks, at most 92)"`
+	Limit   int      `json:"limit,omitempty" jsonschema:"the most tiles listed (default 60, at most 500)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+}
+
+func (a *App) handleContextLens(ctx context.Context, _ *mcp.CallToolRequest, in contextLensInput) (*mcp.CallToolResult, *contextnav.LensSummary, error) {
+	lens, err := contextnav.ParseLens(in.Lens)
+	if err != nil {
+		return nil, nil, err
+	}
+	req := contextnav.LensRequest{Lens: lens, GroupBy: in.GroupBy, Period: in.Period, Periods: in.Periods, Limit: in.Limit}
+	for _, w := range in.Where {
+		f, ferr := contextnav.ParseAxisFilter(w)
+		if ferr != nil {
+			return nil, nil, ferr
+		}
+		req.Where = append(req.Where, f)
+	}
+	cmd, _, err := a.mcpCallCommand(ctx, "context-lens", in.Project)
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := a.ContextLens(ctx, cmd, req)
 	if err != nil {
 		return nil, nil, err
 	}
