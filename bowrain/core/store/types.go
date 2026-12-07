@@ -245,8 +245,12 @@ type PendingReviewQuery struct {
 	// ExcludeCollections leaves out the items of these collections: the
 	// source-only ones, whose content has no target language.
 	ExcludeCollections []string
-	Limit              int
-	Offset             int
+	// ContentKeys, when set, keeps the blocks whose content key is one of
+	// these: a block set, such as the blocks of a pinned collection. A
+	// caller with an empty set asks nothing of the store.
+	ContentKeys []string
+	Limit       int
+	Offset      int
 }
 
 // Version represents a named snapshot of project state.

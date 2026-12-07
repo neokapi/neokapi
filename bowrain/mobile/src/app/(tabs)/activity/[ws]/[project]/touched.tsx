@@ -1,10 +1,11 @@
 // A feed entry's own feed: everything it touched (GET /:ws/:id/feed/:entry/
 // touched), a page at a time. A push lists the blocks it wrote, a review
 // roll-up the blocks its decisions were made on, a context change the
-// collections it re-governs and the blocks that hold its term. Chips filter
-// by kind. Each item opens its page in Explore, a block offers the blocks
+// collections it re-governs and the blocks that hold its term. A block shows
+// its source and its translation in each language, as the page answers them.
+// Chips filter by kind. Each item opens its page in Explore, a block offers the blocks
 // like it, and anything can be pinned.
-import type { FeedPage, NavItem, NodeKind } from "@neokapi/bowrain-client";
+import type { FeedPage, FeedTouchedItem, NodeKind } from "@neokapi/bowrain-client";
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
@@ -15,8 +16,8 @@ import { PinButton } from "../../../../../components/explore/PinButton";
 import { Chip, KindIcon } from "../../../../../components/explore/parts";
 import { QueryState } from "../../../../../components/List";
 import { useAuth } from "../../../../../lib/auth";
-import { itemTitle, openNode, useSubject } from "../../../../../lib/explore";
-import { entriesOf, entryTitle, feedKey } from "../../../../../lib/feed";
+import { itemTitle, openNode } from "../../../../../lib/explore";
+import { entriesOf, entryTitle, feedKey, languageLabel } from "../../../../../lib/feed";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../lib/routeParams";
 
@@ -27,15 +28,11 @@ function touchedKey(ws: string, project: string, entry: string) {
   return ["feed-touched", ws, project, entry] as const;
 }
 
-function TouchedRow({ item: listed, ws, project }: { item: NavItem; ws: string; project: string }) {
-  const { t } = useTranslation();
+function TouchedRow({ item, ws, project }: { item: FeedTouchedItem; ws: string; project: string }) {
+  const { t, i18n } = useTranslation();
   const scope = { workspace: ws, project };
-  // A push names the blocks it wrote without their text: read it per row.
-  const needsText = listed.ref.kind === "block" && !listed.text;
-  const subject = useSubject(scope, listed.ref, needsText);
-  const item: NavItem =
-    needsText && subject.data ? { ...listed, ...subject.data.subject, ref: listed.ref } : listed;
   const title = itemTitle(item, t("explore.projectDefault"));
+  const targets = Object.entries(item.targets ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const facts = [item.document?.split("/").pop(), item.locale, item.status]
     .filter(Boolean)
     .join(" · ");
@@ -53,6 +50,16 @@ function TouchedRow({ item: listed, ws, project }: { item: NavItem; ws: string; 
       <Text className="text-foreground text-base" numberOfLines={3}>
         {title}
       </Text>
+      {targets.map(([locale, text]) => (
+        <View key={locale} testID={`touched-target-${locale}`} className="gap-0.5">
+          <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+            {languageLabel(locale, i18n.language)}
+          </Text>
+          <Text className="text-foreground text-sm" numberOfLines={2}>
+            {text}
+          </Text>
+        </View>
+      ))}
       {facts ? <Text className="text-muted-foreground text-sm">{facts}</Text> : null}
       <View className="flex-row flex-wrap items-center gap-2 pt-1">
         <Chip

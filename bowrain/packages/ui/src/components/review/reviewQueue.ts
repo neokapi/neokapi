@@ -67,6 +67,12 @@ export interface ReviewQueueFilter {
    * keeps the pure model complete for callers holding a mixed set.
    */
   collectionId?: string;
+  /**
+   * The pinned collection whose blocks the queue is narrowed to, by id. The
+   * server applies it (`GET …/pending-review?pinned=`): a pinned block by its
+   * content key, a pinned term as the blocks that use it.
+   */
+  pinned?: string;
 }
 
 /**

@@ -19,6 +19,7 @@ export function ReviewSessionRoute() {
     collection?: string;
     ungrouped?: boolean;
     proposals?: boolean;
+    pinned?: string;
   };
   const adapter = useApi();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
@@ -42,11 +43,14 @@ export function ReviewSessionRoute() {
   // The collection the reviewer arrived from, pre-applied to the queue. The
   // collection-less bucket is the empty id, so it is a distinct scope rather
   // than the absence of one.
-  const initialFilter: ReviewQueueFilter | undefined = search.ungrouped
-    ? { collectionId: "" }
-    : search.collection
-      ? { collectionId: search.collection }
-      : undefined;
+  // A pinned collection opens the queue of its blocks, as a review batch.
+  const initialFilter: ReviewQueueFilter | undefined = search.pinned
+    ? { pinned: search.pinned }
+    : search.ungrouped
+      ? { collectionId: "" }
+      : search.collection
+        ? { collectionId: search.collection }
+        : undefined;
 
   return (
     <PageContainer width="full" className="px-6 py-5">

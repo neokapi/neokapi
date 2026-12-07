@@ -24,6 +24,9 @@ type ReviewDeckQuery struct {
 	// OnlyCollections, when set, keeps the items of these collections alone
 	// ("" names the items in no collection).
 	OnlyCollections []string
+	// ContentKeys, when set, keeps the blocks whose content key is one of
+	// these: a block set, such as the blocks of a pinned collection.
+	ContentKeys []string
 	// Hold narrows what ListReviewDeck deals while the review plan holds
 	// translations back. Counts ignore it.
 	Hold *ReviewDeckHold

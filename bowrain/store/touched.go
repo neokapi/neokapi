@@ -2,12 +2,14 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 var _ platstore.TouchedBlockReader = (*PostgresStore)(nil)
@@ -88,4 +90,45 @@ func (s *PostgresStore) TouchedBlocksByID(ctx context.Context, projectID, stream
 	}
 	defer rows.Close()
 	return scanTouched(rows)
+}
+
+// TouchedBlockTexts implements platstore.TouchedBlockReader. The refs bind as
+// two parallel arrays, and each block's translations aggregate into one JSON
+// object of runs by language, so a page of any size is one query.
+func (s *PostgresStore) TouchedBlockTexts(ctx context.Context, projectID, stream string, refs []platstore.TouchedBlockRef) (map[platstore.TouchedBlockRef]platstore.TouchedBlockText, error) {
+	stream = storeutil.DefaultStream(stream)
+	out := map[platstore.TouchedBlockRef]platstore.TouchedBlockText{}
+	if len(refs) == 0 {
+		return out, nil
+	}
+	items := make([]string, len(refs))
+	units := make([]string, len(refs))
+	for i, r := range refs {
+		items[i], units[i] = r.ItemName, r.Unit
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT k.item, k.unit, b.source_json,
+			COALESCE((SELECT jsonb_object_agg(t.locale, t.target_json->'runs') FROM translations t
+				WHERE t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.text <> ''), '{}'::jsonb)
+		FROM unnest($3::text[], $4::text[]) AS k(item, unit)
+		JOIN blocks b ON b.project_id = $1 AND b.stream = $2 AND b.item_name = k.item
+			AND (b.source_id = k.unit OR (b.source_id = '' AND b.id = k.unit))`,
+		projectID, stream, items, units)
+	if err != nil {
+		return nil, fmt.Errorf("touched block texts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ref platstore.TouchedBlockRef
+		var source string
+		var targets []byte
+		if err := rows.Scan(&ref.ItemName, &ref.Unit, &source, &targets); err != nil {
+			return nil, fmt.Errorf("scan touched block text: %w", err)
+		}
+		text := platstore.TouchedBlockText{Source: UnmarshalSourceRuns(source), Targets: map[string][]model.Run{}}
+		if err := json.Unmarshal(targets, &text.Targets); err != nil {
+			return nil, fmt.Errorf("decode translations of %s %s: %w", ref.ItemName, ref.Unit, err)
+		}
+		out[ref] = text
+	}
+	return out, rows.Err()
 }

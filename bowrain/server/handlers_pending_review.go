@@ -53,6 +53,8 @@ type pendingReviewResponse struct {
 	Total   int                  `json:"total"`
 	Limit   int                  `json:"limit"`
 	Offset  int                  `json:"offset"`
+	// Pinned is the block set a `pinned` request narrows the queue to.
+	Pinned *pinnedReviewScope `json:"pinned,omitempty"`
 }
 
 // HandleListPendingReview pages the translation review queue. One indexed
@@ -90,6 +92,17 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		collectionID = &scope
 	}
 
+	// pinned narrows the queue to a pinned collection's blocks, as it
+	// narrows the review deck (pinnedScopeOf).
+	pin, handled, err := s.pinnedScopeOf(c)
+	if handled || err != nil {
+		return err
+	}
+	var contentKeys []string
+	if pin != nil {
+		contentKeys = pin.contentKeys()
+	}
+
 	exclude, err := sourceOnlyCollections(ctx, s.ContentStore, pid, streamParam(c))
 	if err != nil {
 		return serverErr(c, err)
@@ -100,6 +113,7 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		Locales:            locales,
 		CollectionID:       collectionID,
 		ExcludeCollections: exclude,
+		ContentKeys:        contentKeys,
 		Limit:              limit,
 		Offset:             offset,
 	})
@@ -193,5 +207,5 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		}
 		entries = append(entries, entry)
 	}
-	return c.JSON(http.StatusOK, pendingReviewResponse{Entries: entries, Total: total, Limit: limit, Offset: offset})
+	return c.JSON(http.StatusOK, pendingReviewResponse{Entries: entries, Total: total, Limit: limit, Offset: offset, Pinned: pin})
 }

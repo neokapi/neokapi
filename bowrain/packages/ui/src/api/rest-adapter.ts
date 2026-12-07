@@ -242,6 +242,7 @@ import type {
   PinnedCollection,
   PinnedItemInput,
   PinnedListAnswer,
+  PinnedReview,
   RedraftRequest,
   RedraftResult,
   RenamePinnedInput,
@@ -1596,6 +1597,7 @@ export class RestApiAdapter implements ApiAdapter {
     // Presence of the key is the filter, so the ungrouped scope — the empty
     // collection id — sets an empty value rather than dropping the parameter.
     if (opts?.collectionId !== undefined) q.set("collection", opts.collectionId);
+    if (opts?.pinned) q.set("pinned", opts.pinned);
     const raw = await this.fetchJSON<{
       entries: {
         block_id: string;
@@ -1610,6 +1612,7 @@ export class RestApiAdapter implements ApiAdapter {
       total: number;
       limit: number;
       offset: number;
+      pinned?: PendingReviewPage["pinned"];
     }>(
       `${this.projectEp(workspaceSlug, projectId)}/pending-review/${this.ref(opts?.stream)}?${q.toString()}`,
     );
@@ -3939,6 +3942,20 @@ export class RestApiAdapter implements ApiAdapter {
     });
   }
 
+  async getPinnedReview(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+  ): Promise<PinnedReview> {
+    const answer = await this.fetchJSON<PinnedReview>(
+      `${this.pinnedEp(workspaceSlug, projectId, collectionId)}/review`,
+    );
+    return {
+      scope: { ...answer.scope, notes: answer.scope?.notes ?? [] },
+      languages: answer.languages ?? [],
+    };
+  }
+
   async deletePinned(
     workspaceSlug: string,
     projectId: string,
@@ -3986,7 +4003,12 @@ export class RestApiAdapter implements ApiAdapter {
     const answer = await this.fetchJSON<FeedTouched>(
       `${this.projectEp(workspaceSlug, projectId)}/feed/${encodeURIComponent(entryId)}/touched${qs}`,
     );
-    return { ...answer, items: answer.items ?? [], notes: answer.notes ?? [] };
+    return {
+      ...answer,
+      text_cap: answer.text_cap ?? 0,
+      items: answer.items ?? [],
+      notes: answer.notes ?? [],
+    };
   }
 
   async listObservations(workspaceSlug: string, conceptId: string): Promise<Observation[]> {

@@ -1,6 +1,10 @@
 package store
 
-import "context"
+import (
+	"context"
+
+	"github.com/neokapi/neokapi/core/model"
+)
 
 // TouchedBlock is one block a feed entry affected, as navigation names it:
 // its content key, its structural key, the file it sits in and the
@@ -23,6 +27,33 @@ type TouchedBlockReader interface {
 	// TouchedBlocksByID describes the named blocks, in reading order. A block
 	// the stream no longer holds is left out.
 	TouchedBlocksByID(ctx context.Context, projectID, stream string, ids []string) ([]TouchedBlock, error)
+	// TouchedBlockTexts reads the source runs of the named blocks and the
+	// runs of each non-empty translation, in one query. A block the stream
+	// no longer holds is left out.
+	TouchedBlockTexts(ctx context.Context, projectID, stream string, refs []TouchedBlockRef) (map[TouchedBlockRef]TouchedBlockText, error)
+}
+
+// TouchedBlockRef names a block as navigation's lists place it: the file it
+// sits in and its unit, which is its source id, or its stored id when it has
+// no source id.
+type TouchedBlockRef struct {
+	ItemName string
+	Unit     string
+}
+
+// Ref is the block's TouchedBlockRef.
+func (t TouchedBlock) Ref() TouchedBlockRef {
+	unit := t.SourceID
+	if unit == "" {
+		unit = t.BlockID
+	}
+	return TouchedBlockRef{ItemName: t.ItemName, Unit: unit}
+}
+
+// TouchedBlockText is a block's source and its translations by language.
+type TouchedBlockText struct {
+	Source  []model.Run
+	Targets map[string][]model.Run
 }
 
 // TouchedBlocks finds the TouchedBlockReader a content store offers, looking

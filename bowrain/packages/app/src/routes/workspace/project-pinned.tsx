@@ -48,6 +48,16 @@ export function ProjectPinnedRoute() {
     [ws, projectId, stream],
   );
 
+  const onStartReview = useCallback(
+    (c: PinnedCollection) =>
+      void navigate({
+        to: "/$workspace/p/$projectId/s/$stream/review",
+        params: { workspace: ws, projectId, stream },
+        search: { pinned: c.id },
+      }),
+    [navigate, ws, projectId, stream],
+  );
+
   return (
     <PageContainer width="full" className="flex h-full min-h-0 flex-col px-6 py-5">
       <PinnedSection
@@ -56,6 +66,7 @@ export function ProjectPinnedRoute() {
         onSelect={onSelect}
         onOpen={onOpen}
         linkOf={linkOf}
+        onStartReview={onStartReview}
       />
     </PageContainer>
   );

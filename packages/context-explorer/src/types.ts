@@ -392,10 +392,22 @@ export interface ContentText {
 }
 
 /**
+ * One node a feed entry affected. A block item carries its source text
+ * (`text`) and its translation in each language it holds (`targets`), each
+ * cut at the answer's `text_cap` characters and ending in an ellipsis when
+ * cut.
+ */
+export interface FeedTouchedItem extends NavItem {
+  /** A block's translation by language. */
+  targets?: Record<string, string>;
+}
+
+/**
  * The nodes one feed entry affected (GET /:ws/:id/feed/:entry/touched): the
  * blocks a push wrote, the blocks a review roll-up decided on, or for a
  * context change the collections it re-governs and the blocks that hold its
- * term. `floor` marks a count that is a lower bound.
+ * term. `floor` marks a count that is a lower bound. The server reads every
+ * block item's texts for the page, so a client fetches nothing per row.
  */
 export interface FeedTouched {
   entry: string;
@@ -403,7 +415,9 @@ export interface FeedTouched {
   total: number;
   floor?: boolean;
   offset?: number;
-  items: NavItem[];
+  /** The most characters a block item's source or translation carries. */
+  text_cap: number;
+  items: FeedTouchedItem[];
   notes: string[];
 }
 

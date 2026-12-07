@@ -45,6 +45,9 @@ export type {
   PinnedItem,
   PinnedItemInput,
   PinnedListAnswer,
+  PinnedReview,
+  PinnedReviewLanguage,
+  PinnedReviewScope,
   RenamePinnedInput,
 } from "./pinned";
 export { collectionsHolding, holdsNode, pinnedBlocks, pinnedRef } from "./pinned";
@@ -83,6 +86,7 @@ export type {
   GovernanceAnswer,
   GoverningContext,
   FeedTouched,
+  FeedTouchedItem,
   ImpactAnswer,
   ImpactChange,
   ImpactScope,

@@ -42,6 +42,7 @@ func (s *Server) registerPinnedRoutes(g *echo.Group) {
 	g.DELETE("/:id/context/pinned/:cid", s.HandleDeletePinned)
 	g.POST("/:id/context/pinned/:cid/items", s.HandleAddPinnedItems)
 	g.POST("/:id/context/pinned/:cid/items/remove", s.HandleRemovePinnedItems)
+	g.GET("/:id/context/pinned/:cid/review", s.HandlePinnedReview)
 }
 
 // PinnedItemInput names one node to pin, as `kind:id`.
