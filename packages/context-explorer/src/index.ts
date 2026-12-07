@@ -170,6 +170,22 @@ export {
   trailOf,
 } from "./explore/model";
 export type { PointAxis, TileRect, TileTone, TrailStep } from "./explore/model";
+export {
+  FILE_AXIS,
+  defaultAxis,
+  drawingFor,
+  formatFilter,
+  needsALook,
+  nextAxis,
+  parseFilter,
+  parseRange,
+  placeTree,
+  shouldAdvance,
+  withFilter,
+  withoutFilter,
+} from "./explore/slice";
+export type { PlaceNode, RangeBounds, SliceDrawing, SliceState } from "./explore/slice";
+export { axisLabel, rangeLabel, sliceValueLabel } from "./explore/labels";
 
 // ── Presentational atoms (for surfaces composing their own layout) ──
 export {

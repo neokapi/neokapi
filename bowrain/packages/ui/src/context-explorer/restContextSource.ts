@@ -423,6 +423,10 @@ export function withProjectNavigation(
     map: map
       ? (zoom) => map(workspaceSlug, projectId, { stream, point: zoom?.point, by: zoom?.by })
       : undefined,
+    mapSlice: map
+      ? (slice) =>
+          map(workspaceSlug, projectId, { stream, groupBy: slice.groupBy, where: slice.where })
+      : undefined,
     explain: explain
       ? (subject) => explain(workspaceSlug, projectId, subject, { stream })
       : undefined,

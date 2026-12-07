@@ -10,7 +10,8 @@ import type { WorkspaceRouteContext } from "..";
  * they were standing. Only the dimensions the reader moved appear — an address
  * that always spelled every axis would be noise on the common case. `view`,
  * `node` and `zoom` say which view shows and what it shows: a Focus page's
- * node, or the point the Map is zoomed into.
+ * node, or the point the Map is zoomed into. `group` and `where` are the
+ * Map's slice: the axis it groups by and its filters, each `axis=value`.
  */
 export interface ExplorerSearch {
   project?: string;
@@ -22,6 +23,8 @@ export interface ExplorerSearch {
   view?: "map" | "focus" | "impact";
   node?: string;
   zoom?: string;
+  group?: string;
+  where?: string[];
   term?: string;
 }
 
@@ -56,8 +59,15 @@ export function ExplorerRoute() {
   );
 
   const place = useMemo<ExplorerPlace>(
-    () => ({ view: search.view ?? "map", node: search.node, zoom: search.zoom, term: search.term }),
-    [search.view, search.node, search.zoom, search.term],
+    () => ({
+      view: search.view ?? "map",
+      node: search.node,
+      zoom: search.zoom,
+      group: search.group,
+      where: search.where,
+      term: search.term,
+    }),
+    [search.view, search.node, search.zoom, search.group, search.where, search.term],
   );
 
   const onScopeChange = useCallback(
@@ -91,6 +101,8 @@ export function ExplorerRoute() {
           view: next.view === "map" ? undefined : next.view,
           node: next.node,
           zoom: next.zoom,
+          group: next.group,
+          where: next.where,
           term: next.term,
         }),
       });
