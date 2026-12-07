@@ -1,5 +1,5 @@
-// The project map: one tile per point (product × channel), or per file inside
-// one point. A tile's area is its block count and its state comes from the
+// The project map: one tile per point (product × channel), per file inside
+// one point, or per value of the axis a slice is grouped by. A tile's area is its block count and its state comes from the
 // server's health counts, read through the shared model's tileTone, in the
 // colours Bowrain web uses: over a limit draws a red outline, stale an amber
 // one on an amber fill; any other tile is tinted by its share of the largest. Tapping a tile opens
@@ -62,6 +62,14 @@ export function toneOutline(tone: TileTone, c: ToneColors): string | undefined {
   }
 }
 
+/** A tile's fill: muted when empty, amber when stale, else tinted by its share of the largest. */
+export function tileFill(tile: MapTile, largest: number, c: ToneColors): string {
+  const tone = tileTone(tile);
+  if (tone === "empty") return c.muted;
+  if (tone === "stale") return c.staleFill;
+  return mixHex(c.paper, c.accent, TINTS[tileTint(tile.blocks, largest)]);
+}
+
 /** A tile's name: a point by its axes, a file by its last segment. */
 export function tileName(tile: MapTile, projectDefault: string): string {
   if (tile.ref.kind === "point") return pointName(tile.ref.id, projectDefault);
@@ -74,11 +82,20 @@ export function ExploreMap({
   width,
   height,
   onOpen,
+  nameOf,
+  isDisabled,
+  minShare = MIN_SHARE,
 }: {
   tiles: MapTile[];
   width: number;
   height: number;
   onOpen: (tile: MapTile) => void;
+  /** A tile's name, when it is not the point's or the file's. */
+  nameOf?: (tile: MapTile) => string;
+  /** A tile a tap does nothing for. */
+  isDisabled?: (tile: MapTile) => boolean;
+  /** The smallest share of the map a tile gets. */
+  minShare?: number;
 }) {
   const { t, i18n } = useTranslation();
   const c = useToneColors();
@@ -89,13 +106,13 @@ export function ExploreMap({
   const state = (tone: TileTone) => t(`explore.tone.${tone}`);
   const placed = useMemo(
     () =>
-      squarify(tiles, (tile) => Math.max(tile.blocks, total * MIN_SHARE, 1), {
+      squarify(tiles, (tile) => Math.max(tile.blocks, total * minShare, 1), {
         x: 0,
         y: 0,
         w: width,
         h: height,
       }),
-    [tiles, total, width, height],
+    [tiles, total, width, height, minShare],
   );
   return (
     <View testID="explore-map" style={{ width, height }}>
@@ -103,14 +120,10 @@ export function ExploreMap({
         const tile = p.item;
         const tone = tileTone(tile);
         const outline = toneOutline(tone, c);
-        const fill =
-          tone === "empty"
-            ? c.muted
-            : tone === "stale"
-              ? c.staleFill
-              : mixHex(c.paper, c.accent, TINTS[tileTint(tile.blocks, largest)]);
+        const fill = tileFill(tile, largest, c);
         const rect = inset(p, 2);
-        const name = tileName(tile, t("explore.projectDefault"));
+        const name = nameOf ? nameOf(tile) : tileName(tile, t("explore.projectDefault"));
+        const disabled = isDisabled?.(tile) ?? false;
         const full = rect.w >= 72 && rect.h >= 44;
         const nameOnly = !full && rect.w >= 40 && rect.h >= 20;
         return (
@@ -118,11 +131,13 @@ export function ExploreMap({
             key={`${tile.ref.kind}:${tile.ref.id}`}
             testID={`explore-tile-${tile.ref.id || "default"}`}
             accessibilityRole="button"
+            accessibilityState={{ disabled }}
             accessibilityLabel={t("explore.tileLabel", {
               name,
               blocks: blocks(tile),
               state: state(tone),
             })}
+            disabled={disabled}
             onPress={() => onOpen(tile)}
             style={{
               position: "absolute",
