@@ -61,7 +61,8 @@ func (s *Server) HandleContextLens(c *echo.Context) error {
 	// The ledger names a person by member id; a tile carries the member's
 	// name to show.
 	if ans.Lens == contextnav.LensPeople {
-		names := s.feedMemberNames(c.Request().Context())
+		wsID, _ := c.Get("workspace_id").(string)
+		names := s.feedMemberNames(c.Request().Context(), wsID)
 		for i := range ans.Tiles {
 			ref := &ans.Tiles[i].Ref
 			if ref.Kind == contextnav.KindPerson && ref.ID != "" && ref.Label == "" {

@@ -36,6 +36,12 @@ func TestContextLensRoutes(t *testing.T) {
 			ReviewState: venue.ReviewStateApproved, DecidedBy: "ana", DecidedAt: "2026-12-01T10:00:00Z"},
 		{ItemName: "de.json", Unit: "b2", Variant: "fr", Status: string(model.TargetStatusEstablished),
 			DecidedBy: "ana", DecidedAt: "2026-12-03T09:00:00Z", Assignee: "ben"},
+		// One by the workspace's own member, and one by a user of another
+		// workspace, whose name the lens must not reveal.
+		{ItemName: "en.json", Unit: "b1", Variant: "nb", Status: string(model.TargetStatusEstablished),
+			DecidedBy: "test-user", DecidedAt: "2026-12-03T10:00:00Z"},
+		{ItemName: "de.json", Unit: "b2", Variant: "nb", Status: string(model.TargetStatusEstablished),
+			DecidedBy: "attacker-user", DecidedAt: "2026-12-03T11:00:00Z"},
 	})
 	require.NoError(t, err)
 	s.ActivityStore = bstore.NewActivityStore(auditTestDB(t, s))
@@ -83,6 +89,16 @@ func TestContextLensRoutes(t *testing.T) {
 		require.Len(t, l.Groups, 3)
 	})
 
+	t.Run("a person is named only when they are a member of the workspace", func(t *testing.T) {
+		labels := map[string]string{}
+		for _, tile := range lens("lens=people").Tiles {
+			labels[tile.Ref.ID] = tile.Ref.Label
+		}
+		require.Contains(t, labels, "attacker-user")
+		assert.Empty(t, labels["attacker-user"], "a user of another workspace is never named")
+		assert.Equal(t, "Test", labels["test-user"], "a member is named")
+	})
+
 	t.Run("a file filter narrows the people lens", func(t *testing.T) {
 		l := lens("lens=people&where=file=en.json")
 		require.True(t, l.Filtered)
@@ -105,7 +121,7 @@ func TestContextLensRoutes(t *testing.T) {
 			byDay[tile.Ref.ID] = tile.Kinds
 		}
 		assert.Equal(t, 1, byDay["2026-12-01"][contextnav.OpKindDecision])
-		assert.Equal(t, 1, byDay["2026-12-03"][contextnav.OpKindDecision])
+		assert.Equal(t, 3, byDay["2026-12-03"][contextnav.OpKindDecision], "ana's, the member's and the outsider's")
 		if s.ActivityStore != nil {
 			assert.Equal(t, 1, byDay["2026-12-02"][contextnav.OpKindPush])
 		}

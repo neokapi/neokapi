@@ -137,6 +137,20 @@
     },
     "unset_blocks": {
       "App": 3
+    },
+    "lens_terms": {
+      "c-berth": 1,
+      "c-memory": 2
+    },
+    "lens_breaks": {
+      "c-berth": 0,
+      "c-memory": 1
+    },
+    "lens_voices": {
+      "fjordline": 7
+    },
+    "lens_slice_terms": {
+      "c-memory": 2
     }
   },
   "impact": {

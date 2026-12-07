@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:58:07Z",
+  "generatedAt": "2026-12-07T22:33:07Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -376,6 +376,55 @@
           "type": "string",
           "required": false,
           "description": "voice: the voice to bind, by name, or pack:\u003cname\u003e for a starter pack"
+        }
+      ]
+    },
+    {
+      "name": "context_lens",
+      "description": "Summarise one kind of node of the project, within the same `where` filters context_map takes. `lens` is terms (concepts sized by the blocks that use them, shaded by the blocks that break the term and open suggestions; group_by status), voices (voice profiles sized by the blocks each governs, shaded by check findings, failing tone rules and suggestions), people (people, agents and tools sized by the decisions each recorded, shaded by reviews waiting on them and their suggestions; group_by kind) or time (a strip of days or weeks sized by operations, counted by kind). Each tile's `ref` opens with context_neighbours. A measure the project cannot answer is named in `unavailable`.",
+      "surface": "explore",
+      "params": [
+        {
+          "name": "lens",
+          "type": "string",
+          "required": true,
+          "description": "terms, voices, people or time"
+        },
+        {
+          "name": "group_by",
+          "type": "string",
+          "required": false,
+          "description": "terms: status; people: kind; empty lists the tiles ungrouped"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "description": "the most tiles listed (default 60, at most 500)"
+        },
+        {
+          "name": "period",
+          "type": "string",
+          "required": false,
+          "description": "time: day (default) or week"
+        },
+        {
+          "name": "periods",
+          "type": "integer",
+          "required": false,
+          "description": "time: how many periods the strip holds (default 14 days or 12 weeks, at most 92)"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+        },
+        {
+          "name": "where",
+          "type": "array",
+          "required": false,
+          "description": "keep the content within each filter, written axis=value, as context_map takes them"
         }
       ]
     },
