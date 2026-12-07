@@ -399,6 +399,13 @@
       "names": [
         "operation subjects"
       ]
+    },
+    "5": {
+      "description": "operations by project and kind",
+      "identity": "6a34f240835e0c24ad9cd7a16fc9ec39",
+      "names": [
+        "operations by project and kind"
+      ]
     }
   },
   "workspace_registry_migrations": {

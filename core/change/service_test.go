@@ -1315,3 +1315,50 @@ func TestService_DecisionsAreAppliedUnderTheCommitLock(t *testing.T) {
 	assert.True(t, h.docs["a"].commit.TryLock(), "and released once the change set is done")
 	h.docs["a"].commit.Unlock()
 }
+
+// batchAssets applies a change set's asset operations as a batch.
+type batchAssets struct {
+	memAssets
+	batches, dones int
+	appliedAtDone  int
+	doneErr        *change.Error
+}
+
+func (a *batchAssets) Batch(context.Context) (change.Assets, func(context.Context) *change.Error) {
+	a.batches++
+	return a, func(context.Context) *change.Error {
+		a.dones++
+		a.appliedAtDone = len(a.applied)
+		return a.doneErr
+	}
+}
+
+// A host that batches its asset operations gets one batch per change set,
+// closed after the last operation, and a batch it cannot write leaves none of
+// its operations applied.
+func TestService_AssetsApplyAsOneBatch(t *testing.T) {
+	h := newMemHome(map[string][]memBlock{"a": {textBlock("one", "First", "nb", "Første")}})
+	assets := &batchAssets{}
+	svc := newMemService(h, change.WithAssets(assets))
+	terms := change.Set{Ops: []change.Op{
+		{Kind: change.KindTerm, Body: &change.Term{Action: "upsert", Term: "handbook"}},
+		{Kind: change.KindTerm, Body: &change.Term{Action: "upsert", Term: "manual"}},
+	}}
+
+	res, err := svc.Apply(context.Background(), terms, svcPerson)
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+	assert.Equal(t, 1, assets.batches)
+	assert.Equal(t, 1, assets.dones)
+	assert.Equal(t, 2, assets.appliedAtDone, "the batch closes after its last operation")
+
+	assets.doneErr = &change.Error{Code: change.CodeInvalid, Message: "the ledger refused the batch"}
+	res, err = svc.Apply(context.Background(), terms, svcPerson)
+	require.NoError(t, err)
+	assert.NotEqual(t, change.SetApplied, res.Status)
+	for _, op := range res.Ops {
+		assert.Equal(t, change.OpRefused, op.Status)
+		require.NotNil(t, op.Error)
+		assert.Equal(t, "the ledger refused the batch", op.Error.Message)
+	}
+}
