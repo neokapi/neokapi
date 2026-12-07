@@ -228,8 +228,10 @@ func TestServerSegment_RefusedOnEveryPushPath(t *testing.T) {
 func TestClaimTokenPush_GovernedOperationsStandAsSuggestions(t *testing.T) {
 	s, _ := newTestServer(t)
 	withPostgresTerms(t, s)
-	pid, claim := anonymousProject(t, s, "")
+	// The checkout created the project from its recipe, whose id is the key
+	// its context is recorded under.
 	key := workspace.ProjectKey("prj_claimpushclaimpushclaimpush")
+	pid, claim := anonymousProject(t, s, string(key))
 	seg, ids := checkoutSegment(t, key, "w0claim")
 
 	rec := pushLedgerThroughRoutes(t, s, "ClaimToken "+claim, pid, []apiclient.ContextObjectWire{seg})

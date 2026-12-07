@@ -196,18 +196,21 @@ func (ws *workspaceStores) getTerms(ctx context.Context, wsSlug string) (sqlterm
 
 // ProjectInfoResponse is the API response for a translation project.
 type ProjectInfoResponse struct {
-	ID                    string                `json:"id"`
-	Name                  string                `json:"name"`
-	DefaultSourceLanguage string                `json:"default_source_language"`
-	TargetLanguages       []string              `json:"target_languages"`
-	TargetLanguageMode    string                `json:"target_language_mode"`
-	DefaultStream         string                `json:"default_stream,omitempty"`
-	DashboardVisibility   string                `json:"dashboard_visibility,omitempty"`
-	Properties            map[string]string     `json:"properties,omitempty"`
-	Items                 []ProjectItemResponse `json:"items"`
-	Collections           []CollectionResponse  `json:"collections,omitempty"`
-	Streams               []store.Stream        `json:"streams,omitempty"`
-	ActiveStream          string                `json:"active_stream,omitempty"`
+	ID                    string            `json:"id"`
+	Name                  string            `json:"name"`
+	DefaultSourceLanguage string            `json:"default_source_language"`
+	TargetLanguages       []string          `json:"target_languages"`
+	TargetLanguageMode    string            `json:"target_language_mode"`
+	DefaultStream         string            `json:"default_stream,omitempty"`
+	DashboardVisibility   string            `json:"dashboard_visibility,omitempty"`
+	Properties            map[string]string `json:"properties,omitempty"`
+	// ContextKey is the key the project's context is recorded under, which a
+	// checkout connecting to the project adopts as its recipe's id.
+	ContextKey   string                `json:"context_key,omitempty"`
+	Items        []ProjectItemResponse `json:"items"`
+	Collections  []CollectionResponse  `json:"collections,omitempty"`
+	Streams      []store.Stream        `json:"streams,omitempty"`
+	ActiveStream string                `json:"active_stream,omitempty"`
 	// Type is the project-type rollup over its collections' origins plus the
 	// project-level source-connector signal: "connected" (all connector-sourced,
 	// read-only source), "managed" (UI-native, editable), or "hybrid" (a
@@ -1410,6 +1413,7 @@ func projectToInfoResponse(p *store.Project) *ProjectInfoResponse {
 		Items:                 []ProjectItemResponse{},
 		CreatedAt:             p.CreatedAt.Format(time.RFC3339),
 		ModifiedAt:            p.UpdatedAt.Format(time.RFC3339),
+		ContextKey:            p.ContextKey,
 	}
 }
 

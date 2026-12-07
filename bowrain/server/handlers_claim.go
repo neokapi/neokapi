@@ -11,7 +11,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
-	coreproj "github.com/neokapi/neokapi/core/project"
 )
 
 // AnonymousProjectRequest is the request body for creating an anonymous project.
@@ -20,7 +19,10 @@ type AnonymousProjectRequest struct {
 	// (`id:` in kapi.yaml, as `kapi init` mints). The project keeps it, so it
 	// is named the same way locally and here. An anonymous caller cannot be
 	// handed a project that already exists under the id, so that is refused.
-	ID                    string   `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// ContextKey is the key the checkout records its context under, as
+	// ProjectRequest.ContextKey.
+	ContextKey            string   `json:"context_key,omitempty"`
 	Name                  string   `json:"name"`
 	DefaultSourceLanguage string   `json:"default_source_language"`
 	TargetLanguages       []string `json:"target_languages"` // optional; empty = dynamic
@@ -29,7 +31,10 @@ type AnonymousProjectRequest struct {
 
 // AnonymousProjectResponse is the response body for anonymous project creation.
 type AnonymousProjectResponse struct {
-	ProjectID  string `json:"project_id"`
+	ProjectID string `json:"project_id"`
+	// ContextKey is the key the project's context is recorded under, which
+	// the checkout adopts as its recipe's id.
+	ContextKey string `json:"context_key,omitempty"`
 	ClaimToken string `json:"claim_token"`
 	ExpiresAt  string `json:"expires_at"`
 }
@@ -50,7 +55,7 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 	if req.Name == "" || req.DefaultSourceLanguage == "" {
 		return apiErr(c, http.StatusBadRequest, "name and default_source_language are required")
 	}
-	if err := coreproj.ValidateID(req.ID); err != nil {
+	if err := checkCreateKey(req.ID, req.ContextKey); err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 
@@ -67,6 +72,7 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 	}
 
 	// Also create the project in the content store so blocks can reference it.
+	contextKey := req.ContextKey
 	if s.Services.Project != nil {
 		targetLocales := make([]model.LocaleID, len(req.TargetLanguages))
 		for i, l := range req.TargetLanguages {
@@ -74,6 +80,7 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 		}
 		p := &store.Project{
 			ID:                    projectID,
+			ContextKey:            req.ContextKey,
 			Name:                  req.Name,
 			DefaultSourceLanguage: model.LocaleID(req.DefaultSourceLanguage),
 			TargetLanguages:       targetLocales,
@@ -81,6 +88,7 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 		if err := s.Services.Project.CreateProject(ctx, p); err != nil {
 			return serverErr(c, fmt.Errorf("create content project: %w", err))
 		}
+		contextKey = p.ContextKey
 	}
 
 	// Send claim email if email is provided and SMTP is configured. The send is
@@ -101,6 +109,7 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 
 	return c.JSON(http.StatusCreated, AnonymousProjectResponse{
 		ProjectID:  projectID,
+		ContextKey: contextKey,
 		ClaimToken: claimToken,
 	})
 }

@@ -381,6 +381,7 @@ func (s *MCPServer) handleCreateProject(ctx context.Context, req *mcp.CallToolRe
 		DefaultSourceLanguage: model.LocaleID(input.SourceLanguage),
 		TargetLanguages:       targets,
 	}
+	store.MintContextKey(p)
 	if err := s.contentStore.CreateProject(ctx, p); err != nil {
 		return nil, createProjectOutput{}, fmt.Errorf("create project: %w", err)
 	}

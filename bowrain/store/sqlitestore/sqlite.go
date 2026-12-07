@@ -74,12 +74,31 @@ func (s *SQLiteStore) CreateProject(ctx context.Context, p *platstore.Project) e
 	if p.DashboardVisibility == "" {
 		p.DashboardVisibility = "private"
 	}
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO projects (id, name, default_source_language, target_languages, target_language_mode, default_stream, dashboard_visibility, properties, workspace_id, converge_policy, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, p.Name, string(p.DefaultSourceLanguage), locales, p.TargetLanguageMode, p.DefaultStream, p.DashboardVisibility, string(propsJSON),
-		p.WorkspaceID, platstore.NormalizeConvergePolicy(p.ConvergePolicy), now.Format(time.RFC3339), now.Format(time.RFC3339))
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return fmt.Errorf("insert project: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO projects (id, name, default_source_language, target_languages, target_language_mode, default_stream, dashboard_visibility, properties, workspace_id, converge_policy, context_key, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.Name, string(p.DefaultSourceLanguage), locales, p.TargetLanguageMode, p.DefaultStream, p.DashboardVisibility, string(propsJSON),
+		p.WorkspaceID, platstore.NormalizeConvergePolicy(p.ConvergePolicy), p.ContextKey, now.Format(time.RFC3339), now.Format(time.RFC3339))
+	if err != nil {
+		return fmt.Errorf("insert project: %w", err)
+	}
+	if p.ContextKey != "" {
+		// The project's log opens with the server's first segment, in the
+		// transaction that creates the project.
+		first, err := platstore.FirstSegment(p.ContextKey, now)
+		if err != nil {
+			return err
+		}
+		if err := putContextObjectsTx(ctx, tx, p.ID, platstore.ServerPusher(), []platstore.ContextObject{first}); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("insert project: %w", err)
 	}
 	return nil
@@ -1832,7 +1851,7 @@ func scanProject(row scanner) (*platstore.Project, error) {
 	var archived int
 	var archivedAtStr sql.NullString
 	err := row.Scan(&p.ID, &p.Name, &srcLocale, &targetLocales, &p.TargetLanguageMode, &p.DefaultStream, &p.DashboardVisibility, &propsJSON, &p.WorkspaceID,
-		&p.ConvergePolicy, &archived, &archivedAtStr, &createdStr, &updatedStr)
+		&p.ConvergePolicy, &p.ContextKey, &archived, &archivedAtStr, &createdStr, &updatedStr)
 	if err != nil {
 		return nil, fmt.Errorf("scan project: %w", err)
 	}

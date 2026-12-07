@@ -449,6 +449,12 @@ type NewProject struct {
 	// the same id is answered with the project the venue already holds. A
 	// recipe with no id sends none and the venue mints one.
 	ID string
+	// ContextKey is the key the checkout records its context under
+	// (KapiProject.Identity): the id, or the name of a recipe with no id.
+	// The venue keys the project's context by it, so the checkout and the
+	// venue continue one log. Empty lets the venue mint one, which the
+	// checkout then adopts.
+	ContextKey string
 	// Name labels the project on the venue.
 	Name string
 	// SourceLocale is the project's default source language.
@@ -466,10 +472,23 @@ func (p NewProject) payload() map[string]any {
 	if p.ID != "" {
 		payload["id"] = p.ID
 	}
+	if p.ContextKey != "" {
+		payload["context_key"] = p.ContextKey
+	}
 	if len(p.TargetLocales) > 0 {
 		payload["target_languages"] = p.TargetLocales
 	}
 	return payload
+}
+
+// CreatedProject is what a create route answers: the project, the workspace
+// it is in, the claim token of an anonymous project, and the key its context
+// is recorded under, which the checkout adopts as its recipe's id.
+type CreatedProject struct {
+	ID            string
+	WorkspaceSlug string
+	ClaimToken    string
+	ContextKey    string
 }
 
 // createdOrRecognized reports whether a create route accepted the project:
@@ -479,9 +498,10 @@ func createdOrRecognized(status int) bool {
 }
 
 // CreateAnonymousProject creates a new anonymous project on a Bowrain server.
-// No authentication is required. Returns the project ID and claim token.
-// If email is non-empty, the server sends a claim email to that address.
-func CreateAnonymousProject(ctx context.Context, serverURL string, p NewProject, email string) (projectID, claimToken string, err error) {
+// No authentication is required. Returns the project ID, its claim token and
+// its context key. If email is non-empty, the server sends a claim email to
+// that address.
+func CreateAnonymousProject(ctx context.Context, serverURL string, p NewProject, email string) (CreatedProject, error) {
 	payload := p.payload()
 	if email != "" {
 		payload["email"] = email
@@ -489,41 +509,43 @@ func CreateAnonymousProject(ctx context.Context, serverURL string, p NewProject,
 
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return "", "", fmt.Errorf("marshal request: %w", err)
+		return CreatedProject{}, fmt.Errorf("marshal request: %w", err)
 	}
 
 	u := strings.TrimRight(serverURL, "/") + "/api/v1/projects/anonymous"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
-		return "", "", fmt.Errorf("create request: %w", err)
+		return CreatedProject{}, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := defaultHTTPClient.Do(req)
 	if err != nil {
-		return "", "", fmt.Errorf("create anonymous project: %w", err)
+		return CreatedProject{}, fmt.Errorf("create anonymous project: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if !createdOrRecognized(resp.StatusCode) {
 		respBody, _ := io.ReadAll(resp.Body)
-		return "", "", NewStatusError("create anonymous project", resp.StatusCode, respBody)
+		return CreatedProject{}, NewStatusError("create anonymous project", resp.StatusCode, respBody)
 	}
 
 	var result struct {
 		ProjectID  string `json:"project_id"`
 		ClaimToken string `json:"claim_token"`
+		ContextKey string `json:"context_key"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", "", fmt.Errorf("decode response: %w", err)
+		return CreatedProject{}, fmt.Errorf("decode response: %w", err)
 	}
 
-	return result.ProjectID, result.ClaimToken, nil
+	return CreatedProject{ID: result.ProjectID, ClaimToken: result.ClaimToken, ContextKey: result.ContextKey}, nil
 }
 
 // CreateAuthenticatedProject creates a project on the server as an authenticated user.
 // The project is created in the user's workspace. Returns the project ID,
-// which is p.ID when one was sent and the venue accepted it.
-func CreateAuthenticatedProject(ctx context.Context, serverURL, token string, p NewProject, workspace string) (projectID, workspaceSlug string, err error) {
+// which is p.ID when one was sent and the venue accepted it, the workspace,
+// and the project's context key.
+func CreateAuthenticatedProject(ctx context.Context, serverURL, token string, p NewProject, workspace string) (CreatedProject, error) {
 	// AD-011: authenticated projects are created under the workspace-scoped
 	// collection (POST /api/v1/:ws/projects). There is no flat /api/v1/projects
 	// create route, so resolve the caller's workspace when one isn't supplied
@@ -532,44 +554,45 @@ func CreateAuthenticatedProject(ctx context.Context, serverURL, token string, p 
 	if workspace == "" {
 		wss, werr := ListWorkspaces(ctx, serverURL, token)
 		if werr != nil {
-			return "", "", fmt.Errorf("resolve workspace: %w", werr)
+			return CreatedProject{}, fmt.Errorf("resolve workspace: %w", werr)
 		}
 		if len(wss) == 0 {
-			return "", "", errors.New("no workspace available for this account. Create one first (kapi workspace create)")
+			return CreatedProject{}, errors.New("no workspace available for this account. Create one first (kapi workspace create)")
 		}
 		workspace = wss[0].Slug
 	}
 
 	body, err := json.Marshal(p.payload())
 	if err != nil {
-		return "", "", fmt.Errorf("marshal request: %w", err)
+		return CreatedProject{}, fmt.Errorf("marshal request: %w", err)
 	}
 
 	u := strings.TrimRight(serverURL, "/") + "/api/v1/" + url.PathEscape(workspace) + "/projects"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
-		return "", "", fmt.Errorf("create request: %w", err)
+		return CreatedProject{}, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
 
 	resp, err := defaultHTTPClient.Do(req)
 	if err != nil {
-		return "", "", fmt.Errorf("create project: %w", err)
+		return CreatedProject{}, fmt.Errorf("create project: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if !createdOrRecognized(resp.StatusCode) {
 		respBody, _ := io.ReadAll(resp.Body)
-		return "", "", NewStatusError("create project", resp.StatusCode, respBody)
+		return CreatedProject{}, NewStatusError("create project", resp.StatusCode, respBody)
 	}
 
 	var result struct {
 		ID            string `json:"id"`
 		WorkspaceSlug string `json:"workspace_slug"`
+		ContextKey    string `json:"context_key"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", "", fmt.Errorf("decode response: %w", err)
+		return CreatedProject{}, fmt.Errorf("decode response: %w", err)
 	}
 
 	// The workspace-scoped create route may not echo the slug (it's in the URL);
@@ -578,7 +601,66 @@ func CreateAuthenticatedProject(ctx context.Context, serverURL, token string, p 
 	if slug == "" {
 		slug = workspace
 	}
-	return result.ID, slug, nil
+	return CreatedProject{ID: result.ID, WorkspaceSlug: slug, ContextKey: result.ContextKey}, nil
+}
+
+// ProjectIdentity is where an existing project lives and the key its context
+// is recorded under.
+type ProjectIdentity struct {
+	WorkspaceSlug string
+	ContextKey    string
+}
+
+// ProjectContextKey reads the context key of an existing project, the
+// identity a checkout connecting to it adopts. A workspace slug that is empty
+// is found among the workspaces the token may read.
+func ProjectContextKey(ctx context.Context, serverURL, token, workspace, projectID string) (ProjectIdentity, error) {
+	if projectID == "" {
+		return ProjectIdentity{}, errors.New("read a project's context key: no project named")
+	}
+	slugs := []string{workspace}
+	if workspace == "" {
+		wss, err := ListWorkspaces(ctx, serverURL, token)
+		if err != nil {
+			return ProjectIdentity{}, fmt.Errorf("resolve workspace: %w", err)
+		}
+		slugs = slugs[:0]
+		for _, ws := range wss {
+			slugs = append(slugs, ws.Slug)
+		}
+	}
+	var last error
+	for _, slug := range slugs {
+		u := strings.TrimRight(serverURL, "/") + "/api/v1/" + url.PathEscape(slug) + "/" + url.PathEscape(projectID) + "?view=summary"
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return ProjectIdentity{}, fmt.Errorf("create request: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := defaultHTTPClient.Do(req)
+		if err != nil {
+			return ProjectIdentity{}, fmt.Errorf("read project %s: %w", projectID, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			last = NewStatusError("read project", resp.StatusCode, body)
+			continue
+		}
+		var result struct {
+			ContextKey string `json:"context_key"`
+		}
+		err = json.NewDecoder(resp.Body).Decode(&result)
+		_ = resp.Body.Close()
+		if err != nil {
+			return ProjectIdentity{}, fmt.Errorf("decode project %s: %w", projectID, err)
+		}
+		return ProjectIdentity{WorkspaceSlug: slug, ContextKey: result.ContextKey}, nil
+	}
+	if last == nil {
+		last = fmt.Errorf("no workspace this account belongs to holds project %s", projectID)
+	}
+	return ProjectIdentity{}, last
 }
 
 // WorkspaceInfo contains basic workspace metadata returned by ListWorkspaces.

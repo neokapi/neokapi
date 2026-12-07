@@ -170,7 +170,25 @@ const (
 	// OpForgetProject records a project being removed from the workspace: its
 	// registration and the context store behind it.
 	OpForgetProject = "project.forget"
+	// OpCreateProject opens the log of a project a venue created before any
+	// checkout recorded under it. It names the project's key and changes
+	// nothing a fold reads, so a checkout that adopts the key and pulls the
+	// log holds what the venue holds from its first operation.
+	OpCreateProject = "project.create"
 )
+
+// ProjectCreated is the OpCreateProject operation that opens the log of the
+// project keyed by key. Its address is the key's, so a log holds one however
+// often it is written.
+func ProjectCreated(key ProjectKey, at time.Time) Op {
+	return Op{
+		ID:      NewOpID(at, ""),
+		Address: OpCreateProject + ":" + string(key),
+		Project: key,
+		Kind:    OpCreateProject,
+		At:      at.UTC(),
+	}
+}
 
 // Backend is where a workspace's authoritative copy lives.
 //

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
@@ -212,3 +213,81 @@ func bindContextKeyTx(ctx context.Context, q Runner, projectID, key string) (str
 }
 
 var _ platstore.ContextObjectStore = (*PostgresStore)(nil)
+
+// openProjectLogTx writes, on tx, the server's first segment of the log of a
+// project created under key (platstore.FirstSegment). An empty key opens no
+// log: the project is bound later, by a push or by OpenProjectLog.
+func openProjectLogTx(ctx context.Context, tx Runner, projectID, key string, at time.Time) error {
+	if key == "" {
+		return nil
+	}
+	first, err := platstore.FirstSegment(key, at)
+	if err != nil {
+		return err
+	}
+	if _, err := putContextObjectsTx(ctx, tx, projectID, platstore.ServerPusher(), []platstore.ContextObject{first}); err != nil {
+		return fmt.Errorf("open the log of project %s: %w", projectID, err)
+	}
+	return nil
+}
+
+// UnboundProject is a project whose context no key binds yet.
+type UnboundProject struct {
+	ID          string
+	WorkspaceID string
+}
+
+// UnboundProjects lists up to limit projects, archived ones included, whose
+// context no key binds: projects created before the server minted a key with
+// each. A caller binding them reads the next batch once it has bound these.
+func (s *PostgresStore) UnboundProjects(ctx context.Context, limit int) ([]UnboundProject, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, workspace_id FROM projects WHERE context_key = '' ORDER BY id LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list the unbound projects: %w", err)
+	}
+	defer rows.Close()
+	var out []UnboundProject
+	for rows.Next() {
+		var p UnboundProject
+		if err := rows.Scan(&p.ID, &p.WorkspaceID); err != nil {
+			return nil, fmt.Errorf("list the unbound projects: %w", err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// OpenProjectLog binds an unbound project to key and writes the server's first
+// segment of its log, in one transaction. It returns the key the project is
+// bound to after the call: key, or the one a push bound first, in which case
+// nothing is written.
+func (s *PostgresStore) OpenProjectLog(ctx context.Context, projectID, key string) (string, error) {
+	if key == "" {
+		return "", errors.New("open a project's log: the key is empty")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", fmt.Errorf("open the log of project %s: %w", projectID, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx,
+		`UPDATE projects SET context_key = $2 WHERE id = $1 AND context_key = ''`, projectID, key)
+	if err != nil {
+		return "", fmt.Errorf("bind the context key of project %s: %w", projectID, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return "", fmt.Errorf("bind the context key of project %s: %w", projectID, err)
+	}
+	if n == 0 {
+		return contextKeyTx(ctx, tx, projectID)
+	}
+	if err := openProjectLogTx(ctx, tx, projectID, key, time.Now().UTC()); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", fmt.Errorf("open the log of project %s: %w", projectID, err)
+	}
+	return key, nil
+}

@@ -250,6 +250,20 @@ folder and a second checkout therefore all keep one context. A recipe with no
 refuses to clear or replace an existing id, because that would disconnect the
 project from its recorded context.
 
+A project created on a venue has its identity before any checkout exists: the
+venue mints its context key and opens its log
+([C-11](c-11-context-operations.md#surfaces)). A checkout that connects to it,
+by `kapi init` against the venue project or by connecting an existing recipe,
+adopts that key (`host.App.AdoptProjectID`). The key is written into the recipe
+as `id:` through the one locked save, and the project's log is pulled, so the
+checkout continues the log the venue began. A recipe with no id takes the key.
+A recipe whose id has nothing recorded under it on this machine, such as the
+one `kapi init` minted a moment before connecting, has it replaced. A recipe
+whose id has recorded context is refused with `host.IdentityConflictError` and
+left as it is. A checkout never mints a second identity for a project that has
+one. When a checkout creates the venue project itself, it sends its identity,
+which the venue keeps as the key.
+
 ### Content paths
 
 Each content item's `path` is a doublestar glob, so one item covers a directory

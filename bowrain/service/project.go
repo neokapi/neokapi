@@ -18,7 +18,9 @@ func NewProjectService(s store.ContentStore) *ProjectService {
 	return &ProjectService{store: s}
 }
 
-// CreateProject creates a new project.
+// CreateProject creates a new project with its context identity: the
+// context key the creator named, or one minted here (store.MintContextKey),
+// and the log the store opens under it.
 func (s *ProjectService) CreateProject(ctx context.Context, p *store.Project) error {
 	if p == nil {
 		return ErrProjectRequired
@@ -29,6 +31,10 @@ func (s *ProjectService) CreateProject(ctx context.Context, p *store.Project) er
 	if p.DefaultSourceLanguage == "" {
 		return ErrSourceLocaleRequired
 	}
+	if err := store.ValidateContextKey(p.ContextKey); err != nil {
+		return err
+	}
+	store.MintContextKey(p)
 	return s.store.CreateProject(ctx, p)
 }
 

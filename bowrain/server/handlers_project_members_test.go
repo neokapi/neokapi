@@ -19,6 +19,15 @@ import (
 // workspace ID, and project ID.
 func newProjectMembersTestServer(t *testing.T) (*Server, string, string, string, string) {
 	t.Helper()
+	return newKeyedProjectMembersTestServer(t, "")
+}
+
+// newKeyedProjectMembersTestServer is newProjectMembersTestServer with the
+// project created from a checkout whose context is keyed by key, as a
+// checkout connecting from its recipe creates it. An empty key has the server
+// mint one.
+func newKeyedProjectMembersTestServer(t *testing.T, key string) (*Server, string, string, string, string) {
+	t.Helper()
 	cfg := DefaultConfig()
 	cfg.JWTSecret = "test-pm-secret"
 	srv := shutdownOnCleanup(t, NewServer(cfg))
@@ -40,7 +49,11 @@ func newProjectMembersTestServer(t *testing.T) (*Server, string, string, string,
 	e := srv.GetEcho()
 
 	// Create a project via the workspace-scoped editor route.
-	body := `{"name":"Members Test","default_source_language":"en","target_languages":["fr","de"]}`
+	body := `{"name":"Members Test","default_source_language":"en","target_languages":["fr","de"]`
+	if key != "" {
+		body += `,"context_key":"` + key + `"`
+	}
+	body += `}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/"+ws.Slug+"/projects",
 		strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")

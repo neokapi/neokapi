@@ -388,9 +388,17 @@ checkout's is of its own, once every project of the workspace has a log. A
 write to it is checked against the rows, recorded, and then folded
 (`projector.FoldTerms`); `termslog.Log` is the one writer of the rows. A concept
 applies in the projects whose logs hold it, and across the workspace once a
-person widens it (`projector.WidenConcept`). A project no push has bound holds
-no log, and while a workspace has one, its store writes the rows directly and
-records each write in the logs it can reach.
+person widens it (`projector.WidenConcept`).
+
+A project has a log from the moment the venue creates it. The venue mints the
+project's context key, or keeps the identity a checkout creating it names, and
+opens the log with a segment of its own, under the server's mark, holding one
+`workspace.OpCreateProject` operation, in the transaction that creates the
+project. A project created
+before then gets its key and that segment once, when the venue starts, and its
+workspace's rows are then seeded into the logs (below). Running the pass again
+writes nothing. While a workspace still has a project with no log, its store
+writes the rows directly and records each write in the logs it can reach.
 
 Rows written before every write was recorded can hold what no log accounts
 for. Before the venue first replaces the rows from the fold, it records these

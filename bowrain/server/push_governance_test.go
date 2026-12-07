@@ -62,8 +62,9 @@ func TestPushCarriesTheGovernanceDocument(t *testing.T) {
 	defer ts.Close()
 	ctx := t.Context()
 
-	projectID, _, err := client.CreateAuthenticatedProject(ctx, ts.URL, token,
+	created, err := client.CreateAuthenticatedProject(ctx, ts.URL, token,
 		client.NewProject{Name: "Governed", SourceLocale: "en", TargetLocales: []string{"fr"}}, "")
+	projectID := created.ID
 	require.NoError(t, err)
 	c := client.NewWorkspaceBowrainClient(ts.URL, "test", projectID, token)
 
@@ -144,8 +145,9 @@ func TestPushRefusesAnUnreadableGovernanceDocument(t *testing.T) {
 	defer ts.Close()
 	ctx := t.Context()
 
-	projectID, _, err := client.CreateAuthenticatedProject(ctx, ts.URL, token,
+	created, err := client.CreateAuthenticatedProject(ctx, ts.URL, token,
 		client.NewProject{Name: "Unreadable", SourceLocale: "en", TargetLocales: []string{"fr"}}, "")
+	projectID := created.ID
 	require.NoError(t, err)
 	c := client.NewWorkspaceBowrainClient(ts.URL, "test", projectID, token)
 	pc := client.NewPushContext(nil)
