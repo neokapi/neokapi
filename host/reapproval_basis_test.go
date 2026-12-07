@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -37,6 +38,7 @@ type reapprovalFixture struct {
 
 func newReapprovalFixture(t *testing.T, stamp string) *reapprovalFixture {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root := writeStalenessProject(t)
 	a := &App{}
 	a.InitRegistries()

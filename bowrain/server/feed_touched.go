@@ -14,6 +14,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // The bounds of a touched list. A push's blocks are paged in the database; a
@@ -23,20 +24,35 @@ const (
 	touchedDefaultLimit = 50
 	touchedMaxLimit     = 100
 	touchedTermHits     = 200
+	// touchedTextRunes caps each text a touched block carries: its source and
+	// each translation. A longer text is cut and ends in an ellipsis.
+	touchedTextRunes = 120
 )
 
 // FeedTouchedResponse is a page of the nodes one feed entry affected, as
 // navigation names them (core/contextnav.Item): blocks by content key,
 // collections and terms. Total counts them all; Floor says the count is a
 // lower bound, because a search stopped at its cap.
+//
+// A block item carries its source text (Item.Text) and its translations by
+// language (Targets), each cut at TextCap characters, read for the whole page
+// in one query.
 type FeedTouchedResponse struct {
-	Entry  string            `json:"entry"`
-	Kind   string            `json:"kind"`
-	Total  int               `json:"total"`
-	Floor  bool              `json:"floor,omitempty"`
-	Offset int               `json:"offset,omitempty"`
-	Items  []contextnav.Item `json:"items"`
-	Notes  []string          `json:"notes"`
+	Entry   string        `json:"entry"`
+	Kind    string        `json:"kind"`
+	Total   int           `json:"total"`
+	Floor   bool          `json:"floor,omitempty"`
+	Offset  int           `json:"offset,omitempty"`
+	TextCap int           `json:"text_cap"`
+	Items   []touchedItem `json:"items"`
+	Notes   []string      `json:"notes"`
+}
+
+// touchedItem is a navigation item with a block's translations.
+type touchedItem struct {
+	contextnav.Item
+	// Targets is a block's translation in each language it holds.
+	Targets map[string]string `json:"targets,omitempty"`
 }
 
 // HandleFeedTouched lists what a feed entry affected:
@@ -74,7 +90,7 @@ func (s *Server) HandleFeedTouched(c *echo.Context) error {
 	if stream == "" {
 		stream = streamParamWithProject(c, proj)
 	}
-	resp := FeedTouchedResponse{Entry: entry.ID, Kind: string(entry.Kind), Offset: offset, Items: []contextnav.Item{}, Notes: []string{}}
+	resp := FeedTouchedResponse{Entry: entry.ID, Kind: string(entry.Kind), Offset: offset, TextCap: touchedTextRunes, Items: []touchedItem{}, Notes: []string{}}
 	reader, ok := platstore.TouchedBlocks(s.ContentStore)
 	if !ok {
 		resp.Notes = append(resp.Notes, "This server cannot list the blocks a feed entry touched.")
@@ -93,24 +109,76 @@ func (s *Server) HandleFeedTouched(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 		resp.Total = total
-		resp.Items = touchedItems(rows)
+		resp.Items = asTouched(touchedItems(rows))
 	case bstore.FeedKindReviewSummary:
 		items, err := s.reviewTouched(ctx, entry, proj.ID, stream, reader)
 		if err != nil {
 			return serverErr(c, err)
 		}
-		resp.Total, resp.Items = len(items), pageOf(items, offset, limit)
+		resp.Total, resp.Items = len(items), asTouched(pageOf(items, offset, limit))
 	case bstore.FeedKindContextChange:
 		items, floor, notes, err := s.contextTouched(c, platev.ParseContextChange(entry.Data))
 		if err != nil {
 			return navError(c, err)
 		}
-		resp.Total, resp.Floor, resp.Items = len(items), floor, pageOf(items, offset, limit)
+		resp.Total, resp.Floor, resp.Items = len(items), floor, asTouched(pageOf(items, offset, limit))
 		resp.Notes = append(resp.Notes, notes...)
 	default:
 		resp.Notes = append(resp.Notes, "A "+string(entry.Kind)+" entry names no blocks, terms or collections of its own.")
 	}
+	if err := withTouchedTexts(ctx, reader, proj.ID, stream, resp.Items); err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, resp)
+}
+
+func asTouched(items []contextnav.Item) []touchedItem {
+	out := make([]touchedItem, len(items))
+	for i, it := range items {
+		out[i] = touchedItem{Item: it}
+	}
+	return out
+}
+
+// withTouchedTexts fills in each block item's source text and translations,
+// for the page alone and in one query. A block is placed by its file and its
+// unit, which every block item names (Document, Ref.Label).
+func withTouchedTexts(ctx context.Context, reader platstore.TouchedBlockReader, projectID, stream string, items []touchedItem) error {
+	var refs []platstore.TouchedBlockRef
+	for _, it := range items {
+		if it.Ref.Kind == contextnav.KindBlock && it.Document != "" && it.Ref.Label != "" {
+			refs = append(refs, platstore.TouchedBlockRef{ItemName: it.Document, Unit: it.Ref.Label})
+		}
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	texts, err := reader.TouchedBlockTexts(ctx, projectID, stream, refs)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		it := &items[i]
+		if it.Ref.Kind != contextnav.KindBlock {
+			continue
+		}
+		text, ok := texts[platstore.TouchedBlockRef{ItemName: it.Document, Unit: it.Ref.Label}]
+		if !ok {
+			continue
+		}
+		if src := touchedSnippet(model.RunsDisplayText(text.Source)); src != "" {
+			it.Text = src
+		}
+		for loc, runs := range text.Targets {
+			if t := touchedSnippet(model.RunsDisplayText(runs)); t != "" {
+				if it.Targets == nil {
+					it.Targets = map[string]string{}
+				}
+				it.Targets[loc] = t
+			}
+		}
+	}
+	return nil
 }
 
 // reviewTouched is the blocks a review roll-up's decisions were made on, one
@@ -234,7 +302,7 @@ func touchedItems(rows []platstore.TouchedBlock) []contextnav.Item {
 	out := make([]contextnav.Item, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, contextnav.Item{
-			Ref:        contextnav.Ref{Kind: contextnav.KindBlock, ID: r.ContentHash, Label: r.SourceID},
+			Ref:        contextnav.Ref{Kind: contextnav.KindBlock, ID: r.ContentHash, Label: r.Ref().Unit},
 			Document:   r.ItemName,
 			Collection: r.Collection,
 		})
@@ -252,8 +320,8 @@ func pageOf[T any](all []T, offset, limit int) []T {
 // touchedSnippet shortens a matched text for a list.
 func touchedSnippet(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > 120 {
-		return strings.TrimSpace(string(r[:119])) + "…"
+	if r := []rune(s); len(r) > touchedTextRunes {
+		return strings.TrimSpace(string(r[:touchedTextRunes-1])) + "…"
 	}
 	return s
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
@@ -39,6 +40,7 @@ func writeStalenessProject(t *testing.T) string {
 // governs the project's content.
 func writeStalenessProjectWith(t *testing.T, voice string) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	t.Setenv("KAPI_NO_PROJECT", "")
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "locales", "en"), 0o755))
@@ -83,6 +85,7 @@ type stalenessFixture struct {
 
 func newStalenessFixture(t *testing.T) *stalenessFixture {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root := writeStalenessProject(t)
 	t.Chdir(root)
 

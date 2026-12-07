@@ -2,11 +2,14 @@
 // from @neokapi/context-explorer over the project's pinned routes, with what a
 // collection can become in its toolbar.
 //
-// A collection is the team's, so sharing one is sharing its link. Turning one
-// into a review batch or an impact preview needs the server to take a set of
-// blocks as a scope; neither route does yet, and each button says so.
+// A collection is the team's, so sharing one is sharing its link. Start a
+// review batch opens the review session on the collection's blocks: each
+// pinned block, and the blocks that use each pinned term
+// (GET …/context/pinned/:cid/review counts what waits). Impact previews a
+// change across collections and takes no block set, so that button says so.
 import { useState } from "react";
-import { PinnedCollections, pinnedBlocks } from "@neokapi/context-explorer";
+import { useQuery } from "@tanstack/react-query";
+import { PinnedCollections } from "@neokapi/context-explorer";
 import type { PinnedCollection, RelationSubject } from "@neokapi/context-explorer";
 import {
   Button,
@@ -16,7 +19,9 @@ import {
   SimpleTooltip,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
+import { useApi } from "../context/ApiContext";
 import { useAuth } from "../context/AuthContext";
+import { useWorkspace } from "../context/WorkspaceContext";
 import { useCallerPermissions } from "../hooks/useCallerPermissions";
 import { useUserDisplayNames } from "../hooks/useMembersApi";
 import { ErrorNotice } from "../errors";
@@ -31,6 +36,8 @@ export interface PinnedSectionProps {
   onOpen: (ref: RelationSubject) => void;
   /** The address of a collection, for Copy link. */
   linkOf?: (collection: PinnedCollection) => string;
+  /** Open the review session on a collection's blocks. */
+  onStartReview?: (collection: PinnedCollection) => void;
 }
 
 /** A button the server cannot back yet, with the reason as its tooltip. */
@@ -43,6 +50,72 @@ function NotYet({ label, reason }: { label: string; reason: string }) {
         </Button>
       </span>
     </SimpleTooltip>
+  );
+}
+
+/**
+ * Start a review batch: opens the review session on the collection's blocks,
+ * with what waits for review among them across the caller's languages.
+ */
+function StartReview({
+  projectId,
+  collection,
+  onStart,
+}: {
+  projectId: string;
+  collection: PinnedCollection;
+  onStart: (collection: PinnedCollection) => void;
+}) {
+  const api = useApi();
+  const { activeWorkspace } = useWorkspace();
+  const ws = activeWorkspace?.slug ?? "";
+  const reach = collection.items.filter(
+    (i) => i.ref.kind === "block" || i.ref.kind === "concept",
+  ).length;
+  const batch = useQuery({
+    queryKey: ["pinnedReview", ws, projectId, collection.id, collection.items.length],
+    queryFn: () => api.getPinnedReview!(ws, projectId, collection.id),
+    enabled: reach > 0 && !!ws && !!api.getPinnedReview,
+    staleTime: 30_000,
+  });
+  if (reach === 0) {
+    return (
+      <NotYet
+        label={t("Start a review batch")}
+        reason={t("Pin a block or a term first: a review batch is made of blocks.")}
+      />
+    );
+  }
+  const waiting = batch.data?.languages.reduce((n, l) => n + l.waiting, 0);
+  const notes = batch.data?.scope.notes ?? [];
+  const button = (
+    <Button
+      size="sm"
+      variant="outline"
+      data-testid="pinned-start-review"
+      disabled={waiting === 0}
+      onClick={() => onStart(collection)}
+    >
+      {t("Start a review batch")}
+      {waiting !== undefined && (
+        <span className="ml-1.5 text-muted-foreground tabular-nums">
+          {t("{count, plural, one {# waiting} other {# waiting}}", { count: waiting })}
+        </span>
+      )}
+    </Button>
+  );
+  const tip =
+    waiting === 0
+      ? t("Nothing among these blocks is waiting for review.")
+      : notes.length > 0
+        ? notes.join(" ")
+        : undefined;
+  return tip ? (
+    <SimpleTooltip content={tip}>
+      <span>{button}</span>
+    </SimpleTooltip>
+  ) : (
+    button
   );
 }
 
@@ -70,6 +143,7 @@ export function PinnedSection({
   onSelect,
   onOpen,
   linkOf,
+  onStartReview,
 }: PinnedSectionProps) {
   const pinned = usePinned(projectId);
   const { user } = useAuth();
@@ -80,20 +154,11 @@ export function PinnedSection({
     (Boolean(user?.id) && c.created_by === user?.id) || can("manage_project");
 
   const actions = (c: PinnedCollection) => {
-    const blocks = pinnedBlocks(c).length;
     return (
       <>
-        <NotYet
-          label={t("Start a review batch")}
-          reason={
-            blocks === 0
-              ? t("Pin a block first: a review batch is made of blocks.")
-              : t(
-                  "The review session takes a collection or a rule, not a set of blocks, so it cannot open these {count, plural, one {# block} other {# blocks}} yet.",
-                  { count: blocks },
-                )
-          }
-        />
+        {onStartReview && (
+          <StartReview projectId={projectId} collection={c} onStart={onStartReview} />
+        )}
         <NotYet
           label={t("Preview a change")}
           reason={t(

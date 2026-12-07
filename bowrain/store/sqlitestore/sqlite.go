@@ -1416,6 +1416,12 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 			args = append(args, id)
 		}
 	}
+	if len(q.ContentKeys) > 0 {
+		scope += fmt.Sprintf(` AND b.content_hash IN (?%s)`, strings.Repeat(",?", len(q.ContentKeys)-1))
+		for _, k := range q.ContentKeys {
+			args = append(args, k)
+		}
+	}
 
 	var total int
 	countQuery := fmt.Sprintf(skeleton, "count(*)", scope)

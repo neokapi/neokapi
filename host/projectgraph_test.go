@@ -27,7 +27,9 @@ func TestProjectGraph_OneHandlePerRoot(t *testing.T) {
 	assert.Same(t, first, second, "the graph handle is memoized per resolved root")
 }
 
-func TestProjectGraph_DistinctRootsGetDistinctHandles(t *testing.T) {
+// The graph is the workspace's database, so two projects in one workspace
+// share one handle, and projects in two workspaces get one each.
+func TestProjectGraph_OneHandlePerWorkspace(t *testing.T) {
 	a := &App{}
 	defer a.Shutdown()
 
@@ -35,7 +37,14 @@ func TestProjectGraph_DistinctRootsGetDistinctHandles(t *testing.T) {
 	require.NoError(t, err)
 	two, err := a.ProjectGraph(t.Context(), storeRoot(t))
 	require.NoError(t, err)
-	assert.NotSame(t, one, two, "two projects are two graphs")
+	assert.Same(t, one, two, "two projects in one workspace share its graph")
+
+	b := &App{}
+	defer b.Shutdown()
+	b.SetWorkspaceRoot(t.TempDir())
+	other, err := b.ProjectGraph(t.Context(), storeRoot(t))
+	require.NoError(t, err)
+	assert.NotSame(t, one, other, "a project in another workspace is another graph")
 }
 
 func TestProjectGraph_ConcurrentFirstOpenYieldsOneHandle(t *testing.T) {

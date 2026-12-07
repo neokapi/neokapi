@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
@@ -410,6 +411,7 @@ func TestReviewBasis_UntranslatedUnitIsNotPromotedByAStaleDecision(t *testing.T)
 // writeUngatedReviewProject is writeReviewProject with no ship_gate at all.
 func writeUngatedReviewProject(t *testing.T) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	t.Setenv("KAPI_NO_PROJECT", "")
 	root := t.TempDir()
 	recipe := `version: v1

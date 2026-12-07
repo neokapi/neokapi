@@ -19,8 +19,10 @@ package devenvtest
 
 import (
 	"os"
+	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/project"
 )
 
@@ -30,7 +32,7 @@ var Vars = []string{
 	project.NoProjectEnvVar,
 	"KAPI_PLUGINS_DIR",
 	"KAPI_PLUGINS_DIR_ONLY",
-	"KAPI_DATA_DIR",
+	dataroot.EnvDir,
 }
 
 // Clear unsets Vars in this process.
@@ -55,3 +57,45 @@ func Main(m *testing.M, after ...func()) {
 	}
 	os.Exit(code)
 }
+
+// DataRoot gives the calling test a data root of its own, a fresh temporary
+// directory named by KAPI_DATA_DIR for the length of the test, and returns it.
+//
+// A test binary resolves workspaces as a released binary does: one workspace
+// per data root, shared by every project an App opens there. Without a root of
+// its own, a test whose project has the same `name:` as another test's shares
+// that project's context store. A test that needs an empty workspace calls
+// DataRoot before it builds an App, or a fixture helper calls it for the test.
+//
+// While a root DataRoot made is in force, a later call (from the same test or
+// a subtest) returns that root, so a helper can be called twice in one test.
+// It uses t.Setenv, so the test cannot run in parallel.
+func DataRoot(t testing.TB) string {
+	t.Helper()
+	if dir := os.Getenv(EnvDataDir); dir != "" {
+		if _, ok := dataRoots.Load(dir); ok {
+			return dir
+		}
+	}
+	return AnotherDataRoot(t)
+}
+
+// AnotherDataRoot gives the calling test a fresh data root even when one is
+// already in force, for a test that stands for a second machine: what it opens
+// afterwards lands in a workspace of its own. An App that opened the first
+// workspace resolves the new root on its next open unless it was pinned with
+// SetWorkspaceRoot first.
+func AnotherDataRoot(t testing.TB) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv(EnvDataDir, dir)
+	dataRoots.Store(dir, true)
+	t.Cleanup(func() { dataRoots.Delete(dir) })
+	return dir
+}
+
+// EnvDataDir names the data root variable DataRoot sets (dataroot.EnvDir).
+const EnvDataDir = dataroot.EnvDir
+
+// dataRoots holds the roots DataRoot made for the tests still running.
+var dataRoots sync.Map

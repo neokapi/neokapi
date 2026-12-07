@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
@@ -59,6 +60,7 @@ const portableTermsJSON = `{
 // a source document with a translated twin the record absorb learns from.
 func writePortableProject(t *testing.T) (a *App, root, recipe string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root = t.TempDir()
 	return newPortableApp(t, root), root, writePortableTree(t, root)
 }
@@ -204,9 +206,11 @@ func TestContextFile_CarriesTheStoresToAnotherMachine(t *testing.T) {
 	require.NoError(t, closer.Close())
 	assert.Equal(t, kpz.KindContext, pkg.Kind)
 
+	// The second machine has a workspace of its own.
 	clone := t.TempDir()
 	cloneRecipe := writePortableTree(t, clone)
 	b := newPortableApp(t, clone)
+	b.SetWorkspaceRoot(t.TempDir())
 	imported, err := b.ImportContextFile(ctx, cloneRecipe, out)
 	require.NoError(t, err)
 	assert.Equal(t, exported.Operations, imported.Merged)

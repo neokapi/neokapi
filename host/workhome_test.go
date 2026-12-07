@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/changetest"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/redaction"
@@ -32,6 +33,7 @@ import (
 // delivery until a locale clears its ship gate.
 func withheldProject(t *testing.T, files map[string]string) (*App, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	a, recipe := changeProject(t, project.ContentItem{Path: "docs/*.json", Target: "out/{lang}/{path}.json"}, files,
 		func(p *project.KapiProject) { p.Defaults.Materialize = project.MaterializeOnConverge })
 	t.Cleanup(a.Shutdown)
@@ -278,6 +280,7 @@ func TestChangeService_TheRecipePicksTheHomeOfAnEditionWithNoFile(t *testing.T) 
 // withholds "Falcon", detected as detectors names.
 func redactingKeptProject(t *testing.T, detectors ...string) (*App, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	a, recipe := withheldProject(t, map[string]string{"docs/a.json": `{"greeting": "Hello there", "farewell": "Goodbye"}` + "\n"})
 	root := filepath.Dir(recipe)
 	proj, err := project.Load(recipe)

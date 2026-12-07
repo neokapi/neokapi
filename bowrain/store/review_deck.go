@@ -114,6 +114,10 @@ func reviewDeckLocalesArgs(q platstore.ReviewDeckQuery, locales []string) (scope
 		args = append(args, q.OnlyCollections)
 		scope += fmt.Sprintf(` AND COALESCE(i.collection_id, '') = ANY($%d)`, len(args))
 	}
+	if len(q.ContentKeys) > 0 {
+		args = append(args, q.ContentKeys)
+		scope += fmt.Sprintf(` AND b.content_hash = ANY($%d)`, len(args))
+	}
 	if q.Rule != "" {
 		args = append(args, q.Rule)
 		scope += fmt.Sprintf(` AND f.rules @> jsonb_build_array(jsonb_build_object('key', $%d::text))`, len(args))

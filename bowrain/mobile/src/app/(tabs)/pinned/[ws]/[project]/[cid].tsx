@@ -4,11 +4,12 @@
 // collection's link; every collection is already the team's, so sharing is
 // only telling someone where it is. Rename and delete are the creator's or a
 // project manager's: the server refuses anyone else, and the screen says so.
-// A review batch from a collection has no server action yet, so that button
-// is shown and disabled.
+// Start a review batch lists each language the person reviews, with what
+// waits among the collection's blocks (GET …/context/pinned/:cid/review); a
+// language opens the deck on those blocks.
 import type { PinnedItem, ProjectScope, RelationSubject } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
@@ -29,6 +30,7 @@ import { KindIcon } from "../../../../../components/explore/parts";
 import { QueryState } from "../../../../../components/List";
 import { useAuth } from "../../../../../lib/auth";
 import { itemTitle, openNode, refString, subjectQuery } from "../../../../../lib/explore";
+import { languageLabel } from "../../../../../lib/feed";
 import { pinnedKey, usePinned, usePinnedChanges } from "../../../../../lib/pinned";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../lib/routeParams";
@@ -104,6 +106,14 @@ export default function PinnedCollectionScreen() {
     (changes.rename.error as { status?: number } | null)?.status === 403 ||
     (changes.remove.error as { status?: number } | null)?.status === 403;
   const hasTerm = items.some((it) => it.ref.kind === "concept");
+  const { client } = useAuth();
+  const batchable = items.some((it) => it.ref.kind === "block" || it.ref.kind === "concept");
+  const [batchOpen, setBatchOpen] = useState(false);
+  const batch = useQuery({
+    queryKey: ["pinned-review", ws, project, cid, items.length],
+    queryFn: ({ signal }) => client.with({ signal }).pinnedReview(scope, cid),
+    enabled: batchOpen && batchable,
+  });
 
   const open = (ref: RelationSubject) => openNode(ws, project, ref);
   const share = () =>
@@ -190,8 +200,9 @@ export default function PinnedCollectionScreen() {
                 testID="pinned-batch"
                 icon="albums-outline"
                 label={t("pinned.batch")}
-                disabled
-                hint={t("pinned.batchUnavailable")}
+                disabled={!batchable}
+                hint={batchable ? t("pinned.batchHint") : t("pinned.batchNeedsBlocks")}
+                onPress={() => setBatchOpen((v) => !v)}
               />
               <Action
                 testID="pinned-preview"
@@ -225,6 +236,61 @@ export default function PinnedCollectionScreen() {
                 onPress={confirmDelete}
               />
             </ScrollView>
+            {batchOpen && batchable ? (
+              <View
+                testID="pinned-batch-languages"
+                className="bg-card mx-4 overflow-hidden rounded-2xl"
+              >
+                {batch.data ? (
+                  <>
+                    <Text className="text-muted-foreground px-4 pt-3 text-sm">
+                      {batch.data.scope.capped
+                        ? t("pinned.batchBlocksCapped", { count: batch.data.scope.blocks })
+                        : t("pinned.batchBlocks", { count: batch.data.scope.blocks })}
+                    </Text>
+                    {batch.data.languages.length === 0 ? (
+                      <Text className="text-muted-foreground px-4 py-3 text-base">
+                        {t("pinned.batchNoLanguages")}
+                      </Text>
+                    ) : (
+                      batch.data.languages.map((l, i) => (
+                        <Pressable
+                          key={l.locale}
+                          testID={`pinned-batch-${l.locale}`}
+                          accessibilityRole="button"
+                          disabled={l.waiting === 0}
+                          onPress={() =>
+                            router.push({
+                              pathname: "/[ws]/[project]/[locale]",
+                              params: {
+                                ws,
+                                project,
+                                locale: l.locale,
+                                pinned: cid,
+                                pinnedName: col?.name ?? "",
+                              },
+                            })
+                          }
+                          className={`min-h-12 flex-row items-center gap-3 px-4 py-3 active:opacity-70 ${
+                            i > 0 ? "border-border border-t" : ""
+                          } ${l.waiting === 0 ? "opacity-50" : ""}`}
+                        >
+                          <Text className="text-foreground flex-1 text-base">
+                            {languageLabel(l.locale, i18n.language)}
+                          </Text>
+                          <Text className="text-muted-foreground text-sm">
+                            {t("pinned.batchWaiting", { count: l.waiting })}
+                          </Text>
+                          <Ionicons name="chevron-forward" size={18} color={muted} />
+                        </Pressable>
+                      ))
+                    )}
+                  </>
+                ) : (
+                  <QueryState query={batch} />
+                )}
+              </View>
+            ) : null}
             {refused ? (
               <Text testID="pinned-refused" className="text-reject px-5 text-sm">
                 {t("pinned.refused")}

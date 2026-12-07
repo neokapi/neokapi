@@ -122,7 +122,9 @@ func TestFeedTouched_ListsWhatAnEntryAffected(t *testing.T) {
 			assert.Equal(t, contextnav.KindBlock, it.Ref.Kind)
 			assert.NotEmpty(t, it.Ref.ID, "a block is named by its content key")
 			assert.Equal(t, "more.txt", it.Document)
+			assert.Contains(t, []string{"One", "Two", "Three"}, it.Text, "a block carries its source text")
 		}
+		assert.Equal(t, touchedTextRunes, out.TextCap)
 		_, rest := feedTouchedOf(t, srv, pid, pushEntry, "limit=2&offset=2")
 		require.Len(t, rest.Items, 1)
 		assert.Equal(t, 2, rest.Offset)
@@ -135,11 +137,15 @@ func TestFeedTouched_ListsWhatAnEntryAffected(t *testing.T) {
 			return out.Total == 2
 		}, 5*time.Second, 20*time.Millisecond)
 		labels := []string{}
+		texts := map[string]string{}
 		for _, it := range out.Items {
 			labels = append(labels, it.Ref.Label)
 			assert.Equal(t, "greetings.txt", it.Document)
+			texts[it.Text] = it.Targets["fr"]
 		}
 		assert.ElementsMatch(t, []string{"b1", "b2"}, labels)
+		assert.Equal(t, map[string]string{"Hello berth": "Bonjour", "Goodbye": "Salut"}, texts,
+			"each block carries its source and its translation per language")
 	})
 
 	t.Run("a term rule lists the blocks whose source holds the term", func(t *testing.T) {
@@ -151,6 +157,8 @@ func TestFeedTouched_ListsWhatAnEntryAffected(t *testing.T) {
 		for _, it := range out.Items {
 			if it.Ref.Kind == contextnav.KindBlock {
 				blocks = append(blocks, it.Ref.Label)
+				assert.Equal(t, "Hello berth", it.Text)
+				assert.Equal(t, "Bonjour", it.Targets["fr"])
 			}
 		}
 		assert.Equal(t, []string{"b1"}, blocks, "only the greeting that says berth")

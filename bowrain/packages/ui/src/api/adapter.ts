@@ -226,6 +226,7 @@ import type {
   NeighboursAnswer,
   PinnedCollection,
   PinnedItemInput,
+  PinnedReview,
   RedraftRequest,
   RedraftResult,
   RenamePinnedInput,
@@ -1588,6 +1589,15 @@ export interface ApiAdapter {
     collectionId: string,
     items: PinnedItemInput[],
   ): Promise<PinnedCollection>;
+  /**
+   * A pinned collection as a review batch: its block set and what waits in
+   * each language the caller may review (GET /:ws/:id/context/pinned/:cid/review).
+   */
+  getPinnedReview?(
+    workspaceSlug: string,
+    projectId: string,
+    collectionId: string,
+  ): Promise<PinnedReview>;
   /** Unpins nodes named `kind:id`. */
   unpinItems?(
     workspaceSlug: string,

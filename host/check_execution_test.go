@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +26,7 @@ func isolateCheckExecution(tb testing.TB) {
 	// resolves the data root per process unless KAPI_DATA_DIR names one, so
 	// without it a project id derived from the test's name would meet its
 	// own earlier run's store under -count.
-	tb.Setenv("KAPI_DATA_DIR", filepath.Join(dir, "data", "kapi"))
+	devenvtest.DataRoot(tb)
 	tb.Setenv("XDG_DATA_HOME", filepath.Join(dir, "data"))
 	tb.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
 	tb.Setenv("KAPI_PLUGINS_DIR_ONLY", "1")

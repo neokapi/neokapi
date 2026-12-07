@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
@@ -29,6 +30,7 @@ const callPage = `<!DOCTYPE html>
 // callProject is a project holding docs/page.html and docs/app.json.
 func callProject(t *testing.T) (*App, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	a, recipe := changeProject(t, project.ContentItem{Path: "docs/*"}, map[string]string{
 		"docs/page.html": callPage,
 		"docs/app.json":  `{"greeting": "Hello there", "farewell": "Goodbye now"}` + "\n",

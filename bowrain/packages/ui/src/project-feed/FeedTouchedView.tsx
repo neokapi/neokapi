@@ -1,7 +1,8 @@
 // One feed entry's own feed: everything a push wrote, a review decided on, or
 // a context change re-governs, as a list of the nodes navigation names (GET
-// /:ws/:id/feed/:entry/touched). Each item opens its page in the explorer,
-// shows the blocks like it, or pins it. A filter narrows the loaded items by
+// /:ws/:id/feed/:entry/touched). A block shows its source and its translation
+// in each language, as the page answers them. Each item opens its page in the
+// explorer, shows the blocks like it, or pins it. A filter narrows the loaded items by
 // kind and by text; "Show more" pages the rest from the server.
 import { useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import {
   nodeLabel,
   refString,
 } from "@neokapi/context-explorer";
-import type { NavItem, NodeKind, RelationSubject } from "@neokapi/context-explorer";
+import type { FeedTouchedItem, NodeKind, RelationSubject } from "@neokapi/context-explorer";
 import {
   Button,
   EmptyState,
@@ -126,7 +127,7 @@ function TouchedRow({
   stream,
   onOpenNode,
 }: {
-  item: NavItem;
+  item: FeedTouchedItem;
   workspace: string;
   projectId: string;
   stream?: string;
@@ -141,6 +142,7 @@ function TouchedRow({
     item.locale,
   ].filter(Boolean);
   const isBlock = item.ref.kind === "block";
+  const targets = Object.entries(item.targets ?? {}).sort(([a], [b]) => a.localeCompare(b));
   return (
     <li
       className="flex flex-col gap-1 border-t py-2 first:border-t-0"
@@ -152,6 +154,20 @@ function TouchedRow({
           <span className="truncate text-sm" title={nodeLabel(item)}>
             {nodeLabel(item)}
           </span>
+          {targets.length > 0 && (
+            <dl className="flex flex-col gap-0.5" data-slot="feed-touched-targets">
+              {targets.map(([locale, text]) => (
+                <div key={locale} className="flex min-w-0 gap-2 text-[13px]">
+                  <dt className="w-10 shrink-0 font-mono text-[11px] leading-5 text-muted-foreground">
+                    {locale}
+                  </dt>
+                  <dd className="min-w-0 truncate" title={text}>
+                    {text}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
           <span className="truncate text-[11px] text-muted-foreground">
             {[kindLabel(item.ref.kind), ...facts].join(" · ")}
           </span>
@@ -223,6 +239,7 @@ export function FeedTouchedView({
       (!kind || i.ref.kind === kind) &&
       (!needle ||
         nodeLabel(i).toLowerCase().includes(needle) ||
+        Object.values(i.targets ?? {}).some((x) => x.toLowerCase().includes(needle)) ||
         (i.document ?? "").toLowerCase().includes(needle)),
   );
   const card = entry ? foldFeed([entry])[0] : undefined;

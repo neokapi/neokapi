@@ -39,12 +39,14 @@ import {
   similarFromServer,
   type ConceptUses,
   pinnedFromServer,
+  pinnedReviewFromServer,
   touchedFromServer,
   impactFromServer,
   type DecisionContextAnswer,
   type FeedTouched,
   type ImpactAnswer,
   type PinnedCollection,
+  type PinnedReview,
   type PinnedItemInput,
   type RedraftResult,
   type ExplainAnswer,
@@ -291,7 +293,8 @@ export interface BowrainClient {
    * One page of the review deck for a language, in the server's group order.
    * `collection` narrows it to one collection; an empty string selects the
    * blocks in no collection. `rule` narrows it to the translations with a
-   * finding of one rule (a review plan rule's `key`).
+   * finding of one rule (a review plan rule's `key`). `pinned` narrows it to
+   * a pinned collection's blocks (`pinnedReview`).
    */
   deck(
     scope: ProjectScope,
@@ -302,6 +305,7 @@ export interface BowrainClient {
       group?: DeckGroup;
       collection?: string;
       rule?: string;
+      pinned?: string;
     },
   ): Promise<Deck>;
   /**
@@ -426,7 +430,10 @@ export interface BowrainClient {
   ): Promise<ExplainAnswer>;
   /** The context a decision was made in, beside the context now; `decision` is document|unit|variant. */
   contextDecision(scope: ProjectScope, decision: string): Promise<DecisionContextAnswer>;
-  /** What a feed entry touched, a page of node references (`GET /:ws/:id/feed/:entry/touched`). */
+  /**
+   * What a feed entry touched (`GET /:ws/:id/feed/:entry/touched`): a page of
+   * node references, each block with its source and its translations.
+   */
   feedTouched(
     workspace: string,
     project: string,
@@ -458,6 +465,11 @@ export interface BowrainClient {
   pin(scope: ProjectScope, id: string, items: PinnedItemInput[]): Promise<PinnedCollection>;
   /** Unpins nodes named `kind:id`. */
   unpin(scope: ProjectScope, id: string, refs: string[]): Promise<PinnedCollection>;
+  /**
+   * A pinned collection as a review batch: its block set and what waits in
+   * each language the caller may review. Open it with `deck(…, { pinned })`.
+   */
+  pinnedReview(scope: ProjectScope, id: string): Promise<PinnedReview>;
 }
 
 const DEFAULT_STREAM = "main";
@@ -785,7 +797,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     async deck(scope, locale, o = {}) {
       try {
         const body = await get<ServerDeck>(
-          `${ROUTES.deck(scope)}${query({ locale, limit: o.limit, cursor: o.cursor, group: o.group, rule: o.rule })}${
+          `${ROUTES.deck(scope)}${query({ locale, limit: o.limit, cursor: o.cursor, group: o.group, rule: o.rule, pinned: o.pinned })}${
             o.collection === undefined ? "" : `&collection=${enc(o.collection)}`
           }`,
         );
@@ -796,7 +808,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       // A server without the deck route: the pending-review queue, in the
       // server's order, ungrouped and on one page. That queue has no
       // collection filter, so a collection's deck reads as empty.
-      if (o.cursor || o.collection !== undefined || o.rule)
+      if (o.cursor || o.collection !== undefined || o.rule || o.pinned)
         return { locale, cards: [], total: 0, ordered: false };
       const page = await client.pendingReview(scope, { locales: [locale], limit: o.limit ?? 200 });
       return {
@@ -1151,6 +1163,14 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
         body: JSON.stringify({ items }),
       });
       return pinnedFromServer(body as PinnedCollection);
+    },
+
+    async pinnedReview(scope, id) {
+      return pinnedReviewFromServer(
+        await get<PinnedReview>(
+          `${ROUTES.pinned(scope)}/${enc(id)}/review${query({ stream: scope.stream })}`,
+        ),
+      );
     },
 
     async unpin(scope, id, refs) {

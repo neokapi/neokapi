@@ -710,8 +710,10 @@ const reviewSessionRoute = createRoute({
   // translating between vocabularies.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { collection?: string; ungrouped?: boolean; proposals?: boolean } => ({
+  ): { collection?: string; ungrouped?: boolean; proposals?: boolean; pinned?: string } => ({
     collection: typeof search.collection === "string" ? search.collection : undefined,
+    // A pinned collection opened as a review batch: the queue of its blocks.
+    pinned: typeof search.pinned === "string" && search.pinned ? search.pinned : undefined,
     ungrouped: search.ungrouped === true || search.ungrouped === "true" ? true : undefined,
     // Opens the source proposals, as the review inbox's source approvals do.
     proposals: search.proposals === true || search.proposals === "true" ? true : undefined,

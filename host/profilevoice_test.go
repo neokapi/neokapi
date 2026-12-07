@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +22,7 @@ import (
 // reads. promoVoice is the body of `.kapi/profiles/promo/voice.yaml`.
 func profileVoiceProject(t *testing.T, promoVoice string) (a *App, root, recipe string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	a, root, recipe = newSeedProject(t)
 	proj, err := project.Load(recipe)
 	require.NoError(t, err)

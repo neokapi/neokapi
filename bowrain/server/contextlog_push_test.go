@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,9 +24,9 @@ import (
 // package carries both, and once pushed the server's log holds them and folds
 // to the kept concept, as the checkout's own store holds it.
 func TestContextLogPush_KapisOperationsReachTheServersLog(t *testing.T) {
-	// A named data root, as every released binary runs: the context
-	// operations and the store writes share the machine's workspace.
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
+	// A data root of its own: the context operations and the store writes
+	// share the machine's workspace.
+	devenvtest.DataRoot(t)
 	p := facetest.Write(t)
 	ctx := t.Context()
 	a := &host.App{}

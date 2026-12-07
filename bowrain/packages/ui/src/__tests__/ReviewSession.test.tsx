@@ -366,6 +366,18 @@ describe("ReviewSession", () => {
       expect(screen.queryByTestId("queue-row-itm-app::b1::fr-FR")).not.toBeInTheDocument();
     });
 
+    it("asks for a pinned collection's blocks, and drops them when cleared", async () => {
+      const user = userEvent.setup();
+      const { adapter } = renderSession(twoItemStats, inCollections, {
+        initialFilter: { pinned: "pin-1" },
+        blocks: twoItems,
+      });
+      await waitFor(() => expect(adapter.pendingReviewCalls[0]?.pinned).toBe("pin-1"));
+      expect(await screen.findByTestId("filter-pinned")).toBeInTheDocument();
+      await user.click(screen.getByTestId("filter-clear"));
+      await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.pinned).toBeUndefined());
+    });
+
     it("asks for no scope at all when the session opens unfiltered", async () => {
       const { adapter } = renderSession(twoItemStats, inCollections, { blocks: twoItems });
       await waitFor(() =>

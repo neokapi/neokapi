@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/memory"
@@ -20,6 +21,7 @@ import (
 // is as empty as it is after `git clone`.
 func newRecordProject(t *testing.T, ext string) (a *App, root, recipe string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root = t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "src"), 0o755))
 
@@ -303,6 +305,7 @@ func TestAbsorbCommittedRecord_LaterStatementWins(t *testing.T) {
 // together.
 func newTwoChannelRecordProject(t *testing.T) (a *App, root, recipe string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root = t.TempDir()
 	for _, dir := range []string{"cli", "engine"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(root, dir), 0o755))
@@ -757,6 +760,7 @@ func TestAbsorbCommittedRecord_SupersededOnlyWhileTheDecisionStillBlessesTheTarg
 // language, which is what makes "every locale" a question at all.
 func newRecordProjectLocales(t *testing.T, locales ...model.LocaleID) (a *App, root, recipe string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	a, root, recipe = newRecordProject(t, ".json")
 	proj, err := project.Load(recipe)
 	require.NoError(t, err)

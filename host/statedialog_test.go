@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -231,7 +233,7 @@ func TestPendingCheckoutStateNamesTheCommandThatStatesTheSameProject(t *testing.
 }
 
 func TestPendingCheckoutStateSaysWhenTheCommandStillLeavesTheSignIn(t *testing.T) {
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
+	devenvtest.DataRoot(t)
 	parent, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	root := filepath.Join(parent, "app")

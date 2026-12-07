@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // The review session's queue is one indexed query, not a blocks fetch per
@@ -82,6 +83,7 @@ type pendingReviewStore interface {
 	StoreItem(ctx context.Context, projectID, stream string, item *platstore.Item) error
 	StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error
 	ListPendingReview(ctx context.Context, q platstore.PendingReviewQuery) ([]platstore.PendingReviewRef, int, error)
+	GetBlocks(ctx context.Context, query platstore.BlockQuery) ([]*venue.StoredBlock, error)
 }
 
 // runCollectionScopeCases verifies server-side collection filtering, including
@@ -180,6 +182,23 @@ func runCollectionScopeCases(t *testing.T, s pendingReviewStore) {
 	assert.Equal(t, 2, pageTotal)
 	require.Len(t, page, 1)
 	assert.Equal(t, "guide.md", page[0].ItemName)
+
+	// A block set narrows by content key, inside a collection scope or
+	// across the project.
+	stored, err := s.GetBlocks(ctx, platstore.BlockQuery{ProjectID: "p1", Stream: "main", ItemName: "index.md"})
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	byKey, keyTotal, err := s.ListPendingReview(ctx, platstore.PendingReviewQuery{
+		ProjectID: "p1", Stream: "main", ContentKeys: []string{stored[0].ContentHash}, Limit: 100,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, keyTotal)
+	assert.Equal(t, []string{"index.md"}, names(byKey))
+	_, crossTotal, err := s.ListPendingReview(ctx, platstore.PendingReviewQuery{
+		ProjectID: "p1", Stream: "main", CollectionID: &docs.ID, ContentKeys: []string{stored[0].ContentHash}, Limit: 100,
+	})
+	require.NoError(t, err)
+	assert.Zero(t, crossTotal, "the block set and the collection both narrow")
 }
 
 func TestListPendingReview_CollectionScope_SQLite(t *testing.T) {

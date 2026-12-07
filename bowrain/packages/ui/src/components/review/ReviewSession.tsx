@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
+import type { PinnedReviewScope } from "@neokapi/context-explorer";
 import {
   ALL_LANGUAGES,
   Alert,
@@ -109,6 +111,8 @@ const QUEUE_MAX_ENTRIES = 1000;
 interface QueueLoad {
   entries: ReviewEntry[];
   total: number;
+  /** The pinned collection's block set, when the queue is narrowed to one. */
+  pinned?: PinnedReviewScope;
 }
 
 /**
@@ -257,6 +261,9 @@ export function ReviewSession({
   // a collection larger than the session's slice is worked a slice at a time
   // instead of being sieved out of the project's first thousand entries.
   const collectionScope = filter.collectionId;
+  // A pinned collection is a query scope of the same kind: the server pages
+  // the queue of the collection's blocks.
+  const pinnedScope = filter.pinned;
 
   // The queue comes from the server's pending-review pages — one indexed
   // query, not a blocks fetch per item (978 items once meant minutes of
@@ -268,17 +275,20 @@ export function ReviewSession({
     })[] = [];
     const seen = new Set<string>();
     let total = 0;
+    let pinned: PinnedReviewScope | undefined;
     for (let offset = 0; offset < QUEUE_MAX_ENTRIES; offset += QUEUE_PAGE_SIZE) {
       const page = await api
         .getPendingReview(project.id, {
           locales: targetLocales,
           collectionId: collectionScope,
+          pinned: pinnedScope,
           limit: QUEUE_PAGE_SIZE,
           offset,
         })
         .catch(() => null);
       if (!page) break;
       total = page.total;
+      pinned = page.pinned ?? pinned;
       const pageEntries = page.entries ?? [];
       for (const e of pageEntries) {
         const key = `${e.item_name}::${e.block_id}::${e.locale}`;
@@ -332,8 +342,8 @@ export function ReviewSession({
         preReview: e.preReview,
       });
     }
-    return { entries, total: Math.max(total, entries.length) };
-  }, [api, project.id, targetLocales, collectionScope, failingScopes, itemMeta]);
+    return { entries, total: Math.max(total, entries.length), pinned };
+  }, [api, project.id, targetLocales, collectionScope, pinnedScope, failingScopes, itemMeta]);
 
   const {
     data,
@@ -344,7 +354,15 @@ export function ReviewSession({
   } = useQuery({
     // The collection scope keys the query: clearing or changing it loads a
     // different queue from the server rather than re-sieving the loaded one.
-    queryKey: ["review-session", ws, project.id, stream, scopes.length, collectionScope ?? null],
+    queryKey: [
+      "review-session",
+      ws,
+      project.id,
+      stream,
+      scopes.length,
+      collectionScope ?? null,
+      pinnedScope ?? null,
+    ],
     queryFn: buildQueue,
     staleTime: 15_000,
   });
@@ -831,9 +849,29 @@ export function ReviewSession({
               </span>
             </>
           )}
+          {filter.pinned && (
+            <>
+              <span className="ml-3 text-[11px] uppercase tracking-wide text-muted-foreground">
+                {t("Pinned")}
+              </span>
+              <span
+                className="rounded-md border border-primary bg-primary px-2 py-0.5 text-xs text-primary-foreground"
+                data-testid="filter-pinned"
+                title={data?.pinned?.notes.join(" ")}
+              >
+                {data?.pinned
+                  ? t("{name} · {count, plural, one {# block} other {# blocks}}", {
+                      name: data.pinned.name,
+                      count: data.pinned.blocks,
+                    }) + (data.pinned.capped ? "+" : "")
+                  : t("Pinned collection")}
+              </span>
+            </>
+          )}
           {(filter.locale ||
             filter.verdict ||
             filter.itemId ||
+            filter.pinned ||
             filter.collectionId !== undefined) && (
             <button
               type="button"

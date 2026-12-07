@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/memory"
@@ -22,6 +23,7 @@ import (
 // clone.
 func newSeedProject(t *testing.T) (a *App, root, recipe string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root = t.TempDir()
 	recipe = filepath.Join(root, project.RecipeFileName)
 	proj := &project.KapiProject{
