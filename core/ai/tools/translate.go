@@ -125,6 +125,10 @@ func (t *AITranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 	if b == nil || !cachesTarget(b) {
 		return false
 	}
+	// A unit a person asked to have drafted again is answered afresh.
+	if t.grant.Redrafts(ctx, b.UnitKey()) {
+		return false
+	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
 	if fb.Held {
 		// A unit rejected tool.MaxRejections times is drafted no more: it
@@ -160,9 +164,10 @@ func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, s
 // step is the remainder of the pass, so a recycled unit carrying the project's
 // own approved wording keeps it. The stored-target lookup asks first, because
 // serving a stored draft over a recycled target would replace approved wording
-// with an older machine answer and stamp it as one.
-func (t *AITranslateTool) leavesProducedAlone(block *model.Block) bool {
-	return t.skipMatched && block.HasTarget(t.targetLocale)
+// with an older machine answer and stamp it as one. A unit a person asked to
+// have drafted again is drafted over whatever an earlier step gave it.
+func (t *AITranslateTool) leavesProducedAlone(ctx context.Context, block *model.Block) bool {
+	return t.skipMatched && block.HasTarget(t.targetLocale) && !t.grant.Redrafts(ctx, block.UnitKey())
 }
 
 // storedTarget is the overlay this tool writes for a block it just translated:
@@ -673,7 +678,7 @@ func (t *AITranslateTool) sessionHandleBlock(
 	// exact configuration (ReusesStoredTarget). A block a redact step read is
 	// neither served nor stored (cachesTarget).
 	cacheable := cachesTarget(block)
-	if randomAccess && cacheable && !t.leavesProducedAlone(block) {
+	if randomAccess && cacheable && !t.leavesProducedAlone(ctx, block) {
 		if sc, err := sess.GetOverlay(overlayKind, hash); err == nil && len(sc.Payload) > 0 {
 			var cached blockstore.TargetOverlay
 			if err := json.Unmarshal(sc.Payload, &cached); err == nil && t.ReusesStoredTarget(ctx, block, cached) && t.applyStored(ctx, block, cached) == nil {
@@ -761,7 +766,7 @@ func (t *AITranslateTool) processBatchedWithSession(
 				// document has been drained. So in that mode the block goes through
 				// to the batch path, which knows both. A cache miss is a cost; a
 				// cache hit under the wrong neighbourhood is a wrong answer.
-				if caps.RandomAccess && t.contextPolicy != ContextNeighbours && cachesTarget(block) && !t.leavesProducedAlone(block) {
+				if caps.RandomAccess && t.contextPolicy != ContextNeighbours && cachesTarget(block) && !t.leavesProducedAlone(ctx, block) {
 					if sc, err := sess.GetOverlay(overlayKind, blockstore.OverlayKey(ctx, block.ID, block.SourceText())); err == nil && len(sc.Payload) > 0 {
 						var cached blockstore.TargetOverlay
 						if err := json.Unmarshal(sc.Payload, &cached); err == nil && t.ReusesStoredTarget(ctx, block, cached) && t.applyStored(ctx, block, cached) == nil {
@@ -839,13 +844,20 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 		return nil
 	}
 
+	// While a person's re-draft of one unit is in force, every other unit
+	// keeps what it holds and costs no provider call.
+	if t.grant.LeavesUndrafted(v.Context(), v.UnitKey()) {
+		return nil
+	}
+	redraft := t.grant.Redrafts(v.Context(), v.UnitKey())
+
 	// A unit a reviewer rejected tool.MaxRejections times is not drafted
-	// again: a person writes it.
-	if t.feedback.ForBlock(v.Context(), v.UnitKey()).Held {
+	// again: a person writes it, or asks for it to be drafted again.
+	if !redraft && t.feedback.ForBlock(v.Context(), v.UnitKey()).Held {
 		return nil
 	}
 
-	if t.skipMatched && v.HasTarget(t.targetLocale) {
+	if !redraft && t.skipMatched && v.HasTarget(t.targetLocale) {
 		return nil
 	}
 
@@ -1261,7 +1273,11 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 		if block.SourceHeld() {
 			continue
 		}
-		if t.skipMatched && block.HasTarget(t.targetLocale) {
+		// A person's re-draft of one unit drafts that unit alone.
+		if t.grant.LeavesUndrafted(ctx, block.UnitKey()) {
+			continue
+		}
+		if t.leavesProducedAlone(ctx, block) {
 			continue
 		}
 		src := block.SourceText()

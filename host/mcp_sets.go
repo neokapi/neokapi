@@ -28,8 +28,9 @@ const (
 	MCPSetContent = "content"
 	// MCPSetTranslation runs the loop that fills target languages.
 	MCPSetTranslation = "translation"
-	// MCPSetReview is the review queue, the review picture of one block, and
-	// apply_edits, which records an agent's pre-review as a decide operation.
+	// MCPSetReview is the review queue, the review picture of one block,
+	// apply_edits, which records an agent's pre-review as a decide operation,
+	// and context_redraft, which drafts one block again.
 	MCPSetReview = "review"
 	// MCPSetExplore walks the context graph: a node's neighbours, the blocks
 	// like a block, the project map, how governance resolved for a block, the
@@ -53,7 +54,7 @@ var mcpToolSets = map[string][]string{
 		"detect_format", "redact",
 	},
 	MCPSetTranslation: {"translate", "up", "up_plan", "stats"},
-	MCPSetReview:      {"review_queue", "review_block", "apply_edits"},
+	MCPSetReview:      {"review_queue", "review_block", "apply_edits", "context_redraft"},
 	MCPSetExplore:     {"context_neighbours", "context_similar", "context_map", "context_explain", "context_decision", "context_impact"},
 }
 

@@ -24,6 +24,24 @@ type ReviewFeedbackGrant struct {
 	// repeated a rejected one after the retry. The draft is not kept, and
 	// the unit stays owed. Nil when the host does not count repeats.
 	Repeated func(repeat string)
+	// Redraft names the one unit (FeedbackUnitKey) a person asked to have
+	// drafted again. While it is set, a drafting step drafts that unit afresh,
+	// whatever target it holds or the block store keeps for it, and calls no
+	// provider for any other unit: those keep what a recycle step or the
+	// block store gives them. Empty for an ordinary run.
+	Redraft string
+}
+
+// Redrafts reports whether unit, in the file the call's context names
+// (blockstore.SourceRel), is the unit the grant asks to have drafted again.
+func (g ReviewFeedbackGrant) Redrafts(ctx context.Context, unit string) bool {
+	return g.Redraft != "" && g.Redraft == FeedbackUnitKey(blockstore.SourceRel(ctx), unit)
+}
+
+// LeavesUndrafted reports whether a drafting step calls no provider for unit,
+// because the grant asks for another unit to be drafted again.
+func (g ReviewFeedbackGrant) LeavesUndrafted(ctx context.Context, unit string) bool {
+	return g.Redraft != "" && !g.Redrafts(ctx, unit)
 }
 
 // TakeReviewFeedback removes the review feedback grant from config and

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T19:15:03Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -572,6 +572,49 @@
           "type": "string",
           "required": false,
           "description": "markdown (default) or json"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "required": false,
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"
+        }
+      ]
+    },
+    {
+      "name": "context_redraft",
+      "description": "Draft one block again into one language, at a person's request: one pass of the project's own flow over the block's file, with the governance in force now, the block's prior version and any reviewer notes in the prompt. The content memory and kept drafts do not answer it, and no other block is sent to a provider. The draft waits for review; the edit is recorded with the origin flow:redraft. Name the block by `decision` (decision:\u003cdocument|unit|variant\u003e), or by `block` with `locale`. Returns the new draft.",
+      "surface": "review",
+      "params": [
+        {
+          "name": "block",
+          "type": "string",
+          "required": false,
+          "description": "the block as block:\u003ccontent key\u003e or the bare key; give locale with it"
+        },
+        {
+          "name": "decision",
+          "type": "string",
+          "required": false,
+          "description": "the block and language as a decision: decision:\u003cdocument|unit|variant\u003e or the bare id"
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "required": false,
+          "description": "the project-relative file that holds the block, when two files hold its content key"
+        },
+        {
+          "name": "local",
+          "type": "boolean",
+          "required": false,
+          "description": "in a project whose recipe declares a server, draft on this machine; the draft reaches the server with the next push"
+        },
+        {
+          "name": "locale",
+          "type": "string",
+          "required": false,
+          "description": "the language to draft the block into; a decision names its own"
         },
         {
           "name": "project",
