@@ -33,6 +33,7 @@ import {
   conceptUsesFromServer,
   decisionFromServer,
   explainFromServer,
+  lensFromServer,
   mapFromServer,
   neighboursFromServer,
   shelfFromServer,
@@ -50,6 +51,8 @@ import {
   type PinnedItemInput,
   type RedraftResult,
   type ExplainAnswer,
+  type LensQuery,
+  type LensSummary,
   type MapQuery,
   type MapSummary,
   type NeighboursAnswer,
@@ -415,6 +418,8 @@ export interface BowrainClient {
    * grouped by an axis within filters (`GET /:ws/:id/context/map`).
    */
   contextMap(scope: ProjectScope, q?: MapQuery): Promise<MapSummary>;
+  /** The project laid out by one kind of node, within the map's filters (`kapi context map --lens`). */
+  contextLens(scope: ProjectScope, q: LensQuery): Promise<LensSummary>;
   /** What one node links to, one shelf per relation; `node` is written `kind:id`. */
   contextNeighbours(scope: ProjectScope, node: string, q?: ShelfQuery): Promise<NeighboursAnswer>;
   /** One page of one shelf of a node. */
@@ -1064,6 +1069,23 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       });
       const qs = where ? (base ? base + where : `?${where.slice(1)}`) : base;
       return mapFromServer(await get<MapSummary>(`${ROUTES.contextNav(scope, "map")}${qs}`));
+    },
+
+    async contextLens(scope, q) {
+      const base = query({
+        lens: q.lens,
+        stream: scope.stream,
+        group_by: q.groupBy,
+        period: q.period,
+        periods: q.periods,
+        limit: q.limit,
+      });
+      // Each filter is its own `where=axis=value` parameter, as the map takes them.
+      const where = (q.where ?? []).map((f) => `&where=${enc(`${f.axis}=${f.value}`)}`).join("");
+      return lensFromServer(
+        await get<LensSummary>(`${ROUTES.contextNav(scope, "lens")}${base}${where}`),
+        q.lens,
+      );
     },
 
     async contextNeighbours(scope, node, q = {}) {

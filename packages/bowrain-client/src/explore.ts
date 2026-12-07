@@ -17,6 +17,8 @@ import type {
   ExplainAnswer,
   FeedTouched,
   ImpactAnswer,
+  LensQuery,
+  LensSummary,
   MapSummary,
   NavItem,
   NeighboursAnswer,
@@ -38,6 +40,12 @@ export type {
   FeedTouched,
   FeedTouchedItem,
   ImpactAnswer,
+  Lens,
+  LensGroup,
+  LensQuery,
+  LensShade,
+  LensSummary,
+  LensTile,
   RedraftResult,
   ResolvedLimit,
   ShelfKind,
@@ -259,6 +267,28 @@ export function mapFromServer(raw: MapSummary | null | undefined): MapSummary {
     where: raw?.where ?? undefined,
     axes: raw?.axes ?? undefined,
     files: raw?.files,
+  };
+}
+
+/** Reads a lens answer, filling every list the server may leave out. */
+export function lensFromServer(
+  raw: LensSummary | null | undefined,
+  lens: LensQuery["lens"],
+): LensSummary {
+  return {
+    lens: raw?.lens ?? lens,
+    size:
+      raw?.size ?? (lens === "people" ? "decisions" : lens === "time" ? "operations" : "blocks"),
+    group_by: raw?.group_by || undefined,
+    groups: raw?.groups ?? undefined,
+    where: raw?.where ?? [],
+    period: raw?.period ?? undefined,
+    tiles: (raw?.tiles ?? []).map((t) => ({ ...t, size: t.size ?? 0, shade: t.shade ?? {} })),
+    total: raw?.total ?? 0,
+    files: raw?.files ?? 0,
+    filtered: raw?.filtered ?? false,
+    unavailable: raw?.unavailable ?? [],
+    notes: raw?.notes ?? [],
   };
 }
 

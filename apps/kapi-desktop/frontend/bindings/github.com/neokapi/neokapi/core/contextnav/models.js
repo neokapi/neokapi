@@ -137,7 +137,24 @@ export const Kind = {
     KindVersion: "version",
 
     /**
-     * KindCoordinate is the kind of a tile that holds one value of an axis.
+     * KindRule is one rule of a voice profile, listed on the voice's page.
+     */
+    KindRule: "rule",
+
+    /**
+     * KindOperation is one context operation, listed on a voice's page.
+     */
+    KindOperation: "operation",
+
+    /**
+     * KindPeriod is the kind of a time strip's tile: a period, named by its
+     * first day, which opens the feed for that period.
+     */
+    KindPeriod: "period",
+
+    /**
+     * KindCoordinate is the kind of a map tile that holds one value of an
+     * axis.
      */
     KindCoordinate: "coordinate",
 };
@@ -233,7 +250,8 @@ export const MapBy = {
     MapByKind: "kind",
 
     /**
-     * MapByAxis is a slice: one tile per value of the axis the request groups by.
+     * MapByAxis is a slice: one tile per value of the axis the request
+     * groups by.
      */
     MapByAxis: "axis",
 };

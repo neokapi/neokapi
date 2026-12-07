@@ -51,6 +51,7 @@ export type {
   RenamePinnedInput,
 } from "./pinned";
 export { collectionsHolding, holdsNode, pinnedBlocks, pinnedRef } from "./pinned";
+export { LENSES } from "./types";
 
 // ── The scope tuple and its `context://` addresses ──
 export {
@@ -95,6 +96,12 @@ export type {
   AxisFilter,
   MapAxis,
   MapAxisKind,
+  Lens,
+  LensGroup,
+  LensQuery,
+  LensShade,
+  LensSummary,
+  LensTile,
   MapSlice,
   MapSummary,
   TilePlace,

@@ -252,6 +252,10 @@ func mcpNavFacts(t *testing.T, p facetest.Project) facetest.NavFacts {
 	call("context_map", map[string]any{"group_by": fixture.NavMarketAxis}, ans.Market)
 	ans.Unset = &contextnav.MapSummary{}
 	call("context_map", map[string]any{"group_by": fixture.NavUnsetAxis, "where": []string{fixture.NavUnsetWhere}}, ans.Unset)
+	ans.Terms, ans.Voices, ans.SliceTerms = &contextnav.LensSummary{}, &contextnav.LensSummary{}, &contextnav.LensSummary{}
+	call("context_lens", map[string]any{"lens": "terms"}, ans.Terms)
+	call("context_lens", map[string]any{"lens": "voices"}, ans.Voices)
+	call("context_lens", map[string]any{"lens": "terms", "where": []string{fixture.NavSliceWhere}}, ans.SliceTerms)
 	doc := &contextnav.NeighboursAnswer{}
 	call("context_neighbours", map[string]any{"node": "document:" + fixture.NavDocument}, doc)
 	ans.SameTerms = &contextnav.SimilarAnswer{}

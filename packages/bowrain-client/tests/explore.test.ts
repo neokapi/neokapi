@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   createBowrainClient,
+  lensFromServer,
   mapFromServer,
   neighboursFromServer,
   type MapSummary,
@@ -139,6 +140,32 @@ describe("explore answers", () => {
       "http://server/api/v1/ws/p/context/pinned/c1/items/remove",
       "http://server/api/v1/ws/p/context/redraft",
     ]);
+  });
+
+  it("asks for a lens with its filters and fills what the server leaves out", async () => {
+    const { client, calls } = clientWith(() => ({
+      lens: "terms",
+      size: "blocks",
+      tiles: [{ ref: { kind: "concept", id: "c1" }, size: 3, shade: null }],
+      where: null,
+      unavailable: null,
+      notes: null,
+    }));
+    const l = await client.contextLens(scope, {
+      lens: "terms",
+      groupBy: "status",
+      where: [{ axis: "market", value: "nordics" }],
+    });
+    expect(calls).toEqual([
+      "http://server/api/v1/ws/p/context/lens?lens=terms&group_by=status&where=market%3Dnordics",
+    ]);
+    expect(l.tiles[0].shade).toEqual({});
+    expect(l.where).toEqual([]);
+    expect(l.unavailable).toEqual([]);
+
+    const empty = lensFromServer(null, "people");
+    expect(empty.size).toBe("decisions");
+    expect(empty.tiles).toEqual([]);
   });
 
   it("reads a concept's uses with the discouraged ones marked", async () => {

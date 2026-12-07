@@ -167,6 +167,10 @@ var relationTitles = map[string]string{
 	"same_point_kind": "Same point and kind",
 	"similar_wording": "Similar wording",
 	"same_terms":      "Same terms",
+	"rules":           "Rules",
+	"findings":        "Findings",
+	"revisions":       "Revisions",
+	"suggestions":     "Suggestions",
 }
 
 func relationTitle(r string) string {

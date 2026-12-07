@@ -20,6 +20,8 @@ import type {
   GovernanceAnswer,
   ImpactAnswer,
   ImpactChange,
+  LensQuery,
+  LensSummary,
   MapSlice,
   MapSummary,
   NeighboursAnswer,
@@ -95,6 +97,12 @@ export interface ContextDataSource {
    * (`kapi context map --by <axis> --where axis=value`).
    */
   mapSlice?(slice: MapSlice): Awaitable<MapSummary>;
+
+  /**
+   * The project laid out by one kind of node within the map's filters
+   * (`kapi context map --lens`): terms, voices, people or a time strip.
+   */
+  lens?(query: LensQuery): Awaitable<LensSummary>;
 
   /** What a proposed governance change would do, without making it (`kapi context impact`). */
   impact?(change: ImpactChange): Awaitable<ImpactAnswer>;

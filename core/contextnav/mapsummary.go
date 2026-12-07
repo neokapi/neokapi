@@ -36,6 +36,9 @@ const (
 	MapByDocument MapBy = "document"
 	// MapByKind is one tile per block kind at a point.
 	MapByKind MapBy = "kind"
+	// MapByAxis is a slice: one tile per value of the axis the request
+	// groups by.
+	MapByAxis MapBy = "axis"
 )
 
 // MapRequest asks for the project map, or a zoom into one point.

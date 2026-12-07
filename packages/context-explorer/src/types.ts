@@ -187,11 +187,12 @@ export type NodeKind =
   | "person";
 
 /**
- * The kinds of item a shelf lists: a node, or a block's previous answer from
- * the content memory (`version`, on the previous_versions shelf), which is
- * listed and never stepped to.
+ * The kinds of item a shelf lists: a node, a block's previous answer from
+ * the content memory (`version`, on the previous_versions shelf), a voice's
+ * `rule`, or a context `operation` (a voice's revisions and suggestions).
+ * The last three are listed and never stepped to.
  */
-export type ShelfKind = NodeKind | "version";
+export type ShelfKind = NodeKind | "version" | "rule" | "operation";
 
 /** One occurrence of a concept in content. */
 export interface OccurrenceRow {
@@ -300,8 +301,10 @@ export interface NavItem {
   status?: string;
   /** How strongly it relates: occurrences, shared terms, matched words, blocks. */
   weight?: number;
-  /** When a decision was recorded (RFC 3339). */
+  /** When a decision or an operation was recorded (RFC 3339). */
   at?: string;
+  /** Who recorded an operation. */
+  actor?: string;
 }
 
 /** One kind of connection from a node: a count and a page of items. */
@@ -568,6 +571,87 @@ export interface MapSummary {
 export interface MapSlice {
   groupBy: string;
   where?: AxisFilter[];
+}
+
+/**
+ * The lenses (`kapi context map --lens`): the project laid out by one kind of
+ * node instead of by place. `places` is the map itself.
+ */
+export type Lens = "places" | "terms" | "voices" | "people" | "time";
+
+/** Every lens, in the order a picker lists them. */
+export const LENSES: readonly Lens[] = ["places", "terms", "voices", "people", "time"];
+
+/** A lens over the project, within the map's filters. */
+export interface LensQuery {
+  lens: Exclude<Lens, "places">;
+  /** `status` for terms, `kind` for people. */
+  groupBy?: string;
+  where?: AxisFilter[];
+  /** The time strip: `day` (default) or `week`, and how many of them. */
+  period?: "day" | "week";
+  periods?: number;
+  limit?: number;
+}
+
+/**
+ * What a lens tile is shaded by. An absent measure is one the venue could not
+ * answer (the summary's `unavailable` says why); zero is an answer.
+ */
+export interface LensShade {
+  /** Blocks that reach for a spelling of the concept the project discourages. */
+  breaks?: number;
+  /** Open suggestions: on a concept's rules, in a voice's content, or by a person. */
+  suggestions?: number;
+  /** Check findings in the files a voice governs. */
+  findings?: number;
+  /** Tone rules whose findings fail a check in the files a voice governs. */
+  failing_tone?: number;
+  /** Reviews assigned to a person that still wait on them. */
+  waiting?: number;
+}
+
+/** One node of a lens. A time tile's ref is a `period` named by its first day. */
+export interface LensTile {
+  ref: { kind: NodeKind | "period"; id: string; label?: string };
+  /** The tile's term status or actor kind. */
+  group?: string;
+  size: number;
+  /** A concept's occurrences, where size counts its blocks. */
+  uses?: number;
+  shade: LensShade;
+  /** How many points a voice governs. */
+  points?: number;
+  /** A period's operations by kind: decision, rule, suggestion, check, push. */
+  kinds?: Record<string, number>;
+  /** A period's bounds: from its first instant up to, not including, `until`. */
+  from?: string;
+  until?: string;
+}
+
+/** One value of a lens's grouping. */
+export interface LensGroup {
+  value: string;
+  tiles: number;
+  size: number;
+}
+
+/** A lens over the project (`GET /:ws/:id/context/lens`). */
+export interface LensSummary {
+  lens: Exclude<Lens, "places">;
+  /** What a tile's size counts: blocks, decisions or operations. */
+  size: "blocks" | "decisions" | "operations";
+  group_by?: string;
+  groups?: LensGroup[];
+  where: AxisFilter[];
+  period?: "day" | "week";
+  tiles: LensTile[];
+  /** How many nodes the lens holds within the filters; tiles lists the first of them. */
+  total: number;
+  files: number;
+  filtered?: boolean;
+  unavailable: string[];
+  notes: string[];
 }
 
 /**

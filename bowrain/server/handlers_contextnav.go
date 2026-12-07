@@ -28,6 +28,7 @@ func (s *Server) registerContextNavRoutes(g *echo.Group) {
 	g.GET("/:id/context/neighbours", s.HandleContextNeighbours)
 	g.GET("/:id/context/similar", s.HandleContextSimilar)
 	g.GET("/:id/context/map", s.HandleContextMap)
+	g.GET("/:id/context/lens", s.HandleContextLens)
 	g.GET("/:id/context/impact", s.HandleContextImpact)
 	g.GET("/:id/context/explain", s.HandleContextExplain)
 	g.GET("/:id/context/decision", s.HandleContextDecision)
@@ -141,6 +142,10 @@ func (s *Server) HandleContextNeighbours(c *echo.Context) error {
 	src, err := s.navSources(c)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	if ref.Kind == contextnav.KindVoice {
+		// A voice's page lists its rules from the workspace's voice store.
+		s.attachLensSources(c, &src)
 	}
 	ans, err := contextnav.Neighbours(c.Request().Context(), src, contextnav.NeighboursRequest{
 		Node: ref, Relation: c.QueryParam("relation"),

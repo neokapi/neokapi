@@ -57,7 +57,7 @@ func Neighbours(ctx context.Context, src Sources, req NeighboursRequest) (*Neigh
 	case KindDocument:
 		err = n.document(ctx, req.Node.ID, ans)
 	case KindVoice:
-		err = n.voice(req.Node.ID, ans)
+		err = n.voice(ctx, req.Node.ID, ans)
 	case KindDecision:
 		err = n.decision(ctx, req.Node.ID, ans)
 	case KindPerson:
@@ -522,8 +522,7 @@ func (n *nav) document(ctx context.Context, path string, ans *NeighboursAnswer) 
 	return nil
 }
 
-func (n *nav) voice(name string, ans *NeighboursAnswer) error {
-	ans.Subject = Item{Ref: Ref{Kind: KindVoice, ID: name}}
+func (n *nav) voicePoints(name string, ans *NeighboursAnswer) int {
 	points := map[string]int{}
 	for _, p := range n.src.Placements {
 		if p.Voice == name {
@@ -543,7 +542,7 @@ func (n *nav) voice(name string, ans *NeighboursAnswer) error {
 	if len(all) == 0 {
 		n.note("No point in this project binds the voice %q.", name)
 	}
-	return nil
+	return len(all)
 }
 
 // ─── decision, person ───────────────────────────────────────────

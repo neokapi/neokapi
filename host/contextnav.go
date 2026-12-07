@@ -61,6 +61,13 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		Constraints:  contextnav.RecipeConstraints{Project: proj},
 		Coordinates:  contextnav.NewRecipeCoordinates(proj, ""),
 		Axes:         proj.AxisSpace(),
+		Voices:       navVoices{h: history},
+	}
+	// The project's terms store, read for a concept's label and status.
+	if w, werr := a.Projector(ctx, root); werr == nil {
+		if t := termsWriter(w); t != nil {
+			src.Concepts = t
+		}
 	}
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.
@@ -83,6 +90,10 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		}
 		if g, gerr := a.ProjectGraph(ctx, root); gerr == nil {
 			src.Graph = g
+			src.TermUses = g
+		}
+		if w := db.Work(); w != nil {
+			src.DecisionTallies = ledgerIndex{work: w}
 		}
 		if vr, ok := projector.MemoryView(db).(memory.VersionReader); ok {
 			src.Versions = vr

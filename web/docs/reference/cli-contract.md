@@ -418,6 +418,17 @@ next, and `relation` with `offset` pages one shelf. `context_similar` takes a
 names in `unavailable` each health measure the project cannot answer. All three
 read and record nothing. They were added in one additive change.
 
+`context_lens`, in parity with `kapi context map --lens` and served in the
+same `explore` set, summarises one kind of node within the `where` filters
+`context_map` takes. It takes a `lens` (`terms`, `voices`, `people` or `time`),
+an optional `group_by` (`status` for terms, `kind` for people), and for the
+time strip `period` and `periods`. It returns `tiles`, each with a `ref` to
+open, a `size`, the `group` it falls in and a `shade` (`breaks`,
+`suggestions`, `findings`, `failing_tone`, `waiting`), and a time tile's
+`kinds`, `from` and `until`. A measure the project cannot answer is named in
+`unavailable`. It reads and records nothing. It was added in one additive
+change.
+
 `context_impact`, in parity with `kapi context impact` and served in the same
 `explore` set, says what a proposed governance change would do without making
 it. It takes a `kind` (`move` with `collection` and `to`, `voice` with

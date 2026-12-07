@@ -1585,6 +1585,52 @@
     }
   },
   {
+    "name": "context_lens",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "group_by": {
+          "description": "terms: status; people: kind; empty lists the tiles ungrouped",
+          "type": "string"
+        },
+        "lens": {
+          "description": "terms, voices, people or time",
+          "type": "string"
+        },
+        "limit": {
+          "description": "the most tiles listed (default 60, at most 500)",
+          "type": "integer"
+        },
+        "period": {
+          "description": "time: day (default) or week",
+          "type": "string"
+        },
+        "periods": {
+          "description": "time: how many periods the strip holds (default 14 days or 12 weeks, at most 92)",
+          "type": "integer"
+        },
+        "project": {
+          "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
+          "type": "string"
+        },
+        "where": {
+          "description": "keep the content within each filter, written axis=value, as context_map takes them",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "lens"
+      ],
+      "type": "object"
+    }
+  },
+  {
     "name": "context_map",
     "input_schema": {
       "additionalProperties": false,

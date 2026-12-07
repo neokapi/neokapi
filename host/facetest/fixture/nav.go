@@ -86,6 +86,14 @@ type NavFacts struct {
 	MarketPlaces map[string]string `json:"market_places"`
 	// UnsetBlocks is the blocks per collection of the files on no channel.
 	UnsetBlocks map[string]int `json:"unset_blocks"`
+	// LensTerms is the terms lens's blocks per concept, and LensBreaks the
+	// blocks that break each.
+	LensTerms  map[string]int `json:"lens_terms"`
+	LensBreaks map[string]int `json:"lens_breaks"`
+	// LensVoices is the voices lens's blocks per voice.
+	LensVoices map[string]int `json:"lens_voices"`
+	// LensSliceTerms is the terms lens within NavSliceWhere.
+	LensSliceTerms map[string]int `json:"lens_slice_terms"`
 }
 
 // NavAnswers is the answers NavFacts are projected from.
@@ -101,6 +109,16 @@ type NavAnswers struct {
 	Market *contextnav.MapSummary
 	// Unset is NavUnsetRequest.
 	Unset *contextnav.MapSummary
+	// Terms and Voices are the two lenses every venue answers alike, and
+	// SliceTerms the terms lens within NavSliceWhere.
+	Terms      *contextnav.LensSummary
+	Voices     *contextnav.LensSummary
+	SliceTerms *contextnav.LensSummary
+}
+
+// NavSliceFilter is NavSliceWhere as a filter.
+func NavSliceFilter() contextnav.AxisFilter {
+	return NavSliceRequest().Where[0]
 }
 
 // AskNav asks the navigation questions over one venue's sources, the way
@@ -122,6 +140,14 @@ func AskNav(t *testing.T, ctx context.Context, src contextnav.Sources) NavAnswer
 	out.Market, err = contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{GroupBy: NavMarketAxis})
 	require.NoError(t, err)
 	out.Unset, err = contextnav.MapSummaryOf(ctx, src, NavUnsetRequest())
+	require.NoError(t, err)
+	out.Terms, err = contextnav.LensSummaryOf(ctx, src, contextnav.LensRequest{Lens: contextnav.LensTerms})
+	require.NoError(t, err)
+	out.Voices, err = contextnav.LensSummaryOf(ctx, src, contextnav.LensRequest{Lens: contextnav.LensVoices})
+	require.NoError(t, err)
+	out.SliceTerms, err = contextnav.LensSummaryOf(ctx, src, contextnav.LensRequest{
+		Lens: contextnav.LensTerms, Where: []contextnav.AxisFilter{NavSliceFilter()},
+	})
 	require.NoError(t, err)
 	doc, err := contextnav.Neighbours(ctx, src, contextnav.NeighboursRequest{
 		Node: contextnav.Ref{Kind: contextnav.KindDocument, ID: NavDocument},
@@ -167,6 +193,10 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 		MarketBlocks:   map[string]int{},
 		MarketPlaces:   map[string]string{},
 		UnsetBlocks:    map[string]int{},
+		LensTerms:      map[string]int{},
+		LensBreaks:     map[string]int{},
+		LensVoices:     map[string]int{},
+		LensSliceTerms: map[string]int{},
 	}
 	if a.Unset != nil {
 		for _, tile := range a.Unset.Tiles {
@@ -179,6 +209,24 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 		}
 		for _, ax := range a.Slice.Axes {
 			f.SliceAxes = append(f.SliceAxes, ax.Name+":"+ax.Kind)
+		}
+	}
+	if a.Terms != nil {
+		for _, tile := range a.Terms.Tiles {
+			f.LensTerms[tile.Ref.ID] = tile.Size
+			if tile.Shade.Breaks != nil {
+				f.LensBreaks[tile.Ref.ID] = *tile.Shade.Breaks
+			}
+		}
+	}
+	if a.Voices != nil {
+		for _, tile := range a.Voices.Tiles {
+			f.LensVoices[tile.Ref.ID] = tile.Size
+		}
+	}
+	if a.SliceTerms != nil {
+		for _, tile := range a.SliceTerms.Tiles {
+			f.LensSliceTerms[tile.Ref.ID] = tile.Size
 		}
 	}
 	if a.Market != nil {

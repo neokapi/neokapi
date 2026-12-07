@@ -170,6 +170,14 @@ func (s *Server) HandleProjectFeed(c *echo.Context) error {
 		}
 		q.Since = since
 	}
+	// until closes a period, as a tile of the time lens opens one.
+	if raw := c.QueryParam("until"); raw != "" {
+		until, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "until is an RFC 3339 time"})
+		}
+		q.Until = until
+	}
 
 	result, err := s.ActivityStore.List(ctx, q)
 	if errors.Is(err, bstore.ErrInvalidActivityCursor) {
@@ -179,7 +187,7 @@ func (s *Server) HandleProjectFeed(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	names := s.feedMemberNames(ctx)
+	names := s.feedMemberNames(ctx, s.activityWorkspaceID(ctx, c, ws))
 	viewer, _ := c.Get("user_id").(string)
 	resp := FeedResponse{Entries: make([]FeedEntry, 0, len(result.Activities)), NextCursor: result.NextCursor}
 	for i := range result.Activities {
@@ -189,10 +197,26 @@ func (s *Server) HandleProjectFeed(c *echo.Context) error {
 }
 
 // feedMemberNames returns a lookup of the name to show for a user
-// (personName) that reads each user at most once per request.
-func (s *Server) feedMemberNames(ctx context.Context) func(string) string {
+// (personName) that reads each user at most once per request. It names only
+// the members of the workspace: a user id from anywhere else answers "", so a
+// row that names someone outside the workspace never reveals their name. The
+// members are listed once.
+func (s *Server) feedMemberNames(ctx context.Context, workspaceID string) func(string) string {
+	members := map[string]bool{}
+	if s.AuthStore != nil && workspaceID != "" {
+		if list, err := s.AuthStore.ListMembers(ctx, workspaceID); err == nil {
+			for _, m := range list {
+				if m != nil {
+					members[m.UserID] = true
+				}
+			}
+		}
+	}
 	cache := map[string]string{}
 	return func(userID string) string {
+		if !members[userID] {
+			return ""
+		}
 		if name, ok := cache[userID]; ok {
 			return name
 		}

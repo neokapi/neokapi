@@ -18,7 +18,7 @@ import (
 // NavSources assembles what the server offers the navigation questions
 // (core/contextnav) for one project's stream: the block store over the content
 // tables, the workspace context graph, the decision ledger's grading, and the
-// recipe's governance document the last push carried, which places each
+// recipe's governance document the last push carried. The document places each
 // collection and traces governance at a point through the framework's
 // resolver (project.KapiProject.TraceGovernance). A stream that holds no
 // document places each collection at the point its push recorded and traces
@@ -45,6 +45,9 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 		Graph:  g,
 		Blocks: blocks,
 		Venue:  "the server",
+	}
+	if tu, ok := g.(contextnav.TermUseIndex); ok {
+		src.TermUses = tu
 	}
 	var governance *fwproject.KapiProject
 	digest := ""
@@ -113,6 +116,11 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 	}
 	if tallies, ok := platstore.ItemCheckTallies(content); ok {
 		src.OverLimits = overLimits{content: content, tallies: tallies, projectID: projectID, stream: stream, collections: names}
+		src.FileChecks = fileChecks{content: content, tallies: tallies, projectID: projectID, stream: stream, collections: names}
+	}
+	if t, ok := platstore.DecisionTallies(content); ok {
+		src.DecisionTallies = decisionTallies{tallier: t, projectID: projectID, stream: stream}
+		src.Reviews = decisionTallies{tallier: t, projectID: projectID, stream: stream}
 	}
 	if gt, ok := content.(platstore.GoverningTallier); ok {
 		src.Approvals = approvalTallies{content: content, tallier: gt, projectID: projectID, stream: stream, collections: names}

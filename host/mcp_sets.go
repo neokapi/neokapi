@@ -55,7 +55,7 @@ var mcpToolSets = map[string][]string{
 	},
 	MCPSetTranslation: {"translate", "up", "up_plan", "stats"},
 	MCPSetReview:      {"review_queue", "review_block", "apply_edits", "context_redraft"},
-	MCPSetExplore:     {"context_neighbours", "context_similar", "context_map", "context_explain", "context_decision", "context_impact"},
+	MCPSetExplore:     {"context_neighbours", "context_similar", "context_map", "context_lens", "context_explain", "context_decision", "context_impact"},
 }
 
 // mcpResourceSet is the set the context:// resources belong to.
