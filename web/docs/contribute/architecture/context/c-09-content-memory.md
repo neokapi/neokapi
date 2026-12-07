@@ -12,7 +12,7 @@ import { ReuseLadderDiagram } from "@neokapi/docs-shared";
 
 ## Summary
 
-The content memory is the framework's reuse store, in the `memory/` package. An
+The content memory is the framework's reuse store. An
 entry holds one translation as peer per-locale `[]model.Run` sequences, so
 inline codes and entity metadata survive storage and matching. Each entry
 records the point its answer was approved at, the block it answers, and the
@@ -25,8 +25,8 @@ version (the previous source and its approved target) as reference when the
 governance in force has not changed. Fuzzy similarity search remains, for a
 person who asks.
 
-Every producer reads the memory through one interface,
-`core/memory.Provider`. Adding a pair to the memory is reuse; it does not mark
+Every producer reads the memory through one interface, the memory `Provider`.
+Adding a pair to the memory is reuse; it does not mark
 a unit reviewed, which is the decision record's job
 ([C-04](c-04-block-state-and-decisions.md)).
 
@@ -57,9 +57,9 @@ search over the whole corpus does not identify.
 An entry stores each language as a peer variant in a map of `[]model.Run`
 sequences ([F-02](../foundations/f-02-content-model.md)), with no authoritative
 source at the persistence layer: the caller supplies the lookup direction.
-Beside the variants an entry carries entity mappings, origins, a `Point` (where
-the answer was approved), a `Unit` (the block it was approved for), and on each
-origin a `ContextFingerprint` (the governing context in force when the answer
+Beside the variants an entry carries entity mappings, origins, a point (where
+the answer was approved), a unit (the block it was approved for), and on each
+origin a context fingerprint (the governing context in force when the answer
 was produced; [C-05](c-05-freshness.md)). One translation is one entry, and
 each path that learns it adds an origin rather than a second entry. Locales are
 held in canonical BCP-47 form, so `nb_NO` and `nb-NO` find the same row.
@@ -78,8 +78,8 @@ Each variant is indexed under keys derived from its runs at write time:
 - **generalized**: entity runs rendered as typed placeholders. *John works at
   Acme* and *Alice works at Globex* both become `{PERSON} works at
   {ORGANIZATION}`, an exact match.
-- **cosmetic**: the words alone, as the edit classifier (`core/edit`) compares
-  them (`edit.WordsKey`). Punctuation, case and spacing drop out; a
+- **cosmetic**: the words alone, as the edit classifier compares them.
+  Punctuation, case and spacing drop out; a
   placeholder-shaped string such as `{name}`, `%s` or `<b>` stays as a token of
   its own, so a variable that appears, vanishes or changes is a change of
   words.
@@ -168,19 +168,19 @@ binding group, so a recycle lookup asks from its group's point
 ### Version chains and the prior version {#version-chains-and-governed-reuse}
 
 A block whose source is rewritten writes a new entry beside the old one,
-because the key is the text. `Entry.Unit` records that the two are successive
-answers for one block. Its value is the block's history key,
-`model.Block.ChainKey`, which survives an edit that rewrites the source and a
-reorder that moves it. A version chain is therefore a query rather than a store:
-`memory.VersionReader.Versions` returns a block's prior answers, newest first,
-at one point or across every point the block has sat at.
+because the key is the text. The entry's unit records that the two are
+successive answers for one block. Its value is the block's history key, which
+survives an edit that rewrites the source and a reorder that moves it. A
+version chain is therefore a query rather than a store: it returns a block's
+prior answers, newest first, at one point or across every point the block has
+sat at.
 
 A chain is not a matcher. A lookup ranks candidates; a chain answers *what did
 this block say before* and carries no score.
 
-`memory/leverage.PriorVersionFor` returns the last answer approved for a block,
-with the source it was approved for, only when that answer's
-`ContextFingerprint` equals the current one. An empty fingerprint on either side
+`PriorVersionFor` returns the last answer approved for a block, with the source
+it was approved for, only when that answer's context fingerprint equals the
+current one. An empty fingerprint on either side
 is a refusal. The gate is inside the lookup, because a gate each caller applies
 is one a caller forgets, and the failure is silent: wording approved under
 superseded rules steering a translation that looks fresh. The source and target
@@ -192,7 +192,7 @@ change. The reference is per block, sent beside the block in a batch and never
 in the shared preamble, and it is part of the prompt's context digest, so a
 cached translation is not served after the chain moves.
 
-The record absorber ([C-04](c-04-block-state-and-decisions.md)) writes `Unit`
+The record absorber ([C-04](c-04-block-state-and-decisions.md)) writes the unit
 and the fingerprint as it learns a committed target, reading the fingerprint
 from the target's own stamp or from the decision record. A server approval that
 promotes an answer into the memory writes the same two fields. The `.kmb` bundle
@@ -201,22 +201,22 @@ chain. Entries approved before chains existed belong to no chain.
 
 ### One interface for producers
 
-`core/memory.Provider` is everything a producer may ask a content memory, in two
-methods: `Lookup` (what is approved for this content, at this point, verbatim or
-adapted, with the edit kind against the entry's source) and `PriorVersion` (what
-this block said before, under this governance). A provider that cannot answer
-returns false rather than omitting the method. `memory/leverage.Provider` is the
-one adapter from the `memory` package to that contract, and
-`core/memory.NullProvider` answers nothing for a run with no corpus. A host
-grants a corpus through one config key, `core/memory.ConfigKey`, to every tool
+The `Provider` is everything a producer may ask a content memory, in two
+methods: a lookup (what is approved for this content, at this point, verbatim
+or adapted, with the edit kind against the entry's source) and the prior
+version (what this block said before, under this governance). A provider that
+cannot answer returns false rather than omitting the method. One adapter
+connects the content memory to that contract, and a null provider answers
+nothing for a run with no corpus. A host grants a corpus through one config
+key to every tool
 whose schema declares it: `recycle` requires a memory, and `translate` accepts
 one and still runs without.
 
-Below the provider, `memory.ContentMemory` takes a `*model.Block` rather than a
+Below the provider, the `ContentMemory` interface takes a block rather than a
 string, because the block carries the entity annotations and inline codes the
-generalized and structural keys need. `LookupSegment` keys on one segment of a
-segmentation overlay ([M-01](../multilingual/m-01-bilingual-interop.md)), and
-`LookupText` on flattened text for entries a block form cannot reach. The
+generalized and structural keys need. A segment lookup keys on one segment of a
+segmentation overlay ([M-01](../multilingual/m-01-bilingual-interop.md)), and a
+text lookup on flattened text for entries a block form cannot reach. The
 interface is in the
 [matching note](../../implementation/context/memory-matching-algorithm.md#the-lookup-interface).
 
@@ -247,8 +247,8 @@ memory is **state** and stays out of version control:
 - Its home is the memory tables of the project's store in the user's workspace
   ([C-03](c-03-context-store-and-graph.md)). A CI runner starts empty and reads
   the project's bundles in with `kapi store import` when reuse matters. A shared
-  backend serves a team that needs one accumulating store; the `memory/schema`
-  package declares the tables once, in a second SQL dialect beside SQLite's.
+  backend serves a team that needs one accumulating store; one schema package
+  declares the tables once, in a second SQL dialect beside SQLite's.
 - It is **additive**: each pass imports pairs from the translations it reads,
   so it needs no locking and tolerates last-write-wins.
 - A project holds many memory bundles, one per content surface, under

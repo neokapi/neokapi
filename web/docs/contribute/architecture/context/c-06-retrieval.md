@@ -53,7 +53,7 @@ the same surface.
 **By location** answers *what applies here*: the point the location resolves
 to, the voice profile that applies, its rendered guidance, the terms bound at
 that point, the suggestions nobody has decided on, and the governance windows
-around them. It resolves through `KapiProject.ResolveGovernanceFor`
+around them. It resolves through `ResolveGovernanceFor`
 ([C-02](c-02-coordinates-and-governance.md)), the seam a run, a check and a
 push resolve through, so the voice a writer reads for a file is the voice a run
 applies to it.
@@ -109,13 +109,13 @@ everything else is in the JSON and `--explain`. The full contents are in
 
 ### Rules files {#rules-files}
 
-The by-location answer is also written where an agent reads it without asking
-(`host/rulesfiles.go`). kapi resolves the answer at the project's default point
+The by-location answer is also written where an agent reads it without asking.
+kapi resolves the answer at the project's default point
 and at every point a collection item reads, and writes `.kapi/rules.md` for the
 root and `.claude/rules/kapi-<slug>.md`, scoped by a `paths:` glob, for each
 folder whose answer differs. A person's root `AGENTS.md` and `CLAUDE.md` load
 the root file with one import line, `@.kapi/rules.md`. kapi owns these files
-whole (`core/agentrules`, marked `kapi:owned`), and they are never content.
+whole (marked `kapi:owned`), and they are never content.
 
 The files hold only what applies: the terms store, the rules a person
 established or widened, the notes a person kept, and the voice, in the
@@ -134,8 +134,8 @@ owns. The rendering, caps and refresh triggers are in
 ### What folds in, and what does not
 
 The fold is on the **MCP surface**: an agent gets the two primitives and no
-voice-guide, term-lookup or memory-search tool, and
-`host/mcp_tools_curation_test.go` keeps a registry tool from shadowing them.
+voice-guide, term-lookup or memory-search tool, and a curation test keeps a
+registry tool from shadowing them.
 MCP serves tool sets ([S-03](../surfaces/s-03-agent-surfaces.md)), and the
 writing set is the default. `kapi mcp --all-tools` adds the generated surface
 for debugging; the tools that run arbitrary commands are never exposed over MCP
@@ -149,7 +149,7 @@ opened a store on purpose. The skill teaches `kapi context`. Management verbs
 ### Scope, coverage and provenance
 
 The same call returns less at a narrower scope and says so. Every answer
-carries a `scope` (`host.ContextScope`):
+carries a `scope`:
 
 | Scope | What stands behind the answer |
 | --- | --- |
@@ -162,7 +162,7 @@ cannot hold one*. Every answer also carries a `coverage` grade (`covered`,
 `thin` or `empty`, by how many kinds of context it found), its `suggestions`
 apart from established context, and `provenance`: the project identity, the
 operation log's revision and whether the projection is fresh. Suggestions are
-resolved by `App.ContextRulesAt`, the function checks use, and only a person's
+resolved by the same function checks use, and only a person's
 signal establishes one ([C-11](c-11-context-operations.md)). The grading and
 fields are in
 [Note: Context retrieval](../../implementation/context/context-retrieval.md#coverage-and-suggestions).
@@ -180,7 +180,7 @@ the rules a check would apply at that instant
 
 ### The atlas reads the whole context
 
-`kapi context atlas` (`host.App.ContextAtlas`) returns one document holding
+`kapi context atlas` returns one document holding
 every context record of a project, or of the workspace with
 `--all-projects`: each record at its point on the project's axes, with the
 statuses it has held over time, the events that moved it, the places a geo axis
@@ -205,26 +205,26 @@ model:
 | **decision context** | a decision | the context at the decision's instant, reconstructed from the operation log, and what differs now | [C-04](c-04-block-state-and-decisions.md#decision-context) |
 | **impact** | a proposed change | the points and governance that change, the approvals that go stale, and the cost | [C-05](c-05-freshness.md#impact-freshness-before-a-change) |
 
-Each question is written once, in `core/contextnav`, against narrow read
+Each question is written once, in the framework's `contextnav` package, against
+narrow read
 interfaces: the block store's catalog (counts and pages by collection, file and
 kind), its text index, the context graph, the decision ledger, and where each
-collection sits. A local project assembles those sources over its own stores
-(`host.App.ContextNavSources`), a hosted venue over its stores, and both ask
+collection sits. A local project assembles those sources over its own stores, a
+hosted venue over its stores, and both ask
 the same functions, so the venues answer alike. The parity rule of the
 primitives holds: the CLI verb (`kapi context neighbours`, `similar`, `map`,
 `impact`, `explain`, `decision`), the MCP tool (`context_neighbours`,
 `context_similar`, `context_map`, `context_impact`, `context_explain`,
 `context_decision`, served in the `explore` tool set) and a venue's route
 wrap one function, and the face parity record pins them to one answer.
-Explain also reads the resolution trace
-(`project.KapiProject.TraceGovernance`), and the decision context reads a
+Explain also reads the resolution trace, and the decision context reads a
 history source that reconstructs the governing context at an instant.
 
 A hosted venue traces over the recipe's governance document a push carried
 ([C-03](c-03-context-store-and-graph.md#hosted-venue-governance)) and
 reconstructs from the project's operation log it holds. It resolves the voice,
-the term rules and the fingerprint through `core/governing` and impact through
-`contextnav.RecipeImpact`, as a checkout does, so both venues compute one
+the term rules and the fingerprint, and evaluates impact, through the same
+framework functions a checkout uses, so both venues compute one
 fingerprint for one project. Without the document a venue traces nothing.
 Without the log it neither reconstructs a decision's context nor evaluates a
 move or a voice change. Each answer says what it could not do.

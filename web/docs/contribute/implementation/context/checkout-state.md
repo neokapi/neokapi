@@ -1,7 +1,7 @@
 ---
 sidebar_position: 6
 title: "Checkout state"
-description: Implementation note for C-01. How kapi keys a checkout's state directory, follows a renamed checkout, records one-time notices, imports and relinks state, and shares the parse cache with CI.
+description: Implementation note for C-01 and C-05. How kapi keys a checkout's state directory, follows a renamed checkout, records one-time notices, imports and relinks state, shares the parse cache with CI, and keeps the freshness ref cache.
 keywords: [checkout state, data root, checkout.json, state relink, state import, parse cache, KAPI_PARSE_CACHE_DIR, implementation note, neokapi]
 ---
 
@@ -154,3 +154,22 @@ emitted source and output pairs, per-file source SHA-256, leverage counts, the
 bilingual format version and the skeleton filenames. The batch id is stamped in
 each emitted bilingual file so `kapi merge` resolves a returning file back to
 the right extraction without guessing from its name.
+
+## The freshness ref and its cache
+
+The ref [C-05](/contribute/architecture/context/c-05-freshness) describes is
+`core/ref.Ref`. Where each part of it lives:
+
+| Concept | Code |
+| --- | --- |
+| Moving the position forward, never back | `Ref.Advance` |
+| The comparison | `ref.Compare(local, remote)` returns a `ref.Divergence`, one `ComponentDiff` per component; `Divergence.Moved()` names the moved governance components, `Divergence.Current()` reports that nothing diverged |
+| The two hash definitions | `ref.Fold`, `ref.Identity` |
+| Compare-and-swap per component | `ref.Assert(component, expected, actual)`, which returns a `*ref.Conflict` |
+| The default stream | `ref.DefaultStream` (`"main"`) |
+| The cache at `sync/refs.json` | `core/ref/refcache` |
+| The two readers | `refcache.Load` (destination-keyed, for writes) and `refcache.LoadObserved` (for reports) |
+| Binding positions to the project store | `Cache.BindStore`, given `projectdb.DB.InstanceID` |
+| The governance axis of `kapi status` | `StatusGovernance.Divergence()` in `host/status.go` |
+| The staleness note on a retrieval answer | `host/freshness.go` |
+| The staleness gate | `host/verify_staleness.go`, comparing `state.UnitState.GoverningBasis` |

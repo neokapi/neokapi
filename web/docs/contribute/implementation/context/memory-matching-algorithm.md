@@ -330,3 +330,20 @@ The import/export layer maps between inline-code runs and TMX inline elements:
 | `PcClose` | `<ept>`     |
 
 Entity metadata is carried as `<prop>` elements on the TMX `<tu>`. A TMX file carrying only plain text (no inline codes) imports as `Text`-only run sequences with no entity mappings; those entries participate in plain matching only.
+
+## Code map
+
+Where the parts of [C-09](/contribute/architecture/context/c-09-content-memory)
+are in the code. The store is the `memory/` package.
+
+| Concept | Code |
+| --- | --- |
+| The entry's point, unit and fingerprint | `Point`, `Entry.Unit` and each origin's `ContextFingerprint` |
+| The cosmetic key | `edit.WordsKey` in the edit classifier, `core/edit` |
+| A block's history key | `model.Block.ChainKey` |
+| A version chain | `memory.VersionReader.Versions` |
+| The gated prior version | `memory/leverage.PriorVersionFor` |
+| The producer interface | `core/memory.Provider`, with `Lookup` and `PriorVersion`; `memory/leverage.Provider` adapts the `memory` package to it; `core/memory.NullProvider` answers nothing |
+| Granting a corpus to a tool | the config key `core/memory.ConfigKey` (`memory`) |
+| The store interface below the provider | `memory.ContentMemory`, taking a `*model.Block`, with `LookupSegment` and `LookupText` |
+| The shared backend's tables | `memory/schema` |
