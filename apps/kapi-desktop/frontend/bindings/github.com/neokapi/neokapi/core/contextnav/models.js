@@ -119,6 +119,24 @@ export const Kind = {
     $zero: "",
 
     /**
+     * KindPeriod is the kind of a time strip's tile: a period, named by its first
+     * day, which opens the feed for that period.
+     */
+    KindPeriod: "period",
+
+    /**
+     * The kinds of item a voice's page lists that are not nodes to step to.
+     *
+     * KindRule is one rule of a voice profile.
+     */
+    KindRule: "rule",
+
+    /**
+     * KindOperation is one context operation.
+     */
+    KindOperation: "operation",
+
+    /**
      * The node kinds navigation starts from and steps to.
      */
     KindBlock: "block",
