@@ -64,7 +64,7 @@ func TestPostgresVoiceStore_ReplaceWritesTheProjection(t *testing.T) {
 	require.NoError(t, store.Replace(ctx, []ProjectedProfile{
 		{Profile: v2, History: []*coreprofile.VoiceProfile{v1}, Revision: "r-house-2"},
 		{Profile: promo, Revision: "r-promo-1"},
-	}))
+	}, nil))
 	got, err := store.GetProfile(ctx, "house")
 	require.NoError(t, err)
 	assert.Equal(t, "Plain and direct.", got.Description)
@@ -77,9 +77,18 @@ func TestPostgresVoiceStore_ReplaceWritesTheProjection(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"house": "r-house-2", "promo": "r-promo-1"}, revs)
 
+	// A profile no log ever recorded is never deleted: the projection
+	// leaving it out says nothing about it.
+	err = store.Replace(ctx, []ProjectedProfile{
+		{Profile: v2, History: []*coreprofile.VoiceProfile{v1}, Revision: "r-house-2"},
+	}, map[string]bool{"house": true})
+	require.ErrorIs(t, err, ErrUnrecorded)
+	_, err = store.GetProfile(ctx, "promo")
+	require.NoError(t, err, "a refused Replace changes nothing")
+
 	require.NoError(t, store.Replace(ctx, []ProjectedProfile{
 		{Profile: v2, History: []*coreprofile.VoiceProfile{v1}, Revision: "r-house-2"},
-	}))
+	}, map[string]bool{"house": true, "promo": true}))
 	_, err = store.GetProfile(ctx, "promo")
 	require.ErrorIs(t, err, ErrProfileNotFound)
 	versions, err = store.ListProfileVersions(ctx, "house")

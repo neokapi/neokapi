@@ -136,21 +136,25 @@ func gated(kind string) bool {
 
 // Admit splits a project's log into the operations that take effect and the
 // suggestions: store writes the gate refused that no admitted keep or drop
-// has resolved. A governed context operation the gate refuses (a keep, a
+// has resolved. A governed context operation the gate refused (a keep, a
 // drop, an edit by someone who may not make it) is left out of what takes
 // effect, as is a verdict read from anywhere but the server's own segment.
 // Operations that write no governed store pass as they are.
-func (g *Gate) Admit(ctx context.Context, projectID string, entries []Entry) (admitted []Entry, suggestions []workspace.Op) {
-	perm, wsPerm := g.cachedPermissions(ctx, projectID)
-	byID := make(map[string]workspace.Op, len(entries))
+//
+// The gate judges an operation once, when the server accepts it, and records
+// what it refuses as a verdict (RecordVerdicts). Admit reads those verdicts
+// and resolves no permission, so a later change of a member's role never
+// changes what an operation accepted earlier did. An operation accepted
+// before verdicts were recorded stands as it was accepted. The one judgment
+// Admit makes itself needs no permission: an operation with no pusher takes
+// effect only from the server's own segment.
+func (g *Gate) Admit(_ context.Context, _ string, entries []Entry) (admitted []Entry, suggestions []workspace.Op) {
 	var verdicts []workspace.Op
 	for _, e := range entries {
-		byID[e.Op.ID] = e.Op
 		if e.Op.Kind == workspace.OpGateVerdict && trustedVerdict(e) {
 			verdicts = append(verdicts, e.Op)
 		}
 	}
-	// What a verdict demoted stays refused, whatever its pusher may do now.
 	demoted := workspace.Demoted(verdicts)
 	pending := map[string]workspace.Op{}
 	var order []string
@@ -161,9 +165,7 @@ func (g *Gate) Admit(ctx context.Context, projectID string, entries []Entry) (ad
 			}
 			continue
 		}
-		// A permission that cannot be resolved admits nothing.
-		refused, err := g.refuses(e, byID, perm, wsPerm)
-		refused = refused || err != nil || demoted[e.Op.ID]
+		refused := demoted[e.Op.ID] || unattributed(e)
 		if !gated(e.Op.Kind) {
 			if !refused {
 				admitted = append(admitted, e)
@@ -186,6 +188,20 @@ func (g *Gate) Admit(ctx context.Context, projectID string, entries []Entry) (ad
 		}
 	}
 	return admitted, suggestions
+}
+
+// unattributed reports a governed operation (a store write or a governed
+// context operation) with no pusher, read from a segment the server did not
+// write: it takes effect nowhere.
+func unattributed(e Entry) bool {
+	if e.PushedBy != (platstore.Pusher{}) || e.Writer == Writer {
+		return false
+	}
+	if gated(e.Op.Kind) {
+		return true
+	}
+	_, governed := governedContext(e.Op)
+	return governed
 }
 
 // admits decides one store write. An operation with no pusher takes effect

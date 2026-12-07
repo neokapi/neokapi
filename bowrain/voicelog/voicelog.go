@@ -12,8 +12,11 @@
 // profile tables.
 //
 // A profile is workspace-wide: its row is the newest version, in the order
-// the server accepted the writes, whose author may manage voice in every bound
-// project. A newer version by someone who may not stays a suggestion.
+// the server accepted the writes, that the review gate admitted. The gate
+// judges a voice write once, when the server accepts it: a write by someone
+// who may not manage voice in every bound project then is a suggestion, and
+// stays one (termslog.RecordVerdicts). A fold resolves no permission, so a
+// later change of a member's role changes no row.
 package voicelog
 
 import (
@@ -26,7 +29,6 @@ import (
 	"strings"
 	"time"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -88,6 +90,9 @@ type Folded struct {
 	// has kept or dropped, by project id, and SuggestedBy names who made each.
 	Suggestions map[string][]workspace.Op
 	SuggestedBy map[string]platstore.Pusher
+	// Recorded names every profile an admitted write put or removed: what
+	// the logs give an account of. Replace deletes the row of nothing else.
+	Recorded map[string]bool
 }
 
 // candidate is one project's last word on a profile: the revision it holds,
@@ -111,12 +116,10 @@ func (l *Log) Fold(ctx context.Context, q storage.Runner) (*Folded, error) {
 	out := &Folded{Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{}}
 	g := l.gate(q)
 	candidates := map[string][]candidate{}
-	var bound []string
 	for _, p := range projects {
 		if p.Key == "" {
 			continue
 		}
-		bound = append(bound, p.ID)
 		key := workspace.ProjectKey(p.Key)
 		rd, err := termslog.ReadGated(ctx, l.Content.LedgerReadsOn(q), g, p.ID, key)
 		if err != nil {
@@ -144,26 +147,15 @@ func (l *Log) Fold(ctx context.Context, q storage.Runner) (*Folded, error) {
 			}
 		}
 	}
+	out.Recorded = map[string]bool{}
 	for _, id := range slices.Sorted(maps.Keys(candidates)) {
+		out.Recorded[id] = true
+		// Every candidate is a write the gate admitted when the server
+		// accepted it, judged then against every bound project
+		// (termslog.RecordVerdicts); the newest stands.
 		cs := candidates[id]
 		slices.SortFunc(cs, newer)
-		win := -1
-		for i, c := range cs {
-			if mayManageVoiceIn(ctx, g, c.entry, bound) {
-				win = i
-				break
-			}
-		}
-		if win < 0 {
-			continue
-		}
-		for _, c := range cs[:win] {
-			if c.entry.Op.ID != cs[win].entry.Op.ID {
-				out.Suggestions[c.project] = append(out.Suggestions[c.project], c.entry.Op)
-				out.SuggestedBy[c.entry.Op.ID] = c.entry.PushedBy
-			}
-		}
-		w := cs[win]
+		w := cs[0]
 		if w.removed {
 			continue
 		}
@@ -214,38 +206,26 @@ func newer(a, b candidate) int {
 	return strings.Compare(b.project, a.project)
 }
 
-// mayManageVoiceIn reports whether the author of an operation may manage
-// voice in every bound project, since a profile applies across the workspace.
-// An operation with no pusher takes effect only from the server's own
-// segment.
-func mayManageVoiceIn(ctx context.Context, g *termslog.Gate, e termslog.Entry, bound []string) bool {
-	if e.PushedBy == (platstore.Pusher{}) {
-		return e.Writer == termslog.Writer
-	}
-	if e.PushedBy.Tool != "" || e.PushedBy.UserID == "" || g == nil || g.Project == nil {
-		return false
-	}
-	for _, p := range bound {
-		perms, err := g.Project(ctx, p, e.PushedBy.UserID)
-		if err != nil || !perms.Has(platauth.PermManageVoice) {
-			return false
-		}
-	}
-	return true
-}
-
 // Materialize brings the workspace's voice rows to what its projects' logs
 // fold to, on the transaction store is bound to, after seeding what the rows
-// hold and no log does (Seed). The caller holds the workspace's voice lock.
+// hold and no log does: the legacy rows (Seed), and every current row no log
+// records (SeedRows). The caller holds the workspace's voice lock.
+//
+// Every path that switches a workspace to rows folded from its logs goes
+// through here, so a profile written directly while a project was unbound
+// reaches the logs before the first Replace.
 func (l *Log) Materialize(ctx context.Context, store *platvoice.PostgresVoiceStore) error {
 	if err := l.Seed(ctx, store); err != nil {
+		return err
+	}
+	if err := l.SeedRows(ctx, store); err != nil {
 		return err
 	}
 	f, err := l.Fold(ctx, store.Runner())
 	if err != nil {
 		return err
 	}
-	return store.Replace(ctx, f.Profiles)
+	return store.Replace(ctx, f.Profiles, f.Recorded)
 }
 
 // MaterializeStore is Materialize on a transaction of its own that holds the

@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -41,6 +43,20 @@ func (r LedgerReads) ListContextObjects(ctx context.Context, projectID, dir stri
 // GetContextObject returns one of the project's objects.
 func (r LedgerReads) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
 	return getContextObject(ctx, r.q, projectID, name)
+}
+
+// ProjectWorkspace returns the id of the workspace a project is filed under,
+// empty for a project it does not hold.
+func (r LedgerReads) ProjectWorkspace(ctx context.Context, projectID string) (string, error) {
+	var ws string
+	err := r.q.QueryRowContext(ctx, `SELECT workspace_id FROM projects WHERE id = $1`, projectID).Scan(&ws)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the workspace of project %s: %w", projectID, err)
+	}
+	return ws, nil
 }
 
 // LedgerReads is the ledger reads run on the push's own transaction.

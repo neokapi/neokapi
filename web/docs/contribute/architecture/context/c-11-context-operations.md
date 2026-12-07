@@ -382,20 +382,32 @@ in its own segment, as the rows hold them (`termslog` seeding):
   concept no log mentions. The venue's id stands, since bindings and decisions
   name it.
 
+A seeded operation carries only what a row holds. A log's version of a
+concept can be another project's, or a write the gate refused, and the
+venue's own segment would make it stand where its author could not. So when a
+concept's row and folded version differ, and seeding would widen the concept
+or put it in another project, the concept is a conflict.
+
 Seeding again records nothing. A row it cannot account for, such as two
 concepts a checkout's copy matches equally, keeps the workspace writing its
 rows directly. The venue logs the reason, and the rebuild route answers 409
-with it.
+with it. The rows writer refuses to delete a row no log recorded
+(`ErrUnrecorded`), for terms and voice alike.
 
-Each operation passes the one policy function at fold time, under its recorded
-actor and that member's role where the write lands: the project for a term or
-a voice profile, the workspace for a widening. A person who may make the
-write writes with effect. Any other write, a pushed one included, folds in as
-a suggestion until a person keeps or drops it (`projector.KeepSuggestion`,
-`projector.DropSuggestion`). Every reader of the venue's log reads it through
-this gate (`termslog.ReadGated`): the terms rows, the governing context, the
-decision context, impact and navigation. A concept several projects hold
-changes only for someone who may manage terms in all of them.
+Each operation passes the one policy function once, when the venue accepts
+it, under its recorded actor and that member's role where the write lands:
+the project for a term, every project a concept applies in for a put of a
+shared concept, every bound project for a voice profile, and the workspace
+for a widening. A person who may make the write writes with effect. Any
+other write, a pushed one included, is a suggestion until a person keeps or
+drops it (`projector.KeepSuggestion`, `projector.DropSuggestion`). The venue
+records each refusal as a verdict in the same transaction
+(`termslog.RecordVerdicts`). Every reader of the venue's log reads it through
+the gate (`termslog.ReadGated`): the terms rows, the governing context, the
+decision context, impact and navigation. The gate honours the recorded
+verdicts and resolves no permission, so a role changed later changes nothing
+an earlier write did. An operation accepted before verdicts were recorded
+stands as it was accepted.
 
 The gate also decides a governing context operation (a keep, a drop, an
 edit, an import, a widening, a reset) by the same function, with the
@@ -426,9 +438,12 @@ keyed by its name slug within the workspace, as a checkout keys it, and applies
 across the workspace. A write is checked against the rows, recorded
 (`voicewrite.Apply`), and folded (`projector.FoldVoice`) through the same gate.
 `voicelog.Log` writes the rows and their versions. A profile's row is the
-newest version, in accepted order, whose author may manage voice in every bound
-project; a newer one stands as a suggestion. A profile the rows held before any
-log did is seeded into each bound project's log as the venue's own write.
+newest version, in accepted order, that the gate admitted; a write by someone
+who may not manage voice in every bound project stands as a suggestion. A
+profile the rows hold that no log records, whether kept from before profile
+ids were slugs or written while a project of the workspace was unbound, is
+seeded into each bound project's log as the venue's own write before the rows
+are first replaced.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
 from the log (`projector.SettingsAsOf`). Pinned collections are settings, and

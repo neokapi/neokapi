@@ -61,7 +61,7 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *platvoice.PostgresVoiceStore
 	}
 	vs, err := platvoice.NewPostgresVoiceStore(db)
 	require.NoError(t, err)
-	return cs, vs, &voicelog.Log{WorkspaceID: ws, Content: cs, Gate: &termslog.Gate{Project: rolePermissions}}
+	return cs, vs, &voicelog.Log{WorkspaceID: ws, Content: cs, Gate: fixtureGate}
 }
 
 var lastOpID string
@@ -85,10 +85,19 @@ func pushOp(t *testing.T, cs *bstore.PostgresStore, projectID, member string, op
 	op.ID = nextOpID()
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
-	require.NoError(t, cs.PutContextObjects(t.Context(), projectID, platstore.Pusher{UserID: member},
-		[]platstore.ContextObject{{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}}))
+	// As the server accepts a push: the gate judges it on the same
+	// transaction (termslog.RecordVerdicts).
+	require.NoError(t, cs.PutContextObjectsThen(t.Context(), projectID, platstore.Pusher{UserID: member},
+		[]platstore.ContextObject{{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}},
+		func(ctx context.Context, q bstore.Runner) error {
+			_, err := termslog.RecordVerdicts(ctx, q, fixtureGate, projectID, []string{op.ID})
+			return err
+		}))
 	return op
 }
+
+// fixtureGate is the review gate of fixture's read model.
+var fixtureGate = &termslog.Gate{Project: rolePermissions}
 
 func house(desc string) *coreprofile.VoiceProfile {
 	return &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: desc}

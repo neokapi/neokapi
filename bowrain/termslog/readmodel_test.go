@@ -30,7 +30,7 @@ func nextOpID() string {
 }
 
 // pushOp stores one operation in a project's log as a segment pushed by
-// member, as a push from a checkout lands it.
+// member, as a push from a checkout lands it, judged by the fixture's gate.
 func pushOp(t *testing.T, cs *bstore.PostgresStore, projectID, member string) func(workspace.Op, error) {
 	return func(op workspace.Op, err error) {
 		t.Helper()
@@ -38,9 +38,24 @@ func pushOp(t *testing.T, cs *bstore.PostgresStore, projectID, member string) fu
 		op.ID = nextOpID()
 		data, err := workspace.EncodeSegment([]workspace.Op{op})
 		require.NoError(t, err)
-		require.NoError(t, cs.PutContextObjects(t.Context(), projectID, platstore.Pusher{UserID: member},
-			[]platstore.ContextObject{{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}}))
+		accept(t, cs, fixtureGate, projectID, platstore.Pusher{UserID: member},
+			platstore.ContextObject{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}, op.ID)
 	}
+}
+
+// fixtureGate is the review gate of fixture's recorder.
+var fixtureGate = &termslog.Gate{Project: rolePermissions, Workspace: workspacePermissions}
+
+// accept stores one segment of a project's log as the server accepts a push:
+// with, on the same transaction, the gate's verdict on the operations it
+// holds (termslog.RecordVerdicts).
+func accept(t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject, ids ...string) {
+	t.Helper()
+	require.NoError(t, cs.PutContextObjectsThen(t.Context(), projectID, pushedBy, []platstore.ContextObject{obj},
+		func(ctx context.Context, q bstore.Runner) error {
+			_, err := termslog.RecordVerdicts(ctx, q, g, projectID, ids)
+			return err
+		}))
 }
 
 // rows reads the workspace's terms as the store holds them: each concept's
@@ -94,8 +109,8 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	op.ID = nextOpID()
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
-	require.NoError(t, cs.PutContextObjects(ctx, "p-a", platstore.Pusher{UserID: "ann", Tool: "agent"},
-		[]platstore.ContextObject{{Name: workspace.SegmentName("kapitool", op.ID), Data: data}}))
+	accept(t, cs, fixtureGate, "p-a", platstore.Pusher{UserID: "ann", Tool: "agent"},
+		platstore.ContextObject{Name: workspace.SegmentName("kapitool", op.ID), Data: data}, op.ID)
 	materialize()
 	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "p-a"}}, rows(t, tb), "neither suggestion changed a row")
 	folded, err := rec.Fold(ctx, cs.DB())

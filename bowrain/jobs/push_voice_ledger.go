@@ -35,13 +35,31 @@ type pushVoiceLedger struct {
 	// model of the logs, on the push's transaction (voicewrite.Projection).
 	log   *voicelog.Log
 	voice *voicepg.PostgresVoiceStore
+	// verdicts records the review gate's verdict on the operations a write
+	// stored, on the push's transaction (PushStores.Verdicts).
+	verdicts func(ctx context.Context, projectID string, fresh []string) error
 }
 
 var _ voicewrite.Projection = (*pushVoiceLedger)(nil)
+var _ voicewrite.Judger = (*pushVoiceLedger)(nil)
 
-// project2 binds the voice read model of the pushed project's workspace, when
-// the push's stores offer it.
+// Judge implements voicewrite.Judger.
+func (l *pushVoiceLedger) Judge(ctx context.Context, projectID string, opIDs []string) error {
+	if l.verdicts == nil {
+		return nil
+	}
+	return l.verdicts(ctx, projectID, opIDs)
+}
+
+// bindProjection binds the voice read model of the pushed project's
+// workspace, and the review gate that judges the writes, when the push's
+// stores offer them.
 func (l *pushVoiceLedger) bindProjection(st PushStores, workspaceID string) {
+	if st.Verdicts != nil {
+		l.verdicts = func(ctx context.Context, projectID string, fresh []string) error {
+			return st.Verdicts(ctx, projectID, workspaceID, fresh)
+		}
+	}
 	vs, ok := st.Voice.(*voicepg.PostgresVoiceStore)
 	if !ok || st.VoiceLog == nil || workspaceID == "" {
 		return

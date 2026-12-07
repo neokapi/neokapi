@@ -32,7 +32,7 @@ import (
 //   - a concept the rows hold for the whole workspace that no log widens or
 //     narrows is widened;
 //   - a project-scoped concept is put in each project of its scope whose log
-//     does not mention it, as the logs hold it;
+//     does not mention it, as the row holds it;
 //   - a relation no log mentions is put in each project where both of its
 //     concepts stand;
 //   - a concept only a log holds whose terms match one concept no log
@@ -40,7 +40,12 @@ import (
 //
 // Every seeded operation is in the server's own segment with no pusher, which
 // the review gate admits, and records the rows as they are, so seeding again
-// records nothing. A row the logs cannot account for this way is a conflict:
+// records nothing. A seeded operation carries only what a row holds, never a
+// version a log holds: a log's version may be another project's, or a write
+// the gate refused, and the server's own segment would make it stand where
+// its author could not. So a concept whose row and folded version differ,
+// when seeding would spread it (widen it, or put it in another project), is
+// a conflict. A row the logs cannot account for this way is a conflict too:
 // the rows are kept as written and the workspace's writes keep going to them.
 
 // ErrUnaccounted refuses a fold that would lose or duplicate what the rows
@@ -216,20 +221,36 @@ func planSeed(held sqlterms.Projection, f *Folded) *seedPlan {
 				widen(c.ID)
 			}
 		case termscope.Workspace(c):
-			if !f.scopeTouched[c.ID] {
-				widen(c.ID)
+			if f.scopeTouched[c.ID] {
+				continue
 			}
+			if version, ok := folded[c.ID]; ok && !rowIsVersion(pc, version, f) {
+				plan.conflicts = append(plan.conflicts, differs(c.ID, "widening it"))
+				continue
+			}
+			widen(c.ID)
 		default:
 			version, ok := folded[c.ID]
 			if !ok {
 				// Every log that mentions it deleted it.
 				continue
 			}
+			var targets []string
 			for _, p := range termscope.Projects(c) {
 				if slices.Contains(f.bound, p) && !touchedIn[p] {
-					plan.put(p, version.Stream, version.Concept)
-					hold(p, c.ID)
+					targets = append(targets, p)
 				}
+			}
+			if len(targets) == 0 {
+				continue
+			}
+			if !rowIsVersion(pc, version, f) {
+				plan.conflicts = append(plan.conflicts, differs(c.ID, "putting it in "+strings.Join(targets, ",")))
+				continue
+			}
+			for _, p := range targets {
+				plan.put(p, pc.Stream, c)
+				hold(p, c.ID)
 			}
 		}
 	}
@@ -265,12 +286,14 @@ func planSeed(held sqlterms.Projection, f *Folded) *seedPlan {
 					break
 				}
 				// A concept in force across the workspace stands in every
-				// project; its log holds it so the relation can.
-				version := end
-				if v, held := folded[end.Concept.ID]; held {
-					version = v
+				// project; its log holds it, as the row holds it, so the
+				// relation can.
+				if v, held := folded[end.Concept.ID]; held && !rowIsVersion(end, v, f) {
+					plan.conflicts = append(plan.conflicts, differs(end.Concept.ID, "putting it in "+p+" for relation "+rel.ID))
+					ok = false
+					break
 				}
-				plan.put(p, version.Stream, version.Concept)
+				plan.put(p, end.Stream, end.Concept)
 				hold(p, end.Concept.ID)
 			}
 			if ok {
@@ -292,6 +315,35 @@ func planSeed(held sqlterms.Projection, f *Folded) *seedPlan {
 		}
 	}
 	return plan
+}
+
+// rowIsVersion reports whether a concept's row holds the version the logs
+// fold it to: the row was written from that version (its revision names the
+// version's operation at the row's scope), or it says the same thing.
+func rowIsVersion(row, version sqlterms.ProjectedConcept, f *Folded) bool {
+	scope := "workspace"
+	if !termscope.Workspace(row.Concept) {
+		scope = strings.Join(termscope.Projects(row.Concept), ",")
+	}
+	if op := f.winners[row.Concept.ID]; op != "" && row.Revision == revision(op, scope) {
+		return true
+	}
+	return terms.SameConcept(unscoped(row.Concept), unscoped(version.Concept))
+}
+
+// unscoped is a concept less where it applies.
+func unscoped(c terms.Concept) terms.Concept {
+	termscope.Limit(&c)
+	if len(c.Properties) == 0 {
+		c.Properties = nil
+	}
+	return c
+}
+
+// differs is the conflict of a concept whose row and folded version differ,
+// which seeding would spread by doing what.
+func differs(id, doing string) string {
+	return fmt.Sprintf("concept %s holds another version in the rows than in the logs; %s would spread a version no row holds", id, doing)
 }
 
 // Conflicts lists what the rows hold that folding the logs would lose or

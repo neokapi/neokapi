@@ -955,6 +955,7 @@ func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []context
 		objects: objects,
 		cache:   s.contextLogs.project(st.project.ID),
 		project: st.project.ID,
+		gate:    s.projectGate(st.project.ID),
 		actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: st.reader.Name},
 		member:  st.member,
 	}

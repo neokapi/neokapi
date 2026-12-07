@@ -180,7 +180,7 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	}
 	objects, _ := s.contextObjects()
 	log := &contextLog{
-		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
+		objects: objects, cache: s.contextLogs.project(projectID), project: projectID, gate: s.projectGate(projectID),
 		member: ledgerMemberOf(c), nameOf: s.displayName,
 	}
 	if _, err := log.Record(ctx, op); err != nil {

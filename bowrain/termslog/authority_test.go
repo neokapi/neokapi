@@ -27,22 +27,28 @@ func authorityFixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresSt
 	cs, tb := fixture(t)
 	rec := &termslog.Log{
 		WorkspaceID: "ws-harbour", Content: cs,
-		Permissions: func(_ context.Context, projectID, userID string) (platauth.Permission, error) {
-			switch {
-			case userID == "ann", userID == "pm":
-				return platauth.PermAll, nil
-			case userID == "pa" && projectID == "p-a":
-				return platauth.PermAll, nil
-			}
-			return platauth.PermViewContent, nil
-		},
-		WorkspacePermissions: workspacePermissions,
+		Permissions: authorityPermissions, WorkspacePermissions: workspacePermissions,
 	}
 	return cs, tb.WithRecorder(rec), rec
 }
 
+// authorityPermissions are authorityFixture's project permissions.
+func authorityPermissions(_ context.Context, projectID, userID string) (platauth.Permission, error) {
+	switch {
+	case userID == "ann", userID == "pm":
+		return platauth.PermAll, nil
+	case userID == "pa" && projectID == "p-a":
+		return platauth.PermAll, nil
+	}
+	return platauth.PermViewContent, nil
+}
+
+// authorityGate is authorityFixture's review gate.
+var authorityGate = &termslog.Gate{Project: authorityPermissions, Workspace: workspacePermissions}
+
 // store puts one operation in a project's log as a segment named under writer
-// (with the pusher's id after it) and pushed by pushedBy, with id.
+// (with the pusher's id after it) and pushed by pushedBy, with id, as the
+// server accepts it: judged by authorityFixture's gate.
 func store(t *testing.T, cs *bstore.PostgresStore, projectID, writer string, pushedBy platstore.Pusher, id string) func(workspace.Op, error) {
 	return func(op workspace.Op, err error) {
 		t.Helper()
@@ -50,8 +56,8 @@ func store(t *testing.T, cs *bstore.PostgresStore, projectID, writer string, pus
 		op.ID = id
 		data, err := workspace.EncodeSegment([]workspace.Op{op})
 		require.NoError(t, err)
-		require.NoError(t, cs.PutContextObjects(t.Context(), projectID, pushedBy,
-			[]platstore.ContextObject{{Name: workspace.SegmentName(writer+pushedBy.UserID, id), Data: data}}))
+		accept(t, cs, authorityGate, projectID, pushedBy,
+			platstore.ContextObject{Name: workspace.SegmentName(writer+pushedBy.UserID, id), Data: data}, id)
 	}
 }
 

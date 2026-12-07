@@ -50,6 +50,14 @@ type Ledger interface {
 	Put(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error
 }
 
+// Judger is a ledger whose venue judges the operations a write records once,
+// when it stores them, and records what its review gate refuses
+// (termslog.RecordVerdicts). Apply asks it right after each Put, on the same
+// transaction, so no operation is stored without its judgment.
+type Judger interface {
+	Judge(ctx context.Context, projectID string, opIDs []string) error
+}
+
 // ContextObjectReader reads a project's ledger objects.
 type ContextObjectReader interface {
 	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
@@ -488,6 +496,15 @@ func (l *segmentLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 			obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, op.ID), Data: data}
 			if err := l.ledger.Put(ctx, p.ID, l.pushedBy, obj); err != nil {
 				return nil, fmt.Errorf("record the voice profile write in project %s: %w", p.ID, err)
+			}
+			if j, ok := l.ledger.(Judger); ok {
+				ids := make([]string, 0, len(segment))
+				for _, s := range segment {
+					ids = append(ids, s.ID)
+				}
+				if err := j.Judge(ctx, p.ID, ids); err != nil {
+					return nil, fmt.Errorf("judge the voice profile write in project %s: %w", p.ID, err)
+				}
 			}
 		}
 		out[i] = op

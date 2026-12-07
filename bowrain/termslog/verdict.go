@@ -207,11 +207,28 @@ func (g *Gate) Refuses(ctx context.Context, projectID string, pushedBy platstore
 //
 // A permission that cannot be resolved fails the call rather than demote the
 // operation, since a verdict is never taken back.
+//
+// A store write needs its permission beyond its own project too, since the
+// workspace shares one terms store and one set of voice profiles: a voice
+// write needs manage_voice in every bound project of the workspace, and a
+// put of a concept needs manage_terms in every project the concept applies
+// in. The gate judges this here, once, against the workspace as it stands
+// when the write is accepted, and no later fold judges it again.
 func RecordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID string, fresh []string) (int, error) {
+	return recordVerdicts(ctx, q, g, projectID, fresh, nil)
+}
+
+// recordVerdicts is RecordVerdicts with the workspace a write reaches read
+// once for several projects' verdicts on one write (RecordTerms). A nil wr
+// reads it for this call.
+func recordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID string, fresh []string, wr *workspaceReach) (int, error) {
 	if g == nil || len(fresh) == 0 {
 		return 0, nil
 	}
 	reads := bstore.LedgerReadsAt(q)
+	if wr == nil {
+		wr = &workspaceReach{g: g, q: q}
+	}
 	raw, err := reads.ContextKey(ctx, projectID)
 	if err != nil || raw == "" {
 		return 0, err
@@ -238,6 +255,9 @@ func RecordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID st
 			continue
 		}
 		refused, err := g.refuses(e, byID, perm, wsPerm)
+		if err == nil && !refused {
+			refused, err = wr.refuses(ctx, projectID, e)
+		}
 		if err != nil {
 			return 0, fmt.Errorf("termslog: decide operation %s: %w", workspace.ShortOpID(e.Op.ID), err)
 		}

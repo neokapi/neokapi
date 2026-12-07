@@ -41,12 +41,21 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 			voice := vs.Bind(tx).InWorkspace(wsID)
 			// Every read the write makes runs on this transaction, never a
 			// second pooled connection.
+			log := s.voiceLog(wsID, cs)
+			gate := s.workspaceGate(wsID)
+			if log.GateOn != nil {
+				gate = log.GateOn(tx)
+			}
 			ledger := &workspaceVoiceLedger{wsID: wsID, reads: cs.LedgerReadsOn(tx),
 				put: func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
 					_, err := applier.PutContextObjects(ctx, projectID, pushedBy, []platstore.ContextObject{obj})
 					return err
 				},
-				log: s.voiceLog(wsID, cs), voice: voice}
+				judge: func(ctx context.Context, projectID string, opIDs []string) error {
+					_, err := termslog.RecordVerdicts(ctx, tx, gate, projectID, opIDs)
+					return err
+				},
+				log: log, voice: voice}
 			var err error
 			res, err = voicewrite.Apply(ctx, voice, ledger, w)
 			return err
@@ -59,6 +68,15 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 			put: func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
 				return objects.PutContextObjects(ctx, projectID, pushedBy, []platstore.ContextObject{obj})
 			}}
+		// The logs live in PostgreSQL apart from the voice rows: the verdict
+		// is recorded right after the operations, on the content store.
+		if cs, ok := postgresContentStore(s.ContentStore); ok {
+			gate := s.workspaceGate(wsID)
+			ledger.(*workspaceVoiceLedger).judge = func(ctx context.Context, projectID string, opIDs []string) error {
+				_, err := termslog.RecordVerdicts(ctx, cs.DB(), gate, projectID, opIDs)
+				return err
+			}
+		}
 	}
 	return voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, w)
 }
@@ -190,6 +208,9 @@ type workspaceVoiceLedger struct {
 	wsID  string
 	reads voiceLedgerReads
 	put   func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error
+	// judge records the review gate's verdict on the operations a write
+	// stored in a project (termslog.RecordVerdicts).
+	judge func(ctx context.Context, projectID string, opIDs []string) error
 	// log and voice, when set, keep the workspace's voice rows as a read
 	// model of the logs, on the write's transaction (voicewrite.Projection).
 	log   *voicelog.Log
@@ -268,4 +289,15 @@ func (l *workspaceVoiceLedger) Find(ctx context.Context, p voicewrite.Project, o
 // Put implements voicewrite.Ledger.
 func (l *workspaceVoiceLedger) Put(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
 	return l.put(ctx, projectID, pushedBy, obj)
+}
+
+var _ voicewrite.Judger = (*workspaceVoiceLedger)(nil)
+
+// Judge implements voicewrite.Judger: the review gate judges the write once,
+// on the write's transaction, and records what it refuses.
+func (l *workspaceVoiceLedger) Judge(ctx context.Context, projectID string, opIDs []string) error {
+	if l.judge == nil {
+		return nil
+	}
+	return l.judge(ctx, projectID, opIDs)
 }
