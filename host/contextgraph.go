@@ -330,7 +330,7 @@ func blessingDelta(ctx context.Context, scope contextgraph.Scope, blocks blockst
 			d.Nodes = append(d.Nodes, contextgraph.BlockNode(scope, contextgraph.Block{
 				ContentKey: b.Hash,
 				BlockID:    b.ID,
-				Document:   b.Properties.File,
+				Document:   b.Document,
 			}))
 		}
 		d.Edges = append(d.Edges, contextgraph.BlessesEdge(scope, gu, b.Hash))
@@ -339,28 +339,42 @@ func blessingDelta(ctx context.Context, scope contextgraph.Scope, blocks blockst
 }
 
 // blocksByDocumentAndID indexes the block cache by the pair a unit-state record
-// names its block with. Where two blocks in one document share a structural key
-// the first in store order wins, so a rebuild resolves the same way twice.
-func blocksByDocumentAndID(ctx context.Context, blocks blockstore.Store) (map[[2]string]*blockstore.Block, error) {
+// names its block with: the document and the unit key (Key, else Name, else
+// id), which a store that lists its units indexes (blockstore.UnitLister). A
+// store without it is indexed by each block's id. Where two blocks in one
+// document share a unit key the first in store order wins, so a rebuild
+// resolves the same way twice.
+func blocksByDocumentAndID(ctx context.Context, blocks blockstore.Store) (map[[2]string]blockstore.UnitBlock, error) {
+	index := map[[2]string]blockstore.UnitBlock{}
+	add := func(u blockstore.UnitBlock) {
+		if u.Unit == "" {
+			return
+		}
+		key := documentUnitKey(u.Document, u.Unit)
+		if _, taken := index[key]; !taken {
+			index[key] = u
+		}
+	}
+	if ul, ok := blocks.(blockstore.UnitLister); ok {
+		if err := ul.BlockUnits(ctx, func(u blockstore.UnitBlock) error { add(u); return nil }); err != nil {
+			return nil, fmt.Errorf("list block units: %w", err)
+		}
+		return index, nil
+	}
+
 	sess, err := blocks.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("open block store session: %w", err)
 	}
 	defer func() { _ = sess.Rollback() }()
-
-	index := map[[2]string]*blockstore.Block{}
 	for b, err := range sess.Blocks(blockstore.BlockFilter{}) {
 		if err != nil {
 			return nil, fmt.Errorf("stream blocks: %w", err)
 		}
-		if b == nil || b.ID == "" {
+		if b == nil {
 			continue
 		}
-		key := documentUnitKey(b.Properties.File, b.ID)
-		if _, taken := index[key]; taken {
-			continue
-		}
-		index[key] = b
+		add(blockstore.UnitBlock{Document: b.Properties.File, Unit: b.ID, Hash: b.Hash, ID: b.ID})
 	}
 	return index, nil
 }

@@ -1534,6 +1534,11 @@ func (w *WorkStore) DocumentKey(ctx context.Context, path string) (key string, f
 	}
 }
 
+// Checkout is the id of the checkout whose view this handle reads, the value
+// unit_view.checkout and document.checkout hold for it. A query that joins the
+// ledger's tables to another store's (projectdb.DB.Join) narrows to it.
+func (w *WorkStore) Checkout() string { return w.checkout }
+
 // DocumentPaths returns the documents this checkout knows as key to current
 // path.
 func (w *WorkStore) DocumentPaths(ctx context.Context) (map[string]string, error) {

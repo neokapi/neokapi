@@ -30,7 +30,7 @@ import (
 // stamped by THIS version, not the binary version: a CLI and a desktop built
 // from different releases with the same extraction semantics share one cache
 // instead of endlessly invalidating each other's.
-const BlockStoreSchemaVersion = "2026-10-30.1"
+const BlockStoreSchemaVersion = "2026-12-07.1"
 
 // SourceStamp records the identity of one source file at extract time: its
 // content hash plus the (size, mtime) fast-path pair, so drift detection only
@@ -229,6 +229,8 @@ func ExtractToBlockStore(
 		}
 	}
 
+	ip, indexed := sess.(blockstore.IndexedPutter)
+
 	stamps := make(map[string]SourceStamp, len(files))
 	// What each document held, for identity resolution below. Gathered here
 	// because this is the one pass that reads every source file: asking again
@@ -276,7 +278,21 @@ func ExtractToBlockStore(
 			// and it is not recoverable from the block itself, because the
 			// store is keyed by content and holds no document rows.
 			kb.Properties.File = rf.Relative
-			if perr := sess.PutBlock(collection, kb); perr != nil {
+			var perr error
+			if indexed {
+				// The unit a decision names the block by and the revisions its
+				// basis is graded against, which the wire block does not carry.
+				// The project's source language is the one `kapi status` reads
+				// a basis under (state.ReadSource).
+				perr = ip.PutIndexedBlock(collection, kb, blockstore.BlockIndex{
+					Unit:            b.UnitKey(),
+					SourceRevisions: b.SourceRevisions(pctx.SourceLocale),
+					SourceHash:      model.ComputeContentHash(b.SourceText()),
+				})
+			} else {
+				perr = sess.PutBlock(collection, kb)
+			}
+			if perr != nil {
 				_ = sess.Rollback()
 				return stats, fmt.Errorf("write block from %q: %w", rf.Relative, perr)
 			}

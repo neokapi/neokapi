@@ -139,7 +139,9 @@ operation log and the graph copy, whose node ids carry the project) is in
 caller names a capability (`Blocks()`, `Memory()`, `Terms()`, `Work()`,
 `History()`) rather than a file. `projectdb.DB.Join` attaches the context store
 beside the projection on one read-only connection, so a question spanning both
-files is one query. A write spanning both is two transactions, which is why the
+files is one query. The block cache indexes each block by its document, the
+unit key a decision names it by and its source revisions, which is what lets
+the map grade a project's decisions in one such query. A write spanning both is two transactions, which is why the
 decision ledger and the content memory, whose pairing must be atomic, share a
 pool.
 

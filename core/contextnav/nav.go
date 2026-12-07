@@ -263,6 +263,9 @@ type Sources struct {
 	Decisions DecisionIndex
 	// Health counts stale approvals and blocks awaiting review per file.
 	Health HealthIndex
+	// HealthUnavailable says why a venue that grades decisions cannot grade
+	// them now, when Health is nil for that reason.
+	HealthUnavailable string
 	// Governance resolves the governing context before and after a proposed
 	// change, for impact.
 	Governance GovernanceResolver
@@ -337,14 +340,24 @@ func (s Sources) collectionsAt(point string) []string {
 // blockByKey reads one block by its content key through the catalog, with the
 // collection it is stored under.
 func blockByKey(ctx context.Context, cat blockstore.Catalog, key string) (*blockstore.Block, string, error) {
-	listed, _, err := cat.ListBlocks(ctx, blockstore.ListQuery{Hashes: []string{key}, Limit: 1})
+	l, err := listedByKey(ctx, cat, key)
 	if err != nil {
 		return nil, "", err
 	}
-	if len(listed) == 0 {
-		return nil, "", fmt.Errorf("%w: block %s", ErrNotFound, key)
+	return l.Block, l.Collection, nil
+}
+
+// listedByKey is blockByKey with the unit key the store indexed the block by
+// (blockstore.Listed.UnitOf), which is the key a decision names it with.
+func listedByKey(ctx context.Context, cat blockstore.Catalog, key string) (blockstore.Listed, error) {
+	listed, _, err := cat.ListBlocks(ctx, blockstore.ListQuery{Hashes: []string{key}, Limit: 1})
+	if err != nil {
+		return blockstore.Listed{}, err
 	}
-	return listed[0].Block, listed[0].Collection, nil
+	if len(listed) == 0 {
+		return blockstore.Listed{}, fmt.Errorf("%w: block %s", ErrNotFound, key)
+	}
+	return listed[0], nil
 }
 
 // blockItem describes a block for a list. collection is the collection the

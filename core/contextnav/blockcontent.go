@@ -197,8 +197,8 @@ func (n *nav) decisionsOnConcept(ctx context.Context, keys []string, uses int) (
 	}
 	units := make([]BlockUnit, 0, len(rows))
 	for _, r := range rows {
-		if r.Block.Properties.File != "" && r.Block.ID != "" {
-			units = append(units, BlockUnit{Document: r.Block.Properties.File, Unit: r.Block.ID})
+		if unit := r.UnitOf(); r.Block.Properties.File != "" && unit != "" {
+			units = append(units, BlockUnit{Document: r.Block.Properties.File, Unit: unit})
 		}
 	}
 	var ds []Decision
