@@ -3,6 +3,7 @@ package blockstore_test
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -372,10 +373,11 @@ func TestSearchBlockText_Limit(t *testing.T) {
 	assert.Equal(t, uncapped[0].Hash, capped[0].Hash, "the cap keeps the first hits, in order")
 }
 
-// A term used in more blocks than one candidate page holds is found in every
-// one of them. The occurrence graph counts uses from this answer, and a fixed
-// cap reported a common term as used in exactly 5,000 blocks (#4063).
-func TestSearchBlockText_ReadsEveryCandidatePage(t *testing.T) {
+// seedBerths stores uses blocks whose text holds "berth", each padded to about
+// two kilobytes so a search that kept them would show in the heap, and one
+// block that does not.
+func seedBerths(t *testing.T, uses int) blockstore.Store {
+	t.Helper()
 	bs, cs, projectID := newPGStore(t)
 	ctx := t.Context()
 	require.NoError(t, cs.CreateCollection(ctx, &platstore.Collection{
@@ -383,10 +385,10 @@ func TestSearchBlockText_ReadsEveryCandidatePage(t *testing.T) {
 	}))
 	require.NoError(t, cs.StoreItem(ctx, projectID, "main", &platstore.Item{Name: "page.md", CollectionID: "pages"}))
 
-	const uses = 10_100 // past two page boundaries
+	padding := strings.Repeat("The vessel waits for the pilot at the quay. ", 45)
 	blocks := make([]*model.Block, 0, uses+1)
 	for i := range uses {
-		b := model.NewRunsBlock(fmt.Sprintf("b%05d", i), []model.Run{model.TextR(fmt.Sprintf("Reserve a berth at line %d", i))})
+		b := model.NewRunsBlock(fmt.Sprintf("b%05d", i), []model.Run{model.TextR(fmt.Sprintf("Reserve a berth at line %d. %s", i, padding))})
 		b.Translatable = true
 		blocks = append(blocks, b)
 	}
@@ -394,21 +396,68 @@ func TestSearchBlockText_ReadsEveryCandidatePage(t *testing.T) {
 	other.Translatable = true
 	blocks = append(blocks, other)
 	require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", "page.md", blocks))
+	return bs
+}
 
-	pg, ok := bs.(blockstore.TextSearcher)
-	require.True(t, ok)
-	hits, err := pg.SearchBlockText(ctx, "berth", blockstore.TextSearchOptions{})
-	require.NoError(t, err)
-	assert.Len(t, hits, uses)
-	seen := map[string]bool{}
-	for _, h := range hits {
-		assert.False(t, seen[h.Hash], "block %s found twice", h.Hash)
-		seen[h.Hash] = true
-	}
+// heapInUse is the live heap after a collection.
+func heapInUse() uint64 {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return m.HeapAlloc
+}
 
-	limited, err := pg.SearchBlockText(ctx, "berth", blockstore.TextSearchOptions{Limit: 10})
+// A term used in more blocks than a candidate page holds is visited in every
+// one of them, and the visit holds one page at a time. The occurrence graph
+// counts uses from this visit, and a fixed cap reported a common term as used
+// in exactly 5,000 blocks (#4063).
+func TestEachBlockText_VisitsEveryUseInFlatMemory(t *testing.T) {
+	const uses = 10_100 // past many page boundaries
+	bs := seedBerths(t, uses)
+
+	visited := 0
+	var early, late uint64
+	seen := make(map[string]bool, uses)
+	err := blockstore.EachText(t.Context(), bs, "berth", blockstore.TextSearchOptions{}, func(h blockstore.TextHit) error {
+		require.False(t, seen[h.Block.ID], "block %s visited twice", h.Block.ID)
+		seen[h.Block.ID] = true
+		visited++
+		switch visited {
+		case 1_000:
+			early = heapInUse()
+		case uses:
+			late = heapInUse()
+		}
+		return nil
+	})
 	require.NoError(t, err)
-	assert.Len(t, limited, 10, "Limit is the only bound on the answer")
+	assert.Equal(t, uses, visited)
+	// Kept blocks would add about 2 KB each, over 15 MiB between the samples.
+	assert.Less(t, int64(late)-int64(early), int64(6<<20),
+		"the visit holds a page of blocks, not every hit (heap %d MiB at hit 1,000, %d MiB at the last)", early>>20, late>>20)
+}
+
+// A search that returns hits stops at its limit and at MaxTextHits, and says
+// when the needle matched more.
+func TestSearchTextPage_StopsAtTheCeiling(t *testing.T) {
+	const uses = blockstore.MaxTextHits + 50
+	bs := seedBerths(t, uses)
+	ctx := t.Context()
+
+	page, err := blockstore.SearchTextPage(ctx, bs, "berth", blockstore.TextSearchOptions{Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, page.Hits, 10)
+	assert.True(t, page.Truncated)
+
+	page, err = blockstore.SearchTextPage(ctx, bs, "berth", blockstore.TextSearchOptions{Limit: uses * 2})
+	require.NoError(t, err)
+	assert.Len(t, page.Hits, blockstore.MaxTextHits, "no limit lifts the ceiling")
+	assert.True(t, page.Truncated)
+
+	page, err = blockstore.SearchTextPage(ctx, bs, "mooring", blockstore.TextSearchOptions{Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, page.Hits, 1)
+	assert.False(t, page.Truncated, "a complete answer is not truncated")
 }
 
 // Every text in the corpus is found by a search for itself. This is the "never
