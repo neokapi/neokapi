@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,7 +20,7 @@ import (
 	"github.com/neokapi/neokapi/core/safeio"
 )
 
-// FileNotePropertyKey is the layer.Properties key used to surface a
+// FileNotePropertyKey is the layer.Properties key that surfaces a
 // file-level <note> parsed from an XLIFF 2 <file>. One key is written per
 // note, combining category + id so multiple notes coexist:
 //
@@ -110,7 +111,7 @@ func (r *Reader) Read(ctx context.Context) <-chan model.PartResult {
 func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
-	// across CLI/server/WASM — see core/safeio).
+	// across CLI/server/WASM; see core/safeio).
 	content, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("xliff2: reading: %w", err)}
@@ -163,9 +164,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	// One pair of builders for the whole document. Unit ids are unique within a
 	// <file> per the spec and the file id opens every path, so the name's ordinal
-	// is reserved for documents that break that rule — and the id's separation is
-	// what keeps such a document addressable at all, since a block store keys on
-	// (source document, id) and the spec's guarantee stops at the <file>.
+	// is reserved for documents that break that rule. The id's separation keeps
+	// such a document addressable: a block store keys on (source document, id),
+	// and the spec's guarantee stops at the <file>.
 	var names model.NameBuilder
 	var ids model.IDBuilder
 
@@ -199,7 +200,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 		// Stash the source etree.Document AND original bytes on the
 		// first file's layer so the writer's round-trip mode can patch
-		// it in place — yielding byte-equal output for unmodified
+		// it in place, yielding byte-equal output for unmodified
 		// inputs (verbatim passthrough of Original) and minimal diffs
 		// for modified ones. Only on the first file (single-file XLIFF
 		// is the common case; multi-file falls back to generation mode
@@ -246,7 +247,7 @@ const PropUnitName = "unit-name"
 
 // unitName builds a unit's structural name: the enclosing <file> id, every
 // enclosing <group> id, then the unit's own id. XLIFF already states where a
-// unit lives, and that address does not move when a sibling unit is deleted —
+// unit lives, and that address does not move when a sibling unit is deleted,
 // unlike a count of units seen so far.
 func unitName(names *model.NameBuilder, scope []string, unitID string) string {
 	return names.Name(model.StructuralPath(append(append([]string{}, scope...), unitID)...))
@@ -308,6 +309,7 @@ func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit 
 	ids.Assign(block)
 	recordUnitNameAttr(block, attrValue(unit, "name"))
 	readUnitMetadata(unit, block)
+	readUnitSizeRestriction(unit, block)
 
 	// Unit-level <notes>: store as note-N properties (preserves order).
 	if notesEl := unit.SelectElement("notes"); notesEl != nil {
@@ -337,9 +339,9 @@ func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit 
 
 	// Collect explicit segment ids first so synthesized ids for
 	// unkeyed elements don't collide with them. xliff2 makes the id
-	// attribute optional on <segment>/<ignorable>, so a unit can have
-	// an unkeyed <ignorable> immediately followed by an explicit
-	// <segment id="s2"> — without this guard our synthesized "s2" for
+	// attribute optional on <segment>/<ignorable>. A unit can have an
+	// unkeyed <ignorable> immediately followed by an explicit
+	// <segment id="s2">. Without this guard our synthesized "s2" for
 	// the ignorable would shadow the real segment in srcByID lookups.
 	explicitIds := make(map[string]bool)
 	for _, child := range unit.ChildElements() {
@@ -406,7 +408,7 @@ func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit 
 					Content: &Content{Inlines: tgtInlines},
 					// Mirror the source <ignorable> marker onto the
 					// target seg so the target segmentation overlay
-					// carries the same kind — downstream consumers
+					// carries the same kind: downstream consumers
 					// (e.g. the parity pseudo) must keep an
 					// <ignorable>'s target verbatim, never translate it.
 					Ignorable: child.Tag == "ignorable",
@@ -464,7 +466,7 @@ func parseInlines(parent *etree.Element) []Inline {
 			case "em":
 				out = append(out, Inline{Em: &Em{StartRef: attrValue(t, "startRef")}})
 			default:
-				// Unknown inline element (extension namespace?) — skip
+				// Unknown inline element (extension namespace?): skip
 				// silently. The source DOM still carries it for
 				// round-trip; this just means it won't surface to
 				// downstream tools that walk the IR.
@@ -477,7 +479,7 @@ func parseInlines(parent *etree.Element) []Inline {
 // appendText merges adjacent Text nodes so <cp> resolution doesn't
 // create text fragmentation. CR characters (0x0D) are preserved as-is:
 // they only reach the IR via numeric character references (`&#xD;` /
-// `&#x000D;`) on the input side — bare CR bytes were already normalized
+// `&#x000D;`) on the input side; bare CR bytes were already normalized
 // to LF by encoding/xml on parse per XML 1.0 §2.11. The writer's CR
 // escape (writeBytesCREscape) round-trips literal `\r` back to `&#13;`,
 // so preserving the entity-decoded `\r` in the IR keeps the
@@ -538,7 +540,7 @@ func parseMrkAttrs(el *etree.Element) MrkAttrs {
 // draws can start or end partway into a text run, once an edit has joined the
 // runs the marker once bounded.
 //
-// The marker itself contributes no run — an <mrk> wraps content rather than
+// The marker itself contributes no run: an <mrk> wraps content rather than
 // being content, which is why the model carries it stand-off rather than as a
 // run kind (see constructs.yaml meta.terminology, "not a run type"). Recording
 // where it sat is the only way its metadata survives the downconversion.
@@ -569,7 +571,7 @@ const (
 // generic model.Run sequence, and reports where each annotation marker sat in
 // run coordinates.
 //
-// The run downconversion is lossy by design — Run is a simpler abstraction, and
+// The run downconversion is lossy by design. Run is a simpler abstraction, and
 // the lossless path is the SegmentInlineAnnotation IR. Markers are the part that
 // must not be lost anyway: they carry a decision about specific characters (this
 // is a term, this must not be translated), and the model has somewhere to put
@@ -594,8 +596,8 @@ func inlinesToRunsWithMarks(inls []Inline) ([]model.Run, []markSpan) {
 
 // markWalker counts runs across the WHOLE sequence rather than per nesting
 // level, which is what lets an <sm> inside a <pc> pair with an <em> outside it.
-// Those are the spans XLIFF 2 has the pair shape for — a term running through a
-// paired code — so a walk that could not pair them would drop exactly the case
+// Those are the spans XLIFF 2 has the pair shape for (a term running through a
+// paired code), so a walk that could not pair them would drop exactly the case
 // they exist to express.
 type markWalker struct {
 	runs      []model.Run
@@ -883,12 +885,12 @@ const (
 	// elemTargetInject marks the position, immediately after a `</source>` whose
 	// `<segment>` holds no `<target>`, where the writer emits the one it is
 	// carrying. The XLIFF 2.0 content model is `<source>` then an optional
-	// `<target>` (xliff_core_2.0.xsd declares the pair as an xs:sequence), so a
-	// source-only extraction is a conforming document and so is the same
-	// document with targets — which is why the position has to be recorded on
-	// the way in: the skeleton can only substitute into elements the reader saw,
-	// and a run over a file with no `<target>` anywhere otherwise produces a
-	// translation that reaches the store and never the file. XLIFF 1.2 records
+	// `<target>` (xliff_core_2.0.xsd declares the pair as an xs:sequence). A
+	// source-only extraction is a conforming document, and so is the same
+	// document with targets. The position is recorded on the way in because the
+	// skeleton can only substitute into elements the reader saw. Without it, a
+	// run over a file with no `<target>` anywhere produces a translation that
+	// reaches the store and never the file. XLIFF 1.2 records
 	// the same position under `target-inject`.
 	elemTargetInject = "target-inject"
 	// elemTrgLangInject marks the position inside the `<xliff>` start tag where
@@ -900,7 +902,7 @@ const (
 )
 
 // elemPos tracks the byte position of a source or target element's inner
-// content, or — when start and end coincide — a position where the writer may
+// content, or, when start and end coincide, a position where the writer may
 // insert an element the source does not carry.
 type elemPos struct {
 	startOffset int    // byte offset after opening tag
@@ -996,6 +998,27 @@ type xliff2StreamState struct {
 	// unitPosStart is the index in elemPositions of the current unit's first
 	// position.
 	unitPosStart int
+
+	// profileStack holds the slr general profile each open <file> and
+	// <group> declares, outer to inner ("" where none), and unitProfile the
+	// one the open unit declares. unitSize is the unit's slr:sizeRestriction.
+	profileStack []string
+	unitProfile  string
+	unitSize     string
+}
+
+// generalProfile is the slr general profile in force for the open unit: its
+// own, else the nearest enclosing <group> or <file>.
+func (s *xliff2StreamState) generalProfile() string {
+	if s.unitProfile != "" {
+		return s.unitProfile
+	}
+	for _, p := range slices.Backward(s.profileStack) {
+		if p != "" {
+			return p
+		}
+	}
+	return ""
 }
 
 // parentTranslate returns the effective `translate` flag inherited
@@ -1088,6 +1111,7 @@ func (s *xliff2StreamState) handleStartElement(t xml.StartElement) {
 			}
 		}
 		s.translateStack = append(s.translateStack, fileTranslate)
+		s.profileStack = append(s.profileStack, "")
 		layer := &model.Layer{
 			ID:             "file-" + s.fileID,
 			Name:           s.fileID,
@@ -1114,6 +1138,7 @@ func (s *xliff2StreamState) handleStartElement(t xml.StartElement) {
 			groupTranslate = !strings.EqualFold(v, "no")
 		}
 		s.translateStack = append(s.translateStack, groupTranslate)
+		s.profileStack = append(s.profileStack, "")
 	case "unit":
 		s.inUnit = true
 		s.unitID = ""
@@ -1127,7 +1152,12 @@ func (s *xliff2StreamState) handleStartElement(t xml.StartElement) {
 		s.states = nil
 		s.meta = nil
 		s.metaGroups = nil
+		s.unitProfile = ""
+		s.unitSize = ""
 		for _, a := range t.Attr {
+			if a.Name.Local == "sizeRestriction" && isSizeRestrictionSpace(a.Name.Space) {
+				s.unitSize = a.Value
+			}
 			switch a.Name.Local {
 			case "id":
 				s.unitID = a.Value
@@ -1135,6 +1165,16 @@ func (s *xliff2StreamState) handleStartElement(t xml.StartElement) {
 				s.unitName = a.Value
 			case "translate":
 				s.unitTranslate = a.Value
+			}
+		}
+	case "profiles":
+		if isSizeRestrictionSpace(t.Name.Space) {
+			if p := attrValueXML(t, "generalProfile"); p != "" {
+				if s.inUnit {
+					s.unitProfile = p
+				} else if n := len(s.profileStack); n > 0 {
+					s.profileStack[n-1] = p
+				}
 			}
 		}
 	case "metaGroup":
@@ -1201,6 +1241,9 @@ func (s *xliff2StreamState) handleEndElement(t xml.EndElement) {
 		if n := len(s.translateStack); n > 0 {
 			s.translateStack = s.translateStack[:n-1]
 		}
+		if n := len(s.profileStack); n > 0 {
+			s.profileStack = s.profileStack[:n-1]
+		}
 	case "group":
 		s.reader.emit(s.ctx, s.ch, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{}})
 		if n := len(s.groupIDs); n > 0 {
@@ -1208,6 +1251,9 @@ func (s *xliff2StreamState) handleEndElement(t xml.EndElement) {
 		}
 		if n := len(s.translateStack); n > 0 {
 			s.translateStack = s.translateStack[:n-1]
+		}
+		if n := len(s.profileStack); n > 0 {
+			s.profileStack = s.profileStack[:n-1]
 		}
 	case "unit":
 		if s.inUnit {
@@ -1287,6 +1333,9 @@ func (s *xliff2StreamState) emitUnit() {
 		block.AddNote(&model.NoteAnnotation{Text: note})
 	}
 	maps.Copy(block.Properties, s.meta)
+	if s.unitSize != "" {
+		applySizeRestriction(block, s.generalProfile(), s.unitSize)
+	}
 	// The streaming skeleton path tracks at most one target locale.
 	trgLang := model.LocaleID(s.trgLang)
 	var tgtSegs []seg
@@ -1492,7 +1541,7 @@ func (r *Reader) skelRef(id string) {
 }
 
 func (r *Reader) skelFlush() {
-	// no-op: nothing is buffered — each text write goes straight through
+	// no-op: nothing is buffered; each text write goes straight through
 }
 
 // isXliffExtraAttrLegacy is the legacy streaming-path equivalent of
