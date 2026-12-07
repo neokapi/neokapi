@@ -1169,6 +1169,8 @@
   },
   "explore": {
     "title": "Explore",
+    "share": "Share",
+    "openOnWeb": "Open on web",
     "pickTitle": "Explore a project",
     "pickHint": "Shows the map of another project",
     "searchPlaceholder": "Find a term",

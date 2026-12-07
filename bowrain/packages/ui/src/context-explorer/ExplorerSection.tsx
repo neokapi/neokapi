@@ -39,6 +39,7 @@ import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ContextHub } from "../context-hub/shell/ContextHub";
 import { PinButton } from "./PinButton";
+import { ShareButton } from "./ShareButton";
 import { createRestContextSource, withProjectNavigation } from "./restContextSource";
 
 /** The workspace is where the reader already is; everything below it moves. */
@@ -156,12 +157,21 @@ export function ExplorerSection({
     </ToggleGroup>
   );
 
-  // A term's page offers to preview a change to it.
+  // Every page offers its link; a term's page also offers to preview a change
+  // to it.
   const actionsFor = (subject: NavItem) => (
     <>
       {focusActions?.(subject)}
       {project && !source && subject.ref.id && (
         <PinButton projectId={project.id} target={subject.ref} />
+      )}
+      {project && !source && (
+        <ShareButton
+          workspace={ws}
+          projectId={project.id}
+          target={subject.ref}
+          title={subject.ref.label || subject.text || undefined}
+        />
       )}
       {subject.ref.kind === "concept" && client.impact && (
         <Button

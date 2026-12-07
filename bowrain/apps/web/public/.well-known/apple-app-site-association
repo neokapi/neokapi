@@ -7,6 +7,17 @@
           {
             "/": "/auth/callback",
             "comment": "Sign-in redirect for the Bowrain mobile app"
+          },
+          {
+            "/": "/*/context/explorer",
+            "?": { "web": "1" },
+            "exclude": true,
+            "comment": "Open on web from the app: stays in the browser"
+          },
+          {
+            "/": "/*/context/explorer",
+            "?": { "project": "?*" },
+            "comment": "Explore pages, opened in the app on the same page"
           }
         ]
       }

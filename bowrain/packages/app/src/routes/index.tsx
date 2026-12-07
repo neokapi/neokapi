@@ -375,6 +375,10 @@ const workspaceRoute = createRoute({
       const [fetchedUser, fetchedWorkspaces] = await Promise.all([userPromise, workspacesPromise]);
 
       if (!fetchedUser) {
+        // A link into a workspace (an Explore page someone shared) opens again
+        // after sign-in: the server's callback redirects to this path.
+        const here = `${window.location.pathname}${window.location.search}`;
+        document.cookie = `bowrain_return_path=${encodeURIComponent(here)}; path=/; max-age=600; SameSite=Lax`;
         window.location.href = "/api/v1/auth/login";
         await new Promise(() => {});
         throw new Error("unreachable");
