@@ -127,6 +127,12 @@ type Gate struct {
 	// Workspace resolves a member's permissions on the workspace, which a
 	// widening needs, since it lands in every project.
 	Workspace func(ctx context.Context, userID string) (platauth.Permission, error)
+	// Unguarded is the gate of a server with no members to resolve
+	// permissions for (no auth store): the route that accepted a write is all
+	// the authority there is, so a person's write is admitted. A tool's
+	// write, and one with no pusher outside the server's own segment, are
+	// still refused.
+	Unguarded bool
 }
 
 // gated reports whether an operation kind writes a store the gate governs.
@@ -142,13 +148,16 @@ func gated(kind string) bool {
 // Operations that write no governed store pass as they are.
 //
 // The gate judges an operation once, when the server accepts it, and records
-// what it refuses as a verdict (RecordVerdicts). Admit reads those verdicts
-// and resolves no permission, so a later change of a member's role never
-// changes what an operation accepted earlier did. An operation accepted
-// before verdicts were recorded stands as it was accepted. The one judgment
-// Admit makes itself needs no permission: an operation with no pusher takes
-// effect only from the server's own segment.
-func (g *Gate) Admit(_ context.Context, _ string, entries []Entry) (admitted []Entry, suggestions []workspace.Op) {
+// that it did (a judgement, ReadJudged) and what it refused (a verdict):
+// RecordVerdicts. Admit reads those records and resolves no permission, so a
+// later change of a member's role never changes what an operation accepted
+// earlier did. It fails closed: a governed operation takes effect only once a
+// judgement names it and no verdict does, and one no judgement names yet
+// (accepted before judgements were recorded, until BackfillJudgements judges
+// it) stands as a suggestion. An operation the server wrote itself, in its
+// own segment with no pusher, takes effect; one with no pusher in any other
+// segment takes effect nowhere.
+func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry, suggestions []workspace.Op) {
 	var verdicts []workspace.Op
 	for _, e := range entries {
 		if e.Op.Kind == workspace.OpGateVerdict && trustedVerdict(e) {
@@ -165,7 +174,7 @@ func (g *Gate) Admit(_ context.Context, _ string, entries []Entry) (admitted []E
 			}
 			continue
 		}
-		refused := demoted[e.Op.ID] || unattributed(e)
+		refused := demoted[e.Op.ID] || unattributed(e) || (needsJudgement(e) && !judged[e.Op.ID])
 		if !gated(e.Op.Kind) {
 			if !refused {
 				admitted = append(admitted, e)
@@ -194,14 +203,7 @@ func (g *Gate) Admit(_ context.Context, _ string, entries []Entry) (admitted []E
 // context operation) with no pusher, read from a segment the server did not
 // write: it takes effect nowhere.
 func unattributed(e Entry) bool {
-	if e.PushedBy != (platstore.Pusher{}) || e.Writer == Writer {
-		return false
-	}
-	if gated(e.Op.Kind) {
-		return true
-	}
-	_, governed := governedContext(e.Op)
-	return governed
+	return e.PushedBy == (platstore.Pusher{}) && e.Writer != Writer && Governed(e.Op)
 }
 
 // admits decides one store write. An operation with no pusher takes effect

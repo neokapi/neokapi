@@ -55,6 +55,9 @@ func (wr *workspaceReach) load(ctx context.Context, projectID string) error {
 
 // may reports whether user holds perm in every project of projects.
 func (wr *workspaceReach) may(ctx context.Context, user string, perm platauth.Permission, projects []string) (bool, error) {
+	if wr.g.Unguarded {
+		return true, nil
+	}
 	if wr.g.Project == nil {
 		return false, nil
 	}
@@ -115,10 +118,10 @@ func (wr *workspaceReach) refuses(ctx context.Context, projectID string, e Entry
 	case projector.KindTerms:
 		change, err := projector.TermsChangeOf(ctx, GatedReader(bstore.LedgerReadsAt(wr.q), projectID, nil), e.Op)
 		if err != nil {
-			// A write whose change cannot be read puts no concept any fold
-			// applies, so it reaches no other project; the gate's judgment in
-			// its own project stands.
-			return false, nil //nolint:nilerr // an unreadable change reaches nothing, which is no error of the push
+			// Where a write lands cannot be judged when what it puts cannot be
+			// read: the gate refuses it, so it stands as a suggestion and is
+			// never admitted.
+			return true, nil //nolint:nilerr // an unreadable change is refused, which is no error of the push
 		}
 		if len(change.PutConcepts) == 0 {
 			return false, nil

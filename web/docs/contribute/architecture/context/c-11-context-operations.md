@@ -400,14 +400,20 @@ the project for a term, every project a concept applies in for a put of a
 shared concept, every bound project for a voice profile, and the workspace
 for a widening. A person who may make the write writes with effect. Any
 other write, a pushed one included, is a suggestion until a person keeps or
-drops it (`projector.KeepSuggestion`, `projector.DropSuggestion`). The venue
-records each refusal as a verdict in the same transaction
-(`termslog.RecordVerdicts`). Every reader of the venue's log reads it through
-the gate (`termslog.ReadGated`): the terms rows, the governing context, the
-decision context, impact and navigation. The gate honours the recorded
-verdicts and resolves no permission, so a role changed later changes nothing
-an earlier write did. An operation accepted before verdicts were recorded
-stands as it was accepted.
+drops it (`projector.KeepSuggestion`, `projector.DropSuggestion`). In the
+same transaction the venue records a judgement naming every operation it
+judged, admitted or refused, and a verdict naming each refusal
+(`termslog.RecordVerdicts`). Judgements sit beside the log, where no route
+reaches them, so a checkout never pulls or pushes one. Every reader of the
+venue's log reads it through the gate (`termslog.ReadGated`): the terms rows,
+the governing context, the decision context, impact and navigation. The gate
+reads the recorded judgements and verdicts and resolves no permission, so a
+role changed later changes nothing an earlier write did. It fails closed: a
+governed operation no judgement names is a suggestion, and one whose change
+cannot be read is refused. The server's own operations, in its segment with
+no pusher, need no judgement. At start the venue judges, once, every
+operation accepted before judgements were recorded
+(`termslog.BackfillJudgements`).
 
 The gate also decides a governing context operation (a keep, a drop, an
 edit, an import, a widening, a reset) by the same function, with the

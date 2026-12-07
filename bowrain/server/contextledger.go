@@ -245,18 +245,27 @@ func (l *contextLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 
 // put stores one segment of the log, and with it, on the same transaction,
 // the review gate's verdict on the operations it holds (termslog.RecordVerdicts):
-// the gate judges an operation once, when the server accepts it. A log with
-// no gate, or a store that offers no transaction to judge on, stores the
-// segment alone.
+// the gate judges an operation once, when the server accepts it. A segment
+// with no governed operation needs no judgement. One with a governed
+// operation is refused (errUnjudged) by a log with no gate, or over a store
+// that offers no transaction to record the judgement on: it would be stored
+// unjudged.
 func (l *contextLog) put(ctx context.Context, obj platstore.ContextObject, ops []workspace.Op) error {
 	pusher := l.member.pusher()
+	governed := slices.ContainsFunc(ops, termslog.Governed)
 	js, ok := l.objects.(judgedObjectStore)
-	if l.gate == nil || !ok {
+	if !governed {
 		return l.objects.PutContextObjects(ctx, l.project, pusher, []platstore.ContextObject{obj})
+	}
+	if l.gate == nil {
+		return errUnjudged
 	}
 	gate, err := l.gate(ctx)
 	if err != nil {
 		return err
+	}
+	if !ok {
+		return putJudgedApart(ctx, l.objects, gate, l.project, pusher, obj, ops)
 	}
 	ids := make([]string, 0, len(ops))
 	for _, op := range ops {
@@ -267,6 +276,32 @@ func (l *contextLog) put(ctx context.Context, obj platstore.ContextObject, ops [
 		return err
 	})
 }
+
+// putJudgedApart stores a segment of governed operations on a store that
+// offers no transaction to judge on (SQLite): the review gate judges them
+// first (termslog.JudgeBatch), the segment is stored, and then the judgement,
+// as the server's own. Should the second write fail, the operations stand
+// unjudged, and the gate folds an unjudged operation as a suggestion.
+func putJudgedApart(ctx context.Context, cos platstore.ContextObjectStore, gate *termslog.Gate, projectID string, pusher platstore.Pusher, obj platstore.ContextObject, ops []workspace.Op) error {
+	if len(ops) == 0 {
+		return cos.PutContextObjects(ctx, projectID, pusher, []platstore.ContextObject{obj})
+	}
+	judgement, err := termslog.JudgeBatch(ctx, cos, gate, projectID, ops[0].Project, pusher, ops)
+	if err != nil {
+		return err
+	}
+	if err := cos.PutContextObjects(ctx, projectID, pusher, []platstore.ContextObject{obj}); err != nil {
+		return err
+	}
+	if len(judgement) == 0 {
+		return nil
+	}
+	return cos.PutContextObjects(ctx, projectID, platstore.Pusher{}, judgement)
+}
+
+// errUnjudged refuses to store a governed operation the review gate cannot
+// judge as it is stored.
+var errUnjudged = errors.New("the review gate cannot judge this governed operation as it is stored, so it is not recorded")
 
 // projectGate is the review gate of a project, resolved when a log records.
 func (s *Server) projectGate(projectID string) func(ctx context.Context) (*termslog.Gate, error) {

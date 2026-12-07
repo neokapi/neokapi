@@ -12,6 +12,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -151,6 +152,82 @@ func TestGate_ASharedConceptIsJudgedWhereItLandsOnAcceptance(t *testing.T) {
 	assert.True(t, workspace.Demoted(demoted)[id], "the verdict was recorded when the write was accepted")
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
 	assert.Equal(t, map[string][2]string{"c-pier": {"approved", "p-a,p-b"}}, rows(t, tb))
+}
+
+// A governed operation no judgement names folds as a suggestion, fail
+// closed, until the backfill judges it with the gate as it stands. The
+// backfill records each judgement once: a second run records nothing. An
+// operation the server wrote itself needs no judgement.
+func TestGate_AnUnjudgedOperationIsASuggestionUntilTheBackfillJudgesIt(t *testing.T) {
+	cs, tb := fixture(t)
+	ctx := managerCtx(t)
+	rec := tb.RecorderOf().(*termslog.Log)
+	planted := func(user, id string, c terms.Concept) {
+		t.Helper()
+		op, err := putIn(keyA, c)
+		require.NoError(t, err)
+		op.ID = id
+		data, err := workspace.EncodeSegment([]workspace.Op{op})
+		require.NoError(t, err)
+		// Stored as a server stored operations before it judged them.
+		require.NoError(t, cs.PutContextObjects(ctx, "p-a", platstore.Pusher{UserID: user},
+			[]platstore.ContextObject{{Name: workspace.SegmentName("kapi"+user, id), Data: data}}))
+	}
+	planted("ann", nextOpID(), concept("c-berth", "berth"))
+	banned := concept("c-quay", "quay")
+	banned.Terms[0].Status = model.TermForbidden
+	planted("vi", nextOpID(), banned)
+	server, err := putIn(keyA, concept("c-server", "bollard"))
+	require.NoError(t, err)
+	server.ID = nextOpID()
+	require.NoError(t, termslog.AppendServerSegment(ctx, cs.DB(), "p-a", []workspace.Op{server}))
+
+	f, err := rec.Fold(ctx, cs.DB())
+	require.NoError(t, err)
+	held := map[string]bool{}
+	for _, pc := range f.Concepts {
+		held[pc.Concept.ID] = true
+	}
+	assert.Equal(t, map[string]bool{"c-server": true}, held, "only the server's own operation takes effect unjudged")
+	assert.Len(t, f.Suggestions["p-a"], 2, "an unjudged operation is a suggestion")
+
+	gate := func(string) *termslog.Gate { return fixtureGate }
+	require.NoError(t, termslog.BackfillJudgements(ctx, cs.DB(), gate))
+	judged, err := cs.ListContextObjects(ctx, "p-a", bstore.JudgedDir)
+	require.NoError(t, err)
+	require.NoError(t, termslog.BackfillJudgements(ctx, cs.DB(), gate))
+	again, err := cs.ListContextObjects(ctx, "p-a", bstore.JudgedDir)
+	require.NoError(t, err)
+	assert.Equal(t, judged, again, "a second backfill records nothing")
+
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "p-a"}, "c-server": {"approved", "p-a"}}, rows(t, tb),
+		"the manager's write is admitted, the viewer's stays a suggestion")
+}
+
+// A write whose change cannot be read when it is accepted cannot be judged
+// where it lands: the gate refuses it.
+func TestGate_AnUnreadableWriteIsRefused(t *testing.T) {
+	cs, _ := fixture(t)
+	ctx := managerCtx(t)
+	blob := []byte("not a list of steps")
+	address := workspace.BlobAddress(blob)
+	op := workspace.Op{Project: keyA, Kind: projector.KindTerms, Payload: []byte(`{"blob":"` + address + `"}`), At: time.Now().UTC(), ID: nextOpID()}
+	data, err := workspace.EncodeSegment([]workspace.Op{op})
+	require.NoError(t, err)
+	require.NoError(t, cs.PutContextObjectsThen(ctx, "p-a", platstore.Pusher{UserID: "ann"}, []platstore.ContextObject{
+		{Name: workspace.BlobObjectName(address), Data: blob},
+		{Name: workspace.SegmentName("kapiann", op.ID), Data: data},
+	}, func(ctx context.Context, q bstore.Runner) error {
+		n, err := termslog.RecordVerdicts(ctx, q, fixtureGate, "p-a", []string{op.ID})
+		assert.Equal(t, 1, n, "the verdict names the unreadable write")
+		return err
+	}))
+	rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), fixtureGate, "p-a", keyA)
+	require.NoError(t, err)
+	for _, e := range rd.Admitted {
+		assert.NotEqual(t, op.ID, e.Op.ID, "an operation the gate could not judge is never admitted")
+	}
 }
 
 // Replace never deletes a row no log recorded: it refuses, and the row stays.

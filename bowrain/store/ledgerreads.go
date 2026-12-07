@@ -8,6 +8,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
 // LedgerReads is the reads a write makes to record itself on a project's
@@ -44,6 +45,13 @@ func (r LedgerReads) ListContextObjects(ctx context.Context, projectID, dir stri
 func (r LedgerReads) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
 	return getContextObject(ctx, r.q, projectID, name)
 }
+
+// JudgedDir holds the server's judgements of a project's operations, beside
+// the context layout (storeutil.JudgedDir).
+const JudgedDir = storeutil.JudgedDir
+
+// JudgementObjectName is the object one judgement is kept in.
+func JudgementObjectName(id string) string { return storeutil.JudgementObjectName(id) }
 
 // ProjectWorkspace returns the id of the workspace a project is filed under,
 // empty for a project it does not hold.

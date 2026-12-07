@@ -284,7 +284,9 @@ func newTestWorkspace(t *testing.T) *workspace.Workspace {
 func pushedLogPulls(t *testing.T, open func(t *testing.T) workspace.Remote) {
 	ctx := t.Context()
 	a, b := newTestWorkspace(t), newTestWorkspace(t)
-	blob := []byte(strings.Repeat("rows ", 100))
+	// The blob is a readable terms.write body (a list of steps): a governed
+	// remote judges what an operation writes, and refuses one it cannot read.
+	blob := []byte("[" + strings.Repeat(`{"stream":"rows"},`, 99) + `{"stream":"rows"}]`)
 	address, err := a.PutBlob(ctx, blob)
 	require.NoError(t, err)
 	recorded, err := a.Record(ctx,

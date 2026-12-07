@@ -101,11 +101,26 @@ func (s *Server) voiceLog(wsID string, cs *bstore.PostgresStore) *voicelog.Log {
 // on a project, and on the workspace for a widening.
 func (s *Server) workspaceGate(wsID string) *termslog.Gate {
 	if s.AuthStore == nil {
-		return &termslog.Gate{}
+		return &termslog.Gate{Unguarded: true}
 	}
 	return &termslog.Gate{
 		Project:   termslog.MemberPermissions(s.AuthStore, wsID),
 		Workspace: termslog.WorkspaceRolePermissions(s.AuthStore, wsID),
+	}
+}
+
+// backfillJudgements judges every operation the logs hold that no judgement
+// names (termslog.BackfillJudgements). A failure is logged; the operations
+// it left stand as suggestions until the next start.
+func (s *Server) backfillJudgements() {
+	cs, ok := postgresContentStore(s.ContentStore)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := termslog.BackfillJudgements(ctx, cs.DB(), s.workspaceGate); err != nil {
+		slog.Error("judge the operations accepted before judgements were recorded", "error", err)
 	}
 }
 

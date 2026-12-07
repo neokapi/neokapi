@@ -380,7 +380,11 @@ func ReadGated(ctx context.Context, r ObjectReader, g *Gate, projectID string, k
 	if err != nil {
 		return nil, err
 	}
-	admitted, suggestions := g.Admit(ctx, projectID, entries)
+	judged, err := ReadJudged(ctx, r, projectID)
+	if err != nil {
+		return nil, err
+	}
+	admitted, suggestions := g.Admit(entries, judged)
 	by := map[string]platstore.Pusher{}
 	for _, e := range entries {
 		by[e.Op.ID] = e.PushedBy

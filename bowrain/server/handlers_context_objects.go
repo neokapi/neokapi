@@ -246,14 +246,28 @@ type judgedObjectStore interface {
 // gate refuses (termslog.RecordVerdicts), so no reader ever finds a refused
 // edit without its verdict.
 func (s *Server) putContextObjectsJudged(ctx context.Context, cos platstore.ContextObjectStore, projectID string, pusher platstore.Pusher, batch []platstore.ContextObject, fresh []workspace.Op) error {
-	js, ok := cos.(judgedObjectStore)
-	if !ok {
-		// acceptContextBatch accepted nothing a verdict would name.
-		return cos.PutContextObjects(ctx, projectID, pusher, batch)
-	}
 	gate, err := s.termsGate(ctx, projectID)
 	if err != nil {
 		return err
+	}
+	js, ok := cos.(judgedObjectStore)
+	if !ok {
+		// A store with no transaction to judge on: the judgement is
+		// recorded right after the push, and an operation whose judgement
+		// is lost stands as a suggestion.
+		var judgement []platstore.ContextObject
+		if len(fresh) > 0 {
+			if judgement, err = termslog.JudgeBatch(ctx, cos, gate, projectID, fresh[0].Project, pusher, fresh); err != nil {
+				return err
+			}
+		}
+		if err := cos.PutContextObjects(ctx, projectID, pusher, batch); err != nil {
+			return err
+		}
+		if len(judgement) == 0 {
+			return nil
+		}
+		return cos.PutContextObjects(ctx, projectID, platstore.Pusher{}, judgement)
 	}
 	ids := make([]string, 0, len(fresh))
 	for _, op := range fresh {
