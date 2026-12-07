@@ -137,8 +137,9 @@ type reviewScope struct {
 	root        string
 	// units holds the resolved content per target locale.
 	units map[string][]VerifyUnit
-	// blocks holds each unit's bilingual blocks, by unitKey.
-	blocks map[string]scopeBlocks
+	// blocks holds each unit's bilingual blocks, by source path, target path
+	// and locale.
+	blocks map[[3]string]scopeBlocks
 	fps    *contextFingerprints
 	docs   *DocumentIndex
 	loop   *loopWrites
@@ -169,7 +170,7 @@ func (a *App) newReviewScope(ctx context.Context, projectPath, sourceLang string
 	a.SourceLang = ResolveSourceLocale(sourceLang, proj.Defaults.SourceLanguage)
 	return &reviewScope{
 		app: a, projectPath: projectPath, proj: proj, root: root,
-		units: map[string][]VerifyUnit{}, blocks: map[string]scopeBlocks{},
+		units: map[string][]VerifyUnit{}, blocks: map[[3]string]scopeBlocks{},
 		loop: a.newLoopWrites(ctx, root),
 	}, nil
 }
@@ -196,7 +197,7 @@ func (s *reviewScope) unitsFor(locale string) ([]VerifyUnit, error) {
 
 // blocksOf returns a unit's bilingual blocks, read once.
 func (s *reviewScope) blocksOf(ctx context.Context, u VerifyUnit) ([]*model.Block, bool, error) {
-	key := u.SourcePath + "\x00" + u.DisplayPath + "\x00" + u.Locale
+	key := [3]string{u.SourcePath, u.DisplayPath, u.Locale}
 	if r, ok := s.blocks[key]; ok {
 		return r.blocks, r.missing, r.err
 	}
