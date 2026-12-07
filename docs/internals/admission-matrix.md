@@ -1,0 +1,93 @@
+# Authorization matrix
+
+The authorization matrix states who may write what into context state, and
+runs every statement against the real entry point. It lives in
+`bowrain/server/admission_*_test.go` and is the specification for the
+authorization redesign in issue #4112.
+
+## What a cell is
+
+A cell is one write: an entry point, a principal, the reach of the write's
+effect, and a backend.
+
+- **Entry points** are the rows of the route table, `matrixEntries`. Each row
+  names the routes or Go functions it drives (`Routes`), and a driver that makes
+  the write through the router, the push worker or the host function a client
+  calls.
+- **Principals** are viewer, translator, manager (who manages project A
+  through a project membership), workspace admin, narrowed token (the owner's
+  token scoped to `translate`), malformed-scope token, tool token, claim token,
+  unattributed, three forgeries (a segment under the server's writer name, a
+  pushed verdict, a payload actor that disagrees with the push stamp) and the
+  system.
+- **Reach** is own project, another project, a concept both projects hold,
+  or the workspace.
+- **Backends** are PostgreSQL, SQLite where the server supports it, and a
+  checkout's local store for kapi's entry points.
+
+Each cell expects one outcome: refused at the boundary, admitted as a
+suggestion, or admitted. `expectedOutcome` derives it from the row's fields
+and the policy, so no expectation is written by hand:
+
+- the effective permission is the role where the effect lands, intersected
+  with the token's scope, and an unreadable scope admits nothing;
+- a principal without the row's `Submit` permission is refused;
+- a person with the row's `Govern` permission at the reach is admitted;
+- anyone else gets a suggestion where the row `Demotes`, and a refusal where
+  it does not;
+- a tool never makes a governing write with effect (`contextop.PersonDecides`);
+- the server's writer name and its verdicts are refused to every client.
+
+## The invariant
+
+`verifyAdmission` runs after every cell, and `requireAdmission` is the form
+another test calls. It checks that:
+
+- every governed operation in a project's log is named by a verdict from the
+  server's own segment, or is permitted to its effective principal at its reach;
+- no pushed segment reads as the server's own;
+- every terms row and voice row a cell wrote traces to an admitted operation
+  in some log, and every setting equals what the admitted operations fold to.
+
+The system rows (settling, seeds, verdicts) also call `systemProvenance`:
+an operation the server wrote must say where it came from. A seed names its
+source; the row digest it will carry is not defined yet.
+
+Two drivers stand in for paths a client cannot reach directly. The push
+commit rows drain the queue through `env.drainAsDeployed`, which wires the
+worker with its review gate as the deployed worker runs. The pull row (L4)
+stores an unjudged operation with a direct `PutContextObjects` call, the way
+a seed or the SQLite path stores one, and pulls it into a checkout.
+
+`TestAdmissionMatrix_Summary` logs the size of the matrix and the gaps by
+redesign PR.
+
+## Gaps
+
+Some cells fail today. `matrixGaps` (`admission_gaps_test.go`) lists each with
+the redesign PR expected to close it. These are gaps in the server's
+authorization, not exemptions. A listed cell must still fail: when a change
+makes it pass, the test fails until the cell is deleted from the list and
+`matrixGapCeiling` is lowered. The ceiling only falls, so a passing cell never
+moves back onto the list.
+
+The full matrix, with every gap failing, is on the `authz-matrix-spec` branch.
+
+## Adding a write path
+
+1. Add a row to `matrixEntries`, or to the file for its family
+   (`admission_entries_push_test.go`, `_routes_`, `_system_`, `_local_`). Name
+   the router key, such as `POST /api/v1/:ws/concepts`, in `Routes`.
+2. Set `Submit`, `Govern`, `Demotes`, `Pushed`, `Claim`, `Reaches` and
+   `Backends` to the intended policy, not to what the code does today.
+3. Write the driver. It sets the cell up with `env.fixture`, makes the write
+   as `c.Principal` (`env.send` for a route, `env.pushOps` for a push),
+   reads what took effect, and returns `env.result`, which runs the invariant.
+   It fails the test only when it cannot set the cell up.
+4. Run `go test -tags fts5 ./server/ -run 'TestAdmissionMatrix$/<ID>'` from
+   `bowrain/`. Fix the entry point for each failing cell. A cell that a
+   redesign PR will close goes into `matrixGaps` with that PR's letter.
+
+`TestAdmissionMatrix_EveryWriteRouteHasARow` fails when a route in a
+context-writing family has no row. `matrixRoutesWithoutRow` lists the routes
+still waiting for one, and like the gap list it only shrinks.
