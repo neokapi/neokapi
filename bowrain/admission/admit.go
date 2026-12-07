@@ -62,7 +62,19 @@ type Batch struct {
 // a suggestion, and a judgement naming each governed operation admitted. The
 // caller commits tx. A refused append writes nothing and returns a
 // *contextop.AdmitError.
+//
+// An append whose effect can land beyond its project reads the other
+// projects' logs to work out where, so it holds the workspace's lock first
+// (ContextTx.LockWorkspace): no other such append changes the landing
+// between the reading and the writing. Every append then holds its
+// project's lock, always after the workspace's, so two appends never wait
+// on each other in opposite orders.
 func Admit(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, batch Batch) (contextop.Judged, error) {
+	if reachesBeyond(batch.Ops) {
+		if err := tx.LockWorkspace(ctx, project.ID); err != nil {
+			return contextop.Judged{}, err
+		}
+	}
 	if err := tx.LockContext(ctx, project.ID); err != nil {
 		return contextop.Judged{}, err
 	}
@@ -73,6 +85,19 @@ func Admit(ctx context.Context, tx platstore.ContextTx, p principal.Principal, p
 		Landing:      lt.landing,
 		SettingNames: lt.settingNames,
 	}, batch.Ops)
+}
+
+// reachesBeyond reports an append with an operation whose kind lands beyond
+// its project. A kind the registry does not list counts, so the append that
+// admission then refuses was locked as the widest would be.
+func reachesBeyond(ops []workspace.Op) bool {
+	for _, op := range ops {
+		rule, err := contextop.RuleOf(op.Kind)
+		if err != nil || rule.Reach != contextop.ReachProject {
+			return true
+		}
+	}
+	return false
 }
 
 // logTx is a project's log on the store's transaction (contextop.LogTx).

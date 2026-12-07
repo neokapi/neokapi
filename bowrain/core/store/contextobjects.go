@@ -161,6 +161,10 @@ type ContextTx interface {
 	// transactions that read the log and append to it run one after the
 	// other.
 	LockContext(ctx context.Context, projectID string) error
+	// LockWorkspace holds every log of projectID's workspace until the
+	// transaction ends, for an append whose effect can land beyond its
+	// project. A caller that takes both takes this one first.
+	LockWorkspace(ctx context.Context, projectID string) error
 	// WorkspaceProjects returns the projects of projectID's workspace that
 	// are not archived, projectID included, with the key each one's context
 	// is bound to (empty for an unbound one), in id order. A project in no

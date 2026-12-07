@@ -296,9 +296,15 @@ func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]p
 	return out, rows.Err()
 }
 
-// LockContext implements platstore.ContextTx: the transaction holds the
-// database's write lock from its first statement.
+// LockContext implements platstore.ContextTx. InContextTx begins every
+// context transaction immediate, so it holds the database's write lock, and
+// with it every project's log, from its first statement:
+// TestInContextTx_SerializesWriters pins that.
 func (contextTx) LockContext(context.Context, string) error { return nil }
+
+// LockWorkspace implements platstore.ContextTx, as LockContext does: the
+// database's write lock covers every log of every workspace.
+func (contextTx) LockWorkspace(context.Context, string) error { return nil }
 
 var (
 	_ platstore.ContextObjectStore = (*SQLiteStore)(nil)

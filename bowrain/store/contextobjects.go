@@ -341,6 +341,17 @@ func (t contextTx) LockContext(ctx context.Context, projectID string) error {
 	return nil
 }
 
+// LockWorkspace takes a transaction-scoped advisory lock keyed on the
+// project's workspace, or on the project itself when it is in none.
+func (t contextTx) LockWorkspace(ctx context.Context, projectID string) error {
+	if _, err := t.q.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('context_workspace:' || COALESCE(NULLIF(workspace_id, ''), 'project:' || id), 0))
+		   FROM projects WHERE id = $1`, projectID); err != nil {
+		return fmt.Errorf("lock the workspace of project %s: %w", projectID, err)
+	}
+	return nil
+}
+
 // WorkspaceProjects implements platstore.ContextTx.
 func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]platstore.ContextProject, error) {
 	rows, err := t.q.QueryContext(ctx, `
