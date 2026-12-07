@@ -16,11 +16,6 @@ import (
 // indexing every prefix.
 const trigramMin = 3
 
-// candidateLimit caps how many rows the index hands back before the caller
-// verifies them. It is deliberately generous: the caller filters to real
-// matches, so a low cap would silently lose occurrences rather than save work.
-const candidateLimit = 5000
-
 // SearchBlockText implements blockstore.TextSearcher over the FTS5 trigram
 // index on block_texts.
 //
@@ -47,9 +42,9 @@ func (k *cacheStore) SearchBlockText(ctx context.Context, needle string, opts bl
 	if len([]rune(lower)) >= trigramMin {
 		where = append(where, `bt.rowid IN (
 			SELECT rowid FROM block_texts_trigram
-			WHERE block_texts_trigram MATCH ? LIMIT ?
+			WHERE block_texts_trigram MATCH ?
 		)`)
-		args = append(args, ftsPhrase(lower), candidateLimit)
+		args = append(args, ftsPhrase(lower))
 	} else {
 		where = append(where, `bt.text_lower LIKE ? ESCAPE '\'`)
 		args = append(args, "%"+escapeLike(lower)+"%")

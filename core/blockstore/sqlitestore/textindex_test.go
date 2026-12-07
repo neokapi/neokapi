@@ -3,6 +3,7 @@ package sqlitestore
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -357,6 +358,27 @@ func TestEmptyNeedleMatchesNothing(t *testing.T) {
 	hits, err := blockstore.SearchText(t.Context(), store, "", blockstore.TextSearchOptions{})
 	require.NoError(t, err)
 	assert.Empty(t, hits)
+}
+
+// A term used in more blocks than any fixed candidate cap is found in every one
+// of them. The occurrence graph counts uses from this answer, so a cap here
+// would report a common term as used in exactly that many blocks (#4063).
+func TestSearchBlockTextReturnsEveryCandidate(t *testing.T) {
+	const uses = 6200
+	blocks := make([]*blockstore.Block, 0, uses+1)
+	for i := range uses {
+		blocks = append(blocks, textBlock(fmt.Sprintf("b%05d", i), fmt.Sprintf("Reserve a berth at line %d", i), nil))
+	}
+	blocks = append(blocks, textBlock("other", "No mooring term here", nil))
+	store := seedStore(t, map[string][]*blockstore.Block{"docs": blocks})
+
+	hits, err := blockstore.SearchText(t.Context(), store, "berth", blockstore.TextSearchOptions{})
+	require.NoError(t, err)
+	assert.Len(t, verifyHits(hits, "berth"), uses)
+
+	limited, err := blockstore.SearchText(t.Context(), store, "berth", blockstore.TextSearchOptions{Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, limited, 10, "Limit is the only bound on the answer")
 }
 
 // A contentless FTS5 index that has been fed a mismatched 'delete' reports

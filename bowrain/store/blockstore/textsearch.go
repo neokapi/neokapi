@@ -27,11 +27,12 @@ type pgStore struct {
 
 var _ blockstore.TextSearcher = (*pgStore)(nil)
 
-// candidateLimit caps how many blocks the candidate query hands back before
-// they are verified. It is deliberately generous: verification happens in Go
-// over the same text the scan reads, so a low cap would silently lose
-// occurrences rather than save work.
-const candidateLimit = 5000
+// candidatePage is how many candidate blocks one query hands back, and so how
+// many blocks one read fetches for verification. It bounds the size of a page,
+// never the size of the answer: SearchBlockText reads page after page, keyed on
+// the block id, until the candidates run out, so a term used in more blocks
+// than a page holds is still counted in full.
+const candidatePage = 5000
 
 // SearchBlockText implements blockstore.TextSearcher over the stored runs.
 //
@@ -66,63 +67,69 @@ func (s *pgStore) SearchBlockText(ctx context.Context, needle string, opts block
 		return nil, nil
 	}
 
-	ids, collections, err := s.textCandidates(ctx, needle, opts.Collection, wantSource, anyTarget, wantTargets, opts.Languages())
-	if err != nil {
-		return nil, err
-	}
-	if len(ids) == 0 {
-		return nil, nil
-	}
-
-	rows, err := s.opts.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
-		ProjectID: s.opts.ProjectID,
-		Stream:    s.opts.Stream,
-		IDs:       ids,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("bowrain/blockstore: read text candidates: %w", err)
-	}
-
 	lowerNeedle := strings.ToLower(needle)
 	var hits []blockstore.TextHit
-	for _, sb := range rows {
-		kb := toKBF(sb)
-		if kb == nil {
-			continue
+	after := ""
+	for {
+		ids, collections, err := s.textCandidates(ctx, needle, opts.Collection, after, wantSource, anyTarget, wantTargets, opts.Languages())
+		if err != nil {
+			return nil, err
 		}
-		// BlockTexts returns the source first and every other edition in key
-		// order, the order the scan reports them in, so one corpus answers one
-		// query the same way twice.
-		for _, bt := range blockstore.BlockTexts(kb) {
-			if !opts.Wants(bt.Locale) {
+		if len(ids) == 0 {
+			return hits, nil
+		}
+		after = ids[len(ids)-1]
+
+		rows, err := s.opts.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
+			ProjectID: s.opts.ProjectID,
+			Stream:    s.opts.Stream,
+			IDs:       ids,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("bowrain/blockstore: read text candidates: %w", err)
+		}
+		for _, sb := range rows {
+			kb := toKBF(sb)
+			if kb == nil {
 				continue
 			}
-			if !strings.Contains(strings.ToLower(bt.Text), lowerNeedle) {
-				continue
+			// BlockTexts returns the source first and every other edition in
+			// key order, the order the scan reports them in, so one corpus
+			// answers one query the same way twice.
+			for _, bt := range blockstore.BlockTexts(kb) {
+				if !opts.Wants(bt.Locale) {
+					continue
+				}
+				if !strings.Contains(strings.ToLower(bt.Text), lowerNeedle) {
+					continue
+				}
+				hits = append(hits, blockstore.TextHit{
+					Hash:       kb.Hash,
+					Collection: collections[sb.ID],
+					Locale:     bt.Locale,
+					Text:       bt.Text,
+					Block:      kb,
+				})
+				if opts.Limit > 0 && len(hits) >= opts.Limit {
+					return hits, nil
+				}
 			}
-			hits = append(hits, blockstore.TextHit{
-				Hash:       kb.Hash,
-				Collection: collections[sb.ID],
-				Locale:     bt.Locale,
-				Text:       bt.Text,
-				Block:      kb,
-			})
-			if opts.Limit > 0 && len(hits) >= opts.Limit {
-				return hits, nil
-			}
+		}
+		if len(ids) < candidatePage {
+			return hits, nil
 		}
 	}
-	return hits, nil
 }
 
-// textCandidates returns the ids of the blocks whose text may hold the needle,
-// and the collection each was stored under.
+// textCandidates returns one page of the ids of the blocks whose text may hold
+// the needle, in id order and after the id given (none for the first page), and
+// the collection each was stored under.
 //
 // Constant SQL fragments carrying $N tokens only; every value binds through
 // args, including the collection name and the locale list.
 func (s *pgStore) textCandidates(
 	ctx context.Context,
-	needle, collection string,
+	needle, collection, after string,
 	wantSource, anyTarget bool,
 	wantTargets, languages []string,
 ) ([]string, map[string]string, error) {
@@ -183,6 +190,9 @@ func (s *pgStore) textCandidates(
 	if collection != "" {
 		where = append(where, "c.name = "+bind(collection))
 	}
+	if after != "" {
+		where = append(where, "b.id > "+bind(after))
+	}
 
 	// Blocks carry an item name, items carry the collection — the same two hops
 	// the block iterator makes, done as a join so a hit can name its collection
@@ -194,7 +204,7 @@ func (s *pgStore) textCandidates(
 		LEFT JOIN collections c ON c.project_id = b.project_id AND c.id = i.collection_id
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY b.id
-		LIMIT ` + strconv.Itoa(candidateLimit)
+		LIMIT ` + strconv.Itoa(candidatePage)
 
 	rows, err := s.opts.DB.QueryContext(ctx, q, args...)
 	if err != nil {

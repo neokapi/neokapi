@@ -2,6 +2,7 @@ package blockstore_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -28,6 +29,15 @@ const (
 // the blockstore adapter over it, and seeds the corpus.
 func newSearchStore(t *testing.T) (blockstore.Store, string) {
 	t.Helper()
+	bs, cs, projectID := newPGStore(t)
+	seedSearchCorpus(t, cs, projectID)
+	return bs, projectID
+}
+
+// newPGStore stands up an empty Postgres-backed Bowrain content store and the
+// blockstore adapter over it.
+func newPGStore(t *testing.T) (blockstore.Store, *bstore.PostgresStore, string) {
+	t.Helper()
 	ctx := t.Context()
 
 	db := pgtest.NewTestDB(t)
@@ -42,8 +52,6 @@ func newSearchStore(t *testing.T) (blockstore.Store, string) {
 		TargetLanguages:       []model.LocaleID{"nb"},
 	}))
 
-	seedSearchCorpus(t, cs, projectID)
-
 	bs, err := bwblockstore.New(bwblockstore.Options{
 		ContentStore: cs,
 		DB:           cs.SQLDB(),
@@ -53,7 +61,7 @@ func newSearchStore(t *testing.T) (blockstore.Store, string) {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = bs.Close() })
-	return bs, projectID
+	return bs, cs, projectID
 }
 
 func seedSearchCorpus(t *testing.T, cs *bstore.PostgresStore, projectID string) {
@@ -362,6 +370,45 @@ func TestSearchBlockText_Limit(t *testing.T) {
 	capped := search(t, bs, "decisions", blockstore.TextSearchOptions{Limit: 1})
 	assert.Len(t, capped, 1)
 	assert.Equal(t, uncapped[0].Hash, capped[0].Hash, "the cap keeps the first hits, in order")
+}
+
+// A term used in more blocks than one candidate page holds is found in every
+// one of them. The occurrence graph counts uses from this answer, and a fixed
+// cap reported a common term as used in exactly 5,000 blocks (#4063).
+func TestSearchBlockText_ReadsEveryCandidatePage(t *testing.T) {
+	bs, cs, projectID := newPGStore(t)
+	ctx := t.Context()
+	require.NoError(t, cs.CreateCollection(ctx, &platstore.Collection{
+		ID: "pages", ProjectID: projectID, Name: "pages", Kind: "uploaded", Stream: "main",
+	}))
+	require.NoError(t, cs.StoreItem(ctx, projectID, "main", &platstore.Item{Name: "page.md", CollectionID: "pages"}))
+
+	const uses = 10_100 // past two page boundaries
+	blocks := make([]*model.Block, 0, uses+1)
+	for i := range uses {
+		b := model.NewRunsBlock(fmt.Sprintf("b%05d", i), []model.Run{model.TextR(fmt.Sprintf("Reserve a berth at line %d", i))})
+		b.Translatable = true
+		blocks = append(blocks, b)
+	}
+	other := model.NewRunsBlock("other", []model.Run{model.TextR("No mooring term here")})
+	other.Translatable = true
+	blocks = append(blocks, other)
+	require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", "page.md", blocks))
+
+	pg, ok := bs.(blockstore.TextSearcher)
+	require.True(t, ok)
+	hits, err := pg.SearchBlockText(ctx, "berth", blockstore.TextSearchOptions{})
+	require.NoError(t, err)
+	assert.Len(t, hits, uses)
+	seen := map[string]bool{}
+	for _, h := range hits {
+		assert.False(t, seen[h.Hash], "block %s found twice", h.Hash)
+		seen[h.Hash] = true
+	}
+
+	limited, err := pg.SearchBlockText(ctx, "berth", blockstore.TextSearchOptions{Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, limited, 10, "Limit is the only bound on the answer")
 }
 
 // Every text in the corpus is found by a search for itself. This is the "never
