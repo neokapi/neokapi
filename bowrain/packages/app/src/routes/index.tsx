@@ -900,6 +900,7 @@ const explorerSearch = (
   group?: string;
   where?: string[];
   term?: string;
+  doc?: boolean;
 } => {
   const str = (key: string) =>
     typeof search[key] === "string" ? (search[key] as string) : undefined;
@@ -924,6 +925,8 @@ const explorerSearch = (
     group: str("group"),
     where: list("where"),
     term: str("term"),
+    // `doc=1` opens a block's document; a link written by hand may say true.
+    doc: search.doc === 1 || search.doc === "1" || search.doc === true || undefined,
   };
 };
 

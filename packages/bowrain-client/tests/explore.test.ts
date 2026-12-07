@@ -41,6 +41,23 @@ describe("explore answers", () => {
     expect(map.unavailable).toEqual([]);
   });
 
+  it("carries a block's runs and markup, and drops runs the server sent as null", () => {
+    const ans = neighboursFromServer({
+      subject: { ref: { kind: "block", id: "k1" } },
+      content: {
+        source: { locale: "en", text: "Use `x`", runs: [{ text: "Use `x`" }] },
+        targets: [{ locale: "nb", text: "Bruk", runs: null }],
+        cap: 2000,
+        markup: "markdown",
+      },
+      shelves: [],
+      notes: [],
+    } as unknown as NeighboursAnswer);
+    expect(ans.content?.source.runs).toEqual([{ text: "Use `x`" }]);
+    expect(ans.content?.targets[0].runs).toBeUndefined();
+    expect(ans.content?.markup).toBe("markdown");
+  });
+
   it("reads an answer an older server or cache left without fields", () => {
     const ans = neighboursFromServer(undefined);
     expect(ans.shelves).toEqual([]);

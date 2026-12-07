@@ -23,6 +23,7 @@
     "@neokapi/concept-ui": "*",
     "@neokapi/context-atlas": "*",
     "@neokapi/i18n-react": "*",
+    "@neokapi/kapi-format": "*",
     "@neokapi/ui-primitives": "*",
     "d3-geo": "3.1.2",
     "lucide-react": "^1.82.0"

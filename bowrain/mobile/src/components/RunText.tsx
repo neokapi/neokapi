@@ -109,7 +109,7 @@ function branchList(
 
 // Text inside a paired code reads as marked: underlined and tinted, the way
 // a link or a styled span sits in a sentence.
-const IN_PAIR = "bg-chip/40 underline decoration-dotted";
+export const IN_PAIR = "bg-chip/40 underline decoration-dotted";
 
 function spec(
   runs: readonly Run[],
@@ -158,7 +158,8 @@ function spec(
   };
 }
 
-function renderRuns(
+/** The nodes for a run sequence, to draw inside a Text of the caller's own. */
+export function renderRuns(
   runs: readonly Run[],
   prefix: string,
   parts?: Map<Run, MarkedPart[]>,

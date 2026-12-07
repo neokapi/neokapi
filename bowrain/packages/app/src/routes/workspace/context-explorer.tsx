@@ -26,6 +26,8 @@ export interface ExplorerSearch {
   group?: string;
   where?: string[];
   term?: string;
+  /** A block's page opens its document at the block (`doc=1`). */
+  doc?: boolean;
 }
 
 export function ExplorerRoute() {
@@ -66,8 +68,9 @@ export function ExplorerRoute() {
       group: search.group,
       where: search.where,
       term: search.term,
+      doc: search.doc,
     }),
-    [search.view, search.node, search.zoom, search.group, search.where, search.term],
+    [search.view, search.node, search.zoom, search.group, search.where, search.term, search.doc],
   );
 
   const onScopeChange = useCallback(
@@ -104,6 +107,7 @@ export function ExplorerRoute() {
           group: next.group,
           where: next.where,
           term: next.term,
+          doc: next.doc || undefined,
         }),
       });
     },

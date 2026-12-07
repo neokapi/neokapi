@@ -5,10 +5,15 @@ package host
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
+	"sync"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // The navigation questions over MCP (C-06). Each tool wraps the host function
@@ -18,9 +23,25 @@ import (
 
 func init() { RegisterMCPToolFactory(registerContextNavMCPTools) }
 
+// neighboursOutputSchema declares context_neighbours' result. It is the
+// answer's inferred schema, with a run of the block's content declared as an
+// object: a plural or select run holds runs of its own, which inference
+// cannot spell out.
+var neighboursOutputSchema = sync.OnceValue(func() *jsonschema.Schema {
+	s, err := jsonschema.For[contextnav.NeighboursAnswer](&jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{
+		reflect.TypeFor[model.Run](): {Type: "object",
+			Description: "one run of the content model: text, ph, pcOpen, pcClose, sub, plural or select"},
+	}})
+	if err != nil {
+		panic(fmt.Sprintf("context_neighbours output schema: %v", err))
+	}
+	return s
+})
+
 func registerContextNavMCPTools(server *mcp.Server, a *App) {
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "context_neighbours",
+		Name:         "context_neighbours",
+		OutputSchema: neighboursOutputSchema(),
 		Description: "Walk the project's context graph one step from a node. `node` is kind:id: " +
 			"block:<content key>, concept:<id> (or term:<id>), point:<profile/channel> (point: alone is the " +
 			"project default), collection:<name>, document:<path>, voice:<name>, decision:<document|unit|variant> " +

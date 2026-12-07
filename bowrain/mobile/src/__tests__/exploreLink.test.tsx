@@ -7,6 +7,7 @@ import { ShareActions } from "../components/explore/ShareActions";
 import {
   appPathForLink,
   clearHeldLink,
+  documentLinkOf,
   exploreLink,
   heldLink,
   holdLink,
@@ -43,6 +44,12 @@ describe("Explore links", () => {
     expect(appPathForLink(link)).toBe(
       `/explore/acme/p/node?ref=${encodeURIComponent("decision:docs/a.md/u1/fr")}`,
     );
+  });
+
+  it("opens a block's document on the web, in the browser", () => {
+    expect(
+      documentLinkOf("https://h/acme/context/explorer?project=p&view=focus&node=block%3Ak"),
+    ).toBe("https://h/acme/context/explorer?project=p&view=focus&node=block%3Ak&web=1&doc=1");
   });
 
   it("marks the Open on web link so the association file leaves it to the browser", () => {

@@ -12,6 +12,7 @@
 import type {
   AxisFilter,
   BlockContent,
+  ContentText,
   DecisionContextAnswer,
   ExplainAnswer,
   FeedTouched,
@@ -166,9 +167,21 @@ export function shelfFromServer(raw: Shelf | null | undefined): Shelf {
   };
 }
 
+// A text's runs are left out when the server sent none (a nil slice arrives
+// as null), so a page draws the plain text.
+function textFromServer(raw: ContentText): ContentText {
+  return { ...raw, runs: raw.runs ?? undefined };
+}
+
 function contentFromServer(raw: BlockContent | null | undefined): BlockContent | undefined {
   if (!raw?.source) return undefined;
-  return { source: raw.source, targets: raw.targets ?? [], cap: raw.cap ?? 0 };
+  return {
+    source: textFromServer(raw.source),
+    targets: (raw.targets ?? []).map(textFromServer),
+    cap: raw.cap ?? 0,
+    markup: raw.markup || undefined,
+    unit: raw.unit || undefined,
+  };
 }
 
 export function neighboursFromServer(raw: NeighboursAnswer | null | undefined): NeighboursAnswer {

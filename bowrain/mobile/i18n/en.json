@@ -1171,6 +1171,8 @@
     "title": "Explore",
     "share": "Share",
     "openOnWeb": "Open on web",
+    "viewInDocument": "View in document",
+    "viewInDocumentHint": "Opens the file on the web, at this block",
     "pickTitle": "Explore a project",
     "pickHint": "Shows the map of another project",
     "searchPlaceholder": "Find a term",
