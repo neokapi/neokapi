@@ -11,6 +11,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -31,14 +32,11 @@ type judgementPayload struct {
 }
 
 // Governed reports whether an operation is one the review gate decides: a
-// write to a governed store (terms, voice, rules) or a governed context
-// operation (a keep, a drop, an import, an edit, a widening, a reset).
+// kind the registry marks judged (contextop.KindRule.Judged), a write to a
+// governed store or a governed context operation.
 func Governed(op workspace.Op) bool {
-	if gated(op.Kind) {
-		return true
-	}
-	_, ok := governedContext(op)
-	return ok
+	rule, err := contextop.RuleOf(op.Kind)
+	return err == nil && rule.Judged()
 }
 
 // serverAuthored reports an operation the server wrote itself: in its own

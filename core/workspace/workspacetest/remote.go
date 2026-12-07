@@ -65,6 +65,11 @@ func segmentNamed(writer string, n int) string {
 // segmentID is the id of the one operation a test segment holds.
 func segmentID(n int) string { return fmt.Sprintf("0000000000000000000000%02d", n) }
 
+// noteEdit is the payload of a context edit that writes a note: an operation
+// a server accepts from a member holding every permission, since a server
+// refuses one whose subject it cannot read.
+const noteEdit = `{"subject":{"kind":"note","text":"a decision"}}`
+
 // segmentData is a segment of project prj holding operation n, whose payload
 // names text.
 func segmentData(n int, text string) []byte { return Segment("prj", segmentID(n), text) }
@@ -75,8 +80,8 @@ func segmentData(n int, text string) []byte { return Segment("prj", segmentID(n)
 // takes it as operations.
 func Segment(project workspace.ProjectKey, id, text string) []byte {
 	data, err := workspace.EncodeSegment([]workspace.Op{{
-		ID: id, Project: project, Kind: "test.note",
-		Payload: []byte(`{"text":` + strconv.Quote(text) + `}`),
+		ID: id, Project: project, Kind: "context.observe",
+		Payload: []byte(`{"subject":{"kind":"note","text":` + strconv.Quote(text) + `}}`),
 		At:      time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	}})
 	if err != nil {
@@ -343,7 +348,7 @@ func pushedLogPulls(t *testing.T, open func(t *testing.T) workspace.Remote) {
 	assert.Equal(t, blob, got)
 
 	// B's own operation goes back the other way.
-	_, err = b.Record(ctx, workspace.Op{Project: "prj", Kind: "context.keep", Payload: []byte(`{}`)})
+	_, err = b.Record(ctx, workspace.Op{Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)})
 	require.NoError(t, err)
 	_, err = syncB.Push(ctx)
 	require.NoError(t, err)
@@ -365,7 +370,7 @@ func localKindsStay(t *testing.T, open func(t *testing.T) workspace.Remote) {
 	require.NoError(t, err)
 	_, err = a.Record(ctx,
 		workspace.Op{Project: "prj", Kind: "rules.write", Payload: []byte(`{}`)},
-		workspace.Op{Project: "prj", Kind: "context.keep", Payload: []byte(`{}`)})
+		workspace.Op{Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)})
 	require.NoError(t, err)
 	syncA := a.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds})
 	pushed, err := syncA.Push(ctx)
@@ -377,13 +382,13 @@ func localKindsStay(t *testing.T, open func(t *testing.T) workspace.Remote) {
 	require.NoError(t, err)
 	held, err := b.Select(ctx, workspace.OpQuery{Project: "prj"})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"context.keep"}, kinds(held))
+	assert.Equal(t, []string{"context.edit"}, kinds(held))
 }
 
 func interruptedPushIsNotRepeated(t *testing.T, open func(t *testing.T) workspace.Remote) {
 	ctx := t.Context()
 	a := newTestWorkspace(t)
-	_, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "context.keep", Payload: []byte(`{}`)})
+	_, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)})
 	require.NoError(t, err)
 	remote := openRemote(t, open)
 	s := a.NewSync(remote, "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds})
@@ -406,7 +411,7 @@ func olderOperationRebuilds(t *testing.T, open func(t *testing.T) workspace.Remo
 	ctx := t.Context()
 	a, b := newTestWorkspace(t), newTestWorkspace(t)
 	old := workspace.NewOpID(time.Now().Add(-time.Hour), "")
-	_, err := a.Record(ctx, workspace.Op{ID: old, Project: "prj", Kind: "context.keep", Payload: []byte(`{}`)})
+	_, err := a.Record(ctx, workspace.Op{ID: old, Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)})
 	require.NoError(t, err)
 	_, err = b.Record(ctx, workspace.Op{Project: "prj", Kind: "context.observe", Payload: []byte(`{}`)})
 	require.NoError(t, err)
@@ -423,7 +428,7 @@ func firstPullUsesCheckpoint(t *testing.T, open func(t *testing.T) workspace.Rem
 	ctx := t.Context()
 	a, b := newTestWorkspace(t), newTestWorkspace(t)
 	recorded, err := a.Record(ctx,
-		workspace.Op{Project: "prj", Kind: "context.keep", Payload: []byte(`{}`)},
+		workspace.Op{Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)},
 		workspace.Op{Project: "prj", Kind: "context.observe", Payload: []byte(`{}`)})
 	require.NoError(t, err)
 	appA := &testApplier{through: recorded[1].ID}
@@ -432,7 +437,7 @@ func firstPullUsesCheckpoint(t *testing.T, open func(t *testing.T) workspace.Rem
 	require.NoError(t, err)
 	assert.Equal(t, recorded[1].ID, pushed.Checkpoint, "a remote that gained enough operations gets a checkpoint")
 
-	later, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "context.drop", Payload: []byte(`{}`)})
+	later, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)})
 	require.NoError(t, err)
 	pushed, err = a.NewSync(openRemote(t, open), "prj", appA,
 		workspace.SyncOptions{LocalKinds: testLocalKinds, CheckpointEvery: 2}).Push(ctx)

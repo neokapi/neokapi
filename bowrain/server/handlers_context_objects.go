@@ -456,16 +456,18 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 			})
 		}
 	}
-	// Pinned collections are written through their own routes, which record
-	// the signed-in member as each write's author; a pushed write to them
-	// could claim any author, so the namespace refuses pushes.
-	if id, err := pushedPinnedWrite(ctx, fresh, batchBlobs{batch: batch, cos: cos, project: projectID}); err != nil {
+	// Each setting a push writes is decided by its rule in the kind
+	// registry. Pinned collections are written through their own routes,
+	// which record the signed-in member as each write's author; a pushed
+	// write to them could claim any author, so the namespace refuses pushes.
+	if refusal, err := checkPushSettings(ctx, member, fresh, batchBlobs{batch: batch, cos: cos, project: projectID}); err != nil {
 		return accepted, true, c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error(), Code: contextInvalidSegmentCode})
-	} else if id != "" {
-		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{
-			Error:   fmt.Sprintf("operation %s writes pinned collections, which change only through the pinned-collection routes", workspace.ShortOpID(id)),
-			Details: id, Code: contextPinnedNamespaceCode,
-		})
+	} else if refusal != nil {
+		code := contextOutsideReachCode
+		if refusal.Routed {
+			code = contextPinnedNamespaceCode
+		}
+		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: refusal.Error(), Details: refusal.Op, Code: code})
 	}
 	gate, err := s.termsGate(ctx, projectID)
 	if err != nil {
@@ -496,17 +498,13 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	}
 	// Permission.Has tests every bit, so the coordinate check is skipped
 	// only for a member holding all three permissions over an unbounded
-	// reach. The permission check runs for every operation.
+	// reach. checkPushContent checked every operation's permission.
 	skipPoints := member.Permissions.Has(governingPermissions) && member.Reach.Unconstrained()
 	for _, op := range fresh {
-		err := checkPermission(member, op, byID)
-		if err != nil && demotes(op, err) {
-			err = nil
+		if skipPoints {
+			break
 		}
-		if err == nil && !skipPoints {
-			err = checkPoints(ctx, member, op, byID)
-		}
-		if err != nil {
+		if err := checkPoints(ctx, member, op, byID); err != nil {
 			return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{
 				Error: err.Error(), Details: op.ID, Code: contextOutsideReachCode,
 			})

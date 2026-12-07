@@ -288,6 +288,28 @@ agent are two parties. Every writer goes through the function, a hosted venue's
 ledger included, so a wider agent role is a change here rather than at each call
 site.
 
+### One registry of kinds
+
+Every operation kind a project's log can hold has one entry in the kind
+registry (`contextop.RuleOf`). Each entry declares:
+
+- its effect: `none` (a run, evidence, working state), `suggestion` (stands as
+  one whoever records it) or `governs` (establishes, changes or sets aside a
+  rule, so `PersonDecides` applies);
+- the need of its author: a store's custodian, the project's manager, the
+  subject's custodian read through the operation it acts on (`NeedOf`), or each
+  setting name's rule (`SettingRuleOf`);
+- how far its effect reaches: the project, every project holding a shared
+  concept, or the workspace;
+- whether a refused write stands as a suggestion, and whether only the venue
+  records it.
+
+A kind the registry does not list is refused, and so is an operation whose
+subject cannot be read: a target the log does not hold, an undecodable
+payload, or a subject kind nobody declares. Needs are framework words; a venue
+maps each to a permission of its own, so kapi and a hosted venue read one
+table.
+
 ### A reset goes back to an earlier point
 
 `host.App.ResetContext` (`kapi context reset --before <point>`) rewinds a
