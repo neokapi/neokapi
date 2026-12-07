@@ -172,23 +172,6 @@ func (s *Server) resetUnmarkedRows() {
 	}
 }
 
-// seedLegacyVoice moves the voice profiles a server kept under server ids,
-// before profile ids were name slugs, into its projects' logs and its rows
-// under slug ids (voicelog.SeedAll). A failure is logged and leaves the
-// legacy rows for the next start or a rebuild.
-func (s *Server) seedLegacyVoice() {
-	vs, vok := s.VoiceStore.(*platvoice.PostgresVoiceStore)
-	cs, cok := postgresContentStore(s.ContentStore)
-	if !vok || !cok || vs.DB() != cs.DB() {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if err := voicelog.SeedAll(ctx, vs, cs, s.workspaceGate); err != nil {
-		slog.Error("seed the voice profiles kept under server ids", "error", err)
-	}
-}
-
 // materializeVoice brings a workspace's voice rows to what its projects' logs
 // fold to, after something was recorded straight in a log (a push, a review
 // decision). A deployment whose voice store and logs do not share a database

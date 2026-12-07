@@ -42,7 +42,7 @@ func systemEntries() []matrixEntry {
 			Reaches: own, Backends: pg, Drive: driveS13TermsSeed,
 		},
 		{
-			ID: "S13.voice-seed", Routes: []string{"voicelog.Log.Seed"},
+			ID: "S13.voice-seed", Routes: []string{"voicelog.Log.SeedRows"},
 			Writes: "a voice row the logs did not hold, seeded into a project's log", System: true,
 			Reaches: own, Backends: pg, Drive: driveS13VoiceSeed,
 		},
@@ -179,30 +179,19 @@ func driveS13TermsSeed(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	return env.systemResult(t, f, outAdmitted)
 }
 
-// driveS13VoiceSeed puts a voice profile in voice_profiles_legacy and has the
-// startup pass seed it into the bound projects' logs.
+// driveS13VoiceSeed writes a voice profile straight to the rows, as the
+// server wrote them before every write was recorded, and has materializing
+// the workspace seed it into the bound projects' logs.
 func driveS13VoiceSeed(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	f := env.fixture(t)
 	id := "mx-vseed-" + env.cellSuffix()
 	f.voices = append(f.voices, id)
 	vs, ok := env.s.VoiceStore.(*bvoice.PostgresVoiceStore)
 	require.True(t, ok)
-	now := time.Now().UTC()
 	require.NoError(t, vs.CreateProfile(t.Context(), &coreprofile.VoiceProfile{
-		ID: id, Name: id, Scope: "test-ws", Description: "seeded", Version: 1, CreatedAt: now, UpdatedAt: now,
+		ID: id, Name: id, Scope: "test-ws", Description: "seeded",
 	}))
-	// The rows a server kept before profile ids were name slugs, which the
-	// startup pass seeds into the bound projects' logs.
-	db := env.cs.DB()
-	_, err := db.ExecContext(t.Context(), `CREATE TABLE IF NOT EXISTS voice_profiles_legacy AS SELECT * FROM voice_profiles WHERE false`)
-	require.NoError(t, err)
-	const cols = `id, workspace_id, name, description, tone, style, examples, locales, channels, personas,
-		autonomy, constraints, min_score, version, created_at, updated_at, created_by, updated_by`
-	_, err = db.ExecContext(t.Context(), `INSERT INTO voice_profiles_legacy (`+cols+`) SELECT `+cols+` FROM voice_profiles WHERE id = $1`, id)
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `DELETE FROM voice_profiles WHERE id = $1`, id)
-	require.NoError(t, err)
-	env.s.seedLegacyVoice()
+	require.NoError(t, env.s.materializeVoice(t.Context(), "test-ws"))
 	if !env.logPuts(t, f.A, f.KeyA, func(op workspace.Op) bool {
 		return op.Kind == projector.KindVoice && slices.Contains(projectorVoiceIDs(t, op), id)
 	}) {

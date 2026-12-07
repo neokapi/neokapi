@@ -172,56 +172,63 @@ func TestReadModel_TheRowsAreTheGatedFold(t *testing.T) {
 	assert.Len(t, versions, 1, "the versions come back from the log")
 }
 
-// A profile the server kept under a server id, which no log holds, is seeded
-// into each bound project's log as the server's own write and comes back
-// under its name slug. One a log already holds is not seeded again. Two names
-// spelling one slug both survive.
-func TestSeed_ProfilesNoLogHoldsMoveIntoTheLogs(t *testing.T) {
+// insertLegacy puts a profile in voice_profiles_legacy, where migration 10
+// left the profiles a server kept under server ids.
+func insertLegacy(t *testing.T, cs *bstore.PostgresStore, id, name, desc string) {
+	t.Helper()
+	_, err := cs.DB().ExecContext(t.Context(),
+		`INSERT INTO voice_profiles_legacy (id, workspace_id, name, description, tone, style, examples, locales, channels, personas, autonomy, constraints, min_score, version, created_at, updated_at, created_by, updated_by, revision)
+		 VALUES ($1, $2, $3, $4, '{}', '{}', '[]', '{}', '{}', '{}', '{}', '[]', 0, 3, NOW(), NOW(), 'old', 'old', 'r')`,
+		id, ws, name, desc)
+	require.NoError(t, err)
+}
+
+// legacyCount is how many profiles of the workspace voice_profiles_legacy
+// holds.
+func legacyCount(t *testing.T, cs *bstore.PostgresStore) int {
+	t.Helper()
+	var n int
+	require.NoError(t, cs.DB().QueryRowContext(t.Context(),
+		`SELECT COUNT(*) FROM voice_profiles_legacy WHERE workspace_id = $1`, ws).Scan(&n))
+	return n
+}
+
+// A profile the server kept under a server id traces to no judged operation,
+// so it is never written into a log on the server's account and never becomes
+// a row. It stays in voice_profiles_legacy for reference, and a profile a
+// member pushed stands as the log holds it.
+func TestLegacyProfiles_NeverReachTheLogsOrTheRows(t *testing.T) {
 	cs, vs, l := fixture(t)
 	ctx := t.Context()
 	push(t, cs, "p-a", keyA, "ann", house("From kapi."))
-	for _, row := range []struct{ id, name, desc string }{
-		{"01legacyhouse", "House", "From the server."},
-		{"01legacybrand", "Brand Voice", "Warm."},
-		{"01legacybrand2", "brand voice", "Warmer."},
-	} {
-		_, err := cs.DB().ExecContext(ctx,
-			`INSERT INTO voice_profiles_legacy (id, workspace_id, name, description, tone, style, examples, locales, channels, personas, autonomy, constraints, min_score, version, created_at, updated_at, created_by, updated_by, revision)
-			 VALUES ($1, $2, $3, $4, '{}', '{}', '[]', '{}', '{}', '{}', '{}', '[]', 0, 3, NOW(), NOW(), 'old', 'old', 'r')`,
-			row.id, ws, row.name, row.desc)
-		require.NoError(t, err)
-		time.Sleep(time.Millisecond) // created_at orders the seed
-	}
+	insertLegacy(t, cs, "01legacyhouse", "House", "From the server.")
+	insertLegacy(t, cs, "01legacybrand", "Brand Voice", "Warm.")
 
 	require.NoError(t, l.MaterializeStore(ctx, vs))
-	assert.Equal(t, map[string]string{
-		"house":         "From kapi.",
-		"brand-voice":   "Warm.",
-		"brand-voice-2": "Warmer.",
-	}, descriptions(t, vs), "the log's version stands; the rest are seeded")
+	assert.Equal(t, map[string]string{"house": "From kapi."}, descriptions(t, vs),
+		"only what a member pushed is a row")
 
 	for _, p := range []struct {
 		id  string
 		key workspace.ProjectKey
 	}{{"p-a", keyA}, {"p-b", keyB}} {
+		entries, err := termslog.ReadProjectLog(ctx, cs.LedgerReadsOn(cs.DB()), p.id, p.key)
+		require.NoError(t, err)
+		for _, e := range entries {
+			assert.False(t, e.PushedBy.Server, "%s: the server wrote %s (%s) into the log", p.id, e.Op.ID, e.Op.Kind)
+		}
 		rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), l.Gate, p.id, p.key)
 		require.NoError(t, err)
 		held, err := projector.VoiceProfilesAsOf(ctx, rd.Reader, p.key, time.Time{})
 		require.NoError(t, err)
-		assert.Contains(t, held, "brand-voice", p.id)
-		assert.Contains(t, held, "brand-voice-2", p.id)
-		if p.id == "p-b" {
-			assert.NotContains(t, held, "house", "a profile one log holds is that log's, and is seeded nowhere")
-		}
+		assert.NotContains(t, held, "brand-voice", p.id)
 	}
-	legacy, err := vs.InWorkspace(ws).LegacyProfiles(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, legacy, "the seed deletes what it moved")
+	assert.Equal(t, 2, legacyCount(t, cs), "the legacy profiles stay for reference")
 }
 
-// A workspace with a project no push has bound keeps its rows as written: the
-// seed writes the legacy profiles to the rows directly, under their slugs.
-func TestSeed_AnUnboundProjectGetsTheRowsDirectly(t *testing.T) {
+// A workspace with a project no push has bound keeps its rows as written, and
+// the legacy profiles do not join them.
+func TestLegacyProfiles_AnUnboundWorkspaceGetsNoRows(t *testing.T) {
 	cs, vs, l := fixture(t)
 	ctx := t.Context()
 	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
@@ -230,14 +237,9 @@ func TestSeed_AnUnboundProjectGetsTheRowsDirectly(t *testing.T) {
 	projected, err := l.Projected(ctx, cs.DB())
 	require.NoError(t, err)
 	assert.False(t, projected)
-	_, err = cs.DB().ExecContext(ctx,
-		`INSERT INTO voice_profiles_legacy (id, workspace_id, name, description, tone, style, examples, locales, channels, personas, autonomy, constraints, min_score, version, created_at, updated_at, created_by, updated_by, revision)
-		 VALUES ('01legacy', $1, 'House', 'Plain.', '{}', '{}', '[]', '{}', '{}', '{}', '{}', '[]', 0, 1, NOW(), NOW(), '', '', 'r')`, ws)
-	require.NoError(t, err)
+	insertLegacy(t, cs, "01legacy", "House", "Plain.")
 
-	require.NoError(t, voicelog.SeedAll(ctx, vs, cs, func(string) *termslog.Gate { return l.Gate }))
-	assert.Equal(t, map[string]string{"house": "Plain."}, descriptions(t, vs))
-	workspaces, err := vs.LegacyWorkspaces(ctx)
-	require.NoError(t, err)
-	assert.Empty(t, workspaces)
+	require.NoError(t, l.MaterializeStore(ctx, vs))
+	assert.Empty(t, descriptions(t, vs))
+	assert.Equal(t, 1, legacyCount(t, cs))
 }
