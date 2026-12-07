@@ -286,7 +286,7 @@ func putJudgedApart(ctx context.Context, cos platstore.ContextObjectStore, gate 
 	if len(ops) == 0 {
 		return cos.PutContextObjects(ctx, projectID, pusher, []platstore.ContextObject{obj})
 	}
-	judgement, err := termslog.JudgeBatch(ctx, cos, gate, projectID, ops[0].Project, pusher, ops)
+	judgement, err := termslog.JudgeBatch(ctx, cos, gate, projectID, ops[0].Project, pusher, ops, nil)
 	if err != nil {
 		return err
 	}

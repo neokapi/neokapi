@@ -51,7 +51,7 @@ func TestVoiceSuggestions_AViewersPushIsKeptByAManager(t *testing.T) {
 	// Stored as the push route stores it: judged by the review gate on the
 	// same transaction.
 	require.NoError(t, srv.putContextObjectsJudged(ctx, cs, "p-suggest", platstore.Member(viewer.ID),
-		[]platstore.ContextObject{{Name: workspace.SegmentName("kapivi", op.ID), Data: data}}, []workspace.Op{op}))
+		[]platstore.ContextObject{{Name: workspace.SegmentName("kapivi", op.ID), Data: data}}, []workspace.Op{op}, nil))
 	require.NoError(t, srv.materializeVoice(ctx, "test-ws"))
 
 	description := func() string {

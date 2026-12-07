@@ -205,6 +205,40 @@ func TestGate_AnUnjudgedOperationIsASuggestionUntilTheBackfillJudgesIt(t *testin
 		"the manager's write is admitted, the viewer's stays a suggestion")
 }
 
+// On a store with no transaction to judge on, the judgement demotes an
+// operation the request's own permissions deny, such as a push through a
+// token narrower than its member's role, even where the role would admit it.
+func TestJudgeBatch_ANarrowedRequestsOperationIsDemoted(t *testing.T) {
+	cs, _ := fixture(t)
+	ctx := managerCtx(t)
+	allowed, err := putIn(keyA, concept("c-berth", "berth"))
+	require.NoError(t, err)
+	allowed.ID = nextOpID()
+	narrowed, err := putIn(keyA, concept("c-quay", "quay"))
+	require.NoError(t, err)
+	narrowed.ID = nextOpID()
+
+	// "ann" manages terms: her role admits both writes.
+	objs, err := termslog.JudgeBatch(ctx, cs.LedgerReadsOn(cs.DB()), fixtureGate, "p-a", keyA,
+		platstore.Pusher{UserID: "ann", TokenID: "tok-narrow"}, []workspace.Op{allowed, narrowed}, map[string]bool{narrowed.ID: true})
+	require.NoError(t, err)
+	var demoted []string
+	var judgedBoth bool
+	for _, o := range objs {
+		if strings.HasPrefix(o.Name, workspace.RemoteLogDir) {
+			ops, err := workspace.DecodeSegment(o.Data, keyA)
+			require.NoError(t, err)
+			for _, op := range ops {
+				demoted = append(demoted, workspace.VerdictDemotes(op)...)
+			}
+			continue
+		}
+		judgedBoth = strings.Contains(string(o.Data), allowed.ID) && strings.Contains(string(o.Data), narrowed.ID)
+	}
+	assert.True(t, judgedBoth, "the judgement names both operations")
+	assert.Equal(t, []string{narrowed.ID}, demoted, "the verdict demotes the operation the request may not make, and only it")
+}
+
 // A write whose change cannot be read when it is accepted cannot be judged
 // where it lands: the gate refuses it.
 func TestGate_AnUnreadableWriteIsRefused(t *testing.T) {

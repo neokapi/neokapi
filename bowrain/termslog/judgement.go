@@ -140,7 +140,11 @@ func verdictSegment(key workspace.ProjectKey, latest string, ids []string) (plat
 // suggestions, never as admitted. It judges each
 // operation in its project alone; the workspace-wide rules RecordVerdicts
 // adds govern the read models only a PostgreSQL store keeps.
-func JudgeBatch(ctx context.Context, r ObjectReader, g *Gate, projectID string, key workspace.ProjectKey, pushedBy platstore.Pusher, ops []workspace.Op) ([]platstore.ContextObject, error) {
+//
+// denied names operations the request that stores them may not make by its
+// own permissions, such as a token narrower than its member's role: the
+// judgement demotes each, whatever the member's role allows.
+func JudgeBatch(ctx context.Context, r ObjectReader, g *Gate, projectID string, key workspace.ProjectKey, pushedBy platstore.Pusher, ops []workspace.Op, denied map[string]bool) ([]platstore.ContextObject, error) {
 	if g == nil || !slices.ContainsFunc(ops, func(op workspace.Op) bool { return needsJudgement(Entry{Op: op, PushedBy: pushedBy}) }) {
 		return nil, nil
 	}
@@ -169,6 +173,7 @@ func JudgeBatch(ctx context.Context, r ObjectReader, g *Gate, projectID string, 
 		if err != nil {
 			return nil, fmt.Errorf("termslog: decide operation %s: %w", workspace.ShortOpID(op.ID), err)
 		}
+		refused = refused || denied[op.ID]
 		judged = append(judged, op.ID)
 		if refused {
 			demoted = append(demoted, op.ID)

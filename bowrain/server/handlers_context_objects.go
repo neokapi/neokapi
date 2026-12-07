@@ -19,7 +19,6 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/termslog"
-	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -210,7 +209,7 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if refused || err != nil {
 		return err
 	}
-	err = s.putContextObjectsJudged(ctx, cos, projectID, requestActorOf(c).pusher(), batch, accepted.fresh)
+	err = s.putContextObjectsJudged(ctx, cos, projectID, requestActorOf(c).pusher(), batch, accepted.fresh, accepted.denied)
 	if exists, ok := errors.AsType[*platstore.ContextObjectExistsError](err); ok {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: "the project already holds that context object with other bytes", Details: exists.Name, Code: contextObjectExistsCode,
@@ -245,7 +244,10 @@ type judgedObjectStore interface {
 // transaction, the verdict naming each of its fresh operations the review
 // gate refuses (termslog.RecordVerdicts), so no reader ever finds a refused
 // edit without its verdict.
-func (s *Server) putContextObjectsJudged(ctx context.Context, cos platstore.ContextObjectStore, projectID string, pusher platstore.Pusher, batch []platstore.ContextObject, fresh []workspace.Op) error {
+//
+// denied names the operations the request's own permissions deny: their
+// judgement demotes them, whatever the member's role allows.
+func (s *Server) putContextObjectsJudged(ctx context.Context, cos platstore.ContextObjectStore, projectID string, pusher platstore.Pusher, batch []platstore.ContextObject, fresh []workspace.Op, denied map[string]bool) error {
 	gate, err := s.termsGate(ctx, projectID)
 	if err != nil {
 		return err
@@ -257,7 +259,7 @@ func (s *Server) putContextObjectsJudged(ctx context.Context, cos platstore.Cont
 		// is lost stands as a suggestion.
 		var judgement []platstore.ContextObject
 		if len(fresh) > 0 {
-			if judgement, err = termslog.JudgeBatch(ctx, cos, gate, projectID, fresh[0].Project, pusher, fresh); err != nil {
+			if judgement, err = termslog.JudgeBatch(ctx, cos, gate, projectID, fresh[0].Project, pusher, fresh, denied); err != nil {
 				return err
 			}
 		}
@@ -289,6 +291,9 @@ type acceptedContext struct {
 	byID    map[string]workspace.Op
 	bound   bool
 	bindKey workspace.ProjectKey
+	// denied names the operations the request's own permissions deny, which
+	// were accepted only to stand as suggestions.
+	denied map[string]bool
 }
 
 // acceptContextBatch reads the segments of a push before any of it is
@@ -458,19 +463,21 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	// gate refuses it too: it is stored, and the verdict recorded with it
 	// demotes it to a suggestion. One the gate would let take effect is
 	// refused here, so a token narrower than its member's role stays narrow.
-	// A gate that cannot decide leaves the refusal standing. A store that
-	// cannot record a verdict with the push accepts a terms write alone,
-	// which the gate keeps as a suggestion in every fold on the server.
-	_, judged := cos.(judgedObjectStore)
+	// A gate that cannot decide leaves the refusal standing. Every store asks
+	// the same question, and each operation accepted this way is named in
+	// accepted.denied, so its judgement demotes it whatever its member's role
+	// allows (termslog.JudgeBatch).
+	denied := map[string]bool{}
 	demotes := func(op workspace.Op, err error) bool {
 		if !deniedByPermission(err) {
 			return false
 		}
-		if !judged {
-			return op.Kind == projector.KindTerms
-		}
 		refused, gerr := gate.Refuses(ctx, projectID, member.pusher(), op, byID)
-		return gerr == nil && refused
+		if gerr != nil || !refused {
+			return false
+		}
+		denied[op.ID] = true
+		return true
 	}
 	if err := checkPushContent(member, fresh, byID, demotes); err != nil {
 		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
@@ -509,7 +516,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		}
 		accepted.bound = true
 	}
-	accepted.fresh, accepted.byID = fresh, byID
+	accepted.fresh, accepted.byID, accepted.denied = fresh, byID, denied
 	return accepted, false, nil
 }
 
