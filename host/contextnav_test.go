@@ -219,8 +219,13 @@ func TestContextMap(t *testing.T) {
 	assert.Equal(t, 4, byPoint["support/docs"].Blocks)
 	assert.Equal(t, 3, byPoint[""].Blocks, "the app catalog's three strings sit at the project default")
 	assert.Equal(t, 7, m.Blocks)
-	assert.Nil(t, byPoint["support/docs"].Health.Stale, "the local project does not grade decisions per file yet")
-	assert.NotEmpty(t, m.Unavailable, "and says so")
+	require.NotNil(t, byPoint["support/docs"].Health.Stale, "the local project grades its decisions per file")
+	assert.Zero(t, *byPoint["support/docs"].Health.Stale, "the fixture records no decision")
+	require.NotNil(t, byPoint["support/docs"].Health.AwaitingReview)
+	assert.Zero(t, *byPoint["support/docs"].Health.AwaitingReview)
+	for _, u := range m.Unavailable {
+		assert.NotContains(t, u, "stale", "only the measures the project cannot give are listed")
+	}
 
 	zoom, err := a.ContextMap(t.Context(), cmd, contextnav.MapRequest{Zoom: true, Point: "support/docs"})
 	require.NoError(t, err)

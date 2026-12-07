@@ -112,10 +112,11 @@ func (n *nav) block(ctx context.Context, key string, ans *NeighboursAnswer) erro
 	if cat == nil {
 		return fmt.Errorf("contextnav: %s cannot read a block by its key", n.src.venue())
 	}
-	b, collection, err := blockByKey(ctx, cat, key)
+	listed, err := listedByKey(ctx, cat, key)
 	if err != nil {
 		return err
 	}
+	b, collection := listed.Block, listed.Collection
 	ans.Subject = n.src.blockItem(b, collection)
 	ans.Content = contentOf(b, n.src.SourceLocale)
 	if err := n.limitsOf(b, collection, ans); err != nil {
@@ -163,7 +164,7 @@ func (n *nav) block(ctx context.Context, key string, ans *NeighboursAnswer) erro
 		})
 	}
 	if ok, off := n.wants("blessed_by"); ok {
-		shelf, err := n.decisionsOnBlock(ctx, b.Properties.File, b.ID, key, off)
+		shelf, err := n.decisionsOnBlock(ctx, b.Properties.File, listed.UnitOf(), key, off)
 		if err != nil {
 			return err
 		}

@@ -270,6 +270,20 @@ func (s *cacheSession) GetBlock(hash string) (*blockstore.Block, error) {
 }
 
 func (s *cacheSession) PutBlock(collection string, b *blockstore.Block) error {
+	if b == nil {
+		return errors.New("blockstore: block must have a non-empty Hash")
+	}
+	return s.PutIndexedBlock(collection, b, blockstore.BlockIndex{Unit: b.ID})
+}
+
+var _ blockstore.IndexedPutter = (*cacheSession)(nil)
+
+// PutIndexedBlock implements blockstore.IndexedPutter. The document, the unit
+// and the source revisions go into columns beside the payload, so a decision
+// is joined to its block and graded against its source by equality, without
+// decoding a payload (FileHealth). A block written by PutBlock is indexed by
+// its id and carries no revision, so no decision grades against it.
+func (s *cacheSession) PutIndexedBlock(collection string, b *blockstore.Block, at blockstore.BlockIndex) error {
 	if s.done {
 		return blockstore.ErrClosed
 	}
@@ -280,24 +294,40 @@ func (s *cacheSession) PutBlock(collection string, b *blockstore.Block) error {
 	if err != nil {
 		return fmt.Errorf("blockstore: encode block: %w", err)
 	}
+	var revs [sourceRevisionColumns]string
+	copy(revs[:], at.SourceRevisions)
 	// text_indexed goes back to 0: this block's searchable text is now stale,
 	// and the text index reconciles it the next time something searches. The
 	// column costs nothing to write and is the whole of extraction's share of
 	// the index, see textindex.go for why the build is not on this path.
 	_, err = s.q().ExecContext(s.ctx, `
-		INSERT INTO blocks (hash, collection, translatable, payload)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO blocks (hash, collection, translatable, payload,
+			document, unit, source_hash, source_rev_1, source_rev_2, source_rev_3, source_rev_4)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(hash) DO UPDATE SET
 			collection=excluded.collection,
 			translatable=excluded.translatable,
 			payload=excluded.payload,
+			document=excluded.document,
+			unit=excluded.unit,
+			source_hash=excluded.source_hash,
+			source_rev_1=excluded.source_rev_1,
+			source_rev_2=excluded.source_rev_2,
+			source_rev_3=excluded.source_rev_3,
+			source_rev_4=excluded.source_rev_4,
 			text_indexed=0
-	`, b.Hash, collection, boolInt(b.Translatable), payload)
+	`, b.Hash, collection, boolInt(b.Translatable), payload,
+		b.Properties.File, at.Unit, at.SourceHash, revs[0], revs[1], revs[2], revs[3])
 	if err != nil {
 		return fmt.Errorf("blockstore: put block: %w", err)
 	}
 	return nil
 }
+
+// sourceRevisionColumns is how many source revisions a block row holds: the
+// one the block files its source by, and one under each key a reader may take
+// it under (model.Block.SourceRevisions returns at most this many).
+const sourceRevisionColumns = 4
 
 // putBlockTexts reconciles one block's searchable text with what the store
 // holds: a row per locale that carries text, and nothing left over. Called by
@@ -585,6 +615,30 @@ var cacheMigrations = []storage.Migration{
 		SQL: `
 			CREATE INDEX blocks_collection_hash_idx ON blocks (collection, hash);
 			DROP INDEX blocks_collection_idx;
+		`,
+	},
+	{
+		Version:     4,
+		Description: "blocks indexed by document and unit, with their source revisions",
+		// A decision names its block by (document, unit) and is graded by
+		// comparing its basis with the block's source revision. Both sat inside
+		// the payload, so grading a project's decisions meant decoding every
+		// block. These columns make it one equality join (FileHealth).
+		//
+		// The cache is derived, so existing rows are not backfilled: they keep
+		// empty columns, and the block store version
+		// (project.BlockStoreSchemaVersion) moved with this migration, so the
+		// next run re-extracts and fills them. Nothing grades against a row
+		// whose revisions are empty.
+		SQL: `
+			ALTER TABLE blocks ADD COLUMN document     TEXT NOT NULL DEFAULT '';
+			ALTER TABLE blocks ADD COLUMN unit         TEXT NOT NULL DEFAULT '';
+			ALTER TABLE blocks ADD COLUMN source_hash  TEXT NOT NULL DEFAULT '';
+			ALTER TABLE blocks ADD COLUMN source_rev_1 TEXT NOT NULL DEFAULT '';
+			ALTER TABLE blocks ADD COLUMN source_rev_2 TEXT NOT NULL DEFAULT '';
+			ALTER TABLE blocks ADD COLUMN source_rev_3 TEXT NOT NULL DEFAULT '';
+			ALTER TABLE blocks ADD COLUMN source_rev_4 TEXT NOT NULL DEFAULT '';
+			CREATE INDEX blocks_document_unit_idx ON blocks (document, unit);
 		`,
 	},
 }

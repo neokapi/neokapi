@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/memory"
@@ -66,6 +67,13 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		if w := db.Work(); w != nil {
 			src.Decisions = ledgerIndex{work: w}
 			src.Approvals = ledgerTallies{work: w, proj: proj}
+			// Grading joins the ledger to the block cache's revision columns,
+			// which a cache written by an earlier extraction does not fill.
+			if db.BlockStoreStale(ctx) {
+				src.HealthUnavailable = "the block cache predates this kapi; run `kapi up` to re-extract it."
+			} else {
+				src.Health = cacheHealth{db: db}
+			}
 		}
 		if g, gerr := a.ProjectGraph(ctx, root); gerr == nil {
 			src.Graph = g
@@ -81,6 +89,26 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 // (contextnav.RecipePlacements).
 func RecipePlacements(proj *project.KapiProject) []contextnav.Placement {
 	return contextnav.RecipePlacements(proj)
+}
+
+// cacheHealth grades the local project's decisions per file, live, through
+// one join of the ledger and the block history with the block cache
+// (projectdb.DB.DecisionHealth).
+type cacheHealth struct{ db *projectdb.DB }
+
+func (h cacheHealth) FileHealth(ctx context.Context) ([]contextnav.FileHealth, error) {
+	rows, err := h.db.DecisionHealth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contextnav.FileHealth, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, contextnav.FileHealth{
+			Collection: r.Collection, Document: r.Document,
+			Stale: r.Stale, AwaitingReview: r.AwaitingReview,
+		})
+	}
+	return out, nil
 }
 
 // ledgerIndex reads the local decision ledger for navigation.

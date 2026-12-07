@@ -67,6 +67,13 @@
       "names": [
         "blocks indexed by collection then hash"
       ]
+    },
+    "4": {
+      "description": "blocks indexed by document and unit, with their source revisions",
+      "identity": "c96121bb0f566d63748a4c6c37a237eb",
+      "names": [
+        "blocks indexed by document and unit, with their source revisions"
+      ]
     }
   },
   "check_cache_migrations": {

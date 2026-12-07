@@ -103,6 +103,8 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 		for _, h := range rows {
 			health[[2]string{h.Collection, h.Document}] = h
 		}
+	} else if src.HealthUnavailable != "" {
+		ans.Unavailable = append(ans.Unavailable, "stale and awaiting_review: "+src.HealthUnavailable)
 	} else {
 		ans.Unavailable = append(ans.Unavailable,
 			fmt.Sprintf("stale and awaiting_review: %s does not grade its decisions per file yet.", src.venue()))
