@@ -75,25 +75,29 @@ func etreeSizeRestriction(el *etree.Element) string {
 	return ""
 }
 
-// etreeGeneralProfile is the general profile in force at el: the
-// generalProfile of the nearest <slr:profiles> in el or an ancestor.
-func etreeGeneralProfile(el *etree.Element) string {
-	for e := el; e != nil; e = e.Parent() {
-		for _, c := range e.ChildElements() {
-			if c.Tag != "profiles" || !(isSizeRestrictionSpace(c.Space) || isSizeRestrictionSpace(c.NamespaceURI())) {
-				continue
-			}
-			if p := c.SelectAttrValue("generalProfile", ""); p != "" {
-				return p
-			}
+// ownGeneralProfile is the general profile in force inside el: the
+// generalProfile of an <slr:profiles> among el's own children, else
+// inherited, the profile in force around el. The reader works it out once per
+// <file> and <group> on its way down and hands it to the children, so no unit
+// looks at its ancestors: a container of n units costs n child scans, never
+// n times the container.
+func ownGeneralProfile(el *etree.Element, inherited string) string {
+	for _, c := range el.ChildElements() {
+		if c.Tag != "profiles" || !(isSizeRestrictionSpace(c.Space) || isSizeRestrictionSpace(c.NamespaceURI())) {
+			continue
+		}
+		if p := c.SelectAttrValue("generalProfile", ""); p != "" {
+			return p
 		}
 	}
-	return ""
+	return inherited
 }
 
-// readUnitSizeRestriction records the size restriction of unit on block.
-func readUnitSizeRestriction(unit *etree.Element, block *model.Block) {
+// readUnitSizeRestriction records the size restriction of unit on block,
+// under the profile the unit declares or else inherited, the one in force
+// around it.
+func readUnitSizeRestriction(unit *etree.Element, inherited string, block *model.Block) {
 	if r := etreeSizeRestriction(unit); r != "" {
-		applySizeRestriction(block, etreeGeneralProfile(unit), r)
+		applySizeRestriction(block, ownGeneralProfile(unit, inherited), r)
 	}
 }

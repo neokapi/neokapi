@@ -221,15 +221,18 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		// Compute this file's effective translate state and pass it to
 		// children so units that don't override it inherit it.
 		fileTranslate := inheritedTranslate(true, file)
+		// The slr general profile the file declares, handed down to its
+		// groups and units, as the translate flag is.
+		fileProfile := ownGeneralProfile(file, "")
 
 		// Walk file children in order, emitting groups/units.
 		scope := []string{fileID}
 		for _, child := range file.ChildElements() {
 			switch child.Tag {
 			case "group":
-				r.emitGroup(ctx, ch, child, model.LocaleID(trgLang), fileTranslate, scope, &names, &ids)
+				r.emitGroup(ctx, ch, child, model.LocaleID(trgLang), fileTranslate, fileProfile, scope, &names, &ids)
 			case "unit":
-				r.emitUnit(ctx, ch, child, model.LocaleID(trgLang), fileTranslate, scope, &names, &ids)
+				r.emitUnit(ctx, ch, child, model.LocaleID(trgLang), fileTranslate, fileProfile, scope, &names, &ids)
 			}
 		}
 
@@ -274,7 +277,7 @@ func recordUnitNameAttr(block *model.Block, name string) {
 // the inheritable translate flag from the enclosing <file>/<group>;
 // this group's own translate attribute, if present, overrides it before
 // being passed to children.
-func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, group *etree.Element, trgLang model.LocaleID, parentTranslate bool, scope []string, names *model.NameBuilder, ids *model.IDBuilder) {
+func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, group *etree.Element, trgLang model.LocaleID, parentTranslate bool, parentProfile string, scope []string, names *model.NameBuilder, ids *model.IDBuilder) {
 	gs := &model.GroupStart{
 		ID:   attrValue(group, "id"),
 		Name: attrValue(group, "name"),
@@ -285,12 +288,13 @@ func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, grou
 	}
 	inner := childScope(scope, gs.ID)
 	groupTranslate := inheritedTranslate(parentTranslate, group)
+	groupProfile := ownGeneralProfile(group, parentProfile)
 	for _, child := range group.ChildElements() {
 		switch child.Tag {
 		case "group":
-			r.emitGroup(ctx, ch, child, trgLang, groupTranslate, inner, names, ids)
+			r.emitGroup(ctx, ch, child, trgLang, groupTranslate, groupProfile, inner, names, ids)
 		case "unit":
-			r.emitUnit(ctx, ch, child, trgLang, groupTranslate, inner, names, ids)
+			r.emitUnit(ctx, ch, child, trgLang, groupTranslate, groupProfile, inner, names, ids)
 		}
 	}
 	r.emit(ctx, ch, &model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: gs.ID}})
@@ -300,7 +304,7 @@ func (r *Reader) emitGroup(ctx context.Context, ch chan<- model.PartResult, grou
 // parentTranslate is the inheritable translate flag from the enclosing
 // <file>/<group>; the unit's own translate attribute (if present)
 // overrides it. Default at the document level is "yes".
-func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit *etree.Element, trgLang model.LocaleID, parentTranslate bool, scope []string, names *model.NameBuilder, ids *model.IDBuilder) {
+func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit *etree.Element, trgLang model.LocaleID, parentTranslate bool, parentProfile string, scope []string, names *model.NameBuilder, ids *model.IDBuilder) {
 	translatable := inheritedTranslate(parentTranslate, unit)
 
 	block := model.NewRunsBlock(attrValue(unit, "id"), nil)
@@ -309,7 +313,7 @@ func (r *Reader) emitUnit(ctx context.Context, ch chan<- model.PartResult, unit 
 	ids.Assign(block)
 	recordUnitNameAttr(block, attrValue(unit, "name"))
 	readUnitMetadata(unit, block)
-	readUnitSizeRestriction(unit, block)
+	readUnitSizeRestriction(unit, parentProfile, block)
 
 	// Unit-level <notes>: store as note-N properties (preserves order).
 	if notesEl := unit.SelectElement("notes"); notesEl != nil {
