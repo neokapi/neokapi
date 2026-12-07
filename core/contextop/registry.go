@@ -151,6 +151,8 @@ var registry = func() map[string]KindRule {
 		{Kind: workspace.OpForgetProject, Effect: EffectNone, Need: NeedTerms, Reach: ReachProject},
 
 		{Kind: workspace.OpGateVerdict, Effect: EffectGoverns, Need: NeedRefused, Reach: ReachProject, System: true},
+		// The venue opens a project's log with it when it creates the project.
+		{Kind: workspace.OpCreateProject, Effect: EffectNone, Need: NeedRefused, Reach: ReachProject, System: true},
 	}
 	out := make(map[string]KindRule, len(rules))
 	for _, r := range rules {
