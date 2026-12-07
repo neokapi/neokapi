@@ -3,11 +3,13 @@
 // trail at the top is the page's altitude: the project, then the place and
 // the file above the node. A chip opens that level; Back returns along the
 // way the person came. Below it the page draws the node's card and a shelf
-// per kind of connection; a place also draws its files as a map.
+// per kind of connection; a place also draws its files as a map. The header
+// shares the page's link and opens it on the web.
 import type { MapTile, NavItem, RelationSubject } from "@neokapi/bowrain-client";
 import { trailOf } from "@neokapi/context-explorer/explore/model.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useEffect } from "react";
 import {
   Pressable,
   RefreshControl,
@@ -24,6 +26,7 @@ import { ExploreMap } from "../../../../../components/explore/ExploreMap";
 import { NodeShelves } from "../../../../../components/explore/NodeShelves";
 import { KindIcon, Trail, type TrailChip } from "../../../../../components/explore/parts";
 import { PinButton } from "../../../../../components/explore/PinButton";
+import { ShareActions } from "../../../../../components/explore/ShareActions";
 import { TermPage } from "../../../../../components/explore/TermPage";
 import { QueryState } from "../../../../../components/List";
 import {
@@ -37,6 +40,7 @@ import {
   useNode,
   useProjectName,
 } from "../../../../../lib/explore";
+import { clearHeldLink } from "../../../../../lib/exploreLink";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { useRecentProject } from "../../../../../lib/recentProject";
 import { routeValue } from "../../../../../lib/routeParams";
@@ -158,9 +162,26 @@ export default function NodeScreen() {
   const kind = parsed?.kind;
   const title = kind ? t(`explore.kind.${kind}`) : t("explore.title");
 
+  // A link held through sign-in has reached its page.
+  useEffect(() => clearHeldLink(), []);
+
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title }} />
+      <Stack.Screen
+        options={{
+          title,
+          headerRight: parsed
+            ? () => (
+                <ShareActions
+                  ws={ws}
+                  project={project}
+                  node={parsed}
+                  title={subject ? itemTitle(subject, t("explore.projectDefault")) : undefined}
+                />
+              )
+            : undefined,
+        }}
+      />
       <ScrollView
         testID="explore-node"
         contentInsetAdjustmentBehavior="automatic"

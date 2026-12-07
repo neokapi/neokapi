@@ -172,6 +172,8 @@ export {
   trailOf,
 } from "./explore/model";
 export type { PointAxis, TileRect, TileTone, TrailStep } from "./explore/model";
+export { explorerPath, exploreLink, parseExploreLink } from "./explore/link";
+export type { ExploreLinkTarget } from "./explore/link";
 export {
   FILE_AXIS,
   defaultAxis,
