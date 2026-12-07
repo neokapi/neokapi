@@ -88,7 +88,7 @@ func editorCall(t *testing.T, srv *Server, method, pid, path, body string, h ech
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}})
-	c.Set("project_permissions", platauth.PermTranslate|platauth.PermReview|platauth.PermViewContent)
+	setCallerPermissions(c, platauth.PermTranslate|platauth.PermReview|platauth.PermViewContent)
 	return rec, h(c)
 }
 
@@ -101,7 +101,7 @@ func editorBlockCall(t *testing.T, srv *Server, method, pid, bid, path, body str
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}, {Name: "bid", Value: bid}})
-	c.Set("project_permissions", platauth.PermTranslate|platauth.PermReview|platauth.PermViewContent)
+	setCallerPermissions(c, platauth.PermTranslate|platauth.PermReview|platauth.PermViewContent)
 	return rec, h(c)
 }
 

@@ -31,12 +31,17 @@ and the policy, so no expectation is written by hand:
 
 - the effective permission is the role where the effect lands, intersected
   with the token's scope, and an unreadable scope admits nothing;
-- a principal without the row's `Submit` permission is refused;
+- a viewer writes nothing, and unattributed or unreadable input is refused;
 - a person with the row's `Govern` permission at the reach is admitted;
-- anyone else gets a suggestion where the row `Demotes`, and a refusal where
-  it does not;
-- a tool never makes a governing write with effect (`contextop.PersonDecides`);
+- any other governed write becomes a suggestion, on every path: a translator's,
+  a narrowed token's, a claim token's, and a tool's, which never changes
+  governance or recipe settings itself (`contextop.PersonDecides`);
+- a write nothing governs (`Govern` 0) is refused to a principal without the
+  row's `Submit` permission;
 - the server's writer name and its verdicts are refused to every client.
+
+These are the founder's rules of 2026-12-07 (#4112). Nothing is refused for
+lack of permission except a viewer's write.
 
 ## The invariant
 
@@ -78,7 +83,7 @@ The full matrix, with every gap failing, is on the `authz-matrix-spec` branch.
 1. Add a row to `matrixEntries`, or to the file for its family
    (`admission_entries_push_test.go`, `_routes_`, `_system_`, `_local_`). Name
    the router key, such as `POST /api/v1/:ws/concepts`, in `Routes`.
-2. Set `Submit`, `Govern`, `Demotes`, `Pushed`, `Claim`, `Reaches` and
+2. Set `Submit`, `Govern`, `Refuses`, `Pushed`, `Claim`, `Reaches` and
    `Backends` to the intended policy, not to what the code does today.
 3. Write the driver. It sets the cell up with `env.fixture`, makes the write
    as `c.Principal` (`env.send` for a route, `env.pushOps` for a push),

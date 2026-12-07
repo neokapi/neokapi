@@ -417,7 +417,7 @@ with it. The rows writer refuses to delete a row no log recorded
 (`ErrUnrecorded`), for terms and voice alike.
 
 Each operation passes the one policy function once, when the venue accepts
-it, under its recorded actor and that member's role where the write lands:
+it, under its recorded actor and its principal's permission where the write lands:
 the project for a term, every project a concept applies in for a put of a
 shared concept, every bound project for a voice profile, and the workspace
 for a widening. A person who may make the write writes with effect. Any
@@ -462,9 +462,26 @@ accepted first, and one with no member takes effect only from a segment the
 venue wrote itself. Versions of a concept in two projects are ordered by when
 the venue accepted them, never by the ids a client chose. Pushing needs a
 permission that writes to the project; a member who can only view it pushes
-nothing. A push is refused, rather than demoted, when the request may not make
-an operation the gate would admit, so a token narrower than its member's role
-stays narrow.
+nothing. The gate judges a write by the principal that made it, so an
+operation a narrowed token pushes is demoted by the token's scopes as the
+request was judged.
+
+The principal (`principal.Principal`) is the one answer to who acts and what
+they may do. It names a kind (person, tool, agent, claim or system), the
+member, the tool and API token, and the agent session, and it holds the
+effective permissions on the project the request names and in the workspace.
+Each is the member's role where the effect lands, from a project membership or
+the workspace role with the workspace's override, minus the deny rules and any
+custody the plan suspends, intersected with the token's scopes and the
+session's grant. A tool never holds review. A token whose scopes do not parse
+is refused, never resolved to its role. A write that lands in another project
+than the one the principal was resolved on is judged by the narrower of its
+project and workspace permissions, and a write that lands in several projects
+by the intersection over them. The venue resolves the principal once per
+request, and the push worker reads the one the commit recorded in its manifest.
+The review gate resolves the principal a stored write's stamp names, with the
+same resolver. The kinds of operation, their effects and `PersonDecides` stay
+in `core/contextop`.
 
 The venue's voice profiles are a projection in the same way. A profile is
 keyed by its name slug within the workspace, as a checkout keys it, and applies

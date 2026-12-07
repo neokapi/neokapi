@@ -28,7 +28,7 @@ func feedTouchedOf(t *testing.T, srv *Server, pid, entry, query string) (int, Fe
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "entry", Value: entry}})
-	c.Set("project_permissions", fullCaller.perms)
+	setCallerPermissions(c, fullCaller.perms)
 	c.Set("user_id", fullCaller.user)
 	require.NoError(t, srv.HandleFeedTouched(c))
 	var out FeedTouchedResponse

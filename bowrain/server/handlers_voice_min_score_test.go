@@ -44,7 +44,7 @@ func voiceProfileWrite(t *testing.T, srv *Server, handler echo.HandlerFunc, meth
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	c := srv.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", "u-min-score")
 	if profileID != "" {

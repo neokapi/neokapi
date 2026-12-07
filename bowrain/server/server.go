@@ -1454,13 +1454,11 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			chunkRateLimit := RateLimitSyncPush(600, 120)
 			flatSyncGroup := v1.Group("/projects/:id/sync/:ref")
 			flatSyncGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore))
-			// Resolve permissions (claim-token grant, project membership, or the
-			// project's workspace role) so the sync handlers' permission checks
-			// enforce rather than fail open.
+			// Resolve the principal (claim-token grant, project membership, or
+			// the project's workspace role, narrowed by an API token's scopes)
+			// so the sync handlers' permission checks enforce rather than fail
+			// open, and a scoped token cannot push or pull past its scopes.
 			flatSyncGroup.Use(s.ProjectAccessMiddleware())
-			// An API token is narrowed to its scopes here as on the workspace
-			// routes, so a scoped token cannot push or pull past them.
-			flatSyncGroup.Use(ScopeRestrictionMiddleware())
 			flatSyncGroup.GET("/pull", s.HandleSyncPull)
 			flatSyncGroup.GET("/ref", s.HandleSyncRef)
 			flatSyncGroup.GET("/blocks", s.HandleSyncGetBlocks)
@@ -1481,7 +1479,6 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			flatProjectGroup := v1.Group("/projects")
 			flatProjectGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore))
 			flatProjectGroup.Use(s.ProjectAccessMiddleware())
-			flatProjectGroup.Use(ScopeRestrictionMiddleware())
 			s.registerConvergenceRoutes(flatProjectGroup)
 		}
 
@@ -1749,13 +1746,12 @@ func serveSPAFile(c *echo.Context, dir string) error {
 // aiLimit is a per-IP throttle applied to the AI-consuming routes (ai-translate,
 // voice check) so a single client cannot drive unbounded provider spend.
 func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.MiddlewareFunc) {
-	// Apply project-level permission resolution for routes with :pid or :id params.
-	// The middleware is a no-op when no project ID is present (workspace-scoped routes).
+	// Resolve the request's principal: the project's permissions for routes
+	// with :pid or :id params, the workspace's otherwise, narrowed by an API
+	// token's scopes.
 	if s.AuthStore != nil {
 		g.Use(s.ProjectAccessMiddleware())
 	}
-	// Narrow permissions based on API token scopes (Layer 2).
-	g.Use(ScopeRestrictionMiddleware())
 	// Narrow permissions based on session grants for @bravo/MCP (Layer 3).
 	if s.SessionStore != nil {
 		g.Use(SessionGrantMiddleware(s.SessionStore))

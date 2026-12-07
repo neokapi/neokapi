@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -37,6 +38,10 @@ type syncPushManifest struct {
 	// ActorClaim is the unclaimed project whose claim token made the push,
 	// which names no member: ActorID is then empty.
 	ActorClaim string `json:"actor_claim,omitempty"`
+	// Principal is who committed the push and what they may do, as the
+	// server resolved it for that request. The review gate judges what the
+	// push stores by it.
+	Principal *principal.Principal `json:"principal,omitempty"`
 	// ActorReview is what the request that committed the push could review,
 	// which the commit handler records and no client sets. Absent on a push
 	// committed by a server older than the record.
@@ -174,6 +179,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	ctx = platev.WithTool(ctx, manifest.tool())
 	// What a claim token's push stores names the claim, never nobody.
 	ctx = withClaim(ctx, manifest.ActorClaim)
+	// The push is judged by the principal the server resolved for the request
+	// that committed it, never by one worked out again here from the role.
+	if p := manifest.Principal; p != nil && p.UserID != "" && p.UserID == manifest.ActorID {
+		ctx = principal.WithContext(ctx, *p)
+	}
 
 	stream := manifest.Stream
 	if stream == "" {

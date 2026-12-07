@@ -171,11 +171,11 @@ func (s *Server) HandleSendBravoMessage(c *echo.Context) error {
 		// sent any more. Nothing in this block needs the SSE writer, so it
 		// moves up to where failing is still possible.
 		if s.SessionStore != nil && req.Mode != "" {
-			userPerms, _ := c.Get("project_permissions").(platauth.Permission)
+			userPerms := callerPermissions(c)
 			if userPerms == 0 {
 				userPerms = platauth.DefaultPermissionsForRole(platauth.Role(wsRole)).Permissions
 			}
-			userLangs, _ := c.Get("project_languages").([]string)
+			userLangs := callerLanguages(c)
 			grant := CreateSessionGrantForMode(convID, userID, platauth.AgentMode(req.Mode), userPerms, userLangs)
 			if err := SetSessionGrant(c.Request().Context(), s.SessionStore, grant); err != nil {
 				return serverErr(c, fmt.Errorf("store session grant: %w", err))
@@ -336,11 +336,11 @@ func (s *Server) HandleUpdateBravoMode(c *echo.Context) error {
 	if r, ok := c.Get("workspace_role").(platauth.Role); ok {
 		wsRole = string(r)
 	}
-	userPerms, _ := c.Get("project_permissions").(platauth.Permission)
+	userPerms := callerPermissions(c)
 	if userPerms == 0 {
 		userPerms = platauth.DefaultPermissionsForRole(platauth.Role(wsRole)).Permissions
 	}
-	userLangs, _ := c.Get("project_languages").([]string)
+	userLangs := callerLanguages(c)
 
 	grant := CreateSessionGrantForMode(convID, userID, mode, userPerms, userLangs)
 	if err := SetSessionGrant(c.Request().Context(), s.SessionStore, grant); err != nil {

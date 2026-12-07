@@ -82,7 +82,7 @@ func trustedVerdict(e Entry) bool {
 
 // permissionFunc resolves one member's permissions, cached for one reading of
 // a log.
-type permissionFunc func(user string) (platauth.Permission, error)
+type permissionFunc func(by platstore.Pusher) (platauth.Permission, error)
 
 // cachedPermissions returns the gate's project and workspace resolvers for a
 // project, cached by member.
@@ -91,13 +91,13 @@ func (g *Gate) cachedPermissions(ctx context.Context, projectID string) (perm, w
 		p   platauth.Permission
 		err error
 	}
-	cache := map[string]answer{}
-	wsCache := map[string]answer{}
+	cache := map[platstore.Pusher]answer{}
+	wsCache := map[platstore.Pusher]answer{}
 	if g.Unguarded {
-		all := func(string) (platauth.Permission, error) { return platauth.PermAll, nil }
+		all := func(platstore.Pusher) (platauth.Permission, error) { return platauth.PermAll, nil }
 		return all, all
 	}
-	perm = func(user string) (platauth.Permission, error) {
+	perm = func(user platstore.Pusher) (platauth.Permission, error) {
 		if a, ok := cache[user]; ok {
 			return a.p, a.err
 		}
@@ -108,7 +108,7 @@ func (g *Gate) cachedPermissions(ctx context.Context, projectID string) (perm, w
 		cache[user] = a
 		return a.p, a.err
 	}
-	wsPerm = func(user string) (platauth.Permission, error) {
+	wsPerm = func(user platstore.Pusher) (platauth.Permission, error) {
 		if a, ok := wsCache[user]; ok {
 			return a.p, a.err
 		}
@@ -150,7 +150,7 @@ func admitsContext(e Entry, rule contextop.KindRule, byID map[string]workspace.O
 	if err != nil {
 		return false, nil
 	}
-	return reachPermission(rule, perm, wsPerm)(e.PushedBy.UserID, need)
+	return reachPermission(rule, perm, wsPerm)(e.PushedBy, need)
 }
 
 // reachPermission checks a member's permission where an operation of rule
@@ -158,12 +158,12 @@ func admitsContext(e Entry, rule contextop.KindRule, byID map[string]workspace.O
 // permission on the workspace. Every other operation needs it on the project
 // whose log holds it; a voice write's and a shared concept's reach beyond that
 // project is judged at acceptance (workspaceReach).
-func reachPermission(rule contextop.KindRule, perm, wsPerm permissionFunc) func(user string, need platauth.Permission) (bool, error) {
+func reachPermission(rule contextop.KindRule, perm, wsPerm permissionFunc) func(user platstore.Pusher, need platauth.Permission) (bool, error) {
 	resolve := perm
 	if rule.Kind == projector.KindRules {
 		resolve = wsPerm
 	}
-	return func(user string, need platauth.Permission) (bool, error) {
+	return func(user platstore.Pusher, need platauth.Permission) (bool, error) {
 		p, err := resolve(user)
 		return p.Has(need), err
 	}

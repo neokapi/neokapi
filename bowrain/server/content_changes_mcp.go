@@ -9,6 +9,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/change"
 )
 
@@ -52,11 +53,11 @@ func (s *Server) userSender(ctx context.Context, userID string, proj *store.Proj
 			sender.name = u.Email
 		}
 	}
-	req := accessRequest{userID: userID, projectID: proj.ID, workspaceID: proj.WorkspaceID}
+	req := principal.Request{UserID: userID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID}
 	m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, userID)
 	switch {
 	case err == nil && m != nil:
-		req.role = m.Role
+		req.Role = m.Role
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return changeSender{}, fmt.Errorf("the workspace membership could not be read; try again: %w", err)
 	}
@@ -64,16 +65,16 @@ func (s *Server) userSender(ctx context.Context, userID string, proj *store.Proj
 	if err != nil {
 		return changeSender{}, fmt.Errorf("the project's workspace could not be read; try again: %w", err)
 	}
-	req.plan = w.Plan
-	access := s.resolveProjectAccess(ctx, req)
-	if access.custodyLapsed {
-		s.recordMCPCustodyLapse(ctx, userID, proj.WorkspaceID, access.coordinates)
+	req.Plan = w.Plan
+	p, _ := s.resolvePrincipal(ctx, req)
+	if p.CustodyLapsed {
+		s.recordMCPCustodyLapse(ctx, userID, proj.WorkspaceID, p.Coordinates)
 	}
 	sender.allows = func(perm platauth.Permission, locale string) bool {
-		if !access.permissions.Has(perm) {
+		if !p.Project.Has(perm) {
 			return false
 		}
-		return locale == "" || !perm.LanguageScoped() || len(access.languages) == 0 || slices.Contains(access.languages, locale)
+		return locale == "" || !perm.LanguageScoped() || len(p.Languages) == 0 || slices.Contains(p.Languages, locale)
 	}
 	return sender, nil
 }

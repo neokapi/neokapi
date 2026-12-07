@@ -195,7 +195,7 @@ func (s *PostgresAuthStore) CreateWorkspace(ctx context.Context, w *platauth.Wor
 }
 
 func (s *PostgresAuthStore) GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error) {
-	row := s.db.QueryRowContext(ctx,
+	row := s.reads().QueryRowContext(ctx,
 		`SELECT id, name, slug, description, logo_url, type, plan, stripe_customer_id, dashboard_visibility, pulse_access_key, pulse_term_sources, preferred_model, voice_profile_id, created_at, updated_at
 		 FROM workspaces WHERE id = $1`, id)
 	return scanWorkspacePg(row)
@@ -779,7 +779,7 @@ func (s *PostgresAuthStore) GetAPITokenByHash(ctx context.Context, tokenHash str
 // GetAPITokenByID returns the token with id. A deleted token is not found.
 func (s *PostgresAuthStore) GetAPITokenByID(ctx context.Context, id string) (*platauth.APIToken, error) {
 	var tok platauth.APIToken
-	err := s.db.QueryRowContext(ctx,
+	err := s.reads().QueryRowContext(ctx,
 		`SELECT id, user_id, workspace_id, name, tool_name, token_prefix, scopes, last_used_at, expires_at, created_at
 		 FROM api_tokens WHERE id = $1`, id).
 		Scan(&tok.ID, &tok.UserID, &tok.WorkspaceID, &tok.Name, &tok.ToolName, &tok.TokenPrefix,

@@ -225,7 +225,7 @@ func (s *PostgresAuthStore) DeleteDenyRule(ctx context.Context, workspaceID, rul
 // project, considering user-, role-, and group-subject rules (workspace-wide
 // rules have an empty project_id).
 func (s *PostgresAuthStore) ResolveDenies(ctx context.Context, workspaceID, projectID, userID string, wsRole platauth.Role) (platauth.Permission, error) {
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := s.reads().QueryContext(ctx,
 		`SELECT denied_perms FROM deny_rules
 		 WHERE workspace_id = $1 AND (project_id = '' OR project_id = $2)
 		   AND (
@@ -257,7 +257,7 @@ func (s *PostgresAuthStore) ResolveDenies(ctx context.Context, workspaceID, proj
 // if one is configured.
 func (s *PostgresAuthStore) GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error) {
 	var perms int64
-	err := s.db.QueryRowContext(ctx,
+	err := s.reads().QueryRowContext(ctx,
 		`SELECT permissions FROM workspace_role_overrides WHERE workspace_id = $1 AND role = $2`,
 		workspaceID, string(role)).Scan(&perms)
 	if err == sql.ErrNoRows {

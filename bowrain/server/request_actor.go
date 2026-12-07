@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -35,7 +34,8 @@ type requestActor struct {
 	// UserID is the signed-in member: the person, or the member who issued
 	// the tool's token.
 	UserID string
-	// Tool is the tool's name, and TokenID the token it authenticated with.
+	// Tool is the tool's name. TokenID is the API token the request
+	// authenticated with, a tool's or a member's own.
 	Tool    string
 	TokenID string
 	// Claim is the unclaimed project whose claim token authenticated the
@@ -47,9 +47,9 @@ type requestActor struct {
 func requestActorOf(c *echo.Context) requestActor {
 	userID, _ := c.Get("user_id").(string)
 	a := requestActor{Kind: actorKindPerson, UserID: userID}
+	a.TokenID, _ = c.Get("api_token_id").(string)
 	if tool, _ := c.Get(toolNameKey).(string); tool != "" {
 		a.Kind, a.Tool = actorKindTool, tool
-		a.TokenID, _ = c.Get("api_token_id").(string)
 	}
 	if userID == "" {
 		a.Claim, _ = c.Get("claim_project_id").(string)
@@ -61,8 +61,9 @@ func requestActorOf(c *echo.Context) requestActor {
 func (a requestActor) isTool() bool { return a.Kind == actorKindTool }
 
 // pusher is the stamp a context object the actor pushes carries: the member,
-// the tool and its token, or the claim token. It never carries the server's
-// mark.
+// the tool and its token, or the claim token. A member's own API token is on
+// it too, so the review gate judges the write by the token's scopes, as the
+// request was. It never carries the server's mark.
 func (a requestActor) pusher() platstore.Pusher {
 	return platstore.Pusher{UserID: a.UserID, Tool: a.Tool, TokenID: a.TokenID, Claim: a.Claim}
 }
@@ -80,13 +81,11 @@ func (a requestActor) contextActor() contextop.Actor {
 
 // eventTool is the tool an event records, the zero value for a person.
 func (a requestActor) eventTool() platev.Tool {
+	if !a.isTool() {
+		return platev.Tool{}
+	}
 	return platev.Tool{Name: a.Tool, TokenID: a.TokenID}
 }
-
-// reviewDeniedToTools are the permissions a tool token never holds, whatever
-// its scopes and its issuer's membership grant: approving and rejecting
-// translations.
-const reviewDeniedToTools = platauth.PermReview
 
 // refuseTool wraps a review action so a tool token is refused it. A tool's
 // work is reviewed by a person, and the member who issued the token reviews

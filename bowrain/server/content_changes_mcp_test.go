@@ -85,8 +85,8 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 			langs []string
 		)
 		require.NoError(t, srv.ProjectAccessMiddleware()(func(c *echo.Context) error {
-			perms, _ = c.Get("project_permissions").(platauth.Permission)
-			langs, _ = c.Get("project_languages").([]string)
+			perms = callerPermissions(c)
+			langs = callerLanguages(c)
 			return nil
 		})(c))
 		return perms, langs

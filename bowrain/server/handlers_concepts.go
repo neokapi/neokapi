@@ -396,7 +396,14 @@ func searchConceptsByRecency(ctx context.Context, tb terms.Store, query string, 
 // term that is already forbidden or preferred is a governed transition and is
 // refused with a change-set hint.
 func (s *Server) HandleCreateConcept(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
+	var req AddConceptRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	// The concept is judged where it lands: a concept limited to one project
+	// by the principal's permission on that project, and any other by its
+	// permission in the workspace.
+	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageTerms); err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -406,11 +413,6 @@ func (s *Server) HandleCreateConcept(c *echo.Context) error {
 	ws := c.Param("ws")
 	wsID, _ := c.Get("workspace_id").(string)
 	actor, _ := c.Get("user_id").(string)
-
-	var req AddConceptRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
 
 	termList := venue.EditedTerms(nil, req.Terms)
 	if terms.GovernedCreate(termList) {

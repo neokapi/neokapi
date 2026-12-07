@@ -14,6 +14,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -211,7 +212,7 @@ type autoSettleActor struct {
 	planAutoSettleDTO
 	user   *platauth.User
 	role   platauth.Role
-	access projectAccess
+	access principal.Principal
 }
 
 // autoSettleActorOf resolves who the settle pass after a run is credited to:
@@ -241,10 +242,10 @@ func (s *Server) autoSettleActorOf(ctx context.Context, ws *platauth.Workspace, 
 		return a
 	}
 	a.role = m.Role
-	a.access = s.resolveProjectAccess(ctx, accessRequest{
-		userID: a.By, projectID: proj.ID, workspaceID: ws.ID, role: m.Role, plan: ws.Plan,
+	a.access, _ = s.resolvePrincipal(ctx, principal.Request{
+		UserID: a.By, ProjectID: proj.ID, WorkspaceID: ws.ID, Role: m.Role, Plan: ws.Plan,
 	})
-	if !a.access.permissions.Has(platauth.PermReview) {
+	if !a.access.Project.Has(platauth.PermReview) {
 		a.Skip = autoSettleNoPermission
 	}
 	return a
@@ -323,7 +324,7 @@ func (s *Server) settleAfterRun(ctx context.Context, projectID, stream string) *
 // the pass the server runs share the settle step's code, which reads who
 // acts from the request.
 func (s *Server) actingContext(ctx context.Context, ws *platauth.Workspace, projectID string, a autoSettleActor) *echo.Context {
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "/", http.NoBody)
+	req, _ := http.NewRequestWithContext(principal.WithContext(ctx, a.access), http.MethodPost, "/", http.NoBody)
 	e := s.Echo
 	if e == nil {
 		e = echo.New()
@@ -335,9 +336,7 @@ func (s *Server) actingContext(ctx context.Context, ws *platauth.Workspace, proj
 	c.Set("workspace_id", ws.ID)
 	c.Set("workspace_role", a.role)
 	c.Set("workspace_plan", ws.Plan)
-	c.Set("project_permissions", a.access.permissions)
-	c.Set("project_languages", a.access.languages)
-	c.Set("project_coordinates", a.access.coordinates)
+	c.Set(principalKey, a.access)
 	return c
 }
 

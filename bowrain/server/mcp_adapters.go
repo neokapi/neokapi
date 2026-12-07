@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	mcpserver "github.com/neokapi/neokapi/bowrain/server/mcp"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
@@ -32,11 +33,12 @@ type mcpMembershipAdapter struct {
 	s *Server
 }
 
-// WorkspaceGrant resolves what userID may do in workspaceID as a workspace
-// route resolves it (resolveProjectAccess: the role, the workspace's
-// override, deny rules, custody), narrowed by the scopes of the API token
-// tokenID when the caller's JWT was exchanged for one. A token that no longer
-// stands, or whose scopes cannot be read, refuses the call.
+// WorkspaceGrant resolves what userID may do in workspaceID: the principal's
+// workspace permissions, as a workspace route resolves them (principal.Resolver:
+// the role, the workspace's override, deny rules, custody), narrowed by the
+// scopes of the API token tokenID when the caller's JWT was exchanged for one.
+// A token that no longer stands, or whose scopes cannot be read, refuses the
+// call.
 func (a *mcpMembershipAdapter) WorkspaceGrant(ctx context.Context, workspaceID, userID, tokenID string) (mcpserver.WorkspaceGrant, error) {
 	if a.auth == nil || a.s == nil || workspaceID == "" || userID == "" {
 		return mcpserver.WorkspaceGrant{}, errors.New("no permissions to resolve")
@@ -45,31 +47,26 @@ func (a *mcpMembershipAdapter) WorkspaceGrant(ctx context.Context, workspaceID, 
 	if err != nil || m == nil {
 		return mcpserver.WorkspaceGrant{}, fmt.Errorf("not a member of workspace %s", workspaceID)
 	}
-	req := accessRequest{userID: userID, workspaceID: workspaceID, role: m.Role}
-	if ws, err := a.auth.GetWorkspace(ctx, workspaceID); err == nil && ws != nil {
-		req.plan = ws.Plan
+	req := principal.Request{UserID: userID, WorkspaceID: workspaceID, Role: m.Role}
+	if tokenID != "" {
+		claims := &platauth.Claims{TokenID: tokenID}
+		claims.Subject = userID
+		t, err := exchangedToken(ctx, claims, a.auth)
+		if err != nil {
+			return mcpserver.WorkspaceGrant{}, err
+		}
+		req.TokenID, req.Scopes, req.ScopesRead = t.ID, t.Scopes, true
+		if t.IsTool() {
+			req.Tool = t.ToolName
+		}
 	}
-	grant := mcpserver.WorkspaceGrant{Permissions: a.s.resolveProjectAccess(ctx, req).permissions}
-	if tokenID == "" {
-		return grant, nil
-	}
-	claims := &platauth.Claims{TokenID: tokenID}
-	claims.Subject = userID
-	t, err := exchangedToken(ctx, claims, a.auth)
+	p, err := a.s.resolvePrincipal(ctx, req)
 	if err != nil {
 		return mcpserver.WorkspaceGrant{}, err
 	}
-	if t.Scopes != "" {
-		resolved, err := platauth.ParseScopes(t.Scopes)
-		if err != nil {
-			return mcpserver.WorkspaceGrant{}, fmt.Errorf("the api token's scopes cannot be read: %w", err)
-		}
-		if !resolved.IsFullAccess {
-			grant.Permissions &= resolved.Permissions
-		}
-	}
-	if t.IsTool() {
-		grant.Tool, grant.TokenID = t.ToolName, t.ID
+	grant := mcpserver.WorkspaceGrant{Permissions: p.Workspace}
+	if p.IsTool() {
+		grant.Tool, grant.TokenID = p.Tool, p.TokenID
 	}
 	return grant, nil
 }

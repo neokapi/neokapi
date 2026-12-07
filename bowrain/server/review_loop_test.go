@@ -144,7 +144,7 @@ func callApprovePassing(t *testing.T, s *Server, wsID, projID, userID, body stri
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rl"}, {Name: "id", Value: projID}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", userID)
 	require.NoError(t, s.HandleApprovePassing(c))

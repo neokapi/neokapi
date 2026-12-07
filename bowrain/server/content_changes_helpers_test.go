@@ -45,9 +45,9 @@ func changesContext(t *testing.T, pid string, who changeCaller, body []byte) (*e
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "stream", Value: "main"}})
-	c.Set("project_permissions", who.perms)
+	setCallerPermissions(c, who.perms)
 	if who.langs != nil {
-		c.Set("project_languages", who.langs)
+		setCallerLanguages(c, who.langs)
 	}
 	c.Set("user_id", who.user)
 	c.Set("name", who.name)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
 	"github.com/neokapi/neokapi/core/comment"
 	"github.com/neokapi/neokapi/core/constraint"
 

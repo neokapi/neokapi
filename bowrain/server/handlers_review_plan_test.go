@@ -34,7 +34,7 @@ func planWrite(t *testing.T, s *Server, h echo.HandlerFunc, wsID, projID, body s
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}})
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", "u-owner")
-	c.Set("project_permissions", perms)
+	setCallerPermissions(c, perms)
 	if err := h(c); err != nil {
 		require.ErrorIs(t, err, errAccessDenied)
 	}

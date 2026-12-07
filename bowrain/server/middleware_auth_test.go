@@ -291,8 +291,8 @@ func TestProjectAccessMiddleware(t *testing.T) {
 		var perms platauth.Permission
 		var langs []string
 		handler := mw(func(c *echo.Context) error {
-			perms = c.Get("project_permissions").(platauth.Permission)
-			langs = c.Get("project_languages").([]string)
+			perms = callerPermissions(c)
+			langs = callerLanguages(c)
 			return c.NoContent(http.StatusOK)
 		})
 		err := handler(c)
@@ -317,7 +317,7 @@ func TestProjectAccessMiddleware(t *testing.T) {
 
 		var perms platauth.Permission
 		handler := mw(func(c *echo.Context) error {
-			perms = c.Get("project_permissions").(platauth.Permission)
+			perms = callerPermissions(c)
 			return c.NoContent(http.StatusOK)
 		})
 		err := handler(c)
@@ -337,7 +337,7 @@ func TestProjectAccessMiddleware(t *testing.T) {
 
 		var perms platauth.Permission
 		handler := mw(func(c *echo.Context) error {
-			perms = c.Get("project_permissions").(platauth.Permission)
+			perms = callerPermissions(c)
 			return c.NoContent(http.StatusOK)
 		})
 		err := handler(c)
@@ -359,7 +359,7 @@ func TestProjectAccessMiddleware(t *testing.T) {
 
 		var perms platauth.Permission
 		handler := mw(func(c *echo.Context) error {
-			perms = c.Get("project_permissions").(platauth.Permission)
+			perms = callerPermissions(c)
 			return c.NoContent(http.StatusOK)
 		})
 		err := handler(c)
@@ -377,7 +377,7 @@ func TestRequirePermission(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermViewContent|platauth.PermTranslate)
+		setCallerPermissions(c, platauth.PermViewContent|platauth.PermTranslate)
 
 		err := s.requirePermission(c, platauth.PermTranslate)
 		assert.NoError(t, err)
@@ -388,7 +388,7 @@ func TestRequirePermission(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermViewContent)
+		setCallerPermissions(c, platauth.PermViewContent)
 
 		err := s.requirePermission(c, platauth.PermManageProject)
 		require.Error(t, err) // deny writes 403 and returns a non-nil error so the caller aborts
@@ -417,8 +417,8 @@ func TestRequireLanguagePermission(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermViewContent|platauth.PermTranslate)
-		c.Set("project_languages", []string{"fr", "de"})
+		setCallerPermissions(c, platauth.PermViewContent|platauth.PermTranslate)
+		setCallerLanguages(c, []string{"fr", "de"})
 
 		err := s.requireLanguagePermission(c, platauth.PermTranslate, "fr")
 		assert.NoError(t, err)
@@ -429,8 +429,8 @@ func TestRequireLanguagePermission(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermViewContent|platauth.PermTranslate)
-		c.Set("project_languages", []string{"fr", "de"})
+		setCallerPermissions(c, platauth.PermViewContent|platauth.PermTranslate)
+		setCallerLanguages(c, []string{"fr", "de"})
 
 		err := s.requireLanguagePermission(c, platauth.PermTranslate, "ja")
 		require.Error(t, err) // deny writes 403 and returns a non-nil error
@@ -442,83 +442,72 @@ func TestRequireLanguagePermission(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermViewContent|platauth.PermTranslate)
-		c.Set("project_languages", []string{})
+		setCallerPermissions(c, platauth.PermViewContent|platauth.PermTranslate)
+		setCallerLanguages(c, []string{})
 
 		err := s.requireLanguagePermission(c, platauth.PermTranslate, "ja")
 		assert.NoError(t, err)
 	})
 }
 
-func TestScopeRestrictionMiddleware(t *testing.T) {
-	mw := ScopeRestrictionMiddleware()
+// An API token's scopes narrow the principal ProjectAccessMiddleware
+// resolves, and a token whose scopes cannot be read is refused rather than
+// run with its member's full permissions.
+func TestProjectAccessMiddleware_TokenScopes(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	store, err := auth.NewAuthStoreFromDB(db)
+	require.NoError(t, err)
+	defer store.Close()
+	user := &platauth.User{Email: "scoped@example.com", Name: "Scoped"}
+	require.NoError(t, store.CreateUser(t.Context(), user))
+	mw := (&Server{AuthStore: store}).ProjectAccessMiddleware()
 
-	t.Run("no api token skips", func(t *testing.T) {
+	// run resolves the workspace owner's request through a token with the
+	// given scopes, and returns the answer and the principal the handler saw.
+	run := func(t *testing.T, scopes string) (int, platauth.Permission, []string) {
+		t.Helper()
 		e := echo.New()
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
-		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
+		c := e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
+		c.Set("user_id", user.ID)
+		c.Set("workspace_role", platauth.RoleOwner)
+		if scopes != "" {
+			c.Set("api_token_id", "tok-1")
+			c.Set("api_token_scopes", scopes)
+		}
+		var perms platauth.Permission
+		var langs []string
+		_ = mw(func(c *echo.Context) error {
+			perms, langs = callerPermissions(c), callerLanguages(c)
+			return c.NoContent(http.StatusOK)
+		})(c)
+		return rec.Code, perms, langs
+	}
 
-		called := false
-		handler := mw(func(c *echo.Context) error {
-			called = true
-			return nil
-		})
-		_ = handler(c)
-		assert.True(t, called)
-		assert.Equal(t, platauth.PermAll, c.Get("project_permissions"))
+	t.Run("no api token", func(t *testing.T) {
+		code, perms, _ := run(t, "")
+		assert.Equal(t, http.StatusOK, code)
+		assert.Equal(t, platauth.PermAll, perms)
 	})
-
-	t.Run("full access scope passes through", func(t *testing.T) {
-		e := echo.New()
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		rec := httptest.NewRecorder()
-		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
-		c.Set("api_token_scopes", `["*"]`)
-
-		called := false
-		handler := mw(func(c *echo.Context) error {
-			called = true
-			return nil
-		})
-		_ = handler(c)
-		assert.True(t, called)
-		assert.Equal(t, platauth.PermAll, c.Get("project_permissions"))
+	t.Run("full access scope", func(t *testing.T) {
+		_, perms, _ := run(t, `["*"]`)
+		assert.Equal(t, platauth.PermAll, perms)
 	})
-
 	t.Run("read scope restricts to view_content", func(t *testing.T) {
-		e := echo.New()
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		rec := httptest.NewRecorder()
-		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
-		c.Set("api_token_scopes", `["read"]`)
-
-		handler := mw(func(c *echo.Context) error { return nil })
-		_ = handler(c)
-		assert.Equal(t, platauth.PermViewContent, c.Get("project_permissions"))
+		_, perms, _ := run(t, `["read"]`)
+		assert.Equal(t, platauth.PermViewContent, perms)
 	})
-
 	t.Run("translate scope with languages restricts", func(t *testing.T) {
-		e := echo.New()
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		rec := httptest.NewRecorder()
-		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
-		c.Set("api_token_scopes", `["translate:fr,de"]`)
-
-		handler := mw(func(c *echo.Context) error { return nil })
-		_ = handler(c)
-
-		perms := c.Get("project_permissions").(platauth.Permission)
+		_, perms, langs := run(t, `["translate:fr,de"]`)
 		assert.True(t, perms.Has(platauth.PermViewContent))
 		assert.True(t, perms.Has(platauth.PermTranslate))
 		assert.False(t, perms.Has(platauth.PermManageFiles))
-
-		langs := c.Get("project_languages").([]string)
 		assert.ElementsMatch(t, []string{"fr", "de"}, langs)
+	})
+	t.Run("unreadable scope refuses the request", func(t *testing.T) {
+		code, perms, _ := run(t, `{"translate"`)
+		assert.Equal(t, http.StatusForbidden, code)
+		assert.Zero(t, perms, "the handler never runs")
 	})
 }
 
@@ -532,7 +521,7 @@ func TestSessionGrantMiddleware(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
+		setCallerPermissions(c, platauth.PermAll)
 
 		called := false
 		handler := mw(func(c *echo.Context) error {
@@ -541,7 +530,7 @@ func TestSessionGrantMiddleware(t *testing.T) {
 		})
 		_ = handler(c)
 		assert.True(t, called)
-		assert.Equal(t, platauth.PermAll, c.Get("project_permissions"))
+		assert.Equal(t, platauth.PermAll, callerPermissions(c))
 	})
 
 	t.Run("ask mode restricts to view_content", func(t *testing.T) {
@@ -553,13 +542,13 @@ func TestSessionGrantMiddleware(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
+		setCallerPermissions(c, platauth.PermAll)
 		c.Set("bravo_session_id", "conv-1")
 
 		handler := mw(func(c *echo.Context) error { return nil })
 		_ = handler(c)
 
-		perms := c.Get("project_permissions").(platauth.Permission)
+		perms := callerPermissions(c)
 		assert.Equal(t, platauth.PermViewContent, perms)
 		assert.Equal(t, "ask", c.Get("bravo_mode"))
 	})
@@ -573,13 +562,13 @@ func TestSessionGrantMiddleware(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
+		setCallerPermissions(c, platauth.PermAll)
 		c.Set("bravo_session_id", "conv-2")
 
 		handler := mw(func(c *echo.Context) error { return nil })
 		_ = handler(c)
 
-		perms := c.Get("project_permissions").(platauth.Permission)
+		perms := callerPermissions(c)
 		assert.Equal(t, platauth.PermAll, perms)
 	})
 
@@ -592,13 +581,13 @@ func TestSessionGrantMiddleware(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
+		setCallerPermissions(c, platauth.PermAll)
 		c.Set("bravo_session_id", "conv-3")
 
 		handler := mw(func(c *echo.Context) error { return nil })
 		_ = handler(c)
 
-		perms := c.Get("project_permissions").(platauth.Permission)
+		perms := callerPermissions(c)
 		assert.True(t, perms.Has(platauth.PermViewContent))
 		assert.True(t, perms.Has(platauth.PermManageVoice))
 		assert.True(t, perms.Has(platauth.PermReview))

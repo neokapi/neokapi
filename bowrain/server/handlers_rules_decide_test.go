@@ -50,8 +50,8 @@ func decideSQLiteServer(t *testing.T, caller *decideCaller) (*echo.Echo, *sqlite
 		return func(c *echo.Context) error {
 			c.Set("user_id", caller.userID)
 			c.Set("workspace_id", "ws")
-			c.Set("project_permissions", caller.perms)
-			c.Set("project_coordinates", caller.reach)
+			setCallerPermissions(c, caller.perms)
+			setCallerReach(c, caller.reach)
 			return next(c)
 		}
 	})

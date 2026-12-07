@@ -35,7 +35,8 @@ func (r *roles) set(user string, p platauth.Permission) {
 	r.perm[user] = p
 }
 
-func (r *roles) project(_ context.Context, _, user string) (platauth.Permission, error) {
+func (r *roles) project(_ context.Context, _ string, by platstore.Pusher) (platauth.Permission, error) {
+	user := by.UserID
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.perm[user], nil

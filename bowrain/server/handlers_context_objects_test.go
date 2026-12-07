@@ -66,7 +66,7 @@ func contextObjectSQLiteServer(t *testing.T, cs *sqlitestore.SQLiteStore, member
 	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			c.Set("user_id", member)
-			c.Set("project_permissions", perms)
+			setCallerPermissions(c, perms)
 			return next(c)
 		}
 	})

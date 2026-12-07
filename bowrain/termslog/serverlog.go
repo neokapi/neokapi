@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/partjoin"
@@ -126,7 +125,7 @@ type Gate struct {
 	Project Permissions
 	// Workspace resolves a member's permissions on the workspace, which a
 	// widening needs, since it lands in every project.
-	Workspace func(ctx context.Context, userID string) (platauth.Permission, error)
+	Workspace WorkspacePermissions
 	// Unguarded is the gate of a server with no members to resolve
 	// permissions for (no auth store): the route that accepted a write is all
 	// the authority there is, so a person's write is admitted. A tool's
@@ -234,7 +233,7 @@ func (g *Gate) admits(e Entry, rule contextop.KindRule, perm, wsPerm permissionF
 	if !ok {
 		return false, nil
 	}
-	return reachPermission(rule, perm, wsPerm)(e.PushedBy.UserID, need)
+	return reachPermission(rule, perm, wsPerm)(e.PushedBy, need)
 }
 
 // resolves names the suggestion an operation keeps or drops.

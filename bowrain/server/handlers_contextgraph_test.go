@@ -64,7 +64,7 @@ func (h *cgHarness) req(t *testing.T, target, conceptID string) (*echo.Context, 
 	req := httptest.NewRequest(http.MethodGet, target, nil)
 	rec := httptest.NewRecorder()
 	c := h.srv.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", platauth.PermViewContent)
+	setCallerPermissions(c, platauth.PermViewContent)
 	c.Set("workspace_id", cgWorkspace)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: cgWorkspace}, {Name: "cid", Value: conceptID}})
 	return c, rec

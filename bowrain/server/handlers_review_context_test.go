@@ -39,7 +39,7 @@ func getReviewContext(t *testing.T, s *Server, wsID, projID, blockID, locale str
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "ref", Value: "main"}, {Name: "bid", Value: blockID}})
 	c.Set("workspace_id", wsID)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	require.NoError(t, s.HandleGetReviewContext(c))
 	// A refusal decodes into a zero-valued response, which reads exactly like a
 	// unit with nothing resolved, so the status is asserted here rather than
@@ -291,7 +291,7 @@ func TestReviewContext_NeedsATargetLocale(t *testing.T) {
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "ref", Value: "main"}, {Name: "bid", Value: ids["Hello"]}})
 	c.Set("workspace_id", wsID)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	require.NoError(t, s.HandleGetReviewContext(c))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
@@ -309,7 +309,7 @@ func TestReviewContext_RequiresViewContent(t *testing.T) {
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "ref", Value: "main"}, {Name: "bid", Value: ids["Hello"]}})
 	c.Set("workspace_id", wsID)
-	c.Set("project_permissions", platauth.Permission(0))
+	setCallerPermissions(c, platauth.Permission(0))
 	require.Error(t, s.HandleGetReviewContext(c))
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 }

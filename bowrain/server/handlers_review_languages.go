@@ -105,8 +105,8 @@ func keepFollowed(allowed, followed []string) []string {
 func (s *Server) reviewLanguagesOf(c *echo.Context, proj *platstore.Project) (reviewLanguagesResponse, error) {
 	ctx := c.Request().Context()
 	userID, _ := c.Get("user_id").(string)
-	perms, _ := c.Get("project_permissions").(platauth.Permission)
-	langs, _ := c.Get("project_languages").([]string)
+	perms := callerPermissions(c)
+	langs := callerLanguages(c)
 
 	out := reviewLanguagesResponse{
 		Allowed:   reviewLocalesOf(proj, perms, langs),
@@ -203,8 +203,8 @@ func (s *Server) HandlePutReviewLanguages(c *echo.Context) error {
 	if err != nil || proj == nil {
 		return apiErr(c, http.StatusNotFound, errNoProject.Error())
 	}
-	perms, _ := c.Get("project_permissions").(platauth.Permission)
-	langs, _ := c.Get("project_languages").([]string)
+	perms := callerPermissions(c)
+	langs := callerLanguages(c)
 	allowed := reviewLocalesOf(proj, perms, langs)
 	followed := []string{}
 	for _, l := range req.Followed {

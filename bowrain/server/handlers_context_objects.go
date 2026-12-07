@@ -97,7 +97,7 @@ const contextObjectPushPermission = platauth.PermEditSource | platauth.PermTrans
 // requirePushPermission refuses a member who holds none of the permissions a
 // push of context objects needs.
 func (s *Server) requirePushPermission(c *echo.Context) error {
-	if perms, _ := c.Get("project_permissions").(platauth.Permission); perms&contextObjectPushPermission != 0 {
+	if perms := callerPermissions(c); perms&contextObjectPushPermission != 0 {
 		return nil
 	}
 	return s.requirePermission(c, contextObjectPushPermission)

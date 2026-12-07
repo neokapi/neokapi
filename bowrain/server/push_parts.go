@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -53,12 +54,18 @@ func (s *Server) acceptPushTerms(c *echo.Context, m *pushCommitManifest) (bool, 
 	if m.WorkspaceSlug == "" {
 		return true, apiErr(c, http.StatusBadRequest, "terminology edits need the project to be in a workspace")
 	}
-	// The terms are the workspace's. The concept and change-set routes resolve
-	// permission on the workspace (/:ws/concepts carries no project), so a
-	// grant on this one project does not reach them through a push either.
-	if !s.workspaceAllows(c, m.ProjectID, platauth.PermManageTerms) {
-		s.emitAuthzDenied(c, platauth.PermManageTerms, "workspace_permission")
-		return true, deny(c, "terminology edits need manage_terms in the workspace")
+	// Each edit is judged where it lands: a concept created for one project
+	// by the principal's permission there, and every other edit by its
+	// permission in the whole workspace.
+	pr, _ := principalOf(c)
+	for _, at := range termsLanding(edits) {
+		if !pr.At(at).Has(platauth.PermManageTerms) {
+			s.emitAuthzDenied(c, platauth.PermManageTerms, "landing_permission")
+			if at == "" {
+				return true, deny(c, "terminology edits that reach the whole workspace need manage_terms in the workspace")
+			}
+			return true, deny(c, "terminology edits need manage_terms in project "+at)
+		}
 	}
 	// The worker applies the terms on the push's transaction over the content
 	// store's PostgreSQL pool. A server whose content store cannot do that
@@ -160,30 +167,24 @@ func contextBatchOf(c *echo.Context, objects []apiclient.ContextObjectWire) ([]p
 	return batch, false, nil
 }
 
-// workspaceAllows reports whether the caller holds perm on the workspace the
-// project belongs to, resolved as a workspace route resolves it: from the
-// workspace role, with workspace denies applied. An API token's scopes and a
-// session's grants narrow the request's own permissions, which the caller
-// checks beside this.
-func (s *Server) workspaceAllows(c *echo.Context, projectID string, perm platauth.Permission) bool {
-	if s.AuthStore == nil || s.ContentStore == nil {
-		return false
+// termsLanding lists where the edits of a terminology part land, once each:
+// a concept created for one project lands in that project, and every other
+// edit (a concept for the whole workspace, an edit or relation of a concept
+// the workspace holds, a proposal) in the whole workspace, named "".
+func termsLanding(e apiclient.TermsEdits) []string {
+	var out []string
+	add := func(at string) {
+		if !slices.Contains(out, at) {
+			out = append(out, at)
+		}
 	}
-	userID, _ := c.Get("user_id").(string)
-	if userID == "" {
-		return false
+	for _, c := range e.Creates {
+		add(c.ProjectID)
 	}
-	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectID)
-	if err != nil || proj == nil || proj.WorkspaceID == "" {
-		return false
+	if len(e.Updates) > 0 || len(e.RelationAdds) > 0 || len(e.RelationRemoves) > 0 || e.Proposal != nil {
+		add("")
 	}
-	m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, userID)
-	if err != nil || m == nil {
-		return false
-	}
-	access := s.resolveProjectAccess(ctx, accessRequest{userID: userID, workspaceID: proj.WorkspaceID, role: m.Role})
-	return access.permissions.Has(perm)
+	return out
 }
 
 // appliesPushes reports whether the content store, through any wrappers,

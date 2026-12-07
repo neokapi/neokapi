@@ -124,7 +124,7 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 	member := ledgerMemberOf(c)
 	ctx := c.Request().Context()
-	languages, _ := c.Get("project_languages").([]string)
+	languages := callerLanguages(c)
 	return deckReviewer{
 		userID:    member.UserID,
 		name:      s.displayName(ctx, member.UserID),

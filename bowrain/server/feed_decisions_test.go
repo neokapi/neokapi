@@ -27,7 +27,7 @@ func feedDecisionsOf(t *testing.T, srv *Server, pid, entry, user string) (int, f
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: pid}, {Name: "entry", Value: entry}})
-	c.Set("project_permissions", fullCaller.perms)
+	setCallerPermissions(c, fullCaller.perms)
 	c.Set("user_id", user)
 	require.NoError(t, srv.HandleFeedDecisions(c))
 	var out feedDecisionsResponse

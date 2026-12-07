@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -87,26 +88,25 @@ func (s *Server) voiceLog(wsID string, cs *bstore.PostgresStore) *voicelog.Log {
 	l := &voicelog.Log{WorkspaceID: wsID, Content: cs, Gate: s.workspaceGate(wsID)}
 	if as, ok := s.AuthStore.(*auth.PostgresAuthStore); ok && as.DB() == cs.DB() {
 		l.GateOn = func(q storage.Runner) *termslog.Gate {
-			bound := as.Bind(q)
-			return &termslog.Gate{
-				Project:   termslog.MemberPermissions(bound, wsID),
-				Workspace: termslog.WorkspaceRolePermissions(bound, wsID),
-			}
+			return reviewGate(&principal.Resolver{Store: as.Bind(q)}, wsID)
 		}
 	}
 	return l
 }
 
-// workspaceGate is the review gate of a workspace: each member's permissions
-// on a project, and on the workspace for a widening.
+// workspaceGate is the review gate of a workspace: what the principal each
+// stored write's stamp names may do on a project, and on the workspace for a
+// widening.
 func (s *Server) workspaceGate(wsID string) *termslog.Gate {
 	if s.AuthStore == nil {
 		return &termslog.Gate{Unguarded: true}
 	}
-	return &termslog.Gate{
-		Project:   termslog.MemberPermissions(s.AuthStore, wsID),
-		Workspace: termslog.WorkspaceRolePermissions(s.AuthStore, wsID),
-	}
+	return reviewGate(s.principals(), wsID)
+}
+
+// reviewGate is the review gate of a workspace over a principal resolver.
+func reviewGate(r *principal.Resolver, wsID string) *termslog.Gate {
+	return &termslog.Gate{Project: r.ProjectPermissions(wsID), Workspace: r.WorkspacePermissions(wsID)}
 }
 
 // backfillJudgements judges every operation the logs hold that no judgement

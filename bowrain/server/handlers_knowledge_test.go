@@ -71,7 +71,7 @@ func (h *kgHarness) req(method, target, body string, perms platauth.Permission, 
 	}
 	rec := httptest.NewRecorder()
 	c := h.srv.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", perms)
+	setCallerPermissions(c, perms)
 	c.Set("workspace_id", kgTestWS)
 
 	names := []string{"ws"}
@@ -549,7 +549,7 @@ func TestKnowledgeStoreUnavailable(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.Set("project_permissions", platauth.PermAll)
+		setCallerPermissions(c, platauth.PermAll)
 		c.Set("workspace_id", kgTestWS)
 		names, values := []string{"ws"}, []string{kgTestWS}
 		for i := 0; i+1 < len(params); i += 2 {

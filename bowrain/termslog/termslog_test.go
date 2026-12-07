@@ -57,8 +57,8 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 
 // rolePermissions gives "ann" every permission, "vi" the view permission
 // alone, and anyone else none.
-func rolePermissions(_ context.Context, _, userID string) (platauth.Permission, error) {
-	switch userID {
+func rolePermissions(_ context.Context, _ string, by platstore.Pusher) (platauth.Permission, error) {
+	switch by.UserID {
 	case "ann", "pm":
 		return platauth.PermAll, nil
 	case "vi":
@@ -69,8 +69,8 @@ func rolePermissions(_ context.Context, _, userID string) (platauth.Permission, 
 
 // workspacePermissions gives "ann" every permission on the workspace, and
 // anyone else none: "pm" manages terms in the projects, not the workspace.
-func workspacePermissions(_ context.Context, userID string) (platauth.Permission, error) {
-	if userID == "ann" {
+func workspacePermissions(_ context.Context, by platstore.Pusher) (platauth.Permission, error) {
+	if by.UserID == "ann" {
 		return platauth.PermAll, nil
 	}
 	return 0, nil

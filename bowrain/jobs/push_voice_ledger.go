@@ -5,6 +5,7 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicelog"
@@ -98,10 +99,15 @@ func (l *pushVoiceLedger) materialize(ctx context.Context) error {
 }
 
 // pusherOf is the stamp of what a push job stores for the member userID: the
-// member, with the tool the job's context carries when a tool token made the
-// push (platev.WithTool), or the claim token when one made it (withClaim). It
-// never carries the server's mark: what a push stores is the pusher's.
+// stamp of the principal the job's context carries when it is that member's
+// (principal.WithContext), and otherwise the member, with the tool the job's
+// context carries when a tool token made the push (platev.WithTool), or the
+// claim token when one made it (withClaim). It never carries the server's
+// mark: what a push stores is the pusher's.
 func pusherOf(ctx context.Context, userID string) store.Pusher {
+	if pr, ok := principal.FromContext(ctx); ok && pr.UserID == userID {
+		return pr.Pusher()
+	}
 	p := store.Pusher{UserID: userID}
 	if t, ok := platev.ToolFromContext(ctx); ok {
 		p.Tool, p.TokenID = t.Name, t.TokenID

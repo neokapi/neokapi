@@ -124,7 +124,7 @@ func setupCtxFor(t *testing.T, method, body, installationID string) (*echo.Conte
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", "ws1")
 	c.Set("workspace_role", platauth.RoleOwner)
-	c.Set("project_permissions", platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermManageConnectors)
 	c.SetPathValues(echo.PathValues{{Name: "installationID", Value: installationID}})
 	return c, rec
 }
@@ -148,7 +148,7 @@ func detectCtxFor(t *testing.T, installationID, owner, name, query string) (*ech
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", "ws1")
 	c.Set("workspace_role", platauth.RoleOwner)
-	c.Set("project_permissions", platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermManageConnectors)
 	c.SetPathValues(echo.PathValues{{Name: "installationID", Value: installationID}, {Name: "owner", Value: owner}, {Name: "name", Value: name}})
 	return c, rec
 }
@@ -252,7 +252,7 @@ func TestClaimInstallation(t *testing.T) {
 		c := echo.New().NewContext(r, rec)
 		c.Set("workspace_id", wsID)
 		c.Set("workspace_role", platauth.RoleOwner)
-		c.Set("project_permissions", platauth.PermManageConnectors)
+		setCallerPermissions(c, platauth.PermManageConnectors)
 		c.SetPathValues(echo.PathValues{{Name: "installationID", Value: installationID}})
 		require.NoError(t, s.HandleClaimInstallation(c))
 		return rec
@@ -331,7 +331,7 @@ func TestGitHubSetupState(t *testing.T) {
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", "ws1")
 	c.Set("workspace_role", platauth.RoleOwner)
-	c.Set("project_permissions", platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermManageConnectors)
 	require.NoError(t, s.HandleGitHubSetupState(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 

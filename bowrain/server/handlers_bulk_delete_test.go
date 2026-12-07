@@ -26,7 +26,7 @@ func bulkDeleteCtx(t *testing.T, srv *Server, ws, body string) (*echo.Context, *
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: ws}})
 	c.Set("workspace_id", ws)
 	c.Set("workspace_role", platauth.RoleOwner)
-	c.Set("project_permissions", platauth.PermManageMemory|platauth.PermManageTerms)
+	setCallerPermissions(c, platauth.PermManageMemory|platauth.PermManageTerms)
 	return c, rec
 }
 

@@ -236,7 +236,7 @@ func ledgerSQLiteServer(t *testing.T) (*Server, *echo.Echo, *countingObjects) {
 	srv.registerContextObjectRoutes(e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			c.Set("user_id", "member-a")
-			c.Set("project_permissions", platauth.PermViewContent|contextObjectWritePermission)
+			setCallerPermissions(c, platauth.PermViewContent|contextObjectWritePermission)
 			return next(c)
 		}
 	}))
@@ -541,8 +541,8 @@ func TestContextLedger_DecisionsStayInReach_SQLite(t *testing.T) {
 	srv.registerContextObjectRoutes(e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			c.Set("user_id", "custodian")
-			c.Set("project_permissions", platauth.PermViewContent|contextObjectWritePermission)
-			c.Set("project_coordinates", acme)
+			setCallerPermissions(c, platauth.PermViewContent|contextObjectWritePermission)
+			setCallerReach(c, acme)
 			return next(c)
 		}
 	}))
@@ -589,8 +589,8 @@ func reachSQLiteServer(t *testing.T, reach platauth.CoordinateReach) (*echo.Echo
 	srv.registerContextObjectRoutes(e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			c.Set("user_id", "custodian")
-			c.Set("project_permissions", platauth.PermViewContent|contextObjectWritePermission)
-			c.Set("project_coordinates", reach)
+			setCallerPermissions(c, platauth.PermViewContent|contextObjectWritePermission)
+			setCallerReach(c, reach)
 			return next(c)
 		}
 	}))
@@ -930,7 +930,7 @@ func TestContextLedger_KeepIsGovernedByItsTarget_SQLite(t *testing.T) {
 	(&Server{ContentStore: cs, wsStores: newWorkspaceStores()}).registerContextObjectRoutes(voiceEcho.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			c.Set("user_id", "voice")
-			c.Set("project_permissions", platauth.PermViewContent|platauth.PermManageVoice)
+			setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageVoice)
 			return next(c)
 		}
 	}))
@@ -1033,7 +1033,7 @@ func TestContextLedger_VoiceCustodianPushesVoiceDecisionsAlone_SQLite(t *testing
 	(&Server{ContentStore: cs, wsStores: newWorkspaceStores()}).registerContextObjectRoutes(voiceEcho.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			c.Set("user_id", "voice")
-			c.Set("project_permissions", platauth.PermViewContent|platauth.PermManageVoice)
+			setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageVoice)
 			return next(c)
 		}
 	}))

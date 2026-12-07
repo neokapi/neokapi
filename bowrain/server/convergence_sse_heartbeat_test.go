@@ -52,7 +52,7 @@ func TestConvergenceRunSSE_HeartbeatsThroughAQuietStage(t *testing.T) {
 	rec := newSyncRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: p.ID}, {Name: "runID", Value: run.ID}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 
 	done := make(chan error, 1)
 	go func() { done <- s.HandleConvergenceRunSSE(c) }()

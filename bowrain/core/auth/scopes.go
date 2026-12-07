@@ -246,7 +246,7 @@ func ParseScopes(scopesJSON string) (*ResolvedScopes, error) {
 
 		// "*" is full access only when it is also unbounded in space. "*@brand=acme"
 		// grants every permission inside one region, and marking that full access
-		// would hand it the whole space: IsFullAccess makes ScopeRestrictionMiddleware
+		// would hand it the whole space: IsFullAccess makes the principal resolver
 		// skip narrowing altogether, so the region would be dropped rather than applied.
 		if resolved.Action == ScopeAll && resolved.Coordinates.Unconstrained() {
 			result.IsFullAccess = true

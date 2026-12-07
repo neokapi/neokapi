@@ -295,9 +295,9 @@ func commitWithDecisions(t *testing.T, s *Server, projectID string, perms platau
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "test"}, {Name: "id", Value: projectID}, {Name: "ref", Value: "main"}})
 	c.Set("workspace_id", "test-ws")
 	c.Set("user_id", "test-user")
-	c.Set("project_permissions", perms)
+	setCallerPermissions(c, perms)
 	if len(languages) > 0 {
-		c.Set("project_languages", languages)
+		setCallerLanguages(c, languages)
 	}
 	require.NoError(t, s.HandleSyncPushCommit(c))
 	return rec

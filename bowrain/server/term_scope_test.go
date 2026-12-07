@@ -40,7 +40,7 @@ func (f scopeFixture) scopeServer(perms platauth.Permission) *echo.Echo {
 		return func(c *echo.Context) error {
 			c.Set("user_id", "member-a")
 			c.Set("workspace_id", "ws")
-			c.Set("project_permissions", perms)
+			setCallerPermissions(c, perms)
 			return next(c)
 		}
 	})

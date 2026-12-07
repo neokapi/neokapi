@@ -60,23 +60,26 @@ func TestTokenScopes_UnreadableScopesAreRefused(t *testing.T) {
 	}
 }
 
-// ScopeRestrictionMiddleware refuses scopes it cannot read rather than
-// letting the request through unrestricted, should a request reach it with
-// them.
+// ProjectAccessMiddleware refuses scopes it cannot read rather than letting
+// the request through unrestricted, should a request reach it with them, on a
+// project and on a workspace resource.
 func TestScopeRestriction_UnreadableScopesFailClosed(t *testing.T) {
 	srv, _ := newTestServer(t)
 	called := false
-	h := ScopeRestrictionMiddleware()(func(c *echo.Context) error {
+	h := srv.ProjectAccessMiddleware()(func(c *echo.Context) error {
 		called = true
 		return c.NoContent(http.StatusNoContent)
 	})
-	for _, withPerms := range []bool{true, false} {
+	for _, onProject := range []bool{true, false} {
 		rec := httptest.NewRecorder()
 		c := srv.GetEcho().NewContext(httptest.NewRequest(http.MethodPost, "/", nil), rec)
+		c.Set("user_id", "test-user")
+		c.Set("workspace_id", "test-ws")
+		c.Set("workspace_role", platauth.RoleOwner)
 		c.Set("api_token_scopes", `not json`)
 		c.Set("api_token_id", "tok-broken")
-		if withPerms {
-			c.Set("project_permissions", platauth.PermAll)
+		if onProject {
+			c.SetPathValues(echo.PathValues{{Name: "id", Value: "no-such-project"}})
 		}
 		require.NoError(t, h(c))
 		assert.Equal(t, http.StatusForbidden, rec.Code)

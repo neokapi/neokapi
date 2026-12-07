@@ -30,8 +30,8 @@ const (
 
 // rolePermissions gives "ann" every permission, "vi" the view permission
 // alone, and anyone else none.
-func rolePermissions(_ context.Context, _, userID string) (platauth.Permission, error) {
-	switch userID {
+func rolePermissions(_ context.Context, _ string, by platstore.Pusher) (platauth.Permission, error) {
+	switch by.UserID {
 	case "ann":
 		return platauth.PermAll, nil
 	case "vi":
