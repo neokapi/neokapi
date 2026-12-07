@@ -44,6 +44,7 @@ COPY packages/kapi-format/ packages/kapi-format/
 COPY packages/i18n-react/ packages/i18n-react/
 COPY packages/ui/ packages/ui/
 COPY packages/concept-ui/ packages/concept-ui/
+COPY packages/context-atlas/ packages/context-atlas/
 COPY packages/context-explorer/ packages/context-explorer/
 COPY packages/contract-types/ packages/contract-types/
 # The generated reference datasets. packages/ui reads format-families.json to
