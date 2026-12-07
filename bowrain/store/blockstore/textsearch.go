@@ -9,6 +9,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/blockstore"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // pgStore is the adapter over a Postgres content store. It carries the one
@@ -17,7 +18,7 @@ import (
 // of blocks rather than the project's whole corpus.
 //
 // The capability is a type, not a flag, because that is how core/blockstore
-// asks for it: SearchText probes the Store for TextSearcher and scans when the
+// asks for it: EachText probes the Store for TextSearcher and scans when the
 // probe fails. A SQLite-backed adapter therefore takes the scan, which is the
 // right answer for it: SQLite's group_concat gives no ordering guarantee, and
 // without document order a needle straddling two runs cannot be found at all.
@@ -28,13 +29,13 @@ type pgStore struct {
 var _ blockstore.TextSearcher = (*pgStore)(nil)
 
 // candidatePage is how many candidate blocks one query hands back, and so how
-// many blocks one read fetches for verification. It bounds the size of a page,
-// never the size of the answer: SearchBlockText reads page after page, keyed on
-// the block id, until the candidates run out, so a term used in more blocks
-// than a page holds is still counted in full.
-const candidatePage = 5000
+// many blocks EachBlockText holds at once. It bounds the size of a page, never
+// the size of the answer: EachBlockText reads page after page, keyed on the
+// block id, until the candidates run out, so a term used in more blocks than a
+// page holds is still visited in every one of them.
+const candidatePage = 500
 
-// SearchBlockText implements blockstore.TextSearcher over the stored runs.
+// EachBlockText implements blockstore.TextSearcher over the stored runs.
 //
 // The query narrows; it does not decide. Every candidate is read back through
 // the ordinary block-fetch path and verified against blockstore.BlockTexts —
@@ -47,9 +48,12 @@ const candidatePage = 5000
 // inline-code boundary ("faithful **write-back**"), and whose target side is
 // ORed with the source side, which would file a source-only match under a
 // target locale.
-func (s *pgStore) SearchBlockText(ctx context.Context, needle string, opts blockstore.TextSearchOptions) ([]blockstore.TextHit, error) {
+//
+// Hits are visited in block id order, one page of blocks at a time; a page is
+// dropped before the next is read.
+func (s *pgStore) EachBlockText(ctx context.Context, needle string, opts blockstore.TextSearchOptions, fn func(blockstore.TextHit) error) error {
 	if needle == "" {
-		return nil, nil
+		return nil
 	}
 	// Nil locales means every locale, so both sides are searched and neither
 	// carries a locale list. A non-nil empty set asks for no locale at all, and
@@ -64,19 +68,18 @@ func (s *pgStore) SearchBlockText(ctx context.Context, needle string, opts block
 		}
 	}
 	if !wantSource && !anyTarget && len(wantTargets) == 0 {
-		return nil, nil
+		return nil
 	}
 
 	lowerNeedle := strings.ToLower(needle)
-	var hits []blockstore.TextHit
 	after := ""
 	for {
 		ids, collections, err := s.textCandidates(ctx, needle, opts.Collection, after, wantSource, anyTarget, wantTargets, opts.Languages())
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if len(ids) == 0 {
-			return hits, nil
+			return nil
 		}
 		after = ids[len(ids)-1]
 
@@ -86,8 +89,9 @@ func (s *pgStore) SearchBlockText(ctx context.Context, needle string, opts block
 			IDs:       ids,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("bowrain/blockstore: read text candidates: %w", err)
+			return fmt.Errorf("bowrain/blockstore: read text candidates: %w", err)
 		}
+		slices.SortFunc(rows, func(a, b *venue.StoredBlock) int { return strings.Compare(a.ID, b.ID) })
 		for _, sb := range rows {
 			kb := toKBF(sb)
 			if kb == nil {
@@ -103,20 +107,19 @@ func (s *pgStore) SearchBlockText(ctx context.Context, needle string, opts block
 				if !strings.Contains(strings.ToLower(bt.Text), lowerNeedle) {
 					continue
 				}
-				hits = append(hits, blockstore.TextHit{
+				if err := fn(blockstore.TextHit{
 					Hash:       kb.Hash,
 					Collection: collections[sb.ID],
 					Locale:     bt.Locale,
 					Text:       bt.Text,
 					Block:      kb,
-				})
-				if opts.Limit > 0 && len(hits) >= opts.Limit {
-					return hits, nil
+				}); err != nil {
+					return err
 				}
 			}
 		}
 		if len(ids) < candidatePage {
-			return hits, nil
+			return nil
 		}
 	}
 }

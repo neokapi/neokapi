@@ -178,15 +178,11 @@ func Find(ctx context.Context, src Sources, q Query) (*Result, error) {
 	blocks := map[string]bool{}
 	for _, t := range targets {
 		surfaces := terms.Term{Text: t.text, Forms: t.forms}.Surfaces()
-		hits, err := searchSurfaces(ctx, src.Blocks, surfaces, blockstore.TextSearchOptions{
+		matcher := newMatcher(surfaces...)
+		err := eachSurfaceHit(ctx, src.Blocks, surfaces, blockstore.TextSearchOptions{
 			Collection: q.Collection,
 			Locales:    q.Locales,
-		})
-		if err != nil {
-			return nil, err
-		}
-		matcher := newMatcher(surfaces...)
-		for _, h := range hits {
+		}, func(h blockstore.TextHit) {
 			for _, span := range matcher.find(h.Text) {
 				res.Occurrences = append(res.Occurrences, Occurrence{
 					ConceptID:  t.conceptID,
@@ -204,6 +200,9 @@ func Find(ctx context.Context, src Sources, q Query) (*Result, error) {
 				})
 				blocks[h.Hash] = true
 			}
+		})
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -226,28 +225,30 @@ type target struct {
 	locale    string
 }
 
-// searchSurfaces returns the block texts that contain any of a term's
+// eachSurfaceHit visits the block texts that contain any of a term's
 // surfaces, once each. The store's text search matches one needle, and a form
 // that changes the word ("varsler" for "varsel") does not contain the term's
-// own text, so each surface is searched and the hits merged by block and locale.
-func searchSurfaces(ctx context.Context, store blockstore.Store, surfaces []string, opts blockstore.TextSearchOptions) ([]blockstore.TextHit, error) {
+// own text, so each surface is searched and a text already visited under
+// another surface is skipped. A hit is visited while the store holds its page,
+// so fn keeps what it needs of it and never the block: a common term in a
+// large project matches most of the project's blocks.
+func eachSurfaceHit(ctx context.Context, store blockstore.Store, surfaces []string, opts blockstore.TextSearchOptions, fn func(blockstore.TextHit)) error {
 	seen := map[[2]string]bool{}
-	var out []blockstore.TextHit
 	for _, surface := range surfaces {
-		hits, err := blockstore.SearchText(ctx, store, surface, opts)
-		if err != nil {
-			return nil, fmt.Errorf("occurrence: search blocks for %q: %w", surface, err)
-		}
-		for _, h := range hits {
+		err := blockstore.EachText(ctx, store, surface, opts, func(h blockstore.TextHit) error {
 			key := [2]string{h.Hash, h.Locale}
 			if seen[key] {
-				continue
+				return nil
 			}
 			seen[key] = true
-			out = append(out, h)
+			fn(h)
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("occurrence: search blocks for %q: %w", surface, err)
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // resolveSubject turns the argument into the terms to search for. A concept id
