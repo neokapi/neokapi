@@ -1,0 +1,557 @@
+package contextop
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/neokapi/neokapi/core/workspace"
+)
+
+// Admission. Admit decides what an append to a project's log does, on every
+// venue. It judges each operation once, when the venue accepts it, by the
+// principal that appends it where the effect lands, and hands the venue's
+// transaction the operations with what it decided. Readers apply that record.
+//
+// A governed operation its author may not make stands as a suggestion. A
+// viewer, unattributed input and unreadable input are refused, and so is a
+// write nothing governs that its author may not make.
+
+// Outcome is what admission decided about one operation.
+type Outcome string
+
+const (
+	// Admitted operations take effect.
+	Admitted Outcome = "admitted"
+	// Suggested operations stand as suggestions until a person decides
+	// about them.
+	Suggested Outcome = "suggested"
+	// Refused operations are not appended.
+	Refused Outcome = "refused"
+)
+
+// Landing is where an operation's effect lands: projects by the venue's
+// ids, and the whole workspace.
+type Landing struct {
+	Projects  []string
+	Workspace bool
+}
+
+// Authority is what a principal may do, as its venue resolves it.
+type Authority interface {
+	// Writes reports whether the principal may append to the project's log
+	// at all. A viewer may not.
+	Writes() bool
+	// Holds reports whether the principal holds need at every place the
+	// landing names. NeedNothing is held by any principal that writes.
+	Holds(need Need, at Landing) bool
+	// Reaches reports whether the principal's grants reach every point,
+	// each a set of coordinates; an empty point is the whole project.
+	Reaches(points []map[string]string) bool
+}
+
+// AdmitPrincipal is who appends: the actor PersonDecides judges, and what it
+// may do. An actor with no kind is unattributed, and refused.
+type AdmitPrincipal struct {
+	Actor     Actor
+	Authority Authority
+}
+
+// AdmitProject is the project whose log an append lands in, and what Admit
+// needs to read from its venue.
+type AdmitProject struct {
+	// Key is the project key every operation must carry.
+	Key workspace.ProjectKey
+	// Pushed reports that the operations came by push, from a checkout,
+	// rather than through the venue's own routes. A setting that changes only
+	// through those routes (SettingRule.Routed) is refused in a push.
+	Pushed bool
+	// Landing returns where an operation's effect lands beyond this project,
+	// for a kind whose reach is wider than the project. Nil, or a nil
+	// Landing, lands a shared write in this project alone and a workspace
+	// write in the workspace.
+	Landing func(ctx context.Context, op workspace.Op, rule KindRule, byID map[string]workspace.Op) (Landing, error)
+	// SettingNames reads the names a settings write puts or removes. Nil
+	// refuses every settings write.
+	SettingNames func(ctx context.Context, op workspace.Op) ([]string, error)
+}
+
+// Admission is what Admit hands a log transaction to write, all of it or
+// nothing: the operations appended, in order, the governed operations that
+// take effect, and those that stand as suggestions.
+type Admission struct {
+	Ops      []workspace.Op
+	Admitted []string
+	Demoted  []string
+	// Latest is the newest operation id the log holds with the append, so a
+	// verdict recorded beside it sorts after every operation it names.
+	Latest string
+}
+
+// LogTx is a project's log on one transaction: what Admit reads, and where
+// it writes what it decided. Select and Put run on the same transaction, so
+// nothing appends between the reading and the writing.
+type LogTx interface {
+	// Select returns every operation the log holds, as the transaction reads
+	// it.
+	Select(ctx context.Context) ([]workspace.Op, error)
+	// Put appends the operations and records the admission beside them.
+	Put(ctx context.Context, a Admission) error
+}
+
+// Judgement is what admission decided about one operation.
+type Judgement struct {
+	Op      workspace.Op
+	Outcome Outcome
+	// Why says why an operation was kept as a suggestion or refused.
+	Why string
+}
+
+// Judged is what Admit decided about each operation it was given that the
+// log did not hold, in order. Held lists those the log held already, which
+// change nothing.
+type Judged struct {
+	Ops  []Judgement
+	Held []string
+}
+
+// IDs returns the ids of the operations admission decided o for.
+func (j Judged) IDs(o Outcome) []string {
+	var out []string
+	for _, x := range j.Ops {
+		if x.Outcome == o {
+			out = append(out, x.Op.ID)
+		}
+	}
+	return out
+}
+
+// Outcome returns what admission decided about the operation with id, and
+// false for one it did not judge.
+func (j Judged) Outcome(id string) (Outcome, bool) {
+	for _, x := range j.Ops {
+		if x.Op.ID == id {
+			return x.Outcome, true
+		}
+	}
+	return "", false
+}
+
+// RefusalReason classifies why admission refused an append.
+type RefusalReason string
+
+const (
+	// RefusedUnattributed is input no principal is named for.
+	RefusedUnattributed RefusalReason = "unattributed"
+	// RefusedNoWrite is a principal that may not write to the log: a viewer.
+	RefusedNoWrite RefusalReason = "no_write"
+	// RefusedUnknownKind is a kind the registry does not list.
+	RefusedUnknownKind RefusalReason = "unknown_kind"
+	// RefusedSystem is a kind only the venue records.
+	RefusedSystem RefusalReason = "system"
+	// RefusedUnreadable is an operation whose subject, target or settings
+	// cannot be read, or that carries another project's key.
+	RefusedUnreadable RefusalReason = "unreadable"
+	// RefusedConflict is an operation id the log holds with other content.
+	RefusedConflict RefusalReason = "conflict"
+	// RefusedRouted is a pushed write to a setting that changes only through
+	// the venue's own routes.
+	RefusedRouted RefusalReason = "routed"
+	// RefusedPermission is a write nothing governs whose author lacks its
+	// need, or a governing write with no suggestion form that its author may
+	// not make. Neither has a suggestion form.
+	RefusedPermission RefusalReason = "permission"
+)
+
+// AdmitError refuses an append, naming the operation and why. Nothing of the
+// append is written. It wraps ErrRefused.
+type AdmitError struct {
+	Reason RefusalReason
+	Op     string
+	Kind   string
+	// Need is set for RefusedPermission, and Setting for a settings write.
+	Need    Need
+	Setting string
+	Err     error
+}
+
+func (e *AdmitError) Error() string {
+	var b strings.Builder
+	if e.Op != "" {
+		fmt.Fprintf(&b, "operation %s (%s): ", workspace.ShortOpID(e.Op), e.Kind)
+	}
+	switch e.Reason {
+	case RefusedUnattributed:
+		b.WriteString("no principal is named for the write")
+	case RefusedNoWrite:
+		b.WriteString("the principal may not write to the project's context")
+	case RefusedUnknownKind:
+		b.WriteString("the kind is not one a project's context holds")
+	case RefusedSystem:
+		b.WriteString("only the venue records an operation of this kind")
+	case RefusedConflict:
+		b.WriteString("the project holds an operation with this id and other content")
+	case RefusedRouted:
+		fmt.Fprintf(&b, "the setting %s changes only through the venue's own routes", e.Setting)
+	case RefusedPermission:
+		if e.Setting != "" {
+			fmt.Fprintf(&b, "the setting %s needs the %s permission", e.Setting, e.Need)
+		} else {
+			fmt.Fprintf(&b, "it needs the %s permission", e.Need)
+		}
+	default:
+		b.WriteString("it cannot be read")
+	}
+	if e.Err != nil {
+		b.WriteString(": ")
+		b.WriteString(e.Err.Error())
+	}
+	return b.String()
+}
+
+// Is reports ErrRefused.
+func (e *AdmitError) Is(target error) bool { return target == ErrRefused }
+
+// Unwrap returns the cause.
+func (e *AdmitError) Unwrap() error { return e.Err }
+
+// Admit judges ops, which p appends to the project's log on tx, and writes
+// them with what it decided. An operation the log holds already, with the
+// same content, is left as it is. When any operation is refused, nothing is
+// written and the error is an *AdmitError naming it; Judged then holds what
+// was decided before it.
+func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject, ops []workspace.Op) (Judged, error) {
+	var out Judged
+	if p.Actor.Kind == "" {
+		return out, &AdmitError{Reason: RefusedUnattributed}
+	}
+	if p.Authority == nil || !p.Authority.Writes() {
+		return out, &AdmitError{Reason: RefusedNoWrite}
+	}
+	held, err := tx.Select(ctx)
+	if err != nil {
+		return out, err
+	}
+	byID := make(map[string]workspace.Op, len(held)+len(ops))
+	latest := ""
+	for _, op := range held {
+		byID[op.ID] = op
+		latest = max(latest, op.ID)
+	}
+	var fresh []workspace.Op
+	for _, op := range ops {
+		if have, ok := byID[op.ID]; ok {
+			if !SameOp(have, op) {
+				return out, &AdmitError{Reason: RefusedConflict, Op: op.ID, Kind: op.Kind}
+			}
+			out.Held = append(out.Held, op.ID)
+			continue
+		}
+		byID[op.ID] = op
+		latest = max(latest, op.ID)
+		fresh = append(fresh, op)
+	}
+	adm := Admission{Ops: fresh, Latest: latest}
+	for _, op := range fresh {
+		j, err := judge(ctx, p, project, op, byID)
+		if err != nil {
+			return out, err
+		}
+		out.Ops = append(out.Ops, j)
+		rule, _ := RuleOf(op.Kind)
+		switch {
+		case j.Outcome == Suggested:
+			adm.Demoted = append(adm.Demoted, op.ID)
+		case rule.Governs():
+			adm.Admitted = append(adm.Admitted, op.ID)
+		}
+	}
+	if err := tx.Put(ctx, adm); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// judge decides one operation against the log as byID holds it.
+func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op workspace.Op, byID map[string]workspace.Op) (Judgement, error) {
+	refuse := func(reason RefusalReason, err error) (Judgement, error) {
+		return Judgement{}, &AdmitError{Reason: reason, Op: op.ID, Kind: op.Kind, Err: err}
+	}
+	if op.ID == "" {
+		return refuse(RefusedUnreadable, errors.New("the operation has no id"))
+	}
+	if project.Key != "" && op.Project != project.Key {
+		return refuse(RefusedUnreadable, fmt.Errorf("it carries project key %s, not %s", op.Project, project.Key))
+	}
+	rule, err := RuleOf(op.Kind)
+	if err != nil {
+		return refuse(RefusedUnknownKind, nil)
+	}
+	if rule.System {
+		return refuse(RefusedSystem, nil)
+	}
+	needs, err := needsOf(ctx, project, op, rule, byID)
+	if err != nil {
+		return Judgement{}, err
+	}
+	landing, err := landingOf(ctx, project, op, rule, byID)
+	if err != nil {
+		return refuse(RefusedUnreadable, err)
+	}
+
+	why := ""
+	actor := actorOf(p.Actor, op, rule)
+	if t, ok := transitionOf(actor, op, rule); ok {
+		if err := PersonDecides(t); err != nil {
+			why = err.Error()
+		}
+	}
+	for _, n := range needs {
+		if !p.Authority.Holds(n.need, landing) {
+			if why == "" {
+				why = fmt.Sprintf("it needs the %s permission where it lands", n.need)
+			}
+			if !rule.Governs() || !rule.Suggests {
+				return Judgement{}, &AdmitError{Reason: RefusedPermission, Op: op.ID, Kind: op.Kind, Need: n.need, Setting: n.setting}
+			}
+		}
+	}
+	if why == "" && rule.Governs() && rule.Context() {
+		points, err := pointsOf(ctx, op, byID)
+		if err != nil {
+			return refuse(RefusedUnreadable, err)
+		}
+		if !p.Authority.Reaches(points) {
+			why = "it governs a point outside the coordinates the principal holds"
+		}
+	}
+	if why == "" {
+		return Judgement{Op: op, Outcome: Admitted}, nil
+	}
+	if rule.Governs() && rule.Suggests {
+		return Judgement{Op: op, Outcome: Suggested, Why: why}, nil
+	}
+	return Judgement{}, &AdmitError{Reason: RefusedPermission, Op: op.ID, Kind: op.Kind, Err: errors.New(why)}
+}
+
+// opNeed is one need of an operation, and the setting it is for.
+type opNeed struct {
+	need    Need
+	setting string
+}
+
+// needsOf returns what an operation's author needs: one need, or one per
+// setting a settings write names.
+func needsOf(ctx context.Context, project AdmitProject, op workspace.Op, rule KindRule, byID map[string]workspace.Op) ([]opNeed, error) {
+	unreadable := func(err error) ([]opNeed, error) {
+		return nil, &AdmitError{Reason: RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: err}
+	}
+	if rule.Need != NeedSetting {
+		need, err := NeedOf(op, byID)
+		if err != nil {
+			return unreadable(err)
+		}
+		if need == NeedRefused {
+			return unreadable(errors.New("no permission meets what it needs"))
+		}
+		return []opNeed{{need: need}}, nil
+	}
+	if project.SettingNames == nil {
+		return unreadable(errors.New("the venue reads no setting names"))
+	}
+	names, err := project.SettingNames(ctx, op)
+	if err != nil {
+		return unreadable(err)
+	}
+	out := make([]opNeed, 0, len(names))
+	for _, name := range names {
+		r := SettingRuleOf(name)
+		if r.Routed && project.Pushed {
+			return nil, &AdmitError{Reason: RefusedRouted, Op: op.ID, Kind: op.Kind, Setting: name}
+		}
+		if r.Need == NeedRefused {
+			return nil, &AdmitError{Reason: RefusedPermission, Op: op.ID, Kind: op.Kind, Setting: name}
+		}
+		out = append(out, opNeed{need: r.Need, setting: name})
+	}
+	return out, nil
+}
+
+// landingOf returns where an operation's effect lands.
+func landingOf(ctx context.Context, project AdmitProject, op workspace.Op, rule KindRule, byID map[string]workspace.Op) (Landing, error) {
+	if rule.Reach != ReachProject && project.Landing != nil {
+		return project.Landing(ctx, op, rule, byID)
+	}
+	if rule.Reach == ReachWorkspace {
+		return Landing{Workspace: true}, nil
+	}
+	return Landing{}, nil
+}
+
+// actorOf is the actor PersonDecides judges an operation by: the
+// principal's, unless the principal is a person and the operation's payload
+// names an agent or a tool. A payload may narrow who acts, never widen it.
+func actorOf(principal Actor, op workspace.Op, rule KindRule) Actor {
+	if principal.Kind != ActorPerson || !rule.Context() {
+		return principal
+	}
+	var body struct {
+		Actor Actor `json:"actor"`
+	}
+	if len(op.Payload) > 0 && json.Unmarshal(op.Payload, &body) == nil &&
+		body.Actor.Kind != "" && body.Actor.Kind != ActorPerson {
+		return body.Actor
+	}
+	return principal
+}
+
+// transitionOf is the transition PersonDecides judges an operation as. A
+// store write is a direct edit, and one that lands in the whole workspace
+// widens too. A withdrawal is its author's to decide in the ledger that
+// records it, against the suggestion it takes back, so admission asks
+// nothing of it; nor of a write that governs nothing outside the ledger.
+func transitionOf(actor Actor, op workspace.Op, rule KindRule) (Transition, bool) {
+	if !rule.Context() {
+		if !rule.Governs() {
+			return Transition{}, false
+		}
+		return Transition{Actor: actor, Kind: KindEdit, Widening: rule.Reach == ReachWorkspace}, true
+	}
+	kind := Kind(strings.TrimPrefix(op.Kind, OpKindPrefix))
+	if kind == KindWithdraw {
+		return Transition{}, false
+	}
+	return Transition{Actor: actor, Kind: kind, Widening: kind == KindWiden}, true
+}
+
+// SameOp reports whether two readings of one operation id say the same
+// thing.
+func SameOp(a, b workspace.Op) bool {
+	if a.ID != b.ID || a.Kind != b.Kind || a.Project != b.Project || a.Address != b.Address ||
+		a.Subject != b.Subject || !a.At.Equal(b.At) {
+		return false
+	}
+	return compactPayload(a.Payload) == compactPayload(b.Payload)
+}
+
+// compactPayload renders a payload without insignificant whitespace, and as
+// it stands when it is not JSON.
+func compactPayload(raw []byte) string {
+	var buf bytes.Buffer
+	if json.Compact(&buf, raw) != nil {
+		return string(raw)
+	}
+	return buf.String()
+}
+
+// pointsOf returns the points a governing context operation governs. An
+// operation that acts on another governs the point of the operation it
+// names, and its own coordinates when it carries any; a widening governs the
+// point it widens to even when that is the whole project. Any other
+// operation governs its own coordinates, and one with none governs the
+// whole project. An establishment settling records over the log follows from
+// the log rather than anyone's reach, and governs no point of its author's.
+func pointsOf(ctx context.Context, op workspace.Op, byID map[string]workspace.Op) ([]map[string]string, error) {
+	kind := Kind(strings.TrimPrefix(op.Kind, OpKindPrefix))
+	if kind == KindEstablish && FollowsFromLog(ctx, op, byID) {
+		return nil, nil
+	}
+	own, target := ScopeOf(op)
+	var points []map[string]string
+	if target == "" || len(own) > 0 || kind == KindWiden {
+		points = append(points, own)
+	}
+	if target != "" {
+		t, ok := byID[target]
+		if !ok {
+			return nil, &UnreadableError{ID: op.ID, Kind: op.Kind, Target: target}
+		}
+		at, _ := ScopeOf(t)
+		points = append(points, at)
+	}
+	if len(points) == 0 {
+		points = append(points, nil)
+	}
+	return points, nil
+}
+
+// ScopeOf reads the coordinates and the target a context operation's
+// payload carries.
+func ScopeOf(op workspace.Op) (coordinates map[string]string, target string) {
+	var body struct {
+		Scope struct {
+			Coordinates map[string]string `json:"coordinates"`
+		} `json:"scope"`
+		Target string `json:"target"`
+	}
+	if len(op.Payload) > 0 {
+		_ = json.Unmarshal(op.Payload, &body)
+	}
+	return body.Scope.Coordinates, body.Target
+}
+
+// FollowsFromLog reports whether an establish operation is one settling
+// records over the operations byID holds below its id, under PersonDecides,
+// with its content address and its payload byte for byte. Such an
+// establishment follows from the log rather than from anyone's say-so.
+func FollowsFromLog(ctx context.Context, op workspace.Op, byID map[string]workspace.Op) bool {
+	log := &settleLog{}
+	for id, held := range byID {
+		// Settling records an operation with an id above every one it read,
+		// so only those below the establishment's id were its evidence.
+		if id < op.ID {
+			log.ops = append(log.ops, held)
+		}
+	}
+	slices.SortFunc(log.ops, func(a, b workspace.Op) int { return strings.Compare(a.ID, b.ID) })
+	for i := range log.ops {
+		log.ops[i].Seq = int64(i + 1)
+	}
+	if _, err := NewLedger(log, PersonDecides).Settle(ctx, Filter{}); err != nil {
+		return false
+	}
+	for _, rec := range log.recorded {
+		if rec.Address == op.Address && compactPayload(rec.Payload) == compactPayload(op.Payload) {
+			return true
+		}
+	}
+	return false
+}
+
+// settleLog is a log settling reads and records into without writing
+// anything: what it records is kept apart, for FollowsFromLog to compare.
+type settleLog struct {
+	ops      []workspace.Op
+	recorded []workspace.Op
+}
+
+func (l *settleLog) Select(_ context.Context, q workspace.OpQuery) ([]workspace.Op, error) {
+	out := []workspace.Op{}
+	for _, op := range l.ops {
+		if op.Seq <= q.After ||
+			(q.KindPrefix != "" && !strings.HasPrefix(op.Kind, q.KindPrefix)) ||
+			(q.Project != "" && op.Project != q.Project) ||
+			(q.Subject != "" && op.Subject != q.Subject) {
+			continue
+		}
+		out = append(out, op)
+	}
+	return out, nil
+}
+
+func (l *settleLog) Record(_ context.Context, ops ...workspace.Op) ([]workspace.Op, error) {
+	out := make([]workspace.Op, len(ops))
+	for i, op := range ops {
+		if op.ID == "" {
+			op.ID = workspace.NewOpID(time.Now().UTC(), "")
+		}
+		l.recorded = append(l.recorded, op)
+		out[i] = op
+	}
+	return out, nil
+}

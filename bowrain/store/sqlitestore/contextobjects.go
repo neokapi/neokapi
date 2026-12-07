@@ -15,12 +15,24 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
+// queryer is what the context object reads and writes run on: the database,
+// a transaction, or one connection holding a transaction.
+type queryer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // ListContextObjects implements platstore.ContextObjectStore.
 func (s *SQLiteStore) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
+	return listContextObjects(ctx, s.db, projectID, dir)
+}
+
+func listContextObjects(ctx context.Context, q queryer, projectID, dir string) ([]string, error) {
 	if err := storeutil.CheckContextDir(dir); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := q.QueryContext(ctx,
 		`SELECT name FROM context_objects WHERE project_id = ? AND substr(name, 1, ?) = ?`,
 		projectID, len(dir), dir)
 	if err != nil {
@@ -46,12 +58,16 @@ func (s *SQLiteStore) ListContextObjects(ctx context.Context, projectID, dir str
 
 // GetContextObject implements platstore.ContextObjectStore.
 func (s *SQLiteStore) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
+	return getContextObject(ctx, s.db, projectID, name)
+}
+
+func getContextObject(ctx context.Context, q queryer, projectID, name string) (*platstore.ContextObject, error) {
 	if err := storeutil.CheckContextObjectName(name); err != nil {
 		return nil, err
 	}
 	obj := platstore.ContextObject{Name: name}
 	var at string
-	err := s.db.QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		`SELECT data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = ? AND name = ?`,
 		projectID, name).Scan(&obj.Data, &obj.SHA256, &obj.PushedBy.UserID, &obj.PushedBy.Tool, &obj.PushedBy.TokenID, &obj.PushedBy.Claim, &obj.PushedBy.Server, &at)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -74,20 +90,15 @@ func (s *SQLiteStore) GetContextObject(ctx context.Context, projectID, name stri
 // write lock before it reads, and a concurrent push waits on the busy timeout
 // rather than failing on a stale snapshot.
 func (s *SQLiteStore) PutContextObjects(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
-	for _, obj := range batch {
-		if err := storeutil.CheckContextObject(obj.Name, obj.Data); err != nil {
-			return err
-		}
-		if err := storeutil.CheckPusher(obj.Name, pushedBy); err != nil {
-			return err
-		}
+	if err := checkContextBatch(pushedBy, batch); err != nil {
+		return err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("put context objects: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := putContextObjectsTx(ctx, tx, projectID, pushedBy, batch); err != nil {
+	if err := putContextObjects(ctx, tx, projectID, pushedBy, batch); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -98,13 +109,34 @@ func (s *SQLiteStore) PutContextObjects(ctx context.Context, projectID string, p
 
 // putContextObjectsTx writes batch on tx, whose owner commits it.
 func putContextObjectsTx(ctx context.Context, tx storage.Runner, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
+	return putContextObjects(ctx, tx, projectID, pushedBy, batch)
+}
+
+// checkContextBatch refuses an object outside the context layout, and a
+// pusher the object's name does not admit, before anything is written.
+func checkContextBatch(pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
+	for _, obj := range batch {
+		if err := storeutil.CheckContextObject(obj.Name, obj.Data); err != nil {
+			return err
+		}
+		if err := storeutil.CheckPusher(obj.Name, pushedBy); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// putContextObjects writes batch on q, which holds a transaction. A name held
+// with other bytes is a *platstore.ContextObjectExistsError; the caller rolls
+// the transaction back.
+func putContextObjects(ctx context.Context, q queryer, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
 	at := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, obj := range batch {
 		data := obj.Data
 		if data == nil {
 			data = []byte{}
 		}
-		res, err := tx.ExecContext(ctx,
+		res, err := q.ExecContext(ctx,
 			`INSERT INTO context_objects (project_id, name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(project_id, name) DO NOTHING`,
@@ -118,7 +150,7 @@ func putContextObjectsTx(ctx context.Context, tx storage.Runner, projectID strin
 			continue
 		}
 		var held []byte
-		if err := tx.QueryRowContext(ctx,
+		if err := q.QueryRowContext(ctx,
 			`SELECT data FROM context_objects WHERE project_id = ? AND name = ?`,
 			projectID, obj.Name).Scan(&held); err != nil {
 			return fmt.Errorf("read held context object %s: %w", obj.Name, err)
@@ -160,8 +192,12 @@ func (s *SQLiteStore) DigestContextObjects(ctx context.Context, projectID, dir s
 
 // ContextKey implements platstore.ContextObjectStore.
 func (s *SQLiteStore) ContextKey(ctx context.Context, projectID string) (string, error) {
+	return contextKey(ctx, s.db, projectID)
+}
+
+func contextKey(ctx context.Context, q queryer, projectID string) (string, error) {
 	var key string
-	err := s.db.QueryRowContext(ctx, `SELECT context_key FROM projects WHERE id = ?`, projectID).Scan(&key)
+	err := q.QueryRowContext(ctx, `SELECT context_key FROM projects WHERE id = ?`, projectID).Scan(&key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("%w: %s", platstore.ErrNoContextProject, projectID)
 	}
@@ -185,4 +221,92 @@ func (s *SQLiteStore) BindContextKey(ctx context.Context, projectID, key string)
 	return s.ContextKey(ctx, projectID)
 }
 
-var _ platstore.ContextObjectStore = (*SQLiteStore)(nil)
+// InContextTx implements platstore.ContextTxStore. The transaction begins
+// immediate, holding the database's write lock from its first statement, so
+// what it reads is what it writes over: a concurrent writer waits on the busy
+// timeout rather than committing between the reading and the writing.
+func (s *SQLiteStore) InContextTx(ctx context.Context, fn func(ctx context.Context, tx platstore.ContextTx) error) error {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("begin a context transaction: %w", err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return fmt.Errorf("begin a context transaction: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			// The context may be what ended the work, so the rollback runs
+			// without its cancellation.
+			_, _ = conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		}
+	}()
+	if err := fn(ctx, contextTx{q: conn}); err != nil {
+		return err
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return fmt.Errorf("commit a context transaction: %w", err)
+	}
+	committed = true
+	return nil
+}
+
+// contextTx is platstore.ContextTx on one connection holding a transaction.
+type contextTx struct{ q queryer }
+
+func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
+	return listContextObjects(ctx, t.q, projectID, dir)
+}
+
+func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
+	return getContextObject(ctx, t.q, projectID, name)
+}
+
+func (t contextTx) ContextKey(ctx context.Context, projectID string) (string, error) {
+	return contextKey(ctx, t.q, projectID)
+}
+
+func (t contextTx) PutContextObjects(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
+	if err := checkContextBatch(pushedBy, batch); err != nil {
+		return err
+	}
+	return putContextObjects(ctx, t.q, projectID, pushedBy, batch)
+}
+
+// WorkspaceProjects implements platstore.ContextTx.
+func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]platstore.ContextProject, error) {
+	rows, err := t.q.QueryContext(ctx, `
+		SELECT p.id, p.context_key FROM projects p, projects self
+		WHERE self.id = ? AND p.archived = 0
+		  AND (p.id = self.id OR (self.workspace_id <> '' AND p.workspace_id = self.workspace_id))
+		ORDER BY p.id`, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list the projects beside project %s: %w", projectID, err)
+	}
+	defer rows.Close()
+	var out []platstore.ContextProject
+	for rows.Next() {
+		var p platstore.ContextProject
+		if err := rows.Scan(&p.ID, &p.Key); err != nil {
+			return nil, fmt.Errorf("list the projects beside project %s: %w", projectID, err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// LockContext implements platstore.ContextTx. InContextTx begins every
+// context transaction immediate, so it holds the database's write lock, and
+// with it every project's log, from its first statement:
+// TestInContextTx_SerializesWriters pins that.
+func (contextTx) LockContext(context.Context, string) error { return nil }
+
+// LockWorkspace implements platstore.ContextTx, as LockContext does: the
+// database's write lock covers every log of every workspace.
+func (contextTx) LockWorkspace(context.Context, string) error { return nil }
+
+var (
+	_ platstore.ContextObjectStore = (*SQLiteStore)(nil)
+	_ platstore.ContextTxStore     = (*SQLiteStore)(nil)
+)

@@ -1,0 +1,138 @@
+package admission_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
+)
+
+const otherKey workspace.ProjectKey = "k1_other"
+
+// sharedWorkspace creates two bound projects of one workspace, and seeds
+// their logs: c-own is held by the first alone, c-shared by both, and
+// relation r-cross joins the two in the first.
+func sharedWorkspace(t *testing.T, s store) (own admission.Project, other string) {
+	t.Helper()
+	ctx := t.Context()
+	mk := func(k workspace.ProjectKey) string {
+		p := &platstore.Project{Name: string(k), DefaultSourceLanguage: model.LocaleEnglish, WorkspaceID: "ws-shared"}
+		require.NoError(t, s.CreateProject(ctx, p))
+		_, err := s.BindContextKey(ctx, p.ID, string(k))
+		require.NoError(t, err)
+		return p.ID
+	}
+	ownID, otherID := mk(key), mk(otherKey)
+	seed := func(projectID string, k workspace.ProjectKey, change projector.TermsChange) {
+		at = at.Add(time.Second)
+		op, err := projector.TermsWrite(k, at, projector.Origin{By: "seed"}, change)
+		require.NoError(t, err)
+		op.ID = workspace.NewOpID(at, "")
+		data, err := workspace.EncodeSegment([]workspace.Op{op})
+		require.NoError(t, err)
+		require.NoError(t, s.PutContextObjects(ctx, projectID, platstore.Member("seeder"),
+			[]platstore.ContextObject{{Name: workspace.SegmentName("w1", op.ID), Data: data}}))
+	}
+	seed(ownID, key, projector.TermsChange{
+		PutConcepts:  []terms.Concept{{ID: "c-own"}, {ID: "c-shared"}},
+		PutRelations: []terms.ConceptRelation{{ID: "r-cross", SourceID: "c-own", TargetID: "c-shared"}},
+	})
+	seed(otherID, otherKey, projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-shared"}}})
+	return admission.Project{ID: ownID, Key: key}, otherID
+}
+
+// changeOp is a terms write applying change.
+func changeOp(t *testing.T, change projector.TermsChange) workspace.Op {
+	t.Helper()
+	at = at.Add(time.Second)
+	op, err := projector.TermsWrite(key, at, projector.Origin{By: "test"}, change)
+	require.NoError(t, err)
+	op.ID = workspace.NewOpID(at, "")
+	return op
+}
+
+// A write is judged in every project it lands in, as the workspace's logs
+// stand, on both stores.
+func TestAdmit_JudgesWhereTheEffectLands(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			cases := map[string]struct {
+				change projector.TermsChange
+				want   contextop.Outcome
+			}{
+				"put of a concept held here":             {projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-own"}}}, contextop.Admitted},
+				"put of a new concept":                   {projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-new"}}}, contextop.Admitted},
+				"delete of a concept held here":          {projector.TermsChange{DeleteConcepts: []string{"c-own"}}, contextop.Admitted},
+				"put of a shared concept":                {projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-shared"}}}, contextop.Suggested},
+				"delete of a shared concept":             {projector.TermsChange{DeleteConcepts: []string{"c-shared"}}, contextop.Suggested},
+				"relation put onto a shared concept":     {projector.TermsChange{PutRelations: []terms.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-shared"}}}, contextop.Suggested},
+				"put of a relation that crosses":         {projector.TermsChange{PutRelations: []terms.ConceptRelation{{ID: "r-cross", SourceID: "c-own", TargetID: "c-own"}}}, contextop.Suggested},
+				"delete of a relation that crosses":      {projector.TermsChange{DeleteRelations: []string{"r-cross"}}, contextop.Suggested},
+				"relation between concepts held here":    {projector.TermsChange{PutRelations: []terms.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-own"}}}, contextop.Admitted},
+				"relation onto a concept the write puts": {projector.TermsChange{PutConcepts: []terms.Concept{{ID: "c-new"}}, PutRelations: []terms.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-new"}}}, contextop.Admitted},
+			}
+			for what, tc := range cases {
+				t.Run(what, func(t *testing.T) {
+					s := open(t)
+					proj, _ := sharedWorkspace(t, s)
+					// A member who manages terms in this project only: on any
+					// other project the principal holds no more than its
+					// workspace role.
+					p := person(proj.ID, manage)
+					p.Workspace = platauth.PermViewContent | platauth.PermTranslate
+					op := changeOp(t, tc.change)
+					judged, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{op}})
+					require.NoError(t, err)
+					got, _ := judged.Outcome(op.ID)
+					assert.Equal(t, tc.want, got)
+				})
+			}
+
+			t.Run("a voice write lands in the whole workspace", func(t *testing.T) {
+				s := open(t)
+				proj, _ := sharedWorkspace(t, s)
+				p := person(proj.ID, manage)
+				p.Workspace = platauth.PermViewContent | platauth.PermTranslate
+				at = at.Add(time.Second)
+				voice := workspace.Op{ID: workspace.NewOpID(at, ""), Project: key, Kind: projector.KindVoice, Payload: []byte(`{}`), At: at}
+				judged, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{voice}})
+				require.NoError(t, err)
+				got, _ := judged.Outcome(voice.ID)
+				assert.Equal(t, contextop.Suggested, got)
+			})
+		})
+	}
+}
+
+// A write whose landing cannot be read is refused: nothing defaults it to
+// this project.
+func TestAdmit_RefusesAWriteWhoseLandingCannotBeRead(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			for what, change := range map[string]projector.TermsChange{
+				"delete of a concept no project holds":     {DeleteConcepts: []string{"c-gone"}},
+				"delete of a relation no project holds":    {DeleteRelations: []string{"r-gone"}},
+				"relation onto a concept no project holds": {PutRelations: []terms.ConceptRelation{{ID: "r-new", SourceID: "c-own", TargetID: "c-gone"}}},
+			} {
+				t.Run(what, func(t *testing.T) {
+					s := open(t)
+					proj, _ := sharedWorkspace(t, s)
+					_, err := admit(t, s, person(proj.ID, manage), proj, admission.Batch{Ops: []workspace.Op{changeOp(t, change)}})
+					var ae *contextop.AdmitError
+					require.ErrorAs(t, err, &ae)
+					assert.Equal(t, contextop.RefusedUnreadable, ae.Reason)
+				})
+			}
+		})
+	}
+}

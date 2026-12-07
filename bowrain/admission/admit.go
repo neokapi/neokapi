@@ -1,0 +1,332 @@
+// Package admission is the server's one append point to a project's log.
+// Admit judges every operation a principal appends, once, with the one
+// judgement core/contextop.Admit makes on every venue, and writes the
+// operations, the verdict naming each it keeps as a suggestion and the
+// judgement naming each governed operation it admits, in one transaction of
+// the store: PostgreSQL or SQLite alike.
+//
+// Readers apply that record. A governed operation takes effect only when a
+// judgement names it and no verdict does.
+package admission
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+)
+
+// reach answers where an effect wider than one project lands, as the
+// workspace's logs stand when the append is judged (txReach).
+type reach interface {
+	// Bound returns the projects of the workspace whose logs are bound.
+	Bound(ctx context.Context) ([]string, error)
+	// ConceptProjects returns the projects a concept applies in, every bound
+	// project once it is widened. held is false for a concept no project
+	// holds.
+	ConceptProjects(ctx context.Context, conceptID string) (projects []string, held bool, err error)
+	// RelationConcepts returns the two concepts a relation joins. held is
+	// false for a relation no project holds.
+	RelationConcepts(ctx context.Context, relationID string) (concepts []string, held bool, err error)
+}
+
+// Project is the project an append lands in.
+type Project struct {
+	ID  string
+	Key workspace.ProjectKey
+}
+
+// Batch is what a principal appends.
+type Batch struct {
+	// Ops are the operations to judge.
+	Ops []workspace.Op
+	// Objects, when set, are a push's objects, stored as they are: the
+	// segments holding Ops, and the blobs and checkpoints beside them. With
+	// none, Admit encodes the operations it appends into one segment under
+	// Writer.
+	Objects []platstore.ContextObject
+	// Pushed reports that the batch came by push from a checkout rather
+	// than through the server's own routes.
+	Pushed bool
+}
+
+// Admit judges what p appends to a project's log, and writes it on tx with
+// the record of the judgement: the operations, a verdict naming each kept as
+// a suggestion, and a judgement naming each governed operation admitted. The
+// caller commits tx. A refused append writes nothing and returns a
+// *contextop.AdmitError.
+//
+// An append whose effect can land beyond its project reads the other
+// projects' logs to work out where, so it holds the workspace's lock first
+// (ContextTx.LockWorkspace): no other such append changes the landing
+// between the reading and the writing. Every append then holds its
+// project's lock, always after the workspace's, so two appends never wait
+// on each other in opposite orders.
+func Admit(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, batch Batch) (contextop.Judged, error) {
+	if reachesBeyond(batch.Ops) {
+		if err := tx.LockWorkspace(ctx, project.ID); err != nil {
+			return contextop.Judged{}, err
+		}
+	}
+	if err := tx.LockContext(ctx, project.ID); err != nil {
+		return contextop.Judged{}, err
+	}
+	lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
+	return contextop.Admit(ctx, lt, Principal(p, project.ID), contextop.AdmitProject{
+		Key:          project.Key,
+		Pushed:       batch.Pushed,
+		Landing:      lt.landing,
+		SettingNames: lt.settingNames,
+	}, batch.Ops)
+}
+
+// reachesBeyond reports an append with an operation whose kind lands beyond
+// its project. A kind the registry does not list counts, so the append that
+// admission then refuses was locked as the widest would be.
+func reachesBeyond(ops []workspace.Op) bool {
+	for _, op := range ops {
+		rule, err := contextop.RuleOf(op.Kind)
+		if err != nil || rule.Reach != contextop.ReachProject {
+			return true
+		}
+	}
+	return false
+}
+
+// logTx is a project's log on the store's transaction (contextop.LogTx).
+type logTx struct {
+	tx      platstore.ContextTx
+	project Project
+	pusher  platstore.Pusher
+	batch   Batch
+	reach   reach
+}
+
+// Select implements contextop.LogTx.
+func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
+	entries, err := ReadProjectLog(ctx, l.tx, l.project.ID, l.project.Key)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]workspace.Op, len(entries))
+	for i, e := range entries {
+		out[i] = e.Op
+	}
+	return out, nil
+}
+
+// Put implements contextop.LogTx.
+func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
+	objects := l.batch.Objects
+	if len(objects) == 0 && len(a.Ops) > 0 {
+		data, err := workspace.EncodeSegment(a.Ops)
+		if err != nil {
+			return err
+		}
+		objects = []platstore.ContextObject{{Name: workspace.SegmentName(Writer, a.Ops[0].ID), Data: data}}
+	}
+	if len(objects) > 0 {
+		if err := l.tx.PutContextObjects(ctx, l.project.ID, l.pusher, objects); err != nil {
+			return err
+		}
+	}
+	var record []platstore.ContextObject
+	if len(a.Demoted) > 0 {
+		seg, err := VerdictSegment(l.project.Key, a.Latest, a.Demoted)
+		if err != nil {
+			return err
+		}
+		record = append(record, seg)
+	}
+	if len(a.Admitted) > 0 {
+		obj, err := JudgementObject(a.Admitted)
+		if err != nil {
+			return err
+		}
+		record = append(record, obj)
+	}
+	if len(record) == 0 {
+		return nil
+	}
+	if err := l.tx.PutContextObjects(ctx, l.project.ID, platstore.ServerPusher(), record); err != nil {
+		return fmt.Errorf("admission: record the judgement in project %s: %w", l.project.ID, err)
+	}
+	return nil
+}
+
+// reader is the log's blobs, for the decoders that read an operation's
+// content (projector.LogReader). It selects nothing.
+func (l *logTx) reader() projector.LogReader { return blobReader{l} }
+
+type blobReader struct{ l *logTx }
+
+func (blobReader) Select(context.Context, workspace.OpQuery) ([]workspace.Op, error) { return nil, nil }
+
+func (b blobReader) Blob(ctx context.Context, digest string) ([]byte, error) {
+	name := workspace.BlobObjectName(digest)
+	for _, obj := range b.l.batch.Objects {
+		if obj.Name == name {
+			return obj.Data, nil
+		}
+	}
+	obj, err := b.l.tx.GetContextObject(ctx, b.l.project.ID, name)
+	if errors.Is(err, platstore.ErrNoContextObject) {
+		return nil, fmt.Errorf("%w: %s", workspace.ErrNoBlob, digest)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return obj.Data, nil
+}
+
+// settingNames reads the setting names a settings write carries.
+func (l *logTx) settingNames(ctx context.Context, op workspace.Op) ([]string, error) {
+	return projector.SettingNames(ctx, l.reader(), op)
+}
+
+// landing works out where an operation's effect lands. A workspace write
+// lands in the workspace and every bound project. A terms write lands in
+// this project and in every project each concept it puts applies in.
+func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.KindRule, _ map[string]workspace.Op) (contextop.Landing, error) {
+	switch rule.Reach {
+	case contextop.ReachWorkspace:
+		bound, err := l.reach.Bound(ctx)
+		if err != nil {
+			return contextop.Landing{}, err
+		}
+		return contextop.Landing{Workspace: true, Projects: bound}, nil
+	case contextop.ReachShared:
+		out := contextop.Landing{Projects: []string{l.project.ID}}
+		if op.Kind != projector.KindTerms {
+			return contextop.Landing{}, fmt.Errorf("where a %s operation lands beyond its project cannot be read", op.Kind)
+		}
+		change, err := projector.TermsChangeOf(ctx, l.reader(), op)
+		if err != nil {
+			return contextop.Landing{}, err
+		}
+		add := func(projects []string) {
+			for _, p := range projects {
+				if !slices.Contains(out.Projects, p) {
+					out.Projects = append(out.Projects, p)
+				}
+			}
+		}
+		for _, t := range touchedBy(change) {
+			concepts := []string{t.concept}
+			if t.relation != "" {
+				joined, held, err := l.reach.RelationConcepts(ctx, t.relation)
+				if err != nil {
+					return contextop.Landing{}, err
+				}
+				if !held && !t.mayCreate {
+					return contextop.Landing{}, fmt.Errorf("relation %s is held by no project, so where its removal lands cannot be read", t.relation)
+				}
+				concepts = joined
+			}
+			for _, id := range concepts {
+				projects, held, err := l.reach.ConceptProjects(ctx, id)
+				if err != nil {
+					return contextop.Landing{}, err
+				}
+				if !held && !t.mayCreate {
+					return contextop.Landing{}, fmt.Errorf("concept %s is held by no project, so where the write lands cannot be read", id)
+				}
+				add(projects)
+			}
+		}
+		return out, nil
+	}
+	return contextop.Landing{}, nil
+}
+
+// WritePermission is what a principal needs to write to a project's log at
+// all: any one of the permissions that change the project. A viewer holds
+// none.
+const WritePermission = platauth.PermEditSource | platauth.PermTranslate | platauth.PermReview |
+	platauth.PermManageTerms | platauth.PermManageVoice | platauth.PermManageMemory | platauth.PermManageProject
+
+// Principal is the principal p as admission judges it in projectID: the
+// actor PersonDecides judges, and what it holds where an effect lands. A
+// person, a tool or an agent with no member behind it is unattributed.
+func Principal(p principal.Principal, projectID string) contextop.AdmitPrincipal {
+	actor := p.Actor()
+	switch p.Kind {
+	case principal.Person, principal.Tool, principal.Agent:
+		if p.UserID == "" {
+			actor = contextop.Actor{}
+		}
+	case "":
+		actor = contextop.Actor{}
+	}
+	return contextop.AdmitPrincipal{Actor: actor, Authority: authority{p: p, project: projectID}}
+}
+
+// authority is a principal's effective permissions (contextop.Authority).
+type authority struct {
+	p       principal.Principal
+	project string
+}
+
+// Writes implements contextop.Authority.
+func (a authority) Writes() bool { return a.p.At(a.project)&WritePermission != 0 }
+
+// Holds implements contextop.Authority: the permission the need maps to,
+// held in this project and in every place the landing names, the workspace
+// included.
+func (a authority) Holds(need contextop.Need, at contextop.Landing) bool {
+	perm, ok := NeedPermission(need)
+	if !ok {
+		return false
+	}
+	if perm == 0 {
+		return true
+	}
+	have := a.p.At(a.project)
+	for _, id := range at.Projects {
+		have &= a.p.At(id)
+	}
+	if at.Workspace {
+		have &= a.p.At("")
+	}
+	return have.Has(perm)
+}
+
+// Reaches implements contextop.Authority.
+func (a authority) Reaches(points []map[string]string) bool {
+	if a.p.Coordinates.Unconstrained() {
+		return true
+	}
+	for _, point := range points {
+		if !a.p.Coordinates.Reaches(point) {
+			return false
+		}
+	}
+	return true
+}
+
+// NeedPermission is the server's permission for a need of the kind registry
+// (contextop.Need). ok is false for a need no permission meets: a refused
+// one, and NeedSubject and NeedSetting, which the caller resolves first.
+// NeedNothing is met by every member.
+func NeedPermission(n contextop.Need) (platauth.Permission, bool) {
+	switch n {
+	case contextop.NeedNothing:
+		return 0, true
+	case contextop.NeedTerms:
+		return platauth.PermManageTerms, true
+	case contextop.NeedVoice:
+		return platauth.PermManageVoice, true
+	case contextop.NeedMemory:
+		return platauth.PermManageMemory, true
+	case contextop.NeedProject:
+		return platauth.PermManageProject, true
+	}
+	return 0, false
+}

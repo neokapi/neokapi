@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
-	"sync"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
-	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -23,98 +21,15 @@ import (
 // It is a suggestion, listed beside the log, or nothing.
 
 // Entry is one operation of a project's log with where the server accepted
-// it: the segment it was read from, the writer that segment is named under,
-// the member who pushed it, and its place in the order the server accepted
-// operations in.
-type Entry struct {
-	Op       workspace.Op
-	Segment  string
-	Writer   string
-	PushedBy platstore.Pusher
-	// AcceptedAt is when the server stored the segment, in nanoseconds, and
-	// Accepted the operation's place in the project's accepted order.
-	AcceptedAt int64
-	Accepted   int64
-}
+// it (admission.Entry).
+type Entry = admission.Entry
 
-// ObjectReader reads a project's context objects.
-type ObjectReader interface {
-	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
-	GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error)
-}
+// ObjectReader reads a project's context objects (admission.ObjectReader).
+type ObjectReader = admission.ObjectReader
 
-// segmentCache holds decoded segments by project, key and name. A segment is
-// never replaced, so a name read once is never read again.
-var segmentCache sync.Map
-
-type cachedSegment struct {
-	ops      []workspace.Op
-	pushedBy platstore.Pusher
-	pushedAt int64
-}
-
-// ReadProjectLog reads a project's log: each operation once, as the copy the
-// server accepted first, attributed to the segment that copy came from, and
-// numbered in the order the server accepted operations (segments by the
-// instant each was stored, then by name, then by position).
+// ReadProjectLog reads a project's log (admission.ReadProjectLog).
 func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key workspace.ProjectKey) ([]Entry, error) {
-	names, err := r.ListContextObjects(ctx, projectID, workspace.RemoteLogDir)
-	if err != nil {
-		return nil, err
-	}
-	type seg struct {
-		name string
-		cachedSegment
-	}
-	segs := make([]seg, 0, len(names))
-	for _, name := range names {
-		ck := partjoin.NUL(projectID, string(key), name)
-		if v, ok := segmentCache.Load(ck); ok {
-			segs = append(segs, seg{name, v.(cachedSegment)})
-			continue
-		}
-		obj, err := r.GetContextObject(ctx, projectID, name)
-		if err != nil {
-			return nil, err
-		}
-		ops, err := workspace.DecodeSegment(obj.Data, key)
-		if err != nil {
-			return nil, fmt.Errorf("termslog: segment %s: %w", name, err)
-		}
-		c := cachedSegment{ops: ops, pushedBy: obj.PushedBy, pushedAt: obj.PushedAt.UnixNano()}
-		segmentCache.Store(ck, c)
-		segs = append(segs, seg{name, c})
-	}
-	slices.SortFunc(segs, func(a, b seg) int {
-		if a.pushedAt != b.pushedAt {
-			if a.pushedAt < b.pushedAt {
-				return -1
-			}
-			return 1
-		}
-		return strings.Compare(a.name, b.name)
-	})
-	seen := map[string]bool{}
-	var out []Entry
-	for _, s := range segs {
-		writer := segmentWriter(s.name)
-		for _, op := range s.ops {
-			if seen[op.ID] {
-				continue
-			}
-			seen[op.ID] = true
-			out = append(out, Entry{Op: op, Segment: s.name, Writer: writer, PushedBy: s.pushedBy, AcceptedAt: s.pushedAt, Accepted: int64(len(out) + 1)})
-		}
-	}
-	return out, nil
-}
-
-// segmentWriter is the writer id a segment is named under.
-func segmentWriter(name string) string {
-	rest := strings.TrimPrefix(name, workspace.RemoteLogDir)
-	rest = strings.TrimPrefix(rest, "/")
-	writer, _, _ := strings.Cut(rest, "/")
-	return writer
+	return admission.ReadProjectLog(ctx, r, projectID, key)
 }
 
 // Gate is the review gate over a project's log: the one policy function
@@ -208,14 +123,14 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 // claim token's push, or one stored before pushes were stamped. It takes
 // effect nowhere.
 func unattributed(e Entry) bool {
-	return Governed(e.Op) && !serverAuthored(e) && e.PushedBy.UserID == ""
+	return Governed(e.Op) && !e.ServerAuthored() && e.PushedBy.UserID == ""
 }
 
 // admits decides one store write. An operation no member pushed takes effect
 // only when the server wrote it itself; any other is refused.
 func (g *Gate) admits(e Entry, rule contextop.KindRule, perm, wsPerm permissionFunc) (bool, error) {
 	if e.PushedBy.UserID == "" {
-		return serverAuthored(e), nil
+		return e.ServerAuthored(), nil
 	}
 	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: e.PushedBy.UserID}
 	if e.PushedBy.Tool != "" {
