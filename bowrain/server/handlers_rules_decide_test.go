@@ -419,7 +419,8 @@ func TestRulesDecide_RecordsOneAnswerAtATime_SQLite(t *testing.T) {
 
 // A decision needs the permission its subject takes over the point the
 // suggestion holds at: a note needs PermManageVoice, a word rule
-// PermManageTerms, and a member bounded to help decides nothing in docs.
+// PermManageTerms, and a member bounded to help decides nothing in docs. An
+// answer its member may not give stands as a suggestion.
 func TestRulesDecide_PermissionAndReach_SQLite(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs := decideSQLiteServer(t, caller)
@@ -428,16 +429,20 @@ func TestRulesDecide_PermissionAndReach_SQLite(t *testing.T) {
 	note := decisionOf(t, view, "note")
 	name := decisionOf(t, view, "name")
 
+	suggestions := func() int { return len(suggestedOps(t, cs, pid)) }
 	caller.perms = platauth.PermViewContent | platauth.PermManageTerms
 	var refusal ErrorResponse
-	require.Equal(t, http.StatusForbidden, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
-		ruleDecideRequest{ID: note.ID, Answer: "keep"}, &refusal))
-	assert.Contains(t, refusal.Error, "needs the manage_voice permission")
-	assert.Equal(t, contextOutsideReachCode, refusal.Code)
+	var answered screens.RuleDecideResultDTO
+	before := suggestions()
+	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
+		ruleDecideRequest{ID: note.ID, Answer: "keep"}, &answered))
+	assert.Equal(t, before+1, suggestions(), "keeping a note needs the manage_voice permission")
 
 	caller.perms = platauth.PermViewContent | platauth.PermManageVoice
-	require.Equal(t, http.StatusForbidden, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
-		ruleDecideRequest{ID: name.ID, Answer: "drop"}, &refusal), "a name rule needs PermManageTerms")
+	before = suggestions()
+	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
+		ruleDecideRequest{ID: name.ID, Answer: "drop"}, &answered))
+	assert.Equal(t, before+1, suggestions(), "a name rule needs PermManageTerms")
 	var res screens.RuleDecideResultDTO
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
 		ruleDecideRequest{ID: note.ID, Answer: "keep"}, &res), "a note needs PermManageVoice alone")
@@ -446,12 +451,13 @@ func TestRulesDecide_PermissionAndReach_SQLite(t *testing.T) {
 	caller.perms = decideAll
 	caller.reach = platauth.CoordinateReach{}.Add(platauth.CoordinateFilter{"surface": "help"})
 	refusal = ErrorResponse{}
-	require.Equal(t, http.StatusForbidden, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
-		ruleDecideRequest{ID: name.ID, Answer: "keep"}, &refusal))
-	assert.Contains(t, refusal.Error, "outside the coordinates you hold")
+	before = suggestions()
+	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
+		ruleDecideRequest{ID: name.ID, Answer: "keep"}, &answered))
+	assert.Equal(t, before+1, suggestions(), "a keep outside the coordinates held is a suggestion")
 	require.Equal(t, http.StatusForbidden, decideRoute(t, e, http.MethodPost, pid, "/rules/main/assign",
 		ruleAssignRequest{ID: name.ID, UserID: new("member-b")}, &refusal), "assigning needs what deciding needs")
-	assert.Len(t, readDecideView(t, e, pid).Decisions, len(view.Decisions)-1, "a refused answer records nothing")
+	assert.Len(t, readDecideView(t, e, pid).Decisions, len(view.Decisions)-1, "an answer that stands as a suggestion decides nothing")
 }
 
 // An assignment shows on the question it names and in the assignee's queue,
@@ -575,10 +581,10 @@ func TestRulesDecide_WorkspaceCollectionsAreNoPlace_SQLite(t *testing.T) {
 	assert.Contains(t, narrow.Consequence, "Applies to docs.")
 }
 
-// One answer is written whole or not at all: keeping the brand-wide side
-// drops the docs side and keeps the other, and a member bounded to docs is
-// refused the keep, so the drop is not written either. Assigning the
-// question needs every side in reach.
+// One answer is written whole, in one append: keeping the brand-wide side
+// drops the docs side and keeps the other. A member bounded to docs records
+// the keep as a suggestion. Assigning the question needs every side in
+// reach.
 func TestRulesDecide_AnAnswerIsWrittenWhole_SQLite(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs := decideSQLiteServer(t, caller)
@@ -590,21 +596,33 @@ func TestRulesDecide_AnAnswerIsWrittenWhole_SQLite(t *testing.T) {
 
 	caller.reach = platauth.CoordinateReach{}.Add(platauth.CoordinateFilter{"surface": "docs"})
 	var refusal ErrorResponse
-	require.Equal(t, http.StatusForbidden, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
-		ruleDecideRequest{ID: wide.ID, Answer: "keep"}, &refusal))
-	assert.Equal(t, contextOutsideReachCode, refusal.Code)
-	again := leverageQuestion(t, readDecideView(t, e, pid))
-	assert.Len(t, again.Options, 2, "the drop of the docs side is not written without the keep")
-
 	require.Equal(t, http.StatusForbidden, decideRoute(t, e, http.MethodPost, pid, "/rules/main/assign",
 		ruleAssignRequest{ID: narrow.ID, UserID: new("member-b")}, &refusal),
 		"the side asked by is in reach, the other side is not")
+	before := loggedOps(t, cs, pid)
+	var bounded screens.RuleDecideResultDTO
+	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
+		ruleDecideRequest{ID: wide.ID, Answer: "keep"}, &bounded))
+	var written []string
+	for id := range loggedOps(t, cs, pid) {
+		if !before[id] {
+			written = append(written, id)
+		}
+	}
+	suggested := suggestedOps(t, cs, pid)
+	keptAsSuggestion := 0
+	for _, id := range written {
+		if suggested[id] {
+			keptAsSuggestion++
+		}
+	}
+	assert.Positive(t, keptAsSuggestion, "the keep of the brand-wide side, outside docs, is a suggestion")
 
 	caller.reach = nil
 	var res screens.RuleDecideResultDTO
-	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide",
-		ruleDecideRequest{ID: wide.ID, Answer: "keep"}, &res))
-	assert.Equal(t, screens.RuleDecideResultDTO{Answer: "keep", Kept: 1, Dropped: 1}, res)
+	status := decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide", ruleDecideRequest{ID: wide.ID, Answer: "keep"}, &res)
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, "keep", res.Answer)
 	for _, q := range readDecideView(t, e, pid).Decisions {
 		assert.NotEqual(t, "leverage", q.Label, "both sides are decided")
 	}

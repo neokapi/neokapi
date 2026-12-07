@@ -122,7 +122,7 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 // requestReviewer is the signed-in member of a request as the deck judges
 // them.
 func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
-	member := ledgerMemberOf(c)
+	member := s.ledgerMemberOf(c)
 	ctx := c.Request().Context()
 	languages := callerLanguages(c)
 	return deckReviewer{
@@ -292,7 +292,7 @@ func (s *Server) HandleContextDeckDecide(c *echo.Context) error {
 		return s.decideContextCard(c, req)
 	}
 	ctx := c.Request().Context()
-	userID := ledgerMemberOf(c).UserID
+	userID := s.ledgerMemberOf(c).UserID
 	own, held, err := s.sessionHolding(ctx, css, projectParam(c), userID, req.Item)
 	if err != nil {
 		return serverErr(c, err)
@@ -396,7 +396,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	st := &decideState{
 		project: src.project,
 		key:     src.key,
-		member:  ledgerMemberOf(c),
+		member:  s.ledgerMemberOf(c),
 		reader:  contextop.Actor{Kind: contextop.ActorPerson, Name: rv.name},
 		byID:    map[string]contextop.Record{},
 	}

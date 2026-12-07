@@ -575,7 +575,7 @@ func (s *Server) HandleEndContextSession(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	userID := ledgerMemberOf(c).UserID
+	userID := s.ledgerMemberOf(c).UserID
 	if !ok || sess.ProjectID != projectParam(c) || sess.UserID != userID {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no session of yours in this project has that id"})
 	}

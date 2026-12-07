@@ -130,7 +130,7 @@ func TestRegistry_Effects(t *testing.T) {
 	assert.True(t, verdict.System, "only the venue records a verdict")
 	assert.False(t, verdict.Judged())
 	settings, _ := contextop.RuleOf(projector.KindSettings)
-	assert.False(t, settings.Judged(), "a setting has no suggestion form")
+	assert.True(t, settings.Judged(), "a setting its author may not change stands as a suggestion")
 	voice, _ := contextop.RuleOf(projector.KindVoice)
 	assert.Equal(t, contextop.ReachWorkspace, voice.Reach)
 	terms, _ := contextop.RuleOf(projector.KindTerms)

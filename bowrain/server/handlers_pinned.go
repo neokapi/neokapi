@@ -11,7 +11,6 @@ import (
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/pinned"
 	"github.com/neokapi/neokapi/core/projector"
@@ -101,11 +100,11 @@ func (s *Server) openPinned(c *echo.Context) (*pinnedRequest, error) {
 		return nil, err
 	}
 	r := &pinnedRequest{
-		member: ledgerMemberOf(c),
+		member: s.ledgerMemberOf(c),
 		key:    workspace.ProjectKey(key),
 		log: &contextLog{
-			objects: objects, cache: s.contextLogs.project(projectID), project: projectID, gate: s.projectGate(projectID),
-			member: ledgerMemberOf(c), nameOf: s.displayName,
+			objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
+			member: s.ledgerMemberOf(c), nameOf: s.displayName,
 		},
 		settings: map[string]string{},
 	}
@@ -405,33 +404,4 @@ func (s *Server) answerPinned(c *echo.Context, cid string, status int) error {
 		}
 	}
 	return serverErr(c, fmt.Errorf("pinned collection %s is not held after the write", cid))
-}
-
-// batchBlobs reads the blobs a pushed operation names: from the batch that
-// carries it, or from what the project holds.
-type batchBlobs struct {
-	batch   []platstore.ContextObject
-	cos     platstore.ContextObjectStore
-	project string
-}
-
-func (batchBlobs) Select(context.Context, workspace.OpQuery) ([]workspace.Op, error) {
-	return nil, nil
-}
-
-func (b batchBlobs) Blob(ctx context.Context, digest string) ([]byte, error) {
-	name := workspace.BlobObjectName(digest)
-	for _, obj := range b.batch {
-		if obj.Name == name {
-			return obj.Data, nil
-		}
-	}
-	obj, err := b.cos.GetContextObject(ctx, b.project, name)
-	if errors.Is(err, platstore.ErrNoContextObject) {
-		return nil, fmt.Errorf("%w: %s", workspace.ErrNoBlob, digest)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return obj.Data, nil
 }

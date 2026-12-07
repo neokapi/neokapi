@@ -139,7 +139,7 @@ var registry = func() map[string]KindRule {
 		{Kind: opTerms, Effect: EffectGoverns, Need: NeedTerms, Reach: ReachShared, Suggests: true},
 		{Kind: opVoice, Effect: EffectGoverns, Need: NeedVoice, Reach: ReachWorkspace, Suggests: true},
 		{Kind: opRules, Effect: EffectGoverns, Need: NeedTerms, Reach: ReachWorkspace, Suggests: true},
-		{Kind: opSettings, Effect: EffectGoverns, Need: NeedSetting, Reach: ReachProject},
+		{Kind: opSettings, Effect: EffectGoverns, Need: NeedSetting, Reach: ReachProject, Suggests: true},
 
 		{Kind: opMemory, Effect: EffectNone, Need: NeedTerms, Reach: ReachProject},
 		{Kind: opSurface, Effect: EffectNone, Need: NeedTerms, Reach: ReachProject},

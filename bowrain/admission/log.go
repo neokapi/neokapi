@@ -167,10 +167,11 @@ func JudgementObject(ids []string) (platstore.ContextObject, error) {
 }
 
 // VerdictSegment is the server's segment holding one verdict that demotes
-// ids, named after latest, the newest operation the log holds.
-func VerdictSegment(key workspace.ProjectKey, latest string, ids []string) (platstore.ContextObject, error) {
+// demoted and reinstates reinstated, named after latest, the newest
+// operation the log holds.
+func VerdictSegment(key workspace.ProjectKey, latest string, demoted, reinstated []string) (platstore.ContextObject, error) {
 	now := time.Now().UTC()
-	op, err := workspace.GateVerdict(key, now, ids)
+	op, err := workspace.GateVerdictOf(key, now, demoted, reinstated)
 	if err != nil {
 		return platstore.ContextObject{}, err
 	}

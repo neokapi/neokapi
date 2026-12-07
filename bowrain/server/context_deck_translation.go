@@ -214,7 +214,7 @@ func (s *Server) attestConceptAfterWrite(c *echo.Context, src deckSource, rv dec
 	st := &decideState{
 		project: src.project,
 		key:     src.key,
-		member:  ledgerMemberOf(c),
+		member:  s.ledgerMemberOf(c),
 		reader:  contextop.Actor{Kind: contextop.ActorPerson, Name: rv.name},
 		byID:    map[string]contextop.Record{},
 	}

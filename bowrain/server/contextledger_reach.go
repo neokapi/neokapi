@@ -1,21 +1,19 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/contextop"
-	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -34,20 +32,48 @@ type LedgerMember struct {
 	// Claim is set when a claim token authenticated the request: the
 	// unclaimed project it claims. UserID is then empty.
 	Claim string
+	// Principal is the request's principal, when one was resolved. What the
+	// member writes is judged by it (admission.Admit).
+	Principal *principal.Principal
 }
 
-// pusher is the stamp the segments the member writes carry.
-func (m LedgerMember) pusher() platstore.Pusher {
-	return platstore.Pusher{UserID: m.UserID, Tool: m.Tool, TokenID: m.TokenID, Claim: m.Claim}
+// admissionPrincipal is the principal what the member writes to projectID is
+// judged by: the request's own, or one holding the member's permissions on
+// the project and in the workspace.
+func (m LedgerMember) admissionPrincipal(projectID string) principal.Principal {
+	if m.Principal != nil {
+		return *m.Principal
+	}
+	p := principal.Principal{Kind: principal.Person, UserID: m.UserID, Tool: m.Tool, TokenID: m.TokenID,
+		ProjectID: projectID, Project: m.Permissions, Workspace: m.Permissions, Coordinates: m.Reach}
+	switch {
+	case m.Claim != "":
+		p = principal.Principal{Kind: principal.Claim, ProjectID: m.Claim}
+	case m.Tool != "":
+		p.Kind = principal.Tool
+	}
+	return p
 }
 
 // ledgerMemberOf reads the request's principal as a ledger member: the
 // member, the tool when a tool token authenticated it, the claim when a claim
 // token did, and what the principal may do on the project.
-func ledgerMemberOf(c *echo.Context) LedgerMember {
+//
+// On a server configured with no auth store the principal is
+// unguardedPrincipal. On any other server a request that resolved none
+// carries no principal and no permission, so admission refuses what it
+// writes.
+func (s *Server) ledgerMemberOf(c *echo.Context) LedgerMember {
 	a := requestActorOf(c)
-	p, _ := principalOf(c)
-	return LedgerMember{UserID: a.UserID, Permissions: p.Project, Reach: p.Coordinates, Tool: a.Tool, TokenID: a.TokenID, Claim: a.Claim}
+	p, ok := principalOf(c)
+	if !ok && s.AuthStore == nil {
+		p, ok = unguardedPrincipal(a, c.Param("id")), true
+	}
+	m := LedgerMember{UserID: a.UserID, Permissions: p.Project, Reach: p.Coordinates, Tool: a.Tool, TokenID: a.TokenID, Claim: a.Claim}
+	if ok {
+		m.Principal = &p
+	}
+	return m
 }
 
 // ErrOutsideReach reports a context operation that governs a point the
@@ -115,17 +141,6 @@ func describeReach(r platauth.CoordinateReach) string {
 	return strings.Join(parts, "; ")
 }
 
-// governingContext returns the context kind of an operation that
-// establishes, changes or sets aside what governs content, by the kind
-// registry (contextop.RuleOf). ok is false for any other operation.
-func governingContext(op workspace.Op) (contextop.Kind, bool) {
-	rule, err := contextop.RuleOf(op.Kind)
-	if err != nil || !rule.Context() || !rule.Governs() {
-		return "", false
-	}
-	return contextop.Kind(strings.TrimPrefix(op.Kind, contextop.OpKindPrefix)), true
-}
-
 // governingPermission is the permission keeping or dropping a suggestion
 // about a subject of kind needs (termslog.SubjectPermission), and for a
 // suggestion with no subject, what the registry says a keep of one needs. A
@@ -183,158 +198,6 @@ func subjectOf(op workspace.Op) (kind contextop.SubjectKind, target string) {
 	return body.Subject.Kind, body.Target
 }
 
-// checkReach refuses a context operation that governs a point outside the
-// member's reach. An operation that acts on another (a keep, a drop) governs
-// the point of the operation it names, looked up in byID, and its own
-// coordinates when it carries any; a widening governs the point it widens to
-// even when that is the whole project. Any other operation governs its own
-// coordinates, and one with none governs the whole project, which only an
-// unbounded reach covers.
-func checkReach(ctx context.Context, member LedgerMember, op workspace.Op, byID map[string]workspace.Op) error {
-	if err := checkPermission(member, op, byID); err != nil {
-		return err
-	}
-	return checkPoints(ctx, member, op, byID)
-}
-
-// checkPermission refuses a governing context operation whose subject needs a
-// permission the member lacks (termslog.OpPermission), and one whose subject
-// cannot be read. It runs for every operation, whatever the member's reach.
-func checkPermission(member LedgerMember, op workspace.Op, byID map[string]workspace.Op) error {
-	kind, ok := governingContext(op)
-	if !ok {
-		return nil
-	}
-	need, err := termslog.OpPermission(op, byID)
-	if err != nil {
-		return reachErrorOf(op, kind, err)
-	}
-	if !member.Permissions.Has(need) {
-		return &ReachError{Kind: kind, ID: op.ID, Permission: need}
-	}
-	return nil
-}
-
-// checkPoints refuses a governing context operation at a point outside the
-// member's reach, as checkReach describes.
-func checkPoints(ctx context.Context, member LedgerMember, op workspace.Op, byID map[string]workspace.Op) error {
-	kind, ok := governingContext(op)
-	if !ok {
-		return nil
-	}
-	if kind == contextop.KindEstablish && followsFromLog(ctx, op, byID) {
-		return nil
-	}
-	own, target := scopeOf(op)
-	var points []map[string]string
-	if target == "" || len(own) > 0 || kind == contextop.KindWiden {
-		points = append(points, own)
-	}
-	if target != "" {
-		t, ok := byID[target]
-		if !ok {
-			// An operation the log does not hold has no point to read, so
-			// what acts on it is refused rather than let through.
-			return &ReachError{Kind: kind, ID: op.ID, Reach: member.Reach, Target: target}
-		}
-		at, _ := scopeOf(t)
-		points = append(points, at)
-	}
-	if len(points) == 0 {
-		points = append(points, nil)
-	}
-	if member.Reach.Unconstrained() {
-		return nil
-	}
-	for _, point := range points {
-		if !member.Reach.Reaches(point) {
-			return &ReachError{Kind: kind, ID: op.ID, Point: point, Reach: member.Reach}
-		}
-	}
-	return nil
-}
-
-// scopeOf reads the coordinates and the target a context operation's payload
-// carries.
-func scopeOf(op workspace.Op) (coordinates map[string]string, target string) {
-	var body struct {
-		Scope struct {
-			Coordinates map[string]string `json:"coordinates"`
-		} `json:"scope"`
-		Target string `json:"target"`
-	}
-	if len(op.Payload) > 0 {
-		_ = json.Unmarshal(op.Payload, &body)
-	}
-	return body.Scope.Coordinates, body.Target
-}
-
-// followsFromLog reports whether an establish operation is one settling
-// records over the operations byID holds. Settling (contextop.Ledger.Settle)
-// runs over those whose id sorts below op's, under the policy in force, and
-// op is accepted only when settling records an establishment with its content
-// address and its payload byte for byte: target, evidence, scope and actor.
-// Settling follows from the log rather than from anyone's reach, so such an
-// establishment is accepted at any point. One that settling would not record,
-// whatever address it claims, is checked as any decision is.
-func followsFromLog(ctx context.Context, op workspace.Op, byID map[string]workspace.Op) bool {
-	log := &settleLog{}
-	for id, held := range byID {
-		// Settling records an operation with an id above every one it
-		// read, so only the operations below the establishment's id were
-		// its evidence; a signal recorded after it changes nothing.
-		if id < op.ID {
-			log.ops = append(log.ops, held)
-		}
-	}
-	slices.SortFunc(log.ops, func(a, b workspace.Op) int { return strings.Compare(a.ID, b.ID) })
-	for i := range log.ops {
-		log.ops[i].Seq = int64(i + 1)
-	}
-	if _, err := contextop.NewLedger(log, contextop.PersonDecides).Settle(ctx, contextop.Filter{}); err != nil {
-		return false
-	}
-	for _, rec := range log.recorded {
-		if rec.Address == op.Address && compactJSON(rec.Payload) == compactJSON(op.Payload) {
-			return true
-		}
-	}
-	return false
-}
-
-// settleLog is a log settling reads and records into without writing
-// anything: what it records is kept apart, for followsFromLog to compare.
-type settleLog struct {
-	ops      []workspace.Op
-	recorded []workspace.Op
-}
-
-func (l *settleLog) Select(_ context.Context, q workspace.OpQuery) ([]workspace.Op, error) {
-	out := []workspace.Op{}
-	for _, op := range l.ops {
-		if op.Seq <= q.After ||
-			(q.KindPrefix != "" && !strings.HasPrefix(op.Kind, q.KindPrefix)) ||
-			(q.Project != "" && op.Project != q.Project) ||
-			(q.Subject != "" && op.Subject != q.Subject) {
-			continue
-		}
-		out = append(out, op)
-	}
-	return out, nil
-}
-
-func (l *settleLog) Record(_ context.Context, ops ...workspace.Op) ([]workspace.Op, error) {
-	out := make([]workspace.Op, len(ops))
-	for i, op := range ops {
-		if op.ID == "" {
-			op.ID = workspace.NewOpID(time.Now().UTC(), "")
-		}
-		l.recorded = append(l.recorded, op)
-		out[i] = op
-	}
-	return out, nil
-}
-
 // describeSubjectKind names a subject kind for a refusal, and an unreadable
 // one as such.
 func describeSubjectKind(k contextop.SubjectKind) string {
@@ -342,128 +205,6 @@ func describeSubjectKind(k contextop.SubjectKind) string {
 		return "unreadable"
 	}
 	return string(k)
-}
-
-// checkPushContent holds each operation a push carries to the kind registry
-// (contextop.RuleOf), whoever pushes it. A kind the registry does not list,
-// one only the server records, and one whose subject cannot be read are
-// refused. An operation needing a permission the member lacks
-// (termslog.OpPermission) is refused, unless its kind lets a refused write
-// stand as a suggestion and demotes reports that the review gate refuses it
-// too: it is then accepted, and the verdict recorded with it folds it to a
-// suggestion. Settings writes are decided name by name (checkPushSettings).
-func checkPushContent(member LedgerMember, fresh []workspace.Op, byID map[string]workspace.Op, demotes func(workspace.Op, error) bool) error {
-	for _, op := range fresh {
-		rule, err := contextop.RuleOf(op.Kind)
-		if err != nil {
-			return &PushContentError{Op: op.ID, OpKind: op.Kind, Unknown: true}
-		}
-		if rule.System {
-			return &PushContentError{Op: op.ID, OpKind: op.Kind, System: true}
-		}
-		if rule.Need == contextop.NeedSetting {
-			continue
-		}
-		kind := contextop.Kind(strings.TrimPrefix(op.Kind, contextop.OpKindPrefix))
-		need, err := termslog.OpPermission(op, byID)
-		if err != nil {
-			return reachErrorOf(op, kind, err)
-		}
-		if member.Permissions.Has(need) {
-			continue
-		}
-		var refusal error = &PushContentError{Op: op.ID, OpKind: op.Kind, Permission: need}
-		if rule.Context() {
-			refusal = &ReachError{Kind: kind, ID: op.ID, Permission: need}
-		}
-		if rule.Suggests && demotes(op, refusal) {
-			continue
-		}
-		return refusal
-	}
-	return nil
-}
-
-// checkPushSettings decides each setting a pushed settings write puts or
-// removes by its rule in the registry (contextop.SettingRuleOf). A setting
-// the venue changes only through its own routes (pinned collections) is
-// refused with Routed set. Any other needs its rule's permission and, since a
-// setting governs the project, a person: a tool's push is refused
-// (contextop.PersonDecides). A setting has no suggestion form, so a refused
-// write refuses the push.
-func checkPushSettings(ctx context.Context, member LedgerMember, fresh []workspace.Op, blobs projector.LogReader) (*SettingPushError, error) {
-	for _, op := range fresh {
-		if op.Kind != projector.KindSettings {
-			continue
-		}
-		names, err := projector.SettingNames(ctx, blobs, op)
-		if err != nil {
-			return nil, err
-		}
-		for _, name := range names {
-			rule := contextop.SettingRuleOf(name)
-			if rule.Routed {
-				return &SettingPushError{Op: op.ID, Setting: name, Routed: true}, nil
-			}
-			need, ok := termslog.NeedPermission(rule.Need)
-			if !ok {
-				return &SettingPushError{Op: op.ID, Setting: name}, nil
-			}
-			if !member.Permissions.Has(need) {
-				return &SettingPushError{Op: op.ID, Setting: name, Permission: need}, nil
-			}
-			if member.Tool != "" {
-				actor := contextop.Actor{Kind: contextop.ActorTool, Name: member.Tool, OnBehalfOf: member.UserID}
-				if contextop.PersonDecides(contextop.Transition{Actor: actor, Kind: contextop.KindEdit}) != nil {
-					return &SettingPushError{Op: op.ID, Setting: name, Tool: member.Tool}, nil
-				}
-			}
-		}
-	}
-	return nil, nil
-}
-
-// SettingPushError names a setting a push may not write, and why.
-type SettingPushError struct {
-	Op      string
-	Setting string
-	// Routed is set for a setting that changes only through the venue's own
-	// routes.
-	Routed bool
-	// Permission is set when the member lacks the permission the setting
-	// needs.
-	Permission platauth.Permission
-	// Tool is set when a tool pushed it.
-	Tool string
-}
-
-func (e *SettingPushError) Error() string {
-	id := workspace.ShortOpID(e.Op)
-	switch {
-	case e.Routed:
-		return fmt.Sprintf("operation %s writes pinned collections, which change only through the pinned-collection routes", id)
-	case e.Permission != 0:
-		return fmt.Sprintf("operation %s writes the project setting %s, which needs the %s permission", id, e.Setting, e.Permission)
-	case e.Tool != "":
-		return fmt.Sprintf("operation %s writes the project setting %s, and tool %s may not: only a person changes a project setting", id, e.Setting, e.Tool)
-	}
-	return fmt.Sprintf("operation %s writes the project setting %s, which no member may push", id, e.Setting)
-}
-
-// Is reports ErrOutsideReach.
-func (e *SettingPushError) Is(target error) bool { return target == ErrOutsideReach }
-
-// deniedByPermission reports whether err refuses an operation only for want
-// of a permission: a store write a pusher without PermManageTerms may not
-// push, or a context operation whose subject needs a permission the pusher
-// lacks. A refusal for reach, or for a target the log does not hold, is not
-// one.
-func deniedByPermission(err error) bool {
-	if pc, ok := errors.AsType[*PushContentError](err); ok {
-		return pc.Permission != 0
-	}
-	reach, ok := errors.AsType[*ReachError](err)
-	return ok && reach.Permission != 0
 }
 
 // checkPushObjects refuses a blob or a checkpoint from a pusher without

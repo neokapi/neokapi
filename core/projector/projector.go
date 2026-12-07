@@ -647,7 +647,9 @@ func (p *Projector) demotionReached(ctx context.Context, ops []workspace.Op, sta
 		pending[op.ID] = true
 	}
 	for _, op := range ops {
-		for _, id := range workspace.VerdictDemotes(op) {
+		// A verdict that demotes an operation applied before, or reinstates
+		// one held back before, changes what the stores hold.
+		for _, id := range append(workspace.VerdictDemotes(op), workspace.VerdictReinstates(op)...) {
 			if !pending[id] {
 				return demoted, true, nil
 			}

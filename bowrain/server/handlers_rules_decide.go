@@ -90,7 +90,7 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 	if err != nil || proj == nil {
 		return nil, errNoProject
 	}
-	member := ledgerMemberOf(c)
+	member := s.ledgerMemberOf(c)
 	st := &decideState{
 		project: proj,
 		stream:  streamParamWithProject(c, proj),
@@ -956,12 +956,11 @@ func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []context
 		objects: objects,
 		cache:   s.contextLogs.project(st.project.ID),
 		project: st.project.ID,
-		gate:    s.projectGate(st.project.ID),
 		actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: st.reader.Name},
 		member:  st.member,
 	}
 	staged := &stagedLog{log: log, key: st.key}
-	ledger := contextop.NewLedger(staged, contextop.PersonDecides)
+	ledger := contextop.NewLedger(staged, contextop.AdmissionDecides)
 	for _, r := range plan {
 		if _, err := ledger.Append(ctx, r); err != nil {
 			return nil, err

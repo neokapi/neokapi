@@ -53,7 +53,7 @@ func (s *Server) ProjectLog(ctx context.Context, projectID string) (projector.Lo
 		return nil, "", err
 	}
 	if key == "" {
-		return &contextLog{objects: objects, cache: s.contextLogs.project(projectID), project: projectID, gate: s.projectGate(projectID), nameOf: s.displayName}, "", nil
+		return &contextLog{objects: objects, cache: s.contextLogs.project(projectID), project: projectID, nameOf: s.displayName}, "", nil
 	}
 	gate, err := s.termsGate(ctx, projectID)
 	if err != nil {

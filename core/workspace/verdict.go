@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -15,15 +16,22 @@ import (
 // names as a suggestion. The context ledger reads such a write as suggested,
 // and the projector applies none of it.
 //
+// A later verdict can reinstate an operation an earlier one demoted, when
+// the same operation arrives again from a principal who may make it: a
+// judgement is upgraded, never downgraded. Readers apply verdicts in id
+// order (Demoted).
+//
 // A verdict comes only from the venue that judged the operations. The venue
 // refuses one in a push, and a workspace merges one only from a remote that
 // judges what it holds (RemoteDescriptor.Governed), so a checkout with no
 // hosted project never receives one.
 const OpGateVerdict = "gate.verdict"
 
-// gateVerdictPayload is a verdict's payload: the operations it demotes.
+// gateVerdictPayload is a verdict's payload: the operations it demotes, and
+// those it reinstates.
 type gateVerdictPayload struct {
-	Demoted []string `json:"demoted"`
+	Demoted    []string `json:"demoted,omitempty"`
+	Reinstated []string `json:"reinstated,omitempty"`
 }
 
 // GateVerdict returns the verdict of project key that demotes the operations
@@ -32,35 +40,64 @@ func GateVerdict(key ProjectKey, at time.Time, demoted []string) (Op, error) {
 	if len(demoted) == 0 {
 		return Op{}, errors.New("workspace: a verdict names the operations it demotes")
 	}
-	ids := slices.Clone(demoted)
-	slices.Sort(ids)
-	body, err := json.Marshal(gateVerdictPayload{Demoted: slices.Compact(ids)})
+	return GateVerdictOf(key, at, demoted, nil)
+}
+
+// GateVerdictOf returns the verdict of project key that demotes the
+// operations demoted names and reinstates those reinstated names, as
+// recorded at at. The caller assigns its id.
+func GateVerdictOf(key ProjectKey, at time.Time, demoted, reinstated []string) (Op, error) {
+	if len(demoted) == 0 && len(reinstated) == 0 {
+		return Op{}, errors.New("workspace: a verdict names the operations it demotes or reinstates")
+	}
+	sorted := func(ids []string) []string {
+		out := slices.Clone(ids)
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	body, err := json.Marshal(gateVerdictPayload{Demoted: sorted(demoted), Reinstated: sorted(reinstated)})
 	if err != nil {
 		return Op{}, fmt.Errorf("workspace: encode a verdict: %w", err)
 	}
 	return Op{Project: key, Kind: OpGateVerdict, Payload: body, At: at.UTC()}, nil
 }
 
-// VerdictDemotes reads the operations a verdict names, nil when op is not a
-// verdict or names none.
-func VerdictDemotes(op Op) []string {
-	if op.Kind != OpGateVerdict || len(op.Payload) == 0 {
-		return nil
-	}
+// VerdictDemotes reads the operations a verdict demotes, nil when op is not
+// a verdict or demotes none.
+func VerdictDemotes(op Op) []string { return verdictPayload(op).Demoted }
+
+// VerdictReinstates reads the operations a verdict reinstates, nil when op is
+// not a verdict or reinstates none.
+func VerdictReinstates(op Op) []string { return verdictPayload(op).Reinstated }
+
+func verdictPayload(op Op) gateVerdictPayload {
 	var body gateVerdictPayload
-	if json.Unmarshal(op.Payload, &body) != nil {
-		return nil
+	if op.Kind != OpGateVerdict || len(op.Payload) == 0 || json.Unmarshal(op.Payload, &body) != nil {
+		return gateVerdictPayload{}
 	}
-	return body.Demoted
+	return body
 }
 
-// Demoted reports, by id, the operations the verdicts among ops name.
-// Operations of other kinds name nothing. ops need not be sorted.
+// Demoted reports, by id, the operations the verdicts among ops leave
+// demoted: each verdict applies in id order, demoting what it demotes and
+// reinstating what it reinstates. Operations of other kinds name nothing.
+// ops need not be sorted.
 func Demoted(ops []Op) map[string]bool {
-	out := map[string]bool{}
+	verdicts := make([]Op, 0, len(ops))
 	for _, op := range ops {
-		for _, id := range VerdictDemotes(op) {
+		if op.Kind == OpGateVerdict {
+			verdicts = append(verdicts, op)
+		}
+	}
+	slices.SortFunc(verdicts, func(a, b Op) int { return strings.Compare(a.ID, b.ID) })
+	out := map[string]bool{}
+	for _, op := range verdicts {
+		body := verdictPayload(op)
+		for _, id := range body.Demoted {
 			out[id] = true
+		}
+		for _, id := range body.Reinstated {
+			delete(out, id)
 		}
 	}
 	return out

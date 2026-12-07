@@ -8,8 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -194,6 +196,11 @@ func TestPushVoiceLedger_RecordsEachWriteOnce(t *testing.T) {
 			entry := contextEntry("docs", map[string]string{"product": "kapi"}, "", "Acme Voice", authored)
 			entry.VoiceOp = op
 
+			// The principal the commit handler recorded: the workspace's owner.
+			ctx = principal.WithContext(ctx, principal.Principal{
+				Kind: principal.Person, UserID: "user-1", WorkspaceID: "ws1", ProjectID: "p1",
+				Project: platauth.PermAll, Workspace: platauth.PermAll,
+			})
 			err = deps.PushTransition(ctx, func(st PushStores) error {
 				if _, rerr := reconcileContext(ctx, st.Content, st.Voice, "p1", "main", "ws1", "user-1",
 					newPushVoiceLedger(ctx, deps, st.Content, "p1", "user-1", ledger), []*pb.SyncContextEntry{entry}); rerr != nil {

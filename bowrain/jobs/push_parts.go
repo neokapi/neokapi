@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,9 +10,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/termspush"
@@ -61,22 +64,75 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 		}
 		out.Bound = true
 	}
+	key := workspace.ProjectKey(l.Key)
+	if key == "" {
+		raw, err := tx.ContextTx().ContextKey(ctx, projectID)
+		if err != nil {
+			return nil, fmt.Errorf("read the project's context key: %w", err)
+		}
+		key = workspace.ProjectKey(raw)
+	}
 	batch := make([]store.ContextObject, 0, len(l.Objects))
+	var ops []workspace.Op
 	for _, obj := range l.Objects {
 		// The commit handler refuses a segment under the server's writer
 		// name; one that reaches the worker anyway is refused here too.
 		if strings.HasPrefix(obj.Name, workspace.RemoteLogDir) && workspace.SegmentWriter(obj.Name) == store.ServerWriter {
 			return nil, fmt.Errorf("segment %s is named under writer %s, which only the server writes under", obj.Name, store.ServerWriter)
 		}
+		held, err := tx.ContextTx().GetContextObject(ctx, projectID, obj.Name)
+		switch {
+		case err == nil && !bytes.Equal(held.Data, obj.Data):
+			return nil, fmt.Errorf("the project already holds context object %s with other bytes", obj.Name)
+		case err != nil && !errors.Is(err, store.ErrNoContextObject):
+			return nil, fmt.Errorf("read context object %s: %w", obj.Name, err)
+		}
+		if strings.HasPrefix(obj.Name, workspace.RemoteLogDir) {
+			if key == "" {
+				return nil, fmt.Errorf("segment %s arrived for a project whose context is bound to no key", obj.Name)
+			}
+			decoded, err := workspace.DecodeSegment(obj.Data, key)
+			if err != nil {
+				return nil, fmt.Errorf("segment %s does not read as operations of project key %s: %w", obj.Name, key, err)
+			}
+			ops = append(ops, decoded...)
+		}
 		batch = append(batch, store.ContextObject{Name: obj.Name, Data: obj.Data})
 	}
-	if _, err := tx.PutContextObjects(ctx, projectID, pusherOf(ctx, actor), batch); err != nil {
+	p, err := pushPrincipal(ctx, projectID, actor)
+	if err != nil {
+		return nil, err
+	}
+	// Admission judges each operation by the principal the server resolved
+	// for the request that committed the push, and records the judgement on
+	// the push's transaction.
+	if _, err := admission.Admit(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
+		admission.Batch{Ops: ops, Objects: batch, Pushed: true}); err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
 			return nil, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
 		}
 		return nil, fmt.Errorf("store the context ledger: %w", err)
 	}
 	return out, nil
+}
+
+// errNoPushPrincipal refuses a push whose manifest recorded no principal for
+// the member who committed it.
+var errNoPushPrincipal = errors.New("the push recorded no principal to judge its context operations by")
+
+// pushPrincipal is the principal a push's ledger is judged by: the one the
+// commit handler resolved and the manifest recorded, or the claim of a
+// claim token's push. A push that recorded neither is refused.
+func pushPrincipal(ctx context.Context, projectID, actor string) (principal.Principal, error) {
+	if p, ok := principal.FromContext(ctx); ok && p.UserID == actor {
+		return p, nil
+	}
+	if actor == "" {
+		if claim := claimOf(ctx); claim != "" {
+			return principal.Principal{Kind: principal.Claim, ProjectID: claim}, nil
+		}
+	}
+	return principal.Principal{}, errNoPushPrincipal
 }
 
 // pushTerms is the terminology part as the commit handler accepted it.

@@ -55,7 +55,24 @@ type Batch struct {
 	// Pushed reports that the batch came by push from a checkout rather
 	// than through the server's own routes.
 	Pushed bool
+	// Bind binds an unbound project's context to the project's key on the
+	// same transaction, so a refused append binds nothing.
+	Bind bool
 }
+
+// ErrKeyMismatch refuses an append that would bind a project's context to
+// one key when it is bound to another. The error is a *KeyMismatchError.
+var ErrKeyMismatch = errors.New("the project's context is bound to another project key")
+
+// KeyMismatchError names the key a project's context is bound to.
+type KeyMismatchError struct{ Bound, Pushed workspace.ProjectKey }
+
+func (e *KeyMismatchError) Error() string {
+	return fmt.Sprintf("the project's context is bound to project key %s, not %s", e.Bound, e.Pushed)
+}
+
+// Is reports ErrKeyMismatch.
+func (e *KeyMismatchError) Is(target error) bool { return target == ErrKeyMismatch }
 
 // Admit judges what p appends to a project's log, and writes it on tx with
 // the record of the judgement: the operations, a verdict naming each kept as
@@ -77,6 +94,15 @@ func Admit(ctx context.Context, tx platstore.ContextTx, p principal.Principal, p
 	}
 	if err := tx.LockContext(ctx, project.ID); err != nil {
 		return contextop.Judged{}, err
+	}
+	if batch.Bind && project.Key != "" {
+		now, err := tx.BindContextKey(ctx, project.ID, string(project.Key))
+		if err != nil {
+			return contextop.Judged{}, err
+		}
+		if now != string(project.Key) {
+			return contextop.Judged{}, &KeyMismatchError{Bound: workspace.ProjectKey(now), Pushed: project.Key}
+		}
 	}
 	lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
 	return contextop.Admit(ctx, lt, Principal(p, project.ID), contextop.AdmitProject{
@@ -115,9 +141,13 @@ func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]workspace.Op, len(entries))
-	for i, e := range entries {
-		out[i] = e.Op
+	out := make([]workspace.Op, 0, len(entries))
+	for _, e := range entries {
+		// A verdict counts only as the server wrote it.
+		if e.Op.Kind == workspace.OpGateVerdict && !e.ServerAuthored() {
+			continue
+		}
+		out = append(out, e.Op)
 	}
 	return out, nil
 }
@@ -138,15 +168,15 @@ func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 		}
 	}
 	var record []platstore.ContextObject
-	if len(a.Demoted) > 0 {
-		seg, err := VerdictSegment(l.project.Key, a.Latest, a.Demoted)
+	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {
+		seg, err := VerdictSegment(l.project.Key, a.Latest, a.Demoted, a.Reinstated)
 		if err != nil {
 			return err
 		}
 		record = append(record, seg)
 	}
-	if len(a.Admitted) > 0 {
-		obj, err := JudgementObject(a.Admitted)
+	if marked := append(slices.Clone(a.Admitted), a.Reinstated...); len(marked) > 0 {
+		obj, err := JudgementObject(marked)
 		if err != nil {
 			return err
 		}
@@ -274,8 +304,15 @@ type authority struct {
 	project string
 }
 
-// Writes implements contextop.Authority.
-func (a authority) Writes() bool { return a.p.At(a.project)&WritePermission != 0 }
+// Writes implements contextop.Authority. A claim token writes only to the
+// project it claims: it brings that project's content, and holds no
+// permission, so what it would govern stands as a suggestion.
+func (a authority) Writes() bool {
+	if a.p.Kind == principal.Claim {
+		return a.p.ProjectID != "" && a.p.ProjectID == a.project
+	}
+	return a.p.At(a.project)&WritePermission != 0
+}
 
 // Holds implements contextop.Authority: the permission the need maps to,
 // held in this project and in every place the landing names, the workspace

@@ -25,6 +25,15 @@ func (m *memTx) Select(context.Context) ([]workspace.Op, error) { return slices.
 
 func (m *memTx) Put(_ context.Context, a Admission) error {
 	m.ops = append(m.ops, a.Ops...)
+	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {
+		opSeq = opSeq.Add(time.Second)
+		v, err := workspace.GateVerdictOf(admitKey, opSeq, a.Demoted, a.Reinstated)
+		if err != nil {
+			return err
+		}
+		v.ID = workspace.NewOpID(opSeq, a.Latest)
+		m.ops = append(m.ops, v)
+	}
 	m.puts = append(m.puts, a)
 	return nil
 }
@@ -327,5 +336,60 @@ func TestAdmit_Settings(t *testing.T) {
 		_, err := Admit(t.Context(), &memTx{}, AdmitPrincipal{Actor: person, Authority: manager()},
 			AdmitProject{Key: admitKey}, []workspace.Op{storeOp("settings.write")})
 		require.ErrorIs(t, err, ErrRefused)
+	})
+}
+
+// A judgement is upgraded, never downgraded: a held suggestion sent again by
+// a principal who may make it takes effect, and a held operation that took
+// effect stays in effect whoever sends it again.
+func TestAdmit_AJudgementIsUpgradedNeverDowngraded(t *testing.T) {
+	seen := observeTerm(t, agent, nil)
+	t.Run("a tool pushes a person's keep, then the person pushes it", func(t *testing.T) {
+		tx := &memTx{ops: []workspace.Op{seen}}
+		k := keep(t, person, seen)
+		j, err := admit(t, tx, tool, manager(), k)
+		require.NoError(t, err)
+		got, _ := j.Outcome(k.ID)
+		require.Equal(t, Suggested, got)
+		require.True(t, workspace.Demoted(tx.ops)[k.ID])
+
+		j, err = admit(t, tx, person, manager(), k)
+		require.NoError(t, err)
+		assert.Equal(t, []string{k.ID}, j.Reinstated)
+		assert.False(t, workspace.Demoted(tx.ops)[k.ID], "the person's push reinstates the keep")
+		assert.Contains(t, tx.puts[len(tx.puts)-1].Reinstated, k.ID)
+	})
+	t.Run("a manager's keep pushed again by a tool", func(t *testing.T) {
+		tx := &memTx{ops: []workspace.Op{seen}}
+		k := keep(t, person, seen)
+		_, err := admit(t, tx, person, manager(), k)
+		require.NoError(t, err)
+		j, err := admit(t, tx, tool, manager(), k)
+		require.NoError(t, err)
+		assert.Empty(t, j.Reinstated)
+		assert.False(t, workspace.Demoted(tx.ops)[k.ID], "a weaker pusher never lowers a standing admission")
+		assert.Empty(t, tx.puts[len(tx.puts)-1].Demoted)
+	})
+	t.Run("a suggestion pushed again by someone who may not make it", func(t *testing.T) {
+		tx := &memTx{ops: []workspace.Op{seen}}
+		k := keep(t, person, seen)
+		_, err := admit(t, tx, tool, manager(), k)
+		require.NoError(t, err)
+		j, err := admit(t, tx, person, translator(), k)
+		require.NoError(t, err)
+		assert.Empty(t, j.Reinstated)
+		assert.True(t, workspace.Demoted(tx.ops)[k.ID])
+	})
+	t.Run("other bytes under a held id", func(t *testing.T) {
+		tx := &memTx{ops: []workspace.Op{seen}}
+		k := keep(t, person, seen)
+		_, err := admit(t, tx, tool, manager(), k)
+		require.NoError(t, err)
+		changed := k
+		changed.Payload = []byte(`{"actor":{"kind":"person","name":"ada"},"target":"` + seen.ID + `","note":"other"}`)
+		_, err = admit(t, tx, person, manager(), changed)
+		var ae *AdmitError
+		require.ErrorAs(t, err, &ae)
+		assert.Equal(t, RefusedConflict, ae.Reason)
 	})
 }

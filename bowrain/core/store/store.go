@@ -307,6 +307,9 @@ type PushApplier interface {
 	// returns the key it is bound to after the call.
 	PutContextObjects(ctx context.Context, projectID string, pushedBy Pusher, batch []ContextObject) (int, error)
 	BindContextKey(ctx context.Context, projectID, key string) (string, error)
+	// ContextTx is the push's transaction as a context transaction, which
+	// admission appends the ledger through.
+	ContextTx() ContextTx
 
 	// The apply marker. A push job claims it on its own transaction, so a job
 	// redelivered after the transaction committed applies nothing twice:
