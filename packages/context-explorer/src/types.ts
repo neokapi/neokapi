@@ -462,22 +462,74 @@ export interface TileHealth {
   awaiting_review?: number;
   /** Blocks whose source runs past a limit, as the last check of each file found them. */
   over_limit?: number;
+  /**
+   * In a slice: the translatable blocks of the tile's files that have nothing
+   * stale, awaiting review or over a limit.
+   */
+  settled?: number;
 }
 
-/** One cell of the project map: a point, a file or a block kind. */
+/**
+ * How a slice's axis is drawn: `category` as tiles, `ordered` as a sequence,
+ * `range` as bands, `geo` on a map, `structure` (collection, file) as tiles.
+ */
+export type MapAxisKind = "category" | "ordered" | "range" | "geo" | "structure";
+
+/** One axis a slice can be grouped by, as the project holds it. */
+export interface MapAxis {
+  /** The axis: product, channel, a declared axis such as brand, or collection or file. */
+  name: string;
+  kind: MapAxisKind;
+  /** The recipe's display name, when it declares one. */
+  label?: string;
+  /** What a range axis counts. */
+  unit?: string;
+  /** How many distinct values the axis takes in the slice. */
+  values: number;
+}
+
+/** A filter of a slice: the files whose value on `axis` sits within `value`. */
+export interface AxisFilter {
+  axis: string;
+  value: string;
+}
+
+/** The place a tile of a geo axis holds. */
+export interface TilePlace {
+  name?: string;
+  type?: string;
+  /** Place ids from the world down to the place. */
+  path?: string[];
+  /** [lat, lon], when the place states one. */
+  centroid?: number[];
+}
+
+/** One cell of the project map: a point, a file, a block kind, or one value of a slice's axis. */
 export interface MapTile {
-  ref: RelationSubject | { kind: "kind"; id: string; label?: string };
+  ref:
+    | RelationSubject
+    | { kind: "kind"; id: string; label?: string }
+    | { kind: "coordinate"; id: string; label?: string };
   point?: string;
   voice?: string;
   collections?: number;
   blocks: number;
   translatable: number;
   health: TileHealth;
+  /** In a slice: the tile's value on the axis. Empty is the files on no value of it. */
+  value?: string;
+  /** In a slice: how many files the tile holds. */
+  files?: number;
+  /** In a slice by a geo axis: the place. */
+  place?: TilePlace;
 }
 
-/** The project's content on its points, or one point by document or kind. */
+/**
+ * The project's content on its points, one point by document or kind, or a
+ * slice of its files grouped by an axis (`by: "axis"`).
+ */
 export interface MapSummary {
-  by: "point" | "document" | "kind";
+  by: "point" | "document" | "kind" | "axis";
   point?: string;
   zoom?: boolean;
   tiles: MapTile[];
@@ -485,6 +537,21 @@ export interface MapSummary {
   /** Each health measure the answer could not give, and why. */
   unavailable: string[];
   notes: string[];
+  /** In a slice: the axis grouped by, and how the project holds it. */
+  group_by?: string;
+  axis?: MapAxis;
+  /** In a slice: the filters applied. */
+  where?: AxisFilter[];
+  /** In a slice: every axis the slice can be grouped by next, coarse to fine, collection and file last. */
+  axes?: MapAxis[];
+  /** In a slice: how many files it holds. */
+  files?: number;
+}
+
+/** A slice of the project map: group by an axis within filters. */
+export interface MapSlice {
+  groupBy: string;
+  where?: AxisFilter[];
 }
 
 /**

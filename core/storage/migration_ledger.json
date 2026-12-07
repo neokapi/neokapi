@@ -115,6 +115,15 @@
       ]
     }
   },
+  "file_coordinates_migrations": {
+    "1": {
+      "description": "the point each extracted file sits at",
+      "identity": "72ba86a382e56f4f9dc7bb90723d387b",
+      "names": [
+        "the point each extracted file sits at"
+      ]
+    }
+  },
   "graph": {
     "1": {
       "description": "graph store schema with adjacency tables",

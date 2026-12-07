@@ -1593,6 +1593,10 @@
           "description": "how a zoomed point is grouped: document (default) or kind",
           "type": "string"
         },
+        "group_by": {
+          "description": "slice the project's content by an axis instead: product, channel, a declared axis such as brand, mode or market, or collection; the answer's axes list every grouping the slice can take next, the per-document one included",
+          "type": "string"
+        },
         "point": {
           "description": "the point to zoom into, written product/channel; empty is the project default",
           "type": "string"
@@ -1600,6 +1604,16 @@
         "project": {
           "description": "the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)",
           "type": "string"
+        },
+        "where": {
+          "description": "keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         },
         "zoom": {
           "description": "lay out one point instead of the whole project",

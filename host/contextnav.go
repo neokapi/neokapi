@@ -43,7 +43,6 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 	if err != nil {
 		return contextnav.Sources{}, done, err
 	}
-	a.AttachContextAssets(ctx, root, proj)
 	// The surface profiles and the allowance the context store holds, which
 	// the limits at a block's place read.
 	a.AttachContextAssets(ctx, root, proj)
@@ -60,10 +59,13 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 
 		SourceLocale: proj.Defaults.SourceLanguage,
 		Constraints:  contextnav.RecipeConstraints{Project: proj},
+		Coordinates:  contextnav.NewRecipeCoordinates(proj, ""),
+		Axes:         proj.AxisSpace(),
 	}
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.
 		src.Blocks = db.BlocksAutocommit()
+		src.CoordinateIndex = db.Coordinates()
 		if w := db.Work(); w != nil {
 			src.Decisions = ledgerIndex{work: w}
 			src.Approvals = ledgerTallies{work: w, proj: proj}

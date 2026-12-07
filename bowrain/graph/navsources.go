@@ -46,11 +46,29 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 		Blocks: blocks,
 		Venue:  "the server",
 	}
-	governance, err := platstore.GovernanceProject(ctx, content, projectID, stream)
-	if err != nil {
-		return contextnav.Sources{}, fmt.Errorf("navigation: read the governance document: %w", err)
+	var governance *fwproject.KapiProject
+	digest := ""
+	if r, ok := platstore.Governance(content); ok {
+		g, gerr := r.GetProjectGovernance(ctx, projectID, stream)
+		if gerr != nil {
+			return contextnav.Sources{}, fmt.Errorf("navigation: read the governance document: %w", gerr)
+		}
+		if g != nil {
+			if governance, err = platstore.DecodeGovernance(g); err != nil {
+				return contextnav.Sources{}, fmt.Errorf("navigation: read the governance document: %w", err)
+			}
+			digest = g.Digest
+		}
 	}
 	if governance != nil {
+		// Each file's point resolves from the document, and the coordinate
+		// rows the last push filled answer a slice when they were resolved
+		// from this same document.
+		src.Coordinates = contextnav.NewRecipeCoordinates(governance, digest)
+		src.Axes = governance.AxisSpace()
+		if idx, ok := platstore.ItemCoordinates(content); ok {
+			src.CoordinateIndex = idx.ItemCoordinateIndex(projectID, stream)
+		}
 		// The surface profiles and the allowance come from the project's
 		// operation log, attached to this request's copy of the document.
 		if governance, err = platstore.WithProjectContextAssets(ctx, content, projectID, governance); err != nil {
@@ -154,6 +172,9 @@ func (h decisionHealth) FileHealth(ctx context.Context) ([]contextnav.FileHealth
 	tallies, err := h.decisions.TallyDecisionBasis(ctx, h.projectID, h.stream)
 	if err != nil {
 		return nil, fmt.Errorf("navigation: grade decisions: %w", err)
+	}
+	if len(tallies) == 0 {
+		return []contextnav.FileHealth{}, nil
 	}
 	items, err := h.content.ListItems(ctx, h.projectID, h.stream)
 	if err != nil {

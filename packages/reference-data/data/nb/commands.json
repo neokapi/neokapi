@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T19:49:45Z",
   "commands": [
     {
       "id": "add",
@@ -900,12 +900,12 @@
       ],
       "use": "map [point]",
       "short": "Show how the project's content sits on its points",
-      "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
+      "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nWithout a point, --by groups the project's files by any axis they sit on:\nproduct, channel, a declared axis such as brand, mode or market, or collection\nor file. --where keeps the files within a value, written axis=value and\nrepeatable. On a geo or range axis a value keeps the values inside it, so\n--where market=nordics keeps content at no. The answer lists every axis the\nslice can be grouped by next.\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "by",
-          "usage": "how a named point is laid out: document (default) or kind",
+          "usage": "the axis to group by (brand, market, collection, file, ...), or with a named point: document (default) or kind",
           "type": "string"
         },
         {
@@ -913,12 +913,20 @@
           "shorthand": "p",
           "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
+        },
+        {
+          "name": "where",
+          "usage": "keep the files within axis=value (repeatable)",
+          "default": "[]",
+          "type": "stringArray"
         }
       ],
       "examples": [
         "kapi context map",
         "kapi context map support/docs",
-        "kapi context map support/docs --by kind --json"
+        "kapi context map support/docs --by kind --json",
+        "kapi context map --by brand",
+        "kapi context map --by channel --where product=support --where market=nordics"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

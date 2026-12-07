@@ -115,7 +115,26 @@
       "same_document",
       "sits_at",
       "uses_term"
-    ]
+    ],
+    "slice_blocks": {
+      "fjordline": 4
+    },
+    "slice_axes": [
+      "brand:category",
+      "product:category",
+      "channel:category",
+      "market:geo",
+      "collection:structure",
+      "file:structure"
+    ],
+    "market_blocks": {
+      "de": 3,
+      "no": 4
+    },
+    "market_places": {
+      "de": "Germany",
+      "no": "Norway"
+    }
   },
   "impact": {
     "evaluated": true,

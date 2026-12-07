@@ -67,6 +67,34 @@ describe("explore answers", () => {
     ]);
   });
 
+  it("asks for a slice with the axis and one parameter per filter", async () => {
+    const { client, calls } = clientWith(() => ({
+      by: "axis",
+      group_by: "channel",
+      axis: { name: "channel", kind: "category", values: 2 },
+      where: [{ axis: "market", value: "nordics" }],
+      axes: null,
+      tiles: [{ ref: { kind: "coordinate", id: "docs" }, value: "docs", files: 3, blocks: 9 }],
+      blocks: 9,
+    }));
+    const map = await client.contextMap(scope, {
+      groupBy: "channel",
+      where: [
+        { axis: "market", value: "nordics" },
+        { axis: "product", value: "support" },
+      ],
+    });
+    await client.contextMap(scope, { where: [{ axis: "collection", value: "Docs" }] });
+    expect(calls).toEqual([
+      "http://server/api/v1/ws/p/context/map?group_by=channel&where=market%3Dnordics&where=product%3Dsupport",
+      "http://server/api/v1/ws/p/context/map?where=collection%3DDocs",
+    ]);
+    expect(map.by).toBe("axis");
+    expect(map.group_by).toBe("channel");
+    expect(map.axes).toBeUndefined();
+    expect(map.tiles[0]).toMatchObject({ value: "docs", files: 3, health: {} });
+  });
+
   it("asks the feed, re-draft and pinned routes", async () => {
     const { client, calls } = clientWith((url) =>
       url.includes("/touched")

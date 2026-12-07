@@ -410,7 +410,10 @@ export interface BowrainClient {
   searchConcepts(workspace: string, project: string, q: string, limit?: number): Promise<Concept[]>;
   /** A concept's recorded uses in one project (`GET /:ws/context/concepts/:cid/projects`). */
   conceptUses(workspace: string, project: string, conceptId: string): Promise<ConceptUses>;
-  /** The project's points, or one point by file or kind (`GET /:ws/:id/context/map`). */
+  /**
+   * The project's points, one point by file or kind, or a slice of its files
+   * grouped by an axis within filters (`GET /:ws/:id/context/map`).
+   */
   contextMap(scope: ProjectScope, q?: MapQuery): Promise<MapSummary>;
   /** What one node links to, one shelf per relation; `node` is written `kind:id`. */
   contextNeighbours(scope: ProjectScope, node: string, q?: ShelfQuery): Promise<NeighboursAnswer>;
@@ -1046,17 +1049,21 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     },
 
     async contextMap(scope, q = {}) {
-      const zoom = q.point !== undefined;
-      return mapFromServer(
-        await get<MapSummary>(
-          `${ROUTES.contextNav(scope, "map")}${query({
-            stream: scope.stream,
-            zoom: zoom ? "true" : undefined,
-            point: zoom ? q.point : undefined,
-            by: zoom ? q.by : undefined,
-          })}`,
-        ),
-      );
+      const slice = q.groupBy !== undefined || (q.where?.length ?? 0) > 0;
+      const zoom = !slice && q.point !== undefined;
+      // Each filter is its own `where=axis=value` parameter.
+      const where = slice
+        ? (q.where ?? []).map((f) => `&where=${enc(`${f.axis}=${f.value}`)}`).join("")
+        : "";
+      const base = query({
+        stream: scope.stream,
+        zoom: zoom ? "true" : undefined,
+        point: zoom ? q.point : undefined,
+        by: zoom ? q.by : undefined,
+        group_by: slice ? q.groupBy : undefined,
+      });
+      const qs = where ? (base ? base + where : `?${where.slice(1)}`) : base;
+      return mapFromServer(await get<MapSummary>(`${ROUTES.contextNav(scope, "map")}${qs}`));
     },
 
     async contextNeighbours(scope, node, q = {}) {

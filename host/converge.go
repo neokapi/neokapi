@@ -1099,6 +1099,10 @@ func (a *App) syncProjectBlockStore(ctx context.Context, pctx *project.ProjectCo
 	}
 	drift := db.DetectStoreDrift(ctx, resolved)
 	if !drift.Any() {
+		// The recipe can move a file to another point without a source byte
+		// changing: the coordinates table follows the recipe here, so the
+		// map keeps reading it rather than resolving every file again.
+		db.RefreshFileCoordinates(ctx, pctx.Project)
 		return nil, "", nil
 	}
 	// The shared path rebuilds the block set and then the context graph it

@@ -83,6 +83,9 @@ func TestFaceParity_CLIMatchesTheRecord(t *testing.T) {
 		verb(ans.Concept, "neighbours", "term:"+facefixture.NavConcept)
 		verb(ans.Map, "map")
 		verb(ans.Zoom, "map", facefixture.NavPoint)
+		ans.Slice, ans.Market = &contextnav.MapSummary{}, &contextnav.MapSummary{}
+		verb(ans.Slice, "map", "--by", facefixture.NavSliceAxis, "--where", facefixture.NavSliceWhere)
+		verb(ans.Market, "map", "--by", facefixture.NavMarketAxis)
 		doc := &contextnav.NeighboursAnswer{}
 		verb(doc, "neighbours", "document:"+facefixture.NavDocument)
 		verb(ans.SameTerms, "similar", "block:"+facefixture.NavBlockKey(t, doc), "--mode", "terms")

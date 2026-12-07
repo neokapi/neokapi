@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/model"
@@ -295,6 +296,16 @@ type Sources struct {
 	// OverLimits counts the blocks over a limit per file, as the venue last
 	// checked them, for the map.
 	OverLimits OverLimitIndex
+	// Coordinates resolves the point each file sits at, for the map's
+	// slices. A venue that holds no governance leaves it nil, and a file then
+	// sits where its collection's placement puts it.
+	Coordinates CoordinateResolver
+	// CoordinateIndex is the venue's per-file coordinates table, which a
+	// slice reads when it was filled under the governance Coordinates names.
+	CoordinateIndex CoordinateIndex
+	// Axes is the project's typed axes, which a slice's filters compare
+	// values by. The zero space compares every value by equality.
+	Axes axis.Space
 	// Venue names the venue in notes: "this project", "the server".
 	Venue string
 }

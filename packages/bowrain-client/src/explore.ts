@@ -10,6 +10,7 @@
  */
 
 import type {
+  AxisFilter,
   BlockContent,
   DecisionContextAnswer,
   ExplainAnswer,
@@ -25,6 +26,11 @@ import type {
 import type { PinnedCollection, PinnedReview } from "@neokapi/context-explorer/pinned.ts";
 
 export type {
+  AxisFilter,
+  MapAxis,
+  MapAxisKind,
+  MapSlice,
+  TilePlace,
   BlockContent,
   BlockLimit,
   ContentText,
@@ -69,11 +75,18 @@ export interface ShelfQuery {
   offset?: number;
 }
 
-/** How the project map is laid out: every point, or one point by file or kind. */
+/**
+ * How the project map is laid out: every point, one point by file or kind, or
+ * a slice of the files grouped by an axis within filters.
+ */
 export interface MapQuery {
   /** Zoom into this point, written `profile/channel`; "" is the project default. */
   point?: string;
   by?: "document" | "kind";
+  /** Slice by this axis instead: product, channel, a declared axis, or collection or file. */
+  groupBy?: string;
+  /** Keep the files within each filter; a geo or range value keeps the values inside it. */
+  where?: AxisFilter[];
 }
 
 /**
@@ -227,6 +240,11 @@ export function mapFromServer(raw: MapSummary | null | undefined): MapSummary {
     blocks: raw?.blocks ?? 0,
     unavailable: raw?.unavailable ?? [],
     notes: raw?.notes ?? [],
+    group_by: raw?.group_by || undefined,
+    axis: raw?.axis ?? undefined,
+    where: raw?.where ?? undefined,
+    axes: raw?.axes ?? undefined,
+    files: raw?.files,
   };
 }
 
