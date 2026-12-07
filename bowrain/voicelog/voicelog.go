@@ -207,17 +207,14 @@ func newer(a, b candidate) int {
 }
 
 // Materialize brings the workspace's voice rows to what its projects' logs
-// fold to, on the transaction store is bound to, after seeding what the rows
-// hold and no log does: the legacy rows (Seed), and every current row no log
-// records (SeedRows). The caller holds the workspace's voice lock.
+// fold to, on the transaction store is bound to, after seeding every current
+// row no log records (SeedRows). The caller holds the workspace's voice lock.
 //
 // Every path that switches a workspace to rows folded from its logs goes
 // through here, so a profile written directly while a project was unbound
-// reaches the logs before the first Replace.
+// reaches the logs before the first Replace. The profiles in
+// voice_profiles_legacy are not rows and are never seeded.
 func (l *Log) Materialize(ctx context.Context, store *platvoice.PostgresVoiceStore) error {
-	if err := l.Seed(ctx, store); err != nil {
-		return err
-	}
 	if err := l.SeedRows(ctx, store); err != nil {
 		return err
 	}
@@ -273,7 +270,7 @@ func (l *Log) Reset(ctx context.Context, store *platvoice.PostgresVoiceStore) (d
 
 // MaterializeStore is Materialize on a transaction of its own that holds the
 // workspace's voice lock. A workspace whose rows are not yet folded from the
-// logs (Projected) only has its legacy rows seeded.
+// logs (Projected) is left as it is.
 func (l *Log) MaterializeStore(ctx context.Context, store *platvoice.PostgresVoiceStore) error {
 	store = store.InWorkspace(l.WorkspaceID)
 	return store.DB().Transition(ctx, func(tx storage.Runner) error {
@@ -286,7 +283,7 @@ func (l *Log) MaterializeStore(ctx context.Context, store *platvoice.PostgresVoi
 			return err
 		}
 		if !projected {
-			return l.Seed(ctx, bound)
+			return nil
 		}
 		return l.Materialize(ctx, bound)
 	})

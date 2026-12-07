@@ -115,8 +115,11 @@ type PromoteRuleRequest struct {
 // replacement, records the decision against the profile, and emits
 // voice.rule_promoted. This closes the correction-learning loop: a correction a
 // team made becomes a deterministic check on every future generation.
+//
+// It writes the workspace's terms and the profile's rule decisions, so the
+// caller needs PermManageTerms and PermManageVoice in the workspace.
 func (s *Server) HandlePromoteSuggestedRule(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+	if err := s.requirePermission(c, platauth.PermManageTerms|platauth.PermManageVoice); err != nil {
 		return err
 	}
 	if s.VoiceStore == nil {
@@ -180,11 +183,13 @@ type DemoteRuleRequest struct {
 }
 
 // HandleDemoteSuggestedRule removes a previously promoted term from the
-// workspace terms store (the inverse of promote). Requires PermManageVoice.
+// workspace terms store (the inverse of promote). It writes the workspace's
+// terms on a profile's behalf, so like promote it requires PermManageTerms and
+// PermManageVoice.
 //
-// POST /:ws/voice-profiles/:id/demote-rule  { "term": "utilize" }
+// POST /:ws/voice-profiles/:id/demote-rule { "term": "utilize" }
 func (s *Server) HandleDemoteSuggestedRule(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+	if err := s.requirePermission(c, platauth.PermManageTerms|platauth.PermManageVoice); err != nil {
 		return err
 	}
 	if s.VoiceStore == nil {

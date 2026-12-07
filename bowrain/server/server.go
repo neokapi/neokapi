@@ -693,9 +693,10 @@ func NewServer(cfg Config) *Server {
 	// admitted operations alone (resetUnmarkedRows).
 	s.resetUnmarkedRows()
 
-	// Profiles kept under server ids before profile ids were name slugs move
-	// into the projects' logs (voicelog.SeedAll).
-	s.seedLegacyVoice()
+	// The profiles kept under server ids before profile ids were name slugs
+	// stay in voice_profiles_legacy for reference. None is written into a log
+	// or a row on the server's account: a voice manager's push or edit brings
+	// a profile back.
 
 	// Always provide a platform settings service; env-only (no persistence) when
 	// no DB store initialized, so every reader can call it unconditionally.

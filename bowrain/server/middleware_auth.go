@@ -194,12 +194,12 @@ func AuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.MiddlewareF
 				claims, err := platauth.ValidateToken(token, jwtSecret)
 				if err != nil {
 					// One message for every way a token can be invalid. The
-					// library distinguishes expiry from a bad signature from
-					// the wrong issuer, and saying which turns the 401 into an
-					// oracle: a holder of a forged token learns whether the
-					// signature or only the clock is the problem, and can tell
-					// "not signed by us" from "signed by us, too old". The
-					// distinction is real and belongs in the log.
+					// library distinguishes expiry, a bad signature and the
+					// wrong issuer, and naming which turns the 401 into an
+					// oracle. A holder of a forged token would learn whether
+					// the signature or only the clock is the problem, and
+					// could tell "not signed by us" from "signed by us, too
+					// old". The log records the distinction.
 					slog.WarnContext(c.Request().Context(), "bearer token rejected",
 						"path", c.Path(), "reference", requestID(c), "error", err)
 					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid token"})
@@ -313,6 +313,14 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 				if err != nil {
 					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid claim token"})
 				}
+				// An expired token is refused with the same answer as an
+				// unknown one, as for a bearer token; the purge job deletes
+				// it later, and the log says which it was.
+				if !time.Now().Before(unclaimed.ExpiresAt) {
+					slog.WarnContext(c.Request().Context(), "claim token rejected",
+						"path", c.Path(), "reference", requestID(c), "project_id", unclaimed.ProjectID, "error", "expired")
+					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid claim token"})
+				}
 
 				// Restrict to matching project.
 				projectID := c.Param("id")
@@ -337,12 +345,12 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 				claims, err := platauth.ValidateToken(token, jwtSecret)
 				if err != nil {
 					// One message for every way a token can be invalid. The
-					// library distinguishes expiry from a bad signature from
-					// the wrong issuer, and saying which turns the 401 into an
-					// oracle: a holder of a forged token learns whether the
-					// signature or only the clock is the problem, and can tell
-					// "not signed by us" from "signed by us, too old". The
-					// distinction is real and belongs in the log.
+					// library distinguishes expiry, a bad signature and the
+					// wrong issuer, and naming which turns the 401 into an
+					// oracle. A holder of a forged token would learn whether
+					// the signature or only the clock is the problem, and
+					// could tell "not signed by us" from "signed by us, too
+					// old". The log records the distinction.
 					slog.WarnContext(c.Request().Context(), "bearer token rejected",
 						"path", c.Path(), "reference", requestID(c), "error", err)
 					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid token"})
@@ -393,16 +401,14 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such endpoint"})
 			}
 
-			// A lookup that FAILED and a workspace that is genuinely ABSENT are
-			// different answers and must not share a status. Collapsing them
-			// meant a database under contention (a one-off audit transaction
-			// holding a lock for a minute) answered a perfectly valid request
-			// with "workspace not found", and the client, told its workspace did
-			// not exist, had no reason to retry the request that succeeded in
-			// 25ms once the lock cleared. Only a clean no-rows is a 404; an
-			// error is a 503 carrying the request's reference id, so the log
-			// line that names the real cause can be found from the client's
-			// report.
+			// A lookup that FAILED and a workspace that is ABSENT get different
+			// statuses. A database under contention (an audit transaction
+			// holding a lock for a minute) would otherwise answer a valid
+			// request with "workspace not found", and the client would have no
+			// reason to retry a request that succeeds once the lock clears.
+			// Only a clean no-rows is a 404. An error is a 503 carrying the
+			// request's reference id, which finds the log line naming the
+			// cause from the client's report.
 			ctx := c.Request().Context()
 			w, err := authStore.GetWorkspaceBySlug(ctx, wsSlug)
 			switch {
@@ -459,8 +465,8 @@ const codeWorkspaceLookupFailed = "workspace_lookup_failed"
 // still-trialing subscription is skipped inside EnsureMonthlyAllocation). For
 // plans with no recurring allowance (Free) it instead ensures the one-time
 // trial grant, a lazy backfill for workspaces created before the trial-grant
-// model; workspaces created after it get the grant at creation. When billing is
-// not configured (store is nil or plan is empty), this is a no-op.
+// model; workspaces created after it get the grant at creation. With billing
+// unconfigured (store is nil or plan is empty), it passes the request through.
 func MonthlyAllocationMiddleware(store billing.BillingStore) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -552,29 +558,23 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 				projectID = c.Param("id")
 			}
 
-			// Cross-tenant guard (fail-closed). When the request path carries an
-			// explicit workspace (WorkspaceAccessMiddleware ran and set
-			// workspace_id from the :ws slug), the addressed project MUST belong
-			// to that workspace. Without this check ProjectAccessMiddleware would
-			// fall back to the caller's OWN workspace role for a project owned by
-			// a DIFFERENT workspace, letting any owner/admin of workspace A
-			// read/write a project in workspace B via /api/v1/<A>/<B-project-id>
-			// (cross-tenant IDOR). The flat sync/convergence groups run without a
-			// workspace context (workspace_id empty) and derive the workspace
-			// from the project itself in workspaceRoleFallback, so they are
-			// unaffected. Respond 404 (not 403) to avoid leaking that the project
-			// exists (anti-enumeration, matching PulseProjectAccessMiddleware).
-			//
-			// Crucially, :id is NOT always a project id: this middleware runs for
-			// every route under the /:ws group, including sibling routes whose :id
-			// is a non-project resource (/:ws/jobs/:id, /:ws/voice-profiles/:id,
-			// /:ws/providers/:id, /:ws/connectors/:id/...). For those, GetProject
-			// returns sql.ErrNoRows, which must be treated as "not a project
-			// route" and fall through to normal resolution, NOT as a cross-tenant
-			// hit (otherwise the guard 404s a broad swath of the workspace API).
-			// Only a project that ACTUALLY EXISTS in a different workspace is the
-			// IDOR we fail closed on. A genuine (non-ErrNoRows) store error also
-			// fails closed so a transient error can't reopen the hole.
+			// Cross-tenant guard (fail-closed). When the path names a workspace
+			// (WorkspaceAccessMiddleware set workspace_id from :ws), the
+			// addressed project MUST belong to it. Without this check an
+			// owner or admin of workspace A could reach a project of workspace
+			// B through /api/v1/<A>/<B-project-id>, on their role in A. The
+			// flat sync and convergence groups carry no workspace and derive it
+			// from the project (workspaceRoleFallback). The answer is 404, so
+			// it does not reveal that the project exists, matching
+			// PulseProjectAccessMiddleware.
+
+			// :id names a project only on some routes: the /:ws group also
+			// holds /:ws/jobs/:id, /:ws/voice-profiles/:id, /:ws/providers/:id
+			// and /:ws/connectors/:id/.... For those GetProject returns
+			// sql.ErrNoRows, and the request falls through to normal
+			// resolution. Only a project that exists in another workspace is
+			// refused. Any other store error also refuses, so a transient
+			// error cannot reopen the hole.
 			if projectID != "" && s.ContentStore != nil {
 				if wsID, _ := c.Get("workspace_id").(string); wsID != "" {
 					proj, err := s.ContentStore.GetProject(ctx, projectID)
@@ -675,10 +675,9 @@ type projectAccess struct {
 //  3. Deny rules subtract from both (negative permissions always win), when
 //     the request names its workspace.
 //  4. Custodial authority lapses when the workspace's plan carries no
-//     custodian seats, the state a lapsed trial leaves behind. Nothing is
-//     deleted: the voice, terms, rules and coordinates stay as they are, and
-//     the authority returns the moment a plan does. Only bounded custody
-//     lapses; blanket authority (the workspace owner) is untouched, so an
+//     custodian seats, as after a lapsed trial. The voice, terms, rules and
+//     coordinates stay, and the authority returns with a plan. Only bounded
+//     custody lapses; the workspace owner keeps blanket authority, so an
 //     expired workspace can still approve its own work.
 func (s *Server) resolveProjectAccess(ctx context.Context, r accessRequest) projectAccess {
 	var resolved *platauth.ResolvedPermission

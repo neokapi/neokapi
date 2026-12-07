@@ -149,7 +149,8 @@ var Migrations = []storage.Migration{
 		// unique within a workspace, and every table that names a profile
 		// names its workspace. Rows keyed by a server id (versions, tags,
 		// scores, corrections, rule decisions) are dropped. The profiles are
-		// copied to voice_profiles_legacy, which bowrain/voicelog seeds from.
+		// copied to voice_profiles_legacy and kept for reference only. A
+		// profile returns through a voice manager's push or edit.
 		//
 		// A schema whose versions already name their workspace is left
 		// alone, so a replay drops nothing, and the baseline's indexes exist

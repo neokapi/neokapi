@@ -143,19 +143,14 @@ type voiceStoreStep struct {
 }
 
 // ownerProfile stores a profile the owner wrote before the ledger recorded
-// voice writes: a row kept under a server id, which the seed moves into the
-// projects' logs as the server's own write, under its name slug. No edit
-// record names it.
+// voice writes: a row written directly, which materializing seeds into the
+// projects' logs as the server's own write. No edit record names it.
 func ownerProfile(t *testing.T, s *Server, wsID, owner string) *coreprofile.VoiceProfile {
 	t.Helper()
 	ctx := t.Context()
 	vs, ok := s.VoiceStore.(*bvoice.PostgresVoiceStore)
 	require.True(t, ok)
-	_, err := vs.DB().ExecContext(ctx,
-		`INSERT INTO voice_profiles_legacy (id, workspace_id, name, description, tone, style, examples, locales, channels, personas, autonomy, constraints, min_score, version, created_at, updated_at, created_by, updated_by, revision)
-		 VALUES ($1, $2, 'Docs', '', '{}', '{}', '[]', '{}', '{}', '{}', '{}', '[]', 0, 1, NOW(), NOW(), $3, $3, 'r')`,
-		id.New(), wsID, owner)
-	require.NoError(t, err)
+	require.NoError(t, vs.CreateProfile(ctx, &coreprofile.VoiceProfile{Name: "Docs", Scope: wsID, CreatedBy: owner}))
 	require.NoError(t, s.materializeVoice(ctx, wsID))
 	p, err := s.voiceIn(wsID).GetProfile(ctx, "docs")
 	require.NoError(t, err)

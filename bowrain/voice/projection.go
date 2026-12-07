@@ -190,65 +190,8 @@ func (s *PostgresVoiceStore) Lock(ctx context.Context) error {
 // Runner is where this store's statements go: its transaction, or the pool.
 func (s *PostgresVoiceStore) Runner() storage.Runner { return s.run() }
 
-// LegacyWorkspaces lists the workspaces voice_profiles_legacy holds profiles
-// of: the profiles a server kept under server ids before profile ids were
-// name slugs (migration 10), which no seed has yet moved.
-func (s *PostgresVoiceStore) LegacyWorkspaces(ctx context.Context) ([]string, error) {
-	rows, err := s.run().QueryContext(ctx, `SELECT DISTINCT workspace_id FROM voice_profiles_legacy ORDER BY workspace_id`)
-	if err != nil {
-		return nil, fmt.Errorf("read the legacy voice profiles: %w", err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var ws string
-		if err := rows.Scan(&ws); err != nil {
-			return nil, err
-		}
-		out = append(out, ws)
-	}
-	return out, rows.Err()
-}
-
-// LegacyProfiles returns the workspace's profiles in voice_profiles_legacy,
-// oldest first, under the server ids they were kept under.
-func (s *PostgresVoiceStore) LegacyProfiles(ctx context.Context) ([]*coreprofile.VoiceProfile, error) {
-	ws, err := s.workspace()
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.run().QueryContext(ctx,
-		`SELECT `+profileColumns+` FROM voice_profiles_legacy WHERE workspace_id = $1 ORDER BY created_at, id`, ws)
-	if err != nil {
-		return nil, fmt.Errorf("read the legacy voice profiles: %w", err)
-	}
-	defer rows.Close()
-	var out []*coreprofile.VoiceProfile
-	for rows.Next() {
-		p, err := scanProfile(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, rows.Err()
-}
-
-// DropLegacy deletes the workspace's profiles from voice_profiles_legacy,
-// once a seed has moved them.
-func (s *PostgresVoiceStore) DropLegacy(ctx context.Context) error {
-	ws, err := s.workspace()
-	if err != nil {
-		return err
-	}
-	if _, err := s.run().ExecContext(ctx, `DELETE FROM voice_profiles_legacy WHERE workspace_id = $1`, ws); err != nil {
-		return fmt.Errorf("delete the legacy voice profiles: %w", err)
-	}
-	return nil
-}
-
 // PutDirect writes a profile's row as it stands, for a workspace whose rows
-// are not yet what the logs fold to: a seeded profile, under its slug id.
+// are not yet what the logs fold to.
 func (s *PostgresVoiceStore) PutDirect(ctx context.Context, prof *coreprofile.VoiceProfile) error {
 	ws, err := s.workspace()
 	if err != nil {
