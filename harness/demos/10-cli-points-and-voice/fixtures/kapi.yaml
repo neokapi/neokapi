@@ -64,7 +64,6 @@ flows:
       - tool: recycle
         config:
           fill_target: true
-          fill_target_threshold: 100
       - tool: translate
         config:
           provider: demo

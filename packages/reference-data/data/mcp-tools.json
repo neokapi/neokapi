@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T15:56:06Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -1506,19 +1506,7 @@
           "name": "fill_target",
           "type": "boolean",
           "required": false,
-          "description": "Copy the best translation candidate into the target content"
-        },
-        {
-          "name": "fill_target_threshold",
-          "type": "integer",
-          "required": false,
-          "description": "Minimum match score required to fill the target (100 = exact only)"
-        },
-        {
-          "name": "fuzzy_threshold",
-          "type": "integer",
-          "required": false,
-          "description": "Minimum score for a match; the fuzzy path below 100 is retiring"
+          "description": "Copy an exact match or a cosmetic edit of an approved source into the target content"
         },
         {
           "name": "make_tmx",

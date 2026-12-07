@@ -1823,16 +1823,10 @@
                 "usage": "Fill the target only when it has no existing content"
               },
               "fill-target": {
-                "usage": "Copy the best translation candidate into the target content"
-              },
-              "fill-target-threshold": {
-                "usage": "Minimum match score required to fill the target (100 = exact only)"
+                "usage": "Copy an exact match or a cosmetic edit of an approved source into the target content"
               },
               "format": {
                 "usage": "override input format detection"
-              },
-              "fuzzy-threshold": {
-                "usage": "Minimum score for a match; the fuzzy path below 100 is retiring"
               },
               "json": {
                 "usage": "output results as JSON"

@@ -74,7 +74,7 @@ func filledTargets(res recycleResult) map[string]string {
 // block whose words changed for the drafter however close the match.
 func TestRecycleReusesExactAndCosmeticMatchesOnly(t *testing.T) {
 	tm := recycleMemoryFixture(t)
-	res, err := recycleBlocks(t.Context(), tm, recycleFixtureBlocks(), "en", "nb", defaultMemoryMinScore, nil, nil)
+	res, err := recycleBlocks(t.Context(), tm, recycleFixtureBlocks(), "en", "nb", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"exact": "Lagre endringer", "cosmetic": "Kom i gang"}, filledTargets(res))
 	remainder := map[string]bool{}
@@ -88,9 +88,9 @@ func TestRecycleReusesExactAndCosmeticMatchesOnly(t *testing.T) {
 // memory is asked block by block and narrowed. Both give the same fills.
 func TestRecycleBatchedReadsFillAsTheStoreAnswers(t *testing.T) {
 	tm := recycleMemoryFixture(t)
-	batched, err := recycleBlocks(t.Context(), tm, recycleFixtureBlocks(), "en", "nb", defaultMemoryMinScore, nil, nil)
+	batched, err := recycleBlocks(t.Context(), tm, recycleFixtureBlocks(), "en", "nb", nil, nil)
 	require.NoError(t, err)
-	perBlock, err := recycleBlocks(t.Context(), struct{ fw.Store }{tm}, recycleFixtureBlocks(), "en", "nb", defaultMemoryMinScore, nil, nil)
+	perBlock, err := recycleBlocks(t.Context(), struct{ fw.Store }{tm}, recycleFixtureBlocks(), "en", "nb", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, filledTargets(perBlock), filledTargets(batched))
 }

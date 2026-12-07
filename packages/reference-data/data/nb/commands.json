@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T15:56:06Z",
   "commands": [
     {
       "id": "add",
@@ -3857,22 +3857,10 @@
           "type": "bool"
         },
         {
-          "name": "fill-target-threshold",
-          "usage": "minste treffscore som kreves for å fylle ut målteksten (100 = kun eksakte treff)",
-          "default": "95",
-          "type": "int"
-        },
-        {
           "name": "format",
           "shorthand": "f",
           "usage": "overstyr registrering av inndataformat",
           "type": "string"
-        },
-        {
-          "name": "fuzzy-threshold",
-          "usage": "Minimumsscore for treff; metoden for omtrentlige treff under 100 skal fases ut",
-          "default": "70",
-          "type": "int"
         },
         {
           "name": "json",

@@ -220,6 +220,20 @@
       "names": [
         "a stable variant key shared as the rowid of its FTS5 index rows"
       ]
+    },
+    "7": {
+      "description": "the cosmetic key of every variant, indexed for automatic reuse",
+      "identity": "d0def31e71d673ff18a9192f4ed515c8",
+      "names": [
+        "the cosmetic key of every variant, indexed for automatic reuse"
+      ]
+    },
+    "8": {
+      "description": "cosmetic keys for variants written before the column",
+      "identity": "6d450a5acd33692a49b550e297ededa8",
+      "names": [
+        "cosmetic keys for variants written before the column"
+      ]
     }
   },
   "state": {

@@ -62,8 +62,6 @@ defaults:
     - "**/*.generated.json"
   merge:
     conflict_policy: translator-wins
-  memory:
-    fuzzy_threshold: 75
   segmentation:
     source: true
   voice:
@@ -823,9 +821,9 @@ a file, from which engine and by which rule, under the recipe in scope.
 
 #### memory
 
-| Field             | Type     | Description                                                                                            |
-| ----------------- | -------- | ----------------------------------------------------------------------------------------------------- |
-| `fuzzy_threshold` | int      | Minimum fuzzy match score (0–100) to pre-fill the target on extract (default: `75`)                   |
+`memory` takes no keys. `kapi extract` pre-fills a target from an exact match or
+a cosmetic edit of an approved source, the rule `recycle` fills by. A recipe that
+sets the retired `fuzzy_threshold` does not load.
 
 #### segmentation
 

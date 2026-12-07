@@ -503,7 +503,7 @@ Withholding a tool from the CLI is a separate decision, declared with `internal:
 Step config keys are **snake_case** (`normalize_spaces`, `flag_extra`, `text_unit_ids`), the same as every other key in the recipe. A key is the config field's `json` tag, or the field name in snake_case when it has none. A camelCase spelling of a key is refused when the recipe or flow loads, with the key to write instead:
 
 ```text
-flows.translate.steps[1].config: fillTargetThreshold is now fill_target_threshold
+flows.translate.steps[1].config: fillIfTargetIsEmpty is now fill_if_target_is_empty
 ```
 
 Format config keys follow the same rule, and a format rejects a camelCase spelling of one of its keys the same way (`json: extractAllPairs is now extract_all_pairs`). Any other key a tool does not have is ignored. The parameters of a format the okapi-bridge plugin provides keep the Okapi Framework's names.

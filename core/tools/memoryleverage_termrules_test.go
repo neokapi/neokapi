@@ -96,11 +96,11 @@ func TestMemoryLeverageHonoursTermRules_SegmentedPath(t *testing.T) {
 func leverageWithRules(t *testing.T, provider corememory.Provider, rules []profile.TermRule, block *model.Block) *model.Block {
 	t.Helper()
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         provider,
-		TermRules:      rules,
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
+		TermRules:    rules,
 	}
 	result := processPart(t, tools.NewMemoryLeverageTool(cfg), &model.Part{Type: model.PartBlock, Resource: block})
 	return result.Resource.(*model.Block)

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T15:56:06Z",
   "kind": "tool",
   "entries": [
     {
@@ -2849,22 +2849,6 @@
             "title": "Fyll målteksten med oversettelsen",
             "description": "Kopier den beste oversettelseskandidaten til målinnholdet",
             "default": true
-          },
-          "fill_target_threshold": {
-            "type": "integer",
-            "title": "Terskel for utfylling av måltekst",
-            "description": "Minimum treffverdi for å fylle ut målteksten (100 = bare eksakte treff)",
-            "default": 95,
-            "minimum": 0,
-            "maximum": 100
-          },
-          "fuzzy_threshold": {
-            "type": "integer",
-            "title": "Terskel for delvise treff",
-            "description": "Minimumsverdi for et treff. Støtten for omtrentlige treff under 100 skal avvikles.",
-            "default": 70,
-            "minimum": 0,
-            "maximum": 100
           },
           "make_tmx": {
             "type": "boolean",
