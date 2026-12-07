@@ -12,6 +12,8 @@ import type {
   Dimension,
   ExplorerCapabilities,
   GovernanceAnswer,
+  MapSlice,
+  MapSummary,
   RelationSubject,
   RelationsAnswer,
   RungOption,
@@ -53,6 +55,18 @@ export interface ContextBackend {
   ): Promise<RelatesResult | null>;
   search(tabID: string, query: string, locale: string, limit: number): Promise<SearchResult | null>;
   options(tabID: string, dimension: string): Promise<OptionResult[] | null>;
+  /** The project map, through the host's map summary: the answer `kapi context map` gives. */
+  map(tabID: string, req: MapRequest): Promise<MapSummary | null>;
+}
+
+/** A map question, in the shape `kapi context map` takes. */
+export interface MapRequest {
+  point?: string;
+  zoom?: boolean;
+  by?: string;
+  group_by?: string;
+  /** Each filter written `axis=value`, or `axis=` for the files on no value. */
+  where?: string[];
 }
 
 interface PointResult {
@@ -195,6 +209,7 @@ export const wailsContextBackend: ContextBackend = {
   search: (tabID, query, locale, limit) =>
     call<SearchResult>("ContextSearch", tabID, query, locale, limit),
   options: (tabID, dimension) => call<OptionResult[]>("ContextOptions", tabID, dimension),
+  map: (tabID, req) => call<MapSummary>("ContextMap", tabID, req),
 };
 
 /** The dimensions a desktop tab lets the reader move. */
@@ -383,6 +398,21 @@ export function createLocalContextSource(
     async options(_scope: ScopeTuple, dimension: Dimension): Promise<RungOption[]> {
       const res = await backend.options(tabID, dimension);
       return res ?? [];
+    },
+
+    async map(zoom?: { point: string; by?: "document" | "kind" }): Promise<MapSummary> {
+      return required(
+        await backend.map(tabID, zoom ? { point: zoom.point, zoom: true, by: zoom.by } : {}),
+      );
+    },
+
+    async mapSlice(slice: MapSlice): Promise<MapSummary> {
+      return required(
+        await backend.map(tabID, {
+          group_by: slice.groupBy,
+          where: (slice.where ?? []).map((f) => `${f.axis}=${f.value}`),
+        }),
+      );
     },
   };
 }
