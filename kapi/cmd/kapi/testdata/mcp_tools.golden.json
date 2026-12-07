@@ -1606,7 +1606,7 @@
           "type": "string"
         },
         "where": {
-          "description": "keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no",
+          "description": "keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no; axis= with no value keeps the content on no value of the axis",
           "items": {
             "type": "string"
           },

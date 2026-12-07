@@ -173,8 +173,10 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
       onOpen({ kind: "document", id: tile.ref.id });
       return;
     }
-    if (!tile.value || !data?.group_by) return;
-    const filter = { axis: data.group_by, value: tile.value };
+    if (!data?.group_by) return;
+    // The "not set" tile keeps the files on no value of the axis: its empty
+    // value (absent on the wire) is the filter the venue reads that way.
+    const filter = { axis: data.group_by, value: tile.value ?? "" };
     names.current.set(formatFilter(filter), sliceValueLabel(tile, data.axis));
     const where = withFilter(state.where, filter);
     auto.current = true;
@@ -196,7 +198,7 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
         project={project}
         where={state.where}
         axes={axes}
-        nameOf={(f) => names.current.get(formatFilter(f)) ?? f.value}
+        nameOf={(f) => names.current.get(formatFilter(f)) ?? (f.value || t("Not set"))}
         onProject={() => {
           auto.current = false;
           move({ groupBy: undefined, where: [] });
@@ -237,7 +239,6 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
               summary={data}
               onOpen={tap}
               labelOf={(tile) => sliceValueLabel(tile, axis)}
-              canOpen={(tile) => !!tile.value || tile.ref.kind === "document"}
               hideLegend
             />
           )}

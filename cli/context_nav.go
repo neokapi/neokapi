@@ -114,8 +114,9 @@ Without a point, --by groups the project's files by any axis they sit on:
 product, channel, a declared axis such as brand, mode or market, or collection
 or file. --where keeps the files within a value, written axis=value and
 repeatable. On a geo or range axis a value keeps the values inside it, so
---where market=nordics keeps content at no. The answer lists every axis the
-slice can be grouped by next.
+--where market=nordics keeps content at no. --where market= with no value
+keeps the files that sit on no market. The answer lists every axis the slice
+can be grouped by next.
 
 A health measure the project cannot answer is listed as not shown, never as
 zero. The text output shows the largest tiles; --json lists every tile.`,
@@ -152,7 +153,7 @@ zero. The text output shows the largest tiles; --json lists every tile.`,
 		},
 	}
 	cmd.Flags().String("by", "", "the axis to group by (brand, market, collection, file, ...), or with a named point: document (default) or kind")
-	cmd.Flags().StringArray("where", nil, "keep the files within axis=value (repeatable)")
+	cmd.Flags().StringArray("where", nil, "keep the files within axis=value, or on no value of it with axis= (repeatable)")
 	AddProjectFlag(cmd)
 	return cmd
 }

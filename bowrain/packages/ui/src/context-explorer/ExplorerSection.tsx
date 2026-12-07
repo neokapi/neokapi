@@ -120,8 +120,17 @@ export function ExplorerSection({
   const projectLabel = project?.name ?? scope?.project ?? "";
 
   const go = (next: ExplorerPlace, nextScope?: ScopeTuple) => onPlaceChange?.(next, nextScope);
+  // The slice travels with the reader between the views, so a Focus page's
+  // docked map shows the slice the Map view stood at.
+  const kept = { group: place.group, where: place.where };
   const openNode = (ref: RelationSubject | undefined) =>
-    go({ view: "focus", node: ref ? refString(ref) : undefined });
+    go({ view: "focus", node: ref ? refString(ref) : undefined, ...kept });
+  const toSlice = (next: SliceState) =>
+    go({
+      view: "map",
+      group: next.groupBy,
+      where: next.where.length ? next.where.map(formatFilter) : undefined,
+    });
 
   const viewSwitch = (
     <ToggleGroup
@@ -129,7 +138,7 @@ export function ExplorerSection({
       variant="outline"
       size="sm"
       value={place.view}
-      onValueChange={(v: string) => v && go({ view: v as ExplorerView })}
+      onValueChange={(v: string) => v && go({ view: v as ExplorerView, ...kept })}
       aria-label={t("View")}
     >
       <ToggleGroupItem value="map" className="gap-1.5 text-xs">
@@ -209,6 +218,8 @@ export function ExplorerSection({
                     api.redraftBlock!(ws, project.id, { decision: decision.ref.id }, { stream })
                 : undefined
             }
+            slice={slice}
+            onSlice={toSlice}
           />
         ) : (
           <ChooseProject
@@ -232,13 +243,7 @@ export function ExplorerSection({
             point={place.zoom}
             onZoom={(zoom) => go({ view: "map", zoom })}
             slice={slice}
-            onSlice={(next) =>
-              go({
-                view: "map",
-                group: next.groupBy,
-                where: next.where.length ? next.where.map(formatFilter) : undefined,
-              })
-            }
+            onSlice={toSlice}
             onOpen={openNode}
           />
         )}

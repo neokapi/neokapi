@@ -118,6 +118,15 @@ func (c pgCoordinates) SliceFiles(ctx context.Context, where []contextnav.AxisIn
 		case contextnav.GroupFile:
 			cond.WriteString(` AND f.document = ANY(` + next(w.Values) + `)`)
 		default:
+			if w.Unset {
+				// A file holds no value on the axis when it has no row for
+				// it, or only an empty one.
+				cond.WriteString(` AND NOT EXISTS (SELECT 1 FROM item_coordinates w
+				WHERE w.project_id = f.project_id AND w.stream = f.stream
+				  AND w.collection = f.collection AND w.document = f.document
+				  AND w.axis = ` + next(w.Axis) + ` AND w.value <> '')`)
+				continue
+			}
 			cond.WriteString(` AND EXISTS (SELECT 1 FROM item_coordinates w
 				WHERE w.project_id = f.project_id AND w.stream = f.stream
 				  AND w.collection = f.collection AND w.document = f.document

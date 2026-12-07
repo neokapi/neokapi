@@ -313,6 +313,17 @@ type Sources struct {
 // ErrNotFound is returned when the node a question starts at does not exist.
 var ErrNotFound = errors.New("contextnav: no such node")
 
+// RequestError is a question the caller asked wrongly, such as a slice by a
+// name that is not an axis. A venue answers it as the caller's mistake
+// rather than its own failure.
+type RequestError struct{ Msg string }
+
+func (e *RequestError) Error() string { return e.Msg }
+
+func badRequest(format string, args ...any) error {
+	return &RequestError{Msg: fmt.Sprintf(format, args...)}
+}
+
 // catalog returns the block store's catalog, or nil.
 func (s Sources) catalog() blockstore.Catalog {
 	c, _ := s.Blocks.(blockstore.Catalog)

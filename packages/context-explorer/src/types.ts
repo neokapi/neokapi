@@ -488,7 +488,7 @@ export interface MapAxis {
   values: number;
 }
 
-/** A filter of a slice: the files whose value on `axis` sits within `value`. */
+/** A filter of a slice: the files whose value on `axis` sits within `value`, or on no value of it when `value` is empty. */
 export interface AxisFilter {
   axis: string;
   value: string;

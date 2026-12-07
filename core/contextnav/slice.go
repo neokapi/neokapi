@@ -2,7 +2,6 @@ package contextnav
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -52,21 +51,28 @@ const MapByAxis MapBy = "axis"
 
 // AxisFilter keeps the files whose value on Axis sits within Value: equal on a
 // category or ordered axis, a place within it on a geo axis, an interval
-// inside it on a range axis.
+// inside it on a range axis. An empty Value keeps the files that sit on no
+// value of the axis: the files of a slice's "not set" tile, whose value is
+// empty too. No axis holds the empty value, so the two cannot be confused.
 type AxisFilter struct {
 	Axis  string `json:"axis"`
 	Value string `json:"value"`
 }
 
-// String is the `axis=value` form ParseAxisFilter reads.
+// Unset reports whether the filter keeps the files on no value of its axis.
+func (f AxisFilter) Unset() bool { return f.Value == "" }
+
+// String is the `axis=value` form ParseAxisFilter reads, and `axis=` for a
+// filter that keeps the files on no value.
 func (f AxisFilter) String() string { return f.Axis + "=" + f.Value }
 
-// ParseAxisFilter reads a filter written `axis=value`.
+// ParseAxisFilter reads a filter written `axis=value`, or `axis=` for the
+// files that sit on no value of the axis.
 func ParseAxisFilter(s string) (AxisFilter, error) {
 	name, value, ok := strings.Cut(strings.TrimSpace(s), "=")
 	name, value = strings.TrimSpace(name), strings.TrimSpace(value)
-	if !ok || name == "" || value == "" {
-		return AxisFilter{}, fmt.Errorf("write a filter as axis=value (market=nordics, collection=Docs), not %q", s)
+	if !ok || name == "" {
+		return AxisFilter{}, fmt.Errorf("write a filter as axis=value (market=nordics, collection=Docs), or axis= for the files on no value of it, not %q", s)
 	}
 	return AxisFilter{Axis: normalizeGroup(name), Value: value}, nil
 }
@@ -116,9 +122,12 @@ type FileCoordinates struct {
 
 // AxisIn keeps the files whose value on Axis is one of Values. For
 // GroupCollection and GroupFile it matches the file's collection or path.
+// Unset keeps the files that hold no value on Axis instead, and Values is then
+// unused.
 type AxisIn struct {
 	Axis   string
 	Values []string
+	Unset  bool
 }
 
 // CoordinateResolver answers the coordinates of one file from the governance
@@ -236,17 +245,20 @@ func mapSlice(ctx context.Context, src Sources, cat blockstore.Catalog, req MapR
 		group = GroupCollection
 	}
 	if !axisName.MatchString(group) {
-		return fmt.Errorf("contextnav: %q is not an axis name: name an axis such as brand or market, or collection or file", group)
+		return badRequest("contextnav: %q is not an axis name: name an axis such as brand or market, or collection or file", group)
 	}
 	ans.By, ans.GroupBy = MapByAxis, group
 	ans.Where = []AxisFilter{}
 	for _, f := range req.Where {
 		f.Axis = normalizeGroup(f.Axis)
-		if f.Axis == "" || f.Value == "" {
-			return errors.New("contextnav: a filter names an axis and a value")
+		if f.Axis == "" {
+			return badRequest("contextnav: a filter names an axis")
 		}
 		if !axisName.MatchString(f.Axis) {
-			return fmt.Errorf("contextnav: %q is not an axis name", f.Axis)
+			return badRequest("contextnav: %q is not an axis name", f.Axis)
+		}
+		if f.Unset() && (f.Axis == GroupCollection || f.Axis == GroupFile) {
+			return badRequest("contextnav: every file has a %s, so %s= keeps nothing: name one", f.Axis, f.Axis)
 		}
 		ans.Where = append(ans.Where, f)
 	}
@@ -400,6 +412,10 @@ func indexedSlice(ctx context.Context, idx CoordinateIndex, counts map[[2]string
 			in = append(in, AxisIn{Axis: f.Axis, Values: []string{f.Value}})
 			continue
 		}
+		if f.Unset() {
+			in = append(in, AxisIn{Axis: f.Axis, Unset: true})
+			continue
+		}
 		held, err := idx.AxisValues(ctx, f.Axis)
 		if err != nil {
 			return nil, err
@@ -436,8 +452,8 @@ func indexedSlice(ctx context.Context, idx CoordinateIndex, counts map[[2]string
 func matchesAll(f sliceFile, where []AxisFilter, space axis.Space) bool {
 	for _, w := range where {
 		value := f.valueOf(w.Axis)
-		switch w.Axis {
-		case GroupCollection, GroupFile:
+		switch {
+		case w.Axis == GroupCollection, w.Axis == GroupFile, w.Unset():
 			if value != w.Value {
 				return false
 			}

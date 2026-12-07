@@ -423,10 +423,10 @@
                 "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)"
               },
               "where": {
-                "usage": "keep the files within axis=value (repeatable)"
+                "usage": "keep the files within axis=value, or on no value of it with axis= (repeatable)"
               }
             },
-            "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nWithout a point, --by groups the project's files by any axis they sit on:\nproduct, channel, a declared axis such as brand, mode or market, or collection\nor file. --where keeps the files within a value, written axis=value and\nrepeatable. On a geo or range axis a value keeps the values inside it, so\n--where market=nordics keeps content at no. The answer lists every axis the\nslice can be grouped by next.\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
+            "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nWithout a point, --by groups the project's files by any axis they sit on:\nproduct, channel, a declared axis such as brand, mode or market, or collection\nor file. --where keeps the files within a value, written axis=value and\nrepeatable. On a geo or range axis a value keeps the values inside it, so\n--where market=nordics keeps content at no. --where market= with no value\nkeeps the files that sit on no market. The answer lists every axis the slice\ncan be grouped by next.\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
             "short": "Show how the project's content sits on its points"
           },
           "neighbours": {

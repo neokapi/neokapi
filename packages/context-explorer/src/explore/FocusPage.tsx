@@ -1,6 +1,7 @@
 // Explore's Focus mode (Apache-2.0): one node's page, made of shelves, with the
-// project map docked beside it and the current place outlined. With no node
-// it is the project map itself, and a tile opens that place's page.
+// project map docked beside it and the current place outlined. On a source
+// that answers slices the docked map keeps the slice the Map view stood at.
+// With no node it is the project map itself.
 
 import type { ReactNode } from "react";
 import { EmptyState, cn } from "@neokapi/ui-primitives";
@@ -17,6 +18,8 @@ import type {
 } from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
 import { BlockFocus } from "./BlockFocus";
+import { DockedSlice } from "./DockedSlice";
+import { ExploreMap } from "./ExploreMap";
 import { DecisionFocus } from "./DecisionFocus";
 import { WhyPanel } from "./WhyPanel";
 import { FocusTrail } from "./FocusTrail";
@@ -26,6 +29,7 @@ import { ProjectMap } from "./ProjectMap";
 import { ShelfCard } from "./ShelfCard";
 import { TermFocus } from "./TermFocus";
 import { trailOf } from "./model";
+import type { SliceState } from "./slice";
 import { useMap, useNeighbours, useShelfPager } from "./useNav";
 
 export interface FocusPageProps {
@@ -46,6 +50,10 @@ export interface FocusPageProps {
   onSendBack?: (decision: NavItem) => void;
   /** Draft a decision's translation again under the context now. */
   onRedraft?: (decision: NavItem) => Promise<RedraftResult | void> | void;
+  /** The slice of the project map the docked map keeps, on a source that answers slices. */
+  slice?: SliceState;
+  /** Go to the Map view at a slice, from a tile of the docked map. */
+  onSlice?: (slice: SliceState) => void;
   className?: string;
 }
 
@@ -141,11 +149,13 @@ export function FocusPage({
   aside,
   onSendBack,
   onRedraft,
+  slice,
+  onSlice,
   className,
 }: FocusPageProps) {
   const { data, loading, error } = useNeighbours(source, node);
   const pager = useShelfPager(source, node);
-  const map = useMap(source, undefined, !node);
+  const map = useMap(source, undefined, !node && !source.mapSlice);
   const open = (ref: RelationSubject) => onOpen(ref);
 
   if (!source.neighbours) {
@@ -155,6 +165,18 @@ export function FocusPage({
   }
 
   // No node: the project map is the page.
+  if (!node && source.mapSlice) {
+    return (
+      <ExploreMap
+        source={source}
+        project={project}
+        slice={slice}
+        onSlice={onSlice}
+        onOpen={open}
+        className={cn("flex flex-col gap-4", className)}
+      />
+    );
+  }
   if (!node) {
     return (
       <div className={cn("flex flex-col gap-4", className)} data-testid="focus-page">
@@ -254,7 +276,18 @@ export function FocusPage({
         )}
       >
         <div className="hidden lg:block lg:sticky lg:top-4">
-          <DockedMap source={source} current={currentPoint(data, node)} onOpen={open} />
+          {source.mapSlice ? (
+            <DockedSlice
+              source={source}
+              slice={slice}
+              node={node}
+              subject={subject}
+              onOpen={open}
+              onSlice={onSlice}
+            />
+          ) : (
+            <DockedMap source={source} current={currentPoint(data, node)} onOpen={open} />
+          )}
         </div>
         <div className="@container min-w-0">{body}</div>
         {side && <div className="min-w-0 xl:sticky xl:top-4">{side}</div>}

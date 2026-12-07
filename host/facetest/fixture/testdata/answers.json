@@ -134,6 +134,9 @@
     "market_places": {
       "de": "Germany",
       "no": "Norway"
+    },
+    "unset_blocks": {
+      "App": 3
     }
   },
   "impact": {

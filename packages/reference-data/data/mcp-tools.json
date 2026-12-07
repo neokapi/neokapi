@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:11:54Z",
+  "generatedAt": "2026-12-07T20:58:07Z",
   "tools": [
     {
       "name": "apply_edits",
@@ -412,7 +412,7 @@
           "name": "where",
           "type": "array",
           "required": false,
-          "description": "keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no"
+          "description": "keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no; axis= with no value keeps the content on no value of the axis"
         },
         {
           "name": "zoom",

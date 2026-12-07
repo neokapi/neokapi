@@ -113,18 +113,22 @@ export function withoutFilter(where: readonly AxisFilter[], index: number): Axis
   return where.filter((_, i) => i !== index);
 }
 
-/** A filter written `axis=value`, as a link and the routes carry it. */
+/**
+ * A filter written `axis=value`, as a link and the routes carry it. An empty
+ * value, `axis=`, keeps the files on no value of the axis: the slice's
+ * "not set" tile.
+ */
 export function formatFilter(filter: AxisFilter): string {
   return `${filter.axis}=${filter.value}`;
 }
 
-/** Reads `axis=value`; undefined when either half is empty. */
+/** Reads `axis=value`, or `axis=` for the files on no value; undefined with no axis. */
 export function parseFilter(s: string): AxisFilter | undefined {
   const at = s.indexOf("=");
   if (at <= 0) return undefined;
   const axis = s.slice(0, at).trim();
   const value = s.slice(at + 1).trim();
-  if (!axis || !value) return undefined;
+  if (!axis) return undefined;
   return { axis, value };
 }
 
