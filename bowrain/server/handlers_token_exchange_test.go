@@ -221,7 +221,7 @@ func TestHandleTokenExchange_TheJWTActsAsTheToken(t *testing.T) {
 	for _, tc := range []struct {
 		name, plaintext, tool, scopes string
 	}{
-		{"a tool's scoped token", "bwt_toolexch3456789abcdef0123456789abcdef0123456789abcdef01234567", "ci-sync", `["sync:write"]`},
+		{"a tool's scoped token", "bwt_toolexch3456789abcdef0123456789abcdef0123456789abcdef01234567", "ci-sync", `["contribute"]`},
 		{"a personal full-access token", "bwt_personal456789abcdef0123456789abcdef0123456789abcdef01234567", "", `["*"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

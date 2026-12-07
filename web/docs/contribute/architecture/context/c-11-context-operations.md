@@ -410,8 +410,13 @@ the governing context, the decision context, impact and navigation. The gate
 reads the recorded judgements and verdicts and resolves no permission, so a
 role changed later changes nothing an earlier write did. It fails closed: a
 governed operation no judgement names is a suggestion, and one whose change
-cannot be read is refused. The server's own operations, in its segment with
-no pusher, need no judgement. At start the venue judges, once, every
+cannot be read is refused. The server's own operations need no judgement:
+they sit in its segment and carry the server's mark, which only server code
+sets (`platstore.ServerPusher`). The segment's name alone marks nothing. No
+push may write a segment under the server's writer name, a store refuses a
+context object that names nobody, and a claim token's push is stamped with
+the claim, so a governed operation in it is a suggestion. At start the venue
+judges, once, every
 operation accepted before judgements were recorded
 (`termslog.BackfillJudgements`).
 

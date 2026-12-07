@@ -99,13 +99,34 @@ func (l *pushVoiceLedger) materialize(ctx context.Context) error {
 
 // pusherOf is the stamp of what a push job stores for the member userID: the
 // member, with the tool the job's context carries when a tool token made the
-// push (platev.WithTool).
+// push (platev.WithTool), or the claim token when one made it (withClaim). It
+// never carries the server's mark: what a push stores is the pusher's.
 func pusherOf(ctx context.Context, userID string) store.Pusher {
 	p := store.Pusher{UserID: userID}
 	if t, ok := platev.ToolFromContext(ctx); ok {
 		p.Tool, p.TokenID = t.Name, t.TokenID
 	}
+	if userID == "" {
+		p.Claim = claimOf(ctx)
+	}
 	return p
+}
+
+type claimKey struct{}
+
+// withClaim returns ctx naming the unclaimed project whose claim token made
+// the push the job applies.
+func withClaim(ctx context.Context, projectID string) context.Context {
+	if projectID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, claimKey{}, projectID)
+}
+
+// claimOf is the claim withClaim named, empty for a member's push.
+func claimOf(ctx context.Context) string {
+	id, _ := ctx.Value(claimKey{}).(string)
+	return id
 }
 
 var _ voicewrite.Ledger = (*pushVoiceLedger)(nil)

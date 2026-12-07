@@ -38,6 +38,9 @@ type requestActor struct {
 	// Tool is the tool's name, and TokenID the token it authenticated with.
 	Tool    string
 	TokenID string
+	// Claim is the unclaimed project whose claim token authenticated the
+	// request, which names no member: UserID is then empty.
+	Claim string
 }
 
 // requestActorOf reads who the request acts as.
@@ -48,15 +51,20 @@ func requestActorOf(c *echo.Context) requestActor {
 		a.Kind, a.Tool = actorKindTool, tool
 		a.TokenID, _ = c.Get("api_token_id").(string)
 	}
+	if userID == "" {
+		a.Claim, _ = c.Get("claim_project_id").(string)
+	}
 	return a
 }
 
 // isTool reports whether the actor is a tool.
 func (a requestActor) isTool() bool { return a.Kind == actorKindTool }
 
-// pusher is the stamp a context object the actor pushes carries.
+// pusher is the stamp a context object the actor pushes carries: the member,
+// the tool and its token, or the claim token. It never carries the server's
+// mark.
 func (a requestActor) pusher() platstore.Pusher {
-	return platstore.Pusher{UserID: a.UserID, Tool: a.Tool, TokenID: a.TokenID}
+	return platstore.Pusher{UserID: a.UserID, Tool: a.Tool, TokenID: a.TokenID, Claim: a.Claim}
 }
 
 // contextActor is the actor a context operation the request records names: a

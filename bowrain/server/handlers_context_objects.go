@@ -63,7 +63,18 @@ const (
 	// (workspace.OpGateVerdict), which only the server records, with status
 	// 403.
 	contextVerdictCode = "context_verdict"
+	// contextReservedWriterCode answers a push carrying a segment named
+	// under the server's writer name (platstore.ServerWriter), with status
+	// 403.
+	contextReservedWriterCode = "context_reserved_writer"
 )
+
+// reservedSegment reports a segment named under the server's writer name,
+// which no push may write: the server's segments are written by server code
+// alone.
+func reservedSegment(name string) bool {
+	return strings.HasPrefix(name, workspace.RemoteLogDir) && workspace.SegmentWriter(name) == platstore.ServerWriter
+}
 
 // requestBodyLimit bounds every request body the server reads, in bytes
 // (50 MB). A push of context objects travels as base64 in JSON, so the client
@@ -269,7 +280,7 @@ func (s *Server) putContextObjectsJudged(ctx context.Context, cos platstore.Cont
 		if len(judgement) == 0 {
 			return nil
 		}
-		return cos.PutContextObjects(ctx, projectID, platstore.Pusher{}, judgement)
+		return cos.PutContextObjects(ctx, projectID, platstore.ServerPusher(), judgement)
 	}
 	ids := make([]string, 0, len(fresh))
 	for _, op := range fresh {
@@ -424,8 +435,9 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 
 	// A gate verdict is the server's own record of what its review gate
 	// refused. A pushed one could demote another member's edits on every
-	// checkout that pulls it, so no push carries one.
-	for _, op := range fresh {
+	// checkout that pulls it, so no push carries one, not even one repeating
+	// a verdict the project holds.
+	for _, op := range pushed {
 		if op.Kind == workspace.OpGateVerdict {
 			return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{
 				Error:   fmt.Sprintf("operation %s is a review gate verdict, which only the server records", workspace.ShortOpID(op.ID)),

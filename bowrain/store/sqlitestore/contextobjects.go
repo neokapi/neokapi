@@ -51,8 +51,8 @@ func (s *SQLiteStore) GetContextObject(ctx context.Context, projectID, name stri
 	obj := platstore.ContextObject{Name: name}
 	var at string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT data, sha256, pushed_by, pushed_tool, pushed_token, pushed_at FROM context_objects WHERE project_id = ? AND name = ?`,
-		projectID, name).Scan(&obj.Data, &obj.SHA256, &obj.PushedBy.UserID, &obj.PushedBy.Tool, &obj.PushedBy.TokenID, &at)
+		`SELECT data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = ? AND name = ?`,
+		projectID, name).Scan(&obj.Data, &obj.SHA256, &obj.PushedBy.UserID, &obj.PushedBy.Tool, &obj.PushedBy.TokenID, &obj.PushedBy.Claim, &obj.PushedBy.Server, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: %s", platstore.ErrNoContextObject, name)
 	}
@@ -77,6 +77,9 @@ func (s *SQLiteStore) PutContextObjects(ctx context.Context, projectID string, p
 		if err := storeutil.CheckContextObject(obj.Name, obj.Data); err != nil {
 			return err
 		}
+		if err := storeutil.CheckPusher(obj.Name, pushedBy); err != nil {
+			return err
+		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -90,10 +93,10 @@ func (s *SQLiteStore) PutContextObjects(ctx context.Context, projectID string, p
 			data = []byte{}
 		}
 		res, err := tx.ExecContext(ctx,
-			`INSERT INTO context_objects (project_id, name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			`INSERT INTO context_objects (project_id, name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(project_id, name) DO NOTHING`,
-			projectID, obj.Name, data, storeutil.ContextObjectDigest(data), pushedBy.UserID, pushedBy.Tool, pushedBy.TokenID, at)
+			projectID, obj.Name, data, storeutil.ContextObjectDigest(data), pushedBy.UserID, pushedBy.Tool, pushedBy.TokenID, pushedBy.Claim, pushedBy.Server, at)
 		if err != nil {
 			return fmt.Errorf("put context object %s: %w", obj.Name, err)
 		}

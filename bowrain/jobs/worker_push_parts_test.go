@@ -443,7 +443,7 @@ func TestPushParts_TheLedgerIsJudgedWithThePush(t *testing.T) {
 				}
 				obj, err := e.cs.GetContextObject(ctx, partsProject, name)
 				require.NoError(t, err)
-				assert.Equal(t, store.Pusher{}, obj.PushedBy, "the verdict is the server's own")
+				assert.Equal(t, store.ServerPusher(), obj.PushedBy, "the verdict is the server's own")
 				ops, err := workspace.DecodeSegment(obj.Data, "prj_parts")
 				require.NoError(t, err)
 				for _, op := range ops {
@@ -456,5 +456,58 @@ func TestPushParts_TheLedgerIsJudgedWithThePush(t *testing.T) {
 				assert.Empty(t, demoted)
 			}
 		})
+	}
+}
+
+// The worker refuses a ledger segment named under the server's writer name,
+// though the commit handler refuses it first, and the push lands nothing.
+func TestPushParts_TheServersWriterNameIsRefused(t *testing.T) {
+	e := newPartsEnv(t)
+	forged := workspace.SegmentName(store.ServerWriter, "000000000000000000000001")
+	err := e.push(t, "job-reserved", map[string]any{
+		"context_objects": []apiclient.ContextObjectWire{{Name: forged, Data: partsSegmentData}},
+		"context_key":     "prj_parts",
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "only the server writes under")
+	assert.Empty(t, e.contextObjects(t), "no ledger object is stored")
+	assert.Zero(t, e.blocks(t), "the content rolls back with it")
+}
+
+// A claim token's push names no member. What it stores is stamped with the
+// claim, never with nobody, and the review gate admits none of its governed
+// operations: the keep it carried is demoted by the verdict recorded with it.
+func TestPushParts_AClaimPushIsStampedWithTheClaim(t *testing.T) {
+	e := newPartsEnv(t)
+	ctx := t.Context()
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	observe := workspace.Op{
+		ID: "000000000000000000000012", Project: "prj_parts", Kind: "context.observe", At: at,
+		Payload: []byte(`{"actor":{"kind":"agent","name":"claude","session":"s1"},"subject":{"kind":"term"}}`),
+	}
+	keep := workspace.Op{
+		ID: "000000000000000000000013", Project: "prj_parts", Kind: "context.keep", At: at,
+		Payload: []byte(`{"actor":{"kind":"person"},"target":"000000000000000000000012"}`),
+	}
+	data, err := workspace.EncodeSegment([]workspace.Op{observe, keep})
+	require.NoError(t, err)
+	segment := workspace.SegmentName("w1", observe.ID)
+	require.NoError(t, e.push(t, "job-claim", map[string]any{
+		"actor_id":           "",
+		"actor_claim":        partsProject,
+		"context_objects":    []apiclient.ContextObjectWire{{Name: segment, Data: data}},
+		"context_key":        "prj_parts",
+		"context_operations": 2,
+		"context_fresh":      []string{observe.ID, keep.ID},
+	}))
+
+	obj, err := e.cs.GetContextObject(ctx, partsProject, segment)
+	require.NoError(t, err)
+	assert.Equal(t, store.Pusher{Claim: partsProject}, obj.PushedBy)
+
+	readable, err := termslog.ReadGated(ctx, e.cs, &termslog.Gate{Unguarded: true}, partsProject, "prj_parts")
+	require.NoError(t, err)
+	for _, a := range readable.Admitted {
+		assert.NotEqual(t, keep.ID, a.Op.ID, "the claim's keep takes effect")
 	}
 }

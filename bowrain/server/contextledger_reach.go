@@ -30,19 +30,22 @@ type LedgerMember struct {
 	// the token.
 	Tool    string
 	TokenID string
+	// Claim is set when a claim token authenticated the request: the
+	// unclaimed project it claims. UserID is then empty.
+	Claim string
 }
 
 // pusher is the stamp the segments the member writes carry.
 func (m LedgerMember) pusher() platstore.Pusher {
-	return platstore.Pusher{UserID: m.UserID, Tool: m.Tool, TokenID: m.TokenID}
+	return platstore.Pusher{UserID: m.UserID, Tool: m.Tool, TokenID: m.TokenID, Claim: m.Claim}
 }
 
-// ledgerMemberOf reads the signed-in member of a request, and the tool when a
-// tool token authenticated it.
+// ledgerMemberOf reads the signed-in member of a request, the tool when a
+// tool token authenticated it, and the claim when a claim token did.
 func ledgerMemberOf(c *echo.Context) LedgerMember {
 	a := requestActorOf(c)
 	perms, _ := c.Get("project_permissions").(platauth.Permission)
-	return LedgerMember{UserID: a.UserID, Permissions: perms, Reach: callerReach(c), Tool: a.Tool, TokenID: a.TokenID}
+	return LedgerMember{UserID: a.UserID, Permissions: perms, Reach: callerReach(c), Tool: a.Tool, TokenID: a.TokenID, Claim: a.Claim}
 }
 
 // ErrOutsideReach reports a context operation that governs a point the

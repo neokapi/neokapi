@@ -67,6 +67,9 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims, authStore auth
 				"path", c.Path(), "reference", requestID(c), "token_id", claims.TokenID, "error", err)
 			return false, c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid token"})
 		}
+		if err := checkTokenScopes(c, t); err != nil {
+			return false, unreadableScopes(c)
+		}
 		apiToken = t
 	}
 	c.Set("user_id", claims.Subject)
@@ -108,6 +111,33 @@ func exchangedToken(ctx context.Context, claims *platauth.Claims, authStore auth
 		return nil, fmt.Errorf("%w: expired", errExchangedToken)
 	}
 	return t, nil
+}
+
+// errUnreadableScopes reports an API token whose scopes do not parse. Such a
+// token authenticates nothing: its scopes are its restriction, and a
+// restriction the server cannot read is never read as none.
+var errUnreadableScopes = errors.New("the api token's scopes cannot be read")
+
+// checkTokenScopes refuses a token whose scopes do not parse, logging why.
+// An empty scope list is a token issued before scopes were recorded and is
+// unrestricted, as it always was; anything else must parse.
+func checkTokenScopes(c *echo.Context, t *platauth.APIToken) error {
+	if t.Scopes == "" {
+		return nil
+	}
+	if _, err := platauth.ParseScopes(t.Scopes); err != nil {
+		slog.ErrorContext(c.Request().Context(), "api token refused: its scopes cannot be read",
+			"path", c.Path(), "reference", requestID(c), "token_id", t.ID, "error", err)
+		return fmt.Errorf("%w: %w", errUnreadableScopes, err)
+	}
+	return nil
+}
+
+// unreadableScopes answers a request whose API token's scopes do not parse.
+func unreadableScopes(c *echo.Context) error {
+	return c.JSON(http.StatusUnauthorized, ErrorResponse{
+		Error: "invalid api token: its scopes cannot be read", Code: "api_token_scopes_unreadable",
+	})
 }
 
 // setAPITokenOnContext records on c the API token t that authenticated the
@@ -231,6 +261,9 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 
 	if apiToken.ExpiresAt != nil && time.Now().After(*apiToken.ExpiresAt) {
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "api token expired"})
+	}
+	if err := checkTokenScopes(c, apiToken); err != nil {
+		return unreadableScopes(c)
 	}
 
 	user, err := authStore.GetUser(ctx, apiToken.UserID)
@@ -362,8 +395,8 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 
 			// A lookup that FAILED and a workspace that is genuinely ABSENT are
 			// different answers and must not share a status. Collapsing them
-			// meant a database under contention — a one-off audit transaction
-			// holding a lock for a minute — answered a perfectly valid request
+			// meant a database under contention (a one-off audit transaction
+			// holding a lock for a minute) answered a perfectly valid request
 			// with "workspace not found", and the client, told its workspace did
 			// not exist, had no reason to retry the request that succeeded in
 			// 25ms once the lock cleared. Only a clean no-rows is a 404; an
@@ -425,7 +458,7 @@ const codeWorkspaceLookupFailed = "workspace_lookup_failed"
 // PAID plans, ensures the current month's plan allocation (once per month; a
 // still-trialing subscription is skipped inside EnsureMonthlyAllocation). For
 // plans with no recurring allowance (Free) it instead ensures the one-time
-// trial grant — a lazy backfill for workspaces created before the trial-grant
+// trial grant, a lazy backfill for workspaces created before the trial-grant
 // model; workspaces created after it get the grant at creation. When billing is
 // not configured (store is nil or plan is empty), this is a no-op.
 func MonthlyAllocationMiddleware(store billing.BillingStore) echo.MiddlewareFunc {
@@ -439,14 +472,14 @@ func MonthlyAllocationMiddleware(store billing.BillingStore) echo.MiddlewareFunc
 			if wsID == "" || planStr == "" {
 				return next(c)
 			}
-			// Fire and forget — both paths are idempotent and fast.
+			// Fire and forget: both paths are idempotent and fast.
 			plan := billing.Plan(planStr)
 			if billing.CreditsForPlan(plan) != 0 {
 				alloc, _ := billing.EnsureMonthlyAllocation(c.Request().Context(), store, wsID, plan)
 				if alloc == nil {
 					// A paid plan with no live allocation is a still-trialing
 					// subscription (EnsureMonthlyAllocation's skip): its credits
-					// are the trial grant, so backfill that instead — this also
+					// are the trial grant, so backfill that instead; this also
 					// covers workspaces that were mid-trial when the trial-grant
 					// model shipped.
 					billing.EnsureTrialGrant(c.Request().Context(), store, wsID)
@@ -486,7 +519,7 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 //  1. Claim-token sync (pre-membership bootstrap): the claim token authorizes
 //     full access to exactly the claimed project.
 //  2. Project membership: an explicit project_members role template.
-//  3. Workspace-role fallback: the user's workspace role default permissions —
+//  3. Workspace-role fallback: the user's workspace role default permissions,
 //     used both for workspace-level resources (no project in the path) and for
 //     project routes where the user has no explicit project membership.
 //
@@ -536,7 +569,7 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			// every route under the /:ws group, including sibling routes whose :id
 			// is a non-project resource (/:ws/jobs/:id, /:ws/voice-profiles/:id,
 			// /:ws/providers/:id, /:ws/connectors/:id/...). For those, GetProject
-			// returns sql.ErrNoRows — which must be treated as "not a project
+			// returns sql.ErrNoRows, which must be treated as "not a project
 			// route" and fall through to normal resolution, NOT as a cross-tenant
 			// hit (otherwise the guard 404s a broad swath of the workspace API).
 			// Only a project that ACTUALLY EXISTS in a different workspace is the
@@ -563,14 +596,14 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 						return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 					case err != nil && !errors.Is(err, sql.ErrNoRows):
 						// A genuine store error (not "no such project"). Fail closed
-						// rather than fall through — a transient DB error must never
+						// rather than fall through: a transient DB error must never
 						// silently reopen the cross-tenant hole.
 						slog.WarnContext(ctx, "cross-tenant guard: project lookup failed; denying",
 							"project_id", projectID, "path", c.Path(), "error", err)
 						return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 					}
 					// sql.ErrNoRows: :id is not a project (it is a sibling resource
-					// id — job, voice profile, provider, connector). Fall through to
+					// id: job, voice profile, provider, connector). Fall through to
 					// normal workspace-role resolution below.
 				}
 			}
@@ -696,7 +729,7 @@ func (s *Server) workspaceRoleFallback(ctx context.Context, r accessRequest) *pl
 	}
 
 	if wsRole == "" {
-		// No resolvable workspace membership — deny by default.
+		// No resolvable workspace membership: deny by default.
 		return &platauth.ResolvedPermission{}
 	}
 
@@ -717,7 +750,7 @@ func (s *Server) workspaceRoleFallback(ctx context.Context, r accessRequest) *pl
 // denied. Every authenticated route that calls this passes through
 // ProjectAccessMiddleware, which always resolves a permission set (project
 // membership, workspace-role fallback, or claim-token grant). A missing context
-// therefore means the caller is unauthenticated or the route is misconfigured —
+// therefore means the caller is unauthenticated or the route is misconfigured;
 // either way, deny rather than silently allow.
 func (s *Server) requirePermission(c *echo.Context, perm platauth.Permission) error {
 	perms, ok := c.Get("project_permissions").(platauth.Permission)
@@ -812,13 +845,24 @@ func ScopeRestrictionMiddleware() echo.MiddlewareFunc {
 				return next(c) // not an API token request or no scopes set
 			}
 
+			resolved, err := platauth.ParseScopes(scopesJSON)
+			if err != nil {
+				// The auth middleware refuses such a token before this runs;
+				// a scope list that still cannot be read is refused here
+				// too, never read as no restriction.
+				tokenID, _ := c.Get("api_token_id").(string)
+				slog.ErrorContext(c.Request().Context(), "api token refused: its scopes cannot be read",
+					"path", c.Path(), "reference", requestID(c), "token_id", tokenID, "error", err)
+				return c.JSON(http.StatusForbidden, ErrorResponse{
+					Error: "the api token's scopes cannot be read", Code: "api_token_scopes_unreadable",
+				})
+			}
 			perms, ok := c.Get("project_permissions").(platauth.Permission)
 			if !ok {
 				return next(c) // no project permissions to restrict
 			}
-			resolved, err := platauth.ParseScopes(scopesJSON)
-			if err != nil || resolved.IsFullAccess {
-				return next(c) // "*" scope or parse error — no restriction
+			if resolved.IsFullAccess {
+				return next(c) // "*" scope: no restriction
 			}
 
 			// Intersect permissions.
@@ -836,7 +880,7 @@ func ScopeRestrictionMiddleware() echo.MiddlewareFunc {
 
 			// Narrow the region the same way. A token scoped to one brand cannot
 			// widen the membership it authenticates as, and where the two name
-			// disjoint regions the caller reaches nowhere — carried as a single
+			// disjoint regions the caller reaches nowhere, carried as a single
 			// impossible filter rather than as an empty reach, which everything
 			// downstream would read as "everywhere".
 			if !resolved.Coordinates.Unconstrained() {
@@ -866,7 +910,7 @@ func SessionGrantMiddleware(stateStore SessionStateStore) echo.MiddlewareFunc {
 
 			grant, err := GetSessionGrant(c.Request().Context(), stateStore, sessionID)
 			if err != nil || grant == nil {
-				return next(c) // no grant found — no restriction
+				return next(c) // no grant found, no restriction
 			}
 
 			// Enforce the grant's project constraint: if the grant is scoped to

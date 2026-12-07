@@ -64,6 +64,7 @@ func createVoiceProfile(t *testing.T, s *Server, p *coreprofile.VoiceProfile) {
 	t.Helper()
 	res, err := s.writeVoiceProfile(t.Context(), p.Scope, voicewrite.Write{
 		After: p, Actor: contextop.Actor{Kind: contextop.ActorPerson}, Note: "written by the test",
+		PushedBy: platstore.ServerPusher(),
 	})
 	require.NoError(t, err)
 	require.NotNil(t, res.Profile)
@@ -94,7 +95,7 @@ func updateVoiceProfileAt(ctx context.Context, t *testing.T, s *Server, p *corep
 				op.ID = workspace.NewOpID(at, "")
 				data, err := workspace.EncodeSegment([]workspace.Op{op})
 				require.NoError(t, err)
-				require.NoError(t, cs.PutContextObjects(ctx, proj.ID, platstore.Pusher{},
+				require.NoError(t, cs.PutContextObjects(ctx, proj.ID, platstore.ServerPusher(),
 					[]platstore.ContextObject{{Name: workspace.SegmentName(voicewrite.Writer, op.ID), Data: data}}))
 			}
 			return s.materializeVoice(ctx, p.Scope)

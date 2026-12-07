@@ -119,15 +119,27 @@ func TestAuthority_ConflictsFollowTheServersAcceptedOrder(t *testing.T) {
 		"the version the server accepted last stands, though its id sorts first")
 }
 
-// An operation with no pusher takes effect only from a segment the server
-// wrote itself; anywhere else it is refused.
+// An operation no member pushed takes effect only when the server wrote it
+// itself, marked as its own; a claim token's push takes effect nowhere, under
+// any writer name. A put that names nobody is refused, so no write can stand
+// as the server's by naming nobody.
 func TestAuthority_AnUnattributedOperationFailsClosed(t *testing.T) {
 	cs, tb, rec := authorityFixture(t)
 	ctx := t.Context()
-	store(t, cs, "p-a", "kapi", platstore.Pusher{}, nextOpID())(putIn(keyA, concept("c-forged", "forged")))
-	store(t, cs, "p-a", termslog.Writer, platstore.Pusher{}, nextOpID())(putIn(keyA, concept("c-server", "server")))
+	claim := platstore.Pusher{Claim: "p-a"}
+	store(t, cs, "p-a", "kapi", claim, nextOpID())(putIn(keyA, concept("c-forged", "forged")))
+	store(t, cs, "p-a", termslog.Writer, claim, nextOpID())(putIn(keyA, concept("c-claimed", "claimed")))
+	store(t, cs, "p-a", termslog.Writer, platstore.ServerPusher(), nextOpID())(putIn(keyA, concept("c-server", "server")))
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
 	assert.Equal(t, map[string][2]string{"c-server": {"approved", "p-a"}}, rows(t, tb))
+
+	op, err := putIn(keyA, concept("c-nobody", "nobody"))
+	require.NoError(t, err)
+	op.ID = nextOpID()
+	data, err := workspace.EncodeSegment([]workspace.Op{op})
+	require.NoError(t, err)
+	err = cs.PutContextObjects(ctx, "p-a", platstore.Pusher{}, []platstore.ContextObject{{Name: workspace.SegmentName(termslog.Writer, op.ID), Data: data}})
+	require.ErrorIs(t, err, platstore.ErrUnattributedObject)
 }
 
 // One operation in two segments is attributed by the copy the server accepted

@@ -265,6 +265,10 @@ type pushCommitHead struct {
 	// here from the signed-in caller, never from the client.
 	ActorTool    string `json:"actor_tool"`
 	ActorTokenID string `json:"actor_token_id"`
+	// ActorClaim is the unclaimed project whose claim token made the push,
+	// which names no member: ActorID is then empty. Set here, never from the
+	// client.
+	ActorClaim string `json:"actor_claim,omitempty"`
 	// ActorReview is what this request may review, as its access resolution
 	// answered: the member's permissions narrowed by everything that narrows
 	// a request, an API token's scopes included. Set here, never taken from
@@ -340,7 +344,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// The path is authorized; a manifest-supplied stream never overrides it.
 	manifest.Stream = refParam(c)
 	actor := requestActorOf(c)
-	manifest.ActorID, manifest.ActorTool, manifest.ActorTokenID = actor.UserID, actor.Tool, actor.TokenID
+	manifest.ActorID, manifest.ActorTool, manifest.ActorTokenID, manifest.ActorClaim = actor.UserID, actor.Tool, actor.TokenID, actor.Claim
 	manifest.ActorReview = requestReviewReach(c)
 	// Resolve the workspace slug from the path-scoped project rather than
 	// trusting the client. Best-effort: the worker tolerates an empty slug.

@@ -22,9 +22,9 @@ import (
 // of the log, on the server and on each checkout that pulls it, treats a
 // named operation as a suggestion.
 //
-// A verdict counts only from the server's own segment, written with no
-// pusher. A push carrying one is refused, and the gate drops one read from
-// any other segment.
+// A verdict counts only from the server's own segment, marked as the
+// server's own (platstore.ServerPusher). A push carrying one is refused, and
+// the gate drops one read from any other segment.
 
 // governedContextKinds are the context operations the gate decides: the ones
 // that establish, change or set aside what governs content. What somebody
@@ -47,9 +47,9 @@ func governedContext(op workspace.Op) (contextop.Kind, bool) {
 }
 
 // trustedVerdict reports whether a verdict was read from the server's own
-// segment, written with no pusher.
+// segment, marked as the server's own.
 func trustedVerdict(e Entry) bool {
-	return e.Writer == Writer && e.PushedBy == (platstore.Pusher{})
+	return serverAuthored(e)
 }
 
 // permissionFunc resolves one member's permissions, cached for one reading of
@@ -98,11 +98,11 @@ func (g *Gate) cachedPermissions(ctx context.Context, projectID string) (perm, w
 // function (contextop.PersonDecides) applied to its actor, then the
 // permission its subject needs on the project. The actor is the tool when a
 // tool's token pushed it, the agent or tool the operation names when it names
-// one, and otherwise the member who pushed it. An operation with no pusher
-// takes effect only from a segment the server wrote itself.
+// one, and otherwise the member who pushed it. An operation no member pushed
+// takes effect only when the server wrote it itself.
 func admitsContext(e Entry, kind contextop.Kind, byID map[string]workspace.Op, perm permissionFunc) (bool, error) {
-	if e.PushedBy == (platstore.Pusher{}) {
-		return e.Writer == Writer, nil
+	if e.PushedBy.UserID == "" {
+		return serverAuthored(e), nil
 	}
 	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: e.PushedBy.UserID}
 	if e.PushedBy.Tool != "" {
@@ -291,7 +291,7 @@ func recordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID st
 		return 0, err
 	}
 	obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, op.ID), Data: data}
-	if _, err := bstore.PutContextObjectsOn(ctx, q, projectID, platstore.Pusher{}, []platstore.ContextObject{obj}); err != nil {
+	if _, err := bstore.PutContextObjectsOn(ctx, q, projectID, platstore.ServerPusher(), []platstore.ContextObject{obj}); err != nil {
 		return 0, fmt.Errorf("termslog: record the verdict in project %s: %w", projectID, err)
 	}
 	return len(demoted), nil

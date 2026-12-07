@@ -124,6 +124,54 @@ func (s *Server) backfillJudgements() {
 	}
 }
 
+// resetUnmarkedRows rebuilds the terms and voice rows of each workspace whose
+// logs keep objects stored under the server's writer name with no server
+// mark (UnmarkedServerWorkspaces): written before the server marked its own,
+// or forged by a claim token's push, and nothing tells them apart. Those
+// objects are never admitted, so the rows are rebuilt from the admitted,
+// judged operations alone and a row no such operation accounts for is
+// dropped (termslog.Log.Reset, voicelog.Log.Reset). Nothing is re-recorded
+// under the server's mark. Run after backfillJudgements, so every member's
+// operation is judged first. A workspace already reset drops nothing. A
+// failure is logged and leaves that workspace's rows as they are.
+func (s *Server) resetUnmarkedRows() {
+	cs, ok := postgresContentStore(s.ContentStore)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	workspaces, err := cs.UnmarkedServerWorkspaces(ctx)
+	if err != nil {
+		slog.Error("list the workspaces holding unmarked server objects", "error", err)
+		return
+	}
+	for _, wsID := range workspaces {
+		if slug := s.workspaceSlug(ctx, "", wsID); slug != "" {
+			if tb, rec, ok, err := s.workspaceTermsLog(ctx, slug); err != nil {
+				slog.Error("rebuild the terms rows from admitted operations", "workspace", wsID, "error", err)
+			} else if ok {
+				dropped, err := rec.Reset(ctx, tb)
+				if err != nil {
+					slog.Error("rebuild the terms rows from admitted operations", "workspace", wsID, "error", err)
+				} else if dropped > 0 {
+					slog.Warn("dropped terms rows no admitted operation accounts for", "workspace", wsID, "concepts", dropped)
+				}
+			}
+		}
+		vs, vok := s.VoiceStore.(*platvoice.PostgresVoiceStore)
+		if !vok || vs.DB() != cs.DB() {
+			continue
+		}
+		dropped, err := s.voiceLog(wsID, cs).Reset(ctx, vs)
+		if err != nil {
+			slog.Error("rebuild the voice rows from admitted operations", "workspace", wsID, "error", err)
+		} else if dropped > 0 {
+			slog.Warn("dropped voice rows no admitted operation accounts for", "workspace", wsID, "profiles", dropped)
+		}
+	}
+}
+
 // seedLegacyVoice moves the voice profiles a server kept under server ids,
 // before profile ids were name slugs, into its projects' logs and its rows
 // under slug ids (voicelog.SeedAll). A failure is logged and leaves the

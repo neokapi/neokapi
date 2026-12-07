@@ -53,7 +53,7 @@ import (
 
 // Writer is the writer id the server's segments are named under
 // (workspace.SegmentName), as the server's other writes to the log are.
-const Writer = "bowrain"
+const Writer = platstore.ServerWriter
 
 // Permissions resolves a member's permissions on a project.
 type Permissions func(ctx context.Context, projectID, userID string) (platauth.Permission, error)
@@ -99,7 +99,7 @@ func WithWriter(ctx context.Context, w platstore.Pusher) context.Context {
 // writerOf is the writer ctx names (WithWriter), or the member a request
 // authenticated as and the tool its token acts as, or fallback.
 func writerOf(ctx context.Context, fallback platstore.Pusher) platstore.Pusher {
-	if w, ok := ctx.Value(writerKey{}).(platstore.Pusher); ok && (w.UserID != "" || w.Tool != "") {
+	if w, ok := ctx.Value(writerKey{}).(platstore.Pusher); ok && !w.IsZero() && !w.Server {
 		return w
 	}
 	if actor := platev.ActorFromContext(ctx); actor != "" {
@@ -134,7 +134,7 @@ func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterm
 	if l.Tool != "" {
 		pusher.Tool = l.Tool
 	}
-	if pusher.UserID == "" && pusher.Tool == "" {
+	if pusher.IsZero() {
 		pusher = platstore.Pusher{Tool: Writer}
 	}
 	at := time.Now().UTC()
@@ -332,6 +332,53 @@ func (l *Log) MaterializeStore(ctx context.Context, store *sqlterms.PostgresStor
 		}
 		return l.Materialize(ctx, bound.Runner(), bound)
 	})
+}
+
+// Reset brings the workspace's terms rows to what the admitted, judged
+// operations of its projects' logs fold to, and drops every row they give no
+// account of. It records nothing: unlike Materialize it seeds no row into the
+// logs, so a row only an unmarked server segment produced is gone. It
+// returns how many concepts it dropped. A workspace whose rows are not yet
+// folded from the logs (Projected) is left as it is.
+func (l *Log) Reset(ctx context.Context, store *sqlterms.PostgresStore) (dropped int, err error) {
+	err = store.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
+		projected, err := l.Projected(ctx, bound)
+		if err != nil || !projected {
+			return err
+		}
+		f, err := l.Fold(ctx, bound.Runner())
+		if err != nil {
+			return err
+		}
+		held, err := bound.Held(ctx)
+		if err != nil {
+			return err
+		}
+		p := f.Projection
+		want := map[string]bool{}
+		for _, c := range p.Concepts {
+			want[c.Concept.ID] = true
+		}
+		p.Recorded = maps.Clone(p.Recorded)
+		if p.Recorded == nil {
+			p.Recorded = map[string]bool{}
+		}
+		p.RecordedRelations = maps.Clone(p.RecordedRelations)
+		if p.RecordedRelations == nil {
+			p.RecordedRelations = map[string]bool{}
+		}
+		for _, c := range held.Concepts {
+			p.Recorded[c.Concept.ID] = true
+			if !want[c.Concept.ID] {
+				dropped++
+			}
+		}
+		for _, r := range held.Relations {
+			p.RecordedRelations[r.Relation.ID] = true
+		}
+		return bound.Replace(ctx, p)
+	})
+	return dropped, err
 }
 
 // Folded is the workspace's terms as its projects' logs fold them, with the

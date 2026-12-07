@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -15,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
@@ -61,6 +63,11 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	}
 	batch := make([]store.ContextObject, 0, len(l.Objects))
 	for _, obj := range l.Objects {
+		// The commit handler refuses a segment under the server's writer
+		// name; one that reaches the worker anyway is refused here too.
+		if strings.HasPrefix(obj.Name, workspace.RemoteLogDir) && workspace.SegmentWriter(obj.Name) == store.ServerWriter {
+			return nil, fmt.Errorf("segment %s is named under writer %s, which only the server writes under", obj.Name, store.ServerWriter)
+		}
 		batch = append(batch, store.ContextObject{Name: obj.Name, Data: obj.Data})
 	}
 	if _, err := tx.PutContextObjects(ctx, projectID, pusherOf(ctx, actor), batch); err != nil {

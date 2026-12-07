@@ -2262,4 +2262,22 @@ var Migrations = []storage.Migration{
 			ALTER TABLE item_check_tallies ADD COLUMN IF NOT EXISTS over_limit INTEGER;
 		`,
 	},
+	{
+		Version:     74,
+		Description: "the claim token and the server mark a context object was written with",
+		SQL: `
+			-- pushed_claim is the unclaimed project whose claim token
+			-- pushed the object, and pushed_server marks an object the
+			-- server wrote itself. Server authorship is read from
+			-- pushed_server alone, never from the segment's name.
+			ALTER TABLE context_objects ADD COLUMN IF NOT EXISTS pushed_claim  TEXT    NOT NULL DEFAULT '';
+			ALTER TABLE context_objects ADD COLUMN IF NOT EXISTS pushed_server BOOLEAN NOT NULL DEFAULT FALSE;
+			-- No existing row is marked: an object stored with no pusher
+			-- before this version may be the server's or a claim token's
+			-- forgery, and nothing in the row tells them apart. Such rows
+			-- are never admitted; on start the server judges the logs again
+			-- and rebuilds the rows of those workspaces from admitted
+			-- operations alone (Server.resetUnmarkedRows).
+		`,
+	},
 }

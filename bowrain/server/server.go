@@ -688,6 +688,11 @@ func NewServer(cfg Config) *Server {
 	// (termslog.BackfillJudgements). Before the voice seed folds the logs.
 	s.backfillJudgements()
 
+	// What the server stored under its writer name before it marked its own
+	// objects is never admitted; the rows of those workspaces are rebuilt from
+	// admitted operations alone (resetUnmarkedRows).
+	s.resetUnmarkedRows()
+
 	// Profiles kept under server ids before profile ids were name slugs move
 	// into the projects' logs (voicelog.SeedAll).
 	s.seedLegacyVoice()

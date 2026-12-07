@@ -42,9 +42,12 @@ func Governed(op workspace.Op) bool {
 }
 
 // serverAuthored reports an operation the server wrote itself: in its own
-// segment, with no pusher. It needs no judgement.
+// segment, marked as the server's own (platstore.ServerPusher). It needs no
+// judgement. The segment's name alone marks nothing: no push may write under
+// the server's writer name, and a store refuses the server's mark on a put
+// outside the server's own segments.
 func serverAuthored(e Entry) bool {
-	return e.PushedBy == (platstore.Pusher{}) && e.Writer == Writer
+	return e.PushedBy.Server && e.Writer == Writer
 }
 
 // needsJudgement reports a governed operation the server did not write
@@ -59,7 +62,7 @@ var judgementCache sync.Map
 
 // ReadJudged reads the operations of a project the gate has judged: the union
 // of its judgement objects. A judgement counts only as the server wrote it,
-// with no pusher.
+// marked as the server's own.
 func ReadJudged(ctx context.Context, r ObjectReader, projectID string) (map[string]bool, error) {
 	names, err := r.ListContextObjects(ctx, projectID, bstore.JudgedDir)
 	if err != nil {
@@ -75,7 +78,7 @@ func ReadJudged(ctx context.Context, r ObjectReader, projectID string) (map[stri
 				return nil, err
 			}
 			var body judgementPayload
-			if obj.PushedBy != (platstore.Pusher{}) || json.Unmarshal(obj.Data, &body) != nil {
+			if obj.PushedBy != platstore.ServerPusher() || json.Unmarshal(obj.Data, &body) != nil {
 				body.Judged = nil
 			}
 			judgementCache.Store(ck, body.Judged)
@@ -97,7 +100,7 @@ func writeJudgement(ctx context.Context, q storage.Runner, projectID string, ids
 	if err != nil {
 		return err
 	}
-	if _, err := bstore.PutContextObjectsOn(ctx, q, projectID, platstore.Pusher{}, []platstore.ContextObject{obj}); err != nil {
+	if _, err := bstore.PutContextObjectsOn(ctx, q, projectID, platstore.ServerPusher(), []platstore.ContextObject{obj}); err != nil {
 		return fmt.Errorf("termslog: record the judgement in project %s: %w", projectID, err)
 	}
 	return nil
@@ -135,7 +138,7 @@ func verdictSegment(key workspace.ProjectKey, latest string, ids []string) (plat
 // objects that record the judgement: a judgement naming each, and a verdict
 // segment naming the refused ones. It serves a store that offers no
 // transaction to judge on (RecordVerdicts). The caller stores the operations
-// first and then these objects, as the server's own (no pusher): should the
+// first and then these objects, as the server's own (platstore.ServerPusher): should the
 // second write fail, the operations stand unjudged, which folds them as
 // suggestions, never as admitted. It judges each
 // operation in its project alone; the workspace-wide rules RecordVerdicts

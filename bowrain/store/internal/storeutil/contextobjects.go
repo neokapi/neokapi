@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -52,6 +53,25 @@ func CheckContextObject(name string, data []byte) error {
 	if strings.HasPrefix(name, workspace.RemoteBlobDir) &&
 		workspace.BlobObjectName(workspace.BlobAddress(data)) != name {
 		return fmt.Errorf("%q is not the address of the bytes it holds", name)
+	}
+	return nil
+}
+
+// CheckPusher refuses a put whose pusher could make the server's authorship
+// anything but the server's own mark: a pusher that names nobody
+// (platstore.ErrUnattributedObject), a judgement any other pusher writes, and
+// a server write outside the server's segments and judgements
+// (platstore.ErrServerObject).
+func CheckPusher(name string, p platstore.Pusher) error {
+	if p.IsZero() {
+		return fmt.Errorf("%w: %s", platstore.ErrUnattributedObject, name)
+	}
+	serverName := strings.HasPrefix(name, JudgedDir) || workspace.SegmentWriter(name) == platstore.ServerWriter && strings.HasPrefix(name, workspace.RemoteLogDir)
+	switch {
+	case p.Server && (p != platstore.ServerPusher() || !serverName):
+		return fmt.Errorf("%w: %s", platstore.ErrServerObject, name)
+	case !p.Server && strings.HasPrefix(name, JudgedDir):
+		return fmt.Errorf("%w: %s", platstore.ErrServerObject, name)
 	}
 	return nil
 }

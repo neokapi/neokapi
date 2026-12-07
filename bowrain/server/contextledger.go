@@ -20,7 +20,7 @@ import (
 
 // contextLedgerWriter is the writer id the server's segments are named under
 // (workspace.SegmentName), beside the writer ids of the machines that push.
-const contextLedgerWriter = "bowrain"
+const contextLedgerWriter = platstore.ServerWriter
 
 // ErrNoContextKey reports a write to the context ledger of a project whose
 // context no push has bound to a project key yet.
@@ -113,7 +113,7 @@ var _ contextop.Log = (*contextLog)(nil)
 // token, whatever actor the client wrote. The log itself holds the operation
 // as it was pushed, so a later push of the same operation still matches it.
 func (l *contextLog) Select(ctx context.Context, q workspace.OpQuery) ([]workspace.Op, error) {
-	_, ops, pushers, err := l.cache.readPushers(ctx, l.objects, l.project)
+	_, ops, pushers, verdicts, err := l.cache.readVerdicts(ctx, l.objects, l.project)
 	if err != nil {
 		return nil, err
 	}
@@ -134,10 +134,11 @@ func (l *contextLog) Select(ctx context.Context, q workspace.OpQuery) ([]workspa
 			(q.Subject != "" && op.Subject != q.Subject) {
 			continue
 		}
-		// A verdict counts only as the server wrote it, with no pusher; a
-		// push refuses one, and one that reached the log another way is
-		// read as nothing.
-		if op.Kind == workspace.OpGateVerdict && pushers[op.ID] != (platstore.Pusher{}) {
+		// A verdict counts only as the server wrote it: an operation of a
+		// segment under the server's writer name that carries the server's
+		// mark. A push refuses one, and one that reached the log another way
+		// is read as nothing, whatever other segment repeats its id.
+		if op.Kind == workspace.OpGateVerdict && !verdicts[op.ID] {
 			continue
 		}
 		if pusher := pushers[op.ID]; pusher.UserID != "" && strings.HasPrefix(op.Kind, contextop.OpKindPrefix) {
@@ -296,7 +297,7 @@ func putJudgedApart(ctx context.Context, cos platstore.ContextObjectStore, gate 
 	if len(judgement) == 0 {
 		return nil
 	}
-	return cos.PutContextObjects(ctx, projectID, platstore.Pusher{}, judgement)
+	return cos.PutContextObjects(ctx, projectID, platstore.ServerPusher(), judgement)
 }
 
 // errUnjudged refuses to store a governed operation the review gate cannot
@@ -417,6 +418,40 @@ type projectContextLog struct {
 	// pushers names the member who pushed the segment each operation was
 	// read from, by operation id.
 	pushers map[string]platstore.Pusher
+	// verdicts names the verdicts the server wrote, by operation id
+	// (serverVerdicts).
+	verdicts map[string]bool
+}
+
+// readVerdicts is readPushers, with the ids of the verdicts the server wrote
+// itself. The maps are shared and read-only.
+func (p *projectContextLog) readVerdicts(ctx context.Context, objects platstore.ContextObjectStore, projectID string) (workspace.ProjectKey, []workspace.Op, map[string]platstore.Pusher, map[string]bool, error) {
+	key, ops, pushers, err := p.readPushers(ctx, objects, projectID)
+	if err != nil {
+		return "", nil, nil, nil, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return key, ops, pushers, p.verdicts, nil
+}
+
+// serverVerdicts names each verdict a segment the server wrote holds: a
+// segment under the server's writer name that carries the server's mark. The
+// decision is the segment's own; another segment holding the same id changes
+// nothing.
+func serverVerdicts(segments map[string]readSegment) map[string]bool {
+	out := map[string]bool{}
+	for name, seg := range segments {
+		if workspace.SegmentWriter(name) != platstore.ServerWriter || !seg.pushedBy.Server {
+			continue
+		}
+		for _, op := range seg.ops {
+			if op.Kind == workspace.OpGateVerdict {
+				out[op.ID] = true
+			}
+		}
+	}
+	return out
 }
 
 // readSegment is one segment as it was decoded, and the member who pushed it.
@@ -474,13 +509,15 @@ func (p *projectContextLog) readPushers(ctx context.Context, objects platstore.C
 		}
 	}
 	p.key, p.list, p.segments, p.ops = key, list, segments, mergeSegments(segments)
-	p.pushers = segmentPushers(segments)
+	p.pushers, p.verdicts = segmentPushers(segments), serverVerdicts(segments)
 	return key, slices.Clone(p.ops), p.pushers, nil
 }
 
-// segmentPushers names the member who pushed each operation's segment, by
-// operation id. Where two segments hold one id, the first in name order
-// names it, as mergeSegments keeps that segment's operation.
+// segmentPushers names who pushed each operation's segment, by operation id:
+// the member, or else the server or a claim token. Where two segments hold
+// one id, the first in name order that a member pushed names it, as
+// mergeSegments keeps that segment's operation; a segment no member pushed
+// names only an operation no member's segment holds.
 func segmentPushers(segments map[string]readSegment) map[string]platstore.Pusher {
 	names := make([]string, 0, len(segments))
 	for name := range segments {
@@ -488,11 +525,16 @@ func segmentPushers(segments map[string]readSegment) map[string]platstore.Pusher
 	}
 	slices.Sort(names)
 	out := map[string]platstore.Pusher{}
-	for _, name := range names {
-		seg := segments[name]
-		for _, op := range seg.ops {
-			if _, ok := out[op.ID]; !ok && seg.pushedBy.UserID != "" {
-				out[op.ID] = seg.pushedBy
+	for _, member := range []bool{true, false} {
+		for _, name := range names {
+			seg := segments[name]
+			if (seg.pushedBy.UserID != "") != member || seg.pushedBy.IsZero() {
+				continue
+			}
+			for _, op := range seg.ops {
+				if _, ok := out[op.ID]; !ok {
+					out[op.ID] = seg.pushedBy
+				}
 			}
 		}
 	}
