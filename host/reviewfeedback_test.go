@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	mttools "github.com/neokapi/neokapi/core/mt/tools"
 	"github.com/neokapi/neokapi/core/state"
 
@@ -32,6 +33,7 @@ import (
 // demo provider, with provider as the drafting step's provider.
 func feedbackProject(t *testing.T, provider string) (*App, *EnvCommand, string, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "src"), 0o755))

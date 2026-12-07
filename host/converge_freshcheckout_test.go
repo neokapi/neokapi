@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -29,6 +30,7 @@ import (
 // off, so the repo's own recipe can never be found.
 func newFreshCheckoutProject(t *testing.T) (*App, *EnvCommand, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	dir := t.TempDir()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())

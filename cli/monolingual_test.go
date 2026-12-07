@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -32,6 +33,7 @@ import (
 // off, so the repo's own recipe can never be found.
 func monolingualProject(t *testing.T) (recipe, root string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	dir := t.TempDir()
 	real, err := filepath.EvalSymlinks(dir)
 	require.NoError(t, err)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -167,7 +169,7 @@ func TestSedPrintOpsAppliesInAProject(t *testing.T) {
 // nothing into the project.
 func TestSedLocksAProjectFileWhereKapiApplyDoes(t *testing.T) {
 	root := sedProject(t)
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
+	devenvtest.DataRoot(t)
 	app := newToolboxApp(t)
 	locks := filepath.Join(DataDir(), "locks")
 

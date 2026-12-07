@@ -416,7 +416,7 @@ func (a *App) storeStamps(root string) ([]fileStamp, []string) {
 	layout := project.LayoutAt(root)
 	var stamps []fileStamp
 	var dbs []string
-	for _, dir := range []string{a.ensureProjectStores().workspaceRootFor(root), ConfigDir(), layout.LocalStateDir()} {
+	for _, dir := range []string{a.workspaceDir(), ConfigDir(), layout.LocalStateDir()} {
 		r, err := os.OpenRoot(dir)
 		if err != nil {
 			continue

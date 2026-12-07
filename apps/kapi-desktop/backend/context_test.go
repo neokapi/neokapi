@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/terms"
@@ -81,6 +82,7 @@ tone:
 // sources anywhere.
 func newContextProject(t *testing.T, app *App) (*TabInfo, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root := t.TempDir()
 
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "docs", "help"), 0o755))

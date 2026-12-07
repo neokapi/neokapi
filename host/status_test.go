@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -285,6 +286,7 @@ func TestStatus_Coverage(t *testing.T) {
 // matters, and it is identical to the ship gate's.
 func writeVerifiedGateProject(t *testing.T) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	t.Setenv("KAPI_NO_PROJECT", "")
 	root := t.TempDir()
 	recipe := `version: v1

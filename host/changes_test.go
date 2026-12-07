@@ -19,7 +19,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
-	"github.com/neokapi/neokapi/core/dataroot"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
@@ -29,6 +29,7 @@ import (
 // returns an App and the recipe.
 func changeProject(t *testing.T, item project.ContentItem, files map[string]string, edit ...func(*project.KapiProject)) (*App, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root := t.TempDir()
 	for name, body := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))
@@ -515,7 +516,7 @@ func TestChangeService_AProjectCatalogsTranslationLivesInItsTargetFile(t *testin
 // project's change service takes sit in the user's data root, outside the
 // checkout, so no commit can carry them.
 func TestChangeService_KeepsItsLockFilesOutOfACommit(t *testing.T) {
-	t.Setenv(dataroot.EnvDir, t.TempDir())
+	devenvtest.DataRoot(t)
 	item := project.ContentItem{Path: "locales/en.json"}
 	a, recipe := changeProject(t, item, map[string]string{"locales/en.json": `{"title": "Welcome"}` + "\n"})
 	root := filepath.Dir(recipe)
@@ -568,8 +569,7 @@ func newLockFiles(before, after []string) []string {
 // (commitWithin: the agent's project writes, extract output, the source
 // venue) take one lock file for one file, so the two wait for each other.
 func TestChangeLocks_AProjectChangeSetAndAProjectWriteTakeOneLock(t *testing.T) {
-	data := t.TempDir()
-	t.Setenv(dataroot.EnvDir, data)
+	data := devenvtest.DataRoot(t)
 	item := project.ContentItem{Path: "locales/en.json"}
 	a, recipe := changeProject(t, item, map[string]string{"locales/en.json": `{"title": "Welcome"}` + "\n"})
 	root := filepath.Dir(recipe)
@@ -599,8 +599,7 @@ func TestChangeLocks_AProjectChangeSetAndAProjectWriteTakeOneLock(t *testing.T) 
 // file edited through its project and edited by a change service that names
 // no project takes one lock file.
 func TestChangeLocks_OneFileInsideAndOutsideAProjectTakesOneLock(t *testing.T) {
-	data := t.TempDir()
-	t.Setenv(dataroot.EnvDir, data)
+	data := devenvtest.DataRoot(t)
 	item := project.ContentItem{Path: "locales/en.json"}
 	a, recipe := changeProject(t, item, map[string]string{"locales/en.json": `{"title": "Welcome"}` + "\n"})
 	root := filepath.Dir(recipe)

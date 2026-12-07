@@ -187,6 +187,15 @@ the kapi process environment:
   touch the real workspace or configuration. A released binary is
   not a test binary, which is why every surface that launches one (the Makefile,
   `kapi/e2e`, `harness/`) sets it.
+
+  Workspaces resolve the same way in both: one workspace per data root, shared
+  by every project an App opens there. The per-process root is shared by every
+  test in the package, so two tests whose projects have the same `name:` share
+  a context store. A test that needs an empty workspace calls
+  `devenvtest.DataRoot(t)`, which gives it a data root of its own; fixture
+  helpers call it for their tests. A test that stands for a second machine
+  calls `devenvtest.AnotherDataRoot(t)` or gives that App its own workspace
+  with `SetWorkspaceRoot`.
 - `KAPI_PLUGINS_DIR_ONLY=1` — discover plugins only from `$KAPI_PLUGINS_DIR`
   (empty → none). `XDG_DATA_HOME` alone isolates the *user* plugin root only;
   without this, an in-repo kapi still picks up Homebrew-installed plugins.

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,6 +30,7 @@ import (
 // to a throwaway dir and project discovery is off.
 func northseaCopy(t *testing.T) (recipe, root string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	src, err := filepath.Abs(filepath.Join("..", "samples", "northsea"))
 	require.NoError(t, err)
 

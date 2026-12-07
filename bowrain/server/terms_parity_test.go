@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -49,10 +51,13 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	}
 	require.NotEmpty(t, berth.ID)
 
-	// kapi: the edit through the checkout's projector, then the approval.
+	// kapi: the edit through the checkout's projector, then the approval. The
+	// App stays on this machine's workspace when the second copy below moves
+	// the test to another.
 	p := facetest.Write(t)
 	a := &host.App{}
 	a.InitRegistries()
+	a.SetWorkspaceRoot(host.DefaultWorkspaceDir())
 	t.Cleanup(a.Shutdown)
 	w, err := a.Projector(ctx, p.Root)
 	require.NoError(t, err)
@@ -76,8 +81,13 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 		document = local.Decision.Document
 	}
 
-	// The server: a second copy of the project, pushed before the edit.
+	// The server: a second copy of the project, pushed before the edit. It is
+	// a checkout on another machine, so its workspace holds none of the edit.
+	devenvtest.AnotherDataRoot(t)
 	before := facetest.Write(t)
+	b := &host.App{}
+	b.InitRegistries()
+	t.Cleanup(b.Shutdown)
 	srv, token := newTestServer(t)
 	cs := withPostgresTerms(t, srv)
 	hs := httptest.NewServer(srv.GetEcho())
@@ -96,7 +106,7 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 			ProjectID: proj.ID, Stream: "main", Digest: digest, Document: doc,
 		})
 	}))
-	pkg, _, err := a.ProjectContextPackage(ctx, before.Recipe)
+	pkg, _, err := b.ProjectContextPackage(ctx, before.Recipe)
 	require.NoError(t, err)
 	var objects []workspace.Object
 	for _, d := range pkg.Layout {

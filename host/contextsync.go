@@ -351,7 +351,7 @@ func (a *App) contextSync(ctx context.Context, layout project.Layout, info Conte
 	if err != nil || remote == nil {
 		return nil, err
 	}
-	ws, err := a.projectWorkspace(ctx, layout.Root)
+	ws, err := a.Workspace(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/change/filehome"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/history"
@@ -35,6 +36,7 @@ func newFlowProject(t *testing.T, materialize string) (*App, *EnvCommand, string
 // newFlowProjectWith is newFlowProject with the recipe changed by edit first.
 func newFlowProjectWith(t *testing.T, materialize string, edit func(*project.KapiProject)) (*App, *EnvCommand, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	dir := t.TempDir()
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())

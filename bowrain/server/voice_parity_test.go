@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -54,9 +56,9 @@ tone:
 func TestVoiceParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	ctx := t.Context()
 
-	// kapi, on a data root of its own, as every released binary runs: the
-	// context operations and the store writes share the machine's workspace.
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
+	// kapi, on a data root of its own: the context operations and the store
+	// writes share the machine's workspace.
+	devenvtest.DataRoot(t)
 	p := facetest.Write(t)
 	a := &host.App{}
 	a.InitRegistries()
@@ -91,7 +93,7 @@ func TestVoiceParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	// The server: a second copy of the project on a data root of its own,
 	// pushed before anything was decided, with the workspace's voice
 	// profiles folded from the projects' logs.
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
+	devenvtest.AnotherDataRoot(t)
 	before := facetest.Write(t)
 	b := &host.App{}
 	b.InitRegistries()

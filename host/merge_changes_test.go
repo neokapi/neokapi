@@ -14,6 +14,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -24,6 +25,7 @@ import (
 // the recipe keeps in a file of its own, and the merge task over it.
 func mergeProject(t *testing.T, files map[string]string, policy string) (*App, mergeTask) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	a, recipe := changeProject(t, project.ContentItem{
 		Path: "src/en/app.json", Format: &project.FormatSpec{Name: "json"}, Target: "src/{lang}/app.json",
 	}, files)

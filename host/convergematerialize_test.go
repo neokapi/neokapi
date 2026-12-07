@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
@@ -41,6 +42,7 @@ import (
 // one-file and a many-file project differ only in how many files exist.
 func newLoopProject(t *testing.T, sources map[string]string) (*App, *EnvCommand, string, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	dir := t.TempDir()
 	// Dogfood isolation contract (CLAUDE.md): this test runs a real converge from
 	// a cwd inside a temp dir, so pin every root it could otherwise inherit.

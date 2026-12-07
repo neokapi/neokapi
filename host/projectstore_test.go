@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -18,6 +19,7 @@ import (
 // storeRoot scaffolds a project directory the store can be opened for.
 func storeRoot(t *testing.T) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root := t.TempDir()
 	require.NoError(t, project.EnsureLayout(project.Layout{
 		Root: root, StateDir: filepath.Join(root, project.StateDirName),
@@ -334,7 +336,7 @@ func TestForgetProjectsUnder_StartsTheProjectsThereAfresh(t *testing.T) {
 func TestForgetProjectsUnder_ReachesProjectsNoStoreIsOpenOn(t *testing.T) {
 	// Both Apps resolve the one workspace the data root holds, the way the
 	// browser's engine does, and the second has opened nothing when it forgets.
-	t.Setenv(EnvDataDir, t.TempDir())
+	devenvtest.DataRoot(t)
 	ctx := t.Context()
 	parent := t.TempDir()
 	inside := filepath.Join(parent, "demo")

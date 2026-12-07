@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -288,6 +289,7 @@ func writeTermsSourceProject(t *testing.T) string {
 // where it was written: committed, bound by the recipe, and read by nobody.
 func writeUnreadTermsSourceProject(t *testing.T) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	t.Setenv("KAPI_NO_PROJECT", "")
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, project.StateDirName), 0o755))
@@ -418,6 +420,7 @@ func TestVerify_DoNotTranslateNotFlagged(t *testing.T) {
 // instead.
 func writeTermsProjectUnbound(t *testing.T, rel string) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	t.Setenv("KAPI_NO_PROJECT", "")
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "locales", "en"), 0o755))

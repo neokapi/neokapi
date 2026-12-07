@@ -149,21 +149,8 @@ func (a *App) projectLog(ctx context.Context, layout project.Layout) (*projector
 	if !w.Logged() {
 		return nil, nil, errors.New("this project's store has no workspace log")
 	}
-	ws, err := a.projectWorkspace(ctx, layout.Root)
+	ws, err := a.Workspace(ctx)
 	return w, ws, err
-}
-
-// projectWorkspace returns the workspace the project rooted at root keeps its
-// context in: the machine's workspace, or under test one of the project's own.
-func (a *App) projectWorkspace(ctx context.Context, root string) (*workspace.Workspace, error) {
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return nil, err
-	}
-	s := a.ensureProjectStores()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.workspaceAt(ctx, s.workspaceRootFor(abs))
 }
 
 // ContextFileImport reports what reading a transfer file merged.

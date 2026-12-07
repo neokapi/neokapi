@@ -20,9 +20,14 @@ import (
 // comment and a translatable string, with the reviewed translation committed.
 // comments sets `comments: true` on the item; remembered decides whether the
 // committed content memory holds the translation.
+//
+// Each project gets a data root of its own, as a fresh clone on another
+// machine would, so a second project in one test recycles nothing the first
+// one's workspace holds.
 func yamlCommentsProject(t *testing.T, comments, remembered bool) (*App, *EnvCommand, string) {
 	t.Helper()
 	dir := t.TempDir()
+	t.Setenv(EnvDataDir, t.TempDir())
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -48,7 +50,7 @@ func TestVerdict_ARefusedKeepIsASuggestionEverywhere(t *testing.T) {
 		{"manager", platauth.RoleAdmin, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("KAPI_DATA_DIR", t.TempDir())
+			devenvtest.DataRoot(t)
 			s, owner := newTestServer(t)
 			proj := gateProject(t, s)
 			hs := httptest.NewServer(s.GetEcho())
