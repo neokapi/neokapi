@@ -1173,6 +1173,24 @@
     "pickHint": "Shows the map of another project",
     "searchPlaceholder": "Find a term",
     "noTerms": "No term matches",
+    "groupBy": "Group by",
+    "axis": {
+      "product": "Product",
+      "channel": "Channel",
+      "collection": "Collection",
+      "file": "File"
+    },
+    "notSet": "Not set",
+    "noPlace": "No place",
+    "range": {
+      "between": "{{lo}}–{{hi}}",
+      "from": "{{lo}} and over",
+      "upTo": "Up to {{hi}}"
+    },
+    "unit": "In {{unit}}",
+    "wholeProject": "Whole project",
+    "filterChip": "{{axis}}: {{value}}",
+    "removeFilter": "Remove the filter {{filter}}",
     "lens": {
       "places": "Places",
       "terms": "Terms",

@@ -95,6 +95,130 @@ describe("the Explore tab", () => {
   });
 });
 
+describe("a slice of the map", () => {
+  const axes = [
+    { name: "brand", kind: "category", values: 2 },
+    { name: "product", kind: "category", values: 1 },
+    { name: "market", kind: "geo", label: "Market", values: 3 },
+    { name: "age", kind: "range", label: "Reader age", unit: "years", values: 2 },
+    { name: "lifecycle", kind: "ordered", label: "Lifecycle", values: 2 },
+    { name: "collection", kind: "structure", values: 2 },
+    { name: "file", kind: "structure", values: 4 },
+  ];
+  const health = { stale: 0, awaiting_review: 0, over_limit: 0, settled: 10 };
+  const coord = (value: string, blocks: number, extra: object = {}) => ({
+    ref: { kind: "coordinate", id: value },
+    value,
+    blocks,
+    translatable: blocks,
+    files: 1,
+    health,
+    ...extra,
+  });
+  const tilesBy: Record<string, object[]> = {
+    collection: [
+      { ...coord("Store", 30), ref: { kind: "collection", id: "Store" } },
+      { ...coord("Web", 20), ref: { kind: "collection", id: "Web" } },
+    ],
+    brand: [
+      coord("kapimart", 40, { health: { ...health, stale: 3 } }),
+      coord("bowmart", 10),
+      coord("", 5),
+    ],
+    market: [
+      coord("world", 20, { place: { name: "World", path: ["world"] } }),
+      coord("no", 15, {
+        ref: { kind: "coordinate", id: "no", label: "Norway" },
+        place: { name: "Norway", path: ["world", "europe", "northern-europe", "no"] },
+      }),
+    ],
+    age: [coord("13-17", 5), coord("18-", 45)],
+    lifecycle: [coord("preview", 5), coord("current", 45)],
+    file: [
+      {
+        ...coord("web/en/a.md", 9),
+        ref: { kind: "document", id: "web/en/a.md" },
+      },
+    ],
+  };
+  const answer = (groupBy: string, where: { axis: string; value: string }[] = []) =>
+    mapFromServer({
+      by: "axis",
+      blocks: 50,
+      unavailable: [],
+      notes: [],
+      group_by: groupBy,
+      axis: axes.find((a) => a.name === groupBy) as MapSummary["axis"],
+      where,
+      axes: axes as MapSummary["axes"],
+      tiles: (tilesBy[groupBy] ?? []) as MapSummary["tiles"],
+    });
+
+  beforeEach(() => {
+    mockMap.mockImplementation(
+      async (_s: unknown, q: { groupBy: string; where: { axis: string; value: string }[] }) =>
+        answer(q.groupBy, q.where),
+    );
+  });
+
+  it("opens on the coarsest axis that splits the project and offers every axis", async () => {
+    await render(withTestProviders(<Explore />));
+    await screen.findByTestId("explore-tile-kapimart");
+    expect(mockMap).toHaveBeenCalledWith(expect.anything(), { groupBy: "collection", where: [] });
+    expect(mockMap).toHaveBeenLastCalledWith(expect.anything(), { groupBy: "brand", where: [] });
+    expect(screen.getByTestId("explore-axis-brand")).toBeSelected();
+    expect(screen.getByText("Reader age")).toBeTruthy();
+    expect(screen.getByText("Collection")).toBeTruthy();
+    // Not set cannot be filtered on.
+    expect(screen.getByTestId("explore-tile-default")).toBeDisabled();
+    // The shelf lists what needs a look in this slice.
+    expect(screen.getByTestId("explore-look-kapimart")).toBeTruthy();
+  });
+
+  it("filters to a tapped value, groups by the next axis, and removes the filter again", async () => {
+    await render(withTestProviders(<Explore />));
+    await fireEvent.press(await screen.findByTestId("explore-tile-kapimart"));
+    await screen.findByTestId("explore-places");
+    expect(mockMap).toHaveBeenLastCalledWith(expect.anything(), {
+      groupBy: "market",
+      where: [{ axis: "brand", value: "kapimart" }],
+    });
+    expect(screen.getByText("Brand: kapimart")).toBeTruthy();
+    // A geo axis draws its places grouped under the places that hold them.
+    expect(screen.getByText("World › Europe › Northern europe")).toBeTruthy();
+    expect(screen.getByTestId("explore-tile-no")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("explore-filter-brand"));
+    await waitFor(() =>
+      expect(mockMap).toHaveBeenLastCalledWith(expect.anything(), { groupBy: "market", where: [] }),
+    );
+    expect(screen.queryByTestId("explore-filters")).toBeNull();
+  });
+
+  it("draws an ordered axis as a sequence and a range as bands", async () => {
+    await render(withTestProviders(<Explore />));
+    await fireEvent.press(await screen.findByTestId("explore-axis-lifecycle"));
+    await screen.findByTestId("explore-sequence");
+    expect(screen.getByText("preview")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("explore-axis-age"));
+    await screen.findByTestId("explore-bands");
+    expect(screen.getByText("13–17")).toBeTruthy();
+    expect(screen.getByText("18 and over")).toBeTruthy();
+    expect(screen.getByText("In years")).toBeTruthy();
+  });
+
+  it("opens a file's page from a file tile", async () => {
+    await render(withTestProviders(<Explore />));
+    await fireEvent.press(await screen.findByTestId("explore-axis-file"));
+    await fireEvent.press(await screen.findByTestId("explore-tile-web/en/a.md"));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/explore/[ws]/[project]/node",
+      params: { ws: "ws", project: "p", ref: "document:web/en/a.md", label: "" },
+    });
+  });
+});
+
 describe("a block's page", () => {
   const block: NeighboursAnswer = neighboursFromServer({
     subject: {

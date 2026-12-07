@@ -1,15 +1,19 @@
 // Explore: the project's map. The project is the one the person last opened,
 // shared with the Activity tab, and the button at the top picks another. A
 // search finds a term by its wording. The lens chips choose what the map
-// shows; Places, the points of the project (product × channel), is the one
-// built. The map's tiles are sized by blocks and outlined by state, and the
-// "Needs a look" shelf lists the places with anything over a limit or stale,
-// most pressing first. Tapping a tile or a card opens that place's page.
+// shows; Places is the one built. "Group by" picks the axis the map's tiles
+// are the values of (brand, market, collection, file, any axis the project's
+// files sit on), and tapping a tile filters to its value and groups by the
+// next axis; the trail above the map holds the filters. The tiles are sized
+// by blocks and outlined by state, and the "Needs a look" shelf lists the
+// tiles of the slice with anything over a limit or stale, most pressing
+// first. A file's tile opens its page. A server older than slices answers
+// with the map of points, drawn as before, where a tile opens its place.
 import type { Concept, MapTile } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -33,7 +37,23 @@ import {
 import { Chip, KindIcon } from "../../../components/explore/parts";
 import { QueryState } from "../../../components/List";
 import { ProjectButton } from "../../../components/ProjectPicker";
-import { needsALook, openNode, tileRef, useExploreMap, useTermSearch } from "../../../lib/explore";
+import {
+  AxisPicker,
+  BandsView,
+  FilterTrail,
+  PlaceGroupsView,
+  SequenceView,
+  SLICE_MIN_SHARE,
+  valueName,
+} from "../../../components/explore/SliceViews";
+import {
+  needsALook,
+  openNode,
+  tileRef,
+  useExploreSlice,
+  useTermSearch,
+} from "../../../lib/explore";
+import { defaultGroup, isSlice, tapTile, type SliceFilter } from "../../../lib/slice";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { useRecentProject, type RecentProject } from "../../../lib/recentProject";
 import { tileTone } from "@neokapi/context-explorer/explore/model.ts";
@@ -144,11 +164,10 @@ function TermSearch({ recent }: { recent: RecentProject }) {
 }
 
 /** A place in the "Needs a look" shelf: its name, its state and its counts. */
-function LookCard({ tile, onOpen }: { tile: MapTile; onOpen: () => void }) {
+function LookCard({ tile, name, onOpen }: { tile: MapTile; name: string; onOpen: () => void }) {
   const { t } = useTranslation();
   const c = useToneColors();
   const tone = tileTone(tile);
-  const name = tileName(tile, t("explore.projectDefault"));
   const h = tile.health ?? {};
   const counts = [
     h.over_limit ? t("explore.overLimitCount", { count: h.over_limit }) : null,
@@ -180,17 +199,41 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
   const qc = useQueryClient();
   const { width } = useWindowDimensions();
   const scope = { workspace: recent.ws, project: recent.project };
-  const map = useExploreMap(scope);
+  const [groupBy, setGroupBy] = useState<string | undefined>();
+  const [filters, setFilters] = useState<SliceFilter[]>([]);
+  const map = useExploreSlice(scope, groupBy, filters);
   const pull = usePullRefresh(() =>
     qc.invalidateQueries({ queryKey: ["explore-map", recent.ws, recent.project] }),
   );
-  const look = needsALook(map.data);
-  const tiles = map.data?.tiles ?? [];
+  const data = map.data;
+  const slice = isSlice(data) ? data : undefined;
+  // The first answer names the axes; the map opens on the coarsest that
+  // splits the project.
+  const opening = slice && groupBy === undefined ? defaultGroup(slice.axes) : undefined;
+  useEffect(() => {
+    if (opening !== undefined && opening !== slice?.group_by) setGroupBy(opening);
+  }, [opening, slice?.group_by]);
+  const look = needsALook(data);
+  const tiles = data?.tiles ?? [];
   const mapWidth = width - 32;
+  const mapHeight = Math.round(mapWidth * 0.8);
+  const nameOf = (tile: MapTile) =>
+    slice ? valueName(tile, slice.axis, t) : tileName(tile, t("explore.projectDefault"));
+  const action = (tile: MapTile) => (slice ? tapTile(slice, filters, tile, nameOf(tile)) : null);
+  const isDisabled = (tile: MapTile) => action(tile)?.kind === "none";
   const open = (tile: MapTile) => {
-    const ref = tileRef(tile);
+    const a = action(tile);
+    if (a?.kind === "filter") {
+      setFilters(a.filters);
+      setGroupBy(a.groupBy);
+      return;
+    }
+    const ref = a?.kind === "open" ? a.ref : a ? undefined : tileRef(tile);
     if (ref) openNode(recent.ws, recent.project, ref);
   };
+  const draw = { tiles, width: mapWidth, height: mapHeight, nameOf, onOpen: open, isDisabled };
+  const kind = slice?.axis?.kind ?? "category";
+  const settling = map.isPlaceholderData || (opening !== undefined && opening !== slice?.group_by);
 
   return (
     <ScrollView
@@ -208,19 +251,50 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
       />
       <TermSearch recent={recent} />
       <Lenses />
-      {map.data ? (
+      {slice ? (
+        <AxisPicker
+          axes={slice.axes}
+          selected={groupBy ?? slice.group_by}
+          onSelect={(axis) => setGroupBy(axis)}
+        />
+      ) : null}
+      {slice ? (
+        <FilterTrail
+          filters={filters}
+          axes={slice.axes}
+          onRemove={(axis) => setFilters(filters.filter((f) => f.axis !== axis))}
+          onClear={() => setFilters([])}
+        />
+      ) : null}
+      {data ? (
         <>
           {tiles.length === 0 ? (
             <Text className="text-muted-foreground px-5 text-base">{t("explore.emptyMap")}</Text>
           ) : (
-            <View className="gap-2">
+            <View
+              className="gap-2"
+              style={{ opacity: settling ? 0.5 : 1 }}
+              pointerEvents={settling ? "none" : "auto"}
+            >
+              {slice?.axis?.unit ? (
+                <Text className="text-muted-foreground px-5 text-sm">
+                  {t("explore.unit", { unit: slice.axis.unit })}
+                </Text>
+              ) : null}
               <View className="px-4">
-                <ExploreMap
-                  tiles={tiles}
-                  width={mapWidth}
-                  height={Math.round(mapWidth * 0.8)}
-                  onOpen={open}
-                />
+                {kind === "ordered" ? (
+                  <SequenceView {...draw} />
+                ) : kind === "range" ? (
+                  <BandsView {...draw} />
+                ) : kind === "geo" ? (
+                  <PlaceGroupsView {...draw} />
+                ) : (
+                  <ExploreMap
+                    {...draw}
+                    nameOf={slice ? nameOf : undefined}
+                    minShare={slice ? SLICE_MIN_SHARE : undefined}
+                  />
+                )}
               </View>
               <MapLegend />
             </View>
@@ -244,7 +318,12 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
                 testID="explore-look"
               >
                 {look.map((tile) => (
-                  <LookCard key={tile.ref.id} tile={tile} onOpen={() => open(tile)} />
+                  <LookCard
+                    key={`${tile.ref.kind}:${tile.ref.id}`}
+                    tile={tile}
+                    name={nameOf(tile)}
+                    onOpen={() => open(tile)}
+                  />
                 ))}
               </ScrollView>
             )}
