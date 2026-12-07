@@ -12,9 +12,9 @@ import (
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
-	"github.com/neokapi/neokapi/core/id"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
@@ -351,16 +351,18 @@ func (b *profileBinder) upsert(ctx context.Context, name string, existing, pushe
 	if existing == nil {
 		now := time.Now().UTC()
 		created := *pushed
-		created.ID = id.New()
+		created.ID = voicewrite.ProfileSlug(name)
 		created.Name = name
 		created.Scope = b.workspaceID
 		created.Version = 1
 		created.CreatedAt = now
 		created.UpdatedAt = now
 		created.CreatedBy = b.actorID
-		if _, err := voicewrite.Apply(ctx, b.voice, b.ledger, b.write(nil, &created, recorded)); err != nil {
+		if _, err := voicewrite.Apply(ctx, platvoice.In(b.voice, b.workspaceID), b.ledger, b.write(nil, &created, recorded)); err != nil {
 			return "", err
 		}
+		// A write the review gate refused binds the id the profile takes once
+		// a person keeps it.
 		return created.ID, nil
 	}
 

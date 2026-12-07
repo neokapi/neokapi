@@ -22,7 +22,7 @@ import (
 // evidence to classify pending targets consistently with the server.
 
 // pendingFrBlock builds a translatable block whose fr target is a pending
-// draft — a candidate for both the queue and the bulk approve-passing pass.
+// draft: a candidate for both the queue and the bulk approve-passing pass.
 func pendingFrBlock(id, source, frTarget string) *model.Block {
 	b := &model.Block{ID: id, Translatable: true}
 	b.SetSourceText(source)
@@ -93,7 +93,7 @@ func TestPendingReview_EntriesCarryTermAndVoiceEvidence(t *testing.T) {
 	// A profile with a raised bar, bound to the project so it governs fr, and two
 	// scores against it: one below the bar, one above. A scored block carries its
 	// score against the bar, and an unscored one carries the bar alone.
-	profile := &coreprofile.VoiceProfile{ID: "p-queue", Scope: wsID, Name: "Queue Voice", MinScore: 90}
+	profile := &coreprofile.VoiceProfile{ID: "queue-voice", Scope: wsID, Name: "Queue Voice", MinScore: 90}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	bindVoiceProfile(t, s, projID, profile.ID)
 	lowID, okID := ids["Save the app"], ids["Close the app"]
@@ -143,7 +143,7 @@ func TestPendingReview_EntriesCarryTermAndVoiceEvidence(t *testing.T) {
 		proj, err := s.ContentStore.GetProject(ctx, projID)
 		require.NoError(t, err)
 		gate := s.resolveTermGate(ctx, proj, "main", wsID)
-		scores := latestVoiceScores(ctx, s.VoiceStore, projID, "main")["fr"]
+		scores := latestVoiceScores(ctx, s.projectVoice(ctx, projID), projID, "main")["fr"]
 
 		for _, e := range page.Entries {
 			block := storedBlockByID(t, s, projID, e.BlockID)
@@ -183,7 +183,7 @@ func TestPendingReview_NotGovernedIsNotCompliant(t *testing.T) {
 // of the contract: the response reports WHICH bar each excluded target missed,
 // in the same three-way vocabulary the queue entries carry, so the preview and
 // the outcome speak the same language. A target missing two bars is counted
-// once, against the first — the three reasons sum to the skipped count.
+// once, against the first, the three reasons sum to the skipped count.
 func TestApprovePassing_SkipsAreNamedByTheBarTheyMissed(t *testing.T) {
 	s, wsID, userID := newRecheckHarness(t)
 	ctx := context.Background()
@@ -197,7 +197,7 @@ func TestApprovePassing_SkipsAreNamedByTheBarTheyMissed(t *testing.T) {
 	require.NoError(t, err)
 	seedTermUnificationConcepts(t, tb)
 
-	profile := &coreprofile.VoiceProfile{ID: "p-bulk", Scope: wsID, Name: "Bulk Voice", MinScore: 90}
+	profile := &coreprofile.VoiceProfile{ID: "bulk-voice", Scope: wsID, Name: "Bulk Voice", MinScore: 90}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	bindVoiceProfile(t, s, projID, profile.ID)
 	score := func(blockID string, value int) {
@@ -275,7 +275,7 @@ func TestApprovePassing_NeverApprovesUnscoredVoice(t *testing.T) {
 		pendingFrBlock("b1", "Hello", "Bonjour"),
 		pendingFrBlock("b2", "Goodbye", "Au revoir"),
 	})
-	profile := &coreprofile.VoiceProfile{ID: "p-unscored", Scope: wsID, Name: "Unscored Voice", MinScore: 80}
+	profile := &coreprofile.VoiceProfile{ID: "unscored-voice", Scope: wsID, Name: "Unscored Voice", MinScore: 80}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	bindVoiceProfile(t, s, projID, profile.ID)
 

@@ -651,7 +651,7 @@ func (s *Server) planCoordinatesOf(ctx context.Context, proj *platstore.Project,
 			if !seen {
 				name = id
 				if s.VoiceStore != nil {
-					if p, err := s.VoiceStore.GetProfile(ctx, id); err == nil && p != nil && p.Name != "" {
+					if p, err := s.voiceIn(proj.WorkspaceID).GetProfile(ctx, id); err == nil && p != nil && p.Name != "" {
 						name = p.Name
 					}
 				}

@@ -57,7 +57,7 @@ func newContextProject(t *testing.T, ctx context.Context, deps *WorkerDeps, proj
 
 // TestReconcileContext_CreatesCollectionWithGovernance is the base case: a
 // declared collection becomes a row, and the governance resolved for its point
-// is written into the two keys core/profile reads it from — so the collection
+// is written into the two keys core/profile reads it from, so the collection
 // is not merely recorded but actually governs.
 func TestReconcileContext_CreatesCollectionWithGovernance(t *testing.T) {
 	deps := newContextTestDeps(t)
@@ -89,7 +89,8 @@ func TestReconcileContext_CreatesCollectionWithGovernance(t *testing.T) {
 	require.NotEmpty(t, profileID, "the resolved profile id must be bound on the collection")
 	assert.Equal(t, "docs", col.ConnectorConfig[coreprofile.PropertyChannel])
 
-	stored, err := deps.VoiceStore.GetProfile(ctx, profileID)
+	assert.Equal(t, "acme-voice", profileID, "a profile id is its name slug")
+	stored, err := voicestore.In(deps.VoiceStore, "ws1").GetProfile(ctx, profileID)
 	require.NoError(t, err)
 	assert.Equal(t, "Acme Voice", stored.Name)
 	assert.Equal(t, "neutral", stored.Tone.Formality)
@@ -97,7 +98,7 @@ func TestReconcileContext_CreatesCollectionWithGovernance(t *testing.T) {
 
 // TestReconcileContext_DoublePushIsIdempotent is the property the whole
 // content-hash column exists for. Pushing the same recipe twice must produce
-// one row and leave it untouched the second time — a row rewritten with
+// one row and leave it untouched the second time, a row rewritten with
 // identical values would churn UpdatedAt and make "when did this collection
 // last change?" unanswerable.
 func TestReconcileContext_DoublePushIsIdempotent(t *testing.T) {
@@ -227,7 +228,7 @@ func TestReconcileContext_WorkspaceOwnedIsNotReported(t *testing.T) {
 
 // TestReconcileContext_DeclaringClaimsAWorkspaceCollection pins what happens
 // when both sides name the same collection: declaring it in kapi.yaml claims
-// it, so ownership — the field every later refusal is keyed on — flips to the
+// it, so ownership, the field every later refusal is keyed on, flips to the
 // recipe.
 func TestReconcileContext_DeclaringClaimsAWorkspaceCollection(t *testing.T) {
 	deps := newContextTestDeps(t)

@@ -683,6 +683,10 @@ func NewServer(cfg Config) *Server {
 		}
 	}
 
+	// Profiles kept under server ids before profile ids were name slugs move
+	// into the projects' logs (voicelog.SeedAll).
+	s.seedLegacyVoice()
+
 	// Always provide a platform settings service; env-only (no persistence) when
 	// no DB store initialized, so every reader can call it unconditionally.
 	if s.PlatformConfig == nil {
@@ -1816,6 +1820,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/voice-profiles/:id/check", s.HandleCheckVoice, aiLimit)
 	g.POST("/voice-profiles/from-starter", s.HandleCreateFromStarter)
 	g.POST("/voice-profiles/upsert", s.HandleUpsertVoiceProfile)
+	g.POST("/voice-profiles/rebuild", s.HandleRebuildVoice)
 	g.GET("/voice-profiles/suggested-rules", s.HandleGetSuggestedRules)
 	g.GET("/voice-profiles/:id/candidates", s.HandleListCandidates)
 	g.POST("/voice-profiles/:id/promote-rule", s.HandlePromoteSuggestedRule)
@@ -1927,6 +1932,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	s.registerContextNavRoutes(g)
 	s.registerPinnedRoutes(g)
 	s.registerTermsSuggestionRoutes(g)
+	s.registerVoiceSuggestionRoutes(g)
 	// Decide: the questions about a project's suggestions, answered by a
 	// member, and the workspace's queue of them.
 	s.registerRulesDecideRoutes(g)

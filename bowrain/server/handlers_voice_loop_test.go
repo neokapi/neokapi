@@ -62,7 +62,7 @@ func TestVoiceLoop_EndToEnd(t *testing.T) {
 	const wsID = "ws-loop-e2e"
 	const wsSlug = "loop-e2e"
 	const userID = "u-loop-e2e"
-	profile := &coreprofile.VoiceProfile{ID: "p-loop-e2e", Scope: wsID, Name: "Loop E2E"}
+	profile := &coreprofile.VoiceProfile{ID: "loop-e2e", Scope: wsID, Name: "Loop E2E"}
 	require.NoError(t, srv.VoiceStore.CreateProfile(ctx, profile))
 
 	// correct posts a correction through the handler and returns the decoded body.
@@ -142,7 +142,7 @@ func TestVoiceLoop_EndToEnd(t *testing.T) {
 	require.Len(t, rules, 1)
 	assert.Equal(t, "utilize", rules[0].Term)
 	assert.Equal(t, "use", rules[0].Replacement)
-	d, err := srv.VoiceStore.GetRuleDecision(ctx, profile.ID, "utilize")
+	d, err := srv.voiceIn(wsID).GetRuleDecision(ctx, profile.ID, "utilize")
 	require.NoError(t, err)
 	require.NotNil(t, d)
 	assert.Equal(t, coreprofile.RuleDecisionPromoted, d.Status)
@@ -161,7 +161,7 @@ func TestVoiceLoop_EndToEnd(t *testing.T) {
 	assert.Equal(t, coreprofile.RuleDecisionRejected, hist.Status)
 
 	// ── progressive autonomy → auto-promote at threshold ───────────────
-	got, err := srv.VoiceStore.GetProfile(ctx, profile.ID)
+	got, err := srv.voiceIn(wsID).GetProfile(ctx, profile.ID)
 	require.NoError(t, err)
 	got.Autonomy = coreprofile.AutonomyConfig{AutoPromoteAtCount: 2}
 	require.NoError(t, updateVoiceProfileAt(ctx, t, srv, got))
@@ -169,7 +169,7 @@ func TestVoiceLoop_EndToEnd(t *testing.T) {
 	assert.Nil(t, first["auto_promoted"], "one correction is below the threshold")
 	second := correct("synergy", "teamwork")
 	assert.Equal(t, "synergy", second["auto_promoted"], "second correction crosses the threshold and auto-promotes")
-	d, err = srv.VoiceStore.GetRuleDecision(ctx, profile.ID, "synergy")
+	d, err = srv.voiceIn(wsID).GetRuleDecision(ctx, profile.ID, "synergy")
 	require.NoError(t, err)
 	require.NotNil(t, d)
 	assert.Equal(t, coreprofile.RuleDecisionPromoted, d.Status)
@@ -183,7 +183,7 @@ func TestPhase4_VoiceRuleDemote(t *testing.T) {
 	srv := setupVoiceLoopServer(t)
 	e := srv.GetEcho()
 	ctx := context.Background()
-	profile := &coreprofile.VoiceProfile{ID: "p-demote", Scope: "ws-d", Name: "D"}
+	profile := &coreprofile.VoiceProfile{ID: "d", Scope: "ws-d", Name: "D"}
 	require.NoError(t, srv.VoiceStore.CreateProfile(ctx, profile))
 
 	changed, _, _, err := srv.promoteRuleToTerms(ctx, "d", "ws-d",
@@ -214,7 +214,7 @@ func TestVoiceLoop_EvaluateBlastRadius(t *testing.T) {
 	ctx := context.Background()
 
 	const wsID = "ws-blast"
-	profile := &coreprofile.VoiceProfile{ID: "p-blast", Scope: wsID, Name: "Blast"}
+	profile := &coreprofile.VoiceProfile{ID: "blast", Scope: wsID, Name: "Blast"}
 	require.NoError(t, srv.VoiceStore.CreateProfile(ctx, profile))
 
 	const projectID = "proj-blast"

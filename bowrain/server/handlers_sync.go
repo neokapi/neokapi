@@ -980,7 +980,7 @@ func (s *Server) pullContextEntries(ctx context.Context, projectID, stream strin
 			name, cached := profileNames[pid]
 			if !cached {
 				if s.VoiceStore != nil {
-					if p, perr := s.VoiceStore.GetProfile(ctx, pid); perr == nil && p != nil {
+					if p, perr := s.projectVoice(ctx, projectID).GetProfile(ctx, pid); perr == nil && p != nil {
 						name = p.Name
 					}
 				}

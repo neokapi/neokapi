@@ -27,7 +27,7 @@ func TestHandleCheckVoice_WholeWordAndConceptID(t *testing.T) {
 	e := srv.GetEcho()
 	ctx := context.Background()
 
-	profile := &coreprofile.VoiceProfile{ID: "p-check", Scope: "ws-check", Name: "Check"}
+	profile := &coreprofile.VoiceProfile{ID: "check", Scope: "ws-check", Name: "Check"}
 	require.NoError(t, srv.VoiceStore.CreateProfile(ctx, profile))
 	tb, err := srv.wsStores.getTerms(t.Context(), "check")
 	require.NoError(t, err)
@@ -75,9 +75,9 @@ func TestGetSuggestedRules_BackfillsConceptID(t *testing.T) {
 	ctx := context.Background()
 	const wsID = "ws-concept-backfill"
 
-	profile := &coreprofile.VoiceProfile{ID: "p-backfill", Scope: wsID, Name: "Backfill"}
+	profile := &coreprofile.VoiceProfile{ID: "backfill", Scope: wsID, Name: "Backfill"}
 	require.NoError(t, srv.VoiceStore.CreateProfile(ctx, profile))
-	require.NoError(t, srv.VoiceStore.RecordRuleDecision(ctx, &coreprofile.RuleDecision{
+	require.NoError(t, srv.voiceIn(wsID).RecordRuleDecision(ctx, &coreprofile.RuleDecision{
 		ProfileID: profile.ID, Term: "utilize", Replacement: "use",
 		Status: coreprofile.RuleDecisionPromoted, ConceptID: "c-utilize",
 		DecidedAt: time.Now().UTC(),
@@ -85,14 +85,14 @@ func TestGetSuggestedRules_BackfillsConceptID(t *testing.T) {
 
 	// A concept-backed promotion that was later demoted keeps its concept on the
 	// durable decision even though the live profile no longer carries the term.
-	require.NoError(t, srv.VoiceStore.RecordRuleDecision(ctx, &coreprofile.RuleDecision{
+	require.NoError(t, srv.voiceIn(wsID).RecordRuleDecision(ctx, &coreprofile.RuleDecision{
 		ProfileID: profile.ID, Term: "legacy", Replacement: "current",
 		Status: coreprofile.RuleDecisionPromoted, ConceptID: "c-legacy",
 		DecidedAt: time.Now().UTC(),
 	}))
 
 	store := func(term, repl string) {
-		require.NoError(t, srv.VoiceStore.StoreCorrection(ctx, &coreprofile.Correction{
+		require.NoError(t, srv.voiceIn(wsID).StoreCorrection(ctx, &coreprofile.Correction{
 			ProfileID: profile.ID, Dimension: coreprofile.DimensionVocabulary,
 			OriginalText: term, CorrectedText: repl, CorrectedBy: "u1",
 		}))

@@ -131,7 +131,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		locales = append(locales, loc)
 	}
 
-	scores := latestVoiceScores(ctx, s.VoiceStore, pid, stream)
+	scores := latestVoiceScores(ctx, s.projectVoice(ctx, pid), pid, stream)
 	// The same terminology gate the dashboard ship/compliant pass uses, resolved
 	// once (workspace terms snapshot + per-locale voice profile): a pending
 	// draft that uses a forbidden term or misses a mandated one is non-compliant and

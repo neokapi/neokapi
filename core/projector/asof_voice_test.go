@@ -44,3 +44,29 @@ func TestVoiceProfilesAsOfIsTheStoreTheProjectorWrote(t *testing.T) {
 	assert.Equal(t, coreprofile.RenderVoiceGuideCompact(held), coreprofile.RenderVoiceGuideCompact(whole["house"]),
 		"the guidance every producer renders")
 }
+
+// FoldVoice keeps each held profile's revisions, oldest first, and names the
+// operation that removed a profile the log no longer holds.
+func TestFoldVoiceKeepsTheRevisionsAndTheRemovals(t *testing.T) {
+	p, ws, _ := open(t)
+	ctx := t.Context()
+	vc := p.Voice()
+
+	require.NoError(t, vc.CreateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain."}))
+	require.NoError(t, vc.CreateProfile(ctx, &coreprofile.VoiceProfile{ID: "promo", Name: "Promo", Description: "Bright."}))
+	require.NoError(t, vc.UpdateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain."}))
+	require.NoError(t, vc.UpdateProfile(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Plain and direct."}))
+	require.NoError(t, vc.DeleteProfile(ctx, "promo"))
+
+	fold, err := projector.FoldVoice(ctx, ws, key, time.Time{})
+	require.NoError(t, err)
+	history := fold.History["house"]
+	require.Len(t, history, 2, "a put the store holds word for word is no revision")
+	assert.Equal(t, 1, history[0].Profile.Version)
+	assert.Equal(t, "Plain.", history[0].Profile.Description)
+	assert.Equal(t, 2, history[1].Profile.Version)
+	assert.Same(t, fold.Profiles["house"], history[1].Profile)
+	assert.NotEmpty(t, history[1].Op)
+	assert.NotContains(t, fold.History, "promo")
+	assert.NotEmpty(t, fold.Removed["promo"])
+}

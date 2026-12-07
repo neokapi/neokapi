@@ -66,7 +66,10 @@ starter packs and the voice store. A profile holds:
   base profile in that order. A channel's or persona's tone and style replace
   the resolved ones; none of them carries word rules or constraints.
 
-A stored profile carries versions and named tags. On a server it also carries a
+A stored profile carries versions and named tags. Its id is its name slug
+(`profile.Slug`), in a checkout and on a server alike, so a rename moves the
+profile to a new id. A server keys profiles by workspace and slug, and its rows
+are what the projects' logs fold to. On a server a profile also carries a
 revision: a write or a delete names the revision it read and is refused when
 the profile has moved since. Every write records one context operation
 ([C-11](c-11-context-operations.md)). `VoiceProfile.Fingerprint` digests

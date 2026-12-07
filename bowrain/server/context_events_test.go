@@ -216,7 +216,7 @@ func TestContextEvents_DecideIsRecorded_Postgres(t *testing.T) {
 // activity recorder files a context_change row for each.
 func TestContextEvents_VoiceDecisionsAreRecorded_Postgres(t *testing.T) {
 	srv, base, token := contextEventsServer(t)
-	profile := &coreprofile.VoiceProfile{ID: "p-context-events", Scope: "test-ws", Name: "Docs"}
+	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: "test-ws", Name: "Docs"}
 	require.NoError(t, srv.VoiceStore.CreateProfile(t.Context(), profile))
 	route := base + "/api/v1/test/voice-profiles/" + profile.ID
 
@@ -226,7 +226,7 @@ func TestContextEvents_VoiceDecisionsAreRecorded_Postgres(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, string(body))
 	status, body = rawRequest(t, http.MethodPost, route+"/demote-rule", token, []byte(`{"term":"leverage"}`))
 	require.Equal(t, http.StatusOK, status, string(body))
-	status, body = rawRequest(t, http.MethodPut, route, token, []byte(withBaseRevision(t, `{"name":"Docs voice"}`, voiceRevisionOf(t, srv, profile.ID))))
+	status, body = rawRequest(t, http.MethodPut, route, token, []byte(withBaseRevision(t, `{"name":"Docs","description":"Docs voice"}`, voiceRevisionOf(t, srv, profile.Scope, profile.ID))))
 	require.Equal(t, http.StatusOK, status, string(body))
 
 	cases := []struct {

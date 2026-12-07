@@ -28,11 +28,11 @@ import (
 )
 
 // newRecheckHarness builds a Postgres-backed Server wired for the RV-E review
-// re-check: content/auth/task/convergence-run stores, a channel event bus, a
-// Postgres voice store, an in-memory workspace terms, the convergence
-// orchestrator with the review-completion subscription (so a wrongful
-// review.completed WOULD start a run — letting the tests assert RV-E starts
-// none), and the RV-E re-check subscription itself. It seeds a workspace with an
+// re-check. It has content, auth, task and convergence-run stores, a channel
+// event bus, a Postgres voice store and an in-memory workspace terms. It has the
+// convergence orchestrator with the review-completion subscription, so a
+// wrongful review.completed WOULD start a run and the tests can assert RV-E
+// starts none, and the RV-E re-check subscription itself. It seeds a workspace with an
 // owner and default role templates and returns the server, the workspace id, and
 // the owner user id.
 func newRecheckHarness(t *testing.T) (*Server, string, string) {
@@ -134,7 +134,7 @@ func awaitRecheck(t *testing.T, s *Server, eventID string) error {
 	}
 }
 
-// reviewedBlock builds a translatable block whose fr target is already reviewed —
+// reviewedBlock builds a translatable block whose fr target is already reviewed,
 // the "approved before the term was marked" starting point RV-E reacts to.
 // A person rewrites a translation while the recheck sweeps the project: the
 // recheck judged the wording it read, so its demotion lands only on wording it
@@ -175,7 +175,7 @@ func reviewedBlock(id, source, frTarget string) *model.Block {
 	return b
 }
 
-// frPendingCount is the block-derived pending-review count for fr — the review
+// frPendingCount is the block-derived pending-review count for fr, the review
 // queue's truth (targetPendingReview), which RV-E's demotions must move.
 func frPendingCount(t *testing.T, s *Server, projID string) int {
 	t.Helper()
@@ -217,8 +217,8 @@ func openFrReviewTasks(t *testing.T, s *Server, wsID, projID string) int {
 // awaitFrReviewTasks waits for the fr review queue to hold want open tasks.
 //
 // The demotion and the review task are written by two INDEPENDENT subscribers
-// of the same event — the re-check writes the block, the automation engine
-// writes the task — so having watched the demotion land says nothing about the
+// of the same event, the re-check writes the block, the automation engine
+// writes the task, so having watched the demotion land says nothing about the
 // task. Reading the queue the instant the block flips is a race the test loses
 // under load; give the second subscriber its own chance to arrive.
 func awaitFrReviewTasks(t *testing.T, s *Server, wsID, projID string, want int) {
@@ -243,8 +243,8 @@ func awaitFrReviewTasks(t *testing.T, s *Server, wsID, projID string, want int) 
 }
 
 // TestReviewRecheck_ConceptForbiddenTermDemotesAndRequeues (RV-E) is the required
-// end-to-end proof: a governed project with two APPROVED (reviewed) fr targets —
-// one that will violate a term, one that stays clean — has a concept marked with a
+// end-to-end proof: a governed project with two APPROVED (reviewed) fr targets,
+// one that will violate a term, one that stays clean, has a concept marked with a
 // forbidden fr term. The resulting concept event pulls exactly the violating
 // target back to draft and re-queues fr for review, leaves the conforming target
 // alone, moves the block-derived pending count 0 → 1, and starts NO convergence
@@ -370,7 +370,7 @@ func TestReviewRecheck_ConceptLeavesUngovernedLanguageAlone(t *testing.T) {
 // TestReviewRecheck_ConceptMandatedTermAbsenceDemotesAndRequeues (RV-F) is the
 // complementary end-to-end proof for the terminology-ABSENCE direction: a governed
 // project with two APPROVED (reviewed) fr targets whose sources both use a
-// concept — one target uses the mandated fr rendering, one does not — has that
+// concept, one target uses the mandated fr rendering, one does not, has that
 // concept given a preferred fr term. The resulting concept event pulls exactly
 // the target that FAILS term-check (missing the mandated rendering) back to
 // draft, leaves the conforming one alone, moves the pending count 0 → 1, creates
@@ -440,10 +440,10 @@ func TestReviewRecheck_ConceptMandatedTermAbsenceDemotesAndRequeues(t *testing.T
 }
 
 // TestReviewRecheck_RulePromotionScopedToPromotedTerm (RV-E) proves the brand
-// rule path: promoting a forbidden vocabulary rule demotes an approved target that
-// contains the JUST-promoted term, while a target that only trips an OLDER rule is
-// left alone — the re-check is scoped to the promoted term, so a promotion does
-// not retroactively churn every pre-existing violation.
+// rule path. Promoting a forbidden vocabulary rule demotes an approved target that
+// contains the JUST-promoted term. A target that only trips an OLDER rule is left
+// alone: the re-check is scoped to the promoted term, so a promotion does not
+// retroactively churn every pre-existing violation.
 func TestReviewRecheck_RulePromotionScopedToPromotedTerm(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)
 	ctx := context.Background()
@@ -451,7 +451,7 @@ func TestReviewRecheck_RulePromotionScopedToPromotedTerm(t *testing.T) {
 	// Two forbidden terms in the workspace terms store: "ancien" (old) and
 	// "utiliser" (just promoted). Both are enforced rules, but only "utiliser" is
 	// being promoted now.
-	profile := &coreprofile.VoiceProfile{ID: "p-rc", Name: "RC Voice", Scope: wsID}
+	profile := &coreprofile.VoiceProfile{ID: "rc-voice", Name: "RC Voice", Scope: wsID}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)

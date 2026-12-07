@@ -61,7 +61,7 @@ func TestVoiceUpsert_CreateThenIdempotentRepush(t *testing.T) {
 	assert.Equal(t, res.Profile.ID, res2.Profile.ID, "re-push must match the existing profile by name")
 	assert.Equal(t, 1, res2.Profile.Version, "an unchanged re-push must not bump the version")
 
-	versions, err := srv.VoiceStore.ListProfileVersions(ctx, res.Profile.ID)
+	versions, err := srv.voiceIn(wsID).ListProfileVersions(ctx, res.Profile.ID)
 	require.NoError(t, err)
 	assert.Empty(t, versions, "an unchanged re-push must not archive a snapshot")
 }
@@ -84,7 +84,7 @@ func TestVoiceUpsert_NewVersionPreservesServerEdits(t *testing.T) {
 	profileID := res.Profile.ID
 
 	// A server-side edit: a reviewer refines the description → v2 (v1 archived).
-	live, err := srv.VoiceStore.GetProfile(ctx, profileID)
+	live, err := srv.voiceIn(wsID).GetProfile(ctx, profileID)
 	require.NoError(t, err)
 	live.Description = "Refined on the server."
 	require.NoError(t, updateVoiceProfileAt(ctx, t, srv, live))
@@ -105,7 +105,7 @@ func TestVoiceUpsert_NewVersionPreservesServerEdits(t *testing.T) {
 
 	// The server-edited state is archived, not lost: v2's snapshot carries the
 	// refined description.
-	v2, err := srv.VoiceStore.GetProfileVersion(ctx, profileID, 2)
+	v2, err := srv.voiceIn(wsID).GetProfileVersion(ctx, profileID, 2)
 	require.NoError(t, err)
 	assert.Equal(t, "Refined on the server.", v2.Snapshot.Description,
 		"the pre-push server state must be recoverable from the version history")
@@ -134,7 +134,7 @@ func TestVoiceUpsert_RequiresManageVoice(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 }
 
-// TestVoiceUpsert_NameRequired rejects a payload without a profile name — the
+// TestVoiceUpsert_NameRequired rejects a payload without a profile name, the
 // name is the linkage key.
 func TestVoiceUpsert_NameRequired(t *testing.T) {
 	srv := setupVoiceLoopServer(t)

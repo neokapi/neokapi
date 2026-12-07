@@ -360,7 +360,7 @@ func (s *Server) fillReviewJudgement(
 	if profile != nil && profile.ID == score.ProfileID {
 		bar = profile.ComplianceBar()
 	} else if s.VoiceStore != nil {
-		if p, perr := s.VoiceStore.GetProfile(ctx, score.ProfileID); perr == nil {
+		if p, perr := s.projectVoice(ctx, pid).GetProfile(ctx, score.ProfileID); perr == nil {
 			bar = p.ComplianceBar()
 		}
 	}

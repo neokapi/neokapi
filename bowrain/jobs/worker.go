@@ -21,6 +21,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/resilience/aiguard"
 	"github.com/neokapi/neokapi/bowrain/review"
 	diffcache "github.com/neokapi/neokapi/bowrain/sync"
+	"github.com/neokapi/neokapi/bowrain/voicelog"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -57,6 +58,10 @@ type PushStores struct {
 	// workspace whose id is workspaceID (termslog.RecordVerdicts). Nil when
 	// the deployment records no verdicts.
 	Verdicts func(ctx context.Context, projectID, workspaceID string, fresh []string) error
+	// VoiceLog is the voice read model of a workspace, over the logs on the
+	// transaction (voicelog). Nil when the voice store cannot join the
+	// transaction, in which case the voice rows are left as they are.
+	VoiceLog func(workspaceID string) *voicelog.Log
 }
 
 // WorkerDeps holds all dependencies for the translation worker.

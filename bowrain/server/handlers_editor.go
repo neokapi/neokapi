@@ -31,7 +31,7 @@ import (
 // HandleGetEditorProject returns an editor project. The default response is the
 // full detail view, with every item embedded.
 //
-// `?view=summary` returns the same shape with an empty items[] — the project's
+// `?view=summary` returns the same shape with an empty items[], the project's
 // metadata, collections, streams and aggregates. Embedding the items costs a
 // block read per item, so a surface that only needs the project's name,
 // locales, streams or collections asks for the summary; the item list itself is
@@ -446,7 +446,7 @@ func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 	// Clamp the page: without a file wildcard on this route ItemName is often
-	// empty, which reduces the query to WHERE project_id = ? — a full-project
+	// empty, which reduces the query to WHERE project_id = ?, a full-project
 	// hydrate-and-serialize (17k blocks at dogfood scale). Bound it like the
 	// sync block endpoint does.
 	query.Limit, query.Offset = pageParams(c, store.DefaultBlockLimit, store.DefaultBlockLimit)
@@ -459,7 +459,7 @@ func (s *Server) HandleGetFileBlocks(c *echo.Context) error {
 	return c.JSON(http.StatusOK, blocks)
 }
 
-// projectTargetLocales names a project's target languages as plain strings —
+// projectTargetLocales names a project's target languages as plain strings,
 // what the block payload keys its `targets` map by.
 func (s *Server) projectTargetLocales(ctx context.Context, pid string) ([]string, error) {
 	proj, err := s.ContentStore.GetProject(ctx, pid)
@@ -482,7 +482,7 @@ func (s *Server) projectTargetLocales(ctx context.Context, pid string) ([]string
 // target had no way to ask what the server now holds: it either re-fetched the
 // whole item's blocks or rebuilt the block from its own request plus a local
 // copy of the server's demotion rule. The second is what `ReviewSession`
-// did — correct only for as long as the two copies of the rule agree.
+// did: correct only for as long as the two copies of the rule agree.
 func (s *Server) HandleGetBlock(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -554,7 +554,7 @@ func (s *Server) HandleGetBlockCounts(c *echo.Context) error {
 	})
 }
 
-// ItemInfoResponse is one item's metadata plus its block tallies — what a
+// ItemInfoResponse is one item's metadata plus its block tallies, what a
 // surface needs to name and size a file without the project's whole item
 // list. Word count is not part of it: /:ws/:id/word-count/:ref answers that.
 type ItemInfoResponse struct {
@@ -683,7 +683,7 @@ func (s *Server) HandleAITranslate(c *echo.Context) error {
 		return err
 	}
 
-	// Bind the project's standing brand context from the server's own stores —
+	// Bind the project's standing brand context from the server's own stores,
 	// the same instances the voice and terminology surfaces use. Everything in
 	// it is optional: missing stores mean a bare translation, never an error.
 	voiceCtx := s.editorVoiceContext()
@@ -812,12 +812,11 @@ func (s *Server) HandleGetWordCount(c *echo.Context) error {
 // available: source bytes stopped being stored in the Item model in #136, so
 // there is nothing to merge into. `kapi pull` is the export path.
 //
-// That refusal is permanent and expected, so it must not travel as a 500. It
-// used to: the stub error went through serverErr, which rendered "the server
-// hit an unexpected error", buried the sentence naming the alternative in the
-// server log, and paged the on-call for a working endpoint. 501 states the
-// condition plainly and puts the sentence in the body where the caller reads
-// it.
+// That refusal is permanent and expected, so it travels as a 501 rather than a
+// 500. A 500 renders "the server hit an unexpected error", buries the sentence
+// naming the alternative in the server log, and pages the on-call for a working
+// endpoint. A 501 states the condition and puts the sentence in the body, where
+// the caller reads it.
 func (s *Server) HandleExportTranslatedFile(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -1337,29 +1336,19 @@ func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
 
 // HandleGetTranslationDashboard returns aggregated translation stats for a project.
 //
-// Locale totals and collection rollups are always complete; the per-file
-// item_stats list is paginated when a `limit` query parameter is given
-// (`offset`, `sort` = name|words|completion, `dir` = asc|desc), with
-// `item_total` carrying the full count. Without a limit the full list is
-// returned unchanged (legacy shape). The full computation is cached per
-// project/stream, so paging/sorting requests slice the cached result.
+// Locale totals and collection rollups are always complete. A `limit` pages the
+// per-file item_stats (`offset`, `sort` = name|words|completion, `dir` =
+// asc|desc), and `item_total` carries the full count. The computation is cached
+// per project and stream, so a page slices the cached result.
 //
-// `collection=<id>` narrows item_stats to one collection's items and makes
-// `item_total` that collection's count, so a consumer drilling into a
-// collection pages the list it is actually showing instead of filtering a page
-// of the project. `ungrouped=1` asks for the collection-less items — the same
-// bucket the rollups mark — because their collection id is the empty string and
-// so no `collection` value can name them. The two are mutually exclusive; a
-// request carrying both is a 400 rather than a guess at which one was meant.
+// `collection=<id>` narrows item_stats and `item_total` to one collection.
+// `ungrouped=1` asks for the items in no collection, whose collection id is
+// empty. A request carrying both is a 400.
 //
-// Each collection rollup carries the coordinates its collection row persists —
-// `channel` and `coordinates` — so a consumer can group collections by the
-// point in context space their content occupies. Items whose collection id is
-// empty aggregate under one bucket with an empty `collection_id` and
-// `ungrouped: true`; the flag, not an invented id, marks it, because an
-// invented id would resolve to no collection anywhere else in the API. Naming
-// that bucket ("Ungrouped", "Default") is the consumer's call. Rollups arrive
-// ordered by collection name with the ungrouped bucket last.
+// Each rollup carries its collection's `channel` and `coordinates`. Items with
+// no collection aggregate under one bucket with an empty `collection_id` and
+// `ungrouped: true`, and the consumer names it. Rollups arrive ordered by
+// collection name, the ungrouped bucket last.
 func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -1413,9 +1402,9 @@ func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
 	// (bounded check pass + deterministic term compliance + persisted voice scores)
 	// so the cached result carries them for every paged slice. The term gate
 	// resolves the workspace terms snapshot + per-locale voice profile once
-	// (never per block) — a nil gate (no terms, no voice store) is a no-op.
+	// (never per block), a nil gate (no terms, no voice store) is a no-op.
 	gate := s.resolveTermGate(ctx, proj, stream, wsID)
-	if err := applyShipStates(ctx, s.ContentStore, s.VoiceStore, proj.ID, stream, gate, stats); err != nil {
+	if err := applyShipStates(ctx, s.ContentStore, s.voiceIn(proj.WorkspaceID), proj.ID, stream, gate, stats); err != nil {
 		return serverErr(c, err)
 	}
 

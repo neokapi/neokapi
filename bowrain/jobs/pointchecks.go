@@ -144,7 +144,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 			return checks, fmt.Errorf("check workspace voice: %w", err)
 		}
 	}
-	checks.Voice, err = coreprofile.ResolveProfileFromContext(ctx, rc, b.Voice)
+	checks.Voice, err = coreprofile.ResolveProfileFromContext(ctx, rc, voicescope.InWorkspace(b.Voice, workspaceID))
 	if err != nil {
 		return checks, fmt.Errorf("check voice: %w", err)
 	}

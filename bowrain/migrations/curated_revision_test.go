@@ -108,7 +108,9 @@ func TestUpgradeGivesEveryVoiceProfileItsOwnRevision(t *testing.T) {
 
 	require.NoError(t, migrations.Apply(db, nil))
 
-	rows, distinct, missing := distinctRevisions(t, db, "voice_profiles")
+	// Version 10 keys profiles by name slug and keeps the rows stored under
+	// server ids, with their revisions, for the seed (bowrain/voicelog).
+	rows, distinct, missing := distinctRevisions(t, db, "voice_profiles_legacy")
 	assert.Equal(t, 3, rows)
 	assert.Equal(t, 3, distinct, "two stored profiles share a revision")
 	assert.Zero(t, missing)

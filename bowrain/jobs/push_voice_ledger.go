@@ -6,6 +6,8 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	voicepg "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/bowrain/voicelog"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -29,6 +31,52 @@ type pushVoiceLedger struct {
 	// pusher is the member whose push carries pushed, and the tool when a
 	// tool token made the push.
 	pusher store.Pusher
+	// log and voice, when set, keep the workspace's voice rows as a read
+	// model of the logs, on the push's transaction (voicewrite.Projection).
+	log   *voicelog.Log
+	voice *voicepg.PostgresVoiceStore
+}
+
+var _ voicewrite.Projection = (*pushVoiceLedger)(nil)
+
+// project2 binds the voice read model of the pushed project's workspace, when
+// the push's stores offer it.
+func (l *pushVoiceLedger) bindProjection(st PushStores, workspaceID string) {
+	vs, ok := st.Voice.(*voicepg.PostgresVoiceStore)
+	if !ok || st.VoiceLog == nil || workspaceID == "" {
+		return
+	}
+	l.log = st.VoiceLog(workspaceID)
+	l.voice = vs.InWorkspace(workspaceID)
+}
+
+// Projected implements voicewrite.Projection.
+func (l *pushVoiceLedger) Projected(ctx context.Context) (bool, error) {
+	if l.log == nil {
+		return false, nil
+	}
+	return l.log.Projected(ctx, l.voice.Runner())
+}
+
+// Lock implements voicewrite.Projection.
+func (l *pushVoiceLedger) Lock(ctx context.Context) error { return l.voice.Lock(ctx) }
+
+// Materialize implements voicewrite.Projection.
+func (l *pushVoiceLedger) Materialize(ctx context.Context) error {
+	return l.log.Materialize(ctx, l.voice)
+}
+
+// materialize brings the workspace's voice rows to its logs once the push's
+// own ledger objects are stored, when they are a read model of the logs.
+func (l *pushVoiceLedger) materialize(ctx context.Context) error {
+	projected, err := l.Projected(ctx)
+	if err != nil || !projected {
+		return err
+	}
+	if err := l.Lock(ctx); err != nil {
+		return err
+	}
+	return l.Materialize(ctx)
 }
 
 // pusherOf is the stamp of what a push job stores for the member userID: the

@@ -51,7 +51,7 @@ func transitionEntries(t *testing.T) []*pb.SyncContextEntry {
 //
 // The reconcile does more than create empty collections: it writes the
 // workspace's voice profiles from what the push declared. Run outside the
-// transition — as it was — a push that failed afterwards had already changed
+// transition, as it was, a push that failed afterwards had already changed
 // what governs the workspace on the strength of content that never landed.
 func TestPushTransition_ReconcileRollsBackWithTheContent(t *testing.T) {
 	deps, _ := newTransitionDeps(t)
@@ -71,7 +71,7 @@ func TestPushTransition_ReconcileRollsBackWithTheContent(t *testing.T) {
 	})
 	require.ErrorIs(t, err, boom)
 
-	// Nothing survives it — not the collection, and not the voice profile.
+	// Nothing survives it, not the collection, and not the voice profile.
 	col, cerr := deps.ContentStore.GetCollectionByName(ctx, "p1", "docs", "main")
 	assert.True(t, cerr != nil || col == nil,
 		"a collection reconciled by a failed push does not outlive it")
@@ -117,7 +117,7 @@ func TestBindLeavesThePooledStoreAlone(t *testing.T) {
 	err := db.Transition(ctx, func(tx storage.Runner) error {
 		bound := voice.Bind(tx)
 		require.NoError(t, bound.CreateProfile(ctx, &coreprofile.VoiceProfile{
-			ID: "p-bound", Scope: "ws1", Name: "Bound",
+			ID: "bound", Scope: "ws1", Name: "Bound",
 		}))
 		// The unbound store is still the pool, so it cannot see the
 		// uncommitted row.

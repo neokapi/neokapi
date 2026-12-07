@@ -31,7 +31,7 @@ import (
 func voiceProfileWrite(t *testing.T, srv *Server, handler echo.HandlerFunc, method, wsID, profileID, payload string) *httptest.ResponseRecorder {
 	t.Helper()
 	if profileID != "" {
-		payload = withBaseRevision(t, payload, voiceRevisionOf(t, srv, profileID))
+		payload = withBaseRevision(t, payload, voiceRevisionOf(t, srv, wsID, profileID))
 	} else if method == http.MethodPost && strings.Contains(payload, `"name"`) {
 		var named struct {
 			Name string `json:"name"`
@@ -72,24 +72,24 @@ func TestVoiceProfile_MinScoreRoundTripsThroughCreateAndUpdate(t *testing.T) {
 	assert.Equal(t, 90, created.MinScore, "the create request's bar must reach the stored profile")
 	assert.Equal(t, 90, created.ComplianceBar())
 
-	stored, err := srv.VoiceStore.GetProfile(ctx, created.ID)
+	stored, err := srv.voiceIn(wsID).GetProfile(ctx, created.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 90, stored.MinScore, "the bar must survive the store, not just the response")
 
 	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPut, wsID, created.ID,
 		`{"name":"Acme Voice","tone":{"formality":"neutral"},"min_score":95}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	stored, err = srv.VoiceStore.GetProfile(ctx, created.ID)
+	stored, err = srv.voiceIn(wsID).GetProfile(ctx, created.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 95, stored.MinScore, "an update must be able to raise the bar")
 
 	// An omitted min_score is how the editor clears the bar back to the
-	// default — the field is optional on the wire and the handler writes what
+	// default: the field is optional on the wire and the handler writes what
 	// it binds, so absence must mean "no bar of its own", not "keep the old".
 	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPut, wsID, created.ID,
 		`{"name":"Acme Voice","tone":{"formality":"neutral"}}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	stored, err = srv.VoiceStore.GetProfile(ctx, created.ID)
+	stored, err = srv.voiceIn(wsID).GetProfile(ctx, created.ID)
 	require.NoError(t, err)
 	assert.Zero(t, stored.MinScore, "an omitted bar clears back to the default")
 	assert.Equal(t, coreprofile.DefaultMinScore, stored.ComplianceBar())
@@ -97,7 +97,7 @@ func TestVoiceProfile_MinScoreRoundTripsThroughCreateAndUpdate(t *testing.T) {
 
 // TestVoiceProfile_MinScoreOutOfRangeIsRejected pins the 0–100 band on every
 // write surface. Without it an out-of-range bar reaches the store, where
-// ComplianceBar silently caps or defaults it — a profile that reads back a bar
+// ComplianceBar silently caps or defaults it, a profile that reads back a bar
 // nobody authored.
 func TestVoiceProfile_MinScoreOutOfRangeIsRejected(t *testing.T) {
 	srv := setupVoiceLoopServer(t)
@@ -179,8 +179,8 @@ func authoredProfileRequest(name, mark string, minScore int) VoiceProfileRequest
 // assertProfileCarriesRequest asserts that every field of req reached the
 // stored profile. It walks the request by reflection and pairs each field with
 // the same-named field on VoiceProfile, so a field added to the request and
-// forgotten in a handler — or dropped by the store's column list, which is what
-// happened to min_score — fails here by name rather than going unnoticed.
+// forgotten in a handler, or dropped by the store's column list, which is what
+// happened to min_score, fails here by name rather than going unnoticed.
 func assertProfileCarriesRequest(t *testing.T, req VoiceProfileRequest, stored *coreprofile.VoiceProfile) {
 	t.Helper()
 	rv := reflect.ValueOf(req)
@@ -222,7 +222,7 @@ func TestVoiceProfile_EveryAuthoredFieldSurvivesTheWrite(t *testing.T) {
 	var body coreprofile.VoiceProfile
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 
-	stored, err := srv.VoiceStore.GetProfile(ctx, body.ID)
+	stored, err := srv.voiceIn(wsID).GetProfile(ctx, body.ID)
 	require.NoError(t, err)
 	assertProfileCarriesRequest(t, created, stored)
 
@@ -232,14 +232,14 @@ func TestVoiceProfile_EveryAuthoredFieldSurvivesTheWrite(t *testing.T) {
 	rec = voiceProfileWrite(t, srv, srv.HandleUpdateVoiceProfile, http.MethodPut, wsID, body.ID, string(payload))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	stored, err = srv.VoiceStore.GetProfile(ctx, body.ID)
+	stored, err = srv.voiceIn(wsID).GetProfile(ctx, body.ID)
 	require.NoError(t, err)
 	assertProfileCarriesRequest(t, updated, stored)
 }
 
 // TestVoiceUpsert_MinScoreIsAuthoredContent proves the push upsert treats the
 // bar as authored content on both halves of its contract: a first push carries
-// it, and a re-push that changes ONLY the bar is an update with a new version —
+// it, and a re-push that changes ONLY the bar is an update with a new version,
 // not the "unchanged" no-op it would be if voiceContentOf ignored the field.
 func TestVoiceUpsert_MinScoreIsAuthoredContent(t *testing.T) {
 	srv := setupVoiceLoopServer(t)

@@ -26,7 +26,7 @@ func voicePushHarness(t *testing.T) (*refHarness, *coreprofile.VoiceProfile) {
 	require.NoError(t, err)
 	h.srv.VoiceStore = vs
 	profile := &coreprofile.VoiceProfile{
-		ID: "vp-acme", Scope: "ws-voice", Name: "Acme Voice", Version: 1,
+		ID: "acme-voice", Scope: "ws-voice", Name: "Acme Voice", Version: 1,
 		Tone:      coreprofile.ToneProfile{Formality: "neutral"},
 		CreatedBy: "user-ana",
 	}

@@ -224,6 +224,12 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
 		return serverErr(c, err)
 	}
+	// So do its voice operations, to the workspace's voice profiles.
+	if proj, err := s.ContentStore.GetProject(ctx, projectID); err == nil && proj != nil {
+		if err := s.materializeVoice(ctx, proj.WorkspaceID); err != nil {
+			return serverErr(c, err)
+		}
+	}
 	s.emitPushedContext(c, projectID, accepted)
 	return c.NoContent(http.StatusNoContent)
 }

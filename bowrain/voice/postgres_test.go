@@ -51,19 +51,17 @@ func TestScanProfile_Roundtrip(t *testing.T) {
 }
 
 func TestVoiceMigrations_SingleBaseline(t *testing.T) {
-	// The voice schema is one consolidated baseline. This test used to assert
-	// the opposite — that personas must NOT be in the baseline, because a live
-	// database would never re-run it and so would never gain the column. That
-	// reasoning held while migrations were bare CREATE/ALTER and a baseline was
-	// applied at most once. The baseline is now idempotent and numbered above
-	// every version ever issued, so a live database DOES re-run it, and
+	// The voice schema is one consolidated baseline, idempotent and numbered
+	// above every version ever issued, so a live database re-runs it, and
 	// declaring personas in the CREATE is how the column arrives.
-	require.Len(t, Migrations, 5, "the voice schema is a consolidated baseline and four later migrations")
+	require.Len(t, Migrations, 6, "the voice schema is a consolidated baseline and five later migrations")
 	assert.Equal(t, 5, Migrations[0].Version, "baseline sits above versions 1-4, which it folds")
 	assert.Equal(t, 6, Migrations[1].Version)
 	assert.Equal(t, 7, Migrations[2].Version)
 	assert.Equal(t, 8, Migrations[3].Version)
 	assert.Contains(t, Migrations[3].SQL, "ADD COLUMN IF NOT EXISTS revision")
+	assert.Equal(t, 10, Migrations[5].Version)
+	assert.Contains(t, Migrations[5].SQL, "PRIMARY KEY (workspace_id, id)", "a profile id is its name slug, unique within a workspace")
 	assert.NotContains(t, Migrations[0].SQL, "vocabulary", "word rules are terms, not a profile column")
 	assert.Contains(t, Migrations[1].SQL, "DROP COLUMN IF EXISTS vocabulary")
 	assert.Contains(t, Migrations[2].SQL, "voice_profile_versions DROP COLUMN IF EXISTS created_by",

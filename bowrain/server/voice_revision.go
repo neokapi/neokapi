@@ -31,23 +31,29 @@ func (s *Server) withVoiceRevisions(ctx context.Context, profiles ...*coreprofil
 	for i, p := range profiles {
 		out[i] = &VoiceProfileResponse{VoiceProfile: p}
 	}
-	store, ok := s.VoiceStore.(voiceRevisions)
-	if !ok || len(profiles) == 0 {
-		return out, nil
-	}
-	ids := make([]string, 0, len(profiles))
+	// A profile id names a profile within its workspace, so the revisions
+	// are read per workspace.
+	byWorkspace := map[string][]string{}
 	for _, p := range profiles {
 		if p != nil {
-			ids = append(ids, p.ID)
+			byWorkspace[p.Scope] = append(byWorkspace[p.Scope], p.ID)
 		}
 	}
-	revs, err := store.Revisions(ctx, ids)
-	if err != nil {
-		return nil, err
+	revs := map[string]map[string]string{}
+	for ws, ids := range byWorkspace {
+		store, ok := s.voiceIn(ws).(voiceRevisions)
+		if !ok {
+			return out, nil
+		}
+		got, err := store.Revisions(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		revs[ws] = got
 	}
 	for _, r := range out {
 		if r.VoiceProfile != nil {
-			r.Revision = revs[r.ID]
+			r.Revision = revs[r.Scope][r.ID]
 		}
 	}
 	return out, nil
@@ -91,7 +97,7 @@ func (s *Server) refuseVoiceWrite(c *echo.Context, err error) error {
 	case errors.Is(err, voicewrite.ErrNoBase):
 		return refuseUnversioned(c, "voice profiles")
 	case errors.As(err, &stale):
-		current, gerr := s.VoiceStore.GetProfile(c.Request().Context(), stale.ID)
+		current, gerr := s.requestVoice(c).GetProfile(c.Request().Context(), stale.ID)
 		if gerr != nil {
 			return refuseGone(c, "voice profile")
 		}
@@ -102,6 +108,10 @@ func (s *Server) refuseVoiceWrite(c *echo.Context, err error) error {
 		return refuseChanged(c, "voice_profile_changed", "voice profile", resp)
 	case errors.Is(err, bvoice.ErrProfileNotFound), errors.Is(err, errVoiceProfileGone):
 		return refuseGone(c, "voice profile")
+	case errors.Is(err, bvoice.ErrProfileExists):
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: "the workspace has a voice profile whose name spells the same id"})
+	case errors.Is(err, bvoice.ErrNoSlug):
+		return apiErr(c, http.StatusBadRequest, "a voice profile name needs a letter a to z or a digit")
 	case errors.Is(err, storage.ErrBusy):
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "another save of this voice profile is still in progress; try again"})
 	case err != nil:

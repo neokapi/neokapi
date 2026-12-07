@@ -21,16 +21,6 @@ func extractParam(uri, prefix string) string {
 	return rest
 }
 
-// extractParamBefore extracts the value between a prefix and a suffix in a URI.
-// For "brand://profiles/abc123/vocabulary", extractParamBefore(uri, "brand://profiles/", "/vocabulary")
-// returns "abc123".
-func extractParamBefore(uri, prefix, suffix string) string {
-	if !strings.HasPrefix(uri, prefix) || !strings.HasSuffix(uri, suffix) {
-		return ""
-	}
-	return uri[len(prefix) : len(uri)-len(suffix)]
-}
-
 // resolveProfile is a convenience wrapper around coreprofile.ResolveProfile
 // that handles empty locale/channel gracefully. Prompt generators do not carry
 // an author persona, so none is applied here.
