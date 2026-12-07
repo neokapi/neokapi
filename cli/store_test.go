@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,6 +20,7 @@ import (
 // writePortableCLIProject builds a small governed project and returns its root.
 func writePortableCLIProject(t *testing.T) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root := t.TempDir()
 	write := func(rel, body string) {
 		p := filepath.Join(root, filepath.FromSlash(rel))
@@ -94,9 +96,11 @@ func TestContextPortability_ExportAndImportRunOnAProject(t *testing.T) {
 	_, err := runStoreE(t, a, "export", "-p", recipe)
 	require.Error(t, err, "export names the file it writes")
 
+	// The clone is on another machine, with a workspace of its own.
 	clone := writePortableCLIProject(t)
 	b := &App{}
 	b.InitRegistries()
+	b.SetWorkspaceRoot(t.TempDir())
 	t.Cleanup(b.Shutdown)
 	got := runStore(t, b, "import", file, "-p", filepath.Join(clone, "kapi.yaml"))
 	assert.Contains(t, got, "Merged ")

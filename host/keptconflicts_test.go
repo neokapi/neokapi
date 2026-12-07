@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/workhome"
 )
@@ -18,6 +19,7 @@ import (
 // edit another machine made from an older head, which did not land.
 func editConflict(t *testing.T) (*App, string, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	ctx := context.Background()
 	a, cmd, recipe, dir := parkedReviewProject(t)
 	parkedReviewPass(t, a, cmd, recipe)

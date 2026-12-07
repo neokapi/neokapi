@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/leonelquinteros/gotext"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/formats/mo"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/require"
@@ -127,6 +128,7 @@ func locale(o StatusOutput, loc string) (LocaleCoverage, bool) {
 // gate that needs 50% reviewed, plus a bound (initially absent) .memory.json source.
 func writeReviewProject(t *testing.T) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	// Dogfood isolation contract (CLAUDE.md). Discovery stays ON — one test in
 	// this family chdirs into the fixture and relies on the upward walk finding
 	// its recipe — so every OTHER root a run could inherit is pinned instead:

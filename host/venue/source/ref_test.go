@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -224,6 +225,7 @@ func newRefConnector(t *testing.T, srv *httptest.Server, projectID string) *Bowr
 // needs one exactly as one built by NewLocalConnector does.
 func testApp(t *testing.T) *host.App {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	a := &host.App{}
 	t.Cleanup(a.Shutdown)
 	return a

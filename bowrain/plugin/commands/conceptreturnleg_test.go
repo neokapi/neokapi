@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
+
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/contextop"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -97,7 +99,7 @@ func newReturnLegProject(t *testing.T, srvURL string) (*bproject.Project, string
 func returnLegApp(t *testing.T) {
 	t.Helper()
 	// A workspace of its own, so one test's record is not another's.
-	t.Setenv("KAPI_DATA_DIR", t.TempDir())
+	devenvtest.DataRoot(t)
 	prev := app
 	app = &cli.App{}
 	t.Cleanup(func() {

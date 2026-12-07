@@ -210,7 +210,6 @@ func TestWideningPreviewReportsMatchedUnitsFromABuiltProjection(t *testing.T) {
 // the kept rule lands in the terms store the workspace holds for the project.
 func TestDecidingOnAProjectWithNoCheckout(t *testing.T) {
 	isolateCheckExecution(t)
-	t.Setenv(EnvDataDir, t.TempDir())
 	app := &App{SourceLang: "en"}
 	t.Cleanup(app.Shutdown)
 	ctx := t.Context()

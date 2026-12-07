@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -143,10 +144,20 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 	assert.Equal(t, local.Now.Fingerprint, server.Now.Fingerprint, "now")
 	assert.Equal(t, fixture.DecisionFactsFrom(local), fixture.DecisionFactsFrom(&server), "the record's decision facts")
 
-	// Who decided on the concept's term rules. A checkout records a context
-	// operation in its own ledger and the server in the project's log, through
-	// its ledger writer: the same observation, recorded on the server, lists
-	// alike.
+	// Who decided on the concept's term rules. The checkout recorded the
+	// observation in the project's operation log, and the push carried it, so
+	// the server lists it as the checkout does.
+	var serverConcept contextnav.NeighboursAnswer
+	get("/context/neighbours?relation=decided_by&node="+url.QueryEscape("concept:"+fixture.NavConcept), &serverConcept)
+	require.Len(t, serverConcept.Shelves, 1)
+	require.Len(t, localConcept.Shelves, 1)
+	require.NotEmpty(t, localConcept.Shelves[0].Items, "the checkout lists the rule stated on its term: %+v", localConcept.Shelves[0])
+	assert.NotContains(t, serverConcept.Shelves[0].Note, "does not read", "the server reads its context operations")
+	deciders := conceptDeciders(localConcept.Shelves[0])
+	assert.Equal(t, deciders, conceptDeciders(serverConcept.Shelves[0]), "who decided on the term")
+
+	// The same observation, recorded on the server through its ledger
+	// writer, lists beside the pushed one in the same form.
 	cos, ok := platstore.ContextObjects(srv.ContentStore)
 	require.True(t, ok)
 	key, err := cos.ContextKey(ctx, proj.ID)
@@ -159,13 +170,11 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &rule},
 	})
 	require.NoError(t, err)
-	var serverConcept contextnav.NeighboursAnswer
+	serverConcept = contextnav.NeighboursAnswer{}
 	get("/context/neighbours?relation=decided_by&node="+url.QueryEscape("concept:"+fixture.NavConcept), &serverConcept)
 	require.Len(t, serverConcept.Shelves, 1)
-	require.Len(t, localConcept.Shelves, 1)
-	require.NotEmpty(t, localConcept.Shelves[0].Items, "the checkout lists the rule stated on its term: %+v", localConcept.Shelves[0])
-	assert.NotContains(t, serverConcept.Shelves[0].Note, "does not read", "the server reads its context operations")
-	assert.Equal(t, conceptDeciders(localConcept.Shelves[0]), conceptDeciders(serverConcept.Shelves[0]), "who decided on the term")
+	assert.Equal(t, append(slices.Clone(deciders), deciders...), conceptDeciders(serverConcept.Shelves[0]),
+		"the server's own record lists as the checkout's does")
 
 	// Impact: every kind of change is evaluated, to the same fingerprints.
 	for q := range changes {

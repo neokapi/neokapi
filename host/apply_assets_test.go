@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/memory"
@@ -20,6 +21,7 @@ import (
 // (and the cwd-relative voice store) resolve against the test project.
 func newApplyAssetProject(t *testing.T) (a *App, cmd *EnvCommand, root, recipe string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	dir := t.TempDir()
 	recipe = filepath.Join(dir, project.RecipeFileName)
 	proj := &project.KapiProject{

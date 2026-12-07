@@ -2,8 +2,6 @@ package host
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -56,9 +54,8 @@ type projectStores struct {
 	// them met. A workspace that will not open will not open on the next project
 	// either, so the failure is remembered rather than retried once per project.
 	//
-	// There is one entry in a released binary: every project on a machine
-	// account shares one workspace. A test binary that named no data root gets
-	// one per project checkout (see workspaceRootFor).
+	// Every project on a machine account shares one workspace, so there is one
+	// entry unless SetWorkspaceRoot or $KAPI_DATA_DIR changed between opens.
 	ws    map[string]*workspace.Workspace
 	wsErr map[string]error
 	// keptKeys holds, by project root, the document keys the workspace home
@@ -96,8 +93,8 @@ func (a *App) ensureProjectStores() *projectStores {
 // SetWorkspaceRoot points this App at a particular workspace directory instead
 // of the machine account's default one.
 //
-// Every project this App opens afterwards uses it, including inside a test
-// binary, where it is how two Apps are put on one workspace. An App that shares
+// Every project this App opens afterwards uses it. A test uses it to give an
+// App that stands for another machine a workspace of its own. An App that shares
 // its stores (ShareProjectStores) shares the setting with them.
 func (a *App) SetWorkspaceRoot(root string) {
 	s := a.ensureProjectStores()
@@ -120,7 +117,15 @@ func (a *App) Workspace(ctx context.Context) (*workspace.Workspace, error) {
 	s := a.ensureProjectStores()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.workspaceAt(ctx, s.workspaceRootFor(""))
+	return s.workspaceAt(ctx, s.workspaceRoot())
+}
+
+// workspaceDir is the directory App.Workspace opens.
+func (a *App) workspaceDir() string {
+	s := a.ensureProjectStores()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.workspaceRoot()
 }
 
 // workspaceAt opens the workspace in a directory once and remembers the
@@ -144,29 +149,16 @@ func (s *projectStores) workspaceAt(ctx context.Context, root string) (*workspac
 	return ws, nil
 }
 
-// workspaceRootFor is the workspace directory a project checkout belongs to.
-// The caller holds s.mu.
-//
-// It is the same directory for every project: one machine account, one
-// workspace. The exception is a test binary that named no data root, where the
-// directory is derived from the checkout instead.
-//
-// That exception exists because a project with no `id:` is keyed by its
-// recipe's `name:`, and test recipes are scaffolded with short names. Two tests
-// in one package that both write `name: demo` would share a context store and
-// read each other's terms and decisions, which is a property of the test
-// fixtures rather than of the design. $KAPI_DATA_DIR names a root deliberately
-// and is honoured as given, and SetWorkspaceRoot is the direct way to put two
-// Apps on one workspace.
-func (s *projectStores) workspaceRootFor(projectRoot string) string {
+// workspaceRoot is the workspace directory every project this App opens
+// belongs to: the one SetWorkspaceRoot named, or the data root's default
+// workspace. One machine account has one workspace, in a test binary as in a
+// release; a test isolates itself by giving itself a data root of its own
+// (devenvtest.DataRoot). The caller holds s.mu.
+func (s *projectStores) workspaceRoot() string {
 	if s.root != "" {
 		return s.root
 	}
-	if projectRoot == "" || os.Getenv(EnvDataDir) != "" || !underTest() {
-		return DefaultWorkspaceDir()
-	}
-	sum := sha256.Sum256([]byte(NormalizeCheckoutPath(projectRoot)))
-	return filepath.Join(DataDir(), WorkspacesDirName, "test-"+hex.EncodeToString(sum[:8]))
+	return DefaultWorkspaceDir()
 }
 
 // errNoProjectStore is ProjectDB's answer, under a context
@@ -306,7 +298,7 @@ func (s *projectStores) bindProjector(ctx context.Context, abs string, db *proje
 // bindWorkspace registers the project rooted at abs and returns the databases
 // its store binds to. The caller holds s.mu.
 func (s *projectStores) bindWorkspace(ctx context.Context, abs string) (projectdb.Stores, boundProject, error) {
-	ws, err := s.workspaceAt(ctx, s.workspaceRootFor(abs))
+	ws, err := s.workspaceAt(ctx, s.workspaceRoot())
 	if err != nil {
 		return projectdb.Stores{}, boundProject{}, err
 	}
@@ -395,7 +387,7 @@ func (a *App) ProjectorFor(ctx context.Context, key workspace.ProjectKey) (*proj
 	// Opening is App lifecycle, not request work: the same reasoning as
 	// ProjectDB's.
 	openCtx := context.WithoutCancel(ctxOrBackground(ctx))
-	ws, err := s.workspaceAt(openCtx, s.workspaceRootFor(""))
+	ws, err := s.workspaceAt(openCtx, s.workspaceRoot())
 	if err != nil {
 		return nil, err
 	}
@@ -668,11 +660,11 @@ func (a *App) ForgetProjectsUnder(ctx context.Context, dir string) error {
 	// The workspace a checkout under dir registers in, opened if this App has
 	// not reached it yet, beside every workspace it has.
 	workspaces := make([]*workspace.Workspace, 0, len(s.ws)+1)
-	if ws, err := s.workspaceAt(ctx, s.workspaceRootFor(abs)); err == nil {
+	if ws, err := s.workspaceAt(ctx, s.workspaceRoot()); err == nil {
 		workspaces = append(workspaces, ws)
 	}
 	for root, ws := range s.ws {
-		if root != s.workspaceRootFor(abs) {
+		if root != s.workspaceRoot() {
 			workspaces = append(workspaces, ws)
 		}
 	}

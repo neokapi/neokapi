@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
@@ -235,6 +236,7 @@ type pulling struct {
 // what the test puts in served.
 func newPulling(t *testing.T, target model.LocaleID, item coreproj.Collection, files map[string]string) *pulling {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	p := &pulling{root: t.TempDir()}
 	for name, body := range files {
 		path := filepath.Join(p.root, filepath.FromSlash(name))

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/convergence"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/gate"
 	"github.com/neokapi/neokapi/core/model"
@@ -45,6 +46,7 @@ const parkedReviewSource = `{
 // run, with their drafts in the workspace home and nothing on disk.
 func parkedReviewProject(t *testing.T) (*App, *EnvCommand, string, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	dir := t.TempDir()
 	// Dogfood isolation contract (CLAUDE.md).
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())

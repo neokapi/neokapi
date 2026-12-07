@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
@@ -29,6 +30,7 @@ import (
 // name unchanged in the target locale.
 func identicalProject(t *testing.T, dnt bool) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	// The dogfood recipe at the repo root is found by an upward walk from any
 	// cwd; an empty value does NOT disable discovery, so the fixture below is
 	// what these Apps must bind to.

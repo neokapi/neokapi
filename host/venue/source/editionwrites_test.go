@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
@@ -149,6 +150,7 @@ func checkoutOf(t *testing.T, srv *refServer, source model.LocaleID, files map[s
 // is projectID, reached with token.
 func checkoutAt(t *testing.T, serverURL, projectPath, projectID, token string, source model.LocaleID, files map[string]string, collections ...coreproj.Collection) *BowrainSourceConnector {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())

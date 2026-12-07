@@ -65,7 +65,7 @@ func (h *navHistory) open(ctx context.Context) error {
 		return err
 	}
 	h.key, h.logged = w.Key(), w.Logged()
-	if h.ws, h.err = h.a.projectWorkspace(ctx, h.root); h.err != nil {
+	if h.ws, h.err = h.a.Workspace(ctx); h.err != nil {
 		return h.err
 	}
 	h.source = ResolveSourceLocale(h.a.SourceLang, h.proj.Defaults.SourceLanguage)
