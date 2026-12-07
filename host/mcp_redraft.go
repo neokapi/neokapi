@@ -11,7 +11,10 @@ import (
 // context_redraft over MCP: the tool `kapi context redraft` is the command
 // for, through the same host function (App.Redraft).
 
-func init() { RegisterMCPToolFactory(registerRedraftMCPTools) }
+func init() {
+	RegisterMCPToolFactory(registerRedraftMCPTools)
+	DeclareMCPPathArgs("context_redraft", MCPArgProjectRelative, "file")
+}
 
 type contextRedraftInput struct {
 	Decision string `json:"decision,omitempty" jsonschema:"the block and language as a decision: decision:<document|unit|variant> or the bare id"`
