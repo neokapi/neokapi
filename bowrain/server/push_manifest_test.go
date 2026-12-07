@@ -250,7 +250,13 @@ func TestPushManifest_AllocatesInProportionToTheBody(t *testing.T) {
 	legacy := allocatedBy(func() { _ = legacyPushManifest(t, body) })
 	ratio := float64(got) / float64(len(body))
 	t.Logf("body %d bytes: allocated %.2fx (decode-and-encode %.2fx)", len(body), ratio, float64(legacy)/float64(len(body)))
-	assert.Less(t, ratio, 5.0, "allocations relative to the body")
+	// The race build's instrumentation allocates more: measured 5.12x there
+	// against 3.86x in a normal build (#4110).
+	bound := 5.0
+	if raceBuild {
+		bound = 6.0
+	}
+	assert.Less(t, ratio, bound, "allocations relative to the body")
 	assert.Equal(t, workerView(t, legacyPushManifest(t, body)), workerView(t, stored))
 }
 
@@ -280,5 +286,10 @@ func TestReadCommitBody_FollowsTheBytesRead(t *testing.T) {
 		_, err := readCommitBody(bytes.NewReader(large), int64(len(large)))
 		require.NoError(t, err)
 	})
-	assert.Less(t, float64(honest)/float64(len(large)), 2.0)
+	// Measured 2.005x under the race detector (#4110).
+	honestBound := 2.0
+	if raceBuild {
+		honestBound = 2.25
+	}
+	assert.Less(t, float64(honest)/float64(len(large)), honestBound)
 }
