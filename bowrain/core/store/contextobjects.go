@@ -143,3 +143,44 @@ func ContextObjects(cs ContentStore) (ContextObjectStore, bool) {
 	}
 	return nil, false
 }
+
+// ContextTx is one transaction on a store's context objects: what it reads
+// sees what it wrote, and nothing of it is visible elsewhere until the
+// transaction commits.
+type ContextTx interface {
+	// ListContextObjects, GetContextObject and ContextKey read as
+	// ContextObjectStore's methods of the same names do.
+	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
+	GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error)
+	ContextKey(ctx context.Context, projectID string) (string, error)
+	// PutContextObjects creates the objects of batch as
+	// ContextObjectStore.PutContextObjects does, on the transaction. A
+	// refused name fails the call, and the caller's transaction rolls back.
+	PutContextObjects(ctx context.Context, projectID string, pushedBy Pusher, batch []ContextObject) error
+	// LockContext holds the project's log until the transaction ends, so two
+	// transactions that read the log and append to it run one after the
+	// other.
+	LockContext(ctx context.Context, projectID string) error
+}
+
+// ContextTxStore runs work on one transaction of its context objects. The
+// transaction commits when fn returns nil and rolls back otherwise.
+type ContextTxStore interface {
+	InContextTx(ctx context.Context, fn func(ctx context.Context, tx ContextTx) error) error
+}
+
+// ContextTxs finds the transactional context object store behind a content
+// store, looking through any decorator that names what it wraps.
+func ContextTxs(cs ContentStore) (ContextTxStore, bool) {
+	for cs != nil {
+		if s, ok := cs.(ContextTxStore); ok {
+			return s, true
+		}
+		inner, ok := cs.(interface{ Unwrap() ContentStore })
+		if !ok {
+			return nil, false
+		}
+		cs = inner.Unwrap()
+	}
+	return nil, false
+}

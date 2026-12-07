@@ -291,3 +291,54 @@ func (s *PostgresStore) OpenProjectLog(ctx context.Context, projectID, key strin
 	}
 	return key, nil
 }
+
+// InContextTx implements platstore.ContextTxStore.
+func (s *PostgresStore) InContextTx(ctx context.Context, fn func(ctx context.Context, tx platstore.ContextTx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin a context transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := fn(ctx, ContextTxOn(tx)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit a context transaction: %w", err)
+	}
+	return nil
+}
+
+// ContextTxOn is the context objects read and written on q, a transaction a
+// caller already holds, such as a terms write's.
+func ContextTxOn(q Runner) platstore.ContextTx { return contextTx{q: q} }
+
+// contextTx is platstore.ContextTx on one PostgreSQL transaction.
+type contextTx struct{ q Runner }
+
+func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
+	return listContextObjects(ctx, t.q, projectID, dir)
+}
+
+func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
+	return getContextObject(ctx, t.q, projectID, name)
+}
+
+func (t contextTx) ContextKey(ctx context.Context, projectID string) (string, error) {
+	return contextKeyTx(ctx, t.q, projectID)
+}
+
+func (t contextTx) PutContextObjects(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
+	_, err := putContextObjectsTx(ctx, t.q, projectID, pushedBy, batch)
+	return err
+}
+
+// LockContext takes a transaction-scoped advisory lock on the project's log.
+func (t contextTx) LockContext(ctx context.Context, projectID string) error {
+	if _, err := t.q.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('context_log:' || $1, 0))`, projectID); err != nil {
+		return fmt.Errorf("lock the context of project %s: %w", projectID, err)
+	}
+	return nil
+}
+
+var _ platstore.ContextTxStore = (*PostgresStore)(nil)

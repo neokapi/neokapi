@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -27,23 +28,9 @@ import (
 // the gate drops one read from any other segment.
 
 // NeedPermission is the server's permission for a need of the kind registry
-// (contextop.Need). ok is false for a need no permission meets: a refused
-// one, and NeedSubject and NeedSetting, which the caller resolves first.
-// NeedNothing is met by every member.
+// (admission.NeedPermission).
 func NeedPermission(n contextop.Need) (platauth.Permission, bool) {
-	switch n {
-	case contextop.NeedNothing:
-		return 0, true
-	case contextop.NeedTerms:
-		return platauth.PermManageTerms, true
-	case contextop.NeedVoice:
-		return platauth.PermManageVoice, true
-	case contextop.NeedMemory:
-		return platauth.PermManageMemory, true
-	case contextop.NeedProject:
-		return platauth.PermManageProject, true
-	}
-	return 0, false
+	return admission.NeedPermission(n)
 }
 
 // SubjectPermission is the permission a decision about a subject of kind
@@ -77,7 +64,7 @@ func OpPermission(op workspace.Op, byID map[string]workspace.Op) (platauth.Permi
 // trustedVerdict reports whether a verdict was read from the server's own
 // segment, marked as the server's own.
 func trustedVerdict(e Entry) bool {
-	return serverAuthored(e)
+	return e.ServerAuthored()
 }
 
 // permissionFunc resolves one member's permissions, cached for one reading of
@@ -130,7 +117,7 @@ func (g *Gate) cachedPermissions(ctx context.Context, projectID string) (perm, w
 // takes effect only when the server wrote it itself.
 func admitsContext(e Entry, rule contextop.KindRule, byID map[string]workspace.Op, perm, wsPerm permissionFunc) (bool, error) {
 	if e.PushedBy.UserID == "" {
-		return serverAuthored(e), nil
+		return e.ServerAuthored(), nil
 	}
 	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: e.PushedBy.UserID}
 	if e.PushedBy.Tool != "" {
