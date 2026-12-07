@@ -32,6 +32,23 @@ func callerID(req *mcp.CallToolRequest) string {
 	return ""
 }
 
+// tokenIDKey is the TokenInfo extra holding the API token a JWT was
+// exchanged for.
+const tokenIDKey = "token_id"
+
+// callerTokenID is the API token the caller's JWT was exchanged for, empty for
+// a person's own sign-in.
+func callerTokenID(req *mcp.CallToolRequest) string {
+	if req == nil {
+		return ""
+	}
+	if extra := req.GetExtra(); extra != nil && extra.TokenInfo != nil {
+		id, _ := extra.TokenInfo.Extra[tokenIDKey].(string)
+		return id
+	}
+	return ""
+}
+
 // authorizeProject resolves a client-supplied project_id and proves the
 // authenticated principal belongs to the workspace that owns the project.
 // Every tool taking a project_id goes through it before it touches the
