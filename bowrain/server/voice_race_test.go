@@ -79,9 +79,9 @@ func TestVoiceDeleteIsBasedOnARevision(t *testing.T) {
 		req := httptest.NewRequest(http.MethodDelete, target, nil)
 		rec := httptest.NewRecorder()
 		c := s.GetEcho().NewContext(req, rec)
-		setCallerPermissions(c, platauth.PermAll)
 		c.Set("workspace_id", wsID)
 		c.Set("user_id", "member-b")
+		setCallerPermissions(c, platauth.PermAll)
 		c.SetPathValues(echo.PathValues{{Name: "id", Value: profile.ID}})
 		require.NoError(t, s.HandleDeleteVoiceProfile(c))
 		return rec.Code

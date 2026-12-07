@@ -5,13 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/storage"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -194,97 +191,4 @@ func (g *Gate) refuses(e Entry, byID map[string]workspace.Op, perm, wsPerm permi
 func (g *Gate) Refuses(ctx context.Context, projectID string, pushedBy platstore.Pusher, op workspace.Op, byID map[string]workspace.Op) (bool, error) {
 	perm, wsPerm := g.cachedPermissions(ctx, projectID)
 	return g.refuses(Entry{Op: op, PushedBy: pushedBy}, byID, perm, wsPerm)
-}
-
-// RecordVerdicts decides the governed operations of a project's log that
-// fresh names, as the log reads on q. On q it records a judgement naming each
-// operation it decided, and one verdict naming each the gate refuses, in the
-// server's own segment. A caller stores the operations on q first, so the
-// judgement and the verdict commit with them. It returns how many operations
-// the verdict names.
-//
-// A permission that cannot be resolved fails the call, since a verdict is
-// never taken back.
-//
-// The workspace shares one terms store and one set of voice profiles, so a
-// store write needs its permission beyond its own project. A voice write
-// needs manage_voice in every bound project. A concept put needs
-// manage_terms in every project the concept applies in. The gate judges this
-// once, at acceptance.
-func RecordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID string, fresh []string) (int, error) {
-	return recordVerdicts(ctx, q, g, projectID, fresh, nil)
-}
-
-// recordVerdicts is RecordVerdicts with the workspace a write reaches read
-// once for several projects' verdicts on one write (RecordTerms). A nil wr
-// reads it for this call.
-func recordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID string, fresh []string, wr *workspaceReach) (int, error) {
-	if g == nil || len(fresh) == 0 {
-		return 0, nil
-	}
-	reads := bstore.LedgerReadsAt(q)
-	if wr == nil {
-		wr = &workspaceReach{g: g, q: q}
-	}
-	raw, err := reads.ContextKey(ctx, projectID)
-	if err != nil || raw == "" {
-		return 0, err
-	}
-	key := workspace.ProjectKey(raw)
-	entries, err := ReadProjectLog(ctx, reads, projectID, key)
-	if err != nil {
-		return 0, err
-	}
-	want := map[string]bool{}
-	for _, id := range fresh {
-		want[id] = true
-	}
-	byID := make(map[string]workspace.Op, len(entries))
-	latest := ""
-	for _, e := range entries {
-		byID[e.Op.ID] = e.Op
-		latest = max(latest, e.Op.ID)
-	}
-	perm, wsPerm := g.cachedPermissions(ctx, projectID)
-	var judged, demoted []string
-	for _, e := range entries {
-		if !want[e.Op.ID] || !needsJudgement(e) {
-			continue
-		}
-		refused, err := g.refuses(e, byID, perm, wsPerm)
-		if err == nil && !refused {
-			refused, err = wr.refuses(ctx, projectID, e)
-		}
-		if err != nil {
-			return 0, fmt.Errorf("termslog: decide operation %s: %w", workspace.ShortOpID(e.Op.ID), err)
-		}
-		judged = append(judged, e.Op.ID)
-		if refused {
-			demoted = append(demoted, e.Op.ID)
-		}
-	}
-	// The judgement records that the gate judged each operation, admitted
-	// or refused: a governed operation no judgement names takes effect
-	// nowhere (Gate.Admit).
-	if err := writeJudgement(ctx, q, projectID, judged); err != nil {
-		return 0, err
-	}
-	if len(demoted) == 0 {
-		return 0, nil
-	}
-	now := time.Now().UTC()
-	op, err := workspace.GateVerdict(key, now, demoted)
-	if err != nil {
-		return 0, err
-	}
-	op.ID = workspace.NewOpID(now, latest)
-	data, err := workspace.EncodeSegment([]workspace.Op{op})
-	if err != nil {
-		return 0, err
-	}
-	obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, op.ID), Data: data}
-	if _, err := bstore.PutContextObjectsOn(ctx, q, projectID, platstore.ServerPusher(), []platstore.ContextObject{obj}); err != nil {
-		return 0, fmt.Errorf("termslog: record the verdict in project %s: %w", projectID, err)
-	}
-	return len(demoted), nil
 }

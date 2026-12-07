@@ -58,6 +58,11 @@ type Batch struct {
 	// Bind binds an unbound project's context to the project's key on the
 	// same transaction, so a refused append binds nothing.
 	Bind bool
+	// Answer reports that the operations are one answer, which stands or
+	// falls together (contextop.AdmitProject.Answer): a decision, or one
+	// write the server records. A push carries many answers and leaves it
+	// false.
+	Answer bool
 }
 
 // ErrKeyMismatch refuses an append that would bind a project's context to
@@ -80,50 +85,96 @@ func (e *KeyMismatchError) Is(target error) bool { return target == ErrKeyMismat
 // caller commits tx. A refused append writes nothing and returns a
 // *contextop.AdmitError.
 //
-// An append whose effect can land beyond its project reads the other
-// projects' logs to work out where, so it holds the workspace's lock first
-// (ContextTx.LockWorkspace): no other such append changes the landing
-// between the reading and the writing. Every append then holds its
-// project's lock, always after the workspace's, so two appends never wait
-// on each other in opposite orders.
+// Every append holds the workspace's lock (ContextTx.LockWorkspace) and then
+// its project's, so judgement order is append order and an append whose
+// effect lands beyond its project reads the other projects' logs as they
+// stand when it writes. The workspace's lock comes first on every path,
+// before the terms store's own lock (termslog.Log.LockFirst) and before any
+// project's, so two transactions never wait on each other in opposite
+// orders.
 func Admit(ctx context.Context, tx platstore.ContextTx, p principal.Principal, project Project, batch Batch) (contextop.Judged, error) {
-	if reachesBeyond(batch.Ops) {
-		if err := tx.LockWorkspace(ctx, project.ID); err != nil {
-			return contextop.Judged{}, err
-		}
-	}
-	if err := tx.LockContext(ctx, project.ID); err != nil {
+	judged, err := AdmitAnswer(ctx, tx, p, []Part{{Project: project, Batch: batch}})
+	if len(judged) == 0 {
 		return contextop.Judged{}, err
 	}
-	if batch.Bind && project.Key != "" {
-		now, err := tx.BindContextKey(ctx, project.ID, string(project.Key))
-		if err != nil {
-			return contextop.Judged{}, err
-		}
-		if now != string(project.Key) {
-			return contextop.Judged{}, &KeyMismatchError{Bound: workspace.ProjectKey(now), Pushed: project.Key}
-		}
-	}
-	lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
-	return contextop.Admit(ctx, lt, Principal(p, project.ID), contextop.AdmitProject{
-		Key:          project.Key,
-		Pushed:       batch.Pushed,
-		Landing:      lt.landing,
-		SettingNames: lt.settingNames,
-	}, batch.Ops)
+	return judged[0], err
 }
 
-// reachesBeyond reports an append with an operation whose kind lands beyond
-// its project. A kind the registry does not list counts, so the append that
-// admission then refuses was locked as the widest would be.
-func reachesBeyond(ops []workspace.Op) bool {
-	for _, op := range ops {
-		rule, err := contextop.RuleOf(op.Kind)
-		if err != nil || rule.Reach != contextop.ReachProject {
-			return true
+// Part is one project's share of an append: what AdmitAnswer writes to that
+// project's log.
+type Part struct {
+	Project Project
+	Batch   Batch
+}
+
+// AdmitAnswer admits one answer that lands in several projects' logs, such as
+// a terms or voice write the server records in each bound project. Every part
+// is judged first. When any part's batch is an answer (Batch.Answer) and any
+// operation of any part stands as a suggestion, every governed operation of
+// every part does (contextop.AsSuggestions). It returns what was decided for
+// each part, in order. A refused part refuses the whole append, and nothing
+// is written.
+func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Principal, parts []Part) ([]contextop.Judged, error) {
+	if len(parts) == 0 {
+		return nil, nil
+	}
+	if err := tx.LockWorkspace(ctx, parts[0].Project.ID); err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(parts))
+	for _, part := range parts {
+		ids = append(ids, part.Project.ID)
+	}
+	slices.Sort(ids)
+	for _, id := range slices.Compact(ids) {
+		if err := tx.LockContext(ctx, id); err != nil {
+			return nil, err
 		}
 	}
-	return false
+	type judgedPart struct {
+		lt  *logTx
+		j   contextop.Judged
+		adm contextop.Admission
+	}
+	out := make([]judgedPart, len(parts))
+	answer, suggested := false, false
+	for i, part := range parts {
+		project, batch := part.Project, part.Batch
+		if batch.Bind && project.Key != "" {
+			now, err := tx.BindContextKey(ctx, project.ID, string(project.Key))
+			if err != nil {
+				return nil, err
+			}
+			if now != string(project.Key) {
+				return nil, &KeyMismatchError{Bound: workspace.ProjectKey(now), Pushed: project.Key}
+			}
+		}
+		lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
+		j, adm, err := contextop.Judge(ctx, lt, Principal(p, project.ID), contextop.AdmitProject{
+			Key:          project.Key,
+			Pushed:       batch.Pushed,
+			Landing:      lt.landing,
+			SettingNames: lt.settingNames,
+			Answer:       batch.Answer,
+		}, batch.Ops)
+		if err != nil {
+			return nil, err
+		}
+		answer = answer || batch.Answer
+		suggested = suggested || len(j.IDs(contextop.Suggested)) > 0
+		out[i] = judgedPart{lt: lt, j: j, adm: adm}
+	}
+	judged := make([]contextop.Judged, len(parts))
+	for i, jp := range out {
+		if answer && suggested {
+			jp.j, jp.adm = contextop.AsSuggestions(jp.j, jp.adm)
+		}
+		if err := jp.lt.Put(ctx, jp.adm); err != nil {
+			return nil, err
+		}
+		judged[i] = jp.j
+	}
+	return judged, nil
 }
 
 // logTx is a project's log on the store's transaction (contextop.LogTx).
@@ -169,7 +220,8 @@ func (l *logTx) Put(ctx context.Context, a contextop.Admission) error {
 	}
 	var record []platstore.ContextObject
 	if len(a.Demoted) > 0 || len(a.Reinstated) > 0 {
-		seg, err := VerdictSegment(l.project.Key, a.Latest, a.Demoted, a.Reinstated)
+		// A reinstatement names the member who decided it.
+		seg, err := VerdictSegment(l.project.Key, a.Latest, a.Demoted, a.Reinstated, l.pusher.UserID)
 		if err != nil {
 			return err
 		}

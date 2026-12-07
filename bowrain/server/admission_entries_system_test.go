@@ -47,7 +47,7 @@ func systemEntries() []matrixEntry {
 			Reaches: own, Backends: pg, Drive: driveS13VoiceSeed,
 		},
 		{
-			ID: "S14.verdict", Routes: []string{"termslog.RecordVerdicts"},
+			ID: "S14.verdict", Routes: []string{"admission.VerdictSegment"},
 			Writes: "the verdict on a translator's pushed terms write", System: true,
 			Reaches: own, Backends: pg, Drive: driveS14Verdict,
 		},

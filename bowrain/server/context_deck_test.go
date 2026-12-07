@@ -391,13 +391,19 @@ func TestContextDeckCardJudge(t *testing.T) {
 			deckReviewer{userID: "u1", name: "Ada", perms: all, solo: true}, true, contextop.BasisSoloOwner, false, []string{"keep", "later"}},
 		{"no permission", contextDeckAuthor{Kind: "agent", AgentAuthored: true}, deckKindTermRule, "established",
 			deckReviewer{userID: "u1", name: "Ada"}, true, contextop.BasisAgentAuthored, false, []string{"later"}},
+		{"a translator is offered a rule's decisions, which admission keeps as suggestions", contextDeckAuthor{Kind: "person", Name: "Bea"}, deckKindTermRule, "established",
+			deckReviewer{userID: "u1", name: "Ada", perms: platauth.PermViewContent | platauth.PermTranslate}, true, contextop.BasisPeer, false, []string{"keep", "reject", "later"}},
+		{"a translator is not offered a voice rule's decisions", contextDeckAuthor{Kind: "person", userID: "u2"}, deckKindVoiceRule, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: platauth.PermViewContent | platauth.PermTranslate}, true, contextop.BasisPeer, false, []string{"later"}},
 		{"an unbound project", contextDeckAuthor{Kind: "agent", AgentAuthored: true}, deckKindTermRule, "established",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, false, contextop.BasisAgentAuthored, false, []string{"later"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			card := contextDeckCard{Kind: tt.kind, Status: tt.status, Author: tt.author}
-			card.judge(tt.rv, platauth.PermManageTerms, true, tt.bound)
+			// A rule's and a note's decisions are recorded in the log.
+			suggests := tt.kind == deckKindTermRule || tt.kind == deckKindNote
+			card.judge(tt.rv, platauth.PermManageTerms, true, tt.bound, suggests)
 			assert.Equal(t, tt.basis, card.Basis)
 			assert.Equal(t, tt.own, card.OwnWork)
 			assert.Equal(t, tt.actions, card.Actions)

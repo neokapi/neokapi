@@ -9,7 +9,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -62,9 +64,12 @@ func withBaseRevision(t *testing.T, body, base string) string {
 // recorded in the projects' logs where the workspace keeps them.
 func createVoiceProfile(t *testing.T, s *Server, p *coreprofile.VoiceProfile) {
 	t.Helper()
-	res, err := s.writeVoiceProfile(t.Context(), p.Scope, voicewrite.Write{
+	// Written by a member who manages voice profiles, as the route writes.
+	writer := principal.Principal{Kind: principal.Person, UserID: "voice-writer", WorkspaceID: p.Scope,
+		Project: platauth.PermAll, Workspace: platauth.PermAll}
+	res, err := s.writeVoiceProfile(principal.WithContext(t.Context(), writer), p.Scope, voicewrite.Write{
 		After: p, Actor: contextop.Actor{Kind: contextop.ActorPerson}, Note: "written by the test",
-		PushedBy: platstore.ServerPusher(),
+		PushedBy: writer.Pusher(),
 	})
 	require.NoError(t, err)
 	require.NotNil(t, res.Profile)

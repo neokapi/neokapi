@@ -8,14 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 
-	venueconn "github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 
 	"github.com/labstack/echo/v5"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/core/flow"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/registry"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -202,11 +203,44 @@ func (s *MCPServer) authorizeWorkspaceWrite(ctx context.Context, req *mcp.CallTo
 	if !grant.Permissions.Has(perm) {
 		return ctx, fmt.Errorf("not authorized to write in workspace %q: the write needs %s", workspaceID, perm)
 	}
+	return s.actAs(ctx, userID, grant), nil
+}
+
+// authorizeContextWrite is authorizeWorkspaceWrite for a write to context
+// state, which admission judges where it lands: any member who may write to
+// the workspace passes, and a governed write its caller may not make stands
+// as a suggestion. A viewer is refused.
+func (s *MCPServer) authorizeContextWrite(ctx context.Context, req *mcp.CallToolRequest, workspaceID string) (context.Context, error) {
+	userID := callerID(req)
+	if s.membership == nil {
+		return s.authorizeWorkspaceWrite(ctx, req, workspaceID, 0)
+	}
+	if err := s.authorizeWorkspaceForUser(ctx, workspaceID, userID); err != nil {
+		return ctx, err
+	}
+	pc, ok := s.membership.(PermissionChecker)
+	if !ok {
+		return ctx, fmt.Errorf("not authorized to write in workspace %q: this server cannot resolve permissions", workspaceID)
+	}
+	grant, err := pc.WorkspaceGrant(ctx, workspaceID, userID, callerTokenID(req))
+	if err != nil {
+		slog.WarnContext(ctx, "mcp: write refused", "workspace_id", workspaceID, "user_id", userID, "error", err)
+		return ctx, fmt.Errorf("not authorized to write in workspace %q", workspaceID)
+	}
+	if grant.Permissions&admission.WritePermission == 0 {
+		return ctx, fmt.Errorf("not authorized to write in workspace %q", workspaceID)
+	}
+	return s.actAs(ctx, userID, grant), nil
+}
+
+// actAs returns ctx naming the caller, and the tool its token acts as, as who
+// writes.
+func (s *MCPServer) actAs(ctx context.Context, userID string, grant WorkspaceGrant) context.Context {
 	ctx = platev.WithActor(ctx, userID, "")
 	if grant.Tool != "" {
 		ctx = platev.WithTool(ctx, platev.Tool{Name: grant.Tool, TokenID: grant.TokenID})
 	}
-	return ctx, nil
+	return ctx
 }
 
 // WithSandbox adds sandbox code execution.

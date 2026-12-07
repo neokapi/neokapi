@@ -101,8 +101,9 @@ func drainPushQueueGated(t *testing.T, s *Server) []error {
 	require.True(t, ok)
 	gate := func(wsID string) *termslog.Gate {
 		return &termslog.Gate{
-			Project:   (&principal.Resolver{Store: s.AuthStore}).ProjectPermissions(wsID),
-			Workspace: (&principal.Resolver{Store: s.AuthStore}).WorkspacePermissions(wsID),
+			Project:    (&principal.Resolver{Store: s.AuthStore}).ProjectPermissions(wsID),
+			Workspace:  (&principal.Resolver{Store: s.AuthStore}).WorkspacePermissions(wsID),
+			Principals: (&principal.Resolver{Store: s.AuthStore}).PusherPrincipals(wsID),
 		}
 	}
 	transition, err := jobs.NewPostgresPushTransition(t.Context(), cs.DB(), cs, nil, nil, gate)

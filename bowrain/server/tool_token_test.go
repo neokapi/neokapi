@@ -135,13 +135,22 @@ func TestToolToken_PushIsTheToolsAndTheIssuerReviewsIt(t *testing.T) {
 
 	decide := contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: deckActionKeep}
 
+	t.Run("the tool token's keep of a context card stands as a suggestion", func(t *testing.T) {
+		rec := serve(t, srv, http.MethodPost, "/api/v1/test/p-feed/context/deck/decide", toolToken, decide)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		ledger, err := srv.ContextSettler("p-feed")
+		require.NoError(t, err)
+		r, err := ledger.Get(t.Context(), card.Item.ID)
+		require.NoError(t, err)
+		assert.NotEqual(t, contextop.StatusEstablished, r.Status, "a tool never decides: its keep waits for a person")
+	})
+
 	refusals := []struct {
 		name   string
 		method string
 		target string
 		body   any
 	}{
-		{"keep a context card", http.MethodPost, "/api/v1/test/p-feed/context/deck/decide", decide},
 		{"approve a change set", http.MethodPost, "/api/v1/test/changesets/cs-1/approve", map[string]string{}},
 		{"reject a change set", http.MethodPost, "/api/v1/test/changesets/cs-1/reject", map[string]string{}},
 		{"decide a review item", http.MethodPost, "/api/v1/test/p-feed/review-queue/main/item-1/decide", map[string]string{"decision": "approve"}},
@@ -259,6 +268,19 @@ func TestToolToken_PushCarryingAPersonsKeepIsUpgradedByThePerson(t *testing.T) {
 	require.NoError(t, person.Put(ctx, segments...))
 	assert.False(t, suggestedOps(t, cos, p.ID)[kept], "the person's push of the same keep reinstates it")
 
+	// The ledger shows the person who reinstated the keep as its decider, and
+	// the tool that first pushed it as who recorded it.
+	ledger, err := srv.ContextSettler(p.ID)
+	require.NoError(t, err)
+	rec, err := ledger.Get(ctx, kept)
+	require.NoError(t, err)
+	assert.Equal(t, contextop.ActorPerson, rec.Actor.Kind, "the person decided the keep")
+	require.NotNil(t, rec.RecordedBy, "the first pusher is kept as who recorded it")
+	assert.Equal(t, contextop.Actor{Kind: contextop.ActorTool, Name: "dogfood-sync", OnBehalfOf: rec.RecordedBy.OnBehalfOf}, *rec.RecordedBy)
+
 	require.NoError(t, tool.Put(ctx, segments...))
 	assert.False(t, suggestedOps(t, cos, p.ID)[kept], "the tool pushing it again never lowers it")
+	rec, err = ledger.Get(ctx, kept)
+	require.NoError(t, err)
+	assert.Equal(t, contextop.ActorPerson, rec.Actor.Kind, "the tool's second push leaves the person as the decider")
 }

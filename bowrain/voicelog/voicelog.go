@@ -15,7 +15,7 @@
 // the server accepted the writes, that the review gate admitted. The gate
 // judges a voice write once, when the server accepts it: a write by someone
 // who may not manage voice in every bound project then is a suggestion, and
-// stays one (termslog.RecordVerdicts). A fold resolves no permission, so a
+// stays one (admission.Admit). A fold resolves no permission, so a
 // later change of a member's role changes no row.
 package voicelog
 
@@ -152,7 +152,7 @@ func (l *Log) Fold(ctx context.Context, q storage.Runner) (*Folded, error) {
 		out.Recorded[id] = true
 		// Every candidate is a write the gate admitted when the server
 		// accepted it, judged then against every bound project
-		// (termslog.RecordVerdicts); the newest stands.
+		// (admission.Admit); the newest stands.
 		cs := candidates[id]
 		slices.SortFunc(cs, newer)
 		w := cs[0]

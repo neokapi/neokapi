@@ -356,6 +356,18 @@ func (t contextTx) LockWorkspace(ctx context.Context, projectID string) error {
 	return nil
 }
 
+// LockContextWorkspace takes, on q, the lock ContextTx.LockWorkspace takes
+// for any project of the workspace with id workspaceID. A writer that will
+// take the workspace's lock and another lock of its own takes this one
+// first (bowrain/terms.LockFirst).
+func LockContextWorkspace(ctx context.Context, q Runner, workspaceID string) error {
+	if _, err := q.ExecContext(ctx,
+		`SELECT pg_advisory_xact_lock(hashtextextended('context_workspace:' || $1, 0))`, workspaceID); err != nil {
+		return fmt.Errorf("lock the workspace %s: %w", workspaceID, err)
+	}
+	return nil
+}
+
 // WorkspaceProjects implements platstore.ContextTx.
 func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]platstore.ContextProject, error) {
 	rows, err := t.q.QueryContext(ctx, `
