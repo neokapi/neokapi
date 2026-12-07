@@ -213,6 +213,8 @@ func TestMapSlice_IndexAndResolverAgree(t *testing.T) {
 		{GroupBy: "market", Where: []contextnav.AxisFilter{{Axis: "brand", Value: "northsea"}}},
 		{GroupBy: "mode", Where: []contextnav.AxisFilter{{Axis: "market", Value: "europe"}, {Axis: "collection", Value: "Docs"}}},
 		{GroupBy: "file", Where: []contextnav.AxisFilter{{Axis: "file", Value: "app/en.json"}}},
+		{GroupBy: "collection", Where: []contextnav.AxisFilter{{Axis: "market", Value: ""}}},
+		{GroupBy: "file", Where: []contextnav.AxisFilter{{Axis: "lifecycle", Value: ""}, {Axis: "brand", Value: "acme"}}},
 	} {
 		fromIndex, err := contextnav.MapSummaryOf(ctx, f.src, req)
 		require.NoError(t, err)
@@ -236,4 +238,34 @@ func TestMapSlice_IndexAndResolverAgree(t *testing.T) {
 	ans, err := contextnav.MapSummaryOf(ctx, f.src, contextnav.MapRequest{GroupBy: "market"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"no": 9, "se": 5, "": 1}, tileBlocks(ans))
+}
+
+// An empty filter value keeps the files on no value of the axis, the files of
+// the slice's "not set" tile, on the index and through the resolver alike.
+func TestMapSlice_FiltersTheFilesOnNoValue(t *testing.T) {
+	f := newSliceFixture(t)
+	ctx := t.Context()
+	resolved := f.src
+	resolved.CoordinateIndex = nil
+
+	for name, src := range map[string]contextnav.Sources{"index": f.src, "resolver": resolved} {
+		unset, err := contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{
+			GroupBy: "file", Where: []contextnav.AxisFilter{{Axis: "market", Value: ""}},
+		})
+		require.NoError(t, err, name)
+		assert.Equal(t, map[string]int{"notes/a.md": 1}, tileBlocks(unset), "%s: the file the market tile calls not set", name)
+		assert.Equal(t, []contextnav.AxisFilter{{Axis: "market", Value: ""}}, unset.Where, name)
+
+		// A file the defaults place on the axis is never unset on it.
+		brand, err := contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{
+			GroupBy: "file", Where: []contextnav.AxisFilter{{Axis: "brand", Value: ""}},
+		})
+		require.NoError(t, err, name)
+		assert.Empty(t, brand.Tiles, name)
+	}
+
+	_, err := contextnav.MapSummaryOf(ctx, f.src, contextnav.MapRequest{
+		GroupBy: "file", Where: []contextnav.AxisFilter{{Axis: "collection", Value: ""}},
+	})
+	require.ErrorContains(t, err, "every file has a collection")
 }

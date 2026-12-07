@@ -28,6 +28,10 @@ const (
 	NavSliceWhere = "market=nordics"
 	// NavMarketAxis is the geo axis the whole project is grouped by.
 	NavMarketAxis = "market"
+	// NavUnsetWhere keeps the files on no channel: the ones at the project
+	// default point, grouped by NavUnsetAxis.
+	NavUnsetWhere = "channel="
+	NavUnsetAxis  = "collection"
 )
 
 // NavSliceRequest is the slice question as a map request.
@@ -37,6 +41,15 @@ func NavSliceRequest() contextnav.MapRequest {
 		panic(err)
 	}
 	return contextnav.MapRequest{GroupBy: NavSliceAxis, Where: []contextnav.AxisFilter{f}}
+}
+
+// NavUnsetRequest is the not-set question as a map request.
+func NavUnsetRequest() contextnav.MapRequest {
+	f, err := contextnav.ParseAxisFilter(NavUnsetWhere)
+	if err != nil {
+		panic(err)
+	}
+	return contextnav.MapRequest{GroupBy: NavUnsetAxis, Where: []contextnav.AxisFilter{f}}
 }
 
 // NavFacts is what the navigation questions answer about the fixture, stated
@@ -68,9 +81,11 @@ type NavFacts struct {
 	// place name of each.
 	MarketBlocks map[string]int    `json:"market_blocks"`
 	MarketPlaces map[string]string `json:"market_places"`
+	// UnsetBlocks is the blocks per collection of the files on no channel.
+	UnsetBlocks map[string]int `json:"unset_blocks"`
 }
 
-// NavAnswers is the five answers NavFacts are projected from.
+// NavAnswers is the answers NavFacts are projected from.
 type NavAnswers struct {
 	Concept   *contextnav.NeighboursAnswer
 	Map       *contextnav.MapSummary
@@ -81,6 +96,8 @@ type NavAnswers struct {
 	// NavMarketAxis.
 	Slice  *contextnav.MapSummary
 	Market *contextnav.MapSummary
+	// Unset is NavUnsetRequest.
+	Unset *contextnav.MapSummary
 }
 
 // AskNav asks the navigation questions over one venue's sources, the way
@@ -100,6 +117,8 @@ func AskNav(t *testing.T, ctx context.Context, src contextnav.Sources) NavAnswer
 	out.Slice, err = contextnav.MapSummaryOf(ctx, src, NavSliceRequest())
 	require.NoError(t, err)
 	out.Market, err = contextnav.MapSummaryOf(ctx, src, contextnav.MapRequest{GroupBy: NavMarketAxis})
+	require.NoError(t, err)
+	out.Unset, err = contextnav.MapSummaryOf(ctx, src, NavUnsetRequest())
 	require.NoError(t, err)
 	doc, err := contextnav.Neighbours(ctx, src, contextnav.NeighboursRequest{
 		Node: contextnav.Ref{Kind: contextnav.KindDocument, ID: NavDocument},
@@ -143,6 +162,12 @@ func NavFactsFrom(a NavAnswers) NavFacts {
 		SliceAxes:      []string{},
 		MarketBlocks:   map[string]int{},
 		MarketPlaces:   map[string]string{},
+		UnsetBlocks:    map[string]int{},
+	}
+	if a.Unset != nil {
+		for _, tile := range a.Unset.Tiles {
+			f.UnsetBlocks[tile.Value] = tile.Blocks
+		}
 	}
 	if a.Slice != nil {
 		for _, tile := range a.Slice.Tiles {

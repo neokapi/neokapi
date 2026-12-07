@@ -135,7 +135,7 @@ export function ProjectMap({
               disabled={!openable}
               aria-current={isCurrent ? "location" : undefined}
               data-testid="map-tile"
-              data-value={tile.value}
+              data-value={summary.by === "axis" ? (tile.value ?? "") : tile.value}
               title={`${label ?? (tile.ref.label || tile.ref.id)} · ${tile.blocks}`}
               data-tone={tone}
               className={cn(

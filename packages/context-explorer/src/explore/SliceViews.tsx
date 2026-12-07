@@ -14,7 +14,7 @@ import { tileClass } from "./ProjectMap";
 export interface SliceViewProps {
   tiles: readonly MapTile[];
   axis?: MapAxis;
-  /** Called when a tile with a value is tapped. */
+  /** Called when a tile is tapped, the "not set" tile included. */
   onOpen: (tile: MapTile) => void;
 }
 
@@ -49,19 +49,34 @@ function largestOf(tiles: readonly MapTile[]): number {
   return tiles.reduce((m, tile) => Math.max(m, tile.blocks), 0);
 }
 
-/** The files on no value of the axis, drawn apart from the values. */
-function NotSet({ tile, axis }: { tile: MapTile; axis?: MapAxis }) {
+/** The files on no value of the axis, drawn apart from the values. Tapping it keeps them. */
+export function NotSet({
+  tile,
+  axis,
+  onOpen,
+  className,
+}: {
+  tile: MapTile;
+  axis?: MapAxis;
+  onOpen: (tile: MapTile) => void;
+  className?: string;
+}) {
   return (
-    <div
+    <button
+      type="button"
+      onClick={() => onOpen(tile)}
       data-testid="map-tile"
       data-value=""
       data-tone="empty"
-      className="flex flex-col gap-1 rounded-md border border-dashed bg-muted/40 p-2 text-sm"
+      className={cn(
+        "flex w-full flex-col gap-1 rounded-md border border-dashed bg-muted/40 p-2 text-left text-sm text-foreground transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring",
+        className,
+      )}
       title={t("Files with no value on this axis")}
     >
       <span className="font-medium">{sliceValueLabel(tile, axis)}</span>
       <TileCounts tile={tile} />
-    </div>
+    </button>
   );
 }
 
@@ -116,7 +131,7 @@ export function SequenceView({ tiles, axis, onOpen }: SliceViewProps) {
         ))}
       </ol>
       {unset.map((tile) => (
-        <NotSet key="unset" tile={tile} axis={axis} />
+        <NotSet key="unset" tile={tile} axis={axis} onOpen={onOpen} />
       ))}
     </div>
   );
@@ -157,7 +172,7 @@ export function BandsView({ tiles, axis, onOpen }: SliceViewProps) {
         ))}
       </div>
       {unset.map((tile) => (
-        <NotSet key="unset" tile={tile} axis={axis} />
+        <NotSet key="unset" tile={tile} axis={axis} onOpen={onOpen} />
       ))}
     </div>
   );

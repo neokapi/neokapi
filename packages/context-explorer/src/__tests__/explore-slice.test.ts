@@ -95,7 +95,9 @@ describe("filters", () => {
       value: "Online Store",
     });
     expect(parseFilter("file=a/b=c.md")).toEqual({ axis: "file", value: "a/b=c.md" });
-    expect(parseFilter("brand=")).toBeUndefined();
+    // An empty value keeps the files on no value of the axis.
+    expect(parseFilter("brand=")).toEqual({ axis: "brand", value: "" });
+    expect(formatFilter({ axis: "brand", value: "" })).toBe("brand=");
     expect(parseFilter("=x")).toBeUndefined();
     expect(parseFilter("brand")).toBeUndefined();
   });

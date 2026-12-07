@@ -181,7 +181,7 @@ type contextMapInput struct {
 	Zoom    bool     `json:"zoom,omitempty" jsonschema:"lay out one point instead of the whole project"`
 	By      string   `json:"by,omitempty" jsonschema:"how a zoomed point is grouped: document (default) or kind"`
 	GroupBy string   `json:"group_by,omitempty" jsonschema:"slice the project's content by an axis instead: product, channel, a declared axis such as brand, mode or market, or collection; the answer's axes list every grouping the slice can take next, the per-document one included"`
-	Where   []string `json:"where,omitempty" jsonschema:"keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no"`
+	Where   []string `json:"where,omitempty" jsonschema:"keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no; axis= with no value keeps the content on no value of the axis"`
 	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 

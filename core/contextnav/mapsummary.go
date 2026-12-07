@@ -217,7 +217,7 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 			ans.Notes = append(ans.Notes, "Health is graded per file; group by document to see it.")
 		}
 	default:
-		return nil, fmt.Errorf("contextnav: a point groups by document or kind, not %q", by)
+		return nil, badRequest("contextnav: a point groups by document or kind, not %q", by)
 	}
 	sortTiles(ans)
 	return ans, nil

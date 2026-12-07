@@ -138,9 +138,9 @@ export type TileAction =
   | { kind: "none" };
 
 /**
- * A file opens its page. A tile with a value adds `group_by = value` to the
- * filters and groups by the next axis. Not set (the empty value) cannot be
- * written as a filter, so it does nothing.
+ * A file opens its page. Any other tile adds `group_by = value` to the
+ * filters and groups by the next axis. Not set, the empty value, filters to
+ * the files on no value of the axis: the server reads `axis=` that way.
  */
 export function tapTile(
   map: MapSummary & { axes: MapAxis[] },
@@ -153,7 +153,9 @@ export function tapTile(
   }
   const axis = map.group_by;
   const value = tile.value ?? "";
-  if (!axis || value === "") return { kind: "none" };
+  // Every file has a collection and a path, so neither has a Not set tile.
+  if (!axis || (value === "" && (axis === "collection" || axis === "file")))
+    return { kind: "none" };
   const next: SliceFilter[] = [...filters.filter((f) => f.axis !== axis), { axis, value, label }];
   return { kind: "filter", filters: next, groupBy: nextGroup(map.axes, axis, next) };
 }

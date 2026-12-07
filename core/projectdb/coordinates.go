@@ -208,6 +208,13 @@ func sliceConditions(where []contextnav.AxisIn, f, mark string) (string, []any) 
 			b.WriteString(` AND ` + f + `.document IN (` + list(w.Values) + `)`)
 		default:
 			args = append(args, w.Axis)
+			if w.Unset {
+				// A file holds no value on the axis when it has no row for
+				// it, or only an empty one.
+				b.WriteString(` AND NOT EXISTS (SELECT 1 FROM file_coordinates w WHERE w.collection = ` + f + `.collection AND w.document = ` + f +
+					`.document AND w.axis = ` + mark + ` AND w.value <> '')`)
+				continue
+			}
 			b.WriteString(` AND EXISTS (SELECT 1 FROM file_coordinates w WHERE w.collection = ` + f + `.collection AND w.document = ` + f +
 				`.document AND w.axis = ` + mark + ` AND w.value IN (` + list(w.Values) + `))`)
 		}

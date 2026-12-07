@@ -112,6 +112,9 @@ func navError(c *echo.Context, err error) error {
 	if errors.Is(err, contextnav.ErrNotFound) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
 	}
+	if _, ok := errors.AsType[*contextnav.RequestError](err); ok {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	return serverErr(c, err)
 }
 
@@ -176,7 +179,8 @@ func (s *Server) HandleContextSimilar(c *echo.Context) error {
 // HandleContextMap answers GET /:ws/:id/context/map, one point laid out by
 // document or kind with ?zoom=true&point=profile/channel&by=, or a slice of
 // the project's files grouped by an axis with ?group_by=<axis> and any number
-// of ?where=<axis>=<value> filters.
+// of ?where=<axis>=<value> filters; ?where=<axis>= keeps the files on no value
+// of the axis.
 func (s *Server) HandleContextMap(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err

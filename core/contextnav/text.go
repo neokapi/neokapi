@@ -45,7 +45,11 @@ func (m *MapSummary) FormatText(w io.Writer) error {
 		if len(m.Where) > 0 {
 			where := make([]string, len(m.Where))
 			for i, f := range m.Where {
-				where[i] = f.Axis + ": " + f.Value
+				value := f.Value
+				if f.Unset() {
+					value = "(not set)"
+				}
+				where[i] = f.Axis + ": " + value
 			}
 			fmt.Fprintf(b, ", within %s", strings.Join(where, " › "))
 		}

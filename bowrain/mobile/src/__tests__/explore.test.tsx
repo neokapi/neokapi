@@ -169,8 +169,8 @@ describe("a slice of the map", () => {
     expect(screen.getByTestId("explore-axis-brand")).toBeSelected();
     expect(screen.getByText("Reader age")).toBeTruthy();
     expect(screen.getByText("Collection")).toBeTruthy();
-    // Not set cannot be filtered on.
-    expect(screen.getByTestId("explore-tile-default")).toBeDisabled();
+    // Not set is a tile like any other.
+    expect(screen.getByTestId("explore-tile-default")).toBeEnabled();
     // The shelf lists what needs a look in this slice.
     expect(screen.getByTestId("explore-look-kapimart")).toBeTruthy();
   });
@@ -193,6 +193,19 @@ describe("a slice of the map", () => {
       expect(mockMap).toHaveBeenLastCalledWith(expect.anything(), { groupBy: "market", where: [] }),
     );
     expect(screen.queryByTestId("explore-filters")).toBeNull();
+  });
+
+  it("filters Not set to the files on no value of the axis", async () => {
+    await render(withTestProviders(<Explore />));
+    await screen.findByTestId("explore-tile-kapimart");
+    await fireEvent.press(screen.getByTestId("explore-tile-default"));
+    await waitFor(() =>
+      expect(mockMap).toHaveBeenLastCalledWith(expect.anything(), {
+        groupBy: expect.any(String),
+        where: [{ axis: "brand", value: "" }],
+      }),
+    );
+    expect(screen.getByText("Brand: Not set")).toBeTruthy();
   });
 
   it("draws an ordered axis as a sequence and a range as bands", async () => {

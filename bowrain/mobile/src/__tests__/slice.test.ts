@@ -115,8 +115,13 @@ describe("tapping a tile", () => {
     expect(a).toEqual({ kind: "open", ref: { kind: "document", id: "web/en/a.md" } });
   });
 
-  it("does nothing for Not set, which no filter can name", () => {
-    expect(tapTile({ ...slice, group_by: "brand" }, [], tile({ value: "" })).kind).toBe("none");
+  it("filters Not set to the files on no value of the axis", () => {
+    const a = tapTile({ ...slice, group_by: "brand" }, [], tile({ value: "" }), "Not set");
+    expect(a).toEqual({
+      kind: "filter",
+      filters: [{ axis: "brand", value: "", label: "Not set" }],
+      groupBy: "channel",
+    });
   });
 
   it("keys the filters in one order", () => {

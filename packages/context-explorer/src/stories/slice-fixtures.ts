@@ -21,10 +21,12 @@ export const SLICE_AXES: MapAxis[] = [
 
 const settled = (n: number) => ({ stale: 0, awaiting_review: 0, over_limit: 0, settled: n });
 
+// The files on no value of the axis come as a tile with no value, as the
+// server writes it (the empty value is left out of the JSON).
 function tile(value: string, blocks: number, files: number, extra: Partial<MapTile> = {}): MapTile {
   return {
     ref: { kind: "coordinate", id: value },
-    value,
+    ...(value ? { value } : {}),
     blocks,
     translatable: blocks,
     files,

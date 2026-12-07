@@ -23,7 +23,7 @@ import type { MapTile } from "../types";
 import { sliceValueLabel } from "./labels";
 import { tileTint, tileTone } from "./model";
 import { placeTree } from "./slice";
-import { TileCounts, type SliceViewProps } from "./SliceViews";
+import { NotSet, TileCounts, type SliceViewProps } from "./SliceViews";
 import { tileClass } from "./ProjectMap";
 
 type Target = Parameters<typeof fittedProjection>[0];
@@ -230,16 +230,8 @@ export function GeoView({ tiles, axis, onOpen }: SliceViewProps) {
         {tree.map(({ tile, depth }) => {
           if (!tile.value) {
             return (
-              <li
-                key="unset"
-                data-testid="map-tile"
-                data-value=""
-                data-tone="empty"
-                className="flex flex-col gap-0.5 rounded-md border border-dashed bg-muted/40 px-2 py-1.5 text-sm"
-                title={t("Files with no value on this axis")}
-              >
-                <span className="font-medium">{sliceValueLabel(tile, axis)}</span>
-                <TileCounts tile={tile} />
+              <li key="unset">
+                <NotSet tile={tile} axis={axis} onOpen={onOpen} className="gap-0.5 px-2 py-1.5" />
               </li>
             );
           }
