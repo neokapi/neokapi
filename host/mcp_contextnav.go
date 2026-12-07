@@ -195,21 +195,6 @@ func (a *App) handleContextMap(ctx context.Context, _ *mcp.CallToolRequest, in c
 	return nil, res, nil
 }
 
-// blockKeyArg reads a block argument written as block:<key> or as the bare
-// key.
-func blockKeyArg(s string) (string, error) {
-	if ref, err := contextnav.ParseRef(s); err == nil {
-		if ref.Kind != contextnav.KindBlock {
-			return "", errors.New("name a block, as block:<content key>")
-		}
-		return ref.ID, nil
-	}
-	if s == "" {
-		return "", errors.New("name a block, as block:<content key>")
-	}
-	return s, nil
-}
-
 type contextImpactInput struct {
 	Kind        string `json:"kind" jsonschema:"move, voice or term_rule"`
 	Collection  string `json:"collection,omitempty" jsonschema:"move: the collection to move"`

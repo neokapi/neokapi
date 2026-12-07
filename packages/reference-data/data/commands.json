@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T19:15:03Z",
   "commands": [
     {
       "id": "add",
@@ -1101,6 +1101,86 @@
       "offlineCapable": true,
       "runnableInBrowser": true,
       "demoMode": false
+    },
+    {
+      "id": "context.redraft",
+      "path": [
+        "context",
+        "redraft"
+      ],
+      "use": "redraft \u003cdecision:document|unit|variant | block:key\u003e",
+      "short": "Draft one block again into one language",
+      "long": "Draft one block again into one language, with what governs it now and\nits prior version in the prompt. Reviewers' notes on earlier drafts go in\ntoo.\n\nThe draft is made by the project's own flow, in one pass over the block's\nfile: the content memory and the drafts kapi keeps do not answer it, and no\nother block of the file is sent to a provider. It lands where kapi up puts a\ndraft, waiting for review, and the edit is recorded with the origin\nflow:redraft.\n\nName the block by a decision, as kapi context neighbours lists it, which\nnames the language too, or by its content key with --locale. --file picks\nthe file when two files hold the same content key.",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "api-key",
+          "usage": "API key for the AI provider",
+          "type": "string"
+        },
+        {
+          "name": "batching",
+          "usage": "how many blocks share one LLM call: auto (default), single",
+          "type": "string"
+        },
+        {
+          "name": "context",
+          "usage": "what the model is told about a block besides the block: none, key (default), neighbours",
+          "type": "string"
+        },
+        {
+          "name": "credential",
+          "usage": "saved credential name to use (see 'kapi credentials list')",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "usage": "the project-relative file that holds the block, when two files hold its content key",
+          "type": "string"
+        },
+        {
+          "name": "instruction",
+          "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")",
+          "type": "string"
+        },
+        {
+          "name": "local",
+          "usage": "draft on this machine even when the recipe declares a server",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "locale",
+          "shorthand": "l",
+          "usage": "the language to draft the block into (a decision names its own)",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "usage": "AI model name",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "default": "anthropic",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context redraft 'decision:app/en.json|berth|nb'",
+        "kapi context redraft block:k1_4f2a9c --locale nb",
+        "kapi context redraft block:k1_4f2a9c --locale nb --provider ollama"
+      ],
+      "offlineCapable": false,
+      "runnableInBrowser": true,
+      "demoMode": true
     },
     {
       "id": "context.reset",
