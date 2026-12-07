@@ -20,7 +20,7 @@
     "@neokapi/bowrain-app": "*",
     "@neokapi/i18n-react": "*",
     "@neokapi/ui": "*",
-    "@sentry/react": "^11.19.0",
+    "@sentry/react": "^11.23.0",
     "@tailwindcss/vite": "^4.3.5",
     "posthog-js": "^1.455.4",
     "react": "^19.3.1",
