@@ -626,7 +626,18 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				if f.err == nil && f.read == nil {
 					f.read = overview.readFor(ctx, a, file, fileOpts)
 				}
-				return checkedFile{opts: fileOpts, blocks: f.blocks, diags: f.diags, err: f.err, read: f.read, execution: fileExecution}
+				// A bilingual file carries its translations: each is checked
+				// as a translation of the source beside it.
+				carried := false
+				if f.err == nil {
+					targetDiags, checkedAny, terr := a.checkCarriedTranslations(ctx, cmd, file, f.blocks, vocab, fileOpts, req.project.checkedLocales(file))
+					if terr != nil {
+						f.err = terr
+					}
+					f.diags = append(f.diags, targetDiags...)
+					carried = checkedAny
+				}
+				return checkedFile{opts: fileOpts, blocks: f.blocks, diags: f.diags, err: f.err, read: f.read, execution: fileExecution, carried: carried}
 			}
 			var r checkedFile
 			if cache != nil {
@@ -769,6 +780,11 @@ type checkedFile struct {
 	counted                 bool
 	blockCount              int
 	hasContent, hasComments bool
+	// carried reports a file whose own translations were checked
+	// (checkCarriedTranslations). Those checks read the decisions the project
+	// recorded, which the check cache does not key, so the file's
+	// contribution is never cached.
+	carried bool
 }
 
 // shape is how many blocks the file held, and whether any of them is content
@@ -826,7 +842,7 @@ func (a *App) newCheckResolution(cmd Command, execution *checkExecution) (*check
 		voice.close()
 		return nil, err
 	}
-	opts := checkRunOptions{formats: formats, execution: execution, sourceLocale: a.SourceLocale(), identity: &targetIdentity{}}
+	opts := checkRunOptions{formats: formats, execution: execution, sourceLocale: a.SourceLocale(), identity: &targetIdentity{}, translations: &sync.Mutex{}}
 	opts.maxChars, _ = cmd.Flags().GetInt("max-chars")
 	opts.maxWords, _ = cmd.Flags().GetInt("max-words")
 	opts.forbid, _ = cmd.Flags().GetStringSlice("forbid")
@@ -1059,6 +1075,12 @@ type checkRunOptions struct {
 	// resolved once for the run and shared by every translation it checks.
 	// nil resolves one per translation.
 	identity *targetIdentity
+	// translations serializes the checks of the translations a run's files
+	// carry (checkCarriedTranslations). They run in the workers that read the
+	// files, and the identity rule and the term rules resolver keep what they
+	// resolve in maps that are not safe for concurrent use. nil runs them
+	// unserialized, for a caller that checks one file.
+	translations *sync.Mutex
 }
 
 // lengthLimits is what the length checker holds the file's blocks to: the

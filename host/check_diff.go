@@ -317,16 +317,30 @@ func (a *App) locatorFor(ctx context.Context, run diffCheckRun, path string) blo
 			return scopedRead{blocks: layer.blocks, extents: layer.extents, analyzers: layer.analyzers, unread: layer.unread, comments: layer.located}, nil
 		}
 	}
-	if fmtName == "" {
+	// The format is the one the content read names: a changed .xlf is XLIFF
+	// 1.2 or XLIFF 2 by what the version under check holds.
+	named := fmtName
+	if named == "" {
 		detected, err := a.FormatReg.Detect(path, registry.DetectOptions{ExtensionOnly: true})
 		if err != nil || detected == "" {
 			return nil
 		}
-		fmtName = string(detected)
+	}
+	formatOf := func(content []byte) string {
+		if named != "" {
+			return named
+		}
+		detected, err := a.FormatReg.Detect(path, registry.DetectOptions{
+			Content: func() (io.ReadSeeker, error) { return bytes.NewReader(content), nil },
+		})
+		if err != nil {
+			return ""
+		}
+		return string(detected)
 	}
 	if run.opts.formats.commentsOnly(path) {
 		return func(ctx context.Context, content []byte) (scopedRead, error) {
-			layer, err := a.declaredComments(ctx, path, fmtName, content, directives)
+			layer, err := a.declaredComments(ctx, path, formatOf(content), content, directives)
 			if err != nil {
 				return scopedRead{}, err
 			}
@@ -336,6 +350,7 @@ func (a *App) locatorFor(ctx context.Context, run diffCheckRun, path string) blo
 	declared := run.opts.formats.commentsFor(path)
 	source := run.opts.source(a)
 	return func(ctx context.Context, content []byte) (scopedRead, error) {
+		fmtName := formatOf(content)
 		read, err := a.readWithExtents(ctx, path, content, fmtName, cfg, source)
 		if err != nil || !declared {
 			return read, err

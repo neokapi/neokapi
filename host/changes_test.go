@@ -414,23 +414,27 @@ func TestChangeService_AnArchiveMemberTakesTheProjectsFormatDefaults(t *testing.
 
 // TestChangeService_ABilingualFileIsEditedInTheLanguageItHolds pins that the
 // translation a PO catalog holds is read and written as the edition of the
-// language the service is told, and that without one the edit is refused
-// rather than reported applied and dropped.
+// language the service is told, or else of the language the catalog's header
+// declares. With neither, the edit is refused rather than reported applied
+// and dropped.
 func TestChangeService_ABilingualFileIsEditedInTheLanguageItHolds(t *testing.T) {
 	po := "msgid \"\"\nmsgstr \"\"\n\"Language: fr\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Hello\"\nmsgstr \"Bonjour\"\n"
+	unnamed := strings.Replace(po, "\"Language: fr\\n\"\n", "", 1)
 	tests := []struct {
 		name   string
+		doc    string
 		target model.LocaleID
 		status change.SetStatus
 		want   string
 	}{
-		{"with the language it holds", "fr", change.SetApplied, strings.Replace(po, `msgstr "Bonjour"`, `msgstr "Salut"`, 1)},
-		{"without one", "", change.SetRefused, po},
+		{"with the language it holds", po, "fr", change.SetApplied, strings.Replace(po, `msgstr "Bonjour"`, `msgstr "Salut"`, 1)},
+		{"without one, in the language the header declares", po, "", change.SetApplied, strings.Replace(po, `msgstr "Bonjour"`, `msgstr "Salut"`, 1)},
+		{"without one, from a catalog that declares none", unnamed, "", change.SetRefused, unnamed},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "fr.po"), []byte(po), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "fr.po"), []byte(tc.doc), 0o644))
 			a := &App{}
 			a.InitRegistries()
 			svc, err := a.ChangeService(context.Background(), ChangeServiceOptions{Root: dir, TargetLocale: tc.target})
