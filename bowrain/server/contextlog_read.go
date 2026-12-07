@@ -80,8 +80,5 @@ func (s *Server) termsGate(ctx context.Context, projectID string) (*termslog.Gat
 		// No members to resolve permissions for: the route decides.
 		return &termslog.Gate{Unguarded: true}, nil
 	}
-	return &termslog.Gate{
-		Project:   termslog.MemberPermissions(s.AuthStore, proj.WorkspaceID),
-		Workspace: termslog.WorkspaceRolePermissions(s.AuthStore, proj.WorkspaceID),
-	}, nil
+	return reviewGate(s.principals(), proj.WorkspaceID), nil
 }

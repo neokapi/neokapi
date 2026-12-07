@@ -3,6 +3,7 @@ package server
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 
@@ -10,6 +11,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/host/reviewdeck"
 )
 
@@ -283,28 +285,28 @@ func anyWaiting(counts map[string]deckSplit) bool {
 }
 
 // inboxProjectAccess is what the user may do in the project and the
-// coordinates their grants reach, as resolveProjectAccess resolves it and an
+// coordinates their grants reach, as the principal resolver resolves it and an
 // API token's scopes narrow it.
 func (s *Server) inboxProjectAccess(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (platauth.Permission, platauth.CoordinateReach) {
-	access := s.resolveProjectAccess(ctx, accessRequest{
-		userID: userID, projectID: p.ID, workspaceID: ws.ID, role: ws.Role, plan: ws.Plan,
+	pr := s.inboxPrincipal(ctx, userID, ws, p, scopes)
+	return pr.Project, pr.Coordinates
+}
+
+// inboxPrincipal is the user's principal on a project, narrowed by an API
+// token's scopes. Scopes that cannot be read grant nothing.
+func (s *Server) inboxPrincipal(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) principal.Principal {
+	pr, err := s.resolvePrincipal(ctx, principal.Request{
+		UserID: userID, ProjectID: p.ID, WorkspaceID: ws.ID, Role: ws.Role, Plan: ws.Plan,
+		Scopes: scopes, ScopesRead: true,
 	})
-	perms := access.permissions
-	if scopes != "" {
-		resolved, err := platauth.ParseScopes(scopes)
-		switch {
-		case err != nil:
-			// Scopes that cannot be read grant nothing.
-			perms = 0
-		case !resolved.IsFullAccess:
-			perms &= resolved.Permissions
-		}
+	if errors.Is(err, principal.ErrUnreadableScope) {
+		return principal.Principal{}
 	}
-	return perms, access.coordinates
+	return pr
 }
 
 // reviewableLocales is the project's target languages the user may review:
-// the review permission as resolveProjectAccess resolves it, narrowed by an
+// the review permission as the principal resolver resolves it, narrowed by an
 // API token's scopes, then by the languages the permission reaches.
 func (s *Server) reviewableLocales(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) []string {
 	may, languages := s.reviewReach(ctx, userID, ws, p, scopes)
@@ -335,29 +337,9 @@ func (s *Server) sourceApprovalsWaiting(ctx context.Context, userID string, ws *
 }
 
 // reviewReach reports whether the user holds the review permission in the
-// project, as resolveProjectAccess resolves it and an API token's scopes
+// project, as the principal resolver resolves it and an API token's scopes
 // narrow it, and the languages it reaches (empty: every language).
 func (s *Server) reviewReach(ctx context.Context, userID string, ws *platauth.Workspace, p *store.Project, scopes string) (bool, []string) {
-	access := s.resolveProjectAccess(ctx, accessRequest{
-		userID: userID, projectID: p.ID, workspaceID: ws.ID, role: ws.Role, plan: ws.Plan,
-	})
-	perms, languages := access.permissions, access.languages
-	if scopes != "" {
-		resolved, err := platauth.ParseScopes(scopes)
-		if err != nil {
-			// Scopes that cannot be read grant nothing.
-			return false, nil
-		}
-		if !resolved.IsFullAccess {
-			perms &= resolved.Permissions
-			if len(resolved.Languages) > 0 {
-				if len(languages) == 0 {
-					languages = resolved.Languages
-				} else {
-					languages = intersectStrings(languages, resolved.Languages)
-				}
-			}
-		}
-	}
-	return perms.Has(platauth.PermReview), languages
+	pr := s.inboxPrincipal(ctx, userID, ws, p, scopes)
+	return pr.Project.Has(platauth.PermReview), pr.Languages
 }

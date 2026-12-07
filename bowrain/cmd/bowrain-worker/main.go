@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/migrations"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
@@ -285,14 +286,16 @@ func runWorker(dbURL string) error {
 		slog.Warn("knowledge store unavailable; pushes that propose governed terminology fail", "error", kerr)
 		ks = nil
 	}
-	// The terms review gate reads each member's permissions from the auth
-	// store; without it no member's terms write takes effect.
+	// The terms review gate resolves each pusher's principal from the auth
+	// store, as the server does; without it no member's terms write takes
+	// effect.
 	var termsGate func(string) *termslog.Gate
 	if authStore != nil {
+		principals := &principal.Resolver{Store: authStore}
 		termsGate = func(wsID string) *termslog.Gate {
 			return &termslog.Gate{
-				Project:   termslog.MemberPermissions(authStore, wsID),
-				Workspace: termslog.WorkspaceRolePermissions(authStore, wsID),
+				Project:   principals.ProjectPermissions(wsID),
+				Workspace: principals.WorkspacePermissions(wsID),
 			}
 		}
 	}
@@ -809,6 +812,7 @@ func (a *workerWorkspaceDefault) WorkspaceVoiceProfileID(ctx context.Context, wo
 // and every job runs without terminology rather than writing terms unrecorded.
 func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, workspaces *auth.PostgresAuthStore) jobs.TermsResolver {
 	var cache sync.Map // workspaceSlug -> fwterms.Terminology
+	principals := &principal.Resolver{Store: workspaces}
 	return jobs.TermsResolverFunc(func(workspaceSlug string) (fwterms.Terminology, error) {
 		if v, ok := cache.Load(workspaceSlug); ok {
 			return v.(fwterms.Terminology), nil
@@ -828,8 +832,8 @@ func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, w
 		// until a person keeps it.
 		tb := opened.WithRecorder(&termslog.Log{
 			WorkspaceID: wsID, Content: content, Tool: "bowrain-worker",
-			Permissions:          termslog.MemberPermissions(workspaces, wsID),
-			WorkspacePermissions: termslog.WorkspaceRolePermissions(workspaces, wsID),
+			Permissions:          principals.ProjectPermissions(wsID),
+			WorkspacePermissions: principals.WorkspacePermissions(wsID),
 		})
 		actual, _ := cache.LoadOrStore(workspaceSlug, fwterms.Terminology(tb))
 		return actual.(fwterms.Terminology), nil

@@ -23,6 +23,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -401,10 +402,10 @@ func (s *Server) projectDeciders(c *echo.Context, proj *platstore.Project) (out 
 		if m == nil || m.UserID == "" {
 			continue
 		}
-		access := s.resolveProjectAccess(ctx, accessRequest{
-			userID: m.UserID, projectID: proj.ID, workspaceID: proj.WorkspaceID, role: m.Role, plan: plan,
+		p, _ := s.resolvePrincipal(ctx, principal.Request{
+			UserID: m.UserID, ProjectID: proj.ID, WorkspaceID: proj.WorkspaceID, Role: m.Role, Plan: plan,
 		})
-		if access.permissions&governingPermissions == 0 {
+		if p.Project&governingPermissions == 0 {
 			continue
 		}
 		out = append(out, ruleAssignee{ID: m.UserID, Name: s.displayName(ctx, m.UserID), Me: m.UserID == me})
@@ -421,7 +422,7 @@ func (s *Server) HandleRuleAssignees(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
-	if perms, _ := c.Get("project_permissions").(platauth.Permission); perms&governingPermissions == 0 {
+	if p, _ := principalOf(c); p.Project&governingPermissions == 0 {
 		s.emitAuthzDenied(c, governingPermissions, "insufficient_permissions")
 		return deny(c, "insufficient project permissions")
 	}
@@ -934,10 +935,10 @@ func (s *Server) canViewProject(c *echo.Context, projectID string) bool {
 	wsID, _ := c.Get("workspace_id").(string)
 	role, _ := c.Get("workspace_role").(platauth.Role)
 	plan, _ := c.Get("workspace_plan").(string)
-	access := s.resolveProjectAccess(c.Request().Context(), accessRequest{
-		userID: userID, projectID: projectID, workspaceID: wsID, role: role, plan: plan,
-	})
-	return access.permissions.Has(platauth.PermViewContent)
+	p, err := s.resolvePrincipal(c.Request().Context(), requestPrincipal(c, principal.Request{
+		UserID: userID, ProjectID: projectID, WorkspaceID: wsID, Role: role, Plan: plan,
+	}))
+	return err == nil && p.Project.Has(platauth.PermViewContent)
 }
 
 // recordPlan records the records of one answer in one write: the ledger

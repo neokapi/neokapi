@@ -1,0 +1,163 @@
+package principal_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/auth"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+)
+
+// fixture is a workspace on a real auth store with a translator ("tr"), a
+// translator who administers project "p-a" ("pm"), and a workspace admin.
+type fixture struct {
+	store *auth.PostgresAuthStore
+	r     *principal.Resolver
+	ws    string
+	users map[string]string
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	ctx := t.Context()
+	db := pgtest.NewTestDB(t)
+	store, err := auth.NewAuthStoreFromDB(db)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+
+	ws := &platauth.Workspace{Name: "Harbour", Slug: "harbour"}
+	require.NoError(t, store.CreateWorkspace(ctx, ws))
+	require.NoError(t, store.SeedDefaultRoleTemplates(ctx, ws.ID))
+	f := &fixture{store: store, ws: ws.ID, users: map[string]string{}}
+	for name, role := range map[string]platauth.Role{"tr": platauth.RoleMember, "pm": platauth.RoleMember, "admin": platauth.RoleAdmin} {
+		u := &platauth.User{Email: name + "@example.com", Name: name}
+		require.NoError(t, store.CreateUser(ctx, u))
+		require.NoError(t, store.AddMember(ctx, ws.ID, u.ID, role))
+		f.users[name] = u.ID
+	}
+	templates, err := store.ListRoleTemplates(ctx, ws.ID)
+	require.NoError(t, err)
+	var adminRole string
+	for _, rt := range templates {
+		if rt.Name == "project-admin" {
+			adminRole = rt.ID
+		}
+	}
+	require.NotEmpty(t, adminRole)
+	require.NoError(t, store.AddProjectMember(ctx, &platauth.ProjectMembership{
+		ProjectID: "p-a", UserID: f.users["pm"], RoleID: adminRole, WorkspaceID: ws.ID,
+	}))
+	f.r = &principal.Resolver{Store: store}
+	return f
+}
+
+func (f *fixture) resolve(t *testing.T, req principal.Request) principal.Principal {
+	t.Helper()
+	if req.WorkspaceID == "" {
+		req.WorkspaceID = f.ws
+	}
+	p, err := f.r.Resolve(t.Context(), req)
+	require.NoError(t, err)
+	return p
+}
+
+var translator = platauth.DefaultPermissionsForRole(platauth.RoleMember).Permissions
+
+func TestResolve_ProjectMembershipAndWorkspaceRole(t *testing.T) {
+	f := newFixture(t)
+	pm := f.resolve(t, principal.Request{UserID: f.users["pm"], ProjectID: "p-a"})
+	assert.Equal(t, principal.Person, pm.Kind)
+	assert.True(t, pm.Project.Has(platauth.PermManageTerms), "the project membership decides on its project")
+	assert.Equal(t, translator, pm.Workspace, "the workspace role decides in the workspace")
+	assert.Equal(t, pm.Project, pm.At("p-a"))
+	assert.Equal(t, translator, pm.At(""))
+	assert.Equal(t, pm.Project&pm.Workspace, pm.At("p-b"), "another project is judged no wider than the workspace role")
+	assert.False(t, pm.Landing([]string{"p-a", "p-b"}).Has(platauth.PermManageTerms), "a write landing in both needs the permission in both")
+
+	tr := f.resolve(t, principal.Request{UserID: f.users["tr"], ProjectID: "p-a"})
+	assert.Equal(t, translator, tr.Project)
+}
+
+func TestResolve_OverrideAndDenies(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	require.NoError(t, f.store.SetWorkspaceRoleOverride(ctx, f.ws, platauth.RoleMember, translator|platauth.PermManageTerms))
+	tr := f.resolve(t, principal.Request{UserID: f.users["tr"], ProjectID: "p-a"})
+	assert.True(t, tr.Project.Has(platauth.PermManageTerms), "the workspace's override of the role applies on a project")
+	assert.True(t, tr.Workspace.Has(platauth.PermManageTerms), "and in the workspace")
+
+	require.NoError(t, f.store.CreateDenyRule(ctx, &platauth.DenyRule{
+		WorkspaceID: f.ws, SubjectType: platauth.DenySubjectUser, SubjectID: f.users["tr"], DeniedPerms: platauth.PermManageTerms,
+	}))
+	tr = f.resolve(t, principal.Request{UserID: f.users["tr"], ProjectID: "p-a"})
+	assert.False(t, tr.Project.Has(platauth.PermManageTerms), "a deny rule wins over the override")
+	assert.False(t, tr.Workspace.Has(platauth.PermManageTerms))
+}
+
+func TestResolve_TokenScopes(t *testing.T) {
+	f := newFixture(t)
+	admin := f.resolve(t, principal.Request{UserID: f.users["admin"], ProjectID: "p-a", TokenID: "t1", Scopes: `["translate:fr"]`, ScopesRead: true})
+	assert.Equal(t, platauth.PermViewContent|platauth.PermTranslate, admin.Project)
+	assert.Equal(t, platauth.PermViewContent|platauth.PermTranslate, admin.Workspace, "the scope narrows the workspace answer too")
+	assert.Equal(t, []string{"fr"}, admin.Languages)
+
+	_, err := f.r.Resolve(t.Context(), principal.Request{UserID: f.users["admin"], WorkspaceID: f.ws, TokenID: "t1", Scopes: `{"translate"`, ScopesRead: true})
+	require.ErrorIs(t, err, principal.ErrUnreadableScope, "an unreadable scope never resolves to the role")
+}
+
+func TestResolve_StoredTokenScopesForAPusher(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	tok := &platauth.APIToken{UserID: f.users["admin"], WorkspaceID: f.ws, Name: "narrow", Scopes: `["translate"]`}
+	require.NoError(t, f.store.CreateAPIToken(ctx, tok, "hash-narrow"))
+
+	perm, err := f.r.ProjectPermissions(f.ws)(ctx, "p-a", platstore.Pusher{UserID: f.users["admin"], TokenID: tok.ID})
+	require.NoError(t, err)
+	assert.False(t, perm.Has(platauth.PermManageTerms), "a write stamped with a narrowed token is judged by its scopes")
+
+	perm, err = f.r.ProjectPermissions(f.ws)(ctx, "p-a", platstore.Pusher{UserID: f.users["admin"]})
+	require.NoError(t, err)
+	assert.True(t, perm.Has(platauth.PermManageTerms))
+
+	bad := &platauth.APIToken{UserID: f.users["admin"], WorkspaceID: f.ws, Name: "bad", Scopes: `{"x"`}
+	require.NoError(t, f.store.CreateAPIToken(ctx, bad, "hash-bad"))
+	_, err = f.r.ProjectPermissions(f.ws)(ctx, "p-a", platstore.Pusher{UserID: f.users["admin"], TokenID: bad.ID})
+	require.ErrorIs(t, err, principal.ErrUnreadableScope)
+}
+
+func TestResolve_ToolNeverReviews(t *testing.T) {
+	f := newFixture(t)
+	tool := f.resolve(t, principal.Request{UserID: f.users["admin"], ProjectID: "p-a", Tool: "ci", TokenID: "t2"})
+	assert.Equal(t, principal.Tool, tool.Kind)
+	assert.False(t, tool.Project.Has(platauth.PermReview))
+	assert.False(t, tool.Workspace.Has(platauth.PermReview))
+	assert.True(t, tool.Project.Has(platauth.PermManageTerms))
+}
+
+func TestResolve_NoMember(t *testing.T) {
+	f := newFixture(t)
+	p, err := f.r.Resolve(t.Context(), principal.Request{UserID: "stranger", WorkspaceID: f.ws, ProjectID: "p-a"})
+	require.ErrorIs(t, err, principal.ErrNoMember)
+	assert.Zero(t, p.Project)
+	assert.Zero(t, p.Workspace)
+}
+
+// The principal a context carries answers for its own writes, so a worker
+// judges a push by the principal the server resolved for it.
+func TestProjectPermissions_CarriedPrincipal(t *testing.T) {
+	f := newFixture(t)
+	carried := principal.Principal{Kind: principal.Person, UserID: f.users["tr"], ProjectID: "p-a", Project: platauth.PermAll}
+	ctx := principal.WithContext(t.Context(), carried)
+	perm, err := f.r.ProjectPermissions(f.ws)(ctx, "p-a", carried.Pusher())
+	require.NoError(t, err)
+	assert.Equal(t, platauth.PermAll, perm)
+
+	perm, err = f.r.ProjectPermissions(f.ws)(ctx, "p-a", platstore.Pusher{UserID: f.users["pm"]})
+	require.NoError(t, err)
+	assert.True(t, perm.Has(platauth.PermManageTerms), "another stamp is resolved, not answered from the carried principal")
+}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
@@ -36,7 +37,11 @@ func commitWithPartsAs(t *testing.T, s *Server, projectID, user string, perms pl
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "test"}, {Name: "id", Value: projectID}, {Name: "ref", Value: "main"}})
 	c.Set("workspace_id", "test-ws")
 	c.Set("user_id", user)
-	c.Set("project_permissions", perms)
+	// perms stands for the user's grant on this project; in the workspace
+	// the user holds what their workspace role gives, no more than perms.
+	p, _ := s.resolvePrincipal(t.Context(), principal.Request{UserID: user, ProjectID: projectID, WorkspaceID: "test-ws"})
+	p.Project, p.Workspace = perms, p.Workspace&perms
+	setPrincipal(c, p)
 	// A denial writes its 403 and returns the sentinel the router swallows.
 	if err := s.HandleSyncPushCommit(c); err != nil {
 		require.ErrorIs(t, err, errAccessDenied)

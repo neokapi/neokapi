@@ -41,12 +41,13 @@ func (m LedgerMember) pusher() platstore.Pusher {
 	return platstore.Pusher{UserID: m.UserID, Tool: m.Tool, TokenID: m.TokenID, Claim: m.Claim}
 }
 
-// ledgerMemberOf reads the signed-in member of a request, the tool when a
-// tool token authenticated it, and the claim when a claim token did.
+// ledgerMemberOf reads the request's principal as a ledger member: the
+// member, the tool when a tool token authenticated it, the claim when a claim
+// token did, and what the principal may do on the project.
 func ledgerMemberOf(c *echo.Context) LedgerMember {
 	a := requestActorOf(c)
-	perms, _ := c.Get("project_permissions").(platauth.Permission)
-	return LedgerMember{UserID: a.UserID, Permissions: perms, Reach: callerReach(c), Tool: a.Tool, TokenID: a.TokenID, Claim: a.Claim}
+	p, _ := principalOf(c)
+	return LedgerMember{UserID: a.UserID, Permissions: p.Project, Reach: p.Coordinates, Tool: a.Tool, TokenID: a.TokenID, Claim: a.Claim}
 }
 
 // ErrOutsideReach reports a context operation that governs a point the

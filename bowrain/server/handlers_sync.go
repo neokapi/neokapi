@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 
 	"github.com/labstack/echo/v5"
@@ -269,6 +270,9 @@ type pushCommitHead struct {
 	// which names no member: ActorID is then empty. Set here, never from the
 	// client.
 	ActorClaim string `json:"actor_claim,omitempty"`
+	// Principal is who made the push and what they may do, as the request's
+	// access middleware resolved it. Set here, never taken from the client.
+	Principal *principal.Principal `json:"principal,omitempty"`
 	// ActorReview is what this request may review, as its access resolution
 	// answered: the member's permissions narrowed by everything that narrows
 	// a request, an API token's scopes included. Set here, never taken from
@@ -339,12 +343,18 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	manifest.ProjectID = c.Param("id")
 	// The fields this handler sets are never taken from the client.
 	manifest.TermsAuthor, manifest.TermsOnBehalfOf = "", ""
+	manifest.Principal = nil
 	manifest.ContextKey, manifest.ContextOperations, manifest.ContextFresh, manifest.ContextEvent = "", 0, nil, nil
 	manifest.GovernanceFrom = ""
 	// The path is authorized; a manifest-supplied stream never overrides it.
 	manifest.Stream = refParam(c)
 	actor := requestActorOf(c)
 	manifest.ActorID, manifest.ActorTool, manifest.ActorTokenID, manifest.ActorClaim = actor.UserID, actor.Tool, actor.TokenID, actor.Claim
+	// The worker judges what the push carries by this principal, as the
+	// request resolved it, and never works it out again from the role.
+	if p, ok := principalOf(c); ok {
+		manifest.Principal = &p
+	}
 	manifest.ActorReview = requestReviewReach(c)
 	// Resolve the workspace slug from the path-scoped project rather than
 	// trusting the client. Best-effort: the worker tolerates an empty slug.
@@ -632,7 +642,7 @@ func (s *Server) applyRecipeSettings(c *echo.Context, projectID, stream string, 
 // permissions hold review, and the languages they are narrowed to. It reads
 // what allowsLanguage reads, so the worker's bound and the pre-check agree.
 func requestReviewReach(c *echo.Context) *jobs.PushReviewReach {
-	languages, _ := c.Get("project_languages").([]string)
+	languages := callerLanguages(c)
 	return &jobs.PushReviewReach{
 		Review:    hasPermission(c, platauth.PermReview),
 		Languages: slices.Clone(languages),

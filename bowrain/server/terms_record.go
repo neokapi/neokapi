@@ -42,8 +42,8 @@ func (s *Server) termsLog(ctx context.Context, content *bstore.PostgresStore, ke
 	return &termslog.Log{
 		WorkspaceID:          wsID,
 		Content:              content,
-		Permissions:          termslog.MemberPermissions(s.AuthStore, wsID),
-		WorkspacePermissions: termslog.WorkspaceRolePermissions(s.AuthStore, wsID),
+		Permissions:          s.principals().ProjectPermissions(wsID),
+		WorkspacePermissions: s.principals().WorkspacePermissions(wsID),
 	}, nil
 }
 

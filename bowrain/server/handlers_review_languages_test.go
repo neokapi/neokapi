@@ -28,9 +28,9 @@ func languagesCall(t *testing.T, s *Server, h echo.HandlerFunc, method, wsID, pr
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}})
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", user)
-	c.Set("project_permissions", perms)
+	setCallerPermissions(c, perms)
 	if langs != nil {
-		c.Set("project_languages", langs)
+		setCallerLanguages(c, langs)
 	}
 	if err := h(c); err != nil {
 		require.ErrorIs(t, err, errAccessDenied)

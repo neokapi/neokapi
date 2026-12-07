@@ -184,7 +184,7 @@ func pinnedError(c *echo.Context, err error) error {
 
 // requirePinnedWrite refuses a member who cannot write to the project.
 func (s *Server) requirePinnedWrite(c *echo.Context) error {
-	if perms, _ := c.Get("project_permissions").(platauth.Permission); perms&pinnedWritePermission != 0 {
+	if perms := callerPermissions(c); perms&pinnedWritePermission != 0 {
 		return nil
 	}
 	return s.requirePermission(c, pinnedWritePermission)

@@ -19,6 +19,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/projector"
@@ -93,15 +94,15 @@ func pushLedgerThroughRoutes(t *testing.T, s *Server, authHeader, projectID stri
 
 // drainPushQueueGated is drainPushQueue with the worker wired as
 // bowrain-worker wires it: one PostgreSQL transition per push, and the review
-// gate reading each member's permissions from the auth store.
+// gate resolving each pusher's principal from the auth store.
 func drainPushQueueGated(t *testing.T, s *Server) []error {
 	t.Helper()
 	cs, ok := s.ContentStore.(*bstore.PostgresStore)
 	require.True(t, ok)
 	gate := func(wsID string) *termslog.Gate {
 		return &termslog.Gate{
-			Project:   termslog.MemberPermissions(s.AuthStore, wsID),
-			Workspace: termslog.WorkspaceRolePermissions(s.AuthStore, wsID),
+			Project:   (&principal.Resolver{Store: s.AuthStore}).ProjectPermissions(wsID),
+			Workspace: (&principal.Resolver{Store: s.AuthStore}).WorkspacePermissions(wsID),
 		}
 	}
 	transition, err := jobs.NewPostgresPushTransition(t.Context(), cs.DB(), cs, nil, nil, gate)

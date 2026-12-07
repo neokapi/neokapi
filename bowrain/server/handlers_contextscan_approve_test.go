@@ -54,7 +54,7 @@ func approveScan(t *testing.T, srv *Server, scanID, body string) (*httptest.Resp
 	req.Header.Set("Content-Type", echo.MIMEApplicationJSON)
 	rec := httptest.NewRecorder()
 	c := srv.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.Set("workspace_id", approveWSID)
 	c.Set("user_id", "u-approve")
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: approveWSSlug}, {Name: "id", Value: scanID}})
@@ -191,7 +191,7 @@ func TestContextScanApprove_RequiresManageVoice(t *testing.T) {
 	req.Header.Set("Content-Type", echo.MIMEApplicationJSON)
 	rec := httptest.NewRecorder()
 	c := srv.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", platauth.PermViewContent)
+	setCallerPermissions(c, platauth.PermViewContent)
 	c.Set("workspace_id", approveWSID)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: approveWSSlug}, {Name: "id", Value: scanID}})
 

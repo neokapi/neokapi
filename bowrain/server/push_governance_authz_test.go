@@ -42,7 +42,7 @@ func commitGovernanceQueued(t *testing.T, s *Server, projectID string, perms pla
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "test"}, {Name: "id", Value: projectID}, {Name: "ref", Value: "main"}})
 	c.Set("workspace_id", "test-ws")
 	c.Set("user_id", "test-user")
-	c.Set("project_permissions", perms)
+	setCallerPermissions(c, perms)
 	if err := s.HandleSyncPushCommit(c); err != nil {
 		require.ErrorIs(t, err, errAccessDenied)
 	}

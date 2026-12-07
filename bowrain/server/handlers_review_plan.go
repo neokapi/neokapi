@@ -335,9 +335,9 @@ func (s *Server) HandleGetReviewPlan(c *echo.Context) error {
 	if err != nil || ws == nil {
 		return apiErr(c, http.StatusNotFound, "workspace not found")
 	}
-	perms, _ := c.Get("project_permissions").(platauth.Permission)
-	reach, _ := c.Get("project_coordinates").(platauth.CoordinateReach)
-	langs, _ := c.Get("project_languages").([]string)
+	perms := callerPermissions(c)
+	reach := callerReach(c)
+	langs := callerLanguages(c)
 	locales, _, err := s.followedLocales(ctx, userID, proj.ID, reviewLocalesOf(proj, perms, langs))
 	if err != nil {
 		return serverErr(c, err)

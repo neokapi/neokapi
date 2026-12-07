@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -518,27 +519,30 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 	return deny(c, "insufficient permissions")
 }
 
-// ProjectAccessMiddleware resolves the caller's effective permissions for the
-// current request and sets them on the context as "project_permissions" (and
-// "project_languages"). It resolves, in priority order:
+// ProjectAccessMiddleware resolves the request's principal (principal.Principal)
+// once and sets it on the context, where every judgement on the request reads
+// it (principalOf). It resolves, in priority order:
 //
-//  1. Claim-token sync (pre-membership bootstrap): the claim token authorizes
+//  1. Claim-token sync (pre-membership bootstrap): a claim principal with
 //     full access to exactly the claimed project.
 //  2. Project membership: an explicit project_members role template.
-//  3. Workspace-role fallback: the user's workspace role default permissions,
-//     used both for workspace-level resources (no project in the path) and for
-//     project routes where the user has no explicit project membership.
+//  3. Workspace-role fallback: the user's workspace role, with the workspace's
+//     override, for workspace resources and for a project the user holds no
+//     membership of.
 //
-// It always sets a permission context for an authenticated request, so the
-// fail-closed requirePermission helper can enforce uniformly. Routes that need
-// the workspace-role fallback but run outside WorkspaceAccessMiddleware (e.g.
-// the flat sync routes) are resolved via the project's workspace.
+// Deny rules, suspended custody and an API token's scopes narrow the result,
+// and a tool never holds review. A token whose scopes cannot be read is
+// refused here (403), so no request runs with its role's full permissions.
+// Routes outside WorkspaceAccessMiddleware (the flat sync routes) are
+// resolved through the project's workspace.
 func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			// 1. Claim-token sync: full access to the single claimed project.
 			if claimPID, _ := c.Get("claim_project_id").(string); claimPID != "" {
-				c.Set("project_permissions", platauth.PermAll)
+				setPrincipal(c, principal.Principal{
+					Kind: principal.Claim, ProjectID: claimPID, Project: platauth.PermAll,
+				})
 				return next(c)
 			}
 
@@ -611,22 +615,20 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			wsID, _ := c.Get("workspace_id").(string)
 			wsRole, _ := c.Get("workspace_role").(platauth.Role)
 			plan, _ := c.Get("workspace_plan").(string)
-			access := s.resolveProjectAccess(ctx, accessRequest{
-				userID: userID, projectID: projectID, workspaceID: wsID, role: wsRole, plan: plan,
-			})
-			if access.custodyLapsed {
-				s.recordCustodyLapse(c, access.coordinates)
+			p, err := s.resolvePrincipal(ctx, requestPrincipal(c, principal.Request{
+				UserID: userID, ProjectID: projectID, WorkspaceID: wsID, Role: wsRole, Plan: plan,
+			}))
+			if errors.Is(err, principal.ErrUnreadableScope) {
+				slog.WarnContext(ctx, "api token scopes unreadable; refusing",
+					"path", c.Path(), "reference", requestID(c), "error", err)
+				return c.JSON(http.StatusForbidden, ErrorResponse{
+					Error: "the api token's scopes cannot be read; issue a new token", Code: codeTokenScopesUnreadable,
+				})
 			}
-
-			perms := access.permissions
-			// A tool token never approves or rejects translations, whatever
-			// its issuer's membership and its scopes grant.
-			if requestActorOf(c).isTool() {
-				perms &^= reviewDeniedToTools
+			if p.CustodyLapsed {
+				s.recordCustodyLapse(c, p.Coordinates)
 			}
-			c.Set("project_permissions", perms)
-			c.Set("project_languages", access.languages)
-			c.Set("project_coordinates", access.coordinates)
+			setPrincipal(c, p)
 
 			// Enrich the change context with the actor's workspace role so
 			// block_history records who-with-what-role made each edit.
@@ -637,108 +639,6 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
-}
-
-// accessRequest is who asks for access, to what, and from where: the user, the
-// project (empty for a workspace resource), and the workspace the request
-// names, with the user's role there and the workspace's plan. A request that
-// names no workspace (the flat sync routes) leaves those empty, and the
-// project's workspace answers for the role.
-type accessRequest struct {
-	userID, projectID string
-	workspaceID       string
-	role              platauth.Role
-	plan              string
-}
-
-// projectAccess is what an accessRequest resolves to: the permissions, the
-// languages a language-scoped permission reaches, and the coordinates a
-// custodian's authority reaches. custodyLapsed says the workspace's plan
-// suspended that authority, which the permissions then leave out.
-type projectAccess struct {
-	permissions   platauth.Permission
-	languages     []string
-	coordinates   platauth.CoordinateReach
-	custodyLapsed bool
-}
-
-// resolveProjectAccess resolves what a user may do on a project, or in the
-// workspace for a resource outside any project. It is the one resolution the
-// project access middleware runs for every request and the server MCP runs
-// for an agent acting for the user:
-//
-//  1. Project membership: an explicit project_members role template (or a
-//     group binding).
-//  2. Workspace-role fallback: the user's workspace role default permissions,
-//     with the workspace's override, used for workspace resources and for a
-//     project the user holds no membership of.
-//  3. Deny rules subtract from both (negative permissions always win), when
-//     the request names its workspace.
-//  4. Custodial authority lapses when the workspace's plan carries no
-//     custodian seats, as after a lapsed trial. The voice, terms, rules and
-//     coordinates stay, and the authority returns with a plan. Only bounded
-//     custody lapses; the workspace owner keeps blanket authority, so an
-//     expired workspace can still approve its own work.
-func (s *Server) resolveProjectAccess(ctx context.Context, r accessRequest) projectAccess {
-	var resolved *platauth.ResolvedPermission
-	if r.projectID == "" {
-		resolved = s.workspaceRoleFallback(ctx, r)
-	} else {
-		var err error
-		resolved, err = s.AuthStore.ResolveProjectPermissions(ctx, r.projectID, r.userID)
-		if err != nil || resolved == nil {
-			resolved = s.workspaceRoleFallback(ctx, r)
-		}
-	}
-	perms := resolved.Permissions
-	if r.workspaceID != "" {
-		if denied, derr := s.AuthStore.ResolveDenies(ctx, r.workspaceID, r.projectID, r.userID, r.role); derr == nil {
-			perms &^= denied
-		}
-	}
-	out := projectAccess{languages: resolved.Languages, coordinates: resolved.Coordinates}
-	if custodialAuthoritySuspended(r.plan) && platauth.IsCustodian(perms, resolved.Coordinates) {
-		perms &^= platauth.CustodialPermissions
-		out.custodyLapsed = true
-	}
-	out.permissions = perms
-	return out
-}
-
-// workspaceRoleFallback resolves a user's permissions from their workspace role,
-// honoring any per-workspace role override. It prefers the role the request
-// names (set by WorkspaceAccessMiddleware); otherwise, for routes that run
-// outside the workspace group such as the flat sync routes, it looks up the
-// project's workspace and the user's membership there. Returns zero
-// permissions when the user has no resolvable workspace membership (deny).
-func (s *Server) workspaceRoleFallback(ctx context.Context, r accessRequest) *platauth.ResolvedPermission {
-	wsRole, wsID, projectID, userID := r.role, r.workspaceID, r.projectID, r.userID
-
-	if wsRole == "" {
-		// Resolve via the project's workspace (flat sync routes have no
-		// workspace context on the request).
-		if projectID != "" && s.ContentStore != nil {
-			if proj, err := s.ContentStore.GetProject(ctx, projectID); err == nil && proj != nil && proj.WorkspaceID != "" {
-				wsID = proj.WorkspaceID
-				if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, userID); err == nil && m != nil {
-					wsRole = m.Role
-				}
-			}
-		}
-	}
-
-	if wsRole == "" {
-		// No resolvable workspace membership: deny by default.
-		return &platauth.ResolvedPermission{}
-	}
-
-	// Honor a per-workspace override of the role's default permissions.
-	if wsID != "" {
-		if perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, wsRole); err == nil && ok {
-			return &platauth.ResolvedPermission{Permissions: perms}
-		}
-	}
-	return platauth.DefaultPermissionsForRole(wsRole)
 }
 
 // requirePermission verifies that the user has the required permission in the
@@ -752,12 +652,12 @@ func (s *Server) workspaceRoleFallback(ctx context.Context, r accessRequest) *pl
 // therefore means the caller is unauthenticated or the route is misconfigured;
 // either way, deny rather than silently allow.
 func (s *Server) requirePermission(c *echo.Context, perm platauth.Permission) error {
-	perms, ok := c.Get("project_permissions").(platauth.Permission)
+	p, ok := principalOf(c)
 	if !ok {
 		s.emitAuthzDenied(c, perm, "no_permission_context")
 		return deny(c, "permission context not resolved")
 	}
-	if !perms.Has(perm) {
+	if !p.Project.Has(perm) {
 		s.emitAuthzDenied(c, perm, "insufficient_permissions")
 		return deny(c, "insufficient project permissions")
 	}
@@ -792,7 +692,7 @@ func (s *Server) requireLanguagePermission(c *echo.Context, perm platauth.Permis
 	if err := s.requirePermission(c, perm); err != nil {
 		return err
 	}
-	languages, _ := c.Get("project_languages").([]string)
+	languages := callerLanguages(c)
 	if len(languages) == 0 {
 		return nil // all languages allowed
 	}
@@ -802,16 +702,11 @@ func (s *Server) requireLanguagePermission(c *echo.Context, perm platauth.Permis
 	return deny(c, "no access to language: "+locale)
 }
 
-// unreachableAxis names a region no content can occupy. It is how an empty
-// intersection is carried: a reach narrowed to nothing must keep saying
-// "nowhere", where an empty CoordinateReach says "everywhere".
-const unreachableAxis = "\x00unreachable"
-
 // hasPermission is requirePermission as a predicate: it answers the same
 // question without writing a 403 or recording a denial.
 func hasPermission(c *echo.Context, perm platauth.Permission) bool {
-	perms, ok := c.Get("project_permissions").(platauth.Permission)
-	return ok && perms.Has(perm)
+	p, ok := principalOf(c)
+	return ok && p.Project.Has(perm)
 }
 
 // allowsLanguage is requireLanguagePermission as a predicate: it answers the
@@ -822,83 +717,20 @@ func allowsLanguage(c *echo.Context, perm platauth.Permission, locale string) bo
 	if !hasPermission(c, perm) {
 		return false
 	}
-	languages, _ := c.Get("project_languages").([]string)
+	languages := callerLanguages(c)
 	return len(languages) == 0 || slices.Contains(languages, locale)
 }
 
 // callerReach is the caller's custody on this request, for the surfaces that
 // report custody rather than enforce it.
 func callerReach(c *echo.Context) platauth.CoordinateReach {
-	reach, _ := c.Get("project_coordinates").(platauth.CoordinateReach)
-	return reach
+	p, _ := principalOf(c)
+	return p.Coordinates
 }
 
-// ScopeRestrictionMiddleware narrows project_permissions based on API token scopes.
-// Only applies when the request is authenticated via an API token (api_token_id on context).
-// Parses the token's scopes and intersects them with the already-resolved project permissions.
-func ScopeRestrictionMiddleware() echo.MiddlewareFunc {
-	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			scopesJSON, _ := c.Get("api_token_scopes").(string)
-			if scopesJSON == "" {
-				return next(c) // not an API token request or no scopes set
-			}
-
-			resolved, err := platauth.ParseScopes(scopesJSON)
-			if err != nil {
-				// The auth middleware refuses such a token before this runs;
-				// a scope list that still cannot be read is refused here
-				// too, never read as no restriction.
-				tokenID, _ := c.Get("api_token_id").(string)
-				slog.ErrorContext(c.Request().Context(), "api token refused: its scopes cannot be read",
-					"path", c.Path(), "reference", requestID(c), "token_id", tokenID, "error", err)
-				return c.JSON(http.StatusForbidden, ErrorResponse{
-					Error: "the api token's scopes cannot be read", Code: "api_token_scopes_unreadable",
-				})
-			}
-			perms, ok := c.Get("project_permissions").(platauth.Permission)
-			if !ok {
-				return next(c) // no project permissions to restrict
-			}
-			if resolved.IsFullAccess {
-				return next(c) // "*" scope: no restriction
-			}
-
-			// Intersect permissions.
-			c.Set("project_permissions", perms&resolved.Permissions)
-
-			// Intersect languages if scopes restrict them.
-			if len(resolved.Languages) > 0 {
-				existing, _ := c.Get("project_languages").([]string)
-				if len(existing) == 0 {
-					c.Set("project_languages", resolved.Languages)
-				} else {
-					c.Set("project_languages", intersectStrings(existing, resolved.Languages))
-				}
-			}
-
-			// Narrow the region the same way. A token scoped to one brand cannot
-			// widen the membership it authenticates as, and where the two name
-			// disjoint regions the caller reaches nowhere, carried as a single
-			// impossible filter rather than as an empty reach, which everything
-			// downstream would read as "everywhere".
-			if !resolved.Coordinates.Unconstrained() {
-				existing, _ := c.Get("project_coordinates").(platauth.CoordinateReach)
-				narrowed, anywhere := existing.Intersect(resolved.Coordinates)
-				if !anywhere {
-					narrowed = platauth.CoordinateReach{platauth.CoordinateFilter{unreachableAxis: "1"}}
-				}
-				c.Set("project_coordinates", narrowed)
-			}
-
-			return next(c)
-		}
-	}
-}
-
-// SessionGrantMiddleware narrows project_permissions based on an active session grant
-// (used by @bravo conversations and MCP tool sessions). Only applies when
-// bravo_session_id is present on the echo context.
+// SessionGrantMiddleware narrows the request's principal by an active session
+// grant (used by @bravo conversations and MCP tool sessions). It applies only
+// when bravo_session_id is present on the echo context.
 func SessionGrantMiddleware(stateStore SessionStateStore) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -911,41 +743,16 @@ func SessionGrantMiddleware(stateStore SessionStateStore) echo.MiddlewareFunc {
 			if err != nil || grant == nil {
 				return next(c) // no grant found, no restriction
 			}
-
-			// Enforce the grant's project constraint: if the grant is scoped to
-			// specific projects and this request targets a project outside that
-			// set, drop all permissions so requirePermission denies.
-			if len(grant.ProjectIDs) > 0 {
-				reqProject := projectParam(c)
-				if reqProject == "" {
-					reqProject = c.Param("id")
-				}
-				if reqProject != "" && !containsString(grant.ProjectIDs, reqProject) {
-					c.Set("project_permissions", platauth.Permission(0))
-					c.Set("bravo_mode", string(grant.Mode))
-					return next(c)
-				}
-			}
-
-			// Intersect permissions with grant ceiling.
-			perms, ok := c.Get("project_permissions").(platauth.Permission)
-			if ok {
-				c.Set("project_permissions", perms&grant.Permissions)
-			}
-
-			// Intersect languages.
-			if len(grant.Languages) > 0 {
-				existing, _ := c.Get("project_languages").([]string)
-				if len(existing) == 0 {
-					c.Set("project_languages", grant.Languages)
-				} else {
-					c.Set("project_languages", intersectStrings(existing, grant.Languages))
-				}
-			}
-
-			// Set mode on context for downstream use.
 			c.Set("bravo_mode", string(grant.Mode))
-
+			p, ok := principalOf(c)
+			if !ok {
+				return next(c)
+			}
+			reqProject := projectParam(c)
+			if reqProject == "" {
+				reqProject = c.Param("id")
+			}
+			setPrincipal(c, narrowBySession(p, sessionID, grant, reqProject))
 			return next(c)
 		}
 	}
@@ -954,19 +761,4 @@ func SessionGrantMiddleware(stateStore SessionStateStore) echo.MiddlewareFunc {
 // containsString reports whether s is present in the slice.
 func containsString(slice []string, s string) bool {
 	return slices.Contains(slice, s)
-}
-
-// intersectStrings returns elements present in both slices.
-func intersectStrings(a, b []string) []string {
-	set := make(map[string]bool, len(b))
-	for _, s := range b {
-		set[s] = true
-	}
-	var result []string
-	for _, s := range a {
-		if set[s] {
-			result = append(result, s)
-		}
-	}
-	return result
 }

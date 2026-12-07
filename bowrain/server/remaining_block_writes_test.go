@@ -109,7 +109,7 @@ func callRollback(t *testing.T, srv *Server, pid, bid, body string) *httptest.Re
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	c := srv.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: pid}, {Name: "ref", Value: "main"}, {Name: "bid", Value: bid}})
 	require.NoError(t, srv.HandleRollbackBlock(c))
 	return rec
@@ -216,7 +216,7 @@ func TestApplyReverts_ABlockRemovedDuringTheRevertStaysRemovedAndIsNotCounted(t 
 		assert.NoError(t, cs.DeleteItem(ctx, "p-rvr", "main", "en.json"))
 	}}
 	c := srv.GetEcho().NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder())
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	n, err := srv.applyReverts(ctx, c, "p-rvr", "main", "revert_batch:BATCH1", reverts)
 	require.NoError(t, err)
 	assert.Zero(t, n, "the removed blocks were not reverted")

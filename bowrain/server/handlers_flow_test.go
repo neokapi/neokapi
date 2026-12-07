@@ -49,7 +49,7 @@ func flowReq(t *testing.T, srv *Server, method, target, body, projectID, flowID 
 	c := e.NewContext(r, rec)
 	// These tests invoke handlers directly, bypassing ProjectAccessMiddleware;
 	// grant full permissions so the handlers' permission checks pass.
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	if flowID != "" {
 		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "id", Value: projectID}, {Name: "flowId", Value: flowID}})
 	} else {

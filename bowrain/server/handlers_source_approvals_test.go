@@ -229,7 +229,7 @@ func TestSourceApprovalProposal_TakesReviewPermissionForTheSourceLanguage(t *tes
 	p := h.propose(t, "writer-1", h.revision(t), false)
 
 	c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermReview|platauth.PermViewContent, h.ownerID, `{"decision":"approve"}`)
-	c.Set("project_languages", []string{"fr"})
+	setCallerLanguages(c, []string{"fr"})
 	require.NoError(t, h.s.HandleDecideSourceProposal(c))
 	assert.Equal(t, http.StatusForbidden, rec.Code, "review permission for French does not reach English")
 

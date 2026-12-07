@@ -34,7 +34,7 @@ func spCtx(wsID, projID, pid string, perms platauth.Permission, userID, body str
 	} else {
 		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}})
 	}
-	c.Set("project_permissions", perms)
+	setCallerPermissions(c, perms)
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", userID)
 	return c, rec

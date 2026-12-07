@@ -13,6 +13,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	bvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/project"
@@ -35,7 +36,7 @@ func pushCommitEntries() []matrixEntry {
 		{
 			ID: "S2.ledger", Routes: pushCommitRoutes,
 			Writes: "a terms.write in the commit's context ledger part", Submit: commit, Govern: platauth.PermManageTerms,
-			Demotes: true, Pushed: true, Claim: true,
+			Pushed: true, Claim: true,
 			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg,
 			Drive: driveS2Ledger,
 		},
@@ -269,10 +270,11 @@ func (env *matrixEnv) drainAsDeployed(t *testing.T) {
 	ks, err := knowledge.NewPostgresKnowledgeStore(env.cs.DB())
 	require.NoError(t, err)
 	voice, _ := env.s.VoiceStore.(*bvoice.PostgresVoiceStore)
+	principals := &principal.Resolver{Store: env.s.AuthStore}
 	gate := func(wsID string) *termslog.Gate {
 		return &termslog.Gate{
-			Project:   termslog.MemberPermissions(env.s.AuthStore, wsID),
-			Workspace: termslog.WorkspaceRolePermissions(env.s.AuthStore, wsID),
+			Project:   principals.ProjectPermissions(wsID),
+			Workspace: principals.WorkspacePermissions(wsID),
 		}
 	}
 	transition, err := jobs.NewPostgresPushTransition(ctx, env.cs.DB(), env.cs, voice, ks, gate)

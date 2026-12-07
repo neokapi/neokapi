@@ -4,6 +4,7 @@ import (
 	"context"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -21,7 +22,7 @@ type workspaceReach struct {
 	loaded bool
 	bound  []string
 	folded *Folded
-	perms  map[[2]string]platauth.Permission
+	perms  map[reachKey]platauth.Permission
 }
 
 // load reads the workspace of projectID, its bound projects and the fold of
@@ -53,8 +54,14 @@ func (wr *workspaceReach) load(ctx context.Context, projectID string) error {
 	return nil
 }
 
-// may reports whether user holds perm in every project of projects.
-func (wr *workspaceReach) may(ctx context.Context, user string, perm platauth.Permission, projects []string) (bool, error) {
+// reachKey caches one pusher's permission on one project.
+type reachKey struct {
+	project string
+	by      platstore.Pusher
+}
+
+// may reports whether the pusher holds perm in every project of projects.
+func (wr *workspaceReach) may(ctx context.Context, user platstore.Pusher, perm platauth.Permission, projects []string) (bool, error) {
 	if wr.g.Unguarded {
 		return true, nil
 	}
@@ -62,10 +69,10 @@ func (wr *workspaceReach) may(ctx context.Context, user string, perm platauth.Pe
 		return false, nil
 	}
 	if wr.perms == nil {
-		wr.perms = map[[2]string]platauth.Permission{}
+		wr.perms = map[reachKey]platauth.Permission{}
 	}
 	for _, p := range projects {
-		k := [2]string{p, user}
+		k := reachKey{p, user}
 		got, ok := wr.perms[k]
 		if !ok {
 			var err error
@@ -113,7 +120,7 @@ func (wr *workspaceReach) refuses(ctx context.Context, projectID string, e Entry
 		if err := wr.load(ctx, projectID); err != nil {
 			return false, err
 		}
-		ok, err := wr.may(ctx, e.PushedBy.UserID, platauth.PermManageVoice, wr.bound)
+		ok, err := wr.may(ctx, e.PushedBy, platauth.PermManageVoice, wr.bound)
 		return !ok, err
 	case projector.KindTerms:
 		change, err := projector.TermsChangeOf(ctx, GatedReader(bstore.LedgerReadsAt(wr.q), projectID, nil), e.Op)
@@ -130,7 +137,7 @@ func (wr *workspaceReach) refuses(ctx context.Context, projectID string, e Entry
 			return false, err
 		}
 		for _, c := range change.PutConcepts {
-			ok, err := wr.may(ctx, e.PushedBy.UserID, platauth.PermManageTerms, wr.landing(c.ID, projectID))
+			ok, err := wr.may(ctx, e.PushedBy, platauth.PermManageTerms, wr.landing(c.ID, projectID))
 			if err != nil || !ok {
 				return !ok, err
 			}

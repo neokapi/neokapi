@@ -54,7 +54,7 @@ func listPendingReview(t *testing.T, s *Server, wsID, projID string) pendingRevi
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "ref", Value: "main"}})
 	c.Set("workspace_id", wsID)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	require.NoError(t, s.HandleListPendingReview(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	return decodeJSON[pendingReviewResponse](t, rec)
@@ -217,7 +217,7 @@ func TestApprovePassing_SkipsAreNamedByTheBarTheyMissed(t *testing.T) {
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}})
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", userID)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	require.NoError(t, s.HandleApprovePassing(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 

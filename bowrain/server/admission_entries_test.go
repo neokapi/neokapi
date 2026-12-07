@@ -37,14 +37,14 @@ func serverEntries(both, pg []matrixBackend, pushPerm platauth.Permission) []mat
 		{
 			ID: "S1.terms", Routes: []string{"POST /api/v1/:ws/:id/context/objects"},
 			Writes: "a pushed terms.write", Submit: pushPerm, SubmitAny: true, Govern: platauth.PermManageTerms,
-			Demotes: true, Pushed: true,
+			Pushed:  true,
 			Reaches: []effectReach{reachOwn, reachOther, reachShared}, Backends: both,
 			Drive: driveS1Terms,
 		},
 		{
 			ID: "S1.voice", Routes: []string{"POST /api/v1/:ws/:id/context/objects"},
 			Writes: "a pushed voice.write", Submit: pushPerm, SubmitAny: true, Govern: platauth.PermManageVoice,
-			Demotes: true, Pushed: true,
+			Pushed:  true,
 			Reaches: []effectReach{reachWorkspace}, Backends: pg,
 			Drive: driveS1Voice,
 		},
@@ -76,7 +76,6 @@ func serverEntries(both, pg []matrixBackend, pushPerm platauth.Permission) []mat
 		{
 			ID: "S6.create", Routes: []string{"POST /api/v1/:ws/voice-profiles"},
 			Writes: "a voice profile created through the route", Submit: platauth.PermManageVoice, Govern: platauth.PermManageVoice,
-			Demotes: true,
 			Reaches: []effectReach{reachWorkspace}, Backends: pg,
 			Drive: driveS6Create,
 		},

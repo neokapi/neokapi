@@ -1,0 +1,434 @@
+// Package principal resolves who a request or a stored write acts as, and
+// what that principal may do: one type, resolved once, that every
+// authorization judgement on the server takes.
+//
+// A Principal's permissions are the effective ones: the member's role where
+// the effect lands (a project membership, or the workspace role with the
+// workspace's override), minus the deny rules, minus custodial authority the
+// plan suspends, intersected with an API token's scopes, without review for a
+// tool. An unreadable scope resolves to an error, never to the role's full
+// permissions.
+//
+// The kinds of operation, their effects and contextop.PersonDecides stay in
+// core/contextop; this package only answers who acts and what they hold.
+package principal
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/neokapi/neokapi/bowrain/billing"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/contextop"
+)
+
+// Kind is what sort of principal acts.
+type Kind string
+
+const (
+	// Person is a member signed in as themselves.
+	Person Kind = "person"
+	// Tool is a tool token: an automated client acting for the member who
+	// issued it.
+	Tool Kind = "tool"
+	// Agent is an agent session acting for a member under a session grant.
+	Agent Kind = "agent"
+	// Claim is a project's claim token, before anyone claimed the project.
+	Claim Kind = "claim"
+	// System is the server writing on its own account.
+	System Kind = "system"
+)
+
+// ReviewDeniedToTools are the permissions a tool never holds, whatever its
+// scopes and its issuer's membership grant: approving and rejecting
+// translations. A tool's work is reviewed by a person.
+const ReviewDeniedToTools = platauth.PermReview
+
+// Principal is who acts and what they may do.
+type Principal struct {
+	Kind Kind `json:"kind"`
+	// UserID is the member: the person, or the member who issued the tool's
+	// token or runs the agent session. Empty for a claim and the system.
+	UserID string `json:"user_id,omitempty"`
+	// Tool is the tool's name and TokenID the API token that authenticated
+	// the request, for any token, not only a tool's.
+	Tool    string `json:"tool,omitempty"`
+	TokenID string `json:"token_id,omitempty"`
+	// Session is the agent session whose grant narrows the principal.
+	Session string `json:"session,omitempty"`
+	// WorkspaceID is the workspace the principal was resolved in, and
+	// ProjectID the project whose permissions the Project field holds (empty
+	// for a workspace resource).
+	WorkspaceID string `json:"workspace_id,omitempty"`
+	ProjectID   string `json:"project_id,omitempty"`
+	// Project is what the principal may do on ProjectID, and Workspace what
+	// it may do with an effect on the whole workspace.
+	Project   platauth.Permission `json:"project"`
+	Workspace platauth.Permission `json:"workspace"`
+	// Languages are the languages a language-scoped permission reaches on
+	// ProjectID (empty: all), and Coordinates the region the principal's
+	// grants reach (empty: everywhere).
+	Languages   []string                 `json:"languages,omitempty"`
+	Coordinates platauth.CoordinateReach `json:"coordinates,omitempty"`
+	// CustodyLapsed reports that the workspace's plan suspended the
+	// principal's custodial authority, which the permissions then leave out.
+	CustodyLapsed bool `json:"custody_lapsed,omitempty"`
+}
+
+// IsTool reports whether the principal is a tool.
+func (p Principal) IsTool() bool { return p.Kind == Tool }
+
+// At is what the principal may do with an effect that lands in projectID.
+// An empty projectID is the workspace. A project other than the one the
+// principal was resolved for gets the narrower of the two answers it holds,
+// Project and Workspace: a membership elsewhere is not visible from here, so
+// the principal is judged as its workspace role, never as more.
+func (p Principal) At(projectID string) platauth.Permission {
+	switch projectID {
+	case "":
+		return p.Workspace
+	case p.ProjectID:
+		return p.Project
+	}
+	return p.Project & p.Workspace
+}
+
+// Landing is what the principal may do with an effect that lands in every
+// one of projectIDs: the intersection over all of them. No project is the
+// project the principal was resolved for.
+func (p Principal) Landing(projectIDs []string) platauth.Permission {
+	if len(projectIDs) == 0 {
+		return p.Project
+	}
+	out := platauth.PermAll
+	for _, id := range projectIDs {
+		out &= p.At(id)
+	}
+	return out
+}
+
+// Pusher is the stamp a context object the principal stores carries.
+func (p Principal) Pusher() platstore.Pusher {
+	if p.Kind == Claim {
+		return platstore.Pusher{Claim: p.ProjectID}
+	}
+	return platstore.Pusher{UserID: p.UserID, Tool: p.Tool, TokenID: p.TokenID}
+}
+
+// Actor is the actor contextop.PersonDecides judges the principal as.
+func (p Principal) Actor() contextop.Actor {
+	switch p.Kind {
+	case Tool:
+		return contextop.Actor{Kind: contextop.ActorTool, Name: p.Tool, OnBehalfOf: p.UserID}
+	case Agent:
+		return contextop.Actor{Kind: contextop.ActorAgent, Name: p.Session, OnBehalfOf: p.UserID}
+	case Claim, System:
+		return contextop.Actor{Kind: contextop.ActorTool, Name: string(p.Kind)}
+	}
+	return contextop.Actor{Kind: contextop.ActorPerson, Name: p.UserID}
+}
+
+// Narrow intersects the principal with a ceiling: permissions, languages
+// (empty: no narrowing) and a region (unconstrained: no narrowing). An
+// agent session's grant and a token's scopes narrow this way.
+func (p Principal) Narrow(perms platauth.Permission, languages []string, reach platauth.CoordinateReach) Principal {
+	p.Project &= perms
+	p.Workspace &= perms
+	p.Languages = narrowLanguages(p.Languages, languages)
+	if !reach.Unconstrained() {
+		narrowed, anywhere := p.Coordinates.Intersect(reach)
+		if !anywhere {
+			narrowed = Nowhere
+		}
+		p.Coordinates = narrowed
+	}
+	return p
+}
+
+// Nowhere is a reach no content occupies. An empty intersection is carried
+// as it, since an empty CoordinateReach means everywhere.
+var Nowhere = platauth.CoordinateReach{platauth.CoordinateFilter{unreachableAxis: "1"}}
+
+const unreachableAxis = "\x00unreachable"
+
+func narrowLanguages(have, limit []string) []string {
+	if len(limit) == 0 {
+		return have
+	}
+	if len(have) == 0 {
+		return slices.Clone(limit)
+	}
+	var out []string
+	for _, l := range have {
+		if slices.Contains(limit, l) {
+			out = append(out, l)
+		}
+	}
+	if out == nil {
+		// Two disjoint lists reach no language; an empty list would read as
+		// every language.
+		out = []string{unreachableAxis}
+	}
+	return out
+}
+
+// ErrUnreadableScope reports an API token whose scopes do not parse. The
+// request is refused; it never runs with the role's full permissions.
+var ErrUnreadableScope = errors.New("the api token's scopes cannot be read")
+
+// ErrNoMember reports a principal with no member behind it in the
+// workspace.
+var ErrNoMember = errors.New("no member of the workspace")
+
+// Store is what the resolver reads: memberships, role templates, overrides,
+// deny rules, the workspace's plan and API tokens.
+type Store interface {
+	ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error)
+	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
+	GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error)
+	ResolveDenies(ctx context.Context, workspaceID, projectID, userID string, wsRole platauth.Role) (platauth.Permission, error)
+	GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error)
+	GetAPITokenByID(ctx context.Context, id string) (*platauth.APIToken, error)
+}
+
+// Resolver builds principals. It is the one resolution of effective
+// permissions on the server: the request middleware, the push worker's
+// manifest and the review gate all use it.
+type Resolver struct {
+	Store Store
+	// WorkspaceOf returns the workspace a project belongs to, for a request
+	// that names a project and no workspace. Nil leaves such a request with
+	// no member.
+	WorkspaceOf func(ctx context.Context, projectID string) (string, error)
+}
+
+// Request is who asks, for what.
+type Request struct {
+	// UserID is the member. ProjectID is the project the request acts on,
+	// empty for a workspace resource. WorkspaceID is the workspace; when
+	// empty it is the project's.
+	UserID, ProjectID, WorkspaceID string
+	// Role and Plan are the member's workspace role and the workspace's plan
+	// when the caller already read them; otherwise they are looked up.
+	Role platauth.Role
+	Plan string
+	// Tool names the tool of a tool token, TokenID the token. Scopes is the
+	// token's scopes as stored; with ScopesRead false and a TokenID, the
+	// token is loaded for them.
+	Tool, TokenID string
+	Scopes        string
+	ScopesRead    bool
+	// Session names an agent session; its grant narrows the principal
+	// afterwards (Narrow).
+	Session string
+}
+
+// Resolve builds the principal of req. A member with no standing in the
+// workspace resolves to a principal with no permissions and ErrNoMember. An
+// API token whose scopes do not parse is ErrUnreadableScope.
+func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) {
+	p := Principal{
+		Kind: Person, UserID: req.UserID, Tool: req.Tool, TokenID: req.TokenID,
+		Session: req.Session, WorkspaceID: req.WorkspaceID, ProjectID: req.ProjectID,
+	}
+	switch {
+	case req.Tool != "":
+		p.Kind = Tool
+	case req.Session != "":
+		p.Kind = Agent
+	}
+	if r == nil || r.Store == nil || req.UserID == "" {
+		return p, ErrNoMember
+	}
+	scopes, err := r.scopes(ctx, req)
+	if err != nil {
+		return p, err
+	}
+	if p.WorkspaceID == "" && req.ProjectID != "" && r.WorkspaceOf != nil {
+		if ws, err := r.WorkspaceOf(ctx, req.ProjectID); err == nil {
+			p.WorkspaceID = ws
+		}
+	}
+	role := req.Role
+	if role == "" && p.WorkspaceID != "" {
+		if m, err := r.Store.GetMembership(ctx, p.WorkspaceID, req.UserID); err == nil && m != nil {
+			role = m.Role
+		}
+	}
+	plan := req.Plan
+	if plan == "" && p.WorkspaceID != "" {
+		if ws, err := r.Store.GetWorkspace(ctx, p.WorkspaceID); err == nil && ws != nil {
+			plan = ws.Plan
+		}
+	}
+
+	// The workspace: the role's permissions, with the workspace's override.
+	wsGrant := r.roleGrant(ctx, p.WorkspaceID, role)
+	wsPerms, wsLapsed := r.effective(ctx, p.WorkspaceID, "", req.UserID, role, plan, wsGrant)
+	p.Workspace = wsPerms
+
+	// The project: an explicit membership (or group binding) decides, and
+	// otherwise the workspace role answers.
+	grant := wsGrant
+	if req.ProjectID != "" {
+		if resolved, err := r.Store.ResolveProjectPermissions(ctx, req.ProjectID, req.UserID); err == nil && resolved != nil {
+			grant = *resolved
+		}
+	}
+	p.Project, p.CustodyLapsed = wsPerms, wsLapsed
+	if req.ProjectID != "" {
+		p.Project, p.CustodyLapsed = r.effective(ctx, p.WorkspaceID, req.ProjectID, req.UserID, role, plan, grant)
+	}
+	p.Languages, p.Coordinates = grant.Languages, grant.Coordinates
+
+	if scopes != nil && !scopes.IsFullAccess {
+		p = p.Narrow(scopes.Permissions, scopes.Languages, scopes.Coordinates)
+	}
+	if p.Kind == Tool {
+		p.Project &^= ReviewDeniedToTools
+		p.Workspace &^= ReviewDeniedToTools
+	}
+	if role == "" && grant.Permissions == 0 {
+		return p, ErrNoMember
+	}
+	return p, nil
+}
+
+// roleGrant is a workspace role's permissions, with the workspace's
+// override of the role. No role grants nothing.
+func (r *Resolver) roleGrant(ctx context.Context, workspaceID string, role platauth.Role) platauth.ResolvedPermission {
+	if role == "" {
+		return platauth.ResolvedPermission{}
+	}
+	if workspaceID != "" {
+		if perms, ok, err := r.Store.GetWorkspaceRoleOverride(ctx, workspaceID, role); err == nil && ok {
+			return platauth.ResolvedPermission{Permissions: perms}
+		}
+	}
+	return *platauth.DefaultPermissionsForRole(role)
+}
+
+// effective subtracts the deny rules and suspended custody from a grant.
+// Deny rules that cannot be read deny everything.
+func (r *Resolver) effective(ctx context.Context, workspaceID, projectID, userID string, role platauth.Role, plan string, grant platauth.ResolvedPermission) (platauth.Permission, bool) {
+	perms := grant.Permissions
+	if workspaceID != "" {
+		denied, err := r.Store.ResolveDenies(ctx, workspaceID, projectID, userID, role)
+		if err != nil {
+			return 0, false
+		}
+		perms &^= denied
+	}
+	if CustodySuspended(plan) && platauth.IsCustodian(perms, grant.Coordinates) {
+		return perms &^ platauth.CustodialPermissions, true
+	}
+	return perms, false
+}
+
+// scopes reads the request's token scopes: nil for no token, or a token
+// whose scopes are empty.
+func (r *Resolver) scopes(ctx context.Context, req Request) (*platauth.ResolvedScopes, error) {
+	raw := req.Scopes
+	if !req.ScopesRead {
+		if req.TokenID == "" {
+			return nil, nil
+		}
+		t, err := r.Store.GetAPITokenByID(ctx, req.TokenID)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// A revoked token narrows nothing it stamped; what it wrote was
+			// judged when it wrote it.
+			return nil, nil
+		case err != nil:
+			return nil, fmt.Errorf("load api token %s: %w", req.TokenID, err)
+		}
+		raw = t.Scopes
+	}
+	if raw == "" {
+		return nil, nil
+	}
+	s, err := platauth.ParseScopes(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnreadableScope, err)
+	}
+	return s, nil
+}
+
+// OfPusher resolves the principal a stored write's stamp names, on a
+// project of a workspace. An empty pusher has no principal.
+func (r *Resolver) OfPusher(ctx context.Context, workspaceID, projectID string, by platstore.Pusher) (Principal, error) {
+	if by.UserID == "" {
+		return Principal{}, ErrNoMember
+	}
+	return r.Resolve(ctx, Request{UserID: by.UserID, ProjectID: projectID, WorkspaceID: workspaceID, Tool: by.Tool, TokenID: by.TokenID})
+}
+
+type contextKey struct{}
+
+// WithContext returns ctx carrying p: the principal of the request or job ctx
+// serves. The review gate judges what p itself stores by p, as resolved
+// once, rather than resolving its stamp again.
+func WithContext(ctx context.Context, p Principal) context.Context {
+	return context.WithValue(ctx, contextKey{}, p)
+}
+
+// FromContext returns the principal ctx carries.
+func FromContext(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(contextKey{}).(Principal)
+	return p, ok
+}
+
+// carried returns the principal ctx carries when by is its stamp.
+func carried(ctx context.Context, by platstore.Pusher) (Principal, bool) {
+	p, ok := FromContext(ctx)
+	if !ok || p.UserID == "" || p.Pusher() != by {
+		return Principal{}, false
+	}
+	return p, true
+}
+
+// ProjectPermissions answers what a stored write's pusher may do on a
+// project of the workspace, for the review gate: the principal ctx carries
+// when the write is its own, and otherwise the principal the stamp resolves
+// to.
+func (r *Resolver) ProjectPermissions(workspaceID string) func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error) {
+	return func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error) {
+		if p, ok := carried(ctx, by); ok {
+			return p.At(projectID), nil
+		}
+		p, err := r.OfPusher(ctx, workspaceID, projectID, by)
+		if errors.Is(err, ErrNoMember) {
+			return 0, nil
+		}
+		return p.Project, err
+	}
+}
+
+// WorkspacePermissions answers what a stored write's pusher may do with an
+// effect on the whole workspace, for the review gate.
+func (r *Resolver) WorkspacePermissions(workspaceID string) func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error) {
+	return func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error) {
+		if p, ok := carried(ctx, by); ok {
+			return p.Workspace, nil
+		}
+		p, err := r.OfPusher(ctx, workspaceID, "", by)
+		if errors.Is(err, ErrNoMember) {
+			return 0, nil
+		}
+		return p.Workspace, err
+	}
+}
+
+// CustodySuspended reports whether a plan carries no custodian seats, the
+// state a lapsed trial leaves behind. Only bounded custody lapses; blanket
+// authority, the workspace owner's, stays.
+func CustodySuspended(plan string) bool {
+	if plan == "" {
+		return false
+	}
+	return billing.GetLimit(billing.Plan(plan), billing.LimitMaxCustodians) == 0
+}

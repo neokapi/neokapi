@@ -299,7 +299,7 @@ func callBulkReviewGoverned(t *testing.T, s *Server, wsID, projID, body string, 
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "ref", Value: "main"}})
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", userID)
-	c.Set("project_permissions", perms)
+	setCallerPermissions(c, perms)
 	_ = s.HandleBulkReviewBlocks(c)
 	return rec
 }

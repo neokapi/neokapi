@@ -74,7 +74,7 @@ func (h *refHarness) ctx(t *testing.T, method, target, body string) (*echo.Conte
 	}
 	rec := httptest.NewRecorder()
 	c := h.srv.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.Set("user_id", "tester")
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: h.project.ID}, {Name: "ref", Value: refTestStream}})
 	return c, rec

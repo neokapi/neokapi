@@ -22,6 +22,13 @@ import (
 // permissions, the principal's effective permission where the effect lands
 // (role ∩ token scope) and contextop.PersonDecides. A cell that differs fails
 // unless matrixGaps lists it.
+//
+// The founder's rules (2026-12-07, #4112): a principal is judged by its
+// effective permission at the reach where the effect lands; a governed edit
+// its author may not make becomes a suggestion on every path, a narrowed
+// token's and a tool's included, and a tool never changes governance or
+// recipe settings itself; nothing is refused for lack of permission except
+// that a viewer writes nothing, and unknown or unreadable input is refused.
 
 // matrixOutcome is what became of one write.
 type matrixOutcome string
@@ -163,11 +170,10 @@ type matrixEntry struct {
 	// boundary.
 	Submit    platauth.Permission
 	SubmitAny bool
-	// Govern is what the write's effect needs at its reach.
+	// Govern is what the write's effect needs at its reach. A governed write
+	// its principal may not make stands as a suggestion; a write nothing
+	// governs (Govern 0) is refused to a principal without Submit.
 	Govern platauth.Permission
-	// Demotes reports that a write the principal may send but not make
-	// stands as a suggestion. Where it is false, such a write is refused.
-	Demotes bool
 	// Refuses reports a write the entry point refuses to every principal.
 	Refuses bool
 	// Pushed reports that the client builds the log objects itself, so the
@@ -294,19 +300,16 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 		if !e.Claim || c.Reach != reachOwn {
 			return outRefused
 		}
-		if e.Demotes {
-			return outSuggested
-		}
+		return outSuggested
+	case p == pViewer:
+		// A viewer writes nothing.
 		return outRefused
 	}
 	if e.Local {
 		if actorDecides(p) {
 			return outAdmitted
 		}
-		if e.Demotes {
-			return outSuggested
-		}
-		return outRefused
+		return outSuggested
 	}
 	perm, _ := effectivePermission(p, c.Reach)
 	if e.Submit != 0 {
@@ -314,8 +317,12 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 		if e.SubmitAny {
 			may = perm&e.Submit != 0
 		}
-		if !may {
+		if !may && e.Govern == 0 {
+			// Nothing governs the write, so there is nothing to suggest.
 			return outRefused
+		}
+		if !may {
+			return outSuggested
 		}
 	}
 	if e.Govern == 0 {
@@ -325,10 +332,7 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 	if perm.Has(e.Govern) && actorDecides(p) {
 		return outAdmitted
 	}
-	if e.Demotes {
-		return outSuggested
-	}
-	return outRefused
+	return outSuggested
 }
 
 // runMatrix runs every cell of the entries, holding each to its expectation,

@@ -509,7 +509,7 @@ func TestProjectSettingsPreserveInterleavedReviewWrite(t *testing.T) {
 			c := echo.New().NewContext(req, rec)
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: p.ID}})
 			c.Set("workspace_id", p.WorkspaceID)
-			c.Set("project_permissions", platauth.PermManageProject)
+			setCallerPermissions(c, platauth.PermManageProject)
 			require.NoError(t, update.HandleUpdateEditorProject(c))
 			require.Equal(t, tc.wantStatus, rec.Code, rec.Body.String())
 			got, err := srv.ContentStore.GetProject(t.Context(), p.ID)

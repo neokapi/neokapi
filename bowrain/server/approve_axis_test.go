@@ -44,7 +44,7 @@ func approveAxis(t *testing.T, srv *Server, projectID, body string) *httptest.Re
 	r.Header.Set("Content-Type", "application/json")
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: projectID}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.Set("workspace_id", "ws-1")
 	c.Set("user_id", "u-1")
 	require.NoError(t, srv.HandleApproveAxis(c))
@@ -159,7 +159,7 @@ func TestApproveAxis_NeedsManageVoice(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: projectID}})
-	c.Set("project_permissions", platauth.PermViewContent)
+	setCallerPermissions(c, platauth.PermViewContent)
 
 	// requirePermission writes the 403 itself and returns the sentinel, so the
 	// handler's error is the denial rather than a failure to answer.

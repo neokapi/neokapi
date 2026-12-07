@@ -95,7 +95,7 @@ func (h *summonsHarness) ctx(method, target, body, actor string, params ...strin
 	}
 	rec := httptest.NewRecorder()
 	c := h.srv.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.Set("workspace_id", summonsWSID)
 	c.Set("user_id", actor)
 

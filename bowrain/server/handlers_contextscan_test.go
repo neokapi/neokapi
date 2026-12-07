@@ -143,7 +143,7 @@ func TestContextScanCreate_InsufficientCredits402(t *testing.T) {
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "test"}})
 	c.Set("workspace_id", "test-ws")
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 
 	require.NoError(t, s.HandleCreateContextScan(c))
 	assert.Equal(t, http.StatusPaymentRequired, rec.Code, rec.Body.String())
@@ -322,7 +322,7 @@ func newContextScanUploadContext(t *testing.T, body *bytes.Buffer, contentType s
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	return c, rec
 }
 
@@ -414,7 +414,7 @@ func TestContextScanUploads_RequiresPermission(t *testing.T) {
 
 	body, contentType := contextScanMultipart(t, map[string][]byte{"a.md": []byte("x")})
 	c, rec := newContextScanUploadContext(t, body, contentType)
-	c.Set("project_permissions", platauth.PermViewContent) // no manage-brand
+	setCallerPermissions(c, platauth.PermViewContent) // no manage-brand
 
 	err = s.HandleContextScanUploads(c)
 	require.Error(t, err, "requirePermission signals denial via error")

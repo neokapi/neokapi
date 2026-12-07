@@ -23,7 +23,7 @@ func confirmAs(t *testing.T, s *Server, wsID, projID, user string) {
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}})
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", user)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	require.NoError(t, s.HandleConfirmReviewCoordinates(c))
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 }

@@ -75,9 +75,9 @@ func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
 	deps := &WorkerDeps{JobStore: js, ContentStore: cs, VoiceStore: voice, BlobStore: bs}
 	// newPartsEnv's author manages terms, so the review gate gives the
 	// terminology part effect.
-	all := func(context.Context, string, string) (platauth.Permission, error) { return granted, nil }
+	all := func(context.Context, string, store.Pusher) (platauth.Permission, error) { return granted, nil }
 	manager := func(string) *termslog.Gate {
-		return &termslog.Gate{Project: all, Workspace: func(context.Context, string) (platauth.Permission, error) { return granted, nil }}
+		return &termslog.Gate{Project: all, Workspace: func(context.Context, store.Pusher) (platauth.Permission, error) { return granted, nil }}
 	}
 	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks, manager)
 	require.NoError(t, err)

@@ -118,7 +118,7 @@ func TestParseScopesFullAccessNeedsToBeUnbounded(t *testing.T) {
 	})
 
 	t.Run("wildcard in a region is not full access", func(t *testing.T) {
-		// IsFullAccess makes ScopeRestrictionMiddleware skip narrowing
+		// IsFullAccess makes the principal resolver skip narrowing
 		// altogether, so treating "*@brand=acme" as full access would drop the
 		// region rather than apply it — every permission over the whole space.
 		got, err := ParseScopes(`["*@brand=acme"]`)

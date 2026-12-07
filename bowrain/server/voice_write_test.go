@@ -72,7 +72,7 @@ func voiceRequest(s *Server, method, body, wsID, userID string, params ...string
 	req.Header.Set("Content-Type", echo.MIMEApplicationJSON)
 	rec := httptest.NewRecorder()
 	c := s.GetEcho().NewContext(req, rec)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", userID)
 	if len(params) > 0 {

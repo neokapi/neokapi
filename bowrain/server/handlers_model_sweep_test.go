@@ -53,7 +53,7 @@ func sweepCtx(t *testing.T, srv *Server, method, ws, projectID string) (*echo.Co
 	rec := httptest.NewRecorder()
 	c := srv.GetEcho().NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: ws}, {Name: "id", Value: projectID}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.Set("workspace_id", "ws-sweep-id")
 	return c, rec
 }

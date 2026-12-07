@@ -27,7 +27,7 @@ func batchStatusCtx(t *testing.T, wsID, query string) (*echo.Context, *httptest.
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", wsID)
 	c.Set("workspace_role", platauth.RoleOwner)
-	c.Set("project_permissions", platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermManageConnectors)
 	return c, rec
 }
 

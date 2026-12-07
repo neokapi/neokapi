@@ -114,7 +114,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 	for _, l := range wantedLocales {
 		wanted[l] = true
 	}
-	allowed, _ := c.Get("project_languages").([]string)
+	allowed := callerLanguages(c)
 	allowedSet := map[string]bool{}
 	for _, l := range allowed {
 		allowedSet[l] = true

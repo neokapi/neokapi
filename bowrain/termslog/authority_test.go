@@ -33,7 +33,8 @@ func authorityFixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresSt
 }
 
 // authorityPermissions are authorityFixture's project permissions.
-func authorityPermissions(_ context.Context, projectID, userID string) (platauth.Permission, error) {
+func authorityPermissions(_ context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error) {
+	userID := by.UserID
 	switch {
 	case userID == "ann", userID == "pm":
 		return platauth.PermAll, nil

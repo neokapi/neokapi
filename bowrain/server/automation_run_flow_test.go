@@ -274,7 +274,7 @@ func automationRuleRequest(t *testing.T, srv *Server, projectID, body string) *h
 	r.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}, {Name: "id", Value: projectID}})
 	require.NoError(t, srv.HandleCreateAutomationRule(c))
 	return rec

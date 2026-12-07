@@ -92,7 +92,7 @@ func TestHandleUploadFilesReportsSkipped(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: proj.ID}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 
 	require.NoError(t, srv.HandleUploadFiles(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -135,7 +135,7 @@ func TestHandleUploadFilesDetectsAndroidByContent(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: proj.ID}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 
 	require.NoError(t, srv.HandleUploadFiles(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -171,7 +171,7 @@ func TestHandleUploadFilesNoSkipped(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: proj.ID}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 
 	require.NoError(t, srv.HandleUploadFiles(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -208,7 +208,7 @@ func TestHandleUploadToCollectionReportsSkipped(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: proj.ID}, {Name: "cid", Value: coll.ID}})
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 
 	require.NoError(t, srv.HandleUploadToCollection(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

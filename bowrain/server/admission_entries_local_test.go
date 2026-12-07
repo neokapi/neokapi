@@ -56,7 +56,7 @@ func localEntries() []matrixEntry {
 			// seed or the SQLite path stores one, pulled into a checkout. The
 			// principal is whoever the stored segment's stamp names.
 			ID: "L4.pull", Routes: []string{"workspace.Sync.Pull"},
-			Writes: "a pulled terms write the server never judged", Govern: platauth.PermManageTerms, Demotes: true,
+			Writes: "a pulled terms write the server never judged", Govern: platauth.PermManageTerms,
 			Reaches: []effectReach{reachOwn}, Backends: []matrixBackend{backendPostgres},
 			Principals: []principalKind{pViewer, pTranslator, pManager, pAdmin, pTool},
 			Drive:      driveL4Pull,

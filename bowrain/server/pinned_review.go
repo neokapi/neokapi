@@ -219,8 +219,8 @@ func (s *Server) HandlePinnedReview(c *echo.Context) error {
 	if err != nil || proj == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
 	}
-	perms, _ := c.Get("project_permissions").(platauth.Permission)
-	langs, _ := c.Get("project_languages").([]string)
+	perms := callerPermissions(c)
+	langs := callerLanguages(c)
 	locales := reviewLocalesOf(proj, perms, langs)
 	out := pinnedReviewResponse{Scope: scope, Languages: []pinnedReviewLanguage{}}
 	if len(scope.keys) == 0 || len(locales) == 0 {

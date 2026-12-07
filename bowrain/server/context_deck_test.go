@@ -90,10 +90,10 @@ func deckEcho(srv *Server, caller *decideCaller) *echo.Echo {
 		return func(c *echo.Context) error {
 			c.Set("user_id", caller.userID)
 			c.Set("workspace_id", "ws")
-			c.Set("project_permissions", caller.perms)
-			c.Set("project_coordinates", caller.reach)
+			setCallerPermissions(c, caller.perms)
+			setCallerReach(c, caller.reach)
 			if caller.languages != nil {
-				c.Set("project_languages", caller.languages)
+				setCallerLanguages(c, caller.languages)
 			}
 			return next(c)
 		}

@@ -75,7 +75,7 @@ func connCtx(t *testing.T, method, body, wsID, pathID string) (*echo.Context, *h
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", wsID)
 	c.Set("workspace_role", platauth.RoleOwner)
-	c.Set("project_permissions", platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermManageConnectors)
 	if pathID != "" {
 		c.SetPathValues(echo.PathValues{{Name: "id", Value: pathID}})
 	}

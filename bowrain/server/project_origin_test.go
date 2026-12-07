@@ -94,7 +94,7 @@ func originCtx(e *echo.Echo, r *http.Request, rec *httptest.ResponseRecorder, pr
 	}
 	c.SetPathValues(pathValuesOf(names, values))
 	c.Set("workspace_id", originTestWS)
-	c.Set("project_permissions", platauth.PermAll)
+	setCallerPermissions(c, platauth.PermAll)
 	return c
 }
 

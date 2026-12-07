@@ -42,7 +42,7 @@ func commitWithSettings(t *testing.T, s *Server, projectID, stream string, perms
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "test"}, {Name: "id", Value: projectID}, {Name: "ref", Value: stream}})
 	c.Set("workspace_id", "test-ws")
 	c.Set("user_id", "test-user")
-	c.Set("project_permissions", perms)
+	setCallerPermissions(c, perms)
 	// A refusal writes its 403 and returns errAccessDenied; the recorder
 	// carries the status either way.
 	if err := s.HandleSyncPushCommit(c); err != nil {
@@ -279,7 +279,7 @@ func TestSyncPush_InitPredictsRefusals(t *testing.T) {
 	c := srv.GetEcho().NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "test"}, {Name: "id", Value: pid}, {Name: "ref", Value: "main"}})
 	c.Set("user_id", "test-user")
-	c.Set("project_permissions", platauth.DefaultPermissionsForRole(platauth.RoleMember).Permissions)
+	setCallerPermissions(c, platauth.DefaultPermissionsForRole(platauth.RoleMember).Permissions)
 	require.NoError(t, srv.HandleSyncPushInit(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 

@@ -41,6 +41,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -55,8 +56,14 @@ import (
 // (workspace.SegmentName), as the server's other writes to the log are.
 const Writer = platstore.ServerWriter
 
-// Permissions resolves a member's permissions on a project.
-type Permissions func(ctx context.Context, projectID, userID string) (platauth.Permission, error)
+// Permissions resolves what the principal a stored write's stamp names may
+// do on a project: bowrain/principal's Resolver.ProjectPermissions.
+type Permissions func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error)
+
+// WorkspacePermissions resolves what the principal a stored write's stamp
+// names may do with an effect on the whole workspace: bowrain/principal's
+// Resolver.WorkspacePermissions.
+type WorkspacePermissions func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error)
 
 // Log records terms writes in the logs of one workspace's projects, held in
 // the content store's database, and keeps the workspace's terms rows as what
@@ -79,7 +86,7 @@ type Log struct {
 	Writer platstore.Pusher
 	// WorkspacePermissions resolves a member's permissions on the workspace,
 	// which a widening needs.
-	WorkspacePermissions func(ctx context.Context, userID string) (platauth.Permission, error)
+	WorkspacePermissions WorkspacePermissions
 	// Tool, when set, records every write as this tool's, on behalf of the
 	// member the context names: a job's writes are a tool's suggestions.
 	Tool string
@@ -103,6 +110,11 @@ func writerOf(ctx context.Context, fallback platstore.Pusher) platstore.Pusher {
 		return w
 	}
 	if actor := platev.ActorFromContext(ctx); actor != "" {
+		// The request's principal stamps the write as it stamps what it
+		// pushes, its API token included.
+		if p, ok := principal.FromContext(ctx); ok && p.UserID == actor {
+			return p.Pusher()
+		}
 		w := platstore.Pusher{UserID: actor}
 		if t, ok := platev.ToolFromContext(ctx); ok {
 			w.Tool, w.TokenID = t.Name, t.TokenID
@@ -635,37 +647,4 @@ func ResolveWorkspace(ctx context.Context, ws Workspaces, key string) (string, e
 		return w.ID, nil
 	}
 	return "", fmt.Errorf("termslog: no workspace keys its terms by %q", key)
-}
-
-// WorkspaceRolePermissions resolves a member's permissions on the workspace:
-// the default permissions of the member's workspace role.
-func WorkspaceRolePermissions(as interface {
-	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
-}, workspaceID string) func(ctx context.Context, userID string) (platauth.Permission, error) {
-	return func(ctx context.Context, userID string) (platauth.Permission, error) {
-		m, err := as.GetMembership(ctx, workspaceID, userID)
-		if err != nil || m == nil {
-			return 0, err
-		}
-		return platauth.DefaultPermissionsForRole(m.Role).Permissions, nil
-	}
-}
-
-// MemberPermissions resolves a member's permissions on a project through the
-// auth store: an explicit project membership decides, and otherwise the
-// member's workspace role gives the default permissions of that role.
-func MemberPermissions(as interface {
-	ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error)
-	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
-}, workspaceID string) Permissions {
-	return func(ctx context.Context, projectID, userID string) (platauth.Permission, error) {
-		if resolved, err := as.ResolveProjectPermissions(ctx, projectID, userID); err == nil && resolved != nil {
-			return resolved.Permissions, nil
-		}
-		m, err := as.GetMembership(ctx, workspaceID, userID)
-		if err != nil || m == nil {
-			return 0, err
-		}
-		return platauth.DefaultPermissionsForRole(m.Role).Permissions, nil
-	}
 }

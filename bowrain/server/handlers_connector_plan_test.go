@@ -29,7 +29,7 @@ func addConnectorAs(t *testing.T, plan billing.Plan, connectorType string) int {
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
 	c.Set("workspace_role", platauth.RoleOwner)
-	c.Set("project_permissions", platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermManageConnectors)
 	c.Set("workspace_plan", string(plan))
 
 	require.NoError(t, s.HandleAddConnector(c))
