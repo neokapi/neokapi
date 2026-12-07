@@ -20,7 +20,10 @@
 // (contextop.PersonDecides) to each operation's attributed actor, with that
 // member's permission on the project: a person who may manage terms writes
 // with effect, and any other write stands as a suggestion until a person keeps
-// or drops it. An operation pushed from a checkout passes the same gate.
+// or drops it. An operation pushed from a checkout passes the same gate. The
+// gate judges each operation once, when the server accepts it, and records
+// what it refuses as a verdict (RecordVerdicts); every fold reads those
+// verdicts and resolves no permission.
 package termslog
 
 import (
@@ -123,7 +126,7 @@ func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterm
 		return errors.New("termslog: the recorder names no workspace")
 	}
 	q := l.runner(tx)
-	projects, err := l.Content.LedgerReadsOn(q).WorkspaceProjects(ctx, l.WorkspaceID)
+	projects, err := bstore.LedgerReadsAt(q).WorkspaceProjects(ctx, l.WorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -136,6 +139,7 @@ func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterm
 	}
 	at := time.Now().UTC()
 	first := workspace.NewOpID(at, "")
+	recorded := map[string][]string{}
 	for _, p := range projects {
 		if p.Key == "" {
 			continue
@@ -155,16 +159,18 @@ func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterm
 		if _, err := bstore.PutContextObjectsOn(ctx, q, p.ID, pusher, []platstore.ContextObject{obj}); err != nil {
 			return fmt.Errorf("record the terms write in project %s: %w", p.ID, err)
 		}
-		// What the gate refuses (a tool's write) is a suggestion on every
-		// checkout that pulls the log, too.
-		if l.Permissions != nil {
-			ids := make([]string, 0, len(ops))
-			for _, op := range ops {
-				ids = append(ids, op.ID)
-			}
-			if _, err := RecordVerdicts(ctx, q, l.gate(), p.ID, ids); err != nil {
-				return err
-			}
+		for _, op := range ops {
+			recorded[p.ID] = append(recorded[p.ID], op.ID)
+		}
+	}
+	// The gate judges the write once, now, in every project that records it:
+	// what it refuses (a tool's write, a member's write where the member may
+	// not manage terms) is a suggestion on the server and on every checkout
+	// that pulls the log. One reading of the workspace serves every project.
+	wr := &workspaceReach{g: l.gate(), q: q}
+	for _, p := range sortedKeys(recorded) {
+		if _, err := recordVerdicts(ctx, q, l.gate(), p, recorded[p], wr); err != nil {
+			return err
 		}
 	}
 	projected, err := l.Projected(ctx, store)
@@ -202,7 +208,7 @@ func (l *Log) Projected(ctx context.Context, store *sqlterms.PostgresStore) (boo
 
 // allBound reports whether the workspace has projects and each has a log.
 func (l *Log) allBound(ctx context.Context, q storage.Runner) (bool, error) {
-	projects, err := l.Content.LedgerReadsOn(l.runner(q)).WorkspaceProjects(ctx, l.WorkspaceID)
+	projects, err := bstore.LedgerReadsAt(l.runner(q)).WorkspaceProjects(ctx, l.WorkspaceID)
 	if err != nil {
 		return false, err
 	}
@@ -344,6 +350,8 @@ type Folded struct {
 	holds        map[string]map[string]bool
 	touchedRels  map[string]bool
 	scopeTouched map[string]bool
+	// winners names, per concept, the operation whose version stands.
+	winners map[string]string
 }
 
 // gate is the review gate this log folds through.
@@ -362,7 +370,7 @@ type Readable struct {
 
 // ProjectLog reads a project's log on q through the review gate.
 func (l *Log) ProjectLog(ctx context.Context, q storage.Runner, projectID string, key workspace.ProjectKey) (*Readable, error) {
-	return ReadGated(ctx, l.Content.LedgerReadsOn(q), l.gate(), projectID, key)
+	return ReadGated(ctx, bstore.LedgerReadsAt(q), l.gate(), projectID, key)
 }
 
 // ReadGated reads a project's log through a gate: every reader of the log on
@@ -372,7 +380,11 @@ func ReadGated(ctx context.Context, r ObjectReader, g *Gate, projectID string, k
 	if err != nil {
 		return nil, err
 	}
-	admitted, suggestions := g.Admit(ctx, projectID, entries)
+	judged, err := ReadJudged(ctx, r, projectID)
+	if err != nil {
+		return nil, err
+	}
+	admitted, suggestions := g.Admit(entries, judged)
 	by := map[string]platstore.Pusher{}
 	for _, e := range entries {
 		by[e.Op.ID] = e.PushedBy
@@ -392,9 +404,6 @@ type candidate struct {
 	op         string
 	acceptedAt int64
 	accepted   int64
-	pushedBy   platstore.Pusher
-	writer     string
-	full       workspace.Op
 }
 
 // newer orders candidates by the server's accepted sequence, newest first,
@@ -420,13 +429,12 @@ func newer(a, b candidate) int {
 //
 // A concept applies in the projects whose logs hold it, and in every project
 // once widened. Its row is the newest version, in the order the server
-// accepted the writes, whose author may manage terms in every project the
-// concept applies in. A newer version by someone who may not stays a
-// suggestion for the others; with no such version, the concept keeps the
-// version that first spread it.
+// accepted the writes, among the versions the review gate admitted when the
+// server accepted them. The fold resolves no permission: the gate judged each
+// write once, against every project the write reached (RecordVerdicts).
 func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 	q := l.runner(tx)
-	projects, err := l.Content.LedgerReadsOn(q).WorkspaceProjects(ctx, l.WorkspaceID)
+	projects, err := bstore.LedgerReadsAt(q).WorkspaceProjects(ctx, l.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +444,7 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 	rels := map[string]sqlterms.ProjectedRelation{}
 	var bound []string
 	out := &Folded{
-		Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{},
+		Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{}, winners: map[string]string{},
 		keys: map[string]workspace.ProjectKey{}, touched: map[string]map[string]bool{}, holds: map[string]map[string]bool{},
 		touchedRels: map[string]bool{}, scopeTouched: map[string]bool{},
 	}
@@ -446,7 +454,7 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		}
 		bound = append(bound, p.ID)
 		key := workspace.ProjectKey(p.Key)
-		rd, err := ReadGated(ctx, l.Content.LedgerReadsOn(q), g, p.ID, key)
+		rd, err := ReadGated(ctx, bstore.LedgerReadsAt(q), g, p.ID, key)
 		if err != nil {
 			return nil, err
 		}
@@ -477,7 +485,7 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 			e := byOp[fold.Revisions[c.ID]]
 			candidates[c.ID] = append(candidates[c.ID], candidate{
 				project: p.ID, concept: c, stream: fold.Streams[c.ID], op: e.Op.ID,
-				acceptedAt: e.AcceptedAt, accepted: e.Accepted, pushedBy: e.PushedBy, writer: e.Writer, full: e.Op,
+				acceptedAt: e.AcceptedAt, accepted: e.Accepted,
 			})
 		}
 		for id := range fold.Widened {
@@ -503,30 +511,11 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 			}
 		}
 		slices.Sort(projectsOf)
-		landing := projectsOf
-		if widened[id] {
-			landing = bound
-		}
+		// Every candidate is a version the gate admitted when the server
+		// accepted it, judged then against every project the concept applied
+		// in (RecordVerdicts); the newest stands.
 		slices.SortFunc(cs, newer)
-		win := -1
-		for i, c := range cs {
-			if l.mayManageTermsIn(ctx, g, c, landing) {
-				win = i
-				break
-			}
-		}
-		if win < 0 {
-			win = len(cs) - 1
-		}
-		for _, c := range cs[:win] {
-			// A newer version by someone who may not manage terms where the
-			// concept applies stays a suggestion.
-			if c.op != cs[win].op {
-				out.Suggestions[c.project] = append(out.Suggestions[c.project], c.full)
-				out.SuggestedBy[c.op] = c.pushedBy
-			}
-		}
-		w := cs[win]
+		w := cs[0]
 		concept := w.concept
 		if widened[id] {
 			termscope.Limit(&concept)
@@ -537,10 +526,10 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		if !widened[id] {
 			scope = strings.Join(projectsOf, ",")
 		}
-		sum := sha256.Sum256([]byte(partjoin.NUL(w.op, scope)))
 		out.Concepts = append(out.Concepts, sqlterms.ProjectedConcept{
-			Concept: concept, Stream: w.stream, Revision: hex.EncodeToString(sum[:12]),
+			Concept: concept, Stream: w.stream, Revision: revision(w.op, scope),
 		})
+		out.winners[id] = w.op
 		held[id] = true
 	}
 	out.bound = bound
@@ -551,26 +540,21 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		}
 		out.Relations = append(out.Relations, r)
 	}
+	// What the logs give an account of: Replace deletes no row of anything
+	// else.
+	out.Recorded = map[string]bool{}
+	for id := range out.touched {
+		out.Recorded[id] = true
+	}
+	out.RecordedRelations = maps.Clone(out.touchedRels)
 	return out, nil
 }
 
-// mayManageTermsIn reports whether a version's author may manage terms in
-// every project of landing. A write the server recorded itself, before writes
-// carried their author, was already checked by the route that made it.
-func (l *Log) mayManageTermsIn(ctx context.Context, g *Gate, c candidate, landing []string) bool {
-	if c.pushedBy == (platstore.Pusher{}) {
-		return c.writer == Writer
-	}
-	if c.pushedBy.Tool != "" || c.pushedBy.UserID == "" || g.Project == nil {
-		return false
-	}
-	for _, p := range landing {
-		perms, err := g.Project(ctx, p, c.pushedBy.UserID)
-		if err != nil || !perms.Has(platauth.PermManageTerms) {
-			return false
-		}
-	}
-	return true
+// revision names the version of a concept a fold writes: the operation that
+// put it, and the scope it applies in.
+func revision(op, scope string) string {
+	sum := sha256.Sum256([]byte(partjoin.NUL(op, scope)))
+	return hex.EncodeToString(sum[:12])
 }
 
 func sortedKeys[V any](m map[string]V) []string {

@@ -65,6 +65,10 @@ func (g *Gate) cachedPermissions(ctx context.Context, projectID string) (perm, w
 	}
 	cache := map[string]answer{}
 	wsCache := map[string]answer{}
+	if g.Unguarded {
+		all := func(string) (platauth.Permission, error) { return platauth.PermAll, nil }
+		return all, all
+	}
 	perm = func(user string) (platauth.Permission, error) {
 		if a, ok := cache[user]; ok {
 			return a.p, a.err
@@ -199,19 +203,37 @@ func (g *Gate) Refuses(ctx context.Context, projectID string, pushedBy platstore
 	return g.refuses(Entry{Op: op, PushedBy: pushedBy}, byID, perm, wsPerm)
 }
 
-// RecordVerdicts decides the operations of a project's log that fresh names,
-// as the log reads on q, and records one verdict naming each the gate
-// refuses, in the server's own segment, on q. A caller stores the operations
-// on q first, so the verdict commits with them. It returns how many
-// operations the verdict names.
+// RecordVerdicts decides the governed operations of a project's log that
+// fresh names, as the log reads on q. On q it records a judgement naming each
+// operation it decided, and one verdict naming each the gate refuses, in the
+// server's own segment. A caller stores the operations on q first, so the
+// judgement and the verdict commit with them. It returns how many operations
+// the verdict names.
 //
 // A permission that cannot be resolved fails the call rather than demote the
 // operation, since a verdict is never taken back.
+//
+// A store write needs its permission beyond its own project too, since the
+// workspace shares one terms store and one set of voice profiles: a voice
+// write needs manage_voice in every bound project of the workspace, and a
+// put of a concept needs manage_terms in every project the concept applies
+// in. The gate judges this here, once, against the workspace as it stands
+// when the write is accepted, and no later fold judges it again.
 func RecordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID string, fresh []string) (int, error) {
+	return recordVerdicts(ctx, q, g, projectID, fresh, nil)
+}
+
+// recordVerdicts is RecordVerdicts with the workspace a write reaches read
+// once for several projects' verdicts on one write (RecordTerms). A nil wr
+// reads it for this call.
+func recordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID string, fresh []string, wr *workspaceReach) (int, error) {
 	if g == nil || len(fresh) == 0 {
 		return 0, nil
 	}
 	reads := bstore.LedgerReadsAt(q)
+	if wr == nil {
+		wr = &workspaceReach{g: g, q: q}
+	}
 	raw, err := reads.ContextKey(ctx, projectID)
 	if err != nil || raw == "" {
 		return 0, err
@@ -232,18 +254,28 @@ func RecordVerdicts(ctx context.Context, q storage.Runner, g *Gate, projectID st
 		latest = max(latest, e.Op.ID)
 	}
 	perm, wsPerm := g.cachedPermissions(ctx, projectID)
-	var demoted []string
+	var judged, demoted []string
 	for _, e := range entries {
-		if !want[e.Op.ID] {
+		if !want[e.Op.ID] || !needsJudgement(e) {
 			continue
 		}
 		refused, err := g.refuses(e, byID, perm, wsPerm)
+		if err == nil && !refused {
+			refused, err = wr.refuses(ctx, projectID, e)
+		}
 		if err != nil {
 			return 0, fmt.Errorf("termslog: decide operation %s: %w", workspace.ShortOpID(e.Op.ID), err)
 		}
+		judged = append(judged, e.Op.ID)
 		if refused {
 			demoted = append(demoted, e.Op.ID)
 		}
+	}
+	// The judgement records that the gate judged each operation, admitted
+	// or refused: a governed operation no judgement names takes effect
+	// nowhere (Gate.Admit).
+	if err := writeJudgement(ctx, q, projectID, judged); err != nil {
+		return 0, err
 	}
 	if len(demoted) == 0 {
 		return 0, nil

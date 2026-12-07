@@ -4,23 +4,38 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// CheckContextDir refuses a directory the context layout does not have.
+// JudgedDir holds the server's judgements of a project's operations: which
+// operations its review gate judged when it accepted them. It sits beside the
+// context layout and is no part of it. No route lists, reads or writes it, so
+// a client never pulls it and never pushes into it.
+const JudgedDir = "judged/"
+
+// judgementName is the name of one judgement object, written by the server.
+var judgementName = regexp.MustCompile(`^judged/bowrain/[0-9a-hjkmnp-tv-z]{24}\.json$`)
+
+// JudgementObjectName is the object one judgement is kept in.
+func JudgementObjectName(id string) string { return JudgedDir + "bowrain/" + id + ".json" }
+
+// CheckContextDir refuses a directory the context layout does not have, or
+// the server's judgements.
 func CheckContextDir(dir string) error {
 	switch dir {
-	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir:
+	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir, JudgedDir:
 		return nil
 	}
 	return fmt.Errorf("%q is not a directory of the context layout", dir)
 }
 
-// CheckContextObjectName refuses a name outside the context layout.
+// CheckContextObjectName refuses a name outside the context layout and the
+// server's judgements.
 func CheckContextObjectName(name string) error {
-	if !workspace.ValidObjectName(name) {
+	if !workspace.ValidObjectName(name) && !judgementName.MatchString(name) {
 		return fmt.Errorf("%q is not a name in the context layout", name)
 	}
 	return nil

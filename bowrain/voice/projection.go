@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -30,18 +32,27 @@ type ProjectedProfile struct {
 	Revision string
 }
 
+// ErrUnrecorded refuses a Replace that would delete a profile no log ever
+// recorded: the logs give no account of it, so folding them cannot be the
+// reason it goes.
+var ErrUnrecorded = errors.New("voice: the logs never recorded the profiles this would delete")
+
 // Replace brings the workspace's voice profile rows and their versions to p:
 // a profile whose revision differs is written again with its versions, and
 // one p does not hold is deleted with its versions. It runs on the store's
 // transaction, which the caller holds the workspace's lock on (Lock).
-func (s *PostgresVoiceStore) Replace(ctx context.Context, p []ProjectedProfile) error {
+//
+// recorded names every profile id the logs give an account of: a write the
+// review gate admitted put or removed it. Replace refuses with ErrUnrecorded,
+// and changes nothing, when it would delete a row recorded does not name.
+func (s *PostgresVoiceStore) Replace(ctx context.Context, p []ProjectedProfile, recorded map[string]bool) error {
 	ws, err := s.workspace()
 	if err != nil {
 		return err
 	}
 	if s.tx == nil {
 		return s.db.Transition(ctx, func(r storage.Runner) error {
-			return s.Bind(r).Replace(ctx, p)
+			return s.Bind(r).Replace(ctx, p, recorded)
 		})
 	}
 	r := s.tx
@@ -69,11 +80,18 @@ func (s *PostgresVoiceStore) Replace(ctx context.Context, p []ProjectedProfile) 
 	for _, pp := range p {
 		want[pp.Profile.ID] = true
 	}
-	var gone []string
+	var gone, unrecorded []string
 	for id := range held {
 		if !want[id] {
 			gone = append(gone, id)
+			if !recorded[id] {
+				unrecorded = append(unrecorded, id)
+			}
 		}
+	}
+	if len(unrecorded) > 0 {
+		slices.Sort(unrecorded)
+		return fmt.Errorf("%w: %s", ErrUnrecorded, strings.Join(unrecorded, ", "))
 	}
 	// Removals first: a rename removes one id and puts another under the same
 	// name, which the name's unique key would otherwise refuse.

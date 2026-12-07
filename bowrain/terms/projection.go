@@ -3,7 +3,9 @@ package terms
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -34,13 +36,26 @@ type ProjectedRelation struct {
 type Projection struct {
 	Concepts  []ProjectedConcept
 	Relations []ProjectedRelation
+	// Recorded and RecordedRelations hold, by id, every concept and relation
+	// the logs give an account of: a write the review gate admitted put or
+	// deleted it. Replace deletes the row of nothing else.
+	Recorded          map[string]bool
+	RecordedRelations map[string]bool
 }
+
+// ErrUnrecorded refuses a Replace that would delete a row no log ever
+// recorded: the logs give no account of it, so folding them cannot be the
+// reason it goes.
+var ErrUnrecorded = errors.New("terms: the logs never recorded the rows this would delete")
 
 // Replace brings the workspace's terms rows to p: a concept whose revision
 // differs is written again with its terms, one p does not hold is deleted, and
 // the relations are written as p holds them. The workspace's terms revision
 // moves when anything changed. It is the one writer of the terms tables for a
 // store whose writes are recorded.
+//
+// It refuses with ErrUnrecorded, and changes nothing, when it would delete a
+// concept or a relation that p.Recorded or p.RecordedRelations does not name.
 func (tb *PostgresStore) Replace(ctx context.Context, p Projection) error {
 	tx, err := tb.begin(ctx)
 	if err != nil {
@@ -80,11 +95,18 @@ func (tb *PostgresStore) Replace(ctx context.Context, p Projection) error {
 		}
 		changed = true
 	}
-	var gone []string
+	var gone, unrecorded []string
 	for id := range held {
 		if !want[id] {
 			gone = append(gone, id)
+			if !p.Recorded[id] {
+				unrecorded = append(unrecorded, id)
+			}
 		}
+	}
+	if len(unrecorded) > 0 {
+		slices.Sort(unrecorded)
+		return fmt.Errorf("%w: concepts %s", ErrUnrecorded, strings.Join(unrecorded, ", "))
 	}
 	if len(gone) > 0 {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tb_concepts WHERE workspace_id = $1 AND id = ANY($2)`, tb.workspaceID, gone); err != nil {
@@ -92,7 +114,7 @@ func (tb *PostgresStore) Replace(ctx context.Context, p Projection) error {
 		}
 		changed = true
 	}
-	relChanged, err := tb.replaceRelations(ctx, tx, p.Relations)
+	relChanged, err := tb.replaceRelations(ctx, tx, p.Relations, p.RecordedRelations)
 	if err != nil {
 		return err
 	}
@@ -153,11 +175,26 @@ func (tb *PostgresStore) writeTerms(ctx context.Context, tx storage.Runner, conc
 }
 
 // replaceRelations writes the workspace's relations as want holds them and
-// reports whether any row changed.
-func (tb *PostgresStore) replaceRelations(ctx context.Context, tx storage.Runner, want []ProjectedRelation) (bool, error) {
+// reports whether any row changed. A relation held that want leaves out and
+// recorded does not name is ErrUnrecorded.
+func (tb *PostgresStore) replaceRelations(ctx context.Context, tx storage.Runner, want []ProjectedRelation, recorded map[string]bool) (bool, error) {
 	held, err := tb.Bind(tx).ListRelations(ctx, nil)
 	if err != nil {
 		return false, err
+	}
+	wanted := map[string]bool{}
+	for _, w := range want {
+		wanted[w.Relation.ID] = true
+	}
+	var unrecorded []string
+	for _, r := range held {
+		if !wanted[r.ID] && !recorded[r.ID] {
+			unrecorded = append(unrecorded, r.ID)
+		}
+	}
+	if len(unrecorded) > 0 {
+		slices.Sort(unrecorded)
+		return false, fmt.Errorf("%w: relations %s", ErrUnrecorded, strings.Join(unrecorded, ", "))
 	}
 	streams := map[string]string{}
 	rows, err := tx.QueryContext(ctx, `SELECT id, stream FROM tb_relations WHERE workspace_id = $1`, tb.workspaceID)

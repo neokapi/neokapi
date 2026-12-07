@@ -53,7 +53,7 @@ func (s *Server) ProjectLog(ctx context.Context, projectID string) (projector.Lo
 		return nil, "", err
 	}
 	if key == "" {
-		return &contextLog{objects: objects, cache: s.contextLogs.project(projectID), project: projectID, nameOf: s.displayName}, "", nil
+		return &contextLog{objects: objects, cache: s.contextLogs.project(projectID), project: projectID, gate: s.projectGate(projectID), nameOf: s.displayName}, "", nil
 	}
 	gate, err := s.termsGate(ctx, projectID)
 	if err != nil {
@@ -73,8 +73,12 @@ func (s *Server) termsGate(ctx context.Context, projectID string) (*termslog.Gat
 	if err != nil {
 		return nil, err
 	}
-	if proj == nil || s.AuthStore == nil {
+	if proj == nil {
 		return &termslog.Gate{}, nil
+	}
+	if s.AuthStore == nil {
+		// No members to resolve permissions for: the route decides.
+		return &termslog.Gate{Unguarded: true}, nil
 	}
 	return &termslog.Gate{
 		Project:   termslog.MemberPermissions(s.AuthStore, proj.WorkspaceID),
