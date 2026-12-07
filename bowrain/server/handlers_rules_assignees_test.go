@@ -23,7 +23,7 @@ import (
 // workspace viewer holding a project role that decides is one. A workspace
 // admin holding the project's observer role is not.
 func TestRuleAssignees_FollowTheProjectsResolvedPermissions(t *testing.T) {
-	srv, jwt, wsSlug, wsID, pid := newProjectMembersTestServer(t)
+	srv, jwt, wsSlug, wsID, pid := newKeyedProjectMembersTestServer(t, "prj_decideparityaaaaaaaa")
 	ctx := t.Context()
 	e := srv.GetEcho()
 

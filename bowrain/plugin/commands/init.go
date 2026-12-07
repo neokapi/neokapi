@@ -194,10 +194,32 @@ func runInitNonInteractive(ctx context.Context, cwd string) (*output.InitOutput,
 		if authServer := config.NormalizeServerURL(auth.ServerURL); authServer != "" && authServer != serverURL {
 			return nil, fmt.Errorf("authenticated with different server (%s), please login to %s first", authServer, serverURL)
 		}
-		setServerURL(recipe, project.FormatProjectURL(serverURL, "", initProjectID))
+		// The project exists, so it has its identity already: the recipe
+		// takes it rather than the id a new recipe is minted with.
+		id, err := client.ProjectContextKey(ctx, serverURL, auth.AccessToken, "", initProjectID)
+		if err != nil {
+			return nil, fmt.Errorf("read the identity of project %s: %w", initProjectID, err)
+		}
+		switch {
+		case strings.HasPrefix(id.ContextKey, coreproj.IDPrefix):
+			recipe.ID = id.ContextKey
+		case id.ContextKey != "":
+			// Keyed by a recipe's name, before recipes carried ids.
+			recipe.ID, recipe.Name = "", id.ContextKey
+		}
+		setServerURL(recipe, project.FormatProjectURL(serverURL, id.WorkspaceSlug, initProjectID))
 		fmt.Printf("Connecting to Bowrain Server: %s\n", serverURL)
 		fmt.Printf("Project ID: %s\n", initProjectID)
-		return finishInit(ctx, cwd, recipe)
+		out, err := finishInit(ctx, cwd, recipe)
+		if err != nil || id.ContextKey == "" {
+			return out, err
+		}
+		a := &host.App{}
+		defer a.Shutdown()
+		if _, err := a.PullProjectContext(ctx, cwd); err != nil {
+			return nil, fmt.Errorf("pull the project's context: %w", err)
+		}
+		return out, nil
 	}
 
 	// Anonymous mode: --anonymous or --email.
@@ -449,10 +471,11 @@ func runInitAnonymous(ctx context.Context, cwd string, recipe *project.Recipe, s
 
 	fmt.Printf("Creating project on %s...\n", serverURL)
 
-	projectID, claimToken, err := client.CreateAnonymousProject(ctx, serverURL, venueProject(recipe, projectName), email)
+	created, err := client.CreateAnonymousProject(ctx, serverURL, venueProject(recipe, projectName), email)
 	if err != nil {
 		return nil, fmt.Errorf("create anonymous project: %w", err)
 	}
+	projectID, claimToken := created.ID, created.ClaimToken
 
 	setServerURL(recipe, project.FormatProjectURL(serverURL, "", projectID))
 
@@ -489,13 +512,13 @@ func runInitCreateAuthenticated(ctx context.Context, cwd string, recipe *project
 
 	fmt.Printf("Creating project on %s...\n", auth.ServerURL)
 
-	projectID, workspaceSlug, err := client.CreateAuthenticatedProject(
+	created, err := client.CreateAuthenticatedProject(
 		ctx, auth.ServerURL, auth.AccessToken, venueProject(recipe, projectName), workspace)
 	if err != nil {
 		return nil, fmt.Errorf("create project: %w", err)
 	}
 
-	setServerURL(recipe, project.FormatProjectURL(auth.ServerURL, workspaceSlug, projectID))
+	setServerURL(recipe, project.FormatProjectURL(auth.ServerURL, created.WorkspaceSlug, created.ID))
 
 	return finishInit(ctx, cwd, recipe)
 }

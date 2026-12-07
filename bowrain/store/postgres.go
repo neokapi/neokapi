@@ -97,12 +97,23 @@ func (s *PostgresStore) CreateProject(ctx context.Context, p *platstore.Project)
 	if p.DashboardVisibility == "" {
 		p.DashboardVisibility = "private"
 	}
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO projects (id, name, default_source_language, target_languages, target_language_mode, default_stream, dashboard_visibility, properties, workspace_id, converge_policy, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-		p.ID, p.Name, string(p.DefaultSourceLanguage), locales, p.TargetLanguageMode, p.DefaultStream, p.DashboardVisibility, string(propsJSON),
-		p.WorkspaceID, platstore.NormalizeConvergePolicy(p.ConvergePolicy), now, now)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
+		return fmt.Errorf("insert project: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx,
+		`INSERT INTO projects (id, name, default_source_language, target_languages, target_language_mode, default_stream, dashboard_visibility, properties, workspace_id, converge_policy, context_key, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		p.ID, p.Name, string(p.DefaultSourceLanguage), locales, p.TargetLanguageMode, p.DefaultStream, p.DashboardVisibility, string(propsJSON),
+		p.WorkspaceID, platstore.NormalizeConvergePolicy(p.ConvergePolicy), p.ContextKey, now, now)
+	if err != nil {
+		return fmt.Errorf("insert project: %w", err)
+	}
+	if err := openProjectLogTx(ctx, tx, p.ID, p.ContextKey, now); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("insert project: %w", err)
 	}
 	return nil
@@ -2076,7 +2087,7 @@ func scanProject(row scanner) (*platstore.Project, error) {
 	var p platstore.Project
 	var srcLocale, targetLocales, propsJSON string
 	err := row.Scan(&p.ID, &p.Name, &srcLocale, &targetLocales, &p.TargetLanguageMode, &p.DefaultStream, &p.DashboardVisibility, &propsJSON, &p.WorkspaceID,
-		&p.ConvergePolicy, &p.Archived, &p.ArchivedAt, &p.CreatedAt, &p.UpdatedAt)
+		&p.ConvergePolicy, &p.ContextKey, &p.Archived, &p.ArchivedAt, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scan project: %w", err)
 	}

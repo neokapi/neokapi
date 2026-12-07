@@ -11,6 +11,7 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
@@ -86,6 +87,17 @@ func (s *SQLiteStore) PutContextObjects(ctx context.Context, projectID string, p
 		return fmt.Errorf("put context objects: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := putContextObjectsTx(ctx, tx, projectID, pushedBy, batch); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("put context objects: %w", err)
+	}
+	return nil
+}
+
+// putContextObjectsTx writes batch on tx, whose owner commits it.
+func putContextObjectsTx(ctx context.Context, tx storage.Runner, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) error {
 	at := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, obj := range batch {
 		data := obj.Data
@@ -114,9 +126,6 @@ func (s *SQLiteStore) PutContextObjects(ctx context.Context, projectID string, p
 		if !bytes.Equal(held, data) {
 			return &platstore.ContextObjectExistsError{Name: obj.Name}
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("put context objects: %w", err)
 	}
 	return nil
 }

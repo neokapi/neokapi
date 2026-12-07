@@ -24,7 +24,7 @@ import (
 func writtenKinds() []string {
 	kinds := append([]string{}, projector.Kinds...)
 	kinds = append(kinds, projector.KindCheckpoint,
-		workspace.OpRegisterProject, workspace.OpForgetProject, workspace.OpContextReset, workspace.OpGateVerdict)
+		workspace.OpRegisterProject, workspace.OpForgetProject, workspace.OpCreateProject, workspace.OpContextReset, workspace.OpGateVerdict)
 	for _, k := range contextop.Kinds {
 		kinds = append(kinds, contextop.OpKindPrefix+string(k))
 	}

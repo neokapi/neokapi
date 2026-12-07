@@ -35,8 +35,9 @@ func TestCreateAnonymousProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		projectID, claimToken, err := CreateAnonymousProject(t.Context(), srv.URL,
+		created, err := CreateAnonymousProject(t.Context(), srv.URL,
 			NewProject{Name: "my-project", SourceLocale: "en", TargetLocales: []string{"nb", "fr"}}, "")
+		projectID, claimToken := created.ID, created.ClaimToken
 		require.NoError(t, err)
 		assert.Equal(t, "proj_123", projectID)
 		assert.Equal(t, "clm_abc456", claimToken)
@@ -57,8 +58,9 @@ func TestCreateAnonymousProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		projectID, _, err := CreateAnonymousProject(t.Context(), srv.URL,
+		created, err := CreateAnonymousProject(t.Context(), srv.URL,
 			NewProject{ID: id, Name: "my-project", SourceLocale: "en"}, "")
+		projectID := created.ID
 		require.NoError(t, err)
 		assert.Equal(t, id, projectID, "the venue keeps the id it was sent")
 	})
@@ -78,8 +80,9 @@ func TestCreateAnonymousProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		projectID, _, err := CreateAnonymousProject(t.Context(), srv.URL,
+		created, err := CreateAnonymousProject(t.Context(), srv.URL,
 			NewProject{Name: "my-project", SourceLocale: "en"}, "user@example.com")
+		projectID := created.ID
 		require.NoError(t, err)
 		assert.Equal(t, "proj_789", projectID)
 	})
@@ -98,8 +101,9 @@ func TestCreateAnonymousProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		projectID, _, err := CreateAnonymousProject(t.Context(), srv.URL,
+		created, err := CreateAnonymousProject(t.Context(), srv.URL,
 			NewProject{Name: "my-project", SourceLocale: "en"}, "")
+		projectID := created.ID
 		require.NoError(t, err)
 		assert.Equal(t, "proj_dyn", projectID)
 	})
@@ -111,7 +115,7 @@ func TestCreateAnonymousProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		_, _, err := CreateAnonymousProject(t.Context(), srv.URL,
+		_, err := CreateAnonymousProject(t.Context(), srv.URL,
 			NewProject{Name: "my-project", SourceLocale: "en", TargetLocales: []string{"nb"}}, "")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "HTTP 500")
@@ -128,8 +132,9 @@ func TestCreateAnonymousProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		projectID, claimToken, err := CreateAnonymousProject(t.Context(), srv.URL+"/",
+		created, err := CreateAnonymousProject(t.Context(), srv.URL+"/",
 			NewProject{Name: "test", SourceLocale: "en", TargetLocales: []string{"de"}}, "")
+		projectID, claimToken := created.ID, created.ClaimToken
 		require.NoError(t, err)
 		assert.Equal(t, "proj_456", projectID)
 		assert.Equal(t, "clm_def789", claimToken)
@@ -170,8 +175,9 @@ func TestCreateAuthenticatedProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		projectID, wsSlug, err := CreateAuthenticatedProject(t.Context(), srv.URL, "my-token",
+		created, err := CreateAuthenticatedProject(t.Context(), srv.URL, "my-token",
 			NewProject{Name: "my-project", SourceLocale: "en"}, "")
+		projectID, wsSlug := created.ID, created.WorkspaceSlug
 		require.NoError(t, err)
 		assert.Equal(t, "proj_auth_123", projectID)
 		assert.Equal(t, "my-ws", wsSlug, "slug falls back to the resolved workspace when the response omits it")
@@ -191,8 +197,9 @@ func TestCreateAuthenticatedProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		projectID, wsSlug, err := CreateAuthenticatedProject(t.Context(), srv.URL, "my-token",
+		created, err := CreateAuthenticatedProject(t.Context(), srv.URL, "my-token",
 			NewProject{ID: id, Name: "my-project", SourceLocale: "en"}, "team-ws")
+		projectID, wsSlug := created.ID, created.WorkspaceSlug
 		require.NoError(t, err)
 		assert.Equal(t, id, projectID)
 		assert.Equal(t, "team-ws", wsSlug)
@@ -215,8 +222,9 @@ func TestCreateAuthenticatedProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		projectID, wsSlug, err := CreateAuthenticatedProject(t.Context(), srv.URL, "my-token",
+		created, err := CreateAuthenticatedProject(t.Context(), srv.URL, "my-token",
 			NewProject{Name: "my-project", SourceLocale: "en"}, "team-ws")
+		projectID, wsSlug := created.ID, created.WorkspaceSlug
 		require.NoError(t, err)
 		assert.False(t, listed, "an explicit workspace must not trigger workspace resolution")
 		assert.Equal(t, "proj_ws_456", projectID)
@@ -230,7 +238,7 @@ func TestCreateAuthenticatedProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		_, _, err := CreateAuthenticatedProject(t.Context(), srv.URL, "bad-token",
+		_, err := CreateAuthenticatedProject(t.Context(), srv.URL, "bad-token",
 			NewProject{Name: "my-project", SourceLocale: "en"}, "team-ws")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "HTTP 401")
@@ -244,7 +252,7 @@ func TestCreateAuthenticatedProject(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		_, _, err := CreateAuthenticatedProject(t.Context(), srv.URL, "my-token",
+		_, err := CreateAuthenticatedProject(t.Context(), srv.URL, "my-token",
 			NewProject{Name: "my-project", SourceLocale: "en"}, "")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "no workspace available")

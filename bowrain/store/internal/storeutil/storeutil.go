@@ -13,7 +13,7 @@ import (
 )
 
 // ProjectColumns is the column order expected by the project scanners.
-const ProjectColumns = "id, name, default_source_language, target_languages, target_language_mode, default_stream, dashboard_visibility, properties, workspace_id, converge_policy, archived, archived_at, created_at, updated_at"
+const ProjectColumns = "id, name, default_source_language, target_languages, target_language_mode, default_stream, dashboard_visibility, properties, workspace_id, converge_policy, context_key, archived, archived_at, created_at, updated_at"
 
 // NewBlockID generates a short random block ID.
 func NewBlockID() string { return id.New() }

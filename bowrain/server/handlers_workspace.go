@@ -491,10 +491,31 @@ type ProjectRequest struct {
 	// is named the same way locally and here, and a second clone connecting
 	// with the same id is answered with the project this workspace already
 	// holds. An id held by a project outside the workspace is refused.
-	ID                    string   `json:"id,omitempty"`
+	ID string `json:"id,omitempty"`
+	// ContextKey is the key the connecting checkout records its context
+	// under (KapiProject.Identity): its id, or its name when the recipe has
+	// no id. Empty mints one. A key and an id that name two identities are
+	// refused.
+	ContextKey            string   `json:"context_key,omitempty"`
 	Name                  string   `json:"name"`
 	DefaultSourceLanguage string   `json:"default_source_language"`
 	TargetLanguages       []string `json:"target_languages"`
+}
+
+// checkCreateKey checks the identity a create names: a project id the
+// recipe minted, and the context key its checkout records under. When both
+// are given, the id is the key.
+func checkCreateKey(id, key string) error {
+	if err := coreproj.ValidateID(id); err != nil {
+		return err
+	}
+	if err := store.ValidateContextKey(key); err != nil {
+		return err
+	}
+	if id != "" && key != "" && key != id {
+		return fmt.Errorf("context key %q and project id %q name two identities", key, id)
+	}
+	return nil
 }
 
 // HandleCreateWorkspaceProject creates a project in a workspace.
@@ -534,7 +555,7 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 	if err := c.Bind(&req); err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
-	if err := coreproj.ValidateID(req.ID); err != nil {
+	if err := checkCreateKey(req.ID, req.ContextKey); err != nil {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 
@@ -588,6 +609,7 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 
 	p := &store.Project{
 		ID:                    req.ID,
+		ContextKey:            req.ContextKey,
 		Name:                  req.Name,
 		DefaultSourceLanguage: model.LocaleID(req.DefaultSourceLanguage),
 		TargetLanguages:       locales,

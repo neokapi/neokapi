@@ -92,6 +92,18 @@ export class Project {
              */
             this["converge_policy"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * ContextKey is the key the project's context is recorded under
+             * (workspace.ProjectKey), which a checkout connecting to the project
+             * adopts as its recipe's id. The server mints it when the project is
+             * created (MintContextKey); a create may name it, as a checkout creating
+             * the project from its recipe does.
+             * @member
+             * @type {string | undefined}
+             */
+            this["context_key"] = undefined;
+        }
         if (!("archived" in $$source)) {
             /**
              * @member
