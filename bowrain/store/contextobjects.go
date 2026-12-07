@@ -341,4 +341,26 @@ func (t contextTx) LockContext(ctx context.Context, projectID string) error {
 	return nil
 }
 
+// WorkspaceProjects implements platstore.ContextTx.
+func (t contextTx) WorkspaceProjects(ctx context.Context, projectID string) ([]platstore.ContextProject, error) {
+	rows, err := t.q.QueryContext(ctx, `
+		SELECT p.id, p.context_key FROM projects p, projects self
+		WHERE self.id = $1 AND p.archived = FALSE
+		  AND (p.id = self.id OR (self.workspace_id <> '' AND p.workspace_id = self.workspace_id))
+		ORDER BY p.id`, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list the projects beside project %s: %w", projectID, err)
+	}
+	defer rows.Close()
+	var out []platstore.ContextProject
+	for rows.Next() {
+		var p platstore.ContextProject
+		if err := rows.Scan(&p.ID, &p.Key); err != nil {
+			return nil, fmt.Errorf("list the projects beside project %s: %w", projectID, err)
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 var _ platstore.ContextTxStore = (*PostgresStore)(nil)

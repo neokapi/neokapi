@@ -23,9 +23,9 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// Reach answers where an effect wider than one project lands, as the
-// workspace's bindings stand when the append is judged.
-type Reach interface {
+// reach answers where an effect wider than one project lands, as the
+// workspace's logs stand when the append is judged (txReach).
+type reach interface {
 	// Bound returns the projects of the workspace whose logs are bound.
 	Bound(ctx context.Context) ([]string, error)
 	// ConceptProjects returns the projects a concept applies in, every bound
@@ -41,12 +41,6 @@ type Reach interface {
 type Project struct {
 	ID  string
 	Key workspace.ProjectKey
-	// Reach answers where a shared or workspace write lands. With a Reach, a
-	// concept or relation a write touches that no project holds, and that the
-	// write cannot create, refuses the write. Nil is for a store that keeps
-	// no workspace terms (SQLite), where a shared write lands in this
-	// project's log alone and a workspace write in the workspace.
-	Reach Reach
 }
 
 // Batch is what a principal appends.
@@ -72,7 +66,7 @@ func Admit(ctx context.Context, tx platstore.ContextTx, p principal.Principal, p
 	if err := tx.LockContext(ctx, project.ID); err != nil {
 		return contextop.Judged{}, err
 	}
-	lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch}
+	lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
 	return contextop.Admit(ctx, lt, Principal(p, project.ID), contextop.AdmitProject{
 		Key:          project.Key,
 		Pushed:       batch.Pushed,
@@ -87,8 +81,7 @@ type logTx struct {
 	project Project
 	pusher  platstore.Pusher
 	batch   Batch
-	bound   []string
-	loaded  bool
+	reach   reach
 }
 
 // Select implements contextop.LogTx.
@@ -173,34 +166,21 @@ func (l *logTx) settingNames(ctx context.Context, op workspace.Op) ([]string, er
 	return projector.SettingNames(ctx, l.reader(), op)
 }
 
-// boundProjects returns the workspace's bound projects, read once.
-func (l *logTx) boundProjects(ctx context.Context) ([]string, error) {
-	if l.loaded || l.project.Reach == nil {
-		return l.bound, nil
-	}
-	bound, err := l.project.Reach.Bound(ctx)
-	if err != nil {
-		return nil, err
-	}
-	l.bound, l.loaded = bound, true
-	return bound, nil
-}
-
 // landing works out where an operation's effect lands. A workspace write
 // lands in the workspace and every bound project. A terms write lands in
 // this project and in every project each concept it puts applies in.
 func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.KindRule, _ map[string]workspace.Op) (contextop.Landing, error) {
 	switch rule.Reach {
 	case contextop.ReachWorkspace:
-		bound, err := l.boundProjects(ctx)
+		bound, err := l.reach.Bound(ctx)
 		if err != nil {
 			return contextop.Landing{}, err
 		}
 		return contextop.Landing{Workspace: true, Projects: bound}, nil
 	case contextop.ReachShared:
 		out := contextop.Landing{Projects: []string{l.project.ID}}
-		if op.Kind != projector.KindTerms || l.project.Reach == nil {
-			return out, nil
+		if op.Kind != projector.KindTerms {
+			return contextop.Landing{}, fmt.Errorf("where a %s operation lands beyond its project cannot be read", op.Kind)
 		}
 		change, err := projector.TermsChangeOf(ctx, l.reader(), op)
 		if err != nil {
@@ -216,7 +196,7 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 		for _, t := range touchedBy(change) {
 			concepts := []string{t.concept}
 			if t.relation != "" {
-				joined, held, err := l.project.Reach.RelationConcepts(ctx, t.relation)
+				joined, held, err := l.reach.RelationConcepts(ctx, t.relation)
 				if err != nil {
 					return contextop.Landing{}, err
 				}
@@ -226,7 +206,7 @@ func (l *logTx) landing(ctx context.Context, op workspace.Op, rule contextop.Kin
 				concepts = joined
 			}
 			for _, id := range concepts {
-				projects, held, err := l.project.Reach.ConceptProjects(ctx, id)
+				projects, held, err := l.reach.ConceptProjects(ctx, id)
 				if err != nil {
 					return contextop.Landing{}, err
 				}

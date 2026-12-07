@@ -161,6 +161,17 @@ type ContextTx interface {
 	// transactions that read the log and append to it run one after the
 	// other.
 	LockContext(ctx context.Context, projectID string) error
+	// WorkspaceProjects returns the projects of projectID's workspace that
+	// are not archived, projectID included, with the key each one's context
+	// is bound to (empty for an unbound one), in id order. A project in no
+	// workspace has itself alone.
+	WorkspaceProjects(ctx context.Context, projectID string) ([]ContextProject, error)
+}
+
+// ContextProject is a project and the key its context is bound to.
+type ContextProject struct {
+	ID  string
+	Key string
 }
 
 // ContextTxStore runs work on one transaction of its context objects. The
