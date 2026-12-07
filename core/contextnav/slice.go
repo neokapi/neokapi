@@ -43,12 +43,6 @@ var axisName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 // The axes report their axis.Kind: category, ordered, range or geo.
 const AxisKindStructure = "structure"
 
-// KindCoordinate is the kind of a tile that holds one value of an axis.
-const KindCoordinate Kind = "coordinate"
-
-// MapByAxis is a slice: one tile per value of the axis the request groups by.
-const MapByAxis MapBy = "axis"
-
 // AxisFilter keeps the files whose value on Axis sits within Value: equal on a
 // category or ordered axis, a place within it on a geo axis, an interval
 // inside it on a range axis. An empty Value keeps the files that sit on no

@@ -972,10 +972,6 @@ func periodStep(t time.Time, period string, n int) time.Time {
 	return t.AddDate(0, 0, n)
 }
 
-// KindPeriod is the kind of a time strip's tile: a period, named by its first
-// day, which opens the feed for that period.
-const KindPeriod Kind = "period"
-
 func timeLens(ctx context.Context, src Sources, scope *lensScope, req LensRequest, ans *LensSummary) error {
 	ans.Size = "operations"
 	period := strings.ToLower(strings.TrimSpace(req.Period))

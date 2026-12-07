@@ -46,6 +46,16 @@ const (
 	// KindVersion is a previous answer the content memory holds for a block.
 	// It is listed on a block's page and is not a node to step to.
 	KindVersion Kind = "version"
+	// KindRule is one rule of a voice profile, listed on the voice's page.
+	KindRule Kind = "rule"
+	// KindOperation is one context operation, listed on a voice's page.
+	KindOperation Kind = "operation"
+	// KindPeriod is the kind of a time strip's tile: a period, named by its
+	// first day, which opens the feed for that period.
+	KindPeriod Kind = "period"
+	// KindCoordinate is the kind of a map tile that holds one value of an
+	// axis.
+	KindCoordinate Kind = "coordinate"
 )
 
 // Ref names one node: its kind and its id within the project. It is written

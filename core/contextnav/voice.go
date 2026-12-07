@@ -15,14 +15,6 @@ import (
 // it governs, the revisions the log recorded for it, and the open suggestions
 // seen in its content.
 
-// The kinds of item a voice's page lists that are not nodes to step to.
-const (
-	// KindRule is one rule of a voice profile.
-	KindRule Kind = "rule"
-	// KindOperation is one context operation.
-	KindOperation Kind = "operation"
-)
-
 // VoiceReader reads a voice profile by id, and lists the profiles to find one
 // by name.
 type VoiceReader interface {
