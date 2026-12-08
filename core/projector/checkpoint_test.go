@@ -150,7 +150,7 @@ func TestAFirstPullStartsFromACheckpointInParts(t *testing.T) {
 	remote := workspace.NewFileRemote(dir)
 	from, fromWS, fromDB := open(t)
 	writeEditLog(t, from, fromDB)
-	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, CheckpointEvery: 1}
+	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: 1}
 	pushed, err := fromWS.NewSync(remote, key, from.Syncer(), opts).Push(ctx)
 	require.NoError(t, err)
 	require.NotEmpty(t, pushed.Checkpoint)

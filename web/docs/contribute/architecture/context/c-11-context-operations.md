@@ -376,7 +376,24 @@ machine. The store writes that carry out a decision the log already judged,
 landing a kept rule or taking out one that no longer binds, follow from that
 decision and are recorded without a second judgement. The write is
 conditional on the project's log not having moved since admission read it,
-and is judged again when it has.
+and is judged again when it has. Each store write records the actor it was
+admitted as (`projector.Attribute`), as a context operation records its
+author.
+
+A checkout that shares its context through a remote that does not govern
+what it holds (a directory, a git ref, a bucket, an imported bundle) pushes
+its writes without its verdicts, and merges no verdict it pulls from one. It
+judges what it pulls instead (`workspace.SyncOptions.Judge`,
+`projector.JudgePulled`): each operation it does not yet hold, by the actor
+the operation records, through `contextop.Judge` with the checkout's own
+principal (`contextop.LocalPrincipal`). A person's write takes effect. An
+agent's or a tool's governed write stands as a suggestion, as it did where it
+was recorded, and so does a governed write that names nobody, one that
+admission would refuse, and one of a kind the registry does not list. A store
+write that carries out a decision follows it when its origin names a
+governed context operation that takes effect. The checkout records a verdict
+naming the suggestions in the same append as the merge, and it stays on the
+machine. A sync with such a remote and no judge pulls nothing.
 
 ### Effect reach
 
@@ -544,8 +561,8 @@ log, and its projector folds again when a verdict names a write it had
 applied, so a refused keep reads as a suggestion on the checkout that made
 it. A push carrying a verdict is refused, the venue reads one only from its
 own segment, and a workspace merges one only from a remote that reports itself
-`Governed`. A checkout that shares its context any other way never receives
-one.
+`Governed`. A checkout that shares its context any other way judges what it
+pulls itself (see above).
 
 An operation is attributed to the member who pushed the copy the venue
 accepted first, and one with no member takes effect only from a segment the

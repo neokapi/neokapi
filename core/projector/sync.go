@@ -18,8 +18,10 @@ import (
 // registration, its checkpoints, and the runs of its checks an assistant's
 // Stop hook recorded, which name the session, paths and quotes and change
 // nothing the context holds. So do the verdicts a checkout records on what
-// its own admission kept as suggestions: a venue judges what it is pushed
-// itself, and refuses a pushed verdict.
+// its own admission kept as suggestions, and on what it pulled from a remote
+// that does not govern what it holds (JudgePulled): a venue judges what it is
+// pushed itself, and refuses a pushed verdict, and a peer judges what it
+// pulls by each write's recorded actor.
 //
 // A rule a person widened to the whole workspace travels. It was decided in
 // this project and is recorded under it, so every machine that pulls the

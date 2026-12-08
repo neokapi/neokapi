@@ -84,6 +84,9 @@ func TestTermsWriteCarriesWhatACheckoutRecords(t *testing.T) {
 		PutConcepts: []terms.Concept{terms.NormalizedConcept(c)},
 	})
 	require.NoError(t, err)
+	// The checkout's log records who appended it beside what it writes.
+	op, err = projector.Attribute(op, testPerson)
+	require.NoError(t, err)
 	assert.JSONEq(t, string(ops[0].Payload), string(op.Payload))
 }
 

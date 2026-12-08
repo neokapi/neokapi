@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -42,9 +43,33 @@ func open(t *testing.T) (*projector.Projector, *workspace.Workspace, *projectdb.
 	}))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	p, err := projector.ForProject(ws, key, db)
+	p, err := projector.ForProject(personLog{ws}, key, db)
 	require.NoError(t, err)
 	return p, ws, db
+}
+
+// testPerson is the person a test's projector writes as.
+var testPerson = contextop.Actor{Kind: contextop.ActorPerson, Name: "dana"}
+
+// personLog is a workspace's log on which every store write records a
+// person as its author (projector.Attribute), as a checkout's admitted log
+// records the actor it judged a write by.
+type personLog struct{ *workspace.Workspace }
+
+func (l personLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspace.Op, error) {
+	return l.RecordIf(ctx, nil, ops...)
+}
+
+func (l personLog) RecordIf(ctx context.Context, expect []workspace.Expect, ops ...workspace.Op) ([]workspace.Op, error) {
+	out := make([]workspace.Op, len(ops))
+	for i, op := range ops {
+		attributed, err := projector.Attribute(op, testPerson)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = attributed
+	}
+	return l.Workspace.RecordIf(ctx, expect, out...)
 }
 
 func concept(id, text string, status model.TermStatus) terms.Concept {

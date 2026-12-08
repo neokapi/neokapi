@@ -60,6 +60,9 @@ func TestSettingsWriteCarriesWhatACheckoutRecords(t *testing.T) {
 	require.Len(t, ops, 1)
 	op, err := projector.SettingsWrite(key, ops[0].At, projector.Origin{}, map[string]string{"a": "1"}, []string{"b"})
 	require.NoError(t, err)
+	// The checkout's log records who appended it beside what it writes.
+	op, err = projector.Attribute(op, testPerson)
+	require.NoError(t, err)
 	assert.JSONEq(t, string(ops[0].Payload), string(op.Payload))
 
 	outside, err := projector.SettingsWrite(key, time.Now(), projector.Origin{By: "server"}, map[string]string{"c": "3"}, []string{"a"})

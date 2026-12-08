@@ -172,6 +172,13 @@ func (l *AdmittedLog) admitProject(ctx context.Context, actor contextop.Actor, e
 		for i, op := range ops {
 			if op.ID == "" {
 				op.ID = workspace.NewOpID(now, newest)
+				// A machine that pulls the write from a remote that does not
+				// govern what it holds judges it by who appended it here
+				// (projector.JudgePulled). An operation that arrives with an
+				// id was read from another log and keeps what it records.
+				if op, err = projector.Attribute(op, actor); err != nil {
+					return nil, err
+				}
 			}
 			newest = max(newest, op.ID)
 			batch[i] = op

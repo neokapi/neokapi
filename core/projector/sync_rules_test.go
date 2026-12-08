@@ -28,7 +28,7 @@ func TestWidenedRulesTravelWithTheProject(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
 			remote := workspace.NewFileRemote(t.TempDir())
-			opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, CheckpointEvery: tt.checkpointEvery}
+			opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: tt.checkpointEvery}
 
 			from, fromWS, _ := open(t)
 			rules := from.Rules()
@@ -74,7 +74,7 @@ func ruleIDs(t *testing.T, ws *workspace.Workspace) []string {
 func TestCheckRunsStayOnThisMachine(t *testing.T) {
 	ctx := t.Context()
 	remote := workspace.NewFileRemote(t.TempDir())
-	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds}
+	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled}
 	from, fromWS, _ := open(t)
 	_, err := fromWS.Record(ctx, workspace.Op{Project: key, Kind: "context.check", Payload: []byte(`{"check":{"turn":"t1"}}`)})
 	require.NoError(t, err)

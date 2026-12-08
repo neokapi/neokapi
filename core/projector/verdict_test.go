@@ -64,7 +64,9 @@ func (r governedRemote) Describe() workspace.RemoteDescriptor {
 
 // A verdict comes only from a remote that judges what it holds. From any
 // other remote, where anyone who can write could have put it, a pull leaves
-// it behind and the write it names applies.
+// it behind and judges the write by the actor it records: a person's applies,
+// and one that names nobody stands as a suggestion under a verdict of the
+// workspace's own.
 func TestAVerdictIsMergedOnlyFromAGovernedRemote(t *testing.T) {
 	ctx := t.Context()
 	at := time.Now()
@@ -73,43 +75,59 @@ func TestAVerdictIsMergedOnlyFromAGovernedRemote(t *testing.T) {
 	})
 	require.NoError(t, err)
 	put.ID = workspace.NewOpID(at, "")
+	byPerson, err := projector.Attribute(put, testPerson)
+	require.NoError(t, err)
 	verdict, err := workspace.GateVerdict(key, at, []string{put.ID})
 	require.NoError(t, err)
 	verdict.ID = workspace.NewOpID(at, put.ID)
-	writes, err := workspace.EncodeSegment([]workspace.Op{put})
-	require.NoError(t, err)
 	verdicts, err := workspace.EncodeSegment([]workspace.Op{verdict})
 	require.NoError(t, err)
-	objects := []workspace.Object{
-		{Name: workspace.SegmentName("writer", put.ID), Data: writes},
-		{Name: workspace.SegmentName("bowrain", verdict.ID), Data: verdicts},
+	objects := func(t *testing.T, write workspace.Op) []workspace.Object {
+		writes, err := workspace.EncodeSegment([]workspace.Op{write})
+		require.NoError(t, err)
+		return []workspace.Object{
+			{Name: workspace.SegmentName("writer", write.ID), Data: writes},
+			{Name: workspace.SegmentName("bowrain", verdict.ID), Data: verdicts},
+		}
 	}
 
 	for _, tc := range []struct {
 		name     string
 		governed bool
-	}{{"governed", true}, {"ungoverned", false}} {
+		write    workspace.Op
+		applies  bool
+		// verdictOf is the operation the workspace's one verdict demotes,
+		// empty when it holds none.
+		verdictOf string
+	}{
+		{name: "governed", governed: true, write: put, verdictOf: put.ID},
+		{name: "ungoverned, by a person", write: byPerson, applies: true},
+		{name: "ungoverned, by nobody", write: put, verdictOf: put.ID},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, ws, db := open(t)
-			mem, err := workspace.NewMemoryRemote("shared", objects...)
+			mem, err := workspace.NewMemoryRemote("shared", objects(t, tc.write)...)
 			require.NoError(t, err)
 			var remote workspace.Remote = mem
 			if tc.governed {
 				remote = governedRemote{mem}
 			}
-			_, err = ws.NewSync(remote, key, p.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(ctx)
+			_, err = ws.NewSync(remote, key, p.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled}).Pull(ctx)
 			require.NoError(t, err)
 			_, held, err := db.Terms().GetConcept(ctx, "c-berth")
 			require.NoError(t, err)
+			assert.Equal(t, tc.applies, held)
 			got, err := ws.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: workspace.OpGateVerdict})
 			require.NoError(t, err)
-			if tc.governed {
-				assert.False(t, held, "the demoted write applies nothing")
-				assert.Len(t, got, 1)
+			if tc.verdictOf == "" {
+				assert.Empty(t, got, "the remote's verdict was left behind")
 				return
 			}
-			assert.True(t, held, "the write applies, and the verdict was left behind")
-			assert.Empty(t, got)
+			require.Len(t, got, 1)
+			assert.Equal(t, []string{tc.verdictOf}, workspace.VerdictDemotes(got[0]))
+			if !tc.governed {
+				assert.NotEqual(t, verdict.ID, got[0].ID, "the verdict is the workspace's own, not the remote's")
+			}
 		})
 	}
 }
