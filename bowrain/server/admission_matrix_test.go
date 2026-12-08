@@ -137,9 +137,13 @@ const (
 	prReaders redesignPR = "F"
 	// prGuard: a repository guard over the log's writers.
 	prGuard redesignPR = "G"
+	// prGovernance: governance edits become log operations admission
+	// judges, with the governance document and the recipe settings their
+	// projections (#4084).
+	prGovernance redesignPR = "#4084"
 )
 
-var redesignPRs = []redesignPR{prPrincipal, prKinds, prAdmit, prSystem, prReaders, prGuard}
+var redesignPRs = []redesignPR{prPrincipal, prKinds, prAdmit, prSystem, prReaders, prGuard, prGovernance}
 
 // matrixCell is one write: an entry point, a principal, a reach and a
 // backend.

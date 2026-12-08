@@ -319,6 +319,7 @@
       "not_pending": "Someone reviewed this item already.",
       "action_not_offered": "You cannot do that with this item.",
       "retire_needs_approval": "Retiring this needs a second person's approval.",
+      "edit_needs_approval": "Keeping this in your own wording needs a second person's approval.",
       "no_context_key": "Push this project from kapi before you keep items.",
       "failed": "The decision was not saved. The item is back at the end of the deck.",
       "held": "Someone else's session holds this item."
@@ -482,7 +483,6 @@
     "finished": "Nothing else waits in this document."
   },
   "card": {
-    "languages": "{{source}} → {{target}}",
     "source": "Source",
     "translation": "Translation",
     "group": {
@@ -503,7 +503,8 @@
       "redraft": "A new draft after an earlier rejection.",
       "long_source": "A long source text, so read it in full.",
       "no_pre_review": "No pre-review yet, so nothing has checked the meaning."
-    }
+    },
+    "noSource": "No source text."
   },
   "code": {
     "kind": {
@@ -1169,10 +1170,32 @@
   },
   "explore": {
     "title": "Explore",
+    "share": "Share",
+    "openOnWeb": "Open on web",
+    "viewInDocument": "View in document",
+    "viewInDocumentHint": "Opens the file on the web, at this block",
     "pickTitle": "Explore a project",
     "pickHint": "Shows the map of another project",
     "searchPlaceholder": "Find a term",
     "noTerms": "No term matches",
+    "groupBy": "Group by",
+    "axis": {
+      "product": "Product",
+      "channel": "Channel",
+      "collection": "Collection",
+      "file": "File"
+    },
+    "notSet": "Not set",
+    "noPlace": "No place",
+    "range": {
+      "between": "{{lo}}–{{hi}}",
+      "from": "{{lo}} and over",
+      "upTo": "Up to {{hi}}"
+    },
+    "unit": "In {{unit}}",
+    "wholeProject": "Whole project",
+    "filterChip": "{{axis}}: {{value}}",
+    "removeFilter": "Remove the filter {{filter}}",
     "lens": {
       "places": "Places",
       "terms": "Terms",
@@ -1210,7 +1233,9 @@
       "voice": "Voice profile",
       "decision": "Decision",
       "person": "Person",
-      "version": "Previous version"
+      "version": "Previous version",
+      "rule": "Rule",
+      "operation": "Change"
     },
     "shelf": {
       "uses_term": "Terms in it",
@@ -1246,6 +1271,7 @@
     "limit_other": "Limit {{count}} characters",
     "lengthOfLimit": "{{count}} of {{limit}} characters",
     "noTermsInBlock": "No terms in this block",
+    "noTermsInWorkspace": "No terms in this workspace yet",
     "nothingDecided": "Nothing decided on this block yet",
     "notUsed": "Not used anywhere yet",
     "breaksTerm": "Breaks the term",
@@ -1262,7 +1288,113 @@
     "overGuidance": "Past guidance",
     "noVersions": "No previous version",
     "decidedTerm": "Decided by",
-    "noOneDecided": "No one has decided this term yet"
+    "noOneDecided": "No one has decided this term yet",
+    "lensSize": {
+      "blocks_one": "{{count}} block",
+      "blocks_other": "{{count}} blocks",
+      "decisions_one": "{{count}} decision",
+      "decisions_other": "{{count}} decisions",
+      "operations_one": "{{count}} change",
+      "operations_other": "{{count}} changes"
+    },
+    "lensSizedBy": {
+      "blocks": "Sized by the blocks each one is in",
+      "decisions": "Sized by the decisions each one made",
+      "operations": "Sized by the changes in each period"
+    },
+    "lensShowing_one": "The first {{shown}} of {{count}}",
+    "lensShowing_other": "The first {{shown}} of {{count}}",
+    "measure": {
+      "breaks_one": "{{count}} break",
+      "breaks_other": "{{count}} breaks",
+      "suggestions_one": "{{count}} suggestion",
+      "suggestions_other": "{{count}} suggestions",
+      "findings_one": "{{count}} finding",
+      "findings_other": "{{count}} findings",
+      "failing_tone_one": "{{count}} failing tone rule",
+      "failing_tone_other": "{{count}} failing tone rules",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting"
+    },
+    "measureName": {
+      "breaks": "Breaks",
+      "suggestions": "Suggestions",
+      "findings": "Findings",
+      "failing_tone": "Failing tone rules",
+      "waiting": "Waiting"
+    },
+    "measureUnanswered": "{{measure}}: not answered",
+    "lensTone": {
+      "breaks": "Breaks",
+      "fails": "Findings or failing tone",
+      "waiting_terms": "Open suggestions",
+      "waiting_voices": "Open suggestions",
+      "waiting_people": "Waiting or suggested",
+      "waiting_time": "Open suggestions",
+      "unanswered": "Not answered"
+    },
+    "lensPoints_one": "Governs {{count}} place",
+    "lensPoints_other": "Governs {{count}} places",
+    "lensEmpty": {
+      "terms": "No term is used here",
+      "voices": "No voice profile governs these files",
+      "people": "No one has decided anything here",
+      "time": "Nothing happened here yet"
+    },
+    "actorKind": {
+      "person": "Person",
+      "agent": "Agent",
+      "tool": "Tool"
+    },
+    "termStatus": {
+      "approved": "Approved",
+      "suggested": "Suggested",
+      "forbidden": "Forbidden",
+      "never_translate": "Kept as is"
+    },
+    "period": {
+      "day": "Days",
+      "week": "Weeks",
+      "empty": "Nothing happened in this period",
+      "at": "At {{values}}",
+      "wider": "Not narrowed by {{values}}"
+    },
+    "opKind": {
+      "decision_one": "{{count}} decision",
+      "decision_other": "{{count}} decisions",
+      "rule_one": "{{count}} rule change",
+      "rule_other": "{{count}} rule changes",
+      "suggestion_one": "{{count}} suggestion",
+      "suggestion_other": "{{count}} suggestions",
+      "check_one": "{{count}} check",
+      "check_other": "{{count}} checks",
+      "push_one": "{{count}} push",
+      "push_other": "{{count}} pushes"
+    },
+    "opKindName": {
+      "decision": "Decisions",
+      "rule": "Rule changes",
+      "suggestion": "Suggestions",
+      "check": "Checks",
+      "push": "Pushes"
+    },
+    "voice": {
+      "fails": "Fails",
+      "reports": "Reports",
+      "more_one": "Show {{count}} more",
+      "more_other": "Show {{count}} more",
+      "governs": "Governs",
+      "governsNone": "Governs no place yet",
+      "rules": "Rules",
+      "rulesNone": "No rules",
+      "notAnswered": "Not answered here",
+      "findings": "Findings",
+      "findingsNone": "The last checks found nothing",
+      "revisions": "Revisions",
+      "revisionsNone": "Not revised yet",
+      "suggestions": "Suggestions",
+      "suggestionsNone": "No open suggestion"
+    }
   },
   "why": {
     "title": "Why this?",
@@ -1362,6 +1494,59 @@
       "collections": "collections",
       "tokens": "tokens to re-draft",
       "localeLine": "{{would}} would go stale · {{already}} already stale"
+    }
+  },
+  "reading": {
+    "label": "Show",
+    "translation": "Translation",
+    "source": "Source",
+    "both": "Both",
+    "sideLabel": {
+      "source": "Source, {{locale}}",
+      "translation": "Translation, {{locale}}"
+    }
+  },
+  "paths": {
+    "context": "Context changes",
+    "content": "Content",
+    "contextLabel_one": "Context changes, 1 waiting",
+    "contextLabel_other": "Context changes, {{count, number}} waiting",
+    "contentLabel_one": "Content, 1 waiting",
+    "contentLabel_other": "Content, {{count, number}} waiting",
+    "count": "{{count, number}}",
+    "contextEmptyTitle": "No context changes waiting",
+    "contextEmptyBody": "Proposed rules, terms and voice changes appear here. Translations waiting for review are under Content.",
+    "contentEmptyTitle": "No translations waiting",
+    "contentEmptyBody": "Nothing in the languages you follow waits for your review."
+  },
+  "changes": {
+    "what": "What changes",
+    "where": "Where it applies",
+    "impact": {
+      "label": "Impact",
+      "measuring": "Measuring the impact",
+      "none": "Changes no text by itself",
+      "unknown": "Impact not measured",
+      "blocks_one": "Reaches 1 block",
+      "blocks_other": "Reaches {{count, number}} blocks",
+      "stale_one": "1 approval goes back for review",
+      "stale_other": "{{count, number}} approvals go back for review"
+    },
+    "byAgent": "Suggested by {{name}}, an agent",
+    "byPerson": "Written by {{name}}",
+    "keep": "Keep",
+    "drop": "Drop",
+    "saveEdit": "Keep your wording",
+    "suggested": "Your wording is saved as a suggestion. This workspace asks a second person to keep it.",
+    "session": "Session",
+    "sessionHint": "Opens every change in this project as a deck to swipe through.",
+    "waiting_one": "1 change waiting",
+    "waiting_other": "{{count, number}} changes waiting",
+    "position": "{{position, number}} of {{count, number}} waiting",
+    "done": "You have decided every change shown here. Pull to refresh for more.",
+    "refused": {
+      "stale": "This change moved since it was shown. It now shows as it reads.",
+      "failed": "The decision was not saved. Try again."
     }
   }
 }

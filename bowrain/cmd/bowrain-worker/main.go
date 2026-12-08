@@ -294,8 +294,9 @@ func runWorker(dbURL string) error {
 		principals := &principal.Resolver{Store: authStore}
 		termsGate = func(wsID string) *termslog.Gate {
 			return &termslog.Gate{
-				Project:   principals.ProjectPermissions(wsID),
-				Workspace: principals.WorkspacePermissions(wsID),
+				Project:    principals.ProjectPermissions(wsID),
+				Workspace:  principals.WorkspacePermissions(wsID),
+				Principals: principals.PusherPrincipals(wsID),
 			}
 		}
 	}
@@ -833,6 +834,7 @@ func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, w
 		tb := opened.WithRecorder(&termslog.Log{
 			WorkspaceID: wsID, Content: content, Tool: "bowrain-worker",
 			Permissions:          principals.ProjectPermissions(wsID),
+			Principals:           principals.PusherPrincipals(wsID),
 			WorkspacePermissions: principals.WorkspacePermissions(wsID),
 		})
 		actual, _ := cache.LoadOrStore(workspaceSlug, fwterms.Terminology(tb))

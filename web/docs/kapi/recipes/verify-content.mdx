@@ -103,7 +103,7 @@ Field-by-field, the Report is documented in [Checks](/framework/checks); the fla
 
 **Check only what changed:** `kapi check --diff-against HEAD` checks the content blocks your edits touched, each block whole, `--staged` checks what the next commit records, `--diff-range` checks the change between two commits, and `--diff-file` takes a diff you already have. See [Check changes in git](#check-changes-in-git). `--validate report|strict` folds reader structure/encoding findings into the same Report.
 
-**Bilingual checks** (placeholder integrity, do-not-translate, terminology) are opt-in: add `--target <file> --target-lang <lang>` to check a translation against its source.
+**Bilingual checks** (placeholder integrity, terminology, length limits, untranslated units) check a translation against its source. A file that holds both languages, such as XLIFF, a PO catalog or TMX, is checked in its source and in each translation it holds; a unit with no translation yet reports nothing. For a translation kept in a file of its own, add `--target <file> --target-lang <lang>`, which also takes `--dnt`.
 
 </TabItem>
 </Tabs>

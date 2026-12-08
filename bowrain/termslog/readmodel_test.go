@@ -2,6 +2,7 @@ package termslog_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -47,15 +49,10 @@ func pushOp(t *testing.T, cs *bstore.PostgresStore, projectID, member string) fu
 var fixtureGate = &termslog.Gate{Project: rolePermissions, Workspace: workspacePermissions}
 
 // accept stores one segment of a project's log as the server accepts a push:
-// with, on the same transaction, the gate's verdict on the operations it
-// holds (termslog.RecordVerdicts).
-func accept(t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject, ids ...string) {
+// through admission, which records its judgement on the same transaction.
+func accept(t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject, _ ...string) {
 	t.Helper()
-	require.NoError(t, cs.PutContextObjectsThen(t.Context(), projectID, pushedBy, []platstore.ContextObject{obj},
-		func(ctx context.Context, q bstore.Runner) error {
-			_, err := termslog.RecordVerdicts(ctx, q, g, projectID, ids)
-			return err
-		}))
+	require.NoError(t, admitPushed(t, cs, g, projectID, pushedBy, obj))
 }
 
 // rows reads the workspace's terms as the store holds them: each concept's
@@ -98,10 +95,10 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	materialize()
 	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "p-a"}}, rows(t, tb))
 
-	// A viewer's push banning the term stands as a suggestion.
+	// A translator's push banning the term stands as a suggestion.
 	banned := concept("c-berth", "berth")
 	banned.Terms[0].Status = model.TermForbidden
-	pushOp(t, cs, "p-a", "vi")(put(banned))
+	pushOp(t, cs, "p-a", "tr")(put(banned))
 	// So does a tool's, acting for the manager.
 	tool := concept("c-quay", "quay")
 	op, err := put(tool)
@@ -122,17 +119,17 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	materialize()
 	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "workspace"}}, rows(t, tb))
 
-	// The manager keeps the viewer's suggestion: it takes effect.
+	// The manager keeps the translator's suggestion: it takes effect.
 	rd, err := rec.ProjectLog(ctx, cs.DB(), "p-a", keyA)
 	require.NoError(t, err)
 	reader := rd.Reader
 	var viewers workspace.Op
 	for _, sg := range folded.Suggestions["p-a"] {
-		if folded.SuggestedBy[sg.ID].UserID == "vi" {
+		if folded.SuggestedBy[sg.ID].UserID == "tr" {
 			viewers = sg
 		}
 	}
-	require.NotEmpty(t, viewers.ID, "the viewer's suggestion")
+	require.NotEmpty(t, viewers.ID, "the translator's suggestion")
 	pushOp(t, cs, "p-a", "ann")(projector.KeepSuggestion(ctx, reader, viewers, at))
 	materialize()
 	assert.Equal(t, map[string][2]string{"c-berth": {"forbidden", "workspace"}}, rows(t, tb))
@@ -150,18 +147,36 @@ func TestReadModel_ScopeWideningAndTheReviewGate(t *testing.T) {
 	// holds no row gives the same rows.
 	empty, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), "harbour-copy")
 	require.NoError(t, err)
-	copyRec := &termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions}
+	copyRec := &termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions, Principals: principalsFor(rolePermissions, workspacePermissions)}
 	require.NoError(t, copyRec.MaterializeStore(ctx, empty.WithRecorder(copyRec)))
 	assert.Equal(t, want, rows(t, empty.WithRecorder(copyRec)))
 	assert.Equal(t, rows(t, tb), rows(t, empty))
 }
 
-// A route's write by a member who may not manage terms is recorded and stands
-// as a suggestion: the store answers as if nothing was written.
-func TestReadModel_AWriteByAViewerIsASuggestion(t *testing.T) {
+// A viewer writes nothing: admission refuses the write and nothing is
+// recorded.
+func TestReadModel_AWriteByAViewerIsRefused(t *testing.T) {
 	cs, tb := fixture(t)
 	viewer := termslog.WithWriter(t.Context(), platstore.Pusher{UserID: "vi"})
-	rev, err := tb.CreateConcept(viewer, concept("c-berth", "berth"), "")
+	_, err := tb.CreateConcept(viewer, concept("c-berth", "berth"), "")
+	refusal, ok := errors.AsType[*contextop.AdmitError](err)
+	require.True(t, ok, "admission refuses the write: %v", err)
+	assert.Equal(t, contextop.RefusedNoWrite, refusal.Reason)
+	_, held, err := tb.GetConcept(t.Context(), "c-berth")
+	require.NoError(t, err)
+	assert.False(t, held)
+	folded, err := tb.RecorderOf().(*termslog.Log).Fold(context.Background(), cs.DB())
+	require.NoError(t, err)
+	assert.Empty(t, folded.Suggestions, "a refused write records nothing")
+}
+
+// A route's write by a member who may write to the projects but not manage
+// terms is recorded and stands as a suggestion: the store answers as if
+// nothing was written.
+func TestReadModel_AWriteByATranslatorIsASuggestion(t *testing.T) {
+	cs, tb := fixture(t)
+	translator := termslog.WithWriter(t.Context(), platstore.Pusher{UserID: "tr"})
+	rev, err := tb.CreateConcept(translator, concept("c-berth", "berth"), "")
 	require.NoError(t, err)
 	assert.Empty(t, rev, "the write stands as a suggestion")
 	_, held, err := tb.GetConcept(t.Context(), "c-berth")

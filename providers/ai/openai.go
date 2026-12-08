@@ -52,7 +52,7 @@ func (p *OpenAIProvider) Name() ProviderID { return OpenAI }
 func (p *OpenAIProvider) InputModalities() []Modality { return []Modality{ModalityImage} }
 
 func (p *OpenAIProvider) Translate(ctx context.Context, req TranslateRequest) (*TranslateResponse, error) {
-	return StandardTranslate(ctx, p.Name(), p.Chat, req, 0.85)
+	return StructuredTranslate(ctx, p.Name(), p.ChatStructured, req, 0.85)
 }
 
 func (p *OpenAIProvider) Chat(ctx context.Context, messages []Message) (*ChatResponse, error) {

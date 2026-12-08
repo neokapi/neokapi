@@ -1,14 +1,17 @@
-// A thing's page in Explore: a block, a term, a place, a file, or any other
+// A thing's page in Explore: a block, a term, a voice profile, a place, a file, or any other
 // node of the context graph, written `kind:id` in the `ref` parameter. The
 // trail at the top is the page's altitude: the project, then the place and
 // the file above the node. A chip opens that level; Back returns along the
 // way the person came. Below it the page draws the node's card and a shelf
-// per kind of connection; a place also draws its files as a map.
+// per kind of connection; a place also draws its files as a map. The header
+// shares the page's link and opens it on the web.
 import type { MapTile, NavItem, RelationSubject } from "@neokapi/bowrain-client";
 import { trailOf } from "@neokapi/context-explorer/explore/model.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useEffect } from "react";
 import {
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -24,7 +27,9 @@ import { ExploreMap } from "../../../../../components/explore/ExploreMap";
 import { NodeShelves } from "../../../../../components/explore/NodeShelves";
 import { KindIcon, Trail, type TrailChip } from "../../../../../components/explore/parts";
 import { PinButton } from "../../../../../components/explore/PinButton";
+import { ShareActions } from "../../../../../components/explore/ShareActions";
 import { TermPage } from "../../../../../components/explore/TermPage";
+import { VoicePage } from "../../../../../components/explore/VoicePage";
 import { QueryState } from "../../../../../components/List";
 import {
   itemTitle,
@@ -37,6 +42,8 @@ import {
   useNode,
   useProjectName,
 } from "../../../../../lib/explore";
+import { useAuth } from "../../../../../lib/auth";
+import { clearHeldLink, documentLinkOf, exploreLink } from "../../../../../lib/exploreLink";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { useRecentProject } from "../../../../../lib/recentProject";
 import { routeValue } from "../../../../../lib/routeParams";
@@ -84,6 +91,29 @@ function NodeCard({ subject }: { subject: NavItem }) {
         {itemTitle(subject, t("explore.projectDefault"))}
       </Text>
     </View>
+  );
+}
+
+/** "View in document": the block's document, at the block, on the web. */
+function DocumentLink({ ws, project, block }: { ws: string; project: string; block: string }) {
+  const { t } = useTranslation();
+  const { session } = useAuth();
+  if (!session) return null;
+  const link = exploreLink(session.serverUrl, {
+    workspace: ws,
+    project,
+    node: { kind: "block", id: block },
+  });
+  return (
+    <Pressable
+      testID="explore-view-document"
+      accessibilityRole="link"
+      accessibilityHint={t("explore.viewInDocumentHint")}
+      onPress={() => void Linking.openURL(documentLinkOf(link)).catch(() => undefined)}
+      className="min-h-11 flex-row items-center self-start active:opacity-70"
+    >
+      <Text className="text-primary text-base font-semibold">{t("explore.viewInDocument")}</Text>
+    </Pressable>
   );
 }
 
@@ -158,9 +188,26 @@ export default function NodeScreen() {
   const kind = parsed?.kind;
   const title = kind ? t(`explore.kind.${kind}`) : t("explore.title");
 
+  // A link held through sign-in has reached its page.
+  useEffect(() => clearHeldLink(), []);
+
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title }} />
+      <Stack.Screen
+        options={{
+          title,
+          headerRight: parsed
+            ? () => (
+                <ShareActions
+                  ws={ws}
+                  project={project}
+                  node={parsed}
+                  title={subject ? itemTitle(subject, t("explore.projectDefault")) : undefined}
+                />
+              )
+            : undefined,
+        }}
+      />
       <ScrollView
         testID="explore-node"
         contentInsetAdjustmentBehavior="automatic"
@@ -181,6 +228,9 @@ export default function NodeScreen() {
                 <View className="flex-row flex-wrap items-center gap-4">
                   <PinButton scope={scope} subject={{ ...subject.ref, label: subject.text }} />
                   <WhyLink onPress={() => openWhy(ws, project, { block: parsed.id })} />
+                  {subject.document ? (
+                    <DocumentLink ws={ws} project={project} block={parsed.id} />
+                  ) : null}
                 </View>
               }
             />
@@ -193,6 +243,13 @@ export default function NodeScreen() {
             />
           ) : kind === "concept" ? (
             <TermPage
+              scope={scope}
+              node={node}
+              answer={{ ...answer.data, subject }}
+              onOpen={open}
+            />
+          ) : kind === "voice" ? (
+            <VoicePage
               scope={scope}
               node={node}
               answer={{ ...answer.data, subject }}

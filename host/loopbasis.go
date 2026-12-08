@@ -163,16 +163,16 @@ func targetRevision(b *model.Block, locale model.LocaleID) string {
 	return model.TargetRevision(b, locale)
 }
 
-// loopRecord is the record a flow's write of a translation stands for, read
+// record is the record a flow's write of a translation stands for, read
 // from the block history: the source the translation was made from and the
 // stamp of the tool that made it, while the translation is the one the flow
 // wrote (targetRev, its revision). It reports false for a translation no flow
 // wrote, or one somebody rewrote since.
-func (a *App) loopRecord(ctx context.Context, root, doc, unit string, locale model.LocaleID, targetRev string) (state.UnitState, bool) {
+func (w *loopWrites) record(doc, unit string, locale model.LocaleID, targetRev string) (state.UnitState, bool) {
 	if targetRev == "" {
 		return state.UnitState{}, false
 	}
-	row, ok := a.newLoopWrites(ctx, root).at(doc, unit, editionText(model.EditionKey{Locale: locale}.Canonical()), targetRev)
+	row, ok := w.at(doc, unit, editionText(model.EditionKey{Locale: locale}.Canonical()), targetRev)
 	if !ok || !loopWrite(row) || row.After != targetRev {
 		return state.UnitState{}, false
 	}

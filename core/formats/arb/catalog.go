@@ -1,7 +1,7 @@
 package arb
 
 // This file defines the in-memory model of a Flutter Application Resource
-// Bundle (.arb) and the addressing scheme used to round-trip individual
+// Bundle (.arb) and the addressing scheme that round-trips individual
 // message values.
 //
 // An ARB file is a flat JSON object of the shape:
@@ -14,18 +14,18 @@ package arb
 //	  "itemCount": "{count, plural, =0{No items} other{{count} items}}",
 //	  "@itemCount": { "placeholders": { "count": { "type": "int" } } }
 //	}
-//
+
 // Three kinds of keys appear at the top level:
 //
-//   - "@@<name>" — file-global metadata (@@locale, @@last_modified,
+//   - "@@<name>": file-global metadata (@@locale, @@last_modified,
 //     @@author, @@context, …). Never translatable; preserved verbatim.
-//   - "@<resourceId>" — the *attributes* object describing the sibling
+//   - "@<resourceId>": the *attributes* object describing the sibling
 //     resource (description, placeholders, type, …). Never translatable;
 //     preserved verbatim. Its "description" is surfaced as the resource's
 //     translator note.
-//   - "<resourceId>" — a translatable message. Its string value is the
+//   - "<resourceId>": a translatable message. Its string value is the
 //     ICU MessageFormat message text. This is the only translatable content.
-//
+
 // ARB is *monolingual*: one file per locale, named by "@@locale" (or by the
 // file name, e.g. app_fr.arb). The message value is the source text in the
 // template locale and the target text in a translation. The reader therefore
@@ -64,9 +64,13 @@ type resource struct {
 	// placeholders captures the per-placeholder "example"/"description" hints
 	// from the sibling "@<id>" attributes object's "placeholders" map (in
 	// document order), surfaced as additional developer notes on the Block. The
-	// structural fields (type, format, …) are not modeled — they are preserved
-	// byte-faithfully by the writer.
+	// structural fields (type, format, …) stay in the bytes the writer
+	// preserves.
 	placeholders []placeholderHint
+	// maxLength is the hard character limit the "@<id>" object states under
+	// MaxLengthAttribute, recorded as the Block's DisplayHint.MaxLength. Zero
+	// when absent.
+	maxLength int
 }
 
 // placeholderHint carries the human-facing context for one ICU placeholder

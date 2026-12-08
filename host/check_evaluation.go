@@ -7,7 +7,6 @@ import (
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/version"
 )
 
@@ -123,7 +122,7 @@ func (a *App) evaluationPlugins(l *pluginLedger) []check.EvaluationPlugin {
 
 // recordFormatPlugin records, in the ledger ctx carries, the plugin that reads
 // file under the format the run resolved for it. An empty fmtName means the
-// format the file's extension detects. A format a kapi binary carries itself
+// format detectReadFormat names for the file. A format a kapi binary carries itself
 // records nothing, and so does a context carrying no ledger.
 //
 // It sits at the reads themselves (readBlocksAs, readBlocksValidated,
@@ -138,7 +137,7 @@ func (a *App) recordFormatPlugin(ctx context.Context, file, fmtName string) {
 	if id == "" {
 		// The same detection the read does (readBlocksValidated), so the record
 		// names the format the file was actually read under.
-		detected, err := a.FormatReg.Detect(file, registry.DetectOptions{ExtensionOnly: true})
+		detected, err := a.detectReadFormat(a.projectRoot(), file)
 		if err != nil {
 			return
 		}

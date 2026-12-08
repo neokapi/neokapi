@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"math"
-	"strconv"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bowrainmemory "github.com/neokapi/neokapi/bowrain/memory"
@@ -52,14 +51,6 @@ type recycleResult struct {
 	memoryCount int
 }
 
-// defaultMemoryMinScore is the recycle lookup threshold used when a project does
-// not set one, the framework's canonical fuzzy floor (0.7 → the recycle tool's
-// default FuzzyThreshold of 70), so the platform and the CLI recycle at the same
-// threshold. The lookup floor is not the fill bar: the tool fills only at or
-// above its fill threshold (near-exact), so a fuzzy match below that surfaces as
-// an alt-translation candidate, not a silent fill.
-const defaultMemoryMinScore = 0.7
-
 // recycleTermRules resolves the term rules a recycle pass holds its matches to.
 // It is the derivation the translate step renders into its prompt
 // (TermRulesFromConcepts), so recycle and drafting answer to the same rules. A
@@ -88,18 +79,14 @@ func recycleTermRules(ctx context.Context, tb terms.Terminology, proj *store.Pro
 // The pass reuses an entry approved for the same source (the plain,
 // structural or generalized key) or for a cosmetic edit of it, and nothing
 // else (recycleLookups). A block whose words changed goes to the drafter. A
-// block counts as filled when the pass put a target on it. minScore is the
-// recipe's content memory threshold, or defaultMemoryMinScore; a cosmetic
-// match scoring below it is not reused.
+// block counts as filled when the pass put a target on it. A cosmetic match is
+// reused whatever it scores.
 //
 // ledger is the stream's recorded bases, which decide which blocks are
 // candidates at all: see decisionLedger.needsDraft. termRules are the rules the
 // run's drafter is given (recycleTermRules). A match that breaks one is not
 // filled, so its unit stays in the remainder and is drafted.
-func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.StoredBlock, sourceLocale, targetLocale model.LocaleID, minScore float64, ledger decisionLedger, termRules []coreprofile.TermRule) (recycleResult, error) {
-	if minScore <= 0 {
-		minScore = defaultMemoryMinScore
-	}
+func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.StoredBlock, sourceLocale, targetLocale model.LocaleID, ledger decisionLedger, termRules []coreprofile.TermRule) (recycleResult, error) {
 
 	// A block whose target for this locale translates the source the project
 	// holds now is neither recycled nor re-translated. It is done, so keep it out
@@ -125,7 +112,7 @@ func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.S
 	}
 
 	//nolint:contextcheck // the recycle tool threads its operation context through the tool VariantView, not this constructor
-	memoryTool := leverage.NewTool(lookups, sourceLocale, targetLocale, int(minScore*100), termRules)
+	memoryTool := leverage.NewTool(lookups, sourceLocale, targetLocale, termRules)
 
 	parts := storedBlocksToParts(candidates)
 	outParts, err := runToolOnParts(ctx, memoryTool, parts)
@@ -303,34 +290,6 @@ func resolveJobMemory(deps *WorkerDeps, job *TranslationJob) memory.Store {
 		return nil
 	}
 	return tm
-}
-
-// projectMemoryMinScore reads the recycle lookup threshold from the project's
-// recipe config. Default is fuzzy at defaultMemoryMinScore (0.7), the same
-// threshold the CLI recycle flow uses, so exact and non-ambiguous near-exact
-// matches (0.99 tag-mismatch demotions) pre-fill and lower fuzzy matches surface
-// as alt-translation candidates. An ambiguous exact is never filled, and no fill
-// is committed that would drop an inline code the source carries, so the default
-// cannot silently publish a bad target. An explicit `tm_fuzzy_threshold`
-// property (0-100) overrides in either direction: 85 maps to a 0.85 minimum
-// score, and 100 restores strict exact-only leverage. An unparsable or
-// non-positive value falls back to the default.
-func projectMemoryMinScore(proj *store.Project) float64 {
-	if proj == nil || proj.Properties == nil {
-		return defaultMemoryMinScore
-	}
-	raw := proj.Properties["tm_fuzzy_threshold"]
-	if raw == "" {
-		return defaultMemoryMinScore
-	}
-	pct, err := strconv.Atoi(raw)
-	if err != nil || pct <= 0 {
-		return defaultMemoryMinScore
-	}
-	if pct > 100 {
-		pct = 100
-	}
-	return float64(pct) / 100
 }
 
 // filterStoredByRemainder returns the subset of stored blocks whose IDs appear

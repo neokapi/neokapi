@@ -196,11 +196,11 @@ flows:
   translate:
     steps:
       - tool: recycle
-  translate-exact:
+  recycle-record:
     steps:
       - tool: recycle
         config:
-          fill_target_threshold: 100
+          fill_target: false
 `;
 }
 

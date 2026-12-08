@@ -7,6 +7,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -32,6 +33,10 @@ import (
 // author and returns the error, where the other order could leave a record
 // of a write that never happened.
 func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrite.Write) (voicewrite.Result, error) {
+	who, err := s.voicePrincipal(ctx, w)
+	if err != nil {
+		return voicewrite.Result{}, err
+	}
 	objects, hasLedger := s.contextObjects()
 	vs, vok := s.VoiceStore.(*platvoice.PostgresVoiceStore)
 	cs, cok := postgresContentStore(s.ContentStore)
@@ -42,21 +47,12 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 			voice := vs.Bind(tx).InWorkspace(wsID)
 			// Every read the write makes runs on this transaction, never a
 			// second pooled connection.
-			log := s.voiceLog(wsID, cs)
-			gate := s.workspaceGate(wsID)
-			if log.GateOn != nil {
-				gate = log.GateOn(tx)
-			}
-			ledger := &workspaceVoiceLedger{wsID: wsID, reads: cs.LedgerReadsOn(tx),
-				put: func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
-					_, err := applier.PutContextObjects(ctx, projectID, pushedBy, []platstore.ContextObject{obj})
+			ledger := &workspaceVoiceLedger{wsID: wsID, reads: cs.LedgerReadsOn(tx), principal: who,
+				admit: func(ctx context.Context, p principal.Principal, parts []admission.Part) error {
+					_, err := admission.AdmitAnswer(ctx, applier.ContextTx(), p, parts)
 					return err
 				},
-				judge: func(ctx context.Context, projectID string, opIDs []string) error {
-					_, err := termslog.RecordVerdicts(ctx, tx, gate, projectID, opIDs)
-					return err
-				},
-				log: log, voice: voice}
+				log: s.voiceLog(wsID, cs), voice: voice}
 			var err error
 			res, err = voicewrite.Apply(ctx, voice, ledger, w)
 			return err
@@ -65,19 +61,19 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 	}
 	var ledger voicewrite.Ledger
 	if hasLedger {
-		ledger = &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects},
-			put: func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
-				return objects.PutContextObjects(ctx, projectID, pushedBy, []platstore.ContextObject{obj})
-			}}
-		// The logs live in PostgreSQL apart from the voice rows: the verdict
-		// is recorded right after the operations, on the content store.
-		if cs, ok := postgresContentStore(s.ContentStore); ok {
-			gate := s.workspaceGate(wsID)
-			ledger.(*workspaceVoiceLedger).judge = func(ctx context.Context, projectID string, opIDs []string) error {
-				_, err := termslog.RecordVerdicts(ctx, cs.DB(), gate, projectID, opIDs)
-				return err
-			}
+		// The logs live apart from the voice rows: the record is admitted on
+		// a transaction of the content store's own, after the row.
+		txs, ok := platstore.ContextTxs(s.ContentStore)
+		if !ok {
+			return voicewrite.Result{}, errNoContextTx
 		}
+		ledger = &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: who,
+			admit: func(ctx context.Context, p principal.Principal, parts []admission.Part) error {
+				return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+					_, err := admission.AdmitAnswer(ctx, tx, p, parts)
+					return err
+				})
+			}}
 	}
 	return voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, w)
 }
@@ -106,22 +102,7 @@ func (s *Server) workspaceGate(wsID string) *termslog.Gate {
 
 // reviewGate is the review gate of a workspace over a principal resolver.
 func reviewGate(r *principal.Resolver, wsID string) *termslog.Gate {
-	return &termslog.Gate{Project: r.ProjectPermissions(wsID), Workspace: r.WorkspacePermissions(wsID)}
-}
-
-// backfillJudgements judges every operation the logs hold that no judgement
-// names (termslog.BackfillJudgements). A failure is logged; the operations
-// it left stand as suggestions until the next start.
-func (s *Server) backfillJudgements() {
-	cs, ok := postgresContentStore(s.ContentStore)
-	if !ok {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	if err := termslog.BackfillJudgements(ctx, cs.DB(), s.workspaceGate); err != nil {
-		slog.Error("judge the operations accepted before judgements were recorded", "error", err)
-	}
+	return &termslog.Gate{Project: r.ProjectPermissions(wsID), Workspace: r.WorkspacePermissions(wsID), Principals: r.PusherPrincipals(wsID)}
 }
 
 // resetUnmarkedRows rebuilds the terms and voice rows of each workspace whose
@@ -131,8 +112,7 @@ func (s *Server) backfillJudgements() {
 // objects are never admitted, so the rows are rebuilt from the admitted,
 // judged operations alone and a row no such operation accounts for is
 // dropped (termslog.Log.Reset, voicelog.Log.Reset). Nothing is re-recorded
-// under the server's mark. Run after backfillJudgements, so every member's
-// operation is judged first. A workspace already reset drops nothing. A
+// under the server's mark. A workspace already reset drops nothing. A
 // failure is logged and leaves that workspace's rows as they are.
 func (s *Server) resetUnmarkedRows() {
 	cs, ok := postgresContentStore(s.ContentStore)
@@ -253,10 +233,10 @@ func postgresContentStore(cs platstore.ContentStore) (*bstore.PostgresStore, boo
 type workspaceVoiceLedger struct {
 	wsID  string
 	reads voiceLedgerReads
-	put   func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error
-	// judge records the review gate's verdict on the operations a write
-	// stored in a project (termslog.RecordVerdicts).
-	judge func(ctx context.Context, projectID string, opIDs []string) error
+	// principal is who writes, and admit stores a write's segments through
+	// admission (admission.AdmitAnswer).
+	principal principal.Principal
+	admit     func(ctx context.Context, p principal.Principal, parts []admission.Part) error
 	// log and voice, when set, keep the workspace's voice rows as a read
 	// model of the logs, on the write's transaction (voicewrite.Projection).
 	log   *voicelog.Log
@@ -332,18 +312,25 @@ func (l *workspaceVoiceLedger) Find(ctx context.Context, p voicewrite.Project, o
 	return voicewrite.FindStored(ctx, l.reads, p, opID)
 }
 
-// Put implements voicewrite.Ledger.
-func (l *workspaceVoiceLedger) Put(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
-	return l.put(ctx, projectID, pushedBy, obj)
+// Principal implements voicewrite.Ledger.
+func (l *workspaceVoiceLedger) Principal(context.Context) (principal.Principal, error) {
+	return l.principal, nil
 }
 
-var _ voicewrite.Judger = (*workspaceVoiceLedger)(nil)
+// Admit implements voicewrite.Ledger.
+func (l *workspaceVoiceLedger) Admit(ctx context.Context, p principal.Principal, parts []admission.Part) error {
+	return l.admit(ctx, p, parts)
+}
 
-// Judge implements voicewrite.Judger: the review gate judges the write once,
-// on the write's transaction, and records what it refuses.
-func (l *workspaceVoiceLedger) Judge(ctx context.Context, projectID string, opIDs []string) error {
-	if l.judge == nil {
-		return nil
+// voicePrincipal is the principal a voice write is judged by: the one the
+// request resolved. A server with an auth store that resolved none refuses
+// the write; one with no auth store judges it by unguardedPrincipal.
+func (s *Server) voicePrincipal(ctx context.Context, w voicewrite.Write) (principal.Principal, error) {
+	if p, ok := principal.FromContext(ctx); ok && p.UserID != "" && p.Pusher() == w.PushedBy {
+		return p, nil
 	}
-	return l.judge(ctx, projectID, opIDs)
+	if s.AuthStore == nil {
+		return unguardedPrincipal(requestActor{UserID: w.PushedBy.UserID, Tool: w.PushedBy.Tool, TokenID: w.PushedBy.TokenID}, ""), nil
+	}
+	return principal.Principal{}, errNoPrincipal
 }

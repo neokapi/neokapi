@@ -205,9 +205,21 @@ operation log, and a term with no context graph still answers it.
 
 Term uses come from the `uses_term` edges, as of the last extraction, the same
 reading every other surface reports a usage count from. A health measure a
-venue cannot grade is listed in the answer's `unavailable`; locally the stale
-and awaiting-review counts wait on an indexed source revision in the block
-cache (#4062), and `over_limit` waits on a check recorded per file. On the
+venue cannot grade is listed in the answer's `unavailable`. Locally `over_limit`
+waits on a check recorded per file.
+
+A checkout grades the stale and awaiting-review counts live, with one
+`projectdb.DB.Join` over its view of the ledger, the block history and the
+block cache. The cache indexes each block by its document, its unit key (the
+key a decision names it by: `Key`, else `Name`, else the reader's id) and its
+source revisions under each key a reader may take one under, so a decision
+meets its block by equality and is graded without decoding a payload. The
+grading is `kapi status`'s: a decision is stale when its basis is none of the
+block's source revisions, and awaits review when the block history's latest
+change to the translation left another revision than the one it blessed; a
+translation nobody decided is graded by the loop's latest write. A cache
+extracted before it carried these columns grades nothing, and the map says so
+until the next run re-extracts it. On the
 server `over_limit` counts the blocks whose source ran past a hard limit or the
 surface's guidance at the last project-wide check of each file; a file checked
 before the count was kept reports no count.

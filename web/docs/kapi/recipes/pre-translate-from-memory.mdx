@@ -41,16 +41,16 @@ Four deterministic steps: load past work, fill the matches, make the gaps visibl
 ```bash
 kapi memory import project.memory.json          # 1. load past work (see kapi memory stats)
 kapi exec recycle messages_en.json -o step1.json \
-  --source-lang en --target-lang fr             # 2. fill exact + fuzzy matches
+  --source-lang en --target-lang fr             # 2. fill exact matches + cosmetic edits
 kapi pseudo-translate step1.json -o step2.json  # 3. mark what memory missed
 kapi exec term-check messages_en.json --target step2.json \
   --source-lang en --target-lang fr \
   --termstore product-terms                     # 4. pre-flag terminology drift
 ```
 
-Tune matching with `--fuzzy-threshold` (default 70) and `--fill-target-threshold` (default 95); [how matching works](/framework/content-memory). To machine-translate the misses instead of pseudo-filling them, swap step 3 for [`kapi translate`](/reference/commands/translate) and keep `term-check` as the guardrail.
+Recycle fills an exact match or a cosmetic edit of an approved source (the same words, differing only in punctuation, case or spacing) and nothing else; [how matching works](/framework/content-memory). To machine-translate the misses instead of pseudo-filling them, swap step 3 for [`kapi translate`](/reference/commands/translate) and keep `term-check` as the guardrail.
 
-Reuse has a second, governed form on the translate step itself. A block whose source was edited keeps its earlier approved translation in the memory; with `reuse: prior` (the translate tool's default), that translation goes into the prompt as reference, offered only when the same governing context (voice, terms, point) applies, so the model redrafts from wording a person already accepted. The recycle thresholds above stay on the paths that run without a translate step; `reuse: none` turns the reference off for a cheap run.
+Reuse has a second, governed form on the translate step itself. A block whose source was edited keeps its earlier approved translation in the memory; with `reuse: prior` (the translate tool's default), that translation goes into the prompt as reference, offered only when the same governing context (voice, terms, point) applies, so the model redrafts from wording a person already accepted. `reuse: none` turns the reference off for a cheap run.
 
 **In a project**, declare it once as a flow and drop every flag:
 

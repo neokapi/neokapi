@@ -123,8 +123,8 @@ func TestGeminiStreamReportsTruncation(t *testing.T) {
 }
 
 // The translate path reads TranslateResponse, not ChatResponse. StandardTranslate
-// is the only bridge between the two for every provider that has one, so a
-// truncation dropped here is dropped for all of them at once.
+// and StructuredTranslate are the only bridges between the two, so a truncation
+// dropped here is dropped for every provider at once.
 func TestStandardTranslateCarriesTruncation(t *testing.T) {
 	t.Parallel()
 
@@ -136,17 +136,38 @@ func TestStandardTranslateCarriesTruncation(t *testing.T) {
 
 	p := NewAzureOpenAIProvider(Config{BaseURL: srv.URL, APIKey: "k", Model: "gpt-4o"})
 
-	resp, err := p.Translate(t.Context(), TranslateRequest{
+	resp, err := StandardTranslate(t.Context(), p.Name(), p.Chat, TranslateRequest{
 		Source: "Hello, world", SourceLanguage: "en", TargetLocale: "nb",
-	})
+	}, 0.85)
 	require.NoError(t, err)
 	assert.True(t, resp.Truncated, "a translation cut off at the cap must say so")
 	assert.Equal(t, "Hei, ver", resp.Translation)
 }
 
+// A structured reply cut off at the cap is a fragment of the object. It is
+// reported as truncated and carries no translation.
+func TestStructuredTranslateCarriesTruncation(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(azureChatCompletion(`{"translation":"Hei, ver`, "length"))
+	}))
+	defer srv.Close()
+
+	p := NewAzureOpenAIProvider(Config{BaseURL: srv.URL, APIKey: "k", Model: "gpt-4o"})
+
+	resp, err := p.Translate(t.Context(), TranslateRequest{
+		Source: "Hello, world", SourceLanguage: "en", TargetLocale: "nb",
+	})
+	require.NoError(t, err)
+	assert.True(t, resp.Truncated, "a translation cut off at the cap must say so")
+	assert.Empty(t, resp.Translation, "a fragment of the object is not a translation")
+}
+
 // A provider's response body is written by a remote endpoint and read whole into
 // memory. The cap is generous enough that no real reply approaches it, and it
-// fails rather than truncating — a partial body would parse as a malformed reply
+// fails rather than truncating. A partial body would parse as a malformed reply
 // and be blamed on the model.
 func TestProviderResponseBodyIsCapped(t *testing.T) {
 	t.Parallel()

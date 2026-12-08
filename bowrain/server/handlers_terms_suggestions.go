@@ -12,6 +12,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -71,7 +72,11 @@ func (s *Server) materializeProjectTerms(ctx context.Context, projectID string) 
 	if err != nil || !ok {
 		return err
 	}
-	return rec.MaterializeStore(ctx, tb)
+	if err := rec.MaterializeStore(ctx, tb); err != nil {
+		return err
+	}
+	s.touchTermsGraph(rec.WorkspaceID)
+	return nil
 }
 
 // HandleListTermsSuggestions answers GET /:ws/:id/terms/suggestions.
@@ -151,7 +156,9 @@ func (s *Server) HandleDropTermsSuggestion(c *echo.Context) error {
 // resolveTermsSuggestion records a keep or a drop of one suggestion under the
 // member, in the project's log, and brings the rows to the log.
 func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
-	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
+	// A keep or a drop by a member who may not decide it stands as a
+	// suggestion (admission); only a viewer is refused here.
+	if _, err := s.requireContextWrite(c, c.Param("id"), platauth.PermManageTerms); err != nil {
 		return err
 	}
 	ctx := c.Request().Context()
@@ -183,8 +190,16 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
 		member: s.ledgerMemberOf(c), nameOf: s.displayName,
 	}
+	var judged contextop.Judged
+	log.onJudged = func(j contextop.Judged) { judged = j }
 	if _, err := log.Record(ctx, op); err != nil {
+		if resp, ok := admissionRefusal(c, err); ok {
+			return resp
+		}
 		return serverErr(c, err)
+	}
+	if len(judged.IDs(contextop.Suggested)) > 0 {
+		return c.JSON(http.StatusAccepted, map[string]string{"status": "suggested", "op": op.ID})
 	}
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
 		return serverErr(c, err)
@@ -218,5 +233,8 @@ func (s *Server) HandleRebuildTerms(c *echo.Context) error {
 	if err := rec.MaterializeStore(ctx, tb); err != nil {
 		return serverErr(c, err)
 	}
+	// The rows the rebuild wrote are the vocabulary the context graph's term
+	// uses are computed from, and the rebuild publishes no concept event.
+	s.touchTermsGraph(rec.WorkspaceID)
 	return c.NoContent(http.StatusNoContent)
 }

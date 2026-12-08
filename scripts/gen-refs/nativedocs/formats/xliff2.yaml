@@ -94,6 +94,7 @@ processingNotes:
   - One block is emitted per translatable unit; inline elements become inline codes, and an unedited segment is written with its own bytes.
   - Content that no longer divides into the segments a unit was read with, or inline codes no XLIFF 2 markup can express, are refused and the document is not written.
   - The 2.0, 2.1, and 2.2 namespaces are accepted as a compatible family on read.
+  - "A unit's `slr:sizeRestriction` (Size and Length Restriction module) is read as a hard character limit when the general profile in force, from the nearest `<slr:profiles>` in the unit, its groups or its file, is `xliff:codepoints`. For `a,b` the maximum `b` applies. A limit under another profile, or with no profile declared, counts no characters and is left in the document."
 examples:
   - title: Force XLIFF 2.0 output
     description: Emit 2.0 regardless of the input document version.

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
 import { ExplorerSection } from "@neokapi/ui";
 import type { ExplorerPlace } from "@neokapi/ui";
-import type { NavItem, ScopeTuple } from "@neokapi/context-explorer";
+import type { NavItem, PeriodLink, ScopeTuple } from "@neokapi/context-explorer";
 import type { WorkspaceRouteContext } from "..";
 
 /**
@@ -10,7 +10,10 @@ import type { WorkspaceRouteContext } from "..";
  * they were standing. Only the dimensions the reader moved appear — an address
  * that always spelled every axis would be noise on the common case. `view`,
  * `node` and `zoom` say which view shows and what it shows: a Focus page's
- * node, or the point the Map is zoomed into.
+ * node, or the point the Map is zoomed into. `group` and `where` are the
+ * Map's slice: the axis it groups by and its filters, each `axis=value`.
+ * `lens` and `period` say which lens the Map draws through, and the time
+ * lens's period.
  */
 export interface ExplorerSearch {
   project?: string;
@@ -22,7 +25,13 @@ export interface ExplorerSearch {
   view?: "map" | "focus" | "impact";
   node?: string;
   zoom?: string;
+  group?: string;
+  where?: string[];
+  lens?: string;
+  period?: string;
   term?: string;
+  /** A block's page opens its document at the block (`doc=1`). */
+  doc?: boolean;
 }
 
 export function ExplorerRoute() {
@@ -56,8 +65,28 @@ export function ExplorerRoute() {
   );
 
   const place = useMemo<ExplorerPlace>(
-    () => ({ view: search.view ?? "map", node: search.node, zoom: search.zoom, term: search.term }),
-    [search.view, search.node, search.zoom, search.term],
+    () => ({
+      view: search.view ?? "map",
+      node: search.node,
+      zoom: search.zoom,
+      group: search.group,
+      where: search.where,
+      lens: search.lens,
+      period: search.period,
+      term: search.term,
+      doc: search.doc,
+    }),
+    [
+      search.view,
+      search.node,
+      search.zoom,
+      search.group,
+      search.where,
+      search.lens,
+      search.period,
+      search.term,
+      search.doc,
+    ],
   );
 
   const onScopeChange = useCallback(
@@ -91,7 +120,12 @@ export function ExplorerRoute() {
           view: next.view === "map" ? undefined : next.view,
           node: next.node,
           zoom: next.zoom,
+          group: next.group,
+          where: next.where,
+          lens: next.lens,
+          period: next.period,
           term: next.term,
+          doc: next.doc || undefined,
         }),
       });
     },
@@ -113,6 +147,28 @@ export function ExplorerRoute() {
     [navigate, activeWorkspace?.slug, search.stream],
   );
 
+  // A period of the time lens opens the project's feed for that period,
+  // narrowed by the Map's category filters.
+  const onOpenFeed = useCallback(
+    (projectId: string, period: PeriodLink) => {
+      const at = Object.entries(period.coordinates).map(([a, v]) => `${a}:${v}`);
+      void navigate({
+        to: "/$workspace/p/$projectId/s/$stream/feed",
+        params: {
+          workspace: activeWorkspace?.slug ?? "",
+          projectId,
+          stream: search.stream || "main",
+        },
+        search: {
+          since: period.since,
+          until: period.until,
+          at: at.length ? at : undefined,
+        },
+      });
+    },
+    [navigate, activeWorkspace?.slug, search.stream],
+  );
+
   return (
     <ExplorerSection
       scope={scope}
@@ -120,6 +176,7 @@ export function ExplorerRoute() {
       place={place}
       onPlaceChange={onPlaceChange}
       onSendBack={onSendBack}
+      onOpenFeed={onOpenFeed}
     />
   );
 }

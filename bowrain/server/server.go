@@ -364,6 +364,10 @@ type Server struct {
 	// content store keeps none, and the plan then counts on each request.
 	planSnapshots *planSnapshotRefresher
 
+	// termsGraph rebuilds a workspace's context graphs after its terms
+	// change; nil when no graph store is configured.
+	termsGraph *termsGraphRefresher
+
 	// proposeLater coalesces the triggers that start a project's term
 	// proposals into one job per quiet period.
 	proposeLater projectDebouncer
@@ -682,11 +686,6 @@ func NewServer(cfg Config) *Server {
 			}
 		}
 	}
-
-	// Operations accepted before the gate recorded its judgements are judged
-	// once, so none folds as a suggestion for want of one
-	// (termslog.BackfillJudgements). Before the voice seed folds the logs.
-	s.backfillJudgements()
 
 	// What the server stored under its writer name before it marked its own
 	// objects is never admitted; the rows of those workspaces are rebuilt from
@@ -2312,6 +2311,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	// already bounded by its own timeout.
 	s.awaitActions(ctx)
 	s.planSnapshots.Close(ctx)
+	s.termsGraph.Close()
 	if s.convergence != nil {
 		s.convergence.Close(ctx)
 	}

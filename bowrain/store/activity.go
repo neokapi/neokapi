@@ -185,8 +185,10 @@ type ActivityQuery struct {
 	Type       string   // prefix match (e.g., "block" matches "block.*")
 	Types      []string // if set, matches any of these prefixes (overrides Type)
 	Since      time.Time
-	Limit      int
-	Cursor     string // opaque; a previous page's NextCursor
+	// Until drops the rows filed at or after it.
+	Until  time.Time
+	Limit  int
+	Cursor string // opaque; a previous page's NextCursor
 
 	// The project feed's filters. FeedOnly lists only rows with a kind;
 	// Kinds narrows them to some kinds.
@@ -394,7 +396,57 @@ func (s *ActivityStore) List(ctx context.Context, q ActivityQuery) (*ActivityRes
 	if q.Limit <= 0 {
 		q.Limit = 50
 	}
+	whereClause, args, ph, err := q.where()
+	if err != nil {
+		return nil, err
+	}
 
+	query := fmt.Sprintf(
+		`SELECT id, workspace_id, project_id, stream, actor_id, actor_name,
+		 type, entity_type, entity_id, summary, data, created_at,
+		 kind, actor_kind, session, array_to_json(locales)::text, coordinates::text, counts::text
+		 FROM activities %s ORDER BY created_at DESC, id DESC LIMIT %s`, whereClause, ph())
+	args = append(args, q.Limit+1)
+	return s.list(ctx, q, query, args)
+}
+
+// ActivityDay counts the rows of one kind filed on one UTC day.
+type ActivityDay struct {
+	Day   string
+	Kind  FeedKind
+	Count int
+}
+
+// CountByDay counts the rows the query lists per UTC day and kind, in one
+// grouped read on the same filters List applies. Limit and Cursor are
+// ignored.
+func (s *ActivityStore) CountByDay(ctx context.Context, q ActivityQuery) ([]ActivityDay, error) {
+	q.Cursor = ""
+	whereClause, args, _, err := q.where()
+	if err != nil {
+		return nil, err
+	}
+	query := fmt.Sprintf(`SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), kind, COUNT(*)
+		 FROM activities %s GROUP BY 1, 2`, whereClause)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("count activities by day: %w", err)
+	}
+	defer rows.Close()
+	var out []ActivityDay
+	for rows.Next() {
+		var d ActivityDay
+		if err := rows.Scan(&d.Day, &d.Kind, &d.Count); err != nil {
+			return nil, fmt.Errorf("scan activity day: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// where builds the WHERE clause of a query's filters, with its arguments and
+// the placeholder counter, for List to add its limit.
+func (q ActivityQuery) where() (string, []any, func() string, error) {
 	var where []string
 	var args []any
 	n := 0
@@ -440,6 +492,10 @@ func (s *ActivityStore) List(ctx context.Context, q ActivityQuery) (*ActivityRes
 		where = append(where, "created_at > "+ph())
 		args = append(args, q.Since.UTC())
 	}
+	if !q.Until.IsZero() {
+		where = append(where, "created_at < "+ph())
+		args = append(args, q.Until.UTC())
+	}
 	if q.FeedOnly || len(q.Kinds) > 0 {
 		where = append(where, "kind <> ''")
 	}
@@ -457,7 +513,7 @@ func (s *ActivityStore) List(ctx context.Context, q ActivityQuery) (*ActivityRes
 	if len(q.Coordinates) > 0 {
 		raw, err := json.Marshal(q.Coordinates)
 		if err != nil {
-			return nil, err
+			return "", nil, nil, err
 		}
 		where = append(where, "coordinates @> "+ph()+"::jsonb")
 		args = append(args, string(raw))
@@ -469,7 +525,7 @@ func (s *ActivityStore) List(ctx context.Context, q ActivityQuery) (*ActivityRes
 	if q.Cursor != "" {
 		at, rowID, err := decodeActivityCursor(q.Cursor)
 		if err != nil {
-			return nil, err
+			return "", nil, nil, err
 		}
 		where = append(where, fmt.Sprintf("(created_at, id) < (%s, %s)", ph(), ph()))
 		args = append(args, at, rowID)
@@ -479,14 +535,10 @@ func (s *ActivityStore) List(ctx context.Context, q ActivityQuery) (*ActivityRes
 	if len(where) > 0 {
 		whereClause = "WHERE " + strings.Join(where, " AND ")
 	}
+	return whereClause, args, ph, nil
+}
 
-	query := fmt.Sprintf(
-		`SELECT id, workspace_id, project_id, stream, actor_id, actor_name,
-		 type, entity_type, entity_id, summary, data, created_at,
-		 kind, actor_kind, session, array_to_json(locales)::text, coordinates::text, counts::text
-		 FROM activities %s ORDER BY created_at DESC, id DESC LIMIT %s`, whereClause, ph())
-	args = append(args, q.Limit+1)
-
+func (s *ActivityStore) list(ctx context.Context, q ActivityQuery, query string, args []any) (*ActivityResult, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err

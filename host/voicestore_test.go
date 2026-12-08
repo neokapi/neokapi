@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -13,9 +14,11 @@ import (
 )
 
 // namedVoiceProject writes a project whose default voice is bound by NAME, so
-// resolving it has to reach a store rather than a file beside the recipe.
+// resolving it has to reach a store rather than a file beside the recipe. It
+// gets a data root of its own, so no other test's project shares its store.
 func namedVoiceProject(t *testing.T, profileName string) (recipe, root string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "docs", "guides"), 0o755))
@@ -37,18 +40,16 @@ func namedVoiceProject(t *testing.T, profileName string) (recipe, root string) {
 	return recipe, dir
 }
 
-// TestVoiceStoreIsTheProjectsWhereverTheCommandWasTyped is the regression the
-// pool binding exists for. A `voice: profile: <name>` binding used to be looked
-// up in ./voice.db resolved against the WORKING DIRECTORY, so the same recipe
-// resolved a profile when the command ran at the project root and reported it
-// missing when the command ran one directory down — while a push resolved the
-// same binding against the root either way, so the two halves of a round trip
-// disagreed about what the recipe binds.
+// TestVoiceStoreIsTheProjectsWhereverTheCommandWasTyped: a `voice: profile:
+// <name>` binding resolves in the project's own store, whatever the working
+// directory. A command run one directory below the project root finds the same
+// profile as one run at the root, and as a push, which resolves the binding
+// against the root.
 func TestVoiceStoreIsTheProjectsWhereverTheCommandWasTyped(t *testing.T) {
 	recipe, root := namedVoiceProject(t, "house-style")
 	a := &App{}
 
-	// The profile exists in the project's own store — the shared pool, beside
+	// The profile exists in the project's own store: the shared pool, beside
 	// the content memory, the terms store and the block cache.
 	db, err := a.ProjectDB(t.Context(), root)
 	require.NoError(t, err)

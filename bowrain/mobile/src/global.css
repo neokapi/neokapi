@@ -11,6 +11,11 @@
  * sRGB hex because React Native reads no OKLCH. The prism ramp is the
  * restrained rainbow of the Bowrain mark, used for the sign-in atmosphere and
  * nowhere a colour carries meaning.
+ *
+ * A translation reads in the language axis's teal (--axis-language and its
+ * foreground in packages/ui/src/styles/semantic-colors.css), so a reviewer
+ * tells it from the muted source at a glance. The ink reads at 7.9:1 on the
+ * light card and 10.7:1 on the dark one, and 6.8:1 and 8.5:1 on its chip.
  */
 @import "tailwindcss";
 @import "uniwind";
@@ -39,6 +44,8 @@
       --color-removed: #fee2e2;
       --color-warning: #fef3c7;
       --color-warning-foreground: #92400e;
+      --color-translation: #005b5c;
+      --color-translation-chip: #d7f4f3;
       --color-prism-1: #d26b75;
       --color-prism-2: #dbb155;
       --color-prism-3: #5dad70;
@@ -67,6 +74,8 @@
       --color-removed: #7f1d1d;
       --color-warning: #451a03;
       --color-warning-foreground: #fde68a;
+      --color-translation: #8adbdb;
+      --color-translation-chip: #113434;
       --color-prism-1: #e37a84;
       --color-prism-2: #e8be62;
       --color-prism-3: #6fc082;

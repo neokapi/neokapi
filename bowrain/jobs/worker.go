@@ -53,11 +53,6 @@ type PushStores struct {
 	Terms func(ctx context.Context, workspaceSlug, workspaceID string) (terms.Store, error)
 	// Knowledge records the change-set a push proposes. Nil like Terms.
 	Knowledge knowledge.Store
-	// Verdicts records, on the transaction, the review gate's verdict on the
-	// context operations named fresh that a push stored in a project of the
-	// workspace whose id is workspaceID (termslog.RecordVerdicts). Nil when
-	// the deployment records no verdicts.
-	Verdicts func(ctx context.Context, projectID, workspaceID string, fresh []string) error
 	// VoiceLog is the voice read model of a workspace, over the logs on the
 	// transaction (voicelog). Nil when the voice store cannot join the
 	// transaction, in which case the voice rows are left as they are.
@@ -733,7 +728,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// block holds.
 	if tm != nil && job.RedraftBlock == "" {
 		rules := recycleTermRules(ctx, resolveJobTerms(deps, job), proj, srcLocale, tgtLocale)
-		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, projectMemoryMinScore(proj), ledger, rules)
+		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, ledger, rules)
 		if rerr != nil {
 			// A content memory failure must never block the paid translation path: fall
 			// back to translating everything, exactly as before.
@@ -925,7 +920,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			// drafted again. A unit whose draft repeated a rejected one was
 			// not drafted, and stays owed.
 			recordDraftMarks(ctx, deps.ContentStore, job.ProjectID, jobStream, ledger, unitByBlockID,
-				repeats.without(blocks, unitByBlockID, tgtLocale), tgtLocale)
+				withoutFailedDrafts(repeats.without(blocks, unitByBlockID, tgtLocale), translateTool.FailedDrafts()), tgtLocale)
 			// Score the AI drafts against the standing voice profile (deterministic
 			// vocabulary check, zero AI) so the dashboard's compliance rate is
 			// voice-informed for every drafted block.
@@ -947,6 +942,17 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		emitLog(deps, job.StepID, "info",
 			fmt.Sprintf("Translated blocks %d-%d of %d (%d tokens)", i+1, end, totalBlocks, chunkTokens),
 			map[string]string{"done": strconv.Itoa(end), "total": strconv.Itoa(totalBlocks)})
+	}
+
+	if failed := translateTool.FailedDrafts(); len(failed) > 0 {
+		reasons := make([]string, 0, len(failed))
+		for _, f := range failed {
+			reasons = append(reasons, f.UnitKey+": "+f.Reason)
+		}
+		emitLog(deps, job.StepID, "warn",
+			fmt.Sprintf("%d drafts were refused because the model's reply was not a usable translation, even after one corrected request. Those units got no draft and stay owed: %s",
+				len(failed), strings.Join(reasons, "; ")),
+			map[string]string{"failed_drafts": strconv.Itoa(len(failed))})
 	}
 
 	if n := repeats.count(); n > 0 {
@@ -1287,4 +1293,25 @@ func ProcessSyncPushJobForTest(ctx context.Context, deps *WorkerDeps, jobID stri
 		return err
 	}
 	return processSyncPushJob(ctx, deps, job)
+}
+
+// withoutFailedDrafts returns blocks less those whose reply failed draft
+// validation. Such a block carries no new draft, so it gets no draft mark and
+// its unit stays owed.
+func withoutFailedDrafts(blocks []*model.Block, failed []tools.FailedDraft) []*model.Block {
+	if len(failed) == 0 {
+		return blocks
+	}
+	skip := make(map[string]bool, len(failed))
+	for _, f := range failed {
+		skip[f.BlockID] = true
+	}
+	out := make([]*model.Block, 0, len(blocks))
+	for _, b := range blocks {
+		if b != nil && skip[b.ID] {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
 }

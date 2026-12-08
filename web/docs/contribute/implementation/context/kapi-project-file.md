@@ -453,9 +453,9 @@ can override. Beyond locales and the parallelism/encoding knobs shown above:
   which the change service refuses stale naming `if_match` (`translator-wins`
   default, `existing-wins`, `newest-wins`). See
   [M-01](/contribute/architecture/multilingual/m-01-bilingual-interop).
-- `memory` (`MemoryDefaults`): the project's content memory:
-  `fuzzy_threshold`, the pre-fill cutoff on `kapi extract` (default
-  `DefaultFuzzyThreshold` = 75).
+- `memory` (`MemoryDefaults`) takes no keys. `kapi extract` pre-fills a target
+  from an exact match or a cosmetic edit of an approved source, as every
+  automatic fill does. The retired `fuzzy_threshold` refuses to load.
 - `segmentation` (`SegmentationDefaults`): opt-in SRX sentence segmentation
   overlay on extract (`source`, optional `srx` rules file).
 - `annotations` (`AnnotationDefaults`): which of a block's stand-off
@@ -651,8 +651,7 @@ the full extension model.
   on a channel must be
   whitespace-free, and `valid_from`/`valid_to` must parse as a date or an
   RFC3339 instant.
-- `defaults.merge.conflict_policy`, `defaults.memory.fuzzy_threshold` (0..100),
-  `defaults.redaction.detectors` (and the `detectors` of a collection's or an
+- `defaults.merge.conflict_policy`, `defaults.redaction.detectors` (and the `detectors` of a collection's or an
   item's `redaction:`), `defaults.materialize` and `defaults.voice` are each
   shape-checked. `defaults.translate_after` must name `written`,
   `established` or `none`; the runner applies `written` when it is unset.
@@ -772,6 +771,54 @@ Kapi Desktop at `apps/kapi-desktop/`:
   `~/Library/Application Support/kapi-desktop` on macOS), overridable with
   `KAPI_DESKTOP_CONFIG_DIR` (`apps/kapi-desktop/backend/paths.go`)
 
+## Code map
+
+Where the concepts the context-series decisions describe live in the code.
+
+### The project model
+
+For [C-01](../../architecture/context/c-01-project-model.md):
+
+| Concept | Code |
+| --- | --- |
+| The recipe and its validation | `core/project.KapiProject`, `KapiProject.Validate()` |
+| Discovery by upward walk | `core/project.ResolveLayout` |
+| Collections proposed by `kapi init` | `host.ProposeCollections` |
+| Shared reader filters setting | `core/projectdb.SettingSavedFilters` |
+| The single locked save | `project.Edit`, `project.SetField` (through `core/yamledit`); a stale read returns `project.ErrRecipeChanged` |
+| Minting an id | `core/project.NewID`, from `crypto/rand` |
+| The identity everything is keyed on | `KapiProject.Identity()`, the workspace's `ProjectKey`, the scope tuple `host.ProjectScope`; a recipe with neither id nor name is keyed by `workspace.KeyForCheckout` |
+| Adopting a venue's key | `host.App.AdoptProjectID`; a refused adoption returns `host.IdentityConflictError` |
+| Target path expansion | `core/project.ResolveTargetPath` |
+| Unknown-key capture | the inline `Extras` map on `KapiProject`, `Defaults`, `Collection` and `ContentItem` |
+| Extension schemas | `coreproj.RegisterExtensionGroup`, called at `init()`; a near-miss key is reported by `KapiProject.KeyWarnings` |
+| The venue extension | registered with `Venue: true`; the framework reads it through `KapiProject.Venue()` |
+| Sync wire and client | `core/venue`, `host/venue` |
+| Project settings on a push | `core/venue.ProjectSettings`; a refused setting returns a `venue.SettingRefusal` |
+| The store interface | `Store`, `Session` and `Capabilities` in `core/blockstore`; one block at a time is `GetBlock` |
+| Random access for a tool | `SessionTool` (`core/tool/session.go`) |
+| Runtime resolution | `ProjectContext` in `core/project`, with `ProjectContext.DetectFormat` and `ProjectContext.ResolveContent` |
+
+### Coordinates and governance
+
+For [C-02](../../architecture/context/c-02-coordinates-and-governance.md):
+
+| Concept | Code |
+| --- | --- |
+| The one resolver | `KapiProject.ResolveGovernanceFor(GovernancePoint)`; `ResolveGovernance` (as declared, zero `At`) and `ResolveGovernanceAt` (as of an instant) |
+| The resolved result | `ResolvedGovernance`, its `Constraints`, and `Ref()` rendering it as a point |
+| A window boundary crossed | `GovernanceFallback` |
+| Axis names | `project.ProductAxis`, `project.ChannelAxis` (structural), `project.BrandAxis`, `project.ModeAxis` (declared); `project.DeclarableAxis` rejects the structural ones in an edit |
+| The axis space | `core/axis` (`axis.Space`, built by `KapiProject.AxisSpace()`), with `Space.Overlaps`, `Space.Check` and `Space.Validate` |
+| Scope-to-point containment | `contextop.Scope.CoversIn`, `terms.AtPointIn` |
+| Layered coordinates | `KapiProject.CoordinatesAt(pt, rc)` over `project.MergeCoordinates` |
+| Slot constraints | `core/constraint.Constraint`; `constraint.FromBlock` reads `DisplayHint.MaxLength`, `maxwidth` and `DisplayHint.ContentType`; `Constraint.Over` layers, `constraint.Resolve` joins the block's facts, `constraint.Strictest` combines several points |
+| Surface profiles and allowance on the recipe | `KapiProject.UseContextAssets` |
+| Length checks and review counts | `check.LengthLimits`, `review.Length` |
+| Surfaces folded from the log | `projector.SurfacesAsOf` |
+| Validity windows | `graph.Validity` |
+| Place validation | `place.New` |
+
 ## Example Files
 
 ### Minimal
@@ -797,8 +844,6 @@ defaults:
     - "**/*.generated.json"
   merge:
     conflict_policy: translator-wins
-  memory:
-    fuzzy_threshold: 75
   segmentation:
     source: true
   coordinates:

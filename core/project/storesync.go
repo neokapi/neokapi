@@ -30,7 +30,7 @@ import (
 // stamped by THIS version, not the binary version: a CLI and a desktop built
 // from different releases with the same extraction semantics share one cache
 // instead of endlessly invalidating each other's.
-const BlockStoreSchemaVersion = "2026-10-30.1"
+const BlockStoreSchemaVersion = "2026-12-07.1"
 
 // SourceStamp records the identity of one source file at extract time: its
 // content hash plus the (size, mtime) fast-path pair, so drift detection only
@@ -189,6 +189,14 @@ type DocumentAdopter interface {
 	AdoptDocuments(ctx context.Context, current []reconcile.DocUnit) (map[string]string, error)
 }
 
+// CoordinateRecorder records the point each extracted file sits at, so the
+// map can group and filter files by an axis with indexed queries. Optional,
+// like DocumentAdopter: the table is derived, and a store without one resolves
+// each file's point when asked.
+type CoordinateRecorder interface {
+	RecordFileCoordinates(ctx context.Context, p *KapiProject) error
+}
+
 // ExtractToBlockStore extracts the given resolved source files into the
 // project's persistent block store, the single extract-into-store path shared
 // by the desktop's Re-extract and the CLI's auto-extract-on-drift.
@@ -228,6 +236,8 @@ func ExtractToBlockStore(
 			return stats, fmt.Errorf("clear block store: %w", perr)
 		}
 	}
+
+	ip, indexed := sess.(blockstore.IndexedPutter)
 
 	stamps := make(map[string]SourceStamp, len(files))
 	// What each document held, for identity resolution below. Gathered here
@@ -276,7 +286,21 @@ func ExtractToBlockStore(
 			// and it is not recoverable from the block itself, because the
 			// store is keyed by content and holds no document rows.
 			kb.Properties.File = rf.Relative
-			if perr := sess.PutBlock(collection, kb); perr != nil {
+			var perr error
+			if indexed {
+				// The unit a decision names the block by and the revisions its
+				// basis is graded against, which the wire block does not carry.
+				// The project's source language is the one `kapi status` reads
+				// a basis under (state.ReadSource).
+				perr = ip.PutIndexedBlock(collection, kb, blockstore.BlockIndex{
+					Unit:            b.UnitKey(),
+					SourceRevisions: b.SourceRevisions(pctx.SourceLocale),
+					SourceHash:      model.ComputeContentHash(b.SourceText()),
+				})
+			} else {
+				perr = sess.PutBlock(collection, kb)
+			}
+			if perr != nil {
 				_ = sess.Rollback()
 				return stats, fmt.Errorf("write block from %q: %w", rf.Relative, perr)
 			}
@@ -327,6 +351,13 @@ func ExtractToBlockStore(
 			stats.Warnings = append(stats.Warnings, fmt.Sprintf(
 				"could not resolve document identity: %v. Decisions will be filed against file paths, "+
 					"so renaming a file will detach the approvals inside it", aerr))
+		}
+	}
+
+	if recorder, ok := stamper.(CoordinateRecorder); ok && pctx.Project != nil {
+		if cerr := recorder.RecordFileCoordinates(ctx, pctx.Project); cerr != nil {
+			stats.Warnings = append(stats.Warnings, fmt.Sprintf(
+				"could not record where each file sits: %v. The map resolves each file's point when asked, which is slower", cerr))
 		}
 	}
 

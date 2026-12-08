@@ -10,6 +10,7 @@
 // ambiguous between "no answer here" and "nowhere to look": the staleness note
 // the engine stamps when the graph moved under the reader rides this field.
 
+import type { Run } from "@neokapi/kapi-format";
 import type { ScopeTuple } from "./scope.ts";
 
 /** How much of the graph an answer could have come from. */
@@ -186,11 +187,12 @@ export type NodeKind =
   | "person";
 
 /**
- * The kinds of item a shelf lists: a node, or a block's previous answer from
- * the content memory (`version`, on the previous_versions shelf), which is
- * listed and never stepped to.
+ * The kinds of item a shelf lists: a node, a block's previous answer from
+ * the content memory (`version`, on the previous_versions shelf), a voice's
+ * `rule`, or a context `operation` (a voice's revisions and suggestions).
+ * The last three are listed and never stepped to.
  */
-export type ShelfKind = NodeKind | "version";
+export type ShelfKind = NodeKind | "version" | "rule" | "operation";
 
 /** One occurrence of a concept in content. */
 export interface OccurrenceRow {
@@ -299,8 +301,10 @@ export interface NavItem {
   status?: string;
   /** How strongly it relates: occurrences, shared terms, matched words, blocks. */
   weight?: number;
-  /** When a decision was recorded (RFC 3339). */
+  /** When a decision or an operation was recorded (RFC 3339). */
   at?: string;
+  /** Who recorded an operation. */
+  actor?: string;
 }
 
 /** One kind of connection from a node: a count and a page of items. */
@@ -314,6 +318,8 @@ export interface Shelf {
   offset?: number;
   items: NavItem[];
   note?: string;
+  /** Why a shelf with no items has none, when the venue knows a reason other than no match: "no_terms" when the terms store holds no concept. */
+  empty?: string;
 }
 
 /** A node and its one-hop links, one shelf per relation. */
@@ -335,6 +341,14 @@ export interface BlockContent {
   source: ContentText;
   targets: ContentText[];
   cap: number;
+  /**
+   * The markup the text is written in: `markdown` for a Markdown document,
+   * and for a value in a data file whose text uses Markdown's syntax.
+   * Absent for plain text.
+   */
+  markup?: "markdown";
+  /** The block's structural key in its document, which a document preview marks it by. */
+  unit?: string;
 }
 
 /**
@@ -386,6 +400,11 @@ export interface ContentText {
   /** The source language, or the edition key (`fr`, `fr;tone=formal`) of a translation. */
   locale?: string;
   text: string;
+  /**
+   * The edition as runs, for a page that draws its placeholders, paired codes
+   * and plural forms. Absent when the text was cut, or from an older server.
+   */
+  runs?: Run[];
   /** draft, translated or established, when recorded. */
   status?: string;
   truncated?: boolean;
@@ -462,27 +481,175 @@ export interface TileHealth {
   awaiting_review?: number;
   /** Blocks whose source runs past a limit, as the last check of each file found them. */
   over_limit?: number;
+  /**
+   * In a slice: the translatable blocks of the tile's files that have nothing
+   * stale, awaiting review or over a limit.
+   */
+  settled?: number;
 }
 
-/** One cell of the project map: a point, a file or a block kind. */
+/**
+ * How a slice's axis is drawn: `category` as tiles, `ordered` as a sequence,
+ * `range` as bands, `geo` on a map, `structure` (collection, file) as tiles.
+ */
+export type MapAxisKind = "category" | "ordered" | "range" | "geo" | "structure";
+
+/** One axis a slice can be grouped by, as the project holds it. */
+export interface MapAxis {
+  /** The axis: product, channel, a declared axis such as brand, or collection or file. */
+  name: string;
+  kind: MapAxisKind;
+  /** The recipe's display name, when it declares one. */
+  label?: string;
+  /** What a range axis counts. */
+  unit?: string;
+  /** How many distinct values the axis takes in the slice. */
+  values: number;
+}
+
+/** A filter of a slice: the files whose value on `axis` sits within `value`, or on no value of it when `value` is empty. */
+export interface AxisFilter {
+  axis: string;
+  value: string;
+}
+
+/** The place a tile of a geo axis holds. */
+export interface TilePlace {
+  name?: string;
+  type?: string;
+  /** Place ids from the world down to the place. */
+  path?: string[];
+  /** [lat, lon], when the place states one. */
+  centroid?: number[];
+}
+
+/** One cell of the project map: a point, a file, a block kind, or one value of a slice's axis. */
 export interface MapTile {
-  ref: RelationSubject | { kind: "kind"; id: string; label?: string };
+  ref:
+    | RelationSubject
+    | { kind: "kind"; id: string; label?: string }
+    | { kind: "coordinate"; id: string; label?: string };
   point?: string;
   voice?: string;
   collections?: number;
   blocks: number;
   translatable: number;
   health: TileHealth;
+  /** In a slice: the tile's value on the axis. Empty is the files on no value of it. */
+  value?: string;
+  /** In a slice: how many files the tile holds. */
+  files?: number;
+  /** In a slice by a geo axis: the place. */
+  place?: TilePlace;
 }
 
-/** The project's content on its points, or one point by document or kind. */
+/**
+ * The project's content on its points, one point by document or kind, or a
+ * slice of its files grouped by an axis (`by: "axis"`).
+ */
 export interface MapSummary {
-  by: "point" | "document" | "kind";
+  by: "point" | "document" | "kind" | "axis";
   point?: string;
   zoom?: boolean;
   tiles: MapTile[];
   blocks: number;
   /** Each health measure the answer could not give, and why. */
+  unavailable: string[];
+  notes: string[];
+  /** In a slice: the axis grouped by, and how the project holds it. */
+  group_by?: string;
+  axis?: MapAxis;
+  /** In a slice: the filters applied. */
+  where?: AxisFilter[];
+  /** In a slice: every axis the slice can be grouped by next, coarse to fine, collection and file last. */
+  axes?: MapAxis[];
+  /** In a slice: how many files it holds. */
+  files?: number;
+}
+
+/** A slice of the project map: group by an axis within filters. */
+export interface MapSlice {
+  groupBy: string;
+  where?: AxisFilter[];
+}
+
+/**
+ * The lenses (`kapi context map --lens`): the project laid out by one kind of
+ * node instead of by place. `places` is the map itself.
+ */
+export type Lens = "places" | "terms" | "voices" | "people" | "time";
+
+/** Every lens, in the order a picker lists them. */
+export const LENSES: readonly Lens[] = ["places", "terms", "voices", "people", "time"];
+
+/** A lens over the project, within the map's filters. */
+export interface LensQuery {
+  lens: Exclude<Lens, "places">;
+  /** `status` for terms, `kind` for people. */
+  groupBy?: string;
+  where?: AxisFilter[];
+  /** The time strip: `day` (default) or `week`, and how many of them. */
+  period?: "day" | "week";
+  periods?: number;
+  limit?: number;
+}
+
+/**
+ * What a lens tile is shaded by. An absent measure is one the venue could not
+ * answer (the summary's `unavailable` says why); zero is an answer.
+ */
+export interface LensShade {
+  /** Blocks that reach for a spelling of the concept the project discourages. */
+  breaks?: number;
+  /** Open suggestions: on a concept's rules, in a voice's content, or by a person. */
+  suggestions?: number;
+  /** Check findings in the files a voice governs. */
+  findings?: number;
+  /** Tone rules whose findings fail a check in the files a voice governs. */
+  failing_tone?: number;
+  /** Reviews assigned to a person that still wait on them. */
+  waiting?: number;
+}
+
+/** One node of a lens. A time tile's ref is a `period` named by its first day. */
+export interface LensTile {
+  ref: { kind: NodeKind | "period"; id: string; label?: string };
+  /** The tile's term status or actor kind. */
+  group?: string;
+  size: number;
+  /** A concept's occurrences, where size counts its blocks. */
+  uses?: number;
+  shade: LensShade;
+  /** How many points a voice governs. */
+  points?: number;
+  /** A period's operations by kind: decision, rule, suggestion, check, push. */
+  kinds?: Record<string, number>;
+  /** A period's bounds: from its first instant up to, not including, `until`. */
+  from?: string;
+  until?: string;
+}
+
+/** One value of a lens's grouping. */
+export interface LensGroup {
+  value: string;
+  tiles: number;
+  size: number;
+}
+
+/** A lens over the project (`GET /:ws/:id/context/lens`). */
+export interface LensSummary {
+  lens: Exclude<Lens, "places">;
+  /** What a tile's size counts: blocks, decisions or operations. */
+  size: "blocks" | "decisions" | "operations";
+  group_by?: string;
+  groups?: LensGroup[];
+  where: AxisFilter[];
+  period?: "day" | "week";
+  tiles: LensTile[];
+  /** How many nodes the lens holds within the filters; tiles lists the first of them. */
+  total: number;
+  files: number;
+  filtered?: boolean;
   unavailable: string[];
   notes: string[];
 }

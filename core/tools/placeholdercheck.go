@@ -63,8 +63,8 @@ func setPlaceholderCheckLocale(c *PlaceholderCheckConfig, loc model.LocaleID) { 
 // literal tokens inside the text (`{count}`, `%s`, `<0>`), and inline-code Runs
 // (a Ph / PcOpen / PcClose / Sub the reader lifted out of the text). The text
 // projection contributes no characters for inline-code runs, so a text-only
-// check is blind to a target that dropped them — which is exactly how a lossy
-// recycled translation used to pass through the pipeline unnoticed.
+// check is blind to a target that dropped them, and a lossy recycled
+// translation would pass through the pipeline unnoticed.
 func NewPlaceholderCheckTool(cfg *PlaceholderCheckConfig) *tool.BaseTool {
 	t := &tool.BaseTool{
 		ToolName:        "placeholder-check",
@@ -99,11 +99,17 @@ func NewPlaceholderCheckTool(cfg *PlaceholderCheckConfig) *tool.BaseTool {
 			})
 		}
 		if conf.FlagExtra {
+			sourceCodes := model.RunCodeCounts(v.SourceRuns())
 			for _, code := range codeDiff.ExtraCodes() {
+				msg := fmt.Sprintf("Inline code %s appears in the %s target but not the source", code, conf.TargetLocale)
+				if n := sourceCodes[code]; n > 0 {
+					msg = fmt.Sprintf("Inline code %s appears more often in the %s target than in the source (source %d×, target %d×)",
+						code, conf.TargetLocale, n, n+codeDiff.Extra[code])
+				}
 				findings = append(findings, check.Finding{
 					Category:     "placeholder",
 					Fails:        true,
-					Message:      fmt.Sprintf("Inline code %s appears in the %s target but not the source", code, conf.TargetLocale),
+					Message:      msg,
 					OriginalText: code,
 					Metadata:     map[string]string{"kind": "extra"},
 				})

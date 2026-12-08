@@ -7,15 +7,18 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
+	"time"
 
-	venueconn "github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 
 	"github.com/labstack/echo/v5"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -24,6 +27,7 @@ import (
 	"github.com/neokapi/neokapi/core/flow"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/registry"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -62,6 +66,10 @@ type WorkspaceGrant struct {
 	// signed the caller in. The tool is then who writes, for the member.
 	Tool    string
 	TokenID string
+	// Principal is the caller as the routes resolve it, the token's scopes
+	// applied. A write tool carries it, so admission judges the write by
+	// what the caller may do rather than by the member's role alone.
+	Principal *principal.Principal
 }
 
 // PermissionChecker resolves a caller's grant in a workspace, as the HTTP
@@ -72,6 +80,24 @@ type WorkspaceGrant struct {
 type PermissionChecker interface {
 	WorkspaceGrant(ctx context.Context, workspaceID, userID, tokenID string) (WorkspaceGrant, error)
 }
+
+// APITokenVerifier authenticates an API token (bwt_) sent as the bearer
+// token, as the REST routes do. A membership checker that is one lets an API
+// token call the MCP endpoint: its scopes narrow what a write tool may do,
+// and a tool token's writes are judged as the tool's (PermissionChecker).
+type APITokenVerifier interface {
+	VerifyAPIToken(ctx context.Context, token string) (APITokenIdentity, error)
+}
+
+// APITokenIdentity is who an API token acts for.
+type APITokenIdentity struct {
+	UserID, TokenID, Email, Name string
+	// Expires is when the token stops standing, zero for never.
+	Expires time.Time
+}
+
+// apiTokenPrefix starts every API token.
+const apiTokenPrefix = "bwt_"
 
 // SandboxExecutor runs code in an isolated environment.
 type SandboxExecutor interface {
@@ -202,11 +228,47 @@ func (s *MCPServer) authorizeWorkspaceWrite(ctx context.Context, req *mcp.CallTo
 	if !grant.Permissions.Has(perm) {
 		return ctx, fmt.Errorf("not authorized to write in workspace %q: the write needs %s", workspaceID, perm)
 	}
+	return s.actAs(ctx, userID, grant), nil
+}
+
+// authorizeContextWrite is authorizeWorkspaceWrite for a write to context
+// state, which admission judges where it lands: any member who may write to
+// the workspace passes, and a governed write its caller may not make stands
+// as a suggestion. A viewer is refused.
+func (s *MCPServer) authorizeContextWrite(ctx context.Context, req *mcp.CallToolRequest, workspaceID string) (context.Context, error) {
+	userID := callerID(req)
+	if s.membership == nil {
+		return s.authorizeWorkspaceWrite(ctx, req, workspaceID, 0)
+	}
+	if err := s.authorizeWorkspaceForUser(ctx, workspaceID, userID); err != nil {
+		return ctx, err
+	}
+	pc, ok := s.membership.(PermissionChecker)
+	if !ok {
+		return ctx, fmt.Errorf("not authorized to write in workspace %q: this server cannot resolve permissions", workspaceID)
+	}
+	grant, err := pc.WorkspaceGrant(ctx, workspaceID, userID, callerTokenID(req))
+	if err != nil {
+		slog.WarnContext(ctx, "mcp: write refused", "workspace_id", workspaceID, "user_id", userID, "error", err)
+		return ctx, fmt.Errorf("not authorized to write in workspace %q", workspaceID)
+	}
+	if grant.Permissions&admission.WritePermission == 0 {
+		return ctx, fmt.Errorf("not authorized to write in workspace %q", workspaceID)
+	}
+	return s.actAs(ctx, userID, grant), nil
+}
+
+// actAs returns ctx naming the caller, and the tool its token acts as, as who
+// writes.
+func (s *MCPServer) actAs(ctx context.Context, userID string, grant WorkspaceGrant) context.Context {
 	ctx = platev.WithActor(ctx, userID, "")
 	if grant.Tool != "" {
 		ctx = platev.WithTool(ctx, platev.Tool{Name: grant.Tool, TokenID: grant.TokenID})
 	}
-	return ctx, nil
+	if grant.Principal != nil {
+		ctx = principal.WithContext(ctx, *grant.Principal)
+	}
+	return ctx
 }
 
 // WithSandbox adds sandbox code execution.
@@ -329,6 +391,9 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 	// Wrap with OAuth 2.1 bearer token validation when JWTSecret is configured.
 	if cfg.JWTSecret != "" {
 		verifier := keycloakTokenVerifier(cfg.JWTSecret)
+		if v, ok := ms.membership.(APITokenVerifier); ok {
+			verifier = withAPITokens(verifier, v)
+		}
 		authMiddleware := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
 			ResourceMetadataURL: resourceURL + "/.well-known/oauth-protected-resource",
 		})
@@ -357,6 +422,36 @@ func keycloakTokenVerifier(jwtSecret string) auth.TokenVerifier {
 				// The API token a JWT was exchanged for: its scopes narrow
 				// what a write tool may do (authorizeWorkspaceWrite).
 				tokenIDKey: claims.TokenID,
+			},
+		}, nil
+	}
+}
+
+// withAPITokens returns a verifier that authenticates an API token through v
+// and any other token through next.
+func withAPITokens(next auth.TokenVerifier, v APITokenVerifier) auth.TokenVerifier {
+	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
+		if !strings.HasPrefix(token, apiTokenPrefix) {
+			return next(ctx, token, req)
+		}
+		id, err := v.VerifyAPIToken(ctx, token)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+		}
+		expires := id.Expires
+		if expires.IsZero() {
+			// The SDK refuses a token with no expiry. Every request is
+			// verified again, so a token that never lapses stands for this
+			// request alone.
+			expires = time.Now().Add(time.Hour)
+		}
+		return &auth.TokenInfo{
+			UserID:     id.UserID,
+			Expiration: expires,
+			Extra: map[string]any{
+				"email":    id.Email,
+				"name":     id.Name,
+				tokenIDKey: id.TokenID,
 			},
 		}, nil
 	}

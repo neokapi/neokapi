@@ -47,7 +47,7 @@ parameters:
     help: |
       Når dette er aktivert, fjernes blanktegn etter et punktum (ASCII `.` eller punktum i full bredde
       `．`), basert på hvilke typer blanktegn som er inkludert.
-    values: "`true` / `false` (standard `true`)"
+    values: "`true` / `false` (standard: `true`)"
   correct_comma:
     description: Korriger blanktegn etter komma.
     help: |
@@ -71,7 +71,7 @@ parameters:
     help: |
       Når dette er aktivert, kan vertikale blanktegn (linjeskift og vognretur)
       fjernes etter skilletegn.
-    values: "`true` / `false` (standard: `true`)"
+    values: "`true` / `false` (standard `true`)"
   include_horizontal_ws:
     description: Ta med horisontale tabulatorer i korrigeringene.
     help: |

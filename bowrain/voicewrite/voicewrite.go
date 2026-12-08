@@ -15,7 +15,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -45,17 +48,13 @@ type Ledger interface {
 	// holds it or as the change Apply runs in will add it, and the member
 	// who pushed its segment. ok is false when neither holds it.
 	Find(ctx context.Context, p Project, opID string) (op HeldOp, ok bool, err error)
-	// Put stores one ledger segment of a project, stamped as pushed by
-	// pushedBy.
-	Put(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error
-}
-
-// Judger is a ledger whose venue judges the operations a write records once,
-// when it stores them, and records what its review gate refuses
-// (termslog.RecordVerdicts). Apply asks it right after each Put, on the same
-// transaction, so no operation is stored without its judgment.
-type Judger interface {
-	Judge(ctx context.Context, projectID string, opIDs []string) error
+	// Principal is who makes the write: the principal admission judges it
+	// by.
+	Principal(ctx context.Context) (principal.Principal, error)
+	// Admit stores the segments that record one write, one per project, as
+	// one answer through admission (admission.AdmitAnswer): every governed
+	// operation of them takes effect, or every one stands as a suggestion.
+	Admit(ctx context.Context, p principal.Principal, parts []admission.Part) error
 }
 
 // ContextObjectReader reads a project's ledger objects.
@@ -157,6 +156,13 @@ type Result struct {
 // nil ledger records nothing.
 func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write) (Result, error) {
 	var res Result
+	var p principal.Principal
+	if ledger != nil {
+		var err error
+		if p, err = ledger.Principal(ctx); err != nil {
+			return res, err
+		}
+	}
 	proj, _ := ledger.(Projection)
 	if proj != nil {
 		projected, err := proj.Projected(ctx)
@@ -164,8 +170,14 @@ func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write)
 			return res, err
 		}
 		if projected {
-			return applyRecorded(ctx, voice, ledger, proj, w)
+			return applyRecorded(ctx, voice, ledger, proj, p, w)
 		}
+	}
+	// The rows are written here, before anything is recorded, so the write
+	// takes effect as it stands: only a person who may manage voice profiles
+	// in the workspace makes it, and nothing can wait as a suggestion.
+	if ledger != nil && !directAllowed(p) {
+		return res, &contextop.AdmitError{Reason: contextop.RefusedPermission, Kind: projector.KindVoice, Need: contextop.NeedVoice, Err: ErrNoLogForSuggestion}
 	}
 	switch {
 	case w.Before == nil && w.After == nil:
@@ -208,7 +220,7 @@ func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write)
 	if ledger == nil {
 		return res, nil
 	}
-	op, err := record(ctx, ledger, w, stored)
+	op, err := record(ctx, ledger, p, w, stored)
 	res.Op = op
 	return res, err
 }
@@ -216,7 +228,7 @@ func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write)
 // applyRecorded is Apply for a workspace whose rows are what the logs fold
 // to: it checks the write against the rows under the workspace's lock, records
 // it, and brings the rows to the logs.
-func applyRecorded(ctx context.Context, voice coreprofile.Store, ledger Ledger, proj Projection, w Write) (Result, error) {
+func applyRecorded(ctx context.Context, voice coreprofile.Store, ledger Ledger, proj Projection, p principal.Principal, w Write) (Result, error) {
 	var res Result
 	if err := proj.Lock(ctx); err != nil {
 		return res, err
@@ -225,7 +237,7 @@ func applyRecorded(ctx context.Context, voice coreprofile.Store, ledger Ledger, 
 	if err != nil {
 		return res, err
 	}
-	op, err := record(ctx, ledger, w, stored)
+	op, err := record(ctx, ledger, p, w, stored)
 	if err != nil {
 		return res, err
 	}
@@ -327,7 +339,7 @@ func sameContent(a, b *coreprofile.VoiceProfile) bool {
 // record writes the operation that records a write which left stored in the
 // logs of the ledger's projects, unless each holds the operation the writer's
 // client recorded for it. It returns the operation's id.
-func record(ctx context.Context, ledger Ledger, w Write, stored *coreprofile.VoiceProfile) (string, error) {
+func record(ctx context.Context, ledger Ledger, p principal.Principal, w Write, stored *coreprofile.VoiceProfile) (string, error) {
 	var opID string
 	projects, err := ledger.Projects(ctx)
 	if err != nil {
@@ -371,8 +383,10 @@ func record(ctx context.Context, ledger Ledger, w Write, stored *coreprofile.Voi
 		actor = contextop.Actor{Kind: contextop.ActorPerson, Session: actor.Session}
 	}
 	put, remove := storeWrite(w.Before, stored)
-	log := &segmentLog{ledger: ledger, projects: into, pushedBy: w.PushedBy, put: put, remove: remove}
-	appended, err := contextop.NewLedger(log, writerDecided).Append(ctx, contextop.Record{
+	log := &segmentLog{ledger: ledger, projects: into, principal: p, put: put, remove: remove}
+	// Admission judges the write when the ledger stores it (Ledger.Admit);
+	// the ledger here decides nothing of its own.
+	appended, err := contextop.NewLedger(log, contextop.AdmissionDecides).Append(ctx, contextop.Record{
 		Actor:   actor,
 		Kind:    contextop.KindEdit,
 		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: text},
@@ -443,11 +457,15 @@ func SameProfile(named, id, name string) bool {
 // (coreprofile.Slug).
 func ProfileSlug(name string) string { return coreprofile.Slug(name) }
 
-// writerDecided admits every operation Apply appends. The surface that calls
-// Apply has already decided the write is allowed (a member's permission, a
-// push the commit handler accepted), and the operation records that write
-// rather than asking for it.
-func writerDecided(contextop.Transition) error { return nil }
+// ErrNoLogForSuggestion is a voice write that would stand as a suggestion in
+// a workspace whose voice rows are not kept from its projects' logs.
+var ErrNoLogForSuggestion = errors.New("the workspace's voice profiles are not yet kept from its projects' logs, so the write cannot wait as a suggestion; it needs a person who may manage voice profiles")
+
+// directAllowed reports whether a principal may write a voice profile's row
+// directly: a person who may manage voice profiles in the workspace.
+func directAllowed(p principal.Principal) bool {
+	return p.Kind == principal.Person && p.UserID != "" && p.At("").Has(platauth.PermManageVoice)
+}
 
 // segmentLog is the log Apply appends through: each operation is written as
 // a segment of its own to every project it records the write in, under one
@@ -455,11 +473,11 @@ func writerDecided(contextop.Transition) error { return nil }
 // profiles of put into a checkout's voice store and removes those of remove.
 // It reads nothing back, as an edit names no operation to resolve.
 type segmentLog struct {
-	ledger   Ledger
-	projects []Project
-	pushedBy platstore.Pusher
-	put      []*coreprofile.VoiceProfile
-	remove   []string
+	ledger    Ledger
+	projects  []Project
+	principal principal.Principal
+	put       []*coreprofile.VoiceProfile
+	remove    []string
 }
 
 var _ contextop.Log = (*segmentLog)(nil)
@@ -478,6 +496,7 @@ func (l *segmentLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 			op.ID = workspace.NewOpID(op.At, "")
 		}
 		storeID := workspace.NewOpID(op.At, op.ID)
+		parts := make([]admission.Part, 0, len(l.projects))
 		for _, p := range l.projects {
 			op.Project = p.Key
 			segment := []workspace.Op{op}
@@ -494,18 +513,13 @@ func (l *segmentLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 				return nil, err
 			}
 			obj := platstore.ContextObject{Name: workspace.SegmentName(Writer, op.ID), Data: data}
-			if err := l.ledger.Put(ctx, p.ID, l.pushedBy, obj); err != nil {
-				return nil, fmt.Errorf("record the voice profile write in project %s: %w", p.ID, err)
-			}
-			if j, ok := l.ledger.(Judger); ok {
-				ids := make([]string, 0, len(segment))
-				for _, s := range segment {
-					ids = append(ids, s.ID)
-				}
-				if err := j.Judge(ctx, p.ID, ids); err != nil {
-					return nil, fmt.Errorf("judge the voice profile write in project %s: %w", p.ID, err)
-				}
-			}
+			parts = append(parts, admission.Part{
+				Project: admission.Project{ID: p.ID, Key: p.Key},
+				Batch:   admission.Batch{Ops: segment, Objects: []platstore.ContextObject{obj}, Answer: true},
+			})
+		}
+		if err := l.ledger.Admit(ctx, l.principal, parts); err != nil {
+			return nil, fmt.Errorf("record the voice profile write: %w", err)
 		}
 		out[i] = op
 	}

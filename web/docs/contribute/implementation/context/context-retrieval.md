@@ -230,3 +230,20 @@ second ([E-06](/contribute/architecture/engine/e-06-execution-trust)). They are 
 MCP at all; `kapi exec` still runs them.
 
 Cutting MCP exposure removes nothing from the CLI: `kapi exec <tool>` runs every
+
+## Code map
+
+Where the parts of [C-06](/contribute/architecture/context/c-06-retrieval) are
+in the code:
+
+| Concept | Code |
+| --- | --- |
+| The by-location resolution | `KapiProject.ResolveGovernanceFor`, which returns the result of `KapiProject.TraceGovernance` |
+| Writing the rules files | `host/rulesfiles.go`; the owned block and its `kapi:owned` marker are in `core/agentrules` |
+| Keeping a registry tool from shadowing the primitives | `host/mcp_tools_curation_test.go` |
+| An answer's scope | `host.ContextScope` |
+| Suggestions at a point | `App.ContextRulesAt`, the function checks use |
+| The atlas | `host.App.ContextAtlas` |
+| The navigation questions | `core/contextnav`; a checkout assembles its sources in `host.App.ContextNavSources` |
+| Voice, term rules and fingerprint on a hosted venue | `core/governing` |
+| Impact over a recipe | `contextnav.RecipeImpact` |

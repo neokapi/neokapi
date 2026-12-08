@@ -5,8 +5,6 @@ defaults:
   target_languages: [fr-FR, de-DE]
   merge:
     conflict_policy: translator-wins
-  memory:
-    fuzzy_threshold: 75
 collections:
   - path: src/locales/en/*.json
     format: json

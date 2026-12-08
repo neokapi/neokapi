@@ -71,7 +71,7 @@ steps:
   - tool: recycle
     label: Apply memory matches
     config:
-      fuzzy_threshold: 70
+      fill_if_target_is_empty: true
   - tool: translate
     label: Translate the rest
     config:

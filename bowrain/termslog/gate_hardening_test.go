@@ -2,6 +2,7 @@ package termslog_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -12,10 +13,10 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -95,8 +96,8 @@ func TestSeed_TheRowsOwnVersionIsSpread(t *testing.T) {
 func TestGate_AWriteIsJudgedOnceWhenAccepted(t *testing.T) {
 	cs, tb := fixture(t)
 	ctx := managerCtx(t)
-	r := &roles{perm: map[string]platauth.Permission{"mo": platauth.PermAll, "tr": platauth.PermViewContent}}
-	rec := &termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: r.project, WorkspacePermissions: workspacePermissions}
+	r := &roles{perm: map[string]platauth.Permission{"mo": platauth.PermAll, "tr": platauth.PermViewContent | platauth.PermTranslate}}
+	rec := &termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: r.project, WorkspacePermissions: workspacePermissions, Principals: principalsFor(r.project, workspacePermissions)}
 	tb = tb.WithRecorder(rec)
 	g := &termslog.Gate{Project: r.project, Workspace: workspacePermissions}
 	accepted := func(projectID string, key workspace.ProjectKey, user string, c terms.Concept) {
@@ -156,10 +157,9 @@ func TestGate_ASharedConceptIsJudgedWhereItLandsOnAcceptance(t *testing.T) {
 }
 
 // A governed operation no judgement names folds as a suggestion, fail
-// closed, until the backfill judges it with the gate as it stands. The
-// backfill records each judgement once: a second run records nothing. An
-// operation the server wrote itself needs no judgement.
-func TestGate_AnUnjudgedOperationIsASuggestionUntilTheBackfillJudgesIt(t *testing.T) {
+// closed: admission is the only way an operation takes effect. An operation
+// the server wrote itself needs no judgement.
+func TestGate_AnUnjudgedOperationIsASuggestion(t *testing.T) {
 	cs, tb := fixture(t)
 	ctx := managerCtx(t)
 	rec := tb.RecorderOf().(*termslog.Log)
@@ -192,22 +192,13 @@ func TestGate_AnUnjudgedOperationIsASuggestionUntilTheBackfillJudgesIt(t *testin
 	assert.Equal(t, map[string]bool{"c-server": true}, held, "only the server's own operation takes effect unjudged")
 	assert.Len(t, f.Suggestions["p-a"], 2, "an unjudged operation is a suggestion")
 
-	gate := func(string) *termslog.Gate { return fixtureGate }
-	require.NoError(t, termslog.BackfillJudgements(ctx, cs.DB(), gate))
-	judged, err := cs.ListContextObjects(ctx, "p-a", bstore.JudgedDir)
-	require.NoError(t, err)
-	require.NoError(t, termslog.BackfillJudgements(ctx, cs.DB(), gate))
-	again, err := cs.ListContextObjects(ctx, "p-a", bstore.JudgedDir)
-	require.NoError(t, err)
-	assert.Equal(t, judged, again, "a second backfill records nothing")
-
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
-	assert.Equal(t, map[string][2]string{"c-berth": {"approved", "p-a"}, "c-server": {"approved", "p-a"}}, rows(t, tb),
-		"the manager's write is admitted, the viewer's stays a suggestion")
+	assert.Equal(t, map[string][2]string{"c-server": {"approved", "p-a"}}, rows(t, tb),
+		"no unjudged operation reaches the rows, the manager's included")
 }
 
 // A write whose change cannot be read when it is accepted cannot be judged
-// where it lands: the gate refuses it.
+// where it lands: admission refuses it, and nothing of it is stored.
 func TestGate_AnUnreadableWriteIsRefused(t *testing.T) {
 	cs, _ := fixture(t)
 	ctx := managerCtx(t)
@@ -216,14 +207,15 @@ func TestGate_AnUnreadableWriteIsRefused(t *testing.T) {
 	op := workspace.Op{Project: keyA, Kind: projector.KindTerms, Payload: []byte(`{"blob":"` + address + `"}`), At: time.Now().UTC(), ID: nextOpID()}
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
-	require.NoError(t, cs.PutContextObjectsThen(ctx, "p-a", platstore.Pusher{UserID: "ann"}, []platstore.ContextObject{
-		{Name: workspace.BlobObjectName(address), Data: blob},
-		{Name: workspace.SegmentName("kapiann", op.ID), Data: data},
-	}, func(ctx context.Context, q bstore.Runner) error {
-		n, err := termslog.RecordVerdicts(ctx, q, fixtureGate, "p-a", []string{op.ID})
-		assert.Equal(t, 1, n, "the verdict names the unreadable write")
-		return err
-	}))
+	err = admitPushed(t, cs, fixtureGate, "p-a", platstore.Pusher{UserID: "ann"},
+		platstore.ContextObject{Name: workspace.BlobObjectName(address), Data: blob},
+		platstore.ContextObject{Name: workspace.SegmentName("kapiann", op.ID), Data: data})
+	refusal, ok := errors.AsType[*contextop.AdmitError](err)
+	require.True(t, ok, "admission refuses the unreadable write: %v", err)
+	assert.Equal(t, contextop.RefusedUnreadable, refusal.Reason)
+	names, err := cs.ListContextObjects(ctx, "p-a", workspace.RemoteLogDir)
+	require.NoError(t, err)
+	assert.NotContains(t, names, workspace.SegmentName("kapiann", op.ID), "a refused write stores nothing")
 	rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), fixtureGate, "p-a", keyA)
 	require.NoError(t, err)
 	for _, e := range rd.Admitted {

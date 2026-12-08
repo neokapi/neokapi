@@ -1,5 +1,5 @@
 import type { ReviewInvolvement, ServerReviewPlan } from "@neokapi/bowrain-client";
-import { ROUTES as BOWRAIN_ROUTES, feedQueryString } from "@neokapi/bowrain-client";
+import { ROUTES as BOWRAIN_ROUTES, feedQueryString, lensFromServer } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
@@ -235,8 +235,11 @@ import type {
   DecisionContextAnswer,
   ExplainAnswer,
   FeedTouched,
+  AxisFilter,
   ImpactAnswer,
   ImpactChange,
+  LensQuery,
+  LensSummary,
   MapSummary,
   NeighboursAnswer,
   PinnedCollection,
@@ -3826,11 +3829,21 @@ export class RestApiAdapter implements ApiAdapter {
   async getContextMap(
     workspaceSlug: string,
     projectId: string,
-    query: { stream?: string; point?: string; by?: "document" | "kind" } = {},
+    query: {
+      stream?: string;
+      point?: string;
+      by?: "document" | "kind";
+      groupBy?: string;
+      where?: AxisFilter[];
+    } = {},
   ): Promise<MapSummary> {
     const params = new URLSearchParams();
     if (query.stream) params.set("stream", query.stream);
-    if (query.point !== undefined) {
+    if (query.groupBy !== undefined || (query.where?.length ?? 0) > 0) {
+      // A slice: each filter is its own `where=axis=value` parameter.
+      if (query.groupBy) params.set("group_by", query.groupBy);
+      for (const f of query.where ?? []) params.append("where", `${f.axis}=${f.value}`);
+    } else if (query.point !== undefined) {
       params.set("zoom", "true");
       params.set("point", query.point);
       if (query.by) params.set("by", query.by);
@@ -3838,6 +3851,27 @@ export class RestApiAdapter implements ApiAdapter {
     const search = params.toString();
     return this.fetchJSON(
       `${this.projectEp(workspaceSlug, projectId)}/context/map${search ? `?${search}` : ""}`,
+    );
+  }
+
+  async getContextLens(
+    workspaceSlug: string,
+    projectId: string,
+    query: LensQuery & { stream?: string },
+  ): Promise<LensSummary> {
+    const params = new URLSearchParams({ lens: query.lens });
+    if (query.stream) params.set("stream", query.stream);
+    if (query.groupBy) params.set("group_by", query.groupBy);
+    if (query.period) params.set("period", query.period);
+    if (query.periods) params.set("periods", String(query.periods));
+    if (query.limit) params.set("limit", String(query.limit));
+    // Each filter is its own `where=axis=value` parameter, as the map takes them.
+    for (const f of query.where ?? []) params.append("where", `${f.axis}=${f.value}`);
+    return lensFromServer(
+      await this.fetchJSON<LensSummary>(
+        `${this.projectEp(workspaceSlug, projectId)}/context/lens?${params}`,
+      ),
+      query.lens,
     );
   }
 

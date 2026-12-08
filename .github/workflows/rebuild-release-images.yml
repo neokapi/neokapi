@@ -154,7 +154,7 @@ jobs:
 
       - name: Scan the rebuilt image
         # master as of 2026-11-05 (#595), with the scanner version set below.
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         env:
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
@@ -169,7 +169,7 @@ jobs:
           cache: false
 
       - name: Write the rebuilt image's SBOM
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         env:
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
@@ -290,7 +290,7 @@ jobs:
 
       - name: Scan ghcr.io/neokapi/${{ matrix.image }}:latest
         if: steps.exists.outputs.present == 'true'
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         env:
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:

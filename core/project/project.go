@@ -622,10 +622,6 @@ func (d Defaults) validateMaterialize() error {
 	}
 }
 
-// DefaultFuzzyThreshold is the content memory fuzzy-match cutoff (percent) applied when
-// the recipe does not specify one (AD-017).
-const DefaultFuzzyThreshold = 75
-
 // AnnotationDefaults narrows which annotation types a writer draws into the
 // document as inline marks: a located term as an XLIFF <mrk>, as an HTML
 // <span>.
@@ -677,11 +673,14 @@ type MergeDefaults struct {
 	ConflictPolicy string `yaml:"conflict_policy,omitempty" json:"conflict_policy,omitempty"`
 }
 
-// MemoryDefaults governs content memory pre-fill on extract and content memory write-back on merge (AD-017).
+// MemoryDefaults is the recipe's `defaults.memory` block. It takes no keys:
+// extract pre-fills a target from an exact match or a cosmetic edit of an
+// approved source, as every automatic fill does, with nothing to tune.
 type MemoryDefaults struct {
-	// FuzzyThreshold is the minimum fuzzy match score (0..100) to pre-fill
-	// the target on extract. Defaults to DefaultFuzzyThreshold when zero.
-	FuzzyThreshold int `yaml:"fuzzy_threshold,omitempty" json:"fuzzy_threshold,omitempty"`
+	// RetiredFuzzyThreshold holds `defaults.memory.fuzzy_threshold`, which set
+	// the score a near match needed to be pre-filled on extract. A recipe that
+	// still carries it does not load (validate).
+	RetiredFuzzyThreshold yaml.Node `yaml:"fuzzy_threshold,omitempty" json:"-"`
 }
 
 // SegmentationDefaults governs the opt-in SRX segmentation overlay (AD-017).
@@ -703,15 +702,6 @@ func (m MergeDefaults) ResolvedConflictPolicy() string {
 	return m.ConflictPolicy
 }
 
-// ResolvedFuzzyThreshold returns the effective content memory fuzzy threshold, applying
-// the default when the recipe does not set one.
-func (t MemoryDefaults) ResolvedFuzzyThreshold() int {
-	if t.FuzzyThreshold == 0 {
-		return DefaultFuzzyThreshold
-	}
-	return t.FuzzyThreshold
-}
-
 func (m MergeDefaults) validate() error {
 	switch m.ConflictPolicy {
 	case "", ConflictPolicyTranslatorWins, ConflictPolicyExistingWins, ConflictPolicyNewestWins:
@@ -726,8 +716,8 @@ func (m MergeDefaults) validate() error {
 }
 
 func (t MemoryDefaults) validate() error {
-	if t.FuzzyThreshold < 0 || t.FuzzyThreshold > 100 {
-		return fmt.Errorf("defaults.memory.fuzzy_threshold: %d out of range (0..100)", t.FuzzyThreshold)
+	if t.RetiredFuzzyThreshold.Kind != 0 {
+		return errors.New("defaults.memory.fuzzy_threshold: is retired. Extract pre-fills only an exact match or a cosmetic edit of an approved source, and a near match for different words reaches the translate step as the block's prior version. Remove the key")
 	}
 	return nil
 }

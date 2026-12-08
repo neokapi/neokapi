@@ -1592,7 +1592,9 @@ export class LocaleDefaults {
 }
 
 /**
- * MemoryDefaults governs content memory pre-fill on extract and content memory write-back on merge (AD-017).
+ * MemoryDefaults is the recipe's `defaults.memory` block. It takes no keys:
+ * extract pre-fills a target from an exact match or a cosmetic edit of an
+ * approved source, as every automatic fill does, with nothing to tune.
  */
 export class MemoryDefaults {
     /**
@@ -1600,15 +1602,6 @@ export class MemoryDefaults {
      * @param {Partial<MemoryDefaults>} [$$source = {}] - The source object to create the MemoryDefaults.
      */
     constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * FuzzyThreshold is the minimum fuzzy match score (0..100) to pre-fill
-             * the target on extract. Defaults to DefaultFuzzyThreshold when zero.
-             * @member
-             * @type {number | undefined}
-             */
-            this["fuzzy_threshold"] = undefined;
-        }
 
         Object.assign(this, $$source);
     }

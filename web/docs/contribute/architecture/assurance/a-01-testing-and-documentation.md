@@ -203,7 +203,8 @@ errors rather than successful empty reports.
 Source-only content is checked as authored content, including within projects
 that also have translated targets. Naming a source file and selecting it through
 the project use the same applicable content checks. Translation checks apply to
-declared or explicitly requested target content. Release-gate evidence records
+declared or explicitly requested target content, and to each translation a
+bilingual file holds beside its source. Release-gate evidence records
 what was measured, including empty scopes. Per-input context evidence identifies
 the effective voice selection and project channel, explicit overrides, and
 whether terms were supplied. This evidence comes from the resolution used by

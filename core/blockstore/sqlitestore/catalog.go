@@ -12,12 +12,13 @@ import (
 
 var _ blockstore.Catalog = (*cacheStore)(nil)
 
-// The file and the type a block was read with sit inside its JSON payload, so
-// the catalog reads them with json_extract. Every query is narrowed by the
-// collection index first, so a count over one point reads that point's rows and
-// no others.
+// The type a block was read with sits inside its JSON payload, so the catalog
+// reads it with json_extract. The file is a column; a row extracted before the
+// column existed leaves it empty, and its payload answers instead. Every query
+// is narrowed by the collection index first, so a count over one point reads
+// that point's rows and no others.
 const (
-	documentExpr = `COALESCE(json_extract(payload, '$.properties.file'), '')`
+	documentExpr = `COALESCE(NULLIF(document, ''), json_extract(payload, '$.properties.file'), '')`
 	kindExpr     = `COALESCE(json_extract(payload, '$.type'), '')`
 	lineExpr     = `COALESCE(json_extract(payload, '$.properties.line'), 0)`
 )
@@ -96,7 +97,7 @@ func (k *cacheStore) ListBlocks(ctx context.Context, q blockstore.ListQuery) ([]
 	if err := k.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blocks`+filter, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("blockstore: count selected blocks: %w", err)
 	}
-	rows, err := k.db.QueryContext(ctx, `SELECT collection, payload FROM blocks`+filter+
+	rows, err := k.db.QueryContext(ctx, `SELECT collection, unit, payload FROM blocks`+filter+
 		` ORDER BY `+documentExpr+`, `+lineExpr+`, rowid LIMIT ? OFFSET ?`,
 		append(args, q.Limit, max(q.Offset, 0))...)
 	if err != nil {
@@ -105,21 +106,51 @@ func (k *cacheStore) ListBlocks(ctx context.Context, q blockstore.ListQuery) ([]
 	defer rows.Close()
 	var out []blockstore.Listed
 	for rows.Next() {
-		var collection string
+		var collection, unit string
 		var payload []byte
-		if err := rows.Scan(&collection, &payload); err != nil {
+		if err := rows.Scan(&collection, &unit, &payload); err != nil {
 			return nil, 0, fmt.Errorf("blockstore: scan block: %w", err)
 		}
 		var b blockstore.Block
 		if err := json.Unmarshal(payload, &b); err != nil {
 			return nil, 0, fmt.Errorf("blockstore: decode block: %w", err)
 		}
-		out = append(out, blockstore.Listed{Collection: collection, Block: &b})
+		out = append(out, blockstore.Listed{Collection: collection, Block: &b, Unit: unit})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("blockstore: list blocks: %w", err)
 	}
 	return out, total, nil
+}
+
+var _ blockstore.UnitLister = (*cacheStore)(nil)
+
+// BlockUnits implements blockstore.UnitLister: every block's document, unit,
+// content key and id, read from the columns and the payload's id alone, in
+// store order.
+func (k *cacheStore) BlockUnits(ctx context.Context, fn func(blockstore.UnitBlock) error) error {
+	if k.db == nil {
+		return blockstore.ErrClosed
+	}
+	// A row extracted before the columns existed leaves them empty; its file
+	// and id then come from the payload, as they did before.
+	rows, err := k.db.QueryContext(ctx, `SELECT `+documentExpr+`,
+		COALESCE(NULLIF(unit, ''), json_extract(payload, '$.id'), ''), hash,
+		COALESCE(json_extract(payload, '$.id'), '') FROM blocks ORDER BY rowid`)
+	if err != nil {
+		return fmt.Errorf("blockstore: list block units: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var u blockstore.UnitBlock
+		if err := rows.Scan(&u.Document, &u.Unit, &u.Hash, &u.ID); err != nil {
+			return fmt.Errorf("blockstore: scan block unit: %w", err)
+		}
+		if err := fn(u); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 // collectionFilter is the WHERE clause restricting a query to the named

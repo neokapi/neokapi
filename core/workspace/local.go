@@ -84,6 +84,15 @@ CREATE TABLE IF NOT EXISTS workspace_blobs (
 	SQL: `
 ALTER TABLE workspace_ops ADD COLUMN subject TEXT;
 CREATE INDEX idx_workspace_ops_subject ON workspace_ops(project, subject, seq) WHERE subject IS NOT NULL;`,
+}, {
+	// One project's operations of one kind. Every write a projector commits
+	// asks for the project's resets and gate verdicts first; with only the
+	// project index SQLite read each of the project's operations to test its
+	// kind, so a batch of decisions slowed with every one it recorded (#4154).
+	Version:     5,
+	Description: "operations by project and kind",
+	SQL: `
+CREATE INDEX IF NOT EXISTS idx_workspace_ops_project_kind ON workspace_ops(project, kind, seq);`,
 }}
 
 // LocalBackend keeps a workspace as a directory of SQLite files on this
@@ -508,8 +517,16 @@ func (b *LocalBackend) Select(ctx context.Context, q OpQuery) ([]Op, error) {
 	if err != nil {
 		return nil, err
 	}
-	query := `SELECT ` + opColumns + ` FROM workspace_ops WHERE seq > ?`
-	args := []any{q.After}
+	// The position bound is left out when it bounds nothing: with it, SQLite
+	// answers a project's operations of one kind from the (project, seq)
+	// index, testing every operation's kind, rather than from the (project,
+	// kind, seq) one.
+	query := `SELECT ` + opColumns + ` FROM workspace_ops WHERE 1 = 1`
+	var args []any
+	if q.After > 0 {
+		query += ` AND seq > ?`
+		args = append(args, q.After)
+	}
 	if q.KindPrefix != "" {
 		// A range over the kind index rather than LIKE, which SQLite answers
 		// with a scan unless the column is declared case-insensitive.
