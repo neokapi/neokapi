@@ -453,9 +453,9 @@ can override. Beyond locales and the parallelism/encoding knobs shown above:
   which the change service refuses stale naming `if_match` (`translator-wins`
   default, `existing-wins`, `newest-wins`). See
   [M-01](/contribute/architecture/multilingual/m-01-bilingual-interop).
-- `memory` (`MemoryDefaults`): the project's content memory:
-  `fuzzy_threshold`, the pre-fill cutoff on `kapi extract` (default
-  `DefaultFuzzyThreshold` = 75).
+- `memory` (`MemoryDefaults`) takes no keys. `kapi extract` pre-fills a target
+  from an exact match or a cosmetic edit of an approved source, as every
+  automatic fill does. The retired `fuzzy_threshold` refuses to load.
 - `segmentation` (`SegmentationDefaults`): opt-in SRX sentence segmentation
   overlay on extract (`source`, optional `srx` rules file).
 - `annotations` (`AnnotationDefaults`): which of a block's stand-off
@@ -651,8 +651,7 @@ the full extension model.
   on a channel must be
   whitespace-free, and `valid_from`/`valid_to` must parse as a date or an
   RFC3339 instant.
-- `defaults.merge.conflict_policy`, `defaults.memory.fuzzy_threshold` (0..100),
-  `defaults.redaction.detectors` (and the `detectors` of a collection's or an
+- `defaults.merge.conflict_policy`, `defaults.redaction.detectors` (and the `detectors` of a collection's or an
   item's `redaction:`), `defaults.materialize` and `defaults.voice` are each
   shape-checked. `defaults.translate_after` must name `written`,
   `established` or `none`; the runner applies `written` when it is unset.
@@ -845,8 +844,6 @@ defaults:
     - "**/*.generated.json"
   merge:
     conflict_policy: translator-wins
-  memory:
-    fuzzy_threshold: 75
   segmentation:
     source: true
   coordinates:

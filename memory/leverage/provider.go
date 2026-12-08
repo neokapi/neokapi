@@ -28,24 +28,20 @@ import (
 )
 
 // NewTool builds the framework recycle tool backed by a content memory, with
-// the canonical fill defaults (fill near-exact matches at or above the fill
-// threshold as reviewable drafts; record the rest as alt-translation
-// candidates). fuzzy_threshold is the 0-100 lookup floor; a non-positive value
-// keeps the tool's default. This is the one constructor both the kapi CLI and
-// the bowrain platform build recycle from, so a recycled target is stamped the
-// same way everywhere. termRules are the term rules governing the blocks the
-// tool runs over: a match that breaks one is recorded and not filled, so the
-// unit goes to the drafter. nil means no terms govern them.
-func NewTool(tm memory.ContentMemory, source, target model.LocaleID, fuzzyThreshold int, termRules []coreprofile.TermRule) tool.Tool {
+// the canonical fill policy: an exact match or a cosmetic edit of an approved
+// source fills as a reviewable draft, and nothing else does. This is the one
+// constructor both the kapi CLI and the bowrain platform build recycle from,
+// so a recycled target is stamped the same way everywhere. termRules are the
+// term rules governing the blocks the tool runs over: a match that breaks one
+// is recorded and not filled, so the unit goes to the drafter. nil means no
+// terms govern them.
+func NewTool(tm memory.ContentMemory, source, target model.LocaleID, termRules []coreprofile.TermRule) tool.Tool {
 	cfg := &tools.MemoryLeverageConfig{}
 	cfg.Reset()
 	cfg.SourceLocale = source
 	cfg.TargetLocale = target
 	cfg.Memory = NewProvider(tm)
 	cfg.TermRules = termRules
-	if fuzzyThreshold > 0 {
-		cfg.FuzzyThreshold = fuzzyThreshold
-	}
 	return tools.NewMemoryLeverageTool(cfg)
 }
 
@@ -61,7 +57,13 @@ func NewProvider(tm memory.ContentMemory) *Provider {
 
 var _ corememory.Provider = (*Provider)(nil)
 
-// Lookup answers what the corpus has approved for the request's content.
+// Lookup answers what the corpus has approved for the request's content, or
+// for a cosmetic edit of it.
+//
+// The corpus is asked the automatic question (memory.ReuseOptions): its exact
+// tiers, and the entries whose source has the same words. Of those, the first
+// whose target writes the source's text placeholders is the answer
+// (memory.FirstReusable).
 //
 // The two request forms reach the corpus differently, and deliberately. A block
 // is matched over its full Run sequence, so inline codes participate and the
@@ -70,11 +72,7 @@ var _ corememory.Provider = (*Provider)(nil)
 // is the flattened form, which is how an entry stored without codes can still
 // be found.
 func (p *Provider) Lookup(ctx context.Context, req corememory.Request) (corememory.Match, bool) {
-	opts := memory.LookupOptions{
-		MinScore:   float64(req.MinScore) / 100.0,
-		MaxResults: 1,
-		Point:      req.Point,
-	}
+	opts := memory.ReuseOptions(req.Point)
 	if req.Verbatim {
 		// Plain tier only: no entity adaptation, no structural generalization.
 		// A verbatim request wants the guarantee that one string does not
@@ -85,38 +83,44 @@ func (p *Provider) Lookup(ctx context.Context, req corememory.Request) (corememo
 	var (
 		matches []memory.Match
 		err     error
+		source  string // the request's content as flattened text
+		text    string // its text, as a placeholder written as text reads
 	)
 	switch {
 	case req.Block != nil:
 		matches, err = p.tm.Lookup(ctx, req.Block, req.Source, req.Target, opts)
+		source, text = model.FlattenRuns(req.Block.SourceRuns()), model.RunsText(req.Block.SourceRuns())
 	case req.Text != "":
 		matches, err = p.tm.LookupText(ctx, req.Text, req.Source, req.Target, opts)
+		source, text = req.Text, req.Text
 	default:
 		return corememory.Match{}, false
 	}
-	if err != nil || len(matches) == 0 {
+	if err != nil {
+		return corememory.Match{}, false
+	}
+	m, ok := memory.FirstReusable(matches, text, req.Target)
+	if !ok {
 		return corememory.Match{}, false
 	}
 
-	m := matches[0]
 	out := corememory.Match{
 		Score:     int(math.Round(m.Score * 100)),
 		Exact:     m.MatchType.IsExact(),
 		Ambiguous: m.Ambiguous,
+		// Classified here because this is the only place both sources are in
+		// hand: the content being translated, and the content the matched
+		// answer was approved for. An exact tier is none by construction, a
+		// generalized one included: its entity values differ and are adapted.
+		Edit: edit.None,
+	}
+	if !out.Exact {
+		out.Edit = edit.Classify(m.Entry.VariantText(req.Source), source)
 	}
 
 	if req.Block != nil {
 		out.TargetRuns = ApplyEntityAdaptations(m.Entry.Variant(req.Target), m.EntityAdaptations)
-		// Classified here because this is the only place both sources are in
-		// hand: the content being translated, and the content the matched
-		// answer was approved for. A caller sees a score and a target, and
-		// could never work it out.
-		out.Edit = edit.Classify(m.Entry.VariantText(req.Source), model.FlattenRuns(req.Block.SourceRuns()))
 	} else {
-		// The flattened path has no source to compare against — the corpus was
-		// asked by text and answers with a target — so it cannot classify, and
-		// the caller falls back to the score. That is the honest reason this
-		// path is the weaker one, and why the block form is preferred.
 		target := m.Entry.VariantText(req.Target)
 		if target == "" {
 			return corememory.Match{}, false

@@ -28,6 +28,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = pathResolve(__dirname, "../..");
 const WASM_DIR = join(REPO_ROOT, "web/static/wasm");
 const VERBOSE = !!process.env.VERBOSE;
+// The player seeds every lab under one directory and starts it over before
+// each lab (packages/kapi-learn/src/player/useLabSession.ts).
+const LEARN_ROOT = "/learn";
 
 const isTTY = process.stdout.isTTY;
 const c = {
@@ -128,9 +131,22 @@ interface Failure {
   output: string;
 }
 
+// startOver does what the player does before it seeds a lab
+// (useLabSession's seed): the engine forgets every project under LEARN_ROOT,
+// then the directory's files go. Labs on one sample are one project, so
+// without it a lab would start from the context an earlier lab read in, which
+// no reader of the player sees.
+async function startOver(): Promise<void> {
+  const failure = await (globalThis as any).kapiReset(LEARN_ROOT);
+  if (failure) throw new Error(`kapiReset ${LEARN_ROOT}: ${failure}`);
+  if (!mem.vol.exists(LEARN_ROOT)) return;
+  for (const name of mem.vol.readdir(LEARN_ROOT)) mem.vol.remove(`${LEARN_ROOT}/${name}`);
+}
+
 async function runLab(lab: Lab): Promise<Failure[]> {
   const failures: Failure[] = [];
-  const sandbox = `/learn/${lab.id}`;
+  const sandbox = `${LEARN_ROOT}/${lab.id}`;
+  await startOver();
   seed(lab, sandbox);
   const host = hostFor(sandbox);
   host.chdir(sandbox);

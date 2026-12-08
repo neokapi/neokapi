@@ -26,11 +26,13 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches/ patches/
 RUN corepack pnpm fetch
 
-# Workspace manifests for ctrl's dependency closure (ctrl → @neokapi/ui →
-# concept-ui, contract-types, editor-grid, kapi-format, status-views,
-# ui-primitives → neokapi-i18n); glob workspace members resolve only from the
-# dirs present here.
+# Workspace manifests for ctrl's dependency closure (every @neokapi package
+# reachable from bowrain-ctrl's dependencies); glob workspace members resolve
+# only from the dirs present here.
 COPY packages/concept-ui/package.json packages/concept-ui/
+COPY packages/reference-data/package.json packages/reference-data/
+COPY packages/project-screens/package.json packages/project-screens/
+COPY packages/bowrain-client/package.json packages/bowrain-client/
 COPY packages/context-atlas/package.json packages/context-atlas/
 COPY packages/context-explorer/package.json packages/context-explorer/
 COPY packages/contract-types/package.json packages/contract-types/
@@ -47,6 +49,9 @@ RUN corepack pnpm install --offline
 
 # Source for ctrl + its workspace deps (consumed from source via package exports).
 COPY packages/concept-ui/ packages/concept-ui/
+COPY packages/reference-data/ packages/reference-data/
+COPY packages/project-screens/ packages/project-screens/
+COPY packages/bowrain-client/ packages/bowrain-client/
 COPY packages/context-atlas/ packages/context-atlas/
 COPY packages/context-explorer/ packages/context-explorer/
 COPY packages/contract-types/ packages/contract-types/
@@ -57,6 +62,10 @@ COPY packages/status-views/ packages/status-views/
 COPY packages/ui/ packages/ui/
 COPY bowrain/packages/ui/ bowrain/packages/ui/
 COPY bowrain/apps/ctrl/ bowrain/apps/ctrl/
+# ctrl's vite.config imports ../../packages/app/neokapi-i18n.config.json, the
+# extract config shared with the web and desktop apps, so its hashes match the
+# catalog.
+COPY bowrain/packages/app/neokapi-i18n.config.json bowrain/packages/app/
 # The vite config imports the qps plugin from scripts/. It is skipped here
 # (CI=true): an image carries a qps dictionary only when the build context
 # already holds one (make bowrain-app-qps, bowrain-ctrl-qps, bowrain-pulse-qps).

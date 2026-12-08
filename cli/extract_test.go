@@ -52,9 +52,6 @@ func extractProjectFixture(t *testing.T, dir string, targetLanguages []model.Loc
 		Defaults: project.Defaults{
 			SourceLanguage:  "en-US",
 			TargetLanguages: targetLanguages,
-			Memory: project.MemoryDefaults{
-				FuzzyThreshold: 75,
-			},
 		},
 		Collections: []project.Collection{
 			{

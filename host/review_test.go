@@ -9,14 +9,17 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // writeReviewProject writes a project with a fully-translated nb target and a
 // gate that needs 50% reviewed, plus a bound (initially absent) .memory.json source.
+// It gets a data root of its own, so no other test's project shares its store.
 func writeReviewProject(t *testing.T) string {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	t.Setenv("KAPI_NO_PROJECT", "")
 	root := t.TempDir()
 	recipe := `version: v1
@@ -38,7 +41,7 @@ ship_gate: { translated: 100, established: 50 }
 }
 
 // writeMultiFileReviewProject writes a collection of two files whose block ids
-// collide — the ordinary shape of a prose collection, where every page carries
+// collide. That is the ordinary shape of a prose collection, where every page carries
 // its own title and its own opening paragraph, so the ids are unique inside a
 // file and repeat across the collection. Both files are fully translated into
 // nb; nothing is reviewed yet.
@@ -75,10 +78,9 @@ ship_gate: { translated: 100, established: 100 }
 //
 // A decision belongs to a (document, unit, locale), and a unit id is unique only
 // inside its document. Recorded against less, the second file's approval
-// overwrites the first's: `apply` reports every decision applied, the record
-// keeps one per id, and the file that lost its decision then reads as stale
-// against a source nobody edited — a locale that goes backwards for having been
-// reviewed, and cannot be recovered by reviewing it again.
+// overwrites the first's. `apply` reports every decision applied, the record
+// keeps one per id, and the file that lost its decision reads as stale against
+// a source nobody edited. Reviewing it again cannot recover it.
 func TestReview_MultiFileCollectionCommitsEveryDecision(t *testing.T) {
 	root := writeMultiFileReviewProject(t)
 	t.Chdir(root)
@@ -195,9 +197,9 @@ func TestReview_QueueListsUnreviewedUnits(t *testing.T) {
 }
 
 // TestReview_ApplyMemoryCorrectionIsRecycleNotReview drives the real `kapi apply` verb
-// and asserts the migrated boundary: a tm correction lands in the .memory.json as
-// RECYCLE leverage — it does NOT promote review coverage. Review state lives in
-// the project state store now (set by a decide through the change service), not the content memory.
+// and asserts the boundary: a content-memory correction lands in the .memory.json
+// as recycle leverage and leaves review coverage where it was. Review state lives
+// in the project state store (set by a decide through the change service).
 func TestReview_ApplyMemoryCorrectionIsRecycleNotReview(t *testing.T) {
 	root := writeReviewProject(t)
 	t.Chdir(root)
@@ -228,10 +230,9 @@ func TestReview_EmptyQueueWhenNothingTranslated(t *testing.T) {
 	}
 }
 
-// TestReview_EditAfterApprovalInvalidatesReview proves the state model's upgrade
-// over the old content-keyed .memory.json: an approval is bound to the targetHash of the
-// translation it blessed, so editing that translation drops the unit back below
-// the established rung — something the content-keyed content memory index could not express.
+// TestReview_EditAfterApprovalInvalidatesReview: an approval is bound to the
+// targetHash of the translation it blessed, so editing that translation drops
+// the unit back below the established rung.
 func TestReview_EditAfterApprovalInvalidatesReview(t *testing.T) {
 	root := writeReviewProject(t)
 	t.Chdir(root)
@@ -242,7 +243,7 @@ func TestReview_EditAfterApprovalInvalidatesReview(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, 50, nb.Pct["established"], "the approved unit is established")
 
-	// Edit the approved translation — the decision no longer blesses this text.
+	// Edit the approved translation. The decision no longer blesses this text.
 	require.NoError(t, os.WriteFile(filepath.Join(root, "nb.json"),
 		[]byte(`{"a":"Eple-EDITED","b":"Banan"}`), 0o644))
 	nb2, ok := localeCoverage(runStatusJSON(t), "nb")

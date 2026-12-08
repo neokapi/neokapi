@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/edit"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
@@ -19,11 +20,13 @@ import (
 // because the real provider does: one interface, and "cannot answer" is a
 // return value rather than a missing method.
 type mockMemoryProvider struct {
-	exact map[string]string     // source -> translation
-	fuzzy map[string]fuzzyMatch // source -> {translation, score}
+	exact    map[string]string        // source -> translation
+	cosmetic map[string]cosmeticMatch // source -> {translation, score}
 }
 
-type fuzzyMatch struct {
+// cosmeticMatch is an answer approved for a cosmetic edit of the source, and
+// the score a similarity measure would give it.
+type cosmeticMatch struct {
 	translation string
 	score       int
 }
@@ -41,20 +44,17 @@ func (m *mockMemoryProvider) Lookup(_ context.Context, req corememory.Request) (
 			TargetRuns: []model.Run{{Text: &model.TextRun{Text: translation}}},
 			Score:      100,
 			Exact:      true,
+			Edit:       edit.None,
 		}, true
 	}
-	// A verbatim request wants the same content or nothing; the fuzzy table is
-	// not an answer to it.
-	if req.Verbatim || req.MinScore >= 100 {
-		return corememory.Match{}, false
-	}
-	match, ok := m.fuzzy[key]
-	if !ok || match.score < req.MinScore {
+	match, ok := m.cosmetic[key]
+	if !ok {
 		return corememory.Match{}, false
 	}
 	return corememory.Match{
 		TargetRuns: []model.Run{{Text: &model.TextRun{Text: match.translation}}},
 		Score:      match.score,
+		Edit:       edit.Cosmetic,
 	}, true
 }
 
@@ -67,10 +67,10 @@ var _ corememory.Provider = (*mockMemoryProvider)(nil)
 func TestMemoryLeverageTool(t *testing.T) {
 	t.Parallel()
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         corememory.NullProvider{},
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       corememory.NullProvider{},
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -86,10 +86,10 @@ func TestMemoryLeverageToolExactMatch(t *testing.T) {
 		},
 	}
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         provider,
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -130,12 +130,12 @@ func TestMemoryLeverageToolStampsGovernance(t *testing.T) {
 		exact: map[string]string{"Hello world": "Bonjour le monde"},
 	}
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         provider,
-		Profile:        &profile.VoiceProfile{ID: "end-user-help", Name: "End-user help", Version: 7},
-		TermRules:      []profile.TermRule{{Term: "cart", Replacement: "panier"}},
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
+		Profile:      &profile.VoiceProfile{ID: "end-user-help", Name: "End-user help", Version: 7},
+		TermRules:    []profile.TermRule{{Term: "cart", Replacement: "panier"}},
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -151,18 +151,20 @@ func TestMemoryLeverageToolStampsGovernance(t *testing.T) {
 	assert.NotEmpty(t, tgt.Origin.ContextFingerprint)
 }
 
-func TestMemoryLeverageToolFuzzyMatch(t *testing.T) {
+// TestMemoryLeverageToolCosmeticEdit: an answer approved for a cosmetic edit
+// of the source fills however low it scores.
+func TestMemoryLeverageToolCosmeticEdit(t *testing.T) {
 	t.Parallel()
 	provider := &mockMemoryProvider{
-		fuzzy: map[string]fuzzyMatch{
+		cosmetic: map[string]cosmeticMatch{
 			"Hello world": {translation: "Bonjour monde", score: 85},
 		},
 	}
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         provider,
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -175,17 +177,17 @@ func TestMemoryLeverageToolFuzzyMatch(t *testing.T) {
 	tm, ok := model.AnnoAs[*tools.MemoryMatchAnnotation](resultBlock, string(model.AnnoMemoryMatch))
 	require.True(t, ok)
 	assert.Equal(t, 85, tm.Score)
-	assert.Equal(t, "fuzzy", tm.Type)
+	assert.Equal(t, "cosmetic", tm.Type)
 }
 
 func TestMemoryLeverageToolNoMatch(t *testing.T) {
 	t.Parallel()
 	provider := &mockMemoryProvider{}
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         provider,
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -199,21 +201,21 @@ func TestMemoryLeverageToolNoMatch(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestMemoryLeverageToolExactOverFuzzy(t *testing.T) {
+func TestMemoryLeverageToolExactOverCosmetic(t *testing.T) {
 	t.Parallel()
 	provider := &mockMemoryProvider{
 		exact: map[string]string{
 			"Hello world": "Bonjour le monde",
 		},
-		fuzzy: map[string]fuzzyMatch{
+		cosmetic: map[string]cosmeticMatch{
 			"Hello world": {translation: "Bonjour monde", score: 85},
 		},
 	}
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         provider,
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -233,10 +235,10 @@ func TestMemoryLeverageToolExactOverFuzzy(t *testing.T) {
 func TestMemoryLeverageToolNullProvider(t *testing.T) {
 	t.Parallel()
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         corememory.NullProvider{},
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       corememory.NullProvider{},
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -256,10 +258,10 @@ func TestMemoryLeverageToolSkipsNonTranslatable(t *testing.T) {
 		},
 	}
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         provider,
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -280,10 +282,10 @@ func TestMemoryLeverageToolEmptySource(t *testing.T) {
 		},
 	}
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale:   model.LocaleFrench,
-		SourceLocale:   model.LocaleEnglish,
-		FuzzyThreshold: 70,
-		Memory:         provider,
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -316,17 +318,10 @@ func TestMemoryLeverageConfigValidation(t *testing.T) {
 			errMsg:  "Memory",
 		},
 		{
-			name:    "threshold out of range",
-			cfg:     tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, Memory: corememory.NullProvider{}, FuzzyThreshold: 101},
-			wantErr: true,
-			errMsg:  "FuzzyThreshold",
-		},
-		{
 			name: "valid config",
 			cfg: tools.MemoryLeverageConfig{
-				TargetLocale:   model.LocaleFrench,
-				Memory:         corememory.NullProvider{},
-				FuzzyThreshold: 80,
+				TargetLocale: model.LocaleFrench,
+				Memory:       corememory.NullProvider{},
 			},
 		},
 	}
@@ -378,7 +373,7 @@ func TestMemoryLeverageSegmentedSkipsTheContentBetweenSegments(t *testing.T) {
 		"First.":  "Premier.",
 		"Second.": "Second.",
 	}}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	block := model.NewRunsBlock("tu1", []model.Run{model.TextR("First."), model.TextR(" "), model.TextR("Second.")})
@@ -403,7 +398,7 @@ func TestMemoryLeverageSegmentedAllExact(t *testing.T) {
 		seg1Src:    "Bonjour le monde. ",
 		"Goodbye.": "Au revoir.",
 	}}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	block := segBlock("tu1", "Hello world. ", "Goodbye.")
@@ -463,13 +458,13 @@ func segAlt(b *model.Block, idx int) *model.AltTranslation {
 	return nil
 }
 
-func TestMemoryLeverageSegmentedMixedExactFuzzy(t *testing.T) {
+func TestMemoryLeverageSegmentedMixedExactCosmetic(t *testing.T) {
 	t.Parallel()
 	provider := &mockMemoryProvider{
-		exact: map[string]string{seg1Src: "Bonjour le monde. "},
-		fuzzy: map[string]fuzzyMatch{"Goodbye.": {translation: "Au revoir.", score: 80}},
+		exact:    map[string]string{seg1Src: "Bonjour le monde. "},
+		cosmetic: map[string]cosmeticMatch{"Goodbye.": {translation: "Au revoir.", score: 80}},
 	}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	block := segBlock("tu1", "Hello world. ", "Goodbye.")
@@ -481,7 +476,7 @@ func TestMemoryLeverageSegmentedMixedExactFuzzy(t *testing.T) {
 	tm, ok := model.AnnoAs[*tools.MemoryMatchAnnotation](rb, string(model.AnnoMemoryMatch))
 	require.True(t, ok)
 	assert.Equal(t, 80, tm.Score)
-	assert.Equal(t, "segmented-fuzzy", tm.Type)
+	assert.Equal(t, "segmented-cosmetic", tm.Type)
 	assert.Equal(t, "2/2", tm.SegmentMatches)
 	fr, ok := rb.Edition(model.Variant(model.LocaleFrench))
 	require.True(t, ok)
@@ -497,7 +492,7 @@ func TestMemoryLeverageSegmentedPartialNoFill(t *testing.T) {
 	t.Parallel()
 	// Only the first sentence is in the content memory; the second misses entirely.
 	provider := &mockMemoryProvider{exact: map[string]string{seg1Src: "Bonjour le monde. "}}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	block := segBlock("tu1", "Hello world. ", "Goodbye.")
@@ -583,7 +578,7 @@ func TestMemoryLeverageBlockAwareRunsFill(t *testing.T) {
 		match: corememory.Match{TargetRuns: iconTargetRuns(), Score: 100, Exact: true},
 		found: true,
 	}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: iconBlock("tu1")})
@@ -618,7 +613,7 @@ func TestMemoryLeverageAsksFromWhereItIs(t *testing.T) {
 	at := memory.NewPoint("neokapi", "cli", "neokapi-cli")
 	cfg := &tools.MemoryLeverageConfig{
 		TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish,
-		FuzzyThreshold: 70, Memory: provider, Point: at,
+		FillTarget: true, Memory: provider, Point: at,
 	}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -636,7 +631,7 @@ func TestMemoryLeverageBlockAwareAmbiguousSkips(t *testing.T) {
 		match: corememory.Match{TargetRuns: iconTargetRuns(), Score: 99, Exact: true, Ambiguous: true},
 		found: true,
 	}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: iconBlock("tu1")})
@@ -651,9 +646,9 @@ func TestMemoryLeverageBlockAwareAmbiguousSkips(t *testing.T) {
 	assert.Equal(t, 99, tm.Score)
 }
 
-// TestMemoryLeverageBlockAwareSubThresholdFallsThrough: a block match below
-// the fill threshold is recorded, then the differently-keyed text path
-// still runs and can fill from a legacy plain-text entry. The block is
+// TestTMLeverageBlockAwareSubThresholdFallsThrough: a block match its provider
+// did not classify is recorded and not filled, then the differently-keyed text
+// path still runs and can fill from a legacy plain-text entry. The block is
 // code-free, so the text path's flat fill loses nothing.
 func TestTMLeverageBlockAwareSubThresholdFallsThrough(t *testing.T) {
 	t.Parallel()
@@ -662,7 +657,7 @@ func TestTMLeverageBlockAwareSubThresholdFallsThrough(t *testing.T) {
 		match: corememory.Match{TargetRuns: []model.Run{{Text: &model.TextRun{Text: "Installation"}}}, Score: 80, Exact: false},
 		found: true,
 	}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, FillTarget: true, FillTargetThreshold: 95, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: plainBlock("tu1", "Install")})
@@ -693,7 +688,7 @@ func TestMemoryLeverageBlockAwareIncompatibleCodes(t *testing.T) {
 		match: corememory.Match{TargetRuns: foreign, Score: 100, Exact: true},
 		found: true,
 	}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: plainBlock("tu1", "Install")})
@@ -779,12 +774,10 @@ func TestTMLeverageNeverFillsLossyMatch(t *testing.T) {
 				provider.found = true
 			}
 			cfg := &tools.MemoryLeverageConfig{
-				TargetLocale:        model.LocaleID("nb"),
-				SourceLocale:        model.LocaleEnglish,
-				FuzzyThreshold:      70,
-				FillTarget:          true,
-				FillTargetThreshold: 95,
-				Memory:              provider,
+				TargetLocale: model.LocaleID("nb"),
+				SourceLocale: model.LocaleEnglish,
+				FillTarget:   true,
+				Memory:       provider,
 			}
 			tl := tools.NewMemoryLeverageTool(cfg)
 
@@ -820,7 +813,7 @@ func TestTMLeverageSegmentedFillRejectsCodeLoss(t *testing.T) {
 		seg1Src:    "Hei verden. ",
 		"Goodbye.": "Farvel.",
 	}}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleID("nb"), SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleID("nb"), SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	block := segBlock("tu1", seg1Src, "Goodbye.")
@@ -845,7 +838,7 @@ func TestMemoryLeverageBlockAwareCloneIsolation(t *testing.T) {
 		match: corememory.Match{TargetRuns: stored, Score: 100, Exact: true},
 		found: true,
 	}
-	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider}
+	cfg := &tools.MemoryLeverageConfig{TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider}
 	tl := tools.NewMemoryLeverageTool(cfg)
 
 	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: iconBlock("tu1")})
@@ -913,10 +906,10 @@ func TestMemoryLeverageLookupsReceiveTheRunContext(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			tl := tools.NewMemoryLeverageTool(&tools.MemoryLeverageConfig{
-				TargetLocale:   model.LocaleFrench,
-				SourceLocale:   model.LocaleEnglish,
-				FuzzyThreshold: 70,
-				Memory:         tc.provider,
+				TargetLocale: model.LocaleFrench,
+				SourceLocale: model.LocaleEnglish,
+				FillTarget:   true,
+				Memory:       tc.provider,
 			})
 
 			ctx, cancel := context.WithCancel(context.Background())

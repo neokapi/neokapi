@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T22:33:07Z",
+  "generatedAt": "2026-12-08T08:21:39Z",
   "commands": [
     {
       "id": "add",
@@ -3965,27 +3965,15 @@
         },
         {
           "name": "fill-target",
-          "usage": "Copy the best translation candidate into the target content",
+          "usage": "Copy an exact match or a cosmetic edit of an approved source into the target content",
           "default": "true",
           "type": "bool"
-        },
-        {
-          "name": "fill-target-threshold",
-          "usage": "Minimum match score required to fill the target (100 = exact only)",
-          "default": "95",
-          "type": "int"
         },
         {
           "name": "format",
           "shorthand": "f",
           "usage": "override input format detection",
           "type": "string"
-        },
-        {
-          "name": "fuzzy-threshold",
-          "usage": "Minimum score for a match; the fuzzy path below 100 is retiring",
-          "default": "70",
-          "type": "int"
         },
         {
           "name": "json",

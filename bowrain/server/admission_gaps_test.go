@@ -26,18 +26,9 @@ var matrixGaps = map[string]matrixGap{
 	"L1.keep/tool-token/own-project/local":                  {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
 	"L1.keep/tool-token/workspace/local":                    {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
 	"L2.term/tool-token/own-project/local":                  {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
-	"S11.promote-rule/narrowed-token/workspace/postgres":    {prAdmit, "the MCP endpoint authenticates OAuth bearer tokens only, so an API token's call never reaches admission"},
-	"S11.promote-rule/tool-token/workspace/postgres":        {prAdmit, "the MCP endpoint authenticates OAuth bearer tokens only, so an API token's call never reaches admission"},
-	"S11.term-add/narrowed-token/workspace/postgres":        {prAdmit, "the MCP endpoint authenticates OAuth bearer tokens only, so an API token's call never reaches admission"},
-	"S11.term-add/tool-token/workspace/postgres":            {prAdmit, "the MCP endpoint authenticates OAuth bearer tokens only, so an API token's call never reaches admission"},
 	"S12.loosen/narrowed-token/own-project/postgres":        {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
 	"S12.loosen/translator/own-project/postgres":            {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
 	"S12.tighten/narrowed-token/own-project/postgres":       {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
-	"S2.ledger/narrowed-token/another-project/postgres":     {prAdmit, "the commit route needs manage_files for the push's content, which a token scoped to translate lacks, before admission judges the part"},
-	"S2.ledger/narrowed-token/own-project/postgres":         {prAdmit, "the commit route needs manage_files for the push's content, which a token scoped to translate lacks, before admission judges the part"},
-	"S3.terms/narrowed-token/another-project/postgres":      {prAdmit, "the commit route needs manage_files for the push's content, which a token scoped to translate lacks, before admission judges the part"},
-	"S3.terms/narrowed-token/own-project/postgres":          {prAdmit, "the commit route needs manage_files for the push's content, which a token scoped to translate lacks, before admission judges the part"},
-	"S3.terms/narrowed-token/workspace/postgres":            {prAdmit, "the commit route needs manage_files for the push's content, which a token scoped to translate lacks, before admission judges the part"},
 	"S4.governance/manager/another-project/postgres":        {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
 	"S4.governance/narrowed-token/another-project/postgres": {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
 	"S4.governance/narrowed-token/own-project/postgres":     {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
@@ -48,4 +39,4 @@ var matrixGaps = map[string]matrixGap{
 // matrixGapCeiling is the size of matrixGaps. It only falls
 // (TestAdmissionMatrix_GapListOnlyShrinks): raising it lists a failing cell
 // instead of fixing it, which is a loosened check.
-const matrixGapCeiling = 37
+const matrixGapCeiling = 28

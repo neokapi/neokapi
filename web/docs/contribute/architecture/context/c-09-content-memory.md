@@ -128,12 +128,6 @@ There is no fuzzy search in an automatic loop. Similarity ranking answers
 text, in these words, been approved before*. The exact and cosmetic keys answer
 that by indexed lookup, a batch of pending blocks at a time.
 
-:::note[Decided, not yet built]
-Local kapi's `recycle` still finds cosmetic candidates through the fuzzy lookup,
-fills sub-exact matches on its text and segment paths by score, and checks
-placeholder parity only on the hosted venue. Tracked in #4057.
-:::
-
 ### Where an answer was approved
 
 A project can answer one source string more than once, and both answers can be

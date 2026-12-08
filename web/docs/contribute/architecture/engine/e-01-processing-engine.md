@@ -335,7 +335,7 @@ metadata:
 spec:
   steps:
     - tool: recycle
-      config: { fuzzy_threshold: 75 }
+      config: { fill_if_target_is_empty: true }
     - tool: translate
       config: { provider: anthropic }
     - tool: qa

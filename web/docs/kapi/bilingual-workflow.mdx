@@ -70,8 +70,10 @@ The content memory participates on both sides of the round-trip:
 />
 
 - **Memory pre-fill on extract**: every segment is looked up against the
-  project's memory first. Exact matches land pre-filled as `state="translated"`;
-  fuzzy matches above the recipe's `memory.fuzzy_threshold` land as fuzzy.
+  project's memory first. Exact matches land pre-filled as `state="translated"`.
+  A cosmetic edit of an approved source (the same words, differing only in
+  punctuation, case or spacing) lands pre-filled and flagged for review. A
+  near match for different words is not pre-filled.
 - **Memory absorb on merge**: every accepted target becomes an entry in the
   project's memory, with provenance (batch id, source path, content hash,
   filename) that `kapi memory audit --batch <id>` can trace back later.
@@ -99,14 +101,12 @@ defaults:
   target_languages: [fr-FR, de-DE, es-ES]
   merge:
     conflict_policy: translator-wins # | existing-wins | newest-wins
-  memory:
-    fuzzy_threshold: 75 # percent; 0..100
 collections:
   - path: src/locales/en/*.json
     target: src/locales/{lang}
 ```
 
-The `merge`, `memory`, and (opt-in) `segmentation` sections are optional; details on
+The `merge` and (opt-in) `segmentation` sections are optional; details on
 the [project file reference](/reference/project-file). Seed the memory from an
 existing corpus if you have one: `kapi memory import ./corporate-en-fr.memory.json`.
 

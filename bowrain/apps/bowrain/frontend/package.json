@@ -30,7 +30,7 @@
     "@wailsio/runtime": "^3.1.0",
     "@xyflow/react": "13.0.3",
     "lexical": "^0.54.0",
-    "lucide-react": "^1.82.0",
+    "lucide-react": "^1.87.0",
     "posthog-js": "^1.455.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

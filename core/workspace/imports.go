@@ -33,17 +33,13 @@ CREATE TABLE IF NOT EXISTS workspace_context_imports (
 // workspace, and the bytes it held when it was read, or a pass that ran over
 // the checkout (Path).
 //
-// The rows an import writes are shared: a project's terms, voice profiles,
-// content memory and recorded decisions live in the workspace, and every
-// checkout of that project reads the same ones. The stamp lives beside them for
-// that reason. Keeping it in the checkout instead would let one clone's import
-// decide that another clone's file has already been read, which is how a second
-// branch's wording went missing (#2918).
+// The rows an import writes live in the workspace, shared by every checkout of
+// the project, so the stamp lives beside them (#2918).
 //
-// The project and the checkout are both part of the key. Two clones of one
-// project each read their own files once and neither skips the other's, and a
-// checkout whose recipe comes to name a different project reads its files into
-// that project's store rather than skipping them.
+// The project and the checkout are both part of the key. A clone reads a file
+// whose bytes it has not read, unless they are the bytes the project last took
+// in from that path (LastContextImports). A checkout whose recipe comes to name
+// a different project reads its files into that project's store.
 type ContextImportStamp struct {
 	// Project is the project whose store the file was read into.
 	Project ProjectKey
@@ -165,4 +161,54 @@ func importTableExists(ctx context.Context, db *storage.DB) bool {
 	err := db.QueryRowContext(ctx,
 		`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'workspace_context_imports'`).Scan(&name)
 	return err == nil && name != ""
+}
+
+// LastContextImports reports, for each file one project's checkouts have read,
+// the stamp of the most recent read by any checkout, in path order. That stamp
+// names the bytes the project's store last took in from the file.
+//
+// An import compares a file with it as well as with its own checkout's stamp.
+// Two clones holding the same bytes then read them once between them, and a
+// profile or concept edited in the store since stays as edited until a
+// checkout brings the file different bytes.
+func (w *Workspace) LastContextImports(ctx context.Context, project ProjectKey) ([]ContextImportStamp, error) {
+	db, err := w.imports()
+	if err != nil {
+		return nil, err
+	}
+	if w.backend.Describe().ReadOnly && !importTableExists(ctx, db) {
+		return nil, nil
+	}
+	rows, err := db.QueryContext(ctx, `
+SELECT project, checkout, path, digest, read_at FROM workspace_context_imports
+WHERE project = ? ORDER BY path, checkout`, string(project))
+	if err != nil {
+		return nil, fmt.Errorf("workspace: list import stamps: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []ContextImportStamp
+	for rows.Next() {
+		var (
+			s    ContextImportStamp
+			key  string
+			read string
+		)
+		if err := rows.Scan(&key, &s.Checkout, &s.Path, &s.Digest, &read); err != nil {
+			return nil, fmt.Errorf("workspace: list import stamps: %w", err)
+		}
+		s.Project = ProjectKey(key)
+		s.At = parseSessionTime(read)
+		if n := len(out); n > 0 && out[n-1].Path == s.Path {
+			if s.At.After(out[n-1].At) {
+				out[n-1] = s
+			}
+			continue
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("workspace: list import stamps: %w", err)
+	}
+	return out, nil
 }

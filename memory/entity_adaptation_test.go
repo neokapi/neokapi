@@ -188,7 +188,7 @@ func TestLeverageAdaptsTheEntityAndNothingElse(t *testing.T) {
 				lookup := slices.Clone(tc.lookup)
 				lookup[2] = txt(fmt.Sprintf(" in Acmeville %d.", i))
 				p := leverage.NewProvider(tm)
-				got, ok := p.Lookup(t.Context(), corememory.Request{Block: lookupOrgs(lookup...), Source: model.LocaleEnglish, Target: model.LocaleFrench, MinScore: 50})
+				got, ok := p.Lookup(t.Context(), corememory.Request{Block: lookupOrgs(lookup...), Source: model.LocaleEnglish, Target: model.LocaleFrench})
 				require.True(t, ok)
 				assert.Equal(t, string(model.CanonicalRunsJSON(tc.want)), string(model.CanonicalRunsJSON(got.TargetRuns)))
 			})

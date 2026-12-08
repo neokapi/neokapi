@@ -141,17 +141,15 @@ test.describe("Context explorer", () => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}/context/explorer?project=${projectId}&view=focus`);
 
-    // No node: the project map is the page, a tile per point holding blocks.
-    const tile = page.getByTestId("map-tile").first();
+    // No node: the project map is the page. It groups the files by the first
+    // axis that splits them, and a project of one file splits on none, so the
+    // map holds a tile per file and a tap opens that file's page.
+    const tile = page.getByTestId("map-tile").filter({ hasText: "about-us.html" });
     await expect(tile).toBeVisible({ timeout: 15000 });
     await tile.click();
-    await expect(page).toHaveURL(/node=point/, { timeout: 10000 });
-
-    // The point's page lists its files; a file's page lists its blocks.
-    const file = page.getByRole("button", { name: /about-us\.html/ });
-    await expect(file).toBeVisible({ timeout: 15000 });
-    await file.click();
     await expect(page).toHaveURL(/node=document/, { timeout: 10000 });
+
+    // A file's page lists its blocks.
 
     const row = page.locator('[data-relation="holds"] [data-testid="shelf-row"]').first();
     await expect(row).toBeVisible({ timeout: 15000 });
