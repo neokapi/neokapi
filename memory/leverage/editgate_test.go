@@ -15,9 +15,10 @@ import (
 // The gate, end to end through the real matcher and the real provider.
 //
 // The classifier is unit-tested next to itself; what this proves is that the
-// verdict survives the round trip: a block whose meaning was inverted arrives
-// at the fill decision marked substantive even though it scores 94, and a block
-// that gained a full stop arrives cosmetic even though it scores 91.
+// verdict survives the round trip. A block that gained a full stop is answered
+// as a cosmetic edit though it scores 91, and a block whose meaning was
+// inverted gets no answer at all though it scores 94: the provider asks the
+// corpus for exact matches and cosmetic edits only.
 //
 // Those two numbers are the whole argument. Ranked by score the inversion looks
 // like the better match, so any single fill floor between them fills the
@@ -30,6 +31,11 @@ const (
 
 func providerWith(t *testing.T, source, target string) *leverage.Provider {
 	t.Helper()
+	return leverage.NewProvider(storeWith(t, source, target))
+}
+
+func storeWith(t *testing.T, source, target string) *memory.InMemoryStore {
+	t.Helper()
 	tm := memory.NewInMemoryStore()
 	require.NoError(t, tm.Add(t.Context(), memory.Entry{
 		ID:          "approved",
@@ -39,7 +45,7 @@ func providerWith(t *testing.T, source, target string) *leverage.Provider {
 			"nb": {{Text: &model.TextRun{Text: target}}},
 		},
 	}))
-	return leverage.NewProvider(tm)
+	return tm
 }
 
 func blockOf(text string) *model.Block {
@@ -85,10 +91,13 @@ func TestLookupBlockClassifiesTheEdit(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := providerWith(t, tt.source, longTarget)
-			m, ok := p.Lookup(t.Context(), corememory.Request{Block: blockOf(tt.current), Source: "en", Target: "nb", MinScore: 1})
-			require.True(t, ok, "the corpus holds a match to classify")
+			m, ok := p.Lookup(t.Context(), corememory.Request{Block: blockOf(tt.current), Source: "en", Target: "nb"})
+			if !tt.want.SafeToFill() {
+				assert.False(t, ok, "a substantive edit has no answer to fill from")
+				return
+			}
+			require.True(t, ok, "the corpus holds an answer for these words")
 			assert.Equal(t, tt.want, m.Edit)
-			assert.Equal(t, tt.want.SafeToFill(), m.Edit.SafeToFill())
 		})
 	}
 }
@@ -99,16 +108,25 @@ func TestLookupBlockClassifiesTheEdit(t *testing.T) {
 func TestTheDangerousMatchOutscoresTheHarmlessOne(t *testing.T) {
 	t.Parallel()
 
-	negation := providerWith(t, longSource, longTarget)
-	nm, ok := negation.Lookup(t.Context(), corememory.Request{Block: blockOf("You must not accept the terms before we can activate your account"), Source: "en", Target: "nb", MinScore: 1})
-	require.True(t, ok)
+	// The scores are what a similarity search a person starts would show.
+	search := memory.LookupOptions{MinScore: 0.01, MaxResults: 1}
+	negationText := "You must not accept the terms before we can activate your account"
+	negation := storeWith(t, longSource, longTarget)
+	nm, err := negation.Lookup(t.Context(), blockOf(negationText), "en", "nb", search)
+	require.NoError(t, err)
+	require.Len(t, nm, 1)
 
-	fullStop := providerWith(t, "Get started", "Kom i gang")
-	fm, ok := fullStop.Lookup(t.Context(), corememory.Request{Block: blockOf("Get started."), Source: "en", Target: "nb", MinScore: 1})
-	require.True(t, ok)
+	fullStop := storeWith(t, "Get started", "Kom i gang")
+	fm, err := fullStop.Lookup(t.Context(), blockOf("Get started."), "en", "nb", search)
+	require.NoError(t, err)
+	require.Len(t, fm, 1)
 
-	assert.Greater(t, nm.Score, fm.Score,
+	assert.Greater(t, nm[0].Score, fm[0].Score,
 		"the percentage ranks the meaning inversion above the full stop")
-	assert.False(t, nm.Edit.SafeToFill(), "and the classification does not")
-	assert.True(t, fm.Edit.SafeToFill())
+
+	_, ok := leverage.NewProvider(negation).Lookup(t.Context(), corememory.Request{Block: blockOf(negationText), Source: "en", Target: "nb"})
+	assert.False(t, ok, "and an automatic fill gets no answer for the inversion")
+	m, ok := leverage.NewProvider(fullStop).Lookup(t.Context(), corememory.Request{Block: blockOf("Get started."), Source: "en", Target: "nb"})
+	require.True(t, ok)
+	assert.Equal(t, edit.Cosmetic, m.Edit, "and the full stop as a cosmetic edit")
 }

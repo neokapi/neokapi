@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
@@ -42,9 +43,12 @@ const (
 // when the deck holds one.
 var deckKindOrder = []string{deckKindVoiceRule, deckKindConcept, deckKindTermRule, deckKindNote}
 
-// The actions a context card offers.
+// The actions a context card offers. Edit is offered beside keep on a card
+// whose wording the reviewer may change as they keep it: the decision is a
+// keep that carries the reviewer's wording in text.
 const (
 	deckActionKeep   = "keep"
+	deckActionEdit   = "edit"
 	deckActionReject = "reject"
 	deckActionLater  = "later"
 )
@@ -52,6 +56,9 @@ const (
 // contextDeckCard is one context item waiting for a person to review it at
 // its current revision.
 type contextDeckCard struct {
+	// decides reports that the reader's keep takes effect: the reader holds
+	// what the card's kind needs, at its coordinates.
+	decides  bool
 	Item     contextop.ItemRef `json:"item"`
 	Kind     string            `json:"kind"`
 	Revision string            `json:"revision"`
@@ -332,7 +339,12 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // the reviewer wrote by hand, or one no record names an author for, needs
 // another person, unless the reviewer is the workspace's only one
 // (solo_owner).
-func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound bool) {
+//
+// A card whose decision is recorded in the log (suggests) offers its
+// decisions to any reader who may write to the project: admission keeps a
+// decision its reader may not make as a suggestion. Any other card offers
+// them only to a reader who holds need where the card reaches.
+func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
 	switch {
 	case card.Author.AgentAuthored:
 		card.Basis = contextop.BasisAgentAuthored
@@ -353,15 +365,33 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 		card.Basis = contextop.BasisPeer
 	}
 	card.Actions = []string{}
-	if bound && rv.perms.Has(need) && reaches {
+	card.decides = rv.perms.Has(need) && reaches
+	offered := card.decides || (suggests && rv.perms&admission.WritePermission != 0)
+	if bound && offered {
 		if card.Basis != "" && card.Status != string(contextop.StatusContested) {
 			card.Actions = append(card.Actions, deckActionKeep)
+			if card.editable() {
+				card.Actions = append(card.Actions, deckActionEdit)
+			}
 		}
 		if card.Kind != deckKindVoiceRule {
 			card.Actions = append(card.Actions, deckActionReject)
 		}
 	}
 	card.Actions = append(card.Actions, deckActionLater)
+}
+
+// editable reports whether a keep of the card may carry the reviewer's own
+// wording: a proposed target term, or a suggested term rule's replacement,
+// which the keep records as an edit of the rule (rulesview.EditSubject).
+func (card *contextDeckCard) editable() bool {
+	switch card.Kind {
+	case deckKindTermTranslation:
+		return true
+	case deckKindTermRule:
+		return card.Status == string(contextop.StatusSuggested) && card.Term != nil && card.Term.Replacement != ""
+	}
+	return false
 }
 
 // pendingContext deals the project's context items no attestation covers at
@@ -425,7 +455,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		default:
 			continue
 		}
-		card.judge(rv, governingPermission(r.Subject.Kind), rv.reach.Unconstrained() || rv.reach.Reaches(r.Scope.Coordinates), bound)
+		card.judge(rv, governingPermission(r.Subject.Kind), rv.reach.Unconstrained() || rv.reach.Reaches(r.Scope.Coordinates), bound, true)
 		cards = append(cards, card)
 	}
 
@@ -436,7 +466,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		return nil, err
 	}
 	for i := range concepts {
-		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound)
+		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
 		concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
 	}
 	cards = append(cards, concepts...)
@@ -444,7 +474,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		if !rv.mayReviewLanguage(tr.Language) {
 			continue
 		}
-		tr.judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound)
+		tr.judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
 		cards = append(cards, tr)
 	}
 
@@ -453,7 +483,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		return nil, err
 	}
 	for i := range voice {
-		voice[i].judge(rv, platauth.PermManageVoice, rv.reach.Unconstrained(), bound)
+		voice[i].judge(rv, platauth.PermManageVoice, rv.reach.Unconstrained(), bound, false)
 		if voice[i].Origin == nil {
 			voice[i].Origin = voiceOrigin(origins, voice[i])
 		}

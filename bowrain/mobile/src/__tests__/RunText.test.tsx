@@ -78,4 +78,48 @@ describe("RunText", () => {
       ["placeholder", "break", undefined],
     ]);
   });
+
+  // The ListCapRow draft: the model wrote <x id="1"/> where the placeholder's
+  // tag is <x id="1/"/>, and each became an opening with no closing. Each is a
+  // code of its own, and no text after it is marked as inside a pair.
+  it("draws an opening with no closing as a code and marks no text after it", async () => {
+    const runs: Run[] = [
+      { text: "Viser de første " },
+      { pcOpen: { id: "1", type: "", data: "", equiv: "" } },
+      { text: " av " },
+      { pcOpen: { id: "2", type: "", data: "", equiv: "" } },
+      { text: "\n\nWait, let me re-check." },
+    ];
+    await render(<RunText runs={runs} testID="runs" />);
+    expect(screen.getAllByTestId("run-chip")).toHaveLength(2);
+    expect(screen.queryAllByTestId("run-in-pair")).toHaveLength(0);
+    expect(JSON.stringify(screen.toJSON())).not.toContain("decoration-dotted");
+  });
+
+  it("marks the words of a matched pair only, never its spaces or line breaks", async () => {
+    const runs: Run[] = [
+      { text: "Read " },
+      { pcOpen: { id: "1", type: "link:hyperlink", data: "<a>", equiv: "" } },
+      { text: "the guide\nnow " },
+      { pcClose: { id: "1", type: "link:hyperlink", data: "</a>" } },
+      { text: "please" },
+    ];
+    await render(<RunText runs={runs} testID="runs" />);
+    const marked = screen.getAllByTestId("run-in-pair").map((n) => n.props.children);
+    expect(marked).toEqual(["the", "guide", "now"]);
+    expect(JSON.stringify(screen.toJSON())).toContain("decoration-dotted");
+    expect(screen.getByTestId("runs")).toHaveTextContent("Read the guide now please");
+  });
+
+  it("ends the line at a line-break code", async () => {
+    const runs: Run[] = [
+      { text: "First" },
+      { ph: { id: "1", type: "struct:break", data: "<br/>", equiv: "\n" } },
+      { text: "Second" },
+    ];
+    await render(<RunText runs={runs} testID="runs" />);
+    // The break chip is followed by a line end, so Second starts a line.
+    const tree = JSON.stringify(screen.toJSON());
+    expect(tree).toMatch(/"line break"\][^"]*"\\n"/s);
+  });
 });

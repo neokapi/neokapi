@@ -115,7 +115,46 @@
       "same_document",
       "sits_at",
       "uses_term"
-    ]
+    ],
+    "block_terms": [
+      "c-memory"
+    ],
+    "slice_blocks": {
+      "fjordline": 4
+    },
+    "slice_axes": [
+      "brand:category",
+      "product:category",
+      "channel:category",
+      "market:geo",
+      "collection:structure",
+      "file:structure"
+    ],
+    "market_blocks": {
+      "de": 3,
+      "no": 4
+    },
+    "market_places": {
+      "de": "Germany",
+      "no": "Norway"
+    },
+    "unset_blocks": {
+      "App": 3
+    },
+    "lens_terms": {
+      "c-berth": 1,
+      "c-memory": 2
+    },
+    "lens_breaks": {
+      "c-berth": 0,
+      "c-memory": 1
+    },
+    "lens_voices": {
+      "fjordline": 7
+    },
+    "lens_slice_terms": {
+      "c-memory": 2
+    }
   },
   "impact": {
     "evaluated": true,

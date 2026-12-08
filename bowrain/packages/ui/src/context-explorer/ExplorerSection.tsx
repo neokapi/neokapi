@@ -11,7 +11,7 @@
 // The same components run in Kapi Desktop against one project on disk; the
 // only difference is which dimensions the mount pins. Here it pins the
 // workspace and nothing else.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ContextExplorer,
@@ -19,15 +19,22 @@ import {
   FocusPage,
   ImpactPreview,
   ScopeProvider,
+  formatFilter,
+  parseFilter,
+  parseLens,
+  parsePeriod,
   parseRef,
   refString,
 } from "@neokapi/context-explorer";
 import type {
   ContextDataSource,
   Dimension,
+  DocumentPlace,
   NavItem,
+  PeriodLink,
   RelationSubject,
   ScopeTuple,
+  SliceState,
 } from "@neokapi/context-explorer";
 import { Button, EmptyState, ToggleGroup, ToggleGroupItem } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -35,7 +42,9 @@ import { Activity, Focus, Map as MapIcon } from "lucide-react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ContextHub } from "../context-hub/shell/ContextHub";
+import { FilePreview } from "../components/FilePreview";
 import { PinButton } from "./PinButton";
+import { ShareButton } from "./ShareButton";
 import { createRestContextSource, withProjectNavigation } from "./restContextSource";
 
 /** The workspace is where the reader already is; everything below it moves. */
@@ -49,10 +58,20 @@ export interface ExplorerPlace {
   view: ExplorerView;
   /** The node a Focus page shows, written `kind:id`. */
   node?: string;
-  /** The point the Map view is zoomed into. */
+  /** The point the Map view is zoomed into, on a source without slices. */
   zoom?: string;
+  /** The axis the Map view groups the project's files by. */
+  group?: string;
+  /** The Map view's filters, each written `axis=value`. */
+  where?: string[];
+  /** The lens the Map view draws through: terms, voices, people or time; places when absent. */
+  lens?: string;
+  /** The time lens's period: `day` or `week`. */
+  period?: string;
   /** The term an impact preview starts from. */
   term?: string;
+  /** A block's Focus page opens its document at the block. */
+  doc?: boolean;
 }
 
 export interface ExplorerSectionProps {
@@ -68,6 +87,8 @@ export interface ExplorerSectionProps {
   focusActions?: (subject: NavItem) => React.ReactNode;
   /** Hand a decision back to a person: the route opens the review for its language. */
   onSendBack?: (decision: NavItem, projectId: string) => void;
+  /** Open the project's feed for a period of the time lens. */
+  onOpenFeed?: (projectId: string, period: PeriodLink) => void;
   /** Injected in tests and stories; production reads the workspace API. */
   source?: ContextDataSource;
 }
@@ -79,6 +100,7 @@ export function ExplorerSection({
   onPlaceChange,
   focusActions,
   onSendBack,
+  onOpenFeed,
   source,
 }: ExplorerSectionProps) {
   const api = useApi();
@@ -103,11 +125,33 @@ export function ExplorerSection({
   );
   const at = useMemo<ScopeTuple>(() => ({ workspace: ws, ...scope }), [ws, scope]);
   const node = parseRef(place.node);
+  const slice = useMemo<SliceState>(
+    () => ({
+      groupBy: place.group,
+      where: (place.where ?? []).flatMap((w) => parseFilter(w) ?? []),
+      lens: parseLens(place.lens) === "places" ? undefined : parseLens(place.lens),
+      period: parsePeriod(place.period),
+    }),
+    [place.group, place.where, place.lens, place.period],
+  );
   const projectLabel = project?.name ?? scope?.project ?? "";
+  // The document a block's page opened, read in the preview the review uses.
+  const [docAt, setDocAt] = useState<DocumentPlace | null>(null);
 
   const go = (next: ExplorerPlace, nextScope?: ScopeTuple) => onPlaceChange?.(next, nextScope);
+  // The slice travels with the reader between the views, so a Focus page's
+  // docked map shows the slice the Map view stood at.
+  const kept = { group: place.group, where: place.where, lens: place.lens, period: place.period };
   const openNode = (ref: RelationSubject | undefined) =>
-    go({ view: "focus", node: ref ? refString(ref) : undefined });
+    go({ view: "focus", node: ref ? refString(ref) : undefined, ...kept });
+  const toSlice = (next: SliceState) =>
+    go({
+      view: "map",
+      group: next.groupBy,
+      where: next.where.length ? next.where.map(formatFilter) : undefined,
+      lens: next.lens,
+      period: next.period,
+    });
 
   const viewSwitch = (
     <ToggleGroup
@@ -115,7 +159,7 @@ export function ExplorerSection({
       variant="outline"
       size="sm"
       value={place.view}
-      onValueChange={(v: string) => v && go({ view: v as ExplorerView })}
+      onValueChange={(v: string) => v && go({ view: v as ExplorerView, ...kept })}
       aria-label={t("View")}
     >
       <ToggleGroupItem value="map" className="gap-1.5 text-xs">
@@ -133,12 +177,21 @@ export function ExplorerSection({
     </ToggleGroup>
   );
 
-  // A term's page offers to preview a change to it.
+  // Every page offers its link; a term's page also offers to preview a change
+  // to it.
   const actionsFor = (subject: NavItem) => (
     <>
       {focusActions?.(subject)}
       {project && !source && subject.ref.id && (
         <PinButton projectId={project.id} target={subject.ref} />
+      )}
+      {project && !source && (
+        <ShareButton
+          workspace={ws}
+          projectId={project.id}
+          target={subject.ref}
+          title={subject.ref.label || subject.text || undefined}
+        />
       )}
       {subject.ref.kind === "concept" && client.impact && (
         <Button
@@ -195,12 +248,29 @@ export function ExplorerSection({
                     api.redraftBlock!(ws, project.id, { decision: decision.ref.id }, { stream })
                 : undefined
             }
+            slice={slice}
+            onSlice={toSlice}
+            onViewInDocument={project && !source ? setDocAt : undefined}
+            openDocument={place.doc}
           />
         ) : (
           <ChooseProject
             projects={projects.data ?? []}
             loading={projects.isLoading}
             onChoose={(id) => go({ view: "focus" }, { ...scope, project: id })}
+          />
+        )}
+        {project && docAt && (
+          <FilePreview
+            projectId={project.id}
+            itemName={docAt.document}
+            focusBlock={docAt.unit}
+            targetLocales={project.target_languages}
+            sourceLocale={project.default_source_language}
+            onClose={() => {
+              setDocAt(null);
+              if (place.doc) go({ ...place, doc: undefined });
+            }}
           />
         )}
       </ContextHub>
@@ -217,7 +287,12 @@ export function ExplorerSection({
             project={projectLabel}
             point={place.zoom}
             onZoom={(zoom) => go({ view: "map", zoom })}
+            slice={slice}
+            onSlice={toSlice}
             onOpen={openNode}
+            onOpenPeriod={
+              project && onOpenFeed ? (period) => onOpenFeed(project.id, period) : undefined
+            }
           />
         )}
         <ScopeProvider source={client} pinned={PINNED} scope={at} onScopeChange={onScopeChange}>

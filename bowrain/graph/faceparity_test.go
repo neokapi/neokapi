@@ -9,6 +9,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/contextnav"
 	coregraph "github.com/neokapi/neokapi/core/graph"
@@ -80,6 +81,13 @@ func TestFaceParity_ServerNavigationMatchesTheRecord(t *testing.T) {
 
 	src, err := NavSources(ctx, f.content, f.graph, writerWorkspace, proj.ID, writerStream)
 	require.NoError(t, err)
+	// The slices read the coordinate rows the push filled: they were
+	// resolved under the governance document the stream holds.
+	require.NotNil(t, src.CoordinateIndex)
+	digest, files, err := src.CoordinateIndex.CoordinateState(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, src.Coordinates.CoordinateDigest(), digest)
+	assert.Equal(t, 3, files, "one row set per file the map counts")
 	before := f.navDigest(t, ctx, proj.ID)
 	assert.Equal(t, want.Nav, fixture.NavFactsFrom(fixture.AskNav(t, ctx, src)),
 		"the server walks the graph the record describes")
@@ -214,6 +222,8 @@ func (f *writerFixture) pushFixture(t *testing.T, ctx context.Context, p fixture
 		require.NoError(t, f.content.StoreBlocksForItem(ctx, proj.ID, writerStream, doc, byDocument[doc]))
 	}
 	f.pushGovernance(t, ctx, proj.ID, recipe)
+	// The coordinate rows a push fills after it commits.
+	require.NoError(t, blockwire.RefreshItemCoordinates(ctx, f.content, proj.ID, writerStream))
 	return proj
 }
 

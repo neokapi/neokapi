@@ -1,6 +1,7 @@
 // A block's page: the block's card, then its shelves. The card shows the
-// source and one translation, chosen with the language chips, as the server
-// sends them (plain text, capped, and marked when cut), and each edition's
+// source and one translation, chosen with the language chips, drawn from
+// their runs (Markdown as the document reads, when the server marks the block
+// so), or as plain text where the server cut it at its cap, and each edition's
 // length against the limit it is held to, with the server's judgement: over
 // a hard limit in red, past the surface's guidance only in amber. The shelves
 // are the terms in it, the blocks like it (by place and kind, by wording, or
@@ -20,6 +21,8 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { useSimilar } from "../../lib/explore";
+import { MarkdownText } from "../MarkdownText";
+import { RunText } from "../RunText";
 import { languageLabel } from "../../lib/feed";
 import { PagedShelf } from "./NodeShelves";
 import { Chip, Shelf } from "./parts";
@@ -92,14 +95,35 @@ function Labelled({
   );
 }
 
-/** One edition's text, and a line saying where the server cut it. */
-function EditionText({ text, cap, testID }: { text: ContentText; cap: number; testID?: string }) {
+/**
+ * One edition's text, and a line saying where the server cut it. With runs
+ * the text draws formatted: placeholders as chips, a paired code's content
+ * marked, a plural with its forms, and Markdown as the document reads.
+ */
+function EditionText({
+  text,
+  cap,
+  markup,
+  testID,
+}: {
+  text: ContentText;
+  cap: number;
+  markup?: string;
+  testID?: string;
+}) {
   const { t } = useTranslation();
+  const runs = text.runs;
   return (
     <>
-      <Text testID={testID} className="text-foreground text-lg">
-        {text.text}
-      </Text>
+      {runs?.length && markup === "markdown" ? (
+        <MarkdownText runs={runs} testID={testID} />
+      ) : runs?.length ? (
+        <RunText runs={runs} size="lg" testID={testID} />
+      ) : (
+        <Text testID={testID} className="text-foreground text-lg">
+          {text.text}
+        </Text>
+      )}
       {text.truncated ? (
         <Text testID={`${testID}-cut`} className="text-muted-foreground text-sm">
           {t("explore.cut", { count: cap })}
@@ -175,7 +199,12 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
       ) : null}
       <Labelled label={t("explore.source")}>
         {content ? (
-          <EditionText text={content.source} cap={content.cap} testID="explore-block-source" />
+          <EditionText
+            text={content.source}
+            cap={content.cap}
+            markup={content.markup}
+            testID="explore-block-source"
+          />
         ) : (
           <Text className="text-foreground text-lg">{subject.text}</Text>
         )}
@@ -201,7 +230,12 @@ function BlockCard({ answer, actions }: { answer: NeighboursAnswer; actions?: Re
       {target ? (
         <Labelled label={label(target.locale)}>
           {target.text ? (
-            <EditionText text={target} cap={content?.cap ?? 0} testID="explore-block-target" />
+            <EditionText
+              text={target}
+              cap={content?.cap ?? 0}
+              markup={content?.markup}
+              testID="explore-block-target"
+            />
           ) : (
             <Text className="text-muted-foreground text-base">{t("explore.noTranslation")}</Text>
           )}
@@ -242,7 +276,11 @@ export function BlockPage({
           subject="block"
           shelf={terms}
           onOpen={onOpen}
-          empty={t("explore.noTermsInBlock")}
+          empty={
+            terms.empty === "no_terms"
+              ? t("explore.noTermsInWorkspace")
+              : t("explore.noTermsInBlock")
+          }
         />
       ) : null}
       <MoreLikeThis scope={scope} block={answer.subject.ref.id} onOpen={onOpen} />

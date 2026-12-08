@@ -8,7 +8,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -50,7 +49,8 @@ type conceptScopeResponse struct {
 // terms makes it govern the others too. A concept of the whole workspace
 // already is answered as it stands.
 func (s *Server) HandleWidenConcept(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
+	out, err := s.requireTermsWrite(c, "")
+	if err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -88,6 +88,9 @@ func (s *Server) HandleWidenConcept(c *echo.Context) error {
 	}
 	if !found {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("concept %q not found", cid)})
+	}
+	if out.Suggested() {
+		return termsWritten(c, out, http.StatusOK, conceptScopeResponse{ConceptID: cid})
 	}
 	if widened {
 		// The event re-checks the targets of every project the concept now

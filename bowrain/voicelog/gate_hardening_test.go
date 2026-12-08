@@ -50,12 +50,8 @@ func acceptVoice(t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, proje
 	op.ID = nextOpID()
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
-	require.NoError(t, cs.PutContextObjectsThen(t.Context(), projectID, platstore.Pusher{UserID: member},
-		[]platstore.ContextObject{{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}},
-		func(ctx context.Context, q bstore.Runner) error {
-			_, err := termslog.RecordVerdicts(ctx, q, g, projectID, []string{op.ID})
-			return err
-		}))
+	require.NoError(t, admitPushed(t, cs, g, projectID, platstore.Pusher{UserID: member},
+		platstore.ContextObject{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}))
 	return op
 }
 
@@ -65,7 +61,7 @@ func acceptVoice(t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, proje
 func TestGate_AVoiceWriteIsJudgedOnceWhenAccepted(t *testing.T) {
 	cs, vs, _ := fixture(t)
 	ctx := t.Context()
-	r := &roles{perm: map[string]platauth.Permission{"mo": platauth.PermAll, "tr": platauth.PermViewContent}}
+	r := &roles{perm: map[string]platauth.Permission{"mo": platauth.PermAll, "tr": platauth.PermViewContent | platauth.PermTranslate}}
 	g := &termslog.Gate{Project: r.project}
 	l := &voicelog.Log{WorkspaceID: ws, Content: cs, Gate: g}
 

@@ -88,7 +88,7 @@ func TestProducersSkipHeldSource(t *testing.T) {
 	newRecycle := func() tool.Tool {
 		return NewMemoryLeverageTool(&MemoryLeverageConfig{
 			SourceLocale: "en", TargetLocale: fr,
-			FuzzyThreshold: 70, Memory: staticMemoryProvider{"Hello": "Bonjour"},
+			FillTarget: true, Memory: staticMemoryProvider{"Hello": "Bonjour"},
 		})
 	}
 

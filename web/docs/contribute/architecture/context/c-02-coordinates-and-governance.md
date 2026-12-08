@@ -26,8 +26,8 @@ item today and down to the **block** by decision. A block may sit at several
 points.
 
 **Governance** binds at points: a voice profile, terms, a surface profile, and
-constraints on the slot the text fills. One function, `KapiProject.ResolveGovernanceFor`, returns
-what applies at a point, at an instant, and every caller goes through it: a
+constraints on the slot the text fills. One function, `ResolveGovernanceFor`,
+returns what applies at a point, at an instant, and every caller goes through it: a
 run, a check, a push and the by-location retrieval answer. A binding outside its
 validity window is skipped as if undeclared, and the transition is reported.
 
@@ -78,11 +78,10 @@ Profile names and channels are slugs: machine identifiers, never translated,
 compared byte for byte. Either may carry a concept reference for display, and
 resolution never reads it, so editing a term never moves governance.
 
-The framework names the two structural axes `product` and `channel`
-(`project.ProductAxis`, `project.ChannelAxis`). They are derived from
-`channel:` and never written under `coordinates:` or `axes:`;
-`project.DeclarableAxis` rejects them wherever a coordinate is edited, so a
-recipe cannot contradict its own point.
+The framework names the two structural axes `product` and `channel`. They are
+derived from `channel:` and never written under `coordinates:` or `axes:`;
+every coordinate edit rejects them, so a recipe cannot contradict its own
+point.
 
 A profile that binds no `voice:` is answered by the voice profile the store
 holds under the profile's own name, before `defaults.voice`. Only governance is
@@ -113,11 +112,10 @@ collections:
           audience: new-customers    # one item refines the collection's point
 ```
 
-Two declared axes are spelled by the framework. `project.BrandAxis` (`brand`)
-is coarser than product: a workspace has brands, a brand has products, a
+Two declared axes are spelled by the framework. `brand` is coarser than product: a workspace has brands, a brand has products, a
 product ships channels. Brand is a coordinate: content sits at a brand as it
 sits at a product, and the voice profile, terms and gates that apply there are
-bound at the point. `project.ModeAxis` (`mode`) carries the kind of document in
+bound at the point. `mode` carries the kind of document in
 the Diátaxis sense, with `tutorial`, `how-to`, `reference` and `explanation` as
 conventional values. Style depends on mode: hedging is wrong in a tutorial and
 right in an explanation.
@@ -125,11 +123,11 @@ right in an explanation.
 ### Declared axes can be typed
 
 An untyped axis is an open category: any slug is legal, and values match by
-equality. The top-level `axes:` block types the axes that need more, and
-`core/axis` holds the comparison every caller uses (`axis.Space`, built by
-`KapiProject.AxisSpace()`):
+equality. The top-level `axes:` block types the axes that need more, and the
+framework builds from it one axis space that every caller compares values
+through:
 
-| Kind | Values | `Contains(outer, inner)` |
+| Kind | Values | An outer value contains an inner one by |
 | --- | --- | --- |
 | `category` (default) | any slug; `values:` closes the axis | equality |
 | `ordered` | the declared `values:`, in order | equality |
@@ -137,9 +135,9 @@ equality. The top-level `axes:` block types the axes that need more, and
 | `range` | an interval: `13-17`, `65-`, or one number | interval inclusion |
 
 A rule's scope is matched against a point by containment, from the scope to the
-point (`contextop.Scope.CoversIn`, `terms.AtPointIn`): a rule scoped to
-`market: nordics` applies at `market: no`. A point's own coordinates are single
-values. `axis.Space.Overlaps` reports whether two values can overlap at all.
+point: a rule scoped to `market: nordics` applies at `market: no`. A point's
+own coordinates are single values. The axis space also reports whether two
+values can overlap at all.
 An axis absent from `axes:` stays an open category, so recipes without the
 block load unchanged.
 
@@ -156,8 +154,8 @@ block load unchanged.
   caption="The layers a point resolves through, coarsest first. Per axis the finest layer that sets a value wins."
 />
 
-`KapiProject.CoordinatesAt(pt, rc)` computes a point's coordinates by overlaying
-the layers with `project.MergeCoordinates`: the project's defaults, the axes
+A point's coordinates are computed by overlaying the layers: the project's
+defaults, the axes
 derived from the governance resolved at the point, the collection that contains
 it, and the content item whose path matches it. Per axis, the most specific
 layer wins. An empty value leaves the broader value in place, because a blank
@@ -279,8 +277,7 @@ Four kinds of governance bind at a point and resolve together:
   added.
 - **A surface profile**: the rendering environment the text is written for,
   with guidance per slot kind ([C-13](c-13-surface-profiles.md)).
-- **Constraints** on the slot the text fills (`core/constraint.Constraint`):
-  the allowance per target language, the slot kind, and the slot's hard
+- **Constraints** on the slot the text fills: the allowance per target language, the slot kind, and the slot's hard
   limits. They are distinct from a voice profile's `constraints:` list, which
   holds statements about wording inside the voice
   ([C-07](c-07-voice-profiles.md)).
@@ -299,8 +296,8 @@ The numbers have two sources, with two strengths:
   without `advisory: true`, the strength rule of a tone rule
   ([C-07](c-07-voice-profiles.md)).
 - **Hard limits** come from the slot, and a text over one fails. The format
-  carries them (`constraint.FromBlock`: `DisplayHint.MaxLength`, and
-  `maxwidth` with a character `size-unit`). For a format that cannot carry a
+  carries them: a block's display maximum length, and `maxwidth` with a
+  character `size-unit`. For a format that cannot carry a
   limit, a content item may state an exact `max_chars` or `max_lines`. A limit
   in pixels, points or bytes is not measured. The strictest hard limit wins.
 
@@ -313,26 +310,24 @@ collection fail to load with where the value lives now.
 
 The slot kind selects the guidance. It is the kind a content item selects as a
 hint (`constraints: {kind: button}`), else the kind a format records
-(`DisplayHint.ContentType`), else a kind the block's key names among the kinds
-the surface declares (`button.save`). The host attaches the store's surface
-profiles and allowance to the recipe (`KapiProject.UseContextAssets`) before it
-resolves; resolution layers the allowance, the channel's surface and modality
-and the content item's slot (`Constraint.Over`), and the block's facts join at
-the block (`constraint.Resolve`). A point for a file's comments carries none,
-because a comment fills no slot. The result is
-`ResolvedGovernance.Constraints`, with the keys it came from.
-`constraint.Strictest` combines the constraints of a block at several points.
+in its display hint, else a kind the block's key names among the kinds the
+surface declares (`button.save`). The host attaches the store's surface
+profiles and allowance to the recipe before it resolves; resolution layers the
+allowance, the channel's surface and modality and the content item's slot, and
+the block's facts join at the block. A point for a file's comments carries
+none, because a comment fills no slot. The resolved governance carries the
+constraint with the keys it came from, and a block at several points takes the
+strictest combination.
 
 The result is used where the voice and the terms are:
 
 - `kapi check` holds the source and each translation to the hard limits, which
-  fail, and to the guidance, which reports (`check.LengthLimits`).
+  fail, and to the guidance, which reports.
   `--max-chars` overrides the hard character limit for every block.
 - The translate prompt carries the surface, the slot kind, the hard limits as
   a rule and the guidance as a target, resolved for the target language: a
   section on the single path and a `limit` on each segment of a batch.
-- The review model carries the limits and the guidance with the unit's counts
-  (`review.Length`).
+- The review model carries the limits and the guidance with the unit's counts.
 - The point's constraint, resolved for the locale, folds into the governing
   fingerprint ([C-05](c-05-freshness.md)), the surface profile's guidance
   table and the language's allowance included, so a changed guidance, limit or
@@ -345,16 +340,15 @@ The server resolves the same constraint through `ResolveGovernanceFor` over
 the recipe governance a push carries, so a channel's surface and a content
 item's kind and hard limits apply in its check, its translate prompt and its
 review context. The surface profiles and the allowance reach it in the
-project's operation log, as the voice profiles do, and
-`projector.SurfacesAsOf` folds them for a venue that holds the log and no
-store. A server that attaches none resolves a surface as a coordinate with no
+project's operation log, as the voice profiles do, and the op-log projector
+folds them for a venue that holds the log and no store. A server that attaches none resolves a surface as a coordinate with no
 guidance and no allowance.
 
 ### One resolver
 
 `GovernancePoint` names the point and the instant: a profile named directly, a
 collection, or a project-relative path, with flags for a file's comments and
-for a file no installed reader parses, and the instant `At`.
+for a file no installed reader parses, and the instant.
 `ResolveGovernanceFor` walks the declared bindings **from the finest to the
 coarsest**:
 
@@ -365,11 +359,11 @@ coarsest**:
 
 A path is matched against items in recipe order, and the first item that claims
 it governs, which is the same walk that assigns a file to its collection. A
-named `Profile` outranks both location forms and does not fall through: a name
+named profile outranks both location forms and does not fall through: a name
 the recipe does not declare is an error, because a caller that asked about one
 product is not served by the project default.
 
-The result (`ResolvedGovernance`) is ready to apply: the channel, the voice
+The result, a `ResolvedGovernance`, is ready to apply: the channel, the voice
 binding, the terms store, the profile's name, the recipe key the voice came
 from (so an unloadable profile names the line to fix), the validity window and
 any fallback. The struct listings and the comment-claim rules are in
@@ -379,24 +373,24 @@ any fallback. The struct listings and the comment-claim rules are in
 
 A profile bounds its governance with `valid_from` and `valid_to`, a bare date
 or an RFC3339 instant. The window is the half-open model terms and graph edges
-use (`graph.Validity`): from inclusive, to exclusive, a bare date read as
+use: from inclusive, to exclusive, a bare date read as
 midnight UTC.
 
-At resolution, a binding outside its window at `pt.At` is skipped exactly as if
+At resolution, a binding outside its window at the point's instant is skipped exactly as if
 the recipe did not declare it, and the walk continues. The result carries a
 `GovernanceFallback` naming the profile that stopped applying, the boundary
 that excluded the instant, and what applies instead. `kapi run`, `kapi check`
 and the by-location answer report it, because a governance change nobody is
 told about reads as a bug.
 
-There are two views of one recipe. **As declared** (`ResolveGovernance`, a zero
-`At`) carries windows without applying them, for surfaces that report the
-recipe. **As of** (`ResolveGovernanceAt`, or a non-zero `At`) applies them, and
-every run uses it with one instant fixed for the whole run.
+There are two views of one recipe. **As declared** (no instant) carries windows
+without applying them, for surfaces that report the recipe. **As of** (an
+instant given) applies them, and every run uses it with one instant fixed for
+the whole run.
 
 ### The resolved point is what is sent {#the-resolved-point-is-what-travels}
 
-`ResolvedGovernance.Ref()` renders the resolution as the point it names, so a
+The resolution renders as the point it names, so a
 push or a graph write carries what governed rather than what the recipe
 declared. A resolution that fell through to the default point carries no
 structural coordinates; the declared axes are still sent as the merged point.
@@ -415,15 +409,14 @@ does not apply to a tutorial until a person widens it.
 
 Every collection and item is resolved when the recipe loads, so a project that
 loaded cleanly has no channel reference left to fail. The `places:` and `axes:`
-blocks and every coordinate value are checked in the same pass
-(`place.New`, `axis.Space.Check`, `axis.Space.Validate`). Each error names the
+blocks and every coordinate value are checked in the same pass. Each error names the
 recipe key and the fix: the qualified channel forms, the declared profiles, the
 legal values of a closed axis, the nearest place id. The full list is in
 [kapi.yaml project file](../../implementation/context/kapi-project-file.md#validation-rules).
 
 A `recipe` operation in a `kapi apply` change set edits the coordinate surface
-(`defaults.coordinates.<axis>` and `collections.<name>.channel`) through
-`project.SetField`, with the same refusals. A collection is addressed by name,
+(`defaults.coordinates.<axis>` and `collections.<name>.channel`) through the
+recipe's single-field setter, with the same refusals. A collection is addressed by name,
 because an index moves when an unrelated entry is added above it.
 
 ### Runs and checks

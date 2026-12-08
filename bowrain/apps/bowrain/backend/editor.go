@@ -804,7 +804,7 @@ func (a *App) memoryTranslateItemLocal(projectID, itemName, targetLocale string)
 
 	parts := storedBlocksToParts(storedBlocks)
 
-	memoryTool := leverage.NewTool(tm, proj.DefaultSourceLanguage, model.LocaleID(targetLocale), 0, nil)
+	memoryTool := leverage.NewTool(tm, proj.DefaultSourceLanguage, model.LocaleID(targetLocale), nil)
 
 	outParts, err := tool.RunOnParts(ctx, memoryTool, parts)
 	if err != nil {

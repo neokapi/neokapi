@@ -172,7 +172,10 @@ func profileJSON(p *coreprofile.VoiceProfile) ([8]string, error) {
 }
 
 // Lock takes the workspace's voice lock on the store's transaction, so each
-// recorded write folds the logs as the one before it left them.
+// recorded write folds the logs as the one before it left them. The
+// workspace's context lock comes first, the one admission takes on every
+// append to a project's log (bowrain/store.LockContextWorkspace), so a voice
+// write and a push never wait on each other in opposite orders.
 func (s *PostgresVoiceStore) Lock(ctx context.Context) error {
 	ws, err := s.workspace()
 	if err != nil {
@@ -180,6 +183,9 @@ func (s *PostgresVoiceStore) Lock(ctx context.Context) error {
 	}
 	if s.tx == nil {
 		return errors.New("voice: the workspace lock is held on a transaction (Bind)")
+	}
+	if _, err := s.tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('context_workspace:' || $1, 0))`, ws); err != nil {
+		return fmt.Errorf("lock the workspace's context: %w", err)
 	}
 	if _, err := s.tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('voice_projection:' || $1))`, ws); err != nil {
 		return fmt.Errorf("lock the workspace's voice profiles: %w", err)

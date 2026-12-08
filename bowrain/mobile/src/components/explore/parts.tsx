@@ -30,6 +30,8 @@ const KIND_ICON: Record<ShelfKind, IconName> = {
   decision: "checkmark-done-outline",
   person: "person-outline",
   version: "time-outline",
+  rule: "list-outline",
+  operation: "git-commit-outline",
 };
 
 export function KindIcon({ kind, size = 16 }: { kind: ShelfKind; size?: number }) {

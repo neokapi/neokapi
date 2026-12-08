@@ -21,7 +21,7 @@ original-to-placeholder mapping lives in a local vault, which is never
 serialized into content handed to a tool, a prompt or an exchange file.
 
 The capability is framework-native, a peer of pseudo-translation and
-search-and-replace. It lives in `core/redaction/` and ships as two pipeline
+search-and-replace. It ships as two pipeline
 tools (`redact` and `unredact`), a built-in `secure-translate` flow, and
 integration with extract, merge, ingest and every model request.
 
@@ -51,7 +51,7 @@ inline codes across translation.
 
 ### The placeholder model
 
-A redacted span becomes a `model.PlaceholderRun` with a `Type` of the form
+A redacted span becomes a placeholder run with a type of the form
 `redaction:<category>`, mirroring the `entity:` prefix of the semantic
 vocabulary ([F-02](../foundations/f-02-content-model.md)). The run carries a
 stable id (the token), a visible stand-in (default template
@@ -117,8 +117,8 @@ a package reads and writes tokens and never reads the vault. Detail:
 
 ### Detection
 
-Detection produces spans (byte offsets plus a category) consumed by
-`redaction.Redact`. Two backends:
+Detection produces spans (byte offsets plus a category) that the redaction
+pass consumes. Two backends:
 
 - **Rules** (default, offline): literal terms and regular expressions from a
   dedicated rules file. Deterministic, and the only backend that keeps the
@@ -185,7 +185,7 @@ collections:
 ```
 
 A file's policy is the most specific declaration covering it: the claiming
-item, else its collection, else the defaults (`KapiProject.RedactionForPath`).
+item, else its collection, else the defaults.
 The winning declaration replaces the others whole, with no merge of rules,
 detectors or placeholders, and `enabled: false` takes a scope out of redaction.
 Content in no file (an MCP call's text) falls under the defaults. The policy is
@@ -204,7 +204,7 @@ it holds:
 3. **The flow placement gate.** A project that declares redaction rejects any
    flow that sends source to a remote destination without a `redact` step
    ahead of it, and any flow that sends source out after `unredact` without
-   redacting again (`FlowDefinition.CheckRedactionCoverage`). The gate refuses
+   redacting again. The gate refuses
    rather than inserting a step, because a silent rewrite would change what the
    user's flow means. A `redact` step with no rules of its own redacts each
    file under that file's policy.
@@ -237,8 +237,8 @@ rules ([C-08](c-08-terms.md)), the voice guide
 all of it.
 
 The redact step leaves its policy on each block's secret annotation. A tool's
-view of the block binds a `redaction.Egress` to the call's context, and every
-AI tool wraps its provider in `aiprovider.Redacting`, which redacts every text
+view of the block binds the redaction egress to the call's context, and every
+AI tool wraps its provider in a redacting wrapper, which redacts every text
 part and request field before the provider sends it. The wrapper matches the
 policy's rules and, by literal text, every original the request's blocks
 already withhold, so a value an entity step found is also redacted where it

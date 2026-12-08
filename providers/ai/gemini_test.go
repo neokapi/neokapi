@@ -77,7 +77,7 @@ func TestGeminiProviderChat(t *testing.T) {
 	assert.Equal(t, 5, resp.Usage.OutputTokens)
 }
 
-// Thinking is off for translation — it is a transformation, not a reasoning
+// Thinking is off for translation: translation is a transformation, not a reasoning
 // problem, and thinking only buys latency. But the *pro* models refuse to run
 // that way ("Budget 0 is invalid. This model only works in thinking mode"), so
 // sending a zero budget made every Gemini pro model unusable in kapi: a 400 on
@@ -137,7 +137,7 @@ func TestGeminiProCallsSendNoThinkingConfig(t *testing.T) {
 }
 
 // A caller's output budget describes the answer it expects. A thinking model
-// spends that same allowance on its thoughts first — so a tight budget truncated
+// spends that same allowance on its thoughts first, so a tight budget truncated
 // the answer, and gemini-3.1-pro-preview returned translations cut off mid-tag.
 // Thinking models get the ceiling; you are billed for what is emitted, not for
 // what is permitted.
@@ -160,11 +160,14 @@ func TestGeminiThinkingModelsIgnoreATightOutputBudget(t *testing.T) {
 func TestGeminiProviderTranslate(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req geminiRequest
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		assert.NotNil(t, req.GenerationConfig.ResponseSchema, "a single translation is held to the translation schema")
 		resp := geminiResponse{
 			Candidates: []geminiCandidate{{
 				Content: geminiContent{
 					Role:  "model",
-					Parts: []geminiPart{{Text: "Bonjour"}},
+					Parts: []geminiPart{{Text: `{"translation":"Bonjour"}`}},
 				},
 			}},
 			ModelVersion: "gemini-3-flash-preview",
@@ -561,7 +564,7 @@ func TestGeminiProviderChatStreamLargeDataLine(t *testing.T) {
 
 // TestGeminiProviderChatStreamRespectsContextDeadline verifies that the
 // streaming path honors a context deadline: a server that hangs without sending
-// a complete stream must not block forever — the request fails once the caller's
+// a complete stream must not block forever. The request fails once the caller's
 // context is cancelled.
 func TestGeminiProviderChatStreamRespectsContextDeadline(t *testing.T) {
 	t.Parallel()

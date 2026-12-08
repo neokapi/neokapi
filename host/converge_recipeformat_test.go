@@ -67,7 +67,7 @@ func recipeFormatProject(t *testing.T, sources map[string]string, colls []projec
 		Collections: colls,
 		Flows: map[string]*flow.StepsSpec{
 			"recycle-only": {Steps: []flow.FlowStep{
-				{Tool: "recycle", Config: map[string]any{"fill_target": true, "fill_target_threshold": 100}},
+				{Tool: "recycle", Config: map[string]any{"fill_target": true}},
 			}},
 		},
 		ShipGate: gate.Gate{"translated": {Pct: 100}},

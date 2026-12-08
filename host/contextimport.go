@@ -224,8 +224,9 @@ func pluralUnit(n int, one, many string) string {
 // file says. Identities are preserved throughout: a concept keeps its id, an
 // entry keeps its id and its origins, a voice profile keeps the id it is stored
 // under, and a decision keeps the unit it is about. A source whose bytes have
-// not moved since this checkout last read it is skipped outright, and `--force`
-// reads it again.
+// not moved since this checkout last read it is skipped outright, and so is a
+// file holding the bytes the project's store last took in from that path
+// through another checkout. `--force` reads it again.
 //
 // projectPath is the recipe or the project root; both resolve the way `-p`
 // does.
@@ -282,6 +283,10 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 	if err != nil {
 		return res, err
 	}
+	last, err := a.lastProjectImports(ctx, layout.Root, projectKey)
+	if err != nil {
+		return res, err
+	}
 	stamped := false
 
 	for _, src := range sources {
@@ -298,6 +303,15 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 		key := importStampKey(projectKey, checkout, src.rel)
 		if !req.Force && stamps[key] == digest {
 			res.Unchanged++
+			continue
+		}
+		if !req.Force && last[src.rel] == digest {
+			// Another checkout has read these bytes into the store. Reading
+			// them again would put what the file says back over an edit made
+			// in the store since, so this checkout takes the stamp and reads
+			// nothing.
+			res.Unchanged++
+			stamps[key], stamped = digest, true
 			continue
 		}
 		if err := req.Shown.expectShown(src.rel, digest); err != nil {

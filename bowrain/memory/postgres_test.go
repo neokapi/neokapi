@@ -250,7 +250,7 @@ func TestPostgresMemory_LeverageAdaptsOnlyTheEntity(t *testing.T) {
 	b.AddOverlaySpan(model.OverlayEntity, model.Span{ID: "entity:0",
 		Range: model.SpanAnchor(model.RunPos{Run: 1}, model.RunPos{Run: 2}),
 		Value: &model.EntityAnnotation{Text: "Globex", Type: model.EntityOrganization}})
-	got, ok := leverage.NewProvider(tm).Lookup(t.Context(), corememory.Request{Block: b, Source: "en", Target: "fr", MinScore: 50})
+	got, ok := leverage.NewProvider(tm).Lookup(t.Context(), corememory.Request{Block: b, Source: "en", Target: "fr"})
 	require.True(t, ok)
 	want := []model.Run{txt("Contactez "), org("e1", "Globex"), txt(" à Acmeville.")}
 	assert.Equal(t, string(model.CanonicalRunsJSON(want)), string(model.CanonicalRunsJSON(got.TargetRuns)))

@@ -375,6 +375,10 @@ const workspaceRoute = createRoute({
       const [fetchedUser, fetchedWorkspaces] = await Promise.all([userPromise, workspacesPromise]);
 
       if (!fetchedUser) {
+        // A link into a workspace (an Explore page someone shared) opens again
+        // after sign-in: the server's callback redirects to this path.
+        const here = `${window.location.pathname}${window.location.search}`;
+        document.cookie = `bowrain_return_path=${encodeURIComponent(here)}; path=/; max-age=600; SameSite=Lax`;
         window.location.href = "/api/v1/auth/login";
         await new Promise(() => {});
         throw new Error("unreachable");
@@ -777,6 +781,25 @@ const projectFeedRoute = createRoute({
   path: "p/$projectId/s/$stream/feed",
   component: lazyRouteComponent(() => import("./workspace/project-feed"), "ProjectFeedRoute"),
   pendingComponent: TablePageSkeleton,
+  // A period of the Explore time lens opens the feed narrowed to it: `since`
+  // and `until` bound it, and each `at` is an `axis:value` the entries sit at
+  // (the feed route's `coordinate`). The explorer's `coordinate` is one point,
+  // a different value, so the name differs.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { since?: string; until?: string; at?: string[] } => {
+    const str = (key: string) =>
+      typeof search[key] === "string" && search[key] !== "" ? (search[key] as string) : undefined;
+    const raw = search.at;
+    const at = (Array.isArray(raw) ? raw : [raw]).filter(
+      (x): x is string => typeof x === "string" && x.includes(":"),
+    );
+    return {
+      since: str("since"),
+      until: str("until"),
+      at: at.length ? at : undefined,
+    };
+  },
   loader: async ({ context: { queryClient, api, activeWorkspace }, params }) => {
     await queryClient.ensureQueryData(
       projectQueryOptions(api, activeWorkspace.slug, params.projectId, params.stream),
@@ -893,10 +916,23 @@ const explorerSearch = (
   view?: "map" | "focus" | "impact";
   node?: string;
   zoom?: string;
+  group?: string;
+  where?: string[];
+  lens?: string;
+  period?: string;
   term?: string;
+  doc?: boolean;
 } => {
   const str = (key: string) =>
     typeof search[key] === "string" ? (search[key] as string) : undefined;
+  // The Map's filters, each `axis=value`: one filter may arrive as a string.
+  const list = (key: string) => {
+    const v = search[key];
+    const items = (Array.isArray(v) ? v : [v]).filter(
+      (x): x is string => typeof x === "string" && x !== "",
+    );
+    return items.length ? items : undefined;
+  };
   return {
     project: str("project"),
     stream: str("stream"),
@@ -907,7 +943,13 @@ const explorerSearch = (
     view: str("view") === "focus" ? "focus" : str("view") === "impact" ? "impact" : undefined,
     node: str("node"),
     zoom: str("zoom"),
+    group: str("group"),
+    where: list("where"),
+    lens: str("lens"),
+    period: str("period"),
     term: str("term"),
+    // `doc=1` opens a block's document; a link written by hand may say true.
+    doc: search.doc === 1 || search.doc === "1" || search.doc === true || undefined,
   };
 };
 

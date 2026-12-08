@@ -6,6 +6,9 @@ import { ExploreMap } from "../explore/ExploreMap";
 import { FocusPage } from "../explore/FocusPage";
 import { ProjectMap } from "../explore/ProjectMap";
 import { EXPLORE_MAP, makeExploreSource } from "../stories/explore-fixtures";
+import { SLICE_AXES, makeSliceSource, sliceFor } from "../stories/slice-fixtures";
+import { placeFilters } from "../explore/DockedSlice";
+import type { MapSlice } from "../types";
 
 describe("ProjectMap", () => {
   it("draws a tile per point with blocks, shaded by how it stands", () => {
@@ -26,12 +29,170 @@ describe("ProjectMap", () => {
     expect(screen.getByText(/project default, no blocks/)).toBeInTheDocument();
   });
 
-  it("offers Places and draws the lenses not built yet disabled", () => {
+  it("leaves the lens chips to the map around it", () => {
+    // The lens chips belong to ExploreMap, which draws them beside the axis
+    // picker on a source that answers lenses (explore-lens.test.tsx).
     render(<ProjectMap summary={EXPLORE_MAP} />);
-    expect(screen.getByRole("button", { name: "Places" })).toBeEnabled();
-    for (const lens of ["Terms", "Voices", "People", "Time"]) {
-      expect(screen.getByRole("button", { name: lens })).toBeDisabled();
-    }
+    expect(screen.queryByRole("group", { name: "Lens" })).toBeNull();
+  });
+});
+
+describe("ExploreMap with slices", () => {
+  const tileOf = (value: string) =>
+    screen.getAllByTestId("map-tile").find((t) => t.getAttribute("data-value") === value);
+
+  it("groups by the coarsest axis that splits the project and offers every axis", async () => {
+    const source = makeSliceSource();
+    render(<ExploreMap source={source} project="KapiMart" onOpen={vi.fn()} />);
+    await waitFor(() => expect(tileOf("kapimart")).toBeDefined());
+    const picker = screen.getByRole("group", { name: "Group by" });
+    const chips = within(picker).getAllByTestId("axis-chip");
+    expect(chips.map((c) => c.getAttribute("data-axis"))).toEqual(SLICE_AXES.map((a) => a.name));
+    expect(within(picker).getByRole("button", { name: /Brand/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // A declared label wins over the default name.
+    expect(within(picker).getByRole("button", { name: /Reader age/ })).toBeInTheDocument();
+    expect(within(picker).getByRole("button", { name: /Collection/ })).toBeInTheDocument();
+    expect(within(picker).getByRole("button", { name: /File/ })).toBeInTheDocument();
+  });
+
+  it("turns a tapped tile into a chip, regroups, and removes the chip again", async () => {
+    const source = makeSliceSource();
+    const onSlice = vi.fn();
+    render(<ExploreMap source={source} project="KapiMart" onOpen={vi.fn()} onSlice={onSlice} />);
+    await waitFor(() => expect(tileOf("kapimart")).toBeDefined());
+    await userEvent.click(tileOf("kapimart")!);
+    expect(onSlice).toHaveBeenLastCalledWith({
+      groupBy: "channel",
+      where: [{ axis: "brand", value: "kapimart" }],
+    });
+    await waitFor(() => expect(tileOf("store")).toBeDefined());
+    const trail = screen.getByRole("navigation", { name: "Trail" });
+    expect(within(trail).getByText("KapiMart")).toBeInTheDocument();
+    expect(within(trail).getByTestId("slice-chip")).toHaveTextContent("Brand: kapimart");
+    expect(source.asked.at(-1)).toEqual({
+      groupBy: "channel",
+      where: [{ axis: "brand", value: "kapimart" }],
+    });
+
+    await userEvent.click(within(trail).getByRole("button", { name: "Remove Brand: kapimart" }));
+    expect(onSlice).toHaveBeenLastCalledWith({ groupBy: "channel", where: [] });
+    expect(within(trail).queryByTestId("slice-chip")).toBeNull();
+  });
+
+  it("filters by Not set: the tile keeps the files on no value of the axis", async () => {
+    const source = makeSliceSource();
+    const onSlice = vi.fn();
+    render(
+      <ExploreMap
+        source={source}
+        project="KapiMart"
+        slice={{ groupBy: "channel", where: [] }}
+        onOpen={vi.fn()}
+        onSlice={onSlice}
+      />,
+    );
+    await waitFor(() => expect(tileOf("")).toBeDefined());
+    expect(tileOf("")).toHaveAttribute("title", expect.stringMatching(/^Not set/));
+    expect(tileOf("")).toBeEnabled();
+    await userEvent.click(tileOf("")!);
+    const where = [{ axis: "channel", value: "" }];
+    expect(onSlice).toHaveBeenLastCalledWith(expect.objectContaining({ where }));
+    await waitFor(() => expect(source.asked.at(-1)).toEqual(expect.objectContaining({ where })));
+    const trail = screen.getByRole("navigation", { name: "Trail" });
+    expect(within(trail).getByTestId("slice-chip")).toHaveTextContent("Channel: Not set");
+  });
+
+  it("names a Not set filter a link carried", async () => {
+    render(
+      <ExploreMap
+        source={makeSliceSource()}
+        project="KapiMart"
+        slice={{ groupBy: "file", where: [{ axis: "market", value: "" }] }}
+        onOpen={vi.fn()}
+      />,
+    );
+    const trail = screen.getByRole("navigation", { name: "Trail" });
+    expect(within(trail).getByTestId("slice-chip")).toHaveTextContent("Market: Not set");
+  });
+
+  it("opens the page of a file tile", async () => {
+    const onOpen = vi.fn();
+    const onSlice = vi.fn();
+    render(
+      <ExploreMap
+        source={makeSliceSource()}
+        project="KapiMart"
+        slice={{ groupBy: "file", where: [{ axis: "brand", value: "bowmart" }] }}
+        onOpen={onOpen}
+        onSlice={onSlice}
+      />,
+    );
+    const deck = "marketing/en/onboarding-deck.pptx";
+    await waitFor(() => expect(tileOf(deck)).toBeDefined());
+    await userEvent.click(tileOf(deck)!);
+    expect(onOpen).toHaveBeenCalledWith({ kind: "document", id: deck });
+    expect(onSlice).not.toHaveBeenCalled();
+  });
+
+  it("draws an ordered axis as steps, a range as bands and places on a map with their containment", async () => {
+    const { rerender } = render(
+      <ExploreMap
+        source={makeSliceSource()}
+        project="KapiMart"
+        slice={{ groupBy: "lifecycle", where: [] }}
+        onOpen={vi.fn()}
+      />,
+    );
+    const steps = await screen.findByTestId("slice-sequence");
+    expect(
+      within(steps)
+        .getAllByTestId("map-tile")
+        .map((t) => t.getAttribute("data-value")),
+    ).toEqual(["preview", "current"]);
+
+    rerender(
+      <ExploreMap
+        source={makeSliceSource()}
+        project="KapiMart"
+        slice={{ groupBy: "age", where: [] }}
+        onOpen={vi.fn()}
+      />,
+    );
+    const bands = await screen.findByTestId("slice-bands");
+    expect(within(bands).getByText("13 to 17 years")).toBeInTheDocument();
+    expect(within(bands).getByText("18 years and over")).toBeInTheDocument();
+
+    rerender(
+      <ExploreMap
+        source={makeSliceSource()}
+        project="KapiMart"
+        slice={{ groupBy: "market", where: [] }}
+        onOpen={vi.fn()}
+      />,
+    );
+    const geo = await screen.findByTestId("slice-geo");
+    const places = within(geo).getByRole("list", { name: "Places" });
+    expect(
+      within(places)
+        .getAllByTestId("map-tile")
+        .map((t) => t.getAttribute("data-value")),
+    ).toEqual(["world", "nordics", "no", "oslo", "grunerlokka", "de"]);
+  });
+
+  it("lists the slice's tiles that need a look", async () => {
+    render(<ExploreMap source={makeSliceSource()} project="KapiMart" onOpen={vi.fn()} />);
+    const look = await screen.findByTestId("needs-a-look");
+    expect(
+      within(look)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual([
+      expect.stringMatching(/^bowmart.*2 over a limit/),
+      expect.stringMatching(/^kapimart.*6 stale/),
+    ]);
   });
 });
 
@@ -165,6 +326,85 @@ describe("FocusPage", () => {
     const tiles = await screen.findAllByTestId("map-tile");
     await userEvent.click(tiles[0]!);
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: "point" }));
+  });
+
+  it("docks the slice the Map view stood at and outlines where the node sits", async () => {
+    const base = makeSliceSource();
+    const asked: MapSlice[] = [];
+    const source = {
+      ...base,
+      // The block's own file sits at kapimart.
+      mapSlice: (req: MapSlice) => {
+        asked.push(req);
+        const all = sliceFor(req);
+        return req.where?.some((f) => f.axis === "file")
+          ? { ...all, tiles: all.tiles.filter((tile) => tile.value === "kapimart") }
+          : all;
+      },
+    };
+    const onSlice = vi.fn();
+    render(
+      <FocusPage
+        source={source}
+        node={{ kind: "block", id: "faq" }}
+        project="KapiMart"
+        scope={scope}
+        onOpen={() => {}}
+        slice={{ groupBy: "brand", where: [{ axis: "market", value: "" }] }}
+        onSlice={onSlice}
+      />,
+    );
+    const docked = await screen.findByTestId("docked-slice");
+    await waitFor(() =>
+      expect(
+        within(docked)
+          .getAllByTestId("map-tile")
+          .find((tile) => tile.getAttribute("aria-current") === "location")
+          ?.getAttribute("data-value"),
+      ).toBe("kapimart"),
+    );
+    expect(docked).toHaveTextContent("By Brand · Market: Not set");
+    expect(asked).toContainEqual({ groupBy: "brand", where: [{ axis: "market", value: "" }] });
+    expect(asked).toContainEqual({
+      groupBy: "brand",
+      where: [{ axis: "file", value: "web/en/faq.md" }],
+    });
+    const other = within(docked)
+      .getAllByTestId("map-tile")
+      .find((tile) => tile.getAttribute("data-value") === "bowmart")!;
+    await userEvent.click(other);
+    expect(onSlice).toHaveBeenCalledWith({
+      groupBy: undefined,
+      where: [
+        { axis: "market", value: "" },
+        { axis: "brand", value: "bowmart" },
+      ],
+    });
+  });
+
+  it("finds a point's place by its product and channel", () => {
+    expect(placeFilters({ kind: "point", id: "kapimart/web" }, undefined)).toEqual([
+      { axis: "product", value: "kapimart" },
+      { axis: "channel", value: "web" },
+    ]);
+    expect(placeFilters({ kind: "point", id: "" }, undefined)).toEqual([
+      { axis: "product", value: "" },
+      { axis: "channel", value: "" },
+    ]);
+    expect(placeFilters({ kind: "concept", id: "km-1" }, undefined)).toBeUndefined();
+  });
+
+  it("is the sliced map when no node is chosen on a source that slices", async () => {
+    render(
+      <FocusPage
+        source={makeSliceSource()}
+        project="KapiMart"
+        scope={scope}
+        onOpen={() => {}}
+        slice={{ groupBy: "brand", where: [] }}
+      />,
+    );
+    expect(await screen.findByRole("group", { name: "Group by" })).toBeInTheDocument();
   });
 
   it("says when a node does not load", async () => {

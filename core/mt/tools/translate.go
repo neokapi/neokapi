@@ -58,7 +58,8 @@ func (t *MTTranslateTool) ReusedTargets() int { return int(t.reused.Load()) }
 // engine for this language pair, under the governing context in force. Every
 // store lookup this tool makes goes through here, and so does the plan's.
 func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) bool {
-	if b == nil {
+	// A unit a person asked to have drafted again is answered afresh.
+	if b == nil || t.grant.Redrafts(ctx, b.UnitKey()) {
 		return false
 	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
@@ -167,8 +168,14 @@ func (t *MTTranslateTool) translate(v tool.VariantView) error {
 	if sourceText == "" {
 		return nil
 	}
-	// A unit a reviewer rejected tool.MaxRejections times is not drafted again.
-	if t.feedback.ForBlock(v.Context(), v.UnitKey()).Held {
+	// While a person's re-draft of one unit is in force, every other unit
+	// keeps what it holds and costs no engine call.
+	if t.grant.LeavesUndrafted(v.Context(), v.UnitKey()) {
+		return nil
+	}
+	// A unit a reviewer rejected tool.MaxRejections times is not drafted
+	// again, unless a person asks for it to be.
+	if !t.grant.Redrafts(v.Context(), v.UnitKey()) && t.feedback.ForBlock(v.Context(), v.UnitKey()).Held {
 		return nil
 	}
 

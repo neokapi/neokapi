@@ -12,9 +12,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -72,9 +74,9 @@ func voiceRequest(s *Server, method, body, wsID, userID string, params ...string
 	req.Header.Set("Content-Type", echo.MIMEApplicationJSON)
 	rec := httptest.NewRecorder()
 	c := s.GetEcho().NewContext(req, rec)
-	setCallerPermissions(c, platauth.PermAll)
 	c.Set("workspace_id", wsID)
 	c.Set("user_id", userID)
+	setCallerPermissions(c, platauth.PermAll)
 	if len(params) > 0 {
 		names := make([]string, 0, len(params)/2)
 		values := make([]string, 0, len(params)/2)
@@ -343,9 +345,15 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 		coreprofile.Pattern{Regex: `\bsynergy\b`, Description: "Say what it does."})
 	clientOp := putClientVoiceEdit(t, s, proj.ID, before, &after)
 	objects, _ := s.contextObjects()
-	ledger := &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects},
-		put: func(ctx context.Context, projectID string, pushedBy platstore.Pusher, obj platstore.ContextObject) error {
-			return objects.PutContextObjects(ctx, projectID, pushedBy, []platstore.ContextObject{obj})
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	require.True(t, ok)
+	bea := principal.Principal{Kind: principal.Person, UserID: "member-b", Project: platauth.PermAll, Workspace: platauth.PermAll}
+	ledger := &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: bea,
+		admit: func(ctx context.Context, p principal.Principal, parts []admission.Part) error {
+			return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+				_, err := admission.AdmitAnswer(ctx, tx, p, parts)
+				return err
+			})
 		}}
 	res, err := voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, voicewrite.Write{
 		Before: before, After: &after, Base: voiceRevisionOf(t, s, wsID, profile.ID), Actor: contextop.Actor{Kind: contextop.ActorPerson},

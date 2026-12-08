@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/model"
@@ -117,7 +116,7 @@ func (s *Server) HandleListVoiceProfiles(c *echo.Context) error {
 
 // HandleCreateVoiceProfile creates a new voice profile.
 func (s *Server) HandleCreateVoiceProfile(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+	if err := s.requireVoiceWrite(c); err != nil {
 		return err
 	}
 	if s.VoiceStore == nil {
@@ -178,7 +177,7 @@ func (s *Server) HandleCreateVoiceProfile(c *echo.Context) error {
 //     ProfileVersion before bumping the version. Server-side edits are never
 //     lost, only superseded by a new, revertible version.
 func (s *Server) HandleUpsertVoiceProfile(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+	if err := s.requireVoiceWrite(c); err != nil {
 		return err
 	}
 	if s.VoiceStore == nil {
@@ -439,7 +438,7 @@ func (s *Server) HandleGetVoiceProfile(c *echo.Context) error {
 
 // HandleUpdateVoiceProfile updates an existing voice profile.
 func (s *Server) HandleUpdateVoiceProfile(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+	if err := s.requireVoiceWrite(c); err != nil {
 		return err
 	}
 	if s.VoiceStore == nil {
@@ -505,7 +504,7 @@ func (s *Server) HandleUpdateVoiceProfile(c *echo.Context) error {
 
 // HandleDeleteVoiceProfile deletes a voice profile.
 func (s *Server) HandleDeleteVoiceProfile(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+	if err := s.requireVoiceWrite(c); err != nil {
 		return err
 	}
 	if s.VoiceStore == nil {
@@ -606,7 +605,7 @@ func (s *Server) HandleListStarterPacks(c *echo.Context) error {
 
 // HandleCreateFromStarter creates a voice profile from a starter pack template.
 func (s *Server) HandleCreateFromStarter(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
+	if err := s.requireVoiceWrite(c); err != nil {
 		return err
 	}
 	if s.VoiceStore == nil {

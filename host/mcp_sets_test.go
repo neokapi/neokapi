@@ -110,6 +110,6 @@ func TestMCPWritingSetServesTheEditContract(t *testing.T) {
 		assert.Contains(t, writing, name)
 		assert.NotContains(t, MCPToolSetTools(MCPSetContent), name)
 	}
-	assert.Equal(t, []string{"review_queue", "review_block", "apply_edits"}, MCPToolSetTools(MCPSetReview),
+	assert.Equal(t, []string{"review_queue", "review_block", "apply_edits", "context_redraft"}, MCPToolSetTools(MCPSetReview),
 		"an agent records a pre-review through apply_edits, so the review set serves it")
 }

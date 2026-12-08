@@ -22,7 +22,7 @@ places. Containment is computed from these two declarations only. A rule
 scoped to Norway applies to content at Oslo because the recipe declares Oslo
 within the county `no-03`, and the built-in data puts `no-03` within Norway.
 
-`core/place` holds the gazetteer and the containment rules over it. The recipe
+One framework package holds the gazetteer and the containment rules over it. The recipe
 loader, the axis space, the operation log, the terms store, the host and the
 atlas all call it. The map in `@neokapi/context-atlas` applies the same rules
 to the place graph in the atlas document, and a conformance fixture that the Go
@@ -87,7 +87,7 @@ compares ids only, so renaming a place changes no content and no rule.
 
 ### The built-in gazetteer
 
-`place.Builtin()` holds the world, the UN M49 regions, every ISO 3166-1 country
+The built-in gazetteer holds the world, the UN M49 regions, every ISO 3166-1 country
 and every ISO 3166-2 subdivision, each within exactly one place, so the
 built-in places form a tree. The subdivisions are generated from Unicode CLDR
 at a pinned release, with an amendments file for ISO changes the release does
@@ -123,12 +123,11 @@ axes:
     kind: geo
 ```
 
-`place.New` builds the project's gazetteer on top of the built-in one and
+The recipe loader builds the project's gazetteer on top of the built-in one and
 validates every declared place: a slug id no built-in place uses, exactly one
 of `within:` and `of:`, every listed id a place, and no cycle. Each error names
-the recipe key. `KapiProject.Gazetteer()` returns the result, and
-`KapiProject.AxisSpace()` carries it, so every caller that interprets a
-coordinate uses the project's places.
+the recipe key. The project's axis space carries the result, so every caller
+that interprets a coordinate uses the project's places.
 
 The record, the CLDR pipeline and the full validation list are in [Places and
 the gazetteer](../../implementation/context/places-gazetteer.md).
@@ -158,25 +157,24 @@ several `within:` parents connects two branches. Suggestions at `greater-oslo`
 and at `oslo` overlap, and so do suggestions at `nordics` and at `no-03`.
 Suggestions at `oslo` and at `bergen` do not.
 
-For a geo axis, `axis.Space.Contains` and `axis.Space.Overlaps` call these two
+For a geo axis, the axis space's containment and overlap call these two
 functions. Scope coverage of a point
 ([C-11](c-11-context-operations.md#coverage-reads-the-projects-typed-axes)),
-the terms-store match of a concept at a point (`terms.AtPointIn`) and the
+the terms-store match of a concept at a point and the
 overlap test between records in the operation log's fold all go through them.
 
 ### Looking a place up
 
-`Gazetteer.Path(id)` gives one chain from the world down to a place, following
-each place's first parent, and `Ancestors` and `Children` list what contains a
-place and what sits directly below it. `Gazetteer.Search` matches ids and
-names, ignoring case and accents. A person or an agent looks up an id with
-`kapi context places [query] [--within <id>]` (`host.App.ContextPlaces`), and a
-coordinate value that is not a place id fails the recipe load with the nearest
-spellings (`place.Hint`).
+A place's path is one chain from the world down to it, following each place's
+first parent; its ancestors and children are what contains it and what sits
+directly below it. Search matches ids and names, ignoring case and accents. A
+person or an agent looks up an id with
+`kapi context places [query] [--within <id>]`, and a coordinate value that is
+not a place id fails the recipe load with the nearest spellings.
 
 ### A locale can name a place
 
-`place.OfLocale(tag)` returns the place a locale tag identifies: the
+A locale tag can identify a place: the
 subdivision in a `-u-sd-` extension (`nb-NO-u-sd-no03` is `no-03`), else the
 country or M49 region of the region subtag (`fr-CA` is `ca`, `es-419` is
 `latin-america-and-the-caribbean`). A tag with neither returns no place. The
@@ -186,9 +184,8 @@ recipe's `target_languages` may use the `-u-sd-` extension.
 ### The same rules in Go and TypeScript
 
 The map filters and counts in the browser, so `@neokapi/context-atlas`
-implements the same containment, overlap, path and children rules. One fixture,
-`core/place/testdata/containment.json`, is run by the Go test and the
-TypeScript test, and a change to the rules updates both implementations and
+implements the same containment, overlap, path and children rules. One
+containment fixture is run by the Go test and the TypeScript test, and a change to the rules updates both implementations and
 the fixture in one commit.
 
 ### Drawing a place

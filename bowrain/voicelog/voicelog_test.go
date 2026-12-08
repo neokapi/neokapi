@@ -28,12 +28,14 @@ const (
 	ws   = "ws-harbour"
 )
 
-// rolePermissions gives "ann" every permission, "vi" the view permission
-// alone, and anyone else none.
+// rolePermissions gives "ann" every permission, "tr" the permissions of a
+// translator, "vi" the view permission alone, and anyone else none.
 func rolePermissions(_ context.Context, _ string, by platstore.Pusher) (platauth.Permission, error) {
 	switch by.UserID {
 	case "ann":
 		return platauth.PermAll, nil
+	case "tr":
+		return platauth.PermViewContent | platauth.PermTranslate, nil
 	case "vi":
 		return platauth.PermViewContent, nil
 	}
@@ -85,14 +87,10 @@ func pushOp(t *testing.T, cs *bstore.PostgresStore, projectID, member string, op
 	op.ID = nextOpID()
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
-	// As the server accepts a push: the gate judges it on the same
-	// transaction (termslog.RecordVerdicts).
-	require.NoError(t, cs.PutContextObjectsThen(t.Context(), projectID, platstore.Pusher{UserID: member},
-		[]platstore.ContextObject{{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}},
-		func(ctx context.Context, q bstore.Runner) error {
-			_, err := termslog.RecordVerdicts(ctx, q, fixtureGate, projectID, []string{op.ID})
-			return err
-		}))
+	// As the server accepts a push: through admission, which records its
+	// judgement on the same transaction.
+	require.NoError(t, admitPushed(t, cs, fixtureGate, projectID, platstore.Pusher{UserID: member},
+		platstore.ContextObject{Name: workspace.SegmentName("kapi"+member, op.ID), Data: data}))
 	return op
 }
 
@@ -131,13 +129,13 @@ func TestReadModel_TheRowsAreTheGatedFold(t *testing.T) {
 	materialize()
 	assert.Equal(t, map[string]string{"house": "Plain."}, descriptions(t, vs))
 
-	viewers := push(t, cs, "p-a", keyA, "vi", house("Shouty!"))
+	viewers := push(t, cs, "p-a", keyA, "tr", house("Shouty!"))
 	materialize()
-	assert.Equal(t, map[string]string{"house": "Plain."}, descriptions(t, vs), "a viewer's write is a suggestion")
+	assert.Equal(t, map[string]string{"house": "Plain."}, descriptions(t, vs), "a translator's write is a suggestion")
 	folded, err := l.Fold(ctx, cs.DB())
 	require.NoError(t, err)
 	require.Len(t, folded.Suggestions["p-a"], 1)
-	assert.Equal(t, "vi", folded.SuggestedBy[viewers.ID].UserID)
+	assert.Equal(t, "tr", folded.SuggestedBy[viewers.ID].UserID)
 
 	rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), l.Gate, "p-a", keyA)
 	require.NoError(t, err)

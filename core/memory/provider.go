@@ -65,8 +65,16 @@ const SourceLocaleKey = "source_locale"
 // chain says so on every call, rather than failing an interface check once and
 // leaving the caller to guess whether the feature is off or the corpus is empty.
 type Provider interface {
-	// Lookup returns the approved content for a request, or false when the
-	// corpus holds nothing that satisfies it.
+	// Lookup returns the content approved for the request's content, or for a
+	// cosmetic edit of it (the same words, differing in punctuation, case or
+	// spacing), or false when the corpus holds neither. An answer whose target
+	// writes different text placeholders than the source is not returned.
+	//
+	// It never answers with a similar entry. A producer fills from what it is
+	// given, and a near match approved for different words is not an answer
+	// for these: a substantive change reaches a producer as the block's prior
+	// version instead. Similarity search is a question a person asks of the
+	// store directly.
 	Lookup(ctx context.Context, req Request) (Match, bool)
 
 	// PriorVersion returns what a block said before, or false when there is no
@@ -107,9 +115,6 @@ type Request struct {
 	// from anywhere. That is a weaker request, not an error.
 	Point string
 
-	// MinScore is the floor, 0-100. 100 admits only an exact match.
-	MinScore int
-
 	// Verbatim restricts the answer to the same text, matched plainly: no
 	// entity adaptation and no structural tier. It is what a fill asks for when
 	// it wants a guarantee that one string does not render two ways, rather
@@ -130,12 +135,12 @@ type Match struct {
 	// Score is 0-100. 100 is a structurally exact match; a plain-text exact
 	// whose inline codes differ from the request's is capped below it.
 	//
-	// It is reported because a surface shows it and a legacy path still gates
-	// on it. It is not what a fill decision should read — see Edit.
+	// It is reported because a surface shows it. It is not what a fill
+	// decision reads; see Edit.
 	Score int
 
-	// Exact reports whether the answer came from an exact tier rather than a
-	// fuzzy one.
+	// Exact reports whether the answer came from an exact tier rather than
+	// from a cosmetic edit.
 	Exact bool
 
 	// Ambiguous marks an exact match the corpus could not resolve: several
@@ -145,16 +150,14 @@ type Match struct {
 	Ambiguous bool
 
 	// Edit is how the request's content differs from the content this answer
-	// was approved for.
+	// was approved for: edit.None for an exact match, edit.Cosmetic for a
+	// cosmetic edit.
 	//
 	// This is what Score was always standing in for, and what a fill decision
-	// should read instead. A percentage softens with length: the same added
-	// word is 95% in a sentence and 78% in a label, so no threshold ranks them
-	// together. An edit kind does not have that problem.
-	//
-	// Empty when the answer carries no source to compare against, which is the
-	// flattened-text path. A caller falls back to Score there, which is the
-	// behaviour that existed before classification.
+	// reads. A percentage softens with length: the same added word is 95% in a
+	// sentence and 78% in a label, so no threshold ranks them together. An
+	// edit kind does not have that problem. A provider that cannot say leaves
+	// it empty, and nothing is filled from such an answer.
 	Edit edit.Kind
 }
 

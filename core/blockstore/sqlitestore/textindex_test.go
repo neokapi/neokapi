@@ -3,6 +3,7 @@ package sqlitestore
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -357,6 +358,40 @@ func TestEmptyNeedleMatchesNothing(t *testing.T) {
 	hits, err := blockstore.SearchText(t.Context(), store, "", blockstore.TextSearchOptions{})
 	require.NoError(t, err)
 	assert.Empty(t, hits)
+}
+
+// A term used in more blocks than any fixed candidate cap is visited in every
+// one of them. The occurrence graph counts uses from this visit, so a cap here
+// would report a common term as used in exactly that many blocks (#4063). A
+// search that returns hits stops at the ceiling and says so.
+func TestEachBlockTextVisitsEveryCandidate(t *testing.T) {
+	const uses = blockstore.MaxTextHits + 1200
+	blocks := make([]*blockstore.Block, 0, uses+1)
+	for i := range uses {
+		blocks = append(blocks, textBlock(fmt.Sprintf("b%05d", i), fmt.Sprintf("Reserve a berth at line %d", i), nil))
+	}
+	blocks = append(blocks, textBlock("other", "No mooring term here", nil))
+	store := seedStore(t, map[string][]*blockstore.Block{"docs": blocks})
+
+	visited := 0
+	err := blockstore.EachText(t.Context(), store, "berth", blockstore.TextSearchOptions{}, func(h blockstore.TextHit) error {
+		if strings.Contains(strings.ToLower(h.Text), "berth") {
+			visited++
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, uses, visited)
+
+	page, err := blockstore.SearchTextPage(t.Context(), store, "berth", blockstore.TextSearchOptions{})
+	require.NoError(t, err)
+	assert.Len(t, page.Hits, blockstore.MaxTextHits, "a search with no limit stops at the ceiling")
+	assert.True(t, page.Truncated)
+
+	page, err = blockstore.SearchTextPage(t.Context(), store, "berth", blockstore.TextSearchOptions{Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, page.Hits, 10)
+	assert.True(t, page.Truncated)
 }
 
 // A contentless FTS5 index that has been fed a mismatched 'delete' reports

@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -52,7 +53,7 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 	}
 	opened, err := sqlterms.NewPostgresStoreFromDB(db, "harbour")
 	require.NoError(t, err)
-	return cs, opened.WithRecorder(&termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions})
+	return cs, opened.WithRecorder(&termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions, Principals: principalsFor(rolePermissions, workspacePermissions)})
 }
 
 // rolePermissions gives "ann" every permission, "vi" the view permission
@@ -63,6 +64,8 @@ func rolePermissions(_ context.Context, _ string, by platstore.Pusher) (platauth
 		return platauth.PermAll, nil
 	case "vi":
 		return platauth.PermViewContent, nil
+	case "tr":
+		return platauth.PermViewContent | platauth.PermTranslate, nil
 	}
 	return 0, nil
 }
@@ -74,6 +77,27 @@ func workspacePermissions(_ context.Context, by platstore.Pusher) (platauth.Perm
 		return platauth.PermAll, nil
 	}
 	return 0, nil
+}
+
+// principalsFor resolves a stamp to a principal holding what project
+// resolves on each project and ws on the workspace (termslog.Principals), as
+// bowrain/principal's resolver does from a member's roles.
+func principalsFor(project termslog.Permissions, ws termslog.WorkspacePermissions) termslog.Principals {
+	return func(ctx context.Context, projectID string, by platstore.Pusher) (principal.Principal, error) {
+		p := principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID, ProjectID: projectID}
+		if by.Tool != "" {
+			p.Kind = principal.Tool
+		}
+		var err error
+		if p.Workspace, err = ws(ctx, by); err != nil {
+			return p, err
+		}
+		p.Project = p.Workspace
+		if projectID != "" {
+			p.Project, err = project(ctx, projectID, by)
+		}
+		return p, err
+	}
 }
 
 // managerCtx is a context whose terms writes are "ann"'s, who manages terms.

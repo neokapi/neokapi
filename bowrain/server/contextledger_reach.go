@@ -37,6 +37,28 @@ type LedgerMember struct {
 	Principal *principal.Principal
 }
 
+// without is the member narrowed to hold none of perm, on the project, in
+// the workspace or on any other project: what it writes is then judged by
+// admission as from a reader who may not make a decision perm governs, so a
+// governed write stands as a suggestion. It only ever narrows.
+func (m LedgerMember) without(perm platauth.Permission) LedgerMember {
+	m.Permissions &^= perm
+	if m.Principal != nil {
+		p := *m.Principal
+		p.Project &^= perm
+		p.Workspace &^= perm
+		if p.Elsewhere != nil {
+			elsewhere := make(map[string]platauth.Permission, len(p.Elsewhere))
+			for id, held := range p.Elsewhere {
+				elsewhere[id] = held &^ perm
+			}
+			p.Elsewhere = elsewhere
+		}
+		m.Principal = &p
+	}
+	return m
+}
+
 // admissionPrincipal is the principal what the member writes to projectID is
 // judged by: the request's own, or one holding the member's permissions on
 // the project and in the workspace.

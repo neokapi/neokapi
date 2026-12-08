@@ -239,8 +239,8 @@ type Match struct {
 	// not trust blindly: several entries matched the query exactly but
 	// disagree on the target text. Such matches are demoted to
 	// ScoreNearExact and flagged so unattended fills (extract pre-fill,
-	// fill_target_threshold=100 leverage) can leave them for review instead
-	// of silently picking one by storage order.
+	// recycle) can leave them for review instead of silently picking one by
+	// storage order.
 	Ambiguous bool
 }
 
@@ -331,6 +331,13 @@ type LookupOptions struct {
 	// the caller has no location in hand, and a disagreement is then reported
 	// as ambiguous rather than settled by a nearness nobody can measure.
 	Point string
+	// ExactOrCosmetic asks the question an automatic fill asks: has this text,
+	// in these words, been approved before. The answers are the exact tiers and
+	// the entries whose source has the same words under the cosmetic key
+	// (edit.WordsKey), whatever their score. No candidate is found by
+	// similarity, and MinScore is not applied. A search a person starts leaves
+	// it unset and gets the similarity-ranked tiers.
+	ExactOrCosmetic bool
 }
 
 // MatchMode controls which matching tiers to use.

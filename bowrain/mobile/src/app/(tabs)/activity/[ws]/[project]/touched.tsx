@@ -5,8 +5,8 @@
 // its source and its translation in each language, as the page answers them.
 // Chips filter by kind. Each item opens its page in Explore, a block offers the blocks
 // like it, and anything can be pinned.
-import type { FeedPage, FeedTouchedItem, NodeKind } from "@neokapi/bowrain-client";
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import type { FeedTouchedItem, NodeKind } from "@neokapi/bowrain-client";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
@@ -17,7 +17,7 @@ import { Chip, KindIcon } from "../../../../../components/explore/parts";
 import { QueryState } from "../../../../../components/List";
 import { useAuth } from "../../../../../lib/auth";
 import { itemTitle, openNode } from "../../../../../lib/explore";
-import { entriesOf, entryTitle, feedKey, languageLabel } from "../../../../../lib/feed";
+import { cachedEntry, entryTitle, languageLabel } from "../../../../../lib/feed";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { routeValue } from "../../../../../lib/routeParams";
 
@@ -107,9 +107,7 @@ export default function Touched() {
   const pull = usePullRefresh(() =>
     qc.invalidateQueries({ queryKey: touchedKey(ws, project, entryId) }),
   );
-  const entry = entriesOf(qc.getQueryData<InfiniteData<FeedPage>>(feedKey(ws, project))).find(
-    (e) => e.id === entryId,
-  );
+  const entry = cachedEntry(qc, ws, project, entryId);
   const items = useMemo(() => (touched.data?.pages ?? []).flatMap((p) => p.items), [touched.data]);
   const total = touched.data?.pages[0]?.total ?? 0;
   const floor = touched.data?.pages[0]?.floor;

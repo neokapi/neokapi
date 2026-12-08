@@ -24,7 +24,7 @@ appId: cloud.bowrain.app
     timeout: 20000
 - tapOn:
     id: language-${LOCALE}
-# The deck opens on its pages; the decision flows work on the cards.
+# The deck opens on its cards, which the decision flows work on.
 - extendedWaitUntil:
     visible:
       id: deck-view-cards

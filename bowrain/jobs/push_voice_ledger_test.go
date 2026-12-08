@@ -267,9 +267,17 @@ func TestPushVoiceLedger_AToolsPushIsTheTools(t *testing.T) {
 	entry.VoiceOp = clientOp
 
 	ledger := pushLedger{}
+	// The principal the commit handler recorded: the owner's tool token.
+	ctx = principal.WithContext(ctx, principal.Principal{
+		Kind: principal.Tool, UserID: "user-1", Tool: "dogfood-sync", TokenID: "tok-1", WorkspaceID: "ws1", ProjectID: "p1",
+		Project: platauth.PermAll &^ principal.ReviewDeniedToTools, Workspace: platauth.PermAll &^ principal.ReviewDeniedToTools,
+	})
 	err = deps.PushTransition(ctx, func(st PushStores) error {
-		_, rerr := reconcileContext(ctx, st.Content, st.Voice, "p1", "main", "ws1", "user-1",
-			newPushVoiceLedger(ctx, deps, st.Content, "p1", "user-1", ledger), []*pb.SyncContextEntry{entry})
+		// As the worker binds it: the workspace's voice rows are a read
+		// model of the logs, so the tool's write can stand as a suggestion.
+		vl := newPushVoiceLedger(ctx, deps, st.Content, "p1", "user-1", ledger)
+		vl.bindProjection(st, "ws1")
+		_, rerr := reconcileContext(ctx, st.Content, st.Voice, "p1", "main", "ws1", "user-1", vl, []*pb.SyncContextEntry{entry})
 		return rerr
 	})
 	require.NoError(t, err)
@@ -286,12 +294,25 @@ func TestPushVoiceLedger_AToolsPushIsTheTools(t *testing.T) {
 
 	names, err := objects.ListContextObjects(ctx, "p1", workspace.RemoteLogDir)
 	require.NoError(t, err)
+	var demoted []string
 	for _, name := range names {
 		if workspace.SegmentWriter(name) != voicewrite.Writer {
 			continue
 		}
 		obj, err := objects.GetContextObject(ctx, "p1", name)
 		require.NoError(t, err)
+		if obj.PushedBy.Server {
+			// The server's verdict on the write, in its own segment.
+			ops, err := workspace.DecodeSegment(obj.Data, voiceLedgerKey)
+			require.NoError(t, err)
+			for _, op := range ops {
+				demoted = append(demoted, workspace.VerdictDemotes(op)...)
+			}
+			continue
+		}
 		assert.Equal(t, store.Pusher{UserID: "user-1", Tool: "dogfood-sync", TokenID: "tok-1"}, obj.PushedBy)
 	}
+	// A tool never writes a voice profile with effect: the record stands as
+	// a suggestion until a person keeps it.
+	assert.Contains(t, demoted, server[0].ID, "admission keeps the tool's write as a suggestion")
 }

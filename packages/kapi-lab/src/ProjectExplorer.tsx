@@ -23,9 +23,10 @@ type Target = (typeof TARGETS)[number];
 
 // Flows the recipe declares. Both leverage content memory (recycle) and
 // run offline — no LLM, no network: the project content memory (seeded via `kapi memory import`
-// before extract) supplies the French. `translate` fills any content-memory match;
-// `translate-exact` only fills 100% matches, so picking it visibly changes the
-// merged output, demonstrating that a project is a multi-flow contract.
+// before extract) supplies the French. `translate` fills each exact match and
+// cosmetic edit; `recycle-record` records the same matches and fills nothing, so
+// picking it visibly changes the merged output, demonstrating that a project is
+// a multi-flow contract.
 export interface FlowDef {
   id: string;
   label: string;
@@ -35,21 +36,21 @@ export interface FlowDef {
 export const FLOWS: FlowDef[] = [
   {
     id: "translate",
-    label: "translate: content-memory matches at 75% or higher",
+    label: "translate: exact content-memory matches and cosmetic edits",
     yaml: `  translate:
     steps:
       - tool: recycle
         config:
-          fill_target_threshold: 75`,
+          fill_target: true`,
   },
   {
-    id: "translate-exact",
-    label: "translate-exact: exact content-memory matches only",
-    yaml: `  translate-exact:
+    id: "recycle-record",
+    label: "recycle-record: record content-memory matches, fill nothing",
+    yaml: `  recycle-record:
     steps:
       - tool: recycle
         config:
-          fill_target_threshold: 100`,
+          fill_target: false`,
   },
 ];
 

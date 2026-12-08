@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/neokapi/neokapi/core/edit"
-	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/memory"
@@ -92,9 +91,9 @@ type LadderRung struct {
 	// so it ranks these the way a translator would and a percentage does not.
 	Classified string `json:"classified"`
 	SafeToFill bool   `json:"safeToFill"`
-	// ByScore and ByKind are the target the REAL recycle tool wrote under each
-	// policy: a 95% floor reading the score alone, and the shipped gate reading
-	// the edit. Empty means the tool left the block for a translator.
+	// ByScore is the target a 95% floor reading the score alone would write,
+	// the policy recycle once ran. ByKind is the target the REAL recycle tool
+	// writes, reading the edit. Empty means the block is left for a translator.
 	ByScore string `json:"byScore"`
 	ByKind  string `json:"byKind"`
 	// Harm says what a wrong fill puts in front of a reader, for the rungs
@@ -165,11 +164,11 @@ func buildEditLadder(ctx context.Context) (*EditLadder, error) {
 			rung.Match = string(matches[0].MatchType)
 		}
 
-		rung.ByScore, err = fillUnder(ctx, tm, e.text, scoreOnly)
-		if err != nil {
-			return nil, err
+		// The score-only policy recycle once ran: fill at or above the floor.
+		if rung.Score >= ladderFillFloor {
+			rung.ByScore = ladderTarget
 		}
-		rung.ByKind, err = fillUnder(ctx, tm, e.text, readsTheEdit)
+		rung.ByKind, err = fillUnder(ctx, tm, e.text)
 		if err != nil {
 			return nil, err
 		}
@@ -190,36 +189,19 @@ func buildEditLadder(ctx context.Context) (*EditLadder, error) {
 	return out, nil
 }
 
-// ladderFillFloor is the percentage the score-only policy is run at: the
-// shipped default, so the comparison is against what a recipe actually does
-// rather than against a floor chosen to lose.
+// ladderFillFloor is the percentage the score-only policy is measured at: the
+// floor recycle filled at before it read the edit kind, so the comparison is
+// against what a recipe used to do rather than against a floor chosen to lose.
 const ladderFillFloor = 95
-
-// fillPolicy is the rule a run of the recycle tool applies to write a target.
-type fillPolicy int
-
-const (
-	// scoreOnly is the policy as it was before the classifier: a percentage and
-	// a floor. Reached by handing the tool a provider that classifies nothing,
-	// which is also what an older provider does, so this is a live code path
-	// rather than a reconstruction.
-	scoreOnly fillPolicy = iota
-	// readsTheEdit is the shipped gate.
-	readsTheEdit
-)
 
 // fillUnder runs the real recycle tool over a block and returns the target it
 // wrote, or "" when it left the block for a translator.
-func fillUnder(ctx context.Context, tm memory.ContentMemory, source string, policy fillPolicy) (string, error) {
+func fillUnder(ctx context.Context, tm memory.ContentMemory, source string) (string, error) {
 	cfg := &tools.MemoryLeverageConfig{}
 	cfg.Reset()
 	cfg.SourceLocale = "en"
 	cfg.TargetLocale = "nb"
-	cfg.FillTargetThreshold = ladderFillFloor
 	cfg.Memory = leverage.NewProvider(tm)
-	if policy == scoreOnly {
-		cfg.Memory = unclassified{leverage.NewProvider(tm)}
-	}
 
 	tl := tools.NewMemoryLeverageTool(cfg) //nolint:contextcheck // ctx is passed to Process below and travels inside the VariantView from there
 	in := make(chan *model.Part, 1)
@@ -237,18 +219,6 @@ func fillUnder(ctx context.Context, tm memory.ContentMemory, source string, poli
 		return "", fmt.Errorf("recycle %q: not a block", source)
 	}
 	return block.TargetText("nb"), nil
-}
-
-// unclassified is a provider that answers with a score and no verdict, which is
-// what every provider did before the classifier and what an out-of-tree one
-// still does. The tool falls back to the floor, so this run IS the old policy
-// rather than a description of it.
-type unclassified struct{ *leverage.Provider }
-
-func (u unclassified) Lookup(ctx context.Context, req corememory.Request) (corememory.Match, bool) {
-	m, ok := u.Provider.Lookup(ctx, req)
-	m.Edit = ""
-	return m, ok
 }
 
 func blockOf(text string) *model.Block {

@@ -144,7 +144,7 @@ func ReadAllSchemaFlags(cmd *cobra.Command, s *schema.ComponentSchema) map[strin
 }
 
 // toKebabCase spells a config key as a CLI flag name:
-// "fuzzy_threshold" -> "fuzzy-threshold", "text_unit_ids" -> "text-unit-ids".
+// "fill_if_target_is_empty" -> "fill-if-target-is-empty", "text_unit_ids" -> "text-unit-ids".
 func toKebabCase(s string) string {
 	return strings.ReplaceAll(schema.SnakeCase(s), "_", "-")
 }

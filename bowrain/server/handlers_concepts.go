@@ -27,13 +27,14 @@ import (
 
 // registerConceptRoutes registers the concept half of the brand knowledge-graph
 // REST API (AD-021) on the workspace content group. /:ws/concepts is the
-// workspace terminology surface — it replaces the former /:ws/terms routes, so
-// every consumer (web, desktop, Pulse, MCP) uses it. Reads gate on workspace
-// membership (view_content); ordinary curation (create, ordinary edits,
-// observations, comments, markets, relations other than REPLACED_BY) gates on
-// manage_terms; governed transitions (banning/promoting a term, deleting a
-// concept, REPLACED_BY relations) are refused on the direct path with a 409 and
-// a change-set hint, since they must travel through a reviewed change-set.
+// workspace terminology surface, which every consumer (web, desktop, Pulse,
+// MCP) uses. Reads gate on workspace membership (view_content). A write to the
+// terms (create, ordinary edits, relations other than REPLACED_BY) is judged
+// by admission, so a member who may not manage terms writes a suggestion.
+// Observations, comments and markets gate on manage_terms. Governed
+// transitions (banning or promoting a term, deleting a concept, REPLACED_BY
+// relations) are refused on the direct path with a 409 and a change-set hint,
+// since they travel through a reviewed change-set.
 func (s *Server) registerConceptRoutes(g *echo.Group) {
 	// Concept collection + single concept.
 	g.GET("/concepts", s.HandleListConcepts)
@@ -56,7 +57,7 @@ func (s *Server) registerConceptRoutes(g *echo.Group) {
 	g.DELETE("/concepts/:cid", s.HandleDeleteConcept)
 	g.POST("/concepts/:cid/widen", s.HandleWidenConcept)
 
-	// Concept story — the merged chronological timeline.
+	// Concept story: the merged chronological timeline.
 	g.GET("/concepts/:cid/story", s.HandleGetConceptStory)
 
 	// Relations.
@@ -67,18 +68,18 @@ func (s *Server) registerConceptRoutes(g *echo.Group) {
 	// Where-used / blast radius for a single concept.
 	g.GET("/concepts/:cid/blast-radius", s.HandleConceptBlastRadius)
 
-	// Observations — external evidence attached to a concept.
+	// Observations: external evidence attached to a concept.
 	g.GET("/concepts/:cid/observations", s.HandleListObservations)
 	g.POST("/concepts/:cid/observations", s.HandleAddObservation)
 	g.DELETE("/concepts/:cid/observations/:oid", s.HandleDeleteObservation)
 
-	// Comments — threaded discussion on a concept.
+	// Comments: threaded discussion on a concept.
 	g.GET("/concepts/:cid/comments", s.HandleListConceptComments)
 	g.POST("/concepts/:cid/comments", s.HandleAddConceptComment)
 	g.POST("/concepts/:cid/comments/:id/resolve", s.HandleResolveConceptComment)
 	g.DELETE("/concepts/:cid/comments/:id", s.HandleDeleteConceptComment)
 
-	// Markets — workspace-defined scopes for validity tags.
+	// Markets: workspace-defined scopes for validity tags.
 	g.GET("/markets", s.HandleListMarkets)
 	g.POST("/markets", s.HandleCreateMarket)
 	g.PUT("/markets/:mid", s.HandleUpdateMarket)
@@ -172,10 +173,9 @@ const conceptSortUpdatedAt = "updated_at"
 //
 // ?at= resolves the page at an instant: a term whose own validity window does
 // not cover it drops out, and a concept left with no term in force drops with
-// it. Without it the answer is the as-declared view — every term the workspace
-// holds, window unapplied — which is a real question, but it is not "what
-// governs here now", and a reader who asked the second must not be handed the
-// first. ?market= narrows the same resolution to one validity tag.
+// it. Without it the answer is the as-declared view: every term the workspace
+// holds, window unapplied. That answers another question than what governs
+// here now. ?market= narrows the same resolution to one validity tag.
 func (s *Server) HandleListConcepts(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -231,12 +231,12 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 	}
 
 	// Post-filter the page by the graph-specific facets. These facets are derived
-	// from a concept's terms (status/market/source) or its domain — fields the
-	// terms text search does not index — so they are applied to the page here.
-	// total stays the terms store's DB-wide match count (an upper bound once a facet
-	// narrows the page) rather than len(filtered): overwriting it with the
-	// post-filtered page count would collapse a workspace of hundreds to a
-	// single-digit count whenever a facet is active.
+	// from a concept's terms (status, market, source) or its domain, which the
+	// terms text search does not index, so they are applied to the page here.
+	// total stays the terms store's match count over the whole database, an
+	// upper bound once a facet narrows the page. The post-filtered page count
+	// would collapse a workspace of hundreds to a single digit whenever a facet
+	// is active.
 	if statusFilter != "" || domainFilter != "" || marketFilter != "" || sourceFilter != "" {
 		filtered := make([]terms.Concept, 0, len(concepts))
 		for _, cp := range concepts {
@@ -344,8 +344,8 @@ func (s *Server) HandleGetConceptStatusCounts(c *echo.Context) error {
 }
 
 // HandleGetConceptLocaleCoverage returns, per locale, how many of the
-// workspace's concepts define a term in it — computed over every concept, not a
-// page of them.
+// workspace's concepts define a term in it, computed over every concept rather
+// than a page of them.
 func (s *Server) HandleGetConceptLocaleCoverage(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -403,7 +403,8 @@ func (s *Server) HandleCreateConcept(c *echo.Context) error {
 	// The concept is judged where it lands: a concept limited to one project
 	// by the principal's permission on that project, and any other by its
 	// permission in the workspace.
-	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageTerms); err != nil {
+	out, err := s.requireTermsWrite(c, req.ProjectID)
+	if err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -443,13 +444,18 @@ func (s *Server) HandleCreateConcept(c *echo.Context) error {
 	}
 	rev, err := tb.CreateConcept(c.Request().Context(), concept, stream)
 	if err != nil {
+		if resp, ok := termsWriteRefused(c, err); ok {
+			return resp
+		}
 		return serverErr(c, err)
 	}
 
-	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-		conceptEvent(knowledge.EventConceptCreated, wsID, concept.ID, actor),
-	})
-	return c.JSON(http.StatusCreated, conceptInfoAt(concept, rev))
+	if !out.Suggested() {
+		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
+			conceptEvent(knowledge.EventConceptCreated, wsID, concept.ID, actor),
+		})
+	}
+	return termsWritten(c, out, http.StatusCreated, conceptInfoAt(concept, rev))
 }
 
 // HandleGetConcept returns a single concept by ID.
@@ -476,10 +482,11 @@ func (s *Server) HandleGetConcept(c *echo.Context) error {
 
 // HandleUpdateConcept applies ordinary concept edits (definition, notes,
 // non-status term metadata, adding admitted/approved/proposed/deprecated terms).
-// A governed transition — setting a term forbidden or preferred, un-forbidding a
-// term — is refused with a change-set hint; it must travel through a change-set.
+// A governed transition (setting a term forbidden or preferred, un-forbidding a
+// term) is refused with a change-set hint; it travels through a change-set.
 func (s *Server) HandleUpdateConcept(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
+	out, err := s.requireTermsWrite(c, "")
+	if err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -533,10 +540,12 @@ func (s *Server) HandleUpdateConcept(c *echo.Context) error {
 		return refuseConceptWrite(c, err)
 	}
 
-	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-		conceptEvent(knowledge.EventConceptUpdated, wsID, cid, actor),
-	})
-	return c.NoContent(http.StatusNoContent)
+	if !out.Suggested() {
+		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
+			conceptEvent(knowledge.EventConceptUpdated, wsID, cid, actor),
+		})
+	}
+	return termsWritten(c, out, http.StatusNoContent, nil)
 }
 
 // HandleDeleteConcept refuses a direct concept deletion: a deletion is governed
@@ -678,7 +687,8 @@ func (s *Server) HandleListConceptRelations(c *echo.Context) error {
 // HandleAddConceptRelation adds an ordinary relation from the path concept to a
 // target. A REPLACED_BY relation is governed and refused with a change-set hint.
 func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
+	out, err := s.requireTermsWrite(c, "")
+	if err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -714,18 +724,24 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 		CreatedAt:    time.Now(),
 	}
 	if err := tb.AddRelation(c.Request().Context(), rel); err != nil {
+		if resp, ok := termsWriteRefused(c, err); ok {
+			return resp
+		}
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-		conceptEvent(knowledge.EventConceptRelationAdded, wsID, cid, actor),
-	})
-	return c.JSON(http.StatusCreated, rel)
+	if !out.Suggested() {
+		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
+			conceptEvent(knowledge.EventConceptRelationAdded, wsID, cid, actor),
+		})
+	}
+	return termsWritten(c, out, http.StatusCreated, rel)
 }
 
 // HandleDeleteConceptRelation removes a relation by ID (an ordinary edit).
 func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
+	out, err := s.requireTermsWrite(c, "")
+	if err != nil {
 		return err
 	}
 	if s.wsStores == nil {
@@ -741,13 +757,18 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
 	if err := tb.DeleteRelation(c.Request().Context(), c.Param("rid")); err != nil {
+		if resp, ok := termsWriteRefused(c, err); ok {
+			return resp
+		}
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: err.Error()})
 	}
 
-	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
-		conceptEvent(knowledge.EventConceptRelationRemoved, wsID, cid, actor),
-	})
-	return c.NoContent(http.StatusNoContent)
+	if !out.Suggested() {
+		s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
+			conceptEvent(knowledge.EventConceptRelationRemoved, wsID, cid, actor),
+		})
+	}
+	return termsWritten(c, out, http.StatusNoContent, nil)
 }
 
 // ---------------------------------------------------------------------------
@@ -755,8 +776,8 @@ func (s *Server) HandleDeleteConceptRelation(c *echo.Context) error {
 // ---------------------------------------------------------------------------
 
 // HandleConceptBlastRadius reports where a concept's terms occur across the
-// workspace's stored content (engine.ConceptUsage) — the "consequences" a
-// steward sees before proposing a change.
+// workspace's stored content (engine.ConceptUsage): the consequences a steward
+// sees before proposing a change.
 //
 // By default the walk evaluates each block in its source locale (the canonical
 // compliant text). Passing ?locales=fr,de evaluates the translations instead, so
@@ -1312,11 +1333,9 @@ func conceptMatchesFacets(cp terms.Concept, status model.TermStatus, domain, mar
 // conceptsInForce keeps the terms whose own window covers the point, and drops
 // the concepts left with none.
 //
-// It is the workspace's spelling of what a project resolves locally: a term is
-// bound at a coordinate, not at a workspace, so a list that never applied the
-// window answered "is this word discouraged" when the question asked was "is it
-// discouraged HERE" — and those have different answers whenever a term carries
-// one.
+// It is the workspace's spelling of what a project resolves locally. A term is
+// bound at a coordinate, not at a workspace, so a list has to apply the window
+// to say whether a word is discouraged here.
 func conceptsInForce(in []terms.Concept, at graph.Scope) []terms.Concept {
 	out := make([]terms.Concept, 0, len(in))
 	for _, cp := range in {

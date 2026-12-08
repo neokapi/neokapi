@@ -2,14 +2,17 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -93,7 +96,7 @@ func TestContextDeck_KeepTermThenItsTranslation(t *testing.T) {
 	assert.Equal(t, 40, tr.Reach.Blocks)
 	assert.Equal(t, "term-proposal", tr.Author.Name)
 	assert.Equal(t, contextop.BasisAgentAuthored, tr.Basis)
-	assert.Equal(t, []string{"keep", "reject", "later"}, tr.Actions)
+	assert.Equal(t, []string{"keep", "edit", "reject", "later"}, tr.Actions, "a proposed term is kept as proposed or in the reviewer's wording")
 	assert.Equal(t, 1, deck.Counts.ByKind[deckKindTermTranslation])
 
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
@@ -195,4 +198,81 @@ func TestProposeTermTranslations_StartsAJob(t *testing.T) {
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/term-proposals", nil, &out))
 	assert.Zero(t, out.Waiting)
 	assert.Empty(t, out.JobID)
+}
+
+// translationUnderPolicy keeps a candidate, files a target-term proposal for
+// it, sets the workspace's separation-of-duties policy, and returns the
+// proposal's card.
+func translationUnderPolicy(t *testing.T, store *sodAuthStore) (*echo.Echo, terms.Terminology, *Server, string, string, contextDeckCard) {
+	t.Helper()
+	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	e, cs, _, tb, srv := deckServer(t, caller)
+	wireTermProposalJobs(t, srv)
+	pid := seedDecideParity(t, e, cs)
+	cid := fileCandidate(t, tb, pid, "Flowgraph", termcandidate.Reach{
+		Blocks: 40, Collections: []termcandidate.CollectionCount{{Name: "docs", Blocks: 40}},
+	}, nil)
+	card := deckCardWhere(t, readContextDeck(t, e, pid, ""), candidateCard(cid))
+	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
+		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: "keep"}, nil))
+	proposeTranslation(t, tb, cid, "fr", "graphe de flux")
+	srv.AuthStore = store
+	tr := deckCardWhere(t, readContextDeck(t, e, pid, ""), translationCard(cid, "fr"))
+	return e, tb, srv, pid, cid, tr
+}
+
+// Under block, a target term in the reviewer's own wording is refused: the
+// proposal stays as filed and the concept keeps no new term.
+func TestContextDeck_EditedTranslationUnderSoDBlockIsRefused(t *testing.T) {
+	e, tb, _, pid, cid, tr := translationUnderPolicy(t, &sodAuthStore{mode: platauth.SoDBlock})
+
+	var out struct {
+		contextDeckDecideResponse
+		Code string `json:"code"`
+	}
+	status := decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
+		contextDeckDecideRequest{Item: tr.Item, Revision: tr.Revision, BaseRevision: tr.BaseRevision, Action: "keep", Text: "graphe de flot"}, &out)
+	assert.Equal(t, http.StatusConflict, status)
+	assert.Equal(t, deckCodeEditHeld, out.Code)
+
+	cp, _, err := tb.GetConcept(t.Context(), cid)
+	require.NoError(t, err)
+	assert.Equal(t, "graphe de flux", termcandidate.TranslationFor(cp, "fr"), "the proposal stays as filed")
+	_, ok := terms.RuleForConcept(cp, "en", "fr")
+	assert.False(t, ok, "no target term is kept")
+
+	// The proposal as filed is no wording of the reviewer's, so it is kept.
+	status = decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
+		contextDeckDecideRequest{Item: tr.Item, Revision: tr.Revision, BaseRevision: tr.BaseRevision, Action: "keep"}, &out)
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, deckOutcomeKept, out.Outcome)
+}
+
+// Under warn, the reviewer's wording is kept and the conflict is audited.
+func TestContextDeck_EditedTranslationUnderSoDWarnIsKept(t *testing.T) {
+	e, tb, _, pid, cid, tr := translationUnderPolicy(t, &sodAuthStore{mode: platauth.SoDWarn})
+
+	var out contextDeckDecideResponse
+	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
+		contextDeckDecideRequest{Item: tr.Item, Revision: tr.Revision, BaseRevision: tr.BaseRevision, Action: "keep", Text: "graphe de flot"}, &out))
+	assert.Equal(t, deckOutcomeKept, out.Outcome)
+	cp, _, err := tb.GetConcept(t.Context(), cid)
+	require.NoError(t, err)
+	rule, ok := terms.RuleForConcept(cp, "en", "fr")
+	require.True(t, ok)
+	assert.Equal(t, "graphe de flot", rule.Replacement)
+}
+
+// A policy the store cannot read refuses an edited keep with a server error
+// and writes nothing.
+func TestContextDeck_EditedTranslationWithUnreadablePolicyIsRefused(t *testing.T) {
+	e, tb, _, pid, cid, tr := translationUnderPolicy(t, &sodAuthStore{err: errors.New("pq: relation workspace_policies does not exist")})
+
+	rec := (&routeRemote{h: e}).do(t.Context(), http.MethodPost, "/api/v1/ws/"+pid+"/context/deck/decide",
+		mustJSON(t, contextDeckDecideRequest{Item: tr.Item, Revision: tr.Revision, BaseRevision: tr.BaseRevision, Action: "keep", Text: "graphe de flot"}))
+	assert.GreaterOrEqual(t, rec.Code, http.StatusInternalServerError)
+	assert.NotContains(t, rec.Body.String(), "workspace_policies")
+	cp, _, err := tb.GetConcept(t.Context(), cid)
+	require.NoError(t, err)
+	assert.Equal(t, "graphe de flux", termcandidate.TranslationFor(cp, "fr"), "nothing is written")
 }

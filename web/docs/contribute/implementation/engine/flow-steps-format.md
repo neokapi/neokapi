@@ -82,7 +82,7 @@ Write a flow meant to run as ordered steps.
 ```yaml
 steps:
   - tool: recycle
-    config: { fuzzy_threshold: 75 }
+    config: { fill_if_target_is_empty: true }
   - tool: translate
   - tool: qa
 ```

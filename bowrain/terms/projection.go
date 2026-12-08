@@ -278,9 +278,23 @@ func (tb *PostgresStore) Locked(ctx context.Context, fn func(bound *PostgresStor
 	return tx.Commit()
 }
 
+// LockFirst is a recorder that locks something of its own before the
+// store's lock, on the same transaction: the logs it records in, which every
+// writer of them locks before the terms store, so two transactions never
+// wait on each other in opposite orders.
+type LockFirst interface {
+	LockFirst(ctx context.Context, tx storage.Runner) error
+}
+
 // lockWorkspace serializes the recorded writes of one workspace's terms, on
-// tx, so each write folds the logs as the one before it left them.
+// tx, so each write folds the logs as the one before it left them. A
+// recorder's own lock comes first (LockFirst).
 func (tb *PostgresStore) lockWorkspace(ctx context.Context, tx storage.Runner) error {
+	if first, ok := tb.recorder.(LockFirst); ok {
+		if err := first.LockFirst(ctx, tx); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('tb_projection:' || $1))`, tb.workspaceID); err != nil {
 		return fmt.Errorf("lock the workspace's terms: %w", err)
 	}

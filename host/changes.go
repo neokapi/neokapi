@@ -1040,6 +1040,52 @@ func cleanRef(doc string) string {
 type changeAssets struct {
 	app    *App
 	recipe string
+	// scope is set on the copy Batch returns: what the change set's decisions
+	// share, read once.
+	scope *reviewScope
+	batch bool
+}
+
+var _ change.AssetBatcher = (*changeAssets)(nil)
+
+// Batch returns the Assets one change set's decisions are applied through,
+// which share one reviewScope, and the function that releases it.
+func (c *changeAssets) Batch(ctx context.Context) (change.Assets, func(context.Context) *change.Error) {
+	b := &changeAssets{app: c.app, recipe: c.recipe, batch: true}
+	return b, func(ctx context.Context) *change.Error {
+		defer b.scope.close()
+		if err := b.scope.flush(ctx); err != nil {
+			return &change.Error{Code: change.CodeInvalid, Message: fmt.Sprintf("record the decisions: %v", err)}
+		}
+		return nil
+	}
+}
+
+// reviewScope returns the batch's scope, opened on first use, or a scope of
+// its own for an Assets applied outside a batch, which the caller closes.
+func (c *changeAssets) reviewScope(ctx context.Context, batched bool) (*reviewScope, error) {
+	if !batched {
+		return c.app.newReviewScope(ctx, c.recipe, "")
+	}
+	if c.scope == nil {
+		scope, err := c.app.newReviewScope(ctx, c.recipe, "")
+		if err != nil {
+			return nil, err
+		}
+		scope.batch = true
+		c.scope = scope
+	}
+	return c.scope, nil
+}
+
+// flushDecisions records the decisions the batch holds before an operation
+// that writes the ledger or the stores another way, so the change set's
+// operations land in the order it gives them.
+func (c *changeAssets) flushDecisions(ctx context.Context) *change.Error {
+	if err := c.scope.flush(ctx); err != nil {
+		return &change.Error{Code: change.CodeInvalid, Message: fmt.Sprintf("record the decisions: %v", err)}
+	}
+	return nil
 }
 
 // assetEntry is the kapi apply entry an asset operation lands as.
@@ -1127,6 +1173,9 @@ func (c *changeAssets) Apply(ctx context.Context, actor change.Actor, set *chang
 	if op.Kind == change.KindDecide {
 		return c.applyDecision(ctx, actor, set, op, target)
 	}
+	if err := c.flushDecisions(ctx); err != nil {
+		return "", err
+	}
 	e, cerr := assetEntry(set, op)
 	if cerr != nil {
 		return "", cerr
@@ -1182,6 +1231,12 @@ func (c *changeAssets) prepareDecision(actor change.Actor, op change.Op, target 
 func (c *changeAssets) applyDecision(ctx context.Context, actor change.Actor, set *change.Set, op change.Op, target *change.DecisionTarget) (change.OpStatus, *change.Error) {
 	body := op.Body.(*change.Decide)
 	a := c.app
+	if target.Role == change.RoleAuthoritative || body.Outcome == change.OutcomePrereview {
+		// These write the ledger themselves, after the decisions before them.
+		if err := c.flushDecisions(ctx); err != nil {
+			return "", err
+		}
+	}
 	if target.Role == change.RoleAuthoritative {
 		wording := sourceWording{text: target.Text, rev: target.Rev}
 		changed, err := a.approveSourceUnit(ctx, c.recipe, "", SourceUnitRef{File: filepath.FromSlash(target.Doc.Doc), Key: target.Ref.Block}, &wording)
@@ -1224,17 +1279,25 @@ func (c *changeAssets) applyDecision(ctx context.Context, actor change.Actor, se
 				Message: fmt.Sprintf("the review queue holds no %s translation of block %s in %s to record a pre-review on", locale, ref.Key, file)}
 		}
 		return decisionOutcome(n > 0, err)
-	case change.OutcomeReject:
-		note := ""
+	}
+	verdict, note := ReviewDecisionApproved, ""
+	if body.Outcome == change.OutcomeReject {
+		verdict = ReviewDecisionRejected
 		if set != nil {
 			note = set.Note
 		}
-		changed, err := a.applyReviewDecision(ctx, c.recipe, "", ref, ReviewDecisionRejected, note, venue.NormalizeReasons(body.Reasons), actor.AgentHost, decided)
-		return decisionOutcome(changed, err)
-	default:
-		changed, err := a.applyReviewDecision(ctx, c.recipe, "", ref, ReviewDecisionApproved, "", venue.NormalizeReasons(body.Reasons), actor.AgentHost, decided)
-		return decisionOutcome(changed, err)
 	}
+	a.InitRegistries()
+	batched := c.batch
+	scope, err := c.reviewScope(ctx, batched)
+	if err != nil {
+		return decisionOutcome(false, err)
+	}
+	if !batched {
+		defer scope.close()
+	}
+	changed, err := a.applyReviewDecision(ctx, scope, ref, verdict, note, venue.NormalizeReasons(body.Reasons), actor.AgentHost, decided)
+	return decisionOutcome(changed, err)
 }
 
 // reviewerName is the name a pre-review is recorded under, which the review

@@ -324,13 +324,23 @@ type pushCommitHead struct {
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.
 // POST /sync/push/commit
 func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermManageFiles); err != nil {
-		return err
-	}
-
 	manifestPtr, parts, err := readPushCommit(c)
 	if err != nil {
+		if perr := s.requirePermission(c, platauth.PermManageFiles); perr != nil {
+			return perr
+		}
 		return apiErr(c, http.StatusBadRequest, err.Error())
+	}
+	// Content needs manage_files. A push of context alone, its ledger part
+	// and its terms part, needs only a principal who may write to the
+	// project: admission judges each operation where it lands, and keeps
+	// what its pusher may not make as a suggestion.
+	if pushCarriesContent(manifestPtr, parts) {
+		if err := s.requirePermission(c, platauth.PermManageFiles); err != nil {
+			return err
+		}
+	} else if _, err := s.requireContextWrite(c, "", platauth.PermManageFiles); err != nil {
+		return err
 	}
 	manifest := *manifestPtr
 	if err := store.ValidateRecipeSettings(manifest.Settings); err != nil {

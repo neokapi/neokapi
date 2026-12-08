@@ -318,3 +318,16 @@ because it could translate the token.
   file and its batch sidecar.
 - `kapi merge`: restores originals from the batch sidecar after applying the
   returned target; `--no-restore` skips the target restore.
+
+## Code map
+
+Where the parts of [C-10](/contribute/architecture/context/c-10-redaction) are
+in the code. The package is `core/redaction/`.
+
+| Concept | Code |
+| --- | --- |
+| A redacted span | a `model.PlaceholderRun` whose `Type` is `redaction:<category>` |
+| Applying detected spans | `redaction.Redact` |
+| A file's policy | `KapiProject.RedactionForPath` |
+| The flow placement gate | `FlowDefinition.CheckRedactionCoverage` in `core/flow` |
+| Redacting a model request | `redaction.Egress`, bound to the call's context, and the provider wrapper `aiprovider.Redacting` (`providers/ai/egress.go`) |

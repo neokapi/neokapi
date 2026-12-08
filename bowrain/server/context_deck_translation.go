@@ -165,6 +165,25 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 	if text == "" && card.Translation != nil {
 		text = card.Translation.Proposed
 	}
+	// A keep in the reviewer's own wording is theirs to suggest under the
+	// workspace's separation-of-duties policy, as it is for a term rule: under
+	// block it is refused, since a target-term proposal records no author a
+	// second person could be told apart from.
+	edited := req.Action != deckActionReject && card.Translation != nil && text != card.Translation.Proposed
+	var sod platauth.SoDMode
+	if edited {
+		mode, err := s.sodMode(c, src.wsID)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if mode == platauth.SoDBlock && !rv.solo {
+			return c.JSON(http.StatusConflict, ErrorResponse{
+				Error: "keeping a term in your own wording needs a second person's approval under this workspace's policy",
+				Code:  deckCodeEditHeld,
+			})
+		}
+		sod = mode
+	}
 	concept, _, err := sqlterms.Rederive(ctx, tb, cid, "", func(concept terms.Concept, exists bool) (terms.Concept, bool, error) {
 		if !exists || card.Translation == nil || termcandidate.TranslationFor(concept, loc) != card.Translation.Proposed {
 			return concept, false, errProposalGone
@@ -189,6 +208,9 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 	s.publishKnowledgeEvents(c, []knowledge.MergeEvent{
 		conceptEvent(knowledge.EventConceptUpdated, src.wsID, concept.ID, rv.userID),
 	})
+	if sod == platauth.SoDWarn {
+		s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, sod, 1)
+	}
 	if !conceptPending {
 		if err := s.attestConceptAfterWrite(c, src, rv, cid, req.Note); err != nil {
 			return serverErr(c, err)

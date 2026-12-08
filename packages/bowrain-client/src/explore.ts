@@ -10,11 +10,15 @@
  */
 
 import type {
+  AxisFilter,
   BlockContent,
+  ContentText,
   DecisionContextAnswer,
   ExplainAnswer,
   FeedTouched,
   ImpactAnswer,
+  LensQuery,
+  LensSummary,
   MapSummary,
   NavItem,
   NeighboursAnswer,
@@ -25,12 +29,23 @@ import type {
 import type { PinnedCollection, PinnedReview } from "@neokapi/context-explorer/pinned.ts";
 
 export type {
+  AxisFilter,
+  MapAxis,
+  MapAxisKind,
+  MapSlice,
+  TilePlace,
   BlockContent,
   BlockLimit,
   ContentText,
   FeedTouched,
   FeedTouchedItem,
   ImpactAnswer,
+  Lens,
+  LensGroup,
+  LensQuery,
+  LensShade,
+  LensSummary,
+  LensTile,
   RedraftResult,
   ResolvedLimit,
   ShelfKind,
@@ -69,11 +84,18 @@ export interface ShelfQuery {
   offset?: number;
 }
 
-/** How the project map is laid out: every point, or one point by file or kind. */
+/**
+ * How the project map is laid out: every point, one point by file or kind, or
+ * a slice of the files grouped by an axis within filters.
+ */
 export interface MapQuery {
   /** Zoom into this point, written `profile/channel`; "" is the project default. */
   point?: string;
   by?: "document" | "kind";
+  /** Slice by this axis instead: product, channel, a declared axis, or collection or file. */
+  groupBy?: string;
+  /** Keep the files within each filter; a geo or range value keeps the values inside it. */
+  where?: AxisFilter[];
 }
 
 /**
@@ -149,12 +171,25 @@ export function shelfFromServer(raw: Shelf | null | undefined): Shelf {
     offset: raw?.offset,
     items: (raw?.items ?? []).map(item),
     note: raw?.note || undefined,
+    empty: raw?.empty || undefined,
   };
+}
+
+// A text's runs are left out when the server sent none (a nil slice arrives
+// as null), so a page draws the plain text.
+function textFromServer(raw: ContentText): ContentText {
+  return { ...raw, runs: raw.runs ?? undefined };
 }
 
 function contentFromServer(raw: BlockContent | null | undefined): BlockContent | undefined {
   if (!raw?.source) return undefined;
-  return { source: raw.source, targets: raw.targets ?? [], cap: raw.cap ?? 0 };
+  return {
+    source: textFromServer(raw.source),
+    targets: (raw.targets ?? []).map(textFromServer),
+    cap: raw.cap ?? 0,
+    markup: raw.markup || undefined,
+    unit: raw.unit || undefined,
+  };
 }
 
 export function neighboursFromServer(raw: NeighboursAnswer | null | undefined): NeighboursAnswer {
@@ -225,6 +260,33 @@ export function mapFromServer(raw: MapSummary | null | undefined): MapSummary {
     zoom: raw?.zoom,
     tiles: (raw?.tiles ?? []).map((t) => ({ ...t, blocks: t.blocks ?? 0, health: t.health ?? {} })),
     blocks: raw?.blocks ?? 0,
+    unavailable: raw?.unavailable ?? [],
+    notes: raw?.notes ?? [],
+    group_by: raw?.group_by || undefined,
+    axis: raw?.axis ?? undefined,
+    where: raw?.where ?? undefined,
+    axes: raw?.axes ?? undefined,
+    files: raw?.files,
+  };
+}
+
+/** Reads a lens answer, filling every list the server may leave out. */
+export function lensFromServer(
+  raw: LensSummary | null | undefined,
+  lens: LensQuery["lens"],
+): LensSummary {
+  return {
+    lens: raw?.lens ?? lens,
+    size:
+      raw?.size ?? (lens === "people" ? "decisions" : lens === "time" ? "operations" : "blocks"),
+    group_by: raw?.group_by || undefined,
+    groups: raw?.groups ?? undefined,
+    where: raw?.where ?? [],
+    period: raw?.period ?? undefined,
+    tiles: (raw?.tiles ?? []).map((t) => ({ ...t, size: t.size ?? 0, shade: t.shade ?? {} })),
+    total: raw?.total ?? 0,
+    files: raw?.files ?? 0,
+    filtered: raw?.filtered ?? false,
     unavailable: raw?.unavailable ?? [],
     notes: raw?.notes ?? [],
   };

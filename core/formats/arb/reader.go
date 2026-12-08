@@ -39,40 +39,41 @@ func (r *Reader) StreamingReader() {}
 // collecting only the (O(messages)) metadata (locale, message key order, and
 // the @<id> descriptions / placeholder hints) without retaining any message
 // value. It mirrors parseCatalog minus the value bodies.
-func scanMetadata(rd io.Reader) (locale string, keyOrder []string, descriptions map[string]string, hints map[string][]placeholderHint, err error) {
+func scanMetadata(rd io.Reader) (locale string, keyOrder []string, descriptions map[string]string, hints map[string][]placeholderHint, limits map[string]int, err error) {
 	dec := json.NewDecoder(rd)
 	dec.UseNumber()
 	tok, err := dec.Token()
 	if err != nil {
-		return "", nil, nil, nil, fmt.Errorf("arb: %w", err)
+		return "", nil, nil, nil, nil, fmt.Errorf("arb: %w", err)
 	}
 	if d, ok := tok.(json.Delim); !ok || d != '{' {
-		return "", nil, nil, nil, fmt.Errorf("arb: expected object at top level, got %v", tok)
+		return "", nil, nil, nil, nil, fmt.Errorf("arb: expected object at top level, got %v", tok)
 	}
 	descriptions = make(map[string]string)
 	hints = make(map[string][]placeholderHint)
+	limits = make(map[string]int)
 	seen := make(map[string]bool)
 	for dec.More() {
 		key, e := readKey(dec)
 		if e != nil {
-			return "", nil, nil, nil, e
+			return "", nil, nil, nil, nil, e
 		}
 		switch {
 		case key == "@@locale":
 			s, e := readString(dec)
 			if e != nil {
-				return "", nil, nil, nil, fmt.Errorf("arb: @@locale: %w", e)
+				return "", nil, nil, nil, nil, fmt.Errorf("arb: @@locale: %w", e)
 			}
 			locale = s
 		case strings.HasPrefix(key, "@@"):
 			if e := skipValue(dec); e != nil {
-				return "", nil, nil, nil, fmt.Errorf("arb: skip %q: %w", key, e)
+				return "", nil, nil, nil, nil, fmt.Errorf("arb: skip %q: %w", key, e)
 			}
 		case strings.HasPrefix(key, "@"):
 			id := key[1:]
 			attrs, e := parseAttributes(dec)
 			if e != nil {
-				return "", nil, nil, nil, fmt.Errorf("arb: %q: %w", key, e)
+				return "", nil, nil, nil, nil, fmt.Errorf("arb: %q: %w", key, e)
 			}
 			if attrs.description != "" {
 				descriptions[id] = attrs.description
@@ -80,11 +81,14 @@ func scanMetadata(rd io.Reader) (locale string, keyOrder []string, descriptions 
 			if len(attrs.placeholders) > 0 {
 				hints[id] = attrs.placeholders
 			}
+			if attrs.maxLength > 0 {
+				limits[id] = attrs.maxLength
+			}
 		default:
 			// A translatable message: record its order, validate the value is a
 			// string (as parseCatalog does), but do not retain it.
 			if _, e := readString(dec); e != nil {
-				return "", nil, nil, nil, fmt.Errorf("arb: resource %q: %w", key, e)
+				return "", nil, nil, nil, nil, fmt.Errorf("arb: resource %q: %w", key, e)
 			}
 			if !seen[key] {
 				seen[key] = true
@@ -92,7 +96,7 @@ func scanMetadata(rd io.Reader) (locale string, keyOrder []string, descriptions 
 			}
 		}
 	}
-	return locale, keyOrder, descriptions, hints, nil
+	return locale, keyOrder, descriptions, hints, limits, nil
 }
 
 // readStreaming runs the bounded two-pass. Returns false (without consuming
@@ -103,7 +107,7 @@ func (r *Reader) readStreaming(ctx context.Context, ch chan<- model.PartResult) 
 	if !ok {
 		return false
 	}
-	locale, _, descriptions, hints, err := scanMetadata(safeio.DefaultBudget().Reader(f))
+	locale, _, descriptions, hints, limits, err := scanMetadata(safeio.DefaultBudget().Reader(f))
 	if err != nil {
 		ch <- model.PartResult{Error: err}
 		return true
@@ -130,7 +134,7 @@ func (r *Reader) readStreaming(ctx context.Context, ch chan<- model.PartResult) 
 	}
 
 	ss := jsonscan.NewStream(bufio.NewReader(safeio.DefaultBudget().Reader(r.Doc.Reader)), scanPrefix)
-	if r.streamWalkTop(ctx, ch, ss, loc, descriptions, hints) {
+	if r.streamWalkTop(ctx, ch, ss, loc, descriptions, hints, limits) {
 		r.skelFlush()
 	}
 	r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: layer})
@@ -141,7 +145,7 @@ func (r *Reader) readStreaming(ctx context.Context, ch chan<- model.PartResult) 
 // mirroring skeletonTop but building and emitting each block inline (from the
 // scanned value + the pass-1 metadata) and standing a ref in for its value.
 // Returns true on success (skeleton should be flushed).
-func (r *Reader) streamWalkTop(ctx context.Context, ch chan<- model.PartResult, ss *jsonscan.StreamScanner, loc model.LocaleID, descriptions map[string]string, hints map[string][]placeholderHint) bool {
+func (r *Reader) streamWalkTop(ctx context.Context, ch chan<- model.PartResult, ss *jsonscan.StreamScanner, loc model.LocaleID, descriptions map[string]string, hints map[string][]placeholderHint, limits map[string]int) bool {
 	tok, err := ss.Next()
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("arb: %w", err)}
@@ -188,7 +192,7 @@ func (r *Reader) streamWalkTop(ctx context.Context, ch chan<- model.PartResult, 
 			}
 			if !strings.HasPrefix(key, "@") && val.Type == jsonscan.String {
 				counter++
-				res := &resource{id: key, value: val.Value, raw: val.Raw, description: descriptions[key], placeholders: hints[key]}
+				res := &resource{id: key, value: val.Value, raw: val.Raw, description: descriptions[key], placeholders: hints[key], maxLength: limits[key]}
 				block := r.blockFor(res, loc, counter)
 				if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block}) {
 					return false
@@ -584,6 +588,9 @@ func (r *Reader) blockFor(res *resource, locale model.LocaleID, counter int) *mo
 	block.Name = res.id
 	block.SourceLocale = locale
 	block.Properties["arb.key"] = res.id
+	if res.maxLength > 0 {
+		block.DisplayHint = &model.DisplayHint{MaxLength: res.maxLength}
+	}
 	if len(msg.shapes) > 0 {
 		block.Properties[propMessage] = res.value
 	}

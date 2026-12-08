@@ -28,9 +28,11 @@ import {
 } from "react-native";
 import { useTranslation } from "react-i18next";
 
+import { useReading, type Reading } from "../lib/reading";
 import { LARGE_TEXT } from "../lib/textScale";
 import { fileName } from "../lib/where";
 import { LiveView, useLiveStories } from "./LivePreview";
+import { ReadingToggle } from "./ReadingToggle";
 import { RunText, type RunMark } from "./RunText";
 import { TermSheet, type TermStop } from "./TermSheet";
 
@@ -42,7 +44,7 @@ export function reviewContainerKey(scope: ProjectScope, blockId: string, locale:
 export type LoadContainer = (card: DeckCard, signal?: AbortSignal) => Promise<ReviewContainer>;
 
 /** Which side of each unit the page reads in. */
-export type Reading = "translation" | "source" | "both";
+export type { Reading };
 
 export interface InContextViewProps {
   card: DeckCard;
@@ -77,7 +79,7 @@ export function InContextView({
   loadConcept,
 }: InContextViewProps) {
   const { t } = useTranslation();
-  const [reading, setReading] = useState<Reading>("translation");
+  const [reading, setReading] = useReading("translation");
   const [selected, setSelected] = useState<string>(card.blockId);
   const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
   const [live, setLive] = useState(false);
@@ -173,7 +175,7 @@ export function InContextView({
         {fileName(c.item)}
       </Text>
       <View className="flex-row flex-wrap items-center gap-2">
-        <ReadingSwitch value={reading} onChange={setReading} />
+        <ReadingToggle value={reading} onChange={setReading} testIDPrefix="context-reading" />
       </View>
       {canRun ? (
         <Pressable
@@ -293,34 +295,6 @@ function More() {
   return <Text className="text-muted-foreground text-center text-xs">{t("inContext.more")}</Text>;
 }
 
-function ReadingSwitch({ value, onChange }: { value: Reading; onChange: (r: Reading) => void }) {
-  const { t } = useTranslation();
-  const options: Reading[] = ["translation", "source", "both"];
-  return (
-    <View
-      accessibilityRole="tablist"
-      className="bg-muted max-w-full flex-row flex-wrap self-start rounded-lg p-0.5"
-    >
-      {options.map((o) => (
-        <Pressable
-          key={o}
-          testID={`context-reading-${o}`}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: value === o }}
-          onPress={() => onChange(o)}
-          className={`rounded-md px-3 py-1 ${value === o ? "bg-background" : ""}`}
-        >
-          <Text
-            className={`text-sm ${value === o ? "text-foreground font-semibold" : "text-muted-foreground"}`}
-          >
-            {t(`inContext.reading.${o}`)}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
 /** The type size for a unit's role: a heading reads as a heading. */
 function sizeOf(u: ContainerUnit): "base" | "lg" | "xl" {
   if (u.role !== "heading") return "base";
@@ -360,6 +334,7 @@ function Unit({
       runs={main}
       size={size}
       muted={reading !== "source" && !hasTarget}
+      tone={mainSide === "target" ? "translation" : undefined}
       marks={marks(unit, mainSide)}
     />
   );
@@ -398,10 +373,10 @@ function Unit({
           />
         </View>
         <View className="flex-1 gap-1">
-          {drawn}
           {reading === "both" && hasTarget ? (
             <RunText runs={unit.source} size="base" muted marks={marks(unit, "source")} />
           ) : null}
+          {drawn}
         </View>
       </View>
       {selected && waiting ? (

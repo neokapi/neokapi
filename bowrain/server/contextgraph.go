@@ -42,6 +42,9 @@ func (s *Server) subscribeContextGraphOnPush() {
 		s.rebuildContextGraph(sqlGraph, ev)
 		return nil
 	})
+	// The graph is a projection of the terms as much as of the content, so a
+	// change to the terms rebuilds it too (contextgraph_terms.go).
+	s.startTermsGraphRefresh(sqlGraph, termsGraphQuiet)
 }
 
 // rebuildContextGraph materializes one pushed project stream's subgraph. Every
@@ -62,40 +65,46 @@ func (s *Server) rebuildContextGraph(g *platgraph.SQLGraphStore, ev platev.Event
 			"reason", "project lookup failed", "project", ev.ProjectID, "error", err)
 		return
 	}
+	stream := pushedStream(ev.Data["stream"], proj)
+	// The workspace's vocabulary just changed, so this is when slug
+	// fragmentation is visible. It proposes; it never resolves.
+	s.raiseChannelAliasProposals(ctx, proj, stream)
+	s.materializeContextGraph(ctx, g, proj, stream, ev.Data["workspace_slug"])
+}
 
+// materializeContextGraph rebuilds one project stream's subgraph against the
+// workspace's terms as they stand now. slug may be empty; it is then resolved
+// from the project's workspace.
+func (s *Server) materializeContextGraph(ctx context.Context, g *platgraph.SQLGraphStore, proj *platstore.Project, stream, slug string) {
 	in := platgraph.ProjectSubgraph{
 		Content:     s.ContentStore,
 		WorkspaceID: proj.WorkspaceID,
 		ProjectID:   proj.ID,
 		ProjectName: proj.Name,
-		Stream:      pushedStream(ev.Data["stream"], proj),
+		Stream:      stream,
 	}
 	// The workspace's terminology is keyed by slug. Without it the pass still
-	// writes membership, coordinates and blessings — it simply has no vocabulary
+	// writes membership, coordinates and blessings. It then has no vocabulary
 	// to attach occurrences to, which is the wrong graph rather than a smaller
 	// one, so the slug is resolved from the project when the event does not
 	// carry it (a connector ingest publishes no workspace).
-	if slug := s.workspaceSlug(ctx, ev.Data["workspace_slug"], proj.WorkspaceID); slug != "" {
+	if slug := s.workspaceSlug(ctx, slug, proj.WorkspaceID); slug != "" && s.wsStores != nil {
 		if tb, terr := s.wsStores.getProjectTerms(ctx, slug, proj.ID); terr == nil {
 			in.Terms = tb
 		} else {
 			slog.Warn("context graph: no terminology for the workspace",
-				"workspace", slug, "project", ev.ProjectID, "error", terr)
+				"workspace", slug, "project", proj.ID, "error", terr)
 		}
 	}
-
-	// The workspace's vocabulary just changed, so this is when slug
-	// fragmentation is visible. It proposes; it never resolves.
-	s.raiseChannelAliasProposals(ctx, proj, in.Stream)
 
 	edges, err := platgraph.MaterializeProjectContextGraph(ctx, g, in)
 	if err != nil {
 		slog.Warn("context graph: rebuild failed",
-			"project", ev.ProjectID, "stream", in.Stream, "error", err)
+			"project", proj.ID, "stream", in.Stream, "error", err)
 		return
 	}
 	slog.Info("context graph: rebuilt",
-		"project", ev.ProjectID, "stream", in.Stream, "edges", edges)
+		"project", proj.ID, "stream", in.Stream, "edges", edges)
 }
 
 // workspaceSlug resolves the slug the workspace's terminology is keyed by:

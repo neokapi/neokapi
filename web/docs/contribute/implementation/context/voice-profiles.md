@@ -135,6 +135,15 @@ snapshot serializer, opens `$VISUAL` or `$EDITOR`, validates what comes back as
 document replaces the full profile, including deleted sections. An editor error
 or an unchanged document leaves the stored profile intact.
 
+The store is the profile's source of truth. A layout's `voice.yaml` is an input
+to it, and an edit leaves the file as it was; the result names the file
+(`authored_in`). `kapi store import` reads a layout file only when its digest
+differs from the stamp this checkout holds and from the latest stamp any
+checkout of the project holds for that path
+(`workspace.LastContextImports`). An edit therefore survives every later run,
+including an import from a second clone or worktree carrying the same bytes,
+until a checkout's file changes. `--force` reads the file regardless.
+
 A word rule is a `term` operation in a `kapi apply` change set:
 
 ```json
@@ -172,3 +181,23 @@ pack carries that name.
 rules its file carries) and `voice_rewrite` (substitution with a `skipped`
 report) on the `kapi mcp` server. They are hand-authored because each wraps a
 resource rather than a single processing tool.
+
+## Code map
+
+Where the parts of [C-07](/contribute/architecture/context/c-07-voice-profiles)
+are in the code. The profile package is `core/profile`.
+
+| Concept | Code |
+| --- | --- |
+| The profile and its id | `profile.VoiceProfile`; the id is `profile.Slug` of the name |
+| The one loader | `profile.LoadProfileYAML` |
+| A voice file's word rules | `profile.ParseVoiceFile` splits them off; they ride in memory as `CarriedTerms` |
+| The profile's fingerprint | `VoiceProfile.Fingerprint` |
+| Word rules | `profile.TermRule`; `profile.TermRuleMap` is the projection a prompt renders and the fingerprint hashes; `profile.ScopeTermRules` keeps the rules whose terms occur in a prompt's text |
+| Pattern matching | `profile.Findings` (per block, with the word rules), `profile.PatternFindings` (patterns and `prohibited_pattern` constraints), `profile.DocumentFindings` (required patterns, per file), `profile.PatternRuleCount` (the total every surface reports) |
+| Findings | `profile.VoiceFinding`, an alias of `check.Finding` in `core/check`, with `Fails`, `Suggested` and a `model.Anchor` |
+| Scoring | `profile.CalculateScore`, weighting each finding by `check.Weight` |
+| The tools | `voice-vocab-check` in `core/tools`; `voice-check` and `voice-infer` in `core/ai/tools` |
+| Precedence and overrides | `profile.ResolveProfileFromContext`, then `profile.ResolveProfile` for the locale, channel and persona overrides |
+| Starter packs | `core/profile/packs` |
+| The term rewrite helper | `profile.RewriteTermRules` |

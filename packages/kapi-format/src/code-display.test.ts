@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Run } from "./block.ts";
-import { codeDisplays, codeKind, humanCodeName, type CodeDisplay } from "./code-display.ts";
+import {
+  codeDisplays,
+  codeKind,
+  humanCodeName,
+  matchedPairs,
+  type CodeDisplay,
+} from "./code-display.ts";
 import { projectRuns, type ModelRunSpec } from "./run-projection.ts";
 
 /** Every code in a sequence as a surface would show it. */
@@ -101,5 +107,37 @@ describe("codeDisplays", () => {
     expect(codeKind("jsx:var")).toBe("variable");
     expect(codeKind("x-link")).toBe("element");
     expect(codeKind("md:link")).toBe("link");
+  });
+});
+
+describe("matchedPairs", () => {
+  const open = (id: string): Run => ({ pcOpen: { id, type: "", data: "", equiv: "" } });
+  const close = (id: string): Run => ({ pcClose: { id, type: "", data: "" } });
+
+  it("matches an opening with its later closing of the same id", () => {
+    const runs: Run[] = [{ text: "a " }, open("1"), { text: "b" }, close("1"), { text: " c" }];
+    const m = matchedPairs(runs);
+    expect(m.has(runs[1])).toBe(true);
+    expect(m.has(runs[3])).toBe(true);
+  });
+
+  it("leaves a half on its own unmatched: the ListCapRow draft's openings", () => {
+    // The model wrote <x id="1"/> where the placeholder's tag is <x id="1/"/>,
+    // and each became an opening with no closing.
+    const runs: Run[] = [{ text: "Viser de første " }, open("1"), { text: " av " }, open("2")];
+    expect(matchedPairs(runs).size).toBe(0);
+    expect(matchedPairs([close("1"), { text: "x" }, open("1")]).size).toBe(0);
+  });
+
+  it("matches a pair written twice, each with its own halves", () => {
+    const runs: Run[] = [
+      open("b"),
+      { text: "x" },
+      close("b"),
+      open("b"),
+      { text: "y" },
+      close("b"),
+    ];
+    expect(matchedPairs(runs).size).toBe(4);
   });
 });

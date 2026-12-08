@@ -62,7 +62,7 @@ jobs:
         # commit, with the scanner version set below, so neither the action nor
         # the scanner moves unannounced; scripts/check-tool-versions.py reports
         # a newer Trivy.
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         env:
           # List each exempted finding in the log, so a reader sees what the
           # ignore file hid on this run.
