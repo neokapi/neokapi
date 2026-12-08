@@ -559,6 +559,9 @@ func (s *Sync) fetchAdmitted(ctx context.Context, db *storage.DB) (func(id strin
 		return nil, errors.New("workspace: a pull from a governing remote needs to know which operation kinds it judges")
 	}
 	names, err := s.remote.List(ctx, RemoteJudgedDir)
+	if errors.Is(err, ErrNoJudgements) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

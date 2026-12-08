@@ -119,6 +119,12 @@ func ValidObjectName(name string) bool {
 	return segmentName.MatchString(name) || blobName.MatchString(name) || checkpointName.MatchString(name)
 }
 
+// ErrNoJudgements is what a governing remote's List of RemoteJudgedDir answers
+// when the remote serves no admitted markers: a venue older than the markers.
+// A pull from it applies the verdicts it serves and no markers, as a pull did
+// before the venue served them.
+var ErrNoJudgements = errors.New("workspace: the remote serves no admitted markers")
+
 // ValidJudgementName reports whether name is an admitted marker's path on a
 // governing remote (RemoteJudgedDir). It is no path of the layout every remote
 // keeps.

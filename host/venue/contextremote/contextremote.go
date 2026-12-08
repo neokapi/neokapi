@@ -164,6 +164,12 @@ func (r *Remote) List(ctx context.Context, dir string) ([]string, error) {
 		return nil, err
 	}
 	names, err := c.ListContextObjects(ctx, dir)
+	var refused *apiclient.ContextObjectError
+	if dir == workspace.RemoteJudgedDir && errors.As(err, &refused) &&
+		refused.StatusCode == http.StatusBadRequest && refused.Code == apiclient.ContextObjectInvalidCode {
+		// A server older than the admitted markers refuses the directory.
+		return nil, workspace.ErrNoJudgements
+	}
 	if err != nil {
 		return nil, r.refusal("list", dir, err)
 	}

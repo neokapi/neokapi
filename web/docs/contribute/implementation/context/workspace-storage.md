@@ -614,7 +614,9 @@ the pull records, beside the segment, a verdict naming it
 one the remote holds so no push sends it, and gives it an id just after the
 newest operation it names. The projector says which kinds are governed
 (`workspace.JudgedKinds`); a pull from a governing remote through an applier
-that cannot say is refused.
+that cannot say is refused. A venue older than the markers refuses the
+directory; its remote answers `workspace.ErrNoJudgements`, and the pull applies
+the venue's verdicts and no markers.
 
 `<writer>` is an id each workspace mints once (`Workspace.WriterID`), so a
 machine only adds files under its own name and no lock is taken. A remote owes

@@ -244,3 +244,29 @@ func TestAPullFromAGoverningRemoteNeedsTheJudgedKinds(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, held)
 }
+
+// olderVenue is a governing remote that serves no admitted markers.
+type olderVenue struct{ governedRemote }
+
+func (r olderVenue) List(ctx context.Context, dir string) ([]string, error) {
+	if dir == workspace.RemoteJudgedDir {
+		return nil, workspace.ErrNoJudgements
+	}
+	return r.governedRemote.List(ctx, dir)
+}
+
+// A venue older than the admitted markers serves verdicts and no markers. A
+// pull from it applies the verdicts and keeps nothing as a suggestion for
+// want of a marker, as a pull did before the venue served them.
+func TestAPullFromAVenueWithoutMarkersAppliesItsVerdicts(t *testing.T) {
+	ctx := t.Context()
+	put := termsWriteAt(t, time.Now().Add(-time.Minute), "", concept("c-berth", "berth", model.TermApproved))
+	mem, err := workspace.NewMemoryRemote("venue", segmentObject(t, "writer", put))
+	require.NoError(t, err)
+	p, ws, db := open(t)
+	_, err = ws.NewSync(olderVenue{governedRemote{mem, map[string][]byte{}}}, key, p.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(ctx)
+	require.NoError(t, err)
+	_, held, err := db.Terms().GetConcept(ctx, "c-berth")
+	require.NoError(t, err)
+	assert.True(t, held)
+}
