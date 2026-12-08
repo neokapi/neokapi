@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
 	"sort"
 
 	"google.golang.org/protobuf/proto"
@@ -52,21 +51,12 @@ type PushInitRequest struct {
 	// deliberate downgrade, for when flattening is what you meant.
 	AllowModelDowngrade bool `json:"allow_model_downgrade,omitempty"`
 
-	// Settings are the recipe-owned project settings the recipe declares, so
-	// the venue can answer which of them this push may apply.
-	Settings venue.ProjectSettings `json:"settings,omitempty"`
-
 	// SourceLanguage is the language the push takes each block's source
 	// revision under (TransferUnder): the recipe's source language. A venue
 	// whose project is written in another language refuses the push, since it
 	// stamps every source revision under its own and would read every basis
 	// the push carries as stale.
 	SourceLanguage model.LocaleID `json:"source_language,omitempty"`
-
-	// GovernanceDigest is the digest of the recipe's governance document
-	// (core/project.GovernanceDigest), so the venue can answer whether it
-	// holds that document already.
-	GovernanceDigest string `json:"governance_digest,omitempty"`
 }
 
 // PushInitResponse is the response from the init endpoint.
@@ -102,28 +92,9 @@ type PushInitResponse struct {
 	// server too old to publish one.
 	Ref *ref.Ref `json:"ref,omitempty"`
 
-	// Settings are the recipe-owned project settings the venue holds, at their
-	// effective values. The push compares its own against them and carries
-	// only a setting that differs, so an unchanged setting is read and never
-	// re-sent. A server that takes no settings on a push leaves this absent,
-	// and is sent none.
-	Settings venue.ProjectSettings `json:"settings,omitempty"`
-
-	// SettingsRefused names the recipe's settings this push may not apply:
-	// one that loosens what the project allows, from a pusher who may not
-	// manage the project, or any setting on a push to a stream other than the
-	// project's default. The push leaves them out of the commit and reports
-	// them.
-	SettingsRefused []venue.SettingRefusal `json:"settings_refused,omitempty"`
-
 	// Parts names the parts beside content this venue applies with a push
 	// (PushParts). A venue that names none predates them.
 	Parts []string `json:"parts,omitempty"`
-
-	// GovernanceDigest is the digest of the governance document the venue
-	// holds for the stream, empty when it holds none. The commit carries the
-	// push's document only when the two differ.
-	GovernanceDigest string `json:"governance_digest,omitempty"`
 }
 
 // PushCommitRequest finalizes the push.
@@ -184,11 +155,6 @@ type PushCommitRequest struct {
 	// stream once the manifest commits.
 	ContentModelEpoch int `json:"content_model_epoch,omitempty"`
 
-	// Settings are the recipe-owned project settings this push puts in force:
-	// only those whose value differs from what the init negotiation reported
-	// the venue holds. The venue applies them when it accepts the commit.
-	Settings venue.ProjectSettings `json:"settings,omitempty"`
-
 	// Terms is the project's terminology edits (see TermsEdits). The venue
 	// applies them in the push's transaction.
 	Terms *TermsEdits `json:"terms,omitempty"`
@@ -197,12 +163,6 @@ type PushCommitRequest struct {
 	// when the project's context lives on the venue. The venue stores them in
 	// the push's transaction.
 	ContextObjects []ContextObjectWire `json:"context_objects,omitempty"`
-
-	// Governance is the recipe's governance document
-	// (core/project.EncodeGovernance), when the venue holds another one or
-	// none. The venue replaces the stream's document with it in the push's
-	// transaction.
-	Governance json.RawMessage `json:"governance,omitempty"`
 }
 
 // PushUnchanged is the push id a push reports when the negotiation found
@@ -308,40 +268,16 @@ func AllowModelDowngrade() PushOption {
 // the entries themselves and the hash negotiated at init. Callers build it with
 // NewPushContext so the two cannot drift apart.
 //
-// Settings are the recipe-owned project settings, resolved to their effective
-// values. They come from the same recipe as the entries and the same push puts
-// them in force, but they belong to the project rather than to a collection, so
-// the push compares them with what the venue reports at init instead of folding
-// them into the context hash.
+// Settings and Governance are the recipe-owned project settings, resolved to
+// their effective values, and the recipe's governance document
+// (core/project.EncodeGovernance). Neither travels on the push's wire: the
+// push records them as a governance write in the project's log
+// (core/projector.Governance), which travels with the context ledger.
 type PushContext struct {
-	Entries  []*pb.SyncContextEntry
-	Hash     string
-	Settings venue.ProjectSettings
-	// Governance is the recipe's governance document and GovernanceDigest its
-	// digest (core/project.EncodeGovernance). Empty for a caller with no
-	// recipe.
-	Governance       json.RawMessage
-	GovernanceDigest string
-}
-
-// governanceDigest returns the digest the init negotiation names, or "".
-func (p *PushContext) governanceDigest() string {
-	if p == nil {
-		return ""
-	}
-	return p.GovernanceDigest
-}
-
-// governanceToSend returns the governance document the commit carries: the
-// push's own, when the venue takes the part and holds another document.
-func (p *PushContext) governanceToSend(initResp *PushInitResponse) json.RawMessage {
-	if p == nil || len(p.Governance) == 0 || !slices.Contains(initResp.Parts, PartGovernance) {
-		return nil
-	}
-	if initResp.GovernanceDigest == p.GovernanceDigest {
-		return nil
-	}
-	return p.Governance
+	Entries    []*pb.SyncContextEntry
+	Hash       string
+	Settings   venue.ProjectSettings
+	Governance json.RawMessage
 }
 
 // NewPushContext stamps each entry's content hash, folds them into the push's
@@ -351,51 +287,6 @@ func (p *PushContext) governanceToSend(initResp *PushInitResponse) json.RawMessa
 // re-reconciling nothing on every push.
 func NewPushContext(entries []*pb.SyncContextEntry) *PushContext {
 	return &PushContext{Entries: entries, Hash: venue.ContextHashOf(entries)}
-}
-
-// settingsToSend returns the settings the commit carries: those whose value the
-// venue does not hold, less the ones the venue said this push may not apply. A
-// venue that reported no settings takes none on a push, so it is sent none.
-func (p *PushContext) settingsToSend(initResp *PushInitResponse) venue.ProjectSettings {
-	if p == nil || initResp.Settings == nil {
-		return nil
-	}
-	send := p.Settings.Differing(initResp.Settings)
-	for _, r := range initResp.SettingsRefused {
-		delete(send, r.Setting)
-	}
-	if len(send) == 0 {
-		return nil
-	}
-	return send
-}
-
-// settleSettings fills in what the push's settings amounted to: the refusals
-// from the negotiation and the commit together, and whether the venue now holds
-// every setting the recipe declares.
-func (p *PushContext) settleSettings(resp *SyncPushResponse, initResp *PushInitResponse) {
-	if resp == nil || p == nil || len(p.Settings) == 0 {
-		return
-	}
-	seen := map[string]bool{}
-	for _, r := range resp.SettingsRefused {
-		seen[r.Setting] = true
-	}
-	for _, r := range initResp.SettingsRefused {
-		if !seen[r.Setting] {
-			resp.SettingsRefused = append(resp.SettingsRefused, r)
-		}
-	}
-	resp.SettingsInForce = initResp.Settings != nil && len(resp.SettingsRefused) == 0
-}
-
-// settings returns the recipe's settings for the init negotiation, or nil for a
-// caller that pushes no context.
-func (p *PushContext) settings() venue.ProjectSettings {
-	if p == nil {
-		return nil
-	}
-	return p.Settings
 }
 
 // names returns the declared collection names, for the init negotiation.
@@ -520,9 +411,7 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		Collections:         pushCtx.names(),
 		ContentModelEpoch:   venue.ContentModelEpoch,
 		AllowModelDowngrade: settings.allowDowngrade,
-		Settings:            pushCtx.settings(),
 		SourceLanguage:      settings.source,
-		GovernanceDigest:    pushCtx.governanceDigest(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push init: %w", err)
@@ -530,27 +419,20 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 	if err := settings.checkParts(initResp.Parts); err != nil {
 		return nil, err
 	}
-	// The recipe's project settings are compared with what the venue holds
-	// now, and the commit carries only a setting that differs and that the
-	// venue said this push may apply.
-	sendSettings := pushCtx.settingsToSend(initResp)
-	sendGovernance := pushCtx.governanceToSend(initResp)
 
 	if initResp.Status == "unchanged" {
 		// Content and context are already in force. A caller carrying
-		// decisions still has a record to land, and a recipe setting the venue
-		// does not hold still has to be put in force, so either proceeds to an
-		// empty-chunk commit rather than returning here. The caller only
-		// passes decisions when they changed, and settings are sent only when
-		// they differ, so the common unchanged push still takes this exit.
-		if len(decisions) == 0 && len(settings.writes) == 0 && len(sendSettings) == 0 &&
-			settings.terms == nil && len(settings.ledger) == 0 && len(sendGovernance) == 0 {
+		// decisions, terms or context ledger objects still has them to land,
+		// so it proceeds to an empty-chunk commit rather than returning here.
+		// The caller only passes decisions when they changed, so the common
+		// unchanged push still takes this exit.
+		if len(decisions) == 0 && len(settings.writes) == 0 &&
+			settings.terms == nil && len(settings.ledger) == 0 {
 			resp := &SyncPushResponse{
 				PushID:                PushUnchanged,
 				UndeclaredCollections: initResp.UndeclaredCollections,
 				ServerRef:             initResp.Ref,
 			}
-			pushCtx.settleSettings(resp, initResp)
 			return resp, nil
 		}
 		commitResp, err := c.pushCommit(ctx, PushCommitRequest{
@@ -558,10 +440,8 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 			Decisions:      decisions,
 			Writes:         settings.writes,
 			ExpectedRef:    settings.expected,
-			Settings:       sendSettings,
 			Terms:          settings.terms,
 			ContextObjects: settings.ledger,
-			Governance:     sendGovernance,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("push commit (records, terms and context): %w", err)
@@ -569,7 +449,6 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		if commitResp != nil {
 			commitResp.UndeclaredCollections = initResp.UndeclaredCollections
 			commitResp.ServerRef = initResp.Ref
-			pushCtx.settleSettings(commitResp, initResp)
 		}
 		return commitResp, nil
 	}
@@ -714,10 +593,8 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		Scope:             settings.scope,
 		Tree:              settings.tree,
 		ContentModelEpoch: venue.ContentModelEpoch,
-		Settings:          sendSettings,
 		Terms:             settings.terms,
 		ContextObjects:    settings.ledger,
-		Governance:        sendGovernance,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("push commit: %w", err)
@@ -726,7 +603,6 @@ func (c *BowrainClient) Push(ctx context.Context, blocksByItem map[string][]*mod
 		commitResp.UndeclaredCollections = initResp.UndeclaredCollections
 		commitResp.ServerRef = initResp.Ref
 		commitResp.ChunkCount = len(chunks)
-		pushCtx.settleSettings(commitResp, initResp)
 		for _, ch := range chunks {
 			commitResp.BlocksUploaded += ch.RecordCount
 		}

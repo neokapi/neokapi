@@ -2,52 +2,61 @@ package jobs
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/bowrain/governlog"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
-// ErrGovernanceMoved refuses a push whose governance document was authorized
-// against a document the stream no longer holds.
-var ErrGovernanceMoved = errors.New("governance: the project's governance document changed after this push was checked; push again")
-
-// applyPushGovernance replaces the stream's governance document with the one
-// a push carried, on the push's transaction, so the governance the server
-// resolves from changes with the content and the collections it governs. A
-// push that carries none leaves the stream's document as it is.
-//
-// The replacement is a compare-and-swap: from is the digest of the document
-// the commit handler authorized the replacement against, and the transaction
-// reads the stream's document under a lock and refuses the push when it holds
-// another one.
-func applyPushGovernance(ctx context.Context, tx store.PushApplier, projectID, stream, actorID string, doc json.RawMessage, from string) error {
-	if len(doc) == 0 || string(doc) == "null" {
+// materializeGovernance brings the project's governance document and recipe
+// settings to the head of its governance writes (governlog.Materialize), on
+// the push's transaction, when the ledger the push carried holds a
+// governance write. Admission has already judged each one: a write its
+// pusher may not make stands as a suggestion and moves no head. What changed
+// is staged in the push's audit trail.
+func (g *pushGovernor) materializeGovernance(ctx context.Context, tx store.PushApplier, projectID, workspaceID string, l pushLedger) error {
+	if l.empty() {
+		return nil
+	}
+	ctxTx := tx.ContextTx()
+	key, err := ctxTx.ContextKey(ctx, projectID)
+	if err != nil {
+		return fmt.Errorf("read the project's context key: %w", err)
+	}
+	if key == "" || !carriesGovernance(l, workspace.ProjectKey(key)) {
 		return nil
 	}
 	w, ok := tx.(store.GovernanceWriter)
 	if !ok {
-		return errors.New("governance: this content store keeps no governance document")
+		return errors.New("this content store keeps no governance document")
 	}
-	held, err := w.LockProjectGovernance(ctx, projectID, stream)
+	res, err := governlog.Materialize(ctx, ctxTx, w, projectID, workspace.ProjectKey(key))
 	if err != nil {
 		return err
 	}
-	if held != from {
-		return ErrGovernanceMoved
+	g.governance = append(g.governance, governlog.Events("sync-worker", projectID, workspaceID, g.actor, res)...)
+	return nil
+}
+
+// carriesGovernance reports whether a pushed ledger holds a governance write.
+func carriesGovernance(l pushLedger, key workspace.ProjectKey) bool {
+	for _, obj := range l.Objects {
+		if !strings.HasPrefix(obj.Name, workspace.RemoteLogDir) {
+			continue
+		}
+		ops, err := workspace.DecodeSegment(obj.Data, key)
+		if err != nil {
+			continue
+		}
+		for _, op := range ops {
+			if op.Kind == projector.KindGovernance {
+				return true
+			}
+		}
 	}
-	// The commit handler read the document; reading it again here keeps a
-	// manifest written by another route from storing one nothing can resolve.
-	if _, err := project.DecodeGovernance(doc); err != nil {
-		return fmt.Errorf("governance: %w", err)
-	}
-	return w.PutProjectGovernance(ctx, &store.ProjectGovernance{
-		ProjectID: projectID,
-		Stream:    stream,
-		Digest:    project.GovernanceDigest(doc),
-		Document:  doc,
-		PushedBy:  actorID,
-	})
+	return false
 }

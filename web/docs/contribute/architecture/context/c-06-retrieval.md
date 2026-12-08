@@ -220,7 +220,8 @@ wrap one function, and the face parity record pins them to one answer.
 Explain also reads the resolution trace, and the decision context reads a
 history source that reconstructs the governing context at an instant.
 
-A hosted venue traces over the recipe's governance document a push carried
+A hosted venue traces over the governance document its project's newest
+admitted governance write holds
 ([C-03](c-03-context-store-and-graph.md#hosted-venue-governance)) and
 reconstructs from the project's operation log it holds. It resolves the voice,
 the term rules and the fingerprint, and evaluates impact, through the same

@@ -196,28 +196,24 @@ PUT  /api/v1/:ws/:id/sync/:ref/push/chunks/:uploadId/:chunkIndex   # Proxied chu
 POST /api/v1/:ws/:id/sync/:ref/push/commit      # Commit the manifest (202; a worker applies it)
 ```
 
-A commit that carries content, recipe settings or a governance document needs
-`manage_files`. A commit that carries only its context ledger part and its
-terms part needs any permission that writes to the project. Each operation in
-those parts is then judged where it lands, and an edit its pusher may not make
-is kept as a suggestion. A viewer's commit is refused.
+A commit that carries content needs `manage_files`. A commit that carries only
+its context ledger part and its terms part needs any permission that writes to
+the project. Each operation in those parts is then judged where it lands, and
+an edit its pusher may not make is kept as a suggestion. A viewer's commit is
+refused.
 
-The push init takes the recipe's `settings` (`converge_policy`,
-`translate_after` and `term_rules`, at their effective values) and returns `settings`, the
-values the project stores, and `settings_refused`, the ones this caller's commit
-would not apply. The client puts in the commit's `settings` map only a setting
-that differs and is not rejected, and reports the rejections. The commit requires
-the push permission (`manage_files`), validates each value against the recipe
-schema (`400` for a value outside it) and checks each value again against the
-current state of the project:
-
-- A push to a stream other than the project's default applies nothing, and each
-  differing setting is rejected with `not_default_stream`.
-- On the default stream a setting that tightens applies (`translate_after`
-  toward `established`, `converge_policy` toward `manual`, `term_rules` that
-  keep every rule the project stores). A setting that loosens applies only when
-  the caller holds `manage_project`, and is otherwise rejected with `loosens` and
-  `requires: manage_project`.
+The recipe's governance travels in the ledger part as a `governance.write`
+operation. It holds the governance document (the recipe minus flows, plugins,
+gates and platform keys) and the recipe-owned settings: `converge_policy`,
+`translate_after` and `term_rules`. Each write names the write it replaces.
+The server applies one only when it names the project's current governance
+write, and refuses a stale one with `409 governance_moved`. A write from a
+caller without `manage_project` is kept as a suggestion and changes nothing.
+The server refuses a write whose document it cannot read, or whose settings
+fall outside the recipe schema. When the server applies a write, it replaces
+the project's governance document and its settings in the same transaction.
+Each change is recorded as a `project.setting_changed` audit event with the
+actor and the value before and after.
 
 `term_rules` contains the recipe's rules as `core/profile.RecipeTermRules`
 encodes them: `all` for the rules on flow steps and in `defaults.tools`, and
@@ -226,11 +222,6 @@ them in its `term_rules` property. The ship-state pass, the review queue and
 approve-passing read them through the term gate (`store.RecipeTermRulesOf`),
 and the translation and recycle jobs add them to the rules the workspace terms
 give, a recipe rule replacing the stored rule for the same term.
-
-Applied settings are written before the push job is queued, so the run the push
-starts reads them. Each one is recorded as a `project.setting_changed` audit
-event with the actor and the value before and after. The `202` response includes
-`settings_applied` and `settings_refused` when either is non-empty.
 
 A pull walks the stream's change log forward from the client's cursor and
 serves each changed block under the item it belongs to. A page contains each

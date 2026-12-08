@@ -46,6 +46,7 @@ func (g *pushGovernor) stageAudit(ctx context.Context, tx platstore.PushApplier,
 	evs := g.rungSummaryEvents(projectID, stream, correlation)
 	evs = append(evs, g.proposalEvents(projectID, stream)...)
 	evs = append(evs, LapsedSourceApprovalEvents("sync-worker", g.actor, lapses.All())...)
+	evs = append(evs, g.governance...)
 	for i := range evs {
 		evs[i] = auditoutbox.Stamp(evs[i])
 	}

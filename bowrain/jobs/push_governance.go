@@ -36,9 +36,12 @@ import (
 // pushGovernor holds one push's answer: the gate, the identities the answer is
 // about, and the report of what it refused.
 type pushGovernor struct {
-	gate    *review.Gate
-	permits *review.LanguagePermits
-	actor   string
+	// governance is the audit record of the governance this push changed
+	// (materializeGovernance).
+	governance []platev.Event
+	gate       *review.Gate
+	permits    *review.LanguagePermits
+	actor      string
 	// tool is the tool whose token made the push, empty for any other push.
 	tool string
 	// viaToken reports that an API token made the push: a tool's token, or

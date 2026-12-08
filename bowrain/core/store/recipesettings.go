@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -52,149 +52,23 @@ func projectConvergePolicy(p *Project) string {
 	return p.ConvergePolicy
 }
 
-// DefaultStreamOf is the stream a project's recipe-owned settings are applied
-// from: the project's default stream, or main when none is recorded.
-func DefaultStreamOf(p *Project) string {
-	if p != nil && p.DefaultStream != "" {
-		return p.DefaultStream
-	}
-	return "main"
-}
-
-// ValidateRecipeSettings rejects a value the recipe schema does not allow for a
-// setting the server knows. A key it does not know is left alone, so a newer
-// producer's settings reach an older server without failing the push.
-func ValidateRecipeSettings(s venue.ProjectSettings) error {
-	for _, k := range slices.Sorted(maps.Keys(s)) {
-		if settingKnown(k, s[k]) {
-			continue
-		}
-		switch k {
-		case venue.SettingConvergePolicy:
-			return fmt.Errorf("settings.%s: %q is not a converge policy. Use %s or %s",
-				k, s[k], ConvergePolicyOnPush, ConvergePolicyManual)
-		case venue.SettingTranslateAfter:
-			return fmt.Errorf("settings.%s: %q is not a source level. Use %s, %s or %s",
-				k, s[k], model.TranslateAfterWritten, model.TranslateAfterEstablished, model.TranslateAfterNone)
-		case venue.SettingTermRules:
-			_, err := profile.DecodeRecipeTermRules(s[k])
-			return fmt.Errorf("settings.%s: %w", k, err)
-		}
-	}
-	return nil
-}
-
 // settingKnown reports whether the server knows a setting and the value is one
-// the recipe schema allows.
+// the recipe schema allows. A value it does not know is left as the project
+// holds it.
 func settingKnown(key, value string) bool {
-	if key == venue.SettingTermRules {
+	switch key {
+	case venue.SettingTermRules:
 		_, err := profile.DecodeRecipeTermRules(value)
 		return err == nil
-	}
-	_, known := settingStrictness(key, value)
-	return known
-}
-
-// settingStrictness ranks a value of a recipe-owned setting by how much it
-// holds back: a higher rank allows less. Moving to a higher rank tightens the
-// setting and moving to a lower one loosens it.
-//
-//	translate_after: none < written < established. A higher level holds more
-//	                 source back from translation.
-//	converge_policy: on-push < manual. Under manual the server starts no run of
-//	                 its own; every run is started by someone.
-//
-// known is false for a key the server does not know or a value outside the
-// recipe schema.
-func settingStrictness(key, value string) (rank int, known bool) {
-	switch key {
 	case venue.SettingTranslateAfter:
 		switch model.TranslateAfterLevel(value) {
-		case model.TranslateAfterNone:
-			return 0, true
-		case model.TranslateAfterWritten:
-			return 1, true
-		case model.TranslateAfterEstablished:
-			return 2, true
+		case model.TranslateAfterNone, model.TranslateAfterWritten, model.TranslateAfterEstablished:
+			return true
 		}
 	case venue.SettingConvergePolicy:
-		switch value {
-		case ConvergePolicyOnPush:
-			return 0, true
-		case ConvergePolicyManual:
-			return 1, true
-		}
+		return value == ConvergePolicyOnPush || value == ConvergePolicyManual
 	}
-	return 0, false
-}
-
-// Loosens reports whether moving a setting from one value to another allows
-// more than before. False for a key or value the server does not know.
-//
-// Term rules are a set rather than a rank: a recipe that keeps every rule the
-// project holds, unchanged and for the same languages, adds rules or none and
-// tightens the setting. One that drops a rule, narrows it to fewer languages
-// or changes any of its fields loosens it, even where the change is marking a
-// rule as failing, because a changed rule is a rule the project no longer
-// holds.
-func Loosens(key, from, to string) bool {
-	if key == venue.SettingTermRules {
-		held, errFrom := profile.DecodeRecipeTermRules(from)
-		want, errTo := profile.DecodeRecipeTermRules(to)
-		return errFrom == nil && errTo == nil && !want.Covers(held)
-	}
-	fromRank, okFrom := settingStrictness(key, from)
-	toRank, okTo := settingStrictness(key, to)
-	return okFrom && okTo && toRank < fromRank
-}
-
-// SettingsPusher is what the server knows about a push when it decides which
-// recipe-owned settings the push may apply.
-type SettingsPusher struct {
-	// Stream is the stream the push goes to.
-	Stream string
-	// MayLoosen is whether the pusher may manage the project, which is what
-	// applying a looser setting takes.
-	MayLoosen bool
-}
-
-// DecideRecipeSettings splits the settings a push requests into the ones it
-// applies and the ones the project keeps. Only settings that differ from what
-// the project holds are considered, and only keys and values the server knows.
-//
-// A push to a stream other than the project's default applies none of them.
-// On the default stream, a setting that tightens is applied for any pusher and
-// a setting that loosens only for one who may manage the project.
-func DecideRecipeSettings(p *Project, requested venue.ProjectSettings, pusher SettingsPusher) (venue.ProjectSettings, []venue.SettingRefusal) {
-	held := RecipeSettingsOf(p)
-	defaultStream := DefaultStreamOf(p)
-	onDefault := pusher.Stream == "" || pusher.Stream == defaultStream
-
-	var apply venue.ProjectSettings
-	var refused []venue.SettingRefusal
-	for key, want := range requested.Differing(held) {
-		if !settingKnown(key, want) {
-			continue
-		}
-		refusal := venue.SettingRefusal{Setting: key, Requested: want, InForce: held[key]}
-		switch {
-		case !onDefault:
-			refusal.Reason = venue.SettingNotDefaultStream
-			refusal.DefaultStream = defaultStream
-		case Loosens(key, held[key], want) && !pusher.MayLoosen:
-			refusal.Reason = venue.SettingLoosens
-			refusal.Requires = "manage_project"
-		default:
-			if apply == nil {
-				apply = venue.ProjectSettings{}
-			}
-			apply[key] = want
-			continue
-		}
-		refused = append(refused, refusal)
-	}
-	slices.SortFunc(refused, func(a, b venue.SettingRefusal) int { return strings.Compare(a.Setting, b.Setting) })
-	return apply, refused
+	return false
 }
 
 // SettingChange is one recipe-owned setting a push changed on a project.
@@ -209,8 +83,9 @@ type SettingChange struct {
 // project that never stored a level holds the default, so writing the default
 // explicitly is reported as a change from the default to itself.
 //
-// It writes what it is given: DecideRecipeSettings decides which settings a
-// push may apply. Keys and values the server does not know are ignored.
+// It writes what it is given: the head of the project's governance writes,
+// which admission judged (bowrain/governlog). Keys and values the server does
+// not know are ignored.
 func ApplyRecipeSettings(p *Project, s venue.ProjectSettings) []SettingChange {
 	if p == nil {
 		return nil
@@ -255,4 +130,28 @@ func ApplyRecipeSettings(p *Project, s venue.ProjectSettings) []SettingChange {
 		changes = append(changes, SettingChange{Setting: key, From: held[key], To: want})
 	}
 	return changes
+}
+
+// CheckGovernanceWrite refuses a governance write the venue could not
+// project: a document over MaxGovernanceDocument or one a resolver cannot
+// read, or a setting the server knows given a value the recipe schema does
+// not allow. Admission checks it before the write is appended, so the head a
+// projection follows is always one it can write. A setting the server does
+// not know passes and is ignored.
+func CheckGovernanceWrite(document []byte, settings map[string]string) error {
+	if len(document) > MaxGovernanceDocument {
+		return fmt.Errorf("the governance document is %d bytes, more than the %d a project's governance may hold", len(document), MaxGovernanceDocument)
+	}
+	if _, err := project.DecodeGovernance(document); err != nil {
+		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(settings)) {
+		switch key {
+		case venue.SettingConvergePolicy, venue.SettingTranslateAfter, venue.SettingTermRules:
+			if !settingKnown(key, settings[key]) {
+				return fmt.Errorf("the recipe setting %s holds %q, which the recipe schema does not allow", key, settings[key])
+			}
+		}
+	}
+	return nil
 }

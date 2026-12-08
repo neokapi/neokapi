@@ -79,6 +79,10 @@ type AdmitProject struct {
 	// SettingNames reads the names a settings write puts or removes. Nil
 	// refuses every settings write.
 	SettingNames func(ctx context.Context, op workspace.Op) ([]string, error)
+	// Base reads the operation a write of a chained kind (KindRule.Chained)
+	// was written over: "" for the first of its kind. Nil refuses every
+	// write of a chained kind.
+	Base func(ctx context.Context, op workspace.Op) (string, error)
 	// Answer reports that the operations are one answer, such as the two
 	// sides of a decision: when any of them stands as a suggestion, every
 	// governed one does (AsSuggestions). A push carries many answers and
@@ -170,6 +174,10 @@ const (
 	RefusedUnreadable RefusalReason = "unreadable"
 	// RefusedConflict is an operation id the log holds with other content.
 	RefusedConflict RefusalReason = "conflict"
+	// RefusedStale is a write of a chained kind (KindRule.Chained) whose base
+	// is not the head of its kind: it was written over governance that
+	// another write has since replaced. AdmitError.Head names the head.
+	RefusedStale RefusalReason = "stale"
 	// RefusedRouted is a pushed write to a setting that changes only through
 	// the venue's own routes.
 	RefusedRouted RefusalReason = "routed"
@@ -188,7 +196,10 @@ type AdmitError struct {
 	// Need is set for RefusedPermission, and Setting for a settings write.
 	Need    Need
 	Setting string
-	Err     error
+	// Head is set for RefusedStale: the head the write was not written over,
+	// "" when the log holds none.
+	Head string
+	Err  error
 }
 
 func (e *AdmitError) Error() string {
@@ -207,6 +218,12 @@ func (e *AdmitError) Error() string {
 		b.WriteString("only the venue records an operation of this kind")
 	case RefusedConflict:
 		b.WriteString("the project holds an operation with this id and other content")
+	case RefusedStale:
+		if e.Head == "" {
+			b.WriteString("it was written over an operation that is not the head of its kind; the project holds none")
+		} else {
+			fmt.Fprintf(&b, "it was written over an operation that is not the head of its kind; the head is %s", workspace.ShortOpID(e.Head))
+		}
 	case RefusedRouted:
 		fmt.Fprintf(&b, "the setting %s changes only through the venue's own routes", e.Setting)
 	case RefusedPermission:
@@ -294,6 +311,7 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		fresh = append(fresh, op)
 	}
 	adm := Admission{Ops: fresh, Latest: latest}
+	heads := chainHeads(held, demoted)
 	// A judgement is upgraded, never downgraded. A held operation that
 	// stands as a suggestion, arriving again with the same content from a
 	// principal who may make it, is reinstated. A held operation that took
@@ -313,16 +331,52 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		if err != nil {
 			return out, Admission{}, err
 		}
-		out.Ops = append(out.Ops, j)
 		rule, _ := RuleOf(op.Kind)
+		if rule.Chained {
+			if err := checkBase(ctx, project, op, heads[op.Kind]); err != nil {
+				return out, Admission{}, err
+			}
+		}
+		out.Ops = append(out.Ops, j)
 		switch {
 		case j.Outcome == Suggested:
 			adm.Demoted = append(adm.Demoted, op.ID)
 		case rule.Governs():
 			adm.Admitted = append(adm.Admitted, op.ID)
+			if rule.Chained {
+				heads[op.Kind] = op.ID
+			}
 		}
 	}
 	return out, adm, nil
+}
+
+// chainHeads returns, for each chained kind (KindRule.Chained), the head the
+// log holds: the last operation of the kind, in the order the log holds
+// them, that no verdict demotes.
+func chainHeads(held []workspace.Op, demoted map[string]bool) map[string]string {
+	heads := map[string]string{}
+	for _, op := range held {
+		if rule, err := RuleOf(op.Kind); err == nil && rule.Chained && !demoted[op.ID] {
+			heads[op.Kind] = op.ID
+		}
+	}
+	return heads
+}
+
+// checkBase refuses a write of a chained kind not written over head.
+func checkBase(ctx context.Context, project AdmitProject, op workspace.Op, head string) error {
+	if project.Base == nil {
+		return &AdmitError{Reason: RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: errors.New("the venue reads no base")}
+	}
+	base, err := project.Base(ctx, op)
+	if err != nil {
+		return &AdmitError{Reason: RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: err}
+	}
+	if base != head {
+		return &AdmitError{Reason: RefusedStale, Op: op.ID, Kind: op.Kind, Head: head}
+	}
+	return nil
 }
 
 // AsSuggestions turns an answer into a suggestion. An answer, such as a

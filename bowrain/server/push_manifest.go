@@ -395,7 +395,6 @@ var contextHeadFields = map[string]bool{
 	"Principal": true, "ActorReview": true,
 	"Terms": true, "TermsAuthor": true, "TermsOnBehalfOf": true,
 	"ContextKey": true, "ContextOperations": true, "ContextFresh": true, "ContextEvent": true,
-	"GovernanceFrom": true,
 }
 
 // contextParts are the passed-through members of a commit body a commit of

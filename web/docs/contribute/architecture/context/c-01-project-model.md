@@ -299,13 +299,14 @@ as the venue, and the framework then reads exactly two fields from it, `url:`
 and `converge:`. It finds the venue by that registration and never by a
 key name.
 
-A push carries the recipe's project settings beside the context: the venue's `converge:` policy,
-`defaults.translate_after` and the recipe's term rules
-([C-08](c-08-terms.md#the-terms-gate)), each resolved to its effective value.
-The venue applies settings only from a push to the project's default stream. A
-setting that tightens applies for anyone who may push; one that loosens applies
-only for a pusher who may manage the project. A refused setting keeps the
-venue's value and returns a refusal naming the reason.
+The recipe's project settings travel with its governance document: the
+venue's `converge:` policy, `defaults.translate_after` and the recipe's term
+rules ([C-08](c-08-terms.md#the-terms-gate)), each resolved to its effective
+value. A push carries them in one governance write
+([C-11](c-11-context-operations.md#governance-writes)), which takes
+effect only for a pusher who may manage the project and otherwise stands as a
+suggestion. Every change needs that permission, whichever way it moves a
+setting.
 
 ### Content collections
 

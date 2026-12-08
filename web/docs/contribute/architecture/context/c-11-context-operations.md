@@ -359,6 +359,46 @@ at all, so only a person who holds the store's permission makes one there. A
 settings write its author may not make is a suggestion as well; a pinned
 collection, which governs nothing, belongs to the members who pin.
 
+### Governance writes
+
+A project's governance is a chain of `governance.write` operations in its
+log. Each carries the recipe's governance document and its recipe-owned
+settings ([C-03](./c-03-context-store-and-graph.md#hosted-venue-governance)),
+and names as its `Base` the governance write that was the head when its
+author read it, or nothing for the first. The head is the newest governance
+write in the log that no verdict demotes. The registry lists the kind with
+project reach and `manage_project` as its need (`contextop.NeedProject`).
+
+Admission refuses a governance write whose `Base` is not the head
+(`contextop.RefusedStale`), so two edits made over the same head do not both
+land: the second is refused at append with the head it missed, and a person
+reconciles the two. A write its author may not make, a narrowed token's, a
+tool's or a claim's included, is stored as a suggestion: it moves no head and
+changes no projection until a person who manages the project keeps it. The
+venue's governance document and the project's converge policy,
+`translate_after` level and term rules are written from the head, in the
+transaction that admits it, and from nothing else. No rule ranks one value
+of a setting as stricter than another: every change of governance needs the
+same permission.
+
+A checkout keeps the governance it last agreed with the venue: its digest
+and the governance write that holds it (`host.GovernanceAgreement`). At a
+push, kapi compares the recipe with that agreement and with the head its log
+holds, pulling the project's context first whenever the answer would send or
+withhold anything (`host.StageGovernanceWrite`):
+
+- the head is the recipe's governance: the two agree;
+- only the recipe moved since the agreement, or the venue holds no
+  governance yet: the push carries a governance write over the head;
+- only the head moved, or the checkout never agreed with a head it holds:
+  the recipe is behind, and nothing is sent, because the venue is the
+  project's governance source once it holds any;
+- both moved: the push is refused with both digests, and a person decides.
+
+The write travels as objects of the push's ledger part and is never recorded
+in the checkout's log, so a refused write leaves nothing behind. The checkout
+records the new agreement once the venue reports it applied the push.
+
 ### System writes
 
 The venue writes on its own account only a closed set of operations, each
@@ -595,7 +635,8 @@ before profile ids were slugs or written while a project of the workspace was
 unbound, is dropped when the rows are brought to the logs.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
-from the log (`projector.SettingsAsOf`). Pinned collections are settings, and
+from the log (`projector.SettingsAsOf`). The recipe-owned settings travel in
+the governance write instead ([above](#governance-writes)). Pinned collections are settings, and
 every one is shared with the project's team; there is no private collection to
 share. The venue writes the `pinned.` namespace only through its own routes,
 which record the signed-in member as the author, and refuses a push that

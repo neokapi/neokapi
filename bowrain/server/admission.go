@@ -134,6 +134,8 @@ func admissionRefusal(c *echo.Context, err error) (error, bool) {
 		code = contextPinnedNamespaceCode
 	case contextop.RefusedConflict:
 		status, code = http.StatusConflict, contextOperationConflictCode
+	case contextop.RefusedStale:
+		status, code = http.StatusConflict, contextGovernanceMovedCode
 	case contextop.RefusedNoWrite, contextop.RefusedUnattributed:
 		code = contextNoWriteCode
 	}

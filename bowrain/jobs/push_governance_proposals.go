@@ -105,8 +105,8 @@ func (g *pushGovernor) proposedReport() []venue.ProposedApprovals {
 }
 
 // emitProposals files, once the push has committed, one audit event per
-// proposal the push filed or refreshed, and one per proposal its source
-// writes lapsed. The server's source-approval summons reads the first to put
+// proposal the push filed or refreshed, one per proposal its source writes
+// lapsed, and the record of the governance it materialized. The server's source-approval summons reads the first to put
 // a new proposal in front of the people who may decide it.
 //
 // A push whose transaction recorded these events (stageAudit) publishes the
@@ -123,6 +123,9 @@ func (g *pushGovernor) emitProposals(ctx context.Context, deps *WorkerDeps, proj
 		return
 	}
 	for _, ev := range g.proposalEvents(projectID, stream) {
+		deps.EventBus.Publish(ev)
+	}
+	for _, ev := range g.governance {
 		deps.EventBus.Publish(ev)
 	}
 	EmitSourceApprovalLapses(ctx, deps.EventBus, "sync-worker", g.actor, lapses)
