@@ -1,6 +1,7 @@
 package termcandidate
 
 import (
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"maps"
 	"slices"
 	"strings"
@@ -11,9 +12,9 @@ import (
 )
 
 // ProposerIdentity is the identity proposed target-language terms are filed
-// under. It carries the tool prefix (platauth.ToolIdentityPrefix), so the
-// person who keeps a proposal reviews a tool's work.
-const ProposerIdentity = "tool/term-proposal"
+// under. It carries the tool prefix, so the person who keeps a proposal
+// reviews a tool's work, and a reserved tool name, so no token can carry it.
+const ProposerIdentity = platauth.ToolIdentityPrefix + platauth.ProposalToolName
 
 // A proposed target-language term is stored as a property of its concept,
 // PropTranslationPrefix followed by the target locale ("term_proposal.nb"),

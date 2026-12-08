@@ -3,25 +3,25 @@ package server
 import (
 	"context"
 	"log/slog"
+	"slices"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
-	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // Who wrote an item an import brought in.
 //
-// The stores record no writer for a concept or a voice rule a push created.
-// The log does: the store write that first put the item names the import
-// that read it as its cause (projector.Origin.Cause). The import is credited
-// only when the same member pushed that write and the import. A later import
-// credits nobody.
+// The store write that first put the item names the import that read it as
+// its cause (projector.Origin.Cause). The import is credited only when one
+// member pushed both. "First" is the server's accept order, which no client
+// chooses, so a later import credits nobody.
 //
-// The card is judged by the import's actor, the member who pushed it. The
-// agent the file's git history names comes from the client, so it is shown
-// and never decides a keep.
+// The card is judged by the member the server stamped on the import's push.
+// The import's actor and the agent the git history names come from the
+// client: they are shown and never decide a keep.
 
 // unnamed reports an author no record names: neither a member nor a name.
 func (a contextDeckAuthor) unnamed() bool {
@@ -38,10 +38,10 @@ func (a contextDeckAuthor) judged() contextDeckAuthor {
 }
 
 // writtenAuthor is who wrote the item keys name, of those the import origin
-// created. An agent the history names is shown as the author, for the member
-// who pushed the import, and that member is who the card is judged by.
-func writtenAuthor(origin *contextDeckOrigin, keys []string) contextDeckAuthor {
-	importer := origin.Author
+// created, where importer is the member who pushed the import. An agent the
+// history names is shown as the author, for that member, and that member is
+// who the card is judged by.
+func writtenAuthor(origin *contextDeckOrigin, importer contextDeckAuthor, keys []string) contextDeckAuthor {
 	if origin.imported == nil {
 		return importer
 	}
@@ -61,6 +61,39 @@ func writtenAuthor(origin *contextDeckOrigin, keys []string) contextDeckAuthor {
 	}
 }
 
+// pusherAuthor is the author a segment stamp names: the member, or the tool
+// a member's token ran.
+func (s *Server) pusherAuthor(ctx context.Context, p platstore.Pusher, names map[string]string) contextDeckAuthor {
+	member := s.memberAuthor(ctx, p.UserID, names)
+	if p.Tool == "" {
+		return member
+	}
+	return contextDeckAuthor{
+		Kind: string(contextop.ActorTool), Name: p.Tool, OnBehalfOf: member.Name,
+		AgentAuthored: true, directedBy: directors(p.UserID),
+	}
+}
+
+// importedBy is the import that provably created an item, and who the
+// server stamped on its push.
+type importedBy struct {
+	cause  string
+	pusher platstore.Pusher
+}
+
+// credit gives a card the import that created it, shown under the member
+// the server stamped on the import's push.
+func (s *Server) credit(ctx context.Context, origins []*contextDeckOrigin, by importedBy, keys []string, names map[string]string) (*contextDeckOrigin, contextDeckAuthor, bool) {
+	o := originByID(origins, by.cause)
+	if o == nil {
+		return nil, contextDeckAuthor{}, false
+	}
+	importer := s.pusherAuthor(ctx, by.pusher, names)
+	shown := *o
+	shown.Author = importer
+	return &shown, writtenAuthor(o, importer, keys), true
+}
+
 // conceptKeys are the texts a concept is looked up by in an import's
 // authorship: its terms.
 func conceptKeys(card contextDeckCard) []string {
@@ -76,10 +109,11 @@ func conceptKeys(card contextDeckCard) []string {
 // item missing from the answer was created by no import, by an import whose
 // write another member pushed, or by a write the log cannot read.
 //
-// It reads the project's log in id order and stops once every item is found.
-// The first write that puts an item created it.
-func (s *Server) importCreators(ctx context.Context, src deckSource, concepts map[string]bool, voice []contextDeckCard) (byConcept map[string]string, byVoice map[int]string) {
-	byConcept, byVoice = map[string]string{}, map[int]string{}
+// It reads the project's log in the order the server accepted it
+// (admission.ReadProjectLog) and stops once every item is found. The first
+// write that puts an item created it.
+func (s *Server) importCreators(ctx context.Context, src deckSource, concepts map[string]bool, voice []contextDeckCard) (byConcept map[string]importedBy, byVoice map[int]importedBy) {
+	byConcept, byVoice = map[string]importedBy{}, map[int]importedBy{}
 	pendingVoice := map[int]bool{}
 	for i, c := range voice {
 		if c.Pattern != nil {
@@ -90,61 +124,58 @@ func (s *Server) importCreators(ctx context.Context, src deckSource, concepts ma
 	if pendingConcepts == 0 && len(pendingVoice) == 0 {
 		return byConcept, byVoice
 	}
-	objects, ok := s.contextObjects()
-	if !ok || src.project == nil {
+	entries, reader, ok := s.deckLog(ctx, src)
+	if !ok {
 		return byConcept, byVoice
 	}
-	cache := s.contextLogs.project(src.project.ID)
-	_, ops, pushers, err := cache.readPushers(ctx, objects, src.project.ID)
-	if err != nil {
-		slog.WarnContext(ctx, "context deck: read the log for import authorship", "project", src.project.ID, "error", err)
-		return byConcept, byVoice
-	}
-	reader := &contextLog{objects: objects, cache: cache, project: src.project.ID}
-	imports := map[string]bool{}
+	imports := map[string]platstore.Pusher{}
+	importOps := map[string]bool{}
 	for _, r := range src.records {
 		if r.Kind == contextop.KindImport && r.Import != nil {
-			imports[r.ID] = true
+			importOps[r.ID] = true
 		}
 	}
-	// cause is the import a store write provably carries out, or "".
-	cause := func(op workspace.Op) string {
-		origin, err := projector.OriginOf(op)
-		if err != nil || origin.By != "import" || !imports[origin.Cause] {
-			return ""
+	for _, e := range entries {
+		if importOps[e.Op.ID] {
+			imports[e.Op.ID] = e.PushedBy
 		}
-		if !samePusher(pushers[op.ID], pushers[origin.Cause]) {
-			return ""
+	}
+	// cause is the import a store write provably carries out.
+	cause := func(e admission.Entry) (importedBy, bool) {
+		origin, err := projector.OriginOf(e.Op)
+		if err != nil || origin.By != "import" {
+			return importedBy{}, false
 		}
-		return origin.Cause
+		pusher, ok := imports[origin.Cause]
+		if !ok || !samePusher(e.PushedBy, pusher) {
+			return importedBy{}, false
+		}
+		return importedBy{cause: origin.Cause, pusher: pusher}, true
 	}
 	seen := map[string]bool{}
-	for _, op := range ops {
+	for _, e := range entries {
 		if pendingConcepts == 0 && len(pendingVoice) == 0 {
 			break
 		}
-		switch op.Kind {
+		switch e.Op.Kind {
 		case projector.KindTerms:
 			if pendingConcepts == 0 {
 				continue
 			}
-			change, err := projector.TermsChangeOf(ctx, reader, op)
+			change, err := projector.TermsChangeOf(ctx, reader, e.Op)
 			if err != nil {
 				// A write the log cannot read may have created any item, so
 				// no later write can be shown to be first.
 				return byConcept, byVoice
 			}
-			by := ""
+			by, ok := cause(e)
 			for _, c := range change.PutConcepts {
 				if !concepts[c.ID] || seen[c.ID] {
 					continue
 				}
 				seen[c.ID] = true
 				pendingConcepts--
-				if by == "" {
-					by = cause(op)
-				}
-				if by != "" {
+				if ok {
 					byConcept[c.ID] = by
 				}
 			}
@@ -152,26 +183,98 @@ func (s *Server) importCreators(ctx context.Context, src deckSource, concepts ma
 			if len(pendingVoice) == 0 {
 				continue
 			}
-			change, err := projector.VoiceChangeOf(ctx, reader, op)
+			change, err := projector.VoiceChangeOf(ctx, reader, e.Op)
 			if err != nil {
 				return byConcept, byVoice
 			}
-			by := ""
+			by, ok := cause(e)
 			for i := range pendingVoice {
 				if !putsPattern(change.Put, voice[i]) {
 					continue
 				}
 				delete(pendingVoice, i)
-				if by == "" {
-					by = cause(op)
-				}
-				if by != "" {
+				if ok {
 					byVoice[i] = by
 				}
 			}
 		}
 	}
 	return byConcept, byVoice
+}
+
+// deckLog reads the project's log in the order the server accepted it, with
+// a reader for the blobs its operations name. ok is false when there is no
+// log to read or it cannot be read.
+func (s *Server) deckLog(ctx context.Context, src deckSource) ([]admission.Entry, *contextLog, bool) {
+	objects, ok := s.contextObjects()
+	if !ok || src.project == nil || src.key == "" {
+		return nil, nil, false
+	}
+	entries := src.log
+	if entries == nil {
+		var err error
+		if entries, err = admission.ReadProjectLog(ctx, objects, src.project.ID, src.key); err != nil {
+			slog.WarnContext(ctx, "context deck: read the log", "project", src.project.ID, "error", err)
+			return nil, nil, false
+		}
+	}
+	return entries, &contextLog{objects: objects, cache: s.contextLogs.project(src.project.ID), project: src.project.ID}, true
+}
+
+// jobWork marks the cards a server job's identity claims (jobConcept) as
+// the job's own work, which no member directed, when the log shows that no
+// member's or tool's write put the concept. The identity is a string a
+// member's write can set, so it alone marks nothing. A log that cannot be
+// read marks nothing: the cards stay undirected and, under block, have no
+// keep basis.
+func (s *Server) jobWork(ctx context.Context, src deckSource, lists ...[]contextDeckCard) {
+	claimed := map[string]bool{}
+	for _, cards := range lists {
+		for _, c := range cards {
+			if c.jobConcept != "" {
+				claimed[c.jobConcept] = true
+			}
+		}
+	}
+	if len(claimed) == 0 {
+		return
+	}
+	entries, reader, ok := s.deckLog(ctx, src)
+	if !ok {
+		return
+	}
+	put := map[string]bool{}
+	for _, e := range entries {
+		if e.Op.Kind != projector.KindTerms || e.PushedBy.Server {
+			continue
+		}
+		change, err := projector.TermsChangeOf(ctx, reader, e.Op)
+		if err != nil {
+			return
+		}
+		for _, c := range change.PutConcepts {
+			put[c.ID] = true
+		}
+	}
+	for _, cards := range lists {
+		for i := range cards {
+			if id := cards[i].jobConcept; id != "" && !put[id] {
+				cards[i].Author.system = true
+			}
+		}
+	}
+}
+
+// directors are the member ids the records link to a piece of work, each
+// once.
+func directors(ids ...string) []string {
+	var out []string
+	for _, id := range ids {
+		if id != "" && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // samePusher reports two segment stamps that name one member, through the

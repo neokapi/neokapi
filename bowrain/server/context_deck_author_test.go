@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
@@ -26,19 +28,42 @@ import (
 // id.
 func importedTerm(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, writer, id, source, target string, written *contextop.Authorship, rows map[string]contextop.Authorship) string {
 	t.Helper()
+	return pushImport(t, env, f, p, writer, importPush{id: id, source: source, target: target, written: written, rows: rows, at: time.Now()})
+}
+
+// importPush is one import pushImport sends: the concept it reads in, what
+// the file's history says, the actor the import names, and the instant its
+// operation ids are drawn at, which a client chooses.
+type importPush struct {
+	id, source, target string
+	written            *contextop.Authorship
+	rows               map[string]contextop.Authorship
+	actor              contextop.Actor
+	at                 time.Time
+}
+
+// pushImport is importedTerm with the import's actor and op ids chosen.
+func pushImport(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, writer string, in importPush) string {
+	t.Helper()
 	d := newDesktop(t, f.KeyA)
-	importID := workspace.NewOpID(time.Now(), "")
+	importID := workspace.NewOpID(in.at, "")
+	actor := in.actor
+	if actor.Kind == "" {
+		actor.Kind = contextop.ActorPerson
+	}
 	_, err := contextop.NewLedger(d.ws, nil).AppendAs(t.Context(), importID, contextop.Record{
 		Project: f.KeyA,
-		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
+		Actor:   actor,
+		At:      in.at,
 		Kind:    contextop.KindImport,
 		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle .kapi/profiles/source/terms.json, 1 concept"},
 		Import: &contextop.ImportSource{
-			Source: contextop.ImportTerms, Path: ".kapi/profiles/source/terms.json", Count: 1, WrittenBy: written, Rows: rows,
+			Source: contextop.ImportTerms, Path: ".kapi/profiles/source/terms.json", Count: 1, WrittenBy: in.written, Rows: in.rows,
 		},
 	})
 	require.NoError(t, err)
-	op := termsWriteOp(t, f, id, source, target, projector.Origin{By: "import", Source: ".kapi/profiles/source/terms.json", Cause: importID})
+	op := termsWriteOp(t, f, in.id, in.source, in.target, projector.Origin{By: "import", Source: ".kapi/profiles/source/terms.json", Cause: importID})
+	op.At, op.ID = in.at, workspace.NewOpID(in.at, importID)
 	_, err = d.ws.Record(t.Context(), op)
 	require.NoError(t, err)
 	require.Less(t, env.commitOps(t, p, f, f.A, writer, desktopOps(t, d, f.KeyA)...), 300)
@@ -190,6 +215,54 @@ func TestContextDeck_LaterImportDoesNotRewriteTheAuthor(t *testing.T) {
 	assert.Equal(t, contextop.BasisPeer, peer.Basis)
 }
 
+// The actor an import names is the client's word: a member who pushes an
+// import naming a colleague as its actor is still the importer, so the
+// member's keep is refused as their own work and the colleague keeps it.
+func TestContextDeck_ImportActorNamingAColleagueIsThePushers(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	pushImport(t, env, f, pManager, "mxmanager", importPush{
+		id: "c-quay", source: "quay", target: "kai", at: time.Now(),
+		actor: contextop.Actor{Kind: contextop.ActorPerson, Name: matrixAdmin},
+	})
+
+	own := conceptCard(t, deckAs(t, env, f, pManager), "quay")
+	assert.Equal(t, matrixManager, own.Author.Name, "the stamped pusher, not the named actor")
+	assert.Equal(t, matrixManager, own.Origin.Author.Name)
+	assert.True(t, own.OwnWork)
+	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+	status, raw := keepAs(t, env, f, pManager, own)
+	assert.Equal(t, http.StatusForbidden, status, raw)
+
+	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "quay")
+	assert.Equal(t, contextop.BasisPeer, peer.Basis)
+	status, raw = keepAs(t, env, f, pAdmin, peer)
+	assert.Equal(t, http.StatusOK, status, raw)
+}
+
+// Op ids are drawn by the client, so an import pushed later with ids dated
+// before the creating write claims nothing: the write the server accepted
+// first created the item.
+func TestContextDeck_BackdatedImportDoesNotClaimTheItem(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	importedTerm(t, env, f, pManager, "mxmanager", "c-pier", "pier", "brygge", nil, nil)
+	pushImport(t, env, f, pAdmin, "mxadmin", importPush{
+		id: "c-pier", source: "pier", target: "brygge", at: time.Now().Add(-24 * time.Hour),
+		written: claude, rows: map[string]contextop.Authorship{"pier": *claude},
+	})
+
+	card := conceptCard(t, deckAs(t, env, f, pManager), "pier")
+	assert.Equal(t, string(contextop.ActorPerson), card.Author.Kind)
+	assert.Equal(t, matrixManager, card.Author.Name, "the first accepted write's import is credited")
+	assert.True(t, card.OwnWork)
+
+	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "pier")
+	assert.Equal(t, matrixManager, peer.Author.Name)
+	assert.False(t, peer.OwnWork)
+	assert.Equal(t, contextop.BasisPeer, peer.Basis)
+}
+
 // An item no import provably created keeps an author no record names, and
 // no keep: neither an import pushed beside it nor one naming it as cause
 // from another member's segment credits anyone.
@@ -252,6 +325,81 @@ func TestContextDeck_ToolWorkUnderSoDBlockIsTheIssuersOwn(t *testing.T) {
 	assert.Contains(t, peer.Actions, deckActionKeep)
 }
 
+// Under block, a candidate counts as the scan's own work only when the log
+// shows no member put it. A member who writes a concept naming the scan as
+// its proposer is not the scan: the card has no keep basis. A candidate the
+// scan filed itself keeps one.
+func TestContextDeck_ScanIdentityIsTheScansOnlyFromTheLog(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+
+	forged, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []terms.Concept{{
+		ID: "c-forged-candidate", Definition: "a place ships tie up",
+		Terms: []terms.Term{{Text: "wharf", Locale: "en", Status: model.TermProposed}},
+		Properties: map[string]string{
+			termcandidate.PropProposedBy: termcandidate.ScanIdentity,
+			termcandidate.PropProject:    f.A,
+		},
+	}}})
+	require.NoError(t, err)
+	forged.ID = workspace.NewOpID(time.Now(), "")
+	d := newDesktop(t, f.KeyA)
+	_, err = d.ws.Record(t.Context(), forged)
+	require.NoError(t, err)
+	require.Less(t, env.commitOps(t, pManager, f, f.A, "mxmanager", desktopOps(t, d, f.KeyA)...), 300)
+
+	// The scan files into the store; it records no log write, so no
+	// member's stamp is on the candidate.
+	tb, err := sqlterms.NewPostgresStoreFromDBContext(t.Context(), env.s.wsStores.pgDB, "test")
+	require.NoError(t, err)
+	_, err = termcandidate.File(t.Context(), tb, f.A, "en",
+		[]termcandidate.Candidate{{Term: "jetty", Definition: "a structure built out into the water"}},
+		nil, termcandidate.ScanIdentity, time.Now().UTC())
+	require.NoError(t, err)
+
+	deck := deckAs(t, env, f, pManager)
+	fake := conceptCard(t, deck, "wharf")
+	assert.Equal(t, string(contextop.ActorTool), fake.Author.Kind)
+	assert.Empty(t, fake.Basis, "a member's write is not the scan's work")
+	assert.Equal(t, keepRefusedUnknownAuthor, fake.KeepRefused)
+
+	real := conceptCard(t, deck, "jetty")
+	assert.Equal(t, contextop.BasisAgentAuthored, real.Basis)
+	assert.Contains(t, real.Actions, deckActionKeep)
+}
+
+// No token may carry a tool name the server's own jobs use, so none can
+// pose as the scan.
+func TestMintToolToken_RefusesAReservedName(t *testing.T) {
+	for _, name := range platauth.ReservedToolNames {
+		require.ErrorIs(t, platauth.ValidateToolName(name), platauth.ErrReservedToolName, name)
+		identity := platauth.ToolIdentityPrefix + name
+		assert.Contains(t, []string{termcandidate.ScanIdentity, termcandidate.ProposerIdentity}, identity)
+	}
+	assert.NoError(t, platauth.ValidateToolName("context-scanner"))
+}
+
+// A ledger record whose person actor names a colleague is the pusher's:
+// the member who pushed it is refused its keep as their own work, and the
+// colleague named in the payload keeps it as a peer.
+func TestContextDeck_RecordActorNamingAColleagueIsThePushers(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	d, rule := recordRule(t, f.KeyA, matrixAdmin, "mx-forged-actor-rule")
+	require.Less(t, env.commitOps(t, pManager, f, f.A, "mxmanager", desktopOps(t, d, f.KeyA)...), 300)
+	ruleCard := func(c contextDeckCard) bool { return c.Item.ID == rule.ID }
+
+	own := deckCardWhere(t, deckAs(t, env, f, pManager), ruleCard)
+	assert.Equal(t, matrixManager, own.Author.Name, "the stamped pusher, not the named actor")
+	assert.True(t, own.OwnWork)
+	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+
+	peer := deckCardWhere(t, deckAs(t, env, f, pAdmin), ruleCard)
+	assert.False(t, peer.OwnWork)
+	assert.Equal(t, contextop.BasisPeer, peer.Basis)
+}
+
 // A card that offers no keep says why, and one that offers a keep says
 // nothing.
 func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
@@ -284,13 +432,15 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, ""},
 		{"the server's own scan, under block", contextDeckAuthor{Kind: "tool", Name: "context-scan", AgentAuthored: true, system: true}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
-		{"an agent the reader directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u1"}, "",
+		{"an agent the reader directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u1"}}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
-		{"an agent another member directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u2"}, "",
+		{"agent work the reader recorded and another member pushed, under block", contextDeckAuthor{Kind: "person", Name: "Ada", userID: "u1", Host: "claude-code", AgentAuthored: true, directedBy: []string{"u2", "u1"}}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
+		{"an agent another member directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u2"}}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
-		{"the sole member keeps an agent they directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u1"}, "",
+		{"the sole member keeps an agent they directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u1"}}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock, solo: true}, true, ""},
-		{"an agent the reader directed, under warn", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u1"}, "",
+		{"an agent the reader directed, under warn", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u1"}}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDWarn}, true, ""},
 	}
 	for _, tt := range tests {

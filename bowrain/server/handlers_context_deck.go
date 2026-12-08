@@ -13,6 +13,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
@@ -123,10 +124,14 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 	if src.records, err = ledger.Records(ctx, contextop.Filter{}); err != nil {
 		return src, err
 	}
-	// Who pushed each operation, from the log the ledger just read: the
-	// member an agent's or a tool's work was directed by.
-	if _, _, src.pushers, err = s.contextLogs.project(project.ID).readPushers(ctx, cos, project.ID); err != nil {
+	// Who pushed each operation, as the server stamped the copy it accepted
+	// first. A later copy in another segment takes no credit.
+	if src.log, err = admission.ReadProjectLog(ctx, cos, project.ID, src.key); err != nil {
 		return src, err
+	}
+	src.pushers = make(map[string]platstore.Pusher, len(src.log))
+	for _, e := range src.log {
+		src.pushers[e.Op.ID] = e.PushedBy
 	}
 	return src, nil
 }

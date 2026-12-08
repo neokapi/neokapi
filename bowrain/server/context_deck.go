@@ -61,10 +61,14 @@ type contextDeckCard struct {
 	decides bool
 	// sodWarn reports a keep the warn policy allows and records as a
 	// violation: the reader directed the agent that wrote the item.
-	sodWarn  bool
-	Item     contextop.ItemRef `json:"item"`
-	Kind     string            `json:"kind"`
-	Revision string            `json:"revision"`
+	sodWarn bool
+	// jobConcept is the concept a server job's identity claims this card
+	// for (a scan candidate or a proposed target term). The card counts as
+	// the job's only when no member's write put that concept (jobWork).
+	jobConcept string
+	Item       contextop.ItemRef `json:"item"`
+	Kind       string            `json:"kind"`
+	Revision   string            `json:"revision"`
 	// BaseRevision is a concept card's terms-store revision, which a
 	// decision that writes the concept sends back and acts at.
 	BaseRevision string `json:"base_revision,omitempty"`
@@ -235,12 +239,12 @@ type contextDeckAuthor struct {
 	AgentAuthored bool `json:"agent_authored"`
 	// userID is the member the store names, when it names one by id.
 	userID string
-	// directedBy is the member who directed the agent that wrote an item:
-	// the person whose agent host recorded it. Under the block policy their
-	// keep of that work is a keep of their own work (judge).
-	directedBy string
+	// directedBy are the members the records link to agent or tool work:
+	// the member who pushed it and the person who recorded it. Under the
+	// block policy a keep by any of them is a keep of their own work (judge).
+	directedBy []string
 	// system marks work the server's own jobs did, which no member's token
-	// directed.
+	// directed. Only the log sets it (jobWork), never an identity string.
 	system bool
 	// importer is the member who pushed the import an agent's item came in
 	// with, when the agent is named only by the file's git history. The
@@ -300,9 +304,11 @@ type deckSource struct {
 	project *platstore.Project
 	key     workspace.ProjectKey
 	records []contextop.Record
-	// pushers names the member who pushed each record's segment, by
-	// operation id, as the server stamped it.
+	// pushers names who pushed each operation, by id, as the server stamped
+	// the copy it accepted first.
 	pushers map[string]platstore.Pusher
+	// log is the project's log in the order the server accepted it.
+	log []admission.Entry
 }
 
 // opAuthor reads who wrote a ledger operation.
@@ -323,18 +329,21 @@ func opAuthor(r contextop.Record) contextDeckAuthor {
 //
 // An agent's or a tool's operation is directed by the member who pushed its
 // segment (pushers), the member a tool token's issuer is.
+//
+// A person actor is the client's word. When a member pushed the operation
+// in person, that member is its author, whoever the payload names.
 func (s *Server) recordAuthor(ctx context.Context, r contextop.Record, pushers map[string]platstore.Pusher, names map[string]string) contextDeckAuthor {
 	a := opAuthor(r)
+	if by := pushers[r.ID]; a.Kind == string(contextop.ActorPerson) && by.UserID != "" && by.Tool == "" {
+		a.Name = by.UserID
+	}
 	if a.Kind == string(contextop.ActorPerson) && a.Name != "" {
 		if name, ok := s.memberName(ctx, a.Name, names); ok {
 			a.userID, a.Name = a.Name, name
 		}
 	}
 	if a.AgentAuthored {
-		a.directedBy = pushers[r.ID].UserID
-		if a.directedBy == "" && a.Host != "" {
-			a.directedBy = a.userID
-		}
+		a.directedBy = directors(pushers[r.ID].UserID, a.userID)
 	}
 	return a
 }
@@ -360,8 +369,7 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 	if name, ok := platauth.ToolOfIdentity(userID); ok {
 		// The server's own jobs file candidates under an identity no token
 		// carries: no member issued them.
-		system := userID == termcandidate.ScanIdentity || userID == termcandidate.ProposerIdentity
-		return contextDeckAuthor{Kind: string(contextop.ActorTool), Name: name, AgentAuthored: true, system: system}
+		return contextDeckAuthor{Kind: string(contextop.ActorTool), Name: name, AgentAuthored: true}
 	}
 	if userID == "" {
 		return contextDeckAuthor{Kind: string(contextop.ActorPerson)}
@@ -383,11 +391,11 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // them only to a reader who holds need where the card reaches.
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
 	author := card.Author.judged()
-	directed := author.AgentAuthored && author.directedBy != "" &&
-		author.directedBy == rv.userID && !rv.solo
+	directed := author.AgentAuthored && rv.userID != "" &&
+		slices.Contains(author.directedBy, rv.userID) && !rv.solo
 	// Under block, agent or tool work whose directing member no record
 	// names cannot be shown to be someone else's than the reviewer's.
-	undirected := author.AgentAuthored && author.directedBy == "" && !author.system && !rv.solo
+	undirected := author.AgentAuthored && len(author.directedBy) == 0 && !author.system && !rv.solo
 	card.sodWarn = false
 	switch {
 	case directed && rv.sod == platauth.SoDBlock:
@@ -563,11 +571,13 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		unnamedVoice = append(unnamedVoice, c)
 	}
 	byConcept, byVoice := s.importCreators(ctx, src, unnamed, unnamedVoice)
+	s.jobWork(ctx, src, concepts, translations)
 	for i := range concepts {
 		concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
-		if o := originByID(origins, byConcept[concepts[i].Item.ID]); o != nil && concepts[i].Author.unnamed() {
-			concepts[i].Origin = o
-			concepts[i].Author = writtenAuthor(o, conceptKeys(concepts[i]))
+		if by, ok := byConcept[concepts[i].Item.ID]; ok && concepts[i].Author.unnamed() {
+			if o, author, ok := s.credit(ctx, origins, by, conceptKeys(concepts[i]), names); ok {
+				concepts[i].Origin, concepts[i].Author = o, author
+			}
 		}
 		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
 	}
@@ -581,9 +591,10 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	}
 
 	for i := range voice {
-		if o := originByID(origins, byVoice[i]); o != nil && voice[i].Author.unnamed() && voice[i].Pattern != nil {
-			voice[i].Origin = o
-			voice[i].Author = writtenAuthor(o, []string{voice[i].Pattern.Regex})
+		if by, ok := byVoice[i]; ok && voice[i].Author.unnamed() && voice[i].Pattern != nil {
+			if o, author, ok := s.credit(ctx, origins, by, []string{voice[i].Pattern.Regex}, names); ok {
+				voice[i].Origin, voice[i].Author = o, author
+			}
 		}
 		if voice[i].Origin == nil {
 			voice[i].Origin = voiceOrigin(origins, voice[i])
@@ -821,6 +832,9 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 		if merged := latest[cp.ID]; merged != nil {
 			card.Revision = "r" + strconv.FormatInt(merged.Rev, 10)
 			card.Author = s.memberAuthor(ctx, merged.Actor, names)
+			if merged.Actor == termcandidate.ScanIdentity || merged.Actor == termcandidate.ProposerIdentity {
+				card.jobConcept = cp.ID
+			}
 			card.At = merged.CreatedAt
 		} else {
 			card.Revision = "u" + strconv.FormatInt(cp.UpdatedAt.UnixNano(), 10)
@@ -829,6 +843,9 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			// the person who keeps it reviews a tool's work.
 			if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
 				card.Author = s.memberAuthor(ctx, by, names)
+				if by == termcandidate.ScanIdentity {
+					card.jobConcept = cp.ID
+				}
 			}
 		}
 		out = append(out, card)
