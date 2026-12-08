@@ -28,15 +28,31 @@ type BlockContent struct {
 	Targets []ContentText `json:"targets"`
 	// Cap is the most characters any one text carries (ContentRunes).
 	Cap int `json:"cap"`
+	// Markup names the markup the block's text is written in, for a page that
+	// draws it formatted: "markdown" for a Markdown document, and for a value
+	// in a data file (YAML, JSON, TOML) whose source text uses Markdown's
+	// syntax. Empty for plain text.
+	Markup string `json:"markup,omitempty"`
+	// Unit is the block's structural key within its document, the key a
+	// document preview marks the block with, so a page can open the document
+	// at the block. Empty when the block has none.
+	Unit string `json:"unit,omitempty"`
 }
 
-// ContentText is one edition of a block as plain text.
+// MarkupMarkdown is BlockContent.Markup for text written in Markdown.
+const MarkupMarkdown = "markdown"
+
+// ContentText is one edition of a block: its plain text, and its runs.
 type ContentText struct {
 	// Locale is the edition's language: the project's source language for the
 	// source (empty when the venue does not know it), and the edition key
 	// (`fr`, `fr;tone=formal`) for a translation.
 	Locale string `json:"locale,omitempty"`
 	Text   string `json:"text"`
+	// Runs is the edition's content as runs, so a page can draw its
+	// placeholders, paired codes and plural forms. Omitted when the text was
+	// cut at the cap: the page then shows the cut text.
+	Runs []model.Run `json:"runs,omitempty"`
 	// Status is where the edition stands on its ladder (draft, translated,
 	// established), when the block records it.
 	Status string `json:"status,omitempty"`
@@ -51,6 +67,8 @@ func contentOf(b *blockstore.Block, sourceLocale model.LocaleID) *BlockContent {
 		Source:  capText(string(sourceLocale), src),
 		Targets: []ContentText{},
 		Cap:     ContentRunes,
+		Markup:  markupOf(b.Properties.File, model.FlattenRuns(src.Runs)),
+		Unit:    b.ID,
 	}
 	for _, key := range b.TargetKeys() {
 		e, _ := b.Edition(key)
@@ -61,7 +79,11 @@ func contentOf(b *blockstore.Block, sourceLocale model.LocaleID) *BlockContent {
 
 func capText(locale string, e kbf.Edition) ContentText {
 	text, cut := capRunes(model.FlattenRuns(e.Runs), ContentRunes)
-	return ContentText{Locale: locale, Text: text, Status: e.Status, Truncated: cut}
+	out := ContentText{Locale: locale, Text: text, Status: e.Status, Truncated: cut}
+	if !cut && len(e.Runs) > 0 {
+		out.Runs = e.Runs
+	}
+	return out
 }
 
 // capRunes cuts s to at most n characters.
@@ -197,8 +219,8 @@ func (n *nav) decisionsOnConcept(ctx context.Context, keys []string, uses int) (
 	}
 	units := make([]BlockUnit, 0, len(rows))
 	for _, r := range rows {
-		if r.Block.Properties.File != "" && r.Block.ID != "" {
-			units = append(units, BlockUnit{Document: r.Block.Properties.File, Unit: r.Block.ID})
+		if unit := r.UnitOf(); r.Block.Properties.File != "" && unit != "" {
+			units = append(units, BlockUnit{Document: r.Block.Properties.File, Unit: unit})
 		}
 	}
 	var ds []Decision

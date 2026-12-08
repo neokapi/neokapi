@@ -19,7 +19,7 @@ parameters:
       Når dette er aktivert, ekstraheres også skalarverdier som ikke er strenger
       (boolske verdier, tall og nullverdier), som oversettbare blokker. Som standard
       ekstraheres bare strengverdier.
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
   key_path_patterns:
     description: Glob-mønstre som velger hvilke nøkkelstier som ekstraheres.
     help: |
@@ -44,7 +44,7 @@ parameters:
     help: |
       Aktiverer deteksjon av innebygde koder i strengverdier med regulære uttrykk.
       Mønstrene angis via `code_finder_rules`.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard: `false`)"
   code_finder_rules:
     description: Regulære uttrykk som samsvarer med inline-koder i verdier.
     help: |

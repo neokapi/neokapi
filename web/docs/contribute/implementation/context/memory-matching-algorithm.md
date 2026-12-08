@@ -120,25 +120,29 @@ desc, match-type priority, entry ID).
 
 ## Automatic reuse
 
-The server's recycle pass and its convergence estimate read every pending block
-of a run in one query per exact key column plus one for the cosmetic key, and
-load the matched entries in bulk. They run no trigram query. A block with no
-exact or cosmetic match goes to the drafter, which asks for its prior version.
-The pass refuses a memory target whose text placeholders
-(`SameTextPlaceholders`) differ from the source's, on every fill path.
+An automatic fill asks one question of the corpus, on every venue: has this
+source, in these words, been approved before. `LookupOptions.ExactOrCosmetic`
+asks it. `TieredLookup` then keeps every exact-tier answer and takes as its only
+other candidates the entries whose source has the query's cosmetic key
+(`CandidateSource.Cosmetic`), scored as fuzzy candidates are and kept at any
+score. It runs no trigram query. A store without a cosmetic index narrows its
+fuzzy pool to the entries with the same key instead.
 
-`memory/leverage.Provider.Lookup` classifies each match against the entry's
-source with `edit.Classify` and returns the kind (`None`, `Cosmetic`,
-`Substantive`) on the match. The `recycle` tool fills a `None` or `Cosmetic`
-match at any score and never fills a `Substantive` one.
+The SQLite store keeps the key in `tm_variants.cosmetic_key`, indexed with the
+locale (migration 7) and filled for older variants by migration 8. The
+in-memory store computes it beside its other keys. The server's PostgreSQL
+store keeps a versioned column of its own, and its recycle pass and
+convergence estimate read every pending block of a run in one query per exact
+key column plus one for the cosmetic key.
 
-Local kapi's `recycle` diverges from the decided model (#4057). It looks up at
-`fuzzy_threshold` (default 70) through the trigram index and classifies what it
-finds. Its flattened-text path (`leverageText`) and its segment path
-(`leverageSegments`) carry no edit kind, and fill a match at or above
-`fill_target_threshold` (default 95) on the score alone. A match between the two
-floors is recorded as an alternative-translation candidate. The text-placeholder
-check runs only in the server pass.
+`memory.FirstReusable` takes the best answer whose target writes the source's
+text placeholders (`memory.SameTextPlaceholders`). `memory/leverage.Provider`
+uses both for every request, block or text, and reports the edit kind on the
+match: `None` for an exact tier, `Cosmetic` otherwise. The `recycle` tool fills
+on the kind alone, on its block, flattened-text and segment paths, and fills
+nothing its provider did not classify. Extract's pre-fill and the `kapi up`
+plan ask the same question. A block with no exact or cosmetic match goes to the
+drafter, which asks for its prior version.
 
 ## Entity Adaptation
 
@@ -330,3 +334,20 @@ The import/export layer maps between inline-code runs and TMX inline elements:
 | `PcClose` | `<ept>`     |
 
 Entity metadata is carried as `<prop>` elements on the TMX `<tu>`. A TMX file carrying only plain text (no inline codes) imports as `Text`-only run sequences with no entity mappings; those entries participate in plain matching only.
+
+## Code map
+
+Where the parts of [C-09](/contribute/architecture/context/c-09-content-memory)
+are in the code. The store is the `memory/` package.
+
+| Concept | Code |
+| --- | --- |
+| The entry's point, unit and fingerprint | `Point`, `Entry.Unit` and each origin's `ContextFingerprint` |
+| The cosmetic key | `edit.WordsKey` in the edit classifier, `core/edit` |
+| A block's history key | `model.Block.ChainKey` |
+| A version chain | `memory.VersionReader.Versions` |
+| The gated prior version | `memory/leverage.PriorVersionFor` |
+| The producer interface | `core/memory.Provider`, with `Lookup` and `PriorVersion`; `memory/leverage.Provider` adapts the `memory` package to it; `core/memory.NullProvider` answers nothing |
+| Granting a corpus to a tool | the config key `core/memory.ConfigKey` (`memory`) |
+| The store interface below the provider | `memory.ContentMemory`, taking a `*model.Block`, with `LookupSegment` and `LookupText` |
+| The shared backend's tables | `memory/schema` |

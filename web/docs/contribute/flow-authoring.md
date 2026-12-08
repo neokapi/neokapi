@@ -176,7 +176,7 @@ steps:
   - tool: recycle
     label: Apply memory matches
     config:
-      fuzzy_threshold: 75
+      fill_if_target_is_empty: true
 
   - tool: translate
     label: Translate remaining

@@ -558,7 +558,6 @@ func TestDefaults_MergeMemorySegmentation_RoundTrip(t *testing.T) {
 			SourceLanguage:  "en-US",
 			TargetLanguages: []model.LocaleID{"fr-FR"},
 			Merge:           MergeDefaults{ConflictPolicy: ConflictPolicyExistingWins},
-			Memory:          MemoryDefaults{FuzzyThreshold: 80},
 			Segmentation:    SegmentationDefaults{Source: true, SRX: "rules.srx"},
 		},
 	}
@@ -571,7 +570,6 @@ func TestDefaults_MergeMemorySegmentation_RoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, ConflictPolicyExistingWins, loaded.Defaults.Merge.ConflictPolicy)
-	assert.Equal(t, 80, loaded.Defaults.Memory.FuzzyThreshold)
 	assert.True(t, loaded.Defaults.Segmentation.Source)
 	assert.Equal(t, "rules.srx", loaded.Defaults.Segmentation.SRX)
 }
@@ -582,10 +580,6 @@ func TestDefaults_MergeMemory_Defaults(t *testing.T) {
 	m.ConflictPolicy = ConflictPolicyNewestWins
 	assert.Equal(t, ConflictPolicyNewestWins, m.ResolvedConflictPolicy())
 
-	var tm MemoryDefaults
-	assert.Equal(t, DefaultFuzzyThreshold, tm.ResolvedFuzzyThreshold())
-	tm.FuzzyThreshold = 60
-	assert.Equal(t, 60, tm.ResolvedFuzzyThreshold())
 }
 
 func TestValidate_MergeConflictPolicy(t *testing.T) {
@@ -614,33 +608,6 @@ func TestValidate_MergeConflictPolicy(t *testing.T) {
 	}
 }
 
-func TestValidate_MemoryFuzzyThreshold(t *testing.T) {
-	tests := []struct {
-		name      string
-		threshold int
-		wantErr   bool
-	}{
-		{"zero is ok (default applies)", 0, false},
-		{"min", 1, false},
-		{"mid", 75, false},
-		{"max", 100, false},
-		{"negative rejected", -1, true},
-		{"over 100 rejected", 101, true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			proj := &KapiProject{Version: "v1", Defaults: Defaults{Memory: MemoryDefaults{FuzzyThreshold: tc.threshold}}}
-			err := proj.Validate()
-			if tc.wantErr {
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), "fuzzy_threshold")
-			} else {
-				require.NoError(t, err)
-			}
-		})
-	}
-}
-
 func TestLoad_YAMLInteropSections(t *testing.T) {
 	yamlText := `version: v1
 name: YAML Interop
@@ -649,8 +616,6 @@ defaults:
   target_languages: [fr, de]
   merge:
     conflict_policy: newest-wins
-  memory:
-    fuzzy_threshold: 70
   segmentation:
     source: true
 `
@@ -661,7 +626,6 @@ defaults:
 	loaded, err := Load(path)
 	require.NoError(t, err)
 	assert.Equal(t, ConflictPolicyNewestWins, loaded.Defaults.Merge.ConflictPolicy)
-	assert.Equal(t, 70, loaded.Defaults.Memory.FuzzyThreshold)
 	assert.True(t, loaded.Defaults.Segmentation.Source)
 }
 

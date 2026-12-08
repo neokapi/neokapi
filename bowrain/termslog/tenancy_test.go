@@ -67,7 +67,7 @@ func TestRecordTerms_ASlugThatSpellsAnotherWorkspacesIDReachesOnlyItsOwn(t *test
 		require.NoError(t, err)
 		opened, err := sqlterms.NewPostgresStoreFromDB(db, key)
 		require.NoError(t, err)
-		tb := opened.WithRecorder(&termslog.Log{WorkspaceID: wsID, Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions})
+		tb := opened.WithRecorder(&termslog.Log{WorkspaceID: wsID, Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions, Principals: principalsFor(rolePermissions, workspacePermissions)})
 		require.NoError(t, tb.AddConcept(ctx, concept(conceptID, conceptID)))
 	}
 	write("ws-b", "c-of-a")

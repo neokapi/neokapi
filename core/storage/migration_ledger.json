@@ -67,6 +67,13 @@
       "names": [
         "blocks indexed by collection then hash"
       ]
+    },
+    "4": {
+      "description": "blocks indexed by document and unit, with their source revisions",
+      "identity": "c96121bb0f566d63748a4c6c37a237eb",
+      "names": [
+        "blocks indexed by document and unit, with their source revisions"
+      ]
     }
   },
   "check_cache_migrations": {
@@ -105,6 +112,15 @@
       "identity": "20935dddaa5246684db5a76a2a658a98",
       "names": [
         "record the formats a parse handed embedded content to, with what read each"
+      ]
+    }
+  },
+  "file_coordinates_migrations": {
+    "1": {
+      "description": "the point each extracted file sits at",
+      "identity": "72ba86a382e56f4f9dc7bb90723d387b",
+      "names": [
+        "the point each extracted file sits at"
       ]
     }
   },
@@ -219,6 +235,20 @@
       "identity": "3bc7ff430711965af77ba5077c95b2a6",
       "names": [
         "a stable variant key shared as the rowid of its FTS5 index rows"
+      ]
+    },
+    "7": {
+      "description": "the cosmetic key of every variant, indexed for automatic reuse",
+      "identity": "d0def31e71d673ff18a9192f4ed515c8",
+      "names": [
+        "the cosmetic key of every variant, indexed for automatic reuse"
+      ]
+    },
+    "8": {
+      "description": "cosmetic keys for variants written before the column",
+      "identity": "6d450a5acd33692a49b550e297ededa8",
+      "names": [
+        "cosmetic keys for variants written before the column"
       ]
     }
   },
@@ -391,6 +421,13 @@
       "identity": "fd2cd1c7aa6e8c924aff4ef245c899fc",
       "names": [
         "operation subjects"
+      ]
+    },
+    "5": {
+      "description": "operations by project and kind",
+      "identity": "6a34f240835e0c24ad9cd7a16fc9ec39",
+      "names": [
+        "operations by project and kind"
       ]
     }
   },

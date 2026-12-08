@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -22,6 +23,12 @@ type CandidateSource struct {
 	// FuzzyCandidates returns a candidate pool for Levenshtein scoring against
 	// the three keys in sourceLocale, honoring the option's project scope.
 	FuzzyCandidates func(ctx context.Context, plainKey, structKey, generalKey string, sourceLocale model.LocaleID, opts LookupOptions) ([]Entry, error)
+	// Cosmetic returns the entries whose variant in sourceLocale has the
+	// cosmetic key (CosmeticKey) key, honoring the option's project scope. It
+	// answers an ExactOrCosmetic lookup. A backend with no cosmetic index
+	// leaves it nil, and the lookup then narrows the fuzzy candidates to those
+	// with the same key, which finds fewer.
+	Cosmetic func(ctx context.Context, key string, sourceLocale model.LocaleID, opts LookupOptions) ([]Entry, error)
 }
 
 // TieredLookup runs the shared exact→fuzzy tiered match against a backend's
@@ -38,6 +45,10 @@ type CandidateSource struct {
 // ratio, with a small same-project boost. Results sort by score, then
 // match-type priority, then entry ID (sortMatches) and are capped at
 // MaxResults.
+//
+// An ExactOrCosmetic lookup keeps every exact-tier answer, and takes as its
+// only candidates below them the entries with the query's cosmetic key. Each
+// is scored as a fuzzy candidate is, and kept whatever the score.
 func TieredLookup(
 	ctx context.Context,
 	plainKey, structKey, generalKey string,
@@ -124,7 +135,7 @@ func TieredLookup(
 	// A fuzzy score reaches 1.0 only for a key equal to the query's, which the
 	// exact tiers above already answered (or demoted as ambiguous), so an
 	// exact-only lookup ends here whether or not they found anything.
-	if opts.MinScore >= 1.0 {
+	if !opts.ExactOrCosmetic && opts.MinScore >= 1.0 {
 		kept := matches[:0]
 		for _, m := range matches {
 			if m.Score >= opts.MinScore {
@@ -136,7 +147,7 @@ func TieredLookup(
 
 	// Tier 4-6: fuzzy candidates via the backend's candidate pool + Levenshtein
 	// scoring.
-	candidates, err := src.FuzzyCandidates(ctx, plainKey, structKey, generalKey, sourceLocale, opts)
+	candidates, floor, err := lowerTierCandidates(ctx, src, plainKey, structKey, generalKey, sourceLocale, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -156,26 +167,26 @@ func TieredLookup(
 		var bestType MatchType
 		if modeEnabled[MatchModeGeneralized] {
 			s := LevenshteinRatioRunes(genKeyRunes, []rune(NormalizeText(model.RunsGeneralizedText(srcRuns))))
-			if s >= opts.MinScore && s > bestScore {
+			if s >= floor && (bestType == "" || s > bestScore) {
 				bestScore = s
 				bestType = MatchGeneralizedFuzzy
 			}
 		}
 		if modeEnabled[MatchModeStructural] {
 			s := LevenshteinRatioRunes(structKeyRunes, []rune(NormalizeText(model.RunsStructuralText(srcRuns))))
-			if s >= opts.MinScore && s > bestScore {
+			if s >= floor && (bestType == "" || s > bestScore) {
 				bestScore = s
 				bestType = MatchStructuralFuzzy
 			}
 		}
 		if modeEnabled[MatchModePlain] {
 			s := LevenshteinRatioRunes(plainKeyRunes, []rune(NormalizeText(model.FlattenRuns(srcRuns))))
-			if s >= opts.MinScore && s > bestScore {
+			if s >= floor && (bestType == "" || s > bestScore) {
 				bestScore = s
 				bestType = MatchFuzzy
 			}
 		}
-		if bestScore < opts.MinScore {
+		if bestType == "" {
 			continue
 		}
 		if opts.ProjectID != "" && entry.ProjectID == opts.ProjectID && bestScore < 1.0 {
@@ -188,4 +199,42 @@ func TieredLookup(
 	}
 
 	return LimitResults(sortMatches(matches), opts.MaxResults), nil
+}
+
+// lowerTierCandidates returns the candidates a lookup scores below the exact
+// tiers, and the score a candidate must reach to be kept. A similarity lookup
+// takes the backend's fuzzy pool at MinScore. An ExactOrCosmetic lookup takes
+// the entries with the query's cosmetic key at any score, and none for a text
+// with no words.
+func lowerTierCandidates(ctx context.Context, src CandidateSource, plainKey, structKey, generalKey string, sourceLocale model.LocaleID, opts LookupOptions) ([]Entry, float64, error) {
+	if !opts.ExactOrCosmetic {
+		entries, err := src.FuzzyCandidates(ctx, plainKey, structKey, generalKey, sourceLocale, opts)
+		return entries, opts.MinScore, err
+	}
+	key := edit.WordsKey(plainKey)
+	if key == "" {
+		return nil, 0, nil
+	}
+	if src.Cosmetic != nil {
+		entries, err := src.Cosmetic(ctx, key, sourceLocale, opts)
+		return entries, 0, err
+	}
+	entries, err := src.FuzzyCandidates(ctx, plainKey, structKey, generalKey, sourceLocale, opts)
+	if err != nil {
+		return nil, 0, err
+	}
+	kept := entries[:0]
+	for _, e := range entries {
+		if CosmeticKey(e.Variant(sourceLocale)) == key {
+			kept = append(kept, e)
+		}
+	}
+	return kept, 0, nil
+}
+
+// CosmeticKey is the cosmetic key of a variant's runs: the words of its plain
+// text, as the edit classifier compares them (edit.WordsKey). Two sources
+// share a key exactly when the change between them is cosmetic or none.
+func CosmeticKey(runs []model.Run) string {
+	return edit.WordsKey(NormalizeText(model.FlattenRuns(runs)))
 }

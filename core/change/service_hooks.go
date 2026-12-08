@@ -20,6 +20,16 @@ type Assets interface {
 	Apply(ctx context.Context, actor Actor, set *Set, op Op, target *DecisionTarget) (OpStatus, *Error)
 }
 
+// AssetBatcher is the optional capability of Assets to apply one change set's
+// decisions and asset operations as a batch. The service calls Batch once the
+// content has landed, applies every operation through the Assets it returns,
+// and calls done after the last. A host uses it to read what every decision
+// shares once per change set rather than once per decision, and to write the
+// batch's records together.
+type AssetBatcher interface {
+	Batch(ctx context.Context) (batch Assets, done func(context.Context) *Error)
+}
+
 // DecisionTarget is the edition a decide operation binds to.
 type DecisionTarget struct {
 	// Doc is the document the edition belongs to.

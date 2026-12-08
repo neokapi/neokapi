@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/storage"
 )
@@ -163,6 +164,62 @@ var memoryMigrations = []storage.Migration{
 		Description: "a stable variant key shared as the rowid of its FTS5 index rows",
 		SQL:         memorySQLiteV6,
 	},
+	{
+		Version: 7,
+		// An automatic fill reuses an approved answer for the same source or
+		// for a cosmetic edit of it, and finds the second by equality on the
+		// words alone. The key is indexed beside the exact-tier keys.
+		Description: "the cosmetic key of every variant, indexed for automatic reuse",
+		SQL:         memorySQLiteV7,
+	},
+	{
+		Version:     8,
+		Description: "cosmetic keys for variants written before the column",
+		Revision:    "1",
+		Apply:       backfillCosmeticKeys,
+	},
+}
+
+// backfillCosmeticKeys fills the cosmetic key of every variant stored before
+// the column existed. The key follows core/edit's word rules, which SQL cannot
+// express, so it is computed here a batch at a time. The plain column already
+// holds the normalized flattened text the key is derived from.
+func backfillCosmeticKeys(ctx context.Context, tx *sql.Tx) error {
+	const batch = 1000
+	var last int64
+	for {
+		rows, err := tx.QueryContext(ctx, `SELECT vid, plain FROM tm_variants WHERE vid > ? ORDER BY vid LIMIT ?`, last, batch)
+		if err != nil {
+			return fmt.Errorf("read variants for cosmetic keys: %w", err)
+		}
+		var vids []int64
+		var keys []string
+		for rows.Next() {
+			var vid int64
+			var plain string
+			if err := rows.Scan(&vid, &plain); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan variant for cosmetic key: %w", err)
+			}
+			vids, keys = append(vids, vid), append(keys, edit.WordsKey(plain))
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("read variants for cosmetic keys: %w", err)
+		}
+		for i, vid := range vids {
+			if keys[i] == "" {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE tm_variants SET cosmetic_key = ? WHERE vid = ?`, keys[i], vid); err != nil {
+				return fmt.Errorf("fill cosmetic key: %w", err)
+			}
+		}
+		if len(vids) < batch {
+			return nil
+		}
+		last = vids[len(vids)-1]
+	}
 }
 
 // DB returns the underlying database for direct access.
@@ -494,7 +551,7 @@ func prepareBulkStmts(ctx context.Context, tx *sql.Tx) (*bulkStmts, error) {
 		return nil, err
 	}
 	if s.insVariant, err = tx.PrepareContext(ctx, `INSERT INTO tm_variants
-		(entry_id, locale, coded, plain, struct_key, general_key) VALUES (?, ?, ?, ?, ?, ?)`); err != nil {
+		(entry_id, locale, coded, plain, struct_key, general_key, cosmetic_key) VALUES (?, ?, ?, ?, ?, ?, ?)`); err != nil {
 		return nil, err
 	}
 	if s.delEntities, err = tx.PrepareContext(ctx, `DELETE FROM tm_entry_entities WHERE entry_id = ?`); err != nil {
@@ -628,7 +685,7 @@ func (s *bulkStmts) addEntry(ctx context.Context, entry Entry, stream string) er
 			generalKey = NormalizeText(model.RunsGeneralizedText(runs))
 		}
 
-		if _, err := s.insVariant.ExecContext(ctx, entry.ID, string(locale), coded, plain, structKey, generalKey); err != nil {
+		if _, err := s.insVariant.ExecContext(ctx, entry.ID, string(locale), coded, plain, structKey, generalKey, edit.WordsKey(plain)); err != nil {
 			return fmt.Errorf("insert variant %s: %w", locale, err)
 		}
 	}
@@ -786,9 +843,9 @@ func (tm *SQLiteStore) addInTx(ctx context.Context, tx *sql.Tx, entry Entry, str
 
 		var vid int64
 		if err := tx.QueryRowContext(ctx, `INSERT INTO tm_variants
-			(entry_id, locale, coded, plain, struct_key, general_key)
-			VALUES (?, ?, ?, ?, ?, ?) RETURNING vid`,
-			entry.ID, string(locale), string(coded), plain, structKey, generalKey).Scan(&vid); err != nil {
+			(entry_id, locale, coded, plain, struct_key, general_key, cosmetic_key)
+			VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING vid`,
+			entry.ID, string(locale), string(coded), plain, structKey, generalKey, edit.WordsKey(plain)).Scan(&vid); err != nil {
 			return fmt.Errorf("insert variant %s: %w", locale, err)
 		}
 		if !indexed {
@@ -965,7 +1022,14 @@ func (tm *SQLiteStore) tieredLookup(ctx context.Context, plainKey, structKey, ge
 	return TieredLookup(ctx, plainKey, structKey, generalKey, entityAnnotations, sourceLocale, targetLocale, opts, CandidateSource{
 		Exact:           tm.exactTiers(),
 		FuzzyCandidates: tm.queryFuzzyCandidates,
+		Cosmetic:        tm.queryCosmeticCandidates,
 	})
+}
+
+// queryCosmeticCandidates finds the entries whose source-locale variant has
+// the cosmetic key key: an approved source in the same words.
+func (tm *SQLiteStore) queryCosmeticCandidates(ctx context.Context, key string, sourceLocale model.LocaleID, opts LookupOptions) ([]Entry, error) {
+	return tm.queryExactVariant(ctx, "cosmetic_key", key, sourceLocale, opts)
 }
 
 // exactTiers is queryExactVariant for the exact tiers of one lookup. An entry

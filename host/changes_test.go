@@ -414,23 +414,27 @@ func TestChangeService_AnArchiveMemberTakesTheProjectsFormatDefaults(t *testing.
 
 // TestChangeService_ABilingualFileIsEditedInTheLanguageItHolds pins that the
 // translation a PO catalog holds is read and written as the edition of the
-// language the service is told, and that without one the edit is refused
-// rather than reported applied and dropped.
+// language the service is told, or else of the language the catalog's header
+// declares. With neither, the edit is refused rather than reported applied
+// and dropped.
 func TestChangeService_ABilingualFileIsEditedInTheLanguageItHolds(t *testing.T) {
 	po := "msgid \"\"\nmsgstr \"\"\n\"Language: fr\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Hello\"\nmsgstr \"Bonjour\"\n"
+	unnamed := strings.Replace(po, "\"Language: fr\\n\"\n", "", 1)
 	tests := []struct {
 		name   string
+		doc    string
 		target model.LocaleID
 		status change.SetStatus
 		want   string
 	}{
-		{"with the language it holds", "fr", change.SetApplied, strings.Replace(po, `msgstr "Bonjour"`, `msgstr "Salut"`, 1)},
-		{"without one", "", change.SetRefused, po},
+		{"with the language it holds", po, "fr", change.SetApplied, strings.Replace(po, `msgstr "Bonjour"`, `msgstr "Salut"`, 1)},
+		{"without one, in the language the header declares", po, "", change.SetApplied, strings.Replace(po, `msgstr "Bonjour"`, `msgstr "Salut"`, 1)},
+		{"without one, from a catalog that declares none", unnamed, "", change.SetRefused, unnamed},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "fr.po"), []byte(po), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "fr.po"), []byte(tc.doc), 0o644))
 			a := &App{}
 			a.InitRegistries()
 			svc, err := a.ChangeService(context.Background(), ChangeServiceOptions{Root: dir, TargetLocale: tc.target})
@@ -709,4 +713,53 @@ func TestAssetEntry_EvidenceKeepsTheBlock(t *testing.T) {
 	assert.Equal(t, "docs/a.md", e.Evidence[0].Path)
 	assert.Equal(t, "install/p", e.Evidence[0].Unit)
 	assert.Equal(t, "the handbook", e.Evidence[0].Quote)
+}
+
+// TestChangeService_ADecisionBatchLandsInOrder pins kapi apply's batch of
+// decisions: one change set's decisions share what they read and are recorded
+// together, and they still land in the order the change set gives them. A
+// second decision on a unit answers over the first, and a pre-review after an
+// approval annotates the approval rather than being lost under it (#4154).
+func TestChangeService_ADecisionBatchLandsInOrder(t *testing.T) {
+	item := project.ContentItem{Path: "locales/en.json", Target: "locales/{lang}.json"}
+	a, recipe := changeProject(t, item, map[string]string{
+		"locales/en.json": `{"a": "One", "b": "Two", "c": "Three"}` + "\n",
+		"locales/de.json": `{"a": "Eins", "b": "Zwei", "c": "Drei"}` + "\n",
+	})
+	root := filepath.Dir(recipe)
+	svc := changeService(t, a, recipe)
+	ctx := context.Background()
+	page, err := svc.Read(ctx, change.ReadRequest{Doc: "locales/en.json", Editions: []model.EditionKey{editionKey(t, "de")}})
+	require.NoError(t, err)
+	decide := func(text string, body *change.Decide) change.Op {
+		b := blockWith(t, page, text)
+		at := b.Ref
+		at.Edition = editionKey(t, "de")
+		return change.Op{Kind: change.KindDecide, At: at, IfMatch: b.Editions["de"].Rev, Body: body}
+	}
+	score := 87
+	res, err := svc.Apply(ctx, change.Set{Note: "batch", Ops: []change.Op{
+		decide("One", &change.Decide{Outcome: change.OutcomeEstablish}),
+		decide("Two", &change.Decide{Outcome: change.OutcomeEstablish}),
+		decide("Three", &change.Decide{Outcome: change.OutcomeEstablish}),
+		decide("Three", &change.Decide{Outcome: change.OutcomeReject}),
+		decide("One", &change.Decide{Outcome: change.OutcomePrereview, Score: &score}),
+	}}, changePerson)
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+
+	st, err := a.OpenProjectState(ctx, root)
+	require.NoError(t, err)
+	scope := a.documentIndexOrEmpty(ctx, root).Scope(root, filepath.Join(root, "locales", "en.json"))
+	record := func(text string) state.UnitState {
+		t.Helper()
+		rec, ok := st.Get(ctx, state.Key{Scope: scope, Unit: blockWith(t, page, text).Ref.Block, Variant: model.EditionKey{Locale: "de"}})
+		require.True(t, ok, "%s has a record", text)
+		return rec
+	}
+	assert.Equal(t, model.TargetStatusEstablished, record("Two").Status)
+	assert.Equal(t, model.TargetStatusDraft, record("Three").Status, "the rejection after the approval answers")
+	one := record("One")
+	assert.Equal(t, model.TargetStatusEstablished, one.Status)
+	assert.Equal(t, 87, one.AIReview.Score, "the pre-review lands on the approval before it")
 }

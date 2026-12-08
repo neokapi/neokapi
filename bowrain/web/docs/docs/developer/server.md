@@ -13,7 +13,9 @@ The REST API serves on the configured HTTP port under `/api/v1`. Every route
 that touches a workspace's data is workspace-scoped: `:ws` is the workspace
 slug, `:id` a project id, and `:ref` the stream (`main` when a project has only
 one). API tokens (see [Members and roles](/server/members-and-roles#api-tokens))
-authenticate as `Authorization: Bearer <token>`.
+authenticate as `Authorization: Bearer <token>`, on the REST API and on the MCP
+endpoint alike. A token's scopes narrow what an MCP tool may write, and a
+tool token's governed edits are kept as suggestions.
 
 ### Health
 
@@ -193,6 +195,12 @@ POST /api/v1/:ws/:id/sync/:ref/push/uploads     # Presigned upload URLs for the 
 PUT  /api/v1/:ws/:id/sync/:ref/push/chunks/:uploadId/:chunkIndex   # Proxied chunk upload
 POST /api/v1/:ws/:id/sync/:ref/push/commit      # Commit the manifest (202; a worker applies it)
 ```
+
+A commit that carries content, recipe settings or a governance document needs
+`manage_files`. A commit that carries only its context ledger part and its
+terms part needs any permission that writes to the project. Each operation in
+those parts is then judged where it lands, and an edit its pusher may not make
+is kept as a suggestion. A viewer's commit is refused.
 
 The push init takes the recipe's `settings` (`converge_policy`,
 `translate_after` and `term_rules`, at their effective values) and returns `settings`, the

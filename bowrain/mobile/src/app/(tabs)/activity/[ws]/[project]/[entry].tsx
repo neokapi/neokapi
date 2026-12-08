@@ -4,10 +4,9 @@
 // languages and settings in sections; a review entry lists its decisions with
 // Undo; any other entry shows the preview its feed card shows. An entry about
 // a language offers its review deck.
-import type { FeedCollectionChange, FeedEntry, FeedPage } from "@neokapi/bowrain-client";
+import type { FeedCollectionChange, FeedEntry } from "@neokapi/bowrain-client";
 import { countsOf, targetChanges } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import type { InfiniteData } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState, type ReactNode } from "react";
@@ -26,10 +25,9 @@ import {
   actorName,
   ageLabel,
   countLabel,
+  cachedEntry,
   deckLocaleOf,
-  entriesOf,
   entryTitle,
-  feedKey,
   languageLabel,
   timeOf,
 } from "../../../../../lib/feed";
@@ -240,9 +238,7 @@ export default function FeedEntryDetail() {
     "--color-muted-foreground",
     "--color-primary-foreground",
   ]);
-  const entry: FeedEntry | undefined = entriesOf(
-    qc.getQueryData<InfiniteData<FeedPage>>(feedKey(ws, project)),
-  ).find((e) => e.id === entryId);
+  const entry: FeedEntry | undefined = cachedEntry(qc, ws, project, entryId);
 
   if (!entry) {
     return (

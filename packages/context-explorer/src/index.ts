@@ -51,6 +51,7 @@ export type {
   RenamePinnedInput,
 } from "./pinned";
 export { collectionsHolding, holdsNode, pinnedBlocks, pinnedRef } from "./pinned";
+export { LENSES } from "./types";
 
 // ── The scope tuple and its `context://` addresses ──
 export {
@@ -92,7 +93,18 @@ export type {
   ImpactScope,
   LocaleCoverage,
   LocaleImpact,
+  AxisFilter,
+  MapAxis,
+  MapAxisKind,
+  Lens,
+  LensGroup,
+  LensQuery,
+  LensShade,
+  LensSummary,
+  LensTile,
+  MapSlice,
   MapSummary,
+  TilePlace,
   MapTile,
   NavDecision,
   BlockContent,
@@ -131,6 +143,9 @@ export type {
 export { ExploreMap } from "./explore/ExploreMap";
 export type { ExploreMapProps } from "./explore/ExploreMap";
 export { FocusPage } from "./explore/FocusPage";
+export type { DocumentPlace } from "./explore/BlockFocus";
+export { DockedSlice, placeFilters } from "./explore/DockedSlice";
+export type { DockedSliceProps } from "./explore/DockedSlice";
 export type { FocusPageProps } from "./explore/FocusPage";
 export { FocusTrail } from "./explore/FocusTrail";
 export type { FocusTrailProps } from "./explore/FocusTrail";
@@ -165,6 +180,57 @@ export {
   trailOf,
 } from "./explore/model";
 export type { PointAxis, TileRect, TileTone, TrailStep } from "./explore/model";
+export { explorerPath, exploreLink, parseExploreLink } from "./explore/link";
+export type { ExploreLinkTarget } from "./explore/link";
+export {
+  FILE_AXIS,
+  defaultAxis,
+  drawingFor,
+  formatFilter,
+  needsALook,
+  nextAxis,
+  parseFilter,
+  parseRange,
+  placeTree,
+  shouldAdvance,
+  withFilter,
+  withoutFilter,
+} from "./explore/slice";
+export type { PlaceNode, RangeBounds, SliceDrawing, SliceState } from "./explore/slice";
+export { axisLabel, rangeLabel, sliceValueLabel } from "./explore/labels";
+
+// ── Lenses: the project map drawn through terms, voices, people or time ──
+export { VoiceFocus, ruleFails } from "./explore/VoiceFocus";
+export type { VoiceFocusProps } from "./explore/VoiceFocus";
+export {
+  LensLegend,
+  LensMap,
+  TimeStrip,
+  groupLabel,
+  lensLabel,
+  lensTileLabel,
+  measureLabel,
+  periodKindLabel,
+} from "./explore/LensViews";
+export type { LensMapProps, TimeStripProps } from "./explore/LensViews";
+export {
+  LENS_GROUP_BY,
+  LENS_GROUP_ORDER,
+  LENS_MEASURES,
+  PERIOD_KINDS,
+  droppedFilters,
+  isToolActor,
+  lensGroups,
+  lensTileRef,
+  lensTone,
+  measureOf,
+  parseLens,
+  parsePeriod,
+  periodLink,
+  unavailableReason,
+} from "./explore/lens";
+export type { LensMeasure, LensTone, NodeLens, PeriodKind, PeriodLink } from "./explore/lens";
+export { useLens } from "./explore/useNav";
 
 // ── Presentational atoms (for surfaces composing their own layout) ──
 export {

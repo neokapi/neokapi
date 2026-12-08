@@ -3509,6 +3509,77 @@ export class ContextLivesResult {
 }
 
 /**
+ * ContextMapRequest is a question the Explore map asks of the open project, in
+ * the shape `kapi context map` takes: the project on its points, one point
+ * laid out by document or kind, or a slice of the files grouped by an axis
+ * within filters.
+ */
+export class ContextMapRequest {
+    /**
+     * Creates a new ContextMapRequest instance.
+     * @param {Partial<ContextMapRequest>} [$$source = {}] - The source object to create the ContextMapRequest.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * Point is the point to lay out, with Zoom; empty is the project default.
+             * @member
+             * @type {string | undefined}
+             */
+            this["point"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["zoom"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * By groups a zoomed point: document (the default) or kind.
+             * @member
+             * @type {string | undefined}
+             */
+            this["by"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * GroupBy slices the files by an axis, or by collection or file.
+             * @member
+             * @type {string | undefined}
+             */
+            this["group_by"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Where keeps the files within each filter, written axis=value, or axis=
+             * for the files on no value of the axis.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["where"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ContextMapRequest instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ContextMapRequest}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("where" in $$parsedSource) {
+            $$parsedSource["where"] = $$createField4_0($$parsedSource["where"]);
+        }
+        return new ContextMapRequest(/** @type {Partial<ContextMapRequest>} */($$parsedSource));
+    }
+}
+
+/**
  * ContextOptionDTO is one value a dimension can take under the current scope.
  */
 export class ContextOptionDTO {

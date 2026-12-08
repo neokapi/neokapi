@@ -150,3 +150,17 @@ the sources, the licence and the ids with no outline.
 The map draws a declared place from its geometry, else as a circle at its
 centroid, else lists it beside the map. It flags a declared place whose
 centroid falls outside the outline of the place it sits within.
+
+## Code map
+
+Where the parts of [C-12](/contribute/architecture/context/c-12-places) are in
+the code. The package is `core/place`.
+
+| Concept | Code |
+| --- | --- |
+| The built-in gazetteer | `place.Builtin()` |
+| The project's gazetteer | `place.New`, returned by `KapiProject.Gazetteer()` and carried by `KapiProject.AxisSpace()` |
+| Containment and overlap | `Gazetteer.Contains(outer, inner)`, `Gazetteer.Overlaps(a, b)`; a geo axis calls them from `axis.Space.Contains` and `axis.Space.Overlaps`, and `terms.AtPointIn` reaches them through the axis space |
+| Looking a place up | `Gazetteer.Path`, `Ancestors`, `Children`, `Gazetteer.Search`; `kapi context places` is `host.App.ContextPlaces`; the recipe-load hint is `place.Hint` |
+| The place a locale names | `place.OfLocale(tag)` |
+| The shared conformance fixture | `core/place/testdata/containment.json` |

@@ -347,3 +347,20 @@ consequential: any transition to `forbidden` or `preferred`, or from
 - `EntityAnnotation`: named entity with type and do-not-translate flag.
 
 These join `AltTranslation` as first-class annotations on Blocks ([F-02](/contribute/architecture/foundations/f-02-content-model)).
+
+## Code map
+
+Where the parts of [C-08](/contribute/architecture/context/c-08-terms) are in
+the code:
+
+| Concept | Code |
+| --- | --- |
+| The store interface and its backends | `terms.Terminology`, with `InMemoryStore` and `SQLiteStore`; `LookupAll` scans a text, `Search` backs the terms browser |
+| The concept model | `Concept` (with `DoNotTranslate` and `Advisory`) and `Term` (with `Forms`) |
+| The one matcher | `check.TermMatcher` |
+| Locating declared terms | `terms.Locate`, matching rule sets through `profile.MatchTermRulesInRuns` and the store through `LookupAll` |
+| Word-rule findings | `profile.HitsToFindings`; a suggested rule set is marked `Suggested` |
+| The terms gate | `App.gateTermRules` in `host/termrules_gate.go`, merging `App.ResolveTermRulesFor` (the store, or a profile's `termstore:`) with `KapiProject.DeclaredTermRules` through `profile.WithDeclaredTermRules` |
+| Span marks | a run's `NoTranslate` mark; positions are `model.Anchor` |
+| Annotations | `TermAnnotation` (`term`), `TermCandidateAnnotation` (`term-candidate`), `EntityAnnotation` (`entity`) |
+| Status transitions | `terms.ValidateTransition`, `terms.IsGovernedTransition` |

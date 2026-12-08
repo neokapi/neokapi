@@ -104,6 +104,19 @@ type AITranslateTool struct {
 	// translation was made by this engine whenever it was first made, and what
 	// the run reports is that it cost nothing this time (#2356).
 	reused atomic.Int64
+	// failed holds the units whose reply failed draft validation after the
+	// corrective retry (FailedDrafts).
+	failedMu sync.Mutex
+	failed   []FailedDraft
+}
+
+// FailedDrafts is the units whose reply failed draft validation after the
+// corrective retry, with the reason. None of them was given a target by this
+// run: a host reports them and leaves each unit owed.
+func (t *AITranslateTool) FailedDrafts() []FailedDraft {
+	t.failedMu.Lock()
+	defer t.failedMu.Unlock()
+	return append([]FailedDraft(nil), t.failed...)
 }
 
 // ReusedTargets is how many blocks this tool served from the block store rather
@@ -123,6 +136,10 @@ func (t *AITranslateTool) ReusedTargets() int { return int(t.reused.Load()) }
 // so the reuse question has one answer per block.
 func (t *AITranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) bool {
 	if b == nil || !cachesTarget(b) {
+		return false
+	}
+	// A unit a person asked to have drafted again is answered afresh.
+	if t.grant.Redrafts(ctx, b.UnitKey()) {
 		return false
 	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
@@ -160,9 +177,10 @@ func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, s
 // step is the remainder of the pass, so a recycled unit carrying the project's
 // own approved wording keeps it. The stored-target lookup asks first, because
 // serving a stored draft over a recycled target would replace approved wording
-// with an older machine answer and stamp it as one.
-func (t *AITranslateTool) leavesProducedAlone(block *model.Block) bool {
-	return t.skipMatched && block.HasTarget(t.targetLocale)
+// with an older machine answer and stamp it as one. A unit a person asked to
+// have drafted again is drafted over whatever an earlier step gave it.
+func (t *AITranslateTool) leavesProducedAlone(ctx context.Context, block *model.Block) bool {
+	return t.skipMatched && block.HasTarget(t.targetLocale) && !t.grant.Redrafts(ctx, block.UnitKey())
 }
 
 // storedTarget is the overlay this tool writes for a block it just translated:
@@ -673,7 +691,7 @@ func (t *AITranslateTool) sessionHandleBlock(
 	// exact configuration (ReusesStoredTarget). A block a redact step read is
 	// neither served nor stored (cachesTarget).
 	cacheable := cachesTarget(block)
-	if randomAccess && cacheable && !t.leavesProducedAlone(block) {
+	if randomAccess && cacheable && !t.leavesProducedAlone(ctx, block) {
 		if sc, err := sess.GetOverlay(overlayKind, hash); err == nil && len(sc.Payload) > 0 {
 			var cached blockstore.TargetOverlay
 			if err := json.Unmarshal(sc.Payload, &cached); err == nil && t.ReusesStoredTarget(ctx, block, cached) && t.applyStored(ctx, block, cached) == nil {
@@ -761,7 +779,7 @@ func (t *AITranslateTool) processBatchedWithSession(
 				// document has been drained. So in that mode the block goes through
 				// to the batch path, which knows both. A cache miss is a cost; a
 				// cache hit under the wrong neighbourhood is a wrong answer.
-				if caps.RandomAccess && t.contextPolicy != ContextNeighbours && cachesTarget(block) && !t.leavesProducedAlone(block) {
+				if caps.RandomAccess && t.contextPolicy != ContextNeighbours && cachesTarget(block) && !t.leavesProducedAlone(ctx, block) {
 					if sc, err := sess.GetOverlay(overlayKind, blockstore.OverlayKey(ctx, block.ID, block.SourceText())); err == nil && len(sc.Payload) > 0 {
 						var cached blockstore.TargetOverlay
 						if err := json.Unmarshal(sc.Payload, &cached); err == nil && t.ReusesStoredTarget(ctx, block, cached) && t.applyStored(ctx, block, cached) == nil {
@@ -839,13 +857,20 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 		return nil
 	}
 
+	// While a person's re-draft of one unit is in force, every other unit
+	// keeps what it holds and costs no provider call.
+	if t.grant.LeavesUndrafted(v.Context(), v.UnitKey()) {
+		return nil
+	}
+	redraft := t.grant.Redrafts(v.Context(), v.UnitKey())
+
 	// A unit a reviewer rejected tool.MaxRejections times is not drafted
-	// again: a person writes it.
-	if t.feedback.ForBlock(v.Context(), v.UnitKey()).Held {
+	// again: a person writes it, or asks for it to be drafted again.
+	if !redraft && t.feedback.ForBlock(v.Context(), v.UnitKey()).Held {
 		return nil
 	}
 
-	if t.skipMatched && v.HasTarget(t.targetLocale) {
+	if !redraft && t.skipMatched && v.HasTarget(t.targetLocale) {
 		return nil
 	}
 
@@ -891,7 +916,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 	maskedSource, dntRestoreMap := dntMask(sourceText, t.dnt)
 
 	ctx := aiprovider.WithMaxOutputTokens(v.Context(), blockOutputBudget(maskedSource))
-	resp, err := t.translateBlock(ctx, aiprovider.TranslateRequest{
+	req := aiprovider.TranslateRequest{
 		Source:         maskedSource,
 		SourceLanguage: t.sourceLocale,
 		TargetLocale:   t.targetLocale,
@@ -900,28 +925,22 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 		VoiceGuide:     t.voiceGuide,
 		Instruction:    t.instruction,
 		BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
-	})
-	if err != nil {
-		return "", nil, fmt.Errorf("translate: %w", err)
 	}
-	t.addUsage(resp.Usage)
+	valid := func(resp *aiprovider.TranslateResponse) error {
+		return validateDraft(t.targetLocale, sourceText, dntRestore(resp.Translation, dntRestoreMap), nil, nil)
+	}
+	resp, err := t.draft(ctx, req, valid)
+	if err != nil {
+		return "", nil, err
+	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(ctx, v.UnitKey(), dntRestore(resp.Translation, dntRestoreMap)) {
-		again, rerr := t.translateBlock(ctx, aiprovider.TranslateRequest{
-			Source:         maskedSource,
-			SourceLanguage: t.sourceLocale,
-			TargetLocale:   t.targetLocale,
-			PreferredTerms: t.termsFor(maskedSource),
-			DoNotTranslate: t.keptVerbatimFor(maskedSource),
-			VoiceGuide:     t.voiceGuide,
-			Instruction:    t.instruction,
-			BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
-		})
+		req.BlockContext = t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
+		again, rerr := t.draft(ctx, req, valid)
 		if rerr != nil {
-			return "", nil, fmt.Errorf("translate: %w", rerr)
+			return "", nil, rerr
 		}
-		t.addUsage(again.Usage)
 		resp = again
 		if t.repeatsRejected(ctx, v.UnitKey(), dntRestore(resp.Translation, dntRestoreMap)) {
 			return "", nil, errRepeatsRejected
@@ -977,6 +996,41 @@ func (t *AITranslateTool) translateBlock(ctx context.Context, req aiprovider.Tra
 	return resp, nil
 }
 
+// draft asks for one block's translation and holds the reply to valid. A
+// reply that fails, or that does not hold the structured object a structured
+// provider was asked for, is asked for once more with the rejected reply and
+// the reason shown to the model. A second failure is errDraftInvalid, which
+// the caller turns into a failed draft (leaveRepeated): the reply is never
+// written as a translation.
+func (t *AITranslateTool) draft(ctx context.Context, req aiprovider.TranslateRequest, valid func(*aiprovider.TranslateResponse) error) (*aiprovider.TranslateResponse, error) {
+	var rejection *draftRejection
+	for attempt := 0; ; attempt++ {
+		if rejection != nil {
+			req.BlockContext = correctiveContext(req.BlockContext, rejection)
+		}
+		resp, err := t.translateBlock(ctx, req)
+		var verr error
+		switch {
+		case errors.Is(err, aiprovider.ErrUnstructuredReply):
+			verr = &draftRejection{reason: "the reply was not the requested JSON object"}
+		case err != nil:
+			return nil, fmt.Errorf("translate: %w", err)
+		default:
+			t.addUsage(resp.Usage)
+			verr = valid(resp)
+		}
+		if verr == nil {
+			return resp, nil
+		}
+		if !errors.As(verr, &rejection) {
+			return nil, verr
+		}
+		if attempt > 0 {
+			return nil, fmt.Errorf("%w: %w", errDraftInvalid, verr)
+		}
+	}
+}
+
 // translateBlockRaw performs the call, over the streaming API when one is
 // available (for live thinking progress) and the plain Translate otherwise.
 func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
@@ -989,24 +1043,42 @@ func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.
 	p := req.Prompt()
 	turns := p.SingleWithContext(req.Source, req.PreserveTags, req.BlockContext)
 	ctx = prompt.WithMeta(ctx, p.Meta(prompt.IDTranslateSingle))
+	onEvent := func(e aiprovider.ChatStreamEvent) {
+		if e.Type == aiprovider.StreamEventThinking {
+			t.emitProgress(false, e.Content)
+		}
+	}
 
-	resp, err := t.streaming.ChatStream(ctx, aiprovider.MessagesFromTurns(turns),
-		func(e aiprovider.ChatStreamEvent) {
-			if e.Type == aiprovider.StreamEventThinking {
-				t.emitProgress(false, e.Content)
-			}
-		})
+	// A provider whose Translate holds the reply to the translation schema is
+	// held to it here too, or the streaming path would accept the free text
+	// the blocking path refuses.
+	structured := aiprovider.TranslatesStructured(t.provider.Name())
+	var resp *aiprovider.ChatResponse
+	var err error
+	if structured {
+		resp, err = t.streaming.ChatStructuredStream(ctx, aiprovider.MessagesFromTurns(turns), aiprovider.SingleTranslationSchema(), onEvent)
+	} else {
+		resp, err = t.streaming.ChatStream(ctx, aiprovider.MessagesFromTurns(turns), onEvent)
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	return &aiprovider.TranslateResponse{
+	out := &aiprovider.TranslateResponse{
 		Translation: resp.Content,
 		Confidence:  0.85,
 		Model:       resp.Model,
 		Usage:       resp.Usage,
 		Truncated:   resp.Truncated,
-	}, nil
+	}
+	if structured && !resp.Truncated {
+		text, derr := aiprovider.DecodeSingleTranslation(resp.Content)
+		if derr != nil {
+			return nil, derr
+		}
+		out.Translation = text
+	}
+	return out, nil
 }
 
 // translateWithInlineCodes translates a block that contains inline codes
@@ -1053,7 +1125,8 @@ func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model
 	// would be wrapped in a second instruction by standardTranslate, and the
 	// model would be handed a prompt to translate.
 	ctx = aiprovider.WithMaxOutputTokens(ctx, blockOutputBudget(maskedSource))
-	resp, err := t.translateBlock(ctx, aiprovider.TranslateRequest{
+	var targetRuns []model.Run
+	resp, err := t.draft(ctx, aiprovider.TranslateRequest{
 		Source:         maskedSource,
 		SourceLanguage: t.sourceLocale,
 		TargetLocale:   t.targetLocale,
@@ -1063,18 +1136,19 @@ func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model
 		Instruction:    t.instruction,
 		PreserveTags:   true,
 		BlockContext:   bc,
+	}, func(resp *aiprovider.TranslateResponse) error {
+		reply := dntRestore(resp.Translation, dntRestoreMap)
+		// The DNT masking above protects configured TERMS. A code span is
+		// protected structurally instead (the reader marked its runs) so it is
+		// restored from the source rather than matched by string, which cannot
+		// over-match a command that also appears in the prose.
+		targetRuns = model.RestoreNonTranslatable(model.ParseRunsPlaceholderText(reply, sourceRuns), sourceRuns)
+		return validateDraft(t.targetLocale, sourceText, reply, sourceRuns, targetRuns)
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("translate: %w", err)
+		return nil, nil, err
 	}
-	t.addUsage(resp.Usage)
-
-	targetRuns := model.ParseRunsPlaceholderText(dntRestore(resp.Translation, dntRestoreMap), sourceRuns)
-	// The DNT masking above protects configured TERMS. A code span is
-	// protected structurally instead (the reader marked its runs) so it is
-	// restored from the source rather than matched by string, which cannot
-	// over-match a command that also appears in the prose.
-	return model.RestoreNonTranslatable(targetRuns, sourceRuns), resp, nil
+	return targetRuns, resp, nil
 }
 
 // decodeFirstJSON decodes the first JSON value in s into v, tolerating a leading
@@ -1160,7 +1234,22 @@ var errRepeatsRejected = errors.New("the draft repeats one a reviewer rejected")
 // leaveRepeated leaves a unit whose draft repeated a rejected one without a
 // new draft, so the unit stays owed, and reports it to the host, which counts
 // it towards the unit's stop. Any other error is returned as it is.
+//
+// A unit whose reply failed draft validation after the corrective retry is
+// left the same way, without a new draft, and recorded with the reason
+// (FailedDrafts).
 func (t *AITranslateTool) leaveRepeated(v tool.VariantView, err error) error {
+	if errors.Is(err, errDraftInvalid) {
+		reason := err.Error()
+		if rej, ok := errors.AsType[*draftRejection](err); ok {
+			reason = rej.reason
+		}
+		t.failedMu.Lock()
+		t.failed = append(t.failed, FailedDraft{BlockID: v.ID(), UnitKey: v.UnitKey(), Reason: reason})
+		t.failedMu.Unlock()
+		t.emitProgress(true, "")
+		return nil
+	}
 	if !errors.Is(err, errRepeatsRejected) {
 		return err
 	}
@@ -1261,7 +1350,11 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 		if block.SourceHeld() {
 			continue
 		}
-		if t.skipMatched && block.HasTarget(t.targetLocale) {
+		// A person's re-draft of one unit drafts that unit alone.
+		if t.grant.LeavesUndrafted(ctx, block.UnitKey()) {
+			continue
+		}
+		if t.leavesProducedAlone(ctx, block) {
 			continue
 		}
 		src := block.SourceText()
@@ -1787,9 +1880,16 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	// Apply translations (fall back to individual calls for missing entries).
 	for i, entry := range entries {
 		text, ok := translations[i]
-		if !ok || text == "" || t.repeatsRejected(ctx, entry.block.UnitKey(), text) {
-			// Missing, or equal to a draft a reviewer rejected: drafted on its
-			// own, where the rejected wording is now shown.
+		var codedRuns, targetRuns []model.Run
+		if entry.hasInlineCodes {
+			codedRuns = entry.sourceRuns
+			targetRuns = model.ParseRunsPlaceholderText(text, entry.sourceRuns)
+		}
+		if !ok || text == "" || t.repeatsRejected(ctx, entry.block.UnitKey(), text) ||
+			validateDraft(t.targetLocale, entry.sourceText, text, codedRuns, targetRuns) != nil {
+			// Missing, equal to a draft a reviewer rejected, or not usable as a
+			// translation: drafted on its own, where the rejected wording is
+			// now shown and the reply is held to the same validation.
 			if err := tool.WriteAs(ctx, entry.block, t.ToolName, t.translate); err != nil {
 				return err
 			}
@@ -1798,7 +1898,6 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 
 		err := tool.WriteAs(ctx, entry.block, t.ToolName, func(ev tool.VariantView) error {
 			if entry.hasInlineCodes {
-				targetRuns := model.ParseRunsPlaceholderText(text, entry.sourceRuns)
 				ev.SetTargetRuns(t.targetLocale, targetRuns)
 			} else {
 				ev.SetTargetText(t.targetLocale, text)

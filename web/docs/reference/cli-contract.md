@@ -418,6 +418,17 @@ next, and `relation` with `offset` pages one shelf. `context_similar` takes a
 names in `unavailable` each health measure the project cannot answer. All three
 read and record nothing. They were added in one additive change.
 
+`context_lens`, in parity with `kapi context map --lens` and served in the
+same `explore` set, summarises one kind of node within the `where` filters
+`context_map` takes. It takes a `lens` (`terms`, `voices`, `people` or `time`),
+an optional `group_by` (`status` for terms, `kind` for people), and for the
+time strip `period` and `periods`. It returns `tiles`, each with a `ref` to
+open, a `size`, the `group` it falls in and a `shade` (`breaks`,
+`suggestions`, `findings`, `failing_tone`, `waiting`), and a time tile's
+`kinds`, `from` and `until`. A measure the project cannot answer is named in
+`unavailable`. It reads and records nothing. It was added in one additive
+change.
+
 `context_impact`, in parity with `kapi context impact` and served in the same
 `explore` set, says what a proposed governance change would do without making
 it. It takes a `kind` (`move` with `collection` and `to`, `voice` with
@@ -447,6 +458,8 @@ The registry tools on that surface are exactly the CLI-visible ones: a built-in 
 The `up` tool takes an optional `local` field, mirroring `kapi up --local`: in a project connected to a server the run happens at that venue by default (the same decision the command makes) and `local` runs the loop on this machine, pushing the results afterwards.
 
 `review_queue` takes an optional `language` field, mirroring `kapi status --review --lang`: the queue contains every language the project has work in, so `language` narrows it to one, the project's source language included. The rows carry `language`, `isSource`, `status` and `held`, and the result carries `languages` with the pending count per language.
+
+`context_redraft`, in parity with `kapi context redraft` and served in the `review` set, drafts one block again into one language. It takes a `decision` written `document|unit|variant`, or a `block` with a `locale`, plus an optional `file` when two files hold the block's content key and `local` for a project whose recipe declares a server. It returns `document`, `unit`, `locale`, the new `target`, its `status` (`draft`), the `producer` (`ai` or `mt`) and `engine`, and `flow` (`redraft`), the origin the edit is recorded under. It was added in one additive change.
 
 ## Running commands a recipe names
 
@@ -503,7 +516,7 @@ Withholding a tool from the CLI is a separate decision, declared with `internal:
 Step config keys are **snake_case** (`normalize_spaces`, `flag_extra`, `text_unit_ids`), the same as every other key in the recipe. A key is the config field's `json` tag, or the field name in snake_case when it has none. A camelCase spelling of a key is refused when the recipe or flow loads, with the key to write instead:
 
 ```text
-flows.translate.steps[1].config: fillTargetThreshold is now fill_target_threshold
+flows.translate.steps[1].config: fillIfTargetIsEmpty is now fill_if_target_is_empty
 ```
 
 Format config keys follow the same rule, and a format rejects a camelCase spelling of one of its keys the same way (`json: extractAllPairs is now extract_all_pairs`). Any other key a tool does not have is ignored. The parameters of a format the okapi-bridge plugin provides keep the Okapi Framework's names.

@@ -68,7 +68,7 @@ func TestContextLog_WritesThroughAdmission(t *testing.T) {
 	assert.True(t, judged[recorded[0].ID], "a governed operation is stored with its judgement")
 	assert.Equal(t, before+1, segments())
 
-	require.NoError(t, logOf(cs, LedgerMember{UserID: "test-user", Principal: &manager}).put(ctx, judgedKey, platstore.ContextObject{}, nil),
+	require.NoError(t, logOf(cs, LedgerMember{UserID: "test-user", Principal: &manager}).put(ctx, judgedKey, nil, nil),
 		"an empty batch stores nothing and needs no operation to take a key from")
 	assert.Equal(t, before+1, segments())
 }

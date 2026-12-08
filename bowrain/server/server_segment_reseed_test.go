@@ -70,7 +70,6 @@ func TestServerSegment_ALegacyUnmarkedSegmentsRowIsDroppedAndAPersonsStays(t *te
 	require.True(t, held("c-legacy"), "the legacy row is there before the reset")
 
 	for range 2 { // a second start changes nothing
-		s.backfillJudgements()
 		s.resetUnmarkedRows()
 		assert.NotContains(t, admittedOps(t, s, p.ID), op.ID, "the legacy segment's write is not admitted")
 		assert.False(t, held("c-legacy"), "the row only the legacy segment accounts for is dropped")

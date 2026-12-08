@@ -133,8 +133,12 @@ export interface ReviewHome {
  */
 export type ContextCardKind = "voice_rule" | "concept" | "term_translation" | "term_rule" | "note";
 
-/** What a context card offers. */
-export type ContextAction = "keep" | "reject" | "later";
+/**
+ * What a context card offers. `edit` sits beside `keep` on a card whose
+ * wording the reviewer may change as they keep it: the decision is a keep
+ * that carries the wording in `ContextDecision.text`.
+ */
+export type ContextAction = "keep" | "edit" | "reject" | "later";
 
 /** The ground a keep is valid on, decided by the server. */
 export type ContextReviewBasis = "peer" | "agent_authored" | "solo_owner" | "self_warned";
@@ -402,15 +406,21 @@ export interface ContextDecision {
   revision: string;
   /** The card's `base_revision`, which the decision acts at. */
   base_revision?: string;
-  action: ContextAction;
+  /** Edit is never sent: an edit is a keep that carries `text`. */
+  action: Exclude<ContextAction, "edit">;
   note?: string;
-  /** The reviewer's own wording for a kept term-translation card. */
+  /**
+   * The reviewer's own wording, with keep on a card that offers edit: the
+   * target term in place of the proposed one, or a suggested term rule's
+   * replacement.
+   */
   text?: string;
 }
 
 /** What a context decision did. */
 export interface ContextDecisionResult {
-  outcome: "attested" | "kept" | "dropped" | "proposed" | "later";
+  /** `suggested`: the reviewer's own wording waits for a second person (separation of duties). */
+  outcome: "attested" | "kept" | "dropped" | "proposed" | "suggested" | "later";
   changeset_id?: string;
 }
 
@@ -832,6 +842,8 @@ export interface FeedQuery {
   actorKind?: FeedActorKind;
   /** RFC 3339. */
   since?: string;
+  /** RFC 3339: entries before this instant, closing a period with `since`. */
+  until?: string;
   cursor?: string;
   limit?: number;
 }

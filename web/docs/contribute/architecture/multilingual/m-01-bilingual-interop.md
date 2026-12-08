@@ -372,8 +372,6 @@ defaults:
   target_languages: [fr, de, es]
   merge:
     conflict_policy: translator-wins # | existing-wins | newest-wins
-  memory:
-    fuzzy_threshold: 75              # 0..100
   segmentation:
     source: false                    # opt-in overlay on extract
     srx: rules.srx                   # optional SRX ruleset override

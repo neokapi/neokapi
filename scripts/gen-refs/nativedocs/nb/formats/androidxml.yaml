@@ -43,6 +43,7 @@ processingNotes:
   - "`<string>`, elementer i `<string-array>` og elementer i `<plurals>` blir oversettbare blokker; flertallselementer er nøklet etter CLDR-mengde."
   - "Posisjons-/printf-argumenter, `<xliff:g>`, innebygd formatering og CDATA beskyttes som innebygde koder; Androids omvendt skråstrek-escape-sekvenser bevares uendret."
   - "Deteksjon er sniff-basert, så vanlige XML-dokumenter blir ikke tatt hånd om."
+  - "strings.xml has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
 examples:
   - title: Behold ikke-oversettbare oppføringer i omfang
     description: Hent ut også oppføringer merket translatable="false".

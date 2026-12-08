@@ -7,6 +7,7 @@ import {
   approveSet,
   correctionLanded,
   createBowrainClient,
+  feedQueryString,
   diffRuns,
   placeholderForm,
   fixSet,
@@ -431,6 +432,11 @@ describe("client", () => {
     );
     expect(page.entries[0].counts).toEqual({ files: 3, blocks: 40 });
     expect(page.next_cursor).toBeUndefined();
+  });
+  it("closes a feed period with until beside since", () => {
+    expect(feedQueryString({ since: "2026-12-01T00:00:00Z", until: "2026-12-02T00:00:00Z" })).toBe(
+      "?since=2026-12-01T00%3A00%3A00Z&until=2026-12-02T00%3A00%3A00Z",
+    );
   });
   it("reads the review inbox, and null from a server without it", async () => {
     const language = {

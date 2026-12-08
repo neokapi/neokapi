@@ -2,8 +2,10 @@ package aiprovider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"sync"
@@ -606,4 +608,112 @@ func StandardTranslate(
 		Usage:       resp.Usage,
 		Truncated:   resp.Truncated,
 	}, nil
+}
+
+// SingleTranslationSchema is the shape a single-block translation reply is
+// held to: one object with one string field. Under constrained decoding the
+// model can fill the field but cannot add text around it, so a remark, a
+// second attempt or a line of reasoning has nowhere to go but inside the
+// translation, where the translate tool's draft validation reads it.
+func SingleTranslationSchema() JSONSchema {
+	return JSONSchema{
+		Name:        "translation",
+		Description: "The translation of the user's text",
+		Strict:      true,
+		Schema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"translation": map[string]any{"type": "string"},
+			},
+			"required":             []string{"translation"},
+			"additionalProperties": false,
+		},
+	}
+}
+
+// ErrUnstructuredReply reports a reply that does not hold exactly the
+// structured object it was asked for.
+var ErrUnstructuredReply = errors.New("the reply is not the structured translation object")
+
+// DecodeSingleTranslation reads a reply held to SingleTranslationSchema. The
+// whole reply must be the object: a reply with text before or after it is
+// refused rather than searched for a JSON value, because the text around it is
+// exactly what constrained decoding exists to rule out.
+func DecodeSingleTranslation(content string) (string, error) {
+	dec := json.NewDecoder(strings.NewReader(strings.TrimSpace(content)))
+	dec.DisallowUnknownFields()
+	var out struct {
+		Translation *string `json:"translation"`
+	}
+	if err := dec.Decode(&out); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrUnstructuredReply, err)
+	}
+	if dec.More() {
+		return "", fmt.Errorf("%w: text follows the object", ErrUnstructuredReply)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("%w: text follows the object", ErrUnstructuredReply)
+	}
+	if out.Translation == nil {
+		return "", fmt.Errorf("%w: no translation field", ErrUnstructuredReply)
+	}
+	return *out.Translation, nil
+}
+
+// TranslatesStructured reports whether a provider's Translate holds the reply
+// to SingleTranslationSchema (StructuredTranslate). These are the hosted
+// providers, whose structured mode is constrained decoding on the server.
+// Local and command-line providers keep the free-text reply: M-05 records that
+// an on-device model translates better without a JSON envelope.
+func TranslatesStructured(id ProviderID) bool {
+	switch id {
+	case OpenAI, AzureOpenAI, Anthropic, Gemini:
+		return true
+	}
+	return false
+}
+
+// StructuredTranslate is StandardTranslate over a provider's ChatStructured:
+// the same prompt, with the reply held to SingleTranslationSchema and read by
+// DecodeSingleTranslation. A truncated reply is returned as truncated, with no
+// translation, because a fragment of the object is not a translation.
+func StructuredTranslate(
+	ctx context.Context,
+	name ProviderID,
+	chat func(context.Context, []Message, JSONSchema) (*ChatResponse, error),
+	req TranslateRequest,
+	confidence float64,
+) (*TranslateResponse, error) {
+	p := req.Prompt()
+	turns := p.SingleWithContext(req.Source, req.PreserveTags, req.BlockContext)
+	meta := p.Meta(prompt.IDTranslateSingle)
+	for _, r := range req.BlockContext.Rejections {
+		if r.Text != "" {
+			meta.RejectedDrafts = append(meta.RejectedDrafts, r.Text)
+		}
+	}
+	ctx = prompt.WithMeta(ctx, meta)
+	msgs := MessagesFromTurns(turns)
+	schema := SingleTranslationSchema()
+
+	resp, err := chat(ctx, msgs, schema)
+	record(ctx, name, msgs, &schema, resp, err)
+	if err != nil {
+		return nil, err
+	}
+	out := &TranslateResponse{
+		Confidence: confidence,
+		Model:      resp.Model,
+		Usage:      resp.Usage,
+		Truncated:  resp.Truncated,
+	}
+	if resp.Truncated {
+		return out, nil
+	}
+	text, err := DecodeSingleTranslation(resp.Content)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	out.Translation = text
+	return out, nil
 }

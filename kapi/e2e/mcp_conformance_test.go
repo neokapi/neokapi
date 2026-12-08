@@ -479,7 +479,7 @@ func TestMCPConformanceDefaultIsTheWritingSet(t *testing.T) {
 	// pre-review, and nothing else of the writing set.
 	review, rctx := startMCPServer(t, "--tools", "review")
 	byName = listTools(t, rctx, review)
-	assert.ElementsMatch(t, []string{"review_queue", "review_block", "apply_edits"}, slices.Collect(maps.Keys(byName)))
+	assert.ElementsMatch(t, []string{"review_queue", "review_block", "apply_edits", "context_redraft"}, slices.Collect(maps.Keys(byName)))
 }
 
 func TestMCPConformanceToolSurface(t *testing.T) {

@@ -370,6 +370,14 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 			switch local {
 			case "xliff":
+				// An XLIFF 2 document holds its content in <unit> and
+				// <segment>, which this reader never looks for. Reading one
+				// would report a document with no content at all, so it is
+				// refused, naming the format that reads it.
+				if v := xliff2Version(t); v != "" {
+					ch <- model.PartResult{Error: fmt.Errorf("xliff: the document is XLIFF %s, which the XLIFF 1.2 reader does not read; read it as xliff2", v)}
+					return
+				}
 				// Track xml:space at the document root so the
 				// preserveWSStack inherits when <file>, <group>, or
 				// <trans-unit> don't redeclare it. about_the.htm.xlf
@@ -581,6 +589,29 @@ func xmlSpaceAttr(attrs []xml.Attr) string {
 		if a.Name.Local == "space" && (a.Name.Space == "xml" || a.Name.Space == "http://www.w3.org/XML/1998/namespace") {
 			return a.Value
 		}
+	}
+	return ""
+}
+
+// xliff2Version returns the version of an <xliff> root that is an XLIFF 2
+// document, by its OASIS 2.x document namespace or its version attribute, and
+// "" for any other root. A root in the 2.x namespace with no version reads as
+// 2.0.
+func xliff2Version(root xml.StartElement) string {
+	version := ""
+	for _, a := range root.Attr {
+		if a.Name.Space == "" && a.Name.Local == "version" {
+			version = strings.TrimSpace(a.Value)
+		}
+	}
+	if strings.HasPrefix(version, "2.") {
+		return version
+	}
+	if strings.HasPrefix(root.Name.Space, "urn:oasis:names:tc:xliff:document:2") {
+		if version == "" {
+			return "2.0"
+		}
+		return version
 	}
 	return ""
 }

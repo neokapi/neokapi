@@ -11,6 +11,13 @@ appId: cloud.bowrain.app
 ---
 - runFlow: sign-in.yaml
 - tapOn: "Review"
+# The tab opens on context changes; the languages are on the Content path.
+- extendedWaitUntil:
+    visible:
+      id: review-path-content
+    timeout: 20000
+- tapOn:
+    id: review-path-content
 - extendedWaitUntil:
     visible:
       id: inbox-list
@@ -27,7 +34,7 @@ appId: cloud.bowrain.app
     timeout: 20000
 - tapOn:
     id: collection-all
-# The deck opens on its pages; the cards hold the decisions.
+# The deck opens on its cards; the switch says so.
 - extendedWaitUntil:
     visible:
       id: deck-view-cards

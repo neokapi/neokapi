@@ -1,6 +1,6 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { PageContainer, ProjectFeedView, useApi, useWorkspace } from "@neokapi/ui";
 import type { FeedEntry, FeedLink } from "@neokapi/ui";
 import { projectQueryOptions } from "../../queries";
@@ -63,6 +63,19 @@ export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
  */
 export function ProjectFeedRoute() {
   const { projectId = "", stream = "main" } = useParams({ strict: false });
+  const search = useSearch({ strict: false }) as {
+    since?: string;
+    until?: string;
+    at?: string[];
+  };
+  const coordinates = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const c of search.at ?? []) {
+      const colon = c.indexOf(":");
+      if (colon > 0) out[c.slice(0, colon)] = c.slice(colon + 1);
+    }
+    return out;
+  }, [search.at]);
   const { activeWorkspace } = useWorkspace();
   const api = useApi();
   const navigate = useNavigate();
@@ -103,6 +116,19 @@ export function ProjectFeedRoute() {
           })
         }
         canOpen={canOpenFeedLink}
+        since={search.since}
+        until={search.until}
+        coordinates={coordinates}
+        onClearNarrowing={
+          search.since || search.until || search.at
+            ? () =>
+                void navigate({
+                  to: "/$workspace/p/$projectId/s/$stream/feed",
+                  params: { workspace: ws, projectId, stream },
+                  search: {},
+                })
+            : undefined
+        }
       />
     </PageContainer>
   );

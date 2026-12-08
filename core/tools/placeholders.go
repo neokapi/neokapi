@@ -16,7 +16,7 @@ import (
 // SourceCount and TargetCount carry occurrence counts when the comparison was
 // by count. Counted is false where the comparison was by presence: inside an
 // ICU plural or select, how many times a placeholder occurs is a property of
-// the language — Norwegian writes two branches where Polish writes four — so
+// the language (Norwegian writes two branches where Polish writes four), so
 // only whether it survived at all can be asked.
 type placeholderDelta struct {
 	Token       string
@@ -36,14 +36,18 @@ func (d placeholderDelta) missingMessage(locale model.LocaleID) string {
 
 // extraMessage is the finding text for a placeholder the translation invented.
 func (d placeholderDelta) extraMessage(locale model.LocaleID) string {
+	if d.Counted {
+		return fmt.Sprintf("Placeholder %s appears more often in the %s target than in the source (source %d×, target %d×)",
+			d.Token, locale, d.SourceCount, d.TargetCount)
+	}
 	return fmt.Sprintf("Placeholder %s appears in the %s target but not the source", d.Token, locale)
 }
 
 // comparePlaceholders reports the interpolation placeholders a translation
 // dropped and, when flag_extra is set, the ones it invented.
 //
-// When either side is an ICU message that chooses between sub-messages — a
-// plural, select or selectordinal — the comparison is structural: what a
+// When either side is an ICU message that chooses between sub-messages (a
+// plural, select or selectordinal), the comparison is structural: what a
 // translation owes is the argument name, the picker keyword and offset, the #
 // a plural formats, and every simple argument. The sub-message text is what a
 // translator writes, and the set of categories is what the target language
@@ -140,9 +144,17 @@ func compareLiteralPlaceholders(source, target string, flagExtra bool) (missing,
 	if !flagExtra {
 		return missing, nil
 	}
+	// A placeholder the source carries once and the target twice is an extra
+	// as much as one the source never had: the program fills one slot, and the
+	// second copy is a duplicated sentence or a stray token around it.
 	for _, tok := range sortedKeys(tgtCounts) {
-		if srcCounts[tok] == 0 {
+		switch n := srcCounts[tok]; {
+		case n == 0:
 			extra = append(extra, placeholderDelta{Token: tok})
+		case tgtCounts[tok] > n:
+			extra = append(extra, placeholderDelta{
+				Token: tok, SourceCount: n, TargetCount: tgtCounts[tok], Counted: true,
+			})
 		}
 	}
 	return missing, extra
@@ -153,12 +165,29 @@ func compareLiteralPlaceholders(source, target string, flagExtra bool) (missing,
 //
 // The read-side counterpart of the check: a caller deciding whether a
 // source→target pairing is worth keeping asks this rather than assembling
-// findings for a reader. Only what the target *dropped* is asked about — an
+// findings for a reader. Only what the target *dropped* is asked about. An
 // invented placeholder is a defect a check reports, but it does not make the
 // pairing a translation of some other sentence.
 func PlaceholdersCarried(source, target string) bool {
 	missing, _ := comparePlaceholders(source, target, false)
 	return len(missing) == 0
+}
+
+// PlaceholderParityProblems describes each interpolation placeholder a
+// translation dropped, invented or repeated, in the words the placeholder
+// check reports them in. It is empty when the translation carries exactly the
+// source's placeholders. The translate tool asks it of a draft before keeping
+// it, so a draft the check would fail is never stored.
+func PlaceholderParityProblems(locale model.LocaleID, source, target string) []string {
+	missing, extra := comparePlaceholders(source, target, true)
+	var out []string
+	for _, d := range missing {
+		out = append(out, d.missingMessage(locale))
+	}
+	for _, d := range extra {
+		out = append(out, d.extraMessage(locale))
+	}
+	return out
 }
 
 // placeholderFindings reports the placeholder integrity of one translation as

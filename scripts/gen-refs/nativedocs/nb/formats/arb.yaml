@@ -34,6 +34,7 @@ processingNotes:
   - "Attributtobjekter av typen `@<id>` og metadata av typen `@@<global>` bevares, men trekkes ikke ut som oversettbart innhold."
   - "ICU-plassholdere beskyttes som innebygde koder. Plural-, selectordinal- og select-uttrykk leses med grenene sine. En redigering av én gren endrer bare den grenen."
   - "`kapi extract` utelater en melding med plural eller select fra en XLIFF- eller PO-utvekslingsfil og oppgir hvilken melding det gjelder. `kapi translate` oversetter hver gren i meldingen."
+  - "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@<id>` object, a whole number or a string holding one, as a hard character limit on the message."
 examples:
   - title: Ignorer beskrivelser
     description: Ikke gjør @description-verdier om til merknader til oversetteren.

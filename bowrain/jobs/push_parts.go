@@ -140,6 +140,9 @@ type pushTerms struct {
 	Edits      *apiclient.TermsEdits
 	Author     string
 	OnBehalfOf string
+	// Actor is the member who committed the push, whose principal the
+	// edits are judged by.
+	Actor string
 }
 
 // applyPushTerms applies the terminology edits on the transition's terms and
@@ -158,9 +161,10 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, strea
 	if err != nil {
 		return nil, fmt.Errorf("open the workspace's terms store: %w", err)
 	}
-	// The edits are recorded as the pusher's, and the review gate decides by
-	// the pusher's permissions whether each takes effect.
-	ctx = termslog.WithWriter(ctx, pusherOf(ctx, t.Author))
+	// The edits are recorded as the pusher's, and admission judges each by
+	// the principal the push recorded: a tool's edits are the tool's,
+	// whatever author identity the push names.
+	ctx = termslog.WithWriter(ctx, pusherOf(ctx, t.Actor))
 	return termspush.Apply(ctx, termspush.Stores{Terms: tb, Knowledge: st.Knowledge}, termspush.Params{
 		WorkspaceID: workspaceID,
 		Stream:      stream,
