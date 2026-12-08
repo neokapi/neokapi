@@ -211,3 +211,12 @@ export function useAuth(): AuthState {
   if (!ctx) throw new Error("useAuth is used outside AuthProvider");
   return ctx;
 }
+
+/**
+ * The signed-in person's id, or undefined outside a session. Unlike useAuth
+ * it answers outside AuthProvider too, for a preference kept per person on a
+ * component that a test or a sheet draws alone.
+ */
+export function useSignedInUserId(): string | undefined {
+  return useContext(AuthContext)?.session?.userId;
+}

@@ -482,7 +482,6 @@
     "finished": "Nothing else waits in this document."
   },
   "card": {
-    "languages": "{{source}} → {{target}}",
     "source": "Source",
     "translation": "Translation",
     "group": {
@@ -503,7 +502,8 @@
       "redraft": "A new draft after an earlier rejection.",
       "long_source": "A long source text, so read it in full.",
       "no_pre_review": "No pre-review yet, so nothing has checked the meaning."
-    }
+    },
+    "noSource": "No source text."
   },
   "code": {
     "kind": {
@@ -1385,6 +1385,59 @@
       "collections": "collections",
       "tokens": "tokens to re-draft",
       "localeLine": "{{would}} would go stale · {{already}} already stale"
+    }
+  },
+  "reading": {
+    "label": "Show",
+    "translation": "Translation",
+    "source": "Source",
+    "both": "Both",
+    "sideLabel": {
+      "source": "Source, {{locale}}",
+      "translation": "Translation, {{locale}}"
+    }
+  },
+  "paths": {
+    "context": "Context changes",
+    "content": "Content",
+    "contextLabel_one": "Context changes, 1 waiting",
+    "contextLabel_other": "Context changes, {{count, number}} waiting",
+    "contentLabel_one": "Content, 1 waiting",
+    "contentLabel_other": "Content, {{count, number}} waiting",
+    "count": "{{count, number}}",
+    "contextEmptyTitle": "No context changes waiting",
+    "contextEmptyBody": "Proposed rules, terms and voice changes appear here. Translations waiting for review are under Content.",
+    "contentEmptyTitle": "No translations waiting",
+    "contentEmptyBody": "Nothing in the languages you follow waits for your review."
+  },
+  "changes": {
+    "what": "What changes",
+    "where": "Where it applies",
+    "impact": {
+      "label": "Impact",
+      "measuring": "Measuring the impact",
+      "none": "Changes no text by itself",
+      "unknown": "Impact not measured",
+      "blocks_one": "Reaches 1 block",
+      "blocks_other": "Reaches {{count, number}} blocks",
+      "stale_one": "1 approval goes back for review",
+      "stale_other": "{{count, number}} approvals go back for review"
+    },
+    "byAgent": "Suggested by {{name}}, an agent",
+    "byPerson": "Written by {{name}}",
+    "keep": "Keep",
+    "drop": "Drop",
+    "saveEdit": "Keep your wording",
+    "suggested": "Your wording is saved as a suggestion. This workspace asks a second person to keep it.",
+    "session": "Session",
+    "sessionHint": "Opens every change in this project as a deck to swipe through.",
+    "waiting_one": "1 change waiting",
+    "waiting_other": "{{count, number}} changes waiting",
+    "position": "{{position, number}} of {{count, number}} waiting",
+    "done": "You have decided every change shown here. Pull to refresh for more.",
+    "refused": {
+      "stale": "This change moved since it was shown. It now shows as it reads.",
+      "failed": "The decision was not saved. Try again."
     }
   }
 }

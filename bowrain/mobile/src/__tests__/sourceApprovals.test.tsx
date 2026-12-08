@@ -69,6 +69,8 @@ describe("source approvals in the inbox", () => {
   it("are a row in the Review tab that opens the project's review on the web", async () => {
     mockHome.mockResolvedValue(home);
     await render(withTestProviders(<ReviewInbox />));
+    // Source approvals are content: they sit on the Content path.
+    await fireEvent.press(await screen.findByTestId("review-path-content"));
     const row = await screen.findByTestId("inbox-source-p1");
     expect(screen.getByText("Source: 2 approvals to decide")).toBeTruthy();
     expect(

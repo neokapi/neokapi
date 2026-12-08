@@ -1,17 +1,29 @@
-// The review inbox: each followed project's plan as five rings, the projects
-// whose context waits for the person's review, the projects whose source has
-// approvals a push sent for review, then every language they follow, across
-// projects and workspaces, where translations are waiting, most waiting first.
-// The server lists them, counts them as each deck counts them and orders them
-// (GET /auth/me/review); the app shows the lists as they come. A ring opens
-// its step of the plan, a language its collections. Source approvals are
-// decided on the web, so their row opens the project's review there. The
-// header chip names the languages followed and opens their settings.
-import type { ReviewInboxLanguage, SourceInboxEntry } from "@neokapi/bowrain-client";
+// The review inbox, on two paths a segmented control keeps apart.
+//
+// Context changes, the first path and the default: the context changes
+// waiting for the person in each project, as cards decided in place
+// (components/review/ContextChanges.tsx), then each followed project's plan.
+// A change to a rule, a term or the voice reaches every block it governs, so
+// this is where a decision does the most.
+//
+// Content: the projects whose source has approvals a push sent for review,
+// then every language the person follows, across projects and workspaces,
+// where translations are waiting, most waiting first. A language opens its
+// collections, and a collection its deck of cards. Source approvals are
+// decided on the web, so their row opens the project's review there.
+//
+// The server lists both, counts them as each deck counts them and orders them
+// (GET /auth/me/review); the app shows the lists as they come. The header
+// chip names the languages followed and opens their settings.
+import type {
+  ContextInboxEntry,
+  ReviewInboxLanguage,
+  SourceInboxEntry,
+} from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack, useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
@@ -20,13 +32,17 @@ import { ContextEntryCard, LanguageCard } from "../../../components/home/HomeCar
 import { EmptyState, SkeletonCards } from "../../../components/home/parts";
 import { PlanCard } from "../../../components/home/PlanCard";
 import { QueryState } from "../../../components/List";
+import { ProjectChanges } from "../../../components/review/ContextChanges";
 import { useAuth } from "../../../lib/auth";
 import { useReviewHome } from "../../../lib/home";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { languageLabel } from "../../../lib/feed";
 import { followedChipLabel } from "../../../lib/languages";
 import { setRecentProject } from "../../../lib/recentProject";
-import { openContext, openSetup, openStep, sourceApprovalsUrl } from "../../../lib/reviewNav";
+import { openSetup, openStep, sourceApprovalsUrl } from "../../../lib/reviewNav";
+
+/** The two paths through review. */
+export type ReviewPath = "context" | "content";
 
 /** Where an inbox entry sits: its project, and its workspace when the list spans several. */
 function whereOf(
@@ -57,12 +73,65 @@ export function FollowChip({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
+/** The segmented control between the two paths, each with what waits on it. */
+export function PathSwitch({
+  value,
+  onChange,
+  counts,
+}: {
+  value: ReviewPath;
+  onChange: (p: ReviewPath) => void;
+  counts: Record<ReviewPath, number>;
+}) {
+  const { t } = useTranslation();
+  const paths: ReviewPath[] = ["context", "content"];
+  return (
+    <View
+      accessibilityRole="tablist"
+      className="bg-muted mx-4 mb-4 flex-row rounded-xl p-1"
+      testID="review-paths"
+    >
+      {paths.map((p) => {
+        const on = value === p;
+        return (
+          <Pressable
+            key={p}
+            testID={`review-path-${p}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={t(`paths.${p}Label`, { count: counts[p] })}
+            onPress={() => onChange(p)}
+            className={`min-h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-2 ${on ? "bg-card" : ""}`}
+          >
+            <Text
+              numberOfLines={1}
+              className={`text-sm ${on ? "text-foreground font-semibold" : "text-muted-foreground"}`}
+            >
+              {t(`paths.${p}`)}
+            </Text>
+            {counts[p] > 0 ? (
+              <View className={`rounded-full px-1.5 ${on ? "bg-primary/10" : "bg-card"}`}>
+                <Text
+                  className={`text-[11px] font-semibold tabular-nums ${on ? "text-primary" : "text-muted-foreground"}`}
+                >
+                  {t("paths.count", { count: counts[p] })}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function ReviewInbox() {
   const { t, i18n } = useTranslation();
   const inbox = useReviewHome();
   const { session } = useAuth();
   const { refetch } = inbox;
   const pull = usePullRefresh(refetch);
+  const [path, setPath] = useState<ReviewPath>("context");
 
   // Back from a deck, the counts have moved.
   useFocusEffect(
@@ -83,6 +152,11 @@ export default function ReviewInbox() {
       ...sources.map((s) => s.workspace),
       ...projects.map((p) => p.workspace),
     ]).size > 1;
+  const counts: Record<ReviewPath, number> = {
+    context: context.reduce((n, c) => n + c.waiting, 0),
+    content:
+      languages.reduce((n, l) => n + l.waiting, 0) + sources.reduce((n, s) => n + s.proposals, 0),
+  };
   const chipLabel = followedChipLabel(
     projects.map((p) => p.followed),
     (code) => languageLabel(code, i18n.language),
@@ -109,7 +183,9 @@ export default function ReviewInbox() {
   const openSourceApprovals = (s: SourceInboxEntry) => {
     if (session) void WebBrowser.openBrowserAsync(sourceApprovalsUrl(session.serverUrl, s));
   };
-  const renderItem = useCallback(
+  const onDecided = useCallback(() => void refetch(), [refetch]);
+
+  const renderLanguage = useCallback(
     ({ item }: { item: ReviewInboxLanguage }) => (
       <LanguageCard
         testID={`inbox-${item.project}-${item.locale}`}
@@ -121,6 +197,12 @@ export default function ReviewInbox() {
     ),
     [showWorkspace, openLanguage],
   );
+  const renderChanges = useCallback(
+    ({ item }: { item: ContextInboxEntry }) => (
+      <ProjectChanges entry={item} where={whereOf(item, showWorkspace)} onDecided={onDecided} />
+    ),
+    [showWorkspace, onDecided],
+  );
 
   let empty = null;
   if (inbox.isPending) {
@@ -129,16 +211,61 @@ export default function ReviewInbox() {
     empty = (
       <EmptyState icon="server" title={t("inbox.unsupported")} body={t("inbox.unsupportedBody")} />
     );
-  } else if (
-    inbox.isSuccess &&
-    context.length === 0 &&
-    sources.length === 0 &&
-    projects.length === 0
-  ) {
+  } else if (inbox.isSuccess && path === "context" && context.length === 0) {
     empty = (
-      <EmptyState icon="checkmark-done" title={t("inbox.emptyTitle")} body={t("inbox.emptyBody")} />
+      <EmptyState
+        icon="checkmark-done"
+        title={t("paths.contextEmptyTitle")}
+        body={t("paths.contextEmptyBody")}
+      />
+    );
+  } else if (inbox.isSuccess && path === "content" && sources.length === 0) {
+    empty = (
+      <EmptyState
+        icon="checkmark-done"
+        title={t("paths.contentEmptyTitle")}
+        body={t("paths.contentEmptyBody")}
+      />
     );
   }
+
+  const switcher = inbox.data ? (
+    <PathSwitch value={path} onChange={setPath} counts={counts} />
+  ) : null;
+
+  // The changes lead; each project's plan follows them, for the steps a
+  // single change does not settle.
+  const contextHeader = <View testID="inbox-context">{switcher}</View>;
+  const contextFooter = (
+    <View testID="inbox-plans" className="pt-2">
+      {projects.map((p) => (
+        <PlanCard
+          key={`${p.workspace}/${p.project}`}
+          project={p}
+          showWorkspace={showWorkspace}
+          onStep={openStep}
+          onSetup={(proj) => openSetup(proj)}
+        />
+      ))}
+    </View>
+  );
+  const contentHeader = (
+    <View testID="inbox-content">
+      {switcher}
+      {sources.map((s) => (
+        <ContextEntryCard
+          key={`source/${s.workspace}/${s.project}`}
+          testID={`inbox-source-${s.project}`}
+          icon="checkmark-circle"
+          count={s.proposals}
+          title={t("inbox.sourceTitle", { count: s.proposals })}
+          detail={[whereOf(s, showWorkspace), t("inbox.sourceDetail")].join("\n")}
+          hint={t("inbox.sourceHint")}
+          onPress={() => openSourceApprovals(s)}
+        />
+      ))}
+    </View>
+  );
 
   return (
     <View collapsable={false} className="bg-background flex-1">
@@ -149,61 +276,38 @@ export default function ReviewInbox() {
             : undefined,
         }}
       />
-      <FlatList
-        testID="inbox-list"
-        contentInsetAdjustmentBehavior="automatic"
-        data={languages}
-        keyExtractor={(l) => `${l.workspace}/${l.project}/${l.locale}`}
-        contentContainerClassName="pt-2 pb-8"
-        renderItem={renderItem}
-        ListHeaderComponent={
-          context.length > 0 || sources.length > 0 || projects.length > 0 ? (
-            <View testID="inbox-context">
-              {projects.map((p) => (
-                <PlanCard
-                  key={`${p.workspace}/${p.project}`}
-                  project={p}
-                  showWorkspace={showWorkspace}
-                  onStep={openStep}
-                  onSetup={(proj) => openSetup(proj)}
-                />
-              ))}
-              {context.map((c) => (
-                <ContextEntryCard
-                  key={`${c.workspace}/${c.project}`}
-                  testID={`inbox-context-${c.project}`}
-                  count={c.waiting}
-                  detail={[
-                    whereOf(c, showWorkspace),
-                    t("context.kinds", {
-                      voice: c.by_kind.voice_rule ?? 0,
-                      terms: c.by_kind.concept ?? 0,
-                      rules: c.by_kind.term_rule ?? 0,
-                      notes: c.by_kind.note ?? 0,
-                    }),
-                  ].join("\n")}
-                  onPress={() => openContext(c)}
-                />
-              ))}
-              {sources.map((s) => (
-                <ContextEntryCard
-                  key={`source/${s.workspace}/${s.project}`}
-                  testID={`inbox-source-${s.project}`}
-                  icon="checkmark-circle"
-                  count={s.proposals}
-                  title={t("inbox.sourceTitle", { count: s.proposals })}
-                  detail={[whereOf(s, showWorkspace), t("inbox.sourceDetail")].join("\n")}
-                  hint={t("inbox.sourceHint")}
-                  onPress={() => openSourceApprovals(s)}
-                />
-              ))}
-            </View>
-          ) : undefined
-        }
-        refreshing={pull.refreshing}
-        onRefresh={pull.onRefresh}
-        ListEmptyComponent={empty ?? <QueryState query={inbox} />}
-      />
+      {path === "context" ? (
+        <FlatList
+          key="context"
+          testID="changes-list"
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          contentInsetAdjustmentBehavior="automatic"
+          data={context}
+          keyExtractor={(c) => `${c.workspace}/${c.project}`}
+          contentContainerClassName="pt-2 pb-8"
+          renderItem={renderChanges}
+          ListHeaderComponent={contextHeader}
+          ListFooterComponent={contextFooter}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
+          ListEmptyComponent={empty ?? <QueryState query={inbox} />}
+        />
+      ) : (
+        <FlatList
+          key="content"
+          testID="inbox-list"
+          contentInsetAdjustmentBehavior="automatic"
+          data={languages}
+          keyExtractor={(l) => `${l.workspace}/${l.project}/${l.locale}`}
+          contentContainerClassName="pt-2 pb-8"
+          renderItem={renderLanguage}
+          ListHeaderComponent={contentHeader}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
+          ListEmptyComponent={empty ?? <QueryState query={inbox} />}
+        />
+      )}
     </View>
   );
 }
