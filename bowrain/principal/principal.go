@@ -83,6 +83,29 @@ type Principal struct {
 	CustodyLapsed bool `json:"custody_lapsed,omitempty"`
 }
 
+// ClaimPermissions are what a claim principal holds on the project it claims:
+// what bringing the project's content needs, and nothing that governs it. It
+// never manages terms, voice profiles, content memory, the project's settings
+// or governance, its members, connectors or automation, and never reviews:
+// what it would govern stands as a suggestion until a member decides it.
+const ClaimPermissions = platauth.PermViewContent | platauth.PermEditSource | platauth.PermTranslate |
+	platauth.PermManageFiles | platauth.PermRunFlows | platauth.PermManageAssets
+
+// ClaimOf is the principal of a project's claim token: no member, limited to
+// the project it claims, holding ClaimPermissions there and nothing on the
+// workspace or any other project.
+func ClaimOf(projectID string) Principal {
+	return Principal{Kind: Claim, ProjectID: projectID, Project: ClaimPermissions}
+}
+
+// SystemOf is the server acting on its own account in a project: the
+// principal of the closed set of system writes (platstore.SystemOpKind). It
+// holds no permission; admission gives it authority only over a batch it
+// checked against that set.
+func SystemOf(projectID string) Principal {
+	return Principal{Kind: System, ProjectID: projectID}
+}
+
 // IsTool reports whether the principal is a tool.
 func (p Principal) IsTool() bool { return p.Kind == Tool }
 
@@ -119,10 +142,15 @@ func (p Principal) Landing(projectIDs []string) platauth.Permission {
 	return out
 }
 
-// Pusher is the stamp a context object the principal stores carries.
+// Pusher is the stamp a context object the principal stores carries. The
+// system's is the server's mark (platstore.ServerPusher), which a store
+// accepts only on the closed set of system writes.
 func (p Principal) Pusher() platstore.Pusher {
-	if p.Kind == Claim {
+	switch p.Kind {
+	case Claim:
 		return platstore.Pusher{Claim: p.ProjectID}
+	case System:
+		return platstore.ServerPusher()
 	}
 	return platstore.Pusher{UserID: p.UserID, Tool: p.Tool, TokenID: p.TokenID}
 }

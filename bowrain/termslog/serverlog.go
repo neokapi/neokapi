@@ -76,9 +76,10 @@ func gated(kind string) bool {
 // Admit reads those records and resolves no permission, so a later change of
 // role never changes what an earlier operation did. It fails closed: a
 // governed operation takes effect only once a judgement names it and no
-// verdict does. An operation the server wrote itself, in its own segment and
-// marked as its own, needs no judgement; a governed one no member pushed
-// takes effect nowhere.
+// verdict does, wherever it was stored and whoever stored it. The server's
+// mark on a segment grants nothing beyond the closed set of system writes
+// (admission.SystemWrite); a governed operation no member pushed takes effect
+// nowhere.
 func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry, suggestions []workspace.Op) {
 	var verdicts []workspace.Op
 	for _, e := range entries {
@@ -95,6 +96,12 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 			if trustedVerdict(e) {
 				admitted = append(admitted, e)
 			}
+			continue
+		}
+		// An operation under the server's mark outside the closed set of
+		// system writes (a seed recorded before the server stopped seeding)
+		// is nobody's write: it takes no effect and suggests nothing.
+		if e.PushedBy.Server && !admission.SystemWrite(e) {
 			continue
 		}
 		refused := demoted[e.Op.ID] || (!judged[e.Op.ID] && (unattributed(e) || needsJudgement(e)))
@@ -131,18 +138,18 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 }
 
 // unattributed reports a governed operation (a store write or a governed
-// context operation) the server did not write itself and no member pushed: a
-// claim token's push, or one stored before pushes were stamped. It takes
-// effect nowhere.
+// context operation) no member pushed: a claim token's push, one stored
+// before pushes were stamped, or one the server stored on its own account. It
+// takes effect only through a judgement admission recorded for it.
 func unattributed(e Entry) bool {
-	return Governed(e.Op) && !e.ServerAuthored() && e.PushedBy.UserID == ""
+	return Governed(e.Op) && e.PushedBy.UserID == ""
 }
 
-// admits decides one store write. An operation no member pushed takes effect
-// only when the server wrote it itself; any other is refused.
+// admits decides one store write. An operation no member pushed is refused,
+// the server's own included: no store write is a system write.
 func (g *Gate) admits(e Entry, rule contextop.KindRule, perm, wsPerm permissionFunc) (bool, error) {
 	if e.PushedBy.UserID == "" {
-		return e.ServerAuthored(), nil
+		return false, nil
 	}
 	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: e.PushedBy.UserID}
 	if e.PushedBy.Tool != "" {

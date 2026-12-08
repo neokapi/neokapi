@@ -163,7 +163,7 @@ func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.P
 	case ok && carried.UserID != "" && carried.Pusher() == by:
 		p = carried
 	case by.Claim != "" && by.UserID == "":
-		p = principal.Principal{Kind: principal.Claim, ProjectID: by.Claim}
+		p = principal.ClaimOf(by.Claim)
 	case by.UserID == "" || by.Server:
 		return principal.Principal{}, by, false, nil
 	case l.Principals == nil:

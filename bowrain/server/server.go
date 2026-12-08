@@ -693,7 +693,8 @@ func NewServer(cfg Config) *Server {
 	s.resetUnmarkedRows()
 
 	// Projects created before each was born with a log get one, and their
-	// workspaces' rows are seeded into it (openProjectLogs).
+	// workspaces' rows are rebuilt from the admitted operations of the logs
+	// (openProjectLogs).
 	s.openUnboundProjectLogs()
 
 	// The profiles kept under server ids before profile ids were name slugs

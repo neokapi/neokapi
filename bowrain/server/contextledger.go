@@ -57,27 +57,24 @@ func (s *Server) ContextLedger(ctx context.Context, projectID string, member Led
 // ContextSettler returns the context ledger a project is settled through
 // (contextop.Ledger.Settle). Every operation it records carries
 // contextop.SettleActor, the tool settling acts as, which the server sets
-// itself; no caller names it. Settling follows from the log, so the settler
-// governs every point of the project.
+// itself; no caller names it. Settling is a system write: it is recorded as
+// the system principal (principal.SystemOf) under the server's mark, and
+// admission admits only a settling that follows from the log, one Settle
+// records over the operations the log holds (contextop.FollowsFromLog). It
+// holds no permission beyond that.
 func (s *Server) ContextSettler(projectID string) (*contextop.Ledger, error) {
 	objects, ok := s.contextObjects()
 	if !ok {
 		return nil, errors.New("context objects not configured")
 	}
+	system := principal.SystemOf(projectID)
 	log := &contextLog{
 		objects: objects,
 		cache:   s.contextLogs.project(projectID),
 		project: projectID,
 		actor:   contextop.SettleActor,
-		// Settling is stamped as the member SettleActor names, holding every
-		// governing permission; admission judges what it records as the
-		// tool the payload names. The closed set of system writes replaces
-		// this stamp (#4112, PR E).
-		member: LedgerMember{UserID: contextop.SettleActor.Name, Principal: &principal.Principal{
-			Kind: principal.Person, UserID: contextop.SettleActor.Name, ProjectID: projectID,
-			Project: governingPermissions, Workspace: governingPermissions,
-		}},
-		nameOf: s.displayName,
+		member:  LedgerMember{Principal: &system},
+		nameOf:  s.displayName,
 	}
 	return contextop.NewLedger(log, contextop.AdmissionDecides), nil
 }
@@ -305,7 +302,9 @@ func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, objects 
 }
 
 // stampActor sets the actor of a context operation to the log's actor,
-// whatever actor the payload names.
+// whatever actor the payload names. A payload that names that actor already
+// is kept byte for byte, so a settling stays the operation Settle recorded
+// over the log (contextop.FollowsFromLog compares its bytes).
 func stampActor(payload []byte, actor contextop.Actor) ([]byte, error) {
 	body := map[string]json.RawMessage{}
 	if len(payload) > 0 {
@@ -317,6 +316,9 @@ func stampActor(payload []byte, actor contextop.Actor) ([]byte, error) {
 	stamped, err := json.Marshal(actor)
 	if err != nil {
 		return nil, err
+	}
+	if raw, ok := body["actor"]; ok && bytes.Equal(raw, stamped) {
+		return payload, nil
 	}
 	body["actor"] = stamped
 	return json.Marshal(body)
@@ -463,7 +465,7 @@ func (p *projectContextLog) readVerdicts(ctx context.Context, objects platstore.
 func serverVerdicts(segments map[string]readSegment) map[string]bool {
 	out := map[string]bool{}
 	for name, seg := range segments {
-		if workspace.SegmentWriter(name) != platstore.ServerWriter || !seg.pushedBy.Server {
+		if workspace.SegmentWriter(name) != platstore.ServerWriter || seg.pushedBy != platstore.ServerPusher() {
 			continue
 		}
 		for _, op := range seg.ops {

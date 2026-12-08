@@ -11,7 +11,7 @@ import (
 )
 
 // suggestedOps names the operations of a project's log that stand as
-// suggestions: those a verdict the server wrote itself names.
+// suggestions: those a verdict the server wrote as a system write names.
 func suggestedOps(t *testing.T, cos platstore.ContextObjectStore, projectID string) map[string]bool {
 	t.Helper()
 	key, err := cos.ContextKey(t.Context(), projectID)
@@ -20,7 +20,7 @@ func suggestedOps(t *testing.T, cos platstore.ContextObjectStore, projectID stri
 	require.NoError(t, err)
 	var verdicts []workspace.Op
 	for _, e := range entries {
-		if e.Op.Kind == workspace.OpGateVerdict && e.ServerAuthored() {
+		if e.Op.Kind == workspace.OpGateVerdict && admission.SystemWrite(e) {
 			verdicts = append(verdicts, e.Op)
 		}
 	}

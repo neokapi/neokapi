@@ -13,6 +13,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/termslog"
@@ -43,51 +44,53 @@ func (r *roles) project(_ context.Context, _ string, by platstore.Pusher) (plata
 	return r.perm[user], nil
 }
 
-// The seed never copies a version a log holds into another project. A
-// concept limited to two projects whose row and folded version differ is a
-// conflict: the rows stay as written, the other project's log gets nothing,
-// and the workspace's writes go to the rows directly.
-func TestSeed_ALogsVersionIsNeverSpreadAsTheServers(t *testing.T) {
+// direct is the workspace's terms store with no recorder: it writes rows the
+// way the server wrote them before every write was recorded in a log.
+func direct(t *testing.T, cs *bstore.PostgresStore) *sqlterms.PostgresStore {
+	t.Helper()
+	tb, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), "harbour")
+	require.NoError(t, err)
+	return tb
+}
+
+// segments counts the segments of both projects' logs.
+func segments(t *testing.T, cs *bstore.PostgresStore) int {
+	t.Helper()
+	n := 0
+	for _, p := range []string{"p-a", "p-b"} {
+		names, err := cs.ListContextObjects(t.Context(), p, workspace.RemoteLogDir)
+		require.NoError(t, err)
+		n += len(names)
+	}
+	return n
+}
+
+// The rows are what the admitted operations fold to and nothing more. A row
+// written before every write was recorded, which no admitted operation
+// accounts for, is dropped when the rows are brought to the logs, and nothing
+// is recorded in a log on the server's account to keep it. A row a judged
+// write accounts for stays. Bringing the rows to the logs again changes
+// nothing.
+func TestMaterialize_ARowNoAdmittedOperationAccountsForIsDropped(t *testing.T) {
 	cs, tb := fixture(t)
 	ctx := managerCtx(t)
 	pier := concept("c-pier", "pier")
 	termscope.Limit(&pier, "p-a", "p-b")
 	require.NoError(t, direct(t, cs).AddConcept(ctx, pier))
-	// p-a's log holds another version of it; p-b's log does not mention it.
-	banned := concept("c-pier", "pier")
-	banned.Terms[0].Status = model.TermForbidden
-	pushOp(t, cs, "p-a", "ann")(projector.TermsWrite(keyA, time.Now(), projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{banned}}))
+	require.NoError(t, direct(t, cs).AddConcept(ctx, concept("c-bollard", "bollard")))
+	require.NoError(t, tb.AddConcept(ctx, concept("c-quay", "quay")))
 	n := segments(t, cs)
 
 	rec := tb.RecorderOf().(*termslog.Log)
-	conflicts, err := rec.Conflicts(ctx, tb)
-	require.NoError(t, err)
-	require.Len(t, conflicts, 1)
-	assert.Contains(t, conflicts[0], "c-pier")
 	projected, err := rec.Projected(ctx, tb)
 	require.NoError(t, err)
-	assert.False(t, projected)
-
-	require.NoError(t, rec.MaterializeStore(ctx, tb))
-	assert.Equal(t, map[string][2]string{"c-pier": {"approved", "p-a,p-b"}}, rows(t, tb), "the row stays as written")
-	assert.Equal(t, n, segments(t, cs), "nothing is seeded")
-	assert.NotContains(t, folded(t, cs, "p-b", keyB), "c-pier", "p-a's version reaches p-b's log under no name")
-}
-
-// The seed spreads a concept only as its row holds it: when the row and the
-// folded version agree, the project that lacks it gets the row's content.
-func TestSeed_TheRowsOwnVersionIsSpread(t *testing.T) {
-	cs, tb := fixture(t)
-	ctx := managerCtx(t)
-	pier := concept("c-pier", "pier")
-	termscope.Limit(&pier, "p-a", "p-b")
-	require.NoError(t, direct(t, cs).AddConcept(ctx, pier))
-	pushOp(t, cs, "p-a", "ann")(projector.TermsWrite(keyA, time.Now(), projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{concept("c-pier", "pier")}}))
-
-	rec := tb.RecorderOf().(*termslog.Log)
-	require.NoError(t, rec.MaterializeStore(ctx, tb))
-	assert.Equal(t, map[string][2]string{"c-pier": {"approved", "p-a,p-b"}}, rows(t, tb))
-	assert.Equal(t, map[string]string{"c-pier": "pier"}, folded(t, cs, "p-b", keyB))
+	require.True(t, projected)
+	for range 2 {
+		require.NoError(t, rec.MaterializeStore(ctx, tb))
+		assert.Equal(t, map[string][2]string{"c-quay": {"approved", "workspace"}}, rows(t, tb),
+			"only the row an admitted write accounts for stays")
+		assert.Equal(t, n, segments(t, cs), "nothing is recorded on the server's account")
+	}
 }
 
 // A write is judged once, when the server accepts it. Revoking the author's
@@ -157,8 +160,8 @@ func TestGate_ASharedConceptIsJudgedWhereItLandsOnAcceptance(t *testing.T) {
 }
 
 // A governed operation no judgement names folds as a suggestion, fail
-// closed: admission is the only way an operation takes effect. An operation
-// the server wrote itself needs no judgement.
+// closed: admission is the only way an operation takes effect. The server's
+// mark admits only the closed set of system writes, and no terms write is one.
 func TestGate_AnUnjudgedOperationIsASuggestion(t *testing.T) {
 	cs, tb := fixture(t)
 	ctx := managerCtx(t)
@@ -178,23 +181,29 @@ func TestGate_AnUnjudgedOperationIsASuggestion(t *testing.T) {
 	banned := concept("c-quay", "quay")
 	banned.Terms[0].Status = model.TermForbidden
 	planted("vi", nextOpID(), banned)
+	// A seed recorded on the server's account before the server stopped
+	// seeding, under its mark. A store refuses that mark on a terms write
+	// now, so it is stored the way the server stored it.
 	server, err := putIn(keyA, concept("c-server", "bollard"))
 	require.NoError(t, err)
 	server.ID = nextOpID()
-	require.NoError(t, termslog.AppendServerSegment(ctx, cs.DB(), "p-a", []workspace.Op{server}))
+	data, err := workspace.EncodeSegment([]workspace.Op{server})
+	require.NoError(t, err)
+	name := workspace.SegmentName(termslog.Writer, server.ID)
+	require.ErrorIs(t, cs.PutContextObjects(ctx, "p-a", platstore.ServerPusher(), []platstore.ContextObject{{Name: name, Data: data}}),
+		platstore.ErrServerObject)
+	_, err = cs.DB().ExecContext(ctx,
+		`INSERT INTO context_objects (project_id, name, data, sha256, pushed_by, pushed_server) VALUES ($1, $2, $3, '', '', TRUE)`,
+		"p-a", name, data)
+	require.NoError(t, err)
 
 	f, err := rec.Fold(ctx, cs.DB())
 	require.NoError(t, err)
-	held := map[string]bool{}
-	for _, pc := range f.Concepts {
-		held[pc.Concept.ID] = true
-	}
-	assert.Equal(t, map[string]bool{"c-server": true}, held, "only the server's own operation takes effect unjudged")
-	assert.Len(t, f.Suggestions["p-a"], 2, "an unjudged operation is a suggestion")
+	assert.Empty(t, f.Concepts, "no unjudged operation takes effect, the one under the server's mark included")
+	assert.Len(t, f.Suggestions["p-a"], 2, "an unjudged member's operation is a suggestion; the server's mark suggests nothing")
 
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
-	assert.Equal(t, map[string][2]string{"c-server": {"approved", "p-a"}}, rows(t, tb),
-		"no unjudged operation reaches the rows, the manager's included")
+	assert.Empty(t, rows(t, tb), "no unjudged operation reaches the rows, the manager's and the server's included")
 }
 
 // A write whose change cannot be read when it is accepted cannot be judged

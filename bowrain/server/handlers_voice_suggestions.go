@@ -179,9 +179,9 @@ func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// HandleRebuildVoice answers POST /:ws/voice-profiles/rebuild: it seeds the
-// profiles the server kept under server ids into the projects' logs, and
-// brings the workspace's voice rows to what those logs fold to.
+// HandleRebuildVoice answers POST /:ws/voice-profiles/rebuild: it brings the
+// workspace's voice rows to what the admitted operations of its projects'
+// logs fold to, and drops every row they give no account of.
 func (s *Server) HandleRebuildVoice(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
 		return err

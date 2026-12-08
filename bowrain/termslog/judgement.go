@@ -15,8 +15,8 @@ import (
 // no route reaches it, so a checkout neither pulls nor pushes one; the
 // verdicts it pulls are what it needs.
 //
-// A governed operation the server did not write itself takes effect only once
-// a judgement names it and no verdict does. Until then it is a suggestion.
+// A governed operation takes effect only once a judgement names it and no
+// verdict does, whoever stored it. Until then it is a suggestion.
 
 // Governed reports whether an operation is one the review gate decides: a
 // kind the registry marks judged (contextop.KindRule.Judged), a write to a
@@ -26,10 +26,10 @@ func Governed(op workspace.Op) bool {
 	return err == nil && rule.Judged()
 }
 
-// needsJudgement reports a governed operation the server did not write
-// itself.
+// needsJudgement reports a governed operation. Every one needs a judgement:
+// the server's mark on its segment admits none (admission.SystemWrite).
 func needsJudgement(e Entry) bool {
-	return Governed(e.Op) && !e.ServerAuthored()
+	return Governed(e.Op)
 }
 
 // ReadJudged reads the governed operations of a project the gate has

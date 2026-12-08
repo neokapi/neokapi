@@ -138,9 +138,9 @@ func TestAuthority_ConflictsFollowTheServersAcceptedOrder(t *testing.T) {
 		"the version the server accepted last stands, though its id sorts first")
 }
 
-// An operation no member pushed takes effect only when the server wrote it
-// itself, marked as its own; a claim token's push takes effect nowhere, under
-// any writer name. A put that names nobody is refused, so no write can stand
+// An operation no member pushed takes effect nowhere: a claim token's push,
+// under any writer name, and a terms write under the server's mark, which is
+// no system write. A put that names nobody is refused, so no write can stand
 // as the server's by naming nobody.
 func TestAuthority_AnUnattributedOperationFailsClosed(t *testing.T) {
 	cs, tb, rec := authorityFixture(t)
@@ -148,9 +148,22 @@ func TestAuthority_AnUnattributedOperationFailsClosed(t *testing.T) {
 	claim := platstore.Pusher{Claim: "p-a"}
 	storeRaw(t, cs, "p-a", "kapi", claim, nextOpID())(putIn(keyA, concept("c-forged", "forged")))
 	storeRaw(t, cs, "p-a", termslog.Writer, claim, nextOpID())(putIn(keyA, concept("c-claimed", "claimed")))
-	storeRaw(t, cs, "p-a", termslog.Writer, platstore.ServerPusher(), nextOpID())(putIn(keyA, concept("c-server", "server")))
+	// The server's mark is a store's to refuse on a terms write; one stored
+	// before stores refused it takes no effect either.
+	server, err := putIn(keyA, concept("c-server", "server"))
+	require.NoError(t, err)
+	server.ID = nextOpID()
+	serverData, err := workspace.EncodeSegment([]workspace.Op{server})
+	require.NoError(t, err)
+	serverName := workspace.SegmentName(termslog.Writer, server.ID)
+	require.ErrorIs(t, cs.PutContextObjects(ctx, "p-a", platstore.ServerPusher(),
+		[]platstore.ContextObject{{Name: serverName, Data: serverData}}), platstore.ErrServerObject)
+	_, err = cs.DB().ExecContext(ctx,
+		`INSERT INTO context_objects (project_id, name, data, sha256, pushed_by, pushed_server) VALUES ($1, $2, $3, '', '', TRUE)`,
+		"p-a", serverName, serverData)
+	require.NoError(t, err)
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
-	assert.Equal(t, map[string][2]string{"c-server": {"approved", "p-a"}}, rows(t, tb))
+	assert.Empty(t, rows(t, tb), "no unattributed write takes effect, the server's mark on a terms write included")
 
 	op, err := putIn(keyA, concept("c-nobody", "nobody"))
 	require.NoError(t, err)

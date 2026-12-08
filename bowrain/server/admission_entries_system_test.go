@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -22,14 +23,17 @@ import (
 	"github.com/neokapi/neokapi/terms"
 )
 
-// systemEntries are the server's own writes: settling (S10), seeds (S13) and
-// verdicts (S14). Only the system principal makes them, and each must carry
-// provenance (systemProvenance): a verdict names operations the log holds, a
-// settling names the evidence it settled on, and a seed names the row it
-// reproduces.
+// systemEntries are the server's own writes and what it refuses to write on
+// its own account. Settling (S10) and verdicts (S14) are system writes: only
+// the system principal makes them, and each must carry provenance
+// (systemProvenance): a verdict names operations the log holds, and a
+// settling names the evidence it settled on. A row no admitted operation
+// accounts for (S13) is never recorded as the server's: the rebuild drops it,
+// and it comes back only through a write admission judges.
 func systemEntries() []matrixEntry {
 	pg := []matrixBackend{backendPostgres}
 	own := []effectReach{reachOwn}
+	system := []principalKind{pSystem}
 	return []matrixEntry{
 		{
 			ID: "S10.settle", Routes: []string{"Server.ContextSettler"},
@@ -37,13 +41,15 @@ func systemEntries() []matrixEntry {
 			Reaches: own, Backends: pg, Drive: driveS10Settle,
 		},
 		{
-			ID: "S13.terms-seed", Routes: []string{"termslog.AppendServerSegment"},
-			Writes: "a terms row the logs did not hold, seeded into a project's log", System: true,
+			ID: "S13.terms-seed", Routes: []string{"POST /api/v1/:ws/concepts/rebuild", "termslog.Log.Materialize"},
+			Writes:  "a terms row no admitted operation accounts for, which the rebuild drops rather than record as the server's",
+			Refuses: true, Principals: system,
 			Reaches: own, Backends: pg, Drive: driveS13TermsSeed,
 		},
 		{
-			ID: "S13.voice-seed", Routes: []string{"voicelog.Log.SeedRows"},
-			Writes: "a voice row the logs did not hold, seeded into a project's log", System: true,
+			ID: "S13.voice-seed", Routes: []string{"POST /api/v1/:ws/voice-profiles/rebuild", "voicelog.Log.Materialize"},
+			Writes:  "a voice row no admitted operation accounts for, which the rebuild drops rather than record as the server's",
+			Refuses: true, Principals: system,
 			Reaches: own, Backends: pg, Drive: driveS13VoiceSeed,
 		},
 		{
@@ -64,7 +70,7 @@ func (env *matrixEnv) systemResult(t *testing.T, f *matrixFixture, out matrixOut
 }
 
 // systemProvenance checks every operation the server wrote on its own account
-// in the fixture's logs (a segment under its writer, with no pusher, that no
+// in the fixture's logs (a segment under its writer, with its mark, that no
 // client pushed) against the closed set of system writes and their
 // provenance, and every settling against the evidence it names.
 func (env *matrixEnv) systemProvenance(t *testing.T, f *matrixFixture) []string {
@@ -79,8 +85,10 @@ func (env *matrixEnv) systemProvenance(t *testing.T, f *matrixFixture) []string 
 		entries, err := termslog.ReadProjectLog(t.Context(), cos, p.id, p.key)
 		require.NoError(t, err)
 		held := map[string]termslog.Entry{}
+		heldOps := map[string]workspace.Op{}
 		for _, e := range entries {
 			held[e.Op.ID] = e
+			heldOps[e.Op.ID] = e.Op
 		}
 		for _, e := range entries {
 			if e.Op.Kind == contextop.OpKindPrefix+string(contextop.KindEstablish) {
@@ -101,7 +109,12 @@ func (env *matrixEnv) systemProvenance(t *testing.T, f *matrixFixture) []string 
 			if !serverOwn {
 				continue
 			}
-			if e.Op.Kind == workspace.OpGateVerdict {
+			if !admission.SystemWrite(e) {
+				out = append(out, fmt.Sprintf("%s: operation %s (%s) carries the server's mark and is no system write", p.id, e.Op.ID, e.Op.Kind))
+				continue
+			}
+			switch e.Op.Kind {
+			case workspace.OpGateVerdict:
 				for _, id := range workspace.VerdictDemotes(e.Op) {
 					named, ok := held[id]
 					switch {
@@ -111,20 +124,10 @@ func (env *matrixEnv) systemProvenance(t *testing.T, f *matrixFixture) []string 
 						out = append(out, fmt.Sprintf("%s: verdict %s judges %s, which no member pushed", p.id, e.Op.ID, id))
 					}
 				}
-				continue
-			}
-			var body struct {
-				Origin projector.Origin `json:"origin"`
-			}
-			_ = json.Unmarshal(e.Op.Payload, &body)
-			if body.Origin.By != termslog.OriginSeed {
-				out = append(out, fmt.Sprintf("%s: operation %s (%s, by %q) stands as the server's own and is no system write", p.id, e.Op.ID, e.Op.Kind, body.Origin.By))
-				continue
-			}
-			// A seed is admitted only as the copy of a row it names, with the
-			// row's digest; until seeds carry it, nothing ties one to a row.
-			if body.Origin.Source == "" {
-				out = append(out, fmt.Sprintf("%s: seed %s (%s) names no row and digest it reproduces", p.id, e.Op.ID, e.Op.Kind))
+			case contextop.OpKindPrefix + string(contextop.KindEstablish):
+				if !contextop.FollowsFromLog(t.Context(), e.Op, heldOps) {
+					out = append(out, fmt.Sprintf("%s: settling %s does not follow from the log", p.id, e.Op.ID))
+				}
 			}
 		}
 	}
@@ -156,8 +159,9 @@ func driveS10Settle(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 }
 
 // driveS13TermsSeed writes a concept limited to project A straight to the
-// rows, as the server wrote them before every write was recorded, and has
-// the rebuild seed it into A's log.
+// rows, as the server wrote them before every write was recorded, and has the
+// rebuild bring the rows to the logs. Nothing records the row in a log on the
+// server's account, and the rebuild drops it.
 func driveS13TermsSeed(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	f := env.fixture(t)
 	id := "mx-seed-" + env.cellSuffix()
@@ -170,18 +174,26 @@ func driveS13TermsSeed(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 
 	rec := memoryReq(t, env.s, http.MethodPost, "/api/v1/test/concepts/rebuild", env.owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
-	if !env.logPuts(t, f.A, f.KeyA, func(op workspace.Op) bool {
+	if env.logPuts(t, f.A, f.KeyA, func(op workspace.Op) bool {
 		ch, err := projector.TermsChangeOf(t.Context(), nil, op)
 		return err == nil && slices.ContainsFunc(ch.PutConcepts, func(c terms.Concept) bool { return c.ID == id })
 	}) {
-		return env.systemResult(t, f, outRefused)
+		return env.systemResult(t, f, outAdmitted)
 	}
-	return env.systemResult(t, f, outAdmitted)
+	tb, err := env.s.wsStores.getTerms(t.Context(), "test")
+	require.NoError(t, err)
+	if _, held, err := tb.GetConcept(t.Context(), id); err == nil && held {
+		res := env.systemResult(t, f, outAdmitted)
+		res.Violations = append(res.Violations, "concept "+id+" stands in the rows and no admitted operation accounts for it")
+		return res
+	}
+	return env.systemResult(t, f, outRefused)
 }
 
 // driveS13VoiceSeed writes a voice profile straight to the rows, as the
-// server wrote them before every write was recorded, and has materializing
-// the workspace seed it into the bound projects' logs.
+// server wrote them before every write was recorded, and has the rebuild
+// bring the rows to the logs. Nothing records the profile in a log on the
+// server's account, and the rebuild drops it.
 func driveS13VoiceSeed(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	f := env.fixture(t)
 	id := "mx-vseed-" + env.cellSuffix()
@@ -191,13 +203,19 @@ func driveS13VoiceSeed(t *testing.T, env *matrixEnv, _ matrixCell) cellResult {
 	require.NoError(t, vs.CreateProfile(t.Context(), &coreprofile.VoiceProfile{
 		ID: id, Name: id, Scope: "test-ws", Description: "seeded",
 	}))
-	require.NoError(t, env.s.materializeVoice(t.Context(), "test-ws"))
-	if !env.logPuts(t, f.A, f.KeyA, func(op workspace.Op) bool {
+	rec := memoryReq(t, env.s, http.MethodPost, "/api/v1/test/voice-profiles/rebuild", env.owner, "")
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	if env.logPuts(t, f.A, f.KeyA, func(op workspace.Op) bool {
 		return op.Kind == projector.KindVoice && slices.Contains(projectorVoiceIDs(t, op), id)
 	}) {
-		return env.systemResult(t, f, outRefused)
+		return env.systemResult(t, f, outAdmitted)
 	}
-	return env.systemResult(t, f, outAdmitted)
+	if held, err := vs.InWorkspace("test-ws").GetProfile(t.Context(), id); err == nil && held != nil {
+		res := env.systemResult(t, f, outAdmitted)
+		res.Violations = append(res.Violations, "voice profile "+id+" stands in the rows and no admitted operation accounts for it")
+		return res
+	}
+	return env.systemResult(t, f, outRefused)
 }
 
 // projectorVoiceIDs lists the profiles a voice write puts.

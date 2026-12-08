@@ -111,7 +111,7 @@ func (s *Server) admissionPrincipal(c *echo.Context, projectID string) (principa
 // it.
 func unguardedPrincipal(a requestActor, projectID string) principal.Principal {
 	if a.Claim != "" {
-		return principal.Principal{Kind: principal.Claim, ProjectID: a.Claim}
+		return principal.ClaimOf(a.Claim)
 	}
 	out := principal.Principal{Kind: principal.Person, UserID: a.UserID, Tool: a.Tool, TokenID: a.TokenID,
 		ProjectID: projectID, Project: platauth.PermAll, Workspace: platauth.PermAll}

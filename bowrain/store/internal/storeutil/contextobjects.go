@@ -1,8 +1,11 @@
 package storeutil
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -59,21 +62,55 @@ func CheckContextObject(name string, data []byte) error {
 
 // CheckPusher refuses a put whose pusher could make the server's authorship
 // anything but the server's own mark: a pusher that names nobody
-// (platstore.ErrUnattributedObject), a judgement any other pusher writes, and
-// a server write outside the server's segments and judgements
-// (platstore.ErrServerObject).
-func CheckPusher(name string, p platstore.Pusher) error {
+// (platstore.ErrUnattributedObject), a judgement any other pusher writes, a
+// server write outside the server's segments and judgements, and a server
+// segment holding an operation outside the closed set of system writes
+// (platstore.ErrServerObject, platstore.SystemOpKind).
+func CheckPusher(name string, data []byte, p platstore.Pusher) error {
 	if p.IsZero() {
 		return fmt.Errorf("%w: %s", platstore.ErrUnattributedObject, name)
 	}
-	serverName := strings.HasPrefix(name, JudgedDir) || workspace.SegmentWriter(name) == platstore.ServerWriter && strings.HasPrefix(name, workspace.RemoteLogDir)
+	segment := workspace.SegmentWriter(name) == platstore.ServerWriter && strings.HasPrefix(name, workspace.RemoteLogDir)
+	serverName := strings.HasPrefix(name, JudgedDir) || segment
 	switch {
 	case p.Server && (p != platstore.ServerPusher() || !serverName):
 		return fmt.Errorf("%w: %s", platstore.ErrServerObject, name)
 	case !p.Server && strings.HasPrefix(name, JudgedDir):
 		return fmt.Errorf("%w: %s", platstore.ErrServerObject, name)
+	case p.Server && segment:
+		kinds, err := segmentKinds(data)
+		if err != nil {
+			return fmt.Errorf("%w: %s: %w", platstore.ErrServerObject, name, err)
+		}
+		for _, kind := range kinds {
+			if !platstore.SystemOpKind(kind) {
+				return fmt.Errorf("%w: %s holds a %s operation, which is no system write", platstore.ErrServerObject, name, kind)
+			}
+		}
 	}
 	return nil
+}
+
+// segmentKinds reads the kind of every operation a segment holds. A line that
+// does not read, or names no kind, is an error.
+func segmentKinds(data []byte) ([]string, error) {
+	var out []string
+	for n, raw := range bytes.Split(data, []byte("\n")) {
+		if len(bytes.TrimSpace(raw)) == 0 {
+			continue
+		}
+		var line struct {
+			Kind string `json:"kind"`
+		}
+		if err := json.Unmarshal(raw, &line); err != nil || line.Kind == "" {
+			return nil, fmt.Errorf("line %d is not an operation", n+1)
+		}
+		out = append(out, line.Kind)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("the segment holds no operation")
+	}
+	return out, nil
 }
 
 // ContextObjectDigest is the hex SHA-256 digest of an object's bytes.
