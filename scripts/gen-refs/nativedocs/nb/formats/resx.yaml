@@ -36,6 +36,7 @@ processingNotes:
   - "Bare `<data>`-oppføringer med strenger er oversettbare. Typede og binære data samt metadata-, assembly- og resheader-oppføringer beholdes uendret."
   - "`xml:space=\"preserve\"` på en oppføring setter blokkens flagg for bevaring av blanktegn."
   - "Plassholdere i .NETs sammensatte format (`{0}`, `{1:t}`) beskyttes som innebygde koder."
+  - "RESX has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
 examples:
   - title: Ignorer kommentarer
     description: Ikke gjør <comment>-elementer om til oversetternotater.

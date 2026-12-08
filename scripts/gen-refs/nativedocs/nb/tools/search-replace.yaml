@@ -17,7 +17,7 @@ parameters:
     help: |
       Når dette er aktivert, kompileres hvert søkemønster som et regulært uttrykk.
       Flaggene nedenfor for store og små bokstaver, punktum og flerlinsjemodus gjelder da.
-    values: "`true` / `false` (standard `false`)"
+    values: "`true` / `false` (standard: `false`)"
   ignore_case:
     description: Søk uten å skille mellom store og små bokstaver.
     help: |
@@ -45,19 +45,19 @@ parameters:
   source:
     description: Gjør erstatninger i kildeinnholdet.
     help: "Når dette er aktivert, kjøres søk og erstatt på blokkens kildetekst."
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` / `false` (standard `false`)"
   target:
     description: Utfør erstatninger i målteksten.
     help: |
       Når dette er aktivert, kjøres søk og erstatt på målteksten for den
       konfigurerte språkinnstillingen.
-    values: "`true` / `false` (standard `true`)"
+    values: "`true` / `false` (standard: `true`)"
   replace_all:
     description: "Erstatt alle treff, ikke bare det første."
     help: |
       Når dette er aktivert, erstattes alle treff for et mønster. Når det er deaktivert,
       erstattes bare det første treffet i hver tekst.
-    values: "`true` / `false` (standard: `true`)"
+    values: "`true` / `false` (standard `true`)"
 limitations:
   - "Regulære uttrykk bruker Gos RE2-syntaks, som ikke støtter bakoverreferanser eller lookaround."
   - Søke- og erstatningsparene angis programmatisk. Bare innstillingene for søket vises i skjemaet.

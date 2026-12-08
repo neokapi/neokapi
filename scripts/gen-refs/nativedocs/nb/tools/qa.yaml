@@ -72,14 +72,14 @@ parameters:
     help: |
       Rapporterer et funn når blanktegnene på slutten av målteksten avviker fra
       blanktegnene på slutten av kildeteksten.
-    values: "`true` / `false` (standardverdi `true`)"
+    values: "`true` / `false` (standard: `true`)"
   check_empty_target:
     description: "Marker som feil når oversettelsen er tom, men kildeteksten har innhold."
     help: |
       Underkjenner en blokk som har kildeinnhold og mangler måltekst eller har en tom måltekst. En
       blokk uten oversettelse på målspråket får denne kontrollen og ingen
       andre.
-    values: "`true` / `false` (standardverdi `true`)"
+    values: "`true` / `false` (standard `true`)"
   check_empty_source:
     description: Rapporter en måltekst som ikke er tom når kildeteksten er tom.
     help: |
@@ -91,7 +91,7 @@ parameters:
       Rapporterer et funn når målteksten er lik kildeteksten og inneholder minst
       én bokstav eller ett siffer. Blokker som bare inneholder tall, styres av
       `target_same_as_source_with_numbers`.
-    values: "`true` / `false` (standard: `true`)"
+    values: "`true` / `false` (standard `true`)"
   target_same_as_source_with_codes:
     description: Ta med innebygde koder når kildeteksten og målteksten sammenlignes for å se om de er identiske.
     help: |
@@ -109,13 +109,13 @@ parameters:
     description: Se etter doble mellomrom i målteksten.
     help: |
       Rapporterer et funn når målteksten inneholder to påfølgende mellomrom.
-    values: "`true` / `false` (standard `true`)"
+    values: "`true` / `false` (standardverdi `true`)"
   check_doubled_word:
     description: Se etter ord som gjentas rett etter hverandre i målteksten.
     help: |
       Rapporterer et funn når samme ord forekommer to ganger på rad i målteksten,
       med mindre ordet er oppført i `doubled_word_exceptions`.
-    values: "`true` / `false` (standard `true`)"
+    values: "`true` / `false` (standardverdi `true`)"
   doubled_word_exceptions:
     description: Ord som kan gjentas rett etter hverandre.
     help: |
@@ -131,7 +131,7 @@ parameters:
       Markerer en blokk som feil hvis en inline-kode som ikke kan slettes, mangler i målteksten,
       eller hvis en inline-kode som ikke kan klones, er duplisert i målteksten. Kontrollen
       bygger på begrensningene for hver kode i kildens tekstløp.
-    values: "`true` / `false` (standardverdi `true`)"
+    values: "`true` / `false` (standard `true`)"
   check_code_difference:
     description: Kontroller at målteksten har de samme innebygde kodene som kildeteksten.
     help: |
@@ -143,7 +143,7 @@ parameters:
     help: |
       Når dette er aktivert og ingen forskjeller i antall er funnet, rapporteres målteksten
       hvis kodene i teksten kommer i en annen rekkefølge enn i kildeteksten.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard: `false`)"
     dependsOn:
       - property: check_code_difference
         condition: rekkefølgen kontrolleres samtidig med kodeforskjeller
@@ -180,7 +180,7 @@ parameters:
     help: |
       Rapporterer et funn når målteksten inneholder et tegn som tegnkodingen
       angitt av `charset` ikke kan representere.
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
   charset:
     description: Tegnkodingen som målteksten kontrolleres mot.
     help: |
@@ -200,7 +200,7 @@ parameters:
     help: |
       Underkjenner en blokk hvis oversettelsen forekommer tidligere i kjøringen for en annen
       kildetekst, og oppgir de andre kildetekstene.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard `false`)"
   consistency_case_sensitive:
     description: Om konsistenskontrollene skiller mellom store og små bokstaver.
     help: |
@@ -219,7 +219,7 @@ parameters:
     help: |
       En kildetekst som er lengre enn denne grensen, regnes som lang i kontrollen
       for maksimalt lengdeforhold. En kortere kildetekst regnes som kort.
-    values: "heltall (standardverdi `20`)"
+    values: "heltall (standard `20`)"
   max_char_length_above:
     description: Maksimal tillatt lengde i prosent av kildetekstens lengde for en lang kildetekst.
     help: |
@@ -236,13 +236,13 @@ parameters:
       Aktiverer kontrollen av minste lengdeforhold med en modell for lang og kort
       kildetekst. Den påkrevde prosentandelen avhenger av om kildeteksten er over
       eller under den nedre grenseverdien.
-    values: "`true` / `false` (standard `true`)"
+    values: "`true` / `false` (standardverdi `true`)"
   min_char_length_break:
     description: Tegnantallet som en kildetekst regnes som lang over (minimumskontroll).
     help: |
       En kildetekst som er lengre enn dette, regnes som lang i kontrollen av minste lengdeforhold;
       en kortere kildetekst regnes som kort.
-    values: "heltall (standard `20`)"
+    values: "heltall (standardverdi `20`)"
   min_char_length_above:
     description: Minste tillatte lengde i prosent av kildetekstens lengde for en lang kildetekst.
     help: |
@@ -274,7 +274,7 @@ parameters:
     description: Rapporter en måltekst som overskrider et fastsatt antall ord.
     help: |
       Når dette er aktivert, rapporteres en måltekst med flere ord enn `max_words`.
-    values: "`true` / `false` (standard `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
     dependsOn:
       - property: max_words
         condition: setter grensen; `0` gjør at kontrollen ikke har noen effekt
