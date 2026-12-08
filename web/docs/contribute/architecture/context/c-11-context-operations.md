@@ -410,6 +410,41 @@ suggestions on its peers; governance against a writer who misstates the
 actor holds only on a governed remote, which judges each push by the
 member who made it.
 
+### System writes
+
+The venue writes on its own account only a closed set of operations, each
+with its provenance (`platstore.SystemOpKind`):
+
+- a verdict (`workspace.OpGateVerdict`), which names the operations it
+  judged;
+- a project's first operation (`workspace.OpCreateProject`), which opens its
+  log;
+- a settling (`context.establish`), which Settle records over the operations
+  the log holds and which carries their content address
+  (`contextop.FollowsFromLog`).
+
+Verdicts and judgements are written by admission itself, and the first
+operation by the store that creates the project. A settling is appended
+through admission as the system principal (`principal.SystemOf`), which holds
+no permission: admission admits the batch only when every operation is a
+settling that follows from the log, byte for byte, and records a judgement for
+it like any governed operation. Each of these carries the server's mark
+(`platstore.ServerPusher`), and a store refuses that mark on any object outside
+the server's segments and judgements and on a segment holding any other
+kind. A reader counts an operation as a system write only under the mark, in
+the server's segment, and of a system kind (`admission.SystemWrite`). Any
+other operation under the mark takes no effect and suggests nothing, and
+every governed operation, the settling included, takes effect only through
+its judgement. No push may write under the server's writer name, and a store
+refuses a context object that names nobody.
+
+A claim token acts as the claim principal (`principal.ClaimOf`). It names no
+member, writes only to the project it claims, and holds what bringing that
+project's content needs (`principal.ClaimPermissions`): nothing that governs
+terms, voice profiles, content memory, the project's settings or its
+governance. What it would govern stands as a suggestion until a member
+decides it.
+
 ### Effect reach
 
 An operation of a project-reach kind lands in its project. A terms write lands
@@ -510,33 +545,20 @@ opens the log with a segment of its own, under the server's mark, holding one
 `workspace.OpCreateProject` operation, in the transaction that creates the
 project. A project created
 before then gets its key and that segment once, when the venue starts, and its
-workspace's rows are then seeded into the logs (below). Running the pass again
+workspace's rows are then brought to the logs (below). Running the pass again
 writes nothing. While a workspace still has a project with no log, its store
 writes the rows directly and records each write in the logs it can reach.
 
-Rows written before every write was recorded can hold what no log accounts
-for. Before the venue first replaces the rows from the fold, it records these
-in its own segment, as the rows hold them (`termslog` seeding):
-
-- A concept no log mentions is put in each project it applies in.
-- A concept the rows hold for the whole workspace, with no widening or
-  narrowing in any log, is widened.
-- A relation no log mentions is put where both of its concepts stand.
-- A concept only a log holds is deleted when its terms match exactly one
-  concept no log mentions. The venue's id stands, since bindings and decisions
-  name it.
-
-A seeded operation carries only what a row holds. A log's version of a
-concept can be another project's, or a write the gate refused, and the
-venue's own segment would make it stand where its author could not. So when a
-concept's row and folded version differ, and seeding would widen the concept
-or put it in another project, the concept is a conflict.
-
-Seeding again records nothing. A row it cannot account for, such as two
-concepts a checkout's copy matches equally, keeps the workspace writing its
-rows directly. The venue logs the reason, and the rebuild route answers 409
-with it. The rows writer refuses to delete a row no log recorded
-(`ErrUnrecorded`), for terms and voice alike.
+The rows are what the admitted, judged operations of the logs fold to, and
+nothing more. A row no admitted operation accounts for, such as one written
+before every write was recorded or while a project of the workspace had no
+log, is dropped when the rows are brought to the logs, for terms and voice
+alike. The venue records nothing on its own account to keep it; a person
+brings it back with a write that admission judges, such as a manager's push.
+At start the venue rebuilds the rows of each workspace whose logs hold an
+object under the server's writer name that no reader admits
+(`UntrustedServerWorkspaces`): one stored with no mark before the server
+marked its own, or an operation under the mark outside the system writes.
 
 Each operation passes the one policy function once, when the venue accepts
 it, under its recorded actor and its principal's permission where the write lands:
@@ -554,12 +576,9 @@ the governing context, the decision context, impact and navigation. The gate
 reads the recorded judgements and verdicts and resolves no permission, so a
 role changed later changes nothing an earlier write did. It fails closed: a
 governed operation no judgement names is a suggestion, and one whose change
-cannot be read is refused. The server's own operations need no judgement:
-they sit in its segment and carry the server's mark, which only server code
-sets (`platstore.ServerPusher`). The segment's name alone marks nothing. No
-push may write a segment under the server's writer name, a store refuses a
-context object that names nobody, and a claim token's push is stamped with
-the claim, so a governed operation in it is a suggestion. At start the venue
+cannot be read is refused. The server's mark admits only the system writes
+([above](#system-writes)), and a claim token's push is stamped with the
+claim, so a governed operation in it is a suggestion. At start the venue
 judges, once, every
 operation accepted before judgements were recorded
 (`termslog.BackfillJudgements`).
@@ -580,8 +599,8 @@ own segment, and a workspace merges one only from a remote that reports itself
 pulls itself (see above).
 
 An operation is attributed to the member who pushed the copy the venue
-accepted first, and one with no member takes effect only from a segment the
-venue wrote itself. Versions of a concept in two projects are ordered by when
+accepted first, and a governed operation with no member behind it takes
+effect only through a judgement admission recorded for it. Versions of a concept in two projects are ordered by when
 the venue accepted them, never by the ids a client chose. Pushing needs a
 permission that writes to the project; a member who can only view it pushes
 nothing. The gate judges a write by the principal that made it, so an
@@ -612,10 +631,9 @@ across the workspace. A write is checked against the rows, recorded
 `voicelog.Log` writes the rows and their versions. A profile's row is the
 newest version, in accepted order, that the gate admitted; a write by someone
 who may not manage voice in every bound project stands as a suggestion. A
-profile the rows hold that no log records, whether kept from before profile
-ids were slugs or written while a project of the workspace was unbound, is
-seeded into each bound project's log as the venue's own write before the rows
-are first replaced.
+profile the rows hold that no admitted operation records, whether kept from
+before profile ids were slugs or written while a project of the workspace was
+unbound, is dropped when the rows are brought to the logs.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
 from the log (`projector.SettingsAsOf`). Pinned collections are settings, and

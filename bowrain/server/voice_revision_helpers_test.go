@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"strings"
 	"testing"
 	"time"
@@ -76,11 +77,11 @@ func createVoiceProfile(t *testing.T, s *Server, p *coreprofile.VoiceProfile) {
 	p.ID = res.Profile.ID
 }
 
-// updateVoiceProfileAt writes p as a write made before the ledger recorded
-// voice writes. Where the workspace's rows are what its projects' logs fold to,
-// it is a voice.write in a segment of the server's own in each bound project's
-// log, with no edit record. Otherwise it writes the row on its current
-// revision.
+// updateVoiceProfileAt writes p as a write no edit record names: a profile
+// put a member who manages voice profiles pushed with nothing beside it.
+// Where the workspace's rows are what its projects' logs fold to, it is a
+// voice.write admitted to each bound project's log as that member's.
+// Otherwise it writes the row on its current revision.
 func updateVoiceProfileAt(ctx context.Context, t *testing.T, s *Server, p *coreprofile.VoiceProfile) error {
 	t.Helper()
 	vs, vok := s.VoiceStore.(*bvoice.PostgresVoiceStore)
@@ -91,18 +92,22 @@ func updateVoiceProfileAt(ctx context.Context, t *testing.T, s *Server, p *corep
 		if projected {
 			projects, err := cs.LedgerReadsOn(cs.DB()).WorkspaceProjects(ctx, p.Scope)
 			require.NoError(t, err)
+			writer := principal.Principal{Kind: principal.Person, UserID: "voice-writer", WorkspaceID: p.Scope,
+				Project: platauth.PermAll, Workspace: platauth.PermAll}
 			put := coreprofile.Authored(p)
 			put.ID = coreprofile.Slug(p.Name)
 			at := time.Now()
+			var parts []admission.Part
 			for _, proj := range projects {
 				op, err := projector.VoiceWrite(workspace.ProjectKey(proj.Key), at, projector.Origin{By: "test"}, []*coreprofile.VoiceProfile{put}, nil)
 				require.NoError(t, err)
 				op.ID = workspace.NewOpID(at, "")
-				data, err := workspace.EncodeSegment([]workspace.Op{op})
-				require.NoError(t, err)
-				require.NoError(t, cs.PutContextObjects(ctx, proj.ID, platstore.ServerPusher(),
-					[]platstore.ContextObject{{Name: workspace.SegmentName(voicewrite.Writer, op.ID), Data: data}}))
+				parts = append(parts, admission.Part{Project: admission.Project{ID: proj.ID, Key: workspace.ProjectKey(proj.Key)}, Batch: admission.Batch{Ops: []workspace.Op{op}, Answer: true}})
 			}
+			require.NoError(t, cs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+				_, err := admission.AdmitAnswer(ctx, tx, writer, parts)
+				return err
+			}))
 			return s.materializeVoice(ctx, p.Scope)
 		}
 	}

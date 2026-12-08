@@ -161,3 +161,29 @@ func TestProjectPermissions_CarriedPrincipal(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, perm.Has(platauth.PermManageTerms), "another stamp is resolved, not answered from the carried principal")
 }
+
+// A claim token brings its project's content and governs nothing: it holds no
+// permission that manages terms, voice profiles, content memory, the project
+// or its members, and none anywhere but the project it claims. Its stamp
+// names the claim; the system's stamp is the server's mark.
+func TestClaimAndSystemPrincipals(t *testing.T) {
+	c := principal.ClaimOf("p-1")
+	assert.Equal(t, principal.Claim, c.Kind)
+	assert.Empty(t, c.UserID)
+	for _, perm := range []platauth.Permission{
+		platauth.PermManageTerms, platauth.PermManageVoice, platauth.PermManageMemory,
+		platauth.PermManageProject, platauth.PermManageMembers, platauth.PermReview,
+		platauth.PermManageConnectors, platauth.PermManageAutomation,
+	} {
+		assert.False(t, c.At("p-1").Has(perm), "a claim holds no %v", perm)
+	}
+	assert.True(t, c.At("p-1").Has(platauth.PermManageFiles), "a claim brings the project's content")
+	assert.Zero(t, c.At(""), "a claim holds nothing on the workspace")
+	assert.Zero(t, c.At("p-2"), "a claim holds nothing on another project")
+	assert.Equal(t, platstore.Pusher{Claim: "p-1"}, c.Pusher())
+
+	s := principal.SystemOf("p-1")
+	assert.Equal(t, principal.System, s.Kind)
+	assert.Zero(t, s.At("p-1"), "the system holds no permission")
+	assert.Equal(t, platstore.ServerPusher(), s.Pusher())
+}

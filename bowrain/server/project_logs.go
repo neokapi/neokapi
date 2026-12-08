@@ -14,10 +14,11 @@ import (
 // (platstore.MintContextKey, the store's first segment). A project created
 // before that holds neither, so the terms and voice its workspace writes have
 // no log to live in. openProjectLogs gives each such project its key and its
-// first segment, once, and then brings each workspace it touched to its logs,
-// seeding what the rows hold that no log does (termslog and voicelog
-// MaterializeStore). A project already bound is left alone, so running it
-// again does nothing.
+// first segment, once, and then brings each workspace it touched to its logs
+// (termslog and voicelog MaterializeStore). A row no admitted operation
+// accounts for is dropped, never recorded as the server's: it comes back
+// through a write admission judges, such as a manager's push. A project
+// already bound is left alone, so running it again does nothing.
 
 // openProjectLogsTimeout bounds the startup pass.
 const openProjectLogsTimeout = 5 * time.Minute
@@ -84,9 +85,10 @@ func (s *Server) bindProjects(ctx context.Context, cs *bstore.PostgresStore, unb
 	return workspaces, nil
 }
 
-// materializeWorkspaceLogs brings a workspace's terms and voice rows to its
-// projects' logs, seeding what the rows hold and no log does. A workspace
-// whose rows cannot be accounted for is logged and keeps its rows.
+// materializeWorkspaceLogs brings a workspace's terms and voice rows to what
+// the admitted operations of its projects' logs fold to, and drops every row
+// they give no account of. A failure is logged and leaves the rows as they
+// are.
 func (s *Server) materializeWorkspaceLogs(ctx context.Context, wsID string) {
 	if slug := s.workspaceSlug(ctx, "", wsID); slug != "" {
 		tb, rec, ok, err := s.workspaceTermsLog(ctx, slug)

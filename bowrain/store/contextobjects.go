@@ -108,7 +108,7 @@ func putContextObjectsTx(ctx context.Context, tx Runner, projectID string, pushe
 		if err := storeutil.CheckContextObject(obj.Name, obj.Data); err != nil {
 			return 0, err
 		}
-		if err := storeutil.CheckPusher(obj.Name, pushedBy); err != nil {
+		if err := storeutil.CheckPusher(obj.Name, obj.Data, pushedBy); err != nil {
 			return 0, err
 		}
 	}

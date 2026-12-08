@@ -293,3 +293,80 @@ func TestReadCommitBody_FollowsTheBytesRead(t *testing.T) {
 	}
 	assert.Less(t, float64(honest)/float64(len(large)), honestBound)
 }
+
+// A commit of context alone needs no manage_files, so every member of the
+// head that is not listed as context counts as content: a member added to the
+// head later included, until someone lists it. Each member is set alone to a
+// value that is not its zero and the commit is classified.
+func TestPushCarriesContent_EveryHeadFieldIsClassified(t *testing.T) {
+	head := reflect.TypeFor[pushCommitHead]()
+	fields := map[string]bool{}
+	for i := range head.NumField() {
+		f := head.Field(i)
+		fields[f.Name] = true
+		t.Run(f.Name, func(t *testing.T) {
+			m := &pushCommitManifest{}
+			v := reflect.ValueOf(&m.pushCommitHead).Elem().Field(i)
+			fillNonZero(t, v)
+			require.True(t, carries(v), "%s: the filled value reads as empty", f.Name)
+			assert.Equal(t, !contextHeadFields[f.Name], pushCarriesContent(m, nil),
+				"%s: a commit carrying only it is content unless contextHeadFields lists it", f.Name)
+		})
+	}
+	for name := range contextHeadFields {
+		assert.True(t, fields[name], "contextHeadFields lists %s, which pushCommitHead does not hold", name)
+	}
+	assert.False(t, pushCarriesContent(&pushCommitManifest{}, nil), "an empty commit carries nothing")
+}
+
+// Every passed-through part but the context ledger is content.
+func TestPushCarriesContent_EveryPartButTheLedgerIsContent(t *testing.T) {
+	for _, key := range pushPassthroughKeys {
+		got := pushCarriesContent(&pushCommitManifest{}, pushParts{key: []byte(`[1]`)})
+		assert.Equal(t, !contextParts[key], got, "part %s", key)
+		assert.False(t, pushCarriesContent(&pushCommitManifest{}, pushParts{key: []byte(`null`)}), "an empty part %s carries nothing", key)
+	}
+	assert.True(t, pushCarriesContent(&pushCommitManifest{}, pushParts{"a_part_added_later": []byte(`{"a":1}`)}),
+		"a part nobody listed is content")
+}
+
+// fillNonZero sets v to a value that is not its zero.
+func fillNonZero(t *testing.T, v reflect.Value) {
+	t.Helper()
+	if v.Type() == reflect.TypeFor[json.RawMessage]() {
+		v.SetBytes([]byte(`{"a":1}`))
+		return
+	}
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString("x")
+	case reflect.Bool:
+		v.SetBool(true)
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		v.SetInt(1)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		v.SetUint(1)
+	case reflect.Float32, reflect.Float64:
+		v.SetFloat(1)
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+	case reflect.Map:
+		m := reflect.MakeMap(v.Type())
+		key := reflect.New(v.Type().Key()).Elem()
+		fillNonZero(t, key)
+		m.SetMapIndex(key, reflect.New(v.Type().Elem()).Elem())
+		v.Set(m)
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+	case reflect.Struct:
+		for _, field := range v.Fields() {
+			if field.CanSet() {
+				fillNonZero(t, field)
+				return
+			}
+		}
+		t.Fatalf("no settable member of %s", v.Type())
+	default:
+		t.Fatalf("fillNonZero does not set a %s", v.Kind())
+	}
+}
