@@ -39,7 +39,7 @@ parameters:
     help: |
       Når dette er aktivert (standard), trekkes tekst i topp- og bunntekster
       i Word-dokumenter ut. Deaktiver dette for å la topp- og bunntekster stå uoversatt.
-    values: "`true` / `false` (standard: `true`)"
+    values: "`true` / `false` (standard `true`)"
   translate_footnotes:
     description: Trekk ut fotnoter og sluttnoter.
     help: |
@@ -67,7 +67,7 @@ parameters:
       §17.13.5.13) fjernes helt, og rader merket med
       `<w:trPr><w:ins/>` (§17.13.5.16) beholdes. Deaktiver dette for å trekke ut
       dokumentet slik det ble skrevet, med revisjonsmerkingen intakt.
-    values: "`true` / `false` (standard `true`)"
+    values: "`true` / `false` (standard: `true`)"
   # ── Excel options ─────────────────────────────────────────────────
   translate_shared_strings:
     description: Hent ut delte strenger fra Excel-arbeidsbøker.
@@ -152,7 +152,7 @@ parameters:
       Når dette er aktivert, trekkes `<w:tab/>`-elementer ut som faktiske
       tabulatortegn i teksten. Når det er deaktivert (som standard),
       representeres de som plassholderområder i teksten.
-    values: "`true` / `false` (standard `false`)"
+    values: "`true` / `false` (standard: `false`)"
   ignore_soft_hyphen_tag:
     description: Ignorer tagger for myk bindestrek i dokumentet.
     help: |
@@ -260,7 +260,7 @@ parameters:
     description: Erstatt Unicode-linjeskilletegnet (U+2028) i utdataene.
     help: |
       Når dette er aktivert, erstattes Unicode-linjeskilletegnet (U+2028) i utdataene med `line_separator_replacement`. Når det er deaktivert (standard), beholdes tegnet som det er.
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` / `false` (standard `false`)"
   line_separator_replacement:
     description: Erstatningsstrengen for linjeskilletegn.
     help: |

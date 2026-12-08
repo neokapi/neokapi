@@ -69,6 +69,32 @@ function codeBg(colors: TagColorScheme): string {
   return colors.bg.replace(/[\d.]+\)$/, "0.2)");
 }
 
+/**
+ * The indices of the tag segments whose other half is in the sequence: an
+ * opening with a later closing of the same id, and that closing. Only a matched
+ * pair formats the text between its halves. A half on its own (a draft that
+ * wrote one tag form for another) is drawn as a pill, so it neither tints every
+ * word after it nor disappears.
+ */
+function matchedTagSegments(segments: ReturnType<typeof runsToSegments>): Set<number> {
+  const matched = new Set<number>();
+  const open = new Map<string, number[]>();
+  segments.forEach((seg, i) => {
+    if (seg.type === "text") return;
+    const span = seg.spanInfo;
+    if (span.span_type === "opening") {
+      open.set(span.id, [...(open.get(span.id) ?? []), i]);
+    } else if (span.span_type === "closing") {
+      const opening = open.get(span.id)?.pop();
+      if (opening !== undefined) {
+        matched.add(opening);
+        matched.add(i);
+      }
+    }
+  });
+  return matched;
+}
+
 interface StackEntry {
   span: SpanInfo;
   style: React.CSSProperties;
@@ -105,6 +131,7 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
   const rendered = useMemo(() => {
     const elements: React.ReactNode[] = [];
     const stack: StackEntry[] = [];
+    const paired = matchedTagSegments(segments);
     // Running code-point offset into the plain text, for the entity marks.
     let plainOffset = 0;
 
@@ -155,10 +182,10 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
         const span = seg.spanInfo;
         const colors = tagColors(span);
 
-        if (span.span_type === "opening") {
+        if (span.span_type === "opening" && paired.has(i)) {
           stack.push({ span, style: spanStyle(span.type), colors });
           // No visible element — formatting applied to enclosed text
-        } else if (span.span_type === "closing") {
+        } else if (span.span_type === "closing" && paired.has(i)) {
           // Pop matching entry
           for (let j = stack.length - 1; j >= 0; j--) {
             if (stack[j].span.id === span.id) {

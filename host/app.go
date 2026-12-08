@@ -230,6 +230,10 @@ type App struct {
 	// the chain being built will process (host/reviewfeedback.go), handed to
 	// its drafting and recycle steps; nil when no unit carries any.
 	flowReviewFeedback tool.ReviewFeedback
+	// flowRedraft names the one unit (tool.FeedbackUnitKey) a person asked to
+	// have drafted again (host/redraft.go), handed to the chain's drafting
+	// step with the review feedback; empty for an ordinary run.
+	flowRedraft string
 	// reviewFeedbackMTNoted is set once a run has said that machine
 	// translation is sent no review feedback.
 	reviewFeedbackMTNoted bool

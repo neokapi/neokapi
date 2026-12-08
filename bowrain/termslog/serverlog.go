@@ -41,6 +41,9 @@ type Gate struct {
 	// Workspace resolves a member's permissions on the workspace, which a
 	// widening needs, since it lands in every project.
 	Workspace WorkspacePermissions
+	// Principals resolves the principal a write's stamp names, which
+	// admission judges a write by when its context carries none.
+	Principals Principals
 	// Unguarded is the gate of a server with no members to resolve
 	// permissions for (no auth store): the route that accepted a write is all
 	// the authority there is, so a person's write is admitted. A tool's
@@ -69,7 +72,7 @@ func gated(kind string) bool {
 // operations pass as they are.
 //
 // The gate judges an operation once, when the server accepts it, and records
-// the judgement (ReadJudged) and each refusal as a verdict (RecordVerdicts).
+// the judgement (ReadJudged) and each refusal as a verdict (admission.Admit).
 // Admit reads those records and resolves no permission, so a later change of
 // role never changes what an earlier operation did. It fails closed: a
 // governed operation takes effect only once a judgement names it and no
@@ -85,6 +88,7 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 	}
 	demoted := workspace.Demoted(verdicts)
 	pending := map[string]workspace.Op{}
+	resolved := map[string]bool{}
 	var order []string
 	for _, e := range entries {
 		if e.Op.Kind == workspace.OpGateVerdict {
@@ -108,12 +112,20 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 		admitted = append(admitted, e)
 		if cause, ok := resolves(e.Op); ok {
 			delete(pending, cause)
+			resolved[cause] = true
 		}
 	}
 	for _, id := range order {
-		if op, ok := pending[id]; ok {
-			suggestions = append(suggestions, op)
+		op, ok := pending[id]
+		if !ok {
+			continue
 		}
+		// A keep or a drop that waits as a suggestion of its own is moot once
+		// a person decided the suggestion it names.
+		if cause, ok := resolves(op); ok && resolved[cause] {
+			continue
+		}
+		suggestions = append(suggestions, op)
 	}
 	return admitted, suggestions
 }

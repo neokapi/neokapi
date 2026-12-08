@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/contextgraph"
 	"github.com/neokapi/neokapi/core/model"
@@ -45,6 +46,16 @@ const (
 	// KindVersion is a previous answer the content memory holds for a block.
 	// It is listed on a block's page and is not a node to step to.
 	KindVersion Kind = "version"
+	// KindRule is one rule of a voice profile, listed on the voice's page.
+	KindRule Kind = "rule"
+	// KindOperation is one context operation, listed on a voice's page.
+	KindOperation Kind = "operation"
+	// KindPeriod is the kind of a time strip's tile: a period, named by its
+	// first day, which opens the feed for that period.
+	KindPeriod Kind = "period"
+	// KindCoordinate is the kind of a map tile that holds one value of an
+	// axis.
+	KindCoordinate Kind = "coordinate"
 )
 
 // Ref names one node: its kind and its id within the project. It is written
@@ -110,8 +121,10 @@ type Item struct {
 	// Weight is how strongly the item relates: occurrences of a term, terms
 	// shared with a block, matched words, blocks in a collection.
 	Weight int `json:"weight,omitempty"`
-	// At is when a decision was recorded.
+	// At is when a decision or an operation was recorded.
 	At *time.Time `json:"at,omitempty"`
+	// Actor is who recorded an operation.
+	Actor string `json:"actor,omitempty"`
 }
 
 // Shelf is one kind of connection from a node, with how many there are and a
@@ -132,7 +145,14 @@ type Shelf struct {
 	Items  []Item `json:"items"`
 	// Note says what limits the shelf, when something does.
 	Note string `json:"note,omitempty"`
+	// Empty says why a shelf with no items has none, when the venue knows a
+	// reason other than that nothing matched: EmptyNoTerms.
+	Empty string `json:"empty,omitempty"`
 }
+
+// EmptyNoTerms marks a uses_term shelf that is empty because the terms store
+// holds no concept, so there was no term for the block to use.
+const EmptyNoTerms = "no_terms"
 
 // Placement is where one collection sits: the point its content resolves to
 // and the voice bound there. A venue resolves it from what it holds (the
@@ -253,6 +273,9 @@ type Sources struct {
 	Scope contextgraph.Scope
 	// Graph is the context graph, read for term uses and decisions.
 	Graph contextgraph.EdgeReader
+	// Terms counts the concepts the project's terms store holds, so a block
+	// with no term uses says whether there was any term to use.
+	Terms TermsCounter
 	// Blocks is the block store. Navigation needs blockstore.Catalog for
 	// counts, pages and reading one block by its key, and
 	// blockstore.TextSearcher for similar wording.
@@ -263,6 +286,9 @@ type Sources struct {
 	Decisions DecisionIndex
 	// Health counts stale approvals and blocks awaiting review per file.
 	Health HealthIndex
+	// HealthUnavailable says why a venue that grades decisions cannot grade
+	// them now, when Health is nil for that reason.
+	HealthUnavailable string
 	// Governance resolves the governing context before and after a proposed
 	// change, for impact.
 	Governance GovernanceResolver
@@ -292,12 +318,56 @@ type Sources struct {
 	// OverLimits counts the blocks over a limit per file, as the venue last
 	// checked them, for the map.
 	OverLimits OverLimitIndex
+	// Coordinates resolves the point each file sits at, for the map's
+	// slices. A venue that holds no governance leaves it nil, and a file then
+	// sits where its collection's placement puts it.
+	Coordinates CoordinateResolver
+	// CoordinateIndex is the venue's per-file coordinates table, which a
+	// slice reads when it was filled under the governance Coordinates names.
+	CoordinateIndex CoordinateIndex
+	// Axes is the project's typed axes, which a slice's filters compare
+	// values by. The zero space compares every value by equality.
+	Axes axis.Space
+	// TermUses tallies the term uses per concept, for the terms lens.
+	TermUses TermUseIndex
+	// Concepts reads a concept from the terms store, for the terms lens's
+	// labels and statuses.
+	Concepts ConceptReader
+	// DecisionTallies counts decisions per person or day, for the people and
+	// time lenses.
+	DecisionTallies DecisionTallyIndex
+	// Reviews counts the reviews waiting on each person. A venue that
+	// assigns no reviews leaves it nil.
+	Reviews ReviewQueueIndex
+	// FileChecks reads the last check of each file, for the voices lens and
+	// a voice's findings.
+	FileChecks FileCheckIndex
+	// Pushes counts pushes per day, for the time lens.
+	Pushes PushIndex
+	// Voices reads a voice profile, for a voice's rules.
+	Voices VoiceReader
 	// Venue names the venue in notes: "this project", "the server".
 	Venue string
 }
 
+// TermsCounter counts the concepts a terms store holds.
+type TermsCounter interface {
+	Count(ctx context.Context) (int, error)
+}
+
 // ErrNotFound is returned when the node a question starts at does not exist.
 var ErrNotFound = errors.New("contextnav: no such node")
+
+// RequestError is a question the caller asked wrongly, such as a slice by a
+// name that is not an axis. A venue answers it as the caller's mistake
+// rather than its own failure.
+type RequestError struct{ Msg string }
+
+func (e *RequestError) Error() string { return e.Msg }
+
+func badRequest(format string, args ...any) error {
+	return &RequestError{Msg: fmt.Sprintf(format, args...)}
+}
 
 // catalog returns the block store's catalog, or nil.
 func (s Sources) catalog() blockstore.Catalog {
@@ -337,14 +407,24 @@ func (s Sources) collectionsAt(point string) []string {
 // blockByKey reads one block by its content key through the catalog, with the
 // collection it is stored under.
 func blockByKey(ctx context.Context, cat blockstore.Catalog, key string) (*blockstore.Block, string, error) {
-	listed, _, err := cat.ListBlocks(ctx, blockstore.ListQuery{Hashes: []string{key}, Limit: 1})
+	l, err := listedByKey(ctx, cat, key)
 	if err != nil {
 		return nil, "", err
 	}
-	if len(listed) == 0 {
-		return nil, "", fmt.Errorf("%w: block %s", ErrNotFound, key)
+	return l.Block, l.Collection, nil
+}
+
+// listedByKey is blockByKey with the unit key the store indexed the block by
+// (blockstore.Listed.UnitOf), which is the key a decision names it with.
+func listedByKey(ctx context.Context, cat blockstore.Catalog, key string) (blockstore.Listed, error) {
+	listed, _, err := cat.ListBlocks(ctx, blockstore.ListQuery{Hashes: []string{key}, Limit: 1})
+	if err != nil {
+		return blockstore.Listed{}, err
 	}
-	return listed[0].Block, listed[0].Collection, nil
+	if len(listed) == 0 {
+		return blockstore.Listed{}, fmt.Errorf("%w: block %s", ErrNotFound, key)
+	}
+	return listed[0], nil
 }
 
 // blockItem describes a block for a list. collection is the collection the

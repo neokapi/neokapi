@@ -86,6 +86,14 @@ function fakeBackend(over: Partial<ContextBackend> = {}): ContextBackend {
       content: [{ hash: "h1", document: "docs/help/billing.json", locale: "", text: "Sign in" }],
     }),
     options: vi.fn().mockResolvedValue([{ value: "Docs" }, { value: "App" }]),
+    map: vi.fn().mockResolvedValue({
+      by: "axis",
+      group_by: "channel",
+      tiles: [],
+      blocks: 0,
+      unavailable: [],
+      notes: [],
+    }),
     ...over,
   };
 }
@@ -187,6 +195,31 @@ describe("createLocalContextSource", () => {
     });
     const answer = await createLocalContextSource(TAB, backend).search!("x", { scope: SCOPE });
     expect(answer.groups).toEqual([]);
+  });
+
+  it("asks the host's map summary for the points, a zoomed point and a slice", async () => {
+    const backend = fakeBackend();
+    const source = createLocalContextSource(TAB, backend);
+    await source.map!();
+    expect(backend.map).toHaveBeenLastCalledWith(TAB, {});
+    await source.map!({ point: "support/docs", by: "kind" });
+    expect(backend.map).toHaveBeenLastCalledWith(TAB, {
+      point: "support/docs",
+      zoom: true,
+      by: "kind",
+    });
+    const answer = await source.mapSlice!({
+      groupBy: "channel",
+      where: [
+        { axis: "brand", value: "northsea" },
+        { axis: "market", value: "" },
+      ],
+    });
+    expect(backend.map).toHaveBeenLastCalledWith(TAB, {
+      group_by: "channel",
+      where: ["brand=northsea", "market="],
+    });
+    expect(answer.group_by).toBe("channel");
   });
 
   it("reports an absent Wails runtime rather than answering empty", async () => {

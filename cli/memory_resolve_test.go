@@ -190,7 +190,6 @@ func lookupText(ctx context.Context, p corememory.Provider, text string, source,
 		Text:     text,
 		Source:   source,
 		Target:   target,
-		MinScore: 100,
 		Verbatim: true,
 	})
 	if !ok {

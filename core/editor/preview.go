@@ -128,6 +128,7 @@ const previewScript = `
         el.classList.add('kat-selected');
         const wrapper = el.closest('p,div,li,h1,h2,h3,h4,h5,h6,td,th,blockquote') || el;
         wrapper.classList.add('kat-active-line');
+        if (e.data.reveal) el.scrollIntoView({ block: 'center' });
       }
     }
     if (e.data?.type === 'kat-update-block') {

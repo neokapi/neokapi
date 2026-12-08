@@ -219,8 +219,13 @@ func TestContextMap(t *testing.T) {
 	assert.Equal(t, 4, byPoint["support/docs"].Blocks)
 	assert.Equal(t, 3, byPoint[""].Blocks, "the app catalog's three strings sit at the project default")
 	assert.Equal(t, 7, m.Blocks)
-	assert.Nil(t, byPoint["support/docs"].Health.Stale, "the local project does not grade decisions per file yet")
-	assert.NotEmpty(t, m.Unavailable, "and says so")
+	require.NotNil(t, byPoint["support/docs"].Health.Stale, "the local project grades its decisions per file")
+	assert.Zero(t, *byPoint["support/docs"].Health.Stale, "the fixture records no decision")
+	require.NotNil(t, byPoint["support/docs"].Health.AwaitingReview)
+	assert.Zero(t, *byPoint["support/docs"].Health.AwaitingReview)
+	for _, u := range m.Unavailable {
+		assert.NotContains(t, u, "stale", "only the measures the project cannot give are listed")
+	}
 
 	zoom, err := a.ContextMap(t.Context(), cmd, contextnav.MapRequest{Zoom: true, Point: "support/docs"})
 	require.NoError(t, err)
@@ -258,4 +263,32 @@ func TestContextNavOverMCPIsTheHostAnswer(t *testing.T) {
 
 func mcpCall(name string, args map[string]any) *mcp.CallToolParams {
 	return &mcp.CallToolParams{Name: name, Arguments: args}
+}
+
+// A block with no term uses says why: either no term matched its text, or the
+// project's terms store holds no concept at all. The server answers alike
+// (bowrain/server TestContextNeighbours_ABlockPageListsTermsAddedAfterThePush).
+func TestContextNeighboursOfABlockSayWhyNoTermIsListed(t *testing.T) {
+	a, p, cmd := navFixture(t)
+	key := blockKeyOf(t, a, cmd, "docs/legacy.md", "Legacy")
+
+	ans, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: key}})
+	require.NoError(t, err)
+	terms := shelf(t, ans.Shelves, "uses_term")
+	assert.Empty(t, terms.Items)
+	assert.Empty(t, terms.Empty, "the store holds terms; none is in the heading")
+
+	db, err := a.ProjectDB(t.Context(), filepath.Dir(p.Recipe))
+	require.NoError(t, err)
+	concepts, err := db.Terms().Concepts(t.Context())
+	require.NoError(t, err)
+	require.NotEmpty(t, concepts)
+	for _, c := range concepts {
+		require.NoError(t, db.Terms().DeleteConcept(t.Context(), c.ID))
+	}
+	ans, err = a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: key}})
+	require.NoError(t, err)
+	terms = shelf(t, ans.Shelves, "uses_term")
+	assert.Empty(t, terms.Items)
+	assert.Equal(t, contextnav.EmptyNoTerms, terms.Empty, "a store with no concept is not a block with no match")
 }

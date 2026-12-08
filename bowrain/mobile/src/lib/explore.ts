@@ -12,10 +12,16 @@ import type {
   SimilarMode,
 } from "@neokapi/bowrain-client";
 import { parseRef, refString, tileTone } from "@neokapi/context-explorer/explore/model.ts";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { router } from "expo-router";
 
 import { useAuth } from "./auth";
+import { filterKey, PROBE_AXIS, readMap, type SliceFilter } from "./slice";
 
 export { parseRef, refString };
 
@@ -23,6 +29,9 @@ export { parseRef, refString };
 export const exploreKeys = {
   map: (s: ProjectScope, point?: string, by?: string) =>
     ["explore-map", s.workspace, s.project, point ?? null, by ?? null] as const,
+  /** A slice: the axis grouped by ("" before the answer names one) and the filters. */
+  slice: (s: ProjectScope, groupBy: string, where: string) =>
+    ["explore-map", s.workspace, s.project, "slice", groupBy, where] as const,
   node: (s: ProjectScope, ref: string) => ["explore-node", s.workspace, s.project, ref] as const,
   shelf: (s: ProjectScope, ref: string, relation: string) =>
     ["explore-shelf", s.workspace, s.project, ref, relation] as const,
@@ -44,6 +53,29 @@ export function useExploreMap(scope: ProjectScope, point?: string) {
   return useQuery({
     queryKey: exploreKeys.map(scope, point, by),
     queryFn: ({ signal }) => client.with({ signal }).contextMap(scope, { point, by }),
+  });
+}
+
+/**
+ * The project map grouped by one axis within the filters. Without a chosen
+ * axis it asks by collection, which every project has, and the answer names
+ * the axes to choose from. The previous slice stays on screen while the next
+ * loads. `select` reads the cached answer defensively, because the persisted
+ * cache can hold a shape an earlier version of the app wrote.
+ */
+export function useExploreSlice(
+  scope: ProjectScope,
+  groupBy: string | undefined,
+  filters: readonly SliceFilter[],
+) {
+  const { client } = useAuth();
+  const where = filters.map(({ axis, value }) => ({ axis, value }));
+  return useQuery({
+    queryKey: exploreKeys.slice(scope, groupBy ?? "", filterKey(where)),
+    queryFn: ({ signal }) =>
+      client.with({ signal }).contextMap(scope, { groupBy: groupBy ?? PROBE_AXIS, where }),
+    select: readMap,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -180,6 +212,8 @@ const LOOK_ORDER = ["over_limit", "stale", "awaiting_review"] as const;
  * first and then by how many blocks it holds.
  */
 export function needsALook(map: MapSummary | undefined): MapTile[] {
+  // In a slice the tiles are the values of the axis within the filters, so
+  // the shelf lists what needs a look in the slice on screen.
   const tiles = (map?.tiles ?? []).filter((t) =>
     (LOOK_ORDER as readonly string[]).includes(tileTone(t)),
   );

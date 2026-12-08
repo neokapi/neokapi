@@ -39,13 +39,23 @@ func TestStepConfigError(t *testing.T) {
 
 func TestStepConfigErrorRefusesCamelCaseKeys(t *testing.T) {
 	const at, keys = "flows.translate.steps[1]", "flows.translate.steps[1].config"
-	require.EqualError(t, StepConfigError("recycle", map[string]any{"fill_target": true, "fillTargetThreshold": 100}, at, keys),
-		keys+": fillTargetThreshold is now fill_target_threshold")
+	require.EqualError(t, StepConfigError("recycle", map[string]any{"fill_target": true, "fillIfTargetIsEmpty": true}, at, keys),
+		keys+": fillIfTargetIsEmpty is now fill_if_target_is_empty")
 	require.EqualError(t, StepConfigError("qa", map[string]any{"mode": "rules", "checkDoubleSpaces": false}, at, keys),
 		keys+": checkDoubleSpaces is now check_double_spaces")
 	require.EqualError(t, StepConfigError("remove-target", map[string]any{"textUnitIDs": []any{"a"}}, at, keys),
 		keys+": textUnitIDs is now text_unit_ids")
 	require.EqualError(t, StepConfigError("search-replace", map[string]any{"regEx": true}, at, keys),
 		keys+": regEx is now regex")
-	require.NoError(t, StepConfigError("recycle", map[string]any{"fill_target_threshold": 100}, at, keys))
+	require.NoError(t, StepConfigError("recycle", map[string]any{"fill_if_target_is_empty": true}, at, keys))
+}
+
+func TestStepConfigErrorRefusesRetiredRecycleThresholds(t *testing.T) {
+	const at, keys = "flows.translate.steps[0]", "flows.translate.steps[0].config"
+	for _, k := range []string{"fuzzy_threshold", "fill_target_threshold"} {
+		require.EqualError(t, StepConfigError("recycle", map[string]any{"fill_target": true, k: 100}, at, keys),
+			keys+"."+k+" is retired: recycle fills only an exact match or a cosmetic edit of an approved source, whatever it scores. Remove the key")
+	}
+	require.NoError(t, StepConfigError("translate", map[string]any{"fuzzy_threshold": 100}, at, keys),
+		"only recycle's config is held to these keys")
 }

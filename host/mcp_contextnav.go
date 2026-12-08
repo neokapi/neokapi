@@ -5,10 +5,15 @@ package host
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
+	"sync"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // The navigation questions over MCP (C-06). Each tool wraps the host function
@@ -18,9 +23,25 @@ import (
 
 func init() { RegisterMCPToolFactory(registerContextNavMCPTools) }
 
+// neighboursOutputSchema declares context_neighbours' result. It is the
+// answer's inferred schema, with a run of the block's content declared as an
+// object: a plural or select run holds runs of its own, which inference
+// cannot spell out.
+var neighboursOutputSchema = sync.OnceValue(func() *jsonschema.Schema {
+	s, err := jsonschema.For[contextnav.NeighboursAnswer](&jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{
+		reflect.TypeFor[model.Run](): {Type: "object",
+			Description: "one run of the content model: text, ph, pcOpen, pcClose, sub, plural or select"},
+	}})
+	if err != nil {
+		panic(fmt.Sprintf("context_neighbours output schema: %v", err))
+	}
+	return s
+})
+
 func registerContextNavMCPTools(server *mcp.Server, a *App) {
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "context_neighbours",
+		Name:         "context_neighbours",
+		OutputSchema: neighboursOutputSchema(),
 		Description: "Walk the project's context graph one step from a node. `node` is kind:id: " +
 			"block:<content key>, concept:<id> (or term:<id>), point:<profile/channel> (point: alone is the " +
 			"project default), collection:<name>, document:<path>, voice:<name>, decision:<document|unit|variant> " +
@@ -41,6 +62,17 @@ func registerContextNavMCPTools(server *mcp.Server, a *App) {
 			"health per point. Set `zoom` with `point` to lay one point out by document or by kind. A health " +
 			"measure the project cannot answer is named in `unavailable` rather than reported as zero.",
 	}, a.handleContextMap)
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "context_lens",
+		Description: "Summarise one kind of node of the project, within the same `where` filters context_map " +
+			"takes. `lens` is terms (concepts sized by the blocks that use them, shaded by the blocks that break " +
+			"the term and open suggestions; group_by status), voices (voice profiles sized by the blocks each " +
+			"governs, shaded by check findings, failing tone rules and suggestions), people (people, agents and " +
+			"tools sized by the decisions each recorded, shaded by reviews waiting on them and their suggestions; " +
+			"group_by kind) or time (a strip of days or weeks sized by operations, counted by kind). Each tile's " +
+			"`ref` opens with context_neighbours. A measure the project cannot answer is named in `unavailable`.",
+	}, a.handleContextLens)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "context_impact",
@@ -177,10 +209,12 @@ func (a *App) handleContextSimilar(ctx context.Context, _ *mcp.CallToolRequest, 
 }
 
 type contextMapInput struct {
-	Point   string `json:"point,omitempty" jsonschema:"the point to zoom into, written product/channel; empty is the project default"`
-	Zoom    bool   `json:"zoom,omitempty" jsonschema:"lay out one point instead of the whole project"`
-	By      string `json:"by,omitempty" jsonschema:"how a zoomed point is grouped: document (default) or kind"`
-	Project string `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+	Point   string   `json:"point,omitempty" jsonschema:"the point to zoom into, written product/channel; empty is the project default"`
+	Zoom    bool     `json:"zoom,omitempty" jsonschema:"lay out one point instead of the whole project"`
+	By      string   `json:"by,omitempty" jsonschema:"how a zoomed point is grouped: document (default) or kind"`
+	GroupBy string   `json:"group_by,omitempty" jsonschema:"slice the project's content by an axis instead: product, channel, a declared axis such as brand, mode or market, or collection; the answer's axes list every grouping the slice can take next, the per-document one included"`
+	Where   []string `json:"where,omitempty" jsonschema:"keep the content within each filter, written axis=value; on a geo or range axis a value keeps the values inside it, so market=nordics keeps no; axis= with no value keeps the content on no value of the axis"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
 }
 
 func (a *App) handleContextMap(ctx context.Context, _ *mcp.CallToolRequest, in contextMapInput) (*mcp.CallToolResult, *contextnav.MapSummary, error) {
@@ -188,26 +222,53 @@ func (a *App) handleContextMap(ctx context.Context, _ *mcp.CallToolRequest, in c
 	if err != nil {
 		return nil, nil, err
 	}
-	res, err := a.ContextMap(ctx, cmd, contextnav.MapRequest{Point: in.Point, Zoom: in.Zoom, By: contextnav.MapBy(in.By)})
+	req := contextnav.MapRequest{Point: in.Point, Zoom: in.Zoom, By: contextnav.MapBy(in.By), GroupBy: in.GroupBy}
+	for _, w := range in.Where {
+		f, ferr := contextnav.ParseAxisFilter(w)
+		if ferr != nil {
+			return nil, nil, ferr
+		}
+		req.Where = append(req.Where, f)
+	}
+	res, err := a.ContextMap(ctx, cmd, req)
 	if err != nil {
 		return nil, nil, err
 	}
 	return nil, res, nil
 }
 
-// blockKeyArg reads a block argument written as block:<key> or as the bare
-// key.
-func blockKeyArg(s string) (string, error) {
-	if ref, err := contextnav.ParseRef(s); err == nil {
-		if ref.Kind != contextnav.KindBlock {
-			return "", errors.New("name a block, as block:<content key>")
+type contextLensInput struct {
+	Lens    string   `json:"lens" jsonschema:"terms, voices, people or time"`
+	GroupBy string   `json:"group_by,omitempty" jsonschema:"terms: status; people: kind; empty lists the tiles ungrouped"`
+	Where   []string `json:"where,omitempty" jsonschema:"keep the content within each filter, written axis=value, as context_map takes them"`
+	Period  string   `json:"period,omitempty" jsonschema:"time: day (default) or week"`
+	Periods int      `json:"periods,omitempty" jsonschema:"time: how many periods the strip holds (default 14 days or 12 weeks, at most 92)"`
+	Limit   int      `json:"limit,omitempty" jsonschema:"the most tiles listed (default 60, at most 500)"`
+	Project string   `json:"project,omitempty" jsonschema:"the project this call acts on: its kapi.yaml recipe, its root directory, or any path inside it (default: the project the MCP server started in)"`
+}
+
+func (a *App) handleContextLens(ctx context.Context, _ *mcp.CallToolRequest, in contextLensInput) (*mcp.CallToolResult, *contextnav.LensSummary, error) {
+	lens, err := contextnav.ParseLens(in.Lens)
+	if err != nil {
+		return nil, nil, err
+	}
+	req := contextnav.LensRequest{Lens: lens, GroupBy: in.GroupBy, Period: in.Period, Periods: in.Periods, Limit: in.Limit}
+	for _, w := range in.Where {
+		f, ferr := contextnav.ParseAxisFilter(w)
+		if ferr != nil {
+			return nil, nil, ferr
 		}
-		return ref.ID, nil
+		req.Where = append(req.Where, f)
 	}
-	if s == "" {
-		return "", errors.New("name a block, as block:<content key>")
+	cmd, _, err := a.mcpCallCommand(ctx, "context-lens", in.Project)
+	if err != nil {
+		return nil, nil, err
 	}
-	return s, nil
+	res, err := a.ContextLens(ctx, cmd, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, res, nil
 }
 
 type contextImpactInput struct {

@@ -331,20 +331,33 @@ whose author lacks its need. A refused append writes nothing.
 A judgement is upgraded and never downgraded. An operation the log holds as
 a suggestion, sent again with the same bytes by a principal who may make it,
 takes effect: the venue records a verdict that reinstates it
-(`workspace.GateVerdictOf`) and an admitted marker. An operation in effect
-stays in effect whoever sends it again, and other bytes under a held id are
-refused.
+(`workspace.GateVerdictBy`) and an admitted marker. The verdict names the
+member who reinstated it, and the ledger shows that member as the one who
+decided the operation and the first pusher as the one who recorded it
+(`Record.RecordedBy`). An operation in effect stays in effect whoever sends
+it again, and other bytes under a held id are refused.
+
+An answer stands or falls together. The operations of one decision, such as
+keeping one side of a disagreement and dropping the other, and one write the
+venue records in several projects' logs, are one answer
+(`AdmitProject.Answer`, `admission.AdmitAnswer`). When any of them is beyond
+its principal's reach, every governed operation of the answer is a
+suggestion (`contextop.AsSuggestions`). A push carries many answers, and its
+operations are judged one by one.
 
 A venue runs it on a log transaction (`contextop.LogTx`: `Select` and `Put`).
 On the server, `admission.Admit` writes the segment, a verdict for each
 suggestion and a judgement for each admitted governed operation in one
-transaction, on PostgreSQL and SQLite alike. A push, the push worker and the
-server's context ledger append through it, judged by the request's
-principal; the push worker reads the principal the commit recorded. The
-terms and voice store writers record the same judgement on their own
-transaction (`termslog.RecordVerdicts`). A settings write its author may not
-make is a suggestion as well; a pinned collection, which governs nothing,
-belongs to the members who pin.
+transaction, on PostgreSQL and SQLite alike. A push, the push worker, the
+server's context ledger, and the terms and voice writers append through it,
+judged by the request's principal; the push worker reads the principal the
+commit recorded. Every append takes the workspace's lock first, before a
+store's own lock and before any project's, so two appends never wait on each
+other in opposite orders. A terms or voice write in a workspace whose rows
+are not yet folded from its projects' logs takes effect as it stands or not
+at all, so only a person who holds the store's permission makes one there. A
+settings write its author may not make is a suggestion as well; a pinned
+collection, which governs nothing, belongs to the members who pin.
 
 ### Effect reach
 
@@ -356,8 +369,9 @@ widening lands in the workspace and in every bound project. Admission reads
 the landing from the logs of the workspace, counting every operation they
 hold, so it never finds fewer projects than the write reaches. A touched
 concept or relation that no project holds, and that the write cannot create,
-refuses the write. An append that reaches beyond its project holds the
-workspace's lock while it reads and writes.
+refuses the write. The server records a terms write in the log of each bound
+project it reaches, and a removal only in the logs that hold what it removes.
+The workspace's lock holds while admission reads and writes.
 
 ### A reset goes back to an earlier point
 

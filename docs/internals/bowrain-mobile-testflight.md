@@ -20,8 +20,13 @@ The app's design is in [bowrain-mobile-review.md](bowrain-mobile-review.md).
   runtime version follows the `fingerprint` policy (see
   [Updates and new builds](#updates-and-new-builds)).
 - `bowrain/apps/web/public/.well-known/apple-app-site-association` lists the
-  app for `https://app.bowrain.cloud/auth/callback`. The web deploy uploads it
-  as `application/json`.
+  app for `https://app.bowrain.cloud/auth/callback` and for the Explore links,
+  `/<workspace>/context/explorer?project=…`, which the app opens on its own
+  page for the node (`src/app/+native-intent.tsx`). The file deploys with the
+  web app, which uploads it as `application/json`; iOS reads it again when an
+  app is installed or updated, and through Apple's CDN cache, so a change to
+  its paths needs no new build. Android declares no app links yet: an Explore
+  link opens the web there.
 
 ## Identifiers
 

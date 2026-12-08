@@ -301,17 +301,17 @@ func (a *App) applyReviewFeedback(toolName string, config map[string]any, cmd Co
 	if err := refuseConfiguredReviewFeedback(toolName, config); err != nil {
 		return nil, err
 	}
-	if len(a.flowReviewFeedback) == 0 || !reviewFeedbackTools[toolName] {
+	if (len(a.flowReviewFeedback) == 0 && a.flowRedraft == "") || !reviewFeedbackTools[toolName] {
 		return config, nil
 	}
 	out := make(map[string]any, len(config)+1)
 	maps.Copy(out, config)
-	grant := tool.ReviewFeedbackGrant{Units: a.flowReviewFeedback}
+	grant := tool.ReviewFeedbackGrant{Units: a.flowReviewFeedback, Redraft: a.flowRedraft}
 	if a.reviewRepeats != nil {
 		grant.Repeated = a.reviewRepeats.note
 	}
 	out[tool.ReviewFeedbackKey] = grant
-	if toolName == "translate" && !a.reviewFeedbackMTNoted && aitools.IsMTProvider(stringConfig(config, "provider")) && cmd != nil {
+	if toolName == "translate" && len(a.flowReviewFeedback) > 0 && !a.reviewFeedbackMTNoted && aitools.IsMTProvider(stringConfig(config, "provider")) && cmd != nil {
 		a.reviewFeedbackMTNoted = true
 		fmt.Fprintf(cmd.ErrOrStderr(), "Note: machine translation takes no instructions, so the reviewers' reasons and notes for %s are not sent to it; those units are drafted again without them.\n",
 			pluralUnit(len(a.flowReviewFeedback), "rejected unit", "rejected units"))

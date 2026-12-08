@@ -41,6 +41,11 @@ var CheckModes = []CheckMode{
 // any letter case; check_terminology is the recipe-style spelling.
 var retiredCheckKeys = []string{"checkTerminology", "check_terminology"}
 
+// retiredRecycleKeys are the score thresholds a recycle config once carried.
+// Recycle fills an exact match or a cosmetic edit of an approved source,
+// whatever it scores, and nothing else, so no score is left to set.
+var retiredRecycleKeys = []string{"fuzzy_threshold", "fill_target_threshold"}
+
 // StepConfigError reports the first key in a tool's config that a recipe or a
 // flow file may not carry, or nil. at names the step or preset, such as
 // `flows.review.steps[1]` or `defaults.tools.qa`, and keys is the key path of
@@ -51,9 +56,10 @@ var retiredCheckKeys = []string{"checkTerminology", "check_terminology"}
 // its snake_case spelling: `flows.translate.steps[1].config:
 // fillTargetThreshold is now fill_target_threshold`. No tool's config may
 // carry review_feedback (tool.ReviewFeedbackKey): kapi derives it from the
-// project's review decisions. Beyond that, only the qa tool has such keys.
-// A qa config refuses checkTerminology, which nothing reads, and a provider
-// without a mode, because mode alone selects the AI review.
+// project's review decisions. Beyond that, the qa and recycle tools have such
+// keys. A qa config refuses checkTerminology, which nothing reads, and a
+// provider without a mode, because mode alone selects the AI review. A recycle
+// config refuses the retired score thresholds.
 func StepConfigError(toolID ToolID, config map[string]any, at, keys string) error {
 	names := make([]string, 0, len(config))
 	for k := range config {
@@ -63,6 +69,13 @@ func StepConfigError(toolID ToolID, config map[string]any, at, keys string) erro
 	if _, set := config[tool.ReviewFeedbackKey]; set {
 		return fmt.Errorf("%s sets %s, which kapi sets itself from the project's review decisions. Remove %s from the recipe",
 			at, tool.ReviewFeedbackKey, tool.ReviewFeedbackKey)
+	}
+	if toolID == "recycle" {
+		for _, k := range names {
+			if slices.Contains(retiredRecycleKeys, k) {
+				return fmt.Errorf("%s.%s is retired: recycle fills only an exact match or a cosmetic edit of an approved source, whatever it scores. Remove the key", keys, k)
+			}
+		}
 	}
 	if toolID != "qa" {
 		return camelCaseKeyError(names, keys)

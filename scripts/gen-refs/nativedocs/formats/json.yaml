@@ -183,6 +183,7 @@ limitations:
 processingNotes:
   - String values become translatable blocks; objects, arrays, and non-string scalars form the surrounding non-translatable structure.
   - Note, ID, generic-metadata, and max-width rules attach to the next translatable block rather than producing content of their own.
+  - "A `maxwidth_rules` value with `maxwidth_size_unit: char` is a hard character limit on the next block. The reader reads no limits file beside a catalog; for limits kept outside the file, set `constraints.max_chars` on the content item."
 examples:
   - title: Extract a subset of keys
     description: Translate only keys under the messages and labels objects.

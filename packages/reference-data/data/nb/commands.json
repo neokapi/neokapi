@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-08T08:21:39Z",
   "commands": [
     {
       "id": "add",
@@ -52,7 +52,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk etter fra gjeldende arbeidsmappe hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra cwd hvis den utelates)",
           "type": "string"
         },
         {
@@ -94,7 +94,7 @@
         },
         {
           "name": "engine",
-          "usage": "formatmotor for registrerte filer: native eller navnet på en programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -134,7 +134,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -265,7 +265,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -338,7 +338,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -373,7 +373,7 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (aktiverer --json)",
           "type": "string"
         },
         {
@@ -415,7 +415,7 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (aktiverer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
           "type": "string"
         },
         {
@@ -431,7 +431,7 @@
         },
         {
           "name": "text",
-          "usage": "Utdata i tekstformat (standard)",
+          "usage": "Skriv ut i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -499,12 +499,12 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata gjennom et jq-uttrykk (impliserer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Skriv ut i JSON-format",
+          "usage": "Skriv utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
@@ -557,7 +557,7 @@
         },
         {
           "name": "text",
-          "usage": "Utdata i tekstformat (standard)",
+          "usage": "Skriv ut i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -585,7 +585,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk fra gjeldende arbeidsmappe hvis den ikke er angitt)",
           "type": "string"
         }
       ],
@@ -657,7 +657,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -702,7 +702,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk opp fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         }
       ],
@@ -856,7 +856,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den ikke er angitt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -900,25 +900,58 @@
       ],
       "use": "map [point]",
       "short": "Show how the project's content sits on its points",
-      "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
+      "long": "Show the project's content laid out on its points (product and channel): how\nmany blocks sit at each, and how their decisions stand. Name a point to lay\nthat point out by file, or by kind with --by kind. The project default point\nis written as an empty string (\"\").\n\nWithout a point, --by groups the project's files by any axis they sit on:\nproduct, channel, a declared axis such as brand, mode or market, or collection\nor file. --where keeps the files within a value, written axis=value and\nrepeatable. On a geo or range axis a value keeps the values inside it, so\n--where market=nordics keeps content at no. --where market= with no value\nkeeps the files that sit on no market. The answer lists every axis the slice\ncan be grouped by next.\n\n--lens summarises one kind of node instead, within the same --where filters:\n\n  terms    concepts, sized by the blocks that use them, with the blocks that\n           break the term and the open suggestions; --by status groups them\n  voices   voice profiles, sized by the blocks each governs, with the check\n           findings, failing tone rules and suggestions in that content\n  people   people, agents and tools, sized by the decisions each recorded,\n           with the reviews waiting on them and their open suggestions;\n           --by kind groups them\n  time     a strip of days, or weeks with --period week, sized by the\n           operations on each and counted by kind\n\nA health measure the project cannot answer is listed as not shown, never as\nzero. The text output shows the largest tiles; --json lists every tile.",
       "groupID": "context-person",
       "flags": [
         {
           "name": "by",
-          "usage": "how a named point is laid out: document (default) or kind",
+          "usage": "the axis to group by (brand, market, collection, file, ...), or with a named point: document (default) or kind; with --lens, status (terms) or kind (people)",
           "type": "string"
+        },
+        {
+          "name": "lens",
+          "usage": "summarise one kind of node instead of places: terms, voices, people or time",
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "usage": "with --lens: the most tiles listed (default 60)",
+          "default": "0",
+          "type": "int"
+        },
+        {
+          "name": "period",
+          "usage": "with --lens time: day (default) or week",
+          "type": "string"
+        },
+        {
+          "name": "periods",
+          "usage": "with --lens time: how many periods the strip holds (default 14 days or 12 weeks)",
+          "default": "0",
+          "type": "int"
         },
         {
           "name": "project",
           "shorthand": "p",
           "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
           "type": "string"
+        },
+        {
+          "name": "where",
+          "usage": "keep the files within axis=value, or on no value of it with axis= (repeatable)",
+          "default": "[]",
+          "type": "stringArray"
         }
       ],
       "examples": [
         "kapi context map",
         "kapi context map support/docs",
-        "kapi context map support/docs --by kind --json"
+        "kapi context map support/docs --by kind --json",
+        "kapi context map --by brand",
+        "kapi context map --by channel --where product=support --where market=nordics",
+        "kapi context map --lens terms --by status",
+        "kapi context map --lens voices --where market=nordics",
+        "kapi context map --lens time --period week"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,
@@ -1005,7 +1038,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis stien utelates)",
           "type": "string"
         },
         {
@@ -1083,7 +1116,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk opp fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -1101,6 +1134,86 @@
       "offlineCapable": true,
       "runnableInBrowser": true,
       "demoMode": false
+    },
+    {
+      "id": "context.redraft",
+      "path": [
+        "context",
+        "redraft"
+      ],
+      "use": "redraft \u003cdecision:document|unit|variant | block:key\u003e",
+      "short": "Draft one block again into one language",
+      "long": "Draft one block again into one language, with what governs it now and\nits prior version in the prompt. Reviewers' notes on earlier drafts go in\ntoo.\n\nThe draft is made by the project's own flow, in one pass over the block's\nfile: the content memory and the drafts kapi keeps do not answer it, and no\nother block of the file is sent to a provider. It lands where kapi up puts a\ndraft, waiting for review, and the edit is recorded with the origin\nflow:redraft.\n\nName the block by a decision, as kapi context neighbours lists it, which\nnames the language too, or by its content key with --locale. --file picks\nthe file when two files hold the same content key.",
+      "groupID": "context-person",
+      "flags": [
+        {
+          "name": "api-key",
+          "usage": "API key for the AI provider",
+          "type": "string"
+        },
+        {
+          "name": "batching",
+          "usage": "how many blocks share one LLM call: auto (default), single",
+          "type": "string"
+        },
+        {
+          "name": "context",
+          "usage": "what the model is told about a block besides the block: none, key (default), neighbours",
+          "type": "string"
+        },
+        {
+          "name": "credential",
+          "usage": "saved credential name to use (see 'kapi credentials list')",
+          "type": "string"
+        },
+        {
+          "name": "file",
+          "usage": "the project-relative file that holds the block, when two files hold its content key",
+          "type": "string"
+        },
+        {
+          "name": "instruction",
+          "usage": "extra guidance for the model while translating (e.g. \"informal register; keep product names in English\")",
+          "type": "string"
+        },
+        {
+          "name": "local",
+          "usage": "draft on this machine even when the recipe declares a server",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "locale",
+          "shorthand": "l",
+          "usage": "the language to draft the block into (a decision names its own)",
+          "type": "string"
+        },
+        {
+          "name": "model",
+          "usage": "AI model name",
+          "type": "string"
+        },
+        {
+          "name": "project",
+          "shorthand": "p",
+          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "type": "string"
+        },
+        {
+          "name": "provider",
+          "usage": "AI provider: anthropic, openai, gemini, azureopenai, claude-code, ollama, demo. demo works offline with no credentials and writes illustrative output, for trying kapi",
+          "default": "anthropic",
+          "type": "string"
+        }
+      ],
+      "examples": [
+        "kapi context redraft 'decision:app/en.json|berth|nb'",
+        "kapi context redraft block:k1_4f2a9c --locale nb",
+        "kapi context redraft block:k1_4f2a9c --locale nb --provider ollama"
+      ],
+      "offlineCapable": false,
+      "runnableInBrowser": true,
+      "demoMode": true
     },
     {
       "id": "context.reset",
@@ -1132,7 +1245,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -1193,7 +1306,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes opp fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
@@ -1284,7 +1397,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes opp fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         }
       ],
@@ -1750,7 +1863,7 @@
         },
         {
           "name": "merger",
-          "usage": "hvem som utførte flettingen (den som utførte siste commit hvis ikke angitt)",
+          "usage": "hvem som slo sammen (committeren for siste commit hvis ikke angitt)",
           "type": "string"
         },
         {
@@ -1768,7 +1881,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en prosjektoppskrift i kapi.yaml eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -1913,24 +2026,24 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
+          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet inndataene leses med; en byteordremarkør i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndata leses med; en byteordremarkør i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller et programtilleggsnavn (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for identifiserte filer: native eller navnet på en plugin (standard: native, deretter plugins)",
           "type": "string"
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over filen med en advarsel)",
           "default": "false",
           "type": "bool"
         },
@@ -1961,7 +2074,7 @@
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som hoppes over",
+          "usage": "undertrykk advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
@@ -1978,7 +2091,7 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, legg også resultatet inn i .kpz-filen (automatisk pakking)",
+          "usage": "eksporter også resultatet til .kpz-filen ved transformering av en .kpz-fil (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -1990,7 +2103,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, men skriv ut endringssettet som kjøringen ville ha brukt, for kapi apply",
+          "usage": "ikke skriv en fil; skriv ut endringssettet som kjøringen ville ha brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -2003,12 +2116,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk fra gjeldende arbeidsmappe hvis den ikke er angitt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -2024,7 +2137,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor i JSON-format til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -2048,7 +2161,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
+          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -2067,12 +2180,12 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett for lesing av inndata; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndata leses med; et byteordemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for gjenkjente filer: native eller et plugin-navn (standard: native, deretter plugins)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på en plugin (standard: native, deretter plugins)",
           "type": "string"
         },
         {
@@ -2084,7 +2197,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformat",
+          "usage": "overstyr deteksjon av inndataformat",
           "type": "string"
         },
         {
@@ -2096,13 +2209,13 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "koble glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "knytt glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
         {
           "name": "no-warn",
-          "usage": "undertrykk advarsler for filer som hoppes over",
+          "usage": "ikke vis advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
@@ -2114,7 +2227,7 @@
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme språkkatalogstruktur; uten målspråk brukes selve inndatafilen)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med tilsvarende katalogstruktur for språkvarianten; uten målspråk brukes inndatafilen selv)",
           "type": "string"
         },
         {
@@ -2125,7 +2238,7 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, legg også resultatet inn i .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -2137,7 +2250,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil; skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
+          "usage": "ikke skriv til fil; skriv ut endringssettet som kjøringen ville brukt, til bruk med kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -2150,12 +2263,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk fra cwd hvis utelatt)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -2176,7 +2289,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytspor i JSON-format til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -2209,7 +2322,7 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet inndata leses med; et byteordensmerke i filen overstyrer dette (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -2219,14 +2332,14 @@
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr registreringen av inndataformatet",
+          "usage": "overstyr gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -2237,37 +2350,37 @@
         },
         {
           "name": "json",
-          "usage": "skriv ut resultater som JSON",
+          "usage": "skriv ut resultatene som JSON",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne globmønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "koble glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
         {
           "name": "no-warn",
-          "usage": "undertrykk advarsler om filer som hoppes over",
+          "usage": "ikke vis advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output",
           "shorthand": "o",
-          "usage": "mal for utdatafilens bane (variabler: {dir}, {name}, {ext}, {lang})",
+          "usage": "mal for utdatafilens sti (variabler: {dir}, {name}, {ext}, {lang})",
           "type": "string"
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme katalogstruktur for lokaler; uten målspråk, selve inndatafilen)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme språkkodeoppsett; uten målspråk brukes selve inndatafilen)",
           "type": "string"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -2279,25 +2392,25 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil; skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
+          "usage": "ikke skriv noen fil; skriv ut endringssettet kjøringen ville ha brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftslinje",
+          "usage": "vis fremdriftsindikator",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -2313,7 +2426,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -2349,24 +2462,24 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for gjenkjente filer: native eller navnet på en programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr registreringen av inndataformat",
+          "usage": "overstyr automatisk gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -2378,7 +2491,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "koble et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -2390,31 +2503,31 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz, skriv også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz, eksporter også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandling på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftsindikator",
+          "usage": "vis fremdriftslinje",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -2425,7 +2538,7 @@
         },
         {
           "name": "target",
-          "usage": "oversettelsen av den angitte kildefilen på språket angitt med --target-lang, som skal brukes til kontrollen (en fil som inneholder begge, for eksempel XLIFF, trenger ingen separat oversettelse)",
+          "usage": "oversettelsen til --target-lang av den ene angitte kildefilen, som kildefilen skal kontrolleres mot (ikke nødvendig for en fil som inneholder begge, for eksempel XLIFF)",
           "type": "string"
         },
         {
@@ -2441,7 +2554,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytsporingen som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -2468,7 +2581,7 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett for lesing av inndata; et byterekkefølgemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -2485,55 +2598,55 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr deteksjon av inndataformat",
+          "usage": "overstyr automatisk gjenkjenning av inndataformat",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "vis resultatene som JSON",
+          "usage": "skriv ut resultater som JSON",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "koble et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
         {
           "name": "no-warn",
-          "usage": "undertrykk advarsler for filer som hoppes over",
+          "usage": "ikke vis advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, skriv også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "lagre også resultatet i .kpz-filen ved transformering (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandling på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftslinje",
+          "usage": "vis fremdriftsindikator",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -2544,7 +2657,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -2563,7 +2676,7 @@
       "flags": [
         {
           "name": "api-key",
-          "usage": "API-nøkkel for KI-leverandøren",
+          "usage": "API-nøkkel for AI-leverandøren",
           "type": "string"
         },
         {
@@ -2593,7 +2706,7 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnkoding for lesing av inndata; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnkoding inndataene leses med; et byteordensmerke i filen overstyrer denne (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -2611,12 +2724,12 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr automatisk gjenkjenning av inndataformat",
+          "usage": "overstyr gjenkjenning av inndataformatet",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "skriv ut resultater som JSON",
+          "usage": "skriv resultatene som JSON",
           "default": "false",
           "type": "bool"
         },
@@ -2645,7 +2758,7 @@
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som er hoppet over",
+          "usage": "undertrykk advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
@@ -2663,7 +2776,7 @@
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftsindikator",
+          "usage": "vis fremdriftslinje",
           "default": "false",
           "type": "bool"
         },
@@ -2675,7 +2788,7 @@
         },
         {
           "name": "provider",
-          "usage": "KI-leverandør (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrasjon))",
+          "usage": "AI-leverandør (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (kun til illustrasjon))",
           "default": "anthropic",
           "type": "string"
         },
@@ -2692,7 +2805,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytspor som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -2735,24 +2848,24 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
+          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet som inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for gjenkjente filer: native eller navnet på en programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på en utvidelse (standard: native, deretter utvidelser)",
           "type": "string"
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over filen med en advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
           "default": "false",
           "type": "bool"
         },
@@ -2764,14 +2877,14 @@
         },
         {
           "name": "json",
-          "usage": "skriv resultater som JSON",
+          "usage": "skriv ut resultatene som JSON",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "koble glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -2794,19 +2907,19 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz, eksporter også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandling på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, og skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
+          "usage": "ikke skriv noen fil, men skriv ut endringssettet som kjøringen ville brukt, til bruk med kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -2819,7 +2932,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis stien utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
@@ -2857,7 +2970,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor i JSON-format til en fil (for visualisering av flyten)",
+          "usage": "skriv flytsporingen som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -2889,14 +3002,14 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
+          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet som inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett for lesing av inndata; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -2913,7 +3026,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr automatisk gjenkjenning av inndataformat",
+          "usage": "overstyr registrering av inndataformat",
           "type": "string"
         },
         {
@@ -2931,7 +3044,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "koble glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -2949,12 +3062,12 @@
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme språkområdestruktur; uten målspråk, selve inndatafilen)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: måltekstfilen ved siden av inndatafilen, med samme språk- og regionstruktur; uten målspråk brukes selve inndatafilen)",
           "type": "string"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, skriv også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -2966,20 +3079,20 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, men vis endringssettet kjøringen ville brukt, for kapi apply",
+          "usage": "ikke skriv noen fil, og skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftslinje",
+          "usage": "vis fremdriftsindikator",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
@@ -3011,7 +3124,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytspor som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -3036,7 +3149,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
+          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -3048,24 +3161,24 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for registrerte filer: native eller navnet på en programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for registrerte filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over og gi en advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformat",
+          "usage": "overstyr registrering av inndataformat",
           "type": "string"
         },
         {
@@ -3088,7 +3201,7 @@
         },
         {
           "name": "no-warn",
-          "usage": "undertrykk advarsler for filer som hoppes over",
+          "usage": "ikke vis advarsler for filer som er hoppet over",
           "default": "false",
           "type": "bool"
         },
@@ -3105,7 +3218,7 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, pakk også resultatet tilbake i .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -3117,7 +3230,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil; skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
+          "usage": "ikke skriv noen fil, og skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -3130,7 +3243,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk fra cwd hvis utelatt)",
           "type": "string"
         },
         {
@@ -3141,7 +3254,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -3158,7 +3271,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -3185,12 +3298,12 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndata leses med; et byteordemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet som inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for identifiserte filer: native eller navnet på en programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -3232,7 +3345,7 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -3251,7 +3364,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -3267,7 +3380,7 @@
         },
         {
           "name": "target",
-          "usage": "oversettelsen av den angitte kildefilen, på språket angitt med --target-lang, som den skal kontrolleres mot (ikke nødvendig for en fil som inneholder begge, for eksempel XLIFF)",
+          "usage": "oversettelsen av den angitte kildefilen på språket angitt med --target-lang, som skal brukes til kontrollen (en fil som inneholder begge, for eksempel XLIFF, trenger ingen separat oversettelse)",
           "type": "string"
         },
         {
@@ -3312,7 +3425,7 @@
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på en plugin (standard: native, deretter plugins)",
+          "usage": "formatmotor for identifiserte filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -3330,7 +3443,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr automatisk gjenkjenning av inndataformat",
+          "usage": "overstyr registrering av inndataformat",
           "type": "string"
         },
         {
@@ -3348,7 +3461,7 @@
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som hoppes over",
+          "usage": "ikke vis advarsler for filer som er hoppet over",
           "default": "false",
           "type": "bool"
         },
@@ -3360,12 +3473,12 @@
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme katalogstruktur for språk; uten målspråk brukes selve inndatafilen)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme katalogstruktur for lokaler; uten målspråk, selve inndatafilen)",
           "type": "string"
         },
         {
           "name": "pack",
-          "usage": "lagre også resultatet i .kpz-filen ved transformering (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, legg også resultatet inn i .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -3383,7 +3496,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, men skriv ut endringssettet kjøringen ville brukt, for kapi apply",
+          "usage": "skriv ingen fil, men skriv ut endringssettet som kjøringen ville brukt, for bruk med kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -3396,7 +3509,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den ikke er angitt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -3423,7 +3536,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -3578,7 +3691,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
+          "usage": "maks antall parallelle filer (0 = auto)",
           "default": "0",
           "type": "int"
         },
@@ -3590,7 +3703,7 @@
         },
         {
           "name": "credential",
-          "usage": "navnet på den lagrede påloggingsinformasjonen som skal brukes (se 'kapi credentials list')",
+          "usage": "navn på lagret legitimasjon som skal brukes (se 'kapi credentials list')",
           "type": "string"
         },
         {
@@ -3602,7 +3715,7 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet som inndataene leses med; et byteordensmerke i filen overstyrer dette (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -3624,19 +3737,19 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr registrering av inndataformat",
+          "usage": "overstyr gjenkjenning av inndataformat",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "skriv ut resultatene som JSON",
+          "usage": "skriv resultater som JSON",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "knytt glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "knytt et globmønster til et format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -3695,14 +3808,14 @@
         },
         {
           "name": "no-warn",
-          "usage": "undertrykk advarsler for filer som hoppes over",
+          "usage": "ikke vis advarsler for filer som er hoppet over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output",
           "shorthand": "o",
-          "usage": "skriv innholdet som leses, med funnene vedlagt, til denne stimalken (variabler: {dir}, {name}, {ext}, {lang}); uten denne skrives ingen fil",
+          "usage": "skriv det innleste innholdet med tilhørende funn til denne stimalen (variabler: {dir}, {name}, {ext}, {lang}); uten en mal skriver ikke kjøringen noen fil",
           "type": "string"
         },
         {
@@ -3712,19 +3825,19 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz: skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
+          "usage": "fordel behandling av blokker på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, men skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
+          "usage": "skriv ingen fil, men skriv ut endringssettet som kjøringen ville brukt, for bruk med kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -3742,7 +3855,7 @@
         },
         {
           "name": "provider",
-          "usage": "KI-leverandør (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrerende))",
+          "usage": "KI-leverandør (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrasjon))",
           "default": "anthropic",
           "type": "string"
         },
@@ -3753,7 +3866,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -3792,7 +3905,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporet som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -3830,7 +3943,7 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet som brukes til å lese inndata; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -3857,22 +3970,10 @@
           "type": "bool"
         },
         {
-          "name": "fill-target-threshold",
-          "usage": "minste treffscore som kreves for å fylle ut målteksten (100 = kun eksakte treff)",
-          "default": "95",
-          "type": "int"
-        },
-        {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr registrering av inndataformat",
+          "usage": "overstyr gjenkjenning av inndataformat",
           "type": "string"
-        },
-        {
-          "name": "fuzzy-threshold",
-          "usage": "Minimumsscore for treff; metoden for omtrentlige treff under 100 skal fases ut",
-          "default": "70",
-          "type": "int"
         },
         {
           "name": "json",
@@ -3889,7 +3990,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "koble glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -3913,42 +4014,42 @@
         {
           "name": "output",
           "shorthand": "o",
-          "usage": "mal for utdatasti (variabler: {dir}, {name}, {ext}, {lang})",
+          "usage": "mal for utdatafilens bane (variabler: {dir}, {name}, {ext}, {lang})",
           "type": "string"
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med tilsvarende katalogstruktur for språkvarianten; uten målspråk brukes inndatafilen selv)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme katalogstruktur for språk og region; uten målspråk brukes selve inndatafilen)",
           "type": "string"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz, eksporter også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "når en .kpz-fil transformeres, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandling på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, men skriv ut endringssettet som kjøringen ville brukt, til bruk med kapi apply",
+          "usage": "ikke skriv noen fil, men skriv ut endringssettet som kjøringen ville ha brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftsindikator",
+          "usage": "vis fremdriftslinje",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjekttoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -3974,7 +4075,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -3998,7 +4099,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
+          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -4011,7 +4112,7 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet inndataene leses med; et byterekke-merke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet inndataene leses med; et byteordnemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -4027,14 +4128,14 @@
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformat",
+          "usage": "overstyr automatisk gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -4069,13 +4170,13 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "eksporter også resultatet til .kpz-filen ved transformering av en .kpz-fil (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandling på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
@@ -4086,7 +4187,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "skriv ingen fil, men skriv ut endringssettet som kjøringen ville brukt, for bruk med kapi apply",
+          "usage": "ikke skriv filer, men skriv ut endringssettet som kjøringen ville ha brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -4099,7 +4200,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -4109,7 +4210,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -4120,7 +4221,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -4140,14 +4241,14 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
+          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet som brukes til å lese inndata; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -4157,7 +4258,7 @@
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
+          "usage": "avslutt med en feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
           "default": "false",
           "type": "bool"
         },
@@ -4170,7 +4271,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr registrering av inndataformat",
+          "usage": "overstyr registreringen av inndataformatet",
           "type": "string"
         },
         {
@@ -4188,14 +4289,14 @@
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som er hoppet over",
+          "usage": "ikke vis advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output",
           "shorthand": "o",
-          "usage": "mal for utdatafilens bane (variabler: {dir}, {name}, {ext}, {lang})",
+          "usage": "mal for utdatasti (variabler: {dir}, {name}, {ext}, {lang})",
           "type": "string"
         },
         {
@@ -4205,7 +4306,7 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz: skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz, eksporter også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -4217,20 +4318,20 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, men skriv ut endringssettet kjøringen ville ha brukt, for bruk med kapi apply",
+          "usage": "ikke skriv noen fil; skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftslinje",
+          "usage": "vis fremdriftsindikator",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes opp fra gjeldende arbeidsmappe hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -4241,7 +4342,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -4298,13 +4399,13 @@
         },
         {
           "name": "credential",
-          "usage": "navnet på den lagrede legitimasjonen som skal brukes (se 'kapi credentials list')",
+          "usage": "navn på lagret legitimasjon som skal brukes (se 'kapi credentials list')",
           "type": "string"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndata leses med; et byterekkefølgemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -4314,14 +4415,14 @@
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr automatisk gjenkjenning av inndataformat",
+          "usage": "overstyr registrering av inndataformat",
           "type": "string"
         },
         {
@@ -4333,7 +4434,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "knytt glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -4344,14 +4445,14 @@
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som hoppes over",
+          "usage": "undertrykk advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output",
           "shorthand": "o",
-          "usage": "skriv det innleste innholdet med tilhørende funn til denne stimalen (variabler: {dir}, {name}, {ext}, {lang}); uten en mal skriver ikke kjøringen noen fil",
+          "usage": "skriv innholdet som leses, med funnene vedlagt, til denne stimalken (variabler: {dir}, {name}, {ext}, {lang}); uten denne skrives ingen fil",
           "type": "string"
         },
         {
@@ -4367,26 +4468,26 @@
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandling på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv en fil; skriv ut endringssettet som kjøringen ville ha brukt, for kapi apply",
+          "usage": "skriv ingen fil, men vis endringssettet kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftsindikator",
+          "usage": "vis fremdriftslinje",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk etter fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
@@ -4397,7 +4498,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker som standard prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -4408,7 +4509,7 @@
         },
         {
           "name": "target",
-          "usage": "oversettelsen av den angitte kildefilen, på språket i --target-lang, som kildefilen skal kontrolleres mot (en fil som inneholder begge, for eksempel XLIFF, trenger ingen oversettelsesfil)",
+          "usage": "oversettelsen av den angitte kildefilen, på språket angitt med --target-lang, som den skal kontrolleres mot (ikke nødvendig for en fil som inneholder begge, for eksempel XLIFF)",
           "type": "string"
         },
         {
@@ -4418,7 +4519,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor i JSON-format til en fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -4453,19 +4554,19 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
+          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnkoding inndataene leses med; et byteordensmerke i filen overstyrer denne (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndata leses med; et byterekkefølgemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for registrerte filer: native eller et plugin-navn (standard: native, deretter plugins)",
           "type": "string"
         },
         {
@@ -4477,7 +4578,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr registrering av inndataformat",
+          "usage": "overstyr gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -4489,13 +4590,13 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "knytt et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som hoppes over",
+          "usage": "undertrykk advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
@@ -4512,7 +4613,7 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz, eksporter også resultatet tilbake til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz, eksporter også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -4524,7 +4625,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, men skriv ut endringssettet kjøringen ville ha brukt, for bruk med kapi apply",
+          "usage": "ikke skriv noen fil; skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -4537,7 +4638,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk opp fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -4553,7 +4654,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker som standard prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -4564,7 +4665,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor i JSON-format til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -4584,7 +4685,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
+          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -4597,7 +4698,7 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet som brukes til å lese inndata; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet som inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -4607,7 +4708,7 @@
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
           "default": "false",
           "type": "bool"
         },
@@ -4632,7 +4733,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "koble glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -4656,24 +4757,24 @@
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: måltekstfilen ved siden av inndatafilen, med samme språk- og regionstruktur; uten målspråk brukes selve inndatafilen)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme katalogstruktur for språk; uten målspråk brukes selve inndatafilen)",
           "type": "string"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
+          "usage": "fordel behandling av blokker på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv filer, men skriv ut endringssettet som kjøringen ville ha brukt, for kapi apply",
+          "usage": "ikke skriv noen fil, men vis endringssettet kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -4686,7 +4787,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den ikke er angitt)",
           "type": "string"
         },
         {
@@ -4731,7 +4832,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor i JSON-format til fil (for visualisering av flyten)",
+          "usage": "skriv flytsporet som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -4766,7 +4867,7 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndataene leses med; et byteordemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -4777,14 +4878,14 @@
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med en feil hvis en fil ikke kan behandles (standard: hopp over med en advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr automatisk gjenkjenning av inndataformat",
+          "usage": "overstyr gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -4806,7 +4907,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -4823,19 +4924,19 @@
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som hoppes over",
+          "usage": "undertrykk advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "output",
           "shorthand": "o",
-          "usage": "mal for utdatasti (variabler: {dir}, {name}, {ext}, {lang})",
+          "usage": "mal for utdatafilens bane (variabler: {dir}, {name}, {ext}, {lang})",
           "type": "string"
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme språkkodeoppsett; uten målspråk brukes selve inndatafilen)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme språkvariantstruktur; uten målspråk brukes selve inndatafilen)",
           "type": "string"
         },
         {
@@ -4846,7 +4947,7 @@
         },
         {
           "name": "pack",
-          "usage": "når en .kpz-fil transformeres, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, pakk også resultatet tilbake i .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -4858,7 +4959,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "skriv ingen fil, men vis endringssettet kjøringen ville brukt, for kapi apply",
+          "usage": "ikke skriv noen fil; skriv ut endringssettet kjøringen ville ha brukt, for bruk med kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -4871,7 +4972,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -4904,7 +5005,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -4920,7 +5021,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporingen som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytsporet som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         },
         {
@@ -4968,7 +5069,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
+          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -4992,37 +5093,37 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformatet",
+          "usage": "overstyr automatisk gjenkjenning av inndataformat",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "skriv ut resultater som JSON",
+          "usage": "skriv ut resultatene som JSON",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "knytt et globmønster til et format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som er hoppet over",
+          "usage": "ikke vis advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz, skriv også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N goroutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
@@ -5035,12 +5136,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker som standard prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -5051,7 +5152,7 @@
         },
         {
           "name": "target",
-          "usage": "oversettelsen til --target-lang av den ene angitte kildefilen, som kildefilen skal kontrolleres mot (ikke nødvendig for en fil som inneholder begge, for eksempel XLIFF)",
+          "usage": "oversettelsen av den angitte kildefilen, på språket i --target-lang, som kildefilen skal kontrolleres mot (en fil som inneholder begge, for eksempel XLIFF, trenger ingen oversettelsesfil)",
           "type": "string"
         },
         {
@@ -5071,7 +5172,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporet som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor i JSON-format til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -5106,7 +5207,7 @@
         },
         {
           "name": "credential",
-          "usage": "navn på lagret legitimasjon som skal brukes (se 'kapi credentials list')",
+          "usage": "navnet på den lagrede legitimasjonen som skal brukes (se 'kapi credentials list')",
           "type": "string"
         },
         {
@@ -5117,12 +5218,12 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet inndataene leses med; et byteordnemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet inndataene leses med; et byterekke-merke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for registrerte filer: native eller navnet på en programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -5134,42 +5235,42 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr automatisk gjenkjenning av inndataformat",
+          "usage": "overstyr gjenkjenning av inndataformat",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "skriv resultatene som JSON",
+          "usage": "skriv ut resultater som JSON",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne globmønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
         {
           "name": "model",
-          "usage": "navn på KI-modell",
+          "usage": "navn på AI-modell",
           "type": "string"
         },
         {
           "name": "no-warn",
-          "usage": "undertrykk advarsler for filer som hoppes over",
+          "usage": "ikke vis advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz: skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N goroutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
@@ -5182,7 +5283,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
           "type": "string"
         },
         {
@@ -5193,7 +5294,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -5204,7 +5305,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytspor i JSON-format til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -5245,7 +5346,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maks. antall parallelle filer (0 = automatisk)",
+          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -5263,13 +5364,13 @@
         },
         {
           "name": "credential",
-          "usage": "navn på lagret legitimasjon som skal brukes (se 'kapi credentials list')",
+          "usage": "navn på lagret påloggingsinformasjon som skal brukes (se «kapi credentials list»)",
           "type": "string"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndataene leses med; et byteordemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -5287,7 +5388,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr automatisk gjenkjenning av inndataformat",
+          "usage": "overstyr gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -5304,13 +5405,13 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "knytt et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
         {
           "name": "model",
-          "usage": "navn på KI-modell",
+          "usage": "navn på AI-modell",
           "type": "string"
         },
         {
@@ -5322,29 +5423,29 @@
         {
           "name": "output",
           "shorthand": "o",
-          "usage": "mal for utdatafilens sti (variabler: {dir}, {name}, {ext}, {lang})",
+          "usage": "mal for utdatasti (variabler: {dir}, {name}, {ext}, {lang})",
           "type": "string"
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme katalogstruktur for språk og region; uten målspråk brukes selve inndatafilen)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme språkkatalogstruktur; uten målspråk brukes selve inndatafilen)",
           "type": "string"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, legg også resultatet inn i .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz: skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N goroutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "skriv ingen fil, men skriv ut endringssettet som kjøringen ville brukt, for bruk med kapi apply",
+          "usage": "ikke skriv noen fil, men skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -5357,12 +5458,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
           "name": "provider",
-          "usage": "AI-leverandør (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (kun til illustrasjon))",
+          "usage": "KI-leverandør (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrativ))",
           "default": "anthropic",
           "type": "string"
         },
@@ -5396,7 +5497,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor i JSON-format til fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -5421,19 +5522,19 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
+          "usage": "maks. antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet som brukes til å lese inndata; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på en plugin (standard: native, deretter plugins)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på en utvidelse (standard: native, deretter utvidelser)",
           "type": "string"
         },
         {
@@ -5445,12 +5546,12 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformat",
+          "usage": "overstyr registreringen av inndataformat",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "skriv ut resultatene som JSON",
+          "usage": "vis resultatene som JSON",
           "default": "false",
           "type": "bool"
         },
@@ -5463,7 +5564,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "knytt glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -5475,7 +5576,7 @@
         },
         {
           "name": "pack",
-          "usage": "skriv også resultatet til .kpz-filen ved transformering av en .kpz-fil (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, legg også resultatet inn i .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -5487,19 +5588,19 @@
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftsindikator",
+          "usage": "vis fremdriftslinje",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk opp fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -5510,7 +5611,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporet som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -5537,12 +5638,12 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet som inndata leses med; et byteordmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på en plugin (standard: native, deretter plugins)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -5554,7 +5655,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformat",
+          "usage": "overstyr registrering av inndataformat",
           "type": "string"
         },
         {
@@ -5566,7 +5667,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -5589,19 +5690,19 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, skriv også resultatet tilbake til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, legg også resultatet inn i .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandling på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil; skriv ut endringssettet kjøringen ville ha brukt, for kapi apply",
+          "usage": "ikke skriv noen fil, men skriv ut endringssettet kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -5614,12 +5715,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -5655,24 +5756,24 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
+          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "credential",
-          "usage": "navn på lagret påloggingsinformasjon som skal brukes (se 'kapi credentials list')",
+          "usage": "navnet på den lagrede påloggingsinformasjonen som skal brukes (se 'kapi credentials list')",
           "type": "string"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet inndataene leses med; et byterekkefølgemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for registrerte filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -5684,7 +5785,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr registrering av inndataformat",
+          "usage": "overstyr gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -5696,7 +5797,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "koble glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -5707,7 +5808,7 @@
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som hoppes over",
+          "usage": "undertrykk advarsler om filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
@@ -5759,7 +5860,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor i JSON-format til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -5788,13 +5889,13 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maks antall parallelle filer (0 = auto)",
+          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "credential",
-          "usage": "navn på lagret legitimasjon som skal brukes (se 'kapi credentials list')",
+          "usage": "navn på lagret påloggingsinformasjon som skal brukes (se 'kapi credentials list')",
           "type": "string"
         },
         {
@@ -5805,12 +5906,12 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på en plugin (standard: native, deretter plugins)",
           "type": "string"
         },
         {
@@ -5834,7 +5935,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -5851,19 +5952,19 @@
         },
         {
           "name": "no-warn",
-          "usage": "ikke vis advarsler for filer som er hoppet over",
+          "usage": "undertrykk advarsler for filer som hoppes over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "skriv også resultatet til .kpz-filen ved transformering av en .kpz-fil (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandling på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
@@ -5881,12 +5982,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "provider",
-          "usage": "KI-leverandør (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrativ))",
+          "usage": "KI-leverandør (Anthropic, OpenAI, Gemini, Azure OpenAI, Claude Code, Ollama, Demo (illustrerende))",
           "default": "anthropic",
           "type": "string"
         },
@@ -5903,7 +6004,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor i JSON-format til fil (for visualisering av flyten)",
+          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -5923,7 +6024,7 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "maksimalt antall parallelle filer (0 = automatisk)",
+          "usage": "maksimalt antall filer som behandles parallelt (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -5954,12 +6055,12 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndata leses med; byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for identifiserte filer: native eller navnet på en plugin (standard: native, deretter plugins)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -5995,7 +6096,7 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "koble glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
@@ -6025,7 +6126,7 @@
         },
         {
           "name": "output-dir",
-          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme språkvariantstruktur; uten målspråk brukes selve inndatafilen)",
+          "usage": "skriv utdata under DIR/{lang}/ (standard: målspråkfilen ved siden av inndatafilen, med samme språkområdestruktur; uten målspråk, selve inndatafilen)",
           "type": "string"
         },
         {
@@ -6042,7 +6143,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil, og skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
+          "usage": "ikke skriv noen fil; skriv ut endringssettet som kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -6055,7 +6156,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -6066,7 +6167,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -6087,7 +6188,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporet som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         },
         {
@@ -6138,29 +6239,29 @@
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsettet inndataene leses med; et byterekkefølgemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet inndataene leses med; en byteordremarkør i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på en utvidelse (standard: native, deretter utvidelser)",
+          "usage": "formatmotor for registrerte filer: native eller navnet på en programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
           "name": "fail-on-unknown",
-          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over med advarsel)",
+          "usage": "avslutt med feil hvis en fil ikke kan behandles (standard: hopp over og gi en advarsel)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformat",
+          "usage": "overstyr automatisk gjenkjenning av inndataformat",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "skriv ut resultatene som JSON",
+          "usage": "skriv ut resultater som JSON",
           "default": "false",
           "type": "bool"
         },
@@ -6172,19 +6273,19 @@
         {
           "name": "map",
           "shorthand": "m",
-          "usage": "tilordne et glob-mønster til et format (f.eks. '*.docx=okf_openxml:test')",
+          "usage": "tilordne glob-mønster til format (f.eks. '*.docx=okf_openxml:test')",
           "default": "[]",
           "type": "stringArray"
         },
         {
           "name": "no-warn",
-          "usage": "undertrykk advarsler for filer som hoppes over",
+          "usage": "ikke vis advarsler for filer som er hoppet over",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "pack",
-          "usage": "eksporter også resultatet til .kpz-filen ved transformering av en .kpz-fil (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
@@ -6196,19 +6297,19 @@
         },
         {
           "name": "progress",
-          "usage": "vis fremdriftslinje",
+          "usage": "vis fremdriftsindikator",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk fra cwd hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; bruker prosjektets source_language som standard, ellers en)",
           "type": "string"
         },
         {
@@ -6224,7 +6325,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor i JSON-format til fil (for visualisering av flyten)",
           "type": "string"
         },
         {
@@ -6251,7 +6352,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -6321,13 +6422,13 @@
         },
         {
           "name": "progress",
-          "usage": "strøm fremdriftshendelser til stderr som NDJSON (verdi: jsonl); hendelsene bruker hendelsesvokabularet for flytkjøringer",
+          "usage": "strøm fremdriftshendelser til stderr som NDJSON (verdi: jsonl); hendelsene bruker hendelsesvokabularet for flow-run",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk opp fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -6348,7 +6449,7 @@
         },
         {
           "name": "with-source",
-          "usage": "bygg inn rå kildebyte i .kpz-filen (standard: bare identitet og skjelett)",
+          "usage": "bygg inn rå kildebytes i .kpz-filen (standard: bare identitet og skjelett)",
           "default": "false",
           "type": "bool"
         },
@@ -6402,12 +6503,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til prosjektoppskriften kapi.yaml eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
           "name": "source-lang",
-          "usage": "kildespråk (f.eks. en, en-US; bruker som standard prosjektets source_language, ellers en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -6444,7 +6545,7 @@
         "flows"
       ],
       "use": "flows",
-      "short": "List tilgjengelige flyter",
+      "short": "List opp tilgjengelige flyter",
       "groupID": "advanced",
       "examples": [
         "kapi flows"
@@ -6460,7 +6561,7 @@
         "list"
       ],
       "use": "list",
-      "short": "List opp tilgjengelige flyter",
+      "short": "List tilgjengelige flyter",
       "examples": [
         "kapi flows list"
       ],
@@ -6518,7 +6619,7 @@
       "flags": [
         {
           "name": "engine",
-          "usage": "formatmotor for identifiserte filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for registrerte filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -6530,7 +6631,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         }
       ],
@@ -6738,12 +6839,12 @@
       "flags": [
         {
           "name": "encoding",
-          "usage": "tegnsettet som inndata leses med; et byteordmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsett som inndata leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for registrerte filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for gjenkjente filer: native eller et plugin-navn (standard: native, deretter plugins)",
           "type": "string"
         },
         {
@@ -6761,7 +6862,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -6772,7 +6873,7 @@
         },
         {
           "name": "source-lang",
-          "usage": "source language (e.g. en, en-US; defaults to the project's source_language, else en)",
+          "usage": "kildespråk (f.eks. en, en-US; standard er prosjektets source_language, ellers en)",
           "type": "string"
         },
         {
@@ -6836,7 +6937,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk opp fra gjeldende arbeidsmappe hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -6848,7 +6949,7 @@
         },
         {
           "name": "text",
-          "usage": "Skriv ut i tekstformat (standard)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         },
@@ -6894,7 +6995,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -6955,7 +7056,7 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt bane til ressursfil",
+          "usage": "eksplisitt sti til ressursfilen",
           "type": "string"
         },
         {
@@ -7007,7 +7108,7 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfilen",
+          "usage": "eksplisitt sti til ressursfil",
           "type": "string"
         },
         {
@@ -7018,7 +7119,7 @@
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende katalog",
+          "usage": "bruk ressursen i gjeldende mappe",
           "default": "false",
           "type": "bool"
         },
@@ -7030,7 +7131,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
+          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         }
       ],
@@ -7050,7 +7151,7 @@
       "flags": [
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfil",
+          "usage": "eksplisitt bane til ressursfil",
           "type": "string"
         },
         {
@@ -7084,7 +7185,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -7138,7 +7239,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         },
         {
@@ -7181,7 +7282,7 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfilen",
+          "usage": "eksplisitt bane til ressursfil",
           "type": "string"
         },
         {
@@ -7222,7 +7323,7 @@
         {
           "name": "target-locale",
           "shorthand": "t",
-          "usage": "målspråk og region",
+          "usage": "mål-lokale",
           "type": "string"
         }
       ],
@@ -7253,12 +7354,12 @@
       "flags": [
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfil",
+          "usage": "eksplisitt sti til ressursfilen",
           "type": "string"
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende mappe",
+          "usage": "bruk ressursen i gjeldende katalog",
           "default": "false",
           "type": "bool"
         },
@@ -7282,7 +7383,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -7294,7 +7395,7 @@
         {
           "name": "target-locale",
           "shorthand": "t",
-          "usage": "mål-lokale",
+          "usage": "målspråk og region",
           "type": "string"
         }
       ],
@@ -7340,13 +7441,13 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes opp fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
           "name": "source-locale",
           "shorthand": "s",
-          "usage": "filtrer etter kildelokale",
+          "usage": "filtrer etter kilde-locale",
           "type": "string"
         },
         {
@@ -7389,12 +7490,12 @@
       "flags": [
         {
           "name": "file",
-          "usage": "eksplisitt bane til ressursfil",
+          "usage": "eksplisitt sti til ressursfilen",
           "type": "string"
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende katalog",
+          "usage": "bruk ressursen i gjeldende mappe",
           "default": "false",
           "type": "bool"
         },
@@ -7420,7 +7521,7 @@
       "flags": [
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfil",
+          "usage": "eksplisitt sti til ressursfilen",
           "type": "string"
         },
         {
@@ -7456,7 +7557,7 @@
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende mappe",
+          "usage": "bruk ressursen i gjeldende katalog",
           "default": "false",
           "type": "bool"
         },
@@ -7481,7 +7582,7 @@
       "flags": [
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfil",
+          "usage": "eksplisitt sti til ressursfilen",
           "type": "string"
         },
         {
@@ -7498,7 +7599,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         }
       ],
@@ -7547,13 +7648,13 @@
         },
         {
           "name": "progress",
-          "usage": "strøm fremdriftshendelser til stderr som NDJSON (verdi: jsonl); hendelsene bruker hendelsesvokabularet for flytkjøring",
+          "usage": "strøm fremdriftshendelser til stderr som NDJSON (verdi: jsonl); hendelsene bruker hendelsesvokabularet for flow-run",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         }
       ],
@@ -7599,12 +7700,12 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (aktiverer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Vis utdata i JSON-format",
+          "usage": "Skriv ut i JSON-format",
           "default": "false",
           "type": "bool"
         },
@@ -7620,7 +7721,7 @@
         },
         {
           "name": "text",
-          "usage": "Utdata i tekstformat (standard)",
+          "usage": "Skriv ut i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -7797,7 +7898,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes automatisk opp fra gjeldende arbeidsmappe hvis utelatt)",
           "type": "string"
         }
       ],
@@ -7834,7 +7935,7 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (aktiverer --json)",
           "type": "string"
         },
         {
@@ -7863,7 +7964,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -7874,7 +7975,7 @@
         },
         {
           "name": "with-source",
-          "usage": "bygg inn rå kildebytes i .kpz-filen (standard: bare identitet og skjelett)",
+          "usage": "bygg inn rå kildebyte i .kpz-filen (standard: bare identitet og skjelett)",
           "default": "false",
           "type": "bool"
         }
@@ -8179,7 +8280,7 @@
       "flags": [
         {
           "name": "api-key",
-          "usage": "API-nøkkel for AI-leverandøren",
+          "usage": "API-nøkkel for KI-leverandøren",
           "type": "string"
         },
         {
@@ -8190,29 +8291,29 @@
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "antall filer som behandles samtidig (0 = automatisk)",
+          "usage": "antall filer som skal behandles samtidig (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "context",
-          "usage": "hvilken informasjon modellen får om en blokk i tillegg til selve blokken: none, key (standard), neighbours",
+          "usage": "hvilken informasjon modellen får i tillegg til blokken: none, key (standard), neighbours",
           "type": "string"
         },
         {
           "name": "credential",
-          "usage": "navn på lagret påloggingsinformasjon som skal brukes (se «kapi credentials list»)",
+          "usage": "navnet på den lagrede legitimasjonen som skal brukes (se 'kapi credentials list')",
           "type": "string"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet som inndataene leses med; et byteordensmerke i filen overstyrer dette (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for identifiserte filer: native eller navnet på en programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
@@ -8230,7 +8331,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformat",
+          "usage": "overstyr automatisk gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -8242,12 +8343,12 @@
         },
         {
           "name": "instruction",
-          "usage": "ekstra veiledning til modellen under oversettelsen (f.eks. «uformelt språk; behold produktnavn på engelsk»)",
+          "usage": "ekstra veiledning til modellen under oversettelse (f.eks. «uformelt språk; behold produktnavn på engelsk»)",
           "type": "string"
         },
         {
           "name": "memory",
-          "usage": "navngitt innholdsminne for gjenbruksflyten (finnes via KAPI_HOME)",
+          "usage": "navngitt innholdsminne for gjenbruksflyten (slås opp i KAPI_HOME)",
           "type": "string"
         },
         {
@@ -8263,19 +8364,19 @@
         },
         {
           "name": "pack",
-          "usage": "eksporter også resultatet til .kpz-filen ved transformering av en .kpz-fil (automatisk pakking)",
+          "usage": "ved transformering av en .kpz-fil, eksporter også resultatet til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel behandling av blokker på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil; skriv ut endringssettet kjøringen ville ha brukt, for bruk med kapi apply",
+          "usage": "ikke skriv noen fil; skriv ut endringssettet kjøringen ville brukt, for kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -8287,7 +8388,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -8349,7 +8450,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk opp fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -8386,7 +8487,7 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (impliserer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (aktiverer --json)",
           "type": "string"
         },
         {
@@ -8403,7 +8504,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -8464,7 +8565,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den ikke er angitt)",
           "type": "string"
         },
         {
@@ -8498,7 +8599,7 @@
       "flags": [
         {
           "name": "note",
-          "usage": "begrunnelse",
+          "usage": "hvorfor",
           "type": "string"
         },
         {
@@ -8529,7 +8630,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -8565,7 +8666,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjekttoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -8601,7 +8702,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -8625,13 +8726,13 @@
       "flags": [
         {
           "name": "note",
-          "usage": "hvorfor",
+          "usage": "begrunnelse",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -8665,13 +8766,13 @@
         },
         {
           "name": "batching",
-          "usage": "hvor mange blokker som deler ett LLM-kall: auto (standard), single",
+          "usage": "antall blokker per LLM-kall: auto (standard), single",
           "type": "string"
         },
         {
           "name": "concurrency",
           "shorthand": "j",
-          "usage": "antall filer som skal behandles samtidig (0 = automatisk)",
+          "usage": "antall filer som behandles samtidig (0 = automatisk)",
           "default": "0",
           "type": "int"
         },
@@ -8682,23 +8783,23 @@
         },
         {
           "name": "credential",
-          "usage": "navnet på den lagrede legitimasjonen som skal brukes (se 'kapi credentials list')",
+          "usage": "navn på lagret legitimasjon som skal brukes (se 'kapi credentials list')",
           "type": "string"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndata leses med; et byterekkefølgemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet inndataene leses med; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for registrerte filer: native eller et plugin-navn (standard: native, deretter plugins)",
+          "usage": "formatmotor for oppdagede filer: native eller navnet på en plugin (standard: native, deretter plugins)",
           "type": "string"
         },
         {
           "name": "explain",
-          "usage": "skriv ut de resolvede bindingene fra kilde → mål og avslutt uten å kjøre",
+          "usage": "skriv ut de avklarte kilde → mottaker-bindingene og avslutt uten å kjøre",
           "default": "false",
           "type": "bool"
         },
@@ -8728,12 +8829,12 @@
         },
         {
           "name": "memory",
-          "usage": "navngitt innholdsminne for gjenbruksflyten (slås opp i KAPI_HOME)",
+          "usage": "navngitt innholdsminne for gjenbruksflyten (finnes via KAPI_HOME)",
           "type": "string"
         },
         {
           "name": "model",
-          "usage": "navn på KI-modell",
+          "usage": "Navn på KI-modell",
           "type": "string"
         },
         {
@@ -8744,13 +8845,13 @@
         },
         {
           "name": "pack",
-          "usage": "ved transformering av en .kpz, eksporter også resultatet til .kpz-filen (automatisk pakking)",
+          "usage": "ved transformering av en .kpz, eksporter også resultatet tilbake til .kpz-filen (automatisk pakking)",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N goroutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
@@ -8762,13 +8863,13 @@
         },
         {
           "name": "progress",
-          "usage": "strøm fremdriftshendelser til stderr som NDJSON (verdi: jsonl); hendelsene bruker hendelsesvokabularet for flow-run",
+          "usage": "strøm fremdriftshendelser til stderr som NDJSON (verdi: jsonl); hendelsene bruker hendelsesvokabularet for flytkjøringer",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -8800,7 +8901,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporingen som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytspor som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -8836,7 +8937,7 @@
         },
         {
           "name": "merger",
-          "usage": "hvem som slo sammen (committeren for siste commit hvis ikke angitt)",
+          "usage": "hvem som utførte flettingen (den som utførte siste commit hvis ikke angitt)",
           "type": "string"
         },
         {
@@ -8854,7 +8955,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
+          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -8910,7 +9011,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "path to a kapi.yaml project recipe or its directory (auto-discovered from cwd if omitted)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (søkes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -9030,7 +9131,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -9087,7 +9188,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (søkes opp fra gjeldende arbeidsmappe hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -9118,7 +9219,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -9146,7 +9247,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -9177,7 +9278,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk etter fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
           "type": "string"
         }
       ],
@@ -9299,12 +9400,12 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
+          "usage": "filtrer JSON-utdata gjennom et jq-uttrykk (impliserer --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Utdata i JSON-format",
+          "usage": "Skriv ut i JSON-format",
           "default": "false",
           "type": "bool"
         },
@@ -9322,7 +9423,7 @@
         },
         {
           "name": "model",
-          "usage": "navn på AI-modell",
+          "usage": "navn på KI-modell",
           "type": "string"
         },
         {
@@ -9344,7 +9445,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "bane til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -9401,7 +9502,7 @@
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende katalog",
+          "usage": "bruk ressursen i gjeldende mappe",
           "default": "false",
           "type": "bool"
         },
@@ -9419,7 +9520,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk opp fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -9466,7 +9567,7 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfilen",
+          "usage": "eksplisitt bane til ressursfilen",
           "type": "string"
         },
         {
@@ -9483,7 +9584,7 @@
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende katalog",
+          "usage": "bruk ressursen i gjeldende mappe",
           "default": "false",
           "type": "bool"
         },
@@ -9501,7 +9602,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (søkes automatisk opp fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -9556,7 +9657,7 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfilen",
+          "usage": "eksplisitt sti til ressursfil",
           "type": "string"
         },
         {
@@ -9579,7 +9680,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en prosjektoppskrift i kapi.yaml eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
@@ -9631,7 +9732,7 @@
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende mappe",
+          "usage": "bruk ressursen i gjeldende katalog",
           "default": "false",
           "type": "bool"
         },
@@ -9650,7 +9751,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjekttoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -9685,7 +9786,7 @@
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende mappe",
+          "usage": "bruk ressursen i gjeldende katalog",
           "default": "false",
           "type": "bool"
         },
@@ -9697,13 +9798,13 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra cwd hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjekttoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         },
         {
           "name": "source-locale",
           "shorthand": "s",
-          "usage": "filtrer etter kilde-locale",
+          "usage": "filtrer etter kildelokale",
           "type": "string"
         },
         {
@@ -9732,7 +9833,7 @@
       "flags": [
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfil",
+          "usage": "eksplisitt sti til ressursfilen",
           "type": "string"
         },
         {
@@ -9749,7 +9850,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -9779,7 +9880,7 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfilen",
+          "usage": "eksplisitt sti til ressursfil",
           "type": "string"
         },
         {
@@ -9789,13 +9890,13 @@
         },
         {
           "name": "json",
-          "usage": "Skriv utdata i JSON-format",
+          "usage": "Skriv ut i JSON-format",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "local",
-          "usage": "bruk ressurs i gjeldende katalog",
+          "usage": "bruk ressursen i gjeldende katalog",
           "default": "false",
           "type": "bool"
         },
@@ -9842,7 +9943,7 @@
         "tools"
       ],
       "use": "tools",
-      "short": "Vis tilgjengelige behandlingsverktøy",
+      "short": "List opp tilgjengelige behandlingsverktøy",
       "groupID": "advanced",
       "examples": [
         "kapi tools",
@@ -9859,7 +9960,7 @@
         "list"
       ],
       "use": "list",
-      "short": "List opp tilgjengelige behandlingsverktøy",
+      "short": "Vis tilgjengelige behandlingsverktøy",
       "examples": [
         "kapi tools list"
       ],
@@ -9900,7 +10001,7 @@
         },
         {
           "name": "batching",
-          "usage": "antall blokker per LLM-kall: auto (standard), single",
+          "usage": "hvor mange blokker som deler ett LLM-kall: auto (standard), single",
           "type": "string"
         },
         {
@@ -9912,28 +10013,28 @@
         },
         {
           "name": "context",
-          "usage": "hvilken informasjon modellen får i tillegg til blokken: none, key (standard), neighbours",
+          "usage": "hvilken informasjon modellen får om en blokk i tillegg til selve blokken: none, key (standard), neighbours",
           "type": "string"
         },
         {
           "name": "credential",
-          "usage": "navn på lagret legitimasjon som skal brukes (se «kapi credentials list»)",
+          "usage": "navnet på de lagrede autentiseringsopplysningene som skal brukes (se «kapi credentials list»)",
           "type": "string"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett for lesing av inndata; et byterekkefølgemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnsettet inndata leses med; et byteordensmerke i filen overstyrer dette (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
           "name": "engine",
-          "usage": "formatmotor for oppdagede filer: native eller navnet på et programtillegg (standard: native, deretter programtillegg)",
+          "usage": "formatmotor for oppdagede filer: native eller et programtilleggsnavn (standard: native, deretter programtillegg)",
           "type": "string"
         },
         {
           "name": "explain",
-          "usage": "skriv ut de avklarte kilde → mottaker-bindingene og avslutt uten å kjøre",
+          "usage": "skriv ut de resolvede bindingene fra kilde → mål og avslutt uten å kjøre",
           "default": "false",
           "type": "bool"
         },
@@ -9946,7 +10047,7 @@
         {
           "name": "format",
           "shorthand": "f",
-          "usage": "overstyr gjenkjenning av inndataformat",
+          "usage": "overstyr automatisk gjenkjenning av inndataformat",
           "type": "string"
         },
         {
@@ -9963,12 +10064,12 @@
         },
         {
           "name": "memory",
-          "usage": "navngitt innholdsminne for gjenbruksflyten (slås opp fra KAPI_HOME)",
+          "usage": "navngitt innholdsminne for recycle-flyten (slås opp i KAPI_HOME)",
           "type": "string"
         },
         {
           "name": "model",
-          "usage": "Navn på KI-modell",
+          "usage": "navn på KI-modell",
           "type": "string"
         },
         {
@@ -9985,25 +10086,25 @@
         },
         {
           "name": "parallel-blocks",
-          "usage": "fordel behandling av blokker på N gorutiner (0 = av)",
+          "usage": "fordel blokkbehandlingen på N gorutiner (0 = av)",
           "default": "0",
           "type": "int"
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv noen fil; skriv ut endringssettet kjøringen ville brukt, for kapi apply",
+          "usage": "ikke skriv noen fil, men skriv ut endringssettet kjøringen ville ha brukt, for bruk med kapi apply",
           "default": "false",
           "type": "bool"
         },
         {
           "name": "progress",
-          "usage": "strøm fremdriftshendelser til stderr som NDJSON (verdi: jsonl); hendelsene bruker hendelsesvokabularet for flow-run",
+          "usage": "strøm fremdriftshendelser til stderr som NDJSON (verdi: jsonl); hendelsene bruker hendelsesvokabularet for flytkjøring",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til prosjektoppskriften kapi.yaml eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis den utelates)",
           "type": "string"
         },
         {
@@ -10035,7 +10136,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytsporing som JSON til fil (for visualisering av flyten)",
+          "usage": "skriv flytsporet som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -10132,7 +10233,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         }
       ],
@@ -10157,7 +10258,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller mappen den ligger i (finnes automatisk fra gjeldende arbeidsmappe hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         }
       ],
@@ -10206,12 +10307,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen som inneholder den (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
           "name": "text",
-          "usage": "Utdata i tekstformat (standard)",
+          "usage": "Skriv ut i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -10258,13 +10359,13 @@
         },
         {
           "name": "credential",
-          "usage": "navnet på de lagrede autentiseringsopplysningene som skal brukes (se «kapi credentials list»)",
+          "usage": "navn på lagret legitimasjon som skal brukes (se «kapi credentials list»)",
           "type": "string"
         },
         {
           "name": "encoding",
           "shorthand": "e",
-          "usage": "tegnsett som inndata leses med; et byterekkefølgemerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
+          "usage": "tegnkoding for lesing av inndata; et byteordensmerke i filen har forrang (standard: prosjektets defaults.encoding, deretter UTF-8)",
           "type": "string"
         },
         {
@@ -10287,7 +10388,7 @@
         },
         {
           "name": "instruction",
-          "usage": "ekstra veiledning til modellen under oversettelse (f.eks. «uformelt språk; behold produktnavn på engelsk»)",
+          "usage": "ekstra veiledning til modellen under oversettelsen (f.eks. «uformelt språk; behold produktnavn på engelsk»)",
           "type": "string"
         },
         {
@@ -10316,12 +10417,12 @@
         },
         {
           "name": "memory",
-          "usage": "navngitt innholdsminne for recycle-flyten (slås opp i KAPI_HOME)",
+          "usage": "navngitt innholdsminne for gjenbruksflyten (slås opp fra KAPI_HOME)",
           "type": "string"
         },
         {
           "name": "model",
-          "usage": "navn på AI-modell",
+          "usage": "navn på KI-modell",
           "type": "string"
         },
         {
@@ -10356,7 +10457,7 @@
         },
         {
           "name": "print-ops",
-          "usage": "ikke skriv til fil; skriv ut endringssettet som kjøringen ville brukt, til bruk med kapi apply",
+          "usage": "ikke skriv noen fil, men skriv ut endringssettet kjøringen ville ha brukt, for bruk med kapi apply",
           "default": "false",
           "type": "bool"
         },
@@ -10403,7 +10504,7 @@
         },
         {
           "name": "trace",
-          "usage": "skriv flytspor som JSON til en fil (for visualisering av flyten)",
+          "usage": "skriv flytsporet som JSON til en fil (for visualisering av flyten)",
           "type": "string"
         }
       ],
@@ -10514,7 +10615,7 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfilen",
+          "usage": "eksplisitt sti til ressursfil",
           "type": "string"
         },
         {
@@ -10567,7 +10668,7 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
@@ -10598,12 +10699,12 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (impliserer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
           "type": "string"
         },
         {
           "name": "json",
-          "usage": "Skriv ut i JSON-format",
+          "usage": "Utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
@@ -10620,12 +10721,12 @@
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
           "type": "string"
         },
         {
           "name": "text",
-          "usage": "Skriv ut i tekstformat (standard)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -10772,7 +10873,7 @@
         },
         {
           "name": "text",
-          "usage": "Skriv ut i tekstformat (standard)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -10798,7 +10899,7 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt bane til ressursfilen",
+          "usage": "eksplisitt sti til ressursfilen",
           "type": "string"
         },
         {
@@ -10808,7 +10909,7 @@
         },
         {
           "name": "json",
-          "usage": "Skriv ut i JSON-format",
+          "usage": "Vis utdata i JSON-format",
           "default": "false",
           "type": "bool"
         },
@@ -10830,7 +10931,7 @@
         },
         {
           "name": "text",
-          "usage": "Skriv ut i tekstformat (standard)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -10903,13 +11004,13 @@
         },
         {
           "name": "profile-file",
-          "usage": "sti til en frittstående profil i YAML-format",
+          "usage": "bane til en frittstående profil i YAML-format",
           "type": "string"
         },
         {
           "name": "project",
           "shorthand": "p",
-          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis utelatt)",
+          "usage": "sti til en kapi.yaml-prosjektoppskrift eller katalogen den ligger i (finnes automatisk fra gjeldende arbeidskatalog hvis den utelates)",
           "type": "string"
         }
       ],
@@ -10939,12 +11040,12 @@
         },
         {
           "name": "file",
-          "usage": "eksplisitt sti til ressursfilen",
+          "usage": "eksplisitt sti til ressursfil",
           "type": "string"
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (aktiverer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
           "type": "string"
         },
         {
@@ -10955,7 +11056,7 @@
         },
         {
           "name": "local",
-          "usage": "bruk ressursen i gjeldende katalog",
+          "usage": "bruk ressurs i gjeldende katalog",
           "default": "false",
           "type": "bool"
         },
@@ -10991,7 +11092,7 @@
         },
         {
           "name": "profile-file",
-          "usage": "bane til en frittstående profil i YAML-format",
+          "usage": "sti til en frittstående profil i YAML-format",
           "type": "string"
         },
         {
@@ -11002,7 +11103,7 @@
         },
         {
           "name": "text",
-          "usage": "Skriv ut i tekstformat (standard)",
+          "usage": "Utdata i tekstformat (standard)",
           "default": "false",
           "type": "bool"
         }
@@ -11029,7 +11130,7 @@
         },
         {
           "name": "jq",
-          "usage": "filtrer JSON-utdata med et jq-uttrykk (innebærer --json)",
+          "usage": "filtrer JSON-utdata med et jq-uttrykk (impliserer --json)",
           "type": "string"
         },
         {

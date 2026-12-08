@@ -9,6 +9,7 @@
 // where they point: the component matches no text of its own.
 import {
   codeDisplays,
+  matchedPairs,
   projectRuns,
   textRunPartsForAnchor,
   type AnchorLike,
@@ -16,7 +17,7 @@ import {
   type Run,
 } from "@neokapi/kapi-format";
 import { Fragment, type ReactNode } from "react";
-import { Text } from "react-native";
+import { Platform, Text } from "react-native";
 
 import { CodeChip } from "./CodeChip";
 
@@ -26,6 +27,11 @@ export interface RunTextProps {
   size?: "base" | "lg" | "xl";
   /** Secondary ink, for the source above a translation. */
   muted?: boolean;
+  /**
+   * `translation` draws the runs in the translation's ink and a serif face,
+   * so a reader tells a translation from its source at a glance.
+   */
+  tone?: "translation";
   testID?: string;
   /** Spans to mark, such as terms, each opening something when tapped. */
   marks?: readonly RunMark[];
@@ -109,7 +115,28 @@ function branchList(
 
 // Text inside a paired code reads as marked: underlined and tinted, the way
 // a link or a styled span sits in a sentence.
-const IN_PAIR = "bg-chip/40 underline decoration-dotted";
+export const IN_PAIR = "bg-chip/40 underline decoration-dotted";
+
+/**
+ * Text inside a pair, marked over its words only. A line break ends the mark
+ * and a stretch of only spaces carries none, so the tint never runs across an
+ * empty line or the space at the end of one.
+ */
+function pairText(text: string, key: string): ReactNode {
+  return (
+    <Text key={key}>
+      {text.split(/(\s+)/).map((piece, j) =>
+        piece === "" ? null : /^\s+$/.test(piece) ? (
+          piece
+        ) : (
+          <Text key={j} testID="run-in-pair" className={IN_PAIR}>
+            {piece}
+          </Text>
+        ),
+      )}
+    </Text>
+  );
+}
 
 function spec(
   runs: readonly Run[],
@@ -117,21 +144,50 @@ function spec(
   parts?: Map<Run, MarkedPart[]>,
 ): ModelRunSpec<ReactNode> {
   const code = codeDisplays(runs);
+  // Only a pair whose two halves are both here marks the text between them.
+  // A half on its own (a draft that wrote one tag form for another) is drawn
+  // as a code, and the text after it reads as plain text.
+  const paired = matchedPairs(runs);
   let i = 0;
   let depth = 0;
   const key = () => `${prefix}-${i++}`;
   return {
-    text: (r) => (
-      <Text key={key()} className={depth > 0 ? IN_PAIR : undefined}>
-        {parts?.get(r) ? markText(r.text, parts.get(r)!) : r.text}
-      </Text>
-    ),
-    ph: ({ ph }) => <CodeChip key={key()} display={code.ph(ph)} testID="run-chip" />,
-    pcOpen: () => {
+    text: (r) => {
+      const k = key();
+      const marked = parts?.get(r);
+      if (marked)
+        return (
+          <Text key={k} className={depth > 0 ? IN_PAIR : undefined}>
+            {markText(r.text, marked)}
+          </Text>
+        );
+      return depth > 0 ? pairText(r.text, k) : <Text key={k}>{r.text}</Text>;
+    },
+    ph: ({ ph }) => {
+      const display = code.ph(ph);
+      const k = key();
+      // A line break reads as a break: its chip, then the line ends.
+      if (display.kind === "break") {
+        return (
+          <Fragment key={k}>
+            <CodeChip display={display} testID="run-chip" />
+            {"\n"}
+          </Fragment>
+        );
+      }
+      return <CodeChip key={k} display={display} testID="run-chip" />;
+    },
+    pcOpen: (r) => {
+      if (!paired.has(r)) {
+        return <CodeChip key={key()} display={code.pcOpen(r.pcOpen)} testID="run-chip" />;
+      }
       depth++;
       return null;
     },
-    pcClose: () => {
+    pcClose: (r) => {
+      if (!paired.has(r)) {
+        return <CodeChip key={key()} display={code.pcClose(r.pcClose)} testID="run-chip" />;
+      }
       depth = Math.max(0, depth - 1);
       return null;
     },
@@ -158,7 +214,8 @@ function spec(
   };
 }
 
-function renderRuns(
+/** The nodes for a run sequence, to draw inside a Text of the caller's own. */
+export function renderRuns(
   runs: readonly Run[],
   prefix: string,
   parts?: Map<Run, MarkedPart[]>,
@@ -172,12 +229,22 @@ const SIZES = {
   xl: "text-2xl leading-9 font-medium",
 } as const;
 
-export function RunText({ runs, size = "base", muted = false, testID, marks }: RunTextProps) {
+/** The serif face a translation reads in: the system's own on each platform. */
+export const TRANSLATION_FONT = Platform.select({ ios: "ui-serif", default: "serif" });
+
+export function RunText({ runs, size = "base", muted = false, tone, testID, marks }: RunTextProps) {
   const parts = marks?.length ? markedParts(runs, marks) : undefined;
+  const translation = tone === "translation" && !muted;
+  const ink = muted
+    ? "text-muted-foreground"
+    : translation
+      ? "text-translation"
+      : "text-foreground";
   return (
     <Text
       testID={testID}
-      className={`${muted ? "text-muted-foreground" : "text-foreground"} ${SIZES[size]}`}
+      className={`${ink} ${SIZES[size]}`}
+      style={translation ? { fontFamily: TRANSLATION_FONT } : undefined}
     >
       {renderRuns(runs, "r", parts)}
     </Text>

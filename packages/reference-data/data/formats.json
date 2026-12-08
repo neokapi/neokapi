@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T20:13:51Z",
   "kind": "format",
   "entries": [
     {
@@ -76,7 +76,8 @@
         "processingNotes": [
           "Only string `\u003cdata\u003e` entries are translatable; typed/binary data, metadata, assembly, and resheader entries pass through untouched.",
           "`xml:space=\"preserve\"` on an entry sets the block's preserve-whitespace flag.",
-          ".NET composite-format placeholders (`{0}`, `{1:t}`) are protected as inline codes."
+          ".NET composite-format placeholders (`{0}`, `{1:t}`) are protected as inline codes.",
+          "RESX has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
         ],
         "examples": [
           {
@@ -173,7 +174,8 @@
         "processingNotes": [
           "`\u003cstring\u003e`, `\u003cstring-array\u003e` items, and `\u003cplurals\u003e` items become translatable blocks; plural items are keyed by CLDR quantity.",
           "Positional/printf args, `\u003cxliff:g\u003e`, inline styling, and CDATA are protected as inline codes; Android backslash escapes round-trip verbatim.",
-          "Detection is Sniff-based so plain XML documents are not claimed."
+          "Detection is Sniff-based so plain XML documents are not claimed.",
+          "strings.xml has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
         ],
         "examples": [
           {
@@ -264,7 +266,8 @@
           "A catalog is multilingual, so one file carries the source language and all targets, and reading yields blocks with a source plus multiple target locales.",
           "Plural (CLDR categories), device (iphone/ipad/mac/…), and substitution variations each expand into their own leaf blocks, keyed by the variation path.",
           "printf specifiers and Apple's substitution `%arg` token are extracted as inline placeholders and must not be translated.",
-          "Output is byte-faithful: an unchanged catalog round-trips exactly; only modified values and states are rewritten."
+          "Output is byte-faithful: an unchanged catalog round-trips exactly; only modified values and states are rewritten.",
+          "A string catalog has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
         ],
         "examples": [
           {
@@ -1083,7 +1086,8 @@
           "One file = one locale; the message value is the block's source content.",
           "`@\u003cid\u003e` attribute objects and `@@\u003cglobal\u003e` metadata are preserved but not extracted as translatable content.",
           "ICU placeholders are protected as inline codes; plurals, selectordinals and selects are read with their branches, and an edit to one branch changes that branch alone.",
-          "`kapi extract` leaves a message holding a plural or select out of an XLIFF or PO exchange file and names it; `kapi translate` translates each of its branches."
+          "`kapi extract` leaves a message holding a plural or select out of an XLIFF or PO exchange file and names it; `kapi translate` translates each of its branches.",
+          "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@\u003cid\u003e` object, a whole number or a string holding one, as a hard character limit on the message."
         ],
         "examples": [
           {
@@ -2119,7 +2123,8 @@
         ],
         "processingNotes": [
           "String values become translatable blocks; objects, arrays, and non-string scalars form the surrounding non-translatable structure.",
-          "Note, ID, generic-metadata, and max-width rules attach to the next translatable block rather than producing content of their own."
+          "Note, ID, generic-metadata, and max-width rules attach to the next translatable block rather than producing content of their own.",
+          "A `maxwidth_rules` value with `maxwidth_size_unit: char` is a hard character limit on the next block. The reader reads no limits file beside a catalog; for limits kept outside the file, set `constraints.max_chars` on the content item."
         ],
         "examples": [
           {
@@ -4740,7 +4745,8 @@
         "processingNotes": [
           "One block is emitted per translatable unit; inline elements become inline codes, and an unedited segment is written with its own bytes.",
           "Content that no longer divides into the segments a unit was read with, or inline codes no XLIFF 2 markup can express, are refused and the document is not written.",
-          "The 2.0, 2.1, and 2.2 namespaces are accepted as a compatible family on read."
+          "The 2.0, 2.1, and 2.2 namespaces are accepted as a compatible family on read.",
+          "A unit's `slr:sizeRestriction` (Size and Length Restriction module) is read as a hard character limit when the general profile in force, from the nearest `\u003cslr:profiles\u003e` in the unit, its groups or its file, is `xliff:codepoints`. For `a,b` the maximum `b` applies. A limit under another profile, or with no profile declared, counts no characters and is left in the document."
         ],
         "examples": [
           {

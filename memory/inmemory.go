@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"golang.org/x/text/unicode/norm"
 )
@@ -23,6 +24,7 @@ type variantKeys struct {
 	plain       string
 	structural  string
 	generalized string
+	cosmetic    string // edit.WordsKey(plain)
 }
 
 // storedEntry is an entry plus pre-computed per-variant keys.
@@ -160,10 +162,12 @@ func buildVariantKeys(entry Entry) map[model.LocaleID]variantKeys {
 		if len(runs) == 0 {
 			continue
 		}
+		plain := NormalizeText(model.FlattenRuns(runs))
 		keys[loc] = variantKeys{
-			plain:       NormalizeText(model.FlattenRuns(runs)),
+			plain:       plain,
 			structural:  NormalizeText(model.RunsStructuralText(runs)),
 			generalized: NormalizeText(model.RunsGeneralizedText(runs)),
+			cosmetic:    edit.WordsKey(plain),
 		}
 	}
 	return keys
@@ -323,7 +327,7 @@ func (tm *InMemoryStore) tieredLookup(plainKey, structKey, generalKey string, en
 	demoteAmbiguousExacts(matches, targetLocale)
 
 	// An exact-only lookup ends at the exact tiers; see TieredLookup.
-	if opts.MinScore >= 1.0 {
+	if !opts.ExactOrCosmetic && opts.MinScore >= 1.0 {
 		kept := matches[:0]
 		for _, m := range matches {
 			if m.Score >= opts.MinScore {
@@ -333,7 +337,15 @@ func (tm *InMemoryStore) tieredLookup(plainKey, structKey, generalKey string, en
 		return matchSnapshots(kept, opts.MaxResults)
 	}
 
-	// Tier 4-6: fuzzy.
+	// Tier 4-6: fuzzy, or for an ExactOrCosmetic lookup the entries with the
+	// query's cosmetic key at any score (see TieredLookup).
+	floor, cosmetic := opts.MinScore, ""
+	if opts.ExactOrCosmetic {
+		floor, cosmetic = 0, edit.WordsKey(plainKey)
+		if cosmetic == "" {
+			return matchSnapshots(matches, opts.MaxResults)
+		}
+	}
 	for i := range tm.entries {
 		se := &tm.entries[i]
 		if seen[se.entry.ID] {
@@ -343,30 +355,33 @@ func (tm *InMemoryStore) tieredLookup(plainKey, structKey, generalKey string, en
 		if !ok {
 			continue
 		}
+		if opts.ExactOrCosmetic && k.cosmetic != cosmetic {
+			continue
+		}
 		var bestScore float64
 		var bestType MatchType
 		if modeEnabled[MatchModeGeneralized] {
 			s := LevenshteinRatio(generalKey, k.generalized)
-			if s >= opts.MinScore && s > bestScore {
+			if s >= floor && (bestType == "" || s > bestScore) {
 				bestScore = s
 				bestType = MatchGeneralizedFuzzy
 			}
 		}
 		if modeEnabled[MatchModeStructural] {
 			s := LevenshteinRatio(structKey, k.structural)
-			if s >= opts.MinScore && s > bestScore {
+			if s >= floor && (bestType == "" || s > bestScore) {
 				bestScore = s
 				bestType = MatchStructuralFuzzy
 			}
 		}
 		if modeEnabled[MatchModePlain] {
 			s := LevenshteinRatio(plainKey, k.plain)
-			if s >= opts.MinScore && s > bestScore {
+			if s >= floor && (bestType == "" || s > bestScore) {
 				bestScore = s
 				bestType = MatchFuzzy
 			}
 		}
-		if bestScore < opts.MinScore {
+		if bestType == "" {
 			continue
 		}
 		if opts.ProjectID != "" && se.entry.ProjectID == opts.ProjectID && bestScore < 1.0 {

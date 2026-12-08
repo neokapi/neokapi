@@ -569,6 +569,112 @@ func (w *WorkStore) Put(ctx context.Context, u UnitState) error {
 	return w.append(ctx, u, u.Decision.By, OriginLocal, false)
 }
 
+// PutAll records decisions reached in this checkout as one batch, in order:
+// each is put to the policy as Put puts it, the entries that change the ledger
+// are recorded in one journal write (one transaction without a journal), and
+// this checkout's view is pointed at every pairing in one transaction. A
+// thousand decisions cost a handful of transactions rather than a thousand.
+//
+// The entries share one moment, so two decisions on one pairing in a batch
+// answer in the order given. When the policy refuses one, nothing is written.
+func (w *WorkStore) PutAll(ctx context.Context, units []UnitState) error {
+	if len(units) == 0 {
+		return nil
+	}
+	for _, u := range units {
+		if !u.Decides() {
+			return fmt.Errorf("state: record %s/%s: %w", u.Scope, u.Unit, ErrDecidesNothing)
+		}
+		p := u.Pairing()
+		applies, applied := w.applies(ctx, p)
+		err := w.currentPolicy()(Transition{
+			Pairing: p, Actor: u.Decision.By, Origin: OriginLocal,
+			Applies: applies, Applied: applied, Proposed: u,
+		})
+		if err != nil {
+			return fmt.Errorf("state: record %s/%s: %w", u.Scope, u.Unit, err)
+		}
+	}
+	stamp := w.clock()
+
+	if w.journal != nil {
+		var entries []JournalEntry
+		for _, u := range units {
+			entry, changes, err := w.entryFor(ctx, u, u.Decision.By, OriginLocal, false, stamp, true)
+			if err != nil {
+				return err
+			}
+			if changes {
+				entries = append(entries, entry)
+			}
+		}
+		if len(entries) > 0 {
+			if err := w.journal.RecordEntries(ctx, entries); err != nil {
+				return fmt.Errorf("state: record decisions: %w", err)
+			}
+		}
+		return w.putViews(ctx, units)
+	}
+
+	// The entry in force at each pairing is read before the transaction
+	// opens, as append reads it.
+	answering := make([]string, len(units))
+	for i, u := range units {
+		id, err := w.answering(ctx, u.Pairing())
+		if err != nil {
+			return err
+		}
+		answering[i] = id
+	}
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("state: record decisions: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for i, u := range units {
+		id, err := Address(u, u.Decision.By, false)
+		if err != nil {
+			return err
+		}
+		if answering[i] != id {
+			if err := insertEntry(ctx, tx, u, u.Decision.By, OriginLocal, false, stamp, true); err != nil {
+				return err
+			}
+		}
+		if w.checkout != "" {
+			if err := putView(ctx, tx, w.checkout, u.Pairing(), false); err != nil {
+				return err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("state: record decisions: %w", err)
+	}
+	return nil
+}
+
+// putViews points this checkout's view at each unit's pairing, in one
+// transaction.
+func (w *WorkStore) putViews(ctx context.Context, units []UnitState) error {
+	if w.checkout == "" {
+		return nil
+	}
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("state: record decisions: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, u := range units {
+		if err := putView(ctx, tx, w.checkout, u.Pairing(), false); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("state: record decisions: %w", err)
+	}
+	return nil
+}
+
 // Delete withdraws whatever applies to the unit in this checkout: a revocation
 // entry at the unit's current pairing, and the view row removed. The ledger
 // keeps everything it held, so the unit's history stays readable and a pairing
@@ -1533,6 +1639,11 @@ func (w *WorkStore) DocumentKey(ctx context.Context, path string) (key string, f
 		return "", false, fmt.Errorf("state: find the adoption at %s: %w", path, err)
 	}
 }
+
+// Checkout is the id of the checkout whose view this handle reads, the value
+// unit_view.checkout and document.checkout hold for it. A query that joins the
+// ledger's tables to another store's (projectdb.DB.Join) narrows to it.
+func (w *WorkStore) Checkout() string { return w.checkout }
 
 // DocumentPaths returns the documents this checkout knows as key to current
 // path.

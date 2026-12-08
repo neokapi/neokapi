@@ -1,7 +1,8 @@
-// The review deck for one language. It opens on pages: each component and
-// each document with its waiting translations, reviewed together in place
-// (page.tsx). Cards is the other view: a stack of cards, swiped or tapped to
-// decide, one at a time, for quick strings. A decision waits on the device for a few seconds
+// The review deck for one language. It opens on cards: a stack swiped or
+// tapped to decide, one at a time, each showing the source, the translation
+// or both as the person chose (lib/reading.ts). Pages is the other view:
+// each component and each document with its waiting translations, reviewed
+// together in place (page.tsx). A decision waits on the device for a few seconds
 // under an Undo bar, then goes to the offline queue and is sent in order.
 // Undo takes back the last one and the card comes back from the side it left
 // by; Reviewed lists every decision made here, each with its own Undo. Opened from a language's collections, the deck holds one
@@ -37,6 +38,7 @@ import { ActionBar } from "../../../components/ActionBar";
 import { ContextSheet } from "../../../components/ContextSheet";
 import { PagesList } from "../../../components/PagesList";
 import { FixSheet } from "../../../components/FixSheet";
+import { ReadingToggle } from "../../../components/ReadingToggle";
 import { ReviewCard } from "../../../components/ReviewCard";
 import { RunText } from "../../../components/RunText";
 import {
@@ -73,6 +75,7 @@ import {
 } from "../../../lib/deckCollections";
 import { cardId, deckView, mergePages } from "../../../lib/deckView";
 import { opensOnPages } from "../../../lib/pages";
+import { useReading } from "../../../lib/reading";
 import { whereParts } from "../../../lib/where";
 
 const PAGE = 50;
@@ -143,7 +146,10 @@ export default function DeckScreen() {
   );
   const [chosenView, setView] = useState<"pages" | "cards" | null>(null);
   const hasPages = opensOnPages(pages.data);
-  const mode = rule || pinned ? "cards" : (chosenView ?? (hasPages ? "pages" : "cards"));
+  // The deck opens on cards. The review plan's interface sample is a sample
+  // of pages, so it opens on them.
+  const mode = rule || pinned ? "cards" : (chosenView ?? (sample && hasPages ? "pages" : "cards"));
+  const [reading, setReading] = useReading("both");
   const openPage = (p: {
     firstBlockId: string;
     kind: string;
@@ -381,11 +387,14 @@ export default function DeckScreen() {
           headerShadowVisible: false,
         }}
       />
-      {!rule && !pinned && (hasPages || chosenView === "pages") ? (
-        <View className="px-5 pt-2">
+      <View className="flex-row flex-wrap items-center justify-between gap-2 px-5 pt-2">
+        {!rule && !pinned && (hasPages || chosenView === "pages") ? (
           <ViewSwitch value={mode} onChange={setView} />
-        </View>
-      ) : null}
+        ) : null}
+        {mode === "cards" ? (
+          <ReadingToggle value={reading} onChange={setReading} testIDPrefix="deck-reading" />
+        ) : null}
+      </View>
       {mode === "pages" && pages.data ? (
         <View className="flex-1 px-5 pt-3">
           {sample ? (
@@ -478,7 +487,12 @@ export default function DeckScreen() {
               {behind
                 .map((c, i) => (
                   <StackedCard key={cardId(c)} depth={i + 1} progress={drag}>
-                    <ReviewCard card={c} sourceLanguage={sourceLanguage} where={whereOf(c)} />
+                    <ReviewCard
+                      card={c}
+                      sourceLanguage={sourceLanguage}
+                      where={whereOf(c)}
+                      reading={reading}
+                    />
                   </StackedCard>
                 ))
                 .reverse()}
@@ -494,6 +508,7 @@ export default function DeckScreen() {
                   card={top}
                   sourceLanguage={sourceLanguage}
                   where={whereOf(top)}
+                  reading={reading}
                   onDetails={() => setDetails(top)}
                   onWhy={() =>
                     openWhy(
@@ -589,7 +604,7 @@ function ViewSwitch({
   onChange: (v: "pages" | "cards") => void;
 }) {
   const { t } = useTranslation();
-  const options = ["pages", "cards"] as const;
+  const options = ["cards", "pages"] as const;
   return (
     <View accessibilityRole="tablist" className="bg-muted flex-row self-start rounded-lg p-0.5">
       {options.map((o) => (

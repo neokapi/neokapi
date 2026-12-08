@@ -33,6 +33,7 @@ processingNotes:
   - "`@<id>` attribute objects and `@@<global>` metadata are preserved but not extracted as translatable content."
   - ICU placeholders are protected as inline codes; plurals, selectordinals and selects are read with their branches, and an edit to one branch changes that branch alone.
   - "`kapi extract` leaves a message holding a plural or select out of an XLIFF or PO exchange file and names it; `kapi translate` translates each of its branches."
+  - "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@<id>` object, a whole number or a string holding one, as a hard character limit on the message."
 examples:
   - title: Ignore descriptions
     description: Do not turn @description values into translator notes.

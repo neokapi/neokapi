@@ -157,7 +157,7 @@ func TestRecycleBlocks_PartitionsOnTheRecordedBasis(t *testing.T) {
 	rows := []*venue.StoredBlock{
 		stored[basisStaleSource], stored[basisUnrecordedSource], stored[basisFreshSource],
 	}
-	res, err := recycleBlocks(ctx, tm, rows, "en", "fr", 1.0, ledger, nil)
+	res, err := recycleBlocks(ctx, tm, rows, "en", "fr", ledger, nil)
 	require.NoError(t, err)
 
 	require.Len(t, res.filled, 1, "only the stale unit is a candidate, and the corpus answers it")
@@ -180,7 +180,7 @@ func TestRecycleBlocks_StaleWithNoCorpusAnswerGoesToAI(t *testing.T) {
 
 	tm := fwmemory.NewInMemoryStore()
 
-	res, err := recycleBlocks(ctx, tm, []*venue.StoredBlock{stored[basisStaleSource]}, "en", "fr", 1.0, ledger, nil)
+	res, err := recycleBlocks(ctx, tm, []*venue.StoredBlock{stored[basisStaleSource]}, "en", "fr", ledger, nil)
 	require.NoError(t, err)
 
 	assert.Zero(t, res.memoryCount)

@@ -81,7 +81,13 @@ func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
 	// terminology part effect.
 	all := func(context.Context, string, store.Pusher) (platauth.Permission, error) { return granted, nil }
 	manager := func(string) *termslog.Gate {
-		return &termslog.Gate{Project: all, Workspace: func(context.Context, store.Pusher) (platauth.Permission, error) { return granted, nil }}
+		return &termslog.Gate{
+			Project:   all,
+			Workspace: func(context.Context, store.Pusher) (platauth.Permission, error) { return granted, nil },
+			Principals: func(_ context.Context, projectID string, by store.Pusher) (principal.Principal, error) {
+				return principal.Principal{Kind: principal.Person, UserID: by.UserID, ProjectID: projectID, Project: granted, Workspace: granted}, nil
+			},
+		}
 	}
 	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks, manager)
 	require.NoError(t, err)

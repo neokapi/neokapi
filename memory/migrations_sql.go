@@ -167,4 +167,9 @@ const (
 		INSERT INTO tm_variant_trigram (rowid, plain, struct_key, general_key, locale, entry_id)
 			SELECT vid, plain, struct_key, general_key, locale, entry_id FROM tm_variants;
 		`
+
+	memorySQLiteV7 = `
+		ALTER TABLE tm_variants ADD COLUMN cosmetic_key TEXT NOT NULL DEFAULT '';
+		CREATE INDEX IF NOT EXISTS idx_tm_var_cosmetic_loc ON tm_variants(cosmetic_key, locale);
+		`
 )

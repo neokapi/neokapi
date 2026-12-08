@@ -41,6 +41,7 @@ processingNotes:
   - "Variasjoner for flertall (CLDR-kategorier), enhet (iphone/ipad/mac/…) og substitusjon trekkes ut som egne bladblokker, med variasjonsstien som nøkkel."
   - printf-spesifikatorer og Apples substitusjonstoken `%arg` trekkes ut som innebygde plassholdere og skal ikke oversettes.
   - "Byteverdiene bevares i utdataene: En uendret katalog forblir identisk etter innlesing og tilbakeskriving. Bare endrede verdier og tilstander skrives om."
+  - "A string catalog has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
 examples:
   - title: Utelat foreldede oppføringer
     description: Ikke trekk ut oppføringer som Xcode har merket som foreldede.

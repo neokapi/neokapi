@@ -65,7 +65,7 @@ type EstimateTotals struct {
 
 // estimateNote is the estimation-method disclosure carried in the estimate. It
 // mirrors the CLI plan note so both surfaces describe the same basis.
-const estimateNote = "Source readiness is evaluated against defaults.translate_after; only the ready source is estimated for translation. Content-memory leverage uses the project's recycle threshold (fuzzy at 0.7 by default; tm_fuzzy_threshold overrides); the token estimate is source chars / 4 for the AI remainder. No AI provider is called and no run is started."
+const estimateNote = "Source readiness is evaluated against defaults.translate_after; only the ready source is estimated for translation. Content-memory leverage counts exact matches and cosmetic edits of an approved source; the token estimate is source chars / 4 for the AI remainder. No AI provider is called and no run is started."
 
 // EstimateConvergence computes the side-effect-free pre-flight estimate for a
 // project's convergence run. It loads the project's source blocks once, holds
@@ -114,7 +114,6 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 	// translates regardless of scope, so it must not inflate the credit estimate
 	// the user consents to. This is the source-readiness-first ordering (epic 019
 	// acceptance #5): the ready portion is what carries a real credit cost.
-	minScore := projectMemoryMinScore(proj)
 	source := proj.DefaultSourceLanguage
 	for _, loc := range proj.TargetLanguages {
 		target := loc
@@ -139,7 +138,7 @@ func EstimateConvergence(ctx context.Context, cs store.ContentStore, tm memory.S
 		remainder := pending
 		if tm != nil && memoryHoldsPair(ctx, tm, source, target) {
 			rules := recycleTermRules(ctx, tb, proj, source, target)
-			res, rerr := recycleBlocks(ctx, tm, pending, source, target, minScore, ledger, rules)
+			res, rerr := recycleBlocks(ctx, tm, pending, source, target, ledger, rules)
 			// A lookup the request's cancellation cut short answers "no match",
 			// so a partial pass would price the blocks it never reached as AI
 			// work. The estimate fails instead of reporting that.

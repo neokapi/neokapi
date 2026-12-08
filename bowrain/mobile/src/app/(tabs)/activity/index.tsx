@@ -5,21 +5,16 @@
 // opens that language's deck. Quiet runs are left out and one actor's changes
 // close together fold into one card. New entries arrive over the workspace
 // event stream.
-import { foldFeed, groupFeedByDay, type FeedEntry } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useCallback, useMemo } from "react";
-import { ActivityIndicator, Pressable, SectionList, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
-import { FeedCardItem } from "../../../components/feed/FeedCard";
-import { openTouched } from "../../../components/feed/TouchedLink";
-import { QueryState } from "../../../components/List";
-import { dayLabel, deckLocaleOf, entriesOf, feedKey, useFeed } from "../../../lib/feed";
+import { FeedList } from "../../../components/feed/FeedList";
+import { feedKey, useFeed } from "../../../lib/feed";
 import { useFeedEvents } from "../../../lib/feedEvents";
-import { usePullRefresh } from "../../../lib/pullRefresh";
 import { useRecentProject, type RecentProject } from "../../../lib/recentProject";
 
 function openPicker() {
@@ -51,86 +46,17 @@ function ProjectButton({ name }: { name: string }) {
 }
 
 function ProjectFeed({ recent }: { recent: RecentProject }) {
-  const { t, i18n } = useTranslation();
   const { ws, project } = recent;
   const qc = useQueryClient();
   const feed = useFeed(ws, project);
   useFeedEvents(ws, project);
-  const pull = usePullRefresh(() => qc.invalidateQueries({ queryKey: feedKey(ws, project) }));
-
-  const sections = useMemo(
-    () =>
-      groupFeedByDay(entriesOf(feed.data))
-        .map((day) => ({
-          key: day.key,
-          title: dayLabel(day.daysAgo, day.date, t, i18n.language),
-          data: foldFeed(day.entries),
-        }))
-        .filter((s) => s.data.length > 0),
-    [feed.data, t, i18n.language],
-  );
-
-  const openLanguage = useCallback(
-    (locale: string) =>
-      router.push({ pathname: "/[ws]/[project]/[locale]", params: { ws, project, locale } }),
-    [ws, project],
-  );
-
-  const open = useCallback(
-    (entry: FeedEntry) => {
-      // A review entry opens on its decisions, where each can be undone; the
-      // deck is one button further.
-      const locale = entry.kind === "review_summary" ? undefined : deckLocaleOf(entry);
-      if (locale) {
-        openLanguage(locale);
-        return;
-      }
-      // A push or a context change opens its own feed: everything it touched.
-      if (entry.kind === "push" || entry.kind === "context_change") {
-        openTouched(ws, project, entry.id);
-        return;
-      }
-      router.push({
-        pathname: "/activity/[ws]/[project]/[entry]",
-        params: { ws, project, entry: entry.id },
-      });
-    },
-    [ws, project, openLanguage],
-  );
-
   return (
-    <SectionList
-      testID="feed-list"
-      contentInsetAdjustmentBehavior="automatic"
-      sections={sections}
-      keyExtractor={(card) => card.key}
-      stickySectionHeadersEnabled={false}
-      contentContainerClassName="pb-8"
-      refreshing={pull.refreshing}
-      onRefresh={pull.onRefresh}
-      onEndReachedThreshold={0.5}
-      onEndReached={() => {
-        if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
-      }}
-      ListHeaderComponent={<ProjectButton name={recent.name ?? project} />}
-      renderSectionHeader={({ section }) => (
-        <View className="px-5 pt-5 pb-2">
-          <Text accessibilityRole="header" className="text-foreground text-lg font-bold">
-            {section.title}
-          </Text>
-        </View>
-      )}
-      renderItem={({ item }) => (
-        <FeedCardItem card={item} onOpen={open} onOpenLanguage={openLanguage} />
-      )}
-      ListFooterComponent={
-        feed.isFetchingNextPage ? (
-          <View className="items-center p-4">
-            <ActivityIndicator />
-          </View>
-        ) : undefined
-      }
-      ListEmptyComponent={<QueryState query={feed} empty={feed.isSuccess && t("feed.empty")} />}
+    <FeedList
+      ws={ws}
+      project={project}
+      feed={feed}
+      reload={() => qc.invalidateQueries({ queryKey: feedKey(ws, project) })}
+      header={<ProjectButton name={recent.name ?? project} />}
     />
   );
 }

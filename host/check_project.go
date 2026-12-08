@@ -174,6 +174,20 @@ func (p *projectPass) unreadName(file string) string {
 	return file
 }
 
+// checkedLocales names the languages the pass checks file in from target files
+// of their own, which the check of the translations file carries leaves out.
+// nil outside a project check.
+func (p *projectPass) checkedLocales(file string) map[model.LocaleID]bool {
+	if p == nil || len(p.targets[file]) == 0 {
+		return nil
+	}
+	out := make(map[model.LocaleID]bool, len(p.targets[file]))
+	for _, t := range p.targets[file] {
+		out[model.NormalizeLocale(model.LocaleID(t.Locale))] = true
+	}
+	return out
+}
+
 // unreadable records a source file the check met and could not read, with the
 // failing finding that says so.
 func (p *projectPass) unreadable(file string, d check.Diagnostic) {

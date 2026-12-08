@@ -3,7 +3,55 @@ import { describe, it, expect, vi, afterEach } from "vite-plus/test";
 import { render, screen, waitFor, within } from "./testUtils";
 import { cleanup } from "@testing-library/react";
 import { ContextExplorerView } from "../components/ContextExplorerView";
-import { createLocalContextSource, type ContextBackend } from "../lib/localContextSource";
+import {
+  createLocalContextSource,
+  type ContextBackend,
+  type MapRequest,
+} from "../lib/localContextSource";
+import userEvent from "@testing-library/user-event";
+import type { MapAxis, MapSummary, MapTile } from "@neokapi/context-explorer";
+
+const tile = (
+  value: string,
+  blocks: number,
+  kind: "coordinate" | "document" = "coordinate",
+): MapTile => ({
+  ref: { kind, id: value },
+  // The server leaves the empty value of the Not set tile out of the JSON.
+  ...(value ? { value } : {}),
+  blocks,
+  translatable: blocks,
+  files: 1,
+  health: {},
+});
+
+const axes: MapAxis[] = [
+  { name: "brand", kind: "category", values: 1 },
+  { name: "channel", kind: "category", values: 2 },
+  { name: "collection", kind: "structure", values: 2 },
+  { name: "file", kind: "structure", values: 2 },
+];
+
+/** The host's map summary for the project: by channel, by file, or within a filter. */
+function mapAnswer(req: MapRequest): MapSummary {
+  const group = req.group_by ?? "collection";
+  const tiles =
+    group === "file"
+      ? [tile("docs/help/billing.json", 2, "document"), tile("app/en.json", 1, "document")]
+      : [tile("docs", 2), tile("", 1)];
+  return {
+    by: "axis",
+    group_by: group,
+    axis: axes.find((a) => a.name === group),
+    axes,
+    where: req.where?.map((w) => ({ axis: w.split("=")[0], value: w.split("=")[1] })),
+    tiles,
+    blocks: 3,
+    files: 2,
+    unavailable: [],
+    notes: [],
+  };
+}
 
 afterEach(cleanup);
 
@@ -50,6 +98,7 @@ function backend(): ContextBackend {
       .fn()
       .mockResolvedValue({ answer: { query: "", scope: "project", notes: [] }, content: [] }),
     options: vi.fn().mockResolvedValue([{ value: "Docs" }]),
+    map: vi.fn(async (_tab: string, req: MapRequest) => mapAnswer(req)),
   };
 }
 
@@ -65,12 +114,65 @@ describe("ContextExplorerView", () => {
 
     const ladder = screen.getByTestId("context-ladder");
     expect(within(ladder).getByText("Northsea")).toBeInTheDocument();
-    // A pinned rung reads but does not move.
-    expect(screen.queryByRole("button", { name: "Northsea" })).not.toBeInTheDocument();
+    // A pinned rung reads but does not move. (The map's trail names the
+    // project too, as the button that clears the slice.)
+    expect(within(ladder).queryByRole("button", { name: "Northsea" })).not.toBeInTheDocument();
 
     const bar = screen.getByTestId("scope-filter-bar");
     expect(within(bar).queryByLabelText("Project")).not.toBeInTheDocument();
     await waitFor(() => expect(within(bar).getByLabelText("Collection")).toBeInTheDocument());
+  });
+
+  it("draws the project map through the host and filters by a tapped Not set tile", async () => {
+    const be = backend();
+    render(
+      <ContextExplorerView
+        tabID="tab-1"
+        projectName="Northsea"
+        source={createLocalContextSource("tab-1", be)}
+      />,
+    );
+    const map = await screen.findByTestId("explore-map");
+    await waitFor(() =>
+      expect(be.map).toHaveBeenLastCalledWith("tab-1", { group_by: "channel", where: [] }),
+    );
+    const notSet = await waitFor(() => {
+      const found = within(map)
+        .getAllByTestId("map-tile")
+        .find((t) => t.getAttribute("data-value") === "");
+      expect(found).toBeDefined();
+      return found!;
+    });
+    await userEvent.click(notSet);
+    await waitFor(() =>
+      expect(be.map).toHaveBeenCalledWith(
+        "tab-1",
+        expect.objectContaining({ where: ["channel="] }),
+      ),
+    );
+    expect(within(map).getByTestId("slice-chip")).toHaveTextContent("Channel: Not set");
+  });
+
+  it("moves the panes to a file opened from the map", async () => {
+    const be = backend();
+    render(
+      <ContextExplorerView
+        tabID="tab-1"
+        projectName="Northsea"
+        source={createLocalContextSource("tab-1", be)}
+      />,
+    );
+    const map = await screen.findByTestId("explore-map");
+    await userEvent.click(within(map).getByRole("button", { name: /^File/ }));
+    const file = await waitFor(() => {
+      const found = within(map)
+        .getAllByTestId("map-tile")
+        .find((t) => t.getAttribute("data-value") === "app/en.json");
+      expect(found).toBeDefined();
+      return found!;
+    });
+    await userEvent.click(file);
+    await waitFor(() => expect(be.at).toHaveBeenCalledWith("tab-1", "app/en.json", "", 25));
   });
 
   it("renders the three panes over the project's own answer", async () => {

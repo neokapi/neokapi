@@ -64,11 +64,29 @@ func (a *mcpMembershipAdapter) WorkspaceGrant(ctx context.Context, workspaceID, 
 	if err != nil {
 		return mcpserver.WorkspaceGrant{}, err
 	}
-	grant := mcpserver.WorkspaceGrant{Permissions: p.Workspace}
+	grant := mcpserver.WorkspaceGrant{Permissions: p.Workspace, Principal: &p}
 	if p.IsTool() {
 		grant.Tool, grant.TokenID = p.Tool, p.TokenID
 	}
 	return grant, nil
+}
+
+// VerifyAPIToken authenticates an API token for the MCP endpoint, as
+// AuthMiddleware authenticates one for a REST route: it must be held, not
+// lapsed, with scopes that read, and issued by a known user.
+func (a *mcpMembershipAdapter) VerifyAPIToken(ctx context.Context, token string) (mcpserver.APITokenIdentity, error) {
+	if a.auth == nil {
+		return mcpserver.APITokenIdentity{}, errors.New("no api tokens to verify")
+	}
+	t, user, err := lookupAPIToken(ctx, a.auth, token)
+	if err != nil {
+		return mcpserver.APITokenIdentity{}, err
+	}
+	id := mcpserver.APITokenIdentity{UserID: user.ID, TokenID: t.ID, Email: user.Email, Name: user.Name}
+	if t.ExpiresAt != nil {
+		id.Expires = *t.ExpiresAt
+	}
+	return id, nil
 }
 
 func (a *mcpMembershipAdapter) IsMember(ctx context.Context, workspaceID, userID string) bool {

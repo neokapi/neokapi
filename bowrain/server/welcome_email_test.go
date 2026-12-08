@@ -282,6 +282,16 @@ func (s *onboardingAuthStore) AddMember(_ context.Context, workspaceID, userID s
 	return nil
 }
 
+func (s *onboardingAuthStore) ListMembers(_ context.Context, workspaceID string) ([]*platauth.Membership, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []*platauth.Membership{}
+	for _, id := range s.owners[workspaceID] {
+		out = append(out, &platauth.Membership{UserID: id, WorkspaceID: workspaceID})
+	}
+	return out, nil
+}
+
 func (s *onboardingAuthStore) SeedDefaultRoleTemplates(context.Context, string) error { return nil }
 
 // Close satisfies the store lifecycle the server's shutdown walks.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/edit"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tools"
@@ -11,104 +12,46 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMemoryLeverageDefaultsHoldUntilTheReplacementLands: the thresholds are
-// still 70/95, and that is deliberate.
-//
-// Fuzzy fill is retiring, but the two floors do different jobs and the
-// measurement says so. The fill floor at 95 governs the band where an author's
-// cosmetic edits land — a trailing period on a real sentence scores 98, not 78
-// — and dropping it before a prior version reaches the prompt would replace a
-// working behaviour with nothing. The fuzzy floor at 70 governs the band that
-// is recorded and read by nothing.
-//
-// scripts/coordinatereport's edit ladder measures both on every run, so the
-// flip is evidence rather than a judgement call. See
-// TestMemoryLeverageExactOnlyWhenAsked for the retired behaviour, already
-// reachable.
-func TestMemoryLeverageDefaultsHoldUntilTheReplacementLands(t *testing.T) {
+// TestMemoryLeverageFillsOnTheEditKindAlone: recycle fills an exact match or a
+// cosmetic edit whatever it scores, and nothing else whatever it scores. A
+// substantive edit is recorded as a candidate and left for the drafter, and so
+// is an answer its provider did not classify. There is no threshold to set.
+func TestMemoryLeverageFillsOnTheEditKindAlone(t *testing.T) {
 	t.Parallel()
-	provider := &mockMemoryProvider{
-		fuzzy: map[string]fuzzyMatch{
-			"Hello world": {translation: "Bonjour monde", score: 85},
-		},
+	for _, tc := range []struct {
+		name  string
+		match corememory.Match
+		fills bool
+	}{
+		{"exact", corememory.Match{Score: 100, Exact: true, Edit: edit.None}, true},
+		{"cosmetic edit of a short label", corememory.Match{Score: 60, Edit: edit.Cosmetic}, true},
+		{"substantive edit of a long sentence", corememory.Match{Score: 98, Edit: edit.Substantive}, false},
+		{"unclassified near match", corememory.Match{Score: 99}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tc.match.TargetRuns = []model.Run{{Text: &model.TextRun{Text: "Bonjour le monde"}}}
+			provider := &mockBlockMemoryProvider{match: tc.match, found: true}
+			cfg := &tools.MemoryLeverageConfig{}
+			cfg.Reset()
+			cfg.TargetLocale = model.LocaleFrench
+			cfg.SourceLocale = model.LocaleEnglish
+			cfg.Memory = provider
+
+			tl := tools.NewMemoryLeverageTool(cfg)
+			result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: plainBlock("tu1", "Hello world")})
+
+			out := result.Resource.(*model.Block)
+			if tc.fills {
+				assert.Equal(t, "Bonjour le monde", out.TargetText(model.LocaleFrench))
+			} else {
+				assert.Empty(t, out.TargetText(model.LocaleFrench))
+			}
+			tm, recorded := model.AnnoAs[*tools.MemoryMatchAnnotation](out, string(model.AnnoMemoryMatch))
+			require.True(t, recorded, "every answer is recorded, filled or not")
+			assert.Equal(t, tc.match.Score, tm.Score)
+		})
 	}
-	cfg := &tools.MemoryLeverageConfig{}
-	cfg.Reset()
-	cfg.TargetLocale = model.LocaleFrench
-	cfg.SourceLocale = model.LocaleEnglish
-	cfg.Memory = provider
-
-	assert.Equal(t, 70, cfg.FuzzyThreshold, "the inert band is still looked up, for now")
-	assert.Equal(t, 95, cfg.FillTargetThreshold, "and cosmetic edits still fill")
-
-	tl := tools.NewMemoryLeverageTool(cfg)
-	block := model.NewBlock("tu1", "Hello world")
-	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: block})
-
-	// 85 is below the fill floor but above the lookup floor: recorded, not
-	// filled. That is the band the retirement is actually about.
-	out := result.Resource.(*model.Block)
-	assert.Empty(t, out.TargetText(model.LocaleFrench), "85 is below the fill floor")
-	tm, recorded := model.AnnoAs[*tools.MemoryMatchAnnotation](out, string(model.AnnoMemoryMatch))
-	require.True(t, recorded)
-	assert.Equal(t, 85, tm.Score)
-}
-
-// TestMemoryLeverageExactOnlyWhenAsked: setting both floors to 100 reaches the
-// retired behaviour today, so the cutover is a config change rather than a code
-// change when the replacement is wired.
-func TestMemoryLeverageExactOnlyWhenAsked(t *testing.T) {
-	t.Parallel()
-	provider := &mockMemoryProvider{
-		fuzzy: map[string]fuzzyMatch{
-			"Hello world": {translation: "Bonjour monde", score: 98},
-		},
-	}
-	cfg := &tools.MemoryLeverageConfig{}
-	cfg.Reset()
-	cfg.TargetLocale = model.LocaleFrench
-	cfg.SourceLocale = model.LocaleEnglish
-	cfg.Memory = provider
-	cfg.FuzzyThreshold = 100
-	cfg.FillTargetThreshold = 100
-
-	tl := tools.NewMemoryLeverageTool(cfg)
-	block := model.NewBlock("tu1", "Hello world")
-	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: block})
-
-	out := result.Resource.(*model.Block)
-	assert.Empty(t, out.TargetText(model.LocaleFrench))
-	_, recorded := model.AnnoAs[*tools.MemoryMatchAnnotation](out, string(model.AnnoMemoryMatch))
-	assert.False(t, recorded, "at 100 nothing below an exact match is asked for at all")
-}
-
-// TestMemoryLeverageFuzzyStillReachableWhenAsked: a recipe that lowers the
-// threshold still gets the old behaviour, so the retirement is reversible per
-// project and the path stays exercised until the replacement has been measured
-// against it.
-func TestMemoryLeverageFuzzyStillReachableWhenAsked(t *testing.T) {
-	t.Parallel()
-	provider := &mockMemoryProvider{
-		fuzzy: map[string]fuzzyMatch{
-			"Hello world": {translation: "Bonjour monde", score: 85},
-		},
-	}
-	cfg := &tools.MemoryLeverageConfig{}
-	cfg.Reset()
-	cfg.TargetLocale = model.LocaleFrench
-	cfg.SourceLocale = model.LocaleEnglish
-	cfg.Memory = provider
-	cfg.FillTargetThreshold = 80
-
-	tl := tools.NewMemoryLeverageTool(cfg)
-	block := model.NewBlock("tu1", "Hello world")
-	result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: block})
-
-	out := result.Resource.(*model.Block)
-	assert.Equal(t, "Bonjour monde", out.TargetText(model.LocaleFrench))
-	tm, ok := model.AnnoAs[*tools.MemoryMatchAnnotation](out, string(model.AnnoMemoryMatch))
-	require.True(t, ok)
-	assert.Equal(t, 85, tm.Score)
 }
 
 // exactAtProvider records the point a lookup was asked from, so the test can

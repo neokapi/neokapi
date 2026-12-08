@@ -23,10 +23,12 @@ overview: |
 limitations:
   - Hver linje tolkes som et selvstendig mønster; et enkelt mønster som strekker seg over flere linjer støttes ikke.
   - Det utdaterte ICU-formatet `choice` støttes ikke og rapporteres som en feil.
+  - Det utdaterte ICU-formatet `choice` støttes ikke og rapporteres som en feil.
   - Det finnes ingen konfigurerbare parametere; oppstrøms utdataalternativer som utvidelse av flertallsformer eller pen utskrift er ikke eksponert.
 processingNotes:
   - "Rene mønstre og mønstre med enkle plassholdere trekkes ut som én blokk per linje; plural-, select- og selectordinal-mønstre trekker ut én blokk per grenkropp."
   - "Plassholdere representeres som innebygde kjøringer (`icu:argument`, `icu:number` for `#`), slik at de overlever oversettelsen intakt."
+  - Tomme linjer og avsluttende linjeskift bevares i skjelettet under rundtur; med et aktivt skjelettlager er utdataene byte-eksakte.
   - Tomme linjer og avsluttende linjeskift bevares i skjelettet under rundtur; med et aktivt skjelettlager er utdataene byte-eksakte.
 examples:
   - title: Oversett ICU-mønstre

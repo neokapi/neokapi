@@ -28,7 +28,7 @@ parameters:
       Når dette er aktivert, trekkes verdiene i dokumentets YAML-frontmatter ut
       som oversettbart innhold. Som standard behandles frontmatter som
       ikke-oversettbare data.
-    values: "`true` / `false` (standard: `false`)"
+    values: "`true` / `false` (standardverdi `false`)"
   translate_image_alt:
     description: Inkluder alternativ tekst for bilder i oversettbart innhold.
     help: |
@@ -62,7 +62,7 @@ parameters:
       Når dette er aktivert, tolkes skilletegn som er escapet med omvendt skråstrek
       i kildedokumentet (for eksempel `\*`), som escapede tegn i stedet for
       bokstavelige sekvenser med omvendt skråstrek.
-    values: "`true` / `false` (standardverdi `false`)"
+    values: "`true` / `false` (standard: `false`)"
   subfilter:
     description: Underfilterformat for HTML-innhold i Markdown.
     help: |

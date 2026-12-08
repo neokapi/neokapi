@@ -79,6 +79,11 @@ type AdmitProject struct {
 	// SettingNames reads the names a settings write puts or removes. Nil
 	// refuses every settings write.
 	SettingNames func(ctx context.Context, op workspace.Op) ([]string, error)
+	// Answer reports that the operations are one answer, such as the two
+	// sides of a decision: when any of them stands as a suggestion, every
+	// governed one does (AsSuggestions). A push carries many answers and
+	// leaves it false.
+	Answer bool
 }
 
 // Admission is what Admit hands a log transaction to write, all of it or
@@ -232,16 +237,38 @@ func (e *AdmitError) Unwrap() error { return e.Err }
 // written and the error is an *AdmitError naming it; Judged then holds what
 // was decided before it.
 func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject, ops []workspace.Op) (Judged, error) {
+	out, adm, err := Judge(ctx, tx, p, project, ops)
+	if err != nil {
+		return out, err
+	}
+	if project.Answer && len(out.IDs(Suggested)) > 0 {
+		out, adm = AsSuggestions(out, adm)
+	}
+	if err := tx.Put(ctx, adm); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+// AnswerWhy says why an operation of an answer stands as a suggestion when
+// another operation of the same answer does.
+const AnswerWhy = "another part of the same answer is beyond the principal's reach, and an answer stands or falls together"
+
+// Judge decides ops as Admit does and returns what Admit would write,
+// writing nothing. A venue that appends one answer to several logs judges
+// each with Judge, and writes each with LogTx.Put once it knows whether the
+// answer stands (AsSuggestions).
+func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject, ops []workspace.Op) (Judged, Admission, error) {
 	var out Judged
 	if p.Actor.Kind == "" {
-		return out, &AdmitError{Reason: RefusedUnattributed}
+		return out, Admission{}, &AdmitError{Reason: RefusedUnattributed}
 	}
 	if p.Authority == nil || !p.Authority.Writes() {
-		return out, &AdmitError{Reason: RefusedNoWrite}
+		return out, Admission{}, &AdmitError{Reason: RefusedNoWrite}
 	}
 	held, err := tx.Select(ctx)
 	if err != nil {
-		return out, err
+		return out, Admission{}, err
 	}
 	byID := make(map[string]workspace.Op, len(held)+len(ops))
 	latest := ""
@@ -254,7 +281,7 @@ func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 	for _, op := range ops {
 		if have, ok := byID[op.ID]; ok {
 			if !SameOp(have, op) {
-				return out, &AdmitError{Reason: RefusedConflict, Op: op.ID, Kind: op.Kind}
+				return out, Admission{}, &AdmitError{Reason: RefusedConflict, Op: op.ID, Kind: op.Kind}
 			}
 			out.Held = append(out.Held, op.ID)
 			if demoted[op.ID] {
@@ -274,7 +301,7 @@ func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 	for _, op := range again {
 		j, err := judge(ctx, p, project, op, byID)
 		if err != nil {
-			return out, err
+			return out, Admission{}, err
 		}
 		if j.Outcome == Admitted {
 			adm.Reinstated = append(adm.Reinstated, op.ID)
@@ -284,7 +311,7 @@ func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 	for _, op := range fresh {
 		j, err := judge(ctx, p, project, op, byID)
 		if err != nil {
-			return out, err
+			return out, Admission{}, err
 		}
 		out.Ops = append(out.Ops, j)
 		rule, _ := RuleOf(op.Kind)
@@ -295,10 +322,29 @@ func Admit(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 			adm.Admitted = append(adm.Admitted, op.ID)
 		}
 	}
-	if err := tx.Put(ctx, adm); err != nil {
-		return out, err
+	return out, adm, nil
+}
+
+// AsSuggestions turns an answer into a suggestion. An answer, such as a
+// decision with two sides or one write recorded in several logs, stands or
+// falls together: when any of its operations is beyond its principal's
+// reach, every governed operation the admission would admit stands as a
+// suggestion instead (AnswerWhy), and no held operation is reinstated.
+func AsSuggestions(j Judged, a Admission) (Judged, Admission) {
+	demote := map[string]bool{}
+	for _, id := range a.Admitted {
+		demote[id] = true
 	}
-	return out, nil
+	a.Demoted = append(slices.Clone(a.Demoted), a.Admitted...)
+	a.Admitted, a.Reinstated, j.Reinstated = nil, nil, nil
+	ops := slices.Clone(j.Ops)
+	for i := range ops {
+		if demote[ops[i].Op.ID] {
+			ops[i].Outcome, ops[i].Why = Suggested, AnswerWhy
+		}
+	}
+	j.Ops = ops
+	return j, a
 }
 
 // judge decides one operation against the log as byID holds it.

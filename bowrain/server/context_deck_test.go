@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -153,7 +154,7 @@ func TestContextDeck_ListsPendingItems_SQLite(t *testing.T) {
 	assert.True(t, signIn.Author.AgentAuthored)
 	assert.Equal(t, "s-parity", signIn.Author.Session)
 	assert.Equal(t, contextop.BasisAgentAuthored, signIn.Basis)
-	assert.Equal(t, []string{"keep", "reject", "later"}, signIn.Actions)
+	assert.Equal(t, []string{"keep", "edit", "reject", "later"}, signIn.Actions, "a suggested rule is kept as it reads or with the reviewer's replacement")
 	assert.Equal(t, map[string]string{"brand": "acme", "surface": "docs"}, signIn.Where.Coordinates)
 
 	contested := deckCardWhere(t, deck, termCard("utilise", "use"))
@@ -265,6 +266,54 @@ func TestContextDeck_Decide_SQLite(t *testing.T) {
 	for _, r := range records {
 		assert.Equal(t, contextop.ActorPerson, r.Actor.Kind)
 		assert.Equal(t, contextop.VerdictKeep, r.Attest.Verdict)
+	}
+}
+
+func TestContextDeck_KeepWithWording_SQLite(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	e, cs, _ := deckSQLiteServer(t, caller)
+	pid := seedDecideParity(t, e, cs)
+	deck := readContextDeck(t, e, pid, "")
+
+	decide := func(card contextDeckCard, text string, out any) int {
+		t.Helper()
+		return decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",
+			contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, Action: "keep", Text: text}, out)
+	}
+
+	// A rule in force offers no edit, so wording sent with its keep is
+	// refused and nothing is recorded.
+	inForce := deckCardWhere(t, deck, termCard("gadget", "widget"))
+	assert.NotContains(t, inForce.Actions, "edit")
+	var refused ErrorResponse
+	assert.Equal(t, http.StatusForbidden, decide(inForce, "gizmo", &refused))
+	assert.Equal(t, deckCodeNotOffered, refused.Code)
+
+	signIn := deckCardWhere(t, deck, termCard("Sign In", "Sign in"))
+	require.Contains(t, signIn.Actions, "edit")
+	var out contextDeckDecideResponse
+	require.Equal(t, http.StatusOK, decide(signIn, "Log in", &out))
+	assert.Equal(t, deckOutcomeKept, out.Outcome)
+
+	// The keep carries the reviewer's replacement as an edit of the rule.
+	srv := &Server{ContentStore: cs}
+	ledger, err := srv.ContextLedger(t.Context(), pid, LedgerMember{UserID: "member-a"})
+	require.NoError(t, err)
+	keeps, err := ledger.Records(t.Context(), contextop.Filter{Kinds: []contextop.Kind{contextop.KindKeep}})
+	require.NoError(t, err)
+	idx := slices.IndexFunc(keeps, func(r contextop.Record) bool { return r.Target == signIn.Item.ID })
+	require.GreaterOrEqual(t, idx, 0, "a keep names the suggestion")
+	rule, ok := keeps[idx].Subject.Rule()
+	require.True(t, ok, "the keep carries the edited rule")
+	assert.Equal(t, "Log in", rule.Replacement)
+	assert.Equal(t, "Sign In", rule.Term)
+
+	// The reviewer attested the rule as they kept it, so it is not dealt
+	// again for the wording they chose.
+	after := readContextDeck(t, e, pid, "")
+	assert.Equal(t, deck.Counts.Total-1, after.Counts.Total, "the kept rule waits no longer")
+	for _, c := range after.Cards {
+		assert.False(t, c.Term != nil && c.Term.Term == "Sign In", "the edited rule is not dealt again")
 	}
 }
 
@@ -391,13 +440,19 @@ func TestContextDeckCardJudge(t *testing.T) {
 			deckReviewer{userID: "u1", name: "Ada", perms: all, solo: true}, true, contextop.BasisSoloOwner, false, []string{"keep", "later"}},
 		{"no permission", contextDeckAuthor{Kind: "agent", AgentAuthored: true}, deckKindTermRule, "established",
 			deckReviewer{userID: "u1", name: "Ada"}, true, contextop.BasisAgentAuthored, false, []string{"later"}},
+		{"a translator is offered a rule's decisions, which admission keeps as suggestions", contextDeckAuthor{Kind: "person", Name: "Bea"}, deckKindTermRule, "established",
+			deckReviewer{userID: "u1", name: "Ada", perms: platauth.PermViewContent | platauth.PermTranslate}, true, contextop.BasisPeer, false, []string{"keep", "reject", "later"}},
+		{"a translator is not offered a voice rule's decisions", contextDeckAuthor{Kind: "person", userID: "u2"}, deckKindVoiceRule, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: platauth.PermViewContent | platauth.PermTranslate}, true, contextop.BasisPeer, false, []string{"later"}},
 		{"an unbound project", contextDeckAuthor{Kind: "agent", AgentAuthored: true}, deckKindTermRule, "established",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, false, contextop.BasisAgentAuthored, false, []string{"later"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			card := contextDeckCard{Kind: tt.kind, Status: tt.status, Author: tt.author}
-			card.judge(tt.rv, platauth.PermManageTerms, true, tt.bound)
+			// A rule's and a note's decisions are recorded in the log.
+			suggests := tt.kind == deckKindTermRule || tt.kind == deckKindNote
+			card.judge(tt.rv, platauth.PermManageTerms, true, tt.bound, suggests)
 			assert.Equal(t, tt.basis, card.Basis)
 			assert.Equal(t, tt.own, card.OwnWork)
 			assert.Equal(t, tt.actions, card.Actions)

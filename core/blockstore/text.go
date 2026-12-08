@@ -2,6 +2,7 @@ package blockstore
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/kbf"
@@ -69,8 +70,25 @@ type TextSearchOptions struct {
 	// tone and channel editions in it ("nb" takes "nb;tone=formal"); a full
 	// edition key takes that edition alone. Nil means every locale.
 	Locales []string
-	// Limit caps the number of hits returned. Zero means no cap.
+	// Limit caps the number of hits a search returns. A search that returns
+	// hits never returns more than MaxTextHits: zero, or a larger value, means
+	// MaxTextHits. EachText visits every hit and ignores it.
 	Limit int
+}
+
+// MaxTextHits is the most hits one search returns, whatever its Limit. Each hit
+// carries its block, so an answer with no ceiling holds as many blocks as the
+// needle matches, which for a common word in a large project is most of the
+// project. A caller that needs every match (a count, the occurrence graph)
+// visits them with EachText, which holds one at a time.
+const MaxTextHits = 5000
+
+// limit is the number of hits a search that returns them may hold.
+func (o TextSearchOptions) limit() int {
+	if o.Limit <= 0 || o.Limit > MaxTextHits {
+		return MaxTextHits
+	}
+	return o.Limit
 }
 
 // Wants reports whether text filed under locale, a BlockText.Locale, passes
@@ -151,48 +169,91 @@ type TextHit struct {
 
 // TextSearcher is the optional capability of finding blocks by the text inside
 // them without reading every block. The SQLite store implements it over an FTS5
-// trigram index; stores that do not are scanned instead (see SearchText).
+// trigram index; stores that do not are scanned instead (see EachText).
 //
-// It is a CANDIDATE filter, not a matcher. An implementation may return hits
-// whose text does not in fact contain the needle — a trigram index matches on
-// three-character grams and an index is allowed to be approximate — so callers
+// It is a CANDIDATE filter, not a matcher. An implementation may visit hits
+// whose text does not in fact contain the needle (a trigram index matches on
+// three-character grams and an index is allowed to be approximate), so callers
 // verify the text themselves. What it may never do is miss a block whose text
 // contains the needle case-insensitively.
+//
+// EachBlockText calls fn once per hit, in a stable order, and stops at the
+// first error fn returns, returning it. The hit's Block is valid during the
+// call only: an implementation holds no more than a bounded page of blocks at a
+// time, whatever the number of hits, and fn keeps what it needs from a hit
+// rather than the hit. opts.Limit is ignored.
 type TextSearcher interface {
-	SearchBlockText(ctx context.Context, needle string, opts TextSearchOptions) ([]TextHit, error)
+	EachBlockText(ctx context.Context, needle string, opts TextSearchOptions, fn func(TextHit) error) error
 }
 
-// SearchText finds the blocks whose text may contain needle, case-insensitively.
-//
-// It uses the store's own index when it has one and otherwise scans every block
-// in the store, as the in-memory store a streaming flow uses does. Both paths
-// return the same hits for the same corpus; only the work differs.
+// errStop ends a visit early once a search has the hits it can return.
+var errStop = errors.New("blockstore: enough hits")
+
+// EachText visits every block text that may contain needle,
+// case-insensitively, holding one page of blocks at a time. It uses the
+// store's own index when it has one and otherwise scans every block, as the
+// in-memory store a streaming flow uses does. Both paths visit the same hits
+// for the same corpus; only the work differs.
 //
 // An empty needle matches nothing, since every text would qualify.
-func SearchText(ctx context.Context, store Store, needle string, opts TextSearchOptions) ([]TextHit, error) {
+func EachText(ctx context.Context, store Store, needle string, opts TextSearchOptions, fn func(TextHit) error) error {
 	if needle == "" || store == nil {
-		return nil, nil
+		return nil
 	}
 	if s, ok := store.(TextSearcher); ok {
-		return s.SearchBlockText(ctx, needle, opts)
+		return s.EachBlockText(ctx, needle, opts, fn)
 	}
-	return scanText(ctx, store, needle, opts)
+	return scanText(ctx, store, needle, opts, fn)
 }
 
-// scanText is the universal fallback: read every block, flatten it, keep the
+// TextPage is the answer to a search that returns hits: at most the search's
+// limit of them, and whether more matched than it holds.
+type TextPage struct {
+	Hits []TextHit
+	// Truncated reports that the needle matched more texts than Hits holds.
+	Truncated bool
+}
+
+// SearchTextPage returns the first hits for needle, up to opts.Limit and never
+// more than MaxTextHits, and says whether there were more.
+func SearchTextPage(ctx context.Context, store Store, needle string, opts TextSearchOptions) (TextPage, error) {
+	limit := opts.limit()
+	var page TextPage
+	err := EachText(ctx, store, needle, opts, func(h TextHit) error {
+		if len(page.Hits) == limit {
+			page.Truncated = true
+			return errStop
+		}
+		page.Hits = append(page.Hits, h)
+		return nil
+	})
+	if err != nil && !errors.Is(err, errStop) {
+		return TextPage{}, err
+	}
+	return page, nil
+}
+
+// SearchText returns the first hits for needle, up to opts.Limit and never
+// more than MaxTextHits. SearchTextPage says whether the answer is complete;
+// EachText visits every hit.
+func SearchText(ctx context.Context, store Store, needle string, opts TextSearchOptions) ([]TextHit, error) {
+	page, err := SearchTextPage(ctx, store, needle, opts)
+	return page.Hits, err
+}
+
+// scanText is the universal fallback: read every block, flatten it, visit the
 // texts that contain the needle.
-func scanText(ctx context.Context, store Store, needle string, opts TextSearchOptions) ([]TextHit, error) {
+func scanText(ctx context.Context, store Store, needle string, opts TextSearchOptions, fn func(TextHit) error) error {
 	sess, err := store.Begin(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer sess.Close()
 
 	lowerNeedle := strings.ToLower(needle)
-	var hits []TextHit
 	for b, err := range sess.Blocks(BlockFilter{Collection: opts.Collection}) {
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, bt := range BlockTexts(b) {
 			if !opts.Wants(bt.Locale) {
@@ -201,17 +262,16 @@ func scanText(ctx context.Context, store Store, needle string, opts TextSearchOp
 			if !strings.Contains(strings.ToLower(bt.Text), lowerNeedle) {
 				continue
 			}
-			hits = append(hits, TextHit{
+			if err := fn(TextHit{
 				Hash:       b.Hash,
 				Collection: opts.Collection,
 				Locale:     bt.Locale,
 				Text:       bt.Text,
 				Block:      b,
-			})
-			if opts.Limit > 0 && len(hits) >= opts.Limit {
-				return hits, nil
+			}); err != nil {
+				return err
 			}
 		}
 	}
-	return hits, nil
+	return nil
 }

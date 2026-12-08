@@ -24,10 +24,12 @@ type txReach struct {
 
 	loaded bool
 	bound  []string
-	// concepts names the projects each concept applies in, and relations
-	// the concepts each relation joins.
+	// concepts names the projects each concept applies in, relations the
+	// concepts each relation joins, and holders the projects whose logs
+	// hold each relation.
 	concepts  map[string][]string
 	relations map[string][]string
+	holders   map[string][]string
 }
 
 // load reads the workspace once.
@@ -39,7 +41,7 @@ func (r *txReach) load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	r.concepts, r.relations = map[string][]string{}, map[string][]string{}
+	r.concepts, r.relations, r.holders = map[string][]string{}, map[string][]string{}, map[string][]string{}
 	widened := map[string]bool{}
 	for _, p := range projects {
 		if p.Key == "" {
@@ -62,6 +64,7 @@ func (r *txReach) load(ctx context.Context) error {
 		}
 		for _, rel := range fold.Relations {
 			r.addRelation(rel)
+			r.holders[rel.ID] = append(r.holders[rel.ID], p.ID)
 		}
 	}
 	for id := range widened {
@@ -77,6 +80,36 @@ func (r *txReach) addRelation(rel terms.ConceptRelation) {
 			r.relations[rel.ID] = append(r.relations[rel.ID], id)
 		}
 	}
+}
+
+// Holdings is what the logs of a workspace's bound projects hold, as a
+// store transaction reads them: the projects each concept applies in (every
+// bound project for a widened one), and the projects whose logs hold each
+// relation.
+type Holdings struct {
+	Concepts  map[string][]string
+	Relations map[string][]string
+}
+
+// ConceptIn reports whether the concept applies in the project.
+func (h Holdings) ConceptIn(conceptID, projectID string) bool {
+	return slices.Contains(h.Concepts[conceptID], projectID)
+}
+
+// RelationIn reports whether the project's log holds the relation.
+func (h Holdings) RelationIn(relationID, projectID string) bool {
+	return slices.Contains(h.Relations[relationID], projectID)
+}
+
+// HoldingsOf reads what the logs of projectID's workspace hold, on tx. A
+// caller that writes from it holds the workspace's lock
+// (ContextTx.LockWorkspace) first, so no append changes it in between.
+func HoldingsOf(ctx context.Context, tx platstore.ContextTx, projectID string) (Holdings, error) {
+	r := &txReach{tx: tx, project: projectID}
+	if err := r.load(ctx); err != nil {
+		return Holdings{}, err
+	}
+	return Holdings{Concepts: r.concepts, Relations: r.holders}, nil
 }
 
 // Bound implements Reach.

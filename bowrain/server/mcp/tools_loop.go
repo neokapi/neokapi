@@ -7,10 +7,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -83,8 +83,11 @@ type promoteRuleInput struct {
 }
 
 type promoteRuleOutput struct {
-	Promoted bool   `json:"promoted"`
-	Message  string `json:"message"`
+	Promoted bool `json:"promoted"`
+	// Suggested reports a promotion recorded as a suggestion: the caller may
+	// not manage terms, so it waits until a person keeps it.
+	Suggested bool   `json:"suggested,omitempty"`
+	Message   string `json:"message"`
 }
 
 func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequest, input promoteRuleInput) (*mcp.CallToolResult, promoteRuleOutput, error) {
@@ -98,9 +101,10 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 	if profile == nil {
 		return nil, promoteRuleOutput{}, fmt.Errorf("voice profile %q not found", input.ProfileID)
 	}
-	// Promoting writes a forbidden term into the workspace's terms: it needs
-	// manage_terms there, and the caller is who writes.
-	ctx, err = s.authorizeWorkspaceWrite(ctx, req, profile.Scope, platauth.PermManageTerms)
+	// Promoting writes a forbidden term into the workspace's terms: admission
+	// judges it, and the caller is who writes. A caller who may not manage
+	// terms promotes it as a suggestion.
+	ctx, err = s.authorizeContextWrite(ctx, req, profile.Scope)
 	if err != nil {
 		return nil, promoteRuleOutput{}, err
 	}
@@ -123,6 +127,7 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 	// Derived from the concepts as they stand when written, so an edit saved
 	// in between stays (sqlterms.Rewrite).
 	var changed bool
+	ctx, outcome := termslog.WithOutcome(ctx)
 	err = sqlterms.Rewrite(ctx, st, func(t terms.Terminology) error {
 		var perr error
 		changed, perr = terms.PromoteRule(ctx, t, loc, rule)
@@ -132,6 +137,11 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 		return nil, promoteRuleOutput{}, fmt.Errorf("promote rule: %w", err)
 	}
 	out := promoteRuleOutput{Promoted: changed}
+	if changed && outcome.Suggested() {
+		out.Promoted, out.Suggested = false, true
+		out.Message = fmt.Sprintf("Suggested %q as a forbidden %s term; it waits until a person who manages terms keeps it", input.Term, loc)
+		return nil, out, nil
+	}
 	if changed {
 		_ = voicescope.InWorkspace(s.voiceStore, profile.Scope).RecordRuleDecision(ctx, &coreprofile.RuleDecision{
 			ProfileID:   input.ProfileID,

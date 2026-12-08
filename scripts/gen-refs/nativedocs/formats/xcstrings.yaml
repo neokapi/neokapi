@@ -39,6 +39,7 @@ processingNotes:
   - Plural (CLDR categories), device (iphone/ipad/mac/…), and substitution variations each expand into their own leaf blocks, keyed by the variation path.
   - printf specifiers and Apple's substitution `%arg` token are extracted as inline placeholders and must not be translated.
   - "Output is byte-faithful: an unchanged catalog round-trips exactly; only modified values and states are rewritten."
+  - "A string catalog has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
 examples:
   - title: Skip stale entries
     description: Do not emit entries Xcode has flagged as stale.

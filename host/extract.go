@@ -574,20 +574,19 @@ func (a *App) extractOne(ctx context.Context, task extractTask) (project.Extract
 	blocks = kept
 	writeHeldWarning(os.Stderr, task.source.Relative, held)
 
-	// content memory pre-fill: fill block.Targets[targetLocale] for any exact/fuzzy
-	// match. Leverage stats reflect one decision per block (counting the
+	// content memory pre-fill: fill block.Targets[targetLocale] from an exact match
+	// or a cosmetic edit. Leverage stats reflect one decision per block (counting the
 	// first segment's pre-fill outcome for that block).
 	leverage := project.ExtractionLeverageStats{}
-	threshold := float64(task.ctx.Project.Defaults.Memory.ResolvedFuzzyThreshold()) / 100.0
 	for _, b := range blocks {
 		if !b.Translatable {
 			continue
 		}
-		outcome := applyMemoryPrefill(ctx, task.tm, b, task.ctx.SourceLocale, task.targetLocale, threshold)
+		outcome := applyMemoryPrefill(ctx, task.tm, b, task.ctx.SourceLocale, task.targetLocale)
 		switch outcome {
 		case prefillExact:
 			leverage.Exact++
-		case prefillFuzzy:
+		case prefillCosmetic:
 			leverage.Fuzzy++
 		default:
 			leverage.New++
@@ -669,20 +668,26 @@ type prefillOutcome int
 const (
 	prefillNone prefillOutcome = iota
 	prefillExact
-	prefillFuzzy
+	// prefillCosmetic is a block pre-filled from a cosmetic edit of an
+	// approved source, or only some of whose segments were pre-filled. Its
+	// writers flag it for review (PO's `#, fuzzy`), and the leverage tally
+	// counts it under `fuzzy`.
+	prefillCosmetic
 )
 
-// applyMemoryPrefill queries the content memory and fills the block's target for the locale
-// with the best match when it exceeds the threshold. Returns whether the
-// block was covered by an exact or fuzzy match. The source segment spans are
-// the unit of lookup, one lookup per span, and the pre-filled target is
-// written as a run sequence plus a target segmentation overlay index-aligned
-// to the source spans (so a segmented block round-trips per-segment targets).
-func applyMemoryPrefill(ctx context.Context, tm memory.ContentMemory, block *model.Block, source, target model.LocaleID, threshold float64) prefillOutcome {
+// applyMemoryPrefill fills the block's target for the locale from the content
+// memory, on the rule every automatic fill follows: an exact match, or a
+// cosmetic edit of an approved source, whose target writes the source's text
+// placeholders (memory.ReuseOptions, memory.FirstReusable). A similar answer
+// for different words is never pre-filled. The source segment spans are the
+// unit of lookup, one lookup per span, and the pre-filled target is written as
+// a run sequence plus a target segmentation overlay index-aligned to the
+// source spans (so a segmented block round-trips per-segment targets).
+func applyMemoryPrefill(ctx context.Context, tm memory.ContentMemory, block *model.Block, source, target model.LocaleID) prefillOutcome {
 	if tm == nil || block == nil || len(block.SourceRuns()) == 0 {
 		return prefillNone
 	}
-	opts := memory.LookupOptions{MinScore: threshold, MaxResults: 1}
+	opts := memory.ReuseOptions("")
 
 	segCount := block.SourceSegmentCount()
 	srcSeg := block.SourceSegmentation() // nil when unsegmented (one implicit span)
@@ -690,7 +695,7 @@ func applyMemoryPrefill(ctx context.Context, tm memory.ContentMemory, block *mod
 	var targetRuns []model.Run
 	var targetSpans []model.Span
 	matched := 0
-	anyExact := false
+	allExact := true
 	for i := range segCount {
 		spanID := fmt.Sprintf("s%d", i+1)
 		if srcSeg != nil && i < len(srcSeg.Spans) {
@@ -701,12 +706,14 @@ func applyMemoryPrefill(ctx context.Context, tm memory.ContentMemory, block *mod
 		// targets) are never pre-filled: an unattended merge would turn an
 		// arbitrary pick into published content. Left empty, they surface
 		// as untranslated for a human (or higher-context tool) to decide.
-		if matches, err := tm.LookupSegment(ctx, block, i, source, target, opts); err == nil && len(matches) > 0 && !matches[0].Ambiguous {
-			if text := matches[0].Entry.VariantText(target); text != "" {
-				targetRuns = append(targetRuns, model.Run{Text: &model.TextRun{Text: text}})
-				matched++
-				if matches[0].Score >= 1.0 {
-					anyExact = true
+		if matches, err := tm.LookupSegment(ctx, block, i, source, target, opts); err == nil {
+			if m, ok := memory.FirstReusable(matches, model.RunsText(block.SourceSegmentRuns(i)), target); ok && !m.Ambiguous {
+				if text := m.Entry.VariantText(target); text != "" {
+					targetRuns = append(targetRuns, model.Run{Text: &model.TextRun{Text: text}})
+					matched++
+					if !m.MatchType.IsExact() || m.Score < 1.0 {
+						allExact = false
+					}
 				}
 			}
 		}
@@ -727,12 +734,12 @@ func applyMemoryPrefill(ctx context.Context, tm memory.ContentMemory, block *mod
 	if block.Properties == nil {
 		block.Properties = make(map[string]string, 1)
 	}
-	if anyExact && matched == segCount {
+	if allExact && matched == segCount {
 		block.Properties["kapi-tm-match"] = "exact"
 		return prefillExact
 	}
 	block.Properties["kapi-tm-match"] = "fuzzy"
-	return prefillFuzzy
+	return prefillCosmetic
 }
 
 // applyRedaction runs the redact tool over the source blocks in external
@@ -1285,7 +1292,6 @@ func (a *App) extractOneKpz(ctx context.Context, task kpzInterchangeTask) error 
 	// `kapi merge`'s hydrate step applies it the same way the workspace flow
 	// does). Also gather the content-memory entries actually consulted as inline
 	// context.
-	threshold := float64(task.ctx.Project.Defaults.Memory.ResolvedFuzzyThreshold()) / 100.0
 	srcArchive := kpz.SourceDir + filepath.Base(task.source.Relative)
 	var overlays []kpz.OverlayDoc
 	contextEntries := map[string]memory.Entry{}
@@ -1294,18 +1300,19 @@ func (a *App) extractOneKpz(ctx context.Context, task kpzInterchangeTask) error 
 			continue
 		}
 		if task.tm != nil {
-			if matches, merr := task.tm.Lookup(ctx, b, task.ctx.SourceLocale, task.targetLocale, memory.LookupOptions{MinScore: threshold, MaxResults: 1}); merr == nil && len(matches) > 0 && !matches[0].Ambiguous {
+			matches, merr := task.tm.Lookup(ctx, b, task.ctx.SourceLocale, task.targetLocale, memory.ReuseOptions(""))
+			if m, ok := memory.FirstReusable(matches, model.RunsText(b.SourceRuns()), task.targetLocale); merr == nil && ok && !m.Ambiguous {
 				// A match that holds anything the policy withholds, from any
 				// file, is left out whole: its translation and its entry would
 				// carry the value.
-				held, herr := task.redacted.holds(ctx, matches[0].Entry)
+				held, herr := task.redacted.holds(ctx, m.Entry)
 				if herr != nil {
 					return herr
 				}
 				if held {
 					continue
 				}
-				if text := matches[0].Entry.VariantText(task.targetLocale); text != "" {
+				if text := m.Entry.VariantText(task.targetLocale); text != "" {
 					// A content memory-leveraged prefill is a draft; carry that status so the
 					// workspace → merge round-trip preserves it (the matching read
 					// is applyTargetOverlay).
@@ -1320,7 +1327,7 @@ func (a *App) extractOneKpz(ctx context.Context, task kpzInterchangeTask) error 
 						Kind: blockstore.TargetOverlayKind(task.targetLocale), BlockHash: b.ID, Payload: payload, Source: srcArchive,
 					})
 				}
-				contextEntries[matches[0].Entry.ID] = matches[0].Entry
+				contextEntries[m.Entry.ID] = m.Entry
 			}
 		}
 	}

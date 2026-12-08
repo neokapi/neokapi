@@ -16,29 +16,25 @@ import (
 // indexing every prefix.
 const trigramMin = 3
 
-// candidateLimit caps how many rows the index hands back before the caller
-// verifies them. It is deliberately generous: the caller filters to real
-// matches, so a low cap would silently lose occurrences rather than save work.
-const candidateLimit = 5000
-
-// SearchBlockText implements blockstore.TextSearcher over the FTS5 trigram
+// EachBlockText implements blockstore.TextSearcher over the FTS5 trigram
 // index on block_texts.
 //
 // The index narrows; it does not decide. A trigram match means "these three-
 // character sequences all occur", which is necessary but not sufficient for the
 // needle to be present, so every hit still carries its full text for the caller
 // to verify. What the index guarantees is the other direction: no text
-// containing the needle is missed.
-func (k *cacheStore) SearchBlockText(ctx context.Context, needle string, opts blockstore.TextSearchOptions) ([]blockstore.TextHit, error) {
+// containing the needle is missed. The candidates are never capped, and each
+// row's block is decoded only for the call that visits it.
+func (k *cacheStore) EachBlockText(ctx context.Context, needle string, opts blockstore.TextSearchOptions, fn func(blockstore.TextHit) error) error {
 	if k.db == nil {
-		return nil, blockstore.ErrClosed
+		return blockstore.ErrClosed
 	}
 	needle = strings.TrimSpace(needle)
 	if needle == "" {
-		return nil, nil
+		return nil
 	}
 	if err := k.ensureTextIndex(ctx); err != nil {
-		return nil, err
+		return err
 	}
 	lower := strings.ToLower(needle)
 
@@ -47,9 +43,9 @@ func (k *cacheStore) SearchBlockText(ctx context.Context, needle string, opts bl
 	if len([]rune(lower)) >= trigramMin {
 		where = append(where, `bt.rowid IN (
 			SELECT rowid FROM block_texts_trigram
-			WHERE block_texts_trigram MATCH ? LIMIT ?
+			WHERE block_texts_trigram MATCH ?
 		)`)
-		args = append(args, ftsPhrase(lower), candidateLimit)
+		args = append(args, ftsPhrase(lower))
 	} else {
 		where = append(where, `bt.text_lower LIKE ? ESCAPE '\'`)
 		args = append(args, "%"+escapeLike(lower)+"%")
@@ -60,7 +56,7 @@ func (k *cacheStore) SearchBlockText(ctx context.Context, needle string, opts bl
 	}
 	if locales := opts.CanonicalLocales(); locales != nil {
 		if len(locales) == 0 {
-			return nil, nil
+			return nil
 		}
 		marks := make([]string, len(locales))
 		for i, l := range locales {
@@ -85,35 +81,32 @@ func (k *cacheStore) SearchBlockText(ctx context.Context, needle string, opts bl
 		FROM block_texts bt JOIN blocks b ON b.hash = bt.block_hash
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY bt.block_hash, bt.locale`
-	if opts.Limit > 0 {
-		q += ` LIMIT ?`
-		args = append(args, opts.Limit)
-	}
 
 	rows, err := k.db.QueryContext(ctx, q, args...)
 	if err != nil {
-		return nil, fmt.Errorf("blockstore: search block text: %w", err)
+		return fmt.Errorf("blockstore: search block text: %w", err)
 	}
 	defer rows.Close()
 
-	var hits []blockstore.TextHit
 	for rows.Next() {
 		var h blockstore.TextHit
 		var payload []byte
 		if err := rows.Scan(&h.Hash, &h.Locale, &h.Text, &h.Collection, &payload); err != nil {
-			return nil, fmt.Errorf("blockstore: scan text hit: %w", err)
+			return fmt.Errorf("blockstore: scan text hit: %w", err)
 		}
 		var b blockstore.Block
 		if err := json.Unmarshal(payload, &b); err != nil {
-			return nil, fmt.Errorf("blockstore: decode block: %w", err)
+			return fmt.Errorf("blockstore: decode block: %w", err)
 		}
 		h.Block = &b
-		hits = append(hits, h)
+		if err := fn(h); err != nil {
+			return err
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("blockstore: iterate text hits: %w", err)
+		return fmt.Errorf("blockstore: iterate text hits: %w", err)
 	}
-	return hits, nil
+	return nil
 }
 
 // ftsPhrase wraps a needle as a single FTS5 phrase: double-quoted, with any

@@ -2,12 +2,14 @@ package blockstore
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/blockstore"
 )
 
@@ -43,22 +45,34 @@ func (s *pgStore) CountBlocks(ctx context.Context, q blockstore.CountQuery) ([]b
 	if q.Collections != nil {
 		where, args = inClause(" AND COALESCE(c.name, '') IN ", q.Collections, args)
 	}
-	rows, err := s.opts.DB.QueryContext(ctx, `SELECT `+cols+`, COUNT(*),
-		COALESCE(SUM(CASE WHEN b.translatable THEN 1 ELSE 0 END), 0)`+catalogFrom+where+`
-		GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("bowrain/blockstore: count blocks: %w", err)
-	}
-	defer rows.Close()
+	// The count joins every block of the project to its item, a whole-set
+	// read (storage.WholeSetRead): a stale plan after a large push compared
+	// every block with every item (#4095). A DB that opens no transaction
+	// counts directly.
 	var out []blockstore.BlockCount
-	for rows.Next() {
-		var c blockstore.BlockCount
-		if err := rows.Scan(&c.Collection, &c.Document, &c.Kind, &c.Blocks, &c.Translatable); err != nil {
-			return nil, fmt.Errorf("bowrain/blockstore: scan block count: %w", err)
+	count := func(db DB) error {
+		rows, err := db.QueryContext(ctx, `SELECT `+cols+`, COUNT(*),
+			COALESCE(SUM(CASE WHEN b.translatable THEN 1 ELSE 0 END), 0)`+catalogFrom+where+`
+			GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, args...)
+		if err != nil {
+			return fmt.Errorf("bowrain/blockstore: count blocks: %w", err)
 		}
-		out = append(out, c)
+		defer rows.Close()
+		for rows.Next() {
+			var c blockstore.BlockCount
+			if err := rows.Scan(&c.Collection, &c.Document, &c.Kind, &c.Blocks, &c.Translatable); err != nil {
+				return fmt.Errorf("bowrain/blockstore: scan block count: %w", err)
+			}
+			out = append(out, c)
+		}
+		return rows.Err()
 	}
-	return out, rows.Err()
+	begin, ok := s.opts.DB.(storage.TxBeginner)
+	if !ok {
+		return out, count(s.opts.DB)
+	}
+	err := storage.WholeSetRead(ctx, begin, func(tx *sql.Tx) error { return count(tx) })
+	return out, err
 }
 
 // ListBlocks implements blockstore.Catalog. A page reads in document order:

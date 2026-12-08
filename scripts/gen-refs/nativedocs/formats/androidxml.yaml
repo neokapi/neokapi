@@ -43,6 +43,7 @@ processingNotes:
   - "`<string>`, `<string-array>` items, and `<plurals>` items become translatable blocks; plural items are keyed by CLDR quantity."
   - "Positional/printf args, `<xliff:g>`, inline styling, and CDATA are protected as inline codes; Android backslash escapes round-trip verbatim."
   - Detection is Sniff-based so plain XML documents are not claimed.
+  - "strings.xml has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
 examples:
   - title: Keep non-translatable entries in scope
     description: Extract even entries marked translatable="false".

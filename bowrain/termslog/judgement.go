@@ -2,12 +2,8 @@ package termslog
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/storage"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -40,19 +36,4 @@ func needsJudgement(e Entry) bool {
 // admitted (admission.ReadJudged).
 func ReadJudged(ctx context.Context, r ObjectReader, projectID string) (map[string]bool, error) {
 	return admission.ReadJudged(ctx, r, projectID)
-}
-
-// writeJudgement records, on q, that the gate judged ids in a project.
-func writeJudgement(ctx context.Context, q storage.Runner, projectID string, ids []string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	obj, err := admission.JudgementObject(ids)
-	if err != nil {
-		return err
-	}
-	if _, err := bstore.PutContextObjectsOn(ctx, q, projectID, platstore.ServerPusher(), []platstore.ContextObject{obj}); err != nil {
-		return fmt.Errorf("termslog: record the judgement in project %s: %w", projectID, err)
-	}
-	return nil
 }

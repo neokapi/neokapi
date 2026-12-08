@@ -102,7 +102,7 @@ func runPlaceholderRuns(t *testing.T, src, tgt []model.Run, flagExtra bool) []ch
 
 // TestPlaceholderCheck_InlineCodes: a placeholder lifted out of the text into a
 // Ph run contributes no characters to the text projection, so a text-only check
-// cannot see it go missing. The check compares inline codes too — this is the
+// cannot see it go missing. The check compares inline codes too. This is the
 // detection half of the recycled-placeholder-loss guard.
 func TestPlaceholderCheck_InlineCodes(t *testing.T) {
 	phRun := func(equiv string) model.Run {
@@ -136,10 +136,40 @@ func TestPlaceholderCheck_InlineCodes(t *testing.T) {
 		[]model.Run{phRun("count"), text(" Installieren")}, false))
 }
 
+// A model that wrote its translation twice, with a remark between the two,
+// carries every placeholder twice. Each copy beyond the source's count fails,
+// in the text form (a catalogue leaf) and the inline-code form (a component
+// whose expressions the reader lifted into runs).
+func TestPlaceholderCheck_Duplicated(t *testing.T) {
+	f := runPlaceholder(t,
+		"Showing first {shown} of {total}",
+		"Viser de første {shown} av {total}\n\nWait, let me re-check the tags.\n\nViser de første {shown} av {total}", true)
+	require.Len(t, f, 2)
+	for _, x := range f {
+		assert.True(t, x.Fails)
+		assert.Contains(t, x.Message, "source 1×, target 2×")
+	}
+
+	ph := func(id, equiv string) model.Run {
+		return model.PhR(model.PlaceholderRun{ID: id, Type: "jsx:var", Equiv: equiv})
+	}
+	src := []model.Run{model.TextR("Showing first "), ph("1", "shown"), model.TextR(" of "), ph("2", "total")}
+	tgt := []model.Run{
+		model.TextR("Viser de første "), ph("1", "shown"), model.TextR(" av "), ph("2", "total"),
+		model.TextR(" Wait, let me re-check. Viser de første "), ph("1", "shown"), model.TextR(" av "), ph("2", "total"),
+	}
+	f = runPlaceholderRuns(t, src, tgt, true)
+	require.Len(t, f, 2)
+	for _, x := range f {
+		assert.True(t, x.Fails)
+		assert.Contains(t, x.Message, "source 1×, target 2×")
+	}
+}
+
 // An ICU plural or select carries its sub-messages inside braces, and those
 // sub-messages are exactly what a translator rewrites. A check that reads every
 // brace span as an opaque placeholder reports a correct translation as having
-// dropped every placeholder in the message — the loudest possible finding for
+// dropped every placeholder in the message: the loudest possible finding for
 // the one case where nothing is wrong.
 func TestPlaceholderCheck_ICUCorrectlyTranslated(t *testing.T) {
 	tests := []struct {
@@ -217,8 +247,8 @@ func TestPlaceholderCheck_ICUCorrectlyTranslated(t *testing.T) {
 }
 
 // Parsing ICU must not blunt the check. Everything the program reads out of a
-// message — the argument name, the picker keyword, the offset, the # a plural
-// formats, and every simple argument — is still required, and a plain message
+// message (the argument name, the picker keyword, the offset, the # a plural
+// formats, and every simple argument) is still required, and a plain message
 // that lost a placeholder is still critical.
 func TestPlaceholderCheck_ICUBreakages(t *testing.T) {
 	tests := []struct {

@@ -208,6 +208,31 @@ type BlockPurger interface {
 	DeleteBlocks() error
 }
 
+// BlockIndex is what a store indexes a block by beside its payload: the facts
+// a decision ledger names and grades a block with, which the wire block does
+// not carry.
+type BlockIndex struct {
+	// Unit is the key a decision names the block by within its document: the
+	// block's durable key, else its name, else its id.
+	Unit string
+	// SourceRevisions are the revisions of the block's source under every key
+	// a reader may have taken one under (model.Block.SourceRevisions), the one
+	// the block files its source by first. A decision's basis is current when
+	// it is any of them.
+	SourceRevisions []string
+	// SourceHash is the content hash of the source text (state.SourceHash),
+	// which a decision recorded before revisions is graded by.
+	SourceHash string
+}
+
+// IndexedPutter is an optional Session capability: write a block together with
+// the facts it is indexed by. Extraction, which reads the model block those
+// facts come from, writes through it; a store without it is written with
+// PutBlock and indexes the block by its id.
+type IndexedPutter interface {
+	PutIndexedBlock(collection string, b *Block, at BlockIndex) error
+}
+
 // Sentinel errors returned by Store/Session implementations.
 var (
 	// ErrNotFound indicates a block hash or overlay (kind,hash) not

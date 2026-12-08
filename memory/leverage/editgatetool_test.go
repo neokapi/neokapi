@@ -14,25 +14,22 @@ import (
 // The gate through the WHOLE tool, which is a different question from the gate
 // in the provider.
 //
-// The provider classifies and the block path refuses, and for a while that was
-// all this was tested at — while the tool went on to try its plain-text path,
-// which asks the same corpus keyed differently, gets back a translation with no
-// source to compare, and fills on the score alone. Every refusal above 95 was
-// answered by the same match coming in through another door.
-//
-// Nothing failed. The target was written, stamped a reviewable draft, and the
-// only evidence was the Norwegian saying the opposite of the English.
+// The tool asks the corpus three ways: by block, by flattened text, and by
+// segment. Each of them once filled a near match on its score, so a refusal on
+// the block path was answered by the same entry coming in through another
+// door, stamped a reviewable draft, with only the Norwegian saying the
+// opposite of the English. Every path now asks for exact matches and cosmetic
+// edits alone.
 
 // runRecycle puts one block through the real tool and returns the target it
 // wrote, or "" when it left the block for a translator.
-func runRecycle(t *testing.T, tm memory.ContentMemory, source string, fillFloor int) string {
+func runRecycle(t *testing.T, tm memory.ContentMemory, source string) string {
 	t.Helper()
 
 	cfg := &tools.MemoryLeverageConfig{}
 	cfg.Reset()
 	cfg.SourceLocale = "en"
 	cfg.TargetLocale = "nb"
-	cfg.FillTargetThreshold = fillFloor
 	cfg.Memory = leverage.NewProvider(tm)
 
 	tl := tools.NewMemoryLeverageTool(cfg)
@@ -77,28 +74,30 @@ func TestASubstantiveEditIsRefusedByTheWholeTool(t *testing.T) {
 
 	tm := pairCorpus(t, ladderSource, ladderTarget)
 
-	// Scores 95, and the fill floor is 95, so the score says yes twice: once in
+	// Scores 95, which the retired fill floor of 95 said yes to twice: once in
 	// the block path and once in the text path behind it.
-	got := runRecycle(t, tm, ladderNegated, 95)
+	got := runRecycle(t, tm, ladderNegated)
 	assert.Empty(t, got, "a meaning inversion must reach a translator, not a reviewer's rubber stamp")
 }
 
 func TestACosmeticEditStillFillsThroughTheWholeTool(t *testing.T) {
 	t.Parallel()
 
-	// The mirror, and the reason the refusal above cannot be implemented by
-	// raising the floor: this scores 91, below any floor that would have
-	// refused the inversion.
+	// The mirror, and the reason the refusal above cannot be implemented by a
+	// score floor: this scores 91, below any floor that would have refused the
+	// inversion.
 	tm := pairCorpus(t, "Get started", "Kom i gang")
-	assert.Equal(t, "Kom i gang", runRecycle(t, tm, "Get started.", 95),
+	assert.Equal(t, "Kom i gang", runRecycle(t, tm, "Get started."),
 		"the words did not move, so the approved answer stands")
 }
 
-func TestTheRecycleToolRecordsWhatItRefusesToFill(t *testing.T) {
+func TestASubstantiveEditLeavesNoRecycleCandidate(t *testing.T) {
 	t.Parallel()
 
-	// Refusing to fill is not throwing the match away: it stays recorded, so a
-	// translator sees what was approved for the old wording.
+	// The answer approved for the old wording reaches the drafter as the
+	// block's prior version (memory/leverage.PriorVersionFor), beside its
+	// source. Recycle neither fills it nor records it as a candidate: a near
+	// match for different words is not an answer for these.
 	tm := pairCorpus(t, ladderSource, ladderTarget)
 	cfg := &tools.MemoryLeverageConfig{}
 	cfg.Reset()
@@ -120,8 +119,7 @@ func TestTheRecycleToolRecordsWhatItRefusesToFill(t *testing.T) {
 	block, ok := (<-out).Resource.(*model.Block)
 	require.True(t, ok)
 	assert.Empty(t, block.TargetText("nb"))
-
-	m, recorded := model.AnnoAs[*tools.MemoryMatchAnnotation](block, string(model.AnnoMemoryMatch))
-	require.True(t, recorded, "the match is still the best reference this block has")
-	assert.Equal(t, 95, m.Score)
+	assert.Empty(t, block.AltTranslations(), "no candidate is recorded for a substantive edit")
+	_, recorded := model.AnnoAs[*tools.MemoryMatchAnnotation](block, string(model.AnnoMemoryMatch))
+	assert.False(t, recorded)
 }

@@ -1,19 +1,28 @@
 # Native reference doc for the `length-check` source-side check.
-# Source: core/check/sourcechecks.go (NewSourceLengthTool,
-# absoluteLengthFindings); flags in cli/check.go.
-# A check, not a registry tool: it is configured by CLI flags, not a schema.
+# Source: core/check/sourcechecks.go (NewSourceLengthTool, LengthLimits,
+# ConstraintFindings); flags in cli/check.go; constraints in core/constraint.
+# A check, not a registry tool: it is configured by the surface profiles in
+# the context store, the recipe's channels and content items, and CLI flags.
 # The rule ids are held to the ones core/check.SourceChecks reports.
 displayName: Lengdesjekk
 description: Hold hver kildeblokk til en absolutt tegn- eller ordgrense.
 rules:
   - id: length.max-chars-exceeded
     severity: major
-    reports: The block's source text holds more characters than `--max-chars` allows. The finding names the limit and the count.
-    fix: Shorten the source text, or raise the limit when the ceiling is wrong for this content.
+    reports: The block's text holds more characters than its slot's hard limit or its surface's guidance. In a translation the limit includes the language's allowance. The finding names the count and the limit, and for guidance the surface and the slot kind.
+    fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
+  - id: length.max-lines-exceeded
+    severity: major
+    reports: The block's text takes more lines than its slot allows or its surface's guidance gives. The finding names the count and the limit.
+    fix: Shorten the text or join its lines, or raise the limit when the slot has more room.
   - id: length.max-words-exceeded
     severity: major
-    reports: The block's source text holds more words than `--max-words` allows. The finding names the limit and the count.
-    fix: Shorten the source text, or raise the limit when the ceiling is wrong for this content.
+    reports: The block's text holds more words than `--max-words` allows, or than a speech surface's guidance gives. The finding names the limit and the count.
+    fix: Shorten the text, or raise the limit when the ceiling is wrong for this content.
+  - id: length.max-seconds-exceeded
+    severity: major
+    reports: The block's text takes longer to speak than a speech surface's guidance gives, at the surface's speaking rate. The finding names the estimate and the limit.
+    fix: Shorten the text, or raise the guidance when the slot has more time.
 overview: |
   **Lengdesjekken** holder kildeteksten i hver oversettbar blokk til en
   absolutt grense: `--max-chars` for tegn og `--max-words` for ord,
@@ -50,6 +59,7 @@ limitations:
   - Måler bare kilden; den sammenligner ikke en oversettelse med kilden.
   - "En absolutt grense, ikke et forholdstall – det finnes ingen prosentmodell basert på kilden her."
   - Grensen er ett tall for hele kjøringen; en grense per samling eller per nøkkel er et oppskriftsnivå-anliggende.
+  - A placeholder counts for nothing, so the rendered text can run longer than the count.
 processingNotes:
   - "Av med mindre en grense er angitt, så et vanlig sjekk-kjør rapporterer ingenting fra den."
   - Kjører over oversettbare blokker; innhold en leser ser som struktur eller kode måles aldri.

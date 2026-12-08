@@ -141,6 +141,7 @@
   "2093840368": "ListPlugins",
   "2120829287": "ListMemoryImportSessions",
   "2129326216": "GetMemoryLocaleStats",
+  "2135063947": "ContextMap",
   "2141088063": "CreateTerms",
   "2184650371": "RemovePlugin",
   "2227314944": "AdoptUserFlowIntoProject",
