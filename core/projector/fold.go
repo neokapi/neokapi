@@ -271,6 +271,22 @@ func widensConcepts(steps []step) bool {
 	return false
 }
 
+// OriginOf reads what wrote a store write: the Origin its payload carries,
+// read without the blob its steps may sit in. A payload that does not decode
+// is an error.
+func OriginOf(op workspace.Op) (Origin, error) {
+	var body struct {
+		Origin Origin `json:"origin,omitzero"`
+	}
+	if len(op.Payload) == 0 {
+		return Origin{}, nil
+	}
+	if err := json.Unmarshal(op.Payload, &body); err != nil {
+		return Origin{}, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+	}
+	return body.Origin, nil
+}
+
 // TermsChangeOf reads the change a terms.write operation carries, its steps
 // merged in order, for a reader that shows a suggestion.
 func TermsChangeOf(ctx context.Context, log LogReader, op workspace.Op) (TermsChange, error) {

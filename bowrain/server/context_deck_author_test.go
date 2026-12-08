@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,27 +13,51 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
+	"github.com/neokapi/neokapi/terms"
 )
 
-// pushImportedTerm pushes, as the manager, what `kapi store import` and
-// `kapi push` send for one concept read from a terms file: the import
-// operation, which carries who wrote the file, and the concept itself.
-func pushImportedTerm(t *testing.T, env *matrixEnv, f *matrixFixture, source, target string, written *contextop.Authorship) {
+// importedTerm pushes, as p, what `kapi store import` and `kapi push` send
+// for one concept read from a terms file: the import operation, carrying
+// what the file's git history says, and the terms write that read the
+// concept in, which names the import as its cause. It returns the import's
+// id.
+func importedTerm(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, writer, id, source, target string, written *contextop.Authorship, rows map[string]contextop.Authorship) string {
 	t.Helper()
 	d := newDesktop(t, f.KeyA)
-	_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+	importID := workspace.NewOpID(time.Now(), "")
+	_, err := contextop.NewLedger(d.ws, nil).AppendAs(t.Context(), importID, contextop.Record{
 		Project: f.KeyA,
 		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
 		Kind:    contextop.KindImport,
 		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle .kapi/profiles/source/terms.json, 1 concept"},
 		Import: &contextop.ImportSource{
-			Source: contextop.ImportTerms, Path: ".kapi/profiles/source/terms.json", Count: 1, WrittenBy: written,
+			Source: contextop.ImportTerms, Path: ".kapi/profiles/source/terms.json", Count: 1, WrittenBy: written, Rows: rows,
 		},
 	})
 	require.NoError(t, err)
-	pushConcept(t, env, f, source, target, desktopOps(t, d, f.KeyA)...)
+	op := termsWriteOp(t, f, id, source, target, projector.Origin{By: "import", Source: ".kapi/profiles/source/terms.json", Cause: importID})
+	_, err = d.ws.Record(t.Context(), op)
+	require.NoError(t, err)
+	require.Less(t, env.commitOps(t, p, f, f.A, writer, desktopOps(t, d, f.KeyA)...), 300)
+	return importID
+}
+
+// termsWriteOp is a checkout's terms write putting one concept.
+func termsWriteOp(t *testing.T, f *matrixFixture, id, source, target string, origin projector.Origin) workspace.Op {
+	t.Helper()
+	op, err := projector.TermsWrite(f.KeyA, time.Now(), origin, projector.TermsChange{PutConcepts: []terms.Concept{{
+		ID: id, Definition: "a body of work",
+		Terms: []terms.Term{
+			{Text: source, Locale: "en", Status: model.TermApproved},
+			{Text: target, Locale: "nb", Status: model.TermApproved},
+		},
+	}}})
+	require.NoError(t, err)
+	op.ID = workspace.NewOpID(time.Now(), "")
+	return op
 }
 
 // pushConcept commits a concept through a push's terms part as the manager,
@@ -74,55 +99,55 @@ func conceptCard(t *testing.T, deck contextDeckResponse, term string) contextDec
 	})
 }
 
-// A term an agent wrote, imported and pushed by a manager, is the agent's
-// work done for the manager: the card says so, and offers the manager a keep
-// on the agent_authored basis.
-func TestContextDeck_ImportedTermWrittenByAnAgent(t *testing.T) {
-	env := newMatrixEnv(t, backendPostgres)
-	f := env.fixture(t)
-	pushImportedTerm(t, env, f, "project", "prosjekt", &contextop.Authorship{
-		Commit: "c1", Name: "Manager", Email: matrixManager + "@example.com", Agent: "Claude", Session: "session_x",
-	})
-
-	card := conceptCard(t, deckAs(t, env, f, pManager), "project")
-	assert.Equal(t, string(contextop.ActorAgent), card.Author.Kind)
-	assert.Equal(t, "Claude", card.Author.Name)
-	assert.Equal(t, "session_x", card.Author.Session)
-	assert.Equal(t, matrixManager, card.Author.OnBehalfOf, "the agent ran for the member who pushed it")
-	assert.True(t, card.Author.AgentAuthored)
-	assert.Equal(t, contextop.BasisAgentAuthored, card.Basis)
-	assert.Contains(t, card.Actions, deckActionKeep)
-	assert.Empty(t, card.KeepRefused)
-	assert.False(t, card.OwnWork)
+// keepAs sends a keep of a card as a principal and returns the status.
+func keepAs(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, card contextDeckCard) (int, string) {
+	t.Helper()
+	status, raw := env.send(t, p, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide",
+		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: deckActionKeep})
+	return status, string(raw)
 }
 
-// An agent's commit whose author is no member of the workspace is still the
-// agent's work for the member who pushed it.
-func TestContextDeck_ImportedTermForTheImporterWhenTheCommitAuthorIsNoMember(t *testing.T) {
+var claude = &contextop.Authorship{Commit: "c1", Name: "Someone", Email: "someone@elsewhere.example", Agent: "Claude", Session: "session_x"}
+
+// The agent a file's git history names is shown on the card and decides
+// nothing: the member who pushed the import is the item's author, so their
+// keep is refused as their own work and another member keeps it as a peer.
+func TestContextDeck_ImportedAgentWorkIsThePushersOwn(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
-	pushImportedTerm(t, env, f, "workspace", "arbeidsområde", &contextop.Authorship{
-		Commit: "c2", Name: "Someone", Email: "someone@elsewhere.example", Agent: "Codex",
-	})
+	importedTerm(t, env, f, pManager, "mxmanager", "c-project", "project", "prosjekt", claude, nil)
 
-	card := conceptCard(t, deckAs(t, env, f, pManager), "workspace")
-	assert.Equal(t, "Codex", card.Author.Name)
-	assert.Equal(t, matrixManager, card.Author.OnBehalfOf)
-	assert.Equal(t, contextop.BasisAgentAuthored, card.Basis)
+	own := conceptCard(t, deckAs(t, env, f, pManager), "project")
+	assert.Equal(t, string(contextop.ActorAgent), own.Author.Kind)
+	assert.Equal(t, "Claude", own.Author.Name)
+	assert.Equal(t, "session_x", own.Author.Session)
+	assert.Equal(t, matrixManager, own.Author.OnBehalfOf)
+	assert.True(t, own.OwnWork)
+	assert.Empty(t, own.Basis)
+	assert.NotContains(t, own.Actions, deckActionKeep)
+	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+	status, raw := keepAs(t, env, f, pManager, own)
+	assert.Equal(t, http.StatusForbidden, status, raw)
+
+	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "project")
+	assert.Equal(t, "Claude", peer.Author.Name, "every reader sees the agent")
+	assert.Equal(t, contextop.BasisPeer, peer.Basis, "the claim creates no agent_authored basis")
+	assert.Contains(t, peer.Actions, deckActionKeep)
+	status, raw = keepAs(t, env, f, pAdmin, peer)
+	assert.Equal(t, http.StatusOK, status, raw)
 }
 
-// With no history, the member who pushed the import wrote the term: their own
-// work, which another member keeps.
+// With no history, the member who pushed the import wrote the term: their
+// own work, which another member keeps.
 func TestContextDeck_ImportedTermWithoutHistoryIsThePushers(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
-	pushImportedTerm(t, env, f, "collection", "samling", nil)
+	importedTerm(t, env, f, pManager, "mxmanager", "c-collection", "collection", "samling", nil, nil)
 
 	own := conceptCard(t, deckAs(t, env, f, pManager), "collection")
 	assert.Equal(t, string(contextop.ActorPerson), own.Author.Kind)
 	assert.Equal(t, matrixManager, own.Author.Name)
 	assert.True(t, own.OwnWork)
-	assert.NotContains(t, own.Actions, deckActionKeep)
 	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
 
 	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "collection")
@@ -131,34 +156,74 @@ func TestContextDeck_ImportedTermWithoutHistoryIsThePushers(t *testing.T) {
 }
 
 // A commit a person wrote alone credits nobody but the member who pushed
-// it, whatever address the commit names: git takes any address, so a pusher
-// cannot credit their own work to a colleague and keep it as a peer.
+// it, whatever address the commit names.
 func TestContextDeck_ImportedTermByAPersonStaysThePushers(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
-	pushImportedTerm(t, env, f, "branch", "grein", &contextop.Authorship{
-		Commit: "c3", Name: matrixAdmin, Email: matrixAdmin + "@example.com",
-	})
+	importedTerm(t, env, f, pManager, "mxmanager", "c-branch", "branch", "grein",
+		&contextop.Authorship{Commit: "c3", Name: matrixAdmin, Email: matrixAdmin + "@example.com"}, nil)
 
 	card := conceptCard(t, deckAs(t, env, f, pManager), "branch")
-	assert.Equal(t, string(contextop.ActorPerson), card.Author.Kind)
 	assert.Equal(t, matrixManager, card.Author.Name)
 	assert.True(t, card.OwnWork)
-	assert.NotContains(t, card.Actions, deckActionKeep)
 	assert.Equal(t, keepRefusedOwnWork, card.KeepRefused)
 }
 
-// A concept no record names an author for offers no keep in a workspace of
-// several members, and the card says why.
-func TestContextDeck_UnknownAuthorSaysWhyNoKeep(t *testing.T) {
+// A later import that lists the same item, by another member and naming an
+// agent, never rewrites who wrote it: only the import whose write created
+// the item is credited.
+func TestContextDeck_LaterImportDoesNotRewriteTheAuthor(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
-	pushConcept(t, env, f, "stream", "strøm")
+	importedTerm(t, env, f, pManager, "mxmanager", "c-harbour", "harbour", "havn", nil, nil)
+	importedTerm(t, env, f, pAdmin, "mxadmin", "c-harbour", "harbour", "havn", claude,
+		map[string]contextop.Authorship{"harbour": *claude})
+
+	card := conceptCard(t, deckAs(t, env, f, pManager), "harbour")
+	assert.Equal(t, string(contextop.ActorPerson), card.Author.Kind)
+	assert.Equal(t, matrixManager, card.Author.Name, "the creating import's pusher stays the author")
+	assert.True(t, card.OwnWork)
+	assert.Equal(t, keepRefusedOwnWork, card.KeepRefused)
+
+	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "harbour")
+	assert.Equal(t, matrixManager, peer.Author.Name)
+	assert.Equal(t, contextop.BasisPeer, peer.Basis)
+}
+
+// An item no import provably created keeps an author no record names, and
+// no keep: neither an import pushed beside it nor one naming it as cause
+// from another member's segment credits anyone.
+func TestContextDeck_NoProvableImportLeavesTheAuthorUnnamed(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+
+	// An import op rides in the same push as a concept the push's terms part
+	// creates. The server's write names no import, so nothing links them.
+	d := newDesktop(t, f.KeyA)
+	_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+		Project: f.KeyA,
+		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
+		Kind:    contextop.KindImport,
+		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle terms.json, 1 concept"},
+		Import:  &contextop.ImportSource{Source: contextop.ImportTerms, Path: "terms.json", Count: 1, WrittenBy: claude},
+	})
+	require.NoError(t, err)
+	pushConcept(t, env, f, "stream", "strøm", desktopOps(t, d, f.KeyA)...)
 
 	card := conceptCard(t, deckAs(t, env, f, pManager), "stream")
-	assert.Empty(t, card.Author.Name)
+	assert.True(t, card.Author.unnamed(), "an import near in time credits nobody")
 	assert.NotContains(t, card.Actions, deckActionKeep)
 	assert.Equal(t, keepRefusedUnknownAuthor, card.KeepRefused)
+
+	// The manager's import, and a write naming it as cause that the admin
+	// pushed: the two pushers differ, so the import is not credited.
+	importID := importedTerm(t, env, f, pManager, "mxmanager", "c-dock", "dock", "dokk", claude, nil)
+	op := termsWriteOp(t, f, "c-pier", "pier", "brygge", projector.Origin{By: "import", Cause: importID})
+	require.Less(t, env.commitOps(t, pAdmin, f, f.A, "mxadmin", op), 300)
+
+	pier := conceptCard(t, deckAs(t, env, f, pManager), "pier")
+	assert.True(t, pier.Author.unnamed(), "a cause another member pushed credits nobody")
+	assert.Equal(t, keepRefusedUnknownAuthor, pier.KeepRefused)
 }
 
 // A card that offers no keep says why, and one that offers a keep says
@@ -183,6 +248,10 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 		{"a contested item", contextDeckAuthor{Kind: "person", Name: "Bea"}, string(contextop.StatusContested), ada, true, keepRefusedContested},
 		{"a reader who may not decide it", contextDeckAuthor{Kind: "person", Name: "Bea"}, "", deckReviewer{userID: "u1", name: "Ada"}, true, keepRefusedNoPermission},
 		{"an unbound project", contextDeckAuthor{Kind: "person", Name: "Bea"}, "", ada, false, ""},
+		{"an agent a file's history names, read by its importer", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true,
+			importer: &contextDeckAuthor{Kind: "person", Name: "Ada", userID: "u1"}}, "", ada, true, keepRefusedOwnWork},
+		{"an agent a file's history names, read by another member", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true,
+			importer: &contextDeckAuthor{Kind: "person", Name: "Bea", userID: "u2"}}, "", ada, true, ""},
 		{"an agent the reader directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u1"}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
 		{"an agent another member directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u2"}, "",
@@ -200,48 +269,4 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			assert.Equal(t, tt.want == "" && tt.bound, slices.Contains(card.Actions, deckActionKeep))
 		})
 	}
-}
-
-// Under the block policy, agent work counts as the work of the member who
-// pushed it: they directed the agent. A Claude trailer on an import then
-// refuses that member's keep and leaves the keep to another member, so naming
-// an agent never removes the separation-of-duties check.
-func TestContextDeck_AgentWorkUnderSoDBlockIsThePushersOwn(t *testing.T) {
-	env := newMatrixEnv(t, backendPostgres)
-	f := env.fixture(t)
-	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
-	pushImportedTerm(t, env, f, "harbour", "havn", &contextop.Authorship{
-		Commit: "c4", Name: "Manager", Email: matrixManager + "@example.com", Agent: "Claude",
-	})
-
-	own := conceptCard(t, deckAs(t, env, f, pManager), "harbour")
-	assert.Equal(t, "Claude", own.Author.Name, "the card still names the agent")
-	assert.True(t, own.Author.AgentAuthored)
-	assert.True(t, own.OwnWork)
-	assert.Empty(t, own.Basis)
-	assert.NotContains(t, own.Actions, deckActionKeep)
-	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
-	status, raw := env.send(t, pManager, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide",
-		contextDeckDecideRequest{Item: own.Item, Revision: own.Revision, BaseRevision: own.BaseRevision, Action: deckActionKeep})
-	assert.Equal(t, http.StatusForbidden, status, string(raw))
-
-	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "harbour")
-	assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
-	assert.Contains(t, peer.Actions, deckActionKeep)
-	status, raw = env.send(t, pAdmin, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide",
-		contextDeckDecideRequest{Item: peer.Item, Revision: peer.Revision, BaseRevision: peer.BaseRevision, Action: deckActionKeep})
-	assert.Equal(t, http.StatusOK, status, string(raw))
-}
-
-// With the policy off, the member who pushed an agent's work keeps it, on the
-// agent_authored basis.
-func TestContextDeck_AgentWorkWithSoDOffIsKeptByThePusher(t *testing.T) {
-	env := newMatrixEnv(t, backendPostgres)
-	f := env.fixture(t)
-	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDOff))
-	pushImportedTerm(t, env, f, "pier", "brygge", &contextop.Authorship{Commit: "c5", Agent: "Claude"})
-
-	card := conceptCard(t, deckAs(t, env, f, pManager), "pier")
-	assert.Equal(t, contextop.BasisAgentAuthored, card.Basis)
-	assert.Contains(t, card.Actions, deckActionKeep)
 }

@@ -72,16 +72,6 @@ func (s ImportSource) AuthorshipOf(keys ...string) (Authorship, bool) {
 	return *s.WrittenBy, true
 }
 
-// HoldsRow reports whether Rows names any of keys.
-func (s ImportSource) HoldsRow(keys ...string) bool {
-	for _, k := range keys {
-		if _, held := s.Rows[k]; held {
-			return true
-		}
-	}
-	return false
-}
-
 // importText reads the subject text of an import operation recorded without
 // an ImportSource: "terms bundle <path>, 61 concepts", "content-memory bundle
 // <path>, 688 entries" and "decision record <path>, 13205 decisions".

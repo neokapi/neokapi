@@ -4,12 +4,15 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // gitIn runs git in dir with no configuration of the machine's, as the
@@ -60,6 +63,33 @@ func TestImport_RecordsWhoWroteTheFileFromGit(t *testing.T) {
 	got, ok := src.AuthorshipOf("project")
 	require.True(t, ok)
 	assert.Equal(t, "Claude", got.Agent)
+
+	// The terms write that read the file in names the import as its cause,
+	// so a venue tells which import created each concept from the log.
+	ops := recordedOps(t, c.a, c.aRecipe)
+	pkg, _, err := c.a.ProjectContextPackage(ctx, c.aRecipe)
+	require.NoError(t, err)
+	var causes []string
+	for _, doc := range pkg.Layout {
+		if !strings.HasPrefix(doc.Path, workspace.RemoteLogDir) {
+			continue
+		}
+		seg, err := workspace.DecodeSegment(doc.Data, "prj_twocheckoutsaaaaaaaaaaaaaaaaaaaa")
+		require.NoError(t, err)
+		for _, op := range seg {
+			if op.Kind != projector.KindTerms {
+				continue
+			}
+			origin, err := projector.OriginOf(op)
+			require.NoError(t, err)
+			assert.Equal(t, "import", origin.By)
+			causes = append(causes, origin.Cause)
+		}
+	}
+	require.NotEmpty(t, causes, "the import wrote terms")
+	for _, cause := range causes {
+		assert.Equal(t, ops[0].ID, cause)
+	}
 }
 
 // A terms file outside git carries no authorship, and the importer is its

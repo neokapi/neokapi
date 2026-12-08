@@ -236,10 +236,13 @@ type contextDeckAuthor struct {
 	// userID is the member the store names, when it names one by id.
 	userID string
 	// directedBy is the member who directed the agent that wrote an item:
-	// the person whose agent host recorded it, or the member who pushed an
-	// import whose git history names an agent. Under the block policy their
+	// the person whose agent host recorded it. Under the block policy their
 	// keep of that work is a keep of their own work (judge).
 	directedBy string
+	// importer is the member who pushed the import an agent's item came in
+	// with, when the agent is named only by the file's git history. The
+	// card is judged by the importer (judged); the agent is shown.
+	importer *contextDeckAuthor
 }
 
 // contextDeckCounts counts the cards by kind and by who wrote them.
@@ -365,8 +368,9 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // decision its reader may not make as a suggestion. Any other card offers
 // them only to a reader who holds need where the card reaches.
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
-	directed := card.Author.AgentAuthored && card.Author.directedBy != "" &&
-		card.Author.directedBy == rv.userID && !rv.solo
+	author := card.Author.judged()
+	directed := author.AgentAuthored && author.directedBy != "" &&
+		author.directedBy == rv.userID && !rv.solo
 	card.sodWarn = false
 	switch {
 	case directed && rv.sod == platauth.SoDBlock:
@@ -374,17 +378,17 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 		// block policy that is their own work, so another person keeps it:
 		// naming an agent adds information and never removes the check.
 		card.OwnWork = true
-	case card.Author.AgentAuthored:
+	case author.AgentAuthored:
 		card.Basis = contextop.BasisAgentAuthored
 		// Under warn the keep is allowed and recorded as a violation.
 		card.sodWarn = directed && rv.sod == platauth.SoDWarn
-	case card.Author.userID != "" && card.Author.userID == rv.userID,
-		card.Author.userID == "" && card.Author.Name != "" && card.Author.Name == rv.name:
+	case author.userID != "" && author.userID == rv.userID,
+		author.userID == "" && author.Name != "" && author.Name == rv.name:
 		card.OwnWork = true
 		if rv.solo {
 			card.Basis = contextop.BasisSoloOwner
 		}
-	case card.Author.userID == "" && card.Author.Name == "":
+	case author.userID == "" && author.Name == "":
 		// No record says who wrote the item, so no reviewer can be shown to
 		// be someone other than its author. Only a workspace's sole member
 		// may keep it.
@@ -521,10 +525,29 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	if err != nil {
 		return nil, err
 	}
+	voice, err := s.voiceRuleCards(ctx, src, bulk, origins, names)
+	if err != nil {
+		return nil, err
+	}
+	unnamed := map[string]bool{}
+	for _, c := range concepts {
+		if c.Author.unnamed() {
+			unnamed[c.Item.ID] = true
+		}
+	}
+	var unnamedVoice []contextDeckCard
+	for _, c := range voice {
+		if !c.Author.unnamed() {
+			c.Pattern = nil
+		}
+		unnamedVoice = append(unnamedVoice, c)
+	}
+	byConcept, byVoice := s.importCreators(ctx, src, unnamed, unnamedVoice)
 	for i := range concepts {
 		concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
-		if concepts[i].Author.unnamed() {
-			concepts[i].Author = writtenAuthor(conceptOriginFor(origins, concepts[i]), conceptKeys(concepts[i]))
+		if o := originByID(origins, byConcept[concepts[i].Item.ID]); o != nil && concepts[i].Author.unnamed() {
+			concepts[i].Origin = o
+			concepts[i].Author = writtenAuthor(o, conceptKeys(concepts[i]))
 		}
 		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
 	}
@@ -537,16 +560,13 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		cards = append(cards, tr)
 	}
 
-	voice, err := s.voiceRuleCards(ctx, src, bulk, origins, names)
-	if err != nil {
-		return nil, err
-	}
 	for i := range voice {
+		if o := originByID(origins, byVoice[i]); o != nil && voice[i].Author.unnamed() && voice[i].Pattern != nil {
+			voice[i].Origin = o
+			voice[i].Author = writtenAuthor(o, []string{voice[i].Pattern.Regex})
+		}
 		if voice[i].Origin == nil {
 			voice[i].Origin = voiceOrigin(origins, voice[i])
-		}
-		if voice[i].Author.unnamed() && voice[i].Pattern != nil {
-			voice[i].Author = writtenAuthor(voice[i].Origin, []string{voice[i].Pattern.Regex})
 		}
 		voice[i].judge(rv, platauth.PermManageVoice, rv.reach.Unconstrained(), bound, false)
 	}

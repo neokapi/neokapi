@@ -70,6 +70,21 @@ var ErrNotFound = workspace.ErrNoOperation
 // an acting operation names and puts the transition to the policy. It returns
 // the record as the log now holds it, with the id it was given.
 func (l *Ledger) Append(ctx context.Context, r Record) (Record, error) {
+	return l.append(ctx, r, "")
+}
+
+// AppendAs is Append under an id the caller drew beforehand
+// (workspace.NewOpID), so writes the operation causes can name it as their
+// cause before it is recorded: an import names itself on the store writes
+// that read its file in (projector.Origin.Cause).
+func (l *Ledger) AppendAs(ctx context.Context, id string, r Record) (Record, error) {
+	if id == "" {
+		return Record{}, errors.New("contextop: AppendAs needs an operation id")
+	}
+	return l.append(ctx, r, id)
+}
+
+func (l *Ledger) append(ctx context.Context, r Record, id string) (Record, error) {
 	if !r.Kind.Valid() {
 		return Record{}, fmt.Errorf("contextop: %q is not an operation kind", r.Kind)
 	}
@@ -113,6 +128,7 @@ func (l *Ledger) Append(ctx context.Context, r Record) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
+	op.ID = id
 	written, err := l.log.Record(ctx, op)
 	if err != nil {
 		return Record{}, err
