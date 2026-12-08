@@ -162,4 +162,41 @@ describe("ProjectFeedView", () => {
     renderFeed(vi.fn().mockResolvedValue({ entries: [] }));
     expect(await screen.findByText("No activity yet")).toBeTruthy();
   });
+
+  it("asks for a period and axis values, names them in UTC, and offers the way out", async () => {
+    const listProjectFeed = vi.fn().mockResolvedValue({ entries: [] });
+    const onClear = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ApiProvider adapter={{ listProjectFeed } as unknown as ApiAdapter}>
+          <ProjectFeedView
+            workspace="acme"
+            projectId="p1"
+            since="2026-12-07T00:00:00Z"
+            until="2026-12-08T00:00:00Z"
+            coordinates={{ product: "northsea" }}
+            onClearNarrowing={onClear}
+          />
+        </ApiProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText("Nothing matches these filters")).toBeTruthy();
+    expect(listProjectFeed).toHaveBeenCalledWith(
+      "acme",
+      "p1",
+      expect.objectContaining({
+        since: "2026-12-07T00:00:00Z",
+        until: "2026-12-08T00:00:00Z",
+        coordinates: { product: "northsea" },
+      }),
+    );
+    // A one-day period reads as that day, not as the day after it too.
+    const period = document.querySelector('[data-slot="feed-period"]')!;
+    expect(period.textContent).toContain("7");
+    expect(period.textContent).not.toContain("8");
+    expect(screen.getByText("product: northsea")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Show all activity" }));
+    expect(onClear).toHaveBeenCalled();
+  });
 });

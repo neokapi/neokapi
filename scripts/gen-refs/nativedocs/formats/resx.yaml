@@ -36,6 +36,7 @@ processingNotes:
   - Only string `<data>` entries are translatable; typed/binary data, metadata, assembly, and resheader entries pass through untouched.
   - "`xml:space=\"preserve\"` on an entry sets the block's preserve-whitespace flag."
   - .NET composite-format placeholders (`{0}`, `{1:t}`) are protected as inline codes.
+  - "RESX has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
 examples:
   - title: Ignore comments
     description: Do not turn <comment> elements into translator notes.

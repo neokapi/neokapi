@@ -110,17 +110,80 @@ many blocks sit at each, and how their decisions stand. Name a point to lay
 that point out by file, or by kind with --by kind. The project default point
 is written as an empty string ("").
 
+Without a point, --by groups the project's files by any axis they sit on:
+product, channel, a declared axis such as brand, mode or market, or collection
+or file. --where keeps the files within a value, written axis=value and
+repeatable. On a geo or range axis a value keeps the values inside it, so
+--where market=nordics keeps content at no. --where market= with no value
+keeps the files that sit on no market. The answer lists every axis the slice
+can be grouped by next.
+
+--lens summarises one kind of node instead, within the same --where filters:
+
+  terms    concepts, sized by the blocks that use them, with the blocks that
+           break the term and the open suggestions; --by status groups them
+  voices   voice profiles, sized by the blocks each governs, with the check
+           findings, failing tone rules and suggestions in that content
+  people   people, agents and tools, sized by the decisions each recorded,
+           with the reviews waiting on them and their open suggestions;
+           --by kind groups them
+  time     a strip of days, or weeks with --period week, sized by the
+           operations on each and counted by kind
+
 A health measure the project cannot answer is listed as not shown, never as
 zero. The text output shows the largest tiles; --json lists every tile.`,
 		Example: "  kapi context map\n" +
 			"  kapi context map support/docs\n" +
-			"  kapi context map support/docs --by kind --json",
+			"  kapi context map support/docs --by kind --json\n" +
+			"  kapi context map --by brand\n" +
+			"  kapi context map --by channel --where product=support --where market=nordics\n" +
+			"  kapi context map --lens terms --by status\n" +
+			"  kapi context map --lens voices --where market=nordics\n" +
+			"  kapi context map --lens time --period week",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			by, _ := cmd.Flags().GetString("by")
+			where, _ := cmd.Flags().GetStringArray("where")
+			if lens, _ := cmd.Flags().GetString("lens"); lens != "" && lens != string(contextnav.LensPlaces) {
+				if len(args) == 1 {
+					return errors.New("a lens summarises the whole project: drop the point, or name it as --where product=<profile> --where channel=<channel>")
+				}
+				l, err := contextnav.ParseLens(lens)
+				if err != nil {
+					return err
+				}
+				req := contextnav.LensRequest{Lens: l, GroupBy: by}
+				req.Period, _ = cmd.Flags().GetString("period")
+				req.Periods, _ = cmd.Flags().GetInt("periods")
+				req.Limit, _ = cmd.Flags().GetInt("limit")
+				for _, w := range where {
+					f, err := contextnav.ParseAxisFilter(w)
+					if err != nil {
+						return err
+					}
+					req.Where = append(req.Where, f)
+				}
+				res, err := a.ContextLens(cmd.Context(), cmd, req)
+				if err != nil {
+					return err
+				}
+				return output.Print(cmd, res)
+			}
 			req := contextnav.MapRequest{By: contextnav.MapBy(by)}
 			if len(args) == 1 {
+				if len(where) > 0 {
+					return errors.New("--where slices the whole project: drop the point, or name it as --where product=<profile> --where channel=<channel>")
+				}
 				req.Zoom, req.Point = true, args[0]
+			} else if by != "" || len(where) > 0 {
+				req = contextnav.MapRequest{GroupBy: by}
+				for _, w := range where {
+					f, err := contextnav.ParseAxisFilter(w)
+					if err != nil {
+						return err
+					}
+					req.Where = append(req.Where, f)
+				}
 			}
 			res, err := a.ContextMap(cmd.Context(), cmd, req)
 			if err != nil {
@@ -129,7 +192,12 @@ zero. The text output shows the largest tiles; --json lists every tile.`,
 			return output.Print(cmd, res)
 		},
 	}
-	cmd.Flags().String("by", "", "how a named point is laid out: document (default) or kind")
+	cmd.Flags().String("by", "", "the axis to group by (brand, market, collection, file, ...), or with a named point: document (default) or kind; with --lens, status (terms) or kind (people)")
+	cmd.Flags().StringArray("where", nil, "keep the files within axis=value, or on no value of it with axis= (repeatable)")
+	cmd.Flags().String("lens", "", "summarise one kind of node instead of places: terms, voices, people or time")
+	cmd.Flags().String("period", "", "with --lens time: day (default) or week")
+	cmd.Flags().Int("periods", 0, "with --lens time: how many periods the strip holds (default 14 days or 12 weeks)")
+	cmd.Flags().Int("limit", 0, "with --lens: the most tiles listed (default 60)")
 	AddProjectFlag(cmd)
 	return cmd
 }

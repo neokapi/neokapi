@@ -1012,6 +1012,12 @@ func (r *applyRun) applyAssets(ctx context.Context) {
 	for _, p := range r.plans {
 		maps.Copy(targets, p.decisions)
 	}
+	assets := r.s.assets
+	var done func(context.Context) *Error
+	if b, ok := assets.(AssetBatcher); ok {
+		assets, done = b.Batch(ctx)
+	}
+	var applied []int
 	for i, op := range r.set.Ops {
 		switch op.Kind {
 		case KindDecide, KindTerm, KindMemory, KindRecipe:
@@ -1021,12 +1027,23 @@ func (r *applyRun) applyAssets(ctx context.Context) {
 		if r.res.Ops[i].Status == OpRefused {
 			continue
 		}
-		status, err := r.s.assets.Apply(ctx, r.actor, r.set, op, targets[i])
+		status, err := assets.Apply(ctx, r.actor, r.set, op, targets[i])
 		if err != nil {
 			r.refuseAfresh(i, err)
 			continue
 		}
 		r.res.Ops[i].Status = status
+		applied = append(applied, i)
+	}
+	if done == nil {
+		return
+	}
+	// A batch that could not be written as a whole leaves none of its
+	// operations applied.
+	if err := done(ctx); err != nil {
+		for _, i := range applied {
+			r.refuseAfresh(i, err)
+		}
 	}
 }
 

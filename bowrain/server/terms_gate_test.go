@@ -120,8 +120,8 @@ func foldedStatus(t *testing.T, s *Server, pid, id string) model.TermStatus {
 // view the project pushes nothing. A translator's pushed edit banning a term
 // stands as a suggestion: neither the workspace's terms nor any fold of the
 // server's log applies it, and the project lists it for review. A manager
-// keeps it, and it takes effect. A manager's own pushed edit takes effect at
-// once.
+// keeps it, and it takes effect; a translator's keep of it is a suggestion
+// too. A manager's own pushed edit takes effect at once.
 func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	s, owner := newTestServer(t)
 	p := gateProject(t, s)
@@ -157,9 +157,12 @@ func TestTermsGate_APushedEditIsReviewedByItsPushersRole(t *testing.T) {
 	require.Len(t, sg.Change.PutConcepts, 1)
 	assert.Equal(t, model.TermForbidden, sg.Change.PutConcepts[0].Terms[0].Status)
 
-	// The translator may not decide it; a manager keeps it.
+	// The translator may not decide it: the translator's keep is stored as a
+	// suggestion of its own and changes nothing. A manager keeps it.
 	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/terms/suggestions/"+sg.ID+"/keep", translator, "")
-	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	assert.Equal(t, model.TermApproved, termStatus(t, s, "c-berth"), "the translator's keep stands as a suggestion")
+	assert.Equal(t, model.TermApproved, foldedStatus(t, s, p.ID, "c-berth"))
 	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/"+p.ID+"/terms/suggestions/"+sg.ID+"/keep", owner, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	assert.Equal(t, model.TermForbidden, termStatus(t, s, "c-berth"), "the kept suggestion took effect")

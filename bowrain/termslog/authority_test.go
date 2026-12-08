@@ -28,6 +28,7 @@ func authorityFixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresSt
 	rec := &termslog.Log{
 		WorkspaceID: "ws-harbour", Content: cs,
 		Permissions: authorityPermissions, WorkspacePermissions: workspacePermissions,
+		Principals: principalsFor(authorityPermissions, workspacePermissions),
 	}
 	return cs, tb.WithRecorder(rec), rec
 }
@@ -40,6 +41,8 @@ func authorityPermissions(_ context.Context, projectID string, by platstore.Push
 		return platauth.PermAll, nil
 	case userID == "pa" && projectID == "p-a":
 		return platauth.PermAll, nil
+	case userID == "tr":
+		return platauth.PermViewContent | platauth.PermTranslate, nil
 	}
 	return platauth.PermViewContent, nil
 }
@@ -59,6 +62,21 @@ func store(t *testing.T, cs *bstore.PostgresStore, projectID, writer string, pus
 		require.NoError(t, err)
 		accept(t, cs, authorityGate, projectID, pushedBy,
 			platstore.ContextObject{Name: workspace.SegmentName(writer+pushedBy.UserID, id), Data: data}, id)
+	}
+}
+
+// storeRaw stores one operation as one segment of a project's log written
+// by pushedBy without admission, as a legacy or forged object reaches a log:
+// a reader admits nothing no judgement names.
+func storeRaw(t *testing.T, cs *bstore.PostgresStore, projectID, writer string, pushedBy platstore.Pusher, id string) func(workspace.Op, error) {
+	return func(op workspace.Op, err error) {
+		t.Helper()
+		require.NoError(t, err)
+		op.ID = id
+		data, err := workspace.EncodeSegment([]workspace.Op{op})
+		require.NoError(t, err)
+		require.NoError(t, cs.PutContextObjects(t.Context(), projectID, pushedBy,
+			[]platstore.ContextObject{{Name: workspace.SegmentName(writer+pushedBy.UserID, id), Data: data}}))
 	}
 }
 
@@ -128,9 +146,9 @@ func TestAuthority_AnUnattributedOperationFailsClosed(t *testing.T) {
 	cs, tb, rec := authorityFixture(t)
 	ctx := t.Context()
 	claim := platstore.Pusher{Claim: "p-a"}
-	store(t, cs, "p-a", "kapi", claim, nextOpID())(putIn(keyA, concept("c-forged", "forged")))
-	store(t, cs, "p-a", termslog.Writer, claim, nextOpID())(putIn(keyA, concept("c-claimed", "claimed")))
-	store(t, cs, "p-a", termslog.Writer, platstore.ServerPusher(), nextOpID())(putIn(keyA, concept("c-server", "server")))
+	storeRaw(t, cs, "p-a", "kapi", claim, nextOpID())(putIn(keyA, concept("c-forged", "forged")))
+	storeRaw(t, cs, "p-a", termslog.Writer, claim, nextOpID())(putIn(keyA, concept("c-claimed", "claimed")))
+	storeRaw(t, cs, "p-a", termslog.Writer, platstore.ServerPusher(), nextOpID())(putIn(keyA, concept("c-server", "server")))
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
 	assert.Equal(t, map[string][2]string{"c-server": {"approved", "p-a"}}, rows(t, tb))
 
@@ -144,22 +162,30 @@ func TestAuthority_AnUnattributedOperationFailsClosed(t *testing.T) {
 }
 
 // One operation in two segments is attributed by the copy the server accepted
-// first, and only by it: a manager pushing a viewer's operation again does not
-// make it the manager's.
+// first, and only by it. A translator's write stands as a suggestion; the
+// manager pushing the same operation again reinstates it, since a judgement
+// is upgraded, never downgraded, and the operation stays the translator's
+// record. A manager's write pushed again by a translator stays in effect.
 func TestAuthority_AttributionComesFromTheKeptCopy(t *testing.T) {
 	cs, tb, rec := authorityFixture(t)
 	ctx := t.Context()
 	id := nextOpID()
 	op, err := putIn(keyA, concept("c-copy", "copy"))
-	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "vi"}, id)(op, err)
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "tr"}, id)(op, err)
+	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	assert.Empty(t, rows(t, tb), "the translator's write stands as a suggestion")
 	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, id)(op, err)
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
-	assert.Empty(t, rows(t, tb), "the viewer's copy was accepted first, so the operation is the viewer's")
+	assert.Equal(t, map[string][2]string{"c-copy": {"approved", "p-a"}}, rows(t, tb), "the manager's push of the same operation reinstates it")
+	f, err := rec.Fold(ctx, cs.DB())
+	require.NoError(t, err)
+	assert.Empty(t, f.Suggestions["p-a"], "nothing waits once it is reinstated")
 
 	id = nextOpID()
 	op, err = putIn(keyA, concept("c-kept", "kept"))
 	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "ann"}, id)(op, err)
-	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "vi"}, id)(op, err)
+	store(t, cs, "p-a", "kapi", platstore.Pusher{UserID: "tr"}, id)(op, err)
 	require.NoError(t, rec.MaterializeStore(ctx, tb))
-	assert.Equal(t, map[string][2]string{"c-kept": {"approved", "p-a"}}, rows(t, tb))
+	assert.Equal(t, map[string][2]string{"c-copy": {"approved", "p-a"}, "c-kept": {"approved", "p-a"}}, rows(t, tb),
+		"the manager's write stays in effect when a translator pushes it again")
 }

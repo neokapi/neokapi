@@ -48,6 +48,27 @@ func TestContextNavRoutes(t *testing.T) {
 		assert.Equal(t, 0, *m.Tiles[0].Health.Stale)
 	})
 
+	t.Run("a slice filters to the files on no value of an axis", func(t *testing.T) {
+		rec := get("/api/v1/test/nav-proj/context/map?group_by=file&where="+url.QueryEscape("market="), ownerToken)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var m contextnav.MapSummary
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &m))
+		assert.Equal(t, []contextnav.AxisFilter{{Axis: "market", Value: ""}}, m.Where)
+		require.Len(t, m.Tiles, 1, "a project with no governance places its file on no market")
+		assert.Equal(t, "en.json", m.Tiles[0].Value)
+	})
+
+	t.Run("a slice asked wrongly is the caller's mistake", func(t *testing.T) {
+		for _, q := range []string{
+			"group_by=" + url.QueryEscape("Not An Axis"),
+			"group_by=file&where=" + url.QueryEscape("collection="),
+			"group_by=file&where=market",
+		} {
+			rec := get("/api/v1/test/nav-proj/context/map?"+q, ownerToken)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, "%s: %s", q, rec.Body.String())
+		}
+	})
+
 	t.Run("the owner walks from the file to its block", func(t *testing.T) {
 		rec := get("/api/v1/test/nav-proj/context/neighbours?node=document:en.json", ownerToken)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/constraint"
 	"io/fs"
 	"maps"
@@ -2591,6 +2592,7 @@ func (a *App) runProjectStepsOver(ctx context.Context, cmd Command, flowName str
 		return err
 	}
 	defer cleanup()
+	defer reportFailedDrafts(cmd, projectTools)
 
 	// A convergence worker appends its progress tap as a trailing read-only
 	// step: it observes blocks leaving the pipeline and feeds the run's live
@@ -3157,4 +3159,25 @@ func renderStepProgress(w io.Writer, metrics *flow.PipelineMetrics, start time.T
 	}
 
 	fmt.Fprint(w, b.String())
+}
+
+// failedDraftReporter is a producer that can name the units whose reply failed
+// draft validation (core/ai/tools).
+type failedDraftReporter interface {
+	FailedDrafts() []aitools.FailedDraft
+}
+
+// reportFailedDrafts tells the person which units got no draft because the
+// model's reply failed validation twice. Each unit stays owed, so the next run
+// drafts it again.
+func reportFailedDrafts(cmd Command, tools []tool.Tool) {
+	for _, tl := range tools {
+		r, ok := tl.(failedDraftReporter)
+		if !ok {
+			continue
+		}
+		for _, f := range r.FailedDrafts() {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no draft for %s: the model's reply was refused (%s)\n", f.UnitKey, f.Reason)
+		}
+	}
 }

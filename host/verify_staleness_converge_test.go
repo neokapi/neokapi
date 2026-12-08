@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -67,8 +68,14 @@ func writeStalenessTerms(t *testing.T, root, frTerm string) {
 // It runs under the dogfood isolation contract (CLAUDE.md): every root this run
 // could otherwise inherit is pinned to a throwaway dir and project discovery is
 // off, so the repo's own recipe can never be found.
+//
+// Each project also gets a data root of its own. Every test here names its
+// project StalenessConverge, and a test binary shares one workspace per data
+// root, so without it a convergence an earlier test ran lands in this
+// project's block history.
 func newConvergedStalenessProject(t *testing.T) (*App, string, string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())

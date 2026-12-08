@@ -7,6 +7,7 @@ export * from "./anchor.ts";
 export * from "./kbf.ts";
 export * from "./run-projection.ts";
 export * from "./code-display.ts";
+export * from "./markdown-runs.ts";
 export * from "./runs.ts";
 export * from "./runs-validate.ts";
 export * from "./target-plural.ts";

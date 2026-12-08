@@ -43,6 +43,7 @@ func (s *Server) termsLog(ctx context.Context, content *bstore.PostgresStore, ke
 		WorkspaceID:          wsID,
 		Content:              content,
 		Permissions:          s.principals().ProjectPermissions(wsID),
+		Principals:           s.principals().PusherPrincipals(wsID),
 		WorkspacePermissions: s.principals().WorkspacePermissions(wsID),
 	}, nil
 }

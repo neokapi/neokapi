@@ -26,11 +26,12 @@ import (
 // makes Migrate replay every migration against a populated schema. This list
 // asserts they came along unchanged.
 var ledgerTables = []string{
-	"projectdb_migrations", // store metadata (this package)
-	"sievepen_migrations",  // content memory
-	"termbase_migrations",  // terms store
-	"cache_migrations",     // block cache
-	"state",                // unit working set
+	"projectdb_migrations",        // store metadata (this package)
+	"file_coordinates_migrations", // where each file sits (this package)
+	"sievepen_migrations",         // content memory
+	"termbase_migrations",         // terms store
+	"cache_migrations",            // block cache
+	"state",                       // unit working set
 }
 
 func newLayout(t *testing.T) project.Layout {

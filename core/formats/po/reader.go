@@ -12,6 +12,7 @@ import (
 
 	coreenc "github.com/neokapi/neokapi/core/encoding"
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/safeio"
 )
@@ -23,15 +24,14 @@ import (
 const defaultNPlurals = 2
 
 // propRawMsgstr names the capture of an entry's msgstr field exactly as it stood
-// in the file — keyword, quoting and continuation lines included — so an entry
-// nothing touched round-trips byte for byte.
+// in the file. The capture includes the keyword, the quoting and the
+// continuation lines, so an entry nothing touched round-trips byte for byte.
 //
 // It is paired with the slot's locale (format.RecordVerbatimSlotLocale). A PO
 // msgstr is a target slot, and a writer with no active locale still has to
-// reproduce it: without the locale recorded, "this writer was given no locale"
-// read as "this entry has no translation", so every msgstr was rewritten empty
-// and a translated catalog came back blank from `kapi apply` / `kapi ksed -i`
-// (#1482). See Writer.msgstrText.
+// reproduce it. Without the locale recorded, a writer given no locale reads
+// the entry as untranslated and writes every msgstr empty (#1482). See
+// Writer.msgstrText.
 const propRawMsgstr = "raw-msgstr"
 
 // Reader implements DataFormatReader for PO (gettext) files.
@@ -99,7 +99,7 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 	// other byte and emit zero entries.
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
-	// across CLI/server/WASM — see core/safeio).
+	// across CLI/server/WASM; see core/safeio).
 	raw, err := io.ReadAll(safeio.DefaultBudget().Reader(doc.Reader))
 	if err != nil {
 		return fmt.Errorf("po: reading: %w", err)
@@ -125,9 +125,42 @@ func (r *Reader) Open(ctx context.Context, doc *model.RawDocument) error {
 	// Detect CRLF line endings before normalising. Most parsers want LF
 	// only; the writer re-emits CRLF when the source had it.
 	r.crlfLineEndings = bytes.Contains(utf8Bytes, []byte("\r\n"))
+	// A catalog read with no target language named files its msgstr values
+	// under the language its header declares, when that is not the source
+	// language: a fr.po carries French translations whoever reads it.
+	if doc.TargetLocale.IsEmpty() {
+		source := doc.SourceLocale
+		if source.IsEmpty() {
+			source = model.LocaleEnglish
+		}
+		if lang := headerLanguage(utf8Bytes); lang != "" && model.NormalizeLocale(lang) != model.NormalizeLocale(source) {
+			doc.TargetLocale = lang
+		}
+	}
 	doc.Reader = io.NopCloser(bytes.NewReader(utf8Bytes))
 	r.Doc = doc
 	return nil
+}
+
+// languageHeaderRE matches the `Language:` field of a PO header, as the
+// header's msgstr spells it inside a quoted line.
+var languageHeaderRE = regexp.MustCompile(`(?m)^\s*"Language:\s*([A-Za-z0-9_@.-]+)\s*(?:\\n)?"`)
+
+// headerLanguage returns the language a catalog's header declares, as a
+// canonical locale, or "" when the header declares none or names no language
+// a locale can hold. Only the head of the catalog is scanned, where the header
+// sits.
+func headerLanguage(content []byte) model.LocaleID {
+	limit := min(len(content), 4096)
+	m := languageHeaderRE.FindSubmatch(content[:limit])
+	if m == nil {
+		return ""
+	}
+	id, err := locale.Canonical(string(m[1]))
+	if err != nil {
+		return ""
+	}
+	return id
 }
 
 // Read returns a channel of PartResults.
@@ -268,7 +301,7 @@ func (r *Reader) readContentNormal(ctx context.Context, ch chan<- model.PartResu
 			// Plural forms: emit as a group with one block per plural
 			// form declared by the header's nplurals (default 2).
 			// Okapi's POFilter surfaces a text unit for every msgstr[N]
-			// up to nplurals — form 0 carries the singular msgid, every
+			// up to nplurals. Form 0 carries the singular msgid, every
 			// later form carries the msgid_plural (see testThreePlurals).
 			blockID++
 			groupID := fmt.Sprintf("g%d", blockID)
@@ -327,33 +360,22 @@ func (r *Reader) readContentNormal(ctx context.Context, ch chan<- model.PartResu
 }
 
 // entryKey is a PO entry's natural key: gettext identifies a message by the
-// pair (msgctxt, msgid), which is exactly what makes the same msgid usable
-// twice under different contexts. It is the block's structural name — an entry
-// keeps it when entries around it are added, deleted or reordered, which a
-// count of entries seen so far would not.
+// pair (msgctxt, msgid), which is what makes the same msgid usable twice under
+// different contexts. It is the block's structural name, so an entry keeps it
+// when entries around it are added, deleted or reordered.
 //
-// Naming a block by its own source text is normally the bug this whole exercise
-// exists to prevent: reconcile folds the name into the CONTEXT hash while the
-// text drives the CONTENT hash, so a name derived from the text moves both at
-// once and an edited block grades New instead of Edited, losing its history
-// (see core/model/structural.go). In bilingual mode a PO msgid IS the source
-// text, so that is exactly what happens here — deliberately:
+// A name derived from a block's source text moves both the CONTEXT and the
+// CONTENT hash on an edit, so the block grades New instead of Edited (see
+// core/model/structural.go). In bilingual mode a PO msgid IS the source text,
+// and that grading is intended:
 //
-//   - In gettext the msgid is the identity, not a rendering of it. Editing a
-//     msgid does not amend a message, it retires one and declares another; that
-//     is why msgmerge cannot carry the translation across except as a fuzzy
-//     guess, and why every catalog in the wild behaves this way. Grading such an
-//     edit as New states what the format states.
-//   - There is no second candidate. msgctxt is optional and, where present, is
-//     a shared bucket ("menu", "button") rather than a per-message key, so
-//     naming by context alone would collide across unrelated entries and fall
-//     back to an ordinal — a positional name, which is the failure this replaces.
-//     The `#:` reference lines are source-code positions and churn faster than
-//     the text does.
+//   - In gettext the msgid is the identity. Editing it retires one message and
+//     declares another.
+//   - There is no second candidate. msgctxt is an optional shared bucket
+//     ("menu", "button"), and `#:` references are source-code positions.
 //
-// In MONOLINGUAL mode the trade-off does not arise: the msgstr supplies the
-// source text and the msgid is a pure identifier, so name and content are
-// independent and an edited string grades Edited. TestIdentity_EditedMsgid* pin
+// In MONOLINGUAL mode the msgstr supplies the source text and the msgid is a
+// identifier, so an edited string grades Edited. TestIdentity_EditedMsgid* pin
 // both behaviours.
 func entryKey(entry *poEntry) string {
 	return model.StructuralPath(entry.msgctxt, entry.msgid)
@@ -361,7 +383,7 @@ func entryKey(entry *poEntry) string {
 
 // pluralFormName scopes a plural entry's forms under the entry's own key. The
 // forms of one entry share a msgid and, from form 1 on, a msgid_plural, so the
-// form index is what tells them apart — and it is the file's own index
+// form index is what tells them apart, and it is the file's own index
 // (msgstr[N]), not a position in the document.
 func pluralFormName(entry *poEntry, idx int) string {
 	return fmt.Sprintf("%s[%d]", entryKey(entry), idx)
@@ -373,7 +395,7 @@ type pluralForm struct {
 	id       string // block ID
 	name     string // structural name: the entry key scoped by form index
 	source   string // source text (msgid for index 0, msgid_plural otherwise)
-	formName string // "singular" or "plural" — the plural-form property value
+	formName string // "singular" or "plural", the plural-form property value
 }
 
 // pluralBlockID returns the deterministic block/skeleton-ref ID for the
@@ -394,7 +416,7 @@ func pluralBlockID(blockID, idx int) string {
 // pluralForms enumerates the plural-form blocks for a plural entry,
 // one per plural form declared by the header's nplurals (default 2).
 // Form 0 carries the singular msgid; every later form carries the
-// msgid_plural — matching Okapi's POFilter, which sets the source to
+// msgid_plural, matching Okapi's POFilter, which sets the source to
 // msgID for plural index 0 and to msgIDPlural for index > 0.
 // fieldType names the PO field a line belongs to. Used both as the parser's
 // "which field am I continuing?" state and as the per-line classification the
@@ -464,7 +486,7 @@ func (r *Reader) newPluralBlock(entry *poEntry, pf pluralForm, targetLocale mode
 	}
 	block.Properties["plural-form"] = pf.formName
 	// The msgstr[N] slot belongs to targetLocale. Recorded even when the form is
-	// untranslated, so a target a tool ADDS lands in it — see
+	// untranslated, so a target a tool ADDS lands in it. See
 	// format.VerbatimSlotLocale and Writer.msgstrText.
 	if r.cfg.BilingualMode {
 		format.RecordVerbatimSlotLocale(block, propRawMsgstr, targetLocale)
@@ -540,10 +562,9 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 		lines []string // raw lines (without \n)
 		// Which field each line belongs to (fieldNone for comments, msgctxt,
 		// obsolete and directive lines). msgid / msgid_plural are classified
-		// as well as msgstr, because both sides need a skeleton hole: the
-		// msgid is the *source* text in bilingual mode, and while it was
-		// emitted as opaque skeleton text a source edit had nowhere to go —
-		// `kapi ksed -i` on a .po was a silent no-op (#1473).
+		// as well as msgstr, because both sides need a skeleton hole. In
+		// bilingual mode the msgid is the *source* text, and opaque skeleton
+		// text would leave a source edit nowhere to go (#1473).
 		fields []fieldType
 		// Which msgstr field (for plurals): -1 = regular msgstr, N = msgstr[N]
 		msgstrIndex []int
@@ -805,24 +826,16 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 
 		// For regular/plural entries: comment / msgctxt / obsolete lines are
 		// skeleton text; msgstr lines are skeleton refs, and so are msgid /
-		// msgid_plural lines in bilingual mode.
+		// msgid_plural lines in bilingual mode. Consecutive lines of one field
+		// form a single ref.
 		//
-		// We group consecutive lines of one field into a single ref.
 		// For regular entries: msgstr ref ID = "tu{N}"
 		// For plural entries: "tu{N}-singular" (msgstr[0]) or "tu{N}-plural" (msgstr[1])
 		// msgid refs carry a field suffix: "tu{N}#msgid" / "…#msgid_plural".
 		//
-		// The msgid hole is what lets a SOURCE edit reach the file. In
-		// bilingual mode the msgid IS the block's source text, and while it
-		// was opaque skeleton text the writer had nowhere to put an edited
-		// source: `kapi ksed -i` rewrote the content model and emitted the
-		// original bytes, exit 0 (#1473). In MONOLINGUAL mode the msgid is an
-		// identifier and the msgstr supplies the source, so the msgid stays
-		// skeleton text — a hole there would let a source edit rewrite the
-		// catalog's keys.
-		//
-		// Also collect the raw lines per field so the writer can reproduce the
-		// exact formatting for a byte-exact round-trip.
+		// The msgid hole lets a SOURCE edit reach the file in bilingual mode
+		// (#1473). In MONOLINGUAL mode the msgid is an identifier and stays
+		// skeleton text.
 		emitMsgidRefs := r.cfg.BilingualMode
 		inRef := false
 		lastRefKey := ""
@@ -973,7 +986,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 			}
 			block.Properties[propRawMsgstr] = buildRawMsgstr(-1)
 			// The msgstr slot belongs to targetLocale. Recorded even for an
-			// untranslated entry, so a target a tool ADDS lands in it — see
+			// untranslated entry, so a target a tool ADDS lands in it. See
 			// format.VerbatimSlotLocale and Writer.msgstrText.
 			if r.cfg.BilingualMode {
 				format.RecordVerbatimSlotLocale(block, propRawMsgstr, targetLocale)
@@ -1167,7 +1180,7 @@ func pluralFormsFromHeader(header string) int {
 // empty string when none is found. The charset declaration is ASCII,
 // so it can be safely scanned before transcoding the rest of the file.
 func detectHeaderCharset(raw []byte) string {
-	// Limit the scan to the first ~4 KiB — the header always sits at
+	// Limit the scan to the first ~4 KiB. The header always sits at
 	// the top of the file and we don't want a charset-shaped substring
 	// in a translation to influence decoding.
 	limit := min(len(raw), 4096)
@@ -1285,9 +1298,9 @@ func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *mod
 // target segments. Splitting the target too matters when a downstream
 // pseudo-translate or transform step prefers an existing target as its
 // base (Okapi's TextModificationStep with applyToBlankEntries=true does
-// exactly this) — without inline-code splits on the target, printf
+// exactly this). Without inline-code splits on the target, printf
 // specifiers like `%s` in the existing translation would be treated as
-// translatable text and corrupted.
+// text to translate and corrupted.
 func (r *Reader) applyCodeFinder(block *model.Block) {
 	patterns := r.cfg.CodeFinderPatterns()
 	if len(patterns) == 0 {

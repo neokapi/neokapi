@@ -41,7 +41,7 @@ parameters:
         condition: brukes når source er `inline`
   script_file:
     description: Bane til en JavaScript-fil.
-    help: |
+    help: |-
       Sti til en `.js`-fil som skal lastes inn og kjøres når `source` er `file`.
       Påkrevd i denne modusen.
     values: "filbane"

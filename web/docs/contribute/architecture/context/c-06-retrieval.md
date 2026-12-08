@@ -198,7 +198,7 @@ model:
 
 | Question | Starts at | Answers | Owning AD |
 | --- | --- | --- | --- |
-| **neighbours** | any node | its typed one-hop links, one shelf per relation with a count and a page: a block's text in each language, terms, collection, point, decisions, previous versions and neighbours in its file; a term's blocks, points, the terms used beside it, the decisions on its blocks and who decided on its rules; a point's collections and voice; a voice's points; a decision's block and person; a person's decisions | [C-03](c-03-context-store-and-graph.md) |
+| **neighbours** | any node | its typed one-hop links, one shelf per relation with a count and a page: a block's text in each language, terms, collection, point, decisions, previous versions and neighbours in its file; a term's blocks, points, the terms used beside it, the decisions on its blocks and who decided on its rules; a point's collections and voice; a voice's points, rules, findings, revisions and suggestions; a decision's block and person; a person's decisions | [C-03](c-03-context-store-and-graph.md) |
 | **similar** | a block | the blocks like it: the same kind at the same point, the same terms, or similar wording | [C-03](c-03-context-store-and-graph.md) |
 | **map summary** | the project, or one point | block counts and health per point, then per file or per kind within a point | [C-04](c-04-block-state-and-decisions.md#stale-and-rejected-blocks-are-work) |
 | **explain** | a block | per aspect (voice, terms, constraints, span rules), the resolution layers checked, the binding that won, and its validity window | [C-02](c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance) |
@@ -254,6 +254,34 @@ by then. It folds them into a fingerprint with the
 function every producer stamps with, and reports whether the result matches the
 fingerprint the decision recorded. A reconstruction that differs names what it
 read as it is now, such as the recipe, whose history is in version control.
+
+#### Lenses {#lenses}
+
+The map summary lays the project out by place. A lens lays it out by one other
+kind of node, within the same axis filters a slice of the map takes, and each
+tile opens that node's page:
+
+| Lens | Tiles | Sized by | Shaded by |
+| --- | --- | --- | --- |
+| **terms** | concepts, grouped by status (approved, suggested, forbidden, never translate) | the blocks that use the concept | the blocks that break the term, and the open suggestions on its rules |
+| **voices** | voice profiles | the blocks of the files each governs, resolved per file | the check findings and failing tone rules in those files, and the open suggestions seen there |
+| **people** | people, and agents and tools, grouped by kind | the decisions each recorded | the reviews waiting on them, and the suggestions they recorded |
+| **time** | the days or weeks of a strip | the operations on each: decisions, rule changes, suggestions, checks and pushes | the kind of each operation |
+
+A lens is one function beside the map summary (`contextnav.LensSummaryOf`),
+read through the CLI (`kapi context map --lens`), the MCP tool `context_lens`
+and a venue's route. It reads grouped tallies a venue answers from its indexes:
+the uses_term edges per concept, the decision ledger per person or day, the
+check tally per file, the pushes per day, and the project's context operations.
+A filter narrows each tally to the files the slice holds; an operation sits
+within the filters when its evidence names one of those files. A measure the
+venue cannot answer, such as the check findings of a checkout that keeps no
+check per file, is named in `unavailable`.
+
+A voice's page lists the points it governs, its rules (tone and style
+measures, pattern rules and constraints), the files with findings, the
+revisions the operation log recorded for it, and the open suggestions seen in
+its content.
 
 Each question is specified against the logical model rather than a
 table, so it holds whatever the graph's storage becomes. The mapping onto the

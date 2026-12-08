@@ -92,6 +92,9 @@ func voiceStale(err error, id string) error {
 // refuseVoiceWrite answers a voice profile write the store refused, or
 // reports any other error as the server's.
 func (s *Server) refuseVoiceWrite(c *echo.Context, err error) error {
+	if resp, ok := termsWriteRefused(c, err); ok {
+		return resp
+	}
 	var stale *staleVoiceProfile
 	switch {
 	case errors.Is(err, voicewrite.ErrNoBase):

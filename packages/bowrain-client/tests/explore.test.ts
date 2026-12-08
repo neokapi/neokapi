@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   createBowrainClient,
+  lensFromServer,
   mapFromServer,
   neighboursFromServer,
   type MapSummary,
@@ -41,6 +42,23 @@ describe("explore answers", () => {
     expect(map.unavailable).toEqual([]);
   });
 
+  it("carries a block's runs and markup, and drops runs the server sent as null", () => {
+    const ans = neighboursFromServer({
+      subject: { ref: { kind: "block", id: "k1" } },
+      content: {
+        source: { locale: "en", text: "Use `x`", runs: [{ text: "Use `x`" }] },
+        targets: [{ locale: "nb", text: "Bruk", runs: null }],
+        cap: 2000,
+        markup: "markdown",
+      },
+      shelves: [],
+      notes: [],
+    } as unknown as NeighboursAnswer);
+    expect(ans.content?.source.runs).toEqual([{ text: "Use `x`" }]);
+    expect(ans.content?.targets[0].runs).toBeUndefined();
+    expect(ans.content?.markup).toBe("markdown");
+  });
+
   it("reads an answer an older server or cache left without fields", () => {
     const ans = neighboursFromServer(undefined);
     expect(ans.shelves).toEqual([]);
@@ -65,6 +83,34 @@ describe("explore answers", () => {
       "http://server/api/v1/ws/p/context/similar?block=k1&mode=wording",
       "http://server/api/v1/ws/p/context/explain?block=k1",
     ]);
+  });
+
+  it("asks for a slice with the axis and one parameter per filter", async () => {
+    const { client, calls } = clientWith(() => ({
+      by: "axis",
+      group_by: "channel",
+      axis: { name: "channel", kind: "category", values: 2 },
+      where: [{ axis: "market", value: "nordics" }],
+      axes: null,
+      tiles: [{ ref: { kind: "coordinate", id: "docs" }, value: "docs", files: 3, blocks: 9 }],
+      blocks: 9,
+    }));
+    const map = await client.contextMap(scope, {
+      groupBy: "channel",
+      where: [
+        { axis: "market", value: "nordics" },
+        { axis: "product", value: "support" },
+      ],
+    });
+    await client.contextMap(scope, { where: [{ axis: "collection", value: "Docs" }] });
+    expect(calls).toEqual([
+      "http://server/api/v1/ws/p/context/map?group_by=channel&where=market%3Dnordics&where=product%3Dsupport",
+      "http://server/api/v1/ws/p/context/map?where=collection%3DDocs",
+    ]);
+    expect(map.by).toBe("axis");
+    expect(map.group_by).toBe("channel");
+    expect(map.axes).toBeUndefined();
+    expect(map.tiles[0]).toMatchObject({ value: "docs", files: 3, health: {} });
   });
 
   it("asks the feed, re-draft and pinned routes", async () => {
@@ -94,6 +140,32 @@ describe("explore answers", () => {
       "http://server/api/v1/ws/p/context/pinned/c1/items/remove",
       "http://server/api/v1/ws/p/context/redraft",
     ]);
+  });
+
+  it("asks for a lens with its filters and fills what the server leaves out", async () => {
+    const { client, calls } = clientWith(() => ({
+      lens: "terms",
+      size: "blocks",
+      tiles: [{ ref: { kind: "concept", id: "c1" }, size: 3, shade: null }],
+      where: null,
+      unavailable: null,
+      notes: null,
+    }));
+    const l = await client.contextLens(scope, {
+      lens: "terms",
+      groupBy: "status",
+      where: [{ axis: "market", value: "nordics" }],
+    });
+    expect(calls).toEqual([
+      "http://server/api/v1/ws/p/context/lens?lens=terms&group_by=status&where=market%3Dnordics",
+    ]);
+    expect(l.tiles[0].shade).toEqual({});
+    expect(l.where).toEqual([]);
+    expect(l.unavailable).toEqual([]);
+
+    const empty = lensFromServer(null, "people");
+    expect(empty.size).toBe("decisions");
+    expect(empty.tiles).toEqual([]);
   });
 
   it("reads a concept's uses with the discouraged ones marked", async () => {

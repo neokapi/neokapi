@@ -109,7 +109,7 @@ call unless the user deliberately asked for something smaller.
 
 A model that stops at its output cap has produced the *beginning* of an answer.
 Under a JSON schema that is invalid JSON and fails loudly. In free text, the
-single-block path, it is a shorter translation, which is to say it is
+single-block path of a local provider, it is a shorter translation, which is to say it is
 indistinguishable from a translation, and committing it corrupts the document
 with nothing to notice.
 
@@ -170,6 +170,34 @@ Ids are batch-local (`s1`, `s2`, …) rather than the block's content key, becau
 content keys are content-derived: two blocks with identical source text share
 one, which in a batch is a collision, not an identifier
 ([F-03](../foundations/f-03-identity.md)).
+
+A single block is held to a schema too. On a hosted provider (OpenAI, Azure
+OpenAI, Anthropic, Gemini) its reply is one object with one `translation`
+field, and the whole reply must be that object. A free-text reply gives a
+model's remarks, a second attempt or a line of reasoning a place beside the
+translation, and every caller commits what comes back. Local and command-line
+providers keep the free-text reply, for the reason given under batch size.
+
+## A draft is validated before it is kept
+
+A schema fixes where the translation goes, and the model still chooses what
+goes in the field. So every reply, batched or single, is held to the checks a
+stored translation fails anyway before kapi writes it:
+
+- each placeholder and inline code of the source is carried exactly once, with
+  none added or dropped;
+- the reply has no more line breaks than the source;
+- its length stays within three times the source's, plus a margin for short
+  strings;
+- into a language other than English, it holds none of the phrases a model uses
+  when it reasons aloud ("Wait,", "let me", "I need to", "re-check") unless the
+  source holds them.
+
+A batch segment that fails is drafted on its own. A single reply that fails is
+asked for once more, with the rejected reply and the reason shown as a rejected
+draft. A second failure leaves the unit without a new draft and reports the
+reason; the run goes on, and the unit stays owed. A re-draft takes the same
+path.
 
 ## What the model is told besides the block
 

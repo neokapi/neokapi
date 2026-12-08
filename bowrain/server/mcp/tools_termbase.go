@@ -7,7 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/terms"
@@ -101,6 +101,9 @@ type termAddEntry struct {
 }
 type termAddOutput struct {
 	Added int `json:"added"`
+	// Suggested counts the terms recorded as suggestions: the caller may not
+	// manage terms, so each waits until a person keeps it.
+	Suggested int `json:"suggested,omitempty"`
 	// Proposed counts the do-not-translate terms proposed for review, and
 	// ChangeSetIDs names the change-sets that hold them.
 	Proposed     int      `json:"proposed,omitempty"`
@@ -127,8 +130,9 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 		return nil, termAddOutput{Added: 0}, nil
 	}
 	// Adding a concept writes the workspace's terms, as the concept route
-	// does: it needs manage_terms, and the caller is who writes.
-	ctx, err := s.authorizeWorkspaceWrite(ctx, req, input.WorkspaceID, platauth.PermManageTerms)
+	// does: admission judges it, and the caller is who writes. A caller who
+	// may not manage terms adds each as a suggestion.
+	ctx, err := s.authorizeContextWrite(ctx, req, input.WorkspaceID)
 	if err != nil {
 		return nil, termAddOutput{}, err
 	}
@@ -166,8 +170,13 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 			out.ChangeSetIDs = append(out.ChangeSetIDs, csID)
 			continue
 		}
-		if err := tb.AddConcept(ctx, concept); err != nil {
+		written, outcome := termslog.WithOutcome(ctx)
+		if err := tb.AddConcept(written, concept); err != nil {
 			return nil, out, fmt.Errorf("add term: %w", err)
+		}
+		if outcome.Suggested() {
+			out.Suggested++
+			continue
 		}
 		out.Added++
 	}

@@ -2040,7 +2040,7 @@ func (a *App) readBlocks(ctx context.Context, path, sourceLang string) ([]*model
 }
 
 // readBlocksAs is readBlocks with an explicit format override (empty =
-// detect by extension) and the project format config to read under (nil = the
+// detectReadFormat) and the project format config to read under (nil = the
 // reader's defaults). It is the validation-off wrapper around
 // readBlocksValidated, so every caller that does not opt into Reader
 // Validation-Mode keeps the byte-identical lenient behavior.
@@ -2057,11 +2057,13 @@ func (a *App) readBlocksAs(ctx context.Context, root, path, fmtName string, cfg 
 
 	// A file a plugin reads is keyed by the plugin's identity too, so an
 	// upgraded plugin's files are parsed again; one whose plugin declares no
-	// version is never served from the cache.
-	read := a.readFormatOf(path, fmtName)
+	// version is never served from the cache. The key names the format that
+	// reads the file, detected or named, so an entry another reader recorded
+	// for the same bytes is never replayed.
+	read := a.readFormatIn(root, path, fmtName)
 	producer, cacheable := a.parseProducer(read)
 	if a.docCache != nil && cacheable && !a.inConvergeDraftTree(path) {
-		configKey := readBlocksConfigKey(fmtName, cfg, sourceLang) + "|" + producer
+		configKey := readBlocksConfigKey(read, cfg, sourceLang) + "|" + producer
 		// A file no format claims holds no entry, and the read below fails
 		// without opening it.
 		if read == "" {
@@ -2131,17 +2133,35 @@ func streamTranslatableBlocks(ctx context.Context, doc flow.CachedDocument) ([]*
 }
 
 // readFormatOf is the format a read of path uses: fmtName when given, else
-// the one detection by extension names, as recordAndCollectBlocks detects it.
-// "" when detection finds none.
+// the one detectReadFormat names, as recordAndCollectBlocks detects it. ""
+// when detection finds none.
 func (a *App) readFormatOf(path, fmtName string) string {
+	return a.readFormatIn(a.projectRoot(), path, fmtName)
+}
+
+// readFormatIn is readFormatOf for a file read through root.
+func (a *App) readFormatIn(root, path, fmtName string) string {
 	if fmtName != "" {
 		return fmtName
 	}
-	detected, err := a.FormatReg.Detect(path, registry.DetectOptions{ExtensionOnly: true})
+	detected, err := a.detectReadFormat(root, path)
 	if err != nil {
 		return ""
 	}
 	return string(detected)
+}
+
+// detectReadFormat is the format that reads path when no format is named: the
+// one its extension names, and when several formats claim the extension, the
+// one the file's head names. A .xlf file is XLIFF 1.2 or XLIFF 2 and a .xml
+// file may be Android strings, so the extension alone would hand the file to a
+// reader that finds none of its content. The head is read through root, as the
+// read itself is (rootpath.Open); a file it cannot open takes the extension's
+// format, and the read that follows reports why it cannot be opened.
+func (a *App) detectReadFormat(root, path string) (registry.FormatID, error) {
+	return a.FormatReg.Detect(path, registry.DetectOptions{
+		Content: func() (io.ReadSeeker, error) { return rootpath.Open(root, path) },
+	})
 }
 
 // recordAndCollectBlocks is the read-path cache miss: it parses the file once,
@@ -2153,7 +2173,7 @@ func (a *App) readFormatOf(path, fmtName string) string {
 // writer ever reads a skeleton-less entry.
 func (a *App) recordAndCollectBlocks(ctx context.Context, root, path, fmtName string, cfg map[string]any, configKey, sourceLang string) ([]*model.Block, error) {
 	if fmtName == "" {
-		detected, err := a.FormatReg.Detect(path, registry.DetectOptions{ExtensionOnly: true})
+		detected, err := a.detectReadFormat(root, path)
 		if err != nil {
 			if missing := a.missingCommentReader(path); missing != nil {
 				return nil, missing
@@ -2250,11 +2270,11 @@ func streamIntoRecorder(ctx context.Context, reader format.DataFormatReader, rec
 // opaque error (the read is reported as the located finding, not as an
 // operational failure). With mode ValidationOff this is byte-identical to the
 // pre-RVM readBlocks: no diagnostics, errors propagate unchanged. fmtName
-// overrides format detection (empty = detect by extension).
+// overrides format detection (empty = detectReadFormat).
 func (a *App) readBlocksValidated(ctx context.Context, root, path, fmtName string, cfg map[string]any, sourceLang string, mode format.ValidationMode) ([]*model.Block, []format.Diagnostic, error) {
 	a.recordFormatPlugin(ctx, path, fmtName)
 	if fmtName == "" {
-		detected, err := a.FormatReg.Detect(path, registry.DetectOptions{ExtensionOnly: true})
+		detected, err := a.detectReadFormat(root, path)
 		if err != nil {
 			if missing := a.missingCommentReader(path); missing != nil {
 				return nil, nil, missing

@@ -63,13 +63,6 @@ parameters:
       til oppføringen som følger etter den. Deaktiver det for å beholde kommentarer utelukkende som
       ikke-oversettbart skjelett.
     values: "`true` / `false` (standard `true`)"
-  use_java_escapes:
-    description: Behold Java-escape-sekvenser i ekstrahert tekst.
-    help: |
-      Når dette er aktivert, beholdes Java-property-escape-sekvenser (`\:`, `\=`, `\#`, `\!`)
-      verbatim i den uttrukne teksten i stedet for å bli løst opp til
-      sine literale tegn. Som standard løses de opp.
-    values: "`true` / `false` (standard `false`)"
   escape_extended_chars:
     description: Escape ikke-ASCII-tegn i utdata.
     help: |
@@ -100,6 +93,8 @@ limitations:
 processingNotes:
   - "Verdien til hver oppføring blir en oversettbar blokk; nøkler, skilletegn og kommentarer utgjør det ikke-oversettbare skjelettet."
   - "Flerlinjeverdier som fortsettes med omvendt skråstrek på slutten, slås sammen i henhold til properties-formatet."
+  - "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they name, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash."
+  - The writer doubles a backslash that is part of the text, writes a line feed, tab, carriage return or form feed as its escape, and writes a backslash before a space, `:` or `=` that starts a value. It writes no other backslash.
 examples:
   - title: Oversett bare etikettnøkler
     description: Trekk ut bare oppføringer der nøklene inneholder «label».

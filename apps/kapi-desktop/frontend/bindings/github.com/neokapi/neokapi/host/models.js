@@ -2413,6 +2413,18 @@ export class ContextOperation {
              */
             this["actor"] = (new contextop$0.Actor());
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * RecordedBy is who recorded the operation, when that is not who
+             * decided it: a hosted venue that reinstates a suggestion because a
+             * member who may make it pushed it again shows that member as Actor,
+             * and the first pusher here. It is set when the log is read, never
+             * stored.
+             * @member
+             * @type {contextop$0.Actor | null | undefined}
+             */
+            this["recorded_by"] = undefined;
+        }
         if (!("kind" in $$source)) {
             /**
              * Kind is what was done.
@@ -2637,61 +2649,65 @@ export class ContextOperation {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType6;
-        const $$createField5_0 = $$createType66;
-        const $$createField6_0 = $$createType68;
-        const $$createField7_0 = $$createType14;
-        const $$createField8_0 = $$createType69;
-        const $$createField9_0 = $$createType70;
-        const $$createField15_0 = $$createType0;
-        const $$createField18_0 = $$createType72;
-        const $$createField19_0 = $$createType0;
-        const $$createField20_0 = $$createType74;
-        const $$createField21_0 = $$createType76;
-        const $$createField22_0 = $$createType78;
-        const $$createField23_0 = $$createType80;
-        const $$createField24_0 = $$createType82;
+        const $$createField4_0 = $$createType7;
+        const $$createField6_0 = $$createType66;
+        const $$createField7_0 = $$createType68;
+        const $$createField8_0 = $$createType14;
+        const $$createField9_0 = $$createType69;
+        const $$createField10_0 = $$createType70;
+        const $$createField16_0 = $$createType0;
+        const $$createField19_0 = $$createType72;
+        const $$createField20_0 = $$createType0;
+        const $$createField21_0 = $$createType74;
+        const $$createField22_0 = $$createType76;
+        const $$createField23_0 = $$createType78;
+        const $$createField24_0 = $$createType80;
+        const $$createField25_0 = $$createType82;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("actor" in $$parsedSource) {
             $$parsedSource["actor"] = $$createField3_0($$parsedSource["actor"]);
         }
+        if ("recorded_by" in $$parsedSource) {
+            $$parsedSource["recorded_by"] = $$createField4_0($$parsedSource["recorded_by"]);
+        }
         if ("subject" in $$parsedSource) {
-            $$parsedSource["subject"] = $$createField5_0($$parsedSource["subject"]);
+            $$parsedSource["subject"] = $$createField6_0($$parsedSource["subject"]);
         }
         if ("correction" in $$parsedSource) {
-            $$parsedSource["correction"] = $$createField6_0($$parsedSource["correction"]);
+            $$parsedSource["correction"] = $$createField7_0($$parsedSource["correction"]);
         }
         if ("evidence" in $$parsedSource) {
-            $$parsedSource["evidence"] = $$createField7_0($$parsedSource["evidence"]);
+            $$parsedSource["evidence"] = $$createField8_0($$parsedSource["evidence"]);
         }
         if ("basis" in $$parsedSource) {
-            $$parsedSource["basis"] = $$createField8_0($$parsedSource["basis"]);
+            $$parsedSource["basis"] = $$createField9_0($$parsedSource["basis"]);
         }
         if ("scope" in $$parsedSource) {
-            $$parsedSource["scope"] = $$createField9_0($$parsedSource["scope"]);
+            $$parsedSource["scope"] = $$createField10_0($$parsedSource["scope"]);
         }
         if ("contested_by" in $$parsedSource) {
-            $$parsedSource["contested_by"] = $$createField15_0($$parsedSource["contested_by"]);
+            $$parsedSource["contested_by"] = $$createField16_0($$parsedSource["contested_by"]);
         }
         if ("signal" in $$parsedSource) {
-            $$parsedSource["signal"] = $$createField18_0($$parsedSource["signal"]);
+            $$parsedSource["signal"] = $$createField19_0($$parsedSource["signal"]);
         }
         if ("because" in $$parsedSource) {
-            $$parsedSource["because"] = $$createField19_0($$parsedSource["because"]);
+            $$parsedSource["because"] = $$createField20_0($$parsedSource["because"]);
         }
         if ("check" in $$parsedSource) {
-            $$parsedSource["check"] = $$createField20_0($$parsedSource["check"]);
+            $$parsedSource["check"] = $$createField21_0($$parsedSource["check"]);
         }
         if ("voice" in $$parsedSource) {
-            $$parsedSource["voice"] = $$createField21_0($$parsedSource["voice"]);
+            $$parsedSource["voice"] = $$createField22_0($$parsedSource["voice"]);
         }
         if ("import" in $$parsedSource) {
-            $$parsedSource["import"] = $$createField22_0($$parsedSource["import"]);
+            $$parsedSource["import"] = $$createField23_0($$parsedSource["import"]);
         }
         if ("standing" in $$parsedSource) {
-            $$parsedSource["standing"] = $$createField23_0($$parsedSource["standing"]);
+            $$parsedSource["standing"] = $$createField24_0($$parsedSource["standing"]);
         }
         if ("attest" in $$parsedSource) {
-            $$parsedSource["attest"] = $$createField24_0($$parsedSource["attest"]);
+            $$parsedSource["attest"] = $$createField25_0($$parsedSource["attest"]);
         }
         return new ContextOperation(/** @type {Partial<ContextOperation>} */($$parsedSource));
     }

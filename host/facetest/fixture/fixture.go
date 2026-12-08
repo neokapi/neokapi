@@ -88,15 +88,29 @@ defaults:
   source_language: en
   target_languages: [nb]
   translate_after: none
+  coordinates:
+    brand: fjordline
+places:
+  nordics:
+    name: Nordics
+    of: [no, se, dk, fi, is]
+axes:
+  market:
+    kind: geo
 profiles:
   support:
     channels: [docs]
 collections:
   - name: Docs
     channel: support/docs
+    coordinates:
+      market: no
     content:
       - path: "docs/**/*.md"
   - name: App
+    coordinates:
+      brand: harbour
+      market: de
     content:
       - path: app/en.json
         target: app/{lang}.json

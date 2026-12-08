@@ -99,6 +99,9 @@ type contextLog struct {
 	// person with no name is read as by the member who pushed its segment,
 	// under this name.
 	nameOf func(ctx context.Context, userID string) string
+	// onJudged, when set, is told what admission decided about each segment
+	// Record writes.
+	onJudged func(contextop.Judged)
 }
 
 var _ contextop.Log = (*contextLog)(nil)
@@ -128,6 +131,23 @@ func (l *contextLog) Select(ctx context.Context, q workspace.OpQuery) ([]workspa
 		}
 		return name
 	}
+	// A suggestion a member who may make it pushed again was reinstated
+	// (admission): the member is who decided it, and the first pusher only
+	// recorded it.
+	decidedBy := map[string]string{}
+	for _, op := range ops {
+		if op.Kind != workspace.OpGateVerdict || !verdicts[op.ID] {
+			continue
+		}
+		for _, id := range workspace.VerdictDemotes(op) {
+			delete(decidedBy, id)
+		}
+		if by := workspace.VerdictReinstatedBy(op); by != "" {
+			for _, id := range workspace.VerdictReinstates(op) {
+				decidedBy[id] = by
+			}
+		}
+	}
 	out := []workspace.Op{}
 	for _, op := range ops {
 		if op.Seq <= q.After ||
@@ -150,6 +170,9 @@ func (l *contextLog) Select(ctx context.Context, q workspace.OpQuery) ([]workspa
 			case l.nameOf != nil:
 				op.Payload = nameUnnamedPerson(op.Payload, func() string { return nameOf(pusher.UserID) })
 			}
+		}
+		if by := decidedBy[op.ID]; by != "" && strings.HasPrefix(op.Kind, contextop.OpKindPrefix) {
+			op.Payload = decidedAs(op.Payload, by, nameOf(by))
 		}
 		out = append(out, op)
 		if q.Limit > 0 && len(out) == q.Limit {
@@ -184,7 +207,10 @@ func (l *contextLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 	}
 	now := time.Now().UTC()
 	out := make([]workspace.Op, len(ops))
-	var fresh []workspace.Op
+	// again are the operations the log holds already: admission reinstates
+	// one that stands as a suggestion when the member may make it, since a
+	// judgement is upgraded, never downgraded.
+	var fresh, again []workspace.Op
 	for i, op := range ops {
 		if op.Kind == "" {
 			return nil, errors.New("record a context operation: the operation has no kind")
@@ -198,10 +224,12 @@ func (l *contextLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 		}
 		if h, ok := byID[op.ID]; ok && op.ID != "" {
 			out[i] = h
+			again = append(again, h)
 			continue
 		}
 		if h, ok := byAddress[op.Address]; ok && op.Address != "" {
 			out[i] = h
+			again = append(again, h)
 			continue
 		}
 		if op.ID != "" && !workspace.ValidOpID(op.ID) {
@@ -235,16 +263,19 @@ func (l *contextLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 		fresh = append(fresh, op)
 		out[i] = op
 	}
-	if len(fresh) == 0 {
+	if len(fresh) == 0 && len(again) == 0 {
 		return out, nil
 	}
-	slices.SortFunc(fresh, func(a, b workspace.Op) int { return strings.Compare(a.ID, b.ID) })
-	data, err := workspace.EncodeSegment(fresh)
-	if err != nil {
-		return nil, err
+	var objects []platstore.ContextObject
+	if len(fresh) > 0 {
+		slices.SortFunc(fresh, func(a, b workspace.Op) int { return strings.Compare(a.ID, b.ID) })
+		data, err := workspace.EncodeSegment(fresh)
+		if err != nil {
+			return nil, err
+		}
+		objects = []platstore.ContextObject{{Name: workspace.SegmentName(contextLedgerWriter, fresh[0].ID), Data: data}}
 	}
-	name := workspace.SegmentName(contextLedgerWriter, fresh[0].ID)
-	if err := l.put(ctx, key, platstore.ContextObject{Name: name, Data: data}, fresh); err != nil {
+	if err := l.put(ctx, key, objects, append(fresh, again...)); err != nil {
 		return nil, fmt.Errorf("record context operations: %w", err)
 	}
 	return out, nil
@@ -255,7 +286,7 @@ func (l *contextLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspa
 // which judges each operation by the member's principal and records the
 // judgement on the same transaction. A store with no transaction to judge
 // on stores nothing (errNoContextTx).
-func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, obj platstore.ContextObject, ops []workspace.Op) error {
+func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, objects []platstore.ContextObject, ops []workspace.Op) error {
 	if len(ops) == 0 {
 		return nil
 	}
@@ -263,8 +294,13 @@ func (l *contextLog) put(ctx context.Context, key workspace.ProjectKey, obj plat
 	if !ok {
 		return errNoContextTx
 	}
-	_, err := admitOn(ctx, txs, l.project, key, l.member.admissionPrincipal(l.project),
-		admission.Batch{Ops: ops, Objects: []platstore.ContextObject{obj}})
+	// The operations one Record writes are one answer, such as the two
+	// sides of a decision: they stand or fall together.
+	judged, err := admitOn(ctx, txs, l.project, key, l.member.admissionPrincipal(l.project),
+		admission.Batch{Ops: ops, Objects: objects, Answer: true})
+	if err == nil && l.onJudged != nil {
+		l.onJudged(judged)
+	}
 	return err
 }
 
@@ -315,6 +351,32 @@ func nameUnnamedPerson(payload []byte, name func() string) []byte {
 		return payload
 	}
 	body["actor"] = stamped
+	out, err := json.Marshal(body)
+	if err != nil {
+		return payload
+	}
+	return out
+}
+
+// decidedAs returns a context operation's payload with the member who
+// decided it as its actor, and the actor it carried as who recorded it. A
+// payload that does not read as a JSON object is returned as it is.
+func decidedAs(payload []byte, userID, name string) []byte {
+	body := map[string]json.RawMessage{}
+	if len(payload) == 0 || json.Unmarshal(payload, &body) != nil {
+		return payload
+	}
+	if name == "" {
+		name = userID
+	}
+	decider, err := json.Marshal(contextop.Actor{Kind: contextop.ActorPerson, Name: name})
+	if err != nil {
+		return payload
+	}
+	if recorder, ok := body["actor"]; ok {
+		body["recorded_by"] = recorder
+	}
+	body["actor"] = decider
 	out, err := json.Marshal(body)
 	if err != nil {
 		return payload

@@ -18,7 +18,7 @@ import (
 // NavSources assembles what the server offers the navigation questions
 // (core/contextnav) for one project's stream: the block store over the content
 // tables, the workspace context graph, the decision ledger's grading, and the
-// recipe's governance document the last push carried, which places each
+// recipe's governance document the last push carried. The document places each
 // collection and traces governance at a point through the framework's
 // resolver (project.KapiProject.TraceGovernance). A stream that holds no
 // document places each collection at the point its push recorded and traces
@@ -46,11 +46,32 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 		Blocks: blocks,
 		Venue:  "the server",
 	}
-	governance, err := platstore.GovernanceProject(ctx, content, projectID, stream)
-	if err != nil {
-		return contextnav.Sources{}, fmt.Errorf("navigation: read the governance document: %w", err)
+	if tu, ok := g.(contextnav.TermUseIndex); ok {
+		src.TermUses = tu
+	}
+	var governance *fwproject.KapiProject
+	digest := ""
+	if r, ok := platstore.Governance(content); ok {
+		g, gerr := r.GetProjectGovernance(ctx, projectID, stream)
+		if gerr != nil {
+			return contextnav.Sources{}, fmt.Errorf("navigation: read the governance document: %w", gerr)
+		}
+		if g != nil {
+			if governance, err = platstore.DecodeGovernance(g); err != nil {
+				return contextnav.Sources{}, fmt.Errorf("navigation: read the governance document: %w", err)
+			}
+			digest = g.Digest
+		}
 	}
 	if governance != nil {
+		// Each file's point resolves from the document, and the coordinate
+		// rows the last push filled answer a slice when they were resolved
+		// from this same document.
+		src.Coordinates = contextnav.NewRecipeCoordinates(governance, digest)
+		src.Axes = governance.AxisSpace()
+		if idx, ok := platstore.ItemCoordinates(content); ok {
+			src.CoordinateIndex = idx.ItemCoordinateIndex(projectID, stream)
+		}
 		// The surface profiles and the allowance come from the project's
 		// operation log, attached to this request's copy of the document.
 		if governance, err = platstore.WithProjectContextAssets(ctx, content, projectID, governance); err != nil {
@@ -95,6 +116,11 @@ func NavSources(ctx context.Context, content platstore.ContentStore, g contextgr
 	}
 	if tallies, ok := platstore.ItemCheckTallies(content); ok {
 		src.OverLimits = overLimits{content: content, tallies: tallies, projectID: projectID, stream: stream, collections: names}
+		src.FileChecks = fileChecks{content: content, tallies: tallies, projectID: projectID, stream: stream, collections: names}
+	}
+	if t, ok := platstore.DecisionTallies(content); ok {
+		src.DecisionTallies = decisionTallies{tallier: t, projectID: projectID, stream: stream}
+		src.Reviews = decisionTallies{tallier: t, projectID: projectID, stream: stream}
 	}
 	if gt, ok := content.(platstore.GoverningTallier); ok {
 		src.Approvals = approvalTallies{content: content, tallier: gt, projectID: projectID, stream: stream, collections: names}
@@ -154,6 +180,9 @@ func (h decisionHealth) FileHealth(ctx context.Context) ([]contextnav.FileHealth
 	tallies, err := h.decisions.TallyDecisionBasis(ctx, h.projectID, h.stream)
 	if err != nil {
 		return nil, fmt.Errorf("navigation: grade decisions: %w", err)
+	}
+	if len(tallies) == 0 {
+		return []contextnav.FileHealth{}, nil
 	}
 	items, err := h.content.ListItems(ctx, h.projectID, h.stream)
 	if err != nil {

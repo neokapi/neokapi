@@ -33,6 +33,7 @@ import {
   conceptUsesFromServer,
   decisionFromServer,
   explainFromServer,
+  lensFromServer,
   mapFromServer,
   neighboursFromServer,
   shelfFromServer,
@@ -50,6 +51,8 @@ import {
   type PinnedItemInput,
   type RedraftResult,
   type ExplainAnswer,
+  type LensQuery,
+  type LensSummary,
   type MapQuery,
   type MapSummary,
   type NeighboursAnswer,
@@ -410,8 +413,13 @@ export interface BowrainClient {
   searchConcepts(workspace: string, project: string, q: string, limit?: number): Promise<Concept[]>;
   /** A concept's recorded uses in one project (`GET /:ws/context/concepts/:cid/projects`). */
   conceptUses(workspace: string, project: string, conceptId: string): Promise<ConceptUses>;
-  /** The project's points, or one point by file or kind (`GET /:ws/:id/context/map`). */
+  /**
+   * The project's points, one point by file or kind, or a slice of its files
+   * grouped by an axis within filters (`GET /:ws/:id/context/map`).
+   */
   contextMap(scope: ProjectScope, q?: MapQuery): Promise<MapSummary>;
+  /** The project laid out by one kind of node, within the map's filters (`kapi context map --lens`). */
+  contextLens(scope: ProjectScope, q: LensQuery): Promise<LensSummary>;
   /** What one node links to, one shelf per relation; `node` is written `kind:id`. */
   contextNeighbours(scope: ProjectScope, node: string, q?: ShelfQuery): Promise<NeighboursAnswer>;
   /** One page of one shelf of a node. */
@@ -506,6 +514,7 @@ export function feedQueryString(q: FeedQuery = {}): string {
   add("actor", q.actor);
   add("actor_kind", q.actorKind);
   add("since", q.since);
+  add("until", q.until);
   add("cursor", q.cursor);
   add("limit", q.limit);
   return parts.length ? `?${parts.join("&")}` : "";
@@ -1046,16 +1055,37 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     },
 
     async contextMap(scope, q = {}) {
-      const zoom = q.point !== undefined;
-      return mapFromServer(
-        await get<MapSummary>(
-          `${ROUTES.contextNav(scope, "map")}${query({
-            stream: scope.stream,
-            zoom: zoom ? "true" : undefined,
-            point: zoom ? q.point : undefined,
-            by: zoom ? q.by : undefined,
-          })}`,
-        ),
+      const slice = q.groupBy !== undefined || (q.where?.length ?? 0) > 0;
+      const zoom = !slice && q.point !== undefined;
+      // Each filter is its own `where=axis=value` parameter.
+      const where = slice
+        ? (q.where ?? []).map((f) => `&where=${enc(`${f.axis}=${f.value}`)}`).join("")
+        : "";
+      const base = query({
+        stream: scope.stream,
+        zoom: zoom ? "true" : undefined,
+        point: zoom ? q.point : undefined,
+        by: zoom ? q.by : undefined,
+        group_by: slice ? q.groupBy : undefined,
+      });
+      const qs = where ? (base ? base + where : `?${where.slice(1)}`) : base;
+      return mapFromServer(await get<MapSummary>(`${ROUTES.contextNav(scope, "map")}${qs}`));
+    },
+
+    async contextLens(scope, q) {
+      const base = query({
+        lens: q.lens,
+        stream: scope.stream,
+        group_by: q.groupBy,
+        period: q.period,
+        periods: q.periods,
+        limit: q.limit,
+      });
+      // Each filter is its own `where=axis=value` parameter, as the map takes them.
+      const where = (q.where ?? []).map((f) => `&where=${enc(`${f.axis}=${f.value}`)}`).join("");
+      return lensFromServer(
+        await get<LensSummary>(`${ROUTES.contextNav(scope, "lens")}${base}${where}`),
+        q.lens,
       );
     },
 

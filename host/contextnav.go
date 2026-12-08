@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/memory"
@@ -42,7 +43,6 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 	if err != nil {
 		return contextnav.Sources{}, done, err
 	}
-	a.AttachContextAssets(ctx, root, proj)
 	// The surface profiles and the allowance the context store holds, which
 	// the limits at a block's place read.
 	a.AttachContextAssets(ctx, root, proj)
@@ -59,16 +59,41 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 
 		SourceLocale: proj.Defaults.SourceLanguage,
 		Constraints:  contextnav.RecipeConstraints{Project: proj},
+		Coordinates:  contextnav.NewRecipeCoordinates(proj, ""),
+		Axes:         proj.AxisSpace(),
+		Voices:       navVoices{h: history},
+	}
+	// The project's terms store, read for a concept's label and status.
+	if w, werr := a.Projector(ctx, root); werr == nil {
+		if t := termsWriter(w); t != nil {
+			src.Concepts = t
+		}
 	}
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.
 		src.Blocks = db.BlocksAutocommit()
+		src.CoordinateIndex = db.Coordinates()
+		// The terms the graph's term uses are computed from.
+		if tb := projector.TermsView(db); tb != nil {
+			src.Terms = tb
+		}
 		if w := db.Work(); w != nil {
 			src.Decisions = ledgerIndex{work: w}
 			src.Approvals = ledgerTallies{work: w, proj: proj}
+			// Grading joins the ledger to the block cache's revision columns,
+			// which a cache written by an earlier extraction does not fill.
+			if db.BlockStoreStale(ctx) {
+				src.HealthUnavailable = "the block cache predates this kapi; run `kapi up` to re-extract it."
+			} else {
+				src.Health = cacheHealth{db: db}
+			}
 		}
 		if g, gerr := a.ProjectGraph(ctx, root); gerr == nil {
 			src.Graph = g
+			src.TermUses = g
+		}
+		if w := db.Work(); w != nil {
+			src.DecisionTallies = ledgerIndex{work: w}
 		}
 		if vr, ok := projector.MemoryView(db).(memory.VersionReader); ok {
 			src.Versions = vr
@@ -81,6 +106,26 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 // (contextnav.RecipePlacements).
 func RecipePlacements(proj *project.KapiProject) []contextnav.Placement {
 	return contextnav.RecipePlacements(proj)
+}
+
+// cacheHealth grades the local project's decisions per file, live, through
+// one join of the ledger and the block history with the block cache
+// (projectdb.DB.DecisionHealth).
+type cacheHealth struct{ db *projectdb.DB }
+
+func (h cacheHealth) FileHealth(ctx context.Context) ([]contextnav.FileHealth, error) {
+	rows, err := h.db.DecisionHealth(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]contextnav.FileHealth, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, contextnav.FileHealth{
+			Collection: r.Collection, Document: r.Document,
+			Stale: r.Stale, AwaitingReview: r.AwaitingReview,
+		})
+	}
+	return out, nil
 }
 
 // ledgerIndex reads the local decision ledger for navigation.

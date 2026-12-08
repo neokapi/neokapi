@@ -66,7 +66,7 @@ func TestOpenAIProviderTranslatePropagatesUsage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resp := map[string]any{
 			"choices": []map[string]any{
-				{"message": map[string]any{"role": "assistant", "content": "Bonjour"}},
+				{"message": map[string]any{"role": "assistant", "content": `{"translation":"Bonjour"}`}},
 			},
 			"model": "gpt-4o",
 			"usage": map[string]any{

@@ -118,7 +118,7 @@ function PatternBody({ card, scope }: { card: Card; scope?: CardScope }) {
 }
 
 /** The item itself, in the shape its kind takes. */
-function Body({ card, scope }: { card: Card; scope?: CardScope }) {
+export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) {
   const { t } = useTranslation();
   if (card.term) {
     const avoid = [card.term.term, ...(card.term.forms ?? [])];
@@ -386,7 +386,7 @@ export function ContextCard({
       </View>
 
       <ScrollView contentContainerClassName="gap-5 p-5">
-        <Body card={card} scope={scope} />
+        <ContextBody card={card} scope={scope} />
 
         {session && session.proposals.length > 0 ? (
           <Proposals proposals={session.proposals} />

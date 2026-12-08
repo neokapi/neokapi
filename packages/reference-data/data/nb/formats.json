@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T20:13:51Z",
   "kind": "format",
   "entries": [
     {
@@ -76,7 +76,8 @@
         "processingNotes": [
           "Bare `\u003cdata\u003e`-oppføringer med strenger er oversettbare. Typede og binære data samt metadata-, assembly- og resheader-oppføringer beholdes uendret.",
           "`xml:space=\"preserve\"` på en oppføring setter blokkens flagg for bevaring av blanktegn.",
-          "Plassholdere i .NETs sammensatte format (`{0}`, `{1:t}`) beskyttes som innebygde koder."
+          "Plassholdere i .NETs sammensatte format (`{0}`, `{1:t}`) beskyttes som innebygde koder.",
+          "RESX has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
         ],
         "examples": [
           {
@@ -127,7 +128,7 @@
         "properties": {
           "extract_comments": {
             "type": "boolean",
-            "title": "Hent ut kommentarer som merknader",
+            "title": "Trekk ut kommentarer som merknader",
             "description": "Legg til en XML-kommentar som står rett foran en oppføring, som et oversetternotat på den genererte blokken. Kommentarer bevares alltid ordrett ved innlesing og utskriving, uavhengig av denne innstillingen.",
             "default": true
           },
@@ -173,7 +174,8 @@
         "processingNotes": [
           "`\u003cstring\u003e`, elementer i `\u003cstring-array\u003e` og elementer i `\u003cplurals\u003e` blir oversettbare blokker; flertallselementer er nøklet etter CLDR-mengde.",
           "Posisjons-/printf-argumenter, `\u003cxliff:g\u003e`, innebygd formatering og CDATA beskyttes som innebygde koder; Androids omvendt skråstrek-escape-sekvenser bevares uendret.",
-          "Deteksjon er sniff-basert, så vanlige XML-dokumenter blir ikke tatt hånd om."
+          "Deteksjon er sniff-basert, så vanlige XML-dokumenter blir ikke tatt hånd om.",
+          "strings.xml has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
         ],
         "examples": [
           {
@@ -264,7 +266,8 @@
           "En katalog er flerspråklig. Én fil inneholder kildespråket og alle målspråkene. Ved innlesing opprettes blokker med en kilde og flere målvarianter.",
           "Variasjoner for flertall (CLDR-kategorier), enhet (iphone/ipad/mac/…) og substitusjon trekkes ut som egne bladblokker, med variasjonsstien som nøkkel.",
           "printf-spesifikatorer og Apples substitusjonstoken `%arg` trekkes ut som innebygde plassholdere og skal ikke oversettes.",
-          "Byteverdiene bevares i utdataene: En uendret katalog forblir identisk etter innlesing og tilbakeskriving. Bare endrede verdier og tilstander skrives om."
+          "Byteverdiene bevares i utdataene: En uendret katalog forblir identisk etter innlesing og tilbakeskriving. Bare endrede verdier og tilstander skrives om.",
+          "A string catalog has no standard length limit, so kapi reads none. Set `constraints.max_chars` on the content item for a hard limit."
         ],
         "examples": [
           {
@@ -325,7 +328,7 @@
         "properties": {
           "extract_comments": {
             "type": "boolean",
-            "title": "Trekk ut kommentarer som merknader",
+            "title": "Hent ut kommentarer som merknader",
             "description": "Ta med en /* ... */- eller // ...-kommentar foran en .strings-oppføring som en oversettermerknad på blokken som opprettes.",
             "default": true
           },
@@ -541,7 +544,7 @@
         "$id": "",
         "$version": "",
         "title": "CSV",
-        "description": "Konfigurasjon for lesing og skriving av CSV/TSV-formatet",
+        "description": "Konfigurasjon for lesing og skriving av CSV-/TSV-formatet",
         "type": "object",
         "formatMeta": {
           "id": "csv",
@@ -590,7 +593,7 @@
           "code_finder_rules": {
             "type": "array",
             "title": "Regler for kodesøk",
-            "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som kan oversettes",
+            "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som skal oversettes",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -616,7 +619,7 @@
           "extract_non_translatable_content": {
             "type": "boolean",
             "title": "Trekk ut innhold som ikke skal oversettes",
-            "description": "Hvis aktivert (standard), trekkes ikke-oversettbart kontekstinnhold, som innledende rader og celler i ikke-oversettbare kolonner, ut som innholdsblokker i stedet for å beholdes som ugjennomsiktige data. Blokkene er synlige ved innlesing og for språkmodeller, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet som vanlige datadeler.",
+            "description": "Hvis aktivert (standard), trekkes kontekstuelt innhold som ikke skal oversettes, for eksempel innledende rader og celler i kolonner som ikke skal oversettes, ut som innholdsblokker i stedet for ugjennomsiktige data. Blokkene er synlige for innlesing og LLM-er, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet som vanlige datadeler.",
             "default": true
           },
           "has_header": {
@@ -633,29 +636,29 @@
           "separator": {
             "type": "string",
             "title": "Feltskilletegn",
-            "description": "Tegn som skiller felter (komma for CSV, tabulator for TSV)",
+            "description": "Feltavgrensningstegn (komma for CSV, tabulator for TSV)",
             "default": ","
           },
           "text_qualifier": {
             "type": "string",
-            "title": "Tekstavgrenser",
+            "title": "Tekstavgrensningstegn",
             "description": "Tegn som brukes til å omslutte feltverdier som inneholder skilletegn eller linjeskift",
             "default": "\""
           },
           "translatable_columns": {
             "type": "array",
             "title": "Oversettbare kolonner",
-            "description": "Kolonneindekser (0-basert) som skal trekkes ut som innhold som kan oversettes. Hvis feltet er tomt, kan alle kolonner oversettes."
+            "description": "Kolonneindekser (fra 0) som skal trekkes ut som oversettbart innhold. Hvis listen er tom, er alle kolonner oversettbare."
           },
           "trim_values": {
             "type": "boolean",
-            "title": "Fjern innledende og avsluttende blanktegn fra verdier",
+            "title": "Fjern innledende og avsluttende mellomrom fra verdier",
             "description": "Hvis aktivert, fjernes innledende og etterfølgende blanktegn fra celleverdier",
             "default": false
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver gjenkjenning av innebygde koder",
+            "title": "Aktiver gjenkjenning av innebygd kode",
             "description": "Aktiver gjenkjenning av innebygde koder basert på regulære uttrykk i celleverdier",
             "default": false
           },
@@ -725,12 +728,12 @@
           "trim_values": {
             "description": "Fjern innledende og avsluttende blanktegn fra celleverdier.",
             "help": "Når dette er aktivert, fjernes innledende og etterfølgende blanktegn fra\nhver celleverdi før uttrekk.\n",
-            "values": "`true` / `false` (standardverdi `false`)"
+            "values": "`true` / `false` (standard `false`)"
           },
           "use_code_finder": {
             "description": "Aktiver gjenkjenning av innebygd kode basert på regulære uttrykk.",
             "help": "Aktiverer registrering av innebygde koder i celleverdier ved hjelp av\nregulære uttrykk. Uttrykkene angis via `code_finder_rules`.\n",
-            "values": "`true` / `false` (standard `false`)"
+            "values": "`true` / `false` (standardverdi `false`)"
           },
           "values_start_row": {
             "description": "1-basert radnummer for raden der dataverdiene begynner.",
@@ -964,7 +967,7 @@
         "ui:groups": [
           {
             "id": "extraction",
-            "label": "Uthenting av innhold",
+            "label": "Uttrekk av innhold",
             "fields": [
               "extract_non_translatable_content"
             ]
@@ -973,7 +976,7 @@
         "properties": {
           "extract_non_translatable_content": {
             "type": "boolean",
-            "title": "Hent ut ikke-oversettbart innhold",
+            "title": "Trekk ut innhold som ikke skal oversettes",
             "description": "Hvis satt til true (standard), vises kontekstinnhold som ikke skal oversettes, som ordrette kodeoppføringer (\u003cpre\u003e/\u003ccode\u003e/\u003ckbd\u003e/\u003csamp\u003e), som innholdsblokker i reserveekstraktoren for direkte XHTML. Blokkene er synlige ved innlesing og for LLM-er, men hoppes over ved maskinoversettelse. Hvis dette er deaktivert, beholdes innholdet i skjelettet.",
             "default": true
           }
@@ -1083,7 +1086,8 @@
           "Én fil = én lokalitet. Meldingsverdien er blokkens kildeinnhold.",
           "Attributtobjekter av typen `@\u003cid\u003e` og metadata av typen `@@\u003cglobal\u003e` bevares, men trekkes ikke ut som oversettbart innhold.",
           "ICU-plassholdere beskyttes som innebygde koder. Plural-, selectordinal- og select-uttrykk leses med grenene sine. En redigering av én gren endrer bare den grenen.",
-          "`kapi extract` utelater en melding med plural eller select fra en XLIFF- eller PO-utvekslingsfil og oppgir hvilken melding det gjelder. `kapi translate` oversetter hver gren i meldingen."
+          "`kapi extract` utelater en melding med plural eller select fra en XLIFF- eller PO-utvekslingsfil og oppgir hvilken melding det gjelder. `kapi translate` oversetter hver gren i meldingen.",
+          "ARB defines no length field. kapi reads the custom attribute `x-maxLength` in a message's `@\u003cid\u003e` object, a whole number or a string holding one, as a hard character limit on the message."
         ],
         "examples": [
           {
@@ -1147,7 +1151,7 @@
           },
           {
             "id": "inlineCodes",
-            "label": "Innebygde koder",
+            "label": "Innfelt kode",
             "fields": [
               "use_code_finder",
               "code_finder_rules"
@@ -1164,7 +1168,7 @@
           "code_finder_rules": {
             "type": "array",
             "title": "Regler for kodesøk",
-            "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som kan oversettes",
+            "description": "Regex-mønstre som samsvarer med innebygde koder i oversettbar tekst",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -1201,7 +1205,7 @@
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver deteksjon av innebygde koder",
+            "title": "Aktiver gjenkjenning av innfelte koder",
             "description": "Aktiver regex-basert gjenkjenning av innebygde koder (plassholdere, variabler, tagger) i tekst som skal oversettes",
             "default": false,
             "x-okapi-flatten-path": "use_code_finder"
@@ -1400,11 +1404,13 @@
         "limitations": [
           "Hver linje tolkes som et selvstendig mønster; et enkelt mønster som strekker seg over flere linjer støttes ikke.",
           "Det utdaterte ICU-formatet `choice` støttes ikke og rapporteres som en feil.",
+          "Det utdaterte ICU-formatet `choice` støttes ikke og rapporteres som en feil.",
           "Det finnes ingen konfigurerbare parametere; oppstrøms utdataalternativer som utvidelse av flertallsformer eller pen utskrift er ikke eksponert."
         ],
         "processingNotes": [
           "Rene mønstre og mønstre med enkle plassholdere trekkes ut som én blokk per linje; plural-, select- og selectordinal-mønstre trekker ut én blokk per grenkropp.",
           "Plassholdere representeres som innebygde kjøringer (`icu:argument`, `icu:number` for `#`), slik at de overlever oversettelsen intakt.",
+          "Tomme linjer og avsluttende linjeskift bevares i skjelettet under rundtur; med et aktivt skjelettlager er utdataene byte-eksakte.",
           "Tomme linjer og avsluttende linjeskift bevares i skjelettet under rundtur; med et aktivt skjelettlager er utdataene byte-eksakte."
         ],
         "examples": [
@@ -1547,7 +1553,7 @@
           },
           {
             "id": "inlineCodes",
-            "label": "Innfelt kode",
+            "label": "Innebygde koder",
             "fields": [
               "use_code_finder",
               "code_finder_rules"
@@ -1618,7 +1624,7 @@
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver gjenkjenning av innebygde koder",
+            "title": "Aktiver gjenkjenning av inline-kode",
             "description": "Aktiver gjenkjenning av innebygd kode i egenskapsverdier ved hjelp av regulære uttrykk",
             "default": false
           },
@@ -1694,11 +1700,6 @@
             "help": "Aktiverer regex-basert gjenkjenning av innebygde koder i property-verdier.\nMønstrene angis via `code_finder_rules`.\n",
             "values": "`true` / `false` (standard `false`)"
           },
-          "use_java_escapes": {
-            "description": "Behold Java-escape-sekvenser i ekstrahert tekst.",
-            "help": "Når dette er aktivert, beholdes Java-property-escape-sekvenser (`\\:`, `\\=`, `\\#`, `\\!`)\nverbatim i den uttrukne teksten i stedet for å bli løst opp til\nsine literale tegn. Som standard løses de opp.\n",
-            "values": "`true` / `false` (standard `false`)"
-          },
           "use_key_condition": {
             "description": "Aktiver nøkkelbasert filtrering av uttrekk.",
             "help": "Når dette er aktivert, filtreres oppføringer for uttrekking basert på\ndet regulære uttrykket `key_condition` og retningen `extract_only_matching_key`.\nNår det er deaktivert (standard), hentes alle oppføringer ut.\n",
@@ -1710,7 +1711,9 @@
         ],
         "processingNotes": [
           "Verdien til hver oppføring blir en oversettbar blokk; nøkler, skilletegn og kommentarer utgjør det ikke-oversettbare skjelettet.",
-          "Flerlinjeverdier som fortsettes med omvendt skråstrek på slutten, slås sammen i henhold til properties-formatet."
+          "Flerlinjeverdier som fortsettes med omvendt skråstrek på slutten, slås sammen i henhold til properties-formatet.",
+          "`\\uXXXX`, `\\n`, `\\t`, `\\r` and `\\f` are read as the characters they name, and a backslash before any other character is dropped, so `\\:` reads as `:` and `\\\\` as one backslash.",
+          "The writer doubles a backslash that is part of the text, writes a line feed, tab, carriage return or form feed as its escape, and writes a backslash before a space, `:` or `=` that starts a value. It writes no other backslash."
         ],
         "examples": [
           {
@@ -2086,12 +2089,12 @@
           "use_code_finder": {
             "description": "Aktiver mønsterbasert gjenkjenning av innebygd kode.",
             "help": "Aktiverer gjenkjenning av innebygde koder (plassholdere, variabler og\ntagger) i uttrekt tekst ved hjelp av regulære uttrykk. Mønstrene angis via\n`code_finder_rules`.\n",
-            "values": "`true` eller `false` (standard: `false`)"
+            "values": "`true` / `false` (standard: `false`)"
           },
           "use_full_key_path": {
             "description": "Bruk hele den hierarkiske nøkkelstien som blokknavn.",
             "help": "Når dette er aktivert, er blokknavnet den fullstendige banen gjennom nestede\nobjekter (for eksempel `parent/child`), ikke bare den nærmeste nøkkelen.\nDen samme banen brukes da ved matching mot de regelbaserte regulære uttrykkene.\n",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` eller `false` (standard: `false`)"
           },
           "use_id_stack": {
             "description": "Bygg blokk-ID-er fra stabelen av nestede nøkler.",
@@ -2101,12 +2104,12 @@
           "use_key_as_name": {
             "description": "Bruk JSON-nøkkelen som blokknavn.",
             "help": "Når dette er aktivert (standard), brukes JSON-nøkkelen som blokknavn\n(resname), slik at oversettere og etterfølgende verktøy kan referere til hver blokk.\n",
-            "values": "`true` / `false` (standard er `true`)"
+            "values": "`true` / `false` (standard: `true`)"
           },
           "use_leading_slash_on_key_path": {
             "description": "Legg til en skråstrek foran fullstendige nøkkelstier.",
             "help": "Når `use_full_key_path` er aktivert, bestemmer denne innstillingen om stien skal begynne\nmed en innledende `\\/` (for eksempel `\\/parent\\/child`). Aktivert som standard.\n",
-            "values": "`true` / `false` (standard: `true`)",
+            "values": "`true` / `false` (standard er `true`)",
             "dependsOn": [
               {
                 "property": "use_full_key_path",
@@ -2120,7 +2123,8 @@
         ],
         "processingNotes": [
           "Strengverdier blir oversettbare blokker. Objekter, arrayer og skalarverdier som ikke er strenger, danner den omkringliggende strukturen som ikke skal oversettes.",
-          "Regler for merknad, ID, generiske metadata og maksimal bredde knyttes til den neste oversettbare blokken i stedet for å produsere eget innhold."
+          "Regler for merknad, ID, generiske metadata og maksimal bredde knyttes til den neste oversettbare blokken i stedet for å produsere eget innhold.",
+          "A `maxwidth_rules` value with `maxwidth_size_unit: char` is a hard character limit on the next block. The reader reads no limits file beside a catalog; for limits kept outside the file, set `constraints.max_chars` on the content item."
         ],
         "examples": [
           {
@@ -2228,7 +2232,7 @@
         "ui:groups": [
           {
             "id": "extraction",
-            "label": "Innholdsuttrekk",
+            "label": "Uthenting av innhold",
             "fields": [
               "translate_code_blocks",
               "extract_non_translatable_content",
@@ -2267,7 +2271,7 @@
           "code_finder_rules": {
             "type": "array",
             "title": "Kodefinnerregler",
-            "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som skal oversettes",
+            "description": "Regulære uttrykk som samsvarer med innebygde koder i oversettbar tekst",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -2276,14 +2280,14 @@
           },
           "extract_non_translatable_content": {
             "type": "boolean",
-            "title": "Trekk ut innhold som ikke kan oversettes",
+            "title": "Trekk ut innhold som ikke skal oversettes",
             "description": "Hvis aktivert (standard), trekkes kontekstuelt innhold som ikke skal oversettes, for eksempel kodeblokker, ut som innholdsblokker i stedet for å skjules i skjelettet. Blokkene er synlige for innlesing og LLM-er, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet i skjelettet.",
             "default": true
           },
           "front_matter_keys": {
             "type": "array",
             "title": "Nøkler i front matter",
-            "description": "Nøkler i innledende metadata som skal trekkes ut når translate_front_matter er aktivert (tom = alle skalarverdier). Angi nøklene som inneholder tekst, f.eks. title og description.",
+            "description": "Nøkler i front matter som skal trekkes ut når translate_front_matter er aktivert (tomt = alle skalarverdier). Angi nøkler som inneholder løpende tekst, for eksempel title og description.",
             "ui:visible": {
               "field": "translate_front_matter",
               "eq": true
@@ -2309,7 +2313,7 @@
           "translate_front_matter": {
             "type": "boolean",
             "title": "Oversett YAML-metadata i dokumenthodet",
-            "description": "Hvis true, kan verdiene i YAML front matter oversettes. Hvis false, skrives de ut som data som ikke kan oversettes.",
+            "description": "Hvis true, kan verdier i YAML-frontmatter oversettes. Hvis false, sendes de ut som data som ikke skal oversettes.",
             "default": false
           },
           "translate_html_blocks": {
@@ -2320,14 +2324,14 @@
           },
           "translate_image_alt": {
             "type": "boolean",
-            "title": "Oversett alternativ bildetekst",
+            "title": "Oversett alternativ tekst for bilder",
             "description": "Hvis aktivert, inkluderes alternativ tekst for bilder i innholdet som skal oversettes.",
             "default": true
           },
           "translate_urls": {
             "type": "boolean",
             "title": "Oversett URL-er i hyperkoblinger",
-            "description": "Hvis true, kan URL-er for lenker og bilder oversettes.",
+            "description": "Hvis satt til true, kan URL-er for lenker og bilder oversettes.",
             "default": false
           },
           "unescape_backslash_characters": {
@@ -2338,7 +2342,7 @@
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver gjenkjenning av inline-koder",
+            "title": "Aktiver gjenkjenning av innebygde koder",
             "description": "Aktiver regulæruttrykksbasert gjenkjenning av innebygd kode i oversettbar tekst",
             "default": false
           }
@@ -2379,7 +2383,7 @@
           "translate_front_matter": {
             "description": "Gjør verdier i YAML-frontmatter oversettbare.",
             "help": "Når dette er aktivert, trekkes verdiene i dokumentets YAML-frontmatter ut\nsom oversettbart innhold. Som standard behandles frontmatter som\nikke-oversettbare data.\n",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` / `false` (standardverdi `false`)"
           },
           "translate_html_blocks": {
             "description": "Gjør rå HTML-blokker oversettbare.",
@@ -2399,7 +2403,7 @@
           "unescape_backslash_characters": {
             "description": "Tolk skilletegn som er escape-behandlet med omvendt skråstrek, i kilden.",
             "help": "Når dette er aktivert, tolkes skilletegn som er escapet med omvendt skråstrek\ni kildedokumentet (for eksempel `\\*`), som escapede tegn i stedet for\nbokstavelige sekvenser med omvendt skråstrek.\n",
-            "values": "`true` / `false` (standardverdi `false`)"
+            "values": "`true` / `false` (standard: `false`)"
           },
           "use_code_finder": {
             "description": "Aktiver regulære uttrykk for å oppdage innebygd kode.",
@@ -2461,7 +2465,7 @@
         "ui:groups": [
           {
             "id": "extraction",
-            "label": "Uttrekk av innhold",
+            "label": "Innholdsuttrekk",
             "fields": [
               "extract_non_translatable_content",
               "translate_code_blocks",
@@ -2486,7 +2490,7 @@
           "code_finder_rules": {
             "type": "array",
             "title": "Regler for kodesøk",
-            "description": "Regex-mønstre som gjenkjenner innebygde koder i tekst som skal oversettes.",
+            "description": "Regulære uttrykk som gjenkjenner innebygde koder i oversettbar tekst.",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -2502,7 +2506,7 @@
           "front_matter_keys": {
             "type": "array",
             "title": "Nøkler i front matter",
-            "description": "Nøkler i front matter som skal trekkes ut når translate_front_matter er aktivert (tomt = alle skalarverdier). Angi nøkler som inneholder løpende tekst, for eksempel title og description.",
+            "description": "Nøkler i innledende metadata som skal trekkes ut når translate_front_matter er aktivert (tom = alle skalarverdier). Angi nøklene som inneholder tekst, f.eks. title og description.",
             "ui:visible": {
               "field": "translate_front_matter",
               "eq": true
@@ -2523,7 +2527,7 @@
           "translate_front_matter": {
             "type": "boolean",
             "title": "Oversett YAML-front matter",
-            "description": "Hvis true, kan verdier i YAML-frontmatter oversettes. Hvis false, sendes de ut som data som ikke skal oversettes.",
+            "description": "Hvis true, kan verdiene i YAML front matter oversettes. Hvis false, skrives de ut som data som ikke kan oversettes.",
             "default": false
           },
           "translate_html_blocks": {
@@ -2534,19 +2538,19 @@
           },
           "translate_image_alt": {
             "type": "boolean",
-            "title": "Oversett alternativ tekst for bilder",
+            "title": "Oversett alternativ bildetekst",
             "description": "Hvis aktivert, inkluderes alternativ tekst for bilder i innholdet som skal oversettes.",
             "default": true
           },
           "translate_urls": {
             "type": "boolean",
             "title": "Oversett URL-er i hyperkoblinger",
-            "description": "Hvis satt til true, kan URL-er for lenker og bilder oversettes.",
+            "description": "Hvis true, kan URL-er for lenker og bilder oversettes.",
             "default": false
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver gjenkjenning av innebygde koder",
+            "title": "Aktiver gjenkjenning av inline-koder",
             "description": "Aktiver gjenkjenning av innebygd kode med regulære uttrykk i tekst som kan oversettes.",
             "default": false
           }
@@ -2664,7 +2668,7 @@
         "properties": {
           "extract_non_translatable_content": {
             "type": "boolean",
-            "title": "Trekk ut innhold som ikke skal oversettes",
+            "title": "Hent ut ikke-oversettbart innhold",
             "description": "Hvis true (standard), vises ikke-oversettbart kontekstinnhold som innholdsblokker i stedet for å skjules i skjelettet. Dette gjelder tilgjengelighetstekst for bilder (alternativ tekst og lange beskrivelser i svg:title/svg:desc) og visningstekster for skjemakontroller (form:label/form:title/form:help-text). Blokkene er synlige for innlesing og LLM-konsumenter, men hoppes over ved maskinoversettelse. Deaktiver dette for å beholde innholdet i skjelettet.",
             "default": true
           },
@@ -2804,7 +2808,7 @@
           },
           {
             "id": "inlineCodes",
-            "label": "Inline-koder",
+            "label": "Innebygde koder",
             "collapsed": true,
             "fields": [
               "use_code_finder",
@@ -2840,7 +2844,7 @@
           "code_finder_rules": {
             "type": "array",
             "title": "Regler for kodesøk",
-            "description": "Regulære uttrykk som gjenkjenner innebygde koder i oversettbar tekst.",
+            "description": "Regex-mønstre som gjenkjenner innebygde koder i tekst som skal oversettes.",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -3023,7 +3027,7 @@
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver gjenkjenning av inline-kode",
+            "title": "Aktiver gjenkjenning av innebygde koder",
             "description": "Aktiver mønsterbasert gjenkjenning av innebygde koder (plassholdere, tagger osv.).",
             "default": false
           }
@@ -3040,7 +3044,7 @@
           "automatically_accept_revisions": {
             "description": "Godta sporede endringer før teksten trekkes ut.",
             "help": "Når dette er aktivert (som standard, i samsvar med Okapi), godtas\nsporede endringer før uttrekket: Innsatte tekstløp beholdes, og slettede\ntekstløp utelates. Tabellrader merket med `\u003cw:trPr\u003e\u003cw:del/\u003e` (ECMA-376\n§17.13.5.13) fjernes helt, og rader merket med\n`\u003cw:trPr\u003e\u003cw:ins/\u003e` (§17.13.5.16) beholdes. Deaktiver dette for å trekke ut\ndokumentet slik det ble skrevet, med revisjonsmerkingen intakt.\n",
-            "values": "`true` / `false` (standard `true`)"
+            "values": "`true` / `false` (standard: `true`)"
           },
           "code_finder_rules": {
             "description": "Mønstre for regulære uttrykk som samsvarer med innfelte koder i tekst.",
@@ -3160,7 +3164,7 @@
           "replace_line_separator": {
             "description": "Erstatt Unicode-linjeskilletegnet (U+2028) i utdataene.",
             "help": "Når dette er aktivert, erstattes Unicode-linjeskilletegnet (U+2028) i utdataene med `line_separator_replacement`. Når det er deaktivert (standard), beholdes tegnet som det er.\n",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` / `false` (standard `false`)"
           },
           "replace_no_break_hyphen_tag": {
             "description": "Erstatt tagger for ikke-brytende bindestrek med tegnet for ikke-brytende bindestrek.",
@@ -3170,7 +3174,7 @@
           "tab_as_character": {
             "description": "Behandle tabulatorelementer som tabulatortegn i stedet for plassholdersegmenter.",
             "help": "Når dette er aktivert, trekkes `\u003cw:tab/\u003e`-elementer ut som faktiske\ntabulatortegn i teksten. Når det er deaktivert (som standard),\nrepresenteres de som plassholderområder i teksten.\n",
-            "values": "`true` / `false` (standard `false`)"
+            "values": "`true` / `false` (standard: `false`)"
           },
           "translate_charts": {
             "description": "Trekk ut tekst fra innebygde diagrammer.",
@@ -3200,7 +3204,7 @@
           "translate_headers_footers": {
             "description": "Trekk ut tekst fra topp- og bunntekster.",
             "help": "Når dette er aktivert (standard), trekkes tekst i topp- og bunntekster\ni Word-dokumenter ut. Deaktiver dette for å la topp- og bunntekster stå uoversatt.\n",
-            "values": "`true` / `false` (standard: `true`)"
+            "values": "`true` / `false` (standard `true`)"
           },
           "translate_hidden_slides": {
             "description": "Trekk ut innhold fra skjulte lysbilder.",
@@ -3485,7 +3489,7 @@
           },
           "code_finder_rules": {
             "type": "array",
-            "title": "Regler for kodedeteksjon",
+            "title": "Regler for kodesøk",
             "description": "Regex-mønstre som samsvarer med innebygde koder i oversettbar tekst",
             "ui:widget": "code-finder",
             "ui:visible": {
@@ -3501,7 +3505,7 @@
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver registrering av innebygd kode",
+            "title": "Aktiver gjenkjenning av innebygde koder",
             "description": "Aktiver regulæruttrykksbasert gjenkjenning av innebygd kode i PO-meldingstekst",
             "default": false
           },
@@ -3768,7 +3772,7 @@
           "code_finder_rules": {
             "type": "array",
             "title": "Regler for kodesøk",
-            "description": "Regex-mønstre som samsvarer med innebygde koder i oversettbar tekst",
+            "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som kan oversettes",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -3796,7 +3800,7 @@
           "use_code_finder": {
             "type": "boolean",
             "title": "Aktiver gjenkjenning av innebygd kode",
-            "description": "Aktiver registrering av innebygd kode med regulære uttrykk i oversettbar tekst",
+            "description": "Aktiver gjenkjenning av innebygde koder med regulære uttrykk i tekst som skal oversettes",
             "default": false
           }
         }
@@ -3826,7 +3830,7 @@
           "exit_on_invalid": {
             "description": "Stopp behandlingen når en ugyldig oversettelsesenhet oppdages.",
             "help": "Styrer feilhåndtering for feilformaterte `\u003ctu\u003e`-elementer. Når innstillingen\ner deaktivert (standard), hoppes ugyldige enheter over uten varsel,\nog parsingen fortsetter. Når innstillingen er aktivert, avbrytes behandlingen\nved den første ugyldige enheten. Bruk innstillingen til å avbryte umiddelbart\nved korrupte inndata eller inndata som ikke er i samsvar med formatet.\n",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` / `false` (standard `false`)"
           },
           "process_all_targets": {
             "description": "Les alle målspråkvariantene i hver oversettelsesenhet.",
@@ -3836,7 +3840,7 @@
           "use_code_finder": {
             "description": "Finn innebygde koder i segmenttekst ved hjelp av regulære uttrykk.",
             "help": "Aktiverer søk etter innebygde koder (plassholdere, variabler og tagger)\ni uttrukket tekst ved hjelp av regulære uttrykk i\n`code_finder_rules`. Når alternativet er deaktivert (standard), trekkes\ningen innebygde koder ut basert på mønstre.\n",
-            "values": "`true` / `false` (standard `false`)"
+            "values": "`true` / `false` (standard: `false`)"
           }
         },
         "processingNotes": [
@@ -3877,7 +3881,7 @@
         "$id": "",
         "$version": "",
         "title": "TSV",
-        "description": "Konfigurasjon for lesing og skriving av CSV-/TSV-formatet",
+        "description": "Konfigurasjon for lesing og skriving av CSV/TSV-formatet",
         "type": "object",
         "formatMeta": {
           "id": "csv",
@@ -3952,7 +3956,7 @@
           "extract_non_translatable_content": {
             "type": "boolean",
             "title": "Trekk ut innhold som ikke kan oversettes",
-            "description": "Hvis aktivert (standard), trekkes kontekstuelt innhold som ikke skal oversettes, for eksempel innledende rader og celler i kolonner som ikke skal oversettes, ut som innholdsblokker i stedet for ugjennomsiktige data. Blokkene er synlige for innlesing og LLM-er, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet som vanlige datadeler.",
+            "description": "Hvis aktivert (standard), trekkes ikke-oversettbart kontekstinnhold, som innledende rader og celler i ikke-oversettbare kolonner, ut som innholdsblokker i stedet for å beholdes som ugjennomsiktige data. Blokkene er synlige ved innlesing og for språkmodeller, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet som vanlige datadeler.",
             "default": true
           },
           "has_header": {
@@ -3969,29 +3973,29 @@
           "separator": {
             "type": "string",
             "title": "Feltskilletegn",
-            "description": "Feltavgrensningstegn (komma for CSV, tabulator for TSV)",
+            "description": "Tegn som skiller felter (komma for CSV, tabulator for TSV)",
             "default": ","
           },
           "text_qualifier": {
             "type": "string",
-            "title": "Tekstavgrensningstegn",
+            "title": "Tekstavgrenser",
             "description": "Tegn som brukes til å omslutte feltverdier som inneholder skilletegn eller linjeskift",
             "default": "\""
           },
           "translatable_columns": {
             "type": "array",
             "title": "Oversettbare kolonner",
-            "description": "Kolonneindekser (fra 0) som skal trekkes ut som oversettbart innhold. Hvis listen er tom, er alle kolonner oversettbare."
+            "description": "Kolonneindekser (0-basert) som skal trekkes ut som innhold som kan oversettes. Hvis feltet er tomt, kan alle kolonner oversettes."
           },
           "trim_values": {
             "type": "boolean",
-            "title": "Fjern innledende og avsluttende mellomrom fra verdier",
+            "title": "Fjern innledende og avsluttende blanktegn fra verdier",
             "description": "Hvis aktivert, fjernes innledende og etterfølgende blanktegn fra celleverdier",
             "default": false
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver gjenkjenning av innebygd kode",
+            "title": "Aktiver registrering av innebygd kode",
             "description": "Aktiver gjenkjenning av innebygde koder i celleverdier ved hjelp av regulære uttrykk",
             "default": false
           },
@@ -4177,7 +4181,7 @@
           },
           "extract_non_translatable_content": {
             "type": "boolean",
-            "title": "Trekk ut innhold som ikke skal oversettes",
+            "title": "Trekk ut innhold som ikke kan oversettes",
             "description": "Hvis true (standard), tas kontekstinnhold som ikke skal oversettes, for eksempel innebygd CSS i en STYLE-blokk, ut som en innholdsblokk i stedet for å skjules. Blokken er synlig ved innlesing og for LLM-er, men hoppes over ved maskinoversettelse. Deaktiver for å beholde den tidligere virkemåten, der innholdet er skjult.",
             "default": true
           },
@@ -4290,7 +4294,7 @@
         "ui:groups": [
           {
             "id": "extraction",
-            "label": "Uttrekk",
+            "label": "Uthenting",
             "fields": [
               "preserve_space_by_default",
               "include_extensions",
@@ -4357,7 +4361,7 @@
           "code_finder_rules": {
             "type": "array",
             "title": "Regler for kodesøk",
-            "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som skal oversettes",
+            "description": "Regex-mønstre som samsvarer med innfelte koder i tekst som skal oversettes",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -4448,12 +4452,12 @@
           "allow_empty_targets": {
             "description": "Tillat at målelementer med tomt innhold skrives.",
             "help": "Når dette er aktivert, kan `\u003ctarget\u003e`-elementer skrives med tomt innhold.\nNår det er deaktivert (standard), blir ikke tomme målelementer skrevet ut.\nAktiver det når nedstrømsverktøy forventer en `\u003ctarget\u003e`-plassholder\nogså før oversettelse.\n",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` / `false` (standardverdi `false`)"
           },
           "always_add_targets": {
             "description": "Legg til målelementer i enspråklige XLIFF-filer som mangler dem.",
             "help": "Når dette er aktivert, legges `\u003ctarget\u003e`-elementer til for enspråklige\nXLIFF-inndata som bare inneholder kildetekster. Når det er deaktivert\n(standard), opprettes ingen målelementer for filer med bare kildetekster.\n",
-            "values": "`true` / `false` (standard `false`)"
+            "values": "`true` / `false` (standardverdi `false`)"
           },
           "code_finder_rules": {
             "description": "Mønstre for regulære uttrykk som samsvarer med innebygde koder i innholdet.",
@@ -4472,12 +4476,12 @@
           "edit_alt_trans": {
             "description": "Tillat redigering av eksisterende alt-trans-elementer.",
             "help": "Når dette er aktivert, kan eksisterende `\u003calt-trans\u003e`-elementer\n(alternativ oversettelse / treff) endres ved skriving. Når det er\ndeaktivert (standard), beholdes de uendret.\n",
-            "values": "`true` / `false` (standardverdi `false`)"
+            "values": "`true` / `false` (standard: `false`)"
           },
           "fallback_to_id": {
             "description": "Bruk trans-unit-ID-en som blokknavn når resname mangler.",
             "help": "Når dette er aktivert, brukes `id`-attributtet som blokknavn for en\n`\u003ctrans-unit\u003e` uten `resname`-attributt. Da får blokken en identifikator\nsom er forståelig for mennesker. Når det er deaktivert (standard),\nforblir blokknavnet tomt når `resname` mangler.\n",
-            "values": "`true` / `false` (standardverdi `false`)"
+            "values": "`true` / `false` (standard: `false`)"
           },
           "force_unique_ids": {
             "description": "Skriv om trans-unit-ID-er slik at de er unike i filen.",
@@ -4492,7 +4496,7 @@
           "include_extensions": {
             "description": "Ta med utvidelseselementer fra ikke-standardiserte navnerom i det uttrukne innholdet.",
             "help": "Når dette er aktivert (standard), beholdes elementer fra andre navnerom enn\nXLIFF-navnerommet (leverandør- eller verktøyutvidelser) i innholdet i den\nuttrukne blokken. Når det er deaktivert, utelates slike utvidelseselementer\nfra det uttrukne innholdet.\n",
-            "values": "`true` / `false` (standard `true`)"
+            "values": "`true` / `false` (standard: `true`)"
           },
           "include_its": {
             "description": "Ta med ITS-merking (Internationalization Tag Set) i det ekstraherte innholdet.",
@@ -4502,7 +4506,7 @@
           "override_target_language": {
             "description": "Erstatt attributtet for målspråk med pipelinens mål-lokale.",
             "help": "Når dette er aktivert, overskrives attributtet `target-language` i\nutdataene med pipelinens mål-lokale, selv om inndataene allerede har\nangitt en verdi. Når det er deaktivert (standard), beholdes en\neksisterende verdi for `target-language`.\n",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` / `false` (standardverdi `false`)"
           },
           "preserve_space_by_default": {
             "description": "Behandle alt innhold som `xml:space=\"preserve\"` med mindre det er overstyrt.",
@@ -4527,12 +4531,12 @@
           "use_code_finder": {
             "description": "Finn innebygde koder i innholdet ved hjelp av regulære uttrykk.",
             "help": "Aktiverer gjenkjenning av innebygde koder i uttrekt tekst ved hjelp av\nregulære uttrykk fra `code_finder_rules`. Dette supplerer de innebygde\nXLIFF-elementene. Når dette er deaktivert (standard), gjenkjennes bare\nde innebygde XLIFF-elementene.\n",
-            "values": "`true` / `false` (standardverdi `false`)"
+            "values": "`true` / `false` (standard `false`)"
           },
           "use_translation_target_state": {
             "description": "Oppdater målelementets `state`-attributt ved skriving av oversatt XLIFF.",
             "help": "Når dette er aktivert (standard), setter skriveren attributtet `state`\npå `\u003ctarget\u003e`-elementer ved hjelp av `target_state_value` for å gjenspeile\noversettelsesstatusen. Når det er deaktivert, beholdes eksisterende\n`state` uendret.\n",
-            "values": "`true` / `false` (standard: `true`)"
+            "values": "`true` / `false` (standard `true`)"
           }
         },
         "processingNotes": [
@@ -4650,8 +4654,8 @@
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver gjenkjenning av innfelte koder",
-            "description": "Aktiver gjenkjenning av innebygde koder med regulære uttrykk i tekst som skal oversettes",
+            "title": "Aktiver gjenkjenning av innebygd kode",
+            "description": "Aktiver registrering av innebygd kode med regulære uttrykk i oversettbar tekst",
             "default": false
           },
           "version": {
@@ -4711,7 +4715,7 @@
           "force_unique_ids": {
             "description": "Sørg for at ID-ene til innebygde tagger er unike innenfor hver enhet.",
             "help": "Når dette er aktivert, skrives `id`-verdiene for innfelte tagger om\nslik at hver verdi er unik innenfor sin `\u003cunit\u003e`. Når det er deaktivert\n(standard), beholdes ID-ene uendret. Aktiver dette for inndata der ID-er\nfor innfelte tagger kan kollidere, og der strenge validatorer krever\nunike ID-er innenfor hver enhet.\n",
-            "values": "`true` / `false` (standardverdi `false`)"
+            "values": "`true` / `false` (standard `false`)"
           },
           "ignore_tag_type_match": {
             "description": "Ignorer avvik i taggtyper mellom kildesegmenter og målsegmenter.",
@@ -4721,7 +4725,7 @@
           "use_code_finder": {
             "description": "Finn innebygde koder i innholdet ved hjelp av regulære uttrykk.",
             "help": "Aktiverer regulære uttrykk for å finne innfelte koder i uttrekt tekst,\nmed mønstrene i `code_finder_rules`. Dette supplerer de innebygde\nelementene for innfelte tagger i XLIFF 2. Når funksjonen er deaktivert\n(standard), gjenkjennes bare de innebygde innfelte elementene.\n",
-            "values": "`true` / `false` (standard `false`)"
+            "values": "`true` / `false` (standardverdi `false`)"
           },
           "version": {
             "description": "XLIFF 2.x-versjonen som skal skrives ut.",
@@ -4741,7 +4745,8 @@
         "processingNotes": [
           "Det opprettes én blokk per oversettbar enhet. Innfelte elementer blir innfelte koder, og et uredigert segment skrives med sine egne byte.",
           "Innhold som ikke lenger kan deles inn i segmentene enheten ble lest inn med, eller innebygde koder som ikke kan uttrykkes med XLIFF 2-oppmerking, avvises. Dokumentet skrives ikke.",
-          "Navnerommene 2.0, 2.1 og 2.2 godtas som en kompatibel familie ved lesing."
+          "Navnerommene 2.0, 2.1 og 2.2 godtas som en kompatibel familie ved lesing.",
+          "A unit's `slr:sizeRestriction` (Size and Length Restriction module) is read as a hard character limit when the general profile in force, from the nearest `\u003cslr:profiles\u003e` in the unit, its groups or its file, is `xliff:codepoints`. For `a,b` the maximum `b` applies. A limit under another profile, or with no profile declared, counts no characters and is left in the document."
         ],
         "examples": [
           {
@@ -4852,7 +4857,7 @@
           "code_finder_rules": {
             "type": "array",
             "title": "Regler for kodesøk",
-            "description": "Regex-mønstre som samsvarer med innfelte koder i tekst som skal oversettes",
+            "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som skal oversettes",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -4924,7 +4929,7 @@
           },
           "use_code_finder": {
             "type": "boolean",
-            "title": "Aktiver gjenkjenning av innebygd kode",
+            "title": "Aktiver deteksjon av innebygde koder",
             "description": "Aktiver deteksjon av innebygde koder i oversettbar tekst ved hjelp av regulære uttrykk",
             "default": false
           }
@@ -4973,7 +4978,7 @@
           "excluded_elements": {
             "description": "Navn på elementer der innholdet utelates.",
             "help": "En liste over elementnavn der innholdet ikke trekkes ut, selv om teksten\nellers ville vært oversettbar.\n",
-            "values": "Liste med elementnavn (tom som standard)",
+            "values": "Array med elementnavn (tom som standard)",
             "examples": [
               "`[script, style]` trekker aldri ut innholdet i disse elementene"
             ]
@@ -4981,7 +4986,7 @@
           "group_elements": {
             "description": "Navn på elementer som oppretter gruppe- eller laggrenser.",
             "help": "En liste over navn på elementer som oppretter gruppegrenser (laggrenser) i\nutdataene og grupperer blokkene de inneholder.\n",
-            "values": "Liste over elementnavn (tom som standard)"
+            "values": "Liste med elementnavn (tom som standard)"
           },
           "id_attributes": {
             "description": "Attributtnavn som brukes til å utlede blokk-ID-er.",
@@ -5007,7 +5012,7 @@
           "preserve_whitespace_elements": {
             "description": "Elementnavn som alltid bevarer mellomrom og linjeskift.",
             "help": "En liste over elementnavn der tekstinnholdet beholder de opprinnelige mellomrommene\nog linjeskiftene, uavhengig av den globale innstillingen `preserve_whitespace`.\n",
-            "values": "Array med elementnavn (tom som standard)",
+            "values": "Liste over elementnavn (tom som standard)",
             "examples": [
               "`[pre, code]` bevarer blanktegn inne i disse elementene"
             ]
@@ -5123,7 +5128,7 @@
           },
           {
             "id": "inlineCodes",
-            "label": "Innebygde koder",
+            "label": "Inline-koder",
             "fields": [
               "use_code_finder",
               "code_finder_rules"
@@ -5133,8 +5138,8 @@
         "properties": {
           "code_finder_rules": {
             "type": "array",
-            "title": "Regler for kodesøk",
-            "description": "Regulære uttrykk som samsvarer med innebygde koder i oversettbar tekst",
+            "title": "Regler for kodedeteksjon",
+            "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som kan oversettes",
             "ui:widget": "code-finder",
             "ui:visible": {
               "field": "use_code_finder",
@@ -5188,7 +5193,7 @@
           "extract_non_strings": {
             "description": "Ekstraher skalarverdier som ikke er strenger.",
             "help": "Når dette er aktivert, ekstraheres også skalarverdier som ikke er strenger\n(boolske verdier, tall og nullverdier), som oversettbare blokker. Som standard\nekstraheres bare strengverdier.\n",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` / `false` (standardverdi `false`)"
           },
           "key_path_patterns": {
             "description": "Glob-mønstre som velger hvilke nøkkelstier som ekstraheres.",
@@ -5210,7 +5215,7 @@
           "use_code_finder": {
             "description": "Aktiver deteksjon av innebygde koder med regulære uttrykk.",
             "help": "Aktiverer deteksjon av innebygde koder i strengverdier med regulære uttrykk.\nMønstrene angis via `code_finder_rules`.\n",
-            "values": "`true` / `false` (standardverdi `false`)"
+            "values": "`true` / `false` (standard: `false`)"
           }
         },
         "limitations": [

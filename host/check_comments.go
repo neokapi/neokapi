@@ -252,7 +252,7 @@ func (a *App) readDeclaredComments(ctx context.Context, file, fmtName string, op
 	}
 	name := fmtName
 	if name == "" {
-		id, err := a.FormatReg.Detect(file, registry.DetectOptions{ExtensionOnly: true})
+		id, err := a.detectReadFormat(opts.formats.projectRoot(), file)
 		if err != nil {
 			return nil, fmt.Errorf("detect format for %s: %w", DisplayName(file), err)
 		}
@@ -378,7 +378,7 @@ func (a *App) readSourceForCheck(ctx context.Context, u VerifyUnit, execution *c
 		return blocks, nil, nil
 	}
 	if name == "" {
-		id, err := a.FormatReg.Detect(u.SourcePath, registry.DetectOptions{ExtensionOnly: true})
+		id, err := a.detectReadFormat(u.ProjectRoot, u.SourcePath)
 		if err != nil {
 			return nil, nil, fmt.Errorf("detect format for %s: %w", DisplayName(u.SourcePath), err)
 		}

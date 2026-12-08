@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
@@ -190,6 +191,7 @@ var convergeWorkerFields = map[string]workerFieldPolicy{
 	"convergeProgressTap":   fieldOwned,  // one tap per locale
 	"flowRedaction":         fieldOwned,  // set per binding group on the worker that runs it
 	"flowReviewFeedback":    fieldOwned,  // set per binding group and locale on the worker that runs it
+	"flowRedraft":           fieldOwned,  // set on the worker that runs a re-draft's one locale
 	"reviewFeedbackMTNoted": fieldOwned,  // each worker says it at most once; a silent worker says nothing
 	"reviewRepeats":         fieldOwned,  // the run's one count, handed to each worker
 	"pluginRuntimeOnce":     fieldOwned,  // a fresh Once that sees the pre-seeded runtime
@@ -233,6 +235,19 @@ type convergeTap struct {
 	// per binding group and the groups run in turn, so the sources accumulate.
 	reuseMu sync.Mutex
 	reuse   []reusedTargetCounter
+
+	// redraft is the unit (tool.FeedbackUnitKey) a re-draft run asked for,
+	// and redrafted the target it left the pipeline with.
+	redraft   string
+	redraftMu sync.Mutex
+	redrafted *redraftedTarget
+}
+
+// redraftedTarget is the target a re-drafted unit left the pipeline with.
+type redraftedTarget struct {
+	Runs   []model.Run
+	Status model.Status
+	Origin model.Origin
 }
 
 // reusedTargetCounter is a producer that can say how many blocks it served from
@@ -277,6 +292,7 @@ func newConvergeTap(locale string) *convergeTap {
 		if tgt == nil || len(tgt.Runs) == 0 {
 			return nil
 		}
+		t.noteRedraft(v, tgt)
 		t.done.Add(1)
 		switch tgt.Origin.Kind {
 		case model.OriginMemory:
@@ -287,6 +303,16 @@ func newConvergeTap(locale string) *convergeTap {
 		return nil
 	}
 	return t
+}
+
+// noteRedraft keeps the target the re-drafted unit leaves the pipeline with.
+func (t *convergeTap) noteRedraft(v tool.BlockView, tgt *model.Edition) {
+	if t.redraft == "" || t.redraft != tool.FeedbackUnitKey(blockstore.SourceRel(v.Context()), v.UnitKey()) {
+		return
+	}
+	t.redraftMu.Lock()
+	defer t.redraftMu.Unlock()
+	t.redrafted = &redraftedTarget{Runs: model.CloneRuns(tgt.Runs), Status: tgt.Status, Origin: tgt.Origin}
 }
 
 // snapshot returns the tap's current counts. A block served from the store

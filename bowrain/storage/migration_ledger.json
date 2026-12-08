@@ -582,6 +582,11 @@
       "description": "the claim token and the server mark a context object was written with",
       "identity": "2910527c3a2ff5739f27e31f96ef52e1",
       "names": ["the claim token and the server mark a context object was written with"]
+    },
+    "75": {
+      "description": "the point each file of a stream sits at, for the project map",
+      "identity": "1d891e975b69e792ff33cd4b2767a8d4",
+      "names": ["the point each file of a stream sits at, for the project map"]
     }
   },
   "tb_schema_migrations": {

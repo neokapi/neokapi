@@ -242,3 +242,42 @@ export const CODE_KIND_WORDS: Readonly<Record<CodeKind, string>> = {
 export function codeWord(d: CodeDisplay): string {
   return d.name ?? CODE_KIND_WORDS[d.kind];
 }
+
+/** A paired-code half of a sequence, or null for any other run. */
+type PairHalf = { readonly run: Run; readonly id: string; readonly open: boolean } | null;
+
+const PAIR_HALVES: ModelRunSpec<PairHalf> = {
+  text: { dropped: "text is no code" },
+  ph: { dropped: "a placeholder stands alone" },
+  pcOpen: (run) => ({ run, id: run.pcOpen.id, open: true }),
+  pcClose: (run) => ({ run, id: run.pcClose.id, open: false }),
+  sub: { dropped: "a subblock reference stands alone" },
+  plural: { dropped: "a form's pairs are matched within the form" },
+  select: { dropped: "a case's pairs are matched within the case" },
+  fallback: () => null,
+};
+
+/**
+ * The paired-code runs of one sequence whose other half is in it: an opening
+ * with a later closing of the same id, and that closing. A surface styles the
+ * text between a matched pair, and draws a half on its own as a code. An
+ * opening with no closing, which a draft that wrote one tag form for another
+ * holds, would otherwise style every word after it and the empty lines too.
+ */
+export function matchedPairs(runs: readonly Run[]): ReadonlySet<Run> {
+  const matched = new Set<Run>();
+  const open = new Map<string, Run[]>();
+  for (const half of projectRuns(runs, PAIR_HALVES)) {
+    if (half === null) continue;
+    if (half.open) {
+      open.set(half.id, [...(open.get(half.id) ?? []), half.run]);
+      continue;
+    }
+    const opening = open.get(half.id)?.pop();
+    if (opening) {
+      matched.add(opening);
+      matched.add(half.run);
+    }
+  }
+  return matched;
+}

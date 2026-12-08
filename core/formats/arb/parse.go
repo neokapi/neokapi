@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -37,6 +38,7 @@ func parseCatalog(data []byte) (*catalog, error) {
 	// each "@<id>" attributes object, applied alongside descriptions after the
 	// full pass.
 	placeholderHints := make(map[string][]placeholderHint)
+	limits := make(map[string]int)
 
 	for dec.More() {
 		key, err := readKey(dec)
@@ -51,7 +53,7 @@ func parseCatalog(data []byte) (*catalog, error) {
 			}
 			c.locale = s
 		case strings.HasPrefix(key, "@@"):
-			// File-global metadata other than locale — preserved verbatim by
+			// File-global metadata other than locale, preserved verbatim by
 			// the writer; not modeled beyond skipping its value here.
 			if err := skipValue(dec); err != nil {
 				return nil, fmt.Errorf("arb: skip %q: %w", key, err)
@@ -70,6 +72,9 @@ func parseCatalog(data []byte) (*catalog, error) {
 			}
 			if len(attrs.placeholders) > 0 {
 				placeholderHints[id] = attrs.placeholders
+			}
+			if attrs.maxLength > 0 {
+				limits[id] = attrs.maxLength
 			}
 		default:
 			// A translatable resource. ARB message values are always strings.
@@ -98,6 +103,11 @@ func parseCatalog(data []byte) (*catalog, error) {
 			r.placeholders = hints
 		}
 	}
+	for id, n := range limits {
+		if r, ok := c.resources[id]; ok {
+			r.maxLength = n
+		}
+	}
 	return c, nil
 }
 
@@ -110,11 +120,20 @@ type attributes struct {
 	// placeholders are the per-placeholder example/description hints, in
 	// document order (empty when there is no "placeholders" object).
 	placeholders []placeholderHint
+	// maxLength is the MaxLengthAttribute field: the most characters the
+	// message may hold (zero when absent or not a positive whole number).
+	maxLength int
 }
+
+// MaxLengthAttribute is the custom attribute of an "@<id>" object that
+// states a hard character limit on the message. ARB defines no length field,
+// and lets a tool add its own attributes under an "x-" prefix; kapi reads this
+// one, as a whole number or a string holding one.
+const MaxLengthAttribute = "x-maxLength"
 
 // parseAttributes consumes an "@<id>" attributes object, returning its
 // "description" field and per-placeholder example/description hints. The rest of
-// the object (type, format, etc.) is skipped — it is preserved byte-faithfully
+// the object (type, format, etc.) is skipped, and the writer preserves it byte-faithfully
 // by the writer.
 func parseAttributes(dec *json.Decoder) (attributes, error) {
 	var attrs attributes
@@ -146,6 +165,12 @@ func parseAttributes(dec *json.Decoder) (attributes, error) {
 				return attrs, fmt.Errorf("placeholders: %w", err)
 			}
 			attrs.placeholders = hints
+		case MaxLengthAttribute:
+			n, err := readMaxLength(dec)
+			if err != nil {
+				return attrs, fmt.Errorf("%s: %w", MaxLengthAttribute, err)
+			}
+			attrs.maxLength = n
 		default:
 			if err := skipValue(dec); err != nil {
 				return attrs, fmt.Errorf("skip %q: %w", field, err)
@@ -159,8 +184,8 @@ func parseAttributes(dec *json.Decoder) (attributes, error) {
 	return attrs, nil
 }
 
-// parsePlaceholders consumes a "placeholders" object — a map of placeholder
-// name to its definition object — returning the example/description hint of each
+// parsePlaceholders consumes a "placeholders" object (a map of placeholder
+// name to its definition object), returning the example/description hint of each
 // placeholder in document order. Placeholders without an example or description
 // still appear in the slice with empty hint fields; the reader drops the empty
 // ones. A non-object "placeholders" value (invalid ARB) is skipped to keep the
@@ -196,7 +221,7 @@ func parsePlaceholders(dec *json.Decoder) ([]placeholderHint, error) {
 
 // parsePlaceholder consumes a single placeholder definition object, capturing
 // its "example" and "description" fields. All other fields (type, format,
-// optionalParameters, isCustomDateFormat, …) are skipped — they are structure,
+// optionalParameters, isCustomDateFormat, …) are skipped: they are structure,
 // preserved byte-faithfully by the writer. A non-object definition (invalid ARB)
 // is skipped to keep the token stream balanced.
 func parsePlaceholder(dec *json.Decoder) (placeholderHint, error) {
@@ -269,8 +294,8 @@ func readString(dec *json.Decoder) (string, error) {
 // readStringOrSkip reads the next value: when it is a string it is returned,
 // otherwise the value is skipped (keeping the token stream balanced) and "" is
 // returned. This keeps note extraction tolerant of unusual but valid JSON shapes
-// in attribute objects — previously these values were skipped wholesale, so
-// erroring here would regress files that round-tripped before.
+// in attribute objects, so a file that round-trips today does not start
+// failing on one.
 func readStringOrSkip(dec *json.Decoder) (string, error) {
 	tok, err := dec.Token()
 	if err != nil {
@@ -280,6 +305,29 @@ func readStringOrSkip(dec *json.Decoder) (string, error) {
 		return s, nil
 	}
 	return "", skipAfterToken(dec, tok)
+}
+
+// readMaxLength reads a MaxLengthAttribute value: a whole number, or a string
+// holding one. Any other value is skipped and reads as no limit.
+func readMaxLength(dec *json.Decoder) (int, error) {
+	tok, err := dec.Token()
+	if err != nil {
+		return 0, err
+	}
+	var raw string
+	switch v := tok.(type) {
+	case json.Number:
+		raw = v.String()
+	case string:
+		raw = strings.TrimSpace(v)
+	default:
+		return 0, skipAfterToken(dec, tok)
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return 0, nil
+	}
+	return n, nil
 }
 
 // skipValue consumes and discards the next JSON value (scalar, object, or

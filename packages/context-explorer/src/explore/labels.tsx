@@ -3,7 +3,9 @@
 import type { ComponentType } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { AudioLines, FileText, Folder, MapPin, Pilcrow, Stamp, Tag, User } from "lucide-react";
-import type { NodeKind } from "../types";
+import type { MapAxis, MapTile, NodeKind } from "../types";
+import { lastSegment } from "./model";
+import { parseRange } from "./slice";
 
 /** The mark drawn beside a node of each kind. */
 export const KIND_ICON: Record<NodeKind, ComponentType<{ className?: string }>> = {
@@ -37,6 +39,70 @@ export function kindLabel(kind: NodeKind): string {
     case "person":
       return t("Person");
   }
+}
+
+/**
+ * An axis's name: the recipe's display name when it declares one, else a
+ * translated name for the axes kapi knows, else the axis as written.
+ */
+export function axisLabel(axis: Pick<MapAxis, "name" | "label"> | string): string {
+  const name = typeof axis === "string" ? axis : axis.name;
+  const label = typeof axis === "string" ? undefined : axis.label;
+  if (label) return label;
+  switch (name) {
+    case "brand":
+      return t("Brand");
+    case "product":
+      return t("Product");
+    case "channel":
+      return t("Channel");
+    case "mode":
+      return t("Mode");
+    case "market":
+      return t("Market");
+    case "audience":
+      return t("Audience");
+    case "surface":
+      return t("Surface");
+    case "collection":
+      return t("Collection");
+    case "file":
+      return t("File");
+    default:
+      return name;
+  }
+}
+
+/** A range value as a person reads it: `13 to 17 years`, `18 and over`. */
+export function rangeLabel(value: string, unit?: string): string {
+  const r = parseRange(value);
+  if (!r) return value;
+  if (r.low !== undefined && r.high !== undefined) {
+    return unit
+      ? t("{low} to {high} {unit}", { low: r.low, high: r.high, unit })
+      : t("{low} to {high}", { low: r.low, high: r.high });
+  }
+  if (r.low !== undefined) {
+    return unit
+      ? t("{low} {unit} and over", { low: r.low, unit })
+      : t("{low} and over", { low: r.low });
+  }
+  return unit
+    ? t("up to {high} {unit}", { high: r.high ?? 0, unit })
+    : t("up to {high}", { high: r.high ?? 0 });
+}
+
+/**
+ * What a slice's tile is called: its label (a place's name), a range by its
+ * interval, a file by its name, and the files on no value as "Not set".
+ */
+export function sliceValueLabel(tile: MapTile, axis: MapAxis | undefined): string {
+  const value = tile.value ?? tile.ref.id;
+  if (!value) return t("Not set");
+  if (tile.ref.label) return tile.ref.label;
+  if (axis?.kind === "range") return rangeLabel(value, axis.unit);
+  if (tile.ref.kind === "document") return lastSegment(value);
+  return value;
 }
 
 /**
@@ -80,6 +146,14 @@ export function shelfTitle(relation: string, subject: NodeKind): string {
       return t("Previous versions");
     case "same_terms":
       return t("Same terms");
+    case "rules":
+      return t("Rules");
+    case "findings":
+      return t("Findings");
+    case "revisions":
+      return t("Revisions");
+    case "suggestions":
+      return t("Suggestions");
     default:
       return relation;
   }
