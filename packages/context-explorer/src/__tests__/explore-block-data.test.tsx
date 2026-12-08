@@ -77,6 +77,65 @@ describe("Block page data", () => {
   });
 });
 
+/** The block page's text given as runs, in a YAML file whose value holds Markdown. */
+function withRuns(): ContextDataSource {
+  const base = makeExploreSource({ venue: "local" });
+  return {
+    ...base,
+    neighbours: async (node: RelationSubject, page) => {
+      const answer = (await base.neighbours!(node, page)) as NeighboursAnswer;
+      if (node.kind !== "block") return answer;
+      return {
+        ...answer,
+        subject: { ...answer.subject, document: "checks/comment-style.yaml" },
+        content: {
+          source: {
+            locale: "en",
+            text: "Hold to `style.comments`\nin the profile, for {count} files.",
+            runs: [
+              { text: "Hold to `style.comments`\nin the **profile**, for " },
+              { ph: { id: "1", type: "var", data: "{count}", equiv: "{count}" } },
+              { text: " files." },
+            ],
+          },
+          targets: [{ locale: "fr", text: "Tenez-vous", runs: [{ text: "Tenez-vous" }] }],
+          cap: 2000,
+          markup: "markdown",
+          unit: "overview",
+        },
+      };
+    },
+  };
+}
+
+describe("Block page runs", () => {
+  it("draws Markdown as the document reads, keeps placeholders, and opens the document at the block", async () => {
+    const onView = vi.fn();
+    render(
+      <FocusPage
+        source={withRuns()}
+        node={{ kind: "block", id: "faq" }}
+        project="KapiMart"
+        scope={scope}
+        onOpen={() => {}}
+        onViewInDocument={onView}
+      />,
+    );
+    const text = await screen.findByTestId("block-text");
+    const [source] = within(text).getAllByTestId("edition-markdown");
+    expect(source.querySelector("code")).toHaveTextContent("style.comments");
+    expect(source.querySelector("strong")).toHaveTextContent("profile");
+    // The wrapped line is joined, and the placeholder reads as its name.
+    expect(source).toHaveTextContent("style.comments in the profile, for count files.");
+    expect(within(source).getByTestId("run-chip")).toHaveTextContent("count");
+    await userEvent.click(within(text).getByTestId("block-view-in-document"));
+    expect(onView).toHaveBeenCalledWith({
+      document: "checks/comment-style.yaml",
+      unit: "overview",
+    });
+  });
+});
+
 describe("Re-draft", () => {
   it("queues a re-draft from a stale approval and names the job", async () => {
     const onRedraft = vi.fn(async () => ({

@@ -34,7 +34,7 @@ import {
   ToggleGroupItem,
   formatWhen,
 } from "@neokapi/ui-primitives";
-import { Activity } from "../components/icons";
+import { Activity, X } from "../components/icons";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { FeedCard } from "./FeedCard";
@@ -68,6 +68,13 @@ export interface ProjectFeedViewProps {
    * the entry's link, which the entry's feed offers in turn.
    */
   onOpenTouched?: (entry: FeedEntry) => void;
+  /** The period the feed is narrowed to, as RFC 3339 instants: from `since` up to `until`. */
+  since?: string;
+  until?: string;
+  /** The axis values the entries must sit at, such as `{ brand: "northsea" }`. */
+  coordinates?: Record<string, string>;
+  /** Drop the period and the axis values, given when the feed is narrowed by them. */
+  onClearNarrowing?: () => void;
 }
 
 function DayHeading({ daysAgo, date }: { daysAgo: number; date: Date }) {
@@ -89,6 +96,10 @@ export function ProjectFeedView({
   onOpenLanguage,
   canOpen,
   onOpenTouched,
+  since,
+  until,
+  coordinates,
+  onClearNarrowing,
 }: ProjectFeedViewProps) {
   const api = useApi();
   const [kinds, setKinds] = useState<FeedKind[]>([]);
@@ -96,12 +107,23 @@ export function ProjectFeedView({
   const [locale, setLocale] = useState("");
 
   const feed = useInfiniteQuery({
-    queryKey: [...projectFeedKey(workspace, projectId), kinds, actorKind, locale],
+    queryKey: [
+      ...projectFeedKey(workspace, projectId),
+      kinds,
+      actorKind,
+      locale,
+      since ?? "",
+      until ?? "",
+      coordinates ?? {},
+    ],
     queryFn: ({ pageParam }) =>
       api.listProjectFeed(workspace, projectId, {
         kinds: kinds.length ? kinds : undefined,
         actorKind: actorKind || undefined,
         locale: locale || undefined,
+        since,
+        until,
+        coordinates: coordinates && Object.keys(coordinates).length ? coordinates : undefined,
         limit: PAGE_SIZE,
         cursor: pageParam || undefined,
       }),
@@ -131,7 +153,8 @@ export function ProjectFeedView({
     if (canOpen && !canOpen(entry.link)) return;
     onOpenLink(entry);
   };
-  const filtered = kinds.length > 0 || actorKind !== "" || locale !== "";
+  const narrowed = !!since || !!until || Object.keys(coordinates ?? {}).length > 0;
+  const filtered = kinds.length > 0 || actorKind !== "" || locale !== "" || narrowed;
 
   const filters = (
     <div className="flex flex-wrap items-center gap-2" data-slot="feed-filters">
@@ -236,8 +259,78 @@ export function ProjectFeedView({
   return (
     <div data-slot="project-feed" className="mx-auto flex w-full max-w-2xl flex-col gap-2">
       <PageHeader className="mb-0" title={t("Activity")} />
+      {narrowed && (
+        <NarrowingChips
+          since={since}
+          until={until}
+          coordinates={coordinates ?? {}}
+          onClear={onClearNarrowing}
+        />
+      )}
       {filters}
       {body}
+    </div>
+  );
+}
+
+/** The period and axis values the feed is narrowed to, as one row of chips with a way out. */
+function NarrowingChips({
+  since,
+  until,
+  coordinates,
+  onClear,
+}: {
+  since?: string;
+  until?: string;
+  coordinates: Record<string, string>;
+  onClear?: () => void;
+}) {
+  const { locale } = useNeokapi();
+  // The time lens bounds its periods by UTC days, so the chip names them in UTC.
+  const day = (iso: string) => {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    try {
+      return new Intl.DateTimeFormat(locale || undefined, {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      }).format(d);
+    } catch {
+      return formatWhen(iso, { uiLocale: locale, timeStyle: "none" }).text;
+    }
+  };
+  // `until` is the next period's first instant; the period ends just before it.
+  const last = until ? new Date(new Date(until).getTime() - 1).toISOString() : undefined;
+  let period: string | undefined;
+  if (since && last) {
+    period =
+      day(since) === day(last)
+        ? day(since)
+        : t("{from} to {to}", { from: day(since), to: day(last) });
+  } else if (since) {
+    period = t("Since {from}", { from: day(since) });
+  } else if (last) {
+    period = t("Until {to}", { to: day(last) });
+  }
+  const chip = "inline-flex h-7 items-center rounded-full border bg-muted px-2.5 text-xs";
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" data-slot="feed-narrowing">
+      {period && (
+        <span className={chip} data-slot="feed-period">
+          {period}
+        </span>
+      )}
+      {Object.entries(coordinates).map(([axis, value]) => (
+        <span key={axis} className={chip} data-slot="feed-coordinate" translate="no">
+          {axis}: {value}
+        </span>
+      ))}
+      {onClear && (
+        <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={onClear}>
+          <X className="size-3.5" aria-hidden />
+          {t("Show all activity")}
+        </Button>
+      )}
     </div>
   );
 }

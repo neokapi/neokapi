@@ -75,6 +75,10 @@ type MemoryLeverageConfig struct {
 	// a rejected unit is owed a new draft, and the content memory could only
 	// answer it with wording the reviewer has already seen.
 	ReviewFeedback tool.ReviewFeedback `json:"-" schema:"-"`
+	// Redraft is the host's grant when a person asked for one unit to be
+	// drafted again: recycling leaves that unit to the drafting step, as it
+	// leaves a rejected one.
+	Redraft tool.ReviewFeedbackGrant `json:"-" schema:"-"`
 
 	// Governing context resolved once at construction from Profile + TermRules
 	// and stamped onto every filled target's Origin.
@@ -186,6 +190,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 		return nil, fmt.Errorf("recycle config: %w", err)
 	}
 	cfg.ReviewFeedback = feedback.Units
+	cfg.Redraft = tool.ReviewFeedbackGrant{Redraft: feedback.Redraft}
 	if err := schema.ApplyConfig(config, cfg); err != nil {
 		return nil, fmt.Errorf("recycle config: %w", err)
 	}
@@ -242,6 +247,9 @@ func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 			return nil
 		}
 		if fb := conf.ReviewFeedback.ForBlock(v.Context(), v.UnitKey()); len(fb.Rejections) > 0 || fb.Held {
+			return nil
+		}
+		if conf.Redraft.Redrafts(v.Context(), v.UnitKey()) {
 			return nil
 		}
 

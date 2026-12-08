@@ -264,3 +264,31 @@ func TestContextNavOverMCPIsTheHostAnswer(t *testing.T) {
 func mcpCall(name string, args map[string]any) *mcp.CallToolParams {
 	return &mcp.CallToolParams{Name: name, Arguments: args}
 }
+
+// A block with no term uses says why: either no term matched its text, or the
+// project's terms store holds no concept at all. The server answers alike
+// (bowrain/server TestContextNeighbours_ABlockPageListsTermsAddedAfterThePush).
+func TestContextNeighboursOfABlockSayWhyNoTermIsListed(t *testing.T) {
+	a, p, cmd := navFixture(t)
+	key := blockKeyOf(t, a, cmd, "docs/legacy.md", "Legacy")
+
+	ans, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: key}})
+	require.NoError(t, err)
+	terms := shelf(t, ans.Shelves, "uses_term")
+	assert.Empty(t, terms.Items)
+	assert.Empty(t, terms.Empty, "the store holds terms; none is in the heading")
+
+	db, err := a.ProjectDB(t.Context(), filepath.Dir(p.Recipe))
+	require.NoError(t, err)
+	concepts, err := db.Terms().Concepts(t.Context())
+	require.NoError(t, err)
+	require.NotEmpty(t, concepts)
+	for _, c := range concepts {
+		require.NoError(t, db.Terms().DeleteConcept(t.Context(), c.ID))
+	}
+	ans, err = a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: key}})
+	require.NoError(t, err)
+	terms = shelf(t, ans.Shelves, "uses_term")
+	assert.Empty(t, terms.Items)
+	assert.Equal(t, contextnav.EmptyNoTerms, terms.Empty, "a store with no concept is not a block with no match")
+}

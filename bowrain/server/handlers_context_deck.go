@@ -22,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -39,12 +40,14 @@ const (
 	deckCodeNotPending    = "not_pending"
 	deckCodeNotOffered    = "action_not_offered"
 	deckCodeRetireHeld    = "retire_needs_approval"
+	deckCodeEditHeld      = "edit_needs_approval"
 	deckCodeNoContextKey  = "no_context_key"
 	deckModePending       = "pending"
 	deckOutcomeAttested   = "attested"
 	deckOutcomeKept       = "kept"
 	deckOutcomeDropped    = "dropped"
 	deckOutcomeProposed   = "proposed"
+	deckOutcomeSuggested  = "suggested"
 	deckRetireOriginStart = "context-deck/retire/"
 )
 
@@ -82,15 +85,18 @@ type contextDeckDecideRequest struct {
 	// Action is keep, reject or later.
 	Action string `json:"action"`
 	Note   string `json:"note,omitempty"`
-	// Text is the reviewer's own wording for a kept term-translation card,
-	// in place of the proposed term.
+	// Text is the reviewer's own wording, sent with keep on a card that
+	// offers edit: the target term to add in place of the proposed one, or
+	// the replacement a suggested term rule is kept with.
 	Text string `json:"text,omitempty"`
 }
 
 // contextDeckDecideResponse is what a decision did.
 type contextDeckDecideResponse struct {
 	// Outcome is attested, kept (a suggestion kept and attested), dropped,
-	// proposed (a change set waits for review) or later.
+	// proposed (a change set waits for review), suggested (the reviewer's
+	// own wording waits for a second person under the workspace's
+	// separation-of-duties policy) or later.
 	Outcome     string `json:"outcome"`
 	ChangesetID string `json:"changeset_id,omitempty"`
 }
@@ -356,6 +362,9 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	if !slices.Contains(card.Actions, req.Action) {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: req.Action + " is not offered on this card", Code: deckCodeNotOffered})
 	}
+	if req.Text != "" && (req.Action != deckActionKeep || !slices.Contains(card.Actions, deckActionEdit)) {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "this card's wording cannot be edited", Code: deckCodeNotOffered})
+	}
 
 	if card.Kind == deckKindTermTranslation {
 		return s.decideTermTranslation(c, src, rv, cards, card, req)
@@ -423,7 +432,82 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		outcome = deckOutcomeKept
 		s.proposeAfterKeep(c, src, card.Item.ID)
 	}
+	if outcome == deckOutcomeKept && keepEdits(plan) && card.decides {
+		s.attestEdited(c, st, card, req.Note)
+	}
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
+}
+
+// sodMode is the workspace's separation-of-duties policy: off on a server
+// with no auth store, or for a workspace that stores no mode. A policy the
+// store cannot read is an error, never off, so a decision the policy would
+// hold back is refused rather than let through.
+func (s *Server) sodMode(c *echo.Context, wsID string) (platauth.SoDMode, error) {
+	if s.AuthStore == nil {
+		return platauth.SoDOff, nil
+	}
+	mode, err := s.AuthStore.GetSoDMode(c.Request().Context(), wsID)
+	if err != nil {
+		return "", fmt.Errorf("read the separation-of-duties policy of workspace %s: %w", wsID, err)
+	}
+	if mode == "" {
+		return platauth.SoDOff, nil
+	}
+	return mode, nil
+}
+
+// keepEdits reports whether plan keeps a suggestion with the reviewer's
+// wording: a keep that carries the edited rule as its subject.
+func keepEdits(plan []contextop.Record) bool {
+	return slices.ContainsFunc(plan, func(r contextop.Record) bool {
+		return r.Kind == contextop.KindKeep && r.Subject.Kind != ""
+	})
+}
+
+// attestEdited records the reviewer's attestation of a rule they kept with
+// their own wording, at the revision the keep gave it, so the rule is not
+// dealt again for the wording the reviewer just chose. A keep of a
+// candidate term attests the concept as it then reads in the same way
+// (keepCandidate). The keep stands when this fails: the rule then waits
+// for an attestation like any rule in force.
+func (s *Server) attestEdited(c *echo.Context, st *decideState, card contextDeckCard, note string) {
+	// An attestation is a person's: a tool or a claim never records one,
+	// which admission refuses as well.
+	if st.member.Tool != "" || st.member.Claim != "" {
+		return
+	}
+	ctx := c.Request().Context()
+	src, rv, err := s.deckRequest(c)
+	if err != nil {
+		c.Logger().Error("attest an edited rule: read the deck", "item", card.Item.ID, "error", err)
+		return
+	}
+	cards, err := s.pendingContext(ctx, src, rv)
+	if err != nil {
+		c.Logger().Error("attest an edited rule: deal the deck", "item", card.Item.ID, "error", err)
+		return
+	}
+	// The attestation rests on the card as it reads after the keep, judged
+	// afresh for this reader: it must still offer keep, on a basis of its
+	// own. The basis of the card the reviewer saw before the edit is never
+	// carried over.
+	fresh, ok := findCard(cards, card.Item)
+	if !ok || !slices.Contains(fresh.Actions, deckActionKeep) || fresh.Basis == "" {
+		return
+	}
+	attest := contextop.Record{
+		Project: src.key,
+		Actor:   st.reader,
+		Kind:    contextop.KindAttest,
+		Target:  card.Item.ID,
+		Note:    note,
+		Attest: &contextop.Attestation{
+			Item: fresh.Item, Revision: fresh.Revision, Verdict: contextop.VerdictKeep, Basis: fresh.Basis,
+		},
+	}
+	if _, err := s.recordPlan(ctx, st, []contextop.Record{attest}); err != nil {
+		c.Logger().Error("attest an edited rule", "item", card.Item.ID, "error", err)
+	}
 }
 
 // writesConcept reports whether action on card writes its concept: keeping
@@ -611,7 +695,31 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			target := st.byID[card.Item.ID]
 			keep := st.record(contextop.KindKeep, target)
 			keep.Scope = target.Scope
-			if !card.decides || st.member.Tool != "" || st.member.Claim != "" {
+			// The reviewer's wording is kept as an edit of the rule, as a keep
+			// in Decide records a name's form (keepPlan). The edit gives the
+			// rule a new revision, which attestEdited attests once the keep
+			// is recorded.
+			edited, changed := rulesview.EditSubject(target.Subject, req.Text, nil)
+			if changed {
+				keep.Subject = edited
+				// The wording is the reviewer's own, so the workspace's
+				// separation-of-duties policy decides who may keep it. Under
+				// block another person does: the keep is judged as from a
+				// reader without the permission that governs the rule, which
+				// admission keeps as a suggestion for a second person.
+				mode, err := s.sodMode(c, src.wsID)
+				if err != nil {
+					return nil, "", serverErr(c, err)
+				}
+				switch {
+				case mode == platauth.SoDBlock && !rv.solo:
+					st.member = st.member.without(governingPermission(target.Subject.Kind))
+					return []contextop.Record{keep}, deckOutcomeSuggested, nil
+				case mode == platauth.SoDWarn:
+					s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, mode, 1)
+				}
+			}
+			if changed || !card.decides || st.member.Tool != "" || st.member.Claim != "" {
 				// A reader who may not decide the card, a tool among them,
 				// keeps it as a suggestion (admission); an attestation is a
 				// person's who decides, so none is recorded.
@@ -626,11 +734,9 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 	// retired under the workspace's change-set policy: under block a second
 	// person has to approve it, which the ledger cannot stage yet.
 	if card.Status == string(contextop.StatusEstablished) {
-		mode := platauth.SoDOff
-		if s.AuthStore != nil {
-			if m, err := s.AuthStore.GetSoDMode(c.Request().Context(), src.wsID); err == nil {
-				mode = m
-			}
+		mode, err := s.sodMode(c, src.wsID)
+		if err != nil {
+			return nil, "", serverErr(c, err)
 		}
 		switch {
 		case mode == platauth.SoDBlock && !rv.solo:

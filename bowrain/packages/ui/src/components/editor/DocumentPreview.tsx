@@ -199,6 +199,7 @@ function ContentPreview({
   targetLocale,
   side,
   selectedBlockId,
+  revealBlockId,
   onBlockSelect,
   spacerHeight,
   onContentHeight,
@@ -210,6 +211,8 @@ function ContentPreview({
   targetLocale: string;
   side: "source" | "target" | "pseudo";
   selectedBlockId?: string;
+  /** A block to scroll into view once it is on the page. */
+  revealBlockId?: string;
   onBlockSelect: (blockId: string) => void;
   spacerHeight?: number;
   onContentHeight?: (h: number) => void;
@@ -267,6 +270,15 @@ function ContentPreview({
     report();
   }, [selectedBlockId, spacerHeight, onSpacerPosition, report, tree]);
 
+  // Scroll a block the surface opened the document at into view, once its
+  // element is on the page.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !revealBlockId) return;
+    const el = root.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(revealBlockId)}"]`);
+    el?.scrollIntoView?.({ block: "center" });
+  }, [revealBlockId, tree]);
+
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof ResizeObserver === "undefined") return;
@@ -304,6 +316,12 @@ interface DocumentPreviewProps {
   sourceLocale?: string;
   targetLocale: string;
   selectedBlockId?: string;
+  /**
+   * A block to open the document at, by its document key (blockKeyOf). The
+   * document scrolls to it and shows it selected, unless selectedBlockId
+   * names another.
+   */
+  focusBlockKey?: string;
   onBlockSelect: (blockId: string) => void;
   /**
    * Blocks the surface already holds — its in-progress edits. They overlay the
@@ -323,7 +341,8 @@ export function DocumentPreview({
   itemName,
   sourceLocale,
   targetLocale,
-  selectedBlockId,
+  selectedBlockId: selectedProp,
+  focusBlockKey,
   onBlockSelect,
   blocks = [],
   previewContentMode,
@@ -353,6 +372,10 @@ export function DocumentPreview({
   // The block ↔ document id translation for the blocks now on screen. Rebuilt
   // with them, because a document that changed is a document whose markers did.
   const blockIds = useMemo(() => idTranslation(contentBlocks), [contentBlocks]);
+  // A block named by its document key is selected once the document's blocks
+  // say which row it is.
+  const focusedId = focusBlockKey ? blockIds.toBlock.get(focusBlockKey) : undefined;
+  const selectedBlockId = selectedProp ?? focusedId;
   const blockIdsRef = useRef(blockIds);
   blockIdsRef.current = blockIds;
 
@@ -454,10 +477,12 @@ export function DocumentPreview({
       {
         type: "kat-select-block",
         blockId: blockIds.toDocument.get(selectedBlockId) ?? selectedBlockId,
+        // The block the document was opened at scrolls into view.
+        reveal: selectedBlockId === focusedId,
       },
       "*",
     );
-  }, [selectedBlockId, iframeReady, blockIds]);
+  }, [selectedBlockId, iframeReady, blockIds, focusedId]);
 
   // Tell the document who scrolls. Inline mode grows the frame to the content
   // and scrolls the surrounding page, so the document must not scroll too;
@@ -565,6 +590,7 @@ export function DocumentPreview({
           targetLocale={targetLocale}
           side={showPseudo ? "pseudo" : showTarget ? "target" : "source"}
           selectedBlockId={selectedBlockId}
+          revealBlockId={focusedId}
           onBlockSelect={onBlockSelect}
           spacerHeight={spacerHeight}
           onContentHeight={onContentHeight}

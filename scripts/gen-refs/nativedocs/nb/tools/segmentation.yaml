@@ -36,7 +36,7 @@ parameters:
     help: |
       Når dette er aktivert, segmenteres kildeteksten i hver blokk. Hvis verken kilde- eller
       målsegmentering er aktivert, segmenteres kildeteksten.
-    values: "`true` / `false` (standard `true`)"
+    values: "`true` / `false` (standard: `true`)"
   segment_target:
     description: Segmenter den eksisterende målteksten.
     help: |
@@ -65,7 +65,7 @@ parameters:
     description: Utelat etterfølgende blanktegn fra hvert segment.
     help: |
       Når dette er aktivert, faller blanktegn på slutten av et segment utenfor segmentets omfang.
-    values: "`true` / `false` (standard: `true`)"
+    values: "`true` / `false` (standard `true`)"
   renumber_codes:
     description: Nummerer ID-er for innebygde koder på nytt innenfor hvert segment i tospråklig utdata.
     help: |
@@ -94,12 +94,12 @@ parameters:
     description: Navn på lagret legitimasjon (`llm`-motoren).
     help: |
       Navnet på en legitimasjon som er lagret med `kapi credentials add`.
-    values: "tekststreng"
+    values: "streng"
   instruction:
     description: Veiledning for inndeling i bolker (`llm`-motoren).
     help: |
       Veiledning i fritekst som legges til forespørselen om oppdeling.
-    values: "streng"
+    values: "tekststreng"
   max_chunk_runes:
     description: Myk øvre grense for bolkstørrelse i tegn (`llm`-motoren).
     help: |

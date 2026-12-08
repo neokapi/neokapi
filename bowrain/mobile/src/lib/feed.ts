@@ -10,7 +10,7 @@ import {
   type FeedEntry,
   type FeedPage,
 } from "@neokapi/bowrain-client";
-import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
+import { useInfiniteQuery, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 
 import { useAuth } from "./auth";
@@ -37,6 +37,58 @@ export function useFeed(ws: string, project: string) {
     initialPageParam: "",
     getNextPageParam: (last: FeedPage) => last.next_cursor || undefined,
   });
+}
+
+/** One period of the feed, from `since` up to `until`, at these axis values. */
+export interface FeedPeriod {
+  since: string;
+  until: string;
+  coordinates?: Record<string, string>;
+}
+
+/** The query key of one period of a project's feed, under the feed's own. */
+export function periodFeedKey(ws: string, project: string, p: FeedPeriod) {
+  const coords = new URLSearchParams(
+    Object.entries(p.coordinates ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+  ).toString();
+  return [...feedKey(ws, project), "period", p.since, p.until, coords] as const;
+}
+
+/** One period of a project's feed, newest first, a page at a time. */
+export function usePeriodFeed(ws: string, project: string, p: FeedPeriod) {
+  const { client } = useAuth();
+  return useInfiniteQuery({
+    queryKey: periodFeedKey(ws, project, p),
+    queryFn: ({ pageParam, signal }) =>
+      client.with({ signal }).feed(ws, project, {
+        since: p.since,
+        until: p.until,
+        coordinates: p.coordinates,
+        limit: PAGE_SIZE,
+        cursor: pageParam || undefined,
+      }),
+    initialPageParam: "",
+    getNextPageParam: (last: FeedPage) => last.next_cursor || undefined,
+  });
+}
+
+/**
+ * An entry the device has read in any of the project's feeds: the whole feed
+ * or one period of it, so an entry opened from a period finds its detail.
+ */
+export function cachedEntry(
+  qc: QueryClient,
+  ws: string,
+  project: string,
+  id: string,
+): FeedEntry | undefined {
+  for (const [, data] of qc.getQueriesData<InfiniteData<FeedPage>>({
+    queryKey: feedKey(ws, project),
+  })) {
+    const found = entriesOf(data).find((e) => e.id === id);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /** Every entry the feed's pages hold. */

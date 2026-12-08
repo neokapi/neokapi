@@ -219,18 +219,67 @@ the correction is kept and the block waits for a second reviewer, which is
 still faster than a redraft. Corrections are sampled in quality review like
 any other decision.
 
+## Two paths through review
+
+The Review tab keeps context and content apart, with a segmented control at
+the top: **Context changes**, the first path and the default, and
+**Content**. Each segment carries the count waiting on it.
+
+A change to a rule, a term or the voice reaches every block it governs, so a
+context decision does more than any block decision (see [the review
+plan](review-by-leverage.md)). The Context changes path shows each followed
+project's plan rings, then each project's waiting changes as cards in a
+sideways pager, one card a screen wide (`GET /:ws/:id/context/deck`). A card
+answers three questions in order:
+
+- **What changes:** the term rule, term, proposed translation, voice rule or
+  note itself, drawn as the context deck draws it.
+- **Where it applies:** its point, the level (this project or every project),
+  the coordinates and any validity window.
+- **Impact:** for a suggested term rule, the blocks the rule reaches and the
+  approvals keeping it would send back for review, which the server measures
+  (`GET /:ws/:id/context/impact?kind=term_rule`); for a candidate term, the
+  blocks that use it. A note or a rule in force changes no text by itself.
+
+Drop, Edit and Keep sit at the card's foot, and each is shown only when the
+card's `actions` offers it. Drop asks first. Edit opens the wording (a
+suggested term rule's replacement, or a proposed target term) and Keep your
+wording sends a keep with `text`. A suggestion a tool recorded, or one the
+review gate demoted, is a card like any other. The project's header opens
+the full session (`context.tsx`) to swipe through the rest.
+
+The Content path lists the source approvals a push sent for review, then the
+languages waiting, as before.
+
+## Source and translation
+
+A review card shows the source above the translation by default. A compact
+control above the cards picks **Translation**, **Source** or **Both**, and the
+choice is kept on the device for each signed-in person (`lib/reading.ts`), so
+the context page follows it too; the context page falls back to the
+translation until the person chooses.
+
+The two sides never read alike. The source is in the muted ink and the sans
+face. The translation is in the translation token, the teal of the language
+axis (`--axis-language-foreground` in `packages/ui`), and the platform's
+serif face. Each side carries its language tag as a chip, the translation's
+tinted to match. The tokens read at 7.9:1 on the light card and 10.7:1 on
+the dark one. Every review card draws its runs through one component,
+`ReviewRuns`, so placeholders stay chips and a change to the run renderer is
+made in one place.
+
 ## The deck
 
-A language's deck opens on **pages**. A page is one component's strings, or
-the blocks of one document that belong to no component, listed with the
-translations waiting in it (`GET …/review-deck/:ref/pages`, below). Opening a
-page shows its container with the first waiting translation in view; the
-reviewer decides each unit in place, or approves every waiting one at once. A
-document page walks section by section: **Next section** opens the container
-of the next translation waiting in the document (`next_waiting` on the
-container). **Cards** is the other view, one tap away, for quick strings.
-Context items (terms, rules, coordinates) stay on cards in their own deck. A
-server without the pages route opens on cards.
+A language's deck opens on **cards**, a stack swiped or tapped to decide.
+**Pages** is the other view, one tap away. A page is one component's
+strings, or the blocks of one document that belong to no component, listed
+with the translations waiting in it (`GET …/review-deck/:ref/pages`, below).
+Opening a page shows its container with the first waiting translation in
+view; the reviewer decides each unit in place, or approves every waiting one
+at once. A document page walks section by section: **Next section** opens
+the container of the next translation waiting in the document
+(`next_waiting` on the container). The review plan's interface sample opens
+on pages, since it is a sample of them.
 
 The server orders the cards and returns them with a reason per card:
 
@@ -273,6 +322,31 @@ project's context items one card at a time from `GET /:ws/:id/context/deck`:
 voice rules, concepts, term rules and notes. Keep records an attestation of
 the revision the card shows; retire drops a rule or a note, and proposes a
 change set that deprecates a concept's terms.
+
+A card offers `edit` beside `keep` when the reviewer may change its wording
+as they keep it: a proposed target term, or a suggested term rule with a
+replacement. The decision is a keep that carries the wording in `text`
+(`POST /:ws/:id/context/deck/decide`). For a term rule the server records the
+keep with the rule edited to the new replacement, through the project's
+ledger and its admission, as Decide records a name's form. The wording is
+then the reviewer's own, so the workspace's separation-of-duties policy
+decides what happens next:
+
+- **block** (and the reviewer is not the workspace's sole owner): the keep
+  is judged as from a reader without the permission that governs the rule,
+  so admission keeps it as a suggestion, and the outcome is `suggested`.
+  Another person keeps it.
+- **warn:** the keep stands and the violation is recorded.
+- **off:** the keep stands.
+
+A policy the auth store cannot read refuses the decision with a server
+error, and nothing is recorded; it is never read as off.
+
+When the keep stands, the server deals the card again and attests the rule
+at the revision the keep gave it, on the basis the fresh card is judged on,
+so the rule is not dealt again. It attests only when the fresh card still
+offers keep on a basis, and never for a tool or a claim. Wording sent with a
+keep on a card that offers no edit is refused with `action_not_offered`.
 
 Candidate terms come first. A context scan that names a project
 (`project` on `POST /:ws/context-scans`) samples every collection, extracts
@@ -536,8 +610,8 @@ keeps its place while another is open.
 | Tab | What it shows | Where it reads it |
 | --- | --- | --- |
 | Home | workspaces, a workspace's projects, a project's languages with what each deck holds | `/workspaces`, `/:ws/projects`, `/:ws/:id/permissions`, the deck's counts |
-| Review | every language the person may review, across projects and workspaces, where anything waits, most waiting first | `GET /auth/me/review` (below) |
-| Explore | the map of the project the person last opened: its places (product and channel) sized by blocks and outlined by state, a "Needs a look" shelf, and a term search. Each thing opened gets a page: its card, the trail of places above it, and a shelf per kind of connection | `GET /:ws/:id/context/map`, `.../neighbours`, `.../similar`, `.../explain`, `GET /:ws/concepts?q=`, `GET /:ws/context/concepts/:cid/projects` |
+| Review | two paths: Context changes (the default), each project's waiting context changes as cards decided in place; and Content, every language the person may review, across projects and workspaces, where anything waits, most waiting first | `GET /auth/me/review` (below), `GET /:ws/:id/context/deck`, `GET /:ws/:id/context/impact` |
+| Explore | the map of the project the person last opened, grouped by any axis its files sit on ("Group by": brand, market, collection, file and the rest), its tiles sized by blocks and outlined by state. Tapping a value filters to it and groups by the next axis; the trail holds the filters. An ordered axis draws as a sequence, a range as bands, and a geo axis as tiles grouped under the places that contain them. A "Needs a look" shelf lists the slice's tiles that ask for one, and a term search finds terms. The lens chips lay the same filters out by terms (sized by blocks, outlined by breaks and suggestions, under their status), voice profiles (by blocks; findings, failing tone, suggestions), people (by decisions; waiting reviews and suggestions, agents and tools marked) or time (a strip of days or weeks stacked by kind; a period opens its feed). A measure the server could not answer reads as not answered. Each thing opened gets a page: its card, the trail of places above it, and a shelf per kind of connection; a voice profile's page lists the places it governs, its rules, findings, revisions and suggestions | `GET /:ws/:id/context/map?group_by=&where=`, `.../lens?lens=&where=`, `GET /:ws/:id/feed?since=&until=`, `.../neighbours`, `.../similar`, `.../explain`, `GET /:ws/concepts?q=`, `GET /:ws/context/concepts/:cid/projects` |
 | Activity | the feed of the project the person last opened; a button at the top picks another. A review entry opens on its decisions, with Undo on the reader's own; a push or a context change opens its own feed of everything it touched, with Open, More like this and Pin on each item | `GET /:ws/:id/feed`, `GET /:ws/:id/feed/:entry/decisions`, `GET /:ws/:id/feed/:entry/touched` |
 | Pinned | the team's pinned collections in the project the person last opened; a collection's items, Preview a change to a pinned term, Share, Rename and Delete | `GET`, `POST`, `PATCH` and `DELETE /:ws/:id/context/pinned`, `GET /:ws/:id/context/impact` |
 

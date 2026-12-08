@@ -59,8 +59,13 @@ func TestAzureOpenAIProviderChat(t *testing.T) {
 func TestAzureOpenAIProviderTranslate(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req openaiRequest
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		if assert.NotNil(t, req.ResponseFormat, "a single translation is held to the translation schema") {
+			assert.Equal(t, "json_schema", req.ResponseFormat.Type)
+		}
 		resp := openaiResponse{
-			Choices: []openaiChoice{{Message: openaiMessage{Content: "Bonjour"}}},
+			Choices: []openaiChoice{{Message: openaiMessage{Content: `{"translation":"Bonjour"}`}}},
 			Model:   "gpt-4o",
 		}
 		w.Header().Set("Content-Type", "application/json")

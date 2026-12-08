@@ -43,7 +43,6 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 	if err != nil {
 		return contextnav.Sources{}, done, err
 	}
-	a.AttachContextAssets(ctx, root, proj)
 	// The surface profiles and the allowance the context store holds, which
 	// the limits at a block's place read.
 	a.AttachContextAssets(ctx, root, proj)
@@ -60,10 +59,24 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 
 		SourceLocale: proj.Defaults.SourceLanguage,
 		Constraints:  contextnav.RecipeConstraints{Project: proj},
+		Coordinates:  contextnav.NewRecipeCoordinates(proj, ""),
+		Axes:         proj.AxisSpace(),
+		Voices:       navVoices{h: history},
+	}
+	// The project's terms store, read for a concept's label and status.
+	if w, werr := a.Projector(ctx, root); werr == nil {
+		if t := termsWriter(w); t != nil {
+			src.Concepts = t
+		}
 	}
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.
 		src.Blocks = db.BlocksAutocommit()
+		src.CoordinateIndex = db.Coordinates()
+		// The terms the graph's term uses are computed from.
+		if tb := projector.TermsView(db); tb != nil {
+			src.Terms = tb
+		}
 		if w := db.Work(); w != nil {
 			src.Decisions = ledgerIndex{work: w}
 			src.Approvals = ledgerTallies{work: w, proj: proj}
@@ -77,6 +90,10 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 		}
 		if g, gerr := a.ProjectGraph(ctx, root); gerr == nil {
 			src.Graph = g
+			src.TermUses = g
+		}
+		if w := db.Work(); w != nil {
+			src.DecisionTallies = ledgerIndex{work: w}
 		}
 		if vr, ok := projector.MemoryView(db).(memory.VersionReader); ok {
 			src.Versions = vr

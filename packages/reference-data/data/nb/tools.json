@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T18:52:05Z",
+  "generatedAt": "2026-12-07T19:15:03Z",
   "kind": "tool",
   "entries": [
     {
@@ -57,7 +57,7 @@
         "ui:groups": [
           {
             "id": "extract",
-            "label": "Uthenting",
+            "label": "Uttrekk",
             "fields": [
               "engine",
               "locale",
@@ -164,7 +164,7 @@
           "model": {
             "type": "string",
             "title": "Modell",
-            "description": "Navn på KI-modell"
+            "description": "KI-modellnavn"
           },
           "provider": {
             "type": "string",
@@ -402,7 +402,7 @@
               },
               {
                 "value": "demo",
-                "label": "Demo (illustrerende)"
+                "label": "Demo (illustrativ)"
               }
             ]
           }
@@ -689,7 +689,7 @@
           "model": {
             "type": "string",
             "title": "Modell",
-            "description": "KI-modellnavn"
+            "description": "Navn på KI-modell"
           },
           "profile_name": {
             "type": "string",
@@ -885,7 +885,7 @@
           },
           "apply_target": {
             "type": "boolean",
-            "title": "Bruk på måltekst",
+            "title": "Bruk på målteksten",
             "description": "Bruk på målteksten",
             "default": false
           },
@@ -1012,7 +1012,7 @@
           },
           "target_locale": {
             "type": "string",
-            "title": "Målspråkkode",
+            "title": "Målspråk og region",
             "description": "Målspråk som skal opprettes"
           }
         }
@@ -1357,7 +1357,7 @@
           "target_locale": {
             "type": "string",
             "title": "Mållokale",
-            "description": "Målspråk og region for behandling",
+            "description": "Målspråkets språk- og regioninnstilling for behandling",
             "ui:visible": {
               "field": "ApplyTarget",
               "empty": false
@@ -1483,7 +1483,7 @@
           },
           "apply_target": {
             "type": "boolean",
-            "title": "Bruk på målteksten",
+            "title": "Bruk på måltekst",
             "description": "Bruk på målteksten",
             "default": true
           },
@@ -1501,7 +1501,7 @@
           },
           "target_locale": {
             "type": "string",
-            "title": "Mållokale",
+            "title": "Målspråkkode",
             "description": "Målspråk og region for behandling",
             "ui:visible": {
               "field": "ApplyTarget",
@@ -1701,7 +1701,7 @@
               },
               {
                 "value": "demo",
-                "label": "Demo (illustrerende)"
+                "label": "Demo (illustrasjon)"
               }
             ]
           },
@@ -2508,7 +2508,7 @@
           "check_charset": {
             "description": "Rapporter tegn i målteksten som ikke finnes i en tegnkoding.",
             "help": "Rapporterer et funn når målteksten inneholder et tegn som tegnkodingen\nangitt av `charset` ikke kan representere.\n",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` / `false` (standardverdi `false`)"
           },
           "check_code_difference": {
             "description": "Kontroller at målteksten har de samme innebygde kodene som kildeteksten.",
@@ -2523,12 +2523,12 @@
           "check_double_spaces": {
             "description": "Se etter doble mellomrom i målteksten.",
             "help": "Rapporterer et funn når målteksten inneholder to påfølgende mellomrom.\n",
-            "values": "`true` / `false` (standard `true`)"
+            "values": "`true` / `false` (standardverdi `true`)"
           },
           "check_doubled_word": {
             "description": "Se etter ord som gjentas rett etter hverandre i målteksten.",
             "help": "Rapporterer et funn når samme ord forekommer to ganger på rad i målteksten,\nmed mindre ordet er oppført i `doubled_word_exceptions`.\n",
-            "values": "`true` / `false` (standard `true`)"
+            "values": "`true` / `false` (standardverdi `true`)"
           },
           "check_empty_source": {
             "description": "Rapporter en måltekst som ikke er tom når kildeteksten er tom.",
@@ -2538,7 +2538,7 @@
           "check_empty_target": {
             "description": "Marker som feil når oversettelsen er tom, men kildeteksten har innhold.",
             "help": "Underkjenner en blokk som har kildeinnhold og mangler måltekst eller har en tom måltekst. En\nblokk uten oversettelse på målspråket får denne kontrollen og ingen\nandre.\n",
-            "values": "`true` / `false` (standardverdi `true`)"
+            "values": "`true` / `false` (standard `true`)"
           },
           "check_leading_whitespace": {
             "description": "Kontroller om innledende blanktegn er ulike i kilde- og målteksten.",
@@ -2553,7 +2553,7 @@
           "check_max_words": {
             "description": "Rapporter en måltekst som overskrider et fastsatt antall ord.",
             "help": "Når dette er aktivert, rapporteres en måltekst med flere ord enn `max_words`.\n",
-            "values": "`true` / `false` (standard `false`)",
+            "values": "`true` / `false` (standardverdi `false`)",
             "dependsOn": [
               {
                 "property": "max_words",
@@ -2564,7 +2564,7 @@
           "check_min_char_length": {
             "description": "Rapporter måltekster som er kortere enn en angitt prosentandel av kildetekstens tegnlengde.",
             "help": "Aktiverer kontrollen av minste lengdeforhold med en modell for lang og kort\nkildetekst. Den påkrevde prosentandelen avhenger av om kildeteksten er over\neller under den nedre grenseverdien.\n",
-            "values": "`true` / `false` (standard `true`)"
+            "values": "`true` / `false` (standardverdi `true`)"
           },
           "check_patterns": {
             "description": "Kontroller at mønstre i kildeteksten har forventet tilsvarende innhold i målteksten.",
@@ -2574,12 +2574,12 @@
           "check_source_inconsistency": {
             "description": "Underkjenn en oversettelse som deles av ulike kildetekster.",
             "help": "Underkjenner en blokk hvis oversettelsen forekommer tidligere i kjøringen for en annen\nkildetekst, og oppgir de andre kildetekstene.\n",
-            "values": "`true` / `false` (standardverdi `false`)"
+            "values": "`true` / `false` (standard `false`)"
           },
           "check_span_constraints": {
             "description": "Kontroller brudd på begrensningene for tekstspenn som ikke kan slettes eller klones.",
             "help": "Markerer en blokk som feil hvis en inline-kode som ikke kan slettes, mangler i målteksten,\neller hvis en inline-kode som ikke kan klones, er duplisert i målteksten. Kontrollen\nbygger på begrensningene for hver kode i kildens tekstløp.\n",
-            "values": "`true` / `false` (standardverdi `true`)"
+            "values": "`true` / `false` (standard `true`)"
           },
           "check_target_inconsistency": {
             "description": "Marker en kildetekst som feil hvis den oversettes ulikt i løpet av kjøringen.",
@@ -2589,12 +2589,12 @@
           "check_target_same_as_source": {
             "description": "Rapporter en måltekst som er identisk med kildeteksten.",
             "help": "Rapporterer et funn når målteksten er lik kildeteksten og inneholder minst\nén bokstav eller ett siffer. Blokker som bare inneholder tall, styres av\n`target_same_as_source_with_numbers`.\n",
-            "values": "`true` / `false` (standard: `true`)"
+            "values": "`true` / `false` (standard `true`)"
           },
           "check_trailing_whitespace": {
             "description": "Kontroller om innledende og avsluttende blanktegn er ulike i kilde- og målteksten.",
             "help": "Rapporterer et funn når blanktegnene på slutten av målteksten avviker fra\nblanktegnene på slutten av kildeteksten.\n",
-            "values": "`true` / `false` (standardverdi `true`)"
+            "values": "`true` / `false` (standard: `true`)"
           },
           "checks": {
             "description": "Kvalitetsdimensjoner for KI-gjennomgangen (`ai`-modus).",
@@ -2638,7 +2638,7 @@
           "max_char_length_break": {
             "description": "Antall tegn som en kildetekst må overstige for å regnes som lang (maksimumskontroll).",
             "help": "En kildetekst som er lengre enn denne grensen, regnes som lang i kontrollen\nfor maksimalt lengdeforhold. En kortere kildetekst regnes som kort.\n",
-            "values": "heltall (standardverdi `20`)"
+            "values": "heltall (standard `20`)"
           },
           "max_words": {
             "description": "Maksimalt antall ord som er tillatt i en måltekst.",
@@ -2664,7 +2664,7 @@
           "min_char_length_break": {
             "description": "Tegnantallet som en kildetekst regnes som lang over (minimumskontroll).",
             "help": "En kildetekst som er lengre enn dette, regnes som lang i kontrollen av minste lengdeforhold;\nen kortere kildetekst regnes som kort.\n",
-            "values": "heltall (standard `20`)"
+            "values": "heltall (standardverdi `20`)"
           },
           "mode": {
             "description": "Hvordan oversettelsene skal kontrolleres.",
@@ -2695,7 +2695,7 @@
           "strict_code_order": {
             "description": "Rapporter koder som forekommer i en annen rekkefølge.",
             "help": "Når dette er aktivert og ingen forskjeller i antall er funnet, rapporteres målteksten\nhvis kodene i teksten kommer i en annen rekkefølge enn i kildeteksten.\n",
-            "values": "`true` / `false` (standardverdi `false`)",
+            "values": "`true` / `false` (standard: `false`)",
             "dependsOn": [
               {
                 "property": "check_code_difference",
@@ -3166,7 +3166,7 @@
           },
           "target_locale": {
             "type": "string",
-            "title": "Målspråk og region",
+            "title": "Mållokale",
             "description": "Målspråkvariant som skal fjernes (hvis feltet er tomt, fjernes alle mål)"
           },
           "text_unit_ids": {
@@ -3339,7 +3339,7 @@
               },
               {
                 "value": "demo",
-                "label": "Demo (illustrativ)"
+                "label": "Demo (illustrerende)"
               }
             ]
           }
@@ -3478,7 +3478,7 @@
           },
           "script_file": {
             "description": "Bane til en JavaScript-fil.",
-            "help": "Sti til en `.js`-fil som skal lastes inn og kjøres når `source` er `file`.\nPåkrevd i denne modusen.\n",
+            "help": "Sti til en `.js`-fil som skal lastes inn og kjøres når `source` er `file`.\nPåkrevd i denne modusen.",
             "values": "filbane",
             "dependsOn": [
               {
@@ -3624,22 +3624,22 @@
           "regex": {
             "description": "Behandle søkemønstre som regulære uttrykk.",
             "help": "Når dette er aktivert, kompileres hvert søkemønster som et regulært uttrykk.\nFlaggene nedenfor for store og små bokstaver, punktum og flerlinsjemodus gjelder da.\n",
-            "values": "`true` / `false` (standard `false`)"
+            "values": "`true` / `false` (standard: `false`)"
           },
           "replace_all": {
             "description": "Erstatt alle treff, ikke bare det første.",
             "help": "Når dette er aktivert, erstattes alle treff for et mønster. Når det er deaktivert,\nerstattes bare det første treffet i hver tekst.\n",
-            "values": "`true` / `false` (standard: `true`)"
+            "values": "`true` / `false` (standard `true`)"
           },
           "source": {
             "description": "Gjør erstatninger i kildeinnholdet.",
             "help": "Når dette er aktivert, kjøres søk og erstatt på blokkens kildetekst.",
-            "values": "`true` / `false` (standard: `false`)"
+            "values": "`true` / `false` (standard `false`)"
           },
           "target": {
             "description": "Utfør erstatninger i målteksten.",
             "help": "Når dette er aktivert, kjøres søk og erstatt på målteksten for den\nkonfigurerte språkinnstillingen.\n",
-            "values": "`true` / `false` (standard `true`)"
+            "values": "`true` / `false` (standard: `true`)"
           }
         },
         "limitations": [
@@ -3898,7 +3898,7 @@
           "credential": {
             "description": "Navn på lagret legitimasjon (`llm`-motoren).",
             "help": "Navnet på en legitimasjon som er lagret med `kapi credentials add`.\n",
-            "values": "tekststreng"
+            "values": "streng"
           },
           "engine": {
             "description": "Segmenteringsmotoren som skal kjøres.",
@@ -3908,7 +3908,7 @@
           "instruction": {
             "description": "Veiledning for inndeling i bolker (`llm`-motoren).",
             "help": "Veiledning i fritekst som legges til forespørselen om oppdeling.\n",
-            "values": "streng"
+            "values": "tekststreng"
           },
           "layer": {
             "description": "Navnet på overlegglaget som skal skrives.",
@@ -3948,7 +3948,7 @@
           "segment_source": {
             "description": "Segmenter kildeteksten.",
             "help": "Når dette er aktivert, segmenteres kildeteksten i hver blokk. Hvis verken kilde- eller\nmålsegmentering er aktivert, segmenteres kildeteksten.\n",
-            "values": "`true` / `false` (standard `true`)"
+            "values": "`true` / `false` (standard: `true`)"
           },
           "segment_target": {
             "description": "Segmenter den eksisterende målteksten.",
@@ -3968,7 +3968,7 @@
           "trim_trailing_whitespace": {
             "description": "Utelat etterfølgende blanktegn fra hvert segment.",
             "help": "Når dette er aktivert, faller blanktegn på slutten av et segment utenfor segmentets omfang.\n",
-            "values": "`true` / `false` (standard: `true`)"
+            "values": "`true` / `false` (standard `true`)"
           }
         },
         "limitations": [
@@ -4426,7 +4426,7 @@
               },
               {
                 "value": "demo",
-                "label": "Demo (illustrasjon)"
+                "label": "Demo (illustrerende)"
               }
             ],
             "ui:option-sets": [
@@ -4723,7 +4723,7 @@
         }
       },
       "doc": {
-        "overview": "Verktøyet **Voice Vocabulary Check** er en deterministisk kontroll basert på en stemmeprofil. Det søker etter forbudte termer, konkurrenttermer og forbudte stilmønstre i kildeteksten i hver blokk, uten modell eller nettverk. Forbudte termer og konkurrenttermer fører til at kontrollen feiler, med mindre regelen er merket som rådgivende. Da blir treffet bare rapportert. Hvis regelen angir en erstatning, følger den med funnet som et forslag. Termene matches som hele ord med Unicode-støtte, slik at `use` ikke gir treff i `user`. Stilmønstre matches som de regulære uttrykkene forfatteren har skrevet.\n\nNår prosjektet er knyttet til et termlager, kontrollerer verktøyet også termene der, i tillegg til listene i stemmeprofilen. En konkurrentterm eller en forbudt term fører til at kontrollen feiler, med mindre termen er merket som rådgivende. En utgått term blir bare rapportert. Det er en mildere behandling av en term som prosjektet selv brukte før en beslutning erstattet den. Alternativet hentes fra begrepet: den foretrukne termen på samme språk, eller erstatningen som er oppgitt i termens merknad. Oppslaget gjøres på blokkens eget språk. Hvis språkkoden angir en region, gjøres oppslaget også med språkkoden uten region. Slik gjelder en beslutning registrert som `en` også for et prosjekt som bruker `en-GB`.\n\nFunn og en samlet poengsum legges ved som en `voice`-annotering. Vertssystemet leverer stemmeprofilen og termlageret, ikke stegkonfigurasjonen. En oppskrift angir dette verktøyet som et steg (`kapi init` setter opp nettopp dette), og prosjektets `defaults.voice`-binding bestemmer hva verktøyet kontrollerer. Den frittstående kommandoen er `kapi check --profile`.\n\nKjør denne kontrollen før `voice-check`, som bruker en språkmodell til å vurdere teksten. Bruk regler til det de kan avgjøre.\n",
+        "overview": "Verktøyet **Voice Vocabulary Check** er en deterministisk kontroll basert på en stemmeprofil. Det søker etter forbudte termer, konkurrenttermer og forbudte stilmønstre i kildeteksten i hver blokk, uten modell eller nettverk. Forbudte termer og konkurrenttermer fører til at kontrollen feiler, med mindre regelen er merket som rådgivende. Da blir treffet bare rapportert. Hvis regelen angir en erstatning, følger den med funnet som et forslag. Termene matches som hele ord med Unicode-støtte, slik at `use` ikke gir treff i `user`. Stilmønstre matches som de regulære uttrykkene forfatteren har skrevet.\n\nNår prosjektet er knyttet til et termlager, kontrollerer verktøyet også termene der, i tillegg til listene i stemmeprofilen. En konkurrentterm eller en forbudt term fører til at kontrollen feiler, med mindre termen er merket som rådgivende. En utgått term blir bare rapportert. Det er en mildere behandling av en term som prosjektet selv brukte før en beslutning erstattet den. Alternativet hentes fra begrepet: den foretrukne termen på samme språk, eller erstatningen som er oppgitt i termens merknad. Oppslaget gjøres på blokkens eget språk. Hvis språkkoden angir en region, gjøres oppslaget også med språkkoden uten region. Slik gjelder en beslutning registrert som `en` også for et prosjekt som bruker `en-GB`.\n\nFunn og en samlet poengsum legges ved som en `voice`-annotering. Vertssystemet leverer stemmeprofilen og termlageret, ikke stegkonfigurasjonen. En oppskrift angir dette verktøyet som et steg (`kapi init` setter opp nettopp dette), og prosjektets `defaults.voice`-binding bestemmer hva verktøyet kontrollerer. Den frittstående kommandoen er `kapi check --profile`.\n\nKjør denne kontrollen før `voice-check`, som bruker en språkmodell til å vurdere teksten. Bruk regler til det de kan avgjøre.",
         "limitations": [
           "Stemmeprofilen og termlageret leveres programmatisk. Ingen av dem er skjemaparametere.",
           "Sammenligningen er leksikalsk, gjelder hele ord og skiller ikke mellom store og små bokstaver. Den tar ikke hensyn til bøyning eller morfologi.",
@@ -4856,7 +4856,7 @@
           "target_locale": {
             "type": "string",
             "title": "Målspråk og region",
-            "description": "Målspråkets språk- og regioninnstilling for behandling"
+            "description": "Målspråk og region for behandling"
           },
           "trim_leading": {
             "type": "boolean",
@@ -4888,7 +4888,7 @@
           "correct_full_stop": {
             "description": "Korriger blanktegn etter punktum.",
             "help": "Når dette er aktivert, fjernes blanktegn etter et punktum (ASCII `.` eller punktum i full bredde\n`．`), basert på hvilke typer blanktegn som er inkludert.\n",
-            "values": "`true` / `false` (standard `true`)"
+            "values": "`true` / `false` (standard: `true`)"
           },
           "correct_question": {
             "description": "Korriger blanktegn etter spørsmålstegn.",
@@ -4903,7 +4903,7 @@
           "include_vertical_ws": {
             "description": "Inkluder vertikale blanktegn i korrigeringer.",
             "help": "Når dette er aktivert, kan vertikale blanktegn (linjeskift og vognretur)\nfjernes etter skilletegn.\n",
-            "values": "`true` / `false` (standard: `true`)"
+            "values": "`true` / `false` (standard `true`)"
           },
           "match_source_whitespace": {
             "description": "Kopier blanktegnene i starten og slutten av kildeteksten til målteksten.",

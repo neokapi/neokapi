@@ -50,6 +50,7 @@ export {
     ContextGovernsResult,
     ContextItemDTO,
     ContextLivesResult,
+    ContextMapRequest,
     ContextOptionDTO,
     ContextPointDTO,
     ContextRelatesResult,

@@ -91,7 +91,9 @@ func (s *Server) materializeWorkspaceLogs(ctx context.Context, wsID string) {
 	if slug := s.workspaceSlug(ctx, "", wsID); slug != "" {
 		tb, rec, ok, err := s.workspaceTermsLog(ctx, slug)
 		if err == nil && ok {
-			err = rec.MaterializeStore(ctx, tb)
+			if err = rec.MaterializeStore(ctx, tb); err == nil {
+				s.touchTermsGraph(wsID)
+			}
 		}
 		if err != nil {
 			slog.ErrorContext(ctx, "bring the workspace's terms to its projects' logs", "workspace", wsID, "error", err)

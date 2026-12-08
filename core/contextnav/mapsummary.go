@@ -36,6 +36,9 @@ const (
 	MapByDocument MapBy = "document"
 	// MapByKind is one tile per block kind at a point.
 	MapByKind MapBy = "kind"
+	// MapByAxis is a slice: one tile per value of the axis the request
+	// groups by.
+	MapByAxis MapBy = "axis"
 )
 
 // MapRequest asks for the project map, or a zoom into one point.
@@ -46,7 +49,17 @@ type MapRequest struct {
 	Zoom  bool
 	// By groups a zoomed point; it defaults to MapByDocument.
 	By MapBy
+	// GroupBy asks for a slice instead: one tile per value of this axis (any
+	// axis the project's files sit on), or per collection or file
+	// (GroupCollection, GroupFile). Point, Zoom and By are then ignored.
+	GroupBy string
+	// Where keeps the files whose coordinates sit within every filter. A
+	// filter alone slices by collection.
+	Where []AxisFilter
 }
+
+// Slice reports whether the request asks for a slice (mapSlice).
+func (r MapRequest) Slice() bool { return r.GroupBy != "" || len(r.Where) > 0 }
 
 // Health is how a tile's content stands. A nil measure is one the venue could
 // not answer, which MapSummary.Unavailable explains; zero is an answer.
@@ -56,6 +69,10 @@ type Health struct {
 	// OverLimit counts the blocks whose source runs past a limit (a hard
 	// limit or the surface's guidance), as the venue last checked them.
 	OverLimit *int `json:"over_limit,omitempty"`
+	// Settled counts the translatable blocks of the files in a slice's tile
+	// that have nothing stale, awaiting review or over a limit. Only a slice
+	// reports it.
+	Settled *int `json:"settled,omitempty"`
 }
 
 // Tile is one cell of the map: a point, a file or a kind, its size and its
@@ -68,10 +85,19 @@ type Tile struct {
 	Blocks       int    `json:"blocks"`
 	Translatable int    `json:"translatable"`
 	Health       Health `json:"health"`
+	// Value is the tile's value on the axis a slice groups by: the axis
+	// value, the collection or the file. Empty is the files that sit on no
+	// value of the axis.
+	Value string `json:"value,omitempty"`
+	// Files is how many files a slice's tile holds.
+	Files int `json:"files,omitempty"`
+	// Place describes a geo axis value.
+	Place *TilePlace `json:"place,omitempty"`
 }
 
-// MapSummary is the project's content laid out on its points, or one point's
-// content laid out by file or kind.
+// MapSummary is the project's content laid out on its points, one point's
+// content laid out by file or kind, or a slice of its files grouped by an
+// axis.
 type MapSummary struct {
 	By    MapBy  `json:"by"`
 	Point string `json:"point,omitempty"`
@@ -83,6 +109,18 @@ type MapSummary struct {
 	// why.
 	Unavailable []string `json:"unavailable"`
 	Notes       []string `json:"notes"`
+
+	// GroupBy is the axis a slice groups by, and Axis how the project holds
+	// it.
+	GroupBy string   `json:"group_by,omitempty"`
+	Axis    *MapAxis `json:"axis,omitempty"`
+	// Where is the filters the slice applied.
+	Where []AxisFilter `json:"where,omitempty"`
+	// Axes is every axis the slice can be grouped by next, coarse to fine,
+	// with collection and file last.
+	Axes []MapAxis `json:"axes,omitempty"`
+	// Files is how many files the slice holds.
+	Files int `json:"files,omitempty"`
 }
 
 // MapSummaryOf answers how a project's content sits on its points.
@@ -125,6 +163,9 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 			fmt.Sprintf("over_limit: %s does not record a check per file.", src.venue()))
 	}
 
+	if req.Slice() {
+		return ans, mapSlice(ctx, src, cat, req, health, over, ans)
+	}
 	if !req.Zoom {
 		return ans, mapPoints(ctx, src, cat, health, over, ans)
 	}
@@ -179,7 +220,7 @@ func MapSummaryOf(ctx context.Context, src Sources, req MapRequest) (*MapSummary
 			ans.Notes = append(ans.Notes, "Health is graded per file; group by document to see it.")
 		}
 	default:
-		return nil, fmt.Errorf("contextnav: a point groups by document or kind, not %q", by)
+		return nil, badRequest("contextnav: a point groups by document or kind, not %q", by)
 	}
 	sortTiles(ans)
 	return ans, nil

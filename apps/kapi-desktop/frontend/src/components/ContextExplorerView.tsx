@@ -1,8 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge, PageContainer, PageHeader } from "@neokapi/ui-primitives";
-import { ContextExplorer, ScopeProvider } from "@neokapi/context-explorer";
-import type { ContextDataSource, Dimension } from "@neokapi/context-explorer";
+import { ContextExplorer, ExploreMap, ScopeProvider } from "@neokapi/context-explorer";
+import type {
+  ContextDataSource,
+  Dimension,
+  RelationSubject,
+  SliceState,
+} from "@neokapi/context-explorer";
 import { t } from "@neokapi/i18n-react/runtime";
 import { createLocalContextSource } from "../lib/localContextSource";
 import type { ContextPin } from "./ContextHub";
@@ -39,7 +44,9 @@ export interface ContextExplorerViewProps {
  * The same component set Bowrain renders across a workspace, with the
  * dimensions pinned to this tab: a desktop project is one project on one
  * stream, so the ladder starts at its collections and the panes state the
- * project reach of what they can see.
+ * project reach of what they can see. The project map sits above the panes:
+ * the project's files grouped by any axis they sit on, through the host's map
+ * summary. A file tapped on it moves the panes to that file.
  */
 export function ContextExplorerView({
   tabID,
@@ -49,6 +56,10 @@ export function ContextExplorerView({
   pin,
 }: ContextExplorerViewProps) {
   const client = useMemo(() => source ?? createLocalContextSource(tabID), [source, tabID]);
+  // The map's slice, kept while the reader moves between files.
+  const [slice, setSlice] = useState<SliceState>({ where: [] });
+  // The file opened from the map, which moves the panes below it.
+  const [opened, setOpened] = useState<string | undefined>();
   // The stream comes from the project's own venue binding; a project that names
   // none is on the framework's default. Pinning a literal here would make every
   // project read as `main` whether or not it is.
@@ -62,11 +73,14 @@ export function ContextExplorerView({
       project: projectName || "project",
       stream: stream ?? server.data?.stream ?? DEFAULT_STREAM,
       coordinate: pin?.coordinate,
-      collection: pin?.collection,
-      path: pin?.path,
+      collection: opened ? undefined : pin?.collection,
+      path: opened ?? pin?.path,
     }),
-    [projectName, stream, server.data?.stream, pin?.coordinate, pin?.collection, pin?.path],
+    [projectName, stream, server.data?.stream, pin?.coordinate, pin?.collection, pin?.path, opened],
   );
+  const openFromMap = (ref: RelationSubject) => {
+    if (ref.kind === "document") setOpened(ref.id);
+  };
 
   return (
     <PageContainer width="full">
@@ -92,8 +106,20 @@ export function ContextExplorerView({
             )}
           </div>
         )}
-        <ScopeProvider source={client} pinned={PINNED} scope={scope}>
-          <ContextExplorer className="mt-4" />
+        {client.map && (
+          <ExploreMap
+            key={tabID}
+            className="mt-4"
+            source={client}
+            project={projectName || "project"}
+            slice={slice}
+            onSlice={setSlice}
+            onOpen={openFromMap}
+          />
+        )}
+        {/* The provider takes its tuple once, so a file opened from the map starts it again. */}
+        <ScopeProvider key={opened ?? ""} source={client} pinned={PINNED} scope={scope}>
+          <ContextExplorer className="mt-6" />
         </ScopeProvider>
       </div>
     </PageContainer>

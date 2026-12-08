@@ -289,7 +289,10 @@ labelled nodes and labelled, optionally time-bounded edges.
 scheme and the constructors). `host.MaterializeContextGraphInDB` writes it on
 the convergence path, after extraction commits, from the block cache, the terms
 store, the decision ledger and the recipe. It is a derived copy: each pass
-clears and rebuilds its own project's subgraph.
+clears and rebuilds its own project's subgraph. The server rebuilds a project's
+subgraph after each push that changes its content, and rebuilds every project
+of a workspace after the workspace's terms change, because the `uses_term`
+edges depend on both.
 
 Node ids carry their scope (`<label>:<workspace>/<project>/<stream>:<local>`).
 **Vocabulary nodes** (concepts, coordinates) drop the instance dimensions, so

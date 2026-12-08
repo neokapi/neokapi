@@ -97,7 +97,14 @@ func TestOnboarding_DisplayNameBecomesTheUsersName(t *testing.T) {
 
 func TestFeedEntryOf_NamesAndViewer(t *testing.T) {
 	h := newPeopleHarness(t)
-	names := h.srv.feedMemberNames(t.Context())
+	h.store.addWorkspace(&platauth.Workspace{ID: "w-team", Slug: "team"}, "u-new")
+	require.NoError(t, h.store.AddMember(t.Context(), "w-team", "u-sam", platauth.RoleMember))
+	h.store.users["u-outsider"] = &platauth.User{ID: "u-outsider", Name: "Olive Outsider"}
+	names := h.srv.feedMemberNames(t.Context(), "w-team")
+
+	outsider := feedEntryOf(&bstore.Activity{ActorID: "u-outsider"}, names, "u-new")
+	assert.NotEqual(t, "Olive Outsider", outsider.Actor.Name, "a user from outside the workspace is never named")
+	assert.Empty(t, names("u-outsider"))
 
 	other := feedEntryOf(&bstore.Activity{ActorID: "u-sam", ActorName: "sam.k@example.test"}, names, "u-new")
 	assert.Equal(t, "sam", other.Actor.Name, "the current shown name replaces what the row recorded")

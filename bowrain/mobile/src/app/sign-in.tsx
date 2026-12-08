@@ -1,9 +1,10 @@
 // Sign in to a Bowrain server. The server sends the browser to the
 // workspace's identity provider and back to the app. The server is the
 // build's default; the cog opens the sheet that chooses another. With a
-// session, the screen leads to the workspaces.
+// session, the screen leads to the workspaces, or to the page of a link that
+// arrived before sign-in.
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Redirect, router } from "expo-router";
+import { Redirect, router, type Href } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Image, Platform, Pressable, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { useCSSVariable } from "uniwind";
 
 import { SafeAreaView } from "../components/SafeArea";
 import { useAuth } from "../lib/auth";
+import { heldLink } from "../lib/exploreLink";
 import { serverHost, useServerChoice } from "../lib/serverChoice";
 
 const mark = require("../../assets/images/splash-icon.png") as number;
@@ -56,7 +58,8 @@ export default function SignIn() {
     }
   };
 
-  if (session) return <Redirect href="/workspaces" />;
+  // A link that arrived signed out opens now; otherwise the workspaces.
+  if (session) return <Redirect href={(heldLink() ?? "/workspaces") as Href} />;
 
   return (
     <View className="bg-background flex-1">

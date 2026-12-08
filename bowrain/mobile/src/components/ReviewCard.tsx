@@ -1,6 +1,7 @@
-// One block's translation as a card in the deck: the language and group as
-// chips, the product and surface the text ships on, the source above the
-// translation with codes as chips, why the card needs a closer look, and what
+// One block's translation as a card in the deck: the group as a chip, the
+// product and surface the text ships on, the source above the translation
+// (or either side alone, as the person reads), each with its language and
+// with codes as chips, why the card needs a closer look, and what
 // the server says about it. The footer names the file and key, and opens the
 // details sheet.
 import type { DeckCard } from "@neokapi/bowrain-client";
@@ -9,7 +10,8 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
-import { RunText } from "./RunText";
+import { ReviewRuns } from "./ReviewRuns";
+import type { Reading } from "../lib/reading";
 import { fileName } from "../lib/where";
 
 /** The reason codes a card's reason line words; another code shows nothing. */
@@ -48,9 +50,12 @@ export function ReviewCard({
   where,
   onDetails,
   onWhy,
+  reading = "both",
 }: {
   card: DeckCard;
   sourceLanguage: string;
+  /** Which side to show: the source above the translation by default. */
+  reading?: Reading;
   /** The product and surface the text ships on, such as ["Neokapi", "Desktop"]. */
   where?: string[];
   /** Opens the details sheet; without it the footer is plain text. */
@@ -82,12 +87,6 @@ export function ReviewCard({
       ) : null}
     </>
   );
-  const languages = sourceLanguage
-    ? t("card.languages", {
-        source: sourceLanguage.toUpperCase(),
-        target: card.locale.toUpperCase(),
-      })
-    : card.locale.toUpperCase();
   const group = card.group === "fast" || card.group === "closer" ? card.group : null;
   return (
     <View
@@ -96,7 +95,6 @@ export function ReviewCard({
       style={{ boxShadow: CARD_SHADOW }}
     >
       <View className="flex-row flex-wrap items-center gap-2 px-5 pt-5">
-        <Tag label={languages} testID="card-languages" accent />
         {group ? <Tag label={t(`card.group.${group}`)} testID="card-group" /> : null}
         {card.preReview ? (
           <Tag label={t("card.preReview", { score: card.preReview.score })} />
@@ -113,25 +111,27 @@ export function ReviewCard({
       ) : null}
 
       <ScrollView contentContainerClassName="gap-5 p-5">
-        <View className="gap-2">
-          <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            {t("card.source")}
-          </Text>
-          <RunText runs={card.source} size="lg" muted testID="card-source" />
-        </View>
+        {reading !== "translation" ? (
+          <ReviewRuns
+            runs={card.source}
+            side="source"
+            locale={sourceLanguage || undefined}
+            size={reading === "source" ? "xl" : "lg"}
+            testID="card-source"
+          />
+        ) : null}
 
-        <View className="bg-border h-px" />
+        {reading === "both" ? <View className="bg-border h-px" /> : null}
 
-        <View className="gap-2">
-          <Text className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            {t("card.translation")}
-          </Text>
-          {card.target.length > 0 ? (
-            <RunText runs={card.target} size="xl" testID="card-target" />
-          ) : (
-            <Text className="text-muted-foreground text-lg italic">{t("card.noTranslation")}</Text>
-          )}
-        </View>
+        {reading !== "source" ? (
+          <ReviewRuns
+            runs={card.target}
+            side="translation"
+            locale={card.locale}
+            size="xl"
+            testID="card-target"
+          />
+        ) : null}
 
         <View className="gap-2">
           {why ? (

@@ -19,7 +19,7 @@
           "description": "Bruk på kildetekst"
         },
         "apply_target": {
-          "title": "Bruk på måltekst",
+          "title": "Bruk på målteksten",
           "description": "Bruk på målteksten"
         },
         "mode": {
@@ -56,7 +56,7 @@
           "description": "Overskriv målteksten hvis den allerede finnes"
         },
         "target_locale": {
-          "title": "Målspråkkode",
+          "title": "Målspråk og region",
           "description": "Målspråk som skal opprettes"
         }
       }
@@ -136,7 +136,7 @@
         },
         "model": {
           "title": "Modell",
-          "description": "Navn på KI-modell"
+          "description": "KI-modellnavn"
         },
         "provider": {
           "title": "KI-leverandør",
@@ -168,7 +168,7 @@
       },
       "groups": {
         "extract": {
-          "label": "Uthenting"
+          "label": "Uttrekk"
         },
         "llm": {
           "label": "LLM (KI-leverandør)"
@@ -204,7 +204,7 @@
         },
         "target_locale": {
           "title": "Mållokale",
-          "description": "Målspråk og region for behandling"
+          "description": "Målspråkets språk- og regioninnstilling for behandling"
         },
         "timeout": {
           "title": "Tidsavbrudd",
@@ -221,7 +221,7 @@
           "description": "Bruk på kildeteksten"
         },
         "apply_target": {
-          "title": "Bruk på målteksten",
+          "title": "Bruk på måltekst",
           "description": "Bruk på målteksten"
         },
         "include_non_translatable": {
@@ -233,7 +233,7 @@
           "description": "Erstatt innebygde koder for linjeskift med mellomrom i stedet for å fjerne dem helt"
         },
         "target_locale": {
-          "title": "Mållokale",
+          "title": "Målspråkkode",
           "description": "Målspråk og region for behandling"
         }
       }
@@ -269,7 +269,7 @@
               "label": "Claude Code"
             },
             "demo": {
-              "label": "Demo (illustrerende)"
+              "label": "Demo (illustrasjon)"
             },
             "gemini": {
               "label": "Gemini"
@@ -640,7 +640,7 @@
           "description": "Fjern hele blokken hvis den ikke har noen måltekster igjen etter fjerningen"
         },
         "target_locale": {
-          "title": "Målspråk og region",
+          "title": "Mållokale",
           "description": "Målspråkvariant som skal fjernes (hvis feltet er tomt, fjernes alle mål)"
         },
         "text_unit_ids": {
@@ -676,7 +676,7 @@
               "label": "Claude Code"
             },
             "demo": {
-              "label": "Demo (illustrativ)"
+              "label": "Demo (illustrerende)"
             },
             "gemini": {
               "label": "Gemini"
@@ -912,7 +912,7 @@
               "label": "Claude Code"
             },
             "demo": {
-              "label": "Demo (illustrerende)"
+              "label": "Demo (illustrativ)"
             },
             "gemini": {
               "label": "Gemini"
@@ -1014,7 +1014,7 @@
               "label": "Claude Code"
             },
             "demo": {
-              "label": "Demo (illustrasjon)"
+              "label": "Demo (illustrerende)"
             },
             "gemini": {
               "label": "Gemini"
@@ -1149,7 +1149,7 @@
         },
         "model": {
           "title": "Modell",
-          "description": "KI-modellnavn"
+          "description": "Navn på KI-modell"
         },
         "profile_name": {
           "title": "Profilnavn",
@@ -1235,7 +1235,7 @@
         },
         "target_locale": {
           "title": "Målspråk og region",
-          "description": "Målspråkets språk- og regioninnstilling for behandling"
+          "description": "Målspråk og region for behandling"
         },
         "trim_leading": {
           "title": "Fjern innledende blanktegn",
@@ -1288,7 +1288,7 @@
       ],
       "properties": {
         "extract_comments": {
-          "title": "Hent ut kommentarer som merknader",
+          "title": "Trekk ut kommentarer som merknader",
           "description": "Legg til en XML-kommentar som står rett foran en oppføring, som et oversetternotat på den genererte blokken. Kommentarer bevares alltid ordrett ved innlesing og utskriving, uavhengig av denne innstillingen."
         },
         "extract_non_translatable_content": {
@@ -1320,7 +1320,7 @@
       ],
       "properties": {
         "extract_comments": {
-          "title": "Trekk ut kommentarer som merknader",
+          "title": "Hent ut kommentarer som merknader",
           "description": "Ta med en \/* ... *\/- eller \/\/ ...-kommentar foran en .strings-oppføring som en oversettermerknad på blokken som opprettes."
         },
         "protect_placeholders": {
@@ -1420,7 +1420,7 @@
     },
     "csv": {
       "displayName": "CSV",
-      "description": "Konfigurasjon for lesing og skriving av CSV\/TSV-formatet",
+      "description": "Konfigurasjon for lesing og skriving av CSV-\/TSV-formatet",
       "family": "data-config",
       "extensions": [
         ".csv"
@@ -1431,7 +1431,7 @@
       "properties": {
         "code_finder_rules": {
           "title": "Regler for kodesøk",
-          "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som kan oversettes"
+          "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som skal oversettes"
         },
         "column_names_row": {
           "title": "Rad med kolonnenavn",
@@ -1447,7 +1447,7 @@
         },
         "extract_non_translatable_content": {
           "title": "Trekk ut innhold som ikke skal oversettes",
-          "description": "Hvis aktivert (standard), trekkes ikke-oversettbart kontekstinnhold, som innledende rader og celler i ikke-oversettbare kolonner, ut som innholdsblokker i stedet for å beholdes som ugjennomsiktige data. Blokkene er synlige ved innlesing og for språkmodeller, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet som vanlige datadeler."
+          "description": "Hvis aktivert (standard), trekkes kontekstuelt innhold som ikke skal oversettes, for eksempel innledende rader og celler i kolonner som ikke skal oversettes, ut som innholdsblokker i stedet for ugjennomsiktige data. Blokkene er synlige for innlesing og LLM-er, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet som vanlige datadeler."
         },
         "has_header": {
           "title": "Har overskriftsrad",
@@ -1459,22 +1459,22 @@
         },
         "separator": {
           "title": "Feltskilletegn",
-          "description": "Tegn som skiller felter (komma for CSV, tabulator for TSV)"
+          "description": "Feltavgrensningstegn (komma for CSV, tabulator for TSV)"
         },
         "text_qualifier": {
-          "title": "Tekstavgrenser",
+          "title": "Tekstavgrensningstegn",
           "description": "Tegn som brukes til å omslutte feltverdier som inneholder skilletegn eller linjeskift"
         },
         "translatable_columns": {
           "title": "Oversettbare kolonner",
-          "description": "Kolonneindekser (0-basert) som skal trekkes ut som innhold som kan oversettes. Hvis feltet er tomt, kan alle kolonner oversettes."
+          "description": "Kolonneindekser (fra 0) som skal trekkes ut som oversettbart innhold. Hvis listen er tom, er alle kolonner oversettbare."
         },
         "trim_values": {
-          "title": "Fjern innledende og avsluttende blanktegn fra verdier",
+          "title": "Fjern innledende og avsluttende mellomrom fra verdier",
           "description": "Hvis aktivert, fjernes innledende og etterfølgende blanktegn fra celleverdier"
         },
         "use_code_finder": {
-          "title": "Aktiver gjenkjenning av innebygde koder",
+          "title": "Aktiver gjenkjenning av innebygd kode",
           "description": "Aktiver gjenkjenning av innebygde koder basert på regulære uttrykk i celleverdier"
         },
         "values_start_row": {
@@ -1557,13 +1557,13 @@
       ],
       "properties": {
         "extract_non_translatable_content": {
-          "title": "Hent ut ikke-oversettbart innhold",
+          "title": "Trekk ut innhold som ikke skal oversettes",
           "description": "Hvis satt til true (standard), vises kontekstinnhold som ikke skal oversettes, som ordrette kodeoppføringer (<pre>\/<code>\/<kbd>\/<samp>), som innholdsblokker i reserveekstraktoren for direkte XHTML. Blokkene er synlige ved innlesing og for LLM-er, men hoppes over ved maskinoversettelse. Hvis dette er deaktivert, beholdes innholdet i skjelettet."
         }
       },
       "groups": {
         "extraction": {
-          "label": "Uthenting av innhold"
+          "label": "Uttrekk av innhold"
         }
       }
     },
@@ -1591,7 +1591,7 @@
         },
         "code_finder_rules": {
           "title": "Regler for kodesøk",
-          "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som kan oversettes"
+          "description": "Regex-mønstre som samsvarer med innebygde koder i oversettbar tekst"
         },
         "elements": {
           "title": "Elementregler",
@@ -1612,7 +1612,7 @@
           }
         },
         "use_code_finder": {
-          "title": "Aktiver deteksjon av innebygde koder",
+          "title": "Aktiver gjenkjenning av innfelte koder",
           "description": "Aktiver regex-basert gjenkjenning av innebygde koder (plassholdere, variabler, tagger) i tekst som skal oversettes"
         }
       },
@@ -1621,7 +1621,7 @@
           "label": "Uttrekksregler"
         },
         "inlineCodes": {
-          "label": "Innebygde koder"
+          "label": "Innfelt kode"
         },
         "parser": {
           "label": "Innstillinger for parser"
@@ -1827,15 +1827,15 @@
       "properties": {
         "code_finder_rules": {
           "title": "Kodefinnerregler",
-          "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som skal oversettes"
+          "description": "Regulære uttrykk som samsvarer med innebygde koder i oversettbar tekst"
         },
         "extract_non_translatable_content": {
-          "title": "Trekk ut innhold som ikke kan oversettes",
+          "title": "Trekk ut innhold som ikke skal oversettes",
           "description": "Hvis aktivert (standard), trekkes kontekstuelt innhold som ikke skal oversettes, for eksempel kodeblokker, ut som innholdsblokker i stedet for å skjules i skjelettet. Blokkene er synlige for innlesing og LLM-er, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet i skjelettet."
         },
         "front_matter_keys": {
           "title": "Nøkler i front matter",
-          "description": "Nøkler i innledende metadata som skal trekkes ut når translate_front_matter er aktivert (tom = alle skalarverdier). Angi nøklene som inneholder tekst, f.eks. title og description."
+          "description": "Nøkler i front matter som skal trekkes ut når translate_front_matter er aktivert (tomt = alle skalarverdier). Angi nøkler som inneholder løpende tekst, for eksempel title og description."
         },
         "subfilter": {
           "title": "HTML-underfilter",
@@ -1851,32 +1851,32 @@
         },
         "translate_front_matter": {
           "title": "Oversett YAML-metadata i dokumenthodet",
-          "description": "Hvis true, kan verdiene i YAML front matter oversettes. Hvis false, skrives de ut som data som ikke kan oversettes."
+          "description": "Hvis true, kan verdier i YAML-frontmatter oversettes. Hvis false, sendes de ut som data som ikke skal oversettes."
         },
         "translate_html_blocks": {
           "title": "Oversett HTML-blokker",
           "description": "Hvis true, kan rå HTML-blokker oversettes. Hvis false, skrives de ut som data som ikke skal oversettes."
         },
         "translate_image_alt": {
-          "title": "Oversett alternativ bildetekst",
+          "title": "Oversett alternativ tekst for bilder",
           "description": "Hvis aktivert, inkluderes alternativ tekst for bilder i innholdet som skal oversettes."
         },
         "translate_urls": {
           "title": "Oversett URL-er i hyperkoblinger",
-          "description": "Hvis true, kan URL-er for lenker og bilder oversettes."
+          "description": "Hvis satt til true, kan URL-er for lenker og bilder oversettes."
         },
         "unescape_backslash_characters": {
           "title": "Støtte for escaping med omvendt skråstrek",
           "description": "Tolk tegnsetting med omvendt skråstrek som escape-tegn i kildedokumenter"
         },
         "use_code_finder": {
-          "title": "Aktiver gjenkjenning av inline-koder",
+          "title": "Aktiver gjenkjenning av innebygde koder",
           "description": "Aktiver regulæruttrykksbasert gjenkjenning av innebygd kode i oversettbar tekst"
         }
       },
       "groups": {
         "extraction": {
-          "label": "Innholdsuttrekk"
+          "label": "Uthenting av innhold"
         },
         "inlineCodes": {
           "label": "Innebygde koder"
@@ -1902,7 +1902,7 @@
       "properties": {
         "code_finder_rules": {
           "title": "Regler for kodesøk",
-          "description": "Regex-mønstre som gjenkjenner innebygde koder i tekst som skal oversettes."
+          "description": "Regulære uttrykk som gjenkjenner innebygde koder i oversettbar tekst."
         },
         "extract_non_translatable_content": {
           "title": "Vis innhold som ikke skal oversettes",
@@ -1910,7 +1910,7 @@
         },
         "front_matter_keys": {
           "title": "Nøkler i front matter",
-          "description": "Nøkler i front matter som skal trekkes ut når translate_front_matter er aktivert (tomt = alle skalarverdier). Angi nøkler som inneholder løpende tekst, for eksempel title og description."
+          "description": "Nøkler i innledende metadata som skal trekkes ut når translate_front_matter er aktivert (tom = alle skalarverdier). Angi nøklene som inneholder tekst, f.eks. title og description."
         },
         "translate_block_quotes": {
           "title": "Oversett blokksitater",
@@ -1922,28 +1922,28 @@
         },
         "translate_front_matter": {
           "title": "Oversett YAML-front matter",
-          "description": "Hvis true, kan verdier i YAML-frontmatter oversettes. Hvis false, sendes de ut som data som ikke skal oversettes."
+          "description": "Hvis true, kan verdiene i YAML front matter oversettes. Hvis false, skrives de ut som data som ikke kan oversettes."
         },
         "translate_html_blocks": {
           "title": "Oversett HTML-blokker",
           "description": "Hvis true, kan rå HTML-blokker oversettes. Hvis false, sendes de ut som data som ikke skal oversettes."
         },
         "translate_image_alt": {
-          "title": "Oversett alternativ tekst for bilder",
+          "title": "Oversett alternativ bildetekst",
           "description": "Hvis aktivert, inkluderes alternativ tekst for bilder i innholdet som skal oversettes."
         },
         "translate_urls": {
           "title": "Oversett URL-er i hyperkoblinger",
-          "description": "Hvis satt til true, kan URL-er for lenker og bilder oversettes."
+          "description": "Hvis true, kan URL-er for lenker og bilder oversettes."
         },
         "use_code_finder": {
-          "title": "Aktiver gjenkjenning av innebygde koder",
+          "title": "Aktiver gjenkjenning av inline-koder",
           "description": "Aktiver gjenkjenning av innebygd kode med regulære uttrykk i tekst som kan oversettes."
         }
       },
       "groups": {
         "extraction": {
-          "label": "Uttrekk av innhold"
+          "label": "Innholdsuttrekk"
         },
         "inlineCodes": {
           "label": "Innebygde koder"
@@ -2002,7 +2002,7 @@
       ],
       "properties": {
         "extract_non_translatable_content": {
-          "title": "Trekk ut innhold som ikke skal oversettes",
+          "title": "Hent ut ikke-oversettbart innhold",
           "description": "Hvis true (standard), vises ikke-oversettbart kontekstinnhold som innholdsblokker i stedet for å skjules i skjelettet. Dette gjelder tilgjengelighetstekst for bilder (alternativ tekst og lange beskrivelser i svg:title\/svg:desc) og visningstekster for skjemakontroller (form:label\/form:title\/form:help-text). Blokkene er synlige for innlesing og LLM-konsumenter, men hoppes over ved maskinoversettelse. Deaktiver dette for å beholde innholdet i skjelettet."
         },
         "translate_hidden_content": {
@@ -2054,7 +2054,7 @@
         },
         "code_finder_rules": {
           "title": "Regler for kodesøk",
-          "description": "Regulære uttrykk som gjenkjenner innebygde koder i oversettbar tekst."
+          "description": "Regex-mønstre som gjenkjenner innebygde koder i tekst som skal oversettes."
         },
         "complex_field_definitions_to_extract": {
           "title": "Komplekse feltdefinisjoner som skal trekkes ut",
@@ -2177,7 +2177,7 @@
           "description": "Trekk ut foredragsnotater i PowerPoint-presentasjoner."
         },
         "use_code_finder": {
-          "title": "Aktiver gjenkjenning av inline-kode",
+          "title": "Aktiver gjenkjenning av innebygde koder",
           "description": "Aktiver mønsterbasert gjenkjenning av innebygde koder (plassholdere, tagger osv.)."
         }
       },
@@ -2192,7 +2192,7 @@
           "label": "Generelt"
         },
         "inlineCodes": {
-          "label": "Inline-koder"
+          "label": "Innebygde koder"
         },
         "powerpoint": {
           "label": "PowerPoint-innstillinger"
@@ -2260,7 +2260,7 @@
           "description": "I tospråklig modus (standard) er msgid kildeteksten og msgstr målteksten. I enspråklig modus behandles msgid som en ID."
         },
         "code_finder_rules": {
-          "title": "Regler for kodedeteksjon",
+          "title": "Regler for kodesøk",
           "description": "Regex-mønstre som samsvarer med innebygde koder i oversettbar tekst"
         },
         "preserve_untranslated": {
@@ -2268,7 +2268,7 @@
           "description": "Hvis true, genereres oppføringer med tom msgstr som blokker. Hvis false, hoppes de over."
         },
         "use_code_finder": {
-          "title": "Aktiver registrering av innebygd kode",
+          "title": "Aktiver gjenkjenning av innebygde koder",
           "description": "Aktiver regulæruttrykksbasert gjenkjenning av innebygd kode i PO-meldingstekst"
         },
         "wrap_content": {
@@ -2335,12 +2335,8 @@
           "description": "Skilletegn mellom nøkkel og verdi (vanligvis «=» eller «:»)"
         },
         "use_code_finder": {
-          "title": "Aktiver gjenkjenning av innebygde koder",
+          "title": "Aktiver gjenkjenning av inline-kode",
           "description": "Aktiver gjenkjenning av innebygd kode i egenskapsverdier ved hjelp av regulære uttrykk"
-        },
-        "use_java_escapes": {
-          "title": "Behold Java-escape-sekvenser",
-          "description": "Behold escape-sekvenser i Java-egenskaper (\\: \\= \\# \\!) i den ekstraherte teksten i stedet for å tolke dem"
         },
         "use_key_condition": {
           "title": "Aktiver nøkkelbetingelse",
@@ -2352,7 +2348,7 @@
           "label": "Uttrekk"
         },
         "inlineCodes": {
-          "label": "Innfelt kode"
+          "label": "Innebygde koder"
         },
         "notes": {
           "label": "Merknader"
@@ -2417,7 +2413,7 @@
       "properties": {
         "code_finder_rules": {
           "title": "Regler for kodesøk",
-          "description": "Regex-mønstre som samsvarer med innebygde koder i oversettbar tekst"
+          "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som kan oversettes"
         },
         "escape_gt": {
           "title": "Bruk escape-sekvens for større enn-tegn",
@@ -2433,7 +2429,7 @@
         },
         "use_code_finder": {
           "title": "Aktiver gjenkjenning av innebygd kode",
-          "description": "Aktiver registrering av innebygd kode med regulære uttrykk i oversettbar tekst"
+          "description": "Aktiver gjenkjenning av innebygde koder med regulære uttrykk i tekst som skal oversettes"
         }
       },
       "groups": {
@@ -2458,7 +2454,7 @@
     },
     "tsv": {
       "displayName": "TSV",
-      "description": "Konfigurasjon for lesing og skriving av CSV-\/TSV-formatet",
+      "description": "Konfigurasjon for lesing og skriving av CSV\/TSV-formatet",
       "family": "data-config",
       "extensions": [
         ".tsv"
@@ -2485,7 +2481,7 @@
         },
         "extract_non_translatable_content": {
           "title": "Trekk ut innhold som ikke kan oversettes",
-          "description": "Hvis aktivert (standard), trekkes kontekstuelt innhold som ikke skal oversettes, for eksempel innledende rader og celler i kolonner som ikke skal oversettes, ut som innholdsblokker i stedet for ugjennomsiktige data. Blokkene er synlige for innlesing og LLM-er, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet som vanlige datadeler."
+          "description": "Hvis aktivert (standard), trekkes ikke-oversettbart kontekstinnhold, som innledende rader og celler i ikke-oversettbare kolonner, ut som innholdsblokker i stedet for å beholdes som ugjennomsiktige data. Blokkene er synlige ved innlesing og for språkmodeller, men hoppes over ved maskinoversettelse. Deaktiver for å beholde innholdet som vanlige datadeler."
         },
         "has_header": {
           "title": "Har overskriftsrad",
@@ -2497,22 +2493,22 @@
         },
         "separator": {
           "title": "Feltskilletegn",
-          "description": "Feltavgrensningstegn (komma for CSV, tabulator for TSV)"
+          "description": "Tegn som skiller felter (komma for CSV, tabulator for TSV)"
         },
         "text_qualifier": {
-          "title": "Tekstavgrensningstegn",
+          "title": "Tekstavgrenser",
           "description": "Tegn som brukes til å omslutte feltverdier som inneholder skilletegn eller linjeskift"
         },
         "translatable_columns": {
           "title": "Oversettbare kolonner",
-          "description": "Kolonneindekser (fra 0) som skal trekkes ut som oversettbart innhold. Hvis listen er tom, er alle kolonner oversettbare."
+          "description": "Kolonneindekser (0-basert) som skal trekkes ut som innhold som kan oversettes. Hvis feltet er tomt, kan alle kolonner oversettes."
         },
         "trim_values": {
-          "title": "Fjern innledende og avsluttende mellomrom fra verdier",
+          "title": "Fjern innledende og avsluttende blanktegn fra verdier",
           "description": "Hvis aktivert, fjernes innledende og etterfølgende blanktegn fra celleverdier"
         },
         "use_code_finder": {
-          "title": "Aktiver gjenkjenning av innebygd kode",
+          "title": "Aktiver registrering av innebygd kode",
           "description": "Aktiver gjenkjenning av innebygde koder i celleverdier ved hjelp av regulære uttrykk"
         },
         "values_start_row": {
@@ -2566,7 +2562,7 @@
           "description": "Maksimalt antall tegn per linje for CJK-språk. Sett til 0 for å slå av."
         },
         "extract_non_translatable_content": {
-          "title": "Trekk ut innhold som ikke skal oversettes",
+          "title": "Trekk ut innhold som ikke kan oversettes",
           "description": "Hvis true (standard), tas kontekstinnhold som ikke skal oversettes, for eksempel innebygd CSS i en STYLE-blokk, ut som en innholdsblokk i stedet for å skjules. Blokken er synlig ved innlesing og for LLM-er, men hoppes over ved maskinoversettelse. Deaktiver for å beholde den tidligere virkemåten, der innholdet er skjult."
         },
         "max_chars_per_line": {
@@ -2652,7 +2648,7 @@
         },
         "code_finder_rules": {
           "title": "Regler for kodesøk",
-          "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som skal oversettes"
+          "description": "Regex-mønstre som samsvarer med innfelte koder i tekst som skal oversettes"
         },
         "edit_alt_trans": {
           "title": "Rediger alt-trans-elementer",
@@ -2701,7 +2697,7 @@
       },
       "groups": {
         "extraction": {
-          "label": "Uttrekk"
+          "label": "Uthenting"
         },
         "inlineCodes": {
           "label": "Innebygde koder"
@@ -2743,8 +2739,8 @@
           "description": "Ignorer ulik taggtype mellom kilde- og målsegmenter"
         },
         "use_code_finder": {
-          "title": "Aktiver gjenkjenning av innfelte koder",
-          "description": "Aktiver gjenkjenning av innebygde koder med regulære uttrykk i tekst som skal oversettes"
+          "title": "Aktiver gjenkjenning av innebygd kode",
+          "description": "Aktiver registrering av innebygd kode med regulære uttrykk i oversettbar tekst"
         },
         "version": {
           "title": "XLIFF-versjon",
@@ -2806,7 +2802,7 @@
         },
         "code_finder_rules": {
           "title": "Regler for kodesøk",
-          "description": "Regex-mønstre som samsvarer med innfelte koder i tekst som skal oversettes"
+          "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som skal oversettes"
         },
         "elements": {
           "title": "Elementregler",
@@ -2857,7 +2853,7 @@
           "description": "Elementnavn med oversettbart tekstinnhold. Hvis listen er tom, er alt tekstinnhold oversettbart."
         },
         "use_code_finder": {
-          "title": "Aktiver gjenkjenning av innebygd kode",
+          "title": "Aktiver deteksjon av innebygde koder",
           "description": "Aktiver deteksjon av innebygde koder i oversettbar tekst ved hjelp av regulære uttrykk"
         }
       },
@@ -2894,8 +2890,8 @@
       ],
       "properties": {
         "code_finder_rules": {
-          "title": "Regler for kodesøk",
-          "description": "Regulære uttrykk som samsvarer med innebygde koder i oversettbar tekst"
+          "title": "Regler for kodedeteksjon",
+          "description": "Regulære uttrykk som samsvarer med innebygde koder i tekst som kan oversettes"
         },
         "extract_non_strings": {
           "title": "Trekk ut verdier som ikke er strenger",
@@ -2923,7 +2919,7 @@
           "label": "Uttrekk"
         },
         "inlineCodes": {
-          "label": "Innebygde koder"
+          "label": "Inline-koder"
         },
         "subfilters": {
           "label": "Underfiltre"

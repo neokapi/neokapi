@@ -1,0 +1,229 @@
+// The Review tab's first path: the context changes waiting for the person,
+// one project at a time. Each project shows its waiting changes as cards in
+// a pager, one card a screen wide, swiped sideways, each decided in place
+// with Drop, Edit or Keep. A decided card leaves the pager. The project's
+// header opens the full session (context.tsx) for working through the deck
+// with swipes. The server deals the cards in its order (GET …/context/deck)
+// and records each decision (POST …/context/deck/decide).
+import type { ContextCard, ContextInboxEntry, ProjectScope } from "@neokapi/bowrain-client";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
+import { memo, useCallback, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  Text,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
+import { useTranslation } from "react-i18next";
+import { useCSSVariable } from "uniwind";
+
+import { useAuth } from "../../lib/auth";
+import {
+  contextCardId,
+  contextCopyPrefix,
+  contextDecision,
+  refusalCode,
+  sendContextDecision,
+} from "../../lib/contextDeck";
+import { openContext } from "../../lib/reviewNav";
+import { ContextChangeCard } from "./ContextChangeCard";
+
+/** How many cards a project's pager loads; the session works through the rest. */
+export const PAGER_LIMIT = 20;
+
+/** The gap between two cards in a pager, and the gutter either side. */
+const GAP = 12;
+const GUTTER = 16;
+
+export function contextChangesKey(ws: string, project: string) {
+  return ["context-changes", ws, project] as const;
+}
+
+/** A project's changes: a header, then its cards in a sideways pager. */
+export const ProjectChanges = memo(function ProjectChanges({
+  entry,
+  where,
+  onDecided,
+}: {
+  entry: ContextInboxEntry;
+  /** The project's name, with its workspace when the list spans several. */
+  where: string;
+  /** A decision landed; the inbox counts have moved. */
+  onDecided: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { client } = useAuth();
+  const qc = useQueryClient();
+  const { width: screen } = useWindowDimensions();
+  const muted = useCSSVariable("--color-muted-foreground");
+  const scope: ProjectScope = useMemo(
+    () => ({ workspace: entry.workspace, project: entry.project }),
+    [entry.workspace, entry.project],
+  );
+  const deck = useQuery({
+    queryKey: contextChangesKey(entry.workspace, entry.project),
+    queryFn: ({ signal }) =>
+      client.with({ signal }).contextDeck(entry.workspace, entry.project, { limit: PAGER_LIMIT }),
+  });
+  const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [page, setPage] = useState(0);
+
+  const cards = useMemo(
+    () => (deck.data?.cards ?? []).filter((c) => !decided.has(contextCardId(c))),
+    [deck.data, decided],
+  );
+  const cardWidth = screen - GUTTER * 2;
+
+  const decide = useCallback(
+    async (card: ContextCard, action: "keep" | "reject", text?: string) => {
+      const id = contextCardId(card);
+      setBusy(id);
+      setNotice(null);
+      try {
+        const result = await sendContextDecision(
+          client,
+          entry.workspace,
+          entry.project,
+          contextDecision(card, action, text),
+        );
+        setDecided((s) => new Set([...s, id]));
+        if (result.outcome === "proposed") setNotice(t("context.outcome.proposed"));
+        else if (result.outcome === "suggested") setNotice(t("changes.suggested"));
+        else if (result.outcome === "decided_by")
+          setNotice(t(`context.decidedBy.${result.action}`, { name: result.name }));
+        else if (result.outcome === "gone") setNotice(t("context.refused.not_pending"));
+        if (action === "keep")
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        onDecided();
+        void qc.invalidateQueries({ queryKey: ["context-impact", entry.workspace, entry.project] });
+      } catch (err) {
+        const code = refusalCode(err);
+        // A card that changed comes back as it reads now.
+        if (code === "stale" || code === "not_pending") void deck.refetch();
+        // The pager's own wording where the deck's would mislead (a stale
+        // card here shows again as it reads, rather than at the end), then
+        // the deck's, then a plain failure.
+        const failed = t("changes.refused.failed");
+        const deckWording = i18n.exists(`context.refused.${code}`)
+          ? t(`context.refused.${code}`)
+          : failed;
+        setNotice(t(`changes.refused.${code}`, { defaultValue: deckWording }));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [client, entry.workspace, entry.project, onDecided, qc, t, i18n, deck],
+  );
+
+  const onScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const x = e.nativeEvent.contentOffset.x;
+      setPage(Math.max(0, Math.round(x / (cardWidth + GAP))));
+    },
+    [cardWidth],
+  );
+
+  const position = Math.min(page + 1, cards.length);
+  // The deck counts every card it deals, including those only put off or
+  // dropped (a contested side); the pager holds its first page of them.
+  const waiting = Math.max(cards.length, (deck.data?.counts.total ?? 0) - decided.size);
+
+  return (
+    <View testID={`changes-${entry.project}`} className="gap-3 pb-6">
+      <Pressable
+        testID={`changes-session-${entry.project}`}
+        accessibilityRole="button"
+        accessibilityHint={t("changes.sessionHint")}
+        onPress={() => openContext(entry)}
+        className="flex-row items-center gap-2 px-4 active:opacity-70"
+      >
+        <View className="min-w-0 flex-1">
+          <Text className="text-foreground text-base font-semibold" numberOfLines={1}>
+            {where}
+          </Text>
+          <Text className="text-muted-foreground text-[11px] tabular-nums">
+            {cards.length > 0
+              ? t("changes.position", { position, count: waiting })
+              : t("changes.waiting", { count: entry.waiting })}
+          </Text>
+        </View>
+        <Text className="text-primary text-sm font-semibold">{t("changes.session")}</Text>
+        <Ionicons name="chevron-forward" size={16} color={String(muted)} />
+      </Pressable>
+
+      {notice ? (
+        <Pressable
+          testID="changes-notice"
+          accessibilityRole="button"
+          accessibilityHint={t("common.dismiss")}
+          onPress={() => setNotice(null)}
+          className="bg-warning mx-4 rounded-xl px-3 py-2"
+        >
+          <Text className="text-warning-foreground text-sm">{notice}</Text>
+        </Pressable>
+      ) : null}
+
+      {deck.isPending ? (
+        <ActivityIndicator className="py-6" />
+      ) : deck.isError ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void deck.refetch()}
+          className="mx-4 items-center gap-1 py-4"
+        >
+          <Text className="text-muted-foreground text-sm">{t("common.loadFailed")}</Text>
+          <Text className="text-primary text-sm font-semibold">{t("common.retry")}</Text>
+        </Pressable>
+      ) : cards.length === 0 ? (
+        <Text testID="changes-done" className="text-muted-foreground px-4 text-sm">
+          {t("changes.done")}
+        </Text>
+      ) : (
+        <FlatList
+          testID={`changes-pager-${entry.project}`}
+          horizontal
+          data={cards}
+          keyExtractor={contextCardId}
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          decelerationRate="fast"
+          snapToInterval={cardWidth + GAP}
+          snapToAlignment="start"
+          disableIntervalMomentum
+          contentContainerStyle={{ paddingHorizontal: GUTTER, gap: GAP, paddingBottom: 12 }}
+          onScroll={onScroll}
+          scrollEventThrottle={32}
+          renderItem={({ item }) => (
+            <ContextChangeCard
+              card={item}
+              scope={scope}
+              width={cardWidth}
+              busy={busy === contextCardId(item)}
+              onKeep={(text) => void decide(item, "keep", text)}
+              onDrop={() =>
+                Alert.alert(t(`${contextCopyPrefix(item)}.retireTitle`), undefined, [
+                  { text: t("common.cancel"), style: "cancel" },
+                  {
+                    text: t("changes.drop"),
+                    style: "destructive",
+                    onPress: () => void decide(item, "reject"),
+                  },
+                ])
+              }
+            />
+          )}
+        />
+      )}
+    </View>
+  );
+});

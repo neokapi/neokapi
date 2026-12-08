@@ -16,6 +16,10 @@ import (
 
 const frenchPO = "msgid \"\"\nmsgstr \"\"\n\"Language: fr\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"Hello\"\nmsgstr \"Bonjour\"\n"
 
+// unnamedPO is frenchPO with no Language header: nothing names the language
+// of its translation.
+var unnamedPO = strings.Replace(frenchPO, "\"Language: fr\\n\"\n", "", 1)
+
 const frenchXLIFF = `<?xml version="1.0" encoding="UTF-8"?>
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
 <file original="a.txt" source-language="en" target-language="fr" datatype="plaintext">
@@ -93,9 +97,9 @@ func TestFileHome_RemovingATranslationABilingualFileHolds(t *testing.T) {
 
 // A translation kept in a bilingual file of its own (fr/messages.po beside
 // messages.po, as a recipe's target template keeps it) is removed the same
-// way: the PO catalog's entry loses its msgstr, and the XLIFF writers, which
-// would fill the unit from its source, refuse the removal with the file left
-// as it was. The document's own file is never written.
+// way: the PO catalog's entry loses its msgstr. The XLIFF writers would fill
+// the unit from its source, so they refuse the removal with the file left as
+// it was. The document's own file is never written.
 func TestFileHome_RemovingATranslationFromItsOwnBilingualFile(t *testing.T) {
 	xliff2 := func(lang, target string) string {
 		tgt := ""
@@ -246,7 +250,9 @@ func TestFileHome_ABilingualFileTakesOnlyTheEditionsItHolds(t *testing.T) {
 			want: strings.Replace(frenchXLIFF, "<target>Bonjour</target>", "<target>Salut</target>", 1)},
 		{name: "the translation of a PO catalog whose language the layout gives", doc: "fr.po", body: frenchPO, target: "fr", edition: "fr",
 			want: strings.Replace(frenchPO, `msgstr "Bonjour"`, `msgstr "Salut"`, 1)},
-		{name: "a PO catalog read with no language for its translation", doc: "fr.po", body: frenchPO, edition: "fr", code: change.CodeUnsupported},
+		{name: "the translation of a PO catalog whose header gives its language", doc: "fr.po", body: frenchPO, edition: "fr",
+			want: strings.Replace(frenchPO, `msgstr "Bonjour"`, `msgstr "Salut"`, 1)},
+		{name: "a PO catalog read with no language for its translation", doc: "fr.po", body: unnamedPO, edition: "fr", code: change.CodeUnsupported},
 		{name: "a language the file holds no translation in", doc: "fr.po", body: frenchPO, target: "fr", edition: "de", code: change.CodeUnsupported},
 		{name: "an edition with a channel", doc: "fr.po", body: frenchPO, target: "fr", edition: "fr;channel=short", code: change.CodeUnsupported},
 		{name: "an edition with a channel, in XLIFF", doc: "fr.xlf", body: frenchXLIFF, edition: "fr;channel=short", code: change.CodeUnsupported},
