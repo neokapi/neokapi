@@ -77,7 +77,7 @@ func (a *App) PlanProjectContextImport(ctx context.Context, projectPath string, 
 	if err != nil {
 		return plan, err
 	}
-	last, err := a.lastProjectImports(ctx, projectKey)
+	last, err := a.lastProjectImports(ctx, layout.Root, projectKey)
 	if err != nil {
 		return plan, err
 	}

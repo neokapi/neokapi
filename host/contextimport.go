@@ -283,7 +283,7 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 	if err != nil {
 		return res, err
 	}
-	last, err := a.lastProjectImports(ctx, projectKey)
+	last, err := a.lastProjectImports(ctx, layout.Root, projectKey)
 	if err != nil {
 		return res, err
 	}

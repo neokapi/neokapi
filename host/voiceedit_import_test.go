@@ -145,3 +145,20 @@ func TestVoiceEdit_SurvivesTheNextImport(t *testing.T) {
 	assert.Zero(t, res.VoiceProfiles)
 	assert.Equal(t, writes+1, voiceWrites(t, main))
 }
+
+// A recipe in a file not named kapi.yaml keys its store by the checkout, so
+// two checkouts that share a project name hold two stores. The second reads
+// its file even though the first read the same bytes under that name.
+func TestImport_CheckoutKeyedStoreReadsBytesAnotherCheckoutRead(t *testing.T) {
+	devenvtest.DataRoot(t)
+	checkout := func() string {
+		t.Helper()
+		recipe := writeVoiceCheckout(t, authoredVoice)
+		renamed := filepath.Join(filepath.Dir(recipe), "project.kapi")
+		require.NoError(t, os.Rename(recipe, renamed))
+		return renamed
+	}
+	first, second := checkout(), checkout()
+	assert.Equal(t, 1, importVoiceCheckout(t, first).VoiceProfiles)
+	assert.Equal(t, 1, importVoiceCheckout(t, second).VoiceProfiles, "the second checkout's own store has not read the file")
+}

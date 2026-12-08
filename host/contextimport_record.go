@@ -181,12 +181,17 @@ func (a *App) loadImportStamps(ctx context.Context, project workspace.ProjectKey
 // lastProjectImports reads, for each file any checkout has read into this
 // project's store, the digest of the most recent read.
 //
-// A recipe with neither an id nor a name keys its store by the checkout
-// (projectStores.bindWorkspace), so no two checkouts share one and the answer
-// is empty.
-func (a *App) lastProjectImports(ctx context.Context, project workspace.ProjectKey) (map[string]string, error) {
+// The answer is empty unless the store at root is kept under project. A recipe
+// with neither an id nor a name, or one in a file not named kapi.yaml, keys
+// its store by the checkout (projectStores.bindWorkspace). No other checkout
+// reads into that store, so a stamp another checkout left under the recipe's
+// name says nothing about what it holds.
+func (a *App) lastProjectImports(ctx context.Context, root string, project workspace.ProjectKey) (map[string]string, error) {
 	last := map[string]string{}
 	if project == "" {
+		return last, nil
+	}
+	if key, ok := a.projectStoreKey(root); !ok || key != project {
 		return last, nil
 	}
 	ws, err := a.Workspace(ctx)
