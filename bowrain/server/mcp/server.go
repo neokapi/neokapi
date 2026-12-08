@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 
 	"github.com/labstack/echo/v5"
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -63,6 +66,10 @@ type WorkspaceGrant struct {
 	// signed the caller in. The tool is then who writes, for the member.
 	Tool    string
 	TokenID string
+	// Principal is the caller as the routes resolve it, the token's scopes
+	// applied. A write tool carries it, so admission judges the write by
+	// what the caller may do rather than by the member's role alone.
+	Principal *principal.Principal
 }
 
 // PermissionChecker resolves a caller's grant in a workspace, as the HTTP
@@ -73,6 +80,24 @@ type WorkspaceGrant struct {
 type PermissionChecker interface {
 	WorkspaceGrant(ctx context.Context, workspaceID, userID, tokenID string) (WorkspaceGrant, error)
 }
+
+// APITokenVerifier authenticates an API token (bwt_) sent as the bearer
+// token, as the REST routes do. A membership checker that is one lets an API
+// token call the MCP endpoint: its scopes narrow what a write tool may do,
+// and a tool token's writes are judged as the tool's (PermissionChecker).
+type APITokenVerifier interface {
+	VerifyAPIToken(ctx context.Context, token string) (APITokenIdentity, error)
+}
+
+// APITokenIdentity is who an API token acts for.
+type APITokenIdentity struct {
+	UserID, TokenID, Email, Name string
+	// Expires is when the token stops standing, zero for never.
+	Expires time.Time
+}
+
+// apiTokenPrefix starts every API token.
+const apiTokenPrefix = "bwt_"
 
 // SandboxExecutor runs code in an isolated environment.
 type SandboxExecutor interface {
@@ -240,6 +265,9 @@ func (s *MCPServer) actAs(ctx context.Context, userID string, grant WorkspaceGra
 	if grant.Tool != "" {
 		ctx = platev.WithTool(ctx, platev.Tool{Name: grant.Tool, TokenID: grant.TokenID})
 	}
+	if grant.Principal != nil {
+		ctx = principal.WithContext(ctx, *grant.Principal)
+	}
 	return ctx
 }
 
@@ -363,6 +391,9 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 	// Wrap with OAuth 2.1 bearer token validation when JWTSecret is configured.
 	if cfg.JWTSecret != "" {
 		verifier := keycloakTokenVerifier(cfg.JWTSecret)
+		if v, ok := ms.membership.(APITokenVerifier); ok {
+			verifier = withAPITokens(verifier, v)
+		}
 		authMiddleware := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
 			ResourceMetadataURL: resourceURL + "/.well-known/oauth-protected-resource",
 		})
@@ -391,6 +422,36 @@ func keycloakTokenVerifier(jwtSecret string) auth.TokenVerifier {
 				// The API token a JWT was exchanged for: its scopes narrow
 				// what a write tool may do (authorizeWorkspaceWrite).
 				tokenIDKey: claims.TokenID,
+			},
+		}, nil
+	}
+}
+
+// withAPITokens returns a verifier that authenticates an API token through v
+// and any other token through next.
+func withAPITokens(next auth.TokenVerifier, v APITokenVerifier) auth.TokenVerifier {
+	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
+		if !strings.HasPrefix(token, apiTokenPrefix) {
+			return next(ctx, token, req)
+		}
+		id, err := v.VerifyAPIToken(ctx, token)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+		}
+		expires := id.Expires
+		if expires.IsZero() {
+			// The SDK refuses a token with no expiry. Every request is
+			// verified again, so a token that never lapses stands for this
+			// request alone.
+			expires = time.Now().Add(time.Hour)
+		}
+		return &auth.TokenInfo{
+			UserID:     id.UserID,
+			Expiration: expires,
+			Extra: map[string]any{
+				"email":    id.Email,
+				"name":     id.Name,
+				tokenIDKey: id.TokenID,
 			},
 		}, nil
 	}

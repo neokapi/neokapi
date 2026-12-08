@@ -380,3 +380,29 @@ func skipValue(data []byte, i int) int {
 		return j
 	}
 }
+
+// pushCarriesContent reports whether a commit carries anything beside its
+// context ledger part and its terms part: content (chunks, items, records,
+// decisions, writes, a tree or a scope), recipe settings or a governance
+// document. A member that is null or empty carries nothing.
+func pushCarriesContent(m *pushCommitManifest, parts pushParts) bool {
+	if len(m.Chunks) > 0 || len(m.Settings) > 0 || !emptyJSON(m.Governance) {
+		return true
+	}
+	for key, value := range parts {
+		if key != "context_objects" && !emptyJSON(value) {
+			return true
+		}
+	}
+	return false
+}
+
+// emptyJSON reports a JSON value that carries nothing: absent, null, or an
+// empty array or object.
+func emptyJSON(value []byte) bool {
+	switch string(bytes.TrimSpace(value)) {
+	case "", "null", "[]", "{}":
+		return true
+	}
+	return false
+}

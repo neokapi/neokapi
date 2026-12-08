@@ -252,24 +252,18 @@ func ensureUserExists(ctx context.Context, authStore auth.AuthStore, claims *pla
 func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authStore auth.AuthStore) error {
 	ctx := c.Request().Context()
 
-	hash := sha256.Sum256([]byte(token))
-	tokenHash := hex.EncodeToString(hash[:])
-
-	apiToken, err := authStore.GetAPITokenByHash(ctx, tokenHash)
-	if err != nil {
-		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid api token"})
-	}
-
-	if apiToken.ExpiresAt != nil && time.Now().After(*apiToken.ExpiresAt) {
+	apiToken, user, err := lookupAPIToken(ctx, authStore, token)
+	switch {
+	case errors.Is(err, errAPITokenExpired):
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "api token expired"})
-	}
-	if err := checkTokenScopes(c, apiToken); err != nil {
+	case errors.Is(err, errUnreadableScopes):
+		slog.ErrorContext(ctx, "api token refused: its scopes cannot be read",
+			"path", c.Path(), "reference", requestID(c), "token_id", apiToken.ID, "error", err)
 		return unreadableScopes(c)
-	}
-
-	user, err := authStore.GetUser(ctx, apiToken.UserID)
-	if err != nil {
+	case errors.Is(err, errAPITokenUser):
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "token user not found"})
+	case err != nil:
+		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid api token"})
 	}
 
 	c.Set("user_id", user.ID)
@@ -295,6 +289,38 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 	}()
 
 	return next(c)
+}
+
+var (
+	errAPITokenExpired = errors.New("the api token has expired")
+	errAPITokenUser    = errors.New("the api token's user is not found")
+)
+
+// lookupAPIToken finds the API token a bearer token names and the user it
+// acts for. It refuses a token it does not hold, a lapsed token, a token
+// whose scopes do not parse (errUnreadableScopes, with the token returned so
+// the caller can log it) and a token whose user is gone.
+func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string) (*platauth.APIToken, *platauth.User, error) {
+	hash := sha256.Sum256([]byte(token))
+	t, err := authStore.GetAPITokenByHash(ctx, hex.EncodeToString(hash[:]))
+	if err != nil {
+		return nil, nil, err
+	}
+	if t.ExpiresAt != nil && time.Now().After(*t.ExpiresAt) {
+		return t, nil, errAPITokenExpired
+	}
+	// An empty scope list is a token issued before scopes were recorded and
+	// is unrestricted; anything else must parse.
+	if t.Scopes != "" {
+		if _, err := platauth.ParseScopes(t.Scopes); err != nil {
+			return t, nil, fmt.Errorf("%w: %w", errUnreadableScopes, err)
+		}
+	}
+	user, err := authStore.GetUser(ctx, t.UserID)
+	if err != nil {
+		return t, nil, fmt.Errorf("%w: %w", errAPITokenUser, err)
+	}
+	return t, user, nil
 }
 
 // ClaimOrAuthMiddleware accepts either a JWT (Bearer), a ClaimToken for sync routes,
