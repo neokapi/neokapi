@@ -183,6 +183,14 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 		{"a contested item", contextDeckAuthor{Kind: "person", Name: "Bea"}, string(contextop.StatusContested), ada, true, keepRefusedContested},
 		{"a reader who may not decide it", contextDeckAuthor{Kind: "person", Name: "Bea"}, "", deckReviewer{userID: "u1", name: "Ada"}, true, keepRefusedNoPermission},
 		{"an unbound project", contextDeckAuthor{Kind: "person", Name: "Bea"}, "", ada, false, ""},
+		{"an agent the reader directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u1"}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
+		{"an agent another member directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u2"}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
+		{"the sole member keeps an agent they directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u1"}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock, solo: true}, true, ""},
+		{"an agent the reader directed, under warn", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u1"}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDWarn}, true, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -192,4 +200,48 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			assert.Equal(t, tt.want == "" && tt.bound, slices.Contains(card.Actions, deckActionKeep))
 		})
 	}
+}
+
+// Under the block policy, agent work counts as the work of the member who
+// pushed it: they directed the agent. A Claude trailer on an import then
+// refuses that member's keep and leaves the keep to another member, so naming
+// an agent never removes the separation-of-duties check.
+func TestContextDeck_AgentWorkUnderSoDBlockIsThePushersOwn(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+	pushImportedTerm(t, env, f, "harbour", "havn", &contextop.Authorship{
+		Commit: "c4", Name: "Manager", Email: matrixManager + "@example.com", Agent: "Claude",
+	})
+
+	own := conceptCard(t, deckAs(t, env, f, pManager), "harbour")
+	assert.Equal(t, "Claude", own.Author.Name, "the card still names the agent")
+	assert.True(t, own.Author.AgentAuthored)
+	assert.True(t, own.OwnWork)
+	assert.Empty(t, own.Basis)
+	assert.NotContains(t, own.Actions, deckActionKeep)
+	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+	status, raw := env.send(t, pManager, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide",
+		contextDeckDecideRequest{Item: own.Item, Revision: own.Revision, BaseRevision: own.BaseRevision, Action: deckActionKeep})
+	assert.Equal(t, http.StatusForbidden, status, string(raw))
+
+	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "harbour")
+	assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
+	assert.Contains(t, peer.Actions, deckActionKeep)
+	status, raw = env.send(t, pAdmin, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide",
+		contextDeckDecideRequest{Item: peer.Item, Revision: peer.Revision, BaseRevision: peer.BaseRevision, Action: deckActionKeep})
+	assert.Equal(t, http.StatusOK, status, string(raw))
+}
+
+// With the policy off, the member who pushed an agent's work keeps it, on the
+// agent_authored basis.
+func TestContextDeck_AgentWorkWithSoDOffIsKeptByThePusher(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDOff))
+	pushImportedTerm(t, env, f, "pier", "brygge", &contextop.Authorship{Commit: "c5", Agent: "Claude"})
+
+	card := conceptCard(t, deckAs(t, env, f, pManager), "pier")
+	assert.Equal(t, contextop.BasisAgentAuthored, card.Basis)
+	assert.Contains(t, card.Actions, deckActionKeep)
 }

@@ -139,7 +139,25 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 		reach:     member.Reach,
 		solo:      s.soleReviewer(ctx, wsID, member.UserID),
 		languages: languages,
+		sod:       s.reviewerSoD(ctx, wsID),
 	}
+}
+
+// reviewerSoD is the workspace's separation-of-duties policy as a deal
+// judges by it. A policy the store cannot read is block, never off, so a
+// keep the policy would hold back is not offered.
+func (s *Server) reviewerSoD(ctx context.Context, wsID string) platauth.SoDMode {
+	if s.AuthStore == nil {
+		return platauth.SoDOff
+	}
+	mode, err := s.AuthStore.GetSoDMode(ctx, wsID)
+	if err != nil {
+		return platauth.SoDBlock
+	}
+	if mode == "" {
+		return platauth.SoDOff
+	}
+	return mode
 }
 
 // deckRequest reads the project, the reviewer and the deck source of a deck
@@ -678,6 +696,9 @@ func (s *Server) refuseStaleCard(c *echo.Context, src deckSource, rv deckReviewe
 // response that refuses it.
 func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *decideState, card contextDeckCard, req contextDeckDecideRequest) ([]contextop.Record, string, error) {
 	if req.Action == deckActionKeep {
+		if card.sodWarn {
+			s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, platauth.SoDWarn, 1)
+		}
 		attest := contextop.Record{
 			Project: src.key,
 			Actor:   st.reader,
@@ -867,7 +888,10 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 	if err != nil || src.key == "" {
 		return contextInboxEntry{}, false, err
 	}
-	rv := deckReviewer{userID: userID, name: s.displayName(ctx, userID), perms: perms, reach: reach, solo: s.soleReviewer(ctx, ws.ID, userID)}
+	rv := deckReviewer{
+		userID: userID, name: s.displayName(ctx, userID), perms: perms, reach: reach,
+		solo: s.soleReviewer(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID),
+	}
 	cards, err := s.pendingContext(ctx, src, rv)
 	if err != nil {
 		return contextInboxEntry{}, false, err

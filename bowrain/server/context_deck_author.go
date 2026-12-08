@@ -47,7 +47,7 @@ func writtenAuthor(origin *contextDeckOrigin, keys []string) contextDeckAuthor {
 	}
 	return contextDeckAuthor{
 		Kind: string(contextop.ActorAgent), Name: claim.Agent, Session: claim.Session,
-		OnBehalfOf: forName, AgentAuthored: true,
+		OnBehalfOf: forName, AgentAuthored: true, directedBy: importer.userID,
 	}
 }
 

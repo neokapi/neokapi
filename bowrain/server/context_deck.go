@@ -58,7 +58,10 @@ const (
 type contextDeckCard struct {
 	// decides reports that the reader's keep takes effect: the reader holds
 	// what the card's kind needs, at its coordinates.
-	decides  bool
+	decides bool
+	// sodWarn reports a keep the warn policy allows and records as a
+	// violation: the reader directed the agent that wrote the item.
+	sodWarn  bool
 	Item     contextop.ItemRef `json:"item"`
 	Kind     string            `json:"kind"`
 	Revision string            `json:"revision"`
@@ -232,6 +235,11 @@ type contextDeckAuthor struct {
 	AgentAuthored bool `json:"agent_authored"`
 	// userID is the member the store names, when it names one by id.
 	userID string
+	// directedBy is the member who directed the agent that wrote an item:
+	// the person whose agent host recorded it, or the member who pushed an
+	// import whose git history names an agent. Under the block policy their
+	// keep of that work is a keep of their own work (judge).
+	directedBy string
 }
 
 // contextDeckCounts counts the cards by kind and by who wrote them.
@@ -275,6 +283,8 @@ type deckReviewer struct {
 	// languages are the target languages the reviewer may review; empty is
 	// every language.
 	languages []string
+	// sod is the workspace's separation-of-duties policy (reviewerSoD).
+	sod platauth.SoDMode
 }
 
 // deckSource is what the deck of one project is dealt from.
@@ -308,6 +318,9 @@ func (s *Server) recordAuthor(ctx context.Context, r contextop.Record, names map
 	}
 	if name, ok := s.memberName(ctx, a.Name, names); ok {
 		a.userID, a.Name = a.Name, name
+	}
+	if a.Host != "" {
+		a.directedBy = a.userID
 	}
 	return a
 }
@@ -352,9 +365,19 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // decision its reader may not make as a suggestion. Any other card offers
 // them only to a reader who holds need where the card reaches.
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
+	directed := card.Author.AgentAuthored && card.Author.directedBy != "" &&
+		card.Author.directedBy == rv.userID && !rv.solo
+	card.sodWarn = false
 	switch {
+	case directed && rv.sod == platauth.SoDBlock:
+		// The reviewer directed the agent that wrote the item. Under the
+		// block policy that is their own work, so another person keeps it:
+		// naming an agent adds information and never removes the check.
+		card.OwnWork = true
 	case card.Author.AgentAuthored:
 		card.Basis = contextop.BasisAgentAuthored
+		// Under warn the keep is allowed and recorded as a violation.
+		card.sodWarn = directed && rv.sod == platauth.SoDWarn
 	case card.Author.userID != "" && card.Author.userID == rv.userID,
 		card.Author.userID == "" && card.Author.Name != "" && card.Author.Name == rv.name:
 		card.OwnWork = true
