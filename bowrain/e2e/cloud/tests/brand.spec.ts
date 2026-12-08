@@ -122,9 +122,22 @@ test.describe("Voice Profiles", () => {
     );
     const first = (await api.getVoiceProfile(wsSlug, profile.id)).revision;
     expect(first).toBeTruthy();
-    await api.updateVoiceProfile(wsSlug, profile.id, { name: "Saved Once" }, first);
+    // A profile's id is its name slug, so a rename moves it to another id.
+    // Both edits keep the name, so the stale one reaches the same profile.
+    const saved = await api.updateVoiceProfile(
+      wsSlug,
+      profile.id,
+      { name: "Stale Revision", description: "Saved once" },
+      first,
+    );
+    expect(saved.id).toBe(profile.id);
     await expect(
-      api.updateVoiceProfile(wsSlug, profile.id, { name: "Saved Twice" }, first),
+      api.updateVoiceProfile(
+        wsSlug,
+        profile.id,
+        { name: "Stale Revision", description: "Saved twice" },
+        first,
+      ),
     ).rejects.toThrow(/: 409 /);
     await expect(api.deleteVoiceProfile(wsSlug, profile.id, first)).rejects.toThrow(/: 409 /);
   });
