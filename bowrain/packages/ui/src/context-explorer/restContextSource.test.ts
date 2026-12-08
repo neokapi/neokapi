@@ -498,6 +498,27 @@ describe("withProjectNavigation", () => {
     });
   });
 
+  it("asks a lens of the project with the slice's filters and the stream", async () => {
+    const getContextLens = vi.fn().mockResolvedValue({});
+    const api = fakeApi({ getContextNeighbours: vi.fn(), getContextLens });
+    const source = withProjectNavigation({} as never, api, WS, "p-site", "next");
+    const where = [{ axis: "brand", value: "northsea" }];
+    await source.lens!({ lens: "terms", groupBy: "status", where });
+    expect(getContextLens).toHaveBeenCalledWith(WS, "p-site", {
+      stream: "next",
+      lens: "terms",
+      groupBy: "status",
+      where,
+    });
+    const without = withProjectNavigation(
+      {} as never,
+      fakeApi({ getContextNeighbours: vi.fn() }),
+      WS,
+      "p-site",
+    );
+    expect(without.lens).toBeUndefined();
+  });
+
   it("asks explain, decision context and impact of the project, with the stream", async () => {
     const getContextExplain = vi.fn().mockResolvedValue({});
     const getContextDecision = vi.fn().mockResolvedValue({});

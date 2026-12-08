@@ -199,6 +199,39 @@ export {
 export type { PlaceNode, RangeBounds, SliceDrawing, SliceState } from "./explore/slice";
 export { axisLabel, rangeLabel, sliceValueLabel } from "./explore/labels";
 
+// ── Lenses: the project map drawn through terms, voices, people or time ──
+export { VoiceFocus, ruleFails } from "./explore/VoiceFocus";
+export type { VoiceFocusProps } from "./explore/VoiceFocus";
+export {
+  LensLegend,
+  LensMap,
+  TimeStrip,
+  groupLabel,
+  lensLabel,
+  lensTileLabel,
+  measureLabel,
+  periodKindLabel,
+} from "./explore/LensViews";
+export type { LensMapProps, TimeStripProps } from "./explore/LensViews";
+export {
+  LENS_GROUP_BY,
+  LENS_GROUP_ORDER,
+  LENS_MEASURES,
+  PERIOD_KINDS,
+  droppedFilters,
+  isToolActor,
+  lensGroups,
+  lensTileRef,
+  lensTone,
+  measureOf,
+  parseLens,
+  parsePeriod,
+  periodLink,
+  unavailableReason,
+} from "./explore/lens";
+export type { LensMeasure, LensTone, NodeLens, PeriodKind, PeriodLink } from "./explore/lens";
+export { useLens } from "./explore/useNav";
+
 // ── Presentational atoms (for surfaces composing their own layout) ──
 export {
   AddressChip,

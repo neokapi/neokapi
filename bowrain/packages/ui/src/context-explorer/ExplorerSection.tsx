@@ -21,6 +21,8 @@ import {
   ScopeProvider,
   formatFilter,
   parseFilter,
+  parseLens,
+  parsePeriod,
   parseRef,
   refString,
 } from "@neokapi/context-explorer";
@@ -29,6 +31,7 @@ import type {
   Dimension,
   DocumentPlace,
   NavItem,
+  PeriodLink,
   RelationSubject,
   ScopeTuple,
   SliceState,
@@ -61,6 +64,10 @@ export interface ExplorerPlace {
   group?: string;
   /** The Map view's filters, each written `axis=value`. */
   where?: string[];
+  /** The lens the Map view draws through: terms, voices, people or time; places when absent. */
+  lens?: string;
+  /** The time lens's period: `day` or `week`. */
+  period?: string;
   /** The term an impact preview starts from. */
   term?: string;
   /** A block's Focus page opens its document at the block. */
@@ -80,6 +87,8 @@ export interface ExplorerSectionProps {
   focusActions?: (subject: NavItem) => React.ReactNode;
   /** Hand a decision back to a person: the route opens the review for its language. */
   onSendBack?: (decision: NavItem, projectId: string) => void;
+  /** Open the project's feed for a period of the time lens. */
+  onOpenFeed?: (projectId: string, period: PeriodLink) => void;
   /** Injected in tests and stories; production reads the workspace API. */
   source?: ContextDataSource;
 }
@@ -91,6 +100,7 @@ export function ExplorerSection({
   onPlaceChange,
   focusActions,
   onSendBack,
+  onOpenFeed,
   source,
 }: ExplorerSectionProps) {
   const api = useApi();
@@ -119,8 +129,10 @@ export function ExplorerSection({
     () => ({
       groupBy: place.group,
       where: (place.where ?? []).flatMap((w) => parseFilter(w) ?? []),
+      lens: parseLens(place.lens) === "places" ? undefined : parseLens(place.lens),
+      period: parsePeriod(place.period),
     }),
-    [place.group, place.where],
+    [place.group, place.where, place.lens, place.period],
   );
   const projectLabel = project?.name ?? scope?.project ?? "";
   // The document a block's page opened, read in the preview the review uses.
@@ -129,7 +141,7 @@ export function ExplorerSection({
   const go = (next: ExplorerPlace, nextScope?: ScopeTuple) => onPlaceChange?.(next, nextScope);
   // The slice travels with the reader between the views, so a Focus page's
   // docked map shows the slice the Map view stood at.
-  const kept = { group: place.group, where: place.where };
+  const kept = { group: place.group, where: place.where, lens: place.lens, period: place.period };
   const openNode = (ref: RelationSubject | undefined) =>
     go({ view: "focus", node: ref ? refString(ref) : undefined, ...kept });
   const toSlice = (next: SliceState) =>
@@ -137,6 +149,8 @@ export function ExplorerSection({
       view: "map",
       group: next.groupBy,
       where: next.where.length ? next.where.map(formatFilter) : undefined,
+      lens: next.lens,
+      period: next.period,
     });
 
   const viewSwitch = (
@@ -276,6 +290,9 @@ export function ExplorerSection({
             slice={slice}
             onSlice={toSlice}
             onOpen={openNode}
+            onOpenPeriod={
+              project && onOpenFeed ? (period) => onOpenFeed(project.id, period) : undefined
+            }
           />
         )}
         <ScopeProvider source={client} pinned={PINNED} scope={at} onScopeChange={onScopeChange}>

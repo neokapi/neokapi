@@ -223,6 +223,8 @@ import type {
   FeedTouched,
   ImpactAnswer,
   ImpactChange,
+  LensQuery,
+  LensSummary,
   MapSummary,
   NeighboursAnswer,
   PinnedCollection,
@@ -1543,6 +1545,15 @@ export interface ApiAdapter {
       where?: AxisFilter[];
     },
   ): Promise<MapSummary>;
+  /**
+   * The project laid out by one kind of node, within the map's filters: terms,
+   * voice profiles, people or a time strip (GET /:ws/:id/context/lens).
+   */
+  getContextLens?(
+    workspaceSlug: string,
+    projectId: string,
+    query: LensQuery & { stream?: string },
+  ): Promise<LensSummary>;
   /** How governance resolved for a block or a file (GET /:ws/:id/context/explain). */
   getContextExplain?(
     workspaceSlug: string,

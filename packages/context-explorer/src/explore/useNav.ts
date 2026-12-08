@@ -5,6 +5,8 @@ import { useResource } from "@neokapi/concept-ui";
 import type { ResourceState } from "@neokapi/concept-ui";
 import type { ContextDataSource } from "../source";
 import type {
+  LensQuery,
+  LensSummary,
   MapSlice,
   MapSummary,
   NeighboursAnswer,
@@ -77,5 +79,17 @@ export function useMapSlice(
   return useResource<MapSummary | null>(
     () => (slice && source.mapSlice ? source.mapSlice(slice) : null),
     [source, slice?.groupBy, where, !!slice],
+  );
+}
+
+/** A lens over the project within the slice's filters, or null when the source has none. */
+export function useLens(
+  source: ContextDataSource,
+  query: LensQuery | undefined,
+): ResourceState<LensSummary | null> {
+  const where = (query?.where ?? []).map((f) => `${f.axis}=${f.value}`).join("\n");
+  return useResource<LensSummary | null>(
+    () => (query && source.lens ? source.lens(query) : null),
+    [source, query?.lens, query?.groupBy, query?.period, query?.periods, where, !!query],
   );
 }

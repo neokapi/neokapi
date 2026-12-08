@@ -2,19 +2,42 @@
 // groups the project's files by any axis they sit on: tap a tile to keep its
 // value as a filter and group by the next axis that splits what is left, tap
 // a file to open its page. The trail above the map holds the filters, each
-// removable. A source without slices shows the points, and a tap on a point
-// shows its files.
+// removable. A source that answers lenses also draws the project through
+// terms, voice profiles, people or time, within the same filters. A source
+// without slices shows the points, and a tap on a point shows its files.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, cn } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import { ChevronRight, Focus, LayoutGrid, X } from "lucide-react";
+import {
+  AudioLines,
+  CalendarDays,
+  ChevronRight,
+  Focus,
+  LayoutGrid,
+  MapPin,
+  Tag,
+  User,
+  X,
+} from "lucide-react";
 import type { ContextDataSource } from "../source";
-import type { AxisFilter, MapAxis, MapTile, RelationSubject } from "../types";
+import type {
+  AxisFilter,
+  Lens,
+  LensQuery,
+  LensSummary,
+  LensTile,
+  MapAxis,
+  MapTile,
+  RelationSubject,
+} from "../types";
+import { LENSES } from "../types";
 import { NoteStrip, PaneError, PaneSkeleton } from "../atoms";
 import { FocusTrail } from "./FocusTrail";
 import { axisLabel, sliceValueLabel } from "./labels";
 import { MapLegend, ProjectMap } from "./ProjectMap";
+import { LENS_GROUP_BY, type PeriodLink, lensTileRef, periodLink } from "./lens";
+import { LensLegend, LensMap, TimeStrip, lensLabel } from "./LensViews";
 import {
   OPENING_AXIS,
   type SliceState,
@@ -29,7 +52,7 @@ import {
 } from "./slice";
 import { GeoView } from "./SliceGeo";
 import { BandsView, SequenceView, TileCounts } from "./SliceViews";
-import { useMap, useMapSlice } from "./useNav";
+import { useLens, useMap, useMapSlice } from "./useNav";
 
 export interface ExploreMapProps {
   source: ContextDataSource;
@@ -45,6 +68,8 @@ export interface ExploreMapProps {
   onSlice?: (slice: SliceState) => void;
   /** Open a node's Focus page: a point from its tile, a file from a zoomed tile. */
   onOpen: (ref: RelationSubject) => void;
+  /** Open the project's feed for a period of the time lens, narrowed by the slice's filters. */
+  onOpenPeriod?: (period: PeriodLink) => void;
   className?: string;
 }
 
@@ -108,10 +133,20 @@ function sameWhere(a: readonly AxisFilter[] | undefined, b: readonly AxisFilter[
 }
 
 /** The map grouped by an axis within filters. */
-function SlicedMap({ source, project, slice, onSlice, onOpen, className }: ExploreMapProps) {
+function SlicedMap({
+  source,
+  project,
+  slice,
+  onSlice,
+  onOpen,
+  onOpenPeriod,
+  className,
+}: ExploreMapProps) {
   const [state, setState] = useState<SliceState>(() => ({
     groupBy: slice?.groupBy,
     where: slice?.where ?? [],
+    lens: slice?.lens,
+    period: slice?.period,
   }));
   // Whether the axis grouped by was picked by a tap rather than by the reader.
   // Only such an axis moves on when the narrower slice turns out to hold one
@@ -121,7 +156,7 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
   const names = useRef(new Map<string, string>());
 
   // Follow a slice the surface moves to on its own, such as the browser's Back.
-  const asked = `${slice?.groupBy ?? ""}|${(slice?.where ?? []).map(formatFilter).join("\n")}`;
+  const asked = `${slice?.groupBy ?? ""}|${slice?.lens ?? ""}|${slice?.period ?? ""}|${(slice?.where ?? []).map(formatFilter).join("\n")}`;
   const mounted = useRef(false);
   useEffect(() => {
     if (!mounted.current) {
@@ -129,9 +164,17 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
       return;
     }
     setState((cur) =>
-      cur.groupBy === slice?.groupBy && sameWhere(slice?.where, cur.where)
+      cur.groupBy === slice?.groupBy &&
+      cur.lens === slice?.lens &&
+      cur.period === slice?.period &&
+      sameWhere(slice?.where, cur.where)
         ? cur
-        : { groupBy: slice?.groupBy, where: slice?.where ?? [] },
+        : {
+            groupBy: slice?.groupBy,
+            where: slice?.where ?? [],
+            lens: slice?.lens,
+            period: slice?.period,
+          },
     );
     // `asked` stands for the slice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,6 +185,20 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
     [state.groupBy, state.where],
   );
   const answer = useMapSlice(source, request);
+  const lens: Lens = source.lens ? (state.lens ?? "places") : "places";
+  const lensQuery = useMemo<LensQuery | undefined>(
+    () =>
+      lens === "places"
+        ? undefined
+        : {
+            lens,
+            groupBy: LENS_GROUP_BY[lens],
+            where: state.where,
+            period: lens === "time" ? state.period : undefined,
+          },
+    [lens, state.where, state.period],
+  );
+  const lensAnswer = useLens(source, lensQuery);
   const data = answer.data ?? undefined;
   // The answer for the slice asked, not the one before it.
   const current = data && data.group_by === request.groupBy && sameWhere(data.where, request.where);
@@ -180,7 +237,7 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
     names.current.set(formatFilter(filter), sliceValueLabel(tile, data.axis));
     const where = withFilter(state.where, filter);
     auto.current = true;
-    move({ groupBy: nextAxis(axes, where, data.group_by), where });
+    move({ ...state, groupBy: nextAxis(axes, where, data.group_by), where });
   };
 
   const pick = (name: string) => {
@@ -201,17 +258,48 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
         nameOf={(f) => names.current.get(formatFilter(f)) ?? (f.value || t("Not set"))}
         onProject={() => {
           auto.current = false;
-          move({ groupBy: undefined, where: [] });
+          move({ ...state, groupBy: undefined, where: [] });
         }}
         onRemove={(i) => {
           auto.current = false;
           move({ ...state, where: withoutFilter(state.where, i) });
         }}
       />
-      {axes.length > 0 && (
-        <AxisPicker axes={axes} value={state.groupBy} onPick={pick} where={state.where} />
+      {(source.lens || axes.length > 0) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {source.lens && (
+            <LensPicker
+              value={lens}
+              onPick={(next) => {
+                auto.current = false;
+                move({ ...state, lens: next === "places" ? undefined : next });
+              }}
+            />
+          )}
+          {lens === "places" && axes.length > 0 && (
+            <AxisPicker axes={axes} value={state.groupBy} onPick={pick} where={state.where} />
+          )}
+          {lens === "time" && (
+            <PeriodPicker
+              value={state.period ?? "day"}
+              onPick={(period) => move({ ...state, period })}
+            />
+          )}
+        </div>
       )}
-      {answer.error ? (
+      {lensQuery ? (
+        <LensBody
+          query={lensQuery}
+          error={lensAnswer.error}
+          data={lensAnswer.data ?? undefined}
+          onOpen={(tile) => {
+            const ref = lensTileRef(tile);
+            if (ref) onOpen(ref);
+            else onOpenPeriod?.(periodLink(tile, state.where, axes));
+          }}
+          canOpenPeriod={!!onOpenPeriod}
+        />
+      ) : answer.error ? (
         <PaneError error={answer.error} />
       ) : !data || state.groupBy === undefined ? (
         <PaneSkeleton rows={5} />
@@ -249,7 +337,146 @@ function SlicedMap({ source, project, slice, onSlice, onOpen, className }: Explo
   );
 }
 
+const LENS_ICON: Record<Lens, typeof MapPin> = {
+  places: MapPin,
+  terms: Tag,
+  voices: AudioLines,
+  people: User,
+  time: CalendarDays,
+};
+
+/** Which lens the map is drawn through: places (the map itself), terms, voices, people or time. */
+function LensPicker({ value, onPick }: { value: Lens; onPick: (lens: Lens) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Lens")}>
+      {LENSES.map((l) => {
+        const on = l === value;
+        const Icon = LENS_ICON[l];
+        return (
+          <button
+            key={l}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onPick(l)}
+            data-testid="lens-chip"
+            data-lens={l}
+            className={cn(
+              "inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs transition-colors",
+              on ? "border-foreground bg-foreground text-background" : "hover:bg-muted",
+            )}
+          >
+            <Icon className="size-3.5" aria-hidden />
+            {lensLabel(l)}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The time strip's period: days or weeks. */
+function PeriodPicker({
+  value,
+  onPick,
+}: {
+  value: "day" | "week";
+  onPick: (period: "day" | "week") => void;
+}) {
+  const options: ("day" | "week")[] = ["day", "week"];
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Period")}>
+      {options.map((o) => (
+        <button
+          key={o}
+          type="button"
+          aria-pressed={o === value}
+          onClick={() => onPick(o)}
+          className={cn(
+            "inline-flex h-7 items-center rounded-full border px-3 text-xs transition-colors",
+            o === value ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
+          )}
+        >
+          {o === "day" ? t("Days") : t("Weeks")}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** How many nodes a lens holds within the filters. */
+function lensCount(data: LensSummary): string {
+  switch (data.lens) {
+    case "terms":
+      return t("{count, plural, one {# term} other {# terms}}", { count: data.total });
+    case "voices":
+      return t("{count, plural, one {# voice profile} other {# voice profiles}}", {
+        count: data.total,
+      });
+    case "people":
+      return t(
+        "{count, plural, one {# person, agent or tool} other {# people, agents and tools}}",
+        { count: data.total },
+      );
+    case "time":
+      return data.period === "week"
+        ? t("{count, plural, one {# week} other {# weeks}}", { count: data.tiles.length })
+        : t("{count, plural, one {# day} other {# days}}", { count: data.tiles.length });
+  }
+}
+
+/** A lens's answer: its counts, notes, tiles or strip, and legend. */
+function LensBody({
+  query,
+  data,
+  error,
+  onOpen,
+  canOpenPeriod,
+}: {
+  query: LensQuery;
+  data?: LensSummary;
+  error?: Error | null;
+  onOpen: (tile: LensTile) => void;
+  canOpenPeriod: boolean;
+}) {
+  if (error) return <PaneError error={error} />;
+  if (!data) return <PaneSkeleton rows={5} />;
+  // The answer for the lens asked, not the one before it.
+  const current =
+    data.lens === query.lens &&
+    sameWhere(data.where, query.where ?? []) &&
+    (query.lens !== "time" || (data.period ?? "day") === (query.period ?? "day"));
+  return (
+    <div
+      className={cn("flex flex-col gap-3", !current && "opacity-60")}
+      aria-busy={!current || undefined}
+      data-testid="lens-body"
+      data-lens={data.lens}
+    >
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {t("{nodes} in {files, plural, one {# file} other {# files}}", {
+          nodes: lensCount(data),
+          files: data.files,
+        })}
+        {data.lens !== "time" && data.total > data.tiles.length && (
+          <>
+            {" · "}
+            {t("the largest {count} shown", { count: data.tiles.length })}
+          </>
+        )}
+      </p>
+      <NoteStrip notes={data.notes} />
+      {data.lens === "time" ? (
+        <TimeStrip summary={data} onOpen={canOpenPeriod ? onOpen : undefined} />
+      ) : (
+        <LensMap summary={data} onOpen={onOpen} />
+      )}
+      <LensLegend summary={data} />
+    </div>
+  );
+}
+
 /** The trail of a slice: the project, then each filter as a removable chip. */
+
 function SliceTrail({
   project,
   where,
