@@ -85,7 +85,8 @@ describe("the Explore tab", () => {
     expect(screen.getByTestId("explore-tile-kapimart/store")).toBeTruthy();
     expect(screen.getByTestId("explore-look-kapimart/legal")).toBeTruthy();
     expect(screen.getByText("2 over a limit")).toBeTruthy();
-    expect(screen.getByTestId("explore-lens-terms")).toBeDisabled();
+    expect(screen.getByTestId("explore-lens-terms")).toBeEnabled();
+    expect(screen.getByTestId("explore-lens-places")).toBeSelected();
 
     await fireEvent.press(screen.getByTestId("explore-tile-kapimart/web"));
     expect(mockPush).toHaveBeenCalledWith({

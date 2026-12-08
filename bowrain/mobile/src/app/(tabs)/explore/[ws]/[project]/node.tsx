@@ -1,4 +1,4 @@
-// A thing's page in Explore: a block, a term, a place, a file, or any other
+// A thing's page in Explore: a block, a term, a voice profile, a place, a file, or any other
 // node of the context graph, written `kind:id` in the `ref` parameter. The
 // trail at the top is the page's altitude: the project, then the place and
 // the file above the node. A chip opens that level; Back returns along the
@@ -29,6 +29,7 @@ import { KindIcon, Trail, type TrailChip } from "../../../../../components/explo
 import { PinButton } from "../../../../../components/explore/PinButton";
 import { ShareActions } from "../../../../../components/explore/ShareActions";
 import { TermPage } from "../../../../../components/explore/TermPage";
+import { VoicePage } from "../../../../../components/explore/VoicePage";
 import { QueryState } from "../../../../../components/List";
 import {
   itemTitle,
@@ -242,6 +243,13 @@ export default function NodeScreen() {
             />
           ) : kind === "concept" ? (
             <TermPage
+              scope={scope}
+              node={node}
+              answer={{ ...answer.data, subject }}
+              onOpen={open}
+            />
+          ) : kind === "voice" ? (
+            <VoicePage
               scope={scope}
               node={node}
               answer={{ ...answer.data, subject }}

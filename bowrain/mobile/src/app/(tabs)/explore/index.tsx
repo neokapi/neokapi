@@ -1,7 +1,8 @@
 // Explore: the project's map. The project is the one the person last opened,
 // shared with the Activity tab, and the button at the top picks another. A
 // search finds a term by its wording. The lens chips choose what the map
-// shows; Places is the one built. "Group by" picks the axis the map's tiles
+// is drawn by: Places, terms, voice profiles, people or time. The filters
+// chosen on Places narrow every lens. On Places, "Group by" picks the axis the map's tiles
 // are the values of (brand, market, collection, file, any axis the project's
 // files sit on), and tapping a tile filters to its value and groups by the
 // next axis; the trail above the map holds the filters. The tiles are sized
@@ -9,6 +10,7 @@
 // tiles of the slice with anything over a limit or stale, most pressing
 // first. A file's tile opens its page. A server older than slices answers
 // with the map of points, drawn as before, where a tile opens its place.
+// The other lenses are drawn by LensView from the server's lens answer.
 import type { Concept, MapTile } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,6 +36,7 @@ import {
   toneOutline,
   useToneColors,
 } from "../../../components/explore/ExploreMap";
+import { LensView } from "../../../components/explore/LensView";
 import { Chip, KindIcon } from "../../../components/explore/parts";
 import { QueryState } from "../../../components/List";
 import { ProjectButton } from "../../../components/ProjectPicker";
@@ -53,6 +56,7 @@ import {
   useExploreSlice,
   useTermSearch,
 } from "../../../lib/explore";
+import { openPeriod } from "../../../lib/lens";
 import { defaultGroup, isSlice, tapTile, type SliceFilter } from "../../../lib/slice";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { useRecentProject, type RecentProject } from "../../../lib/recentProject";
@@ -62,10 +66,17 @@ function openPicker() {
   router.push("/explore/pick");
 }
 
-/** The lenses: what the map is drawn by. Places is the one built. */
+/** The lenses: what the map is drawn by. */
 const LENSES = ["places", "terms", "voices", "people", "time"] as const;
+type ExploreLens = (typeof LENSES)[number];
 
-function Lenses() {
+function Lenses({
+  selected,
+  onSelect,
+}: {
+  selected: ExploreLens;
+  onSelect: (lens: ExploreLens) => void;
+}) {
   const { t } = useTranslation();
   return (
     <ScrollView
@@ -79,8 +90,8 @@ function Lenses() {
           key={lens}
           testID={`explore-lens-${lens}`}
           label={t(`explore.lens.${lens}`)}
-          selected={lens === "places"}
-          disabled={lens !== "places"}
+          selected={lens === selected}
+          onPress={() => onSelect(lens)}
         />
       ))}
     </ScrollView>
@@ -201,6 +212,7 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
   const scope = { workspace: recent.ws, project: recent.project };
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [filters, setFilters] = useState<SliceFilter[]>([]);
+  const [lens, setLens] = useState<ExploreLens>("places");
   const map = useExploreSlice(scope, groupBy, filters);
   const pull = usePullRefresh(() =>
     qc.invalidateQueries({ queryKey: ["explore-map", recent.ws, recent.project] }),
@@ -250,8 +262,8 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
         onPress={openPicker}
       />
       <TermSearch recent={recent} />
-      <Lenses />
-      {slice ? (
+      <Lenses selected={lens} onSelect={setLens} />
+      {slice && lens === "places" ? (
         <AxisPicker
           axes={slice.axes}
           selected={groupBy ?? slice.group_by}
@@ -266,7 +278,15 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
           onClear={() => setFilters([])}
         />
       ) : null}
-      {data ? (
+      {lens !== "places" ? (
+        <LensView
+          scope={scope}
+          lens={lens}
+          filters={filters}
+          width={mapWidth}
+          onOpenPeriod={(tile) => openPeriod(recent.ws, recent.project, tile, filters, slice?.axes)}
+        />
+      ) : data ? (
         <>
           {tiles.length === 0 ? (
             <Text className="text-muted-foreground px-5 text-base">{t("explore.emptyMap")}</Text>
