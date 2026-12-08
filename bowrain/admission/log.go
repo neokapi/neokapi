@@ -34,12 +34,21 @@ type Entry struct {
 	Accepted   int64
 }
 
-// ServerAuthored reports an operation the server wrote itself: in its own
-// segment, marked as the server's own (platstore.ServerPusher). The segment's
-// name alone marks nothing: no push may write under the server's writer
-// name, and a store refuses the server's mark outside its own objects.
-func (e Entry) ServerAuthored() bool {
-	return e.PushedBy.Server && e.Writer == Writer
+// SystemWrite reports an operation of the closed set of writes the server
+// makes on its own account (platstore.SystemOpKind): in the server's own
+// segment, carrying the server's mark (platstore.ServerPusher), and of a
+// system kind. A verdict counts only when it names an operation it judged.
+// The segment's name and the mark grant nothing beyond that set: a store
+// refuses the mark on any other operation, and a reader judges any other
+// operation by its judgement alone.
+func SystemWrite(e Entry) bool {
+	if e.PushedBy != platstore.ServerPusher() || e.Writer != Writer || !platstore.SystemOpKind(e.Op.Kind) {
+		return false
+	}
+	if e.Op.Kind == workspace.OpGateVerdict {
+		return len(workspace.VerdictDemotes(e.Op)) > 0 || len(workspace.VerdictReinstates(e.Op)) > 0
+	}
+	return true
 }
 
 // ObjectReader reads a project's context objects.

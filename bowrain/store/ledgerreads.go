@@ -109,30 +109,37 @@ func PutContextObjectsOn(ctx context.Context, q storage.Runner, projectID string
 	return putContextObjectsTx(ctx, q, projectID, pushedBy, batch)
 }
 
-// UnmarkedServerWorkspaces returns the workspaces whose projects hold an
-// object stored under the server's writer name or in judged/ with no pusher
-// and no server mark: written before the server marked its own objects, or
-// forged by a claim token's push. The gate reads none of them as the
-// server's, so the server judges those logs again and re-records what the
-// rows hold. One row per workspace.
-func (s *PostgresStore) UnmarkedServerWorkspaces(ctx context.Context) ([]string, error) {
+// UntrustedServerWorkspaces returns the workspaces whose projects hold an
+// object under the server's writer name that no reader admits as the
+// server's: one in log/bowrain/ or judged/ with no pusher and no server mark
+// (written before the server marked its own objects, or forged by a claim
+// token's push), or a segment carrying the server's mark that holds an
+// operation outside the closed set of system writes (platstore.SystemOpKind:
+// a seed recorded before the server stopped seeding rows). The rows of those
+// workspaces are rebuilt from admitted, judged operations alone. One row per
+// workspace.
+func (s *PostgresStore) UntrustedServerWorkspaces(ctx context.Context) ([]string, error) {
+	// The kinds in the pattern are platstore.SystemOpKind's.
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT DISTINCT p.workspace_id FROM projects p
 		  WHERE p.workspace_id <> '' AND EXISTS (
 		    SELECT 1 FROM context_objects co
-		     WHERE co.project_id = p.id AND NOT co.pushed_server
-		       AND co.pushed_by = '' AND co.pushed_tool = '' AND co.pushed_claim = ''
-		       AND (co.name LIKE 'log/bowrain/%' OR co.name LIKE 'judged/%'))
+		     WHERE co.project_id = p.id AND (
+		       (NOT co.pushed_server
+		         AND co.pushed_by = '' AND co.pushed_tool = '' AND co.pushed_claim = ''
+		         AND (co.name LIKE 'log/bowrain/%' OR co.name LIKE 'judged/%'))
+		       OR (co.pushed_server AND co.name LIKE 'log/bowrain/%'
+		         AND convert_from(co.data, 'UTF8') ~ '"kind":"(?!(gate\.verdict|project\.create|context\.establish)")')))
 		  ORDER BY p.workspace_id`)
 	if err != nil {
-		return nil, fmt.Errorf("list the workspaces holding unmarked server objects: %w", err)
+		return nil, fmt.Errorf("list the workspaces holding untrusted server objects: %w", err)
 	}
 	defer rows.Close()
 	var out []string
 	for rows.Next() {
 		var ws string
 		if err := rows.Scan(&ws); err != nil {
-			return nil, fmt.Errorf("list the workspaces holding unmarked server objects: %w", err)
+			return nil, fmt.Errorf("list the workspaces holding untrusted server objects: %w", err)
 		}
 		out = append(out, ws)
 	}

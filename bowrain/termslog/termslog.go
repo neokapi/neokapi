@@ -161,25 +161,8 @@ func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterm
 // project no push has bound holds none, so the terms that apply in it would
 // have nowhere to live; until each is bound, the store writes its rows
 // directly and records each write in the logs it can reach.
-//
-// A workspace whose rows the logs cannot account for without losing or
-// duplicating a concept (Conflicts) also keeps writing its rows directly, and
-// the reason is logged.
 func (l *Log) Projected(ctx context.Context, store *sqlterms.PostgresStore) (bool, error) {
-	bound, err := l.allBound(ctx, store.Runner())
-	if err != nil || !bound {
-		return false, err
-	}
-	conflicts, err := l.Conflicts(ctx, store)
-	if err != nil {
-		return false, err
-	}
-	if len(conflicts) > 0 {
-		slog.ErrorContext(ctx, "termslog: the workspace's terms rows are kept as written; folding the projects' logs would lose or duplicate concepts",
-			"workspace", l.WorkspaceID, "conflicts", conflicts)
-		return false, nil
-	}
-	return true, nil
+	return l.allBound(ctx, store.Runner())
 }
 
 // allBound reports whether the workspace has projects and each has a log.
@@ -199,29 +182,53 @@ func (l *Log) allBound(ctx context.Context, q storage.Runner) (bool, error) {
 	return true, nil
 }
 
-// Materialize brings the workspace's terms rows to what the logs of its
-// projects fold to, on tx. It is how a write lands, and how a push or a
-// review decision recorded straight in a log reaches the rows.
-//
-// Before it replaces the rows it records, in the server's own segment, what
-// the rows hold that the logs give no account of (seed), so the fold loses
-// nothing the rows held. When that cannot be done safely it fails and leaves
-// the rows as they are.
+// Materialize brings the workspace's terms rows to what the admitted, judged
+// operations of its projects' logs fold to, on tx, and drops every row they
+// give no account of. It records nothing in the logs: a row no admitted
+// operation accounts for comes back only through a write that admission
+// judges, such as a manager's push or a new entry. It is how a write lands,
+// and how a push or a review decision recorded straight in a log reaches the
+// rows.
 func (l *Log) Materialize(ctx context.Context, tx storage.Runner, store *sqlterms.PostgresStore) error {
-	p, err := l.Fold(ctx, tx)
+	f, err := l.Fold(ctx, tx)
 	if err != nil {
 		return err
 	}
-	seeded, err := l.seed(ctx, tx, store, p)
+	held, err := store.Held(ctx)
 	if err != nil {
 		return err
 	}
-	if seeded {
-		if p, err = l.Fold(ctx, tx); err != nil {
-			return err
+	p := f.Projection
+	dropped := 0
+	want := map[string]bool{}
+	for _, c := range p.Concepts {
+		want[c.Concept.ID] = true
+	}
+	p.Recorded = maps.Clone(p.Recorded)
+	if p.Recorded == nil {
+		p.Recorded = map[string]bool{}
+	}
+	p.RecordedRelations = maps.Clone(p.RecordedRelations)
+	if p.RecordedRelations == nil {
+		p.RecordedRelations = map[string]bool{}
+	}
+	for _, c := range held.Concepts {
+		p.Recorded[c.Concept.ID] = true
+		if !want[c.Concept.ID] {
+			dropped++
 		}
 	}
-	return store.Replace(ctx, p.Projection)
+	for _, r := range held.Relations {
+		p.RecordedRelations[r.Relation.ID] = true
+	}
+	if err := store.Replace(ctx, p); err != nil {
+		return err
+	}
+	if dropped > 0 {
+		slog.WarnContext(ctx, "termslog: dropped terms rows no admitted operation accounts for",
+			"workspace", l.WorkspaceID, "concepts", dropped)
+	}
+	return nil
 }
 
 // MaterializeStore is Materialize under the workspace's terms lock, on the
@@ -237,53 +244,6 @@ func (l *Log) MaterializeStore(ctx context.Context, store *sqlterms.PostgresStor
 	})
 }
 
-// Reset brings the workspace's terms rows to what the admitted, judged
-// operations of its projects' logs fold to, and drops every row they give no
-// account of. It records nothing: unlike Materialize it seeds no row into the
-// logs, so a row only an unmarked server segment produced is gone. It
-// returns how many concepts it dropped. A workspace whose rows are not yet
-// folded from the logs (Projected) is left as it is.
-func (l *Log) Reset(ctx context.Context, store *sqlterms.PostgresStore) (dropped int, err error) {
-	err = store.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
-		projected, err := l.Projected(ctx, bound)
-		if err != nil || !projected {
-			return err
-		}
-		f, err := l.Fold(ctx, bound.Runner())
-		if err != nil {
-			return err
-		}
-		held, err := bound.Held(ctx)
-		if err != nil {
-			return err
-		}
-		p := f.Projection
-		want := map[string]bool{}
-		for _, c := range p.Concepts {
-			want[c.Concept.ID] = true
-		}
-		p.Recorded = maps.Clone(p.Recorded)
-		if p.Recorded == nil {
-			p.Recorded = map[string]bool{}
-		}
-		p.RecordedRelations = maps.Clone(p.RecordedRelations)
-		if p.RecordedRelations == nil {
-			p.RecordedRelations = map[string]bool{}
-		}
-		for _, c := range held.Concepts {
-			p.Recorded[c.Concept.ID] = true
-			if !want[c.Concept.ID] {
-				dropped++
-			}
-		}
-		for _, r := range held.Relations {
-			p.RecordedRelations[r.Relation.ID] = true
-		}
-		return bound.Replace(ctx, p)
-	})
-	return dropped, err
-}
-
 // Folded is the workspace's terms as its projects' logs fold them, with the
 // suggestions each project's log holds.
 type Folded struct {
@@ -293,15 +253,10 @@ type Folded struct {
 	Suggestions map[string][]workspace.Op
 	SuggestedBy map[string]platstore.Pusher
 
-	// What the logs give an account of, by bound project, for seed.
-	bound        []string
-	keys         map[string]workspace.ProjectKey
-	touched      map[string]map[string]bool
-	holds        map[string]map[string]bool
-	touchedRels  map[string]bool
-	scopeTouched map[string]bool
-	// winners names, per concept, the operation whose version stands.
-	winners map[string]string
+	// What the logs give an account of: the concepts and relations an
+	// admitted write put or deleted.
+	touched     map[string]bool
+	touchedRels map[string]bool
 }
 
 // gate is the review gate this log folds through.
@@ -392,17 +347,14 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 	candidates := map[string][]candidate{}
 	widened := map[string]bool{}
 	rels := map[string]sqlterms.ProjectedRelation{}
-	var bound []string
 	out := &Folded{
-		Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{}, winners: map[string]string{},
-		keys: map[string]workspace.ProjectKey{}, touched: map[string]map[string]bool{}, holds: map[string]map[string]bool{},
-		touchedRels: map[string]bool{}, scopeTouched: map[string]bool{},
+		Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{},
+		touched: map[string]bool{}, touchedRels: map[string]bool{},
 	}
 	for _, p := range projects {
 		if p.Key == "" {
 			continue
 		}
-		bound = append(bound, p.ID)
 		key := workspace.ProjectKey(p.Key)
 		rd, err := ReadGated(ctx, bstore.LedgerReadsAt(q), g, p.ID, key)
 		if err != nil {
@@ -412,21 +364,10 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		if err != nil {
 			return nil, err
 		}
-		out.keys[p.ID] = key
 		for id := range fold.Touched {
-			if out.touched[id] == nil {
-				out.touched[id] = map[string]bool{}
-			}
-			out.touched[id][p.ID] = true
-		}
-		for _, c := range fold.Concepts {
-			if out.holds[c.ID] == nil {
-				out.holds[c.ID] = map[string]bool{}
-			}
-			out.holds[c.ID][p.ID] = true
+			out.touched[id] = true
 		}
 		maps.Copy(out.touchedRels, fold.TouchedRelations)
-		maps.Copy(out.scopeTouched, fold.ScopeTouched)
 		byOp := map[string]Entry{}
 		for _, e := range rd.Admitted {
 			byOp[e.Op.ID] = e
@@ -479,10 +420,8 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 		out.Concepts = append(out.Concepts, sqlterms.ProjectedConcept{
 			Concept: concept, Stream: w.stream, Revision: revision(w.op, scope),
 		})
-		out.winners[id] = w.op
 		held[id] = true
 	}
-	out.bound = bound
 	for _, id := range sortedKeys(rels) {
 		r := rels[id]
 		if !held[r.Relation.SourceID] || !held[r.Relation.TargetID] {

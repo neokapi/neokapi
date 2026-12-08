@@ -123,13 +123,26 @@ var errNoPushPrincipal = errors.New("the push recorded no principal to judge its
 // pushPrincipal is the principal a push's ledger is judged by: the one the
 // commit handler resolved and the manifest recorded, or the claim of a
 // claim token's push. A push that recorded neither is refused.
+//
+// A claim is ClaimOf the project it claims, whatever permissions the manifest
+// recorded beside it, and only for that project. A recorded principal with no
+// member behind it that is not a claim (the system's, or one with its member
+// removed) is never taken.
 func pushPrincipal(ctx context.Context, projectID, actor string) (principal.Principal, error) {
-	if p, ok := principal.FromContext(ctx); ok && p.UserID == actor {
-		return p, nil
+	if p, ok := principal.FromContext(ctx); ok {
+		switch {
+		case p.Kind == principal.Claim:
+			if actor == "" && p.ProjectID != "" && p.ProjectID == projectID {
+				return principal.ClaimOf(projectID), nil
+			}
+			return principal.Principal{}, errNoPushPrincipal
+		case p.UserID != "" && p.UserID == actor:
+			return p, nil
+		}
 	}
 	if actor == "" {
-		if claim := claimOf(ctx); claim != "" {
-			return principal.Principal{Kind: principal.Claim, ProjectID: claim}, nil
+		if claim := claimOf(ctx); claim != "" && claim == projectID {
+			return principal.ClaimOf(claim), nil
 		}
 	}
 	return principal.Principal{}, errNoPushPrincipal

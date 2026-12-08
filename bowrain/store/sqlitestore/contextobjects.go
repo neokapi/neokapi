@@ -119,7 +119,7 @@ func checkContextBatch(pushedBy platstore.Pusher, batch []platstore.ContextObjec
 		if err := storeutil.CheckContextObject(obj.Name, obj.Data); err != nil {
 			return err
 		}
-		if err := storeutil.CheckPusher(obj.Name, pushedBy); err != nil {
+		if err := storeutil.CheckPusher(obj.Name, obj.Data, pushedBy); err != nil {
 			return err
 		}
 	}

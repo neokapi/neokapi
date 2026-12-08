@@ -17,7 +17,6 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/principal"
-	bvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/id"
@@ -144,17 +143,14 @@ type voiceStoreStep struct {
 	Remove []string                   `json:"delete_profiles"`
 }
 
-// ownerProfile stores a profile the owner wrote before the ledger recorded
-// voice writes: a row written directly, which materializing seeds into the
-// projects' logs as the server's own write. No edit record names it.
+// ownerProfile is a profile the owner created in the web editor, recorded on
+// the ledger as the owner's write and admitted.
 func ownerProfile(t *testing.T, s *Server, wsID, owner string) *coreprofile.VoiceProfile {
 	t.Helper()
-	ctx := t.Context()
-	vs, ok := s.VoiceStore.(*bvoice.PostgresVoiceStore)
-	require.True(t, ok)
-	require.NoError(t, vs.CreateProfile(ctx, &coreprofile.VoiceProfile{Name: "Docs", Scope: wsID, CreatedBy: owner}))
-	require.NoError(t, s.materializeVoice(ctx, wsID))
-	p, err := s.voiceIn(wsID).GetProfile(ctx, "docs")
+	c, rec := voiceRequest(s, http.MethodPost, `{"name":"Docs"}`, wsID, owner)
+	require.NoError(t, s.HandleCreateVoiceProfile(c))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	p, err := s.voiceIn(wsID).GetProfile(t.Context(), "docs")
 	require.NoError(t, err)
 	return p
 }
@@ -251,9 +247,18 @@ func TestVoiceProfileWrites_RecordOneLedgerOperation(t *testing.T) {
 			if tt.existing {
 				existing = ownerProfile(t, s, wsID, owner)
 			}
+			held := map[string]bool{}
+			for _, r := range ledgerVoiceEdits(t, s, proj.ID) {
+				held[r.ID] = true
+			}
 			profileID := tt.call(t, s, wsID, existing)
 
-			edits := ledgerVoiceEdits(t, s, proj.ID)
+			var edits []contextop.Record
+			for _, r := range ledgerVoiceEdits(t, s, proj.ID) {
+				if !held[r.ID] {
+					edits = append(edits, r)
+				}
+			}
 			require.Len(t, edits, 1, "one record of the write")
 			op := edits[0]
 			assert.Equal(t, profileID, op.Voice.Profile)
@@ -289,11 +294,12 @@ func TestVoiceProfileWrites_RecordOneLedgerOperation(t *testing.T) {
 func TestVoiceProfileWrite_UnchangedUpsertRecordsNothing(t *testing.T) {
 	s, wsID, owner, proj := voiceWriteHarness(t)
 	ownerProfile(t, s, wsID, owner)
+	held := ledgerVoiceEdits(t, s, proj.ID)
 	c, rec := voiceRequest(s, http.MethodPost, `{"name":"Docs"}`, wsID, "member-b")
 	require.NoError(t, s.HandleUpsertVoiceProfile(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, voiceUpsertUnchanged, decodeJSON[VoiceProfileUpsertResponse](t, rec).Action)
-	assert.Empty(t, ledgerVoiceEdits(t, s, proj.ID))
+	assert.Equal(t, held, ledgerVoiceEdits(t, s, proj.ID), "only the owner's create is recorded")
 }
 
 // deckVoiceRuleCard is the project's voice rule card for regex, as reviewer
@@ -321,9 +327,13 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 	s, wsID, owner, proj := voiceWriteHarness(t)
 	ctx := t.Context()
 
-	profile := ownerProfile(t, s, wsID, owner)
-	profile.Style.ProhibitedPatterns = []coreprofile.Pattern{{Regex: `\butilize\b`, Description: "Say use."}}
-	require.NoError(t, updateVoiceProfileAt(ctx, t, s, profile))
+	// The owner's profile, with a rule no edit record names.
+	require.NoError(t, updateVoiceProfileAt(ctx, t, s, &coreprofile.VoiceProfile{
+		Name: "Docs", Scope: wsID, CreatedBy: owner,
+		Style: coreprofile.StyleRules{ProhibitedPatterns: []coreprofile.Pattern{{Regex: `\butilize\b`, Description: "Say use."}}},
+	}))
+	profile, err := s.voiceIn(wsID).GetProfile(ctx, "docs")
+	require.NoError(t, err)
 	proj.Properties[coreprofile.PropertyProfileID] = profile.ID
 	require.NoError(t, s.ContentStore.UpdateProject(ctx, proj))
 

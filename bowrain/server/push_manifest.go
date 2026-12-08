@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -381,20 +382,59 @@ func skipValue(data []byte, i int) int {
 	}
 }
 
+// contextHeadFields are the members of pushCommitHead a commit of context
+// alone may carry: the terms part, which admission judges where each edit
+// lands, the governance assertion (ExpectedRef), which writes nothing, and
+// the members the handler sets from the request and never takes from the
+// client. Every other member of the head is content, so a member added to the
+// head later needs manage_files until it is listed here
+// (TestPushCarriesContent_EveryHeadFieldIsClassified).
+var contextHeadFields = map[string]bool{
+	"ProjectID": true, "Stream": true, "WorkspaceSlug": true, "ExpectedRef": true,
+	"ActorID": true, "ActorTool": true, "ActorTokenID": true, "ActorClaim": true,
+	"Principal": true, "ActorReview": true,
+	"Terms": true, "TermsAuthor": true, "TermsOnBehalfOf": true,
+	"ContextKey": true, "ContextOperations": true, "ContextFresh": true, "ContextEvent": true,
+	"GovernanceFrom": true,
+}
+
+// contextParts are the passed-through members of a commit body a commit of
+// context alone may carry. Every other part is content.
+var contextParts = map[string]bool{"context_objects": true}
+
 // pushCarriesContent reports whether a commit carries anything beside its
-// context ledger part and its terms part: content (chunks, items, records,
-// decisions, writes, a tree or a scope), recipe settings or a governance
-// document. A member that is null or empty carries nothing.
+// context ledger part and its terms part: any member of the head that
+// contextHeadFields does not list (chunks, an upload, a connector, a content
+// model epoch, recipe settings, a governance document, ...) or any part
+// contextParts does not list (items, records, decisions, writes, a tree or a
+// scope). A member that is zero, null or empty carries nothing.
 func pushCarriesContent(m *pushCommitManifest, parts pushParts) bool {
-	if len(m.Chunks) > 0 || len(m.Settings) > 0 || !emptyJSON(m.Governance) {
-		return true
+	head := reflect.ValueOf(m.pushCommitHead)
+	for i := range head.NumField() {
+		if !contextHeadFields[head.Type().Field(i).Name] && carries(head.Field(i)) {
+			return true
+		}
 	}
 	for key, value := range parts {
-		if key != "context_objects" && !emptyJSON(value) {
+		if !contextParts[key] && !emptyJSON(value) {
 			return true
 		}
 	}
 	return false
+}
+
+// carries reports whether a member of the head holds a value: raw JSON that
+// is not empty (emptyJSON), a slice or map with an element, or any other
+// value that is not its zero.
+func carries(v reflect.Value) bool {
+	if raw, ok := reflect.TypeAssert[json.RawMessage](v); ok {
+		return !emptyJSON(raw)
+	}
+	switch v.Kind() {
+	case reflect.Slice, reflect.Map:
+		return v.Len() > 0
+	}
+	return !v.IsZero()
 }
 
 // emptyJSON reports a JSON value that carries nothing: absent, null, or an

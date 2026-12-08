@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // ErrContextObjectExists reports a put of a context object the project already
@@ -62,9 +65,9 @@ type Pusher struct {
 	// names no member, so the review gate admits no governed operation it
 	// pushed.
 	Claim string
-	// Server marks an object the server wrote itself: its verdicts,
-	// judgements and seeds. It is the only mark of server authorship; the
-	// segment's name is not one.
+	// Server marks an object the server wrote itself: one of the closed set
+	// of system writes (SystemOpKind) or a judgement. It is the only mark of
+	// server authorship; the segment's name is not one.
 	Server bool
 }
 
@@ -81,6 +84,28 @@ const ServerWriter = "bowrain"
 // ServerPusher is the pusher of an object the server writes itself.
 func ServerPusher() Pusher { return Pusher{Server: true} }
 
+// SystemOpKind reports whether an operation kind is one of the closed set of
+// writes the server makes on its own account, the only kinds a segment
+// carrying the server's mark may hold:
+//
+//   - a review gate verdict (workspace.OpGateVerdict), naming the operations
+//     it judged;
+//   - a project's first operation (workspace.OpCreateProject), which opens
+//     its log;
+//   - a settling (context.establish) that follows from the log, as Settle
+//     records it over the operations the log holds (contextop.FollowsFromLog).
+//
+// No store write, no rule and no setting is a system write: the server records
+// those only on behalf of the principal who made them, and admission judges
+// each one.
+func SystemOpKind(kind string) bool {
+	switch kind {
+	case workspace.OpGateVerdict, workspace.OpCreateProject, contextop.OpKindPrefix + string(contextop.KindEstablish):
+		return true
+	}
+	return false
+}
+
 // IsZero reports a pusher that names nobody.
 func (p Pusher) IsZero() bool { return p == Pusher{} }
 
@@ -89,8 +114,10 @@ func (p Pusher) IsZero() bool { return p == Pusher{} }
 var ErrUnattributedObject = errors.New("a context object must name who created it")
 
 // ErrServerObject reports a put that would forge or misplace the server's
-// authorship: a judgement written by anyone but the server, or a server
-// write outside the server's own segments and judgements.
+// authorship: a judgement written by anyone but the server, a server write
+// outside the server's own segments and judgements, or a segment carrying the
+// server's mark that holds an operation outside the closed set of system
+// writes (SystemOpKind).
 var ErrServerObject = errors.New("only the server writes that context object")
 
 // ContextObjectStore holds the objects a project's context is shared through.

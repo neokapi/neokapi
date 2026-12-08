@@ -21,7 +21,7 @@ func demotedIn(t *testing.T, s store, proj admission.Project) map[string]bool {
 	require.NoError(t, err)
 	var verdicts []workspace.Op
 	for _, e := range entries {
-		if e.Op.Kind == workspace.OpGateVerdict && e.ServerAuthored() {
+		if e.Op.Kind == workspace.OpGateVerdict && admission.SystemWrite(e) {
 			verdicts = append(verdicts, e.Op)
 		}
 	}
