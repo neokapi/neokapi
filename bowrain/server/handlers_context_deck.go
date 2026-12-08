@@ -40,6 +40,7 @@ const (
 	deckCodeNotPending    = "not_pending"
 	deckCodeNotOffered    = "action_not_offered"
 	deckCodeRetireHeld    = "retire_needs_approval"
+	deckCodeEditHeld      = "edit_needs_approval"
 	deckCodeNoContextKey  = "no_context_key"
 	deckModePending       = "pending"
 	deckOutcomeAttested   = "attested"

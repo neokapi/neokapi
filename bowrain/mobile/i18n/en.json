@@ -319,6 +319,7 @@
       "not_pending": "Someone reviewed this item already.",
       "action_not_offered": "You cannot do that with this item.",
       "retire_needs_approval": "Retiring this needs a second person's approval.",
+      "edit_needs_approval": "Keeping this in your own wording needs a second person's approval.",
       "no_context_key": "Push this project from kapi before you keep items.",
       "failed": "The decision was not saved. The item is back at the end of the deck.",
       "held": "Someone else's session holds this item."
