@@ -43,9 +43,12 @@ const (
 // when the deck holds one.
 var deckKindOrder = []string{deckKindVoiceRule, deckKindConcept, deckKindTermRule, deckKindNote}
 
-// The actions a context card offers.
+// The actions a context card offers. Edit is offered beside keep on a card
+// whose wording the reviewer may change as they keep it: the decision is a
+// keep that carries the reviewer's wording in text.
 const (
 	deckActionKeep   = "keep"
+	deckActionEdit   = "edit"
 	deckActionReject = "reject"
 	deckActionLater  = "later"
 )
@@ -367,12 +370,28 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	if bound && offered {
 		if card.Basis != "" && card.Status != string(contextop.StatusContested) {
 			card.Actions = append(card.Actions, deckActionKeep)
+			if card.editable() {
+				card.Actions = append(card.Actions, deckActionEdit)
+			}
 		}
 		if card.Kind != deckKindVoiceRule {
 			card.Actions = append(card.Actions, deckActionReject)
 		}
 	}
 	card.Actions = append(card.Actions, deckActionLater)
+}
+
+// editable reports whether a keep of the card may carry the reviewer's own
+// wording: a proposed target term, or a suggested term rule's replacement,
+// which the keep records as an edit of the rule (rulesview.EditSubject).
+func (card *contextDeckCard) editable() bool {
+	switch card.Kind {
+	case deckKindTermTranslation:
+		return true
+	case deckKindTermRule:
+		return card.Status == string(contextop.StatusSuggested) && card.Term != nil && card.Term.Replacement != ""
+	}
+	return false
 }
 
 // pendingContext deals the project's context items no attestation covers at

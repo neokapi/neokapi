@@ -93,7 +93,7 @@ func TestContextDeck_KeepTermThenItsTranslation(t *testing.T) {
 	assert.Equal(t, 40, tr.Reach.Blocks)
 	assert.Equal(t, "term-proposal", tr.Author.Name)
 	assert.Equal(t, contextop.BasisAgentAuthored, tr.Basis)
-	assert.Equal(t, []string{"keep", "reject", "later"}, tr.Actions)
+	assert.Equal(t, []string{"keep", "edit", "reject", "later"}, tr.Actions, "a proposed term is kept as proposed or in the reviewer's wording")
 	assert.Equal(t, 1, deck.Counts.ByKind[deckKindTermTranslation])
 
 	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/context/deck/decide",

@@ -17,7 +17,7 @@ import {
   type Run,
 } from "@neokapi/kapi-format";
 import { Fragment, type ReactNode } from "react";
-import { Text } from "react-native";
+import { Platform, Text } from "react-native";
 
 import { CodeChip } from "./CodeChip";
 
@@ -27,6 +27,11 @@ export interface RunTextProps {
   size?: "base" | "lg" | "xl";
   /** Secondary ink, for the source above a translation. */
   muted?: boolean;
+  /**
+   * `translation` draws the runs in the translation's ink and a serif face,
+   * so a reader tells a translation from its source at a glance.
+   */
+  tone?: "translation";
   testID?: string;
   /** Spans to mark, such as terms, each opening something when tapped. */
   marks?: readonly RunMark[];
@@ -224,12 +229,22 @@ const SIZES = {
   xl: "text-2xl leading-9 font-medium",
 } as const;
 
-export function RunText({ runs, size = "base", muted = false, testID, marks }: RunTextProps) {
+/** The serif face a translation reads in: the system's own on each platform. */
+export const TRANSLATION_FONT = Platform.select({ ios: "ui-serif", default: "serif" });
+
+export function RunText({ runs, size = "base", muted = false, tone, testID, marks }: RunTextProps) {
   const parts = marks?.length ? markedParts(runs, marks) : undefined;
+  const translation = tone === "translation" && !muted;
+  const ink = muted
+    ? "text-muted-foreground"
+    : translation
+      ? "text-translation"
+      : "text-foreground";
   return (
     <Text
       testID={testID}
-      className={`${muted ? "text-muted-foreground" : "text-foreground"} ${SIZES[size]}`}
+      className={`${ink} ${SIZES[size]}`}
+      style={translation ? { fontFamily: TRANSLATION_FONT } : undefined}
     >
       {renderRuns(runs, "r", parts)}
     </Text>
