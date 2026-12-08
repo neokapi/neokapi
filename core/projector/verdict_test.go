@@ -1,12 +1,14 @@
 package projector_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -54,10 +56,10 @@ func TestAVerdictDemotesAnAppliedWrite(t *testing.T) {
 }
 
 // governedRemote is a remote that judges what it holds, as a hosted venue is.
-type governedRemote struct{ *workspace.MemoryRemote }
+type governedRemote struct{ workspace.Remote }
 
 func (r governedRemote) Describe() workspace.RemoteDescriptor {
-	d := r.MemoryRemote.Describe()
+	d := r.Remote.Describe()
 	d.Governed = true
 	return d
 }
@@ -130,4 +132,63 @@ func TestAVerdictIsMergedOnlyFromAGovernedRemote(t *testing.T) {
 			}
 		})
 	}
+}
+
+// agentLog is a workspace's log on which every store write records an agent
+// as its author, and no admission judges it: a machine whose stores, and so
+// whose checkpoints, hold an agent's write as if it took effect.
+type agentLog struct{ *workspace.Workspace }
+
+func (l agentLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspace.Op, error) {
+	return l.RecordIf(ctx, nil, ops...)
+}
+
+func (l agentLog) RecordIf(ctx context.Context, expect []workspace.Expect, ops ...workspace.Op) ([]workspace.Op, error) {
+	out := make([]workspace.Op, len(ops))
+	for i, op := range ops {
+		attributed, err := projector.Attribute(op, contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"})
+		if err != nil {
+			return nil, err
+		}
+		out[i] = attributed
+	}
+	return l.Workspace.RecordIf(ctx, expect, out...)
+}
+
+// A checkpoint is the stores as the machine that wrote it folded them. A
+// first pull from a remote that does not govern what it holds never installs
+// one: it replays the log and judges it, so an agent's write the writer's
+// stores hold as admitted stays a suggestion. From a governed remote the
+// checkpoint is installed.
+func TestAnUngovernedRemotesCheckpointIsNotInstalled(t *testing.T) {
+	ctx := t.Context()
+	_, fromWS, fromDB := open(t)
+	from, err := projector.ForProject(agentLog{fromWS}, key, fromDB)
+	require.NoError(t, err)
+	require.NoError(t, from.Terms().AddConcept(ctx, concept("c-berth", "berth", model.TermForbidden)))
+	_, held, err := fromDB.Terms().GetConcept(ctx, "c-berth")
+	require.NoError(t, err)
+	require.True(t, held, "the writer's stores hold the agent's write")
+
+	remote := workspace.NewFileRemote(t.TempDir())
+	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: 1}
+	pushed, err := fromWS.NewSync(remote, key, from.Syncer(), opts).Push(ctx)
+	require.NoError(t, err)
+	require.NotEmpty(t, pushed.Checkpoint)
+
+	to, toWS, toDB := open(t)
+	pulled, err := toWS.NewSync(remote, key, to.Syncer(), opts).Pull(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, pulled.Checkpoint, "the checkpoint is not installed")
+	_, held, err = toDB.Terms().GetConcept(ctx, "c-berth")
+	require.NoError(t, err)
+	assert.False(t, held, "the agent's write is a suggestion on the machine that pulled it")
+
+	trusting, trustingWS, trustingDB := open(t)
+	pulled, err = trustingWS.NewSync(governedRemote{remote}, key, trusting.Syncer(), opts).Pull(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, pushed.Checkpoint, pulled.Checkpoint, "a governed remote's checkpoint is installed")
+	_, held, err = trustingDB.Terms().GetConcept(ctx, "c-berth")
+	require.NoError(t, err)
+	assert.True(t, held)
 }

@@ -41,7 +41,7 @@ func RunRemoteConformance(t *testing.T, newRemote RemoteFactory) {
 		{"operations that stay here never travel", localKindsStay},
 		{"an interrupted push is not written twice", interruptedPushIsNotRepeated},
 		{"an operation older than the applied ones asks for a rebuild", olderOperationRebuilds},
-		{"a first pull starts from the newest checkpoint", firstPullUsesCheckpoint},
+		{"a first pull starts from the newest checkpoint of a governed remote", firstPullUsesCheckpoint},
 		{"a forgotten project pulls its context again", forgottenProjectPullsAgain},
 	}
 	for _, tc := range cases {
@@ -452,11 +452,19 @@ func firstPullUsesCheckpoint(t *testing.T, open func(t *testing.T) workspace.Rem
 	assert.Empty(t, pushed.Checkpoint, "one operation since the checkpoint is not enough for another")
 
 	appB := &testApplier{}
-	pulled, err := b.NewSync(openRemote(t, open), "prj", appB, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing}).Pull(ctx)
+	remote := openRemote(t, open)
+	pulled, err := b.NewSync(remote, "prj", appB, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing}).Pull(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, recorded[1].ID, pulled.Checkpoint)
-	assert.Len(t, appB.installed, 1)
-	assert.Equal(t, 1, appB.rebuilds, "the stores are rebuilt from the checkpoint and what came after")
+	if remote.Describe().Governed {
+		assert.Equal(t, recorded[1].ID, pulled.Checkpoint)
+		assert.Len(t, appB.installed, 1)
+	} else {
+		// A checkpoint is stores no judgement here read: from a remote
+		// that does not govern what it holds, the pull replays the log.
+		assert.Empty(t, pulled.Checkpoint, "an ungoverned remote's checkpoint is not installed")
+		assert.Empty(t, appB.installed)
+	}
+	assert.Equal(t, 1, appB.rebuilds, "the stores are rebuilt from the checkpoint, if any, and what came after")
 	assert.Equal(t, 3, pulled.Merged, "the history travels with the checkpoint")
 	held, err := b.Select(ctx, workspace.OpQuery{Project: "prj"})
 	require.NoError(t, err)

@@ -169,8 +169,10 @@ func TestAFirstPullStartsFromACheckpointInParts(t *testing.T) {
 		require.NoError(t, err, "part %s is on the remote", ref)
 	}
 
+	// Only a governed remote's checkpoint is installed.
+	governed := governedRemote{remote}
 	to, toWS, toDB := open(t)
-	pulled, err := toWS.NewSync(remote, key, to.Syncer(), opts).Pull(ctx)
+	pulled, err := toWS.NewSync(governed, key, to.Syncer(), opts).Pull(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, pushed.Checkpoint, pulled.Checkpoint, "the pull started from the checkpoint")
 	assert.Equal(t, want, snapshot(t, toWS, toDB)["block_history"])
@@ -183,7 +185,7 @@ func TestAFirstPullStartsFromACheckpointInParts(t *testing.T) {
 	// A remote that lost a part costs the next first pull a replay.
 	require.NoError(t, os.Remove(filepath.Join(dir, filepath.FromSlash(workspace.BlobObjectName(parts[0])))))
 	again, againWS, againDB := open(t)
-	pulled, err = againWS.NewSync(remote, key, again.Syncer(), opts).Pull(ctx)
+	pulled, err = againWS.NewSync(governed, key, again.Syncer(), opts).Pull(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, pulled.Checkpoint)
 	assert.Equal(t, want, snapshot(t, againWS, againDB)["block_history"])

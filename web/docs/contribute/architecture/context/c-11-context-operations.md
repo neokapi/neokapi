@@ -390,10 +390,24 @@ principal (`contextop.LocalPrincipal`). A person's write takes effect. An
 agent's or a tool's governed write stands as a suggestion, as it did where it
 was recorded, and so does a governed write that names nobody, one that
 admission would refuse, and one of a kind the registry does not list. A store
-write that carries out a decision follows it when its origin names a
-governed context operation that takes effect. The checkout records a verdict
+write that carries out a decision follows it only under the check the
+recording checkout ran: the log, folded as of the write, holds its cause in
+force for a write that lands something and out of force for one that takes
+something out, and a landed term holds the rule's own forms. Every operation
+whose id the log does not hold is judged, including one that would replace a
+held operation at the same content address. The checkout records a verdict
 naming the suggestions in the same append as the merge, and it stays on the
-machine. A sync with such a remote and no judge pulls nothing.
+machine. A first pull from such a remote replays the log and installs none of
+its checkpoints, which hold stores no judgement read. A sync with such a
+remote and no judge pulls nothing.
+
+Such a remote authenticates nobody. The actor an operation records is what
+its writer declared, so anyone who can write to the remote can record
+operations as a person, and they take effect on every checkout that pulls
+them. The judgement keeps an honest checkout's agent and tool writes as
+suggestions on its peers; governance against a writer who misstates the
+actor holds only on a governed remote, which judges each push by the
+member who made it.
 
 ### Effect reach
 

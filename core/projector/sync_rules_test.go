@@ -27,7 +27,12 @@ func TestWidenedRulesTravelWithTheProject(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := t.Context()
-			remote := workspace.NewFileRemote(t.TempDir())
+			// Only a governed remote's checkpoint is installed; the replay
+			// goes through an ungoverned one, which judges what it pulls.
+			var remote workspace.Remote = workspace.NewFileRemote(t.TempDir())
+			if tt.wantCheckpoint {
+				remote = governedRemote{remote}
+			}
 			opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: tt.checkpointEvery}
 
 			from, fromWS, _ := open(t)

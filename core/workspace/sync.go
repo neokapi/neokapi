@@ -542,8 +542,9 @@ func (s *Sync) fromRemote(ops []Op) []Op {
 // remote that does not govern what it holds, they come with a verdict this
 // workspace records beside them, naming what SyncOptions.Judge demotes, and
 // judged reports that it added one, which the pull does not count as merged.
-// Judge sees only the operations the log does not hold, so a judgement made
-// before is never downgraded. From a governed remote ops come back as they
+// Judge sees every operation whose id the log does not hold, so a judgement
+// made before is never downgraded and nothing the log would record or
+// replace escapes it, whatever its content address. From a governed remote ops come back as they
 // are, with the remote's own verdicts among them.
 func (s *Sync) judged(ctx context.Context, db *storage.DB, ops []Op) ([]Op, bool, error) {
 	if len(ops) == 0 || s.remote.Describe().Governed {
@@ -554,11 +555,11 @@ func (s *Sync) judged(ctx context.Context, db *storage.DB, ops []Op) ([]Op, bool
 	}
 	var fresh []Op
 	for _, op := range ops {
-		n, err := s.notHeld(ctx, db, []Op{op})
+		held, err := s.holdsID(ctx, db, op.ID)
 		if err != nil {
 			return nil, false, err
 		}
-		if n == 1 {
+		if !held {
 			fresh = append(fresh, op)
 		}
 	}
@@ -628,6 +629,27 @@ WHERE (id = ? OR (? <> '' AND address = ?)) AND (project <> ? OR seq > ? OR kind
 		}
 	}
 	return n, nil
+}
+
+// holdsID reports whether the log holds an operation of the project with
+// exactly this id, since the project's latest removal from the workspace.
+// Unlike notHeld it does not match by content address: an operation under a
+// new id is judged, whatever it says.
+func (s *Sync) holdsID(ctx context.Context, db *storage.DB, id string) (bool, error) {
+	removed, err := removalAt(ctx, db, s.key)
+	if err != nil {
+		return false, err
+	}
+	var one int
+	err = db.QueryRowContext(ctx, `SELECT 1 FROM workspace_ops WHERE id = ? AND (project <> ? OR seq > ? OR kind = ?) LIMIT 1`,
+		id, string(s.key), removed, OpForgetProject).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("workspace: look up %s: %w", id, err)
+	}
+	return true, nil
 }
 
 // noteKnown records that the remote holds these operations.
@@ -801,6 +823,12 @@ func (s *Sync) merge(ctx context.Context, db *storage.DB, segs []fetched, report
 func (s *Sync) firstPull(ctx context.Context, db *storage.DB, names []string, segs []fetched, report *PullReport) string {
 	var used string
 	err := func() error {
+		if !s.remote.Describe().Governed {
+			// A checkpoint is the stores as the machine that wrote it folded
+			// them, which no judgement here reads. From a remote that does
+			// not govern what it holds, the pull replays the judged log.
+			return nil
+		}
 		cps, err := s.remote.List(ctx, RemoteCheckpointsDir)
 		if err != nil || len(cps) == 0 {
 			return err

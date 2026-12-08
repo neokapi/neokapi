@@ -91,3 +91,46 @@ func TestAnUngovernedPullIsJudged(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, workspace.Demoted(mine), "a judge naming an operation the log holds demotes nothing")
 }
+
+// An operation under an id the log does not hold is judged even when the log
+// holds another operation at its content address: what the log records or
+// replaces is decided by the id, never by what the remote says it is.
+func TestAnUngovernedPullJudgesAnOperationAtAHeldAddress(t *testing.T) {
+	ctx := t.Context()
+	open := func() *workspace.Workspace {
+		w, err := workspace.OpenLocal(ctx, t.TempDir())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = w.Close() })
+		return w
+	}
+	a, b := open(), open()
+	remote := workspace.NewFileRemote(t.TempDir())
+	local := []string{workspace.OpGateVerdict}
+
+	// A's write is older than B's at the same address, so recording it
+	// replaces B's: the older id stands in every log.
+	older, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "terms.write", Address: "terms:berth", Payload: []byte(`{"n":1}`)})
+	require.NoError(t, err)
+	mine, err := b.Record(ctx, workspace.Op{Project: "prj", Kind: "terms.write", Address: "terms:berth", Payload: []byte(`{"n":2}`)})
+	require.NoError(t, err)
+	require.Greater(t, mine[0].ID, older[0].ID)
+	other, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "context.observe", Payload: []byte(`{}`)})
+	require.NoError(t, err)
+	_, err = a.NewSync(remote, "prj", nopApplier{}, workspace.SyncOptions{LocalKinds: local}).Push(ctx)
+	require.NoError(t, err)
+
+	var judged []string
+	judge := func(_ context.Context, _ *workspace.Workspace, pulled []workspace.Op) ([]string, error) {
+		for _, op := range pulled {
+			judged = append(judged, op.ID)
+		}
+		return nil, nil
+	}
+	_, err = b.NewSync(remote, "prj", nopApplier{}, workspace.SyncOptions{LocalKinds: local, Judge: judge}).Pull(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{older[0].ID, other[0].ID}, judged, "the operation that replaces one at a held address is judged")
+	held, err := b.Select(ctx, workspace.OpQuery{Project: "prj", KindPrefix: "terms."})
+	require.NoError(t, err)
+	require.Len(t, held, 1)
+	assert.Equal(t, older[0].ID, held[0].ID, "the older id replaced the held one")
+}

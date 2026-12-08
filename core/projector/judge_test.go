@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
@@ -17,35 +18,48 @@ import (
 // A write pulled from a remote that does not govern what it holds is judged
 // by the actor it records, with the checkout's own admission: a person's
 // takes effect, an agent's or a tool's stands as a suggestion, and one that
-// names nobody, or whose kind nobody knows, stands as a suggestion too. A
-// store write that carries out a decision follows that decision.
+// names nobody, or whose kind nobody knows, stands as a suggestion too.
+//
+// A store write that carries out a decision follows it only as the checkout
+// that recorded it checked: the decision, folded as of the write, is in
+// force for a write that lands something and out of force for one that takes
+// something out, and a landed term holds the rule's own forms. Any other
+// write citing a cause is judged by its actor.
 func TestJudgePulledJudgesByTheRecordedActor(t *testing.T) {
 	ctx := t.Context()
 	_, ws, _ := open(t)
+	ledger := contextop.NewLedger(ws, contextop.Allow)
+	rule := contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "utilise", Replacement: "use"}}
+	agent := contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"}
+
+	kept, err := ledger.Append(ctx, contextop.Record{Project: key, Actor: agent, Kind: contextop.KindObserve, Subject: rule})
+	require.NoError(t, err)
+	_, err = ledger.Append(ctx, contextop.Record{Project: key, Actor: testPerson, Kind: contextop.KindKeep, Target: kept.ID})
+	require.NoError(t, err)
+	unkept, err := ledger.Append(ctx, contextop.Record{Project: key, Actor: agent, Kind: contextop.KindObserve,
+		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "leverage", Replacement: "use"}}})
+	require.NoError(t, err)
+	demotedKept, err := ledger.Append(ctx, contextop.Record{Project: key, Actor: agent, Kind: contextop.KindObserve,
+		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &profile.TermRule{Term: "berth", Replacement: "quay"}}})
+	require.NoError(t, err)
+	demotedKeep, err := ledger.Append(ctx, contextop.Record{Project: key, Actor: agent, Kind: contextop.KindKeep, Target: demotedKept.ID})
+	require.NoError(t, err)
+	last, err := ws.NewestOpID(ctx)
+	require.NoError(t, err)
 	at := time.Now()
-	last := ""
-	nextID := func() string {
-		last = workspace.NewOpID(at, last)
-		return last
-	}
-
-	// Two decisions the checkout holds: one in force, one a verdict demoted.
-	decided := workspace.Op{ID: nextID(), Project: key, Kind: contextop.OpKindPrefix + string(contextop.KindEdit), At: at,
-		Payload: []byte(`{"actor":{"kind":"person","name":"dana"}}`)}
-	suggested := workspace.Op{ID: nextID(), Project: key, Kind: contextop.OpKindPrefix + string(contextop.KindEdit), At: at,
-		Payload: []byte(`{"actor":{"kind":"agent","name":"claude","session":"s1"}}`)}
-	verdict, err := workspace.GateVerdict(key, at, []string{suggested.ID})
+	verdict, err := workspace.GateVerdict(key, at, []string{demotedKeep.ID})
 	require.NoError(t, err)
-	verdict.ID = nextID()
-	_, err = ws.Record(ctx, decided, suggested, verdict)
+	verdict.ID = workspace.NewOpID(at, last)
+	last = verdict.ID
+	_, err = ws.Record(ctx, verdict)
 	require.NoError(t, err)
 
-	write := func(t *testing.T, origin projector.Origin, actor *contextop.Actor) workspace.Op {
+	n := 0
+	write := func(t *testing.T, origin projector.Origin, actor *contextop.Actor, change projector.TermsChange) workspace.Op {
 		t.Helper()
-		op, err := projector.TermsWrite(key, at, origin, projector.TermsChange{
-			PutConcepts: []terms.Concept{concept("c-"+nextID(), "berth", model.TermPreferred)},
-		})
+		op, err := projector.TermsWrite(key, at, origin, change)
 		require.NoError(t, err)
+		last = workspace.NewOpID(at, last)
 		op.ID = last
 		if actor != nil {
 			op, err = projector.Attribute(op, *actor)
@@ -53,25 +67,38 @@ func TestJudgePulledJudgesByTheRecordedActor(t *testing.T) {
 		}
 		return op
 	}
+	put := func(text string) projector.TermsChange {
+		n++
+		return projector.TermsChange{PutConcepts: []terms.Concept{concept("c-"+string(rune('a'+n)), text, model.TermPreferred)}}
+	}
 	tool := contextop.Actor{Kind: contextop.ActorTool, Name: "settle"}
-	agent := contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s2"}
 	unnamed := contextop.Actor{Kind: contextop.ActorPerson}
+	apply := projector.Origin{By: "apply"}
 
-	byPerson := write(t, projector.Origin{By: "apply"}, &testPerson)
-	byAgent := write(t, projector.Origin{By: "apply"}, &agent)
-	byTool := write(t, projector.Origin{By: "apply"}, &tool)
-	byNobody := write(t, projector.Origin{By: "apply"}, nil)
-	byUnnamedPerson := write(t, projector.Origin{By: "apply"}, &unnamed)
-	carryingOut := write(t, projector.Origin{By: "keep", Cause: decided.ID}, &tool)
-	carryingOutSuggestion := write(t, projector.Origin{By: "keep", Cause: suggested.ID}, &tool)
-	unknown := workspace.Op{ID: nextID(), Project: key, Kind: "terms.rewrite", At: at, Payload: []byte(`{}`)}
-	memoryPair := workspace.Op{ID: nextID(), Project: key, Kind: projector.KindMemory, At: at, Payload: []byte(`{}`)}
+	byPerson := write(t, apply, &testPerson, put("berth"))
+	byAgent := write(t, apply, &agent, put("berth"))
+	byTool := write(t, apply, &tool, put("berth"))
+	byNobody := write(t, apply, nil, put("berth"))
+	byUnnamedPerson := write(t, apply, &unnamed, put("berth"))
+	landsTheRule := write(t, projector.Origin{By: "keep", Cause: kept.ID}, &tool, put("use"))
+	landsAnotherTerm := write(t, projector.Origin{By: "keep", Cause: kept.ID}, &tool, put("anchor"))
+	takesOutARuleInForce := write(t, projector.Origin{By: "keep", Cause: kept.ID}, &tool, projector.TermsChange{DeleteConcepts: []string{"c-use"}})
+	landsAnUnkeptRule := write(t, projector.Origin{By: "keep", Cause: unkept.ID}, &tool, put("use"))
+	landsADemotedKeep := write(t, projector.Origin{By: "keep", Cause: demotedKept.ID}, &tool, put("quay"))
+	takesOutAnUnkeptRule := write(t, projector.Origin{By: "observe", Cause: unkept.ID}, &tool, projector.TermsChange{DeleteConcepts: []string{"c-leverage"}})
+	unknown := workspace.Op{ID: workspace.NewOpID(at, last), Project: key, Kind: "terms.rewrite", At: at, Payload: []byte(`{}`)}
+	memoryPair := workspace.Op{ID: workspace.NewOpID(at, unknown.ID), Project: key, Kind: projector.KindMemory, At: at, Payload: []byte(`{}`)}
 
 	demoted, err := projector.JudgePulled(ctx, ws, []workspace.Op{
-		byPerson, byAgent, byTool, byNobody, byUnnamedPerson, carryingOut, carryingOutSuggestion, unknown, memoryPair,
+		byPerson, byAgent, byTool, byNobody, byUnnamedPerson,
+		landsTheRule, landsAnotherTerm, takesOutARuleInForce, landsAnUnkeptRule, landsADemotedKeep, takesOutAnUnkeptRule,
+		unknown, memoryPair,
 	})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{
-		byAgent.ID, byTool.ID, byNobody.ID, byUnnamedPerson.ID, carryingOutSuggestion.ID, unknown.ID,
+		byAgent.ID, byTool.ID, byNobody.ID, byUnnamedPerson.ID,
+		landsAnotherTerm.ID, takesOutARuleInForce.ID, landsAnUnkeptRule.ID, landsADemotedKeep.ID,
+		unknown.ID,
 	}, demoted)
+	assert.NotContains(t, demoted, takesOutAnUnkeptRule.ID, "taking out a rule out of force follows from the log")
 }
