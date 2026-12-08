@@ -1101,9 +1101,20 @@ func (a *App) DropContextOperation(ctx context.Context, req ContextDropRequest) 
 	if _, err := s.restoreVoiceEdit(ctx, target, false); err != nil {
 		return ContextOperation{}, err
 	}
-	dropped, err := s.setAside(ctx, contextop.KindDrop, req.Actor, target, req.Note)
+	actor, _, err := s.actorFor(ctx, req.Actor, "")
+	if err != nil {
+		return ContextOperation{}, err
+	}
+	// The writes the drop carries out are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
+	dropped, err := s.setAside(ctx, contextop.KindDrop, actor, target, req.Note)
 	if err != nil {
 		return dropped, err
+	}
+	if dropped.Demoted {
+		// A drop its actor may not make is a suggestion: nothing is restored
+		// or taken out.
+		return dropped, nil
 	}
 	restored, err := s.restoreVoiceEdit(ctx, target, true)
 	if err != nil {
@@ -1112,7 +1123,7 @@ func (a *App) DropContextOperation(ctx context.Context, req ContextDropRequest) 
 	if restored != "" {
 		dropped.Landed = joinLanded(dropped.Landed, restored)
 	}
-	if !target.Established || dropped.Demoted {
+	if !target.Established {
 		return dropped, nil
 	}
 	where, err := s.retract(ctx, target)
