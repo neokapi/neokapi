@@ -339,6 +339,9 @@ decides what happens next:
 - **warn:** the keep stands and the violation is recorded.
 - **off:** the keep stands.
 
+A policy the auth store cannot read refuses the decision with a server
+error, and nothing is recorded; it is never read as off.
+
 When the keep stands, the server deals the card again and attests the rule
 at the revision the keep gave it, on the basis the fresh card is judged on,
 so the rule is not dealt again. It attests only when the fresh card still

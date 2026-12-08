@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"testing"
@@ -21,10 +22,12 @@ import (
 type sodAuthStore struct {
 	auth.AuthStore
 	mode platauth.SoDMode
+	// err, when set, is what reading the policy fails with.
+	err error
 }
 
 func (a *sodAuthStore) GetSoDMode(context.Context, string) (platauth.SoDMode, error) {
-	return a.mode, nil
+	return a.mode, a.err
 }
 
 func (a *sodAuthStore) GetMembership(_ context.Context, ws, user string) (*platauth.Membership, error) {
@@ -169,4 +172,22 @@ func TestAttestEditedUsesTheFreshCardOnly(t *testing.T) {
 	assert.Equal(t, fresh.Basis, attests[0].Attest.Basis)
 	assert.NotEqual(t, contextop.BasisPeer, attests[0].Attest.Basis)
 	assert.Equal(t, fresh.Revision, attests[0].Attest.Revision)
+}
+
+// A policy the store cannot read refuses the decision with a server error
+// that names nothing of the failure, and records no keep and no attestation:
+// an unreadable policy is never read as off.
+func TestContextDeck_EditWithUnreadableSoDPolicyIsRefused(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	e, cs, _, _, srv := deckServer(t, caller)
+	pid := seedDecideParity(t, e, cs)
+	signIn := deckCardWhere(t, readContextDeck(t, e, pid, ""), termCard("Sign In", "Sign in"))
+	srv.AuthStore = &sodAuthStore{err: errors.New("pq: relation workspace_policies does not exist")}
+
+	rec := (&routeRemote{h: e}).do(t.Context(), http.MethodPost, "/api/v1/ws/"+pid+"/context/deck/decide",
+		mustJSON(t, contextDeckDecideRequest{Item: signIn.Item, Revision: signIn.Revision, Action: "keep", Text: "Log in"}))
+	assert.GreaterOrEqual(t, rec.Code, http.StatusInternalServerError)
+	assert.NotContains(t, rec.Body.String(), "workspace_policies", "the store's error stays out of the response")
+	assert.Empty(t, recordsAbout(t, srv, pid, contextop.KindKeep, signIn.Item.ID), "no keep is recorded")
+	assert.Empty(t, recordsAbout(t, srv, pid, contextop.KindAttest, signIn.Item.ID), "no attestation is recorded")
 }

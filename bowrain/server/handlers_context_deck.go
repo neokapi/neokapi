@@ -437,17 +437,22 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
 }
 
-// sodMode is the workspace's separation-of-duties policy, off when the
-// server has no auth store or cannot read it.
-func (s *Server) sodMode(c *echo.Context, wsID string) platauth.SoDMode {
+// sodMode is the workspace's separation-of-duties policy: off on a server
+// with no auth store, or for a workspace that stores no mode. A policy the
+// store cannot read is an error, never off, so a decision the policy would
+// hold back is refused rather than let through.
+func (s *Server) sodMode(c *echo.Context, wsID string) (platauth.SoDMode, error) {
 	if s.AuthStore == nil {
-		return platauth.SoDOff
+		return platauth.SoDOff, nil
 	}
 	mode, err := s.AuthStore.GetSoDMode(c.Request().Context(), wsID)
-	if err != nil || mode == "" {
-		return platauth.SoDOff
+	if err != nil {
+		return "", fmt.Errorf("read the separation-of-duties policy of workspace %s: %w", wsID, err)
 	}
-	return mode
+	if mode == "" {
+		return platauth.SoDOff, nil
+	}
+	return mode, nil
 }
 
 // keepEdits reports whether plan keeps a suggestion with the reviewer's
@@ -701,7 +706,11 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 				// block another person does: the keep is judged as from a
 				// reader without the permission that governs the rule, which
 				// admission keeps as a suggestion for a second person.
-				switch mode := s.sodMode(c, src.wsID); {
+				mode, err := s.sodMode(c, src.wsID)
+				if err != nil {
+					return nil, "", serverErr(c, err)
+				}
+				switch {
 				case mode == platauth.SoDBlock && !rv.solo:
 					st.member = st.member.without(governingPermission(target.Subject.Kind))
 					return []contextop.Record{keep}, deckOutcomeSuggested, nil
@@ -724,7 +733,11 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 	// retired under the workspace's change-set policy: under block a second
 	// person has to approve it, which the ledger cannot stage yet.
 	if card.Status == string(contextop.StatusEstablished) {
-		switch mode := s.sodMode(c, src.wsID); {
+		mode, err := s.sodMode(c, src.wsID)
+		if err != nil {
+			return nil, "", serverErr(c, err)
+		}
+		switch {
 		case mode == platauth.SoDBlock && !rv.solo:
 			return nil, "", c.JSON(http.StatusConflict, ErrorResponse{
 				Error: "retiring a rule in force needs a second person's approval under this workspace's policy",
