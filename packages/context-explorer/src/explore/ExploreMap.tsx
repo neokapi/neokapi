@@ -382,24 +382,21 @@ function PeriodPicker({
   value: "day" | "week";
   onPick: (period: "day" | "week") => void;
 }) {
-  const options: { id: "day" | "week"; label: string }[] = [
-    { id: "day", label: t("Days") },
-    { id: "week", label: t("Weeks") },
-  ];
+  const options: ("day" | "week")[] = ["day", "week"];
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Period")}>
       {options.map((o) => (
         <button
-          key={o.id}
+          key={o}
           type="button"
-          aria-pressed={o.id === value}
-          onClick={() => onPick(o.id)}
+          aria-pressed={o === value}
+          onClick={() => onPick(o)}
           className={cn(
             "inline-flex h-7 items-center rounded-full border px-3 text-xs transition-colors",
-            o.id === value ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
+            o === value ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
           )}
         >
-          {o.label}
+          {o === "day" ? t("Days") : t("Weeks")}
         </button>
       ))}
     </div>
