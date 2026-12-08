@@ -18,11 +18,11 @@ import (
 
 // Hand-authoring a voice profile that lives in a store.
 //
-// A profile is easiest to write as YAML and easiest to read as one document,
-// which is what `kapi voice edit` gives a person: the stored profile written
-// out as YAML, opened in their editor, checked the way `kapi voice validate`
-// checks a file, and read back into the store as one recorded operation. The
-// file is scratch. Everything that survives the command is in the store and on
+// A profile is easiest to write as YAML and easiest to read as one document.
+// `kapi voice edit` writes the stored profile out as YAML and opens it in the
+// person's editor. It checks the result the way `kapi voice validate` checks a
+// file and reads it back into the store as one recorded operation. The file is
+// scratch. Everything that survives the command is in the store and on
 // the project's context record.
 
 // VoiceEditRequest names the profile to edit.
@@ -44,6 +44,11 @@ type VoiceEdit struct {
 	// Recorded is the id of the context operation the edit left on the
 	// project's record, empty when nothing changed.
 	Recorded string `json:"recorded,omitempty"`
+	// AuthoredIn names the project-relative file `kapi store import` read the
+	// profile from, when it came from one. The edit leaves that file as it
+	// was, so after a change the file and the store say different things until
+	// the file changes or a person edits it to match.
+	AuthoredIn string `json:"authored_in,omitempty"`
 }
 
 // FormatText renders the edit for a reader.
@@ -52,7 +57,13 @@ func (r VoiceEdit) FormatText(w io.Writer) error {
 		_, err := fmt.Fprintf(w, "Voice profile %s is unchanged.\n", r.ID)
 		return err
 	}
-	_, err := fmt.Fprintf(w, "Read voice profile %s back into the project's store.\n", r.ID)
+	if _, err := fmt.Fprintf(w, "Read voice profile %s back into the project's store.\n", r.ID); err != nil {
+		return err
+	}
+	if r.AuthoredIn == "" {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "%s still holds the profile as it was. The store keeps your edit, and `kapi store import` reads the file again only after its contents change.\n", r.AuthoredIn)
 	return err
 }
 
@@ -152,7 +163,23 @@ func (a *App) EditVoiceProfile(ctx context.Context, cmd Command, req VoiceEditRe
 		return res, err
 	}
 	res.Recorded = op
+	res.AuthoredIn = a.voiceAuthoredIn(ctx, root, prof.ID)
 	return res, nil
+}
+
+// voiceAuthoredIn names the file this checkout's import read a profile from,
+// or "" when it read the profile from none. The answer only informs the
+// report, so an unreadable record answers "".
+func (a *App) voiceAuthoredIn(ctx context.Context, root, id string) string {
+	db, err := a.ProjectDB(ctx, root)
+	if err != nil {
+		return ""
+	}
+	rel, ok := voiceIDOwner(loadVoiceBindings(ctx, db), id)
+	if !ok {
+		return ""
+	}
+	return rel
 }
 
 // readEditedProfile parses and checks an edited document the way `kapi voice

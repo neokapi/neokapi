@@ -326,6 +326,20 @@ func (s *projectStores) bindWorkspace(ctx context.Context, abs string) (projectd
 	return projectdb.Stores{Context: contextDB, Graph: ws.Registry()}, boundProject{ws: ws, key: key}, nil
 }
 
+// projectStoreKey reports the workspace key the store rooted at root was
+// opened under, and false when no store is open there.
+func (a *App) projectStoreKey(root string) (workspace.ProjectKey, bool) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return "", false
+	}
+	s := a.ensureProjectStores()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.bound[abs]
+	return b.key, ok
+}
+
 // boundProject is the workspace a project store was opened in and the key it
 // is kept under there.
 type boundProject struct {

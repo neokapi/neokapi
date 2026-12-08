@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,11 +20,10 @@ import (
 // comments and key order survive a change, and a change that decides nothing
 // writes nothing at all.
 //
-// The second is a gate, not tidiness. `scripts/check-loop-output.sh` classifies
-// a convergence run's tree into derived (the artifacts the pipeline owns) and
-// foreign (every other change git reports). The recipe at the repo root is
-// foreign, so a `kapi apply` that rewrote it only to reformat it would get a
-// run refused by name even though nothing in it was decided.
+// `scripts/check-loop-output.sh` gates on the second. It classifies a
+// convergence run's changes into derived and foreign. The recipe at the repo
+// root is foreign, so a `kapi apply` that only reformatted it would get a run
+// refused by name.
 //
 // An asset apply writes the project's stores, and the profile is reached through
 // `kapi store import`.
@@ -63,8 +63,13 @@ collections:
 
 // newGovernanceProject writes a project whose recipe and voice profile are both
 // commented, human-authored documents, and returns the app, command and paths.
+//
+// Each project gets a data root of its own. Every test here writes the same
+// recipe, so without it they share one project store, and an import in a later
+// test finds the profile an earlier one read and has nothing to read.
 func newGovernanceProject(t *testing.T) (a *App, cmd *EnvCommand, root, recipe, voice string) {
 	t.Helper()
+	devenvtest.DataRoot(t)
 	dir := t.TempDir()
 	real, err := filepath.EvalSymlinks(dir)
 	require.NoError(t, err)
@@ -123,8 +128,9 @@ func TestApplyTerm_NoOpIsByteStable(t *testing.T) {
 }
 
 // TestApplyRecipeField_NoOpIsByteStable: setting a recipe field to the value it
-// already holds is the same no-op, and the recipe is repo-root — the erasure
-// gate classifies it as foreign, so a run that rewrites it is refused by name.
+// already holds is the same no-op. The recipe sits at the repo root, where the
+// erasure gate classifies it as foreign, so a run that rewrites it is refused by
+// name.
 func TestApplyRecipeField_NoOpIsByteStable(t *testing.T) {
 	a, cmd, _, recipe, _ := newGovernanceProject(t)
 	before := digestOf(t, recipe)
