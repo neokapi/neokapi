@@ -390,10 +390,11 @@ principal (`contextop.LocalPrincipal`). A person's write takes effect. An
 agent's or a tool's governed write stands as a suggestion, as it did where it
 was recorded, and so does a governed write that names nobody, one that
 admission would refuse, and one of a kind the registry does not list. A store
-write that carries out a decision follows it only under the check the
-recording checkout ran: the log, folded as of the write, holds its cause in
-force for a write that lands something and out of force for one that takes
-something out, and a landed term holds the rule's own forms. Every operation
+write that carries out a decision is judged by its actor too: the cause it
+names and the id it carries are what its writer declared, so only a person's
+such write takes effect, and a rule an agent's session settled stands
+established in the pulling checkout's log without reaching its stores until a
+person keeps it. Every operation
 whose id the log does not hold is judged, including one that would replace a
 held operation at the same content address. The checkout records a verdict
 naming the suggestions in the same append as the merge, and it stays on the

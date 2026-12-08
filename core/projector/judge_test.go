@@ -20,11 +20,10 @@ import (
 // takes effect, an agent's or a tool's stands as a suggestion, and one that
 // names nobody, or whose kind nobody knows, stands as a suggestion too.
 //
-// A store write that carries out a decision follows it only as the checkout
-// that recorded it checked: the decision, folded as of the write, is in
-// force for a write that lands something and out of force for one that takes
-// something out, and a landed term holds the rule's own forms. Any other
-// write citing a cause is judged by its actor.
+// A store write that carries out a decision is judged by its actor as well:
+// the cause it names and the id it carries are its writer's say-so, so a
+// tool's or an agent's such write stands as a suggestion whatever it cites,
+// and a person's takes effect.
 func TestJudgePulledJudgesByTheRecordedActor(t *testing.T) {
 	ctx := t.Context()
 	_, ws, _ := open(t)
@@ -86,19 +85,28 @@ func TestJudgePulledJudgesByTheRecordedActor(t *testing.T) {
 	landsAnUnkeptRule := write(t, projector.Origin{By: "keep", Cause: unkept.ID}, &tool, put("use"))
 	landsADemotedKeep := write(t, projector.Origin{By: "keep", Cause: demotedKept.ID}, &tool, put("quay"))
 	takesOutAnUnkeptRule := write(t, projector.Origin{By: "observe", Cause: unkept.ID}, &tool, projector.TermsChange{DeleteConcepts: []string{"c-leverage"}})
+	landsTheRuleAsPerson := write(t, projector.Origin{By: "keep", Cause: kept.ID}, &testPerson, put("use"))
+	takesOutAnotherConcept := write(t, projector.Origin{By: "observe", Cause: unkept.ID}, &tool, projector.TermsChange{DeleteConcepts: []string{"c-berth"}})
+	// A write whose id claims a time before every decision the log holds.
+	backdated, err := projector.TermsWrite(key, at, projector.Origin{By: "keep", Cause: kept.ID}, put("use"))
+	require.NoError(t, err)
+	backdated.ID = workspace.NewOpID(at.Add(-24*time.Hour), "")
+	backdated, err = projector.Attribute(backdated, tool)
+	require.NoError(t, err)
 	unknown := workspace.Op{ID: workspace.NewOpID(at, last), Project: key, Kind: "terms.rewrite", At: at, Payload: []byte(`{}`)}
 	memoryPair := workspace.Op{ID: workspace.NewOpID(at, unknown.ID), Project: key, Kind: projector.KindMemory, At: at, Payload: []byte(`{}`)}
 
 	demoted, err := projector.JudgePulled(ctx, ws, []workspace.Op{
 		byPerson, byAgent, byTool, byNobody, byUnnamedPerson,
 		landsTheRule, landsAnotherTerm, takesOutARuleInForce, landsAnUnkeptRule, landsADemotedKeep, takesOutAnUnkeptRule,
+		landsTheRuleAsPerson, takesOutAnotherConcept, backdated,
 		unknown, memoryPair,
 	})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{
 		byAgent.ID, byTool.ID, byNobody.ID, byUnnamedPerson.ID,
-		landsAnotherTerm.ID, takesOutARuleInForce.ID, landsAnUnkeptRule.ID, landsADemotedKeep.ID,
+		landsTheRule.ID, landsAnotherTerm.ID, takesOutARuleInForce.ID, landsAnUnkeptRule.ID, landsADemotedKeep.ID,
+		takesOutAnUnkeptRule.ID, takesOutAnotherConcept.ID, backdated.ID,
 		unknown.ID,
-	}, demoted)
-	assert.NotContains(t, demoted, takesOutAnUnkeptRule.ID, "taking out a rule out of force follows from the log")
+	}, demoted, "only a person's writes, and writes that govern nothing, take effect")
 }

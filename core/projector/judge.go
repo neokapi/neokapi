@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -68,14 +67,16 @@ func recordedActor(op workspace.Op) contextop.Actor {
 // that stand as suggestions. It reads the project's context operations and
 // verdicts from w and judges the pulled operations in id order, each against
 // the log as it holds the ones before it. The workspace passes only
-// operations the log does not hold: a judgement is never downgraded.
+// operations whose id the log does not hold: a judgement is never
+// downgraded.
 //
-// A store write that carries out a decision (carriesOut) follows from that
-// decision, as it did where it was recorded, whoever's session wrote it. Every other
-// governed operation is judged by its recorded actor, and one the checkout's
-// admission would refuse is named with the suggestions too. An operation of
-// a kind that governs nothing is left to take effect; one of a kind the
-// registry does not list is named with the suggestions.
+// Every governed operation is judged by its recorded actor, and one the
+// checkout's admission would refuse is named with the suggestions too. That
+// holds for a store write that carries out a decision as well: the cause its
+// origin names, and the id it carries, are what its writer declared, so only
+// a person's such write takes effect. An operation of a kind that governs
+// nothing is left to take effect; one of a kind the registry does not list
+// is named with the suggestions.
 func JudgePulled(ctx context.Context, w *workspace.Workspace, pulled []workspace.Op) ([]string, error) {
 	if len(pulled) == 0 {
 		return nil, nil
@@ -113,7 +114,6 @@ func judgeProject(ctx context.Context, w *workspace.Workspace, key workspace.Pro
 	for _, op := range log {
 		held[op.ID] = op
 	}
-	demoted := workspace.Demoted(log)
 	ordered := slices.Clone(pulled)
 	slices.SortFunc(ordered, func(a, b workspace.Op) int { return strings.Compare(a.ID, b.ID) })
 	var out []string
@@ -121,7 +121,7 @@ func judgeProject(ctx context.Context, w *workspace.Workspace, key workspace.Pro
 		if _, ok := held[op.ID]; ok {
 			continue
 		}
-		admitted, err := judgePulledOp(ctx, w, key, log, demoted, op)
+		admitted, err := judgePulledOp(ctx, w, key, log, op)
 		if err != nil {
 			return nil, err
 		}
@@ -130,7 +130,6 @@ func judgeProject(ctx context.Context, w *workspace.Workspace, key workspace.Pro
 			log = append(log, op)
 		}
 		if !admitted {
-			demoted[op.ID] = true
 			out = append(out, op.ID)
 		}
 	}
@@ -138,7 +137,7 @@ func judgeProject(ctx context.Context, w *workspace.Workspace, key workspace.Pro
 }
 
 // judgePulledOp reports whether one pulled operation takes effect.
-func judgePulledOp(ctx context.Context, w *workspace.Workspace, key workspace.ProjectKey, log []workspace.Op, demoted map[string]bool, op workspace.Op) (bool, error) {
+func judgePulledOp(ctx context.Context, w *workspace.Workspace, key workspace.ProjectKey, log []workspace.Op, op workspace.Op) (bool, error) {
 	rule, err := contextop.RuleOf(op.Kind)
 	if err != nil {
 		return false, nil
@@ -148,15 +147,6 @@ func judgePulledOp(ctx context.Context, w *workspace.Workspace, key workspace.Pr
 		// edits and memory pairs record no actor of the admission's kind,
 		// and admission demotes none of them where they are recorded.
 		return true, nil
-	}
-	if !rule.Context() {
-		follows, err := carriesOut(ctx, w, op, log, demoted)
-		if err != nil {
-			return false, err
-		}
-		if follows {
-			return true, nil
-		}
 	}
 	tx := &pulledTx{ops: log}
 	j, _, err := contextop.Judge(ctx, tx, contextop.LocalPrincipal(recordedActor(op)), contextop.AdmitProject{
@@ -173,125 +163,6 @@ func judgePulledOp(ctx context.Context, w *workspace.Workspace, key workspace.Pr
 	}
 	outcome, ok := j.Outcome(op.ID)
 	return ok && outcome == contextop.Admitted, nil
-}
-
-// carriesOut repeats, on the pulled write, the check the checkout that
-// recorded it ran before it recorded the write without a second judgement
-// (host.AdmittedLog): the write names its cause in its origin, and the log,
-// folded as of the write, holds the cause in force for a write that lands
-// something and out of force for one that only takes something out. A write
-// that lands a term rule puts only concepts holding the rule's own forms. A
-// write that fails any of this is judged by its actor instead.
-func carriesOut(ctx context.Context, w *workspace.Workspace, op workspace.Op, log []workspace.Op, demoted map[string]bool) (bool, error) {
-	steps, origin, err := decodeSteps(ctx, w, op)
-	if err != nil || origin.Cause == "" {
-		return false, nil
-	}
-	landing, removing := false, false
-	for _, s := range steps {
-		landing = landing || len(s.PutConcepts) > 0 || len(s.PutRelations) > 0 || len(s.WidenRules) > 0 ||
-			len(s.CreateProfiles) > 0 || len(s.UpdateProfiles) > 0
-		removing = removing || len(s.DeleteConcepts) > 0 || len(s.DeleteRelations) > 0 || len(s.NarrowRules) > 0 ||
-			len(s.DeleteProfiles) > 0
-	}
-	if landing == removing {
-		// Nothing written, or a write that both lands and takes out, which
-		// carrying out one decision never records.
-		return false, nil
-	}
-	view := &asOfLog{w: w, at: op.ID, ops: log, demoted: demoted}
-	r, err := contextop.NewLedger(view, contextop.AdmissionDecides).Get(ctx, origin.Cause)
-	if err != nil {
-		if errors.Is(err, contextop.ErrNotFound) {
-			return false, nil
-		}
-		return false, err
-	}
-	if r.Demoted || r.Project != op.Project || r.ID != origin.Cause {
-		return false, nil
-	}
-	if (r.Status == contextop.StatusEstablished) != landing {
-		return false, nil
-	}
-	if !landing || op.Kind != KindTerms {
-		return true, nil
-	}
-	rule, ok := r.Subject.Rule()
-	if !ok {
-		return false, nil
-	}
-	forms := map[string]bool{}
-	for _, f := range []string{rule.Term, rule.Replacement} {
-		if f != "" {
-			forms[strings.ToLower(f)] = true
-		}
-	}
-	for _, s := range steps {
-		if len(s.PutRelations) > 0 {
-			return false, nil
-		}
-		for _, c := range s.PutConcepts {
-			held := false
-			for _, t := range c.Terms {
-				held = held || forms[strings.ToLower(t.Text)]
-			}
-			if !held {
-				return false, nil
-			}
-		}
-	}
-	return true, nil
-}
-
-// asOfLog is the log a pulled write is checked against: the project's
-// context operations, held and pulled, accepted at or before the write, with
-// every verdict the log holds and one naming what the pull has demoted so
-// far. It is read-only.
-type asOfLog struct {
-	w       *workspace.Workspace
-	at      string
-	ops     []workspace.Op
-	demoted map[string]bool
-}
-
-// Record implements contextop.Log. Nothing is recorded through the view.
-func (l *asOfLog) Record(context.Context, ...workspace.Op) ([]workspace.Op, error) {
-	return nil, errors.New("projector: the log a pulled write is checked against is read-only")
-}
-
-// Select implements contextop.Log.
-func (l *asOfLog) Select(ctx context.Context, q workspace.OpQuery) ([]workspace.Op, error) {
-	if q.KindPrefix == workspace.OpForgetProject {
-		return l.w.Select(ctx, q)
-	}
-	var out []workspace.Op
-	for _, op := range l.ops {
-		if q.Project != "" && op.Project != q.Project || !strings.HasPrefix(op.Kind, q.KindPrefix) {
-			continue
-		}
-		if op.Kind != workspace.OpGateVerdict && op.ID > l.at {
-			continue
-		}
-		out = append(out, op)
-	}
-	if strings.HasPrefix(workspace.OpGateVerdict, q.KindPrefix) && len(l.demoted) > 0 {
-		ids := make([]string, 0, len(l.demoted))
-		for id := range l.demoted {
-			ids = append(ids, id)
-		}
-		slices.Sort(ids)
-		key := q.Project
-		if key == "" && len(l.ops) > 0 {
-			key = l.ops[0].Project
-		}
-		verdict, err := workspace.GateVerdict(key, time.Now(), ids)
-		if err != nil {
-			return nil, err
-		}
-		verdict.ID = workspace.NewOpID(time.Now(), l.at)
-		out = append(out, verdict)
-	}
-	return out, nil
 }
 
 // pulledTx is the log as JudgePulled reads it for one operation. It writes
