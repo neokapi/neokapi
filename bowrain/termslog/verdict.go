@@ -20,9 +20,9 @@ import (
 // of the log, on the server and on each checkout that pulls it, treats a
 // named operation as a suggestion.
 //
-// A verdict counts only from the server's own segment, marked as the
-// server's own (platstore.ServerPusher). A push carrying one is refused, and
-// the gate drops one read from any other segment.
+// A verdict counts only as a system write: from the server's own segment,
+// marked as the server's own (admission.SystemWrite). A push carrying one is
+// refused, and the gate drops one read from any other segment.
 
 // NeedPermission is the server's permission for a need of the kind registry
 // (admission.NeedPermission).
@@ -58,10 +58,10 @@ func OpPermission(op workspace.Op, byID map[string]workspace.Op) (platauth.Permi
 	return p, nil
 }
 
-// trustedVerdict reports whether a verdict was read from the server's own
-// segment, marked as the server's own.
+// trustedVerdict reports whether a verdict is a system write: read from the
+// server's own segment, marked as the server's own (admission.SystemWrite).
 func trustedVerdict(e Entry) bool {
-	return e.ServerAuthored()
+	return admission.SystemWrite(e)
 }
 
 // permissionFunc resolves one member's permissions, cached for one reading of
@@ -111,10 +111,11 @@ func (g *Gate) cachedPermissions(ctx context.Context, projectID string) (perm, w
 // permission its subject needs on the project. The actor is the tool when a
 // tool's token pushed it, the agent or tool the operation names when it names
 // one, and otherwise the member who pushed it. An operation no member pushed
-// takes effect only when the server wrote it itself.
+// is refused here: the server's settling is judged at admission as the system
+// principal, and stands through the judgement admission recorded for it.
 func admitsContext(e Entry, rule contextop.KindRule, byID map[string]workspace.Op, perm, wsPerm permissionFunc) (bool, error) {
 	if e.PushedBy.UserID == "" {
-		return e.ServerAuthored(), nil
+		return false, nil
 	}
 	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: e.PushedBy.UserID}
 	if e.PushedBy.Tool != "" {

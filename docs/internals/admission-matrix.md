@@ -54,15 +54,19 @@ another test calls. It checks that:
 - every terms row and voice row a cell wrote traces to an admitted operation
   in some log, and every setting equals what the admitted operations fold to.
 
-The system rows (settling, seeds, verdicts) also call `systemProvenance`:
-an operation the server wrote must say where it came from. A seed names its
-source; the row digest it will carry is not defined yet.
+The system rows (settling, verdicts) also call `systemProvenance`: every
+operation under the server's mark must be a system write
+(`admission.SystemWrite`), a verdict must name operations a member pushed, and
+a settling must follow from the log (`contextop.FollowsFromLog`). The seed
+rows (S13) hold the server to writing nothing on its own account for a row no
+admitted operation accounts for: the rebuild drops the row, so the expected
+outcome is refused.
 
 Two drivers stand in for paths a client cannot reach directly. The push
 commit rows drain the queue through `env.drainAsDeployed`, which wires the
 worker with its review gate as the deployed worker runs. The pull row (L4)
-stores an unjudged operation with a direct `PutContextObjects` call, the way
-a seed or the SQLite path stores one, and pulls it into a checkout.
+stores an unjudged operation with a direct `PutContextObjects` call and
+pulls it into a checkout.
 
 `TestAdmissionMatrix_Summary` logs the size of the matrix and the gaps by
 redesign PR.

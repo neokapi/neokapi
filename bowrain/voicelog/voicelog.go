@@ -23,6 +23,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
@@ -206,66 +207,46 @@ func newer(a, b candidate) int {
 	return strings.Compare(b.project, a.project)
 }
 
-// Materialize brings the workspace's voice rows to what its projects' logs
-// fold to, on the transaction store is bound to, after seeding every current
-// row no log records (SeedRows). The caller holds the workspace's voice lock.
-//
-// Every path that switches a workspace to rows folded from its logs goes
-// through here, so a profile written directly while a project was unbound
-// reaches the logs before the first Replace. The profiles in
-// voice_profiles_legacy are not rows and are never seeded.
+// Materialize brings the workspace's voice rows to what the admitted, judged
+// operations of its projects' logs fold to, on the transaction store is bound
+// to, and drops every row they give no account of. It records nothing in the
+// logs: a profile no admitted operation accounts for comes back only through
+// a write that admission judges. The caller holds the workspace's voice lock.
+// The profiles in
+// voice_profiles_legacy are not rows and are never touched.
 func (l *Log) Materialize(ctx context.Context, store *platvoice.PostgresVoiceStore) error {
-	if err := l.SeedRows(ctx, store); err != nil {
-		return err
-	}
+	store = store.InWorkspace(l.WorkspaceID)
 	f, err := l.Fold(ctx, store.Runner())
 	if err != nil {
 		return err
 	}
-	return store.Replace(ctx, f.Profiles, f.Recorded)
-}
-
-// Reset brings the workspace's voice rows to what the admitted, judged
-// operations of its projects' logs fold to, and drops every row they give no
-// account of. It records nothing: unlike Materialize it seeds no row into the
-// logs. It returns how many profiles it dropped. A workspace whose rows are
-// not yet folded from the logs (Projected) is left as it is.
-func (l *Log) Reset(ctx context.Context, store *platvoice.PostgresVoiceStore) (dropped int, err error) {
-	store = store.InWorkspace(l.WorkspaceID)
-	err = store.DB().Transition(ctx, func(tx storage.Runner) error {
-		bound := store.Bind(tx)
-		if err := bound.Lock(ctx); err != nil {
-			return err
+	held, err := store.ListProfiles(ctx, l.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	dropped := 0
+	want := map[string]bool{}
+	for _, p := range f.Profiles {
+		want[p.Profile.ID] = true
+	}
+	recorded := maps.Clone(f.Recorded)
+	if recorded == nil {
+		recorded = map[string]bool{}
+	}
+	for _, h := range held {
+		recorded[h.ID] = true
+		if !want[h.ID] {
+			dropped++
 		}
-		projected, err := l.Projected(ctx, tx)
-		if err != nil || !projected {
-			return err
-		}
-		f, err := l.Fold(ctx, tx)
-		if err != nil {
-			return err
-		}
-		held, err := bound.ListProfiles(ctx, l.WorkspaceID)
-		if err != nil {
-			return err
-		}
-		want := map[string]bool{}
-		for _, p := range f.Profiles {
-			want[p.Profile.ID] = true
-		}
-		recorded := maps.Clone(f.Recorded)
-		if recorded == nil {
-			recorded = map[string]bool{}
-		}
-		for _, h := range held {
-			recorded[h.ID] = true
-			if !want[h.ID] {
-				dropped++
-			}
-		}
-		return bound.Replace(ctx, f.Profiles, recorded)
-	})
-	return dropped, err
+	}
+	if err := store.Replace(ctx, f.Profiles, recorded); err != nil {
+		return err
+	}
+	if dropped > 0 {
+		slog.WarnContext(ctx, "voicelog: dropped voice rows no admitted operation accounts for",
+			"workspace", l.WorkspaceID, "profiles", dropped)
+	}
+	return nil
 }
 
 // MaterializeStore is Materialize on a transaction of its own that holds the
@@ -279,11 +260,8 @@ func (l *Log) MaterializeStore(ctx context.Context, store *platvoice.PostgresVoi
 			return err
 		}
 		projected, err := l.Projected(ctx, tx)
-		if err != nil {
+		if err != nil || !projected {
 			return err
-		}
-		if !projected {
-			return nil
 		}
 		return l.Materialize(ctx, bound)
 	})

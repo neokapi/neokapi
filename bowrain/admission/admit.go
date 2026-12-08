@@ -150,7 +150,14 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			}
 		}
 		lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
-		j, adm, err := contextop.Judge(ctx, lt, Principal(p, project.ID), contextop.AdmitProject{
+		judgedAs := Principal(p, project.ID)
+		if p.Kind == principal.System {
+			if err := checkSystemBatch(ctx, lt, batch); err != nil {
+				return nil, err
+			}
+			judgedAs.Authority = authority{p: p, project: project.ID, system: true}
+		}
+		j, adm, err := contextop.Judge(ctx, lt, judgedAs, contextop.AdmitProject{
 			Key:          project.Key,
 			Pushed:       batch.Pushed,
 			Landing:      lt.landing,
@@ -177,6 +184,41 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 	return judged, nil
 }
 
+// checkSystemBatch refuses what the system principal appends unless every
+// operation is a system write it may make through admission: a settling that
+// follows from the log, one Settle records over the operations the log holds,
+// byte for byte (contextop.FollowsFromLog). The server's verdicts and
+// judgements are written by Put, and a project's first operation by the
+// store; neither passes through here. A pushed batch is never the system's.
+// The objects it stores carry the server's mark, which a store accepts only
+// on a segment of system writes (platstore.SystemOpKind).
+func checkSystemBatch(ctx context.Context, lt *logTx, batch Batch) error {
+	if batch.Pushed {
+		return &contextop.AdmitError{Reason: contextop.RefusedUnattributed,
+			Err: errors.New("the server records its own writes; it pushes none")}
+	}
+	held, err := lt.Select(ctx)
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]workspace.Op, len(held))
+	for _, op := range held {
+		byID[op.ID] = op
+	}
+	settle := contextop.OpKindPrefix + string(contextop.KindEstablish)
+	for _, op := range batch.Ops {
+		if op.Kind != settle {
+			return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: op.ID, Kind: op.Kind,
+				Err: errors.New("the server writes on its own account only the closed set of system writes")}
+		}
+		if !contextop.FollowsFromLog(ctx, op, byID) {
+			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind,
+				Err: errors.New("the settling does not follow from the operations the log holds")}
+		}
+	}
+	return nil
+}
+
 // logTx is a project's log on the store's transaction (contextop.LogTx).
 type logTx struct {
 	tx      platstore.ContextTx
@@ -194,8 +236,8 @@ func (l *logTx) Select(ctx context.Context) ([]workspace.Op, error) {
 	}
 	out := make([]workspace.Op, 0, len(entries))
 	for _, e := range entries {
-		// A verdict counts only as the server wrote it.
-		if e.Op.Kind == workspace.OpGateVerdict && !e.ServerAuthored() {
+		// A verdict counts only as a system write.
+		if e.Op.Kind == workspace.OpGateVerdict && !SystemWrite(e) {
 			continue
 		}
 		out = append(out, e.Op)
@@ -336,7 +378,10 @@ const WritePermission = platauth.PermEditSource | platauth.PermTranslate | plata
 
 // Principal is the principal p as admission judges it in projectID: the
 // actor PersonDecides judges, and what it holds where an effect lands. A
-// person, a tool or an agent with no member behind it is unattributed.
+// person, a tool or an agent with no member behind it is unattributed. The
+// system principal holds nothing here: AdmitAnswer gives it authority only
+// over a batch it checked against the closed set of system writes
+// (checkSystemBatch).
 func Principal(p principal.Principal, projectID string) contextop.AdmitPrincipal {
 	actor := p.Actor()
 	switch p.Kind {
@@ -354,12 +399,18 @@ func Principal(p principal.Principal, projectID string) contextop.AdmitPrincipal
 type authority struct {
 	p       principal.Principal
 	project string
+	// system is set only for the system principal's batch that
+	// checkSystemBatch admitted: a settling that follows from the log.
+	system bool
 }
 
 // Writes implements contextop.Authority. A claim token writes only to the
 // project it claims: it brings that project's content, and holds no
 // permission, so what it would govern stands as a suggestion.
 func (a authority) Writes() bool {
+	if a.p.Kind == principal.System {
+		return a.system
+	}
 	if a.p.Kind == principal.Claim {
 		return a.p.ProjectID != "" && a.p.ProjectID == a.project
 	}
@@ -374,8 +425,11 @@ func (a authority) Holds(need contextop.Need, at contextop.Landing) bool {
 	if !ok {
 		return false
 	}
-	if perm == 0 {
+	if perm == 0 || a.system {
 		return true
+	}
+	if a.p.Kind == principal.System {
+		return false
 	}
 	have := a.p.At(a.project)
 	for _, id := range at.Projects {

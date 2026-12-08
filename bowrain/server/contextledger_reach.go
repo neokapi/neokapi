@@ -70,7 +70,7 @@ func (m LedgerMember) admissionPrincipal(projectID string) principal.Principal {
 		ProjectID: projectID, Project: m.Permissions, Workspace: m.Permissions, Coordinates: m.Reach}
 	switch {
 	case m.Claim != "":
-		p = principal.Principal{Kind: principal.Claim, ProjectID: m.Claim}
+		p = principal.ClaimOf(m.Claim)
 	case m.Tool != "":
 		p.Kind = principal.Tool
 	}

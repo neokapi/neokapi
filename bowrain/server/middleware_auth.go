@@ -549,8 +549,9 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 // once and sets it on the context, where every judgement on the request reads
 // it (principalOf). It resolves, in priority order:
 //
-//  1. Claim-token sync (pre-membership bootstrap): a claim principal with
-//     full access to exactly the claimed project.
+//  1. Claim-token sync (pre-membership bootstrap): a claim principal
+//     limited to the claimed project, holding what bringing its content
+//     needs (principal.ClaimPermissions) and nothing that governs it.
 //  2. Project membership: an explicit project_members role template.
 //  3. Workspace-role fallback: the user's workspace role, with the workspace's
 //     override, for workspace resources and for a project the user holds no
@@ -564,11 +565,10 @@ func (s *Server) requireRole(c *echo.Context, allowed ...platauth.Role) error {
 func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			// 1. Claim-token sync: full access to the single claimed project.
+			// 1. Claim-token sync: the claim principal of the single claimed
+			// project, which brings its content and governs nothing.
 			if claimPID, _ := c.Get("claim_project_id").(string); claimPID != "" {
-				setPrincipal(c, principal.Principal{
-					Kind: principal.Claim, ProjectID: claimPID, Project: platauth.PermAll,
-				})
+				setPrincipal(c, principal.ClaimOf(claimPID))
 				return next(c)
 			}
 

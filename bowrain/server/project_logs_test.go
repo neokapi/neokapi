@@ -87,11 +87,12 @@ func TestCreateProject_MintsTheContextKeyAndOpensTheLog(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, code, "a key derived from one checkout")
 }
 
-// A project created before each was born with a log gets one at startup, and
-// the terms its workspace wrote while it had none are seeded into the logs, so
-// the rows lose nothing when they become the logs' projection. Running the
+// A project created before each was born with a log gets one at startup. The
+// rows then become the logs' projection: a concept the workspace wrote while a
+// project had no log, which no admitted operation accounts for, is dropped,
+// and nothing is recorded on the server's account to keep it. Running the
 // pass again changes nothing.
-func TestOpenProjectLogs_BindsUnboundProjectsAndSeedsTheirTerms(t *testing.T) {
+func TestOpenProjectLogs_BindsUnboundProjectsAndResetsTheirTerms(t *testing.T) {
 	s, token := newTestServer(t)
 	cs := withPostgresTerms(t, s)
 	boundProject(t, cs, "p-old", "")
@@ -116,14 +117,14 @@ func TestOpenProjectLogs_BindsUnboundProjectsAndSeedsTheirTerms(t *testing.T) {
 	assert.Equal(t, workspace.ProjectKey("prj_webonlyoldrecipeaaaaaaaaaaa"), recipeKey,
 		"a project created from a recipe's id keeps it, which its checkouts record under")
 
-	assert.Equal(t, map[string]string{berth.ID: "berth"}, foldedTerms(t, s, "p-old"), "the rows are seeded into the log")
-	assert.Equal(t, map[string]string{berth.ID: "berth"}, foldedTerms(t, s, "prj_webonlyoldrecipeaaaaaaaaaaa"))
+	assert.Empty(t, foldedTerms(t, s, "p-old"), "no admitted operation records the concept")
+	assert.Empty(t, foldedTerms(t, s, "prj_webonlyoldrecipeaaaaaaaaaaa"))
+	assert.Equal(t, []string{workspace.OpCreateProject}, kinds, "the server records only the log's first operation")
 	tb, err := s.wsStores.getTerms(ctx, "test")
 	require.NoError(t, err)
 	stored, err := tb.Concepts(ctx)
 	require.NoError(t, err)
-	require.Len(t, stored, 1)
-	assert.Equal(t, berth.ID, stored[0].ID, "the rows keep the concept")
+	assert.Empty(t, stored, "the row no admitted operation accounts for is dropped")
 
 	before, err := cs.ListContextObjects(ctx, "p-old", workspace.RemoteLogDir)
 	require.NoError(t, err)
