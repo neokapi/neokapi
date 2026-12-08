@@ -92,6 +92,10 @@ type contextDeckCard struct {
 	// Basis is what a keep would record.
 	Basis   contextop.ReviewBasis `json:"basis,omitempty"`
 	Actions []string              `json:"actions"`
+	// KeepRefused says why the card offers no keep to this reader, when it
+	// offers none: own_work, unknown_author, no_permission or contested
+	// (keepRefused*). A client shows the reason; it decides nothing from it.
+	KeepRefused string `json:"keep_refused,omitempty"`
 	// Origin is the bulk operation that brought the item in or last changed
 	// it: an import of a context file, or a whole voice-profile write.
 	Origin *contextDeckOrigin `json:"origin,omitempty"`
@@ -169,6 +173,9 @@ type contextDeckOrigin struct {
 	At     time.Time         `json:"at"`
 	// Note is what the person said about the operation.
 	Note string `json:"note,omitempty"`
+	// imported is what an import read, with who wrote the file as its git
+	// history records it (writtenAuthor).
+	imported *contextop.ImportSource
 }
 
 type contextDeckTermRule struct {
@@ -365,10 +372,18 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 		card.Basis = contextop.BasisPeer
 	}
 	card.Actions = []string{}
+	card.KeepRefused = ""
 	card.decides = rv.perms.Has(need) && reaches
 	offered := card.decides || (suggests && rv.perms&admission.WritePermission != 0)
 	if bound && offered {
-		if card.Basis != "" && card.Status != string(contextop.StatusContested) {
+		switch {
+		case card.Basis == "" && card.OwnWork:
+			card.KeepRefused = keepRefusedOwnWork
+		case card.Basis == "":
+			card.KeepRefused = keepRefusedUnknownAuthor
+		case card.Status == string(contextop.StatusContested):
+			card.KeepRefused = keepRefusedContested
+		default:
 			card.Actions = append(card.Actions, deckActionKeep)
 			if card.editable() {
 				card.Actions = append(card.Actions, deckActionEdit)
@@ -377,9 +392,27 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 		if card.Kind != deckKindVoiceRule {
 			card.Actions = append(card.Actions, deckActionReject)
 		}
+	} else if bound {
+		card.KeepRefused = keepRefusedNoPermission
 	}
 	card.Actions = append(card.Actions, deckActionLater)
 }
+
+// Why a card offers no keep (contextDeckCard.KeepRefused).
+const (
+	// keepRefusedOwnWork: the reader wrote the item, so another person
+	// keeps it.
+	keepRefusedOwnWork = "own_work"
+	// keepRefusedUnknownAuthor: no record names who wrote the item, so no
+	// reader can be shown to be someone other than its author.
+	keepRefusedUnknownAuthor = "unknown_author"
+	// keepRefusedNoPermission: the reader may not decide the item where it
+	// applies.
+	keepRefusedNoPermission = "no_permission"
+	// keepRefusedContested: people disagree about the item, and the
+	// disagreement is settled before anyone keeps it.
+	keepRefusedContested = "contested"
+)
 
 // editable reports whether a keep of the card may carry the reviewer's own
 // wording: a proposed target term, or a suggested term rule's replacement,
@@ -466,8 +499,11 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		return nil, err
 	}
 	for i := range concepts {
-		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
 		concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
+		if concepts[i].Author.unnamed() {
+			concepts[i].Author = s.writtenAuthor(ctx, src.wsID, conceptOriginFor(origins, concepts[i]), conceptKeys(concepts[i]), names)
+		}
+		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
 	}
 	cards = append(cards, concepts...)
 	for _, tr := range translations {
@@ -483,10 +519,13 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		return nil, err
 	}
 	for i := range voice {
-		voice[i].judge(rv, platauth.PermManageVoice, rv.reach.Unconstrained(), bound, false)
 		if voice[i].Origin == nil {
 			voice[i].Origin = voiceOrigin(origins, voice[i])
 		}
+		if voice[i].Author.unnamed() && voice[i].Pattern != nil {
+			voice[i].Author = s.writtenAuthor(ctx, src.wsID, voice[i].Origin, []string{voice[i].Pattern.Regex}, names)
+		}
+		voice[i].judge(rv, platauth.PermManageVoice, rv.reach.Unconstrained(), bound, false)
 	}
 	cards = append(cards, voice...)
 
@@ -534,6 +573,7 @@ func (s *Server) deckOrigins(ctx context.Context, bulk []contextop.Record, names
 		}
 		if src, ok := r.ImportOf(); ok {
 			o.Kind, o.Source, o.Path, o.Count = originKindImport, src.Source, src.Path, src.Count
+			o.imported = &src
 		} else {
 			o.Kind, o.Profile = originKindVoiceEdit, voiceWriteProfile(r)
 			if r.Voice != nil {

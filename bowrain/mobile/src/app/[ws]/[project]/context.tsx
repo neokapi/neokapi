@@ -38,6 +38,7 @@ import {
   contextCopyPrefix,
   contextDeckView,
   contextDecision,
+  keepRefusedKey,
   refusalCode,
   sendContextDecision,
   sessionThrough,
@@ -326,6 +327,10 @@ export default function ContextSessionScreen() {
               canApprove={canKeep}
               canReject={canReject}
               canFix={false}
+              onApproveRefused={() => {
+                const key = keepRefusedKey(top);
+                if (key) setNotice(t(key));
+              }}
               stamps={{ approve: copy.keep, reject: copy.retire }}
               onAction={onAction}
               progress={drag}
@@ -373,7 +378,7 @@ export default function ContextSessionScreen() {
           labels={{
             approve: copy.keep,
             approveHint: copy.keepHint,
-            approveDenied: t("context.ownWork"),
+            approveDenied: t(keepRefusedKey(top) ?? "context.keepRefused.own_work"),
             reject: copy.retire,
             rejectHint: copy.retireHint,
           }}

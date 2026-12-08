@@ -157,8 +157,17 @@ export interface ContextAuthor {
   session?: string;
   /** The agent host a person recorded the item from. */
   host?: string;
+  /** The member an agent or a tool ran for, when the record names one. */
+  on_behalf_of?: string;
   agent_authored: boolean;
 }
+
+/**
+ * Why a card offers no keep to this reader (contextDeckCard.KeepRefused):
+ * they wrote it, nobody is recorded as writing it, they may not decide it,
+ * or people disagree about it. The server decides; a client shows it.
+ */
+export type ContextKeepRefused = "own_work" | "unknown_author" | "no_permission" | "contested";
 
 /** An earlier attestation of an older revision of the item. */
 export interface ContextReview {
@@ -247,6 +256,8 @@ export interface ContextCard {
   own_work: boolean;
   basis?: ContextReviewBasis;
   actions: ContextAction[];
+  /** Why the card offers no keep, when it offers none. */
+  keep_refused?: ContextKeepRefused;
   /** The bulk operation that brought the item in, when one did. */
   origin?: ContextOrigin;
   /** An attestation covers the item at its current revision (origin listings only). */

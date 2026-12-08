@@ -65,8 +65,16 @@ func (s *importScribe) records() bool { return s != nil && s.ops != nil }
 
 // read records one context file the import put into the store, naming what the
 // file holds and the bytes it held.
-func (s *importScribe) read(ctx context.Context, src contextSource, n int, digest string) error {
-	return s.record(ctx, src.rel, digest, importSubjectText(src, n), importSourceOf(src, n))
+//
+// The marker carries who wrote the file as its git history records it, when
+// it does (importAuthorship). root is the layout's root the file sits under.
+func (s *importScribe) read(ctx context.Context, root string, src contextSource, n int, digest string) error {
+	if !s.records() {
+		return nil
+	}
+	marker := importSourceOf(src, n)
+	importAuthorship(ctx, root, src, marker)
+	return s.record(ctx, src.rel, digest, importSubjectText(src, n), marker)
 }
 
 // readRecord records the decision record the import read. A record is a

@@ -317,7 +317,7 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 			res.VoiceTerms += n
 		}
 		stamps[key], stamped = digest, true
-		if err := scribe.read(ctx, src, n, digest); err != nil {
+		if err := scribe.read(ctx, from.Root, src, n, digest); err != nil {
 			return res, err
 		}
 	}
