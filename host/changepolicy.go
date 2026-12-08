@@ -12,10 +12,12 @@ import (
 // surface carries the change set.
 //
 // A person may send every operation, choose either gate and write blindly. An
-// agent may change content, and may not:
+// agent's or a tool's term operation is recorded, and the checkout's
+// admission keeps it as a suggestion a person decides. An agent may change
+// content, and may not:
 //
-//   - send a term, memory or recipe operation; it records an observation or a
-//     correction instead, and a person keeps it.
+//   - send a memory or recipe operation, which have no suggestion form; it
+//     records an observation or a correction instead, and a person keeps it.
 //   - decide with any outcome but prereview.
 //   - send if_match "*", which writes without having read the edition.
 //   - choose gate report, which lands an edit over the failing findings it
@@ -54,7 +56,11 @@ func (p ChangePolicy) Permit(actor change.Actor, set *change.Set, op change.Op) 
 			"an agent writes over the revision it read; read the edition and send its revision")
 	}
 	switch op.Kind {
-	case change.KindTerm, change.KindMemory, change.KindRecipe:
+	case change.KindTerm:
+		// A term is written through the checkout's log, whose admission keeps
+		// an agent's or a tool's term as a suggestion a person decides.
+		return nil
+	case change.KindMemory, change.KindRecipe:
 		return p.asset(actor, op.Kind)
 	case change.KindDecide:
 		d, _ := op.Body.(*change.Decide)
@@ -81,8 +87,6 @@ func (p ChangePolicy) asset(actor change.Actor, kind change.Kind) *change.Error 
 	}
 	subject, route := contextop.SubjectNone, agentAssetRoute(kindRecipe)
 	switch kind {
-	case change.KindTerm:
-		subject, route = contextop.SubjectTerm, agentAssetRoute(kindTerm)
 	case change.KindMemory:
 		subject, route = contextop.SubjectMemory, agentAssetRoute(kindMemory)
 	}

@@ -374,10 +374,11 @@ func TestMCPApplyEdits_RefusalsWriteNothing(t *testing.T) {
 }
 
 // apply_edits sends every change set as the calling agent, in the server's
-// session. The context policy refuses an agent's term, content-memory and
-// recipe operations, so a change set holding one is refused whole: the content
-// edit beside it is not written either, the refusal names the agent and its
-// session and says what an agent does instead, and nothing is recorded.
+// session. The context policy refuses an agent's content-memory and recipe
+// operations, which have no suggestion form, so a change set holding one is
+// refused whole: the content edit beside it is not written either, the
+// refusal names the agent and its session and says what an agent does
+// instead, and nothing is recorded.
 func TestMCPApplyEdits_SendsAsTheCallingAgent(t *testing.T) {
 	app, _ := contextOpsApp(t)
 	app.InitRegistries()
@@ -395,7 +396,6 @@ func TestMCPApplyEdits_SendsAsTheCallingAgent(t *testing.T) {
 		"edits": []any{map[string]any{"find": "utilise", "text": "use"}}}
 
 	for _, asset := range []map[string]any{
-		{"op": "term", "action": "upsert", "term": "leverage", "replacement": "use", "locale": "en", "status": "forbidden"},
 		{"op": "memory", "action": "add", "from": map[string]any{"edition": "en", "text": "Goodbye"}, "to": map[string]any{"edition": "nb", "text": "Ha det"}},
 		{"op": "recipe", "path": "defaults.coordinates.brand", "value": "kapi"},
 	} {
@@ -412,7 +412,7 @@ func TestMCPApplyEdits_SendsAsTheCallingAgent(t *testing.T) {
 			assert.Equal(t, change.CodeNotPermitted, res.Ops[1].Error.Code)
 			assert.Contains(t, res.Ops[1].Error.Message, "agent actor-test-agent/"+MCPSessionID(),
 				"the refusal names the calling agent and its session")
-			if asset["op"] == "term" {
+			if asset["op"] == "memory" {
 				assert.Contains(t, res.Ops[1].Error.Message, "context_note", "the refusal says what an agent does instead")
 			}
 		})
@@ -435,6 +435,33 @@ func TestMCPApplyEdits_SendsAsTheCallingAgent(t *testing.T) {
 	isErr, body = callEditTool(t, session, "apply_edits", map[string]any{"project": recipeOf(root), "ops": []any{content}}, &res)
 	require.False(t, isErr, body)
 	assert.Equal(t, "applied", res.Status, "an agent applies content edits")
+}
+
+// An agent's term through apply_edits is recorded as the agent's edit, which
+// admission keeps as a suggestion: the change set applies, and the terms store
+// is left alone until a person keeps the rule.
+func TestMCPApplyEdits_AnAgentsTermIsASuggestion(t *testing.T) {
+	app, _ := contextOpsApp(t)
+	app.InitRegistries()
+	t.Setenv(project.NoProjectEnvVar, "1")
+	root := contextOpsProject(t, "mcp-apply-term")
+	session := editSession(t, app, "term-test-agent")
+
+	var res mcpResult
+	isErr, body := callEditTool(t, session, "apply_edits", map[string]any{
+		"project": recipeOf(root),
+		"ops":     []any{map[string]any{"op": "term", "action": "upsert", "term": "leverage", "replacement": "use", "locale": "en", "status": "forbidden"}},
+	}, &res)
+	require.False(t, isErr, body)
+	assert.Equal(t, "applied", res.Status, body)
+
+	assert.NotContains(t, projectTerms(t, app, root), "leverage", "an agent's term waits for a person")
+	log, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root)})
+	require.NoError(t, err)
+	require.Len(t, log.Operations, 1)
+	assert.Equal(t, contextop.KindEdit, log.Operations[0].Kind)
+	assert.Equal(t, contextop.ActorAgent, log.Operations[0].Actor.Kind)
+	assert.Equal(t, contextop.StatusSuggested, log.Operations[0].Status)
 }
 
 // An agent's applied edit that writes the form a suggestion prefers adds to

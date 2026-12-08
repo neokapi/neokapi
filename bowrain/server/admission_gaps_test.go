@@ -6,10 +6,6 @@ package server
 // is an exemption. runCell holds every listed cell to still failing, so a PR
 // that closes one deletes it here and lowers matrixGapCeiling.
 var matrixGaps = map[string]matrixGap{
-	"L1.keep/unattributed/own-project/local":                {prAdmit, "an empty actor becomes an unnamed person and the keep is established"},
-	"L1.keep/unattributed/workspace/local":                  {prAdmit, "an empty actor becomes an unnamed person and the widening keep is established"},
-	"L2.term/unattributed/own-project/local":                {prAdmit, "a change set with no actor applies as a person's"},
-	"L3.projector/unattributed/own-project/local":           {prAdmit, "the projector writes with no principal and no judgement"},
 	"L4.pull/viewer/own-project/postgres":                   {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
 	"L4.pull/translator/own-project/postgres":               {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
 	"L4.pull/tool-token/own-project/postgres":               {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
@@ -23,9 +19,7 @@ var matrixGaps = map[string]matrixGap{
 	"S12.loosen/claim-token/own-project/postgres":           {prSystem, "a claim token holds every permission and loosens a governed setting"},
 	"S13.terms-seed/system/own-project/postgres":            {prSystem, "a seed carries no row id or digest"},
 	"S13.voice-seed/system/own-project/postgres":            {prSystem, "a seed carries no row id or digest"},
-	"L1.keep/tool-token/own-project/local":                  {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
-	"L1.keep/tool-token/workspace/local":                    {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
-	"L2.term/tool-token/own-project/local":                  {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
+	"L2.term/tool-token/own-project/local":                  {prAdmit, "the apply call takes a person or an agent as its actor and refuses a tool as invalid input, so a tool's term never reaches admission"},
 	"S12.loosen/narrowed-token/own-project/postgres":        {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
 	"S12.loosen/translator/own-project/postgres":            {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
 	"S12.tighten/narrowed-token/own-project/postgres":       {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
@@ -39,4 +33,4 @@ var matrixGaps = map[string]matrixGap{
 // matrixGapCeiling is the size of matrixGaps. It only falls
 // (TestAdmissionMatrix_GapListOnlyShrinks): raising it lists a failing cell
 // instead of fixing it, which is a loosened check.
-const matrixGapCeiling = 28
+const matrixGapCeiling = 22

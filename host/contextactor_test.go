@@ -181,3 +181,9 @@ func TestAPersonOverrideIsRecordedOnTheActor(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, plain.Actor.AgentHost)
 }
+
+// A machine with no version-control identity still names its person, by the
+// account the command runs under, so what they decide is never unattributed.
+func TestAccountName_NamesThePersonByTheirAccount(t *testing.T) {
+	assert.NotEmpty(t, accountName())
+}

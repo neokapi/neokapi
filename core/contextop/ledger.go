@@ -73,9 +73,9 @@ func (l *Ledger) Append(ctx context.Context, r Record) (Record, error) {
 	if !r.Kind.Valid() {
 		return Record{}, fmt.Errorf("contextop: %q is not an operation kind", r.Kind)
 	}
-	if r.Actor.Kind == "" {
-		r.Actor.Kind = ActorPerson
-	}
+	// An actor with no kind is left as it is: a log that knows who appends
+	// stamps it, and admission refuses a write that names nobody. It never
+	// becomes an unnamed person.
 	if r.Scope.Level == "" {
 		r.Scope.Level = LevelProject
 	}
@@ -124,6 +124,15 @@ func (l *Ledger) Append(ctx context.Context, r Record) (Record, error) {
 	r.Short = workspace.ShortOpID(r.ID)
 	r.At = written[0].At.UTC()
 	r.Status = statusAtBirth(r.Kind)
+	// A log that judges its appends (Admit) may keep this one as a
+	// suggestion, recording a verdict beside it.
+	verdicts, err := l.log.Select(ctx, workspace.OpQuery{Project: r.Project, KindPrefix: workspace.OpGateVerdict})
+	if err != nil {
+		return Record{}, err
+	}
+	if workspace.Demoted(verdicts)[r.ID] {
+		r.Demoted, r.Status = true, StatusSuggested
+	}
 	r.Established = r.Kind.Bears() && r.Status == StatusEstablished
 	return r, nil
 }

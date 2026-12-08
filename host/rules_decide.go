@@ -648,6 +648,8 @@ func (a *App) NarrowRule(ctx context.Context, req RulesNarrowRequest) (RulesNarr
 	if err != nil {
 		return RulesNarrowResult{}, err
 	}
+	// The writes this records are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
 	written, err := s.ledger.Append(ctx, contextop.Record{
 		Actor:   actor,
 		Kind:    contextop.KindKeep,
@@ -658,6 +660,10 @@ func (a *App) NarrowRule(ctx context.Context, req RulesNarrowRequest) (RulesNarr
 	})
 	if err != nil {
 		return RulesNarrowResult{}, teachRefusal(err)
+	}
+	if written.Demoted {
+		// A narrowing its actor may not make is a suggestion and moves nothing.
+		return RulesNarrowResult{Operation: ContextOperation{Record: written}, To: req.To}, nil
 	}
 	target.Scope = narrowed
 	if profile := rc.Ref().Profile; profile != "" {

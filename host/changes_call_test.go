@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -231,9 +232,18 @@ func TestChangesJSON_SendsAsTheActorTheCallNames(t *testing.T) {
 	out, err = a.ApplyChangesJSON(ctx, "browser", asJSON(t, term), callOptions(t, recipe, agent))
 	require.NoError(t, err)
 	res = resultJSON(t, out)
-	require.Equal(t, change.SetRefused, res.Status, "%s", out)
-	require.NotNil(t, res.Ops[0].Error)
-	assert.Equal(t, change.CodeNotPermitted, res.Ops[0].Error.Code, "writing a term is a person's")
+	require.Equal(t, change.SetApplied, res.Status, "%s", out)
+	log, err := a.ContextOperations(ctx, ContextLogRequest{Project: recipe})
+	require.NoError(t, err)
+	var edit *ContextOperation
+	for i, op := range log.Operations {
+		if op.Kind == contextop.KindEdit {
+			edit = &log.Operations[i]
+		}
+	}
+	require.NotNil(t, edit, "the agent's term is recorded")
+	assert.Equal(t, contextop.ActorAgent, edit.Actor.Kind)
+	assert.Equal(t, contextop.StatusSuggested, edit.Status, "writing a term is a person's: the agent's stands as a suggestion")
 }
 
 // TestChangesJSON_ResolvesTheProjectTheCallNames pins where a call acts: in

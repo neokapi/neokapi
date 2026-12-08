@@ -105,10 +105,16 @@ type changeActor struct {
 // Every surface that applies a change set comes through here.
 //
 // The context policy is put first, before anything is written. Writing a rule,
-// a content memory pair or a recipe field directly is a person's decision, so
-// an agent's entry is refused here rather than after the store has moved; an
-// agent records an observation or a correction instead, which a person keeps.
+// a content memory pair or a recipe field directly is a person's decision. An
+// agent's or a tool's term is recorded as the edit it would be, which
+// admission keeps as a suggestion a person keeps in review; its content
+// memory pair or recipe field is refused here rather than after the store has
+// moved, and it records an observation or a correction instead.
 func (a *App) applyRecordedAssetEntry(ctx context.Context, cmd Command, who changeActor, e changeEntry) assetResult {
+	ctx = contextop.WithActor(ctx, who.Actor)
+	if e.Kind == kindTerm && who.Actor.Kind != contextop.ActorPerson {
+		return a.suggestTermEntry(ctx, cmd, who, e)
+	}
 	if refusal, refused := actorRefusal(who, e); refused {
 		return refusal
 	}
@@ -126,10 +132,29 @@ func (a *App) applyRecordedAssetEntry(ctx context.Context, cmd Command, who chan
 	return res
 }
 
+// suggestTermEntry records an agent's or a tool's term as the edit it would
+// be, which admission keeps as a suggestion: the store is left alone until a
+// person keeps it in review.
+func (a *App) suggestTermEntry(ctx context.Context, cmd Command, who changeActor, e changeEntry) assetResult {
+	res := assetResult{Kind: e.Kind, Op: e.Op, Target: assetTarget(e)}
+	subject, _ := assetSubject(e)
+	if err := a.recordAppliedAsset(ctx, cmd, who, subject, e.Evidence); err != nil {
+		return errResult(res, err.Error())
+	}
+	res.Status = "applied"
+	res.Detail = "recorded as a suggestion; a person keeps it in review"
+	return res
+}
+
 // actorRefusal is the result an asset entry gets when its actor may not make
-// it, and whether the actor is refused. Writing a term, a content memory pair
-// or a recipe field directly is a person's decision under the context policy.
+// it, and whether the actor is refused. Writing a content memory pair or a
+// recipe field directly is a person's decision under the context policy, and
+// neither has a suggestion form. A term has one: an agent's or a tool's term
+// is recorded as a suggestion (suggestTermEntry), never refused.
 func actorRefusal(who changeActor, e changeEntry) (assetResult, bool) {
+	if e.Kind == kindTerm {
+		return assetResult{}, false
+	}
 	res := assetResult{Kind: e.Kind, Op: e.Op, Target: assetTarget(e)}
 	subject, _ := assetSubject(e)
 	if err := contextop.PersonDecides(contextop.Transition{

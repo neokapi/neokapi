@@ -79,7 +79,8 @@ func (a *App) applyCall(ctx context.Context, svc *change.Service, recipe string,
 	if actor.Kind == change.ActorAgent {
 		before = wordingBefore(ctx, svc, set)
 	}
-	res, err := svc.Apply(ctx, set, actor)
+	// The store writes the set makes are admitted as its sender.
+	res, err := svc.Apply(WithChangeActor(ctx, actor), set, actor)
 	if err != nil {
 		return nil, err
 	}

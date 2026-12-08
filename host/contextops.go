@@ -385,6 +385,8 @@ func (a *App) RecordContextObservation(ctx context.Context, req ContextObserveRe
 	if err != nil {
 		return ContextOperation{}, err
 	}
+	// The writes this records are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
 	stamped := s.stamp(contextop.Record{
 		Actor:    actor,
 		Kind:     contextop.KindObserve,
@@ -700,6 +702,8 @@ func (a *App) RecordContextCorrection(ctx context.Context, req ContextCorrectReq
 	if err != nil {
 		return ContextOperation{}, err
 	}
+	// The writes this records are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
 	record := contextop.Record{
 		Actor:      actor,
 		Kind:       contextop.KindCorrect,
@@ -904,6 +908,8 @@ func (a *App) KeepContextOperations(ctx context.Context, req ContextKeepRequest)
 	if err != nil {
 		return ContextKeepResult{}, err
 	}
+	// The writes this records are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
 	for _, target := range targets {
 		op, kerr := s.keep(ctx, actor, note, target, req)
 		if kerr != nil {
@@ -993,6 +999,11 @@ func (s *contextOpsSession) keep(ctx context.Context, actor contextop.Actor, not
 	written, err := s.ledger.Append(ctx, keep)
 	if err != nil {
 		return ContextOperation{}, teachRefusal(err)
+	}
+	if written.Demoted {
+		// Admission kept the keep as a suggestion: its actor may not
+		// establish the rule, so nothing lands until a person keeps it.
+		return ContextOperation{Record: written}, nil
 	}
 	target.Status = contextop.StatusEstablished
 	landed, err := s.landAt(ctx, target, req.WidenTo != "")
@@ -1101,7 +1112,7 @@ func (a *App) DropContextOperation(ctx context.Context, req ContextDropRequest) 
 	if restored != "" {
 		dropped.Landed = joinLanded(dropped.Landed, restored)
 	}
-	if !target.Established {
+	if !target.Established || dropped.Demoted {
 		return dropped, nil
 	}
 	where, err := s.retract(ctx, target)
@@ -1144,6 +1155,8 @@ func (s *contextOpsSession) setAside(ctx context.Context, kind contextop.Kind, s
 	if err != nil {
 		return ContextOperation{}, err
 	}
+	// The writes this records are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
 	before, err := s.ledger.Records(ctx, contextop.Filter{Project: s.key, Subjects: true})
 	if err != nil {
 		return ContextOperation{}, err
@@ -1184,6 +1197,8 @@ func (a *App) WidenContextOperation(ctx context.Context, req ContextWidenRequest
 	if err != nil {
 		return ContextOperation{}, err
 	}
+	// The writes this records are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
 	written, err := s.ledger.Append(ctx, contextop.Record{
 		Actor:   actor,
 		Kind:    contextop.KindWiden,
@@ -1194,6 +1209,10 @@ func (a *App) WidenContextOperation(ctx context.Context, req ContextWidenRequest
 	})
 	if err != nil {
 		return ContextOperation{}, teachRefusal(err)
+	}
+	if written.Demoted {
+		// A widening its actor may not make is a suggestion and moves nothing.
+		return ContextOperation{Record: written}, nil
 	}
 	target.Scope = widened
 	landed, err := s.landWidened(ctx, target)

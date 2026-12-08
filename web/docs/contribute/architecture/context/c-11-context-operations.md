@@ -171,8 +171,10 @@ pulls see it through one code path. Keeping a word rule writes a concept, marked
 advisory when the rule is; dropping it deletes that term and leaves the
 concept's other terms. Dropping a voice-profile `edit` restores the profile,
 provided nothing has written it since. `kapi apply` records an established
-`edit` for each operation it applies, and the policy refuses a term,
-content-memory or recipe entry from an agent.
+`edit` for each operation a person applies. An agent's or a tool's term is
+recorded as an `edit` that admission keeps as a suggestion, and the store is
+left alone until a person keeps it. Its content-memory or recipe entry is
+refused, because neither has a suggestion form.
 
 A note states no rule, so keeping one writes no store. Every answer and rules
 file whose point the note covers lists it under **Established notes**
@@ -282,8 +284,8 @@ the session that recorded it. Only a tool records evidence and establishments,
 because an agent's statement is a suggestion and never evidence for one. Any
 actor may record a check run. Everything else belongs to a person.
 
-Widening is a property of the `Transition` rather than of the verb, so a `keep`
-naming the workspace is refused to an agent as a `widen` is. Two sessions of one
+Widening is a property of the `Transition` rather than of the verb, so an
+agent's `keep` naming the workspace is a suggestion, as its `widen` is. Two sessions of one
 agent are two parties. Every writer goes through the function, a hosted venue's
 ledger included, so a wider agent role is a change here rather than at each call
 site.
@@ -358,6 +360,23 @@ are not yet folded from its projects' logs takes effect as it stands or not
 at all, so only a person who holds the store's permission makes one there. A
 settings write its author may not make is a suggestion as well; a pinned
 collection, which governs nothing, belongs to the members who pin.
+
+A checkout runs the same `Admit` on its own log (`host.AdmittedLog`). Every
+append the context ledger or the projector makes is judged by the actor the
+surface names: the actor a context operation carries, else the one the call
+names (`contextop.WithActor`), else the command's actor. A checkout has no
+member roles, so the principal holds every permission there
+(`contextop.LocalAuthority`) and the judgement comes down to `PersonDecides`.
+A person's write takes effect. An agent's or a tool's governed write stands
+as a suggestion, named by a verdict the checkout records beside it, which
+never leaves the machine (`projector.LocalKinds`). A write that names nobody,
+an actor with no kind or a person with no name, is refused; a command names
+its person by their version-control identity, or by their account on the
+machine. The store writes that carry out a decision the log already judged,
+landing a kept rule or taking out one that no longer binds, follow from that
+decision and are recorded without a second judgement. The write is
+conditional on the project's log not having moved since admission read it,
+and is judged again when it has.
 
 ### Effect reach
 
