@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"testing"
 
@@ -25,7 +26,13 @@ func statusOnce(t *testing.T, newApp func() *App, root string, cached, asJSON bo
 		t.Setenv("KAPI_NO_CHECK_CACHE", "1")
 	}
 	app := newApp()
-	cmd := NewEnvCommand(t.Context(), "status")
+	// A progress line appears on stderr only once a run has taken
+	// ProgressDelay, so whether the uncached run prints one depends on the
+	// machine's speed, and a run served from the snapshot never does. The
+	// command runs inside a progress line that writes nowhere, which takes its
+	// phases, so the stderr compared below is only what the report says.
+	quiet := newStepProgress(io.Discard, "status", 0, false)
+	cmd := NewEnvCommand(withProgress(t.Context(), quiet), "status")
 	AddProjectFlag(cmd)
 	AddStatusFlags(cmd)
 	require.NoError(t, cmd.Flags().Set("project", recipeOf(root)))
