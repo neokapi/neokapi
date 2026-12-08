@@ -67,11 +67,12 @@ const (
 	contextReservedWriterCode = "context_reserved_writer"
 )
 
-// reservedSegment reports a segment named under the server's writer name,
-// which no push may write: the server's segments are written by server code
-// alone.
+// reservedSegment reports an object no push may write: a segment named under
+// the server's writer name, or an admitted marker (workspace.RemoteJudgedDir).
+// The server's segments and its markers are written by server code alone.
 func reservedSegment(name string) bool {
-	return strings.HasPrefix(name, workspace.RemoteLogDir) && workspace.SegmentWriter(name) == platstore.ServerWriter
+	return strings.HasPrefix(name, workspace.RemoteJudgedDir) ||
+		strings.HasPrefix(name, workspace.RemoteLogDir) && workspace.SegmentWriter(name) == platstore.ServerWriter
 }
 
 // requestBodyLimit bounds every request body the server reads, in bytes
@@ -133,17 +134,19 @@ func contextObjectsUnavailable(c *echo.Context) error {
 
 // HandleListContextObjects answers GET /:ws/:id/context/objects?dir=, the
 // names under one directory of the context layout (log/, blobs/,
-// checkpoints/), sorted.
+// checkpoints/, judged/), sorted. judged/ holds the server's admitted
+// markers, which a checkout reads to know which judged operations take
+// effect (workspace.RemoteJudgedDir); no push writes there.
 func (s *Server) HandleListContextObjects(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
 	dir := c.QueryParam("dir")
 	switch dir {
-	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir:
+	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir, workspace.RemoteJudgedDir:
 	default:
 		return c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: "dir must be one of log/, blobs/, checkpoints/", Code: contextObjectInvalidCode,
+			Error: "dir must be one of log/, blobs/, checkpoints/, judged/", Code: contextObjectInvalidCode,
 		})
 	}
 	cos, ok := s.contextObjects()
@@ -164,7 +167,7 @@ func (s *Server) HandleGetContextObject(c *echo.Context) error {
 		return err
 	}
 	name := c.Param("*")
-	if !workspace.ValidObjectName(name) {
+	if !workspace.ValidObjectName(name) && !workspace.ValidJudgementName(name) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{
 			Error: "not a name in the context layout", Details: name, Code: contextObjectInvalidCode,
 		})

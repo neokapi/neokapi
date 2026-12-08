@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/neokapi/neokapi/core/contextop"
 	"strconv"
 	"strings"
 	"sync"
@@ -247,6 +248,13 @@ type testApplier struct {
 type testMark struct {
 	Through  string   `json:"through"`
 	Segments []string `json:"segments"`
+}
+
+// Judged names the kinds a governing remote judges, as the projector does
+// (contextop.KindRule.Judged), so the kit runs against a governed remote.
+func (a *testApplier) Judged(kind string) bool {
+	rule, err := contextop.RuleOf(kind)
+	return err == nil && rule.Judged()
 }
 
 func (a *testApplier) Apply(_ context.Context, rebuild bool) error {

@@ -52,11 +52,12 @@ func localEntries() []matrixEntry {
 			Drive: driveL3Projector,
 		},
 		{
-			// A governed operation the server stored without judging it, as a
-			// seed or the SQLite path stores one, pulled into a checkout. The
-			// principal is whoever the stored segment's stamp names.
+			// A governed operation stored without passing admission, pulled
+			// into a checkout. The principal is whoever the stored segment's
+			// stamp names; no reader judges it by them, so the checkout keeps
+			// it as a suggestion until an admitted marker names it.
 			ID: "L4.pull", Routes: []string{"workspace.Sync.Pull"},
-			Writes: "a pulled terms write the server never judged", Govern: platauth.PermManageTerms,
+			Writes: "a pulled terms write the server never judged", Govern: platauth.PermManageTerms, Unjudged: true,
 			Reaches: []effectReach{reachOwn}, Backends: []matrixBackend{backendPostgres},
 			Principals: []principalKind{pViewer, pTranslator, pManager, pAdmin, pTool},
 			Drive:      driveL4Pull,

@@ -48,21 +48,6 @@ type Log struct {
 	// Content is the content store whose database holds the projects and
 	// their logs.
 	Content *bstore.PostgresStore
-	// Gate is the review gate the logs are read through.
-	Gate *termslog.Gate
-	// GateOn, when set, is the review gate with its permission reads on q,
-	// the transaction a fold runs on. A writer holding the workspace's voice
-	// lock then needs no second connection, which writers waiting on the
-	// lock could have taken from the pool.
-	GateOn func(q storage.Runner) *termslog.Gate
-}
-
-// gate is the review gate a fold on q reads the logs through.
-func (l *Log) gate(q storage.Runner) *termslog.Gate {
-	if l.GateOn != nil {
-		return l.GateOn(q)
-	}
-	return l.Gate
 }
 
 // Projected reports whether the workspace's voice rows are what its projects'
@@ -115,7 +100,7 @@ func (l *Log) Fold(ctx context.Context, q storage.Runner) (*Folded, error) {
 		return nil, err
 	}
 	out := &Folded{Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{}}
-	g := l.gate(q)
+	g := &termslog.Gate{}
 	candidates := map[string][]candidate{}
 	for _, p := range projects {
 		if p.Key == "" {

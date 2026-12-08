@@ -231,7 +231,7 @@ func contextBatchOf(c *echo.Context, objects []apiclient.ContextObjectWire) ([]p
 			slog.WarnContext(c.Request().Context(), "push refused: a segment under the server's writer name",
 				"path", c.Path(), "project_id", c.Param("id"), "object", obj.Name, "reference", requestID(c))
 			return nil, true, c.JSON(http.StatusForbidden, ErrorResponse{
-				Error:   fmt.Sprintf("segment %s is named under writer %s, which only the server writes under", obj.Name, platstore.ServerWriter),
+				Error:   fmt.Sprintf("%s is named under writer %s, which only the server writes under", obj.Name, platstore.ServerWriter),
 				Details: obj.Name, Code: contextReservedWriterCode,
 			})
 		}

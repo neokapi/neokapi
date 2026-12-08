@@ -56,15 +56,6 @@ import (
 // (workspace.SegmentName), as the server's other writes to the log are.
 const Writer = platstore.ServerWriter
 
-// Permissions resolves what the principal a stored write's stamp names may
-// do on a project: bowrain/principal's Resolver.ProjectPermissions.
-type Permissions func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error)
-
-// WorkspacePermissions resolves what the principal a stored write's stamp
-// names may do with an effect on the whole workspace: bowrain/principal's
-// Resolver.WorkspacePermissions.
-type WorkspacePermissions func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error)
-
 // Log records terms writes in the logs of one workspace's projects, held in
 // the content store's database, and keeps the workspace's terms rows as what
 // those logs fold to.
@@ -80,17 +71,12 @@ type Log struct {
 	// write's transaction: for a terms store on another database than
 	// Content's.
 	Pool storage.Runner
-	// Permissions resolves the members' permissions for the review gate.
-	Permissions Permissions
 	// Principals resolves the principal a write's stamp names, which
 	// admission judges the write by when the context carries none of its
 	// own. Nil resolves a member to no permissions.
 	Principals Principals
 	// Writer is who writes when the context names nobody (WithWriter).
 	Writer platstore.Pusher
-	// WorkspacePermissions resolves a member's permissions on the workspace,
-	// which a widening needs.
-	WorkspacePermissions WorkspacePermissions
 	// Tool, when set, records every write as this tool's, on behalf of the
 	// member the context names: a job's writes are a tool's suggestions.
 	Tool string
@@ -261,7 +247,7 @@ type Folded struct {
 
 // gate is the review gate this log folds through.
 func (l *Log) gate() *Gate {
-	return &Gate{Project: l.Permissions, Workspace: l.WorkspacePermissions}
+	return &Gate{}
 }
 
 // Readable is a project's log as the review gate admitted it, and what the

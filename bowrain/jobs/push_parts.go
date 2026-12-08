@@ -76,9 +76,11 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	var ops []workspace.Op
 	for _, obj := range l.Objects {
 		// The commit handler refuses a segment under the server's writer
-		// name; one that reaches the worker anyway is refused here too.
-		if strings.HasPrefix(obj.Name, workspace.RemoteLogDir) && workspace.SegmentWriter(obj.Name) == store.ServerWriter {
-			return nil, fmt.Errorf("segment %s is named under writer %s, which only the server writes under", obj.Name, store.ServerWriter)
+		// name and an admitted marker; one that reaches the worker anyway is
+		// refused here too.
+		if strings.HasPrefix(obj.Name, workspace.RemoteJudgedDir) ||
+			strings.HasPrefix(obj.Name, workspace.RemoteLogDir) && workspace.SegmentWriter(obj.Name) == store.ServerWriter {
+			return nil, fmt.Errorf("%s is named under writer %s, which only the server writes under", obj.Name, store.ServerWriter)
 		}
 		held, err := tx.ContextTx().GetContextObject(ctx, projectID, obj.Name)
 		switch {

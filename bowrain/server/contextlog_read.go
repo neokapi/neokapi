@@ -66,19 +66,9 @@ func (s *Server) ProjectLog(ctx context.Context, projectID string) (projector.Lo
 	return rd.Reader, workspace.ProjectKey(key), nil
 }
 
-// termsGate is the review gate of a project's workspace: each member's
-// permissions on the project, and on the workspace for a widening.
-func (s *Server) termsGate(ctx context.Context, projectID string) (*termslog.Gate, error) {
-	proj, err := s.ContentStore.GetProject(ctx, projectID)
-	if err != nil {
-		return nil, err
-	}
-	if proj == nil {
-		return &termslog.Gate{}, nil
-	}
-	if s.AuthStore == nil {
-		// No members to resolve permissions for: the route decides.
-		return &termslog.Gate{Unguarded: true}, nil
-	}
-	return reviewGate(s.principals(), proj.WorkspaceID), nil
+// termsGate is the review gate a project's log is read through: it applies
+// the verdicts and admitted markers admission recorded and resolves no
+// permission (termslog.Gate).
+func (s *Server) termsGate(context.Context, string) (*termslog.Gate, error) {
+	return &termslog.Gate{}, nil
 }

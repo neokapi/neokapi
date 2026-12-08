@@ -351,7 +351,7 @@ func (w *Workspace) Forget(ctx context.Context, key ProjectKey) error {
 	}
 	// The sync state is keyed by the project and the remote (Sync.rid).
 	prefix := string(key) + " "
-	for _, table := range []string{"workspace_sync_known", "workspace_sync_segments", "workspace_sync_contact"} {
+	for _, table := range syncTables {
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM `+table+` WHERE substr(remote, 1, ?) = ?`, len(prefix), prefix); err != nil {
 			return fmt.Errorf("workspace: forget the sync state of %s: %w", key, err)

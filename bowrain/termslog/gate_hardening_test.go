@@ -100,9 +100,9 @@ func TestGate_AWriteIsJudgedOnceWhenAccepted(t *testing.T) {
 	cs, tb := fixture(t)
 	ctx := managerCtx(t)
 	r := &roles{perm: map[string]platauth.Permission{"mo": platauth.PermAll, "tr": platauth.PermViewContent | platauth.PermTranslate}}
-	rec := &termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: r.project, WorkspacePermissions: workspacePermissions, Principals: principalsFor(r.project, workspacePermissions)}
+	rec := &termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Principals: principalsFor(r.project, workspacePermissions)}
 	tb = tb.WithRecorder(rec)
-	g := &termslog.Gate{Project: r.project, Workspace: workspacePermissions}
+	g := admitRoles{Project: r.project, Workspace: workspacePermissions}
 	accepted := func(projectID string, key workspace.ProjectKey, user string, c terms.Concept) {
 		t.Helper()
 		op, err := projector.TermsWrite(key, time.Now(), projector.Origin{}, projector.TermsChange{PutConcepts: []terms.Concept{c}})
@@ -225,7 +225,7 @@ func TestGate_AnUnreadableWriteIsRefused(t *testing.T) {
 	names, err := cs.ListContextObjects(ctx, "p-a", workspace.RemoteLogDir)
 	require.NoError(t, err)
 	assert.NotContains(t, names, workspace.SegmentName("kapiann", op.ID), "a refused write stores nothing")
-	rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), fixtureGate, "p-a", keyA)
+	rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), &termslog.Gate{}, "p-a", keyA)
 	require.NoError(t, err)
 	for _, e := range rd.Admitted {
 		assert.NotEqual(t, op.ID, e.Op.ID, "an operation the gate could not judge is never admitted")

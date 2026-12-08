@@ -516,28 +516,38 @@ shared concept, every bound project for a voice profile, and the workspace
 for a widening. A person who may make the write writes with effect. Any
 other write, a pushed one included, is a suggestion until a person keeps or
 drops it (`projector.KeepSuggestion`, `projector.DropSuggestion`). In the
-same transaction the venue records a judgement naming each governed
-operation it admitted, and a verdict naming each suggestion (see
-[Admission](#admission)). Judgements sit beside the log, where no route
-reaches them, so a checkout never pulls or pushes one. Every reader of the
+same transaction the venue records an admitted marker naming each governed
+operation it admitted, in a judgement object beside the log, and a verdict
+naming each suggestion (see [Admission](#admission)). Every reader of the
 venue's log reads it through the gate (`termslog.ReadGated`): the terms rows,
 the governing context, the decision context, impact and navigation. The gate
-reads the recorded judgements and verdicts and resolves no permission, so a
-role changed later changes nothing an earlier write did. It fails closed: a
-governed operation no judgement names is a suggestion, and one whose change
-cannot be read is refused. The server's mark admits only the system writes
-([above](#system-writes)), and a claim token's push is stamped with the
-claim, so a governed operation in it is a suggestion. At start the venue
-judges, once, every
-operation accepted before judgements were recorded
-(`termslog.BackfillJudgements`).
+(`termslog.Gate`) applies the recorded markers and verdicts. It judges
+nothing and resolves no permission, so a role changed later changes nothing
+an earlier write did. It fails closed: a governed operation no marker names
+is a suggestion, and one whose change cannot be read is refused. The
+server's mark admits only the system writes ([above](#system-writes)), and a
+claim token's push is stamped with the claim, so a governed operation in it
+is a suggestion.
 
-The gate also decides a governing context operation (a keep, a drop, an
+A checkout reads the same records. A remote that reports itself `Governed`
+lists its judgement objects under `judged/` beside the log
+(`workspace.RemoteJudgedDir`), and a pull reads the ones it has not read. A
+governed operation from such a remote takes effect only when a marker names
+it (`workspace.Sync`). For one no marker names, the checkout keeps a verdict
+of its own beside the segment, which every reader of its log applies. That
+verdict never travels: the checkout notes it as one the remote holds, so no
+push sends it. Its id sorts just after the operation it names, so a verdict
+the venue records later, reinstating the operation, sorts after it and
+applies. A pull from a governing remote through a projector that cannot say
+which kinds the remote judges is refused. No push may write under
+`judged/`.
+
+Admission also decides a governing context operation (a keep, a drop, an
 edit, an import, a widening, a reset) by the same function, with the
 permission its subject needs. The venue accepts a pushed operation its pusher
 may not make, and in the transaction that stores it records a verdict
-(`workspace.OpGateVerdict`) in its own segment, naming each operation the gate
-refused. Every reader of the log treats an operation a verdict names as a
+(`workspace.OpGateVerdict`) in its own segment, naming each operation
+admission refused. Every reader of the log treats an operation a verdict names as a
 suggestion: `projector.FoldTerms`, `ConceptsAsOf`, `VoiceProfilesAsOf` and
 the ledger, which marks it `Demoted`. A checkout pulls the verdict with the
 log, and its projector folds again when a verdict names a write it had
@@ -549,10 +559,10 @@ one.
 
 An operation is attributed to the member who pushed the copy the venue
 accepted first, and a governed operation with no member behind it takes
-effect only through a judgement admission recorded for it. Versions of a concept in two projects are ordered by when
+effect only through the marker admission recorded for it. Versions of a concept in two projects are ordered by when
 the venue accepted them, never by the ids a client chose. Pushing needs a
 permission that writes to the project; a member who can only view it pushes
-nothing. The gate judges a write by the principal that made it, so an
+nothing. Admission judges a write by the principal that made it, so an
 operation a narrowed token pushes is demoted by the token's scopes as the
 request was judged.
 

@@ -44,9 +44,12 @@ export class RemoteDescriptor {
         if (/** @type {any} */(false)) {
             /**
              * Governed reports that the remote is a hosted venue that judges every
-             * operation pushed to it and records its verdicts (OpGateVerdict) itself,
-             * refusing one in a push. A workspace merges verdicts from such a remote
-             * alone; from any other, anyone who can write to it could forge one.
+             * operation pushed to it and records its verdicts (OpGateVerdict) and its
+             * admitted markers (RemoteJudgedDir) itself, refusing either in a push. A
+             * workspace merges verdicts from such a remote alone; from any other,
+             * anyone who can write to it could forge one. From such a remote, a
+             * judged operation takes effect only when an admitted marker names it
+             * (Sync).
              * @member
              * @type {boolean | undefined}
              */

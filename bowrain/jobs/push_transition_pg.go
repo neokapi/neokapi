@@ -27,9 +27,11 @@ import (
 // without a statement of its own, so nothing it does inside its transaction
 // reaches the pool.
 //
-// gate returns the terms review gate of a workspace (termslog); nil admits no
-// member's terms write, which then stands as a suggestion.
-func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *bstore.PostgresStore, voice *voicepg.PostgresVoiceStore, ks *knowledge.PostgresKnowledgeStore, gate func(workspaceID string) *termslog.Gate) (PushTransitionFunc, error) {
+// principals returns the resolver of a workspace that names the principal a
+// terms write's stamp names, which admission judges the write by when its
+// context carries none (termslog.Log.Principals); nil resolves a member to no
+// permission, so a terms write then stands as a suggestion.
+func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *bstore.PostgresStore, voice *voicepg.PostgresVoiceStore, ks *knowledge.PostgresKnowledgeStore, principals func(workspaceID string) termslog.Principals) (PushTransitionFunc, error) {
 	if err := sqlterms.MigratePostgres(ctx, db); err != nil {
 		return nil, err
 	}
@@ -45,9 +47,8 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 						return nil, errors.New("open the terms store: the project names no workspace")
 					}
 					rec := &termslog.Log{WorkspaceID: workspaceID, Content: content}
-					if gate != nil {
-						g := gate(workspaceID)
-						rec.Permissions, rec.WorkspacePermissions, rec.Principals = g.Project, g.Workspace, g.Principals
+					if principals != nil {
+						rec.Principals = principals(workspaceID)
 					}
 					return sqlterms.ForWorkspace(db, slug).Bind(tx).WithRecorder(rec), nil
 				},
@@ -55,11 +56,7 @@ func NewPostgresPushTransition(ctx context.Context, db *storage.PgDB, content *b
 			if voice != nil {
 				st.Voice = voice.Bind(tx)
 				st.VoiceLog = func(workspaceID string) *voicelog.Log {
-					g := &termslog.Gate{}
-					if gate != nil {
-						g = gate(workspaceID)
-					}
-					return &voicelog.Log{WorkspaceID: workspaceID, Content: content, Gate: g}
+					return &voicelog.Log{WorkspaceID: workspaceID, Content: content}
 				}
 			}
 			if ks != nil {

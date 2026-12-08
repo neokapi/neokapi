@@ -271,13 +271,7 @@ func (env *matrixEnv) drainAsDeployed(t *testing.T) {
 	require.NoError(t, err)
 	voice, _ := env.s.VoiceStore.(*bvoice.PostgresVoiceStore)
 	principals := &principal.Resolver{Store: env.s.AuthStore}
-	gate := func(wsID string) *termslog.Gate {
-		return &termslog.Gate{
-			Project:    principals.ProjectPermissions(wsID),
-			Workspace:  principals.WorkspacePermissions(wsID),
-			Principals: principals.PusherPrincipals(wsID),
-		}
-	}
+	gate := func(wsID string) termslog.Principals { return principals.PusherPrincipals(wsID) }
 	transition, err := jobs.NewPostgresPushTransition(ctx, env.cs.DB(), env.cs, voice, ks, gate)
 	require.NoError(t, err)
 	for {

@@ -99,12 +99,8 @@ func drainPushQueueGated(t *testing.T, s *Server) []error {
 	t.Helper()
 	cs, ok := s.ContentStore.(*bstore.PostgresStore)
 	require.True(t, ok)
-	gate := func(wsID string) *termslog.Gate {
-		return &termslog.Gate{
-			Project:    (&principal.Resolver{Store: s.AuthStore}).ProjectPermissions(wsID),
-			Workspace:  (&principal.Resolver{Store: s.AuthStore}).WorkspacePermissions(wsID),
-			Principals: (&principal.Resolver{Store: s.AuthStore}).PusherPrincipals(wsID),
-		}
+	gate := func(wsID string) termslog.Principals {
+		return (&principal.Resolver{Store: s.AuthStore}).PusherPrincipals(wsID)
 	}
 	transition, err := jobs.NewPostgresPushTransition(t.Context(), cs.DB(), cs, nil, nil, gate)
 	require.NoError(t, err)
@@ -287,4 +283,49 @@ func TestServerVerdict_ARepeatedIDLeavesTheVerdictStanding(t *testing.T) {
 	require.Len(t, verdicts, 1, "the context ledger still reads the server's verdict")
 	assert.Equal(t, verdict.ID, verdicts[0].ID)
 	assert.NotContains(t, admittedOps(t, s, p.ID), ids[0], "the review gate still demotes the write")
+}
+
+// The server's admitted markers are read by a checkout and written by no push.
+// A member reads them through the context objects routes, under judged/, and
+// they name the governed operations admission admitted. A push naming an
+// object under judged/ is refused on both push paths, and nothing is stored.
+func TestAdmittedMarkers_ReadByACheckoutAndWrittenByNoPush(t *testing.T) {
+	s, owner := newTestServer(t)
+	p := gateProject(t, s)
+	hs := httptest.NewServer(s.GetEcho())
+	t.Cleanup(hs.Close)
+	ctx := t.Context()
+	cos, _ := s.contextObjects()
+	key := workspace.ProjectKey("prj_markersmarkersmarkersmarker")
+	_, err := cos.BindContextKey(ctx, p.ID, string(key))
+	require.NoError(t, err)
+	seg, ids := checkoutSegment(t, key, "kapiowner")
+	remote := contextRemote(t, hs.URL, "test", p.ID, owner)
+	require.NoError(t, remote.Put(ctx, workspace.Object{Name: seg.Name, Data: seg.Data}))
+
+	names, err := remote.List(ctx, workspace.RemoteJudgedDir)
+	require.NoError(t, err)
+	require.NotEmpty(t, names, "the owner's admitted write has a marker")
+	var marked []string
+	for _, name := range names {
+		data, err := remote.Get(ctx, name)
+		require.NoError(t, err)
+		got, err := workspace.DecodeJudgement(data)
+		require.NoError(t, err)
+		marked = append(marked, got...)
+	}
+	for _, id := range ids {
+		assert.Contains(t, marked, id, "operation %s is marked admitted", id)
+	}
+
+	forged, err := workspace.EncodeJudgement([]string{workspace.NewOpID(time.Now(), "")})
+	require.NoError(t, err)
+	name := workspace.JudgementName("kapiowner", workspace.NewOpID(time.Now(), ""))
+	require.Error(t, remote.Put(ctx, workspace.Object{Name: name, Data: forged}), "the push of context objects is refused")
+	rec := commitWithParts(t, s, p.ID, platauth.PermAll, map[string]any{"context_objects": []apiclient.ContextObjectWire{{Name: name, Data: forged}}})
+	assert.GreaterOrEqual(t, rec.Code, http.StatusBadRequest, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "push_id", "a refused part queues nothing")
+	held, err := cos.ListContextObjects(ctx, p.ID, workspace.RemoteJudgedDir)
+	require.NoError(t, err)
+	assert.NotContains(t, held, name, "the forged marker is not stored")
 }
