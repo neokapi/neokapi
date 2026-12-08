@@ -9,6 +9,8 @@ import {
   contextCopyPrefix,
   contextDecision,
   contextDeckView,
+  keepRefusedKey,
+  keepRefusedShown,
   mergeContextPages,
   reachShare,
   refusalCode,
@@ -88,6 +90,37 @@ describe("the context deck view", () => {
   });
 });
 
+describe("why a card offers no keep", () => {
+  it("reads the server's reason", () => {
+    expect(keepRefusedKey({ ...concept, keep_refused: "unknown_author", own_work: false })).toBe(
+      "context.keepRefused.unknown_author",
+    );
+    expect(keepRefusedKey({ ...concept, keep_refused: "contested" })).toBe(
+      "context.keepRefused.contested",
+    );
+    expect(keepRefusedKey({ ...concept, keep_refused: "no_permission" })).toBe(
+      "context.keepRefused.no_permission",
+    );
+  });
+
+  it("falls back to the reader's own work from a server that sends no reason", () => {
+    expect(keepRefusedKey(concept)).toBe("context.keepRefused.own_work");
+    expect(keepRefusedKey({ ...concept, own_work: false })).toBeUndefined();
+  });
+
+  it("says nothing for a card that offers a keep", () => {
+    expect(keepRefusedKey(rule)).toBeUndefined();
+    expect(keepRefusedKey(undefined)).toBeUndefined();
+  });
+
+  it("shows a refusal about who wrote the card in its body, and a permission refusal only on the button", () => {
+    expect(keepRefusedShown({ ...concept, keep_refused: "unknown_author" })).toBe(true);
+    expect(keepRefusedShown({ ...concept, keep_refused: "no_permission", own_work: false })).toBe(
+      false,
+    );
+  });
+});
+
 describe("a context decision", () => {
   it("sends the base revision a concept card was dealt at", () => {
     const candidate: Card = {
@@ -133,6 +166,40 @@ describe("ContextCard", () => {
     expect(terms).toHaveLength(2);
     expect(terms[0]).toHaveTextContent(/content memory/);
     expect(screen.getByText("You wrote this, so another person keeps it.")).toBeTruthy();
+  });
+
+  it("says why nobody can keep a concept no record names an author for", async () => {
+    await render(
+      <ContextCard
+        card={{
+          ...concept,
+          author: { kind: "person", agent_authored: false },
+          own_work: false,
+          keep_refused: "unknown_author",
+        }}
+      />,
+    );
+    expect(screen.getByTestId("context-keep-refused")).toHaveTextContent(
+      "No record says who wrote this, so nobody can keep it here.",
+    );
+    expect(screen.queryByText("You wrote this, so another person keeps it.")).toBeNull();
+  });
+
+  it("names the member an agent wrote a concept for, and shows no refusal when keep is offered", async () => {
+    await render(
+      <ContextCard
+        card={{
+          ...concept,
+          author: { kind: "agent", name: "Claude", on_behalf_of: "Asgeir", agent_authored: true },
+          own_work: false,
+          basis: "agent_authored",
+          actions: ["keep", "reject", "later"],
+        }}
+      />,
+    );
+    expect(screen.getByTestId("context-author")).toHaveTextContent(/Claude/);
+    expect(screen.getByTestId("context-author")).toHaveTextContent(/Agent, for Asgeir/);
+    expect(screen.queryByTestId("context-keep-refused")).toBeNull();
   });
 
   it("labels a proposed term and shows how many blocks use it, by collection", async () => {
