@@ -44,8 +44,10 @@ type routeRemote struct {
 	bearer string
 }
 
+// Describe reports the remote as the venue governs it, as the checkout's own
+// remote for a hosted project does (host/venue/contextremote).
 func (r *routeRemote) Describe() workspace.RemoteDescriptor {
-	return workspace.RemoteDescriptor{Kind: "bowrain", Location: r.base}
+	return workspace.RemoteDescriptor{Kind: "bowrain", Location: r.base, Governed: true}
 }
 
 func (r *routeRemote) do(ctx context.Context, method, target string, body []byte) *httptest.ResponseRecorder {
