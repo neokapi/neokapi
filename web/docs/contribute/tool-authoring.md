@@ -123,7 +123,7 @@ The function:
 2. Maps Go types to JSON Schema types
 3. Parses `schema` struct tags for metadata (description, default, enum, widget, etc.)
 4. Extracts `group` tags to build `ui:groups` for the UI
-5. Uses `json` struct tags for field names, falling back to the field name in snake_case (`FillTargetThreshold` becomes `fill_target_threshold`). Config keys are snake_case; a `json` tag must be too
+5. Uses `json` struct tags for field names, falling back to the field name in snake_case (`FillIfTargetIsEmpty` becomes `fill_if_target_is_empty`). Config keys are snake_case; a `json` tag must be too
 6. Generates a `ComponentSchema` with `toolMeta` metadata
 
 ### Parameter groups

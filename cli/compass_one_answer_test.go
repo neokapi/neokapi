@@ -277,19 +277,17 @@ func breakPlaceholder(t *testing.T, root, locale string) {
 	require.NoError(t, os.WriteFile(path, []byte(edited), 0o644))
 }
 
-// The other kind of defect: not drift in a delivered file, which the loop
-// absorbs, but a wrong decision in the content memory, which the loop
-// reproduces.
+// The other kind of defect: not drift in a delivered file, but a wrong
+// decision in the content memory.
 //
 // One string is added to the source catalog and answered in Norwegian by a
 // translation carrying a placeholder the source does not have — as an approved
 // decision in the committed content-memory bundle, and in the delivered catalog
-// that decision produced. Nothing in the project answers that wording any other
-// way, so every pass recycles the same defect back: recycle fills the unit from
-// the approved answer, `skip_matched` keeps the AI step off it, and the
-// placeholder check reports it again. The loop has no way out, because the
-// defect IS the approved wording — which is what makes this the case a repair
-// cannot swallow.
+// that decision produced. Nothing else in the project answers that wording.
+// Recycle reuses an approved answer only when its target writes the source's
+// placeholders, the predicate the placeholder check applies, so it refuses this
+// one: the unit goes to the drafter like any other unanswered unit, and the
+// loop delivers the draft in place of the defect.
 const (
 	newSourceKey    = "booked"
 	newSourceString = "Berth booked for {vessel}."
@@ -342,19 +340,6 @@ func approveBadWording(t *testing.T, root string) {
 	require.NoError(t, os.WriteFile(path, out, 0o644))
 }
 
-// assertWithheld is the second property the surfaces are held to, alongside
-// agreement: a locale carrying a finding is offered by none of them.
-func assertWithheld(t *testing.T, s surfaces, locale string) {
-	t.Helper()
-	assert.Positive(t, s.upFailingChecks,
-		"%s: the finding is reported, not merely acted on\n%s", locale, s.statusText)
-	assert.False(t, s.shipShippable,
-		"%s: the manifest a deployed language picker reads must not offer a locale carrying a finding\n%s",
-		locale, s.statusText)
-	assert.False(t, s.upShippable, "%s: nor up's state column\n%s", locale, s.statusText)
-	assert.False(t, s.statusShippable, "%s: nor status's ship column\n%s", locale, s.statusText)
-}
-
 // TestCompass_ThreeSurfacesGiveOneAnswer drives the journey samples/compass
 // documents and holds `kapi up`, `kapi status` and `kapi status --ship` to one
 // answer about EVERY locale, through three states of one tree:
@@ -363,12 +348,11 @@ func assertWithheld(t *testing.T, s surfaces, locale string) {
 //  2. a hand edit to a delivered catalog — drift the loop absorbs, because the
 //     unit's approved wording is in the content memory and recycling puts it
 //     back;
-//  3. a wrong decision the loop cannot absorb, because that decision IS what it
-//     recycles. Here the locale carrying the finding is withheld, and all three
-//     surfaces have to say so — the case the surfaces used to answer three ways:
-//     up called the locale `waiting for review` at `translated 95%`, status
-//     called it `translated 100% / ready`, and the manifest the deployed page
-//     reads offered it as governed.
+//  3. a wrong decision in the content memory, whose target carries a
+//     placeholder its source does not. Recycle refuses it on the predicate the
+//     placeholder check applies, so the loop drafts the unit instead of
+//     reproducing the defect, and all three surfaces describe that outcome
+//     identically.
 //
 // Every locale, not just the one carrying the defect: a run that grades one tree
 // and leaves another behind mis-reports whichever locale it declined to deliver,
@@ -439,41 +423,41 @@ func TestCompass_ThreeSurfacesGiveOneAnswer(t *testing.T) {
 	assert.Contains(t, string(raw), " {until}",
 		"the approved wording is back in the delivered catalog")
 
-	// The third state: a defect the loop cannot absorb, because the loop's own
-	// answer IS the defect.
+	// The third state: an approved answer that is itself the defect.
 	approveBadWording(t, root)
 
-	withheld := readSurfaces(t, a, recipe, root)
-	for locale, s := range withheld {
+	drafted := readSurfaces(t, a, recipe, root)
+	for locale, s := range drafted {
 		assertAgree(t, s, locale)
 	}
-	assertWithheld(t, withheld["nb"], "nb")
-	// The finding is about nb, and the run says so about nb only: de answered the
-	// same new string from the provider and is offered exactly as before. A run
-	// that graded one tree and withheld every locale would pass the agreement
-	// property and mean nothing.
-	assert.True(t, withheld["de"].shipShippable,
-		"de is unaffected and still offered:\n%s", withheld["de"].statusText)
-	assert.Zero(t, withheld["de"].upFailingChecks,
-		"and carries no finding of its own:\n%s", withheld["de"].statusText)
+	// Recycle passes over the approved answer, because its target writes a
+	// placeholder the source does not, and the drafter answers the unit. The
+	// check therefore finds nothing, and nb is offered as de is: both answered
+	// the new string from the provider.
+	for _, locale := range []string{"nb", "de"} {
+		assert.Zero(t, drafted[locale].upFailingChecks,
+			"%s: the defect was not reproduced, so nothing fails the guardrails:\n%s", locale, drafted[locale].statusText)
+		assert.True(t, drafted[locale].shipShippable,
+			"%s: and the locale is offered:\n%s", locale, drafted[locale].statusText)
+	}
 
-	// The wording is in the file a reader opens — recycled back from the approved
-	// answer, not repaired away as the hand edit was.
+	// The file a reader opens holds the draft, not the approved-but-wrong
+	// wording.
 	delivered, nerr := os.ReadFile(filepath.Join(root, "site", "locales", "nb.json"))
 	require.NoError(t, nerr)
-	assert.Contains(t, string(delivered), badDecision,
-		"the approved-but-wrong wording is what the loop produced")
+	assert.NotContains(t, string(delivered), badDecision,
+		"recycle refused the answer whose placeholders differ from its source's")
+	assert.Contains(t, string(delivered), "{vessel}",
+		"the drafted unit carries the source's placeholder")
 
-	// And it survives the run that reports it: recycling reproduces the approved
-	// answer, so a second convergence lands in exactly the same place. A defect
-	// the loop could repair would not.
+	// A second convergence lands in the same place: the refusal holds on every
+	// pass, and the draft stands.
 	still := readSurfaces(t, a, recipe, root)
 	for locale, s := range still {
 		assertAgree(t, s, locale)
 	}
-	assertWithheld(t, still["nb"], "nb")
-	assert.Equal(t, withheld["nb"].upFailingChecks, still["nb"].upFailingChecks,
-		"the same finding, on the same unit, after another pass:\n%s", still["nb"].statusText)
-	assert.Equal(t, withheld["nb"].upTranslated, still["nb"].upTranslated,
-		"and the same standing:\n%s", still["nb"].statusText)
+	assert.Equal(t, drafted["nb"].upFailingChecks, still["nb"].upFailingChecks,
+		"the same standing after another pass:\n%s", still["nb"].statusText)
+	assert.Equal(t, drafted["nb"].upTranslated, still["nb"].upTranslated,
+		"and the same figure:\n%s", still["nb"].statusText)
 }

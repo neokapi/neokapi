@@ -1745,17 +1745,13 @@ func DefaultConvergeFlowSpec() *flow.StepsSpec {
 const recycleOnlyFlowName = "recycle"
 
 // RecycleOnlyFlowSpec returns the flow of a recycle-only pass: content memory
-// reuse with exact matches alone. Both thresholds are 100, so a near match
-// (the 95 to 99 band the default flow fills) stays for a full run, where a
-// person asked for the work. An ambiguous exact match, several full-score
-// entries with different targets, is never filled (core/tools.leverageBlock).
+// reuse alone, on the rule every automatic fill follows. An exact match or a
+// cosmetic edit of an approved source fills; any other change stays for a full
+// run, where the translate step takes the block's prior version. An ambiguous
+// exact match, several full-score entries with different targets, is never
+// filled (core/tools.leverageBlock).
 func RecycleOnlyFlowSpec() *flow.StepsSpec {
-	return &flow.StepsSpec{Steps: []flow.FlowStep{
-		{Tool: "recycle", Config: map[string]any{
-			"fuzzy_threshold":       100,
-			"fill_target_threshold": 100,
-		}},
-	}}
+	return &flow.StepsSpec{Steps: []flow.FlowStep{{Tool: "recycle"}}}
 }
 
 // prependTranslateAfter returns a copy of spec with the translate-after

@@ -97,12 +97,10 @@ func TestTMLeverageToolPlaceholderIntegrity(t *testing.T) {
 				Variants: map[model.LocaleID][]model.Run{"en": tc.en, "nb": tc.nb},
 			}))
 			tl := tools.NewMemoryLeverageTool(&tools.MemoryLeverageConfig{
-				SourceLocale:        "en",
-				TargetLocale:        "nb",
-				Memory:              leverage.NewProvider(tm),
-				FuzzyThreshold:      70,
-				FillTarget:          true,
-				FillTargetThreshold: 0,
+				SourceLocale: "en",
+				TargetLocale: "nb",
+				Memory:       leverage.NewProvider(tm),
+				FillTarget:   true,
 			})
 
 			block := model.NewBlock("tu1", "")

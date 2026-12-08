@@ -70,10 +70,11 @@ func TestRecycleExactMatches_CountsWhatItFilled(t *testing.T) {
 	assert.Zero(t, again.Blocks, "a filled target is not an exact match left to recycle")
 }
 
-func TestRecycleOnlyFlowSpec_FillsExactMatchesOnly(t *testing.T) {
+// The recycle-only pass fills on recycle's own rule, exact matches and
+// cosmetic edits, with no threshold of its own to set.
+func TestRecycleOnlyFlowSpec_RecyclesOnTheToolsRule(t *testing.T) {
 	spec := RecycleOnlyFlowSpec()
 	require.Len(t, spec.Steps, 1)
 	assert.Equal(t, "recycle", spec.Steps[0].Tool)
-	assert.Equal(t, 100, spec.Steps[0].Config["fill_target_threshold"])
-	assert.Equal(t, 100, spec.Steps[0].Config["fuzzy_threshold"])
+	assert.Empty(t, spec.Steps[0].Config)
 }

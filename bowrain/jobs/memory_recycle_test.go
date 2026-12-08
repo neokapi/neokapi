@@ -48,7 +48,7 @@ func TestRecycleBlocks_FillsFromMemoryAndLeavesRemainder(t *testing.T) {
 		storedBlock("b2", "Brand new string"),
 	}
 
-	res, err := recycleBlocks(ctx, tm, blocks, "en", "fr", 1.0, nil, nil)
+	res, err := recycleBlocks(ctx, tm, blocks, "en", "fr", nil, nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, res.memoryCount, "one block should be filled from content memory")
@@ -71,7 +71,7 @@ func TestRecycleBlocks_SkipsAlreadyTranslated(t *testing.T) {
 
 	done := storedBlock("b1", "Hello")
 	done.Block.SetEdition(model.Variant("fr"), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Salut"}}}})
-	res, err := recycleBlocks(ctx, tm, []*venue.StoredBlock{done}, "en", "fr", 1.0, nil, nil)
+	res, err := recycleBlocks(ctx, tm, []*venue.StoredBlock{done}, "en", "fr", nil, nil)
 	require.NoError(t, err)
 	assert.Zero(t, res.memoryCount)
 	assert.Empty(t, res.filled)
@@ -171,21 +171,6 @@ func TestPromoteDecisionsToMemory(t *testing.T) {
 	assert.Zero(t, p+e)
 }
 
-// TestProjectMemoryMinScore checks the recipe threshold mapping that gates content memory
-// leverage: default fuzzy at the framework's canonical threshold (0.7, matching
-// the CLI recycle flow), with an explicit `tm_fuzzy_threshold` overriding in
-// either direction — including 100 to restore strict exact-only.
-func TestProjectMemoryMinScore(t *testing.T) {
-	assert.Equal(t, defaultMemoryMinScore, projectMemoryMinScore(nil))
-	assert.Equal(t, defaultMemoryMinScore, projectMemoryMinScore(&store.Project{}))
-	assert.Equal(t, defaultMemoryMinScore, projectMemoryMinScore(&store.Project{Properties: map[string]string{"tm_fuzzy_threshold": "bad"}}))
-	assert.Equal(t, defaultMemoryMinScore, projectMemoryMinScore(&store.Project{Properties: map[string]string{"tm_fuzzy_threshold": "0"}}))
-	assert.InDelta(t, 0.85, projectMemoryMinScore(&store.Project{Properties: map[string]string{"tm_fuzzy_threshold": "85"}}), 1e-9)
-	// A project can still opt back into exact-only leverage.
-	assert.Equal(t, 1.0, projectMemoryMinScore(&store.Project{Properties: map[string]string{"tm_fuzzy_threshold": "100"}}))
-	assert.Equal(t, 1.0, projectMemoryMinScore(&store.Project{Properties: map[string]string{"tm_fuzzy_threshold": "150"}}))
-}
-
 // TestRecycleBlocks_FillsUnambiguousLeavesAmbiguous pins the fill policy the
 // platform inherits from the one framework recycle tool: a clean exact match
 // pre-fills, but an ambiguous exact — the same source with two differing stored
@@ -217,7 +202,7 @@ func TestRecycleBlocks_FillsUnambiguousLeavesAmbiguous(t *testing.T) {
 	}
 
 	// minScore 0 → the default fuzzy floor.
-	res, err := recycleBlocks(ctx, tm, blocks, "en", "fr", 0, nil, nil)
+	res, err := recycleBlocks(ctx, tm, blocks, "en", "fr", nil, nil)
 	require.NoError(t, err)
 
 	require.Len(t, res.filled, 1, "the unambiguous exact match fills")

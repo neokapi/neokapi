@@ -5959,9 +5959,10 @@ export class UpPlanScope {
         }
         if (!("memory_exact" in $$source)) {
             /**
-             * MemoryExact is the count of counted units covered by an exact-hash
-             * content-memory hit (the cheap leverage estimate, fuzzy leverage is not
-             * counted).
+             * MemoryExact is the count of counted units the content memory answers on
+             * the rule recycle fills by: an unambiguous exact match, or a cosmetic edit
+             * of an approved source. The name predates cosmetic reuse and is kept
+             * because it is a field of the plan's JSON.
              * @member
              * @type {number}
              */

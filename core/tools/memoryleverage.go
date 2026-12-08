@@ -38,10 +38,9 @@ type MemoryLeverageConfig struct {
 	SourceLocale model.LocaleID      `json:"source_locale,omitempty"   schema:"-"`
 	Memory       corememory.Provider `json:"-"                   schema:"-"`
 
-	// Schema-visible properties matching the bridge schema.
-	FuzzyThreshold                int    `json:"fuzzy_threshold,omitempty"   schema:"title=Fuzzy Match Threshold,description=Minimum score for a match; the fuzzy path below 100 is retiring,default=70,min=0,max=100"`
-	FillTarget                    bool   `json:"fill_target,omitempty"       schema:"title=Fill Target with Translation,description=Copy the best translation candidate into the target content,default=true"`
-	FillTargetThreshold           int    `json:"fill_target_threshold,omitempty" schema:"title=Fill Target Threshold,description=Minimum match score required to fill the target (100 = exact only),default=95,min=0,max=100"`
+	// Schema-visible properties. There is no score threshold: an exact match
+	// or a cosmetic edit of an approved source fills, and nothing else does.
+	FillTarget                    bool   `json:"fill_target,omitempty"       schema:"title=Fill Target with Translation,description=Copy an exact match or a cosmetic edit of an approved source into the target content,default=true"`
 	FillIfTargetIsEmpty           bool   `json:"fill_if_target_is_empty,omitempty" schema:"title=Only If Target Is Empty,description=Fill the target only when it has no existing content"`
 	NoQueryThreshold              int    `json:"no_query_threshold,omitempty" schema:"title=No-Query Threshold,description=Skip content-memory query if existing candidate scores at or above this value (101 = always query),default=101,min=0,max=101"`
 	MakeTMX                       bool   `json:"make_tmx,omitempty"          schema:"title=Generate TMX Document,description=Create a TMX file with all leveraged matches"`
@@ -117,20 +116,12 @@ func (c *MemoryLeverageConfig) Reset() {
 	c.TargetLocale = ""
 	c.SourceLocale = ""
 	c.Memory = nil
-	// 70/95, not 100/100.
-	//
-	// Nothing fills prompt.Context.Prior in a live run, because the translate
-	// tool has no point in its flow bindings, so fuzzy fill is the only path
-	// that reuses a near match.
-	//
-	// At realistic sentence length, the cosmetic edits an author makes (a
-	// trailing period, an added comma, a capitalised word, a hyphen becoming a
-	// dash) score 96.7 to 98.3, inside the band 95 catches and 100 misses. The
-	// 70-94 band below is recorded as candidates and read by nothing. The edit
-	// ladder in scripts/coordinatereport measures this on every run.
-	c.FuzzyThreshold = 70
+	// Recycle fills an exact match or a cosmetic edit (a trailing period, an
+	// added comma, a capitalised word) and nothing scored below them. A
+	// substantive change reaches the translate step as the block's prior
+	// version instead: host/flow.go supplies prompt.Context.Prior from the
+	// project's content memory, under reuse: prior.
 	c.FillTarget = true
-	c.FillTargetThreshold = 95
 	c.FillIfTargetIsEmpty = false
 	c.NoQueryThreshold = 101
 	c.MakeTMX = false
@@ -149,9 +140,6 @@ func (c *MemoryLeverageConfig) Reset() {
 func (c *MemoryLeverageConfig) Validate() error {
 	if c.TargetLocale.IsEmpty() {
 		return errors.New("recycle: TargetLocale is required")
-	}
-	if c.FuzzyThreshold < 0 || c.FuzzyThreshold > 100 {
-		return errors.New("recycle: FuzzyThreshold must be between 0 and 100")
 	}
 	if c.Memory == nil {
 		return errors.New("recycle: Memory is required")
@@ -198,9 +186,6 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 	if targetLang != "" {
 		cfg.TargetLocale = model.LocaleID(targetLang)
 	}
-	if cfg.FuzzyThreshold == 0 {
-		cfg.FuzzyThreshold = 70
-	}
 	if cfg.Memory == nil {
 		// A run with no content memory. The null provider answers every
 		// question with "no", so the tool needs no special case for it.
@@ -209,23 +194,16 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 	return NewMemoryLeverageTool(cfg), nil
 }
 
-// NewMemoryLeverageTool creates a content memory leveraging tool that pre-fills translations
-// from a content memory. It first attempts exact matches, then falls back
-// to fuzzy matching if a threshold is configured.
+// NewMemoryLeverageTool creates the recycle tool, which pre-fills targets from
+// a content memory: an approved answer for the same source, or for a cosmetic
+// edit of it. A config built without Reset has FillTarget unset and records
+// matches without filling.
 func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
-	if cfg.FuzzyThreshold == 0 {
-		cfg.FuzzyThreshold = 70
-	}
-	// Default FillTarget to true if not explicitly configured (backward compat).
-	if !cfg.FillTarget && cfg.FillTargetThreshold == 0 {
-		cfg.FillTarget = true
-		cfg.FillTargetThreshold = 0 // 0 means accept any score
-	}
 	cfg.profileID, cfg.profileVersion, cfg.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 
 	t := &tool.BaseTool{
 		ToolName:        "recycle",
-		ToolDescription: "Pre-fills translations from content memory using exact and fuzzy matching",
+		ToolDescription: "Pre-fills translations from content memory: exact matches and cosmetic edits of an approved source",
 		Cfg:             cfg,
 	}
 	// Translate: recycle writes a target translation from content memory; source is read-only.
@@ -288,8 +266,8 @@ func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 		}
 
 		// Flattened fallback, for entries stored without inline codes. It keys
-		// differently, so it can reach what the block form cannot, and it
-		// cannot classify, so it fills on the score alone.
+		// differently, so it can reach what the block form cannot, and it fills
+		// on the same rule: an exact match or a cosmetic edit.
 		leverageText(conf, v, sourceText)
 		return nil
 	}
@@ -307,23 +285,19 @@ func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 // without codes. Its translation is a bare text run, so filling it would drop
 // every placeholder the source carries. Such a match is recorded as a candidate
 // for review but never filled, see fillWouldDropCodes.
-func recordWholeBlockMatch(v tool.VariantView, conf *MemoryLeverageConfig, translation string, score int, mt model.MatchType, propType string) {
+func recordWholeBlockMatch(v tool.VariantView, conf *MemoryLeverageConfig, translation string, m corememory.Match, score int) {
 	targetRuns := []model.Run{{Text: &model.TextRun{Text: translation}}}
+	matchType, propType := matchKind(m)
 	v.AddAltTranslation(&model.AltTranslation{
 		Source:    v.SourceRuns(),
 		Target:    targetRuns,
 		Locale:    conf.TargetLocale,
 		Origin:    "tm",
 		Score:     float64(score) / 100,
-		MatchType: mt,
+		MatchType: matchType,
 		ToolID:    "recycle",
 	})
-	// The plain-text path has no matched source in hand, LookupExact and
-	// LookupFuzzy return a translation and nothing to compare against, so it
-	// cannot classify and falls back to the score. It is the legacy path for
-	// entries stored without inline codes; the structure-aware path above is
-	// the one that classifies.
-	if shouldFillTarget(conf, v, score, "") && !fillWouldDropCodes(v, targetRuns) && !fillBreaksTermRules(conf, v, targetRuns) {
+	if !m.Ambiguous && shouldFillTarget(conf, v, editOf(m)) && !fillWouldDropCodes(v, targetRuns) && !fillBreaksTermRules(conf, v, targetRuns) {
 		v.SetEdition(model.Variant(conf.TargetLocale), model.Edition{
 			Runs:   targetRuns,
 			Status: model.Status(model.TargetStatusDraft),
@@ -332,6 +306,25 @@ func recordWholeBlockMatch(v tool.VariantView, conf *MemoryLeverageConfig, trans
 		})
 	}
 	v.Annotate(string(model.AnnoMemoryMatch), &MemoryMatchAnnotation{Score: score, Type: propType})
+}
+
+// editOf is how a match's source differs from the source its answer was
+// approved for. An exact match differs in nothing, whether or not its provider
+// said so.
+func editOf(m corememory.Match) edit.Kind {
+	if m.Edit == "" && m.Exact {
+		return edit.None
+	}
+	return m.Edit
+}
+
+// matchKind names a match on the alt-translation it is recorded as and on the
+// tm-match annotation: exact, or a cosmetic edit of an approved source.
+func matchKind(m corememory.Match) (model.MatchType, string) {
+	if m.Exact {
+		return model.MatchExact, "exact"
+	}
+	return model.MatchFuzzy, "cosmetic"
 }
 
 // fillWouldDropCodes reports whether committing candidate as v's target would
@@ -364,13 +357,12 @@ func fillBreaksTermRules(conf *MemoryLeverageConfig, v tool.VariantView, candida
 	return len(errs) > 0
 }
 
-// leverageBlockRuns performs the structure-aware whole-block leverage. It
-// returns true when it has handled the block (filled, or Ambiguous and
-// recorded), so the caller skips the text path. It returns false when there
-// is no block-level match, when the target's inline codes do not line up with
-// the source's, when the score is below the fill policy, or when the match
-// breaks a term rule; the text path can still recover a legacy entry stored
-// without codes.
+// leverageBlock performs the structure-aware whole-block leverage. It returns
+// true when it has handled the block (filled, or recorded and left for the
+// drafter), so the caller skips the text path. It returns false when there is
+// no block-level answer, when the answer's inline codes do not line up with
+// the source's, or when the answer breaks a term rule; the text path can still
+// recover a legacy entry stored without codes.
 //
 // Fill semantics differ from the text path in two ways:
 //   - the target is written as the matched entry's Run sequence, so paired
@@ -392,20 +384,16 @@ func leverageBlock(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 	}
 
 	m, found := conf.Memory.Lookup(v.Context(), corememory.Request{
-		Block:    block,
-		Source:   conf.SourceLocale,
-		Target:   conf.TargetLocale,
-		Point:    conf.Point,
-		MinScore: conf.FuzzyThreshold,
+		Block:  block,
+		Source: conf.SourceLocale,
+		Target: conf.TargetLocale,
+		Point:  conf.Point,
 	})
 	if !found || len(m.TargetRuns) == 0 {
 		return false
 	}
 
-	matchType, propType := model.MatchFuzzy, "fuzzy"
-	if m.Exact {
-		matchType, propType = model.MatchExact, "exact"
-	}
+	matchType, propType := matchKind(m)
 	targetRuns := model.CloneRuns(m.TargetRuns)
 	v.AddAltTranslation(&model.AltTranslation{
 		Source:    v.SourceRuns(),
@@ -416,6 +404,7 @@ func leverageBlock(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 		MatchType: matchType,
 		ToolID:    "recycle",
 	})
+	v.Annotate(string(model.AnnoMemoryMatch), &MemoryMatchAnnotation{Score: m.Score, Type: propType})
 	if !model.DiffRunCodes(v.SourceRuns(), targetRuns).Balanced() {
 		// The entry's inline codes do not line up with the block's source.
 		// Either direction disqualifies the fill: extra codes would inject
@@ -425,33 +414,24 @@ func leverageBlock(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 		// score). The candidate stays recorded above so a reviewer can repair
 		// it; the block itself falls through to the text path, which keys
 		// differently and may recover a legacy entry, under the same guard.
-		v.Annotate(string(model.AnnoMemoryMatch), &MemoryMatchAnnotation{Score: m.Score, Type: propType})
 		return false
 	}
 	if m.Ambiguous {
 		// Recorded as a candidate only. Handled: the text path would
 		// resolve the same tie by arbitrary pick.
-		v.Annotate(string(model.AnnoMemoryMatch), &MemoryMatchAnnotation{Score: m.Score, Type: propType})
 		return true
 	}
-	if !shouldFillTarget(conf, v, m.Score, m.Edit) {
-		// Below the fill policy: keep the candidate recorded, but let the
-		// text path try its differently-keyed lookup (it may overwrite the
-		// tm-match annotation with a better match).
-		v.Annotate(string(model.AnnoMemoryMatch), &MemoryMatchAnnotation{Score: m.Score, Type: propType})
-		// A substantive edit is a final refusal. The text path would ask the
-		// same corpus, get the same translation with no source to compare,
-		// and fill on the score alone.
-		//
-		// The block path returned the corpus's best match, so the text path
-		// has no better one to find.
-		return m.Edit == edit.Substantive
+	if kind := editOf(m); !shouldFillTarget(conf, v, kind) {
+		// A substantive edit is a final refusal: the text path would ask the
+		// same corpus about the same words. Any other refusal (an answer the
+		// provider did not classify, a target already present) lets the
+		// differently keyed text path try, under the same rule.
+		return kind == edit.Substantive
 	}
 	if fillBreaksTermRules(conf, v, targetRuns) {
 		// The match breaks a term rule governing the block. The candidate stays
 		// recorded for a reviewer and the block is left for the drafter. The text
 		// path may still find a differently keyed entry, held to the same rules.
-		v.Annotate(string(model.AnnoMemoryMatch), &MemoryMatchAnnotation{Score: m.Score, Type: propType})
 		return false
 	}
 	v.SetEdition(model.Variant(conf.TargetLocale), model.Edition{
@@ -460,16 +440,16 @@ func leverageBlock(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 		Origin: conf.recycleOrigin(),
 		Score:  float64(m.Score) / 100,
 	})
-	v.Annotate(string(model.AnnoMemoryMatch), &MemoryMatchAnnotation{Score: m.Score, Type: propType})
 	return true
 }
 
-// leverageSegments attempts sentence-level content-memory leverage over a multi-segment
-// block. It returns true when it has fully handled the block (every segment
-// matched at/above the fuzzy threshold and, if permitted, the assembled target
-// was written), so the caller should stop. It returns false, leaving the block
-// for whole-block leverage and any later translation stage, when the block has
-// no usable multi-segment overlay or when at least one segment did not match.
+// leverageSegments attempts sentence-level content-memory leverage over a
+// multi-segment block. It returns true when it has fully handled the block
+// (every segment has an exact match or a cosmetic edit and, if permitted, the
+// assembled target was written), so the caller should stop. It returns false,
+// leaving the block for whole-block leverage and any later translation stage,
+// when the block has no usable multi-segment overlay or when at least one
+// segment has no such answer.
 //
 // Assembly preserves inter-segment text by requiring the segment spans to be
 // contiguous (their concatenation reproduces the source); when they are not
@@ -489,6 +469,10 @@ func leverageSegments(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 	minScore := 101
 	matched := 0
 	allExact := true
+	// kind is the edit the assembled target answers: none while every segment
+	// is identical to its approved source, cosmetic once one is a cosmetic
+	// edit, and empty when a segment's answer was not classified.
+	kind := edit.None
 	for seg := range v.SourceSegments(model.LayerPrimary) {
 		i := seg.Index()
 		segRuns := seg.SourceRuns()
@@ -507,50 +491,41 @@ func leverageSegments(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 			matched++
 			continue
 		}
-		if m, found := conf.Memory.Lookup(v.Context(), corememory.Request{
+		m, found := conf.Memory.Lookup(v.Context(), corememory.Request{
 			Text:     segTexts[i],
 			Source:   conf.SourceLocale,
 			Target:   conf.TargetLocale,
 			Point:    conf.Point,
-			MinScore: 100,
 			Verbatim: true,
-		}); found {
-			tr := model.RunsText(m.TargetRuns)
-			translations[i] = tr
-			matched++
-			score := 100
+		})
+		if !found || m.Ambiguous {
+			allExact = false
+			continue
+		}
+		tr := model.RunsText(m.TargetRuns)
+		translations[i] = tr
+		matched++
+		score := m.Score
+		if m.Exact {
+			score = 100
 			if conf.DowngradeIdenticalBestMatches {
 				score = 99
-				allExact = false
 			}
-			if score < minScore {
-				minScore = score
-			}
-			annotateSegmentMatch(v, conf, i, segRuns, tr, score, model.MatchExact)
-			continue
 		}
-		if conf.FuzzyThreshold >= 100 {
+		if !m.Exact || score < 100 {
 			allExact = false
-			continue
 		}
-		if m, found := conf.Memory.Lookup(v.Context(), corememory.Request{
-			Text:     segTexts[i],
-			Source:   conf.SourceLocale,
-			Target:   conf.TargetLocale,
-			Point:    conf.Point,
-			MinScore: conf.FuzzyThreshold,
-		}); found {
-			tr, score := model.RunsText(m.TargetRuns), m.Score
-			translations[i] = tr
-			matched++
-			allExact = false
-			if score < minScore {
-				minScore = score
-			}
-			annotateSegmentMatch(v, conf, i, segRuns, tr, score, model.MatchFuzzy)
-			continue
+		switch k := editOf(m); {
+		case !k.SafeToFill():
+			kind = ""
+		case k == edit.Cosmetic && kind == edit.None:
+			kind = edit.Cosmetic
 		}
-		allExact = false
+		if score < minScore {
+			minScore = score
+		}
+		mt, _ := matchKind(m)
+		annotateSegmentMatch(v, conf, i, segRuns, tr, score, mt)
 	}
 
 	// Always record segment-level leverage for visibility (editor, AI, reports),
@@ -579,7 +554,7 @@ func leverageSegments(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 	if minScore == 101 {
 		minScore = 100 // all segments were empty/trivial
 	}
-	matchType := "segmented-fuzzy"
+	matchType := "segmented-cosmetic"
 	if allExact {
 		matchType = "segmented-exact"
 	}
@@ -588,7 +563,7 @@ func leverageSegments(conf *MemoryLeverageConfig, v tool.VariantView) bool {
 	// assembled target is plain text: it cannot carry any inline code the
 	// source has. Filling it would drop them (see fillWouldDropCodes); the
 	// segment matches stay recorded as alt-translations either way.
-	if shouldFillTarget(conf, v, minScore, "") && !fillWouldDropCodes(v, assembled) && !fillBreaksTermRules(conf, v, assembled) {
+	if shouldFillTarget(conf, v, kind) && !fillWouldDropCodes(v, assembled) && !fillBreaksTermRules(conf, v, assembled) {
 		// Commit a target edition carrying provenance and score, not an opaque
 		// string: a content memory pre-fill is a reviewable draft assembled from segment
 		// matches, so a reviewer/tool can see it came from content memory and at what score.
@@ -621,30 +596,17 @@ func annotateSegmentMatch(v tool.VariantView, conf *MemoryLeverageConfig, idx in
 	})
 }
 
-// shouldFillTarget decides whether to copy the translation into the target.
+// shouldFillTarget decides whether to copy an answer into the target.
 //
-// The edit kind is the gate that matters, and it OVERRIDES the score in both
-// directions. A substantive change is refused however high it scores, a
+// The edit kind decides, and no score does. An exact match or a cosmetic edit
+// fills however it scores: a full stop on a button label scores 91, and the
+// words have not moved. Anything else is refused however high it scores: a
 // negation on a long sentence scores 95, and filling it writes the translation
-// of the opposite meaning under a badge that stops anyone looking. A cosmetic
-// change is accepted however low it scores, a full stop on a button label
-// scores 91, and the words have not moved.
-//
-// The score still governs when the provider classified nothing, which is the
-// behaviour that existed before and the one an older provider still gets.
-func shouldFillTarget(conf *MemoryLeverageConfig, v tool.VariantView, score int, kind edit.Kind) bool {
-	if !conf.FillTarget {
+// of the opposite meaning under a badge that stops anyone looking. An answer
+// whose provider did not classify it is not filled either.
+func shouldFillTarget(conf *MemoryLeverageConfig, v tool.VariantView, kind edit.Kind) bool {
+	if !conf.FillTarget || !kind.SafeToFill() {
 		return false
-	}
-	switch kind {
-	case edit.None, edit.Cosmetic:
-		// The words stand. Length decided nothing here, which is the point.
-	case edit.Substantive:
-		return false
-	default:
-		if score < conf.FillTargetThreshold {
-			return false
-		}
 	}
 	if conf.FillIfTargetIsEmpty {
 		// Only fill if target is empty.
@@ -659,48 +621,30 @@ func shouldFillTarget(conf *MemoryLeverageConfig, v tool.VariantView, score int,
 // by block.
 //
 // It exists for entries stored without inline codes, which a block form cannot
-// reach because it matches over runs. It is the weaker path by construction:
-// asked by text, the corpus answers with a target and no source, so nothing can
-// classify the edit and the fill falls back to the score alone.
-//
-// It now asks at the run's point, which it did not before. An answer approved
-// somewhere else is still an answer from somewhere else, and this path was the
-// last one that could not say where it was.
+// reach because it matches over runs. The answer is plain text, so a block
+// whose source carries inline codes is never filled from it
+// (fillWouldDropCodes). It asks at the run's point, and fills on the same rule
+// as the block path: an exact match or a cosmetic edit.
 func leverageText(conf *MemoryLeverageConfig, v tool.VariantView, sourceText string) bool {
-	// Verbatim first: the same text, matched plainly. This is not a discount on
-	// labour but a guarantee that one string does not render two ways.
-	if m, found := conf.Memory.Lookup(v.Context(), corememory.Request{
-		Text:     sourceText,
-		Source:   conf.SourceLocale,
-		Target:   conf.TargetLocale,
-		Point:    conf.Point,
-		MinScore: 100,
-		Verbatim: true,
-	}); found {
-		score := 100
-		if conf.DowngradeIdenticalBestMatches {
-			score = 99
-		}
-		recordWholeBlockMatch(v, conf, model.RunsText(m.TargetRuns), score, model.MatchExact, "exact")
-		return true
-	}
-
-	// Below an exact match, only a recipe that lowered the threshold asks. The
-	// band between is not offered as a draft and is not sent to a model either,
-	// which is what made it bookkeeping rather than leverage.
-	if conf.FuzzyThreshold >= 100 {
-		return false
-	}
 	m, found := conf.Memory.Lookup(v.Context(), corememory.Request{
 		Text:     sourceText,
 		Source:   conf.SourceLocale,
 		Target:   conf.TargetLocale,
 		Point:    conf.Point,
-		MinScore: conf.FuzzyThreshold,
+		Verbatim: true,
 	})
 	if !found {
 		return false
 	}
-	recordWholeBlockMatch(v, conf, model.RunsText(m.TargetRuns), m.Score, model.MatchFuzzy, "fuzzy")
+	score := m.Score
+	if m.Exact {
+		// The same text, matched plainly. This is not a discount on labour but
+		// a guarantee that one string does not render two ways.
+		score = 100
+		if conf.DowngradeIdenticalBestMatches {
+			score = 99
+		}
+	}
+	recordWholeBlockMatch(v, conf, model.RunsText(m.TargetRuns), m, score)
 	return true
 }

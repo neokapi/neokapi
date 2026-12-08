@@ -18,20 +18,21 @@ type RecycleOptions struct {
 
 // RecycleResult is what a recycle-only pass filled.
 type RecycleResult struct {
-	// Blocks counts the targets filled from exact content-memory matches,
-	// over every locale.
+	// Blocks counts the targets filled from the content memory, over every
+	// locale.
 	Blocks int `json:"blocks"`
 	// ByLocale splits Blocks by target locale.
 	ByLocale map[string]int `json:"by_locale,omitempty"`
 }
 
 // RecycleExactMatches fills every target the project's content memory
-// answers exactly, through one recycle-only pass (RecycleOnlyFlowSpec), and
-// calls no provider. Near matches and the work no match answers are left for
-// a full convergence run. Target files are written under the recipe's
+// answers with an exact match or a cosmetic edit of an approved source,
+// through one recycle-only pass (RecycleOnlyFlowSpec), and calls no provider.
+// Any other change, and the work no match answers, are left for a full
+// convergence run. Target files are written under the recipe's
 // materialize policy, as `kapi up` writes them.
 //
-// It runs nothing and returns a zero result when the plan counts no exact
+// It runs nothing and returns a zero result when the plan counts no such
 // match, and for a project that converges on its server, whose content
 // memory is the server's. Any surface may call it; the caller decides when.
 func (a *App) RecycleExactMatches(ctx context.Context, projectPath, sourceLang string, opts RecycleOptions) (RecycleResult, error) {

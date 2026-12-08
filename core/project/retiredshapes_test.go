@@ -42,9 +42,27 @@ func TestLoad_RefusesRetiredAndIncompleteShapes(t *testing.T) {
 		},
 		{
 			name:  "camelCase step config key",
-			body:  head + coll + "flows:\n  translate:\n    steps:\n      - tool: recycle\n      - tool: recycle\n        config:\n          fillTargetThreshold: 100\n",
-			want:  "flows.translate.steps[1].config: fillTargetThreshold is now fill_target_threshold",
-			fixed: head + coll + "flows:\n  translate:\n    steps:\n      - tool: recycle\n      - tool: recycle\n        config:\n          fill_target_threshold: 100\n",
+			body:  head + coll + "flows:\n  translate:\n    steps:\n      - tool: recycle\n      - tool: recycle\n        config:\n          fillIfTargetIsEmpty: true\n",
+			want:  "flows.translate.steps[1].config: fillIfTargetIsEmpty is now fill_if_target_is_empty",
+			fixed: head + coll + "flows:\n  translate:\n    steps:\n      - tool: recycle\n      - tool: recycle\n        config:\n          fill_if_target_is_empty: true\n",
+		},
+		{
+			name:  "a recycle fill threshold",
+			body:  head + coll + "flows:\n  translate:\n    steps:\n      - tool: recycle\n        config:\n          fill_target: true\n          fill_target_threshold: 100\n",
+			want:  "flows.translate.steps[0].config.fill_target_threshold is retired: recycle fills only an exact match or a cosmetic edit of an approved source, whatever it scores. Remove the key",
+			fixed: head + coll + "flows:\n  translate:\n    steps:\n      - tool: recycle\n        config:\n          fill_target: true\n",
+		},
+		{
+			name:  "a recycle fuzzy threshold in a tool preset",
+			body:  head + "  tools:\n    recycle:\n      fuzzy_threshold: 70\n" + coll,
+			want:  "defaults.tools.recycle.fuzzy_threshold is retired: recycle fills only an exact match or a cosmetic edit of an approved source, whatever it scores. Remove the key",
+			fixed: head + coll,
+		},
+		{
+			name:  "defaults.memory.fuzzy_threshold",
+			body:  head + "  memory:\n    fuzzy_threshold: 75\n" + coll,
+			want:  "defaults.memory.fuzzy_threshold: is retired. Extract pre-fills only an exact match or a cosmetic edit of an approved source, and a near match for different words reaches the translate step as the block's prior version. Remove the key",
+			fixed: head + coll,
 		},
 		{
 			name:  "search-replace regEx",

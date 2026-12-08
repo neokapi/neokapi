@@ -14,7 +14,7 @@ describe("ProjectExplorer helpers", () => {
   it("declares offline content memory-leverage flows", () => {
     const ids = FLOWS.map((f) => f.id);
     expect(ids).toContain("translate");
-    expect(ids).toContain("translate-exact");
+    expect(ids).toContain("recycle-record");
     // Every flow's steps use the offline recycle tool (no LLM, no network).
     for (const f of FLOWS) {
       expect(f.yaml).toContain("tool: recycle");

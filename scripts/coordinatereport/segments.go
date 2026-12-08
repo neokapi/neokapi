@@ -136,13 +136,13 @@ func buildSegmentSplit(ctx context.Context) (*SegmentSplit, error) {
 	if err != nil {
 		return nil, err
 	}
-	out.BlockFilled, err = fillUnder(ctx, blockCorpus, segmentEdited, readsTheEdit)
+	out.BlockFilled, err = fillUnder(ctx, blockCorpus, segmentEdited)
 	if err != nil {
 		return nil, err
 	}
-	out.BlockFilledByScore, err = fillUnder(ctx, blockCorpus, segmentEdited, scoreOnly)
-	if err != nil {
-		return nil, err
+	// The score-only policy recycle once ran: fill at or above the floor.
+	if out.BlockScore >= ladderFillFloor {
+		out.BlockFilledByScore = segmentTarget
 	}
 
 	for i, cur := range currentSentences {
@@ -158,7 +158,7 @@ func buildSegmentSplit(ctx context.Context) (*SegmentSplit, error) {
 		if err != nil {
 			return nil, err
 		}
-		row.Filled, err = fillUnder(ctx, sentenceCorpus, cur, readsTheEdit)
+		row.Filled, err = fillUnder(ctx, sentenceCorpus, cur)
 		if err != nil {
 			return nil, err
 		}

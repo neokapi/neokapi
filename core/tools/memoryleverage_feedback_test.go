@@ -22,7 +22,7 @@ func TestMemoryLeverageLeavesARejectedUnitForTheDrafter(t *testing.T) {
 		found: true,
 	}
 	cfg := &tools.MemoryLeverageConfig{
-		TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FuzzyThreshold: 70, Memory: provider,
+		TargetLocale: model.LocaleFrench, SourceLocale: model.LocaleEnglish, FillTarget: true, Memory: provider,
 		ReviewFeedback: tool.ReviewFeedback{"tu1": {Rejections: []tool.ReviewRejection{{Note: "Too formal."}}}},
 	}
 	result := processPart(t, tools.NewMemoryLeverageTool(cfg), &model.Part{Type: model.PartBlock, Resource: iconBlock("tu1")})

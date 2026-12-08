@@ -78,6 +78,12 @@ var (
 			{Name: "plain", SQLite: "TEXT NOT NULL", PG: "TEXT NOT NULL"},
 			{Name: "struct_key", SQLite: "TEXT NOT NULL", PG: "TEXT NOT NULL"},
 			{Name: "general_key", SQLite: "TEXT NOT NULL", PG: "TEXT NOT NULL"},
+			// cosmetic_key is added by a later migration (v7 SQLite): the words
+			// of the plain text, as the edit classifier compares them
+			// (memory.CosmeticKey). An automatic fill finds a cosmetic edit of
+			// an approved source by equality on it. Postgres adds its own,
+			// versioned column in bowrain/memory.
+			{Name: "cosmetic_key", SQLite: "TEXT NOT NULL DEFAULT ''"},
 		},
 		PK:  []string{"entry_id", "locale"},
 		FKs: []sq.FK{{Cols: []string{"entry_id"}, RefTable: "tm_entries", RefCols: []string{"id"}, SQLiteInline: true}},
@@ -86,6 +92,7 @@ var (
 			{Name: "idx_tm_var_plain_loc", Cols: []string{"plain", "locale"}},
 			{Name: "idx_tm_var_struct_loc", Cols: []string{"struct_key", "locale"}},
 			{Name: "idx_tm_var_general_loc", Cols: []string{"general_key", "locale"}},
+			{Name: "idx_tm_var_cosmetic_loc", Cols: []string{"cosmetic_key", "locale"}, SQLiteOnly: true},
 		},
 	}
 
@@ -249,7 +256,7 @@ var pgFuzzyBaselineBlock = strings.NewReplacer(
 // sqliteV1Opt renders the historical v1 SQLite layout: two-tab indentation,
 // IF NOT EXISTS, aligned index names, has_codes/concept_id excluded (added by
 // later migrations).
-var sqliteV1Opt = sq.Opt{IfNotExists: true, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp"}}
+var sqliteV1Opt = sq.Opt{IfNotExists: true, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp", "cosmetic_key"}}
 
 // RenderMemorySQLiteV1 renders the v1 SQLite content memory migration body, byte-identical to
 // the historical hand-written migration.
@@ -257,7 +264,8 @@ func RenderMemorySQLiteV1(tokenizer string) string {
 	o := sqliteV1Opt
 	sections := []string{
 		memoryEntries.Create(sq.SQLite, o) + memoryEntries.CreateIndexes(sq.SQLite, o, "idx_tm_project", "idx_tm_updated", "idx_tm_stream"),
-		memoryVariants.Create(sq.SQLite, o) + memoryVariants.CreateIndexes(sq.SQLite, o),
+		memoryVariants.Create(sq.SQLite, o) + memoryVariants.CreateIndexes(sq.SQLite, o,
+			"idx_tm_var_locale", "idx_tm_var_plain_loc", "idx_tm_var_struct_loc", "idx_tm_var_general_loc"),
 		ftsSearchBlock(tokenizer),
 		ftsTrigramBlock,
 		memoryEntryEntities.Create(sq.SQLite, o) + memoryEntryEntities.CreateIndexes(sq.SQLite, o, "idx_entities_type"),
@@ -301,6 +309,15 @@ func RenderMemorySQLiteV5() string {
 	return "\n" + memoryEntries.AddColumn(sq.SQLite, o, "unit") +
 		memoryEntries.CreateIndexes(sq.SQLite, sq.Opt{IfNotExists: true}, "idx_tm_unit") +
 		memoryEntryOrigins.AddColumn(sq.SQLite, o, "context_fp") + "\t\t"
+}
+
+// RenderMemorySQLiteV7 renders the v7 SQLite migration: the cosmetic key of
+// every variant, and the index an automatic fill looks it up by. The column is
+// filled for the variants already stored by migration v8, in Go, because the
+// key follows core/edit's word rules, which SQL cannot express.
+func RenderMemorySQLiteV7() string {
+	return "\n" + memoryVariants.AddColumn(sq.SQLite, sq.Opt{}, "cosmetic_key") +
+		memoryVariants.CreateIndexes(sq.SQLite, sq.Opt{IfNotExists: true}, "idx_tm_var_cosmetic_loc") + "\t\t"
 }
 
 // RenderMemorySQLiteV6 renders the v6 SQLite migration: a stable integer key
@@ -351,7 +368,7 @@ func RenderMemorySQLiteV6(tokenizer string) string {
 // partitioned by the given tenant column plus the pg_trgm/tsvector fuzzy
 // infrastructure.
 func RenderMemoryPostgresCreate(tenantColumn string) string {
-	o := sq.Opt{TenantColumn: tenantColumn, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp"}}
+	o := sq.Opt{TenantColumn: tenantColumn, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp", "cosmetic_key"}}
 	var b strings.Builder
 	b.WriteString(memoryEntries.Create(sq.Postgres, o))
 	b.WriteString(memoryEntries.CreateIndexes(sq.Postgres, o, "idx_tm_project", "idx_tm_updated", "idx_tm_stream"))
@@ -393,7 +410,7 @@ func RenderMemoryPostgresCreate(tenantColumn string) string {
 // and a baseline is re-applied by design — carrying them would mean every
 // migrate pass silently destroyed the content memory it was meant to preserve.
 func RenderMemoryPostgresBaseline(tenantColumn string) string {
-	o := sq.Opt{TenantColumn: tenantColumn, AlignIndexes: true, IfNotExists: true, Exclude: []string{"has_codes", "point", "unit", "context_fp"}}
+	o := sq.Opt{TenantColumn: tenantColumn, AlignIndexes: true, IfNotExists: true, Exclude: []string{"has_codes", "point", "unit", "context_fp", "cosmetic_key"}}
 	var b strings.Builder
 	b.WriteString(memoryEntries.Create(sq.Postgres, o))
 	b.WriteString(memoryEntries.CreateIndexes(sq.Postgres, o, "idx_tm_project", "idx_tm_updated", "idx_tm_stream"))

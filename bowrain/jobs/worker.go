@@ -728,7 +728,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// block holds.
 	if tm != nil && job.RedraftBlock == "" {
 		rules := recycleTermRules(ctx, resolveJobTerms(deps, job), proj, srcLocale, tgtLocale)
-		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, projectMemoryMinScore(proj), ledger, rules)
+		res, rerr := recycleBlocks(ctx, tm, storedBlocks, srcLocale, tgtLocale, ledger, rules)
 		if rerr != nil {
 			// A content memory failure must never block the paid translation path: fall
 			// back to translating everything, exactly as before.

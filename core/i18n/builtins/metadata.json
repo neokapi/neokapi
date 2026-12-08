@@ -580,15 +580,7 @@
         },
         "fill_target": {
           "title": "Fill Target with Translation",
-          "description": "Copy the best translation candidate into the target content"
-        },
-        "fill_target_threshold": {
-          "title": "Fill Target Threshold",
-          "description": "Minimum match score required to fill the target (100 = exact only)"
-        },
-        "fuzzy_threshold": {
-          "title": "Fuzzy Match Threshold",
-          "description": "Minimum score for a match; the fuzzy path below 100 is retiring"
+          "description": "Copy an exact match or a cosmetic edit of an approved source into the target content"
         },
         "make_tmx": {
           "title": "Generate TMX Document",

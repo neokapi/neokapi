@@ -93,11 +93,17 @@ kapi memory list
 ## Pipeline integration
 
 The `recycle` tool queries content memory for each Block's source segments and
-applies matches. Every match, exact or fuzzy, is recorded as an
-`AltTranslation` annotation (matched source/target runs, score, match type),
-and a filled target is committed with provenance
-(`Origin{Kind: "memory", Tool: "recycle"}`), its score, and `draft` status, so
-you can audit every fill. Exact matches skip AI
+fills the target from an approved answer for the same source, or for a
+cosmetic edit of it: the same words, differing only in punctuation, case or
+spacing. A cosmetic edit fills whatever it scores. An answer for different
+words never fills, however high it scores; the translate step receives the
+block's prior version as reference instead (below). An answer whose
+placeholders differ from the source's is passed over.
+
+Every match recycle finds is recorded as an `AltTranslation` annotation
+(matched source/target runs, score, match type), and a filled target is
+committed with provenance (`Origin{Kind: "memory", Tool: "recycle"}`), its
+score, and `draft` status, so you can audit every fill. A filled block skips AI
 translation, reducing cost and latency.
 
 **Segment-aware leverage.** When a block carries a multi-segment
@@ -110,7 +116,7 @@ whole-block path unchanged.
 `recycle` records the result for **audit**:
 
 - Each matching sentence is attached as an `AltTranslation` annotation (matched
-  source and target runs, score, exact/fuzzy match type), kept
+  source and target runs, score, match type), kept
   whether or not the block target is filled, so **partial** leverage (some
   sentences matched, some new) stays available to a reviewer or a later
   translation stage.
@@ -130,19 +136,17 @@ kapi exec recycle input.html -o output.html --source-lang en --target-lang fr --
 steps:
   - tool: recycle
     config:
-      fuzzy_threshold: 70 # minimum score for fuzzy matches (0-100)
-      fill_target: true # copy the best candidate into the target
-      fill_target_threshold: 95 # minimum score required to fill the target
+      fill_target: true # copy an exact match or a cosmetic edit into the target
+      fill_if_target_is_empty: false # true leaves an existing translation alone
 ```
 
-The two thresholds default to 70 and 95. The fuzzy path below an exact match is
-retiring in favour of the governed reuse below, and the defaults stay where
-they are on the paths that run without a translate step.
+There is no score threshold to set. `kapi memory lookup` and `kapi memory
+search` still rank by similarity, for a person reading the corpus.
 
 ## Governed prior-version reuse
 
-Recycle matches by *source text*: the same sentence, or one close to it, gets
-the same translation. The translate step also looks up by *block*: what
+Recycle matches by *source text*: the same sentence, or a cosmetic edit of it,
+gets the same translation. The translate step also looks up by *block*: what
 was the last approved translation of this block, before its source was
 edited? That translation goes into the prompt as reference, so the model redrafts
 from wording a person already accepted.

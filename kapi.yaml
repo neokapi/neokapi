@@ -108,8 +108,6 @@ defaults:
   # governs every collection.
   voice:
     profile: neokapi-documentation
-  memory:
-    fuzzy_threshold: 75
   # YAML surface = the harness demo scripts (the only yaml content items).
   # Only the spoken/displayed keys are translatable — never ids, beats,
   # commands, paths, or timings. Declared here (not per-item) because the
@@ -624,7 +622,6 @@ flows:
       - tool: recycle
         config:
           fill_target: true
-          fill_target_threshold: 100
       - tool: placeholder-check
   # AI translation for new/changed strings: content memory first, then translate for
   # the misses (voice profile + terms are bound project-wide), then checks.
@@ -634,7 +631,6 @@ flows:
       - tool: recycle
         config:
           fill_target: true
-          fill_target_threshold: 100
       - tool: translate
         config:
           provider: anthropic

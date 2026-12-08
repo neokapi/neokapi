@@ -46,9 +46,10 @@ type UpPlanScope struct {
 	// MissingTarget is the count of translatable units with no committed
 	// target for the locale.
 	MissingTarget int `json:"missing_target"`
-	// MemoryExact is the count of counted units covered by an exact-hash
-	// content-memory hit (the cheap leverage estimate, fuzzy leverage is not
-	// counted).
+	// MemoryExact is the count of counted units the content memory answers on
+	// the rule recycle fills by: an unambiguous exact match, or a cosmetic edit
+	// of an approved source. The name predates cosmetic reuse and is kept
+	// because it is a field of the plan's JSON.
 	MemoryExact int `json:"memory_exact"`
 	// Drafts is the count of counted units the pass serves from the project
 	// block store instead of a provider. The drafting step already holds a
@@ -983,18 +984,23 @@ func targetDelivered(root, targetPath string) bool {
 	return err == nil
 }
 
-// planMemoryExactHit reports whether the block's source has an unambiguous exact
-// (score 1.0) content-memory hit with a non-empty target variant, the cheap "content memory exact"
-// leverage counted by the plan.
+// planMemoryExactHit reports whether the content memory answers the block's
+// source the way recycle fills it: an unambiguous exact match or a cosmetic
+// edit of an approved source, whose target is non-empty and writes the
+// source's text placeholders (memory.ReuseOptions, memory.FirstReusable).
 func planMemoryExactHit(ctx context.Context, tm memory.ContentMemory, b *model.Block, source, target model.LocaleID) bool {
 	if tm == nil {
 		return false
 	}
-	matches, err := tm.Lookup(ctx, b, source, target, memory.LookupOptions{MinScore: 1.0, MaxResults: 1})
-	if err != nil || len(matches) == 0 || matches[0].Ambiguous || matches[0].Score < 1.0 {
+	matches, err := tm.Lookup(ctx, b, source, target, memory.ReuseOptions(""))
+	if err != nil {
 		return false
 	}
-	return matches[0].Entry.VariantText(target) != ""
+	m, ok := memory.FirstReusable(matches, model.RunsText(b.SourceRuns()), target)
+	if !ok || m.Ambiguous {
+		return false
+	}
+	return m.Entry.VariantText(target) != ""
 }
 
 // EstimateTokens approximates the token count of a text as chars/4, rounded
