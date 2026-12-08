@@ -410,6 +410,7 @@ export function withProjectNavigation(
   const neighbours = api.getContextNeighbours.bind(api);
   const similar = api.getContextSimilar?.bind(api);
   const map = api.getContextMap?.bind(api);
+  const lens = api.getContextLens?.bind(api);
   const explain = api.getContextExplain?.bind(api);
   const decision = api.getContextDecision?.bind(api);
   const impact = api.getContextImpact?.bind(api);
@@ -427,6 +428,7 @@ export function withProjectNavigation(
       ? (slice) =>
           map(workspaceSlug, projectId, { stream, groupBy: slice.groupBy, where: slice.where })
       : undefined,
+    lens: lens ? (q) => lens(workspaceSlug, projectId, { stream, ...q }) : undefined,
     explain: explain
       ? (subject) => explain(workspaceSlug, projectId, subject, { stream })
       : undefined,

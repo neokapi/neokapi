@@ -28,6 +28,7 @@ import { PointFocus } from "./PointFocus";
 import { ProjectMap } from "./ProjectMap";
 import { ShelfCard } from "./ShelfCard";
 import { TermFocus } from "./TermFocus";
+import { VoiceFocus } from "./VoiceFocus";
 import { trailOf } from "./model";
 import type { SliceState } from "./slice";
 import { useMap, useNeighbours, useShelfPager } from "./useNav";
@@ -236,6 +237,9 @@ export function FocusPage({
             actions={subjectActions}
           />
         );
+        break;
+      case "voice":
+        body = <VoiceFocus answer={data} onOpen={open} pager={pager} actions={subjectActions} />;
         break;
       case "point":
         body = (

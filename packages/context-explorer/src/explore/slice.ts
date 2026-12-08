@@ -4,7 +4,7 @@
 // tiles need a look. The web map uses it; a client with its own components
 // (the mobile app) can use it as it is.
 
-import type { AxisFilter, MapAxis, MapAxisKind, MapTile } from "../types";
+import type { AxisFilter, Lens, MapAxis, MapAxisKind, MapTile } from "../types";
 import { tileTone } from "./model";
 
 /**
@@ -27,6 +27,13 @@ export interface SliceState {
   /** Undefined until the reader or the first answer picks one. */
   groupBy?: string;
   where: AxisFilter[];
+  /**
+   * The lens the map is drawn through; absent is places, the map itself. The
+   * filters apply to every lens.
+   */
+  lens?: Lens;
+  /** The time strip's period, when the reader picked one: `day` or `week`. */
+  period?: "day" | "week";
 }
 
 /** How a slice is drawn, by the kind of the axis it groups by. */

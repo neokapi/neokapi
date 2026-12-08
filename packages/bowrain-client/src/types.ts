@@ -832,6 +832,8 @@ export interface FeedQuery {
   actorKind?: FeedActorKind;
   /** RFC 3339. */
   since?: string;
+  /** RFC 3339: entries before this instant, closing a period with `since`. */
+  until?: string;
   cursor?: string;
   limit?: number;
 }

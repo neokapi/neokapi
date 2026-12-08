@@ -514,6 +514,7 @@ export function feedQueryString(q: FeedQuery = {}): string {
   add("actor", q.actor);
   add("actor_kind", q.actorKind);
   add("since", q.since);
+  add("until", q.until);
   add("cursor", q.cursor);
   add("limit", q.limit);
   return parts.length ? `?${parts.join("&")}` : "";

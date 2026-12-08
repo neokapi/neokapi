@@ -146,6 +146,14 @@ export function shelfTitle(relation: string, subject: NodeKind): string {
       return t("Previous versions");
     case "same_terms":
       return t("Same terms");
+    case "rules":
+      return t("Rules");
+    case "findings":
+      return t("Findings");
+    case "revisions":
+      return t("Revisions");
+    case "suggestions":
+      return t("Suggestions");
     default:
       return relation;
   }

@@ -29,10 +29,11 @@ describe("ProjectMap", () => {
     expect(screen.getByText(/project default, no blocks/)).toBeInTheDocument();
   });
 
-  it("draws no lens chips: the axis picker chooses what the tiles are", () => {
+  it("leaves the lens chips to the map around it", () => {
+    // The lens chips belong to ExploreMap, which draws them beside the axis
+    // picker on a source that answers lenses (explore-lens.test.tsx).
     render(<ProjectMap summary={EXPLORE_MAP} />);
     expect(screen.queryByRole("group", { name: "Lens" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Places" })).toBeNull();
   });
 });
 
