@@ -123,6 +123,11 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 	if src.records, err = ledger.Records(ctx, contextop.Filter{}); err != nil {
 		return src, err
 	}
+	// Who pushed each operation, from the log the ledger just read: the
+	// member an agent's or a tool's work was directed by.
+	if _, _, src.pushers, err = s.contextLogs.project(project.ID).readPushers(ctx, cos, project.ID); err != nil {
+		return src, err
+	}
 	return src, nil
 }
 
@@ -265,7 +270,7 @@ func (s *Server) HandleContextDeckOrigin(c *echo.Context) error {
 	if len(cards) > 0 {
 		out.Origin = cards[0].Origin
 	} else {
-		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), map[string]string{}) {
+		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), src.pushers, map[string]string{}) {
 			if o.ID == op {
 				out.Origin = o
 			}

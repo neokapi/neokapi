@@ -226,6 +226,32 @@ func TestContextDeck_NoProvableImportLeavesTheAuthorUnnamed(t *testing.T) {
 	assert.Equal(t, keepRefusedUnknownAuthor, pier.KeepRefused)
 }
 
+// Under the block policy, a tool's work is the work of the member who issued
+// its token, resolved from the stamp on the segment the tool pushed: the
+// issuer's keep is refused, and another member keeps it.
+func TestContextDeck_ToolWorkUnderSoDBlockIsTheIssuersOwn(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+	d, rule := recordRule(t, f.KeyA, "", "mx-tool-rule")
+	require.Less(t, env.commitOps(t, pTool, f, f.A, "mxtool", desktopOps(t, d, f.KeyA)...), 300)
+	ruleCard := func(c contextDeckCard) bool { return c.Item.ID == rule.ID }
+
+	rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck", env.owner, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var issuerDeck contextDeckResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &issuerDeck))
+	own := deckCardWhere(t, issuerDeck, ruleCard)
+	assert.Equal(t, string(contextop.ActorTool), own.Author.Kind)
+	assert.True(t, own.OwnWork, "the token's issuer directed the tool")
+	assert.NotContains(t, own.Actions, deckActionKeep)
+	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+
+	peer := deckCardWhere(t, deckAs(t, env, f, pAdmin), ruleCard)
+	assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
+	assert.Contains(t, peer.Actions, deckActionKeep)
+}
+
 // A card that offers no keep says why, and one that offers a keep says
 // nothing.
 func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
@@ -252,6 +278,12 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			importer: &contextDeckAuthor{Kind: "person", Name: "Ada", userID: "u1"}}, "", ada, true, keepRefusedOwnWork},
 		{"an agent a file's history names, read by another member", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true,
 			importer: &contextDeckAuthor{Kind: "person", Name: "Bea", userID: "u2"}}, "", ada, true, ""},
+		{"a tool no record names an issuer for, under block", contextDeckAuthor{Kind: "tool", Name: "bot", AgentAuthored: true}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedUnknownAuthor},
+		{"a tool no record names an issuer for, policy off", contextDeckAuthor{Kind: "tool", Name: "bot", AgentAuthored: true}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, ""},
+		{"the server's own scan, under block", contextDeckAuthor{Kind: "tool", Name: "context-scan", AgentAuthored: true, system: true}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
 		{"an agent the reader directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u1"}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
 		{"an agent another member directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: "u2"}, "",

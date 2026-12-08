@@ -79,6 +79,9 @@ func TestContextDeck_EditUnderSoDBlockStaysASuggestion(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs, _, _, srv := deckServer(t, caller)
 	pid := seedDecideParity(t, e, cs)
+	// member-a pushed the agent's rules, so under block another member
+	// reviews them.
+	caller.userID = "member-b"
 	// The policy is read once the project is seeded, as a deck decision reads it.
 	srv.AuthStore = &sodAuthStore{mode: platauth.SoDBlock}
 
@@ -131,6 +134,9 @@ func TestAttestEditedUsesTheFreshCardOnly(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs, _, _, srv := deckServer(t, caller)
 	pid := seedDecideParity(t, e, cs)
+	// member-a pushed the agent's rules, so under block another member
+	// reviews them.
+	caller.userID = "member-b"
 	// The policy is read once the project is seeded, as a deck decision reads it.
 	srv.AuthStore = &sodAuthStore{mode: platauth.SoDBlock}
 
@@ -161,12 +167,12 @@ func TestAttestEditedUsesTheFreshCardOnly(t *testing.T) {
 	// A tool never attests, whatever the card says.
 	stale := signIn
 	stale.Basis = contextop.BasisPeer
-	attest(stale, LedgerMember{UserID: "member-a", Permissions: caller.perms, Tool: "dogfood-sync"})
+	attest(stale, LedgerMember{UserID: "member-b", Permissions: caller.perms, Tool: "dogfood-sync"})
 	assert.Empty(t, recordsAbout(t, srv, pid, contextop.KindAttest, signIn.Item.ID))
 
 	// A person's attestation takes the fresh card's basis and revision, never
 	// the stale card's.
-	attest(stale, LedgerMember{UserID: "member-a", Permissions: caller.perms})
+	attest(stale, LedgerMember{UserID: "member-b", Permissions: caller.perms})
 	attests := recordsAbout(t, srv, pid, contextop.KindAttest, signIn.Item.ID)
 	require.Len(t, attests, 1)
 	assert.Equal(t, fresh.Basis, attests[0].Attest.Basis)
@@ -181,6 +187,8 @@ func TestContextDeck_EditWithUnreadableSoDPolicyIsRefused(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs, _, _, srv := deckServer(t, caller)
 	pid := seedDecideParity(t, e, cs)
+	// member-a pushed the agent's rules; another member reviews them.
+	caller.userID = "member-b"
 	signIn := deckCardWhere(t, readContextDeck(t, e, pid, ""), termCard("Sign In", "Sign in"))
 	srv.AuthStore = &sodAuthStore{err: errors.New("pq: relation workspace_policies does not exist")}
 
