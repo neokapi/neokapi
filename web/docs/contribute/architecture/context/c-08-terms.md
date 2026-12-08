@@ -14,7 +14,7 @@ import { PipelineDiagram } from "@neokapi/docs-shared";
 
 Terminology is **concept-oriented**: a `Concept` groups terms across locales,
 each term with a status, declared surface forms, grammatical metadata and an
-optional validity window. The `Terminology` interface (`terms/`) has in-memory
+optional validity window. The `Terminology` interface has in-memory
 and SQLite backends, a tiered lookup, typed relations between concepts, and TBX
 import and export.
 
@@ -43,11 +43,11 @@ storage is SQLite; TBX handles import and export.
 
 ### The concept model
 
-A `Term` holds its text, locale, status (proposed, approved, preferred,
+A term holds its text, locale, status (proposed, approved, preferred,
 admitted, deprecated, forbidden), part of speech, gender, note, a competitor
-flag, an optional validity, and `Forms`. A `Concept` holds an id, domain,
-definition, its terms across locales, and two markings: `DoNotTranslate` and
-`Advisory`.
+flag, an optional validity, and its forms. A `Concept` holds an id, domain,
+definition, its terms across locales, and two markings: do-not-translate and
+advisory.
 
 - **Forms** are the other surface shapes a term takes in its own language: the
   Norwegian plural *varsler* for *varsel*. A form is a spelling and carries no
@@ -115,7 +115,7 @@ result: **exact** (the term or a declared form, optionally case sensitive),
 **normalized** (NFC, case-folded, whitespace-normalized) and **fuzzy**
 (Levenshtein over code points). Concept, domain, status and validity filters
 apply before a tier is chosen, and a project view supplies the eligible concept
-ids. `Search`, which backs the terms browser, uses a ranked full-text index.
+ids. Search, which backs the terms browser, uses a ranked full-text index.
 
 Scanning a passage (*which declared terms does this text use*) goes through
 `check.TermMatcher`, the single definition of what it means for a text to use a
@@ -147,31 +147,30 @@ decided for the project. A caller holds rules of its own: a tool's
 `term_rules:`, a bound starter pack's terms, and the rules established across
 the workspace. Two separate queries could give two answers about one word.
 
-`terms.Locate` queries both at once. It matches the caller's rule sets through
-`profile.MatchTermRulesInRuns` and the store through `LookupAll`, and returns
-**occurrences**: the matched text, the declaration that applies, the concept it
-denotes, and a `model.Anchor` into the block's runs. Store matches are deduped
+`terms.Locate` queries both at once. It matches the caller's rule sets and the
+store's concepts, and returns **occurrences**: the matched text, the
+declaration that applies, the concept it denotes, and an anchor into the
+block's runs. Store matches are deduped
 across candidate languages, because a term recorded in both `en-GB` and `en` is
 one decision.
 
 An occurrence is a **use**, not a verdict. The pass reports every declared term
 it finds, preferred ones included; the consuming gate decides which uses are
 violations. The word-rule gate objects to a competitor's name, a forbidden term
-and a retired one, and presents them through `HitsToFindings`, the mapping every
-check surface shares, under the `terms` analyzer (rule `terms.vocabulary`). A
+and a retired one, and presents them through the mapping every check surface
+shares, under the `terms` analyzer (rule `terms.vocabulary`). A
 finding whose rule the store did not declare names its source in
-`metadata.from`. A rule set marked `Suggested` (candidates nobody has kept;
+`metadata.from`. A rule set marked as suggested (candidates nobody has kept;
 [C-11](c-11-context-operations.md)) reports every hit and fails none.
 
 ### The terms gate
 
 A translation is held to two sources of term rules. The first is the terms bound
 where its source sits: the project's store, or the `termstore:` of the profile
-governing the point, read as rules for the language (`ResolveTermRulesFor`). The
-second is the `term_rules:` the recipe declares, on flow steps and in tool
-presets (`KapiProject.DeclaredTermRules`). `gateTermRules` merges the two, a
-recipe rule replacing the stored rule for the same term
-(`profile.WithDeclaredTermRules`), and the step that drafts receives the
+governing the point, read as rules for the language. The second is the
+`term_rules:` the recipe declares, on flow steps and in tool presets. The gate
+merges the two, a recipe rule replacing the stored rule for the same term, and
+the step that drafts receives the
 recipe's list, so the gate holds the draft to the rules the model was told.
 
 Every surface that checks terminology uses the merged set: the ship gate, the
@@ -205,7 +204,7 @@ content it governs stale.
 A located term is a **span fact**: an overlay on the block's runs
 ([F-02](../foundations/f-02-content-model.md)), stand-off from the text and
 carried to the target by alignment. So is a named entity, and so is a
-`NoTranslate` mark on a run. Terms never take a point. Governance resolves at
+no-translate mark on a run. Terms never take a point. Governance resolves at
 the block's point
 ([C-02](c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance)),
 and its rules may
@@ -228,15 +227,15 @@ implemented. Tracked in #4055.
 ### Annotations
 
 Three annotation types carry terms on a block, each as an overlay span whose
-range is a `model.Anchor`, so an interface highlights without re-detecting
+range is a run anchor, so an interface highlights without re-detecting
 boundaries. `terms.Locate` converts a lookup's character range to an anchor once,
 so two callers cannot convert it differently.
 
-- **`TermAnnotation`**: a matched term with its concept id, target options,
-  status, score and match type.
-- **`TermCandidateAnnotation`**: a proposed term not yet in the store, for a
-  reviewer to accept, reject or defer.
-- **`EntityAnnotation`**: a named entity, with an optional do-not-translate flag.
+- **`term`**: a matched term with its concept id, target options, status, score
+  and match type.
+- **`term-candidate`**: a proposed term not yet in the store, for a reviewer to
+  accept, reject or defer.
+- **`entity`**: a named entity, with an optional do-not-translate flag.
   Entities feed content-memory generalization ([C-09](c-09-content-memory.md)),
   redaction ([C-10](c-10-redaction.md)), formatting hints and term-candidate
   discovery.
@@ -258,8 +257,8 @@ edges use ([C-02](c-02-coordinates-and-governance.md),
 [C-03](c-03-context-store-and-graph.md)), so *what applied then* reads the same
 everywhere.
 
-`ValidateTransition` accepts any transition between known statuses, and
-`IsGovernedTransition` flags the consequential ones. The framework classifies
+Status validation accepts any transition between known statuses and flags the
+consequential ones. The framework classifies
 transitions and leaves the review workflow to a layer above.
 
 ### Pipeline tools

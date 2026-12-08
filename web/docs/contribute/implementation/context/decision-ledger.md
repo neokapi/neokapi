@@ -534,3 +534,17 @@ of moving it.
   document identity; `RepeatedDrafts` and `NoteRepeatedDraft`, which count the
   drafts that repeated wording a reviewer had rejected; and `SetPolicy` for who
   may record what.
+- `Policy`, the one function every write passes through, and `ErrDecidesNothing`,
+  the refusal of an entry that records no decision.
+- `AIReview`, an agent's advisory pre-review bound to the translation it judged.
+
+The ladder types and rung helpers are in `core/convergence`. Outside the
+package:
+
+- `model.StatusLabel` shows the stored `established` as *approved*.
+- `model.EditionRevision` computes a pairing's `revision`.
+- `host.DecisionScope` keys a document by path where the project holds no key.
+- `projector.Decisions` is the journal through which a workspace's ledger writes
+  become `decision.record` operations.
+- `core/profile.GovernanceContext` computes the governing fingerprint that both
+  a decision and a produced target carry.

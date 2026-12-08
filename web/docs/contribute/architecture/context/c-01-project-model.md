@@ -98,8 +98,7 @@ Each zone has one owner:
 - **Writer outputs** are produced by the format writers the recipe declares for
   the application to consume.
 
-Shared reader filters are a project setting in the context store
-(`core/projectdb.SettingSavedFilters`). Flow files sit in the committed
+Shared reader filters are a project setting in the context store. Flow files sit in the committed
 directory `flows_dir:` names ([E-04](../engine/e-04-flows-and-io-binding.md)).
 
 ### A checkout's own state
@@ -129,7 +128,7 @@ between runs are in [Checkout state](../../implementation/context/checkout-state
 
 `kapi init` scans the directory, honouring every `.gitignore` and skipping
 hidden, dependency, vendored and build directories, and writes a recipe with a
-collection per kind of content it recognises (`host.ProposeCollections`). The
+collection per kind of content it recognises. The
 format registry decides what is a document: a built-in format whose family
 carries documents is content wherever it sits, grouped by top-level directory
 and extension. i18n catalogues are recognised by the framework presets' layouts
@@ -140,7 +139,7 @@ collections alone and reports the content no collection reads yet.
 
 ### The recipe
 
-The recipe is a YAML document parsed into `core/project.KapiProject`:
+The recipe is a YAML document parsed into a `KapiProject`:
 
 ```yaml
 version: v1
@@ -221,32 +220,30 @@ The recipe holds provider names only. Credentials are in the OS keychain
 to commit.
 
 Discovery walks up from the current directory to the first file named exactly
-`kapi.yaml` (`core/project.ResolveLayout`). `-p <path>` overrides it, and
+`kapi.yaml`. `-p <path>` overrides it, and
 `KAPI_NO_PROJECT=1` opts out.
 
 ### Writing the recipe
 
 Every write to `kapi.yaml` goes through one save that holds the file's lock and
 writes only while the file still holds what it was read from; otherwise it
-returns `project.ErrRecipeChanged` and writes nothing. `project.Edit` reads,
-edits, checks and writes under that lock, and `project.SetField` sets one field
-through `core/yamledit`, keeping comments, blank lines and key order. A
-`recipe` operation in a `kapi apply` change set uses the same setter, so a
+reports that the recipe changed and writes nothing. A whole edit reads, edits,
+checks and writes under that lock, and a single-field setter edits the YAML in
+place, keeping comments, blank lines and key order. A `recipe` operation in a `kapi apply` change set uses the same setter, so a
 person, an agent and the desktop edit the recipe under one rule.
 
 ### Project identity
 
 `id:` is the stable project identity; `name:` is an editable label. `kapi init`
-mints the id from `crypto/rand` alone (`core/project.NewID`): `prj_` and
+mints the id from a cryptographic random source alone: `prj_` and
 lowercase base32 of 128 random bits, safe unquoted in YAML, URLs and shells.
 
-Everything kapi records about a project is keyed on `KapiProject.Identity()`:
-the workspace's `ProjectKey`, which selects the context store
-([C-03](c-03-context-store-and-graph.md)), and the scope tuple
-`host.ProjectScope` writes every graph node and edge under. A rename, a moved
-folder and a second checkout therefore all keep one context. A recipe with no
-`id:` is keyed by its name, and one with neither by its checkout
-(`workspace.KeyForCheckout`); `kapi init --mint-id` writes an id. The setter
+Everything kapi records about a project is keyed on the project's identity:
+the workspace's project key, which selects the context store
+([C-03](c-03-context-store-and-graph.md)), and the scope tuple every graph node
+and edge is written under. A rename, a moved folder and a second checkout
+therefore all keep one context. A recipe with no `id:` is keyed by its name,
+and one with neither by its checkout; `kapi init --mint-id` writes an id. The setter
 refuses to clear or replace an existing id, because that would disconnect the
 project from its recorded context.
 
@@ -254,13 +251,13 @@ A project created on a venue has its identity before any checkout exists: the
 venue mints its context key and opens its log
 ([C-11](c-11-context-operations.md#surfaces)). A checkout that connects to it,
 by `kapi init` against the venue project or by connecting an existing recipe,
-adopts that key (`host.App.AdoptProjectID`). The key is written into the recipe
+adopts that key. The key is written into the recipe
 as `id:` through the one locked save, and the project's log is pulled, so the
 checkout continues the log the venue began. A recipe with no id takes the key.
 A recipe whose id has nothing recorded under it on this machine, such as the
 one `kapi init` minted a moment before connecting, has it replaced. A recipe
-whose id has recorded context is refused with `host.IdentityConflictError` and
-left as it is. A checkout never mints a second identity for a project that has
+whose id has recorded context is refused with an identity conflict and left as
+it is. A checkout never mints a second identity for a project that has
 one. When a checkout creates the venue project itself, it sends its identity,
 which the venue keeps as the key.
 
@@ -270,21 +267,19 @@ Each content item's `path` is a doublestar glob, so one item covers a directory
 of mixed content with the format detected per file. A collection's `base` is
 the directory it sits in, and every path below it is relative to that. An
 item's own `base` is the root a matched path is made relative to for target
-tokens. `target` is a path template expanded per file and language
-(`core/project.ResolveTargetPath`); a target that names a directory mirrors the
+tokens. `target` is a path template expanded per file and language; a target that names a directory mirrors the
 source tree under it. A target that resolves outside the project is refused at
 load. The token list is in the
 [project file reference](/reference/project-file#source-and-target-paths).
 
 ### Recipe extension mechanism
 
-`KapiProject`, `Defaults`, `Collection` and `ContentItem` each capture unknown
-keys in an inline `Extras` map. A layer built on the framework registers a
-typed schema per scope at `init()` (`coreproj.RegisterExtensionGroup`), and
-`KapiProject.Validate()` decodes each key it has a decoder for. Keys with no
-decoder round-trip verbatim, so binaries with different plugin sets stay
-compatible. An unknown key one edit away from a known field is reported as a
-likely typo (`KapiProject.KeyWarnings`).
+The project, its defaults, each collection and each content item capture
+unknown keys in an inline map. A layer built on the framework registers a typed
+schema per scope at start-up (`RegisterExtensionGroup`), and validation decodes
+each key it has a decoder for. Keys with no decoder round-trip verbatim, so
+binaries with different plugin sets stay compatible. An unknown key one edit
+away from a known field is reported as a likely typo.
 
 `requires:` maps a plugin name to a version constraint. A recipe that requires
 a plugin whose extensions are not registered fails to load with an install
@@ -292,31 +287,29 @@ hint, rather than silently ignoring its block. The scope enum, decoders and a
 worked example are in
 [Note: Plugin model](../../implementation/engine/plugin-model.md).
 
-The venue client in `host/venue` registers one collection-scoped key,
+The framework's venue client registers one collection-scoped key,
 `preview`, naming where a collection's strings can be read in place. It is
 stored on the collection's context entry and folded into that entry's hash.
 
 ### Converging somewhere else
 
-The framework defines the sync wire (`core/venue`) and a client for it
-(`host/venue`), and no venue key of its own. A layer that adds a server
-registers a project-scoped extension with `Venue: true`, and the framework then
-reads exactly two fields from it, `url:` and `converge:`, through
-`KapiProject.Venue()`. It finds the venue by that registration and never by a
+The framework defines the sync wire and a client for it, and no venue key of
+its own. A layer that adds a server registers a project-scoped extension marked
+as the venue, and the framework then reads exactly two fields from it, `url:`
+and `converge:`. It finds the venue by that registration and never by a
 key name.
 
-A push carries the recipe's project settings beside the context
-(`core/venue.ProjectSettings`): the venue's `converge:` policy,
+A push carries the recipe's project settings beside the context: the venue's `converge:` policy,
 `defaults.translate_after` and the recipe's term rules
 ([C-08](c-08-terms.md#the-terms-gate)), each resolved to its effective value.
 The venue applies settings only from a push to the project's default stream. A
 setting that tightens applies for anyone who may push; one that loosens applies
 only for a pusher who may manage the project. A refused setting keeps the
-venue's value and returns a `venue.SettingRefusal` naming the reason.
+venue's value and returns a refusal naming the reason.
 
 ### Content collections
 
-A `Collection` lists the source patterns kapi extracts from and the reader for
+A collection lists the source patterns kapi extracts from and the reader for
 each. Extracted blocks flow through the project's executor, and block state
 (hashes, per-locale targets, overlays) is kept in the checkout's store. The
 `exec` format runs a declared command once per collection, streams the matched
@@ -327,15 +320,14 @@ explicit consent ([E-06](../engine/e-06-execution-trust.md)).
 ### The store interface
 
 Flows and tools read and write blocks and overlays through the `Store` and
-`Session` interfaces (`core/blockstore`). A session holds the transaction
-scope, and `Capabilities` reports what a provider supports: random access,
+its sessions. A session holds the transaction scope, and each provider reports
+its capabilities: random access,
 concurrency, remoteness, writes and persistence. Two providers back it: an
 in-memory one for tests and ad-hoc runs, and the block tables in the checkout's
 `work/store.db`. The browser build uses a path-keyed in-memory store. Tools
 never open the database directly.
 
-A tool that needs random access implements `SessionTool`
-(`core/tool/session.go`), which receives the session beside the streaming
+A tool that needs random access implements `SessionTool`, which receives the session beside the streaming
 channels. The executor opens one session per run and owns the transaction
 boundary; tools never commit or roll back. Term enforcement, multi-pass
 statistics and whole-store checks take this path. The interface listings are in
@@ -343,7 +335,7 @@ statistics and whole-store checks take this path. The interface listings are in
 
 ### ProjectContext
 
-A `ProjectContext` (`core/project`) joins the static recipe to the live
+A `ProjectContext` joins the static recipe to the live
 runtime, and every consumer in project mode builds one. It resolves the source
 and target locales, encoding and parallelism, the allowed format sources, and
 the per-format defaults.
@@ -351,11 +343,11 @@ the per-format defaults.
 The allowed sources are `built-in` plus each plugin the recipe declares. A
 plugin installed globally but not declared contributes no formats, tools or
 presets to the project, and a flow naming one of its tools warns at validation.
-Detection (`ProjectContext.DetectFormat`) is content-aware and applies the
+Detection is content-aware and applies the
 recipe's priority overrides per call, so concurrently open projects never race
 on a shared registry. A format declared on a content item bypasses detection.
-`ProjectContext.ResolveContent` expands patterns, applies ignore rules and
-detects formats; the CLI and the desktop share it.
+Content resolution expands patterns, applies ignore rules and detects formats;
+the CLI and the desktop share it.
 
 Reader configuration is part of a content unit's identity. The effective config
 is `defaults.formats.<format>.config` overlaid by the item's `format.config`,
@@ -369,8 +361,8 @@ than the run produced.
 - Re-running a flow translates only blocks whose source hash is not already
   recorded for the target locale.
 - Term match and memory lookup run in parallel, each writing its own overlay.
-- Transaction semantics vary per provider, and a tool that calls `GetBlock` per
-  block is slow against a remote store.
+- Transaction semantics vary per provider, and a tool that fetches one block at
+  a time is slow against a remote store.
 - The recipe holds no credentials and no context file paths, so it is safe to
   commit, and two branches of one project resolve the same bindings.
 - State outside the checkout means a fresh clone, a copied folder and a CI
@@ -387,7 +379,7 @@ than the run produced.
   the ledger and the shards a snapshot writes.
 - [E-01: Processing Engine](../engine/e-01-processing-engine.md) and
   [E-03: Tool System](../engine/e-03-tool-system.md): flow execution and the
-  `Tool` and `SessionTool` interfaces.
+  tool interfaces.
 - [kapi.yaml project file](../../implementation/context/kapi-project-file.md)
   and [Checkout state](../../implementation/context/checkout-state.md): the
   implementation notes.

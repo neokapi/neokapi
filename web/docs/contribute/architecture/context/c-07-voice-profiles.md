@@ -10,8 +10,8 @@ keywords: [voice profile, voice check, tone, pattern rules, term rules, constrai
 
 ## Summary
 
-A voice profile describes how content should sound. Its type,
-`profile.VoiceProfile` (`core/profile`), is a portable YAML document holding
+A voice profile describes how content should sound. Its type, `VoiceProfile`,
+is a portable YAML document holding
 tone, style measures, pattern rules, shared constraints, guidance, examples, and
 locale, channel and persona overrides. Word rules ("write this, not that") are
 terms ([C-08](c-08-terms.md)); a profile holds none.
@@ -48,8 +48,8 @@ be:
 
 ### The data model
 
-`profile.LoadProfileYAML` is the one loader for standalone files, the embedded
-starter packs and the voice store. A profile holds:
+One loader reads standalone files, the embedded starter packs and the voice
+store. A profile holds:
 
 - **Tone**: personality adjectives, formality, emotion, humour and free-text
   guidelines. Tone values are described rather than enumerated: a register
@@ -66,13 +66,13 @@ starter packs and the voice store. A profile holds:
   base profile in that order. A channel's or persona's tone and style replace
   the resolved ones; none of them carries word rules or constraints.
 
-A stored profile carries versions and named tags. Its id is its name slug
-(`profile.Slug`), in a checkout and on a server alike, so a rename moves the
+A stored profile carries versions and named tags. Its id is its name slug, in a
+checkout and on a server alike, so a rename moves the
 profile to a new id. A server keys profiles by workspace and slug, and its rows
 are what the projects' logs fold to. On a server a profile also carries a
 revision: a write or a delete names the revision it read and is refused when
 the profile has moved since. Every write records one context operation
-([C-11](c-11-context-operations.md)). `VoiceProfile.Fingerprint` digests
+([C-11](c-11-context-operations.md)). The profile's fingerprint digests
 everything that decides what the profile governs, and it is one input to the
 context fingerprint a producer stamps on its output
 ([C-05](c-05-freshness.md)).
@@ -82,33 +82,33 @@ The field-level schema, the override rules and the validation rules are in the
 
 ### Word rules are terms
 
-Every word rule is a `profile.TermRule`: the form to reject and its declared
+Every word rule is a `TermRule`: the form to reject and its declared
 inflected forms, the form to use, the markings `advisory`, `competitor` and
 `do_not_translate`, a scope, case handling, and an optional `concept_id` tying
 the rule to a concept in the terms store. The rules are in the terms store
 ([C-08](c-08-terms.md)), so there is one word list.
 
 A voice file may carry word rules beside the voice under a top-level `terms:`
-list, as the starter packs do. `profile.ParseVoiceFile` splits the two: the
-profile keeps the voice, and the rules ride beside it in memory
-(`CarriedTerms`) and are never stored with it. `kapi voice import` and
+list, as the starter packs do. Parsing a voice file splits the two: the
+profile keeps the voice, and the rules ride beside it in memory and are never
+stored with it. `kapi voice import` and
 `kapi store import` move a file's rules into the project's terms store. A bound
 starter pack's terms apply beside the project's own, and each finding they raise
 names the pack.
 
-`profile.TermRule` is the one shape every governed step takes its terminology
-in: `term-check`, `translate`, `recycle` and `dnt-check` all read `term_rules:`.
-`profile.TermRuleMap` is the single projection of the list into the map a prompt
+`TermRule` is the one shape every governed step takes its terminology in:
+`term-check`, `translate`, `recycle` and `dnt-check` all read `term_rules:`.
+`TermRuleMap` is the single projection of the list into the map a prompt
 renders and the context fingerprint hashes, so the staleness gate and the
 producers agree about what governed a target. A prompt receives only the rules
-whose terms occur in the text it carries (`profile.ScopeTermRules`). Case
+whose terms occur in the text it carries. Case
 handling and the rule-to-text matching are [C-08](c-08-terms.md)'s subject.
 
 ### Voice constraints and point constraints
 
 A profile's `constraints` are **content rules carried by the voice**. A
 `prohibited_pattern` constraint fails a check wherever it matches, through the
-same path as the style patterns (`profile.PatternFindings`), and keeps its id,
+same path as the style patterns, and keeps its id,
 version and source on each finding. A `guidance` record carries a factual
 requirement into the rendered guides; no deterministic check verifies its
 meaning, and the check's coverage report says so. A constraint may be scoped to
@@ -132,15 +132,14 @@ person marks a slot `fails: true`, and `advisory: true` beside it still wins.
 
 ### Findings and scoring
 
-A finding is `profile.VoiceFinding`, an alias of `check.Finding` from the
-framework's verification core (`core/check`). It carries a category (for voice,
-one of tone, style, vocabulary, clarity and compliance), `Fails`, `Suggested`, a
-message, an optional suggestion, metadata, and a `model.Anchor` position into the
-block's runs, the run-range model overlays and redaction use
+A voice finding is the finding type of the framework's verification core. It
+carries a category (for voice, one of tone, style, vocabulary, clarity and
+compliance), whether it fails, whether its rule is only suggested, a message,
+an optional suggestion, metadata, and an anchor position into the block's runs, the run-range model overlays and redaction use
 ([F-02](../foundations/f-02-content-model.md)). Tools attach findings to a block
 as a `voice` annotation carrying the profile id and the score.
 
-The rule that raised a finding decides `Fails`:
+The rule that raised a finding decides whether it fails:
 
 | Rule | Default | Marking that changes it |
 | --- | --- | --- |
@@ -150,8 +149,8 @@ The rule that raised a finding decides `Fails`:
 | Style measures, model-backed check | report | `style.comments.fails: true` for the comment limits |
 | Suggested rule (recorded, not yet kept) | reports | never fails |
 
-`profile.CalculateScore` rolls findings up per dimension with the weights in
-`core/check.Weight`: a failing finding weighs 25, a reported one 1, a suggested
+Scoring rolls findings up per dimension with the verification core's weights: a
+failing finding weighs 25, a reported one 1, a suggested
 one 0. Each dimension starts at 100; the overall score is 100 minus the total
 penalty, clamped at 0. The same finding and scoring core serves every checker
 (terms, do-not-translate, placeholders, register, voice), so voice is one
@@ -163,15 +162,15 @@ change service holds each changed source edition to the voice at its point
 
 ### The tools
 
-- **`voice-vocab-check`** (`core/tools`), deterministic: scans source text for
+- **`voice-vocab-check`**, deterministic: scans source text for
   the forbidden, competitor and retired terms of the terms store, the word rules
   a caller holds, and the voice's prohibited patterns. It is annotate-class: it
   writes the annotation, never the content.
-- **`voice-check`** (`core/ai/tools`), model-backed: asks a provider
+- **`voice-check`**, model-backed: asks a provider
   ([E-07](../engine/e-07-model-providers.md)) to score the subjective dimensions
   against the rendered guide, with bounded per-block parallelism. It declares
   its credential requirement and API side effect.
-- **`voice-infer`** (`core/ai/tools`), model-backed: drafts a profile from a
+- **`voice-infer`**, model-backed: drafts a profile from a
   body of existing writing.
 
 `kapi check` reports the two halves as separate analyzers. Every word rule,
@@ -184,17 +183,17 @@ check enforces.
 ### Pattern scope
 
 A prohibited pattern says "this text must not contain X", which holds per block,
-so `profile.Findings` matches it per block beside the word rules. A required
+so it is matched per block beside the word rules. A required
 pattern says "this text must contain X" (a call to action, a trademark line),
-which is a claim about the document. `profile.DocumentFindings` evaluates
-required patterns once over a file's content and reports one finding per
+which is a claim about the document. Required patterns are evaluated once over
+a file's content and reports one finding per
 unsatisfied rule against the file, with no block. A streaming tool reads one
-block at a time and evaluates the block-scope half only.
-`profile.PatternRuleCount` is the pattern-rule total every surface reports.
+block at a time and evaluates the block-scope half only. Every surface reports
+one pattern-rule total, counted by one function.
 
 ### One resolution chain
 
-`profile.ResolveProfileFromContext` is the only place a profile's precedence is
+`ResolveProfileFromContext` is the only place a profile's precedence is
 decided, most specific first: an explicit id from tool config or a call, then
 the collection (a profile the caller already loaded, else the collection's own
 property), then the stream, the project and the root. The lower tiers are
@@ -205,8 +204,8 @@ collection tier: the host resolves the voice at the collection's point
 already-loaded profile. The two kinds of project differ in which tiers they
 populate, never in how the tiers rank.
 
-`profile.ResolveProfile` applies the locale, channel and persona overrides once,
-at the end of the chain. A `--channel` flag overrides the channel the recipe
+The locale, channel and persona overrides are applied once, at the end of the
+chain. A `--channel` flag overrides the channel the recipe
 declares for one call. An id that resolves nowhere is a configuration error
 rather than a silent miss.
 
@@ -233,7 +232,7 @@ recipe as authored.
 
 Inside a project the voice store is a table of the project's store
 ([C-03](c-03-context-store-and-graph.md)); outside one, a standalone `voice.db`.
-Starter packs are embedded profile YAML (`core/profile/packs`) loaded through the
+Starter packs are embedded profile YAML loaded through the
 same path as any other profile, an on-ramp rather than a special case.
 
 ### Surfaces
@@ -263,8 +262,8 @@ with no provider involved. Each edit names the revision of the block it read and
 is refused when the block has moved.
 
 `kapi voice rewrite` is a deterministic helper beside that: it substitutes the
-forbidden and competitor terms a voice file carries for their replacements
-(`profile.RewriteTermRules`), offline, and reports under `skipped` each match it
+forbidden and competitor terms a voice file carries for their replacements,
+offline, and reports under `skipped` each match it
 left in place. It changes no tone, style or phrasing.
 
 Fixing a recurring term at the source is a `term` operation in the same change

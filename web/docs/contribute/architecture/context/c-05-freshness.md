@@ -54,7 +54,7 @@ type Ref struct {
 }
 ```
 
-- **`content`** is the position in the stream's ordered change feed. `Advance`
+- **`content`** is the position in the stream's ordered change feed. Advancing
   moves it forward and does nothing when the offered cursor does not lead the one
   held. Monotonicity is a property the transfer depends on rather than a
   defensive check, because a position is what a resumable transfer resumes
@@ -74,8 +74,8 @@ type Ref struct {
   writes thousands between a client's pull and its push, none of them a decision
   that client missed.
 
-Comparison is `ref.Compare(local, remote) → ref.Divergence`, one
-`ComponentDiff` per component:
+Comparison is `ref.Compare(local, remote)`, which returns a divergence with one
+result per component:
 
 | Status | Meaning |
 | --- | --- |
@@ -84,10 +84,10 @@ Comparison is `ref.Compare(local, remote) → ref.Divergence`, one
 | `behind` / `ahead` | the position trails or leads |
 | `moved` | two identities differ, and that is all a hash can say |
 
-`Divergence.Moved()` names the governance components that differ and never
+The divergence names the governance components that moved and never
 includes the position: the position moves in the ordinary course of content
 traffic, and calling that *moved governance* is exactly the conflation this
-design ends. `Divergence.Current()` reports that nothing diverged, treating
+design ends. It reports current when nothing diverged, treating
 `unknown` as *a question neither side asked* rather than as a difference.
 
 The **zero ref makes no claim about anything** (position nought and three empty
@@ -120,13 +120,9 @@ at `context`, otherwise at `terms`.
 
 ### Compare-and-swap, per component
 
-A writer asserts only the component it owns:
-
-```go
-func Assert(component Component, expected, actual string) error // → *ref.Conflict
-```
-
-Ordinary content traffic, which moves nothing but the position, therefore cannot
+A writer asserts only the component it owns: the component, the value it
+expects and the value found, and a mismatch is a conflict. Ordinary content
+traffic, which moves nothing but the position, therefore cannot
 manufacture a governance conflict for a writer that is nowhere near it. The same
 holds inside the decisions component: a push asserts it only when the records it
 carries include a decision, and records that say only what was produced merge by
@@ -143,8 +139,8 @@ protocol that carries refs between two sides is where the assertion is enforced.
 
 ### The observed ref is stored on disk, not sent on the wire {#the-observed-ref-lives-on-disk-not-on-the-wire}
 
-`core/ref/refcache` holds a project's refs at `sync/refs.json` in the checkout's state directory: for
-each stream, the position this project has consumed and the governance identities
+A ref cache holds a project's refs at `sync/refs.json` in the checkout's state
+directory: for each stream, the position this project has consumed and the governance identities
 its last contact established.
 
 The file is **destination-keyed and disposable**. Everything in it is true of one
@@ -162,8 +158,8 @@ consumes lands in the store: target files on disk, and the decisions the venue's
 ledger carried, recorded in the project's own ledger
 ([C-04](c-04-block-state-and-decisions.md)). A position outliving the store it
 consumed into would claim this project holds content it holds nowhere, so the cache
-records the store's identity (`projectdb.DB.InstanceID`) beside the positions
-and drops every position when that identity changes (`Cache.BindStore`). The
+records the store's instance identity beside the positions and drops every
+position when that identity changes. The
 replay costs one pass over the change feed: it rewrites the same target files,
 and a decision the ledger already holds is held once, whatever route it came
 by. The governance
@@ -174,7 +170,7 @@ The decision ledger is sent beside the position, not as part of it. A venue
 serves its ledger in full with every page of changes, so a pull records what the
 venue holds whatever the position is.
 
-Two readers, kept apart. `Load` is destination-keyed and is what everything that
+Two readers, kept apart. The destination-keyed reader is what everything that
 **writes** goes through. `LoadObserved` reads the cache for **reporting**,
 whatever destination wrote it. It serves a caller that reports what the project
 last observed and does not need the destination
@@ -197,13 +193,13 @@ consequences, both intended:
 
 ### Three consumers, one comparison
 
-The comparison is made once, in `core/ref`, and rendered by each surface:
+The comparison is made once, in the framework, and rendered by each surface:
 
 | Surface | What it does with the ref |
 | --- | --- |
-| `kapi status` | the **governance axis** of the report: the ref this project observed against the one its venue publishes now, rendered through `StatusGovernance.Divergence()`. The content axis is the coverage grid beside it. |
-| Retrieval answers | a **staleness note** on the answer, naming the governance components that moved since this process last read (`host/freshness.go`). Silent for a project that has never observed governance: taking a position with no identities as a baseline would be taking silence for a fact. |
-| `kapi check` | the **staleness gate** (`host/verify_staleness.go`), in the default gate set and in `--ship`. A convergence records each target it wrote as the flow's `content.edit`, with the producer's `Origin` as the transition's producer in the block history ([C-03](c-03-context-store-and-graph.md#edits-are-recorded-as-content-edit)), and the gate compares a decision's **governing basis** (`state.UnitState.GoverningBasis`), or for an undecided target the producer's stamp the flow's last write carries, against the context that applies at the file's governance point. The same resolver gives a decision the fingerprint it records as `governingFingerprint` ([C-04](c-04-block-state-and-decisions.md)), so a decision and a produced target are judged against one definition of the context that applies. |
+| `kapi status` | the **governance axis** of the report: the ref this project observed against the one its venue publishes now. The content axis is the coverage grid beside it. |
+| Retrieval answers | a **staleness note** on the answer, naming the governance components that moved since this process last read. Silent for a project that has never observed governance: taking a position with no identities as a baseline would be taking silence for a fact. |
+| `kapi check` | the **staleness gate**, in the default gate set and in `--ship`. A convergence records each target it wrote as the flow's `content.edit`, with the producer's origin as the transition's producer in the block history ([C-03](c-03-context-store-and-graph.md#edits-are-recorded-as-content-edit)), and the gate compares a decision's **governing basis**, or for an undecided target the producer's stamp the flow's last write carries, against the context that applies at the file's governance point. The same resolver gives a decision the fingerprint it records as `governingFingerprint` ([C-04](c-04-block-state-and-decisions.md)), so a decision and a produced target are judged against one definition of the context that applies. |
 
 Two properties of the gate matter. It runs at the file's governance point, so a
 per-file `channel:` override ([C-02](c-02-coordinates-and-governance.md)) is
@@ -266,7 +262,7 @@ Impact is one of the navigation questions of
 
 ### Streams
 
-A ref belongs to a stream, and `ref.DefaultStream` is `"main"`, spelled in the
+A ref belongs to a stream, and the default stream is `"main"`, spelled in the
 framework because the framework cannot reach the recipe vocabulary that also
 spells it, with the two asserted equal where both are in scope. A project that
 binds no venue has one stream and no ref, which is the ordinary local case: there
@@ -291,3 +287,5 @@ is nothing to be behind.
   staleness note.
 - [C-08: Terms](c-08-terms.md): the terminology the `terms` component
   identifies.
+- [Checkout state](../../implementation/context/checkout-state.md#the-freshness-ref-and-its-cache):
+  where the ref, its cache and the gate are in the code.

@@ -22,7 +22,7 @@ project's **work**, which is itself two kinds of thing:
   holding a block for review, assigning it, or writing a note about it. Nothing
   derives it, so it is kept.
 
-`core/state` keeps authored block state in a **decision ledger**: append-only,
+The framework keeps authored block state in a **decision ledger**: append-only,
 content-addressed, in the project's context store
 ([C-03](c-03-context-store-and-graph.md)), and a projection of the workspace's
 operation log. A decision is bound to the **pairing** it was made about, the
@@ -51,8 +51,8 @@ The lower rungs follow from content: an absent target is below the ladder, a
 present target is at least *translated*, and present source is *written*.
 Whether a person reviewed *this exact translation* and let it stand is
 something someone did, and it has to be stored. There is one such rung. Its
-stored value is `established`; user surfaces show it as **approved**
-(`model.StatusLabel`), because *established* is also the status of a kept rule
+stored value is `established`; user surfaces show it as **approved**, because
+*established* is also the status of a kept rule
 ([C-11](c-11-context-operations.md)).
 
 The source ladder gates the loop the way the target ladder gates shipping:
@@ -85,7 +85,7 @@ binds to the revision its file holds.
 Each entry is a decision record with its actor, origin and moment. An entry
 records a decision when it carries a review state, a rung above translated, a
 review hold, an assignee, a note, or an agent's pre-review; the store refuses
-any other (`state.ErrDecidesNothing`). What a producer made, and from which
+any other. What a producer made, and from which
 source, is in the block history ([C-03](c-03-context-store-and-graph.md#edits-are-recorded-as-content-edit)).
 A decision says that a person stands behind a pairing; the block history says
 how the text in it came to be.
@@ -100,8 +100,8 @@ entries.
 
 In a workspace, every ledger write is a `decision.record` operation before it is
 a row ([C-03](c-03-context-store-and-graph.md#the-stores-are-projections-of-the-log)).
-`state.WorkStore` records through a journal the host binds
-(`projector.Decisions`), and the operation's address carries the entry's own,
+The ledger's `WorkStore` records through a journal the host binds to the op-log
+projector, and the operation's address carries the entry's own,
 so one decision recorded on two machines whose logs merge is one operation.
 `kapi store rebuild` rebuilds the ledger with the other stores, and a second
 machine receives the decisions by merging the log. Each checkout's view of the
@@ -120,25 +120,23 @@ correctly before its first extraction. The matching rules are in
 
 ### Block state is block-keyed and bound to its pairing {#unit-state-is-unit-keyed-and-bound-to-the-pairing-it-blessed}
 
-State is keyed by the **block**: `(document, block identity, variant)`
-(`state.Key`), where the variant is an edition key, the locale plus any further
+State is keyed by the **block**: `(document, block identity, variant)`, where
+the variant is an edition key, the locale plus any further
 qualification. The document is part of the key because a block id is unique
 inside its document and nowhere wider: prose readers name blocks by position,
 so every page of a collection has an `h` and a `p`. The document is its durable
-key, and the path serves only where the project holds no key
-(`host.DecisionScope`).
+key, and the path serves only where the project holds no key.
 
 A decision is about a **pairing**, this rendering of this source, so each record
 carries both halves, computed by one definition every party uses:
 
-- `revision`: the revision of the translation it blesses
-  (`model.EditionRevision`), which covers inline codes and their attributes;
+- `revision`: the revision of the translation it blesses, which covers inline
+  codes and their attributes;
 - `basis`: the revision of the source wording it blessed that translation for;
 - `targetHash` and `contentHash`: the content hashes of the two halves, which
   an entry recorded before revisions carries alone.
 
-`WorkStore.Lookup` returns the decision for the source and translation a
-checkout holds. Different translations of a block have separate entries, and
+A lookup returns the decision for the source and translation a checkout holds. Different translations of a block have separate entries, and
 checkouts with identical source and translation share one decision whatever
 their branch. Each checkout keeps a derived view of its current pairings; a
 branch switch rebuilds the view and leaves the ledger as it is.
@@ -190,7 +188,7 @@ guidance, the term rules, the surface guidance and the slot limits
 ([C-02](c-02-coordinates-and-governance.md#what-governance-binds)) that apply
 at the block's governance point for its locale ([C-05](c-05-freshness.md)).
 Every translation producer stamps the same value on a target's origin, computed
-by one function (`core/profile.GovernanceContext`), so a decision and a
+by one function (`GovernanceContext`), so a decision and a
 produced target are compared against one definition of the context.
 
 A decision resolves the context where the decider is deciding and records it
@@ -215,11 +213,11 @@ one of the navigation questions of [C-06](c-06-retrieval.md#navigating-the-graph
 Every decision is a `decide` operation sent to the change service
 ([E-09](../engine/e-09-the-change-contract.md)), from the CLI, the desktop, MCP
 or a venue. An agent never records one: the service refuses a `decide` other
-than `prereview` from an agent as `not_permitted`. An agent's pre-review
-(`state.AIReview`) is an advisory score and findings, bound to the translation
+than `prereview` from an agent as `not_permitted`. An agent's pre-review is an
+advisory score and findings, bound to the translation
 it judged so an edit invalidates it, and it never moves a block on the ladder.
 
-Every write passes through one function, `state.Policy`, which receives the
+Every write passes through one function, the ledger's `Policy`, which receives the
 pairing, the actor, the origin and what applies there. The default records
 everything, so a single-person project's decisions are the person's. An actor
 class with narrower rights is a change in that one function, which is why actor
@@ -237,7 +235,7 @@ send. A venue identifies a pairing by revision alone. The details are in
 
 ### The shards are a view; the log is the record
 
-`Put` and `RecordEntry` are durable at once, with no publish step. The shards
+A recorded decision is durable at once, with no publish step. The shards
 under `.kapi/state/` hold one line per block, one shard per document, so an
 approval is a one-line diff and unrelated documents never conflict. They carry
 one checkout's view, written back when an import, a pull or a content-memory
@@ -262,8 +260,7 @@ cannot:
   ([C-10](c-10-redaction.md)) never round-trips through it for block state.
 
 The ledger, a checkout's view and the convergence model (the ladder types and
-rung helpers) are in `core/state` and `core/convergence`, so every surface
-agrees on the rungs. The orchestration that reads files stays with its IO.
+rung helpers) are framework packages, so every surface agrees on the rungs. The orchestration that reads files stays with its IO.
 
 ## Consequences
 
