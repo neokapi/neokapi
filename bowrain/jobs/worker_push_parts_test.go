@@ -79,14 +79,9 @@ func newPartsEnvGranting(t *testing.T, granted platauth.Permission) *partsEnv {
 	deps := &WorkerDeps{JobStore: js, ContentStore: cs, VoiceStore: voice, BlobStore: bs}
 	// newPartsEnv's author manages terms, so the review gate gives the
 	// terminology part effect.
-	all := func(context.Context, string, store.Pusher) (platauth.Permission, error) { return granted, nil }
-	manager := func(string) *termslog.Gate {
-		return &termslog.Gate{
-			Project:   all,
-			Workspace: func(context.Context, store.Pusher) (platauth.Permission, error) { return granted, nil },
-			Principals: func(_ context.Context, projectID string, by store.Pusher) (principal.Principal, error) {
-				return principal.Principal{Kind: principal.Person, UserID: by.UserID, ProjectID: projectID, Project: granted, Workspace: granted}, nil
-			},
+	manager := func(string) termslog.Principals {
+		return func(_ context.Context, projectID string, by store.Pusher) (principal.Principal, error) {
+			return principal.Principal{Kind: principal.Person, UserID: by.UserID, ProjectID: projectID, Project: granted, Workspace: granted}, nil
 		}
 	}
 	transition, err := NewPostgresPushTransition(t.Context(), db, cs, voice, ks, manager)
@@ -519,7 +514,7 @@ func TestPushParts_AClaimPushIsStampedWithTheClaim(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, store.Pusher{Claim: partsProject}, obj.PushedBy)
 
-	readable, err := termslog.ReadGated(ctx, e.cs, &termslog.Gate{Unguarded: true}, partsProject, "prj_parts")
+	readable, err := termslog.ReadGated(ctx, e.cs, &termslog.Gate{}, partsProject, "prj_parts")
 	require.NoError(t, err)
 	for _, a := range readable.Admitted {
 		assert.NotEqual(t, keep.ID, a.Op.ID, "the claim's keep takes effect")

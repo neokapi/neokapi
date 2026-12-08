@@ -53,7 +53,7 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresStore) {
 	}
 	opened, err := sqlterms.NewPostgresStoreFromDB(db, "harbour")
 	require.NoError(t, err)
-	return cs, opened.WithRecorder(&termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Permissions: rolePermissions, WorkspacePermissions: workspacePermissions, Principals: principalsFor(rolePermissions, workspacePermissions)})
+	return cs, opened.WithRecorder(&termslog.Log{WorkspaceID: "ws-harbour", Content: cs, Principals: principalsFor(rolePermissions, workspacePermissions)})
 }
 
 // rolePermissions gives "ann" every permission, "vi" the view permission
@@ -82,7 +82,7 @@ func workspacePermissions(_ context.Context, by platstore.Pusher) (platauth.Perm
 // principalsFor resolves a stamp to a principal holding what project
 // resolves on each project and ws on the workspace (termslog.Principals), as
 // bowrain/principal's resolver does from a member's roles.
-func principalsFor(project termslog.Permissions, ws termslog.WorkspacePermissions) termslog.Principals {
+func principalsFor(project func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error), ws func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error)) termslog.Principals {
 	return func(ctx context.Context, projectID string, by platstore.Pusher) (principal.Principal, error) {
 		p := principal.Principal{Kind: principal.Person, UserID: by.UserID, Tool: by.Tool, TokenID: by.TokenID, ProjectID: projectID}
 		if by.Tool != "" {

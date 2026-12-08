@@ -49,7 +49,9 @@ lack of permission except a viewer's write.
 another test calls. It checks that:
 
 - every governed operation in a project's log is named by a verdict from the
-  server's own segment, or is permitted to its effective principal at its reach;
+  server's own segment, or by an admitted marker and is then permitted to its
+  effective principal at its reach; one with neither stands as a suggestion,
+  and the server's gate must list it as one;
 - no pushed segment reads as the server's own;
 - every terms row and voice row a cell wrote traces to an admitted operation
   in some log, and every setting equals what the admitted operations fold to.
@@ -65,8 +67,10 @@ outcome is refused.
 Two drivers stand in for paths a client cannot reach directly. The push
 commit rows drain the queue through `env.drainAsDeployed`, which wires the
 worker with its review gate as the deployed worker runs. The pull row (L4)
-stores an unjudged operation with a direct `PutContextObjects` call and
-pulls it into a checkout.
+stores an operation with a direct `PutContextObjects` call, past admission,
+and pulls it into a checkout. No reader judges it, so its expected outcome is
+a suggestion whoever stored it (`Unjudged`): the checkout keeps it as one for
+want of an admitted marker.
 
 `TestAdmissionMatrix_Summary` logs the size of the matrix and the gaps by
 redesign PR.

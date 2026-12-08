@@ -56,7 +56,24 @@ CREATE TABLE IF NOT EXISTS workspace_sync_contact (
     at     TEXT NOT NULL,
     error  TEXT NOT NULL DEFAULT ''
 );`,
+}, {
+	Version:     2,
+	Description: "admitted markers read from a governing remote",
+	SQL: `
+CREATE TABLE IF NOT EXISTS workspace_sync_judgements (
+    remote TEXT NOT NULL,
+    name   TEXT NOT NULL,
+    PRIMARY KEY (remote, name)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS workspace_sync_admitted (
+    remote TEXT NOT NULL,
+    id     TEXT NOT NULL,
+    PRIMARY KEY (remote, id)
+) WITHOUT ROWID;`,
 }}
+
+// syncTables are the tables of the sync state, each keyed by Sync.rid.
+var syncTables = []string{"workspace_sync_known", "workspace_sync_segments", "workspace_sync_contact", "workspace_sync_judgements", "workspace_sync_admitted"}
 
 // SegmentOps bounds the operations one segment carries, so a push after a
 // long time offline writes several moderate files rather than one large one.
@@ -84,6 +101,15 @@ type Applier interface {
 	// InstallCheckpoint records a checkpoint file in the log, as of the
 	// operations the log holds now, so the next rebuild starts from it.
 	InstallCheckpoint(ctx context.Context, data []byte) error
+}
+
+// JudgedKinds is an Applier that names the operation kinds a governing
+// remote judges (Governed): the kinds that take effect from such a remote
+// only when an admitted marker names them. core/projector implements it. A
+// pull from a governing remote through an Applier that does not is refused,
+// so no judged operation takes effect for want of knowing it is judged.
+type JudgedKinds interface {
+	Judged(kind string) bool
 }
 
 // SyncOptions configures a Sync.
@@ -462,6 +488,13 @@ func (s *Sync) fetch(ctx context.Context, db *storage.DB) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A governing remote records an operation's admitted marker in the
+	// transaction that stores it, so the markers listed after the segments
+	// cover every segment listed.
+	admitted, err := s.fetchAdmitted(ctx, db)
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	rows, err := db.QueryContext(ctx, `SELECT name FROM workspace_sync_segments WHERE remote = ?`, s.rid)
 	if err != nil {
@@ -492,6 +525,9 @@ func (s *Sync) fetch(ctx context.Context, db *storage.DB) ([]string, error) {
 			return nil, fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
 		}
 		ops = s.fromRemote(ops)
+		if err := s.keepUnadmitted(ctx, db, name, ops, admitted); err != nil {
+			return nil, err
+		}
 		address, err := s.w.PutBlob(ctx, data)
 		if err != nil {
 			return nil, err
@@ -509,6 +545,145 @@ VALUES (?, ?, ?, ?, ?) ON CONFLICT(remote, name) DO NOTHING`, s.rid, name, pendi
 		}
 	}
 	return names, nil
+}
+
+// fetchAdmitted reads the admitted markers of a governing remote this
+// workspace has not read before, and returns every operation the remote has
+// marked admitted. A remote that does not govern what it holds has none: a
+// marker from it would be anyone's to write.
+func (s *Sync) fetchAdmitted(ctx context.Context, db *storage.DB) (func(id string) (bool, error), error) {
+	if !s.remote.Describe().Governed {
+		return nil, nil
+	}
+	if _, ok := s.applier.(JudgedKinds); !ok {
+		return nil, errors.New("workspace: a pull from a governing remote needs to know which operation kinds it judges")
+	}
+	names, err := s.remote.List(ctx, RemoteJudgedDir)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	rows, err := db.QueryContext(ctx, `SELECT name FROM workspace_sync_judgements WHERE remote = ?`, s.rid)
+	if err != nil {
+		return nil, fmt.Errorf("workspace: read sync state: %w", err)
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		seen[name] = true
+	}
+	_ = rows.Close()
+	for _, name := range names {
+		if seen[name] || !ValidJudgementName(name) {
+			continue
+		}
+		data, err := s.remote.Get(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		ids, err := DecodeJudgement(data)
+		if err != nil {
+			return nil, fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
+		}
+		if err := s.noteAdmitted(ctx, db, name, ids); err != nil {
+			return nil, err
+		}
+	}
+	return func(id string) (bool, error) {
+		var one int
+		err := db.QueryRowContext(ctx, `SELECT 1 FROM workspace_sync_admitted WHERE remote = ? AND id = ?`, s.rid, id).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("workspace: read sync state: %w", err)
+		}
+		return true, nil
+	}, nil
+}
+
+// noteAdmitted records one judgement object and the operations it marks.
+func (s *Sync) noteAdmitted(ctx context.Context, db *storage.DB, name string, ids []string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO workspace_sync_admitted (remote, id) VALUES (?, ?) ON CONFLICT DO NOTHING`, s.rid, id); err != nil {
+			return fmt.Errorf("workspace: record sync state: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO workspace_sync_judgements (remote, name) VALUES (?, ?) ON CONFLICT DO NOTHING`, s.rid, name); err != nil {
+		return fmt.Errorf("workspace: record sync state: %w", err)
+	}
+	return tx.Commit()
+}
+
+// unadmittedSuffix names the verdict a workspace keeps beside a segment of a
+// governing remote, for the judged operations no admitted marker names. The
+// name is no object of the layout, so no remote lists it.
+const unadmittedSuffix = "#unadmitted"
+
+// keepUnadmitted keeps each judged operation of a governing remote's segment
+// that no admitted marker names as a suggestion: it records, beside the
+// segment, a verdict demoting them, which every reader of the log applies
+// (Demoted). The verdict is this workspace's reading of the remote's markers
+// and never travels: it is noted as one the remote holds, so no push sends
+// it. Its id sorts just after the newest operation it names, so a verdict
+// the remote records later, reinstating one of them, sorts after it.
+func (s *Sync) keepUnadmitted(ctx context.Context, db *storage.DB, name string, ops []Op, admitted func(string) (bool, error)) error {
+	if admitted == nil {
+		return nil
+	}
+	judged := s.applier.(JudgedKinds)
+	var ids []string
+	var newest Op
+	for _, op := range ops {
+		if op.Kind == OpGateVerdict || !judged.Judged(op.Kind) {
+			continue
+		}
+		ok, err := admitted(op.ID)
+		if err != nil {
+			return err
+		}
+		if ok {
+			continue
+		}
+		ids = append(ids, op.ID)
+		if op.ID > newest.ID {
+			newest = op
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	verdict, err := GateVerdict(s.key, newest.At, ids)
+	if err != nil {
+		return err
+	}
+	verdict.ID = NewOpID(newest.At, newest.ID)
+	data, err := EncodeSegment([]Op{verdict})
+	if err != nil {
+		return err
+	}
+	address, err := s.w.PutBlob(ctx, data)
+	if err != nil {
+		return err
+	}
+	if err := s.noteKnown(ctx, db, []Op{verdict}); err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob)
+VALUES (?, ?, 1, 0, ?) ON CONFLICT(remote, name) DO NOTHING`, s.rid, name+unadmittedSuffix, address); err != nil {
+		return fmt.Errorf("workspace: record %s: %w", name+unadmittedSuffix, err)
+	}
+	return nil
 }
 
 // fromRemote returns the operations of a segment this workspace takes from
@@ -1122,7 +1297,7 @@ func (s *Sync) Forget(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, table := range []string{"workspace_sync_known", "workspace_sync_segments", "workspace_sync_contact"} {
+	for _, table := range syncTables {
 		if _, err := db.ExecContext(ctx, `DELETE FROM `+table+` WHERE remote = ?`, s.rid); err != nil {
 			return fmt.Errorf("workspace: forget sync state: %w", err)
 		}

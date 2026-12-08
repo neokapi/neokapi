@@ -10,9 +10,6 @@ var matrixGaps = map[string]matrixGap{
 	"L1.keep/unattributed/workspace/local":                  {prAdmit, "an empty actor becomes an unnamed person and the widening keep is established"},
 	"L2.term/unattributed/own-project/local":                {prAdmit, "a change set with no actor applies as a person's"},
 	"L3.projector/unattributed/own-project/local":           {prAdmit, "the projector writes with no principal and no judgement"},
-	"L4.pull/viewer/own-project/postgres":                   {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
-	"L4.pull/translator/own-project/postgres":               {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
-	"L4.pull/tool-token/own-project/postgres":               {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
 	"S4.governance/claim-token/own-project/postgres":        {prGovernance, "a claim token may not change the governance document, which is a row outside the log with no suggestion form until governance edits are log operations (#4084)"},
 	"S4.governance/tool-token/own-project/postgres":         {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
 	"S4.governance/tool-token/another-project/postgres":     {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
@@ -37,4 +34,4 @@ var matrixGaps = map[string]matrixGap{
 // matrixGapCeiling is the size of matrixGaps. It only falls
 // (TestAdmissionMatrix_GapListOnlyShrinks): raising it lists a failing cell
 // instead of fixing it, which is a loosened check.
-const matrixGapCeiling = 26
+const matrixGapCeiling = 23

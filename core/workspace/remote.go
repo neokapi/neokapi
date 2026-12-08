@@ -17,6 +17,10 @@ import (
 //	blobs/<sha256>                     payloads the operations name
 //	checkpoints/<op-id>.kpz            the projections as of one operation
 //
+// A remote that governs what it holds (RemoteDescriptor.Governed) also lists
+// its admitted markers, judged/<writer>/<op-id>.json (RemoteJudgedDir), which
+// no other remote holds and no push writes.
+//
 // <writer> is an id each workspace mints once (Workspace.WriterID), so a
 // machine only ever adds files under its own name and two machines never write
 // one object. Nothing is ever rewritten or deleted, and no lock is taken: a
@@ -27,6 +31,10 @@ const (
 	RemoteLogDir         = "log/"
 	RemoteBlobDir        = "blobs/"
 	RemoteCheckpointsDir = "checkpoints/"
+	// RemoteJudgedDir holds the admitted markers a remote that governs what
+	// it holds writes (RemoteDescriptor.Governed, Judgement). A workspace
+	// reads it from such a remote alone.
+	RemoteJudgedDir = "judged/"
 )
 
 // RemoteDescriptor is what a remote says about itself.
@@ -39,9 +47,12 @@ type RemoteDescriptor struct {
 	// what it knows about the remote by.
 	Location string
 	// Governed reports that the remote is a hosted venue that judges every
-	// operation pushed to it and records its verdicts (OpGateVerdict) itself,
-	// refusing one in a push. A workspace merges verdicts from such a remote
-	// alone; from any other, anyone who can write to it could forge one.
+	// operation pushed to it and records its verdicts (OpGateVerdict) and its
+	// admitted markers (RemoteJudgedDir) itself, refusing either in a push. A
+	// workspace merges verdicts from such a remote alone; from any other,
+	// anyone who can write to it could forge one. From such a remote, a
+	// judged operation takes effect only when an admitted marker names it
+	// (Sync).
 	Governed bool `json:",omitempty"`
 }
 
@@ -66,7 +77,8 @@ type Remote interface {
 	Describe() RemoteDescriptor
 
 	// List returns the names of the objects under a directory of the layout
-	// (RemoteLogDir, RemoteBlobDir, RemoteCheckpointsDir), sorted.
+	// (RemoteLogDir, RemoteBlobDir, RemoteCheckpointsDir), sorted. A remote
+	// that governs what it holds lists RemoteJudgedDir too.
 	List(ctx context.Context, dir string) ([]string, error)
 
 	// Get returns an object's bytes, and ErrNoObject for a name the remote
@@ -99,11 +111,19 @@ var (
 	segmentName    = regexp.MustCompile(`^log/[0-9a-z]{1,64}/[0-9a-hjkmnp-tv-z]{24}\.jsonl$`)
 	blobName       = regexp.MustCompile(`^blobs/[0-9a-f]{64}$`)
 	checkpointName = regexp.MustCompile(`^checkpoints/[0-9a-hjkmnp-tv-z]{24}\.kpz$`)
+	judgementName  = regexp.MustCompile(`^judged/[0-9a-z]{1,64}/[0-9a-hjkmnp-tv-z]{24}\.json$`)
 )
 
 // ValidObjectName reports whether name is a path the layout holds.
 func ValidObjectName(name string) bool {
 	return segmentName.MatchString(name) || blobName.MatchString(name) || checkpointName.MatchString(name)
+}
+
+// ValidJudgementName reports whether name is an admitted marker's path on a
+// governing remote (RemoteJudgedDir). It is no path of the layout every remote
+// keeps.
+func ValidJudgementName(name string) bool {
+	return judgementName.MatchString(name)
 }
 
 // checkObjectName refuses a name outside the layout, so no adapter is handed a

@@ -27,7 +27,6 @@ func authorityFixture(t *testing.T) (*bstore.PostgresStore, *sqlterms.PostgresSt
 	cs, tb := fixture(t)
 	rec := &termslog.Log{
 		WorkspaceID: "ws-harbour", Content: cs,
-		Permissions: authorityPermissions, WorkspacePermissions: workspacePermissions,
 		Principals: principalsFor(authorityPermissions, workspacePermissions),
 	}
 	return cs, tb.WithRecorder(rec), rec
@@ -48,7 +47,7 @@ func authorityPermissions(_ context.Context, projectID string, by platstore.Push
 }
 
 // authorityGate is authorityFixture's review gate.
-var authorityGate = &termslog.Gate{Project: authorityPermissions, Workspace: workspacePermissions}
+var authorityGate = admitRoles{Project: authorityPermissions, Workspace: workspacePermissions}
 
 // store puts one operation in a project's log as a segment named under writer
 // (with the pusher's id after it) and pushed by pushedBy, with id, as the

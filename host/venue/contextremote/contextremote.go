@@ -155,7 +155,7 @@ func (r *Remote) Describe() workspace.RemoteDescriptor {
 // List reads the names under one directory of the layout.
 func (r *Remote) List(ctx context.Context, dir string) ([]string, error) {
 	switch dir {
-	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir:
+	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir, workspace.RemoteJudgedDir:
 	default:
 		return nil, fmt.Errorf("bowrain: %q is not a directory of the context layout", dir)
 	}
@@ -169,7 +169,7 @@ func (r *Remote) List(ctx context.Context, dir string) ([]string, error) {
 	}
 	out := names[:0]
 	for _, name := range names {
-		if workspace.ValidObjectName(name) && strings.HasPrefix(name, dir) {
+		if (workspace.ValidObjectName(name) || workspace.ValidJudgementName(name)) && strings.HasPrefix(name, dir) {
 			out = append(out, name)
 		}
 	}
@@ -178,7 +178,7 @@ func (r *Remote) List(ctx context.Context, dir string) ([]string, error) {
 
 // Get reads one object, refusing one larger than a blob may be.
 func (r *Remote) Get(ctx context.Context, name string) ([]byte, error) {
-	if !workspace.ValidObjectName(name) {
+	if !workspace.ValidObjectName(name) && !workspace.ValidJudgementName(name) {
 		return nil, fmt.Errorf("bowrain: %q is not a name in the context layout", name)
 	}
 	c, err := r.bowrainClient()

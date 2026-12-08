@@ -31,6 +31,17 @@ func (p *Projector) Syncer() workspace.Applier { return syncer{p} }
 
 type syncer struct{ p *Projector }
 
+var _ workspace.JudgedKinds = syncer{}
+
+// Judged reports whether a governing remote judges operations of kind: a kind
+// the registry marks judged (contextop.KindRule.Judged). One such operation
+// a governing remote holds takes effect only when its admitted marker names
+// it (workspace.Sync).
+func (syncer) Judged(kind string) bool {
+	rule, err := contextop.RuleOf(kind)
+	return err == nil && rule.Judged()
+}
+
 // Apply catches the stores up with the log, or rebuilds them from it, and then
 // carries over the writes to editions the workspace home keeps that the merge
 // left divergent (RebaseWorkspace).

@@ -32,25 +32,13 @@ func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key w
 	return admission.ReadProjectLog(ctx, r, projectID, key)
 }
 
-// Gate is the review gate over a project's log: the one policy function
-// applied to each store write's attributed actor, with that member's
-// permission where the write lands.
-type Gate struct {
-	// Project resolves a member's permissions on a project.
-	Project Permissions
-	// Workspace resolves a member's permissions on the workspace, which a
-	// widening needs, since it lands in every project.
-	Workspace WorkspacePermissions
-	// Principals resolves the principal a write's stamp names, which
-	// admission judges a write by when its context carries none.
-	Principals Principals
-	// Unguarded is the gate of a server with no members to resolve
-	// permissions for (no auth store): the route that accepted a write is all
-	// the authority there is, so a person's write is admitted. A tool's
-	// write, and one no member pushed that the server did not write itself,
-	// are still refused.
-	Unguarded bool
-}
+// Gate applies what admission recorded to a project's log: each verdict the
+// server wrote and each admitted marker (ReadJudged). It judges nothing and
+// resolves no permission: admission judged every operation once, when the
+// server accepted it, by the principal that sent it (admission.Admit), and a
+// reader only applies that judgement. A later change of role therefore
+// changes nothing an earlier operation did.
+type Gate struct{}
 
 // gatedStore reports whether an operation of rule writes a store the gate
 // governs: a judged kind outside the context ledger (terms, voice profiles,
@@ -71,15 +59,15 @@ func gated(kind string) bool {
 // read from anywhere but the server's own segment, take no effect. Other
 // operations pass as they are.
 //
-// The gate judges an operation once, when the server accepts it, and records
-// the judgement (ReadJudged) and each refusal as a verdict (admission.Admit).
-// Admit reads those records and resolves no permission, so a later change of
-// role never changes what an earlier operation did. It fails closed: a
-// governed operation takes effect only once a judgement names it and no
-// verdict does, wherever it was stored and whoever stored it. The server's
-// mark on a segment grants nothing beyond the closed set of system writes
-// (admission.SystemWrite); a governed operation no member pushed takes effect
-// nowhere.
+// Admission judges an operation once, when the server accepts it, and
+// records an admitted marker (ReadJudged) or a verdict (admission.Admit).
+// Admit applies those records and resolves no permission, so a later change
+// of role never changes what an earlier operation did. It fails closed: a
+// governed operation takes effect only once a marker names it and no verdict
+// demotes it, wherever it was stored and whoever stored it. The server's mark
+// on a segment grants nothing beyond the closed set of system writes
+// (admission.SystemWrite). A checkout pulling the log applies the same
+// records the same way (workspace.Sync).
 func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry, suggestions []workspace.Op) {
 	var verdicts []workspace.Op
 	for _, e := range entries {
@@ -104,7 +92,9 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 		if e.PushedBy.Server && !admission.SystemWrite(e) {
 			continue
 		}
-		refused := demoted[e.Op.ID] || (!judged[e.Op.ID] && (unattributed(e) || needsJudgement(e)))
+		// A governed operation takes effect only once its admitted marker
+		// names it and no verdict demotes it, whoever stored it.
+		refused := demoted[e.Op.ID] || (Governed(e.Op) && !judged[e.Op.ID])
 		if !gated(e.Op.Kind) {
 			if !refused {
 				admitted = append(admitted, e)
@@ -135,39 +125,6 @@ func (g *Gate) Admit(entries []Entry, judged map[string]bool) (admitted []Entry,
 		suggestions = append(suggestions, op)
 	}
 	return admitted, suggestions
-}
-
-// unattributed reports a governed operation (a store write or a governed
-// context operation) no member pushed: a claim token's push, one stored
-// before pushes were stamped, or one the server stored on its own account. It
-// takes effect only through a judgement admission recorded for it.
-func unattributed(e Entry) bool {
-	return Governed(e.Op) && e.PushedBy.UserID == ""
-}
-
-// admits decides one store write. An operation no member pushed is refused,
-// the server's own included: no store write is a system write.
-func (g *Gate) admits(e Entry, rule contextop.KindRule, perm, wsPerm permissionFunc) (bool, error) {
-	if e.PushedBy.UserID == "" {
-		return false, nil
-	}
-	actor := contextop.Actor{Kind: contextop.ActorPerson, Name: e.PushedBy.UserID}
-	if e.PushedBy.Tool != "" {
-		actor = contextop.Actor{Kind: contextop.ActorTool, Name: e.PushedBy.Tool, OnBehalfOf: e.PushedBy.UserID}
-	}
-	// A store write is a direct edit; one that lands in every project
-	// widens too.
-	if contextop.PersonDecides(contextop.Transition{Actor: actor, Kind: contextop.KindEdit, Widening: rule.Reach == contextop.ReachWorkspace}) != nil {
-		return false, nil
-	}
-	if e.PushedBy.UserID == "" {
-		return false, nil
-	}
-	need, ok := NeedPermission(rule.Need)
-	if !ok {
-		return false, nil
-	}
-	return reachPermission(rule, perm, wsPerm)(e.PushedBy, need)
 }
 
 // resolves names the suggestion an operation keeps or drops.

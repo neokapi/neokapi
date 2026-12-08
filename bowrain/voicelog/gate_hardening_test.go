@@ -12,7 +12,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/voicelog"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
@@ -43,7 +42,7 @@ func (r *roles) project(_ context.Context, projectID string, by platstore.Pusher
 
 // acceptVoice stores a voice.write of project key pushed by member, judged by
 // g on the same transaction, as the server accepts a push.
-func acceptVoice(t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, projectID string, key workspace.ProjectKey, member string, put ...*coreprofile.VoiceProfile) workspace.Op {
+func acceptVoice(t *testing.T, cs *bstore.PostgresStore, g admitRoles, projectID string, key workspace.ProjectKey, member string, put ...*coreprofile.VoiceProfile) workspace.Op {
 	t.Helper()
 	op, err := projector.VoiceWrite(key, time.Now(), projector.Origin{}, put, nil)
 	require.NoError(t, err)
@@ -62,8 +61,8 @@ func TestGate_AVoiceWriteIsJudgedOnceWhenAccepted(t *testing.T) {
 	cs, vs, _ := fixture(t)
 	ctx := t.Context()
 	r := &roles{perm: map[string]platauth.Permission{"mo": platauth.PermAll, "tr": platauth.PermViewContent | platauth.PermTranslate}}
-	g := &termslog.Gate{Project: r.project}
-	l := &voicelog.Log{WorkspaceID: ws, Content: cs, Gate: g}
+	g := admitRoles{Project: r.project}
+	l := &voicelog.Log{WorkspaceID: ws, Content: cs}
 
 	acceptVoice(t, cs, g, "p-a", keyA, "mo", house("Plain."))
 	acceptVoice(t, cs, g, "p-a", keyA, "tr", house("Shouty!"))
@@ -84,8 +83,8 @@ func TestGate_AVoiceWriteNeedsEveryBoundProjectOnAcceptance(t *testing.T) {
 	cs, vs, _ := fixture(t)
 	ctx := t.Context()
 	r := &roles{perm: map[string]platauth.Permission{"ann": platauth.PermAll, "p-a/pa": platauth.PermAll}}
-	g := &termslog.Gate{Project: r.project}
-	l := &voicelog.Log{WorkspaceID: ws, Content: cs, Gate: g}
+	g := admitRoles{Project: r.project}
+	l := &voicelog.Log{WorkspaceID: ws, Content: cs}
 
 	acceptVoice(t, cs, g, "p-a", keyA, "ann", house("Plain."))
 	pas := acceptVoice(t, cs, g, "p-a", keyA, "pa", house("Loud."))
