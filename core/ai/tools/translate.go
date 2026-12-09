@@ -167,6 +167,7 @@ func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, s
 		} else {
 			v.SetTargetText(t.targetLocale, stored.TargetText())
 		}
+		t.carrySpanFacts(v)
 		v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.aiOrigin(ctx, block.UnitKey()))
 		return nil
 	})
@@ -902,10 +903,10 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 		sourceText = model.RunsText(sourceRuns)
 	}
 	if model.HasStructuredRuns(sourceRuns) {
-		return t.leaveRepeated(v, t.translateStructured(v, sourceRuns, keep))
+		return t.leaveRepeated(v, t.carried(v, t.translateStructured(v, sourceRuns, keep)))
 	}
 	if model.RunsHaveInlineCodes(sourceRuns) {
-		return t.leaveRepeated(v, t.translateWithInlineCodes(v, sourceRuns, keep))
+		return t.leaveRepeated(v, t.carried(v, t.translateWithInlineCodes(v, sourceRuns, keep)))
 	}
 
 	text, resp, err := t.translatePlain(v, sourceText, keep)
@@ -913,6 +914,7 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 		return t.leaveRepeated(v, err)
 	}
 	v.SetTargetText(t.targetLocale, text)
+	t.carrySpanFacts(v)
 	t.annotateTranslation(v.Context(), v, resp)
 
 	t.emitProgress(true, "")
@@ -1921,6 +1923,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 			} else {
 				ev.SetTargetText(t.targetLocale, text)
 			}
+			t.carrySpanFacts(ev)
 			t.annotateTranslation(ctx, ev, &aiprovider.TranslateResponse{
 				Translation: text,
 				Confidence:  0.85,
@@ -1957,4 +1960,44 @@ func (t *AITranslateTool) maskFor(v tool.VariantView) ([]model.Run, blockMask) {
 	}
 	runs, m.spans = maskKeptSpans(runs, kept)
 	return runs, m
+}
+
+// carried records the span facts on the translation a path just wrote, when
+// it wrote one.
+func (t *AITranslateTool) carried(v tool.VariantView, err error) error {
+	if err == nil {
+		t.carrySpanFacts(v)
+	}
+	return err
+}
+
+// carrySpanFacts records on the block's new translation the span facts of
+// its source that it can locate there (model.Block.CarriedSpanFacts), so a
+// check, an editor or a review pane finds the span in the translation rather
+// than searching for the source's words. A block with no span facts, whose
+// translation carried none, is left as it is.
+func (t *AITranslateTool) carrySpanFacts(v tool.VariantView) {
+	language, role := v.OverlaySpans(model.OverlayLanguage), v.OverlaySpans(model.OverlayRole)
+	key := model.Variant(t.targetLocale)
+	had := map[model.OverlayType]bool{}
+	for _, o := range v.Overlays() {
+		if o.Edition == key && (o.Type == model.OverlayLanguage || o.Type == model.OverlayRole) {
+			had[o.Type] = true
+		}
+	}
+	if len(language)+len(role) == 0 && len(had) == 0 {
+		return
+	}
+	scratch := model.NewRunsBlock(v.ID(), v.SourceRuns())
+	scratch.Overlays = []model.Overlay{{Type: model.OverlayLanguage, Spans: language}, {Type: model.OverlayRole, Spans: role}}
+	scratch.SetTargetRuns(t.targetLocale, v.TargetRuns(t.targetLocale))
+	carriedLanguage, carriedRole := scratch.CarriedSpanFacts(t.targetLocale)
+	for _, o := range []model.Overlay{
+		{Type: model.OverlayLanguage, Edition: key, Spans: carriedLanguage},
+		{Type: model.OverlayRole, Edition: key, Spans: carriedRole},
+	} {
+		if len(o.Spans) > 0 || had[o.Type] {
+			v.SetOverlay(o)
+		}
+	}
 }
