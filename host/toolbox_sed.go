@@ -446,7 +446,7 @@ func (r *sedRun) toStdout(ctx context.Context, file string) error {
 // written then.
 func (r *sedRun) apply(ctx context.Context, e sedEdit, mode change.Mode) error {
 	set := change.Set{Schema: change.SchemaID, Mode: mode, Gate: change.GateEnforce, Ops: e.ops}
-	res, err := e.svc.Apply(ctx, set, r.actor)
+	res, err := e.svc.Apply(WithChangeActor(ctx, r.actor), set, r.actor)
 	if err != nil {
 		return err
 	}

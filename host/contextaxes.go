@@ -19,17 +19,18 @@ import (
 // workspace on this machine therefore builds its ledger here, and they all
 // fold the log the same way.
 
-// contextLedger is the workspace's ledger under the shared policy, with each
-// project's axes typed from the recipe of a checkout this machine knows.
+// contextLedger is the workspace's ledger, with each project's axes typed
+// from the recipe of a checkout this machine knows. Its log admits every
+// append (AdmittedLog), so the ledger itself decides only a withdrawal.
 func (a *App) contextLedger(ctx context.Context, ws *workspace.Workspace) *contextop.Ledger {
-	return contextop.NewLedger(ws, contextop.PersonDecides).WithAxes(a.projectAxes(ctx, ws, "", nil))
+	return contextop.NewLedger(a.AdmittedLog(ws), contextop.AdmissionDecides).WithAxes(a.projectAxes(ctx, ws, "", nil))
 }
 
 // contextLedgerAt is contextLedger for a session that has loaded one project's
 // recipe already: that project's axes come from it, and the rest from the
 // registry.
 func (a *App) contextLedgerAt(ctx context.Context, ws *workspace.Workspace, key workspace.ProjectKey, proj *project.KapiProject) *contextop.Ledger {
-	return contextop.NewLedger(ws, contextop.PersonDecides).WithAxes(a.projectAxes(ctx, ws, key, proj))
+	return contextop.NewLedger(a.AdmittedLog(ws), contextop.AdmissionDecides).WithAxes(a.projectAxes(ctx, ws, key, proj))
 }
 
 // projectAxes resolves a project's axis space from the first of its checkouts

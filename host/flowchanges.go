@@ -833,7 +833,8 @@ func (doc *flowDoc) applyAgain(ctx context.Context, moved error) error {
 	if len(ops) == 0 {
 		return nil
 	}
-	res, err := doc.svc.Apply(ctx, change.Set{Gate: change.GateReport, Ops: ops}, flowActor(doc.d.Flow))
+	actor := flowActor(doc.d.Flow)
+	res, err := doc.svc.Apply(WithChangeActor(ctx, actor), change.Set{Gate: change.GateReport, Ops: ops}, actor)
 	if err != nil {
 		return fmt.Errorf("%w; applying the run's changes again: %w", moved, err)
 	}

@@ -276,12 +276,13 @@ and returns a Promise of a JSON string.
   acts in the project discovery finds from the engine's working directory, as a
   command given no `-p` does, and outside any project a document is a path
   under that directory. `actor`, which only an apply takes, is
-  `{kind, name, session}` with `kind` either `person` or `agent`. Without
+  `{kind, name, session}` with `kind` one of `person`, `agent` or `tool`. Without
   one, the sender is the one `kapi apply` records in the same environment: a
   person, unless `KAPI_ACTOR` or an agent host's marker sets another sender. An
-  agent's term, memory and recipe operations, its decisions other than a
-  pre-review (`prereview`), an `if_match` of `*` and the `report` gate are
-  refused as `not_permitted`, as they are over MCP.
+  agent's or a tool's term is recorded as a suggestion that a person keeps. Its
+  memory and recipe operations, its decisions other than a pre-review
+  (`prereview`), an `if_match` of `*` and the `report` gate are refused as
+  `not_permitted`, as they are over MCP.
 - **One service.** The calls build the change service through
   `host.ReadChangesJSON`, `host.ApplyChangesJSON` and
   `host.DescribeChangesJSON`, from the same function the MCP edit tools use

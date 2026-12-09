@@ -116,7 +116,8 @@ type Op struct {
 
 // Expect is what a conditional record checks before it appends: that the
 // last operation this log received on one subject of one project is still
-// the one the writer read.
+// the one the writer read. An empty Subject names the project's whole log:
+// no operation of the project was appended since the writer read it.
 type Expect struct {
 	Project ProjectKey
 	Subject string
@@ -136,7 +137,11 @@ type HeadMovedError struct {
 }
 
 func (e *HeadMovedError) Error() string {
-	return fmt.Sprintf("workspace: %s moved since it was read (its head is at %d, not %d)", e.Subject, e.Now, e.Expected)
+	what := e.Subject
+	if what == "" {
+		what = "the log of " + string(e.Project)
+	}
+	return fmt.Sprintf("workspace: %s moved since it was read (its head is at %d, not %d)", what, e.Now, e.Expected)
 }
 
 // Is reports ErrHeadMoved.
@@ -239,7 +244,8 @@ type Backend interface {
 
 	// SubjectHead returns the local position of the last operation on one
 	// subject of one project, zero when no operation names it: the head a
-	// writer reads before it stages a write it records with RecordIf.
+	// writer reads before it stages a write it records with RecordIf. An
+	// empty subject asks for the head of the project's whole log.
 	SubjectHead(ctx context.Context, project ProjectKey, subject string) (int64, error)
 
 	// Since returns up to limit operations this log received after the local

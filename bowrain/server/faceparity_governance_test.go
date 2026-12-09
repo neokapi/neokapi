@@ -41,6 +41,7 @@ func TestFaceParity_ServerGovernanceMatchesTheCheckout(t *testing.T) {
 	ctx := t.Context()
 
 	a := &host.App{}
+	a.ActAs(host.TestPerson)
 	a.InitRegistries()
 	t.Cleanup(a.Shutdown)
 	cmd := host.NewEnvCommand(ctx, "parity")

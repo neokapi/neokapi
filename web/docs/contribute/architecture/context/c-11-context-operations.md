@@ -171,8 +171,10 @@ pulls see it through one code path. Keeping a word rule writes a concept, marked
 advisory when the rule is; dropping it deletes that term and leaves the
 concept's other terms. Dropping a voice-profile `edit` restores the profile,
 provided nothing has written it since. `kapi apply` records an established
-`edit` for each operation it applies, and the policy refuses a term,
-content-memory or recipe entry from an agent.
+`edit` for each operation a person applies. An agent's or a tool's term is
+recorded as an `edit` that admission keeps as a suggestion, and the store is
+left alone until a person keeps it. Its content-memory or recipe entry is
+refused, because neither has a suggestion form.
 
 A note states no rule, so keeping one writes no store. Every answer and rules
 file whose point the note covers lists it under **Established notes**
@@ -282,8 +284,8 @@ the session that recorded it. Only a tool records evidence and establishments,
 because an agent's statement is a suggestion and never evidence for one. Any
 actor may record a check run. Everything else belongs to a person.
 
-Widening is a property of the `Transition` rather than of the verb, so a `keep`
-naming the workspace is refused to an agent as a `widen` is. Two sessions of one
+Widening is a property of the `Transition` rather than of the verb, so an
+agent's `keep` naming the workspace is a suggestion, as its `widen` is. Two sessions of one
 agent are two parties. Every writer goes through the function, a hosted venue's
 ledger included, so a wider agent role is a change here rather than at each call
 site.
@@ -358,6 +360,55 @@ are not yet folded from its projects' logs takes effect as it stands or not
 at all, so only a person who holds the store's permission makes one there. A
 settings write its author may not make is a suggestion as well; a pinned
 collection, which governs nothing, belongs to the members who pin.
+
+A checkout runs the same `Admit` on its own log (`host.AdmittedLog`). Every
+append the context ledger or the projector makes is judged by the actor the
+surface names: the actor a context operation carries, else the one the call
+names (`contextop.WithActor`), else the command's actor. A checkout has no
+member roles, so the principal holds every permission there
+(`contextop.LocalAuthority`) and the judgement comes down to `PersonDecides`.
+A person's write takes effect. An agent's or a tool's governed write stands
+as a suggestion, named by a verdict the checkout records beside it, which
+never leaves the machine (`projector.LocalKinds`). A write that names nobody,
+an actor with no kind or a person with no name, is refused; a command names
+its person by their version-control identity, or by their account on the
+machine. The store writes that carry out a decision the log already judged,
+landing a kept rule or taking out one that no longer binds, follow from that
+decision and are recorded without a second judgement. The write is
+conditional on the project's log not having moved since admission read it,
+and is judged again when it has. Each store write records the actor it was
+admitted as (`projector.Attribute`), as a context operation records its
+author.
+
+A checkout that shares its context through a remote that does not govern
+what it holds (a directory, a git ref, a bucket, an imported bundle) pushes
+its writes without its verdicts, and merges no verdict it pulls from one. It
+judges what it pulls instead (`workspace.SyncOptions.Judge`,
+`projector.JudgePulled`): each operation it does not yet hold, by the actor
+the operation records, through `contextop.Judge` with the checkout's own
+principal (`contextop.LocalPrincipal`). A person's write takes effect. An
+agent's or a tool's governed write stands as a suggestion, as it did where it
+was recorded, and so does a governed write that names nobody, one that
+admission would refuse, and one of a kind the registry does not list. A store
+write that carries out a decision is judged by its actor too: the cause it
+names and the id it carries are what its writer declared, so only a person's
+such write takes effect, and a rule an agent's session settled stands
+established in the pulling checkout's log without reaching its stores until a
+person keeps it. Every operation
+whose id the log does not hold is judged, including one that would replace a
+held operation at the same content address. The checkout records a verdict
+naming the suggestions in the same append as the merge, and it stays on the
+machine. A first pull from such a remote replays the log and installs none of
+its checkpoints, which hold stores no judgement read. A sync with such a
+remote and no judge pulls nothing.
+
+Such a remote authenticates nobody. The actor an operation records is what
+its writer declared, so anyone who can write to the remote can record
+operations as a person, and they take effect on every checkout that pulls
+them. The judgement keeps an honest checkout's agent and tool writes as
+suggestions on its peers; governance against a writer who misstates the
+actor holds only on a governed remote, which judges each push by the
+member who made it.
 
 ### Governance writes
 
@@ -608,8 +659,8 @@ log, and its projector folds again when a verdict names a write it had
 applied, so a refused keep reads as a suggestion on the checkout that made
 it. A push carrying a verdict is refused, the venue reads one only from its
 own segment, and a workspace merges one only from a remote that reports itself
-`Governed`. A checkout that shares its context any other way never receives
-one.
+`Governed`. A checkout that shares its context any other way judges what it
+pulls itself (see above).
 
 An operation is attributed to the member who pushed the copy the venue
 accepted first, and a governed operation with no member behind it takes

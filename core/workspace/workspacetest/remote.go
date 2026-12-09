@@ -42,7 +42,7 @@ func RunRemoteConformance(t *testing.T, newRemote RemoteFactory) {
 		{"operations that stay here never travel", localKindsStay},
 		{"an interrupted push is not written twice", interruptedPushIsNotRepeated},
 		{"an operation older than the applied ones asks for a rebuild", olderOperationRebuilds},
-		{"a first pull starts from the newest checkpoint", firstPullUsesCheckpoint},
+		{"a first pull starts from the newest checkpoint of a governed remote", firstPullUsesCheckpoint},
 		{"a forgotten project pulls its context again", forgottenProjectPullsAgain},
 	}
 	for _, tc := range cases {
@@ -206,7 +206,7 @@ func forgottenProjectPullsAgain(t *testing.T, open func(t *testing.T) workspace.
 	w := newTestWorkspace(t)
 	_, err := w.Record(ctx, workspace.Op{Project: "prj", Kind: "terms.write", Payload: []byte(`{"a":1}`)})
 	require.NoError(t, err)
-	first := w.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds})
+	first := w.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing})
 	pushed, err := first.Push(ctx)
 	require.NoError(t, err)
 	require.Equal(t, 1, pushed.Pushed)
@@ -216,7 +216,7 @@ func forgottenProjectPullsAgain(t *testing.T, open func(t *testing.T) workspace.
 	require.NoError(t, err)
 
 	app := &testApplier{}
-	again := w.NewSync(openRemote(t, open), "prj", app, workspace.SyncOptions{LocalKinds: testLocalKinds})
+	again := w.NewSync(openRemote(t, open), "prj", app, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing})
 	st, err := again.Status(ctx)
 	require.NoError(t, err)
 	assert.Zero(t, st.ToPush, "the operations of the forgotten context are not pushed")
@@ -287,6 +287,13 @@ func (a *testApplier) InstallCheckpoint(_ context.Context, data []byte) error {
 
 var testLocalKinds = []string{workspace.OpRegisterProject, "rules.write", "checkpoint.write"}
 
+// judgeNothing is the judge of a conformance run, whose operations are
+// transport fixtures no admission reads: it demotes none of them. What a
+// checkout's judge decides is core/projector's to test (JudgePulled).
+func judgeNothing(context.Context, *workspace.Workspace, []workspace.Op) ([]string, error) {
+	return nil, nil
+}
+
 func newTestWorkspace(t *testing.T) *workspace.Workspace {
 	w, err := workspace.OpenLocal(t.Context(), t.TempDir())
 	require.NoError(t, err)
@@ -310,8 +317,8 @@ func pushedLogPulls(t *testing.T, open func(t *testing.T) workspace.Remote) {
 	require.NoError(t, err)
 
 	appA, appB := &testApplier{}, &testApplier{}
-	syncA := a.NewSync(openRemote(t, open), "prj", appA, workspace.SyncOptions{LocalKinds: testLocalKinds})
-	syncB := b.NewSync(openRemote(t, open), "prj", appB, workspace.SyncOptions{LocalKinds: testLocalKinds})
+	syncA := a.NewSync(openRemote(t, open), "prj", appA, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing})
+	syncB := b.NewSync(openRemote(t, open), "prj", appB, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing})
 
 	st, err := syncA.Status(ctx)
 	require.NoError(t, err)
@@ -380,12 +387,12 @@ func localKindsStay(t *testing.T, open func(t *testing.T) workspace.Remote) {
 		workspace.Op{Project: "prj", Kind: "rules.write", Payload: []byte(`{}`)},
 		workspace.Op{Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)})
 	require.NoError(t, err)
-	syncA := a.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds})
+	syncA := a.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing})
 	pushed, err := syncA.Push(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, pushed.Pushed, "the registration and the widened rule stay here")
 
-	syncB := b.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds})
+	syncB := b.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing})
 	_, err = syncB.Pull(ctx)
 	require.NoError(t, err)
 	held, err := b.Select(ctx, workspace.OpQuery{Project: "prj"})
@@ -399,7 +406,7 @@ func interruptedPushIsNotRepeated(t *testing.T, open func(t *testing.T) workspac
 	_, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)})
 	require.NoError(t, err)
 	remote := openRemote(t, open)
-	s := a.NewSync(remote, "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds})
+	s := a.NewSync(remote, "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing})
 	_, err = s.Push(ctx)
 	require.NoError(t, err)
 	// The segment landed and the workspace lost its record of it.
@@ -423,10 +430,10 @@ func olderOperationRebuilds(t *testing.T, open func(t *testing.T) workspace.Remo
 	require.NoError(t, err)
 	_, err = b.Record(ctx, workspace.Op{Project: "prj", Kind: "context.observe", Payload: []byte(`{}`)})
 	require.NoError(t, err)
-	_, err = a.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds}).Push(ctx)
+	_, err = a.NewSync(openRemote(t, open), "prj", &testApplier{}, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing}).Push(ctx)
 	require.NoError(t, err)
 	app := &testApplier{}
-	pulled, err := b.NewSync(openRemote(t, open), "prj", app, workspace.SyncOptions{LocalKinds: testLocalKinds}).Pull(ctx)
+	pulled, err := b.NewSync(openRemote(t, open), "prj", app, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing}).Pull(ctx)
 	require.NoError(t, err)
 	assert.True(t, pulled.Rebuilt, "an operation that sorts before one applied here is replayed in id order")
 	assert.Equal(t, 1, app.rebuilds)
@@ -441,23 +448,31 @@ func firstPullUsesCheckpoint(t *testing.T, open func(t *testing.T) workspace.Rem
 	require.NoError(t, err)
 	appA := &testApplier{through: recorded[1].ID}
 	pushed, err := a.NewSync(openRemote(t, open), "prj", appA,
-		workspace.SyncOptions{LocalKinds: testLocalKinds, CheckpointEvery: 2}).Push(ctx)
+		workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing, CheckpointEvery: 2}).Push(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, recorded[1].ID, pushed.Checkpoint, "a remote that gained enough operations gets a checkpoint")
 
 	later, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "context.edit", Payload: []byte(noteEdit)})
 	require.NoError(t, err)
 	pushed, err = a.NewSync(openRemote(t, open), "prj", appA,
-		workspace.SyncOptions{LocalKinds: testLocalKinds, CheckpointEvery: 2}).Push(ctx)
+		workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing, CheckpointEvery: 2}).Push(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, pushed.Checkpoint, "one operation since the checkpoint is not enough for another")
 
 	appB := &testApplier{}
-	pulled, err := b.NewSync(openRemote(t, open), "prj", appB, workspace.SyncOptions{LocalKinds: testLocalKinds}).Pull(ctx)
+	remote := openRemote(t, open)
+	pulled, err := b.NewSync(remote, "prj", appB, workspace.SyncOptions{LocalKinds: testLocalKinds, Judge: judgeNothing}).Pull(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, recorded[1].ID, pulled.Checkpoint)
-	assert.Len(t, appB.installed, 1)
-	assert.Equal(t, 1, appB.rebuilds, "the stores are rebuilt from the checkpoint and what came after")
+	if remote.Describe().Governed {
+		assert.Equal(t, recorded[1].ID, pulled.Checkpoint)
+		assert.Len(t, appB.installed, 1)
+	} else {
+		// A checkpoint is stores no judgement here read: from a remote
+		// that does not govern what it holds, the pull replays the log.
+		assert.Empty(t, pulled.Checkpoint, "an ungoverned remote's checkpoint is not installed")
+		assert.Empty(t, appB.installed)
+	}
+	assert.Equal(t, 1, appB.rebuilds, "the stores are rebuilt from the checkpoint, if any, and what came after")
 	assert.Equal(t, 3, pulled.Merged, "the history travels with the checkpoint")
 	held, err := b.Select(ctx, workspace.OpQuery{Project: "prj"})
 	require.NoError(t, err)

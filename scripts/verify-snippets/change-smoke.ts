@@ -184,9 +184,9 @@ const agentTerm = await rt.apply(
   { ...project, actor: { kind: "agent", name: "lab-agent" } },
 );
 ok(
-  "an agent's term is refused: writing a term is a person's",
-  agentTerm.status === "refused" && agentTerm.ops[0]?.error?.code === "not_permitted",
-  JSON.stringify(agentTerm.ops[0]?.error),
+  "an agent's term is recorded as a suggestion: writing a term is a person's",
+  agentTerm.status === "applied" && agentTerm.ops[0]?.status === "applied",
+  JSON.stringify(agentTerm.ops[0]),
 );
 
 // ── 7. Outside a project: a path under the working directory, no record ─────

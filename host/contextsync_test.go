@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -257,4 +259,83 @@ func TestSyncLine(t *testing.T) {
 			assert.Equal(t, tt.want, SyncLine(&tt.st))
 		})
 	}
+}
+
+// TestAnAgentsDecisionsTravelAsSuggestions syncs one checkout's agent writes
+// through a remote that does not govern what it holds (a git ref). The
+// checkout that recorded them kept its verdicts to itself, so the second
+// checkout judges each write by the actor it records: the agent's term and
+// its keep of a rule fold there as suggestions that change nothing, and a
+// person's keep of the same rule folds as admitted.
+func TestAnAgentsDecisionsTravelAsSuggestions(t *testing.T) {
+	first, second, _ := sharedGitProject(t)
+	ctx := t.Context()
+	appA, _ := contextOpsApp(t)
+	appB, _ := contextOpsApp(t)
+
+	proposed := proposeUtilise(t, appA, first, person)
+	kept, err := appA.KeepContextOperation(ctx, ContextKeepRequest{Actor: agentIn("s-sync"), Project: recipeOf(first), ID: proposed.ID})
+	require.NoError(t, err)
+	require.True(t, kept.Demoted, "the agent's keep is a suggestion where it was recorded")
+	agent := map[string]any{"actor": map[string]any{"kind": "agent", "name": "claude", "session": "s-sync"}}
+	term := map[string]any{"ops": []any{map[string]any{"op": "term", "action": "upsert", "term": "handbook", "locale": "en"}}}
+	out, err := appA.ApplyChangesJSON(ctx, "browser", asJSON(t, term), callOptions(t, recipeOf(first), agent))
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, resultJSON(t, out).Status, "%s", out)
+
+	_, err = appA.PushProjectContext(ctx, recipeOf(first))
+	require.NoError(t, err)
+	_, err = appB.PullProjectContext(ctx, recipeOf(second))
+	require.NoError(t, err)
+
+	statuses := func(app *App, root string) map[string]ContextOperation {
+		t.Helper()
+		log, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root)})
+		require.NoError(t, err)
+		out := map[string]ContextOperation{}
+		for _, op := range log.Operations {
+			out[op.ID] = op
+		}
+		return out
+	}
+	onB := statuses(appB, second)
+	require.Contains(t, onB, kept.ID)
+	assert.True(t, onB[kept.ID].Demoted, "the agent's keep folds as a suggestion on the second checkout")
+	assert.Equal(t, contextop.StatusSuggested, onB[proposed.ID].Status, "the rule the agent kept is still a suggestion there")
+	var edit *ContextOperation
+	for _, op := range onB {
+		if op.Kind == contextop.KindEdit && op.Actor.Kind == contextop.ActorAgent {
+			edit = &op
+		}
+	}
+	require.NotNil(t, edit, "the agent's term travelled")
+	assert.Equal(t, contextop.StatusSuggested, edit.Status, "the agent's term folds as a suggestion on the second checkout")
+	for _, d := range vocabularyFindings(checkWith(t, appB, second)) {
+		assert.False(t, d.Fails, "a suggestion fails nothing: %s", d.Message)
+	}
+
+	dbA, err := appA.ProjectDB(ctx, first)
+	require.NoError(t, err)
+	dbB, err := appB.ProjectDB(ctx, second)
+	require.NoError(t, err)
+	rowsB := projectionRows(t, appB, dbB)
+	assert.Empty(t, rowsB["tb_concepts"], "neither the agent's term nor its keep reached the second checkout's terms store")
+	assert.Equal(t, projectionRows(t, appA, dbA), rowsB, "both checkouts hold the same stores")
+
+	// A person's keep of the same rule takes effect on both.
+	_, err = appA.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: recipeOf(first), ID: proposed.ID})
+	require.NoError(t, err)
+	_, err = appA.PushProjectContext(ctx, recipeOf(first))
+	require.NoError(t, err)
+	_, err = appB.PullProjectContext(ctx, recipeOf(second))
+	require.NoError(t, err)
+	assert.Equal(t, contextop.StatusEstablished, statuses(appB, second)[proposed.ID].Status, "the person's keep folds as admitted")
+	binds := false
+	for _, d := range vocabularyFindings(checkWith(t, appB, second)) {
+		binds = binds || d.Fails
+	}
+	assert.True(t, binds, "the kept rule binds on the second checkout")
+	rowsB = projectionRows(t, appB, dbB)
+	assert.NotEmpty(t, rowsB["tb_concepts"], "the person's keep landed the rule in the second checkout's terms store")
+	assert.Equal(t, projectionRows(t, appA, dbA), rowsB)
 }

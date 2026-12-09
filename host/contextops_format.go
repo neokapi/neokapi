@@ -53,6 +53,10 @@ func (o ContextOperation) line() string {
 	if o.Before != "" {
 		parts = append(parts, "back to before #"+contextop.ShortID(o.Before))
 	}
+	if o.Demoted && !o.Kind.Bears() {
+		// Admission kept it as a suggestion: its actor may not decide it.
+		parts = append(parts, "[suggested: a person decides]")
+	}
 	if o.Kind.Bears() {
 		status := string(o.Status)
 		if len(o.ContestedBy) > 0 {

@@ -240,7 +240,7 @@ func (c *BowrainSourceConnector) pullEdition(ctx context.Context, services pullS
 	var refused []refusedEdition
 	for len(ops) > 0 {
 		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}
-		res, err := svc.Apply(host.WithStatedBases(ctx, set), set, pullActor)
+		res, err := svc.Apply(host.WithChangeActor(host.WithStatedBases(ctx, set), pullActor), set, pullActor)
 		if err != nil {
 			return false, nil, err
 		}

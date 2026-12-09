@@ -101,7 +101,7 @@ func (a *App) ProjectContextPackage(ctx context.Context, projectPath string) (*k
 	if err != nil {
 		return nil, res, err
 	}
-	s := ws.NewSync(mem, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, CheckpointEvery: 1})
+	s := ws.NewSync(mem, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: 1})
 	defer func() { _ = s.Forget(context.WithoutCancel(ctx)) }()
 	pushed, err := s.Push(ctx)
 	if err != nil {
@@ -223,7 +223,7 @@ func (a *App) ImportContextPackage(ctx context.Context, projectPath string, pkg 
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", name, err)
 	}
-	s := ws.NewSync(mem, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds})
+	s := ws.NewSync(mem, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled})
 	defer func() { _ = s.Forget(context.WithoutCancel(ctx)) }()
 	return s.Pull(ctx)
 }

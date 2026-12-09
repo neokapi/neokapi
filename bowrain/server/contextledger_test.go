@@ -44,8 +44,10 @@ type routeRemote struct {
 	bearer string
 }
 
+// Describe reports the remote as the venue governs it, as the checkout's own
+// remote for a hosted project does (host/venue/contextremote).
 func (r *routeRemote) Describe() workspace.RemoteDescriptor {
-	return workspace.RemoteDescriptor{Kind: "bowrain", Location: r.base}
+	return workspace.RemoteDescriptor{Kind: "bowrain", Location: r.base, Governed: true}
 }
 
 func (r *routeRemote) do(ctx context.Context, method, target string, body []byte) *httptest.ResponseRecorder {
@@ -202,6 +204,13 @@ func (d *desktop) pullFrom(t *testing.T, r workspace.Remote) workspace.PullRepor
 type nopApplier struct{}
 
 func (nopApplier) Apply(context.Context, bool) error { return nil }
+
+// Judged names the kinds a governing remote judges, as the projector's
+// syncer does.
+func (nopApplier) Judged(kind string) bool {
+	rule, err := contextop.RuleOf(kind)
+	return err == nil && rule.Judged()
+}
 func (nopApplier) Checkpoint(context.Context, []string) ([]byte, string, error) {
 	return nil, "", errors.New("no checkpoints")
 }

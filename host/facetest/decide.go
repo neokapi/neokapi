@@ -37,9 +37,10 @@ func ApproveDecision(t *testing.T, p Project) {
 			rev = ed.Rev
 		}
 	}
-	res, err := svc.Apply(ctx, change.Set{Ops: []change.Op{
+	approver := change.Actor{Kind: change.ActorPerson, Name: "facetest"}
+	res, err := svc.Apply(host.WithChangeActor(ctx, approver), change.Set{Ops: []change.Op{
 		{Kind: change.KindDecide, At: at, IfMatch: rev, Body: &change.Decide{Outcome: change.OutcomeEstablish}},
-	}}, change.Actor{Kind: change.ActorPerson})
+	}}, approver)
 	require.NoError(t, err)
 	// A face that asks after another approved the translation finds it
 	// approved already.

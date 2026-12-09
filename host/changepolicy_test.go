@@ -68,7 +68,8 @@ func TestChangePolicy(t *testing.T) {
 		{"a tool in a flow may not establish", flow, nil, decide(change.OutcomeEstablish), "outcome"},
 		{"a tool in a flow may not reject", flow, nil, decide(change.OutcomeReject), "outcome"},
 		{"a tool in a flow may not withdraw a decision", flow, nil, decide(change.OutcomeWithdraw), "outcome"},
-		{"an agent may not write a term", agent, enforce, term, "op"},
+		{"an agent's term is admitted as a suggestion", agent, enforce, term, ""},
+		{"a tool's term is admitted as a suggestion", flow, nil, term, ""},
 		{"an agent may not write a memory pair", agent, enforce, memory, "op"},
 		{"an agent may not change the recipe", agent, enforce, recipe, "op"},
 		{"a person writes a term", person, enforce, term, ""},
@@ -119,11 +120,13 @@ func TestChangePolicy(t *testing.T) {
 	}
 }
 
-// An agent refused a term write is told what to do instead, and the refusal
-// is the context policy's: the same words `kapi apply` gives for a term entry.
+// An agent refused a memory or recipe write is told what to do instead, and
+// the refusal is the context policy's: the same words `kapi apply` gives for
+// a memory entry.
 func TestChangePolicy_AssetRefusalNamesTheRoute(t *testing.T) {
 	agent := change.Actor{Kind: change.ActorAgent, Name: "claude", Session: "s_01"}
-	err := ChangePolicy{}.Permit(agent, &change.Set{}, change.Op{Kind: change.KindTerm, Body: &change.Term{Action: "upsert", Term: "use"}})
+	err := ChangePolicy{}.Permit(agent, &change.Set{}, change.Op{Kind: change.KindMemory, Body: &change.Memory{Action: "add",
+		From: change.MemoryText{Edition: "en", Text: "Save"}, To: change.MemoryText{Edition: "fr", Text: "Enregistrer"}}})
 	require.NotNil(t, err)
 	assert.Contains(t, err.Message, "agent claude/s_01")
 	assert.Contains(t, err.Message, "context_note")
@@ -133,8 +136,9 @@ func TestChangePolicy_AssetRefusalNamesTheRoute(t *testing.T) {
 	assert.Contains(t, err.Message, "kapi.yaml")
 }
 
-// The asset operations go through the context policy the ChangePolicy names,
-// so an embedding that grants an agent a wider right grants it here too.
+// The memory and recipe operations go through the context policy the
+// ChangePolicy names, so an embedding that grants an agent a wider right
+// grants it here too.
 func TestChangePolicy_AssetsFollowTheContextPolicy(t *testing.T) {
 	agent := change.Actor{Kind: change.ActorAgent, Name: "claude", Session: "s_01"}
 	var asked []contextop.Transition
@@ -142,16 +146,17 @@ func TestChangePolicy_AssetsFollowTheContextPolicy(t *testing.T) {
 		asked = append(asked, tr)
 		return nil
 	}
-	term := change.Op{Kind: change.KindTerm, Body: &change.Term{Action: "upsert", Term: "use"}}
-	assert.Nil(t, ChangePolicy{Context: allow}.Permit(agent, &change.Set{}, term))
+	memory := change.Op{Kind: change.KindMemory, Body: &change.Memory{Action: "add",
+		From: change.MemoryText{Edition: "en", Text: "Save"}, To: change.MemoryText{Edition: "fr", Text: "Enregistrer"}}}
+	assert.Nil(t, ChangePolicy{Context: allow}.Permit(agent, &change.Set{}, memory))
 	require.Len(t, asked, 1)
 	assert.Equal(t, contextop.KindEdit, asked[0].Kind)
-	assert.Equal(t, contextop.SubjectTerm, asked[0].Subject)
+	assert.Equal(t, contextop.SubjectMemory, asked[0].Subject)
 	assert.Equal(t, contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s_01"}, asked[0].Actor)
 
 	refuse := func(contextop.Transition) error { return errors.New("no") }
 	person := change.Actor{Kind: change.ActorPerson}
-	err := ChangePolicy{Context: refuse}.Permit(person, &change.Set{}, term)
+	err := ChangePolicy{Context: refuse}.Permit(person, &change.Set{}, memory)
 	require.NotNil(t, err)
 	assert.Equal(t, change.CodeNotPermitted, err.Code)
 }

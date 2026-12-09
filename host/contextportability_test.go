@@ -214,7 +214,7 @@ func TestContextFile_CarriesTheStoresToAnotherMachine(t *testing.T) {
 	imported, err := b.ImportContextFile(ctx, cloneRecipe, out)
 	require.NoError(t, err)
 	assert.Equal(t, exported.Operations, imported.Merged)
-	assert.Equal(t, exported.Checkpoint, imported.Checkpoint, "a first read starts from the checkpoint")
+	assert.Empty(t, imported.Checkpoint, "a file governs nothing, so a first read replays and judges its log rather than install its checkpoint")
 
 	dbA, err := a.ProjectDB(ctx, root)
 	require.NoError(t, err)

@@ -119,7 +119,18 @@ type SyncOptions struct {
 	// CheckpointEvery overrides CheckpointEvery; zero keeps it, a negative
 	// value never writes one.
 	CheckpointEvery int
+	// Judge decides which operations pulled from a remote that does not
+	// govern what it holds stand as suggestions. Such a remote carries no
+	// verdict anyone may trust (fromRemote), so the workspace judges what it
+	// merges from one itself and records a verdict naming what Judge demotes
+	// beside it. It reads the log through w, which holds the operations'
+	// blobs by then. A pull from such a remote with no Judge is refused.
+	Judge func(ctx context.Context, w *Workspace, pulled []Op) (demoted []string, err error)
 }
+
+// ErrNoJudge refuses a pull from a remote that does not govern what it holds
+// when the sync has nothing to judge its operations with (SyncOptions.Judge).
+var ErrNoJudge = errors.New("workspace: a pull from a remote that does not govern what it holds needs a judge")
 
 // Sync is one project's link to one remote.
 type Sync struct {
@@ -705,6 +716,67 @@ func (s *Sync) fromRemote(ops []Op) []Op {
 	return out
 }
 
+// judged returns the operations a pull merges from the remote. From a
+// remote that does not govern what it holds, they come with a verdict this
+// workspace records beside them, naming what SyncOptions.Judge demotes, and
+// judged reports that it added one, which the pull does not count as merged.
+// Judge sees every operation whose id the log does not hold, so a judgement
+// made before is never downgraded and nothing the log would record or
+// replace escapes it, whatever its content address. From a governed remote ops come back as they
+// are, with the remote's own verdicts among them.
+func (s *Sync) judged(ctx context.Context, db *storage.DB, ops []Op) ([]Op, bool, error) {
+	if len(ops) == 0 || s.remote.Describe().Governed {
+		return ops, false, nil
+	}
+	if s.opts.Judge == nil {
+		return nil, false, ErrNoJudge
+	}
+	var fresh []Op
+	for _, op := range ops {
+		held, err := s.holdsID(ctx, db, op.ID)
+		if err != nil {
+			return nil, false, err
+		}
+		if !held {
+			fresh = append(fresh, op)
+		}
+	}
+	if len(fresh) == 0 {
+		return ops, false, nil
+	}
+	named, err := s.opts.Judge(ctx, s.w, fresh)
+	if err != nil {
+		return nil, false, fmt.Errorf("workspace: judge what %s holds: %w", s.remote.Describe().Location, err)
+	}
+	judgeable := make(map[string]bool, len(fresh))
+	for _, op := range fresh {
+		judgeable[op.ID] = true
+	}
+	var demoted []string
+	for _, id := range named {
+		if judgeable[id] {
+			demoted = append(demoted, id)
+		}
+	}
+	if len(demoted) == 0 {
+		return ops, false, nil
+	}
+	now := time.Now()
+	verdict, err := GateVerdict(s.key, now, demoted)
+	if err != nil {
+		return nil, false, err
+	}
+	newest, err := s.w.NewestOpID(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, op := range ops {
+		newest = max(newest, op.ID)
+	}
+	verdict.ID = NewOpID(now, newest)
+	return append(slices.Clone(ops), verdict), true, nil
+}
+
 func boolInt(b bool) int {
 	if b {
 		return 1
@@ -735,6 +807,27 @@ WHERE (id = ? OR (? <> '' AND address = ?)) AND (project <> ? OR seq > ? OR kind
 		}
 	}
 	return n, nil
+}
+
+// holdsID reports whether the log holds an operation of the project with
+// exactly this id, since the project's latest removal from the workspace.
+// Unlike notHeld it does not match by content address: an operation under a
+// new id is judged, whatever it says.
+func (s *Sync) holdsID(ctx context.Context, db *storage.DB, id string) (bool, error) {
+	removed, err := removalAt(ctx, db, s.key)
+	if err != nil {
+		return false, err
+	}
+	var one int
+	err = db.QueryRowContext(ctx, `SELECT 1 FROM workspace_ops WHERE id = ? AND (project <> ? OR seq > ? OR kind = ?) LIMIT 1`,
+		id, string(s.key), removed, OpForgetProject).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("workspace: look up %s: %w", id, err)
+	}
+	return true, nil
 }
 
 // noteKnown records that the remote holds these operations.
@@ -794,6 +887,9 @@ func (s *Sync) unapplied(ctx context.Context, db *storage.DB) ([]fetched, error)
 func (s *Sync) Pull(ctx context.Context) (PullReport, error) {
 	var report PullReport
 	report.Remote = s.remote.Describe()
+	if !report.Remote.Governed && s.opts.Judge == nil {
+		return report, ErrNoJudge
+	}
 	db, err := s.w.sync()
 	if err != nil {
 		return report, err
@@ -866,6 +962,10 @@ func (s *Sync) merge(ctx context.Context, db *storage.DB, segs []fetched, report
 	if err := s.fetchBlobs(ctx, ops); err != nil {
 		return err
 	}
+	ops, verdict, err := s.judged(ctx, db, ops)
+	if err != nil {
+		return err
+	}
 	for _, op := range ops {
 		if op.ID < newest && !slices.Contains(s.opts.LocalKinds, op.Kind) {
 			held, err := s.notHeld(ctx, db, []Op{op})
@@ -881,6 +981,9 @@ func (s *Sync) merge(ctx context.Context, db *storage.DB, segs []fetched, report
 	added, err := Merge(ctx, s.w.backend, ops)
 	if err != nil {
 		return err
+	}
+	if verdict {
+		added--
 	}
 	report.Merged += added
 	if err := s.markApplied(ctx, db, segs); err != nil {
@@ -898,6 +1001,12 @@ func (s *Sync) merge(ctx context.Context, db *storage.DB, segs []fetched, report
 func (s *Sync) firstPull(ctx context.Context, db *storage.DB, names []string, segs []fetched, report *PullReport) string {
 	var used string
 	err := func() error {
+		if !s.remote.Describe().Governed {
+			// A checkpoint is the stores as the machine that wrote it folded
+			// them, which no judgement here reads. From a remote that does
+			// not govern what it holds, the pull replays the judged log.
+			return nil
+		}
 		cps, err := s.remote.List(ctx, RemoteCheckpointsDir)
 		if err != nil || len(cps) == 0 {
 			return err
@@ -949,9 +1058,16 @@ func (s *Sync) firstPull(ctx context.Context, db *storage.DB, names []string, se
 		if err := s.fetchBlobs(ctx, ops); err != nil {
 			return err
 		}
+		ops, verdict, err := s.judged(ctx, db, ops)
+		if err != nil {
+			return err
+		}
 		added, err := Merge(ctx, s.w.backend, ops)
 		if err != nil {
 			return err
+		}
+		if verdict {
+			added--
 		}
 		report.Merged += added
 		if err := s.markApplied(ctx, db, before); err != nil {
@@ -978,10 +1094,18 @@ func (s *Sync) firstPull(ctx context.Context, db *storage.DB, names []string, se
 		report.Error = ferr.Error()
 		return used
 	}
+	ops, verdict, jerr := s.judged(ctx, db, ops)
+	if jerr != nil {
+		report.Error = jerr.Error()
+		return used
+	}
 	added, merr := Merge(ctx, s.w.backend, ops)
 	if merr != nil {
 		report.Error = merr.Error()
 		return used
+	}
+	if verdict {
+		added--
 	}
 	report.Merged += added
 	if err := s.markApplied(ctx, db, segs); err != nil {

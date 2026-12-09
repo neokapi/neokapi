@@ -102,36 +102,56 @@ func TestACommandLineAgentSessionReachesTheWorkspace(t *testing.T) {
 	assert.NotEmpty(t, sessions[0].Project, "the row says which project the run is working in")
 }
 
-// TestACommandLineAgentIsRefusedEveryDecision is the other half of #2912: with
-// the actor resolved, the policy reaches the command line, and an agent that
-// tries a decision is told what to do instead.
-func TestACommandLineAgentIsRefusedEveryDecision(t *testing.T) {
+// TestACommandLineAgentsDecisionsAreSuggestions is the other half of #2912:
+// with the actor resolved, admission reaches the command line, and what an
+// agent decides is recorded as a suggestion a person decides about, leaving
+// the rule as it stood.
+func TestACommandLineAgentsDecisionsAreSuggestions(t *testing.T) {
 	app, _ := contextOpsApp(t)
 	root := contextOpsProject(t, "ctxops-cli-policy")
 	proposed := proposeUtilise(t, app, root, person)
 	asAgent(t, "codex", "s-cli-2")
 
-	_, err := app.KeepContextOperation(t.Context(), ContextKeepRequest{
+	standing := func(msg string) {
+		t.Helper()
+		got, err := app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root)})
+		require.NoError(t, err)
+		for _, op := range got.Operations {
+			if op.ID == proposed.ID {
+				assert.Equal(t, contextop.StatusSuggested, op.Status, msg)
+				return
+			}
+		}
+		t.Fatalf("the log no longer holds %s", proposed.ID)
+	}
+
+	kept, err := app.KeepContextOperation(t.Context(), ContextKeepRequest{
 		Project: recipeOf(root), ID: proposed.ID,
 	})
-	require.ErrorIs(t, err, contextop.ErrRefused)
-	assert.Contains(t, err.Error(), "kapi context review",
-		"the refusal teaches the move that is the agent's to make")
+	require.NoError(t, err)
+	assert.True(t, kept.Demoted, "an agent's keep is a suggestion")
+	assert.Empty(t, kept.Landed, "an agent's keep lands nothing")
+	standing("an agent's keep establishes nothing")
 
-	_, err = app.DropContextOperation(t.Context(), ContextDropRequest{
+	dropped, err := app.DropContextOperation(t.Context(), ContextDropRequest{
 		Project: recipeOf(root), ID: proposed.ID,
 	})
-	require.ErrorIs(t, err, contextop.ErrRefused, "a person's suggestion is not an agent's to drop")
+	require.NoError(t, err)
+	assert.True(t, dropped.Demoted, "an agent's drop is a suggestion")
+	standing("an agent's drop sets nothing aside")
 
-	_, err = app.ResetContext(t.Context(), ContextResetRequest{
+	reset, err := app.ResetContext(t.Context(), ContextResetRequest{
 		Project: recipeOf(root), Before: proposed.ID,
 	})
-	require.ErrorIs(t, err, contextop.ErrRefused, "resetting the context is a person's")
+	require.NoError(t, err)
+	require.NotNil(t, reset.Reset)
+	assert.True(t, reset.Reset.Demoted, "an agent's reset is a suggestion")
+	standing("an agent's reset sets nothing aside")
 
 	_, err = app.WidenContextOperation(t.Context(), ContextWidenRequest{
 		Project: recipeOf(root), ID: proposed.ID, To: WidenToWorkspace,
 	})
-	require.Error(t, err)
+	require.Error(t, err, "a suggestion is kept before it is widened")
 }
 
 // TestACommandLineAgentWithdrawsItsOwnCandidate: the policy already lets an

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -58,19 +59,25 @@ func TestAVerdictDemotesAnAppliedWrite(t *testing.T) {
 // governedRemote is a remote that judges what it holds, as a hosted venue is,
 // and lists the admitted markers it records (workspace.RemoteJudgedDir).
 type governedRemote struct {
-	*workspace.MemoryRemote
+	workspace.Remote
 	judged map[string][]byte
 }
 
+// governed returns r as a remote that governs what it holds and has marked
+// nothing admitted yet.
+func governed(r workspace.Remote) governedRemote {
+	return governedRemote{r, map[string][]byte{}}
+}
+
 func (r governedRemote) Describe() workspace.RemoteDescriptor {
-	d := r.MemoryRemote.Describe()
+	d := r.Remote.Describe()
 	d.Governed = true
 	return d
 }
 
 func (r governedRemote) List(ctx context.Context, dir string) ([]string, error) {
 	if dir != workspace.RemoteJudgedDir {
-		return r.MemoryRemote.List(ctx, dir)
+		return r.Remote.List(ctx, dir)
 	}
 	names := make([]string, 0, len(r.judged))
 	for name := range r.judged {
@@ -84,7 +91,29 @@ func (r governedRemote) Get(ctx context.Context, name string) ([]byte, error) {
 	if data, ok := r.judged[name]; ok {
 		return data, nil
 	}
-	return r.MemoryRemote.Get(ctx, name)
+	return r.Remote.Get(ctx, name)
+}
+
+// markAll records an admitted marker naming every operation the remote's
+// segments hold, as a venue that admitted all of them would.
+func (r governedRemote) markAll(t *testing.T) {
+	t.Helper()
+	ctx := t.Context()
+	names, err := r.Remote.List(ctx, workspace.RemoteLogDir)
+	require.NoError(t, err)
+	var ids []string
+	for _, name := range names {
+		data, err := r.Remote.Get(ctx, name)
+		require.NoError(t, err)
+		ops, err := workspace.DecodeSegment(data, key)
+		require.NoError(t, err)
+		for _, op := range ops {
+			ids = append(ids, op.ID)
+		}
+	}
+	if len(ids) > 0 {
+		r.mark(t, ids...)
+	}
 }
 
 // mark records an admitted marker naming ids, as the venue records one.
@@ -97,7 +126,9 @@ func (r governedRemote) mark(t *testing.T, ids ...string) {
 
 // A verdict comes only from a remote that judges what it holds. From any
 // other remote, where anyone who can write could have put it, a pull leaves
-// it behind and the write it names applies.
+// it behind and judges the write by the actor it records: a person's applies,
+// and one that names nobody stands as a suggestion under a verdict of the
+// workspace's own.
 func TestAVerdictIsMergedOnlyFromAGovernedRemote(t *testing.T) {
 	ctx := t.Context()
 	at := time.Now()
@@ -106,38 +137,51 @@ func TestAVerdictIsMergedOnlyFromAGovernedRemote(t *testing.T) {
 	})
 	require.NoError(t, err)
 	put.ID = workspace.NewOpID(at, "")
+	byPerson, err := projector.Attribute(put, testPerson)
+	require.NoError(t, err)
 	verdict, err := workspace.GateVerdict(key, at, []string{put.ID})
 	require.NoError(t, err)
 	verdict.ID = workspace.NewOpID(at, put.ID)
-	writes, err := workspace.EncodeSegment([]workspace.Op{put})
-	require.NoError(t, err)
 	verdicts, err := workspace.EncodeSegment([]workspace.Op{verdict})
 	require.NoError(t, err)
-	objects := []workspace.Object{
-		{Name: workspace.SegmentName("writer", put.ID), Data: writes},
-		{Name: workspace.SegmentName("bowrain", verdict.ID), Data: verdicts},
+	objects := func(t *testing.T, write workspace.Op) []workspace.Object {
+		writes, err := workspace.EncodeSegment([]workspace.Op{write})
+		require.NoError(t, err)
+		return []workspace.Object{
+			{Name: workspace.SegmentName("writer", write.ID), Data: writes},
+			{Name: workspace.SegmentName("bowrain", verdict.ID), Data: verdicts},
+		}
 	}
 
 	for _, tc := range []struct {
 		name     string
 		governed bool
-	}{{"governed", true}, {"ungoverned", false}} {
+		write    workspace.Op
+		applies  bool
+		// verdictOf is the operation the workspace's one verdict demotes,
+		// empty when it holds none.
+		verdictOf string
+	}{
+		{name: "governed", governed: true, write: put, verdictOf: put.ID},
+		{name: "ungoverned, by a person", write: byPerson, applies: true},
+		{name: "ungoverned, by nobody", write: put, verdictOf: put.ID},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, ws, db := open(t)
-			mem, err := workspace.NewMemoryRemote("shared", objects...)
+			mem, err := workspace.NewMemoryRemote("shared", objects(t, tc.write)...)
 			require.NoError(t, err)
 			var remote workspace.Remote = mem
 			if tc.governed {
-				remote = governedRemote{mem, map[string][]byte{}}
+				remote = governed(mem)
 			}
-			_, err = ws.NewSync(remote, key, p.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(ctx)
+			_, err = ws.NewSync(remote, key, p.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled}).Pull(ctx)
 			require.NoError(t, err)
 			_, held, err := db.Terms().GetConcept(ctx, "c-berth")
 			require.NoError(t, err)
+			assert.Equal(t, tc.applies, held)
 			got, err := ws.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: workspace.OpGateVerdict})
 			require.NoError(t, err)
 			if tc.governed {
-				assert.False(t, held, "the demoted write applies nothing")
 				ids := make([]string, 0, len(got))
 				for _, v := range got {
 					ids = append(ids, v.ID)
@@ -145,10 +189,78 @@ func TestAVerdictIsMergedOnlyFromAGovernedRemote(t *testing.T) {
 				assert.Contains(t, ids, verdict.ID, "the remote's verdict is merged")
 				return
 			}
-			assert.True(t, held, "the write applies, and the verdict was left behind")
-			assert.Empty(t, got)
+			if tc.verdictOf == "" {
+				assert.Empty(t, got, "the remote's verdict was left behind")
+				return
+			}
+			require.Len(t, got, 1)
+			assert.Equal(t, []string{tc.verdictOf}, workspace.VerdictDemotes(got[0]))
+			if !tc.governed {
+				assert.NotEqual(t, verdict.ID, got[0].ID, "the verdict is the workspace's own, not the remote's")
+			}
 		})
 	}
+}
+
+// agentLog is a workspace's log on which every store write records an agent
+// as its author, and no admission judges it: a machine whose stores, and so
+// whose checkpoints, hold an agent's write as if it took effect.
+type agentLog struct{ *workspace.Workspace }
+
+func (l agentLog) Record(ctx context.Context, ops ...workspace.Op) ([]workspace.Op, error) {
+	return l.RecordIf(ctx, nil, ops...)
+}
+
+func (l agentLog) RecordIf(ctx context.Context, expect []workspace.Expect, ops ...workspace.Op) ([]workspace.Op, error) {
+	out := make([]workspace.Op, len(ops))
+	for i, op := range ops {
+		attributed, err := projector.Attribute(op, contextop.Actor{Kind: contextop.ActorAgent, Name: "claude", Session: "s1"})
+		if err != nil {
+			return nil, err
+		}
+		out[i] = attributed
+	}
+	return l.Workspace.RecordIf(ctx, expect, out...)
+}
+
+// A checkpoint is the stores as the machine that wrote it folded them. A
+// first pull from a remote that does not govern what it holds never installs
+// one: it replays the log and judges it, so an agent's write the writer's
+// stores hold as admitted stays a suggestion. From a governed remote the
+// checkpoint is installed.
+func TestAnUngovernedRemotesCheckpointIsNotInstalled(t *testing.T) {
+	ctx := t.Context()
+	_, fromWS, fromDB := open(t)
+	from, err := projector.ForProject(agentLog{fromWS}, key, fromDB)
+	require.NoError(t, err)
+	require.NoError(t, from.Terms().AddConcept(ctx, concept("c-berth", "berth", model.TermForbidden)))
+	_, held, err := fromDB.Terms().GetConcept(ctx, "c-berth")
+	require.NoError(t, err)
+	require.True(t, held, "the writer's stores hold the agent's write")
+
+	remote := workspace.NewFileRemote(t.TempDir())
+	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: 1}
+	pushed, err := fromWS.NewSync(remote, key, from.Syncer(), opts).Push(ctx)
+	require.NoError(t, err)
+	require.NotEmpty(t, pushed.Checkpoint)
+
+	to, toWS, toDB := open(t)
+	pulled, err := toWS.NewSync(remote, key, to.Syncer(), opts).Pull(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, pulled.Checkpoint, "the checkpoint is not installed")
+	_, held, err = toDB.Terms().GetConcept(ctx, "c-berth")
+	require.NoError(t, err)
+	assert.False(t, held, "the agent's write is a suggestion on the machine that pulled it")
+
+	trusting, trustingWS, trustingDB := open(t)
+	venue := governed(remote)
+	venue.markAll(t)
+	pulled, err = trustingWS.NewSync(venue, key, trusting.Syncer(), opts).Pull(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, pushed.Checkpoint, pulled.Checkpoint, "a governed remote's checkpoint is installed")
+	_, held, err = trustingDB.Terms().GetConcept(ctx, "c-berth")
+	require.NoError(t, err)
+	assert.True(t, held)
 }
 
 // termsWriteAt is a terms write of one concept with an id minted at at.
@@ -180,7 +292,7 @@ func TestAJudgedWriteFromAGoverningRemoteTakesEffectOnlyWhenMarked(t *testing.T)
 	unmarked := termsWriteAt(t, at, marked.ID, concept("c-quay", "quay", model.TermApproved))
 	mem, err := workspace.NewMemoryRemote("venue", segmentObject(t, "writer", marked, unmarked))
 	require.NoError(t, err)
-	remote := governedRemote{mem, map[string][]byte{}}
+	remote := governed(mem)
 	remote.mark(t, marked.ID)
 
 	p, ws, db := open(t)
@@ -238,7 +350,7 @@ func TestAPullFromAGoverningRemoteNeedsTheJudgedKinds(t *testing.T) {
 	mem, err := workspace.NewMemoryRemote("venue", segmentObject(t, "writer", put))
 	require.NoError(t, err)
 	p, ws, db := open(t)
-	_, err = ws.NewSync(governedRemote{mem, map[string][]byte{}}, key, bareApplier{p.Syncer()}, workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(ctx)
+	_, err = ws.NewSync(governed(mem), key, bareApplier{p.Syncer()}, workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(ctx)
 	require.Error(t, err)
 	_, held, err := db.Terms().GetConcept(ctx, "c-berth")
 	require.NoError(t, err)
@@ -264,7 +376,7 @@ func TestAPullFromAVenueWithoutMarkersAppliesItsVerdicts(t *testing.T) {
 	mem, err := workspace.NewMemoryRemote("venue", segmentObject(t, "writer", put))
 	require.NoError(t, err)
 	p, ws, db := open(t)
-	_, err = ws.NewSync(olderVenue{governedRemote{mem, map[string][]byte{}}}, key, p.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(ctx)
+	_, err = ws.NewSync(olderVenue{governed(mem)}, key, p.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds}).Pull(ctx)
 	require.NoError(t, err)
 	_, held, err := db.Terms().GetConcept(ctx, "c-berth")
 	require.NoError(t, err)

@@ -241,8 +241,10 @@ func TestDecidingOnAProjectWithNoCheckout(t *testing.T) {
 	require.Len(t, whole.Operations, 1, "the whole-workspace read holds it too")
 	assert.Equal(t, key, whole.Operations[0].Project)
 
-	_, err = app.KeepContextOperation(ctx, ContextKeepRequest{Actor: agentIn("s1"), Project: string(key), ID: suggested.ID})
-	require.ErrorIs(t, err, contextop.ErrRefused, "the policy is unchanged: an agent does not keep")
+	byAgent, err := app.KeepContextOperation(ctx, ContextKeepRequest{Actor: agentIn("s1"), Project: string(key), ID: suggested.ID})
+	require.NoError(t, err)
+	assert.True(t, byAgent.Demoted, "the policy is unchanged: an agent's keep is a suggestion")
+	assert.Empty(t, byAgent.Landed, "an agent's keep lands nothing")
 
 	kept, err := app.KeepContextOperation(ctx, ContextKeepRequest{Actor: person, Project: string(key), ID: suggested.ID})
 	require.NoError(t, err)

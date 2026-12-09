@@ -106,7 +106,7 @@ func (a *App) Apply(tabID, changeSet string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	res, err := svc.Apply(ctx, set, desktopActor)
+	res, err := svc.Apply(host.WithChangeActor(ctx, desktopActor), set, desktopActor)
 	if err != nil {
 		if ce, ok := errors.AsType[*change.Error](err); ok && ce != nil {
 			return encodeChange(change.ErrorResult(ce))

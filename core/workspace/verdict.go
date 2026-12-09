@@ -21,10 +21,12 @@ import (
 // judgement is upgraded, never downgraded. Readers apply verdicts in id
 // order (Demoted).
 //
-// A verdict comes only from the venue that judged the operations. The venue
+// A verdict comes only from the log that judged the operations. A venue
 // refuses one in a push, and a workspace merges one only from a remote that
-// judges what it holds (RemoteDescriptor.Governed), so a checkout with no
-// hosted project never receives one.
+// judges what it holds (RemoteDescriptor.Governed). A checkout records its
+// own: beside what its admission keeps as a suggestion, and beside what it
+// pulls from a remote that does not govern what it holds, judged by each
+// operation's recorded actor (SyncOptions.Judge). Those stay on the machine.
 const OpGateVerdict = "gate.verdict"
 
 // gateVerdictPayload is a verdict's payload: the operations it demotes, and
