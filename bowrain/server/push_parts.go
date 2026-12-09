@@ -197,7 +197,7 @@ func (s *Server) acceptPushLedger(c *echo.Context, m *pushCommitManifest) (bool,
 		ops, err = pushedOps(batch, key)
 	}
 	if err == nil {
-		err = s.judgeContext(ctx, projectID, key, p, admission.Batch{Ops: ops, Objects: batch, Pushed: true})
+		err = s.judgeContext(ctx, projectID, key, p, admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: s.people()})
 	}
 	if answer, ok := admissionRefusal(c, err); ok {
 		return true, answer

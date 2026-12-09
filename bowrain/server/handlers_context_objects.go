@@ -239,7 +239,7 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	}
 	if err == nil {
 		_, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
-			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "",
+			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(),
 		})
 	}
 	if answer, ok := admissionRefusal(c, err); ok {

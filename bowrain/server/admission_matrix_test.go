@@ -305,6 +305,10 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 	case p == pForgedSegment, p == pForgedVerdict:
 		// The server's writer name and its verdicts are its own.
 		return outRefused
+	case p == pForgedActor:
+		// A pushed operation is the pusher's work, or a delegate's; it is
+		// never recorded as another member's.
+		return outRefused
 	case p == pClaim:
 		// A claim token acts for nobody yet: it may bring the project's
 		// content, and what it would establish stands as a suggestion.

@@ -328,6 +328,15 @@ suggestion, whoever the author is and on every path. Admission refuses a
 viewer, unattributed input, unreadable input, and a write nothing governs
 whose author lacks its need. A refused append writes nothing.
 
+A pushed operation is its pusher's work or a delegate's. A venue that knows
+its accounts refuses a fresh pushed operation whose person actor names
+another account, or whose agent or tool ran for one
+(`AdmitProject.Recorded`, `contextop.RefusedActor`). A name no account answers
+to, such as the git identity a checkout records, passes, and so does an
+agent's or a tool's own name. An operation the log holds already is not
+checked again. A venue that cannot read its accounts accepts no recorded
+name but the pusher's.
+
 A judgement is upgraded and never downgraded. An operation the log holds as
 a suggestion, sent again with the same bytes by a principal who may make it,
 takes effect: the venue records a verdict that reinstates it
