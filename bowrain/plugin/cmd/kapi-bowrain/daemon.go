@@ -113,8 +113,8 @@ func runDaemon(cmd *cobra.Command, args []string) error {
 	enc, _ := json.Marshal(hs)
 	fmt.Println(string(enc))
 
-	// Subsequent stdout lines are forwarded to kapi's stderr as logs.
-	fmt.Println("daemon: ready")
+	// Any later stdout line reaches the user's terminal: kapi forwards it to
+	// stderr. The daemon's start and stop are routine, so it prints neither.
 
 	// Shutdown coordination: SIGTERM/SIGINT, RPC, or idle timeout.
 	sigCh := make(chan os.Signal, 1)
@@ -130,8 +130,7 @@ func runDaemon(cmd *cobra.Command, args []string) error {
 
 	for {
 		select {
-		case sig := <-sigCh:
-			fmt.Fprintf(os.Stderr, "daemon: signal %s, shutting down\n", sig)
+		case <-sigCh:
 			d.gracefulStop(server)
 			_ = os.Remove(socketPath)
 			return nil
@@ -142,13 +141,11 @@ func runDaemon(cmd *cobra.Command, args []string) error {
 			}
 			return nil
 		case <-d.shutdownCh:
-			fmt.Fprintf(os.Stderr, "daemon: Shutdown RPC, exiting\n")
 			d.gracefulStop(server)
 			_ = os.Remove(socketPath)
 			return nil
 		case now := <-idleTicker.C:
 			if d.idleSince(now) >= daemonIdleTimeout {
-				fmt.Fprintf(os.Stderr, "daemon: idle for %s, exiting\n", daemonIdleTimeout)
 				d.gracefulStop(server)
 				_ = os.Remove(socketPath)
 				return nil
