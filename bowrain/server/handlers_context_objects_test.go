@@ -60,7 +60,7 @@ func rawRequest(t *testing.T, method, target, token string, body []byte) (int, [
 // perms.
 func contextObjectSQLiteServer(t *testing.T, cs *sqlitestore.SQLiteStore, member string, perms platauth.Permission) string {
 	t.Helper()
-	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores()}
+	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores(), Accounts: matrixAccounts}
 	e := echo.New()
 	e.Use(middleware.BodyLimit(requestBodyLimit))
 	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {

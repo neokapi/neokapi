@@ -214,6 +214,13 @@ func TestProjectInWorkspace(t *testing.T) {
 // getTestToken performs the device auth flow and returns an access token.
 func getTestToken(t *testing.T) string {
 	t.Helper()
+	return tokenFor(t, "admin@example.com", "Admin User")
+}
+
+// tokenFor performs the device auth flow as the user with the email, creating
+// the account on first use, and returns an access token.
+func tokenFor(t *testing.T, email, name string) string {
+	t.Helper()
 
 	// Start device auth.
 	form := url.Values{"client_id": {"e2e-test"}}
@@ -230,8 +237,8 @@ func getTestToken(t *testing.T) string {
 	// Verify with test user.
 	verifyForm := url.Values{
 		"user_code": {startResp.UserCode},
-		"email":     {"admin@example.com"},
-		"name":      {"Admin User"},
+		"email":     {email},
+		"name":      {name},
 	}
 	verifyResp := postForm(t, "/api/v1/auth/device/verify", verifyForm)
 	verifyResp.Body.Close()

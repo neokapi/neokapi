@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -104,6 +105,16 @@ func newMatrixEnv(t *testing.T, b matrixBackend) *matrixEnv {
 	env.bearer[pMalformed] = mint("malformed", `{"translate"`, "")
 	env.bearer[pTool] = mint("tool", "", env.toolName)
 	return env
+}
+
+// matrixAccounts names the matrix's members as the accounts of the SQLite
+// stand-in server, which has no auth store to read them from.
+func matrixAccounts(_ context.Context, id string) (bool, error) {
+	switch id {
+	case matrixViewer, matrixTranslator, matrixManager, matrixAdmin, matrixOwner:
+		return true, nil
+	}
+	return false, nil
 }
 
 // sqlitePrincipals are the principals the SQLite stand-in server expresses:

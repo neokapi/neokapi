@@ -63,7 +63,15 @@ type Batch struct {
 	// write the server records. A push carries many answers and leaves it
 	// false.
 	Answer bool
+	// People answers whether a name a pushed operation records is an
+	// account on the server (boundActor). A pushed batch with no People
+	// accepts no recorded name but its pusher's.
+	People People
 }
+
+// People reports whether id names an account on the server: an id the
+// server's readers would show as that account's.
+type People func(ctx context.Context, id string) (bool, error)
 
 // ErrKeyMismatch refuses an append that would bind a project's context to
 // one key when it is bound to another. The error is a *KeyMismatchError.
@@ -164,6 +172,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			SettingNames: lt.settingNames,
 			Base:         lt.base,
 			Answer:       batch.Answer,
+			Recorded:     lt.recorded,
 		}, batch.Ops)
 		if err != nil {
 			return nil, err
@@ -216,6 +225,42 @@ func checkSystemBatch(ctx context.Context, lt *logTx, batch Batch) error {
 			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind,
 				Err: errors.New("the settling does not follow from the operations the log holds")}
 		}
+	}
+	return nil
+}
+
+// recorded refuses a pushed operation whose recorded actor names another
+// account than its pusher's: a person actor's name, or the member an agent
+// or a tool ran for (contextop.AdmitProject.Recorded). The server's readers
+// show a recorded name that is an account's id as that account, so such a
+// name would credit a colleague with the pusher's work. A name no account
+// answers to, such as the name version control gives a checkout's person,
+// credits nobody and passes. An agent's or a tool's name passes too: it is
+// the pusher's delegate. A write through the server's own routes records the
+// actor the server resolved and is not checked.
+func (l *logTx) recorded(ctx context.Context, op workspace.Op, a contextop.Actor) error {
+	if !l.batch.Pushed {
+		return nil
+	}
+	names := []string{a.OnBehalfOf}
+	if a.Kind == "" || a.Kind == contextop.ActorPerson {
+		names = append(names, a.Name)
+	}
+	for _, name := range names {
+		if name == "" || name == l.pusher.UserID {
+			continue
+		}
+		if l.batch.People != nil {
+			account, err := l.batch.People(ctx, name)
+			if err != nil {
+				return fmt.Errorf("admission: read whether a recorded actor is an account: %w", err)
+			}
+			if !account {
+				continue
+			}
+		}
+		return &contextop.AdmitError{Reason: contextop.RefusedActor, Op: op.ID, Kind: op.Kind,
+			Err: errors.New("it names an account other than the one that pushed it")}
 	}
 	return nil
 }

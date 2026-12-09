@@ -91,6 +91,11 @@ type AdmitProject struct {
 	// governed one does (AsSuggestions). A push carries many answers and
 	// leaves it false.
 	Answer bool
+	// Recorded checks the actor a fresh operation records in its payload
+	// (PayloadActor), the zero Actor when it records none. An error refuses
+	// the append. Nil checks nothing. An operation the log holds is not
+	// checked: it arrives again as it was admitted.
+	Recorded func(ctx context.Context, op workspace.Op, actor Actor) error
 }
 
 // Admission is what Admit hands a log transaction to write, all of it or
@@ -194,6 +199,10 @@ const (
 	// need, or a governing write with no suggestion form that its author may
 	// not make. Neither has a suggestion form.
 	RefusedPermission RefusalReason = "permission"
+	// RefusedActor is an operation whose recorded actor the venue does not
+	// accept from its author (AdmitProject.Recorded): one that names another
+	// account than the one that sent it.
+	RefusedActor RefusalReason = "actor"
 )
 
 // AdmitError refuses an append, naming the operation and why. Nothing of the
@@ -235,6 +244,8 @@ func (e *AdmitError) Error() string {
 		}
 	case RefusedOrder:
 		b.WriteString("its id does not follow the head of its kind, or names an instant ahead of the venue's clock")
+	case RefusedActor:
+		b.WriteString("it is recorded as another account's work")
 	case RefusedRouted:
 		fmt.Fprintf(&b, "the setting %s changes only through the venue's own routes", e.Setting)
 	case RefusedPermission:
@@ -348,6 +359,11 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		}
 	}
 	for _, op := range fresh {
+		if project.Recorded != nil {
+			if err := project.Recorded(ctx, op, PayloadActor(op)); err != nil {
+				return out, Admission{}, err
+			}
+		}
 		j, err := judge(ctx, p, project, op, byID)
 		if err != nil {
 			return out, Admission{}, err
@@ -576,14 +592,22 @@ func actorOf(principal Actor, op workspace.Op, rule KindRule) Actor {
 	if principal.Kind != ActorPerson || !rule.Context() {
 		return principal
 	}
+	if a := PayloadActor(op); a.Kind != "" && a.Kind != ActorPerson {
+		return a
+	}
+	return principal
+}
+
+// PayloadActor is the actor an operation's payload records under "actor",
+// the zero Actor when it records none or cannot be read.
+func PayloadActor(op workspace.Op) Actor {
 	var body struct {
 		Actor Actor `json:"actor"`
 	}
-	if len(op.Payload) > 0 && json.Unmarshal(op.Payload, &body) == nil &&
-		body.Actor.Kind != "" && body.Actor.Kind != ActorPerson {
-		return body.Actor
+	if len(op.Payload) == 0 || json.Unmarshal(op.Payload, &body) != nil {
+		return Actor{}
 	}
-	return principal
+	return body.Actor
 }
 
 // transitionOf is the transition PersonDecides judges an operation as. A
