@@ -62,6 +62,9 @@ type step struct {
 	// settings.write
 	PutSettings    map[string]string `json:"put_settings,omitempty"`
 	DeleteSettings []string          `json:"delete_settings,omitempty"`
+
+	// governance.write
+	Governance *Governance `json:"governance,omitempty"`
 }
 
 // stamp fills every timestamp the store would take from the clock with the
@@ -264,6 +267,9 @@ func (p *Projector) applyStep(ctx context.Context, kind string, s step) error {
 		return state.ApplyAdoptions(ctx, p.st.Raw, s.Adoptions)
 	case KindSettings:
 		return p.applySettings(ctx, s)
+	case KindGovernance:
+		// A checkout's recipe is its governance; no store holds it.
+		return nil
 	}
 	return fmt.Errorf("projector: %q is not an operation kind the projector applies", kind)
 }

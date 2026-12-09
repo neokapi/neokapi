@@ -3,37 +3,14 @@ package output
 import (
 	"fmt"
 	"io"
-	"maps"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/venue/schema"
 )
-
-// countTermRules names how many term rules an encoded term_rules setting
-// holds: "no term rules", "1 term rule" or "3 term rules".
-func countTermRules(encoded string) string {
-	d, err := profile.DecodeRecipeTermRules(encoded)
-	if err != nil {
-		return "the recipe's term rules"
-	}
-	n := len(d.All)
-	for _, rules := range d.ByLocale {
-		n += len(rules)
-	}
-	switch n {
-	case 0:
-		return "no term rules"
-	case 1:
-		return "1 term rule"
-	default:
-		return fmt.Sprintf("%d term rules", n)
-	}
-}
 
 // StatusOutput represents sync status.
 type StatusOutput struct {
@@ -350,13 +327,9 @@ type PushOutput struct {
 	// The local approval records stay until the reviewer decides.
 	SourceApprovalsProposed []venue.ProposedApprovals `json:"source_approvals_proposed,omitempty"`
 
-	// SettingsApplied are the recipe-owned project settings this push changed
-	// on the server. SettingsRefused are the ones the server kept at its own
-	// value: a setting that allows more than the project does, from a pusher
-	// who may not manage the project, or any setting on a push to a stream
-	// other than the default.
-	SettingsApplied venue.ProjectSettings  `json:"settings_applied,omitempty"`
-	SettingsRefused []venue.SettingRefusal `json:"settings_refused,omitempty"`
+	// RecipeGovernance is what the push did with the recipe's governance and
+	// project settings. Nil when nothing travels for them.
+	RecipeGovernance *RecipeGovernance `json:"recipe_governance,omitempty"`
 
 	// Loop status (the recipe's server policy + web destinations): whether the
 	// server converges on push, and where the pushed content lands.
@@ -386,27 +359,46 @@ func (o PushOutput) FormatText(w io.Writer) error {
 	o.formatContextLedger(w)
 	o.formatPartsPending(w)
 	o.FormatGovernance(w)
-	o.FormatSettings(w)
+	o.FormatRecipeGovernance(w)
 	o.formatLoopStatus(w)
 	return nil
 }
 
-// FormatSettings reports what the push did with the recipe's project settings:
-// each one it changed on the server, and each one the server kept, with what
-// would apply it. Silent when every setting already matched. Exported so
+// RecipeGovernance is what a push did with the recipe's governance and
+// project settings (host.GovernanceStage).
+type RecipeGovernance struct {
+	// State is agreed, unchanged, behind or written (host.GovernanceState).
+	State string `json:"state"`
+	// Write is the governance write the push carried, and Base the venue's
+	// governance it was written over. Head is the newest governance this
+	// checkout holds from the venue.
+	Write string `json:"write,omitempty"`
+	Base  string `json:"base,omitempty"`
+	Head  string `json:"head,omitempty"`
+	// DryRun reports that the write was decided and not sent.
+	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// FormatRecipeGovernance reports what the push did with the recipe's
+// governance and project settings: a write it carried, or a venue whose
+// governance kapi.yaml is behind. Silent when the two agree. Exported so
 // `kapi up`'s push step reports the same lines.
-func (o PushOutput) FormatSettings(w io.Writer) {
-	for _, k := range slices.Sorted(maps.Keys(o.SettingsApplied)) {
-		if k == venue.SettingTermRules {
-			// The value is the rule list itself, so the line counts it.
-			fmt.Fprintf(w, "Server setting term_rules now holds %s, as the recipe declares.\n",
-				countTermRules(o.SettingsApplied[k]))
-			continue
-		}
-		fmt.Fprintf(w, "Server setting %s is now %s, as the recipe declares.\n", k, o.SettingsApplied[k])
+func (o PushOutput) FormatRecipeGovernance(w io.Writer) {
+	g := o.RecipeGovernance
+	if g == nil {
+		return
 	}
-	for _, r := range o.SettingsRefused {
-		fmt.Fprintf(w, "Server setting %s.\n", r)
+	switch g.State {
+	case "written":
+		if g.DryRun {
+			fmt.Fprintln(w, "Would send the recipe's governance and project settings.")
+			return
+		}
+		fmt.Fprintf(w, "Sent the recipe's governance and project settings (write %s). The server applies it for a member who may manage the project, and keeps anyone else's as a suggestion.\n",
+			workspace.ShortOpID(g.Write))
+	case "behind":
+		fmt.Fprintf(w, "kapi.yaml does not hold the server's governance (write %s). The server keeps its own, and kapi.yaml sent nothing.\n",
+			workspace.ShortOpID(g.Head))
 	}
 }
 

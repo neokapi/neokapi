@@ -78,9 +78,7 @@ redesign PR.
 ## Gaps
 
 Some cells fail today. `matrixGaps` (`admission_gaps_test.go`) lists each with
-the redesign PR expected to close it, or with #4084 for the governance
-document and the recipe settings, which have no suggestion form until
-governance edits are log operations. These are gaps in the server's
+the redesign PR expected to close it. These are gaps in the server's
 authorization, not exemptions. A listed cell must still fail: when a change
 makes it pass, the test fails until the cell is deleted from the list and
 `matrixGapCeiling` is lowered. The ceiling only falls, so a passing cell never

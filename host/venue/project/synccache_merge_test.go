@@ -46,8 +46,11 @@ func TestMergeSyncCache_KeepsWhatAnotherWriterChanged(t *testing.T) {
 			func(t *testing.T, c *SyncCache) { assert.Equal(t, "h2", c.Files["b.json"].Blocks["k"]) }},
 		{"decisions_synced", func(c *SyncCache) { c.DecisionsSynced = "d2" },
 			func(t *testing.T, c *SyncCache) { assert.Equal(t, "d2", c.DecisionsSynced) }},
-		{"settings_synced", func(c *SyncCache) { c.SettingsSynced = "s2" },
-			func(t *testing.T, c *SyncCache) { assert.Equal(t, "s2", c.SettingsSynced) }},
+		{"governance_agreed", func(c *SyncCache) { c.GovernanceAgreed, c.GovernanceHead = "g2", "h2" },
+			func(t *testing.T, c *SyncCache) {
+				assert.Equal(t, "g2", c.GovernanceAgreed)
+				assert.Equal(t, "h2", c.GovernanceHead)
+			}},
 		{"writes_sent", func(c *SyncCache) { c.WritesSent = map[string]map[string]string{"b.json": {"nb": "w2"}} },
 			func(t *testing.T, c *SyncCache) { assert.Equal(t, "w2", c.WritesSent["b.json"]["nb"]) }},
 		{"claim_token set", func(c *SyncCache) { c.ClaimToken = "clm_new" },

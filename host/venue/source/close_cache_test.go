@@ -32,14 +32,14 @@ func TestClose_KeepsTheSyncCacheFieldsAnotherConnectorChanged(t *testing.T) {
 	first.cache.WritesSent = map[string]map[string]string{"site/en.json": {"fr": "w-first"}}
 	require.NoError(t, first.Close())
 
-	second.cache.SettingsSynced = "settings-second"
+	second.cache.GovernanceAgreed = "governance-second"
 	second.cache.Files["help/en.json"] = &bproject.FileCache{Blocks: map[string]string{"topic": "h-second"}}
 	second.cache.WritesSent = map[string]map[string]string{"help/en.json": {"fr": "w-second"}}
 	require.NoError(t, second.Close())
 
 	got := p.syncCacheFile()
 	assert.Equal(t, "decisions-first", got.DecisionsSynced, "the first connector's field survives the second's save")
-	assert.Equal(t, "settings-second", got.SettingsSynced)
+	assert.Equal(t, "governance-second", got.GovernanceAgreed)
 	assert.Equal(t, "h-first", got.Files["site/en.json"].Blocks["title"])
 	assert.Equal(t, "h-second", got.Files["help/en.json"].Blocks["topic"])
 	assert.Equal(t, "w-first", got.WritesSent["site/en.json"]["fr"])

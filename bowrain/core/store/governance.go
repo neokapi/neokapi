@@ -42,6 +42,10 @@ type GovernanceWriter interface {
 	// another.
 	LockProjectGovernance(ctx context.Context, projectID, stream string) (string, error)
 	PutProjectGovernance(ctx context.Context, g *ProjectGovernance) error
+	// EditGovernedProject edits the project's row on the same transaction,
+	// for the recipe settings the head of its governance holds
+	// (RecipeSettingsOf).
+	EditGovernedProject(ctx context.Context, projectID string, edit ProjectEdit) (*Project, bool, error)
 }
 
 // MaxGovernanceDocument is the largest governance document a push may carry,

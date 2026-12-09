@@ -135,8 +135,13 @@ type BowrainSourceConnector struct {
 
 	// pushTerms and pushLedger are the terminology edits and context ledger
 	// objects this push carries beside its content. Set by SetPushParts.
-	pushTerms  *apiclient.TermsEdits
-	pushLedger []apiclient.ContextObjectWire
+	pushTerms *apiclient.TermsEdits
+	// governanceAgreement is what the next push records as agreed with the
+	// venue once it lands, and governanceWritten says the push carries a
+	// governance write (SetGovernanceAgreement).
+	governanceAgreement *host.GovernanceAgreement
+	governanceWritten   bool
+	pushLedger          []apiclient.ContextObjectWire
 }
 
 // itemBlock associates a block with its source item name.
@@ -670,16 +675,18 @@ func (c *BowrainSourceConnector) PushContextChanged() bool {
 	return c.refs.Ref(c.stream).Context != c.pushContext.Hash
 }
 
-// pushSettingsPending reports whether the recipe's project settings differ from
-// the ones the venue last confirmed holding, as recorded in the sync cache. It
-// is the local half of the settings comparison: settings the venue confirmed
-// cost no round trip, and a recipe that changed one reaches the venue even when
-// no content moved. The venue's own answer at init determines what is sent.
-func (c *BowrainSourceConnector) pushSettingsPending() bool {
-	if c.pushContext == nil || len(c.pushContext.Settings) == 0 {
-		return false
-	}
-	return c.pushContext.Settings.Hash() != c.cache.SettingsSynced
+// GovernanceAgreement returns the governance this checkout last agreed with
+// the venue, as the sync cache records it.
+func (c *BowrainSourceConnector) GovernanceAgreement() host.GovernanceAgreement {
+	return host.GovernanceAgreement{Digest: c.cache.GovernanceAgreed, Head: c.cache.GovernanceHead}
+}
+
+// SetGovernanceAgreement sets what the next push records as agreed with the
+// venue once it lands. written says the push carries a governance write,
+// which is agreed only once the venue confirms it applied the push. Nil
+// records nothing.
+func (c *BowrainSourceConnector) SetGovernanceAgreement(a *host.GovernanceAgreement, written bool) {
+	c.governanceAgreement, c.governanceWritten = a, written
 }
 
 // Push sends source content from local files to Bowrain.
@@ -865,7 +872,7 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	// comparing the two trees is how it is seen. A push whose tree fetch failed
 	// cannot make that comparison and does not pretend to: it stays additive.
 	if len(changed) == 0 && !venueHoldsMoreThan(serverTree, localTree, scope) &&
-		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushSettingsPending() && !c.pushPartsPending() {
+		!c.PushContextChanged() && !sendRecord && !sendWrites && !c.pushPartsPending() {
 		return &bowrainconn.PushResult{FilesScanned: len(hashMap)}, nil
 	}
 
@@ -916,13 +923,7 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 	blocksUploaded := 0
 	chunkCount := 0
 	var served *ref.Ref
-	settingsInForce := false
-	var settingsApplied venue.ProjectSettings
-	var settingsRefused []venue.SettingRefusal
 	if resp != nil {
-		settingsInForce = resp.SettingsInForce
-		settingsApplied = resp.SettingsApplied
-		settingsRefused = resp.SettingsRefused
 		lastCursor = resp.NewCursor
 		pushID = resp.PushID
 		undeclared = resp.UndeclaredCollections
@@ -1005,13 +1006,10 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 			fc.Assets[assetID] = blobKey
 		}
 	}
-	// The settings the venue confirmed holding, so the next push compares
-	// against them locally. A venue that confirmed nothing, or kept a setting
-	// at its own value, leaves the record empty, so the next push asks again
-	// and reports the refusal again.
-	c.cache.SettingsSynced = ""
-	if settingsInForce && c.pushContext != nil {
-		c.cache.SettingsSynced = c.pushContext.Settings.Hash()
+	// The governance this push agreed with the venue. A governance write is
+	// agreed only once the venue applied the push that carried it.
+	if a := c.governanceAgreement; a != nil && (!c.governanceWritten || ingest == bowrainconn.IngestApplied) {
+		c.cache.GovernanceAgreed, c.cache.GovernanceHead = a.Digest, a.Head
 	}
 	c.cache.LastSync = time.Now().UTC()
 	c.cache.ServerURL = c.project.Recipe.Server.ServerURL()
@@ -1040,8 +1038,6 @@ func (c *BowrainSourceConnector) Push(ctx context.Context, opts bowrainconn.Push
 		Ingest:                ingest,
 		Governance:            governance,
 		VerdictsRetired:       retired,
-		SettingsApplied:       settingsApplied,
-		SettingsRefused:       settingsRefused,
 		Terms:                 parts.Terms,
 		Ledger:                parts.Ledger,
 		VoiceLeft:             parts.VoiceLeft,

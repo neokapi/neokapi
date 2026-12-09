@@ -79,6 +79,13 @@ type AdmitProject struct {
 	// SettingNames reads the names a settings write puts or removes. Nil
 	// refuses every settings write.
 	SettingNames func(ctx context.Context, op workspace.Op) ([]string, error)
+	// Base reads the operation a write of a chained kind (KindRule.Chained)
+	// was written over: "" for the first of its kind. Nil refuses every
+	// write of a chained kind.
+	Base func(ctx context.Context, op workspace.Op) (string, error)
+	// Now is the venue's clock, which a write of a chained kind may not run
+	// ahead of by more than MaxChainedAhead. Nil reads time.Now.
+	Now func() time.Time
 	// Answer reports that the operations are one answer, such as the two
 	// sides of a decision: when any of them stands as a suggestion, every
 	// governed one does (AsSuggestions). A push carries many answers and
@@ -170,6 +177,16 @@ const (
 	RefusedUnreadable RefusalReason = "unreadable"
 	// RefusedConflict is an operation id the log holds with other content.
 	RefusedConflict RefusalReason = "conflict"
+	// RefusedStale is a write of a chained kind (KindRule.Chained) whose base
+	// is not the head of its kind: it was written over governance that
+	// another write has since replaced. AdmitError.Head names the head.
+	RefusedStale RefusalReason = "stale"
+	// RefusedOrder is a write of a chained kind whose id does not sort after
+	// its base and the head of its kind, or whose id names an instant more
+	// than MaxChainedAhead past the venue's clock. A chain's ids rise with
+	// the order the venue admitted its writes in, so no write can name a
+	// future that places it after writes admitted later.
+	RefusedOrder RefusalReason = "order"
 	// RefusedRouted is a pushed write to a setting that changes only through
 	// the venue's own routes.
 	RefusedRouted RefusalReason = "routed"
@@ -188,7 +205,10 @@ type AdmitError struct {
 	// Need is set for RefusedPermission, and Setting for a settings write.
 	Need    Need
 	Setting string
-	Err     error
+	// Head is set for RefusedStale: the head the write was not written over,
+	// "" when the log holds none.
+	Head string
+	Err  error
 }
 
 func (e *AdmitError) Error() string {
@@ -207,6 +227,14 @@ func (e *AdmitError) Error() string {
 		b.WriteString("only the venue records an operation of this kind")
 	case RefusedConflict:
 		b.WriteString("the project holds an operation with this id and other content")
+	case RefusedStale:
+		if e.Head == "" {
+			b.WriteString("it was written over an operation that is not the head of its kind; the project holds none")
+		} else {
+			fmt.Fprintf(&b, "it was written over an operation that is not the head of its kind; the head is %s", workspace.ShortOpID(e.Head))
+		}
+	case RefusedOrder:
+		b.WriteString("its id does not follow the head of its kind, or names an instant ahead of the venue's clock")
 	case RefusedRouted:
 		fmt.Fprintf(&b, "the setting %s changes only through the venue's own routes", e.Setting)
 	case RefusedPermission:
@@ -294,6 +322,7 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		fresh = append(fresh, op)
 	}
 	adm := Admission{Ops: fresh, Latest: latest}
+	heads := chainHeads(held, demoted)
 	// A judgement is upgraded, never downgraded. A held operation that
 	// stands as a suggestion, arriving again with the same content from a
 	// principal who may make it, is reinstated. A held operation that took
@@ -302,6 +331,16 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		j, err := judge(ctx, p, project, op, byID)
 		if err != nil {
 			return out, Admission{}, err
+		}
+		// A suggestion of a chained kind is reinstated only over the head
+		// it was written over. One written over governance that has since
+		// been replaced stays a suggestion: taking effect now would undo
+		// what replaced it.
+		if rule, _ := RuleOf(op.Kind); rule.Chained && j.Outcome == Admitted {
+			if checkBase(ctx, project, op, heads[op.Kind]) != nil {
+				continue
+			}
+			heads[op.Kind] = op.ID
 		}
 		if j.Outcome == Admitted {
 			adm.Reinstated = append(adm.Reinstated, op.ID)
@@ -313,16 +352,68 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		if err != nil {
 			return out, Admission{}, err
 		}
-		out.Ops = append(out.Ops, j)
 		rule, _ := RuleOf(op.Kind)
+		if rule.Chained {
+			if err := checkBase(ctx, project, op, heads[op.Kind]); err != nil {
+				return out, Admission{}, err
+			}
+		}
+		out.Ops = append(out.Ops, j)
 		switch {
 		case j.Outcome == Suggested:
 			adm.Demoted = append(adm.Demoted, op.ID)
 		case rule.Governs():
 			adm.Admitted = append(adm.Admitted, op.ID)
+			if rule.Chained {
+				heads[op.Kind] = op.ID
+			}
 		}
 	}
 	return out, adm, nil
+}
+
+// chainHeads returns, for each chained kind (KindRule.Chained), the head the
+// log holds: the last operation of the kind, in the order the log holds
+// them, that no verdict demotes. The order is the venue's accept order
+// (LogTx.Select), never the operations' ids: an id is the writer's to
+// choose.
+func chainHeads(held []workspace.Op, demoted map[string]bool) map[string]string {
+	heads := map[string]string{}
+	for _, op := range held {
+		if rule, err := RuleOf(op.Kind); err == nil && rule.Chained && !demoted[op.ID] {
+			heads[op.Kind] = op.ID
+		}
+	}
+	return heads
+}
+
+// MaxChainedAhead is how far past the venue's clock the instant a chained
+// write's id names may be.
+const MaxChainedAhead = 10 * time.Minute
+
+// checkBase refuses a write of a chained kind not written over head, or
+// whose id does not sort after its base and head or runs ahead of the
+// venue's clock (RefusedOrder).
+func checkBase(ctx context.Context, project AdmitProject, op workspace.Op, head string) error {
+	if project.Base == nil {
+		return &AdmitError{Reason: RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: errors.New("the venue reads no base")}
+	}
+	base, err := project.Base(ctx, op)
+	if err != nil {
+		return &AdmitError{Reason: RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: err}
+	}
+	if base != head {
+		return &AdmitError{Reason: RefusedStale, Op: op.ID, Kind: op.Kind, Head: head}
+	}
+	now := time.Now
+	if project.Now != nil {
+		now = project.Now
+	}
+	at, ok := workspace.OpIDTime(op.ID)
+	if !ok || op.ID <= base || at.After(now().Add(MaxChainedAhead)) {
+		return &AdmitError{Reason: RefusedOrder, Op: op.ID, Kind: op.Kind, Head: head}
+	}
+	return nil
 }
 
 // AsSuggestions turns an answer into a suggestion. An answer, such as a

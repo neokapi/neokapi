@@ -1,0 +1,171 @@
+package host
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+)
+
+// GovernanceState says what a push does with the recipe's governance.
+type GovernanceState string
+
+const (
+	// GovernanceNone: the project's context does not live on a venue, so its
+	// governance is the recipe and nothing travels.
+	GovernanceNone GovernanceState = ""
+	// GovernanceAgreed: the head this checkout holds is the recipe's
+	// governance.
+	GovernanceAgreed GovernanceState = "agreed"
+	// GovernanceUnchanged: the recipe holds the governance this checkout last
+	// agreed with the venue, and the checkout holds no newer head.
+	GovernanceUnchanged GovernanceState = "unchanged"
+	// GovernanceBehind: the venue holds governance the recipe has not taken:
+	// a newer head than the one this checkout last agreed, while the recipe
+	// still holds what it agreed, or a head this checkout never agreed with.
+	// The venue is the project's governance source, so nothing is written.
+	GovernanceBehind GovernanceState = "behind"
+	// GovernanceConflict: the recipe changed since this checkout last agreed
+	// with the venue, and so did the venue's governance. Neither is written
+	// over the other; a person reconciles the two.
+	GovernanceConflict GovernanceState = "conflict"
+	// GovernanceWritten: the recipe changed since the last agreement, and the
+	// push carries a governance write over the head it last agreed with.
+	GovernanceWritten GovernanceState = "written"
+)
+
+// GovernanceAgreement is the governance a checkout last agreed with its
+// venue: the digest of what both held (projector.GovernanceDigest), and the
+// id of the governance write that holds it on the venue.
+type GovernanceAgreement struct {
+	Digest string
+	Head   string
+}
+
+// GovernanceStage is what StageGovernanceWrite decided, and the write the
+// push carries when it decided to write.
+type GovernanceStage struct {
+	State GovernanceState
+	// Digest is the recipe's governance digest.
+	Digest string
+	// Head is the head of the governance this checkout's log holds, "" for
+	// none.
+	Head string
+	// Op is the governance write the push carries, Base the head it was
+	// written over, and Objects the remote objects that carry it.
+	Op      string
+	Base    string
+	Objects []workspace.Object
+	// Agreement is what the checkout agrees with the venue once the push
+	// lands: set for GovernanceAgreed and GovernanceWritten.
+	Agreement *GovernanceAgreement
+}
+
+// StageGovernanceWrite decides what a push of the project carries for the
+// recipe's governance g, given what the checkout last agreed with the venue,
+// from the governance this checkout's log holds. A caller that is about to
+// write, or finds the recipe behind or in conflict, pulls the project's
+// context and decides again, so the answer rests on the venue's head.
+//
+//   - The head this checkout holds is the recipe's governance: agreed.
+//   - The recipe holds what was last agreed: unchanged, or behind a newer
+//     head the venue recorded since.
+//   - The recipe changed since: the push carries a governance write over the
+//     head, when that head is the one last agreed (or the venue holds none).
+//     A head this checkout never agreed with is the venue's governance, which
+//     the recipe is behind; a head that moved since the agreement is a
+//     conflict, refused before anything is sent. The venue appends the write
+//     only over its own head, so a head that moves in between refuses the
+//     push there.
+//
+// The write is staged as remote objects and is not recorded in the
+// checkout's log: a refused write leaves nothing behind, and a pull brings an
+// appended one back. GovernanceNone when the project's context does not live
+// on a venue.
+func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g projector.Governance, agreed GovernanceAgreement) (GovernanceStage, error) {
+	var out GovernanceStage
+	layout, err := project.LayoutFor(projectPath)
+	if err != nil {
+		return out, err
+	}
+	info, err := resolveBackend(layout)
+	if err != nil {
+		return out, err
+	}
+	if info.Kind != project.ContextBackendBowrain {
+		return out, nil
+	}
+	w, err := a.Projector(ctx, layout.Root)
+	if err != nil {
+		return out, err
+	}
+	head, err := w.Governance(ctx)
+	if err != nil {
+		return out, err
+	}
+	g.Base = ""
+	out.Digest = g.Digest()
+	newer := false
+	if head != nil {
+		out.Head = head.ID
+		if head.Digest() == out.Digest {
+			out.State = GovernanceAgreed
+			out.Agreement = &GovernanceAgreement{Digest: out.Digest, Head: head.ID}
+			return out, nil
+		}
+		// A head older than the write last agreed is one this checkout has
+		// not pulled its own write over yet.
+		newer = head.ID > agreed.Head && head.Digest() != agreed.Digest
+	}
+	switch {
+	case agreed.Digest == out.Digest && newer:
+		out.State = GovernanceBehind
+		return out, nil
+	case agreed.Digest == out.Digest:
+		out.State = GovernanceUnchanged
+		return out, nil
+	case head != nil && agreed.Digest == "":
+		out.State = GovernanceBehind
+		return out, nil
+	case newer:
+		out.State = GovernanceConflict
+		return out, nil
+	}
+	g.Base = max(agreed.Head, out.Head)
+	ws, err := a.Workspace(ctx)
+	if err != nil {
+		return out, err
+	}
+	writer, err := ws.WriterID(ctx)
+	if err != nil {
+		return out, err
+	}
+	now := time.Now()
+	id := workspace.NewOpID(now, g.Base)
+	op, objs, err := projector.GovernanceObjects(w.Key(), writer, id, now,
+		projector.Origin{By: "push", Source: project.RecipeFileName}, g)
+	if err != nil {
+		return out, err
+	}
+	out.State, out.Op, out.Base, out.Objects = GovernanceWritten, op.ID, g.Base, objs
+	out.Agreement = &GovernanceAgreement{Digest: out.Digest, Head: op.ID}
+	return out, nil
+}
+
+// GovernanceConflictError refuses a push whose recipe changed its governance
+// while the venue's changed too.
+type GovernanceConflictError struct {
+	// Recipe is the digest of the recipe's governance, Agreed the digest the
+	// checkout last agreed with the venue, and Head the venue's governance
+	// write.
+	Recipe, Agreed, Head string
+}
+
+func (e *GovernanceConflictError) Error() string {
+	return fmt.Sprintf("kapi.yaml changed its governance (%.12s) after this checkout last agreed with the server (%.12s), "+
+		"and the server's governance changed too (write %s). Bring kapi.yaml in line with the server's governance, or "+
+		"change it on the server, then push again", e.Recipe, e.Agreed, workspace.ShortOpID(e.Head))
+}

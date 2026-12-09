@@ -41,7 +41,8 @@ const (
 	// contextKeyMismatchCode answers a push whose segments name a project key
 	// other than the one the project's context is bound to, or two keys,
 	// with status 409.
-	contextKeyMismatchCode = apiclient.ContextKeyMismatchCode
+	contextKeyMismatchCode     = apiclient.ContextKeyMismatchCode
+	contextGovernanceMovedCode = apiclient.ContextGovernanceMovedCode
 	// contextCheckoutKeyCode answers a push whose segments name a key derived
 	// from one checkout (workspace.KeyForCheckout), with status 422.
 	contextCheckoutKeyCode = apiclient.ContextCheckoutKeyCode
@@ -260,9 +261,13 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
 		return serverErr(c, err)
 	}
-	// So do its voice operations, to the workspace's voice profiles.
+	// So do its voice operations, to the workspace's voice profiles, and its
+	// governance writes, to the project's governance document and settings.
 	if proj, err := s.ContentStore.GetProject(ctx, projectID); err == nil && proj != nil {
 		if err := s.materializeVoice(ctx, proj.WorkspaceID); err != nil {
+			return serverErr(c, err)
+		}
+		if err := s.materializeGovernance(ctx, projectID, proj.WorkspaceID, requestActorOf(c).UserID, key, ops); err != nil {
 			return serverErr(c, err)
 		}
 	}

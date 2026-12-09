@@ -69,3 +69,27 @@ func (a pushApply) PutProjectGovernance(ctx context.Context, g *platstore.Projec
 	}
 	return nil
 }
+
+// EditGovernedProject implements platstore.GovernanceWriter: it edits the
+// project's row on the push's transaction, under a row lock.
+func (a pushApply) EditGovernedProject(ctx context.Context, projectID string, edit platstore.ProjectEdit) (*platstore.Project, bool, error) {
+	p, err := scanProject(a.tx.QueryRowContext(ctx,
+		"SELECT "+storeutil.ProjectColumns+" FROM projects WHERE id = $1 FOR UPDATE", projectID))
+	if err != nil {
+		return nil, false, fmt.Errorf("read project %s: %w", projectID, err)
+	}
+	if p.Properties == nil {
+		p.Properties = map[string]string{}
+	}
+	changed, err := edit(p)
+	if err != nil || !changed {
+		return p, false, err
+	}
+	if p.ID != projectID {
+		return nil, false, errors.New("a project edit cannot change its id")
+	}
+	if err := updateProject(ctx, a.tx, p); err != nil {
+		return nil, false, err
+	}
+	return p, true, nil
+}

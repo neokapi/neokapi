@@ -18,15 +18,10 @@ import (
 const (
 	PartTerms          = "terms"
 	PartContextObjects = "context_objects"
-	// PartGovernance is the recipe's governance document
-	// (core/project.EncodeGovernance). A push to a venue that does not state
-	// it sends none: such a venue resolves no governance of its own, so
-	// nothing it answers depends on the document.
-	PartGovernance = "governance"
 )
 
 // PushParts is what a venue that applies every part states at init.
-var PushParts = []string{PartTerms, PartContextObjects, PartGovernance}
+var PushParts = []string{PartTerms, PartContextObjects}
 
 // ErrPartUnsupported refuses a push carrying a part its venue does not apply.
 var ErrPartUnsupported = errors.New("the server does not apply this part with a push")
