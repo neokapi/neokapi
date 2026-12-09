@@ -491,6 +491,42 @@ export interface BlockInfo {
   target_revisions?: Record<string, string>;
   /** The revision of the source edition, once the server serves it. */
   source_revision?: string;
+  /** How the block reads in its document: heading, paragraph, list_item, code, ... */
+  role?: string;
+  /** A heading's level, 1 to 6. */
+  level?: number;
+  /** "markdown" when the block's text is written in Markdown. */
+  markup?: string;
+  translatable?: boolean;
+}
+
+/**
+ * One block of a document, in document order, as a page drawing the whole
+ * document reads it.
+ */
+export interface DocumentBlock {
+  id: string;
+  /** The key the document marks the block with, the block page's `unit`. */
+  unit: string;
+  /** A data file's key path for the value (`errors.timeout`); absent in prose. */
+  key?: string;
+  /** heading, paragraph, list_item, code, cell, caption, button, label, link or text. */
+  role: string;
+  /** A heading's level, 1 to 6. */
+  level?: number;
+  /** "markdown" when the text is written in Markdown. */
+  markup?: string;
+  source: Run[];
+  /** The translation in the language asked for; absent when it has none. */
+  target?: Run[];
+  translatable: boolean;
+}
+
+/** One page of a document's blocks. */
+export interface DocumentPage {
+  blocks: DocumentBlock[];
+  /** Where the next page starts; absent after the last. */
+  nextOffset?: number;
 }
 
 /** An agent's pre-review of a translation (preReviewView). */

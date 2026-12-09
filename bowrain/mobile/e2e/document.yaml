@@ -1,0 +1,37 @@
+# View in document: from a review card, "Why this?" opens the block in
+# Explore, and View in document opens the block's file in the app at the
+# block. The seeded file is a JSON catalog, so each value reads under its key,
+# and the nb chip reads the file in the translation.
+#
+#   -e WORKSPACE=<slug> -e PROJECT=<project id> -e LOCALE=nb
+appId: cloud.bowrain.app
+---
+- runFlow: sign-in.yaml
+- runFlow: subflows/open-deck.yaml
+- tapOn:
+    id: card-why-this
+- extendedWaitUntil:
+    visible:
+      id: why-open-explore
+    timeout: 20000
+- tapOn:
+    id: why-open-explore
+- extendedWaitUntil:
+    visible:
+      id: explore-view-document
+    timeout: 20000
+- tapOn:
+    id: explore-view-document
+- extendedWaitUntil:
+    visible:
+      id: explore-document-focus
+    timeout: 20000
+- assertVisible: "Document"
+- tapOn:
+    id: explore-document-locale-${LOCALE}
+- extendedWaitUntil:
+    visible:
+      id: explore-document-focus
+    timeout: 20000
+- assertVisible:
+    id: explore-document-source

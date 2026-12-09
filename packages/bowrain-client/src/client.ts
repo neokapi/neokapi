@@ -100,6 +100,7 @@ import type {
   User,
   Workspace,
   ReviewContainer,
+  DocumentPage,
   DeckPage,
   DeckPages,
   StoryIndex,
@@ -331,6 +332,15 @@ export interface BowrainClient {
   reviewContext(scope: ProjectScope, blockId: string, locale: string): Promise<ReviewContext>;
   /** The block's container: its component, its section, or the blocks around it. */
   reviewContainer(scope: ProjectScope, blockId: string, locale: string): Promise<ReviewContainer>;
+  /**
+   * One page of a document's blocks in document order, each with its role
+   * and markup, and its translation into `locale` when one is given.
+   */
+  documentBlocks(
+    scope: ProjectScope,
+    item: string,
+    opts?: { locale?: string; offset?: number; limit?: number },
+  ): Promise<DocumentPage>;
   /** The story index of a collection's preview host, read through the server. */
   storyIndex(scope: ProjectScope, collectionId: string): Promise<StoryIndex>;
   /** One concept of the workspace terms store, with its terms in every language. */
@@ -869,6 +879,20 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
         )}`,
       );
       return containerFromServer(body);
+    },
+
+    async documentBlocks(scope, item, o = {}) {
+      const limit = o.limit ?? DOCUMENT_PAGE_SIZE;
+      const offset = o.offset ?? 0;
+      const body = await get<BlockInfo[] | null>(
+        `/${enc(scope.workspace)}/${enc(scope.project)}/blocks/${stream(scope)}${query({
+          item,
+          locale: o.locale,
+          limit,
+          offset,
+        })}`,
+      );
+      return documentPageOf(body ?? [], o.locale, offset, limit);
     },
 
     storyIndex(scope, collectionId) {
@@ -1422,6 +1446,37 @@ export function conceptFromServer(c: ServerConcept): Concept {
       note: t.note || undefined,
     })),
   };
+}
+
+/** How many blocks one page of a document carries. */
+export const DOCUMENT_PAGE_SIZE = 200;
+
+/**
+ * A page of the blocks route as a document page: each block's runs (its
+ * plain text as one run when the server sent none), and where the next page
+ * starts when this one was full.
+ */
+export function documentPageOf(
+  body: BlockInfo[],
+  locale: string | undefined,
+  offset: number,
+  limit: number,
+): DocumentPage {
+  const blocks = body.map((b) => {
+    const target = locale ? targetRunsOf(b, locale) : [];
+    return {
+      id: b.id,
+      unit: b.source_id || b.id,
+      key: b.name || undefined,
+      role: b.role || "text",
+      level: b.level || undefined,
+      markup: b.markup || undefined,
+      source: sourceRunsOf(b),
+      target: target.length ? target : undefined,
+      translatable: b.translatable ?? true,
+    };
+  });
+  return { blocks, nextOffset: body.length < limit ? undefined : offset + body.length };
 }
 
 export function containerFromServer(c: ServerContainer): ReviewContainer {

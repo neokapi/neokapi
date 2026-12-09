@@ -62,8 +62,9 @@ reads. Read that note before changing a screen.
     decided in place (`components/review/`, `GET /:ws/:id/context/deck`).
     Content: the languages waiting across projects (`GET /auth/me/review`).
   - `(tabs)/explore/`: the map of the last project opened, a page for each
-    thing opened from it (`[ws]/[project]/node?ref=kind:id`), and the sheet
-    that picks the project. It reads the navigation routes
+    thing opened from it (`[ws]/[project]/node?ref=kind:id`), a block's
+    document (`[ws]/[project]/document`, the blocks route in order), and the
+    sheet that picks the project. It reads the navigation routes
     (`GET /:ws/:id/context/*`) and draws them with the shared model in
     `@neokapi/context-explorer` (`explore/model.ts`).
   - `(tabs)/activity/`: the feed of the last project opened, the entry
