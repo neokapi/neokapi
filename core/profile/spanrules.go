@@ -227,3 +227,30 @@ func SpanRuleCanary(p *VoiceProfile, source, loc model.LocaleID) *model.Block {
 	b.SetTargetText(loc, "See it")
 	return b
 }
+
+// InOtherLanguage reports the language of the span fact on b's source that
+// holds pos wholly and is written in a language other than source (a
+// different primary language), or false when no such span holds it. A rule
+// written for the source language does not apply to those words: an English
+// voice pattern says nothing about a French quotation. A position that covers
+// no range (a finding about the whole block) is never inside a span.
+func InOtherLanguage(b *model.Block, pos model.Anchor, source model.LocaleID) (string, bool) {
+	if b == nil || pos.Kind != model.AnchorRange || len(pos.Path) > 0 {
+		return "", false
+	}
+	runs := b.SourceRuns()
+	start, end := pos.TextSpan(runs)
+	if end <= start {
+		return "", false
+	}
+	want := primaryLanguage(string(source))
+	for _, f := range b.SpanFacts() {
+		if f.Language == "" || len(f.Range.Path) > 0 || primaryLanguage(f.Language) == want {
+			continue
+		}
+		if s, e := f.Range.TextSpan(runs); s <= start && end <= e {
+			return f.Language, true
+		}
+	}
+	return "", false
+}

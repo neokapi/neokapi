@@ -1216,7 +1216,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			sets := contextop.Resolution{Advisory: advisory}.RuleSets()
 			for _, b := range g.blocks {
 				loc := check.Location{File: DisplayName(file), Block: blockKey(b)}
-				diags = append(diags, advisoryDiagnostics(sets, b.SourceText(), b.SourceRuns(), loc)...)
+				diags = append(diags, advisoryDiagnostics(sets, b, model.LocaleID(opts.source(a)), loc)...)
 				opts.usage.count(advisory, b.SourceText())
 			}
 		}
@@ -1239,12 +1239,14 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			wordCheck := coretools.NewVoiceVocabCheckTool(nil, g.at.terms).
 				InSourceLocale(model.LocaleID(opts.source(a))).
 				Holding(words...)
+			var foreign otherLanguageSkips
 			for _, b := range g.blocks {
 				found, err := runVoiceVocabOnBlock(ctx, wordCheck, b)
 				if err != nil {
 					return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
 				}
 				b.DelAnno(model.AnnoVoice)
+				found = foreign.keep(found, b, model.LocaleID(opts.source(a)))
 				loc := check.Location{File: DisplayName(file), Block: blockKey(b)}
 				for _, f := range found {
 					diags = append(diags, withFix(check.DiagnosticFrom(f, "terms", loc), f, b, file, model.LocaleID(opts.source(a)), opts.fixes))
@@ -1255,6 +1257,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			}); err != nil {
 				return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
 			}
+			opts.execution.noted("terms", file, foreign.reason())
 		}
 
 		// The voice's own rules: its prohibited and required patterns and its
@@ -1279,11 +1282,13 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			start = time.Now()
 			before := len(diags)
 			patternCheck := coretools.NewVoiceVocabCheckTool(voice, nil)
+			var foreign otherLanguageSkips
 			for _, b := range g.blocks {
 				found, err := runVoiceVocabOnBlock(ctx, patternCheck, b)
 				if err != nil {
 					return nil, fmt.Errorf("voice check %s: %w", DisplayName(file), err)
 				}
+				found = foreign.keep(found, b, model.LocaleID(opts.source(a)))
 				loc := check.Location{File: DisplayName(file), Block: blockKey(b)}
 				for _, f := range found {
 					diags = append(diags, withFix(check.DiagnosticFrom(f, "voice", loc), f, b, file, model.LocaleID(opts.source(a)), opts.fixes))
@@ -1309,6 +1314,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			}); err != nil {
 				return nil, fmt.Errorf("voice check %s: %w", DisplayName(file), err)
 			}
+			opts.execution.noted("voice.rules", file, foreign.reason())
 			recordGuidance(opts.execution, voice, file)
 		}
 		// The comments among the group's blocks are held to the comment limits

@@ -193,7 +193,7 @@ func (a *App) projectDeclaredTerms(cmd Command) ([]string, error) {
 	return out, nil
 }
 
-// advisoryDiagnostics reports the suggested rules a text matches.
+// advisoryDiagnostics reports the suggested rules a block's source matches.
 //
 // Suggestions run outside the analyzer the vocabulary gate registers, and on
 // purpose. An analyzer's findings are its verdict, and a check counts them,
@@ -201,12 +201,16 @@ func (a *App) projectDeclaredTerms(cmd Command) ([]string, error) {
 // a rule nobody has established, so it settles none of that. This is the same
 // stance core/check takes with a Warning: reported beside the findings, read by
 // no gate.
-func advisoryDiagnostics(sets []profile.TermRuleSet, text string, runs []model.Run, loc check.Location) []check.Diagnostic {
+func advisoryDiagnostics(sets []profile.TermRuleSet, b *model.Block, source model.LocaleID, loc check.Location) []check.Diagnostic {
+	text, runs := b.SourceText(), b.SourceRuns()
 	hits := profile.MatchTermRulesInRuns(sets, text, runs)
 	if len(hits) == 0 {
 		return nil
 	}
-	findings := profile.HitsToFindings(hits, text, runs)
+	// A suggested word rule is the source language's, like any other: words
+	// the reader marked as another language's are left out.
+	var foreign otherLanguageSkips
+	findings := foreign.keep(profile.HitsToFindings(hits, text, runs), b, source)
 	out := make([]check.Diagnostic, 0, len(findings))
 	for _, f := range findings {
 		out = append(out, check.DiagnosticFrom(f, "terms", loc))

@@ -242,6 +242,11 @@ constraint picks from the model and puts them back as the source writes them.
 a `persona`; for a `keep_span` constraint, `locale` is the language of the
 translation.
 
+The rules of a voice profile are written for the source language. When you
+check source content, a word rule or a voice pattern that matches only words
+a reader marked as written in another language is not reported, and the
+analyzer's record in the JSON report gives the count.
+
 ### Word rules {#term-rules}
 
 A voice profile holds no word list. Every word rule is a term, and a voice file
