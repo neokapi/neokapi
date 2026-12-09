@@ -404,6 +404,7 @@ func TestAnchor_InBounds(t *testing.T) {
 	assert.False(t, model.SpanAnchor(model.RunPos{Run: 0}, model.RunPos{Run: 0, Offset: 6}).InBounds(runs), "offset past the run text")
 	assert.False(t, model.SpanAnchor(model.RunPos{Run: 0}, model.RunPos{Run: 2}).InBounds(runs), "run index past end")
 	assert.False(t, model.SpanAnchor(model.RunPos{Run: 1}, model.RunPos{Run: 0}).InBounds(runs), "start past end")
+	assert.False(t, model.SpanAnchor(model.RunPos{Run: 0, Offset: 4}, model.RunPos{Run: 0, Offset: 1}).InBounds(runs), "start past end within one run")
 }
 
 // A span follows the text it covers. An edit inside it, or one that replaces
