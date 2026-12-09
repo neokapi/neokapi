@@ -1117,3 +1117,76 @@ describe("a read that waits for a model", () => {
     expect((err as RequestTimeoutError).timeoutMs).toBe(READ_TIMEOUT_MS);
   });
 });
+
+describe("documentBlocks", () => {
+  it("reads a page of a document's blocks in order, with role, markup and the asked translation", async () => {
+    const urls: string[] = [];
+    const body = [
+      {
+        id: "r1",
+        source_id: "h1",
+        source: "Install",
+        role: "heading",
+        level: 2,
+        markup: "markdown",
+        targets: {},
+        translatable: true,
+      },
+      {
+        id: "r2",
+        name: "errors.timeout",
+        source: "Timed out",
+        source_runs: [{ text: "Timed out" }],
+        targets: { nb: { text: "Tidsavbrudd" } },
+        role: "paragraph",
+        translatable: true,
+      },
+    ];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string) => {
+        urls.push(url);
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as typeof fetch,
+    });
+    const page = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a b.md", {
+      locale: "nb",
+      offset: 200,
+      limit: 2,
+    });
+    expect(urls[0]).toBe(
+      "http://server/api/v1/acme/p1/blocks/main?item=docs%2Fa%20b.md&locale=nb&limit=2&offset=200",
+    );
+    expect(page.blocks).toEqual([
+      {
+        id: "r1",
+        unit: "h1",
+        key: undefined,
+        role: "heading",
+        level: 2,
+        markup: "markdown",
+        source: [{ text: "Install" }],
+        target: undefined,
+        translatable: true,
+      },
+      {
+        id: "r2",
+        unit: "r2",
+        key: "errors.timeout",
+        role: "paragraph",
+        level: undefined,
+        markup: undefined,
+        source: [{ text: "Timed out" }],
+        target: [{ text: "Tidsavbrudd" }],
+        translatable: true,
+      },
+    ]);
+    expect(page.nextOffset, "a full page has another after it").toBe(202);
+
+    const last = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a.md", {
+      limit: 5,
+    });
+    expect(last.nextOffset).toBeUndefined();
+  });
+});

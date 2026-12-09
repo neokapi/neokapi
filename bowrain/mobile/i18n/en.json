@@ -1179,7 +1179,13 @@
     "share": "Share",
     "openOnWeb": "Open on web",
     "viewInDocument": "View in document",
-    "viewInDocumentHint": "Opens the file on the web, at this block",
+    "viewInDocumentHint": "Opens the file at this block",
+    "document": {
+      "title": "Document",
+      "source": "Source",
+      "notFound": "This block is not in the file as the server holds it now.",
+      "empty": "The file holds no text."
+    },
     "pickTitle": "Explore a project",
     "pickHint": "Shows the map of another project",
     "searchPlaceholder": "Find a term",

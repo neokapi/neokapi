@@ -118,6 +118,11 @@ func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, item
 	if err != nil {
 		return 0, fmt.Errorf("remove the blocks %q no longer has: %w", itemName, err)
 	}
+	// A fresh read is the whole file in order, so it places every block, as a
+	// push places the blocks it declares.
+	if err := setBlockOrderTx(ctx, tx, projectID, stream, itemName, platstore.DocumentOrderKeys(blocks)); err != nil {
+		return n, err
+	}
 	return n, nil
 }
 

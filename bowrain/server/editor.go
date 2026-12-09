@@ -30,6 +30,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/locale"
@@ -283,7 +284,16 @@ type BlockInfoResponse struct {
 	// YAML, the entry key for properties. A reading surface shows the key
 	// beside the value; without it a reviewer sees a column of strings with
 	// nothing to say which unit each one is.
-	Name           string                     `json:"name,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Role is how the block reads in its document (heading, paragraph,
+	// list_item, code, cell, caption, button, label, link or text), and Level
+	// a heading's level, 1 to 6. A surface drawing the document in order lays
+	// each block out by them.
+	Role  string `json:"role,omitempty"`
+	Level int    `json:"level,omitempty"`
+	// Markup is "markdown" when the block's text is written in Markdown
+	// (contextnav.MarkupOf), empty for plain text.
+	Markup         string                     `json:"markup,omitempty"`
 	Source         string                     `json:"source"`
 	SourceRuns     []model.Run                `json:"source_runs,omitempty"`
 	Targets        map[string]BlockTargetInfo `json:"targets"`
@@ -1594,6 +1604,8 @@ func storedBlockToInfoResponse(sb *venue.StoredBlock, targetLocales []string) Bl
 		}
 	}
 
+	bi.Role, bi.Level = blockRole(sb.Block)
+	bi.Markup = contextnav.MarkupOf(sb.ItemName, bi.Source)
 	enrichBlockInfoResponse(&bi, sb.Block, targetLocales)
 	enrichBlockEntities(&bi, sb.Block)
 	return bi

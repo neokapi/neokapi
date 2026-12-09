@@ -17,11 +17,11 @@ var dataDocs = map[string]bool{".yaml": true, ".yml": true, ".json": true, ".tom
 // inline code span, strong emphasis, a link, a heading, or a list item.
 var markdownSyntax = regexp.MustCompile("`[^`\\n]+`|\\*\\*[^*\\n]+\\*\\*|\\[[^\\]\\n]+\\]\\([^)\\s]+\\)|(?m)^(?:#{1,6} |\\s*(?:[-*+]|\\d+\\.) \\S)")
 
-// markupOf names the markup a block's text is written in (BlockContent.Markup).
+// MarkupOf names the markup a block's text is written in (BlockContent.Markup).
 // A block of a Markdown document is Markdown, and so is a value in a data file
 // whose text uses Markdown's syntax. A plain value in a data file, and every
 // other format, reads as plain text.
-func markupOf(document, text string) string {
+func MarkupOf(document, text string) string {
 	ext := strings.ToLower(path.Ext(document))
 	switch {
 	case markdownDocs[ext]:

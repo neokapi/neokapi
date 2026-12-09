@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
@@ -87,6 +88,13 @@ func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, project
 	if err != nil {
 		return 0, fmt.Errorf("remove the blocks %q no longer has: %w", itemName, err)
 	}
+	// A fresh read is the whole file in order, so it places every block, as a
+	// push places the blocks it declares.
+	if orderer, ok := bs.(BlockOrderSetter); ok && len(blocks) > 0 {
+		if err := orderer.SetBlockOrder(ctx, projectID, stream, itemName, DocumentOrderKeys(blocks)); err != nil {
+			return n, fmt.Errorf("record the order of %q: %w", itemName, err)
+		}
+	}
 	return n, nil
 }
 
@@ -120,6 +128,31 @@ func ResolveItemBlockKeys(itemID string, blocks []*model.Block, priors []reconci
 // rewrites each block's ID to its row id.
 func ItemBlockKeys(itemName string, blocks []*model.Block) []string {
 	return venue.ItemBlockKeys(map[string][]*model.Block{itemName: blocks})[itemName]
+}
+
+// DocumentOrderKeys is the durable key of each of blocks in the order they
+// are given, each once: a fresh read's keys in the order its file reads, as
+// SetBlockOrder takes them. ItemBlockKeys gives the same keys as a sorted set.
+func DocumentOrderKeys(blocks []*model.Block) []string {
+	keys := make([]string, 0, len(blocks))
+	seen := make(map[string]bool, len(blocks))
+	for _, b := range blocks {
+		if b == nil {
+			continue
+		}
+		if key := convergence.BlockKey(b); key != "" && !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// BlockOrderSetter is the optional capability of recording an item's
+// document order (BlockStore.SetBlockOrder). ReplaceItemBlocksInSteps uses it
+// when the store has it.
+type BlockOrderSetter interface {
+	SetBlockOrder(ctx context.Context, projectID, stream, itemName string, keys []string) error
 }
 
 // ItemWriter is the part of a ContentStore that ReplaceItem and StoreReadItem
