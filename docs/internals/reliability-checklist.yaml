@@ -304,6 +304,42 @@ items:
 
   # ── Server ───────────────────────────────────────────────────────────────
 
+  - id: context-log-writes-go-through-admission
+    title: Every write to a project's context log goes through admission
+    owner_surface: server
+    trigger:
+      paths:
+        - 'bowrain/admission/**'
+        - 'bowrain/server/contextledger*.go'
+        - 'bowrain/store/contextobjects.go'
+        - 'bowrain/store/sqlitestore/contextobjects.go'
+        - 'bowrain/termslog/**'
+        - 'bowrain/voicelog/**'
+      added:
+        - 'PutContextObjects|GateVerdict|FirstSegment|ServerPusher\(\)'
+        - '(?i)context_objects'
+      added_in:
+        - 'bowrain/**/*.go'
+      exclude:
+        - '**/*_test.go'
+    check: >-
+      A new path that appends to a project's log calls admission.Admit with
+      the principal the request or the worker manifest carries, never the
+      store's put directly. Admission judges each operation and writes the
+      verdict on the same transaction, and every reader folds the log as
+      admission left it, so an append that goes around admission is folded
+      as though it had been judged. TestOnlyAdmissionWritesTheContextLog
+      (bowrain/admission) fails on a store put, a verdict or a first segment
+      outside the package that may make it; do not widen its directories.
+      For a new entry point, add its row to the admission matrix
+      (bowrain/server/admission_*_test.go) and run it on both backends.
+    incident: >-
+      #4112 (2026-12) inventoried the writers of the context log: write paths
+      that stored governed operations unjudged, a seed that laundered refused
+      edits, and folds that judged again by current roles. PRs A to F of that
+      issue moved every append into admission.Admit; this item and the guard
+      keep a new path from going around it.
+
   - id: new-route-applies-sibling-access-rules
     title: A new route or public read applies the access rules of its siblings
     owner_surface: server

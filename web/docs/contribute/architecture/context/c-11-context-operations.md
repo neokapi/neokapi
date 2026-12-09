@@ -330,6 +330,12 @@ suggestion, whoever the author is and on every path. Admission refuses a
 viewer, unattributed input, unreadable input, and a write nothing governs
 whose author lacks its need. A refused append writes nothing.
 
+Admission is the venue's only writer of a project's log. A test
+(`TestOnlyAdmissionWritesTheContextLog`) walks the server's source and fails
+on a store put of context objects, a verdict or a first segment made outside
+the package allowed to make it, so a new write path that goes around
+admission fails it.
+
 A pushed operation is its pusher's work or a delegate's. A venue that knows
 its accounts refuses a fresh pushed operation whose person actor names
 another account, or whose agent or tool ran for one

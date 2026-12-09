@@ -659,6 +659,21 @@ FIXTURES = [
         "expect": ["new-route-applies-sibling-access-rules"],
     },
     {
+        "name": "a handler writes context objects around admission",
+        "files": {"bowrain/server/handlers_context_import.go": [
+            "\tif err := tx.PutContextObjects(ctx, project.ID, pusher, objects); err != nil {",
+        ]},
+        "expect": ["context-log-writes-go-through-admission"],
+    },
+    {
+        "name": "a test that seeds context objects is not a writer",
+        "files": {"bowrain/server/handlers_context_import_test.go": [
+            "\trequire.NoError(t, cs.PutContextObjects(ctx, pid, platstore.Member(\"u\"), objs))",
+        ]},
+        "expect": [],
+        "reject": ["context-log-writes-go-through-admission"],
+    },
+    {
         "name": "proxy trust widened",
         "files": {"bowrain/server/server.go": [
             "\topts = append(opts, echo.TrustIPRange(ipNet))",

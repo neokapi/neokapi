@@ -71,6 +71,15 @@ Read these first when the diff touches them.
 9. **Per-tab and per-project state in the desktop.** An event, cancel or save
    applies to the tab that started it. Look for a closure over a tab id that
    can go stale, and a response applied after the project changed.
+10. **Writes to the context log.** Only `admission.Admit` appends to a
+    project's log, with the principal the request or the worker's manifest
+    carries. A new call to a store's context object put, a verdict or a first
+    segment outside the package that may make it is a defect even when the
+    operations look harmless: every reader folds the log as admission left
+    it. `TestOnlyAdmissionWritesTheContextLog` enforces this; a change that
+    widens its directories gets an Important finding. Identity on a pushed
+    operation comes from the segment's push stamp, never from a name the
+    client recorded.
 
 ## Changes to the checks themselves
 
