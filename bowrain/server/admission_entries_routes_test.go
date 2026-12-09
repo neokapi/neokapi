@@ -45,6 +45,13 @@ func routeEntries() []matrixEntry {
 			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg, OwnersWork: true,
 			Drive: driveS7DeckDecide,
 		},
+		// An agent's rule, pushed by the workspace owner who directed it. The
+		// owner keeps their agent's work under every policy
+		// (contextDeckCard.judge), so their tokens follow the ordinary rule
+		// rather than the own-work refusal S7.deck-decide holds them to.
+		directedDeckEntry(platauth.SoDOff),
+		directedDeckEntry(platauth.SoDWarn),
+		directedDeckEntry(platauth.SoDBlock),
 		{
 			ID: "S8.voice-keep", Routes: []string{"POST /api/v1/:ws/:id/voice/suggestions/:op/keep"},
 			Writes: "a kept voice suggestion", Submit: platauth.PermManageVoice, Govern: platauth.PermManageVoice,
@@ -169,6 +176,34 @@ func (env *matrixEnv) pushRuleSuggestion(t *testing.T, f *matrixFixture, pid str
 	return rule.ID
 }
 
+// directedDeckEntry keeps, from the deck, a rule suggestion an agent the
+// workspace owner directed recorded, under the policy given.
+func directedDeckEntry(sod platauth.SoDMode) matrixEntry {
+	return matrixEntry{
+		ID: "S7.deck-decide-directed-" + string(sod), Routes: []string{"POST /api/v1/:ws/:id/context/deck/decide"},
+		Writes: "an agent's term rule suggestion kept from the deck, its director's tokens among the reviewers",
+		Submit: platauth.PermManageTerms, Govern: platauth.PermManageTerms,
+		Reaches: []effectReach{reachOwn, reachOther}, Backends: []matrixBackend{backendPostgres}, SoD: sod,
+		Drive: driveS7DeckDecideDirected,
+	}
+}
+
+// pushAgentRuleSuggestion pushes, as the workspace owner, a term rule
+// suggestion an agent recorded in the owner's checkout, and returns its id.
+func (env *matrixEnv) pushAgentRuleSuggestion(t *testing.T, f *matrixFixture, pid string, key workspace.ProjectKey) string {
+	t.Helper()
+	d := newDesktop(t, key)
+	r, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+		Project: key,
+		Actor:   contextop.Actor{Kind: contextop.ActorAgent, Name: "claude"},
+		Kind:    contextop.KindObserve,
+		Subject: contextop.Subject{Kind: contextop.SubjectTerm, Term: &coreprofile.TermRule{Term: "mx-agent-rule-" + env.cellSuffix(), Replacement: "use"}},
+	})
+	require.NoError(t, err)
+	env.pushAsOwner(t, f, pid, desktopOps(t, d, key)...)
+	return r.ID
+}
+
 // decidedOutcome reads a decision route's answer and what it left in the
 // server's ledger.
 func (env *matrixEnv) decidedOutcome(t *testing.T, pid, ruleID string, status int) matrixOutcome {
@@ -194,7 +229,18 @@ func driveS7RulesDecide(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 func driveS7DeckDecide(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	f := env.fixture(t)
 	pid, key := cellProject(f, c.Reach)
-	ruleID := env.pushRuleSuggestion(t, f, pid, key)
+	return env.keepFromDeck(t, f, c, pid, env.pushRuleSuggestion(t, f, pid, key))
+}
+
+func driveS7DeckDecideDirected(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
+	f := env.fixture(t)
+	pid, key := cellProject(f, c.Reach)
+	return env.keepFromDeck(t, f, c, pid, env.pushAgentRuleSuggestion(t, f, pid, key))
+}
+
+// keepFromDeck keeps the rule's card from the deck as the cell's principal.
+func (env *matrixEnv) keepFromDeck(t *testing.T, f *matrixFixture, c matrixCell, pid, ruleID string) cellResult {
+	t.Helper()
 	rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+pid+"/context/deck", env.owner, nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var deck contextDeckResponse

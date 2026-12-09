@@ -164,7 +164,9 @@ under **Workspace Settings > Governance**:
   that person, counts as the work of the person who first pushes it. The rule
   applies to an approval of it in that push or any later one, as in the web
   app. A draft a run produced has no human author, so the one person in a
-  workspace can always approve it.
+  workspace can always approve it. In context review, a term or rule an
+  agent or a tool wrote can be kept by the member who directed it, under every
+  setting. A term or rule you wrote yourself needs another person.
 - **Teams**: group members so they can be granted project roles in bulk.
 - **Deny rules**: negative permissions that always override grants. A rule
   targets a user, a workspace role, or a team, and removes specific permissions

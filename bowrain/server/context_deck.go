@@ -59,9 +59,6 @@ type contextDeckCard struct {
 	// decides reports that the reader's keep takes effect: the reader holds
 	// what the card's kind needs, at its coordinates.
 	decides bool
-	// sodWarn reports a keep the warn policy allows and records as a
-	// violation: the reader directed the agent that wrote the item.
-	sodWarn bool
 	// scanConcept is the concept a scan candidate card names the scan as
 	// proposing, and scanRequesters the members the concept records as
 	// having requested the scan. Both count only when the log shows the
@@ -243,7 +240,8 @@ type contextDeckAuthor struct {
 	userID string
 	// directedBy are the members the records link to agent or tool work:
 	// the member who pushed it and the person who recorded it. Under the
-	// block policy a keep by any of them is a keep of their own work (judge).
+	// block policy agent work with none of them has nobody who answers for
+	// it (judge).
 	directedBy []string
 	// importer is the member who pushed the import an agent's item came in
 	// with, when the agent is named only by the file's git history. The
@@ -376,8 +374,10 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 }
 
 // judge sets what a keep would record and which actions the card offers,
-// from who wrote the item and who reads it. An agent's work is reviewed by
-// the member it ran for (agent_authored); another person's by a peer. An item
+// from who wrote the item and who reads it. An agent's work is reviewed on
+// the agent_authored basis, by the member who directed it as by anyone else,
+// under every separation-of-duties policy: the member answers for the agent's
+// work by keeping it. Another person's work is reviewed by a peer. An item
 // the reviewer wrote by hand, or one no record names an author for, needs
 // another person, unless the reviewer is the workspace's only one
 // (solo_owner).
@@ -388,28 +388,17 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // them only to a reader who holds need where the card reaches.
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
 	author := card.Author.judged()
-	directed := author.AgentAuthored && rv.userID != "" &&
-		slices.Contains(author.directedBy, rv.userID) && !rv.solo
 	// Under block, agent or tool work whose directing member no record
-	// names cannot be shown to be someone else's than the reviewer's. That
-	// holds for a scan the server started on its own too: nobody can keep
-	// its candidates on its behalf. A scan a member requested is directed
-	// by that member (scanWork).
+	// names has nobody who answers for it. That holds for a scan the server
+	// started on its own too: nobody can keep its candidates on its behalf.
+	// A scan a member requested is directed by that member (scanWork).
 	undirected := author.AgentAuthored && len(author.directedBy) == 0 && !rv.solo
-	card.sodWarn = false
 	switch {
-	case directed && rv.sod == platauth.SoDBlock:
-		// The reviewer directed the agent that wrote the item. Under the
-		// block policy that is their own work, so another person keeps it:
-		// naming an agent adds information and never removes the check.
-		card.OwnWork = true
 	case undirected && rv.sod == platauth.SoDBlock:
 		// No keep basis: the check fails closed (keep_refused
 		// unknown_author).
 	case author.AgentAuthored:
 		card.Basis = contextop.BasisAgentAuthored
-		// Under warn the keep is allowed and recorded as a violation.
-		card.sodWarn = directed && rv.sod == platauth.SoDWarn
 	case author.userID != "" && author.userID == rv.userID,
 		author.userID == "" && author.Name != "" && author.Name == rv.name:
 		card.OwnWork = true

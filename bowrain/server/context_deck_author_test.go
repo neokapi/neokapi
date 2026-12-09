@@ -295,10 +295,12 @@ func TestContextDeck_NoProvableImportLeavesTheAuthorUnnamed(t *testing.T) {
 	assert.Equal(t, keepRefusedUnknownAuthor, pier.KeepRefused)
 }
 
-// Under the block policy, a tool's work is the work of the member who issued
-// its token, resolved from the stamp on the segment the tool pushed: the
-// issuer's keep is refused, and another member keeps it.
-func TestContextDeck_ToolWorkUnderSoDBlockIsTheIssuersOwn(t *testing.T) {
+// Under the block policy, a tool's work is directed by the member who issued
+// its token, resolved from the stamp on the segment the tool pushed. The
+// issuer keeps it on the agent_authored basis, as another member does: the
+// member who directed an agent answers for its work (founder decision,
+// 2026-12-09).
+func TestContextDeck_ToolWorkUnderSoDBlockIsKeptByItsIssuer(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
 	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
@@ -312,9 +314,10 @@ func TestContextDeck_ToolWorkUnderSoDBlockIsTheIssuersOwn(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &issuerDeck))
 	own := deckCardWhere(t, issuerDeck, ruleCard)
 	assert.Equal(t, string(contextop.ActorTool), own.Author.Kind)
-	assert.True(t, own.OwnWork, "the token's issuer directed the tool")
-	assert.NotContains(t, own.Actions, deckActionKeep)
-	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+	assert.False(t, own.OwnWork, "a tool's work is not hand-written by its issuer")
+	assert.Equal(t, contextop.BasisAgentAuthored, own.Basis)
+	assert.Contains(t, own.Actions, deckActionKeep)
+	assert.Empty(t, own.KeepRefused)
 
 	peer := deckCardWhere(t, deckAs(t, env, f, pAdmin), ruleCard)
 	assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
@@ -371,8 +374,7 @@ func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 
 // A candidate the scan files on the server's own account, a system write in
 // the log, is the scan's work, directed by the member who requested the scan.
-// Under block that member reviews it as their own work, and another member
-// keeps it as a tool's. A scan nobody requested leaves its candidates with no
+// That member keeps it as a tool's, as another member does. A scan nobody requested leaves its candidates with no
 // director, so under block nobody can keep them on its behalf. Once a
 // member's write puts a concept too, it is no longer only the scan's, and
 // the requester recorded on it directs nothing.
@@ -393,8 +395,8 @@ func TestContextDeck_ScanFilingIsTheScans(t *testing.T) {
 	require.NoError(t, err)
 
 	requester := conceptCard(t, deckAs(t, env, f, pManager), "slipway")
-	assert.True(t, requester.OwnWork, "the member who asked for the scan directed it")
-	assert.Equal(t, keepRefusedOwnWork, requester.KeepRefused)
+	assert.Equal(t, contextop.BasisAgentAuthored, requester.Basis, "the member who asked for the scan directed it")
+	assert.Contains(t, requester.Actions, deckActionKeep)
 	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "slipway")
 	assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
 	assert.Contains(t, peer.Actions, deckActionKeep)
@@ -464,9 +466,15 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 		{"the scan's candidate, under block", contextDeckAuthor{Kind: "tool", Name: "context-scan", AgentAuthored: true}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedUnknownAuthor},
 		{"an agent the reader directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u1"}}, "",
-			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
 		{"agent work the reader recorded and another member pushed, under block", contextDeckAuthor{Kind: "person", Name: "Ada", userID: "u1", Host: "claude-code", AgentAuthored: true, directedBy: []string{"u2", "u1"}}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
+		{"the reader's own hand-written concept, under block", contextDeckAuthor{Kind: "person", userID: "u1"}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
+		{"the reader's own hand-written concept, under warn", contextDeckAuthor{Kind: "person", userID: "u1"}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDWarn}, true, keepRefusedOwnWork},
+		{"an agent the reader directed, policy off", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u1"}}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDOff}, true, ""},
 		{"an agent another member directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u2"}}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
 		{"the sole member keeps an agent they directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u1"}}, "",
@@ -480,6 +488,9 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			card.judge(tt.rv, platauth.PermManageTerms, true, tt.bound, false)
 			assert.Equal(t, tt.want, card.KeepRefused)
 			assert.Equal(t, tt.want == "" && tt.bound, slices.Contains(card.Actions, deckActionKeep))
+			if tt.author.AgentAuthored && tt.author.importer == nil && tt.want == "" && tt.bound {
+				assert.Equal(t, contextop.BasisAgentAuthored, card.Basis, "agent work is kept on the agent_authored basis")
+			}
 		})
 	}
 }
