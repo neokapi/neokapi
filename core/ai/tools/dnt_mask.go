@@ -62,26 +62,48 @@ func sanitizeDNT(terms []string) []string {
 
 // dntMask replaces every occurrence of each protected term in text with a
 // per-term sentinel and returns the masked text plus the index→term restoration
-// map. A term absent from the text contributes no sentinel. Terms are applied
-// longest-first (sanitizeDNT ordering) so overlapping terms mask without
-// corrupting each other.
+// map. A term absent from the text contributes no sentinel. The text is read
+// once, left to right, trying terms longest-first (sanitizeDNT ordering) at
+// each position, so overlapping terms mask without corrupting each other, and
+// a sentinel already in the text (a kept span's, or one a later term would
+// match inside, such as the term "DNT") is passed over rather than masked.
 func dntMask(text string, terms []string) (string, map[int]string) {
 	if len(terms) == 0 || text == "" {
 		return text, nil
 	}
-	restore := map[int]string{}
+	index := map[string]int{}
+	alts := []string{sentinelPattern}
 	for i, term := range terms {
 		if term == "" || !strings.Contains(text, term) {
 			continue
 		}
-		text = strings.ReplaceAll(text, term, dntSentinel(i))
-		restore[i] = term
+		if _, dup := index[term]; !dup {
+			index[term] = i
+			alts = append(alts, regexp.QuoteMeta(term))
+		}
 	}
+	if len(index) == 0 {
+		return text, nil
+	}
+	restore := map[int]string{}
+	re := regexp.MustCompile(strings.Join(alts, "|"))
+	text = re.ReplaceAllStringFunc(text, func(match string) string {
+		i, ok := index[match]
+		if !ok {
+			return match // a sentinel
+		}
+		restore[i] = match
+		return dntSentinel(i)
+	})
 	if len(restore) == 0 {
 		return text, nil
 	}
 	return text, restore
 }
+
+// sentinelPattern matches any sentinel this package writes, as it was
+// written, so masking passes over one.
+const sentinelPattern = `\[\[(?:DNT|KEEP)_\d+\]\]`
 
 // dntRestore substitutes each sentinel in the translated text back to its exact
 // original term. Because the original was replaced BEFORE translation, the only

@@ -150,3 +150,23 @@ func TestSpanRuleCanaryIsReported(t *testing.T) {
 	}
 	assert.Nil(t, SpanRuleCanary(nil, "en", "nb"))
 }
+
+// A span inside a paired code is held to what the translation's code of the
+// same id holds: the words kept elsewhere in the sentence do not count.
+func TestSpanRuleReadsTheAlignedSpan(t *testing.T) {
+	const en, nb = model.LocaleID("en"), model.LocaleID("nb")
+	p := ResolveProfile(&VoiceProfile{Name: "Harbor", Constraints: []Constraint{
+		keepSpan("foreign", SpanSelector{Language: SpanLanguageOther}, ConstraintScope{}),
+	}}, en, "", "").AtLocale(nb)
+	b := spanBlock(nb, "")
+	b.SetTargetRuns(nb, []model.Run{
+		{Text: &model.TextRun{Text: "Les "}},
+		{PcOpen: &model.PcOpenRun{ID: "1", Data: `<q lang="la">`}},
+		{Text: &model.TextRun{Text: "kjøperen passe seg"}},
+		{PcClose: &model.PcCloseRun{ID: "1", Data: `</q>`}},
+		{Text: &model.TextRun{Text: " (caveat emptor) og Harbor Pro."}},
+	})
+	fs := SpanRuleFindings(p, b, en, nb)
+	require.Len(t, fs, 1)
+	assert.Equal(t, "caveat emptor", fs[0].OriginalText)
+}
