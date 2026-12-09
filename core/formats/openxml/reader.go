@@ -293,6 +293,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			// (DIAGRAM_DATA_TYPE / CHART_TYPE → StyledTextPart).
 			if isChartPartPath(partPath) || isDiagramDataPartPath(partPath) {
 				parser := &dmlParser{
+					sourceLocale:        locale,
 					ns:                  ns,
 					cfg:                 r.cfg,
 					blockCounter:        &blockCounter,
@@ -309,6 +310,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				break
 			}
 			parser := &wmlParser{
+				sourceLocale:  locale,
 				ns:            ns,
 				cfg:           r.cfg,
 				blockCounter:  &blockCounter,
@@ -341,6 +343,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 		case docTypePPTX:
 			parser := &dmlParser{
+				sourceLocale:  locale,
 				ns:            ns,
 				cfg:           r.cfg,
 				blockCounter:  &blockCounter,

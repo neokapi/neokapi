@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	doclangfmt "github.com/neokapi/neokapi/core/formats/doclang"
 	"github.com/neokapi/neokapi/core/internal/testutil"
 	"github.com/neokapi/neokapi/core/model"
@@ -72,4 +75,23 @@ func TestReadDocLangRolesAndGeometry(t *testing.T) {
 			t.Errorf("cell %q role = %q, want table-cell", cell, r)
 		}
 	}
+}
+
+func readDocLangBlocksForSpans(t *testing.T, doc string) []*model.Block {
+	t.Helper()
+	r := doclangfmt.NewReader()
+	require.NoError(t, r.Open(t.Context(), testutil.RawDocFromString(doc, model.LocaleEnglish)))
+	defer r.Close()
+	return testutil.CollectBlocks(t, r.Read(t.Context()))
+}
+
+// A <code> block is code from start to end: one code role span over its text.
+func TestReadCodeBlockRecordsCodeRoleSpan(t *testing.T) {
+	blocks := readDocLangBlocksForSpans(t, `<doclang xmlns="https://www.doclang.ai/ns/v0" version="0.6"><code>go test ./...</code><text>Run the tests.</text></doclang>`)
+	require.Len(t, blocks, 2)
+	facts := blocks[0].SpanFacts()
+	require.Len(t, facts, 1)
+	assert.Equal(t, model.SpanRoleCode, facts[0].Role)
+	assert.Equal(t, "go test ./...", facts[0].Text(blocks[0].SourceRuns()))
+	assert.Empty(t, blocks[1].SpanFacts())
 }

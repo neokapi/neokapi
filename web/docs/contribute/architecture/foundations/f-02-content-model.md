@@ -402,6 +402,13 @@ Readers record them from the inline markup a format carries
 - XLIFF 2: an `<mrk>` or `<sm>`/`<em>` marker with `xml:lang` or `its:lang`
   gives a `language` span, beside the marker the format keeps for its own
   round trip.
+- Word and PowerPoint: a run whose language (`<w:lang w:val>`, the `lang`
+  attribute of `<a:rPr>`) has a different primary language from the one the
+  document is read as gives a `language` span. Adjacent runs in one language
+  give one span. A run in the document's own language, or a regional form of
+  it, records nothing, because Word marks nearly every run with a language.
+- DocLang: a `<code>` block gives a `code` role span over all of its text.
+  DocLang has no inline language or code markup.
 
 A translation carries them too, on the translation's edition. The translate
 tool records each source span fact it can place in the new translation
@@ -424,7 +431,8 @@ span never needs a point of its own.
 
 :::note[Not yet built]
 Readers other than these do not record span facts yet, and a source check
-does not yet apply a span's own language rules to it. Tracked in #4230.
+does not yet apply a span's own language rules to it. The second is tracked
+in #4230.
 :::
 
 Both overlay span values and annotation values are typed payloads registered with
