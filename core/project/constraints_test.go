@@ -142,6 +142,8 @@ func TestConstraintsValidateAtLoad(t *testing.T) {
 		"item allowance": {"collections:\n  - name: c\n    content:\n      - path: a.json\n        constraints: {allowance: {nb: 5%}}", "lives in the context store"},
 		"item negative":  {"collections:\n  - name: c\n    content:\n      - path: a.json\n        constraints: {max_chars: -1}", "collections[0].content[0].constraints.max_chars"},
 		"bad modality":   {"profiles:\n  app:\n    channels:\n      - id: m\n        modality: print", "profiles.app.channels[0].modality"},
+		"block no keys":  {"collections:\n  - name: c\n    content:\n      - path: a.json\n        blocks:\n          - constraints: {max_chars: 5}", "collections[0].content[0].blocks[0].keys"},
+		"block allow":    {"collections:\n  - name: c\n    content:\n      - path: a.json\n        blocks:\n          - keys: [a]\n            constraints: {allowance: {nb: 5%}}", "collections[0].content[0].blocks[0].constraints.allowance"},
 		"bad surface":    {"profiles:\n  app:\n    channels:\n      - id: m\n        surface: Big Phone", "profiles.app.channels[0].surface"},
 		"surfaces block": {"surfaces:\n  phone: {slots: {button: {max_chars: 20}}}", "surfaces: a surface profile now lives in the context store"},
 		"defaults surf":  {"defaults:\n  surface: phone", "defaults.surface: a surface is named on a channel"},
@@ -182,4 +184,56 @@ func TestChannelWithASurfaceKeepsTheLongForm(t *testing.T) {
 	var back Profile
 	require.NoError(t, yaml.Unmarshal(out, &back))
 	assert.Equal(t, "phone", back.Channels[1].Surface)
+}
+
+// blocksRecipe places individual keys of a shared strings file with
+// selectors: the tabs fill a tab slot with a hard limit, one key is a
+// button, and the rest stay at the item's limit.
+const blocksRecipe = `version: v1
+name: blocks
+defaults:
+  source_language: en
+  target_languages: [nb]
+profiles:
+  app:
+    channels:
+      - id: mobile
+        surface: phone
+collections:
+  - name: ui
+    channel: app/mobile
+    content:
+      - path: ui/strings.json
+        constraints: {max_chars: 80}
+        blocks:
+          - keys: ["tabs.*"]
+            constraints: {kind: tab, max_chars: 12, max_lines: 1}
+          - keys: [save]
+            constraints: {kind: button}
+`
+
+func TestContentItemSelectorsPlaceBlocks(t *testing.T) {
+	p := loadRecipe(t, blocksRecipe)
+	require.NoError(t, p.Validate())
+	p.UseContextAssets(assets())
+
+	rc, err := p.ResolveGovernanceFor(GovernancePoint{Path: "ui/strings.json"})
+	require.NoError(t, err)
+	assert.Contains(t, rc.ConstraintFields, "collections[0].content[0].blocks")
+	require.Len(t, rc.Constraints.Blocks, 2)
+
+	tab := constraint.Resolve(rc.Constraints, constraint.Constraint{}, "tabs.home")
+	assert.Equal(t, "tab", tab.Kind)
+	assert.Equal(t, 12, tab.MaxChars)
+	assert.Equal(t, 13, tab.For("nb").MaxChars, "the store's allowance applies to the selector's limit")
+	assert.Equal(t, 1, tab.MaxLines)
+
+	save := constraint.Resolve(rc.Constraints, constraint.Constraint{}, "save")
+	assert.Equal(t, "button", save.Kind)
+	assert.Equal(t, 80, save.MaxChars, "the item's limit, which the selector leaves alone")
+	require.NotNil(t, save.For("nb").Guide, "the button kind selects the surface's guidance")
+
+	title := constraint.Resolve(rc.Constraints, constraint.Constraint{}, "title")
+	assert.Empty(t, title.Kind)
+	assert.Equal(t, 80, title.MaxChars)
 }

@@ -1033,6 +1033,12 @@ type ContentItem struct {
 	// `max_lines`), which fail a text over them.
 	Constraints constraint.Constraint `yaml:"constraints,omitempty" json:"constraints,omitzero"`
 
+	// Blocks are recipe selectors that place individual blocks of the files
+	// this item matches: each sets the slot kind and hard limits of the
+	// blocks whose keys match its globs, over the item's constraints. A
+	// block several selectors match is held to all of them at once.
+	Blocks []constraint.BlockRule `yaml:"blocks,omitempty" json:"blocks,omitempty"`
+
 	// Extras captures unknown keys at the per-item level. Platform layers
 	// decode their per-item fields from here.
 	Extras map[string]yaml.Node `yaml:",inline" json:"-"`
