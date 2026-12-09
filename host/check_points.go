@@ -2,6 +2,10 @@ package host
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/neokapi/neokapi/core/constraint"
 
 	"github.com/neokapi/neokapi/core/check"
@@ -37,10 +41,19 @@ type atPoint struct {
 }
 
 // fileGovernance is what one file's blocks are held to: the governance at the
-// file's own point, and at the point its comments sit at.
+// file's own point, at the point its comments sit at, and at each point a
+// selector of the file's content item places some of its blocks at.
 type fileGovernance struct {
 	content  atPoint
 	comments atPoint
+	placed   []placedAt
+}
+
+// placedAt is the governance at one point a content item's selectors place
+// blocks at, and which blocks sit there.
+type placedAt struct {
+	at    atPoint
+	place project.BlockPlacement
 }
 
 // apart reports that the file's comments sit at a point of their own.
@@ -78,23 +91,32 @@ func (a *App) governFile(ctx context.Context, voice *checkVoice, vocab *checkTer
 		point.Comments = comments
 		return point
 	}
-	for _, comments := range []bool{false, true} {
+	// resolveAt resolves the governance at the file's point for its content or
+	// its comments, placed by place when it is set.
+	resolveAt := func(comments bool, place *project.BlockPlacement) (atPoint, error) {
 		at := fixed
 		var err error
+		pointOf := func(root string) project.GovernancePoint {
+			point := pointIn(root, comments)
+			if place != nil {
+				point = place.At(point)
+			}
+			return point
+		}
 		if voice != nil {
-			at.profile, at.voiceContext, err = voice.at(ctx, pointIn(voice.root, comments))
+			at.profile, at.voiceContext, err = voice.at(ctx, pointOf(voice.root))
 			if err != nil {
-				return fileGovernance{}, err
+				return atPoint{}, err
 			}
 		}
 		if vocab.governs() {
-			point := pointIn(vocab.root, comments)
+			point := pointOf(vocab.root)
 			if at.terms, err = vocab.forPoint(ctx, point, file); err != nil {
-				return fileGovernance{}, err
+				return atPoint{}, err
 			}
 			rc, err := vocab.resolve(point)
 			if err != nil {
-				return fileGovernance{}, err
+				return atPoint{}, err
 			}
 			// Outside a project the named store governs and no point does.
 			if rc != nil {
@@ -102,21 +124,52 @@ func (a *App) governFile(ctx context.Context, voice *checkVoice, vocab *checkTer
 				at.constraints = rc.Constraints
 			}
 			if at.context, err = vocab.contextAt(point); err != nil {
-				return fileGovernance{}, err
+				return atPoint{}, err
 			}
 			if !comments {
 				if at.keep, err = vocab.keepAt(point); err != nil {
-					return fileGovernance{}, err
+					return atPoint{}, err
 				}
 			}
 			if at.coordinates, err = vocab.coordinatesAt(point); err != nil {
-				return fileGovernance{}, err
+				return atPoint{}, err
 			}
 		}
-		if comments {
-			g.comments = at
-		} else {
-			g.content = at
+		return at, nil
+	}
+	var err error
+	if g.content, err = resolveAt(false, nil); err != nil {
+		return fileGovernance{}, err
+	}
+	if g.comments, err = resolveAt(true, nil); err != nil {
+		return fileGovernance{}, err
+	}
+	// A selector of the file's content item may place some of its blocks at
+	// points of their own. Only a project places blocks, so a run that named
+	// its terms or its profile resolves none.
+	var proj *project.KapiProject
+	root := ""
+	switch {
+	case vocab != nil && vocab.proj != nil:
+		proj, root = vocab.proj, vocab.root
+	case voice != nil && voice.proj != nil && voice.fixed == nil:
+		proj, root = voice.proj, voice.root
+	}
+	if proj != nil {
+		for _, place := range proj.BlockPlacements(pointIn(root, false)) {
+			at, err := resolveAt(false, &place)
+			if err != nil {
+				return fileGovernance{}, err
+			}
+			if at.point == nil {
+				rc, err := proj.ResolveGovernanceFor(place.At(pointIn(root, false)))
+				if err != nil {
+					return fileGovernance{}, err
+				}
+				at.point = &check.Point{Profile: rc.Profile, Channel: rc.Channel}
+				at.constraints = rc.Constraints
+			}
+			g.placed = append(g.placed, placedAt{at: at, place: place})
 		}
 	}
 	if g.apart() {
@@ -137,6 +190,7 @@ func (o checkRunOptions) govern(g fileGovernance) checkRunOptions {
 		comments := g.comments
 		o.comments = &comments
 	}
+	o.placed = g.placed
 	return o
 }
 
@@ -160,15 +214,47 @@ type pointGroup struct {
 // whose comments share its point is one group. Otherwise the comments form one
 // group and the other content another, and a group holding no block is left
 // out.
+//
+// A block a selector places sits in the group of each point it is placed at
+// instead of the file's own, so a block placed at two points is checked under
+// both, and a finding of each names its point.
 func (o checkRunOptions) pointGroups(blocks, doc []*model.Block) []pointGroup {
-	if o.comments == nil {
+	if o.comments == nil && len(o.placed) == 0 {
 		return []pointGroup{{blocks: blocks, doc: doc, at: o.here()}}
 	}
 	content, comments := splitCommentBlocks(blocks)
 	contentDoc, commentsDoc := splitCommentBlocks(doc)
+	if o.comments == nil {
+		content, comments = blocks, nil
+		contentDoc = doc
+	}
 	var groups []pointGroup
-	if len(content) > 0 {
-		groups = append(groups, pointGroup{blocks: content, doc: contentDoc, at: o.here(), apart: true})
+	// A block placed at the file's own point is checked in the file's group.
+	own := content
+	if len(o.placed) > 0 {
+		own = nil
+		for _, b := range content {
+			if !o.isPlaced(b) || o.placedAtOwnPoint(b) {
+				own = append(own, b)
+			}
+		}
+	}
+	if len(own) > 0 {
+		groups = append(groups, pointGroup{blocks: own, doc: contentDoc, at: o.here(), apart: true})
+	}
+	for _, p := range o.placed {
+		if samePoint(p.at.point, o.point) {
+			continue
+		}
+		var at []*model.Block
+		for _, b := range content {
+			if p.place.Matches(b.Name) {
+				at = append(at, b)
+			}
+		}
+		if len(at) > 0 {
+			groups = append(groups, pointGroup{blocks: at, doc: at, at: p.at, apart: true})
+		}
 	}
 	if len(comments) > 0 {
 		groups = append(groups, pointGroup{blocks: comments, doc: commentsDoc, at: *o.comments, apart: true})
@@ -176,10 +262,47 @@ func (o checkRunOptions) pointGroups(blocks, doc []*model.Block) []pointGroup {
 	return groups
 }
 
-// pointOf returns the point a block is checked at.
+// samePoint reports whether two points name the same profile and channel.
+func samePoint(a, b *check.Point) bool {
+	return a != nil && b != nil && a.Profile == b.Profile && a.Channel == b.Channel
+}
+
+// placedAtOwnPoint reports whether a selector places b at the file's own
+// point, among others.
+func (o checkRunOptions) placedAtOwnPoint(b *model.Block) bool {
+	for _, p := range o.placed {
+		if p.place.Matches(b.Name) && samePoint(p.at.point, o.point) {
+			return true
+		}
+	}
+	return false
+}
+
+// isPlaced reports whether a selector places b at a point of its own.
+func (o checkRunOptions) isPlaced(b *model.Block) bool {
+	if comment.IsBlock(b) {
+		return false
+	}
+	for _, p := range o.placed {
+		if p.place.Matches(b.Name) {
+			return true
+		}
+	}
+	return false
+}
+
+// pointOf returns the point a block is checked at. A block placed at several
+// points is reported at the first, for a finding no point's group produced.
 func (o checkRunOptions) pointOf(b *model.Block) *check.Point {
 	if o.comments != nil && comment.IsBlock(b) {
 		return o.comments.point
+	}
+	if !comment.IsBlock(b) {
+		for _, p := range o.placed {
+			if p.place.Matches(b.Name) {
+				return p.at.point
+			}
+		}
 	}
 	return o.point
 }
@@ -204,8 +327,8 @@ func (o checkRunOptions) stampPoints(diags []check.Diagnostic, blocks []*model.B
 }
 
 // recordContexts records the guidance applied to one file's blocks: the file's
-// own point for its other content, and the comments' point for its comments
-// when they sit apart. A point that holds none of blocks is not recorded,
+// own point for its other content, the comments' point for its comments when
+// they sit apart, and each point a selector places blocks at. A point that holds none of blocks is not recorded,
 // unless it is the file's only one.
 func (e *checkExecution) recordContexts(file, destination string, opts checkRunOptions, blocks []*model.Block) {
 	content, comments := splitCommentBlocks(blocks)
@@ -229,6 +352,17 @@ func (e *checkExecution) recordContextsFor(file, destination string, opts checkR
 		at.keep = opts.comments.keep
 		at.comments = nil
 		e.recordContext(file, destination, at)
+	}
+	if hasContent {
+		for _, p := range opts.placed {
+			if samePoint(p.at.point, opts.point) {
+				continue
+			}
+			at := opts
+			at.profile, at.voiceContext, at.terms, at.point = p.at.profile, p.at.voiceContext, p.at.terms, p.at.point
+			at.context, at.keep, at.comments, at.placed = p.at.context, p.at.keep, nil, nil
+			e.recordContext(file, destination, at)
+		}
 	}
 }
 
@@ -269,4 +403,52 @@ func (e *checkExecution) pointAnalyzers(from int, point *check.Point) {
 	for i := from; i < len(e.Analyzers); i++ {
 		e.Analyzers[i].Point = clonePoint(point)
 	}
+}
+
+// RulePointsVoiceConflict is the finding for a block that selectors place at
+// points binding different voice profiles. It reports and never fails: the
+// block is checked under each point's voice, and a person decides which
+// wording serves them all.
+const RulePointsVoiceConflict = "voice.points-conflict"
+
+// voiceConflicts reports each block placed at points that bind different
+// voice profiles. The check holds the block to every one of them, and this
+// finding says why its findings may disagree.
+func (o checkRunOptions) voiceConflicts(blocks []*model.Block, file string) []check.Diagnostic {
+	if len(o.placed) < 2 {
+		return nil
+	}
+	var out []check.Diagnostic
+	for _, b := range blocks {
+		if comment.IsBlock(b) {
+			continue
+		}
+		var points, voices []string
+		for _, p := range o.placed {
+			if !p.place.Matches(b.Name) {
+				continue
+			}
+			points = append(points, p.place.Channel)
+			name := "no voice profile"
+			if p.at.profile != nil {
+				name = p.at.profile.Name
+			}
+			voices = append(voices, name)
+		}
+		if len(slices.Compact(slices.Sorted(slices.Values(voices)))) < 2 {
+			continue
+		}
+		var at []string
+		for i := range points {
+			at = append(at, fmt.Sprintf("%s (%s)", points[i], voices[i]))
+		}
+		out = append(out, check.Diagnostic{
+			Rule:     RulePointsVoiceConflict,
+			Check:    "voice",
+			Message:  fmt.Sprintf("The block sits at points that bind different voice profiles: %s. It is checked under each.", strings.Join(at, ", ")),
+			Location: check.Location{File: DisplayName(file), Block: blockKey(b)},
+			Metadata: map[string]string{"points": strings.Join(points, ",")},
+		})
+	}
+	return out
 }

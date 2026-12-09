@@ -188,15 +188,21 @@ A **span never takes a point**. Text that ships on its own (a tooltip, a button
 label, an alert) is its own block, and the reader or a recipe selector splits
 it out. A span inside a block carries facts about its words, below.
 
-Recipe selectors are built for the slot: a content item's `blocks:` list sets
-the slot kind and hard limits of the blocks whose keys match its globs, and a
-block two selectors match is held to the strictest of them
-(`constraint.AtBlock`). The point's fingerprint folds the selectors in.
+Recipe selectors are built. A content item's `blocks:` list matches blocks
+by key glob (`project.BlockSelector`). A selector's `channels:` place the
+matching blocks at points of their own (`project.BlockPlacements`), each
+resolved as the item's point with the selector's channel before the item's
+(`GovernancePoint.Channel`). A selector's `constraints:` set the slot kind and
+hard limits of its blocks, and a block two selectors match is held to the
+strictest of them (`constraint.AtBlock`). The point's fingerprint folds the
+selectors in. The check holds a placed block to each of its points, names
+the point on every finding, and reports `voice.points-conflict` when the
+points bind different voice profiles.
 
 :::note[Decided, not yet built]
-Voice, terms and coordinates still resolve at the content item, and every
-block of a file shares them apart from comments. Format signals and render
-locations as point sources are not built. Tracked in #4053.
+Format signals and render locations as point sources are not built.
+Translation resolves a file's voice and terms at the file's point, so a
+block's own channels reach the check only. Tracked in #4053.
 :::
 
 ### Three levels: point, span facts, governance

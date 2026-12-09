@@ -124,7 +124,7 @@ func (p *KapiProject) validateSurfaces() error {
 			if err := p.Collections[i].Content[j].Constraints.ValidateSlot(fmt.Sprintf("collections[%d].content[%d].constraints", i, j)); err != nil {
 				return err
 			}
-			if err := constraint.ValidateBlocks(fmt.Sprintf("collections[%d].content[%d].blocks", i, j), p.Collections[i].Content[j].Blocks); err != nil {
+			if err := p.validateBlocks(fmt.Sprintf("collections[%d].content[%d].blocks", i, j), p.Collections[i].Content[j].Blocks); err != nil {
 				return err
 			}
 		}
@@ -177,7 +177,7 @@ func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
 	}
 	if j := contentIndex(coll, item); j >= 0 {
 		layer(fmt.Sprintf("collections[%d].content[%d].constraints", i, j), item.Constraints)
-		layer(fmt.Sprintf("collections[%d].content[%d].blocks", i, j), constraint.Constraint{Blocks: item.Blocks})
+		layer(fmt.Sprintf("collections[%d].content[%d].blocks", i, j), constraint.Constraint{Blocks: slotRules(item.Blocks)})
 	}
 }
 
