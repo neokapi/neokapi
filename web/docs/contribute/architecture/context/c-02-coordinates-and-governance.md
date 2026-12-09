@@ -265,10 +265,11 @@ verbatim, never translate a product name. A check applies a span's own language
 rules to that span. A quotation inside a paragraph therefore leaves the
 paragraph's point whole.
 
-:::note[Decided, not yet built]
-Language and role overlays and span-kind rules are decided; today an inline
-`lang` survives only as an attribute on a paired code. Tracked in #4055.
-:::
+A span rule is a `keep_span` constraint on the voice profile bound at the
+point ([C-07](c-07-voice-profiles.md#voice-constraints-and-point-constraints)).
+It picks spans by role or by language and resolves with the voice, so its
+scope and exceptions narrow it like any other constraint. A check of a
+translation reports each span the rule picks that the translation changed.
 
 ### What governance binds
 

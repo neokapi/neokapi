@@ -64,8 +64,12 @@ raise names the pack (`pack technical-docs`) in its `from` metadata.
 ## Shared constraints
 
 Each constraint carries an ID, version, source reference and statement, and a
-`kind` of `prohibited_pattern` (an RE2 expression that cannot match empty text)
-or `guidance` (no expression). Optional scope matches exact locale, channel and
+`kind` of `prohibited_pattern` (an RE2 expression that cannot match empty text),
+`guidance` (no expression) or `keep_span` (a `span` selector naming one role or
+one language, where `other` is any language but the source's). A `keep_span`
+constraint's locale scope is the translation's language:
+`profile.SpanRuleFindings` reads the profile through `AtLocale` for each target
+the check reads. Optional scope matches exact locale, channel and
 persona coordinates; locale spelling is normalized without expanding a language
 to regional variants. An exception carries a nonempty scope, a reason,
 `approved_by` and `approval_ref`. These fields record the author's asserted

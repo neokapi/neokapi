@@ -1455,6 +1455,33 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 		execution.skipped("length.target", file, "No length limit was configured or declared.")
 	}
 
+	// The keep_span constraints of the voice profile bound at the file's point,
+	// resolved for the target language: a translation keeps each span a rule
+	// picks (by its role or its language) as the source writes it.
+	if atTarget := opts.profile.AtLocale(loc); len(profile.KeepSpanRules(atTarget)) > 0 {
+		start = time.Now()
+		before := len(diags)
+		source := model.LocaleID(opts.source(a))
+		for _, b := range blocks {
+			if !b.Translatable || comment.IsBlock(b) {
+				continue
+			}
+			for _, f := range profile.SpanRuleFindings(atTarget, b, source, loc) {
+				diags = append(diags, check.DiagnosticFrom(f, "spans", check.Location{File: DisplayName(file), Block: blockKey(b)}))
+			}
+		}
+		if err := execution.probed("spans", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
+			return check.Probe([]check.Canary{{Name: "a translation that changes a kept span", Block: profile.SpanRuleCanary(atTarget, source, loc), Expect: profile.CategorySpanChanged, MustFail: true}}, "",
+				func(b *model.Block) ([]check.Finding, error) {
+					return profile.SpanRuleFindings(atTarget, b, source, loc), nil
+				})
+		}); err != nil {
+			return nil, fmt.Errorf("span check %s (%s): %w", DisplayName(file), loc, err)
+		}
+	} else {
+		execution.skipped("spans", file, "No keep_span constraint governs this file in its target language.")
+	}
+
 	if len(dntTerms) > 0 {
 		start = time.Now()
 		before := len(diags)

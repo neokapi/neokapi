@@ -17,8 +17,7 @@ describe("WhyPanel", () => {
     const aspect = voice.closest("[data-testid='why-aspect']") as HTMLElement;
     expect(within(aspect).getByText("Not available here")).toBeInTheDocument();
     expect(within(aspect).getByText("The server holds no recipe.")).toBeInTheDocument();
-    expect(screen.getAllByText("Not available here")).toHaveLength(3);
-    expect(screen.getByText("Not built yet (#4055)")).toBeInTheDocument();
+    expect(screen.getAllByText("Not available here")).toHaveLength(4);
     expect(screen.queryByText("Won")).not.toBeInTheDocument();
   });
 

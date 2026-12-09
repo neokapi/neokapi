@@ -232,6 +232,14 @@ export class Constraint {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Span picks the spans a keep_span constraint holds, by role or language.
+             * @member
+             * @type {SpanSelector | null | undefined}
+             */
+            this["span"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * @member
              * @type {ConstraintScope | undefined}
              */
@@ -254,14 +262,18 @@ export class Constraint {
      * @returns {Constraint}
      */
     static createFrom($$source = {}) {
-        const $$createField6_0 = $$createType6;
+        const $$createField6_0 = $$createType7;
         const $$createField7_0 = $$createType8;
+        const $$createField8_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("span" in $$parsedSource) {
+            $$parsedSource["span"] = $$createField6_0($$parsedSource["span"]);
+        }
         if ("scope" in $$parsedSource) {
-            $$parsedSource["scope"] = $$createField6_0($$parsedSource["scope"]);
+            $$parsedSource["scope"] = $$createField7_0($$parsedSource["scope"]);
         }
         if ("exceptions" in $$parsedSource) {
-            $$parsedSource["exceptions"] = $$createField7_0($$parsedSource["exceptions"]);
+            $$parsedSource["exceptions"] = $$createField8_0($$parsedSource["exceptions"]);
         }
         return new Constraint(/** @type {Partial<Constraint>} */($$parsedSource));
     }
@@ -315,7 +327,7 @@ export class ConstraintException {
      * @returns {ConstraintException}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType6;
+        const $$createField0_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("scope" in $$parsedSource) {
             $$parsedSource["scope"] = $$createField0_0($$parsedSource["scope"]);
@@ -365,8 +377,8 @@ export class ConstraintResolution {
      * @returns {ConstraintResolution}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType9;
-        const $$createField2_0 = $$createType8;
+        const $$createField0_0 = $$createType11;
+        const $$createField2_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("constraint" in $$parsedSource) {
             $$parsedSource["constraint"] = $$createField0_0($$parsedSource["constraint"]);
@@ -501,7 +513,7 @@ export class FieldValueSet {
      * @returns {FieldValueSet}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType10;
+        const $$createField0_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("values" in $$parsedSource) {
             $$parsedSource["values"] = $$createField0_0($$parsedSource["values"]);
@@ -564,7 +576,7 @@ export class LocaleOverride {
      * @returns {LocaleOverride}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType12;
+        const $$createField4_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("example_overrides" in $$parsedSource) {
             $$parsedSource["example_overrides"] = $$createField4_0($$parsedSource["example_overrides"]);
@@ -671,7 +683,7 @@ export class Pattern {
      * @returns {Pattern}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType14;
+        const $$createField4_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("rate" in $$parsedSource) {
             $$parsedSource["rate"] = $$createField4_0($$parsedSource["rate"]);
@@ -874,12 +886,55 @@ export class Rendering {
      * @returns {Rendering}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType10;
+        const $$createField1_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("forms" in $$parsedSource) {
             $$parsedSource["forms"] = $$createField1_0($$parsedSource["forms"]);
         }
         return new Rendering(/** @type {Partial<Rendering>} */($$parsedSource));
+    }
+}
+
+/**
+ * SpanSelector picks spans by their facts. Exactly one of Role and Language
+ * is set.
+ */
+export class SpanSelector {
+    /**
+     * Creates a new SpanSelector instance.
+     * @param {Partial<SpanSelector>} [$$source = {}] - The source object to create the SpanSelector.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * Role picks the spans that play this role (model.SpanRoles).
+             * @member
+             * @type {model$0.SpanRole | undefined}
+             */
+            this["role"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Language picks the spans written in this language: a BCP 47 tag, which
+             * also picks its regional variants ("fr" picks "fr-CA"), or "other" for
+             * any language but the block's source language.
+             * @member
+             * @type {string | undefined}
+             */
+            this["language"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SpanSelector instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SpanSelector}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SpanSelector(/** @type {Partial<SpanSelector>} */($$parsedSource));
     }
 }
 
@@ -956,9 +1011,9 @@ export class StyleRules {
      * @returns {StyleRules}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType16;
-        const $$createField5_0 = $$createType16;
-        const $$createField6_0 = $$createType18;
+        const $$createField4_0 = $$createType18;
+        const $$createField5_0 = $$createType18;
+        const $$createField6_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("prohibited_patterns" in $$parsedSource) {
             $$parsedSource["prohibited_patterns"] = $$createField4_0($$parsedSource["prohibited_patterns"]);
@@ -1117,9 +1172,9 @@ export class TermRule {
      * @returns {TermRule}
      */
     static createFrom($$source = {}) {
-        const $$createField7_0 = $$createType10;
-        const $$createField10_0 = $$createType10;
-        const $$createField11_0 = $$createType20;
+        const $$createField7_0 = $$createType12;
+        const $$createField10_0 = $$createType12;
+        const $$createField11_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("forms" in $$parsedSource) {
             $$parsedSource["forms"] = $$createField7_0($$parsedSource["forms"]);
@@ -1192,7 +1247,7 @@ export class ToneProfile {
      * @returns {ToneProfile}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType10;
+        const $$createField0_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("personality" in $$parsedSource) {
             $$parsedSource["personality"] = $$createField0_0($$parsedSource["personality"]);
@@ -1419,14 +1474,14 @@ export class VoiceProfile {
      * @returns {VoiceProfile}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType21;
+        const $$createField0_0 = $$createType23;
         const $$createField4_0 = $$createType0;
         const $$createField5_0 = $$createType2;
-        const $$createField6_0 = $$createType12;
-        const $$createField7_0 = $$createType23;
-        const $$createField8_0 = $$createType25;
-        const $$createField9_0 = $$createType27;
-        const $$createField11_0 = $$createType28;
+        const $$createField6_0 = $$createType14;
+        const $$createField7_0 = $$createType25;
+        const $$createField8_0 = $$createType27;
+        const $$createField9_0 = $$createType29;
+        const $$createField11_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("constraints" in $$parsedSource) {
             $$parsedSource["constraints"] = $$createField0_0($$parsedSource["constraints"]);
@@ -1469,26 +1524,28 @@ const $$createType2 = StyleRules.createFrom;
 const $$createType3 = $Create.Nullable($$createType2);
 const $$createType4 = DensityLimits.createFrom;
 const $$createType5 = $Create.Nullable($$createType4);
-const $$createType6 = ConstraintScope.createFrom;
-const $$createType7 = ConstraintException.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = Constraint.createFrom;
-const $$createType10 = $Create.Array($Create.Any);
-const $$createType11 = VoiceExample.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = PatternRate.createFrom;
-const $$createType14 = $Create.Nullable($$createType13);
-const $$createType15 = Pattern.createFrom;
-const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = CommentRules.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = Rendering.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = $Create.Array($$createType9);
-const $$createType22 = LocaleOverride.createFrom;
-const $$createType23 = $Create.Map($Create.Any, $$createType22);
-const $$createType24 = ChannelOverride.createFrom;
+const $$createType6 = SpanSelector.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);
+const $$createType8 = ConstraintScope.createFrom;
+const $$createType9 = ConstraintException.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = Constraint.createFrom;
+const $$createType12 = $Create.Array($Create.Any);
+const $$createType13 = VoiceExample.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = PatternRate.createFrom;
+const $$createType16 = $Create.Nullable($$createType15);
+const $$createType17 = Pattern.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = CommentRules.createFrom;
+const $$createType20 = $Create.Nullable($$createType19);
+const $$createType21 = Rendering.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = $Create.Array($$createType11);
+const $$createType24 = LocaleOverride.createFrom;
 const $$createType25 = $Create.Map($Create.Any, $$createType24);
-const $$createType26 = PersonaOverride.createFrom;
+const $$createType26 = ChannelOverride.createFrom;
 const $$createType27 = $Create.Map($Create.Any, $$createType26);
-const $$createType28 = AutonomyConfig.createFrom;
+const $$createType28 = PersonaOverride.createFrom;
+const $$createType29 = $Create.Map($Create.Any, $$createType28);
+const $$createType30 = AutonomyConfig.createFrom;

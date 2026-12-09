@@ -77,10 +77,11 @@ more than one is an error.
 | `locales` | map | Per-locale overrides, keyed by locale id (see [Overrides](#overrides)). |
 | `channels` | map | Per-channel overrides. |
 | `personas` | map | Per-persona overrides. |
+| `constraints` | Constraint[] | Content rules the voice carries at every point it governs (see [Constraints](#constraints)). |
 | `autonomy` | object | How far automated steps may act on the profile (see [Autonomy](#autonomy)). |
 | `min_score` | int | The compliance bar, 0–100 (see [The compliance bar](#the-compliance-bar)). |
 | `version`, `version_note` | int, string | Profile revision and a note describing it. |
-| `created_at`, `updated_at`, `created_by` | timestamp, timestamp, string | Provenance. |
+| `created_at`, `updated_at`, `created_by` | two timestamps and a string | Provenance. |
 | `workspace_id` | string | Set when the profile came from a workspace. |
 
 A voice file may also hold a top-level `terms:` list of word rules beside these
@@ -190,6 +191,44 @@ style:
 what a check enforces. A channel or persona that supplies its own `style` drops
 the profile's comment limits unless it restates them, and validation warns
 about it.
+
+### Constraints
+
+A constraint is a rule about content that holds on every channel and for every
+persona the profile governs. Each one carries an `id`, a positive `version`, a
+`source` reference and a `statement`, and one of three kinds:
+
+| `kind` | What it holds | Fails a check |
+| --- | --- | --- |
+| `prohibited_pattern` | No text matches `regex`. | When it matches. |
+| `guidance` | A requirement rendered into the guide a writer or a model reads. | Never: no check verifies its meaning. |
+| `keep_span` | A translation keeps the words of each span `span` picks as the source writes them. | When a translation changes one. |
+
+A `keep_span` constraint picks spans by the facts the format records about
+words inside a block. In HTML, an element with `lang=` marks its words as
+written in that language, and `<q>`, `<cite>` and `<code>`, `<kbd>` or
+`<samp>` mark a quotation, a citation and code. `span` names exactly one of:
+
+| Field | Notes |
+| --- | --- |
+| `role` | `quotation`, `legal`, `product_name`, `citation` or `code`. |
+| `language` | A BCP 47 tag, which also picks its regional variants (`fr` picks `fr-CA`), or `other` for any language but the source language. |
+
+```yaml
+constraints:
+  - id: foreign-quotations
+    version: 1
+    source: style-guide.md#quotations
+    statement: Quotations in another language stay as written.
+    kind: keep_span
+    span:
+      language: other
+```
+
+`kapi check --target` reports each span a translation changed under the
+`spans` analyzer. A `scope` narrows a constraint to a `locale`, a `channel` or
+a `persona`; for a `keep_span` constraint, `locale` is the language of the
+translation.
 
 ### Word rules {#term-rules}
 

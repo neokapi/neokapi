@@ -173,7 +173,7 @@
       "point": "support/docs",
       "aspects": {
         "constraints": "resolved",
-        "span_rules": "not_built",
+        "span_rules": "resolved",
         "terms": "resolved",
         "voice": "resolved"
       },
