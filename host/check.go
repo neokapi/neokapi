@@ -1059,6 +1059,9 @@ type checkRunOptions struct {
 	// comments is the governance at the point a file's comments sit at, nil
 	// when they share the file's point.
 	comments *atPoint
+	// placed is the governance at each point a selector of the file's content
+	// item places some of its blocks at (project.BlockPlacements).
+	placed []placedAt
 	// change is the change a diff-scoped check reads the file for, with the
 	// lines its comment layer classified. It is nil in a whole-file check, and
 	// for a file no comment layer reads.
@@ -1086,7 +1089,27 @@ type checkRunOptions struct {
 // lengthLimits is what the length checker holds the file's blocks to: the
 // point's constraints and the run's flags.
 func (o checkRunOptions) lengthLimits() check.LengthLimits {
-	return check.LengthLimits{Point: o.constraints, MaxChars: o.maxChars, MaxWords: o.maxWords}
+	l := check.LengthLimits{Point: o.constraints, MaxChars: o.maxChars, MaxWords: o.maxWords}
+	if len(o.placed) > 0 {
+		l.Placed = o.placedConstraint
+	}
+	return l
+}
+
+// placedConstraint returns what a block with the given key is held to at the
+// points selectors place it at: all of them at once (constraint.Strictest).
+// False when no selector places it.
+func (o checkRunOptions) placedConstraint(key string) (constraint.Constraint, bool) {
+	var cs []constraint.Constraint
+	for _, p := range o.placed {
+		if p.place.Matches(key) {
+			cs = append(cs, p.at.constraints)
+		}
+	}
+	if len(cs) == 0 {
+		return constraint.Constraint{}, false
+	}
+	return constraint.Strictest(cs...), true
 }
 
 // source is the language the run reads content in: the one it resolved for
@@ -1178,8 +1201,10 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		docBlocks = opts.documentBlocks
 	}
 	groups := opts.pointGroups(blocks, docBlocks)
+	diags = append(diags, opts.voiceConflicts(blocks, file)...)
 	for _, g := range groups {
 		mark := opts.execution.analyzerCount()
+		first := len(diags)
 		// Candidates only report. They run outside the analyzer, before it, so the
 		// gate never counts them and a point with nothing but candidates is
 		// still reported on. See advisoryDiagnostics.
@@ -1291,6 +1316,13 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		diags = append(diags, limitDiags...)
 		if g.apart {
 			opts.execution.pointAnalyzers(mark, g.at.point)
+			// A block placed at several points is in several groups, so each
+			// finding names the point of the group that produced it.
+			for k := first; k < len(diags); k++ {
+				if diags[k].Point == nil {
+					diags[k].Point = clonePoint(g.at.point)
+				}
+			}
 		}
 	}
 

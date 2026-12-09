@@ -134,3 +134,18 @@ func TestGovernanceDivergenceIsCoresComparison(t *testing.T) {
 	_, compared = absent.Divergence()
 	assert.False(t, compared)
 }
+
+// A server that was not reached gets no pull count: the line says why instead,
+// and keeps the push count measured on this machine.
+func TestStatusServerLineSaysWhenTheServerWasNotReached(t *testing.T) {
+	var buf bytes.Buffer
+	writeServerLine(&buf, StatusServerSection{
+		ServerURL:   "https://app.bowrain.cloud",
+		PendingPush: 3,
+		Unreached:   "dial tcp: connection refused",
+	})
+	assert.Equal(t, "\n"+
+		"content     https://app.bowrain.cloud · 3 to push · server not reached: dial tcp: connection refused\n"+
+		"terms       never synced; kapi pull snapshots the workspace terminology for offline checks\n",
+		buf.String())
+}

@@ -41,6 +41,10 @@ type serverStatusJSON struct {
 	ActiveRuns  []activeRunJSON  `json:"active_runs"`
 	Terminology *terminologyJSON `json:"terminology,omitempty"`
 	Governance  *governanceJSON  `json:"governance,omitempty"`
+	// Unreached is why the server could not be asked: a connector that could
+	// not be built from the recipe, or a server that did not answer. The push
+	// count is still this checkout's own, and the pull count is not known.
+	Unreached string `json:"unreached,omitempty"`
 }
 
 // governanceJSON is the governance axis of the built-in status report: the ref
@@ -132,27 +136,37 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 
 	conn, err := bconn.NewSourceConnector(cmd.Context(), app, proj, app.FormatReg)
 	if err != nil {
-		// No server is configured. Return the empty standing rather than an
-		// error, so the built-in status degrades gracefully.
+		if !proj.Recipe.HasServer() {
+			// No server is configured: the empty standing, so the built-in
+			// status degrades gracefully.
+			return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
+		}
+		// The recipe names a server this checkout cannot reach. What waits to
+		// be pushed is still measured here, the way `kapi ls` measures it.
+		out.Unreached = err.Error()
+		if local, lerr := bconn.NewLocalConnector(ctx, app, proj, app.FormatReg); lerr == nil {
+			defer local.Close()
+			readLocalStanding(ctx, local, &out)
+		}
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 	}
 	defer conn.Close()
 
-	if status, serr := conn.Status(ctx); serr == nil {
-		out.PendingPush = status.PendingPush
-		out.PendingPull = status.PendingPull
-		if !status.LastSync.IsZero() {
-			out.LastSync = status.LastSync.Format(timeRFC3339)
-		}
-	}
+	readLocalStanding(ctx, conn, &out)
 
 	// The governance axis. It costs one round trip, which is why it is taken
 	// here and not on every read path: a status report is a question asked on
 	// purpose, and the retrieval surfaces answer from what this one records.
-	observed, venue, observedAt := conn.Governance(ctx)
+	// The same round trip says whether the server answered at all.
+	observed, venue, observedAt, unreached := conn.Governance(ctx)
 	out.Governance = &governanceJSON{Observed: observed, Venue: venue}
 	if !observedAt.IsZero() {
 		out.Governance.ObservedAt = observedAt.Format(timeRFC3339)
+	}
+	if unreached != nil {
+		out.Unreached = unreached.Error()
+		out.PendingPull = 0
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(out)
 	}
 
 	// List in-flight runs (best-effort; a server that predates convergence runs
@@ -171,6 +185,20 @@ func runServerStatus(cmd *cobra.Command, _ []string) error {
 }
 
 const timeRFC3339 = "2006-01-02T15:04:05Z07:00"
+
+// readLocalStanding fills in the counts a connector's status measures. The
+// push count compares this checkout with its sync cache, so it needs no server.
+func readLocalStanding(ctx context.Context, conn *bconn.BowrainSourceConnector, out *serverStatusJSON) {
+	status, err := conn.Status(ctx)
+	if err != nil {
+		return
+	}
+	out.PendingPush = status.PendingPush
+	out.PendingPull = status.PendingPull
+	if !status.LastSync.IsZero() {
+		out.LastSync = status.LastSync.Format(timeRFC3339)
+	}
+}
 
 // addPendingChangesets fills in the terminology awaiting review.
 //

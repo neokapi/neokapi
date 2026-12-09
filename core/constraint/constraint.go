@@ -183,29 +183,14 @@ func globMatch(glob, s string) bool {
 	return gi == len(g)
 }
 
-// ValidateBlocks checks the selectors a content item writes: each names at
-// least one key glob and a slot kind or hard limit, and holds what a
-// content item's constraints may hold (ValidateSlot).
-func ValidateBlocks(field string, rules []BlockRule) error {
-	for i, r := range rules {
-		at := fmt.Sprintf("%s[%d]", field, i)
-		if len(r.Keys) == 0 {
-			return fmt.Errorf("%s.keys: name the keys of the blocks the selector places, such as `tabs.*`", at)
-		}
-		for k, g := range r.Keys {
-			if strings.TrimSpace(g) == "" {
-				return fmt.Errorf("%s.keys[%d]: an empty glob matches no key", at, k)
-			}
-		}
-		if r.Constraints == (Slot{}) {
-			return fmt.Errorf("%s.constraints: set the slot kind, max_chars or max_lines of the matching blocks", at)
-		}
-		if err := r.Constraints.constraint().ValidateSlot(at + ".constraints"); err != nil {
-			return err
-		}
-	}
-	return nil
+// Validate checks what a selector sets, as a content item's constraints are
+// checked (ValidateSlot).
+func (s Slot) Validate(field string) error {
+	return s.constraint().ValidateSlot(field)
 }
+
+// IsZero reports whether s sets nothing.
+func (s Slot) IsZero() bool { return s == Slot{} }
 
 // AtBlock returns the constraint a block with the given key is held to at
 // the point, before its own facts join (Resolve): each selector that matches

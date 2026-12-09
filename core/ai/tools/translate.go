@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/neokapi/neokapi/core/constraint"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,10 +42,14 @@ type AITranslateTool struct {
 	// context fingerprint is computed over, deliberately the whole set, since
 	// the fingerprint is a staleness detector and a rule added about words a
 	// block does not contain should still re-check that block.
-	termMap     map[string]string
-	dnt         []string // do-not-translate terms; masked before the model, restored after
-	voiceGuide  string   // compact voice profile guidance injected into every prompt
-	instruction string   // caller-supplied directive injected into every prompt
+	termMap map[string]string
+	dnt     []string // do-not-translate terms; masked before the model, restored after
+	// keepSpans are the keep_span constraints of the voice profile, resolved
+	// for the target language: the words of each span one picks are masked
+	// like a do-not-translate term in that block and restored after.
+	keepSpans   []coreprofile.Constraint
+	voiceGuide  string // compact voice profile guidance injected into every prompt
+	instruction string // caller-supplied directive injected into every prompt
 	// feedback is the review feedback per unit key (tool.ReviewFeedbackKey):
 	// earlier drafts a reviewer rejected, which a unit's next draft is told
 	// about, and the units the loop no longer drafts.
@@ -162,6 +167,7 @@ func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, s
 		} else {
 			v.SetTargetText(t.targetLocale, stored.TargetText())
 		}
+		t.carrySpanFacts(v)
 		v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.aiOrigin(ctx, block.UnitKey()))
 		return nil
 	})
@@ -468,6 +474,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		termRules:    cfg.TermRules,
 		termMap:      coreprofile.TermRuleMap(cfg.TermRules),
 		dnt:          sanitizeDNT(cfg.DNT),
+		keepSpans:    coreprofile.KeepSpanRules(cfg.Profile.AtLocale(cfg.TargetLocale)),
 		voiceGuide:   coreprofile.RenderVoiceGuideCompact(cfg.Profile),
 		instruction:  cfg.Instruction,
 		feedback:     cfg.ReviewFeedback.Units,
@@ -529,7 +536,9 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	// Neighbour context also routes through the batched path (Process), which
 	// never applies the mask, so DNT downgrades context to `key`, the mask,
 	// which needs the single-block path, wins over the neighbourhood hint.
-	if len(t.dnt) > 0 {
+	// A keep_span rule masks words per block the same way, so it takes the
+	// single-block path too.
+	if len(t.dnt) > 0 || len(t.keepSpans) > 0 {
 		t.batchSize = 1
 		t.concurrency = 1
 		if t.contextPolicy == ContextNeighbours {
@@ -889,19 +898,23 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 	// If the source has inline codes, route through the
 	// placeholder-preserving LLM path so the model can keep them
 	// intact.
-	sourceRuns := v.SourceRuns()
+	sourceRuns, keep := t.maskFor(v)
+	if len(keep.spans) > 0 {
+		sourceText = model.RunsText(sourceRuns)
+	}
 	if model.HasStructuredRuns(sourceRuns) {
-		return t.leaveRepeated(v, t.translateStructured(v, sourceRuns))
+		return t.leaveRepeated(v, t.carried(v, t.translateStructured(v, sourceRuns, keep)))
 	}
 	if model.RunsHaveInlineCodes(sourceRuns) {
-		return t.leaveRepeated(v, t.translateWithInlineCodes(v, sourceRuns))
+		return t.leaveRepeated(v, t.carried(v, t.translateWithInlineCodes(v, sourceRuns, keep)))
 	}
 
-	text, resp, err := t.translatePlain(v, sourceText)
+	text, resp, err := t.translatePlain(v, sourceText, keep)
 	if err != nil {
 		return t.leaveRepeated(v, err)
 	}
 	v.SetTargetText(t.targetLocale, text)
+	t.carrySpanFacts(v)
 	t.annotateTranslation(v.Context(), v, resp)
 
 	t.emitProgress(true, "")
@@ -909,11 +922,12 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 }
 
 // translatePlain translates text with no inline codes for the block v.
-func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) (string, *aiprovider.TranslateResponse, error) {
+func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string, keep blockMask) (string, *aiprovider.TranslateResponse, error) {
 	// Do-not-translate enforcement: mask each protected span before the model
 	// sees it and restore it verbatim after, so a DNT term cannot be translated
 	// or dropped (epic 019, item 4). No-op when no DNT terms are configured.
-	maskedSource, dntRestoreMap := dntMask(sourceText, t.dnt)
+	maskedSource, restore := keep.mask(sourceText)
+	original := keep.original(sourceText)
 
 	ctx := aiprovider.WithMaxOutputTokens(v.Context(), blockOutputBudget(maskedSource))
 	req := aiprovider.TranslateRequest{
@@ -927,7 +941,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 		BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 	}
 	valid := func(resp *aiprovider.TranslateResponse) error {
-		return validateDraft(t.targetLocale, sourceText, dntRestore(resp.Translation, dntRestoreMap), nil, nil, model.ModelCodes{})
+		return validateDraft(t.targetLocale, original, restore(resp.Translation), nil, nil, model.ModelCodes{})
 	}
 	resp, err := t.draft(ctx, req, valid)
 	if err != nil {
@@ -935,18 +949,18 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
-	if t.repeatsRejected(ctx, v.UnitKey(), dntRestore(resp.Translation, dntRestoreMap)) {
+	if t.repeatsRejected(ctx, v.UnitKey(), restore(resp.Translation)) {
 		req.BlockContext = t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v))
 		again, rerr := t.draft(ctx, req, valid)
 		if rerr != nil {
 			return "", nil, rerr
 		}
 		resp = again
-		if t.repeatsRejected(ctx, v.UnitKey(), dntRestore(resp.Translation, dntRestoreMap)) {
+		if t.repeatsRejected(ctx, v.UnitKey(), restore(resp.Translation)) {
 			return "", nil, errRepeatsRejected
 		}
 	}
-	return dntRestore(resp.Translation, dntRestoreMap), resp, nil
+	return restore(resp.Translation), resp, nil
 }
 
 // translateStructured translates a block whose source holds plurals or
@@ -955,13 +969,13 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 // content takes. Every branch is translated and the target keeps the
 // source's structures, where translating the whole source as text would keep
 // one branch.
-func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run) error {
+func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
 	runs, err := tool.TranslateStructures(sourceRuns, func(seq []model.Run) ([]model.Run, error) {
 		if model.RunsHaveInlineCodes(seq) {
-			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)))
+			out, _, err := t.translateCoded(v.Context(), seq, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 			return out, err
 		}
-		text, _, err := t.translatePlain(v, model.RunsText(seq))
+		text, _, err := t.translatePlain(v, model.RunsText(seq), keep)
 		if err != nil {
 			return nil, err
 		}
@@ -970,7 +984,7 @@ func (t *AITranslateTool) translateStructured(v tool.VariantView, sourceRuns []m
 	if err != nil {
 		return err
 	}
-	v.SetTargetRuns(t.targetLocale, runs)
+	v.SetTargetRuns(t.targetLocale, keep.restoreRuns(runs))
 	v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.aiOrigin(v.Context(), v.UnitKey()))
 	t.emitProgress(true, "")
 	return nil
@@ -1083,15 +1097,15 @@ func (t *AITranslateTool) translateBlockRaw(ctx context.Context, req aiprovider.
 
 // translateWithInlineCodes translates a block that contains inline codes
 // (translateCoded) and writes the target.
-func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRuns []model.Run) error {
-	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)))
+func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRuns []model.Run, keep blockMask) error {
+	targetRuns, resp, err := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 	if err != nil {
 		return err
 	}
 	// A draft equal to one a reviewer rejected is asked for once more, with
 	// that wording now shown as rejected.
 	if t.repeatsRejected(v.Context(), v.UnitKey(), model.RunsText(targetRuns)) {
-		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)))
+		again, againResp, rerr := t.translateCoded(v.Context(), sourceRuns, t.contextFor(v.Context(), v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)), keep)
 		if rerr != nil {
 			return rerr
 		}
@@ -1111,7 +1125,7 @@ func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRun
 // renders the runs as tagged text whose codes carry plain ids
 // (model.RunsModelText) so the LLM can preserve tag positions, then
 // reconstructs the target runs from the response.
-func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model.Run, bc prompt.Context) ([]model.Run, *aiprovider.TranslateResponse, error) {
+func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model.Run, bc prompt.Context, keep blockMask) ([]model.Run, *aiprovider.TranslateResponse, error) {
 	sourceText, codes := model.RunsModelText(sourceRuns)
 	// A value the block withholds shows in the instruction and term rules as
 	// the tag the model sees for it in the text.
@@ -1121,7 +1135,7 @@ func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model
 	// placeholder text before translation and restore them in the model's reply
 	// before it is parsed back into runs, the sentinels ride through as plain
 	// text runs, so restoration lands the exact original term in the target.
-	maskedSource, dntRestoreMap := dntMask(sourceText, t.dnt)
+	maskedSource, restore := keep.mask(sourceText)
 
 	// Source is the content to translate, never an instruction: PreserveTags
 	// carries the tag rule into the prompt. An instruction passed as Source
@@ -1140,13 +1154,15 @@ func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model
 		PreserveTags:   true,
 		BlockContext:   bc,
 	}, func(resp *aiprovider.TranslateResponse) error {
-		reply := dntRestore(resp.Translation, dntRestoreMap)
+		reply := restore(resp.Translation)
 		// The DNT masking above protects configured TERMS. A code span is
 		// protected structurally instead (the reader marked its runs) so it is
 		// restored from the source rather than matched by string, which cannot
 		// over-match a command that also appears in the prose.
-		targetRuns = model.RestoreNonTranslatable(codes.ParseRuns(reply, sourceRuns), sourceRuns)
-		return validateDraft(t.targetLocale, sourceText, reply, sourceRuns, targetRuns, codes)
+		// A kept span inside such a code comes back from the source runs as
+		// its sentinel, which restoreRuns replaces with its words.
+		targetRuns = keep.restoreRuns(model.RestoreNonTranslatable(codes.ParseRuns(reply, sourceRuns), sourceRuns))
+		return validateDraft(t.targetLocale, keep.original(sourceText), reply, sourceRuns, targetRuns, codes)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -1907,6 +1923,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 			} else {
 				ev.SetTargetText(t.targetLocale, text)
 			}
+			t.carrySpanFacts(ev)
 			t.annotateTranslation(ctx, ev, &aiprovider.TranslateResponse{
 				Translation: text,
 				Confidence:  0.85,
@@ -1922,4 +1939,65 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 	}
 
 	return nil
+}
+
+// maskFor is what one block's translation masks: the configured
+// do-not-translate terms, and the words of each span on the block that a
+// keep_span rule picks, so the model never sees them and the target gets them
+// as the source writes them. It returns the source runs with those spans
+// already masked, by position (maskKeptSpans), and the mask.
+func (t *AITranslateTool) maskFor(v tool.VariantView) ([]model.Run, blockMask) {
+	runs := v.SourceRuns()
+	m := blockMask{terms: t.dnt}
+	if len(t.keepSpans) == 0 {
+		return runs, m
+	}
+	var kept []model.Anchor
+	for _, f := range model.SpanFactsFrom(runs, v.OverlaySpans(model.OverlayLanguage), v.OverlaySpans(model.OverlayRole)) {
+		if slices.ContainsFunc(t.keepSpans, func(c coreprofile.Constraint) bool { return c.Span.Picks(f, t.sourceLocale) }) {
+			kept = append(kept, f.Range)
+		}
+	}
+	runs, m.spans = maskKeptSpans(runs, kept)
+	return runs, m
+}
+
+// carried records the span facts on the translation a path just wrote, when
+// it wrote one.
+func (t *AITranslateTool) carried(v tool.VariantView, err error) error {
+	if err == nil {
+		t.carrySpanFacts(v)
+	}
+	return err
+}
+
+// carrySpanFacts records on the block's new translation the span facts of
+// its source that it can locate there (model.Block.CarriedSpanFacts), so a
+// check, an editor or a review pane finds the span in the translation rather
+// than searching for the source's words. A block with no span facts, whose
+// translation carried none, is left as it is.
+func (t *AITranslateTool) carrySpanFacts(v tool.VariantView) {
+	language, role := v.OverlaySpans(model.OverlayLanguage), v.OverlaySpans(model.OverlayRole)
+	key := model.Variant(t.targetLocale)
+	had := map[model.OverlayType]bool{}
+	for _, o := range v.Overlays() {
+		if o.Edition == key && (o.Type == model.OverlayLanguage || o.Type == model.OverlayRole) {
+			had[o.Type] = true
+		}
+	}
+	if len(language)+len(role) == 0 && len(had) == 0 {
+		return
+	}
+	scratch := model.NewRunsBlock(v.ID(), v.SourceRuns())
+	scratch.Overlays = []model.Overlay{{Type: model.OverlayLanguage, Spans: language}, {Type: model.OverlayRole, Spans: role}}
+	scratch.SetTargetRuns(t.targetLocale, v.TargetRuns(t.targetLocale))
+	carriedLanguage, carriedRole := scratch.CarriedSpanFacts(t.targetLocale)
+	for _, o := range []model.Overlay{
+		{Type: model.OverlayLanguage, Edition: key, Spans: carriedLanguage},
+		{Type: model.OverlayRole, Edition: key, Spans: carriedRole},
+	} {
+		if len(o.Spans) > 0 || had[o.Type] {
+			v.SetOverlay(o)
+		}
+	}
 }

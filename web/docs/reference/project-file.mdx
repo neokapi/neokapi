@@ -179,7 +179,7 @@ intent, and loading fails if the collection contradicts it. See
 | `channel`          | string        | Overrides the collection's `channel:` for the files this item matches (see [Profiles and channels](#profiles-and-channels)) |
 | `coordinates`      | map           | The declared axes of the files this item matches, overlaid per axis on the collection's `coordinates:`. For example, one neighbourhood inside a campaign's city (see [Declared axes](#declared-axes)) |
 | `constraints`      | Constraint    | The slot the files this item matches fill: `kind` selects the surface guidance, and `max_chars` and `max_lines` set hard limits (see [Surfaces and limits](#surfaces-and-limits)) |
-| `blocks`           | Selector[]    | Places individual blocks of the files this item matches: each selector sets the slot kind and hard limits of the blocks whose keys match its globs (see [Limits on individual blocks](#limits-on-individual-blocks)) |
+| `blocks`           | Selector[]    | Places individual blocks of the files this item matches by key: at channels of their own, and in slots with their own kind and hard limits (see [Individual blocks](#individual-blocks)) |
 | `redaction`        | RedactionSpec | The redaction policy for the files this item matches. It replaces the collection's `redaction:` and `defaults.redaction` for those files (see [redaction](#redaction)) |
 | `comments`         | bool or map   | Declares the comments in the matched files as content to check: Go source, read for its comments alone, and YAML, XML-based, HTML, Markdown, MDX, PO and properties formats, whose comments are checked beside the values their readers extract. The map form declares them too, and its `directives` list names markers your own tools read at the start of a comment line, which are set aside beside those under `defaults.comments.directives`. Its `channel` places the comments at a point of their own, a qualified `profile/channel`: each comment is checked under that point's voice and terms, and the rest of the file stays at the item's point. Its `only: true` declares the files for their comments alone: kapi checks the comments and reads none of the values, so `kapi up`, flow runs, `kapi merge`, `kapi extract`, `kapi inspect --stats`, `kapi status` coverage and the `--ship` gates leave the values alone, and the item cannot also set `target`, `target_languages`, `redaction`, `format.config` or `format.preset`. Go source is read for its comments alone with or without `only`. A format that supplies no comments makes the check report that it did not run (see [Comments in source code](/kapi/recipes/verify-content#comments-in-source-code)) |
 
@@ -423,18 +423,28 @@ these things itself:
 | `max_chars` | An exact hard character limit on the source. A translation may run longer by its language's allowance |
 | `max_lines` | An exact hard line limit, source and translation alike |
 
-### Limits on individual blocks
+### Individual blocks
 
-One file often holds strings for several slots: tab labels, buttons and body
-text in one `strings.json`. A content item's `blocks:` list places individual
-blocks by key:
+One file often holds strings for several places. A shared `strings.json` can
+hold tab labels that ship on mobile, buttons and body text. A content item's
+`blocks:` list places individual blocks by key:
 
 ```yaml
+profiles:
+  app:
+    channels: [mobile, desktop]
+collections:
+  - name: ui
+    channel: app/desktop
+    content:
       - path: "src/locales/en/strings.json"
         constraints: {max_chars: 80}
         blocks:
           - keys: ["tabs.*"]
+            channels: [app/mobile]
             constraints: {kind: tab, max_chars: 12, max_lines: 1}
+          - keys: ["shared.*"]
+            channels: [app/mobile, app/desktop]
           - keys: [save, cancel]
             constraints: {kind: button}
 ```
@@ -442,13 +452,26 @@ blocks by key:
 | Field         | Description |
 | ------------- | ----------- |
 | `keys`        | Globs over a block's key, its name in the file. `*` matches any run of characters, dots included, and `?` matches one character |
+| `channels`    | The points the matching blocks sit at, each a qualified `profile/channel`, in place of the item's channel |
 | `constraints` | The `kind`, `max_chars` and `max_lines` of the matching blocks, written as on the content item. Each field replaces the item's value for those blocks |
 
-A block that no selector matches keeps the item's constraints. A block that
-several selectors match is held to all of them, so the smallest limit applies.
-The allowance per language and the format's own limits apply as they do at
-the item. A selector carries no allowance, and one that sets nothing fails to
-load.
+A selector sets `channels`, `constraints` or both. One that sets neither, or
+names a channel the recipe does not declare, fails to load. A selector
+carries no allowance.
+
+A block that no selector matches stays at the item's point and keeps the
+item's constraints. A block that a selector places at a channel is checked
+under the voice and terms of that point, and held to its surface and
+limits. A block placed at several channels is checked under each, and every
+finding names its point. When those points bind different voice profiles,
+`kapi check` reports `voice.points-conflict` for the block and does not fail
+on it. A block that several selectors match is held to all of their limits,
+so the smallest applies. The allowance per language and the format's own
+limits apply as they do at the item.
+
+`kapi check` honours a selector's channels. `kapi up` and the translation
+tools translate each file under the voice of the file's own point, and hold
+each block to its selector's limits.
 
 A block's kind is the content item's `kind`, else the content type a format
 records, else the first segment of the block's key when it names a kind the

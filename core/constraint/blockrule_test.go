@@ -68,25 +68,17 @@ func TestSelectorsFoldIntoTheFingerprint(t *testing.T) {
 	assert.True(t, rule(12).Measures(), "a selector's hard limit is something to measure")
 }
 
-func TestValidateBlocks(t *testing.T) {
+func TestSlotDecodeAndValidate(t *testing.T) {
 	var rules []BlockRule
 	require.NoError(t, yaml.Unmarshal([]byte("- keys: [\"tabs.*\"]\n  constraints: {kind: tab, max_chars: 12}\n"), &rules))
-	require.NoError(t, ValidateBlocks("blocks", rules))
+	require.NoError(t, rules[0].Constraints.Validate("blocks[0].constraints"))
 	err := yaml.Unmarshal([]byte("- keys: [a]\n  constraints: {allowance: {nb: 5%}}\n"), &rules)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "lives in the context store")
 
-	for name, tc := range map[string]struct {
-		rules []BlockRule
-		want  string
-	}{
-		"no keys":     {[]BlockRule{{Constraints: Slot{MaxChars: 1}}}, "blocks[0].keys"},
-		"empty glob":  {[]BlockRule{{Keys: []string{" "}, Constraints: Slot{MaxChars: 1}}}, "blocks[0].keys[0]"},
-		"nothing set": {[]BlockRule{{Keys: []string{"a"}}}, "blocks[0].constraints"},
-		"a bad kind":  {[]BlockRule{{Keys: []string{"a"}, Constraints: Slot{Kind: "Big Button"}}}, "kind"},
-	} {
-		err = ValidateBlocks("blocks", tc.rules)
-		require.Error(t, err, name)
-		assert.Contains(t, err.Error(), tc.want, name)
-	}
+	err = Slot{Kind: "Big Button"}.Validate("blocks[0].constraints")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "blocks[0].constraints.kind")
+	require.Error(t, Slot{MaxChars: -1}.Validate("x"))
+	assert.True(t, Slot{}.IsZero())
 }

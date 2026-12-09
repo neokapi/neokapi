@@ -224,12 +224,15 @@ type LengthLimits struct {
 	Point    constraint.Constraint
 	MaxChars int
 	MaxWords int
+	// Placed answers the constraint at the points a selector places a block
+	// at, by the block's key, in place of Point. False keeps Point.
+	Placed func(key string) (constraint.Constraint, bool)
 }
 
 // Configured reports whether the run asks for a length check whatever the
 // blocks hold: a flag, a hard limit at the point, or surface guidance.
 func (l LengthLimits) Configured() bool {
-	return l.MaxChars > 0 || l.MaxWords > 0 || l.Point.Measures()
+	return l.MaxChars > 0 || l.MaxWords > 0 || l.Point.Measures() || l.Placed != nil
 }
 
 // For resolves the constraint one block is held to. key is the block's name,
@@ -237,7 +240,13 @@ func (l LengthLimits) Configured() bool {
 func (l LengthLimits) For(isComment bool, facts constraint.Constraint, key string) constraint.Constraint {
 	var c constraint.Constraint
 	if !isComment {
-		c = constraint.Resolve(l.Point, facts, key)
+		point := l.Point
+		if l.Placed != nil {
+			if placed, ok := l.Placed(key); ok {
+				point = placed
+			}
+		}
+		c = constraint.Resolve(point, facts, key)
 	}
 	if l.MaxChars > 0 {
 		c.MaxChars = l.MaxChars
