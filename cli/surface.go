@@ -35,6 +35,7 @@ slot's hard limit alike.
 Every change is recorded in the project's operation log, which 'kapi context
 log' shows. No surface profile ships with kapi.`,
 		Example: "  kapi context surface new -o phone.yaml\n" +
+			"  kapi context surface tokens design.tokens.json --id phone -o phone.yaml\n" +
 			"  kapi context surface import phone.yaml\n" +
 			"  kapi context surface list\n" +
 			"  kapi context surface show phone\n" +
@@ -43,6 +44,7 @@ log' shows. No surface profile ships with kapi.`,
 	cmd.AddCommand(
 		newSurfaceNewCmd(),
 		newSurfaceImportCmd(a),
+		newSurfaceTokensCmd(),
 		newSurfaceEditCmd(a),
 		newSurfaceListCmd(a),
 		newSurfaceShowCmd(a),
@@ -103,6 +105,69 @@ file's base name.`,
 	AddProjectFlag(cmd)
 	output.AddFlags(cmd.Flags())
 	return cmd
+}
+
+func newSurfaceTokensCmd() *cobra.Command {
+	var out string
+	var opts host.SurfaceTokenOptions
+	cmd := &cobra.Command{
+		Use:   "tokens <file.tokens.json>",
+		Short: "Propose a surface profile from a W3C design tokens file",
+		Long: `Read a W3C Design Tokens (DTCG) file and write a surface profile YAML
+proposed from it, for you to review before 'kapi context surface import'.
+
+The measure comes from the body text: a typography token's font family and
+font size, else fontFamily and font-size tokens, and a dimension named as a
+line width (measure, line-width, line-length, content-width, max-width).
+
+Slot guidance comes from component tokens named max-chars, max-length,
+max-lines or line-clamp. The slot kind is the outermost group above the token
+that names a component (button, tab, heading), so button.label.max-chars is
+the button's.
+
+A rem or an em is read at 16px. The file lists the token behind each number.
+Nothing is stored until you import it.`,
+		Example: "  kapi context surface tokens design.tokens.json --id phone -o phone.yaml\n" +
+			"  kapi context surface import phone.yaml",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			data, err := os.ReadFile(args[0])
+			if err != nil {
+				return fmt.Errorf("read design tokens: %w", err)
+			}
+			if opts.ID == "" {
+				base := filepath.Base(args[0])
+				for _, ext := range []string{".json", ".tokens"} {
+					base = strings.TrimSuffix(base, ext)
+				}
+				opts.ID = base
+			}
+			res, err := host.ProposeSurfaceFromTokens(data, args[0], opts)
+			if err != nil {
+				return err
+			}
+			if out == "" {
+				return output.Print(cmd, res)
+			}
+			res.Out = out
+			doc, err := res.Document()
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(out, doc, 0o644); err != nil {
+				return fmt.Errorf("write %s: %w", out, err)
+			}
+			fmt.Fprintf(cmd.ErrOrStderr(), "Wrote %s with %d numbers from %s. Review them, then: kapi context surface import %s\n",
+				out, len(res.Sources), args[0], out)
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&out, "out", "o", "", "write to a file instead of stdout")
+	cmd.Flags().StringVar(&opts.ID, "id", "", "the profile's id (default: the file's base name)")
+	cmd.Flags().StringVar(&opts.Name, "name", "", "the profile's display name")
+	cmd.Flags().StringVar(&opts.FormFactor, "form-factor", "", "the device class: phone, tablet, desktop, watch, tv, or another slug")
+	output.AddFlags(cmd.Flags())
+	return NoProject(cmd)
 }
 
 func newSurfaceEditCmd(a *App) *cobra.Command {
