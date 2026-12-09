@@ -4,6 +4,7 @@
 
 export {
     AnnotationDefaults,
+    BlockSelector,
     Channel,
     Collection,
     CommentDefaults,
