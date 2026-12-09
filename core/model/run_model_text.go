@@ -17,6 +17,7 @@ import (
 type ModelCodes struct {
 	runs map[string]Run    // the model's id to the source's code
 	sigs map[string]string // a code's RunCodeSignature to the model's id
+	phs  map[string]string // a placeholder's source id to the model's id
 }
 
 // RunsModelText renders runs as RunsPlaceholderText does, with each inline
@@ -24,7 +25,7 @@ type ModelCodes struct {
 // reads a reply back. Like RunsPlaceholderText it draws one branch of a
 // plural or select.
 func RunsModelText(runs []Run) (string, ModelCodes) {
-	m := modelNamer{codes: ModelCodes{runs: map[string]Run{}, sigs: map[string]string{}}, ids: map[runLookupKey]string{}, pairs: map[string]int{}}
+	m := modelNamer{codes: ModelCodes{runs: map[string]Run{}, sigs: map[string]string{}, phs: map[string]string{}}, ids: map[runLookupKey]string{}, pairs: map[string]int{}}
 	var buf strings.Builder
 	m.append(&buf, runs)
 	return buf.String(), m.codes
@@ -76,6 +77,18 @@ func (m ModelCodes) Tag(sig string) string {
 	return sig
 }
 
+// PhTag returns the tag the model was shown for the placeholder whose source
+// id is id, so a value elsewhere in the request (an instruction, a term rule)
+// can be drawn as the same token. False when the text holds no such
+// placeholder.
+func (m ModelCodes) PhTag(id string) (string, bool) {
+	name, ok := m.phs[id]
+	if !ok {
+		return "", false
+	}
+	return `<x id="` + name + `"/>`, true
+}
+
 // unshownModelID prefixes an id a reply names that the model was not shown,
 // so it matches no code of the source.
 const unshownModelID = "\x00unshown:"
@@ -119,6 +132,11 @@ func (m *modelNamer) tag(buf *strings.Builder, r Run, kind RunKind, id string) {
 	if sig, ok := RunCodeSignature(r); ok {
 		if _, seen := m.codes.sigs[sig]; !seen {
 			m.codes.sigs[sig] = name
+		}
+	}
+	if kind == RunKindPh {
+		if _, seen := m.codes.phs[id]; !seen {
+			m.codes.phs[id] = name
 		}
 	}
 	buf.WriteString(`<x id="`)

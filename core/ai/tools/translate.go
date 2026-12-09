@@ -1113,6 +1113,9 @@ func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRun
 // reconstructs the target runs from the response.
 func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model.Run, bc prompt.Context) ([]model.Run, *aiprovider.TranslateResponse, error) {
 	sourceText, codes := model.RunsModelText(sourceRuns)
+	// A value the block withholds shows in the instruction and term rules as
+	// the tag the model sees for it in the text.
+	ctx = redaction.WithPhTags(ctx, codes.PhTag)
 
 	// DNT enforcement (epic 019, item 4): mask protected spans in the
 	// placeholder text before translation and restore them in the model's reply
