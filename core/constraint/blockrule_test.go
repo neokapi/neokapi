@@ -27,7 +27,7 @@ func TestBlockRuleMatchesKeyGlobs(t *testing.T) {
 // blocks it matches, and leaves every other block at the item's.
 func TestAtBlockLayersTheMatchingSelector(t *testing.T) {
 	point := Constraint{MaxChars: 80, Kind: "label", Allowance: map[string]Percent{"nb": 20},
-		Blocks: []BlockRule{{Keys: []string{"tabs.*"}, Constraints: Constraint{Kind: "tab", MaxChars: 12}}}}
+		Blocks: []BlockRule{{Keys: []string{"tabs.*"}, Constraints: Slot{Kind: "tab", MaxChars: 12}}}}
 
 	tab := point.AtBlock("tabs.home")
 	assert.Equal(t, "tab", tab.Kind)
@@ -48,8 +48,8 @@ func TestAtBlockLayersTheMatchingSelector(t *testing.T) {
 // A block two selectors match is held to both at once.
 func TestAtBlockHoldsABlockToEverySelectorThatMatches(t *testing.T) {
 	point := Constraint{Blocks: []BlockRule{
-		{Keys: []string{"tabs.*"}, Constraints: Constraint{Kind: "tab", MaxChars: 12}},
-		{Keys: []string{"*.home"}, Constraints: Constraint{MaxChars: 10, MaxLines: 1}},
+		{Keys: []string{"tabs.*"}, Constraints: Slot{Kind: "tab", MaxChars: 12}},
+		{Keys: []string{"*.home"}, Constraints: Slot{MaxChars: 10, MaxLines: 1}},
 	}}
 	got := point.AtBlock("tabs.home")
 	assert.Equal(t, 10, got.MaxChars)
@@ -61,7 +61,7 @@ func TestAtBlockHoldsABlockToEverySelectorThatMatches(t *testing.T) {
 // changed selector makes what was written under the old one stale.
 func TestSelectorsFoldIntoTheFingerprint(t *testing.T) {
 	rule := func(n int) Constraint {
-		return Constraint{Blocks: []BlockRule{{Keys: []string{"tabs.*"}, Constraints: Constraint{MaxChars: n}}}}
+		return Constraint{Blocks: []BlockRule{{Keys: []string{"tabs.*"}, Constraints: Slot{MaxChars: n}}}}
 	}
 	assert.NotEmpty(t, rule(12).For("nb").Fingerprint())
 	assert.NotEqual(t, rule(12).For("nb").Fingerprint(), rule(14).For("nb").Fingerprint())
@@ -72,18 +72,20 @@ func TestValidateBlocks(t *testing.T) {
 	var rules []BlockRule
 	require.NoError(t, yaml.Unmarshal([]byte("- keys: [\"tabs.*\"]\n  constraints: {kind: tab, max_chars: 12}\n"), &rules))
 	require.NoError(t, ValidateBlocks("blocks", rules))
+	err := yaml.Unmarshal([]byte("- keys: [a]\n  constraints: {allowance: {nb: 5%}}\n"), &rules)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "lives in the context store")
 
 	for name, tc := range map[string]struct {
 		rules []BlockRule
 		want  string
 	}{
-		"no keys":      {[]BlockRule{{Constraints: Constraint{MaxChars: 1}}}, "blocks[0].keys"},
-		"empty glob":   {[]BlockRule{{Keys: []string{" "}, Constraints: Constraint{MaxChars: 1}}}, "blocks[0].keys[0]"},
+		"no keys":      {[]BlockRule{{Constraints: Slot{MaxChars: 1}}}, "blocks[0].keys"},
+		"empty glob":   {[]BlockRule{{Keys: []string{" "}, Constraints: Slot{MaxChars: 1}}}, "blocks[0].keys[0]"},
 		"nothing set":  {[]BlockRule{{Keys: []string{"a"}}}, "blocks[0].constraints"},
-		"an allowance": {[]BlockRule{{Keys: []string{"a"}, Constraints: Constraint{Allowance: map[string]Percent{"nb": 10}}}}, "allowance"},
-		"a bad kind":   {[]BlockRule{{Keys: []string{"a"}, Constraints: Constraint{Kind: "Big Button"}}}, "kind"},
+		"a bad kind":   {[]BlockRule{{Keys: []string{"a"}, Constraints: Slot{Kind: "Big Button"}}}, "kind"},
 	} {
-		err := ValidateBlocks("blocks", tc.rules)
+		err = ValidateBlocks("blocks", tc.rules)
 		require.Error(t, err, name)
 		assert.Contains(t, err.Error(), tc.want, name)
 	}

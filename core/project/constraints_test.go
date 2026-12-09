@@ -143,7 +143,6 @@ func TestConstraintsValidateAtLoad(t *testing.T) {
 		"item negative":  {"collections:\n  - name: c\n    content:\n      - path: a.json\n        constraints: {max_chars: -1}", "collections[0].content[0].constraints.max_chars"},
 		"bad modality":   {"profiles:\n  app:\n    channels:\n      - id: m\n        modality: print", "profiles.app.channels[0].modality"},
 		"block no keys":  {"collections:\n  - name: c\n    content:\n      - path: a.json\n        blocks:\n          - constraints: {max_chars: 5}", "collections[0].content[0].blocks[0].keys"},
-		"block allow":    {"collections:\n  - name: c\n    content:\n      - path: a.json\n        blocks:\n          - keys: [a]\n            constraints: {allowance: {nb: 5%}}", "collections[0].content[0].blocks[0].constraints.allowance"},
 		"bad surface":    {"profiles:\n  app:\n    channels:\n      - id: m\n        surface: Big Phone", "profiles.app.channels[0].surface"},
 		"surfaces block": {"surfaces:\n  phone: {slots: {button: {max_chars: 20}}}", "surfaces: a surface profile now lives in the context store"},
 		"defaults surf":  {"defaults:\n  surface: phone", "defaults.surface: a surface is named on a channel"},
@@ -165,6 +164,8 @@ func TestRetiredConstraintKeysFailOnDecode(t *testing.T) {
 	for _, doc := range []string{
 		"profiles:\n  app:\n    channels:\n      - id: m\n        constraints: {max_chars: 30}",
 		"collections:\n  - name: c\n    content:\n      - path: a.json\n        constraints: {modality: screen}",
+		"collections:\n  - name: c\n    content:\n      - path: a.json\n        blocks:\n          - keys: [a]\n            constraints: {allowance: {nb: 5%}}",
+		"collections:\n  - name: c\n    content:\n      - path: a.json\n        blocks:\n          - keys: [a]\n            constraints: {surface: phone}",
 	} {
 		var p KapiProject
 		err := yaml.Unmarshal([]byte("version: v1\n"+doc), &p)

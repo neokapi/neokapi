@@ -100,7 +100,50 @@ type BlockRule struct {
 	Keys []string `yaml:"keys" json:"keys"`
 	// Constraints are the slot kind and hard limits of the matching blocks,
 	// layered over the content item's (Over).
-	Constraints Constraint `yaml:"constraints" json:"constraints"`
+	Constraints Slot `yaml:"constraints" json:"constraints"`
+}
+
+// Slot is what a selector sets on the blocks it matches: the slot kind and
+// the hard limits. The allowance per language applies to every slot and
+// lives in the context store.
+type Slot struct {
+	Kind     string `yaml:"kind,omitempty" json:"kind,omitempty"`
+	MaxChars int    `yaml:"max_chars,omitempty" json:"max_chars,omitempty"`
+	MaxLines int    `yaml:"max_lines,omitempty" json:"max_lines,omitempty"`
+}
+
+// slotKeys are the keys a selector's `constraints:` mapping may hold.
+var slotKeys = []string{"kind", "max_chars", "max_lines"}
+
+// UnmarshalYAML reads a selector's `constraints:` mapping and rejects a key
+// it does not hold.
+func (s *Slot) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return fmt.Errorf("constraints: want a mapping, got a %s", nodeKind(node))
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key := node.Content[i].Value
+		if slices.Contains(slotKeys, key) {
+			continue
+		}
+		line := node.Content[i].Line
+		if key == "allowance" {
+			return fmt.Errorf("line %d: constraints.allowance: the allowance per language lives in the context store; set it with `kapi context surface allowance <lang> <percent>`", line)
+		}
+		return fmt.Errorf("line %d: constraints: unknown key %q (want one of %s)", line, key, strings.Join(slotKeys, ", "))
+	}
+	type plain Slot
+	var p plain
+	if err := node.Decode(&p); err != nil {
+		return err
+	}
+	*s = Slot(p)
+	return nil
+}
+
+// constraint returns s as a Constraint, to layer over a point's.
+func (s Slot) constraint() Constraint {
+	return Constraint{Kind: s.Kind, MaxChars: s.MaxChars, MaxLines: s.MaxLines}
 }
 
 // Matches reports whether key matches one of the rule's globs.
@@ -154,10 +197,10 @@ func ValidateBlocks(field string, rules []BlockRule) error {
 				return fmt.Errorf("%s.keys[%d]: an empty glob matches no key", at, k)
 			}
 		}
-		if r.Constraints.MaxChars == 0 && r.Constraints.MaxLines == 0 && r.Constraints.Kind == "" && len(r.Constraints.Allowance) == 0 {
+		if r.Constraints == (Slot{}) {
 			return fmt.Errorf("%s.constraints: set the slot kind, max_chars or max_lines of the matching blocks", at)
 		}
-		if err := r.Constraints.ValidateSlot(at + ".constraints"); err != nil {
+		if err := r.Constraints.constraint().ValidateSlot(at + ".constraints"); err != nil {
 			return err
 		}
 	}
@@ -240,7 +283,7 @@ func (c Constraint) Measures() bool {
 		return true
 	}
 	for _, r := range c.Blocks {
-		if r.Constraints.HasHardLimit() {
+		if r.Constraints.MaxChars > 0 || r.Constraints.MaxLines > 0 {
 			return true
 		}
 	}
@@ -584,7 +627,7 @@ func (c Constraint) For(lang string) Limit {
 func (c Constraint) AtBlockRule(r BlockRule) Constraint {
 	base := c.clone()
 	base.Blocks = nil
-	return r.Constraints.Over(base)
+	return r.Constraints.constraint().Over(base)
 }
 
 // Limit is a constraint resolved for one language: the numbers a text in that
