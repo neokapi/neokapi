@@ -1495,6 +1495,35 @@ jobs:
       - name: Run the repo guards (scripts/guards/, ci lane)
         run: ./scripts/run-guards.sh ci
 
+  # ── Reverts of main ──────────────────────────────────────────────────────
+  # A branch squashed onto a moved main sets files back to what later main
+  # commits replaced, and its tree still passes every other check (#3326,
+  # #4246). The guard needs main's history over its lookback window, which the
+  # shallow repo guards checkout lacks. Blobs are not fetched: the guard reads
+  # blob ids from trees.
+  main-reverts:
+    name: Reverts of main
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          filter: blob:none
+      - name: The pull request sets no file back to what main replaced
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          ./scripts/check-main-reverts.sh --self-test
+          export PR_TEXT="$PR_TITLE
+          $PR_BODY"
+          ./scripts/check-main-reverts.sh "$(git merge-base "$BASE_SHA" "$HEAD_SHA")" "$HEAD_SHA"
+
   # ── GitHub Actions Lint ──────────────────────────────────────────────────
   gha-lint:
     name: Actions Lint
@@ -1762,6 +1791,7 @@ jobs:
       - fieldguard
       - test-isolation
       - docs-guard
+      - main-reverts
       - gha-lint
       - warm-pr-cache
       - warm-race-cache
