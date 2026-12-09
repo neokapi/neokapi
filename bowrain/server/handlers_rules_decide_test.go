@@ -126,25 +126,29 @@ func seedDecideParityIn(t *testing.T, cs platstore.ContentStore, wsID string, re
 	return p.ID
 }
 
-// Only a person with no name is named after the segment's pusher: a named
-// person, an assistant, a tool, a payload with no actor, a null actor and an
-// actor with no kind are read as they were pushed.
-func TestNameUnnamedPerson(t *testing.T) {
+// A person is named after the segment's pusher, whatever name the client
+// recorded, and keeps the rest of its actor. An actor with no kind but a
+// name counts as a person. An assistant, a tool, a payload with no actor, a
+// null actor and an actor with neither kind nor name are read as they were
+// pushed.
+func TestPersonAsPusher(t *testing.T) {
 	name := func() string { return "member-a" }
 	for _, tc := range []struct {
 		name, payload, want string
 	}{
 		{"person with no name", `{"actor":{"kind":"person"},"target":"x"}`, `{"actor":{"kind":"person","name":"member-a"},"target":"x"}`},
-		{"named person", `{"actor":{"kind":"person","name":"ada"}}`, `{"actor":{"kind":"person","name":"ada"}}`},
-		{"assistant", `{"actor":{"kind":"agent"}}`, `{"actor":{"kind":"agent"}}`},
+		{"named person", `{"actor":{"kind":"person","name":"ada"}}`, `{"actor":{"kind":"person","name":"member-a"}}`},
+		{"person in an agent's shell", `{"actor":{"kind":"person","name":"ada","agent_host":"claude-code"}}`, `{"actor":{"kind":"person","name":"member-a","agent_host":"claude-code"}}`},
+		{"name with no kind", `{"actor":{"name":"ada"}}`, `{"actor":{"kind":"person","name":"member-a"}}`},
+		{"assistant", `{"actor":{"kind":"agent","name":"claude"}}`, `{"actor":{"kind":"agent","name":"claude"}}`},
 		{"tool", `{"actor":{"kind":"tool"}}`, `{"actor":{"kind":"tool"}}`},
 		{"no actor", `{"target":"x"}`, `{"target":"x"}`},
 		{"null actor", `{"actor":null}`, `{"actor":null}`},
-		{"actor with no kind", `{"actor":{}}`, `{"actor":{}}`},
+		{"actor with neither kind nor name", `{"actor":{}}`, `{"actor":{}}`},
 		{"not an object", `[1]`, `[1]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.JSONEq(t, tc.want, string(nameUnnamedPerson([]byte(tc.payload), name)))
+			assert.JSONEq(t, tc.want, string(personAsPusher([]byte(tc.payload), name)))
 		})
 	}
 }
@@ -348,9 +352,12 @@ func TestRulesDecide_TheDesktopsViewOfOneLedger_SQLite(t *testing.T) {
 // form picked, a keep of one side drops the other, and a drop sets a
 // suggestion aside. Who kept what is the member.
 func TestRulesDecide_RecordsOneAnswerAtATime_SQLite(t *testing.T) {
-	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	// asgeir pushes the ledger the fixture records as his, and member-a
+	// decides what it suggests.
+	caller := &decideCaller{userID: "asgeir", perms: decideAll}
 	e, cs := decideSQLiteServer(t, caller)
 	pid := seedDecideParity(t, e, cs)
+	caller.userID = "member-a"
 	view := readDecideView(t, e, pid)
 	name := decisionOf(t, view, "name")
 	note := decisionOf(t, view, "note")
@@ -463,9 +470,12 @@ func TestRulesDecide_PermissionAndReach_SQLite(t *testing.T) {
 // An assignment shows on the question it names and in the assignee's queue,
 // and assigning to no one removes it.
 func TestRulesDecide_AssignAndQueue_SQLite(t *testing.T) {
-	caller := &decideCaller{userID: "member-a", perms: decideAll}
+	// asgeir pushes the ledger the fixture records as his, and member-a
+	// decides what it suggests.
+	caller := &decideCaller{userID: "asgeir", perms: decideAll}
 	e, cs := decideSQLiteServer(t, caller)
 	pid := seedDecideParity(t, e, cs)
+	caller.userID = "member-a"
 	view := readDecideView(t, e, pid)
 	name := decisionOf(t, view, "name")
 	side := decisionOf(t, view, "disagreement")
