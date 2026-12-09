@@ -59,6 +59,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	55  context sessions and the cards they hold.
 //	71  the recipe's governance document a push carries, per stream.
 //	75  the point each file of a stream sits at, for the project map.
+//	76  block ids and item names compare byte by byte.
 
 // Migrations is the complete PostgreSQL content store schema as a single
 // consolidated baseline and subsequent migrations, including hash-partitioned
@@ -2312,6 +2313,26 @@ var Migrations = []storage.Migration{
 				refreshed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 				PRIMARY KEY (project_id, stream)
 			);
+		`,
+	},
+	{
+		Version:     76,
+		Description: "block ids and item names compare byte by byte",
+		SQL: `
+			-- Block ids are mixed-case, and a keyset walk, the review deck and
+			-- every listing order blocks by id and item name. Under the
+			-- database's collation that order depended on the server: musl
+			-- (the CI image) compares bytes, glibc and macOS en_US.UTF-8
+			-- compare case-insensitively first. The SQLite store compares
+			-- bytes. The C collation on the columns makes every database
+			-- order them as SQLite does, in every query and index that reads
+			-- them. Equality is unchanged, and a comparison with a column of
+			-- the default collation takes the column's C collation, so no
+			-- join changes. The indexes on the two columns are rebuilt; the
+			-- table is not rewritten.
+			ALTER TABLE blocks
+				ALTER COLUMN id TYPE TEXT COLLATE "C",
+				ALTER COLUMN item_name TYPE TEXT COLLATE "C";
 		`,
 	},
 }
