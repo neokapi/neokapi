@@ -113,14 +113,15 @@ type BaseUpdater interface {
 }
 
 // Projection is a ledger whose workspace keeps its voice rows as a read model
-// of the logs (bowrain/voicelog). A ledger that implements it and reports the
-// workspace Projected has Apply write no row: Apply checks the write against
-// the rows under the workspace's lock, records it, and Materialize brings the
-// rows to what the logs fold to.
+// of the logs (bowrain/voicelog). A ledger that implements it and reports a
+// ReadModel has Apply write no row: Apply checks the write against the rows
+// under the workspace's lock, records it, and Materialize brings the rows to
+// what the logs fold to.
 type Projection interface {
-	// Projected reports whether the workspace's voice rows are what its
-	// projects' logs fold to.
-	Projected(ctx context.Context) (bool, error)
+	// ReadModel reports whether the ledger keeps the workspace's voice rows
+	// as what its projects' logs fold to: whether it holds the read model on
+	// the write's transaction.
+	ReadModel() bool
 	// Lock serializes the recorded writes of the workspace's voice profiles.
 	Lock(ctx context.Context) error
 	// Materialize brings the rows to what the logs fold to.
@@ -163,15 +164,8 @@ func Apply(ctx context.Context, voice coreprofile.Store, ledger Ledger, w Write)
 			return res, err
 		}
 	}
-	proj, _ := ledger.(Projection)
-	if proj != nil {
-		projected, err := proj.Projected(ctx)
-		if err != nil {
-			return res, err
-		}
-		if projected {
-			return applyRecorded(ctx, voice, ledger, proj, p, w)
-		}
+	if proj, ok := ledger.(Projection); ok && proj.ReadModel() {
+		return applyRecorded(ctx, voice, ledger, proj, p, w)
 	}
 	// The rows are written here, before anything is recorded, so the write
 	// takes effect as it stands: only a person who may manage voice profiles
@@ -232,6 +226,15 @@ func applyRecorded(ctx context.Context, voice coreprofile.Store, ledger Ledger, 
 	var res Result
 	if err := proj.Lock(ctx); err != nil {
 		return res, err
+	}
+	// The rows are what the projects' logs fold to, so a workspace with no
+	// project has no log for the write to be recorded in.
+	projects, err := ledger.Projects(ctx)
+	if err != nil {
+		return res, err
+	}
+	if len(projects) == 0 {
+		return res, ErrNoProject
 	}
 	stored, err := checkWrite(ctx, voice, w)
 	if err != nil {
@@ -456,6 +459,11 @@ func SameProfile(named, id, name string) bool {
 // ProfileSlug spells a profile name the way a checkout's profile id does
 // (coreprofile.Slug).
 func ProfileSlug(name string) string { return coreprofile.Slug(name) }
+
+// ErrNoProject is a voice write in a workspace that holds no project with a
+// log to record it: the rows are what the logs fold to, so the write would
+// take no effect.
+var ErrNoProject = errors.New("the workspace holds no project with a log to record the voice write in; create a project in the workspace first")
 
 // ErrNoLogForSuggestion is a voice write that would stand as a suggestion in
 // a workspace whose voice rows are not kept from its projects' logs.

@@ -482,7 +482,7 @@ transaction. An approval made at the venue records the fingerprint folded from
 the log, so the decision context reconstructs it as a checkout's.
 
 The venue's terms store is a projection of its projects' logs, as a
-checkout's is of its own, once every project of the workspace has a log. A
+checkout's is of its own. A
 write to it is checked against the rows, recorded, and then folded
 (`projector.FoldTerms`); `termslog.Log` is the one writer of the rows. A concept
 applies in the projects whose logs hold it, and across the workspace once a
@@ -495,8 +495,10 @@ opens the log with a segment of its own, under the server's mark, holding one
 project. A project created
 before then gets its key and that segment once, when the venue starts, and its
 workspace's rows are then brought to the logs (below). Running the pass again
-writes nothing. While a workspace still has a project with no log, its store
-writes the rows directly and records each write in the logs it can reach.
+writes nothing. A terms or voice write that reaches no project with a log,
+in a workspace with no project or limited to projects that hold no key, is
+refused (`termslog.ErrNoProject`, `voicewrite.ErrNoProject`, 409). It would
+take no effect, and the store writes no row of its own.
 
 The rows are what the admitted, judged operations of the logs fold to, and
 nothing more. A row no admitted operation accounts for, such as one written
@@ -590,9 +592,9 @@ across the workspace. A write is checked against the rows, recorded
 `voicelog.Log` writes the rows and their versions. A profile's row is the
 newest version, in accepted order, that the gate admitted; a write by someone
 who may not manage voice in every bound project stands as a suggestion. A
-profile the rows hold that no admitted operation records, whether kept from
-before profile ids were slugs or written while a project of the workspace was
-unbound, is dropped when the rows are brought to the logs.
+profile the rows hold that no admitted operation records, such as one kept
+from before profile ids were slugs, is dropped when the rows are brought to
+the logs.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
 from the log (`projector.SettingsAsOf`). Pinned collections are settings, and

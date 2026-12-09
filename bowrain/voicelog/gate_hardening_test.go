@@ -96,24 +96,21 @@ func TestGate_AVoiceWriteNeedsEveryBoundProjectOnAcceptance(t *testing.T) {
 	assert.Equal(t, pas.ID, f.Suggestions["p-a"][0].ID)
 }
 
-// A profile written to the rows while a project of the workspace was unbound
-// is in no log. When the last project is bound, the rows are brought to what
-// the admitted operations fold to: the row no admitted write accounts for is
-// dropped, and nothing records it in a log on the server's account.
-func TestMaterialize_ARowWrittenWhileUnboundIsDroppedAtTheSwitch(t *testing.T) {
+// A profile written to the rows directly is in no log. The rows are what the
+// admitted operations fold to, whether or not every project of the workspace
+// is bound: the row no admitted write accounts for is dropped, and nothing
+// records it in a log on the server's account.
+func TestMaterialize_ARowNoAdmittedWriteAccountsForIsDropped(t *testing.T) {
 	cs, vs, l := fixture(t)
 	ctx := t.Context()
 	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 		ID: "p-web", Name: "web", DefaultSourceLanguage: "en", WorkspaceID: ws, Properties: map[string]string{},
 	}))
-	projected, err := l.Projected(ctx, cs.DB())
-	require.NoError(t, err)
-	require.False(t, projected)
 	require.NoError(t, vs.InWorkspace(ws).PutDirect(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Written directly."}))
 	require.NoError(t, l.MaterializeStore(ctx, vs))
-	require.Equal(t, map[string]string{"house": "Written directly."}, descriptions(t, vs), "an unbound workspace keeps its rows")
+	require.Empty(t, descriptions(t, vs), "a workspace with an unbound project keeps no row the logs give no account of")
 
-	_, err = cs.BindContextKey(ctx, "p-web", "prj_voicelogwebwebwebwebwebwebwe")
+	_, err := cs.BindContextKey(ctx, "p-web", "prj_voicelogwebwebwebwebwebwebwe")
 	require.NoError(t, err)
 	before, err := cs.ListContextObjects(ctx, "p-web", workspace.RemoteLogDir)
 	require.NoError(t, err)

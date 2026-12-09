@@ -44,11 +44,6 @@ type PostgresStore struct {
 // or not at all. A recorder is bound to the one workspace whose store it
 // records, by the workspace's id, which the caller resolved.
 type Recorder interface {
-	// Projected reports whether the store's rows are what the logs fold to,
-	// which holds once every project of the workspace has a log and the logs
-	// can account for every row. Until then the store writes its rows
-	// directly, and RecordTerms only records.
-	Projected(ctx context.Context, store *PostgresStore) (bool, error)
 	RecordTerms(ctx context.Context, tx storage.Runner, store *PostgresStore, w Write) error
 }
 
@@ -73,24 +68,10 @@ func (tb *PostgresStore) WithRecorder(r Recorder) *PostgresStore {
 }
 
 // projected reports whether a write goes to the logs alone, its rows folded
-// from them, rather than to the rows and the logs both.
-func (tb *PostgresStore) projected(ctx context.Context) (bool, error) {
-	if tb.recorder == nil {
-		return false, nil
-	}
-	return tb.recorder.Projected(ctx, tb)
-}
-
-// record hands one write the store made directly to the recorder, on tx, for a
-// store whose rows are not yet folded from the logs.
-func (tb *PostgresStore) record(ctx context.Context, tx storage.Runner, w Write) error {
-	if tb.recorder == nil || w.Empty() {
-		return nil
-	}
-	if err := tb.recorder.RecordTerms(ctx, tx, tb.Bind(tx), w); err != nil {
-		return fmt.Errorf("record the terms write: %w", err)
-	}
-	return nil
+// from them: whenever the store records its writes. A store with no recorder
+// writes its rows directly.
+func (tb *PostgresStore) projected(context.Context) (bool, error) {
+	return tb.recorder != nil, nil
 }
 
 // Recorded reports whether this store's writes are recorded in a log.
@@ -575,10 +556,6 @@ func (tb *PostgresStore) writeConcept(ctx context.Context, concept fw.Concept, s
 			return "", fmt.Errorf("insert term: %w", err)
 		}
 	}
-	if err := tb.record(ctx, tx, Write{
-		Stream: stream, PutConcepts: []fw.Concept{concept}}); err != nil {
-		return "", err
-	}
 	if err := tb.bumpRevision(ctx, tx); err != nil {
 		return "", err
 	}
@@ -634,7 +611,7 @@ func (tb *PostgresStore) DeleteConceptAt(ctx context.Context, id, base string) e
 			return fmt.Errorf("rows affected: %w", err)
 		}
 		if rows > 0 {
-			return tb.record(ctx, tx, Write{DeleteConcepts: []string{id}})
+			return nil
 		}
 		current, rev, err := tb.Bind(tx).scanConceptAt(ctx, id)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -703,13 +680,7 @@ func (tb *PostgresStore) DeleteConceptsAt(ctx context.Context, revs map[string]s
 			// every row this statement deleted.
 			return &StaleConceptError{Current: current, Revision: rev}
 		}
-		var gone []string
-		for _, id := range ids {
-			if deleted[id] {
-				gone = append(gone, id)
-			}
-		}
-		return tb.record(ctx, tx, Write{DeleteConcepts: gone})
+		return nil
 	})
 }
 
@@ -761,18 +732,7 @@ func (tb *PostgresStore) AddRelationWithStream(ctx context.Context, rel fw.Conce
 		if err != nil {
 			return fmt.Errorf("upsert relation: %w", err)
 		}
-		if tb.recorder == nil {
-			return nil
-		}
-		w := Write{Stream: stream, PutRelations: []fw.ConceptRelation{rel}}
-		for _, end := range []string{rel.SourceID, rel.TargetID} {
-			c, err := tb.Bind(tx).scanConcept(ctx, end)
-			if err != nil {
-				return fmt.Errorf("read concept %s for the record of a relation: %w", end, err)
-			}
-			w.Endpoints = append(w.Endpoints, c)
-		}
-		return tb.record(ctx, tx, w)
+		return nil
 	})
 }
 
@@ -807,7 +767,7 @@ func (tb *PostgresStore) DeleteRelation(ctx context.Context, id string) error {
 		if rows == 0 {
 			return fmt.Errorf("relation not found: %s", id)
 		}
-		return tb.record(ctx, tx, Write{DeleteRelations: []string{id}})
+		return nil
 	})
 }
 

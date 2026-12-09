@@ -23,7 +23,7 @@ import (
 // term that lands as theirs.
 func TestMCPTermAdd_TokenScopesNarrowTheWrite(t *testing.T) {
 	s, _ := newTestServer(t)
-	withPostgresTerms(t, s)
+	cs := withPostgresTerms(t, s)
 	ctx := t.Context()
 	user, err := s.AuthStore.GetUser(ctx, "test-user")
 	require.NoError(t, err)
@@ -35,6 +35,9 @@ func TestMCPTermAdd_TokenScopesNarrowTheWrite(t *testing.T) {
 	require.NoError(t, err)
 	hs := httptest.NewServer(ms.Handler())
 	t.Cleanup(hs.Close)
+
+	// The workspace's terms are what its projects' logs fold to.
+	boundProject(t, cs, "p-grant", "prj_mcpgrantaaaaaaaaaaaaaaaaaaaa")
 
 	addAs := func(t *testing.T, scopes, text string) bool {
 		t.Helper()

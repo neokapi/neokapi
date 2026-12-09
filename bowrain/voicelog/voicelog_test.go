@@ -224,17 +224,14 @@ func TestLegacyProfiles_NeverReachTheLogsOrTheRows(t *testing.T) {
 	assert.Equal(t, 2, legacyCount(t, cs), "the legacy profiles stay for reference")
 }
 
-// A workspace with a project no push has bound keeps its rows as written, and
-// the legacy profiles do not join them.
+// The legacy profiles do not join the rows of a workspace with a project no
+// push has bound.
 func TestLegacyProfiles_AnUnboundWorkspaceGetsNoRows(t *testing.T) {
 	cs, vs, l := fixture(t)
 	ctx := t.Context()
 	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 		ID: "p-web", Name: "web", DefaultSourceLanguage: "en", WorkspaceID: ws, Properties: map[string]string{},
 	}))
-	projected, err := l.Projected(ctx, cs.DB())
-	require.NoError(t, err)
-	assert.False(t, projected)
 	insertLegacy(t, cs, "01legacy", "House", "Plain.")
 
 	require.NoError(t, l.MaterializeStore(ctx, vs))

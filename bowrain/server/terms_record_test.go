@@ -12,6 +12,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	bvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
@@ -113,4 +114,42 @@ func TestTermsWrites_AreRecordedInTheProjectsLogs(t *testing.T) {
 	names, err := cs.ListContextObjects(t.Context(), "p-c", workspace.RemoteLogDir)
 	require.NoError(t, err)
 	assert.Empty(t, names, "an unbound project holds no log")
+}
+
+// A workspace's terms and voice profiles are what its projects' logs fold
+// to. A write in a workspace with no project, or limited to a project that
+// holds no key, reaches no log: it is refused, and no row is written.
+func TestContextWrites_ReachingNoLogAreRefused(t *testing.T) {
+	s, token := newTestServer(t)
+	cs := withPostgresTerms(t, s)
+	vs, err := bvoice.NewPostgresVoiceStore(cs.DB())
+	require.NoError(t, err)
+	s.VoiceStore = vs
+
+	rec := memoryReq(t, s, http.MethodPost, "/api/v1/test/concepts", token,
+		`{"domain":"harbour","terms":[{"text":"berth","locale":"en","status":"approved"}]}`)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	rec = serve(t, s, http.MethodPost, "/api/v1/test/voice-profiles", token, VoiceProfileRequest{Name: "House", Description: "plain"})
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+
+	boundProject(t, cs, "p-unbound", "")
+	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/concepts", token,
+		`{"project_id":"p-unbound","terms":[{"text":"quay","locale":"en","status":"approved"}]}`)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+
+	tb, err := s.wsStores.getTerms(t.Context(), "test")
+	require.NoError(t, err)
+	stored, err := tb.Concepts(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, stored, "no row is written")
+	profiles, err := vs.ListProfiles(t.Context(), "test-ws")
+	require.NoError(t, err)
+	assert.Empty(t, profiles)
+
+	boundProject(t, cs, "p-bound", "prj_reachesnologaaaaaaaaaaaaaaaa")
+	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/concepts", token,
+		`{"domain":"harbour","terms":[{"text":"berth","locale":"en","status":"approved"}]}`)
+	assert.Equal(t, http.StatusCreated, rec.Code, "with a bound project the write lands: %s", rec.Body.String())
+	rec = serve(t, s, http.MethodPost, "/api/v1/test/voice-profiles", token, VoiceProfileRequest{Name: "House", Description: "plain"})
+	assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 }
