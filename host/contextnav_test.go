@@ -16,9 +16,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/neokapi/neokapi/core/contextnav"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // navFixture is the conformance fixture, extracted, with an App bound to it.
@@ -291,4 +294,43 @@ func TestContextNeighboursOfABlockSayWhyNoTermIsListed(t *testing.T) {
 	terms = shelf(t, ans.Shelves, "uses_term")
 	assert.Empty(t, terms.Items)
 	assert.Equal(t, contextnav.EmptyNoTerms, terms.Empty, "a store with no concept is not a block with no match")
+}
+
+// A term added after the last extraction is listed on the block pages that use
+// it, and a term removed leaves them. The terms change through the projector,
+// the path `kapi terms`, `kapi context review --keep` and an import take, and
+// no extraction runs between. The server answers alike
+// (bowrain/server TestContextNeighbours_ABlockPageListsTermsAddedAfterThePush).
+func TestContextNeighboursOfABlockFollowTheTerms(t *testing.T) {
+	a, p, cmd := navFixture(t)
+	root := filepath.Dir(p.Recipe)
+	key := blockKeyOf(t, a, cmd, "docs/legacy.md", "Legacy")
+	termsOf := func() []string {
+		t.Helper()
+		ans, err := a.ContextNeighbours(t.Context(), cmd, contextnav.NeighboursRequest{Node: contextnav.Ref{Kind: contextnav.KindBlock, ID: key}})
+		require.NoError(t, err)
+		ids := []string{}
+		for _, it := range shelf(t, ans.Shelves, "uses_term").Items {
+			ids = append(ids, it.Ref.ID)
+		}
+		return ids
+	}
+	require.Empty(t, termsOf(), "no term is in the heading yet")
+
+	w, err := a.Projector(t.Context(), root)
+	require.NoError(t, err)
+	require.NoError(t, w.Terms().AddConcept(t.Context(), terms.Concept{
+		ID:    "c-legacy",
+		Terms: []terms.Term{{Text: "Legacy", Locale: "en", Status: model.TermApproved}},
+	}))
+	assert.Equal(t, []string{"c-legacy"}, termsOf(), "the next read rebuilt the heading's term uses")
+
+	proj, err := project.LoadWithOptions(p.Recipe, project.LoadOptions{SkipRequiresCheck: true})
+	require.NoError(t, err)
+	rebuilt, err := a.RefreshContextGraph(t.Context(), root, proj)
+	require.NoError(t, err)
+	assert.False(t, rebuilt, "a graph already in step with the terms is left as it is")
+
+	require.NoError(t, w.Terms().DeleteConcept(t.Context(), "c-legacy"))
+	assert.Empty(t, termsOf(), "a removed term leaves the page")
 }

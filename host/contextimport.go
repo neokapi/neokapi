@@ -257,6 +257,7 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 	defer func() {
 		if err == nil && res.changed() {
 			a.refreshRulesFilesQuietly(ctx, layout.RecipePath)
+			a.refreshContextGraphQuietly(ctx, layout)
 		}
 	}()
 	// Word rules a voice file carries land in terms in the project's source

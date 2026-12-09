@@ -540,8 +540,8 @@ export function ConnectAssistant(tabID, hostName) {
  * 
  * A file is the finest declared point, and it is the form the retrieval surface
  * owns: one function assembles the answer, so the desktop cannot report a
- * context the CLI would describe differently. The coarser forms — a collection,
- * a bare project — have no location to resolve and go through ContextGoverns.
+ * context the CLI would describe differently. The coarser forms, a collection
+ * or a bare project, have no location to resolve and go through ContextGoverns.
  * 
  * locale narrows the terms to one language, as `kapi context --locale` does;
  * empty lists every language.
@@ -575,7 +575,7 @@ export function ContextFeed(projectKey, limit) {
  * 
  * The point resolves finest-first exactly as a run resolves it, and a binding
  * skipped because its window had closed is reported in Notes rather than
- * quietly replaced — governance changing on a date has to be visible.
+ * quietly replaced. Governance that changes on a date has to be visible.
  * 
  * locale narrows the terms to one language: only concepts with a term in it are
  * counted, and each lists its terms in that language and in the project's
@@ -657,8 +657,9 @@ export function ContextOptions(tabID, dimension) {
 
 /**
  * ContextRelates returns graph relationships for a term, concept or block.
- * Term and concept queries read uses_term edges produced by extraction, so usage
- * counts match the search pane and platform counts from the same extraction.
+ * Term and concept queries read uses_term edges, which extraction writes and
+ * a read after a terms change rebuilds (host.App.RefreshContextGraph). Usage
+ * counts therefore match the search pane and the platform's counts.
  * Block queries return decisions associated with the block's content key.
  * @param {string} tabID
  * @param {string} kind
