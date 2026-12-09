@@ -3,10 +3,11 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"github.com/neokapi/neokapi/bowrain/admission"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/admission"
 
 	"github.com/stretchr/testify/require"
 
@@ -79,37 +80,36 @@ func createVoiceProfile(t *testing.T, s *Server, p *coreprofile.VoiceProfile) {
 
 // updateVoiceProfileAt writes p as a write no edit record names: a profile
 // put a member who manages voice profiles pushed with nothing beside it.
-// Where the workspace's rows are what its projects' logs fold to, it is a
-// voice.write admitted to each bound project's log as that member's.
-// Otherwise it writes the row on its current revision.
+// Where the voice rows share the logs' database, it is a voice.write
+// admitted to each bound project's log as that member's. Otherwise it writes
+// the row on its current revision.
 func updateVoiceProfileAt(ctx context.Context, t *testing.T, s *Server, p *coreprofile.VoiceProfile) error {
 	t.Helper()
 	vs, vok := s.VoiceStore.(*bvoice.PostgresVoiceStore)
 	cs, cok := postgresContentStore(s.ContentStore)
 	if vok && cok && vs.DB() == cs.DB() {
-		projected, err := s.voiceLog(p.Scope, cs).Projected(ctx, cs.DB())
+		projects, err := cs.LedgerReadsOn(cs.DB()).WorkspaceProjects(ctx, p.Scope)
 		require.NoError(t, err)
-		if projected {
-			projects, err := cs.LedgerReadsOn(cs.DB()).WorkspaceProjects(ctx, p.Scope)
-			require.NoError(t, err)
-			writer := principal.Principal{Kind: principal.Person, UserID: "voice-writer", WorkspaceID: p.Scope,
-				Project: platauth.PermAll, Workspace: platauth.PermAll}
-			put := coreprofile.Authored(p)
-			put.ID = coreprofile.Slug(p.Name)
-			at := time.Now()
-			var parts []admission.Part
-			for _, proj := range projects {
-				op, err := projector.VoiceWrite(workspace.ProjectKey(proj.Key), at, projector.Origin{By: "test"}, []*coreprofile.VoiceProfile{put}, nil)
-				require.NoError(t, err)
-				op.ID = workspace.NewOpID(at, "")
-				parts = append(parts, admission.Part{Project: admission.Project{ID: proj.ID, Key: workspace.ProjectKey(proj.Key)}, Batch: admission.Batch{Ops: []workspace.Op{op}, Answer: true}})
+		writer := principal.Principal{Kind: principal.Person, UserID: "voice-writer", WorkspaceID: p.Scope,
+			Project: platauth.PermAll, Workspace: platauth.PermAll}
+		put := coreprofile.Authored(p)
+		put.ID = coreprofile.Slug(p.Name)
+		at := time.Now()
+		var parts []admission.Part
+		for _, proj := range projects {
+			if proj.Key == "" {
+				continue
 			}
-			require.NoError(t, cs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-				_, err := admission.AdmitAnswer(ctx, tx, writer, parts)
-				return err
-			}))
-			return s.materializeVoice(ctx, p.Scope)
+			op, err := projector.VoiceWrite(workspace.ProjectKey(proj.Key), at, projector.Origin{By: "test"}, []*coreprofile.VoiceProfile{put}, nil)
+			require.NoError(t, err)
+			op.ID = workspace.NewOpID(at, "")
+			parts = append(parts, admission.Part{Project: admission.Project{ID: proj.ID, Key: workspace.ProjectKey(proj.Key)}, Batch: admission.Batch{Ops: []workspace.Op{op}, Answer: true}})
 		}
+		require.NoError(t, cs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+			_, err := admission.AdmitAnswer(ctx, tx, writer, parts)
+			return err
+		}))
+		return s.materializeVoice(ctx, p.Scope)
 	}
 	store, ok := s.voiceIn(p.Scope).(interface {
 		UpdateProfileAt(ctx context.Context, p *coreprofile.VoiceProfile, base string) error

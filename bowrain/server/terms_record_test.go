@@ -3,7 +3,9 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,7 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	bvoice "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
@@ -113,4 +118,96 @@ func TestTermsWrites_AreRecordedInTheProjectsLogs(t *testing.T) {
 	names, err := cs.ListContextObjects(t.Context(), "p-c", workspace.RemoteLogDir)
 	require.NoError(t, err)
 	assert.Empty(t, names, "an unbound project holds no log")
+}
+
+// A workspace's terms and voice profiles are what its projects' logs fold
+// to. A write in a workspace with no project, or limited to a project that
+// holds no key, reaches no log: it is refused, and no row is written.
+func TestContextWrites_ReachingNoLogAreRefused(t *testing.T) {
+	s, token := newTestServer(t)
+	cs := withPostgresTerms(t, s)
+	vs, err := bvoice.NewPostgresVoiceStore(cs.DB())
+	require.NoError(t, err)
+	s.VoiceStore = vs
+
+	rec := memoryReq(t, s, http.MethodPost, "/api/v1/test/concepts", token,
+		`{"domain":"harbour","terms":[{"text":"berth","locale":"en","status":"approved"}]}`)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	rec = serve(t, s, http.MethodPost, "/api/v1/test/voice-profiles", token, VoiceProfileRequest{Name: "House", Description: "plain"})
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+
+	boundProject(t, cs, "p-unbound", "")
+	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/concepts", token,
+		`{"project_id":"p-unbound","terms":[{"text":"quay","locale":"en","status":"approved"}]}`)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+
+	tb, err := s.wsStores.getTerms(t.Context(), "test")
+	require.NoError(t, err)
+	stored, err := tb.Concepts(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, stored, "no row is written")
+	profiles, err := vs.ListProfiles(t.Context(), "test-ws")
+	require.NoError(t, err)
+	assert.Empty(t, profiles)
+
+	boundProject(t, cs, "p-bound", "prj_reachesnologaaaaaaaaaaaaaaaa")
+	rec = memoryReq(t, s, http.MethodPost, "/api/v1/test/concepts", token,
+		`{"domain":"harbour","terms":[{"text":"berth","locale":"en","status":"approved"}]}`)
+	assert.Equal(t, http.StatusCreated, rec.Code, "with a bound project the write lands: %s", rec.Body.String())
+	rec = serve(t, s, http.MethodPost, "/api/v1/test/voice-profiles", token, VoiceProfileRequest{Name: "House", Description: "plain"})
+	assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+}
+
+// Approving a context scan in a workspace with no project creates the first
+// project, so the profile and the candidate terms land in its log. Every
+// other write that reaches no log stays refused
+// (TestContextWrites_ReachingNoLogAreRefused).
+func TestContextScanApproval_InAnEmptyWorkspaceCreatesTheFirstProject(t *testing.T) {
+	s, token := newTestServer(t)
+	cs := withPostgresTerms(t, s)
+	vs, err := bvoice.NewPostgresVoiceStore(cs.DB())
+	require.NoError(t, err)
+	s.VoiceStore = vs
+	wireContextScan(t, s)
+	job := &jobs.ContextScanJob{
+		ID: id.New(), WorkspaceID: "test-ws", WorkspaceSlug: "test",
+		Status: jobs.ContextScanStatusCompleted, Request: json.RawMessage(`{"paste_text":"We write plainly."}`),
+	}
+	require.NoError(t, s.ContextScanStore.CreateContextScanJob(t.Context(), job))
+	require.NoError(t, s.ContextScanStore.UpdateContextScanJobStatus(t.Context(), job.ID, jobs.ContextScanStatusCompleted, ""))
+
+	rec := serve(t, s, http.MethodPost, "/api/v1/test/context-scans/"+job.ID+"/approve", token, map[string]any{
+		"profile": map[string]any{"name": "House", "description": "plain"},
+		"locale":  "en",
+		"terms":   []map[string]any{{"term": "berth"}, {"term": "quay"}},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got ContextScanApproveResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.NotNil(t, got.ProjectCreated, "the approval names the project it created")
+	assert.Equal(t, "Test", got.ProjectCreated.Name, "named for the workspace")
+	assert.NotEmpty(t, got.ProjectCreated.ContextKey, "with a log to record in")
+	assert.Equal(t, 2, got.ConceptsCreated)
+
+	projects, err := cs.ListWorkspaceProjects(t.Context(), "test-ws")
+	require.NoError(t, err)
+	require.Len(t, projects, 1)
+	assert.ElementsMatch(t, []string{"berth", "quay"}, slices.Collect(maps.Values(foldedTerms(t, s, projects[0].ID))),
+		"the candidates are in the new project's log")
+	profiles, err := vs.ListProfiles(t.Context(), "test-ws")
+	require.NoError(t, err)
+	require.Len(t, profiles, 1)
+	assert.Equal(t, "House", profiles[0].Name)
+
+	// A second approval finds the project and creates no other.
+	rec = serve(t, s, http.MethodPost, "/api/v1/test/context-scans/"+job.ID+"/approve", token, map[string]any{
+		"profile": map[string]any{"name": "House", "description": "plain"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	got = ContextScanApproveResponse{}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Nil(t, got.ProjectCreated)
+	projects, err = cs.ListWorkspaceProjects(t.Context(), "test-ws")
+	require.NoError(t, err)
+	assert.Len(t, projects, 1)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -262,6 +263,18 @@ func runWorker(dbURL string) error {
 	} else {
 		authStore = as
 	}
+	// A pushed context operation recorded as another account's work is
+	// refused; without the auth store no recorded name but the pusher's is
+	// accepted.
+	if authStore != nil {
+		translationDeps.People = func(ctx context.Context, id string) (bool, error) {
+			_, err := authStore.GetUser(ctx, id)
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			return err == nil, err
+		}
+	}
 
 	// Voice context (parity with the CLI flow's project bindings): the voice
 	// store + workspace-default resolver bind the project's voice into
@@ -286,21 +299,15 @@ func runWorker(dbURL string) error {
 		slog.Warn("knowledge store unavailable; pushes that propose governed terminology fail", "error", kerr)
 		ks = nil
 	}
-	// The terms review gate resolves each pusher's principal from the auth
-	// store, as the server does; without it no member's terms write takes
-	// effect.
-	var termsGate func(string) *termslog.Gate
+	// A push's terms writes are judged by the principal each write's stamp
+	// names, resolved from the auth store as the server resolves it; without
+	// it no member's terms write takes effect.
+	var termsPrincipals func(string) termslog.Principals
 	if authStore != nil {
 		principals := &principal.Resolver{Store: authStore}
-		termsGate = func(wsID string) *termslog.Gate {
-			return &termslog.Gate{
-				Project:    principals.ProjectPermissions(wsID),
-				Workspace:  principals.WorkspacePermissions(wsID),
-				Principals: principals.PusherPrincipals(wsID),
-			}
-		}
+		termsPrincipals = func(wsID string) termslog.Principals { return principals.PusherPrincipals(wsID) }
 	}
-	pushTransition, terr := jobs.NewPostgresPushTransition(ctx, pgdb, pgCS, bs, ks, termsGate)
+	pushTransition, terr := jobs.NewPostgresPushTransition(ctx, pgdb, pgCS, bs, ks, termsPrincipals)
 	if terr != nil {
 		return fmt.Errorf("prepare the push transaction: %w", terr)
 	}
@@ -833,9 +840,7 @@ func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, w
 		// until a person keeps it.
 		tb := opened.WithRecorder(&termslog.Log{
 			WorkspaceID: wsID, Content: content, Tool: "bowrain-worker",
-			Permissions:          principals.ProjectPermissions(wsID),
-			Principals:           principals.PusherPrincipals(wsID),
-			WorkspacePermissions: principals.WorkspacePermissions(wsID),
+			Principals: principals.PusherPrincipals(wsID),
 		})
 		actual, _ := cache.LoadOrStore(workspaceSlug, fwterms.Terminology(tb))
 		return actual.(fwterms.Terminology), nil

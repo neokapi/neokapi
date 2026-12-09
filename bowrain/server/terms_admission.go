@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
 )
 
@@ -92,7 +93,7 @@ func (s *Server) voiceRecorded(ctx context.Context, wsID string) (bool, error) {
 	if !vok || !cok || vs.DB() != cs.DB() || wsID == "" {
 		return false, nil
 	}
-	return s.voiceLog(wsID, cs).Projected(ctx, cs.DB())
+	return true, nil
 }
 
 // termsWritten answers a terms write: status and body when it took effect,
@@ -111,9 +112,13 @@ func termsWritten(c *echo.Context, out *termslog.Outcome, status int, body any) 
 	return c.JSON(status, body)
 }
 
-// termsWriteRefused answers a terms write admission refused, and reports
-// false for any other error.
+// termsWriteRefused answers a terms or voice write admission refused, or one
+// with no project log to be recorded in (409), and reports false for any
+// other error.
 func termsWriteRefused(c *echo.Context, err error) (error, bool) {
+	if errors.Is(err, termslog.ErrNoProject) || errors.Is(err, voicewrite.ErrNoProject) {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()}), true
+	}
 	if _, ok := errors.AsType[*contextop.AdmitError](err); !ok {
 		return nil, false
 	}

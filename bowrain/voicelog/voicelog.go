@@ -48,39 +48,6 @@ type Log struct {
 	// Content is the content store whose database holds the projects and
 	// their logs.
 	Content *bstore.PostgresStore
-	// Gate is the review gate the logs are read through.
-	Gate *termslog.Gate
-	// GateOn, when set, is the review gate with its permission reads on q,
-	// the transaction a fold runs on. A writer holding the workspace's voice
-	// lock then needs no second connection, which writers waiting on the
-	// lock could have taken from the pool.
-	GateOn func(q storage.Runner) *termslog.Gate
-}
-
-// gate is the review gate a fold on q reads the logs through.
-func (l *Log) gate(q storage.Runner) *termslog.Gate {
-	if l.GateOn != nil {
-		return l.GateOn(q)
-	}
-	return l.Gate
-}
-
-// Projected reports whether the workspace's voice rows are what its projects'
-// logs fold to: every project of the workspace is bound, and there is one. A
-// project no push has bound holds no log, so a profile written while it is
-// unbound has nowhere to live but the rows; until each is bound, writes go to
-// the rows directly and are recorded in the logs they reach.
-func (l *Log) Projected(ctx context.Context, q storage.Runner) (bool, error) {
-	projects, err := l.Content.LedgerReadsOn(q).WorkspaceProjects(ctx, l.WorkspaceID)
-	if err != nil || len(projects) == 0 {
-		return false, err
-	}
-	for _, p := range projects {
-		if p.Key == "" {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 // Folded is the workspace's voice profiles as its projects' logs fold them,
@@ -115,7 +82,7 @@ func (l *Log) Fold(ctx context.Context, q storage.Runner) (*Folded, error) {
 		return nil, err
 	}
 	out := &Folded{Suggestions: map[string][]workspace.Op{}, SuggestedBy: map[string]platstore.Pusher{}}
-	g := l.gate(q)
+	g := &termslog.Gate{}
 	candidates := map[string][]candidate{}
 	for _, p := range projects {
 		if p.Key == "" {
@@ -250,17 +217,12 @@ func (l *Log) Materialize(ctx context.Context, store *platvoice.PostgresVoiceSto
 }
 
 // MaterializeStore is Materialize on a transaction of its own that holds the
-// workspace's voice lock. A workspace whose rows are not yet folded from the
-// logs (Projected) is left as it is.
+// workspace's voice lock.
 func (l *Log) MaterializeStore(ctx context.Context, store *platvoice.PostgresVoiceStore) error {
 	store = store.InWorkspace(l.WorkspaceID)
 	return store.DB().Transition(ctx, func(tx storage.Runner) error {
 		bound := store.Bind(tx)
 		if err := bound.Lock(ctx); err != nil {
-			return err
-		}
-		projected, err := l.Projected(ctx, tx)
-		if err != nil || !projected {
 			return err
 		}
 		return l.Materialize(ctx, bound)

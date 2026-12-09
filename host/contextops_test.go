@@ -347,11 +347,12 @@ func TestAnAgentCannotConfirm(t *testing.T) {
 	proposed := proposeUtilise(t, app, root, agentIn("s1"))
 	assert.Equal(t, contextop.StatusSuggested, proposed.Status)
 
-	_, err := app.KeepContextOperation(t.Context(), ContextKeepRequest{
+	kept, err := app.KeepContextOperation(t.Context(), ContextKeepRequest{
 		Actor:   agentIn("s1"),
 		Project: recipeOf(root), ID: proposed.ID,
 	})
-	require.ErrorIs(t, err, contextop.ErrRefused)
+	require.NoError(t, err)
+	assert.True(t, kept.Demoted, "an agent's keep is recorded as a suggestion")
 
 	_, err = app.WidenContextOperation(t.Context(), ContextWidenRequest{
 		Actor:   agentIn("s1"),
@@ -362,7 +363,7 @@ func TestAnAgentCannotConfirm(t *testing.T) {
 	still := checkWith(t, app, root)
 	found := vocabularyFindings(still)
 	require.Len(t, found, 1)
-	assert.True(t, found[0].Suggested, "the refused confirmation left the rule a proposal")
+	assert.True(t, found[0].Suggested, "the agent's confirmation left the rule a proposal")
 	assert.NotEqual(t, check.VerdictFailed, still.Verdict)
 
 	confirmed, err := app.KeepContextOperation(t.Context(), ContextKeepRequest{
@@ -454,14 +455,26 @@ func TestApplyAssetEntriesRecordOperations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, log.Operations, 1, "an entry that changed nothing decides nothing")
 
-	// An asset entry an agent applies is refused before anything is written,
-	// because applying one is a decision.
-	refused := app.applyRecordedAssetEntry(t.Context(), cmd, changeActor{Actor: agentIn("s1")}, changeEntry{
+	// A term an agent applies is recorded as the agent's edit, which stands as
+	// a suggestion, and the store is left alone until a person keeps it.
+	suggested := app.applyRecordedAssetEntry(t.Context(), cmd, changeActor{Actor: agentIn("s1")}, changeEntry{
 		Kind: kindTerm, Term: "leverage", Replacement: "use", Locale: "en", Status: "forbidden",
+	})
+	assert.Equal(t, "applied", suggested.Status, suggested.Detail)
+	assert.Contains(t, suggested.Detail, "suggestion")
+	assert.NotContains(t, projectTerms(t, app, root), "leverage", "an agent's term waits for a person")
+	log, err = app.ContextOperations(t.Context(), ContextLogRequest{Project: recipeOf(root)})
+	require.NoError(t, err)
+	require.Len(t, log.Operations, 2)
+	assert.Equal(t, contextop.StatusSuggested, log.Operations[0].Status, "the agent's edit is a suggestion")
+
+	// A content-memory pair an agent applies is refused before anything is
+	// written: it has no suggestion form.
+	refused := app.applyRecordedAssetEntry(t.Context(), cmd, changeActor{Actor: agentIn("s1")}, changeEntry{
+		Kind: kindMemory, Source: "Save", Target: "Lagre", SourceLocale: "en", TargetLocale: "nb",
 	})
 	assert.Equal(t, "error", refused.Status)
 	assert.Contains(t, refused.Detail, "may not edit")
-	assert.NotContains(t, projectTerms(t, app, root), "leverage", "the refusal came before anything moved")
 }
 
 // projectTerms lists the terms the project's terms store holds.

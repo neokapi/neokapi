@@ -32,6 +32,9 @@ func voiceEntries(t *testing.T, description string) json.RawMessage {
 func TestPush_LeavesTheWorkspacesVoiceAndSaysSo(t *testing.T) {
 	e := newPartsEnv(t)
 	ctx := t.Context()
+	// The server mints a project's key when it creates it.
+	_, err := e.cs.BindContextKey(ctx, partsProject, "prj_parts")
+	require.NoError(t, err)
 	require.NoError(t, e.push(t, "job-first", map[string]any{"contexts": voiceEntries(t, "first")}))
 	require.NoError(t, e.push(t, "job-changed", map[string]any{"contexts": voiceEntries(t, "changed in the repository")}))
 

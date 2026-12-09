@@ -19,13 +19,11 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/core/project"
 	pb "github.com/neokapi/neokapi/core/proto/sync/v1"
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/storage"
@@ -60,9 +58,6 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		// the refusal. See core/venue.ContentModelEpoch.
 		ContentModelEpoch   int  `json:"content_model_epoch"`
 		AllowModelDowngrade bool `json:"allow_model_downgrade"`
-		// Settings are the recipe-owned project settings the producer's recipe
-		// declares, so the answer can say which of them this push may apply.
-		Settings venue.ProjectSettings `json:"settings"`
 		// SourceLanguage is the language the producer takes each source
 		// revision under: its recipe's source language.
 		SourceLanguage model.LocaleID `json:"source_language"`
@@ -137,23 +132,6 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 	// reaches this server.
 	transport := s.chunkTransport(c.Request().Context())
 
-	// The recipe-owned settings the project holds, at their effective values,
-	// and which of the producer's this push may not apply. The producer's
-	// commit carries only the settings that differ and are not refused, and
-	// the producer reports the refusals. The commit decides again, against the
-	// project as it then stands. Best-effort like the ref: a project that
-	// cannot be read reports none, and the producer then sends none.
-	var heldSettings venue.ProjectSettings
-	var refusedSettings []venue.SettingRefusal
-	if proj, perr := s.ContentStore.GetProject(c.Request().Context(), req.ProjectID); perr == nil && proj != nil {
-		heldSettings = store.RecipeSettingsOf(proj)
-		_, refusedSettings = store.DecideRecipeSettings(proj, req.Settings, s.settingsPusher(c, req.Stream))
-	}
-
-	// The digest of the governance document the stream holds, so the
-	// producer's commit carries its own only when it differs.
-	heldGovernance := s.heldGovernanceDigest(c.Request().Context(), req.ProjectID, req.Stream)
-
 	// Fast path: root hash comparison. It answers "unchanged" only when the
 	// declared context matches too. Otherwise the push proceeds carrying no
 	// chunks and a manifest that is nothing but the context.
@@ -167,10 +145,7 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 				"undeclared_collections": ctxDiff.Undeclared,
 				"transport":              transport,
 				"ref":                    currentRef,
-				"settings":               heldSettings,
-				"settings_refused":       refusedSettings,
 				"parts":                  apiclient.PushParts,
-				"governance_digest":      heldGovernance,
 			})
 		}
 	}
@@ -194,27 +169,8 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		"undeclared_collections": ctxDiff.Undeclared,
 		"transport":              transport,
 		"ref":                    currentRef,
-		"settings":               heldSettings,
-		"settings_refused":       refusedSettings,
 		"parts":                  apiclient.PushParts,
-		"governance_digest":      heldGovernance,
 	})
-}
-
-// heldGovernanceDigest is the digest of the governance document a stream
-// holds, empty when it holds none or the store keeps none. Best-effort like
-// the held settings: a digest that cannot be read is answered as none, and
-// the producer then sends its document again.
-func (s *Server) heldGovernanceDigest(ctx context.Context, projectID, stream string) string {
-	r, ok := store.Governance(s.ContentStore)
-	if !ok {
-		return ""
-	}
-	g, err := r.GetProjectGovernance(ctx, projectID, stream)
-	if err != nil || g == nil {
-		return ""
-	}
-	return g.Digest
 }
 
 // pushCommitManifest is the body of POST /sync/push/commit as the handler
@@ -289,12 +245,6 @@ type pushCommitHead struct {
 	// ContentModelEpoch is the generation this push wrote, recorded on the
 	// stream now that it has been accepted.
 	ContentModelEpoch int `json:"content_model_epoch"`
-	// Settings are the recipe-owned project settings this push asks to put
-	// in force: the converge policy and the translate_after level. A push
-	// to the default stream applies each one that tightens, and one that
-	// loosens when the pusher may manage the project. Applied here, before
-	// the job is queued, so the run a push starts already reads them.
-	Settings venue.ProjectSettings `json:"settings"`
 
 	// Terms is the terminology part (host/venue/client.TermsEdits), checked
 	// here and applied by the worker in the push's transaction. TermsAuthor
@@ -310,15 +260,6 @@ type pushCommitHead struct {
 	ContextOperations int               `json:"context_operations"`
 	ContextFresh      []string          `json:"context_fresh"`
 	ContextEvent      map[string]string `json:"context_event"`
-
-	// Governance is the recipe's governance document
-	// (core/project.EncodeGovernance), checked here and written by the
-	// worker in the push's transaction, replacing the stream's.
-	Governance json.RawMessage `json:"governance,omitempty"`
-	// GovernanceFrom is set here: the digest of the document the stream held
-	// when the push was authorized, empty for none. The worker replaces the
-	// document only while the stream still holds it.
-	GovernanceFrom string `json:"governance_from"`
 }
 
 // HandleSyncPushCommit finalizes a push by validating the manifest and enqueuing the worker job.
@@ -343,9 +284,6 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		return err
 	}
 	manifest := *manifestPtr
-	if err := store.ValidateRecipeSettings(manifest.Settings); err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
-	}
 	// Force the project and actor to the authorized path/identity. The
 	// permission middleware resolved access against c.Param("id") and the
 	// authenticated user; a client-supplied project_id / actor_id / workspace
@@ -355,7 +293,6 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	manifest.TermsAuthor, manifest.TermsOnBehalfOf = "", ""
 	manifest.Principal = nil
 	manifest.ContextKey, manifest.ContextOperations, manifest.ContextFresh, manifest.ContextEvent = "", 0, nil, nil
-	manifest.GovernanceFrom = ""
 	// The path is authorized; a manifest-supplied stream never overrides it.
 	manifest.Stream = refParam(c)
 	actor := requestActorOf(c)
@@ -434,19 +371,6 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		return err
 	}
 
-	// The governance document is read and authorized here, so a document
-	// this build cannot resolve from, or one the pusher may not put in
-	// force, refuses the push before anything is stored or queued.
-	governanceFrom, refused, err := s.acceptPushGovernance(c, &manifest)
-	if refused || err != nil {
-		return err
-	}
-
-	appliedSettings, refusedSettings, err := s.applyRecipeSettings(c, manifest.ProjectID, manifest.Stream, manifest.Settings)
-	if err != nil {
-		return serverErr(c, err)
-	}
-
 	pushID := id.New()
 
 	// Serialize manifest for the worker: the handler's fields, and the parts
@@ -491,10 +415,6 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		}
 	}
 
-	if len(manifest.Governance) > 0 {
-		s.auditGovernance(c, manifest.ProjectID, manifest.Stream, pushID, governanceFrom, project.GovernanceDigest(manifest.Governance))
-	}
-
 	// Raise the stream's model generation to the one this push carried, now
 	// that it is accepted. On commit rather than at init: a push that
 	// negotiated and then failed must not close a stream to producers whose
@@ -512,140 +432,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	if precheck := s.precheckPushVerdicts(c, parts["decisions"], sourceLanguage); !precheck.Empty() {
 		resp["governance"] = precheck
 	}
-	if len(appliedSettings) > 0 {
-		resp["settings_applied"] = appliedSettings
-	}
-	if len(refusedSettings) > 0 {
-		resp["settings_refused"] = refusedSettings
-	}
 	return c.JSON(http.StatusAccepted, resp)
-}
-
-// acceptPushGovernance reads the governance document a push commit carries
-// and decides whether the pusher may put it in force. A document the stream
-// holds already is dropped from the manifest: it changes nothing and needs no
-// permission. Any other document, the stream's first included, changes what
-// governs the project and needs manage_project, as does replacing a held
-// document this server cannot read. It refuses a document over
-// store.MaxGovernanceDocument, one this build cannot read, or one the pusher
-// may not put in force, and writes the answer.
-//
-// The digest it returns as from names the document it replaces, empty for
-// the stream's first. The worker replaces the document only while the
-// stream still holds that one (applyPushGovernance).
-func (s *Server) acceptPushGovernance(c *echo.Context, m *pushCommitManifest) (from string, refused bool, err error) {
-	if len(m.Governance) == 0 || string(m.Governance) == "null" {
-		m.Governance = nil
-		return "", false, nil
-	}
-	if len(m.Governance) > store.MaxGovernanceDocument {
-		return "", true, apiErr(c, http.StatusRequestEntityTooLarge, fmt.Sprintf(
-			"the governance document is %d bytes, more than the %d a push may carry", len(m.Governance), store.MaxGovernanceDocument))
-	}
-	if _, err := project.DecodeGovernance(m.Governance); err != nil {
-		return "", true, apiErr(c, http.StatusBadRequest, "invalid governance document: "+err.Error())
-	}
-	var held *store.ProjectGovernance
-	if r, ok := store.Governance(s.ContentStore); ok {
-		if held, err = r.GetProjectGovernance(c.Request().Context(), m.ProjectID, m.Stream); err != nil {
-			return "", true, serverErr(c, err)
-		}
-	}
-	if held != nil && held.Digest == project.GovernanceDigest(m.Governance) {
-		m.Governance = nil
-		return "", false, nil
-	}
-	if !hasPermission(c, platauth.PermManageProject) {
-		s.emitAuthzDenied(c, platauth.PermManageProject, "governance_changed")
-		return "", true, c.JSON(http.StatusForbidden, ErrorResponse{
-			Error:   "the recipe changes the governance the project holds, which needs manage_project",
-			Message: "Ask someone who may manage the project to push this recipe change; once it is in force, your pushes of the same recipe go through.",
-		})
-	}
-	m.GovernanceFrom = ""
-	if held != nil {
-		m.GovernanceFrom = held.Digest
-	}
-	return m.GovernanceFrom, false, nil
-}
-
-// auditGovernance records that a push replaces a stream's governance
-// document: the pusher, the stream, the push and the digests before and after.
-// It is recorded when the push is accepted, as a recipe setting a push changes
-// is, and the push's transaction writes the document.
-func (s *Server) auditGovernance(c *echo.Context, projectID, stream, pushID, from, to string) {
-	workspaceID := ""
-	if proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID); err == nil && proj != nil {
-		workspaceID = proj.WorkspaceID
-	}
-	s.emitAudit(c, auditEvent{
-		Type:         platev.EventProjectSettingChanged,
-		WorkspaceID:  workspaceID,
-		ProjectID:    projectID,
-		ResourceType: "project_governance",
-		ResourceID:   stream,
-		Data:         map[string]string{"stream": stream, "source": "push", "push_id": pushID},
-		Before:       map[string]string{"governance_digest": from},
-		After:        map[string]string{"governance_digest": to},
-	})
-}
-
-// settingsPusher describes the caller of a push for the recipe-settings
-// decision: the stream it pushes to, and whether it may manage the project.
-func (s *Server) settingsPusher(c *echo.Context, stream string) store.SettingsPusher {
-	return store.SettingsPusher{Stream: stream, MayLoosen: hasPermission(c, platauth.PermManageProject)}
-}
-
-// applyRecipeSettings puts in force the recipe-owned settings a push may apply
-// and returns them, with the ones the project keeps. Each change is audited
-// with the pusher, the setting and its value before and after. A push that
-// carries no settings reads nothing.
-func (s *Server) applyRecipeSettings(c *echo.Context, projectID, stream string, settings venue.ProjectSettings) (venue.ProjectSettings, []venue.SettingRefusal, error) {
-	if len(settings) == 0 || s.ContentStore == nil {
-		return nil, nil, nil
-	}
-	ctx := c.Request().Context()
-	pusher := s.settingsPusher(c, stream)
-	var refused []venue.SettingRefusal
-	var changes []store.SettingChange
-	proj, changed, err := s.ContentStore.EditProject(ctx, projectID, func(proj *store.Project) (bool, error) {
-		var apply venue.ProjectSettings
-		apply, refused = store.DecideRecipeSettings(proj, settings, pusher)
-		changes = store.ApplyRecipeSettings(proj, apply)
-		return len(changes) > 0, nil
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("apply project settings: %w", err)
-	}
-	if !changed {
-		return nil, refused, nil
-	}
-	applied := venue.ProjectSettings{}
-	recipe := platev.RecipeChange{Source: "push", Stream: stream}
-	for _, ch := range changes {
-		applied[ch.Setting] = ch.To
-		recipe.Settings = append(recipe.Settings, platev.SettingChange{Name: ch.Setting, Before: ch.From, After: ch.To})
-		s.emitAudit(c, auditEvent{
-			Type:         platev.EventProjectSettingChanged,
-			WorkspaceID:  proj.WorkspaceID,
-			ProjectID:    projectID,
-			ResourceType: "project_setting",
-			ResourceID:   ch.Setting,
-			Data:         map[string]string{"stream": stream, "source": "push"},
-			Before:       map[string]string{ch.Setting: ch.From},
-			After:        map[string]string{ch.Setting: ch.To},
-		})
-	}
-	// One feed entry for the push's settings, however many it changed.
-	s.emitAudit(c, auditEvent{
-		Type:         platev.EventRecipeChanged,
-		WorkspaceID:  proj.WorkspaceID,
-		ProjectID:    projectID,
-		ResourceType: "project",
-		ResourceID:   projectID,
-		Data:         recipe.Data(),
-	})
-	return applied, refused, nil
 }
 
 // requestReviewReach is what the request may review: whether its resolved

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -73,8 +74,11 @@ type Server struct {
 	BlobStore      corestorage.BlobStore
 	Services       *service.Services
 	AuthStore      auth.AuthStore
-	EventBus       platev.EventBus
-	Echo           *echo.Echo
+	// Accounts names the accounts of a server configured with no auth
+	// store, for development and tests (Server.people). Nil names none.
+	Accounts admission.People
+	EventBus platev.EventBus
+	Echo     *echo.Echo
 	// echoMu guards GetEcho's first build of Echo.
 	echoMu sync.Mutex
 

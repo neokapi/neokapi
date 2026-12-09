@@ -157,17 +157,18 @@ manifest kind:
   project's source ([M-01](m-01-bilingual-interop.md)).
 - **Context profile** (`kapi-context`): one project's shared context in the
   layout a context backend keeps: the segments of its operation log under
-  `log/`, the blobs they name under `blobs/`, and a checkpoint under
-  `checkpoints/`. `kapi store export` writes one and
-  `kapi store import <file>.kpz` merges it the way a pull merges a backend,
-  history included. Content files, blocks and skeletons are excluded
+  `log/` and the blobs they name under `blobs/`. `kapi store export` writes
+  one and `kapi store import <file>.kpz` merges it the way a pull merges a
+  backend, history included. A file governs nothing, so the import replays
+  the log and judges each operation by the actor it records; the profile
+  carries no checkpoint. Content files, blocks and skeletons are excluded
   ([C-03](../context/c-03-context-store-and-graph.md)).
 
 A fifth profile, the checkpoint (`kapi-checkpoint`), is internal: a project's
 projection tables as of one operation, which a rebuild and a first pull start
 from rather than replaying every operation before it. A table too large to
 carry in the archive is stored in parts, blobs its manifest names, which sit
-under `blobs/` in a context profile beside the blobs the log names.
+under `blobs/` on a context backend beside the blobs the log names.
 
 These profiles are exchange archives. Open or merge their contents before
 working on them.

@@ -56,6 +56,7 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	// the test to another.
 	p := facetest.Write(t)
 	a := &host.App{}
+	a.ActAs(host.TestPerson)
 	a.InitRegistries()
 	a.SetWorkspaceRoot(host.DefaultWorkspaceDir())
 	t.Cleanup(a.Shutdown)
@@ -86,6 +87,7 @@ func TestTermsParity_AWebEditIsTheSameHistoryAsAKapiEdit(t *testing.T) {
 	devenvtest.AnotherDataRoot(t)
 	before := facetest.Write(t)
 	b := &host.App{}
+	b.ActAs(host.TestPerson)
 	b.InitRegistries()
 	t.Cleanup(b.Shutdown)
 	srv, token := newTestServer(t)

@@ -49,6 +49,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/storage"
@@ -84,12 +85,12 @@ const (
 )
 
 // Kinds is every kind the projector applies.
-var Kinds = []string{KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit, KindSettings}
+var Kinds = []string{KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit, KindSettings, KindGovernance}
 
 // projects reports whether an operation kind is one the projector applies.
 func projects(kind string) bool {
 	switch kind {
-	case KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit, KindSettings:
+	case KindTerms, KindMemory, KindVoice, KindSurface, KindRules, KindDecision, KindAdopt, KindEdit, KindSettings, KindGovernance:
 		return true
 	}
 	return false
@@ -258,7 +259,12 @@ func (p *Projector) Logged() bool { return p.log != nil }
 // payload is what an operation of one of the projector's kinds carries.
 type payload struct {
 	Origin Origin `json:"origin,omitzero"`
-	Steps  []step `json:"steps,omitempty"`
+	// Actor is who appended the write, as the checkout that recorded it
+	// judged it (Attribute). A machine that pulls the write from a remote
+	// that does not govern what it holds judges it by this actor
+	// (JudgePulled).
+	Actor contextop.Actor `json:"actor,omitzero"`
+	Steps []step          `json:"steps,omitempty"`
 	// Blob names the blob holding the steps, for a payload too large to carry
 	// them itself.
 	Blob string `json:"blob,omitempty"`

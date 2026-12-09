@@ -68,11 +68,13 @@ type SyncCache struct {
 	// feed.
 	Unwritten map[string][]HeldEdition `json:"unwritten,omitempty"`
 
-	// SettingsSynced is the hash of the recipe-owned project settings the venue
-	// last confirmed holding (venue.ProjectSettings.Hash). A push with nothing
-	// else to send contacts the venue only when the recipe's settings hash
-	// differs from this one.
-	SettingsSynced string `json:"settings_synced,omitempty"`
+	// GovernanceAgreed is the digest of the governance this checkout last
+	// agreed with the venue (core/projector.GovernanceDigest), and
+	// GovernanceHead the id of the venue's governance write that holds it. A
+	// push writes the recipe's governance over that head only when the recipe
+	// no longer holds it (host.StageGovernanceWrite).
+	GovernanceAgreed string `json:"governance_agreed,omitempty"`
+	GovernanceHead   string `json:"governance_head,omitempty"`
 
 	// ClaimToken stores the claim token for anonymous projects. Kept in the
 	// cache (not the recipe) to avoid committing credentials to git.

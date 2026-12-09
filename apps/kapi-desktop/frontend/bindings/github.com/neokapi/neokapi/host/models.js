@@ -5490,6 +5490,17 @@ export class RulesFilesResult {
              */
             this["legacy"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * MaybeStale lists kapi's own folder files the plan no longer writes,
+             * left in place because this checkout's context is not known to be
+             * complete (App.contextComplete): the rules they state may only not have
+             * arrived here yet. They may be stale.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["maybe_stale"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -5502,12 +5513,16 @@ export class RulesFilesResult {
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType129;
         const $$createField2_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
         }
         if ("legacy" in $$parsedSource) {
             $$parsedSource["legacy"] = $$createField2_0($$parsedSource["legacy"]);
+        }
+        if ("maybe_stale" in $$parsedSource) {
+            $$parsedSource["maybe_stale"] = $$createField3_0($$parsedSource["maybe_stale"]);
         }
         return new RulesFilesResult(/** @type {Partial<RulesFilesResult>} */($$parsedSource));
     }

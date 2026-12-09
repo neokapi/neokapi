@@ -44,8 +44,10 @@ type routeRemote struct {
 	bearer string
 }
 
+// Describe reports the remote as the venue governs it, as the checkout's own
+// remote for a hosted project does (host/venue/contextremote).
 func (r *routeRemote) Describe() workspace.RemoteDescriptor {
-	return workspace.RemoteDescriptor{Kind: "bowrain", Location: r.base}
+	return workspace.RemoteDescriptor{Kind: "bowrain", Location: r.base, Governed: true}
 }
 
 func (r *routeRemote) do(ctx context.Context, method, target string, body []byte) *httptest.ResponseRecorder {
@@ -202,6 +204,13 @@ func (d *desktop) pullFrom(t *testing.T, r workspace.Remote) workspace.PullRepor
 type nopApplier struct{}
 
 func (nopApplier) Apply(context.Context, bool) error { return nil }
+
+// Judged names the kinds a governing remote judges, as the projector's
+// syncer does.
+func (nopApplier) Judged(kind string) bool {
+	rule, err := contextop.RuleOf(kind)
+	return err == nil && rule.Judged()
+}
 func (nopApplier) Checkpoint(context.Context, []string) ([]byte, string, error) {
 	return nil, "", errors.New("no checkpoints")
 }
@@ -278,7 +287,7 @@ func ledgerRoundTrip(t *testing.T, srv *Server, r *routeRemote, projectID, userI
 	require.Len(t, records, 1)
 	assert.Equal(t, observed.ID, records[0].ID)
 	assert.Equal(t, contextop.StatusSuggested, records[0].Status)
-	assert.Equal(t, "asgeir", records[0].Actor.Name, "the desktop's actor is read back")
+	assert.Equal(t, memberName, records[0].Actor.Name, "a person the desktop recorded as asgeir is read as the member who pushed it")
 	rule, ok := records[0].Rule()
 	require.True(t, ok)
 	assert.Equal(t, "use", rule.Replacement)

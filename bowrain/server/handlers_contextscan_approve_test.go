@@ -55,6 +55,7 @@ func approveScan(t *testing.T, srv *Server, scanID, body string) (*httptest.Resp
 	rec := httptest.NewRecorder()
 	c := srv.GetEcho().NewContext(req, rec)
 	setCallerPermissions(c, platauth.PermAll)
+	c.Set("workspace_role", platauth.RoleOwner)
 	c.Set("workspace_id", approveWSID)
 	c.Set("user_id", "u-approve")
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: approveWSSlug}, {Name: "id", Value: scanID}})
@@ -233,4 +234,30 @@ func TestContextScanApprove_AcceptsTheDefaultPoint(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, http.StatusConflict, rec.Code,
 		"an empty point is the default point, never an undeclared one")
+}
+
+// Creating the first project is a member-level act that needs
+// PermManageFiles, so an approver who holds only PermManageVoice is refused in
+// an empty workspace and nothing is written.
+func TestContextScanApprove_FirstProjectNeedsTheCreatorsAuthority(t *testing.T) {
+	srv, scanID := setupScanApproval(t)
+
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(approvePayload))
+	req.Header.Set("Content-Type", echo.MIMEApplicationJSON)
+	rec := httptest.NewRecorder()
+	c := srv.GetEcho().NewContext(req, rec)
+	setCallerPermissions(c, platauth.PermManageVoice)
+	c.Set("workspace_role", platauth.RoleOwner)
+	c.Set("workspace_id", approveWSID)
+	c.SetPathValues(echo.PathValues{{Name: "ws", Value: approveWSSlug}, {Name: "id", Value: scanID}})
+
+	require.Error(t, srv.HandleApproveContextScan(c))
+	profiles, err := srv.VoiceStore.ListProfiles(t.Context(), approveWSID)
+	require.NoError(t, err)
+	assert.Empty(t, profiles, "nothing is written")
+	all, err := srv.Services.Project.ListProjects(t.Context())
+	require.NoError(t, err)
+	for _, p := range all {
+		assert.NotEqual(t, approveWSID, p.WorkspaceID, "no project is created")
+	}
 }

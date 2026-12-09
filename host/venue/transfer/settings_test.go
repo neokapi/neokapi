@@ -84,7 +84,6 @@ func TestBuildPushContext_CarriesTheGovernanceDocument(t *testing.T) {
 	pushCtx, _, err := BuildPushContext(t.Context(), &host.App{}, proj, false)
 	require.NoError(t, err)
 	require.NotEmpty(t, pushCtx.Governance)
-	assert.Equal(t, coreproj.GovernanceDigest(pushCtx.Governance), pushCtx.GovernanceDigest)
 	assert.NotContains(t, string(pushCtx.Governance), "bowrain.example.com", "the platform block stays out")
 
 	held, err := coreproj.DecodeGovernance(pushCtx.Governance)

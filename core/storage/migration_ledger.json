@@ -465,6 +465,13 @@
       "names": [
         "context sync state"
       ]
+    },
+    "2": {
+      "description": "admitted markers read from a governing remote",
+      "identity": "d825efeb81b0ac097ffdd9a576cb147d",
+      "names": [
+        "admitted markers read from a governing remote"
+      ]
     }
   }
 }

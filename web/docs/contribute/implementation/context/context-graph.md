@@ -163,7 +163,7 @@ assembles from its own stores:
 | health per file | not graded yet | `TallyDecisionBasis`, one aggregate |
 | governing context before and after a change | the recipe and an in-memory copy with the change applied, folded per collection and language through the function the staleness gate uses (`host.App.governingContextAt`) | `jobs.TranslateBinding.GoverningFingerprintAt` per collection and language; term rules only |
 | approvals by governing basis | `unit_decision` in force for each `unit_view` row, grouped by file, variant, review state and basis (`state.WorkStore.GoverningTallies`) | `unit_decisions` grouped by item, variant and `governing_fingerprint` (`TallyGoverningBases`) |
-| resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | the governance document a push carried |
+| resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | the governance document of the newest admitted governance write |
 | limits at a block's place | the recipe with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance folded from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
 | blocks over a limit per file | none | the project-wide check's tallies (`item_check_tallies.over_limit`) |
 | context history | the workspace log, folded as of an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | none: the server keeps no operation log of its voice profiles and terms |

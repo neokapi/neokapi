@@ -198,6 +198,10 @@ type matrixEntry struct {
 	System bool
 	// Local reports one of kapi's entry points, judged by the actor alone.
 	Local bool
+	// Unjudged reports an operation that reached the log without passing
+	// admission. No reader judges it, so it stands as a suggestion, on the
+	// server and in every checkout, whoever stored it.
+	Unjudged bool
 	// Reaches and Backends are the values the entry point is run at.
 	Reaches  []effectReach
 	Backends []matrixBackend
@@ -297,6 +301,9 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 	if e.Refuses {
 		return outRefused
 	}
+	if e.Unjudged {
+		return outSuggested
+	}
 	switch {
 	case e.OwnersWork && (p == pNarrowed || p == pTool):
 		return outRefused
@@ -304,6 +311,10 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 		return outRefused
 	case p == pForgedSegment, p == pForgedVerdict:
 		// The server's writer name and its verdicts are its own.
+		return outRefused
+	case p == pForgedActor:
+		// A pushed operation is the pusher's work, or a delegate's; it is
+		// never recorded as another member's.
 		return outRefused
 	case p == pClaim:
 		// A claim token acts for nobody yet: it may bring the project's

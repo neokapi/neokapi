@@ -11,9 +11,9 @@ import (
 // Judgements. The review gate judges a governed operation once, when the
 // server accepts it, and records that it did: a judgement object names every
 // operation judged, admitted or refused, and a verdict in the log names the
-// refused ones. A judgement is kept beside the log (bstore.JudgedDir), where
-// no route reaches it, so a checkout neither pulls nor pushes one; the
-// verdicts it pulls are what it needs.
+// refused ones. A judgement is kept beside the log (bstore.JudgedDir). A
+// checkout pulls the judgements with the log (workspace.RemoteJudgedDir) and
+// applies them as the server does; no push writes one.
 //
 // A governed operation takes effect only once a judgement names it and no
 // verdict does, whoever stored it. Until then it is a suggestion.
@@ -24,12 +24,6 @@ import (
 func Governed(op workspace.Op) bool {
 	rule, err := contextop.RuleOf(op.Kind)
 	return err == nil && rule.Judged()
-}
-
-// needsJudgement reports a governed operation. Every one needs a judgement:
-// the server's mark on its segment admits none (admission.SystemWrite).
-func needsJudgement(e Entry) bool {
-	return Governed(e.Op)
 }
 
 // ReadJudged reads the governed operations of a project the gate has

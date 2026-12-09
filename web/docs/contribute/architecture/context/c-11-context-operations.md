@@ -171,8 +171,10 @@ pulls see it through one code path. Keeping a word rule writes a concept, marked
 advisory when the rule is; dropping it deletes that term and leaves the
 concept's other terms. Dropping a voice-profile `edit` restores the profile,
 provided nothing has written it since. `kapi apply` records an established
-`edit` for each operation it applies, and the policy refuses a term,
-content-memory or recipe entry from an agent.
+`edit` for each operation a person applies. An agent's or a tool's term is
+recorded as an `edit` that admission keeps as a suggestion, and the store is
+left alone until a person keeps it. Its content-memory or recipe entry is
+refused, because neither has a suggestion form.
 
 A note states no rule, so keeping one writes no store. Every answer and rules
 file whose point the note covers lists it under **Established notes**
@@ -282,8 +284,8 @@ the session that recorded it. Only a tool records evidence and establishments,
 because an agent's statement is a suggestion and never evidence for one. Any
 actor may record a check run. Everything else belongs to a person.
 
-Widening is a property of the `Transition` rather than of the verb, so a `keep`
-naming the workspace is refused to an agent as a `widen` is. Two sessions of one
+Widening is a property of the `Transition` rather than of the verb, so an
+agent's `keep` naming the workspace is a suggestion, as its `widen` is. Two sessions of one
 agent are two parties. Every writer goes through the function, a hosted venue's
 ledger included, so a wider agent role is a change here rather than at each call
 site.
@@ -328,6 +330,21 @@ suggestion, whoever the author is and on every path. Admission refuses a
 viewer, unattributed input, unreadable input, and a write nothing governs
 whose author lacks its need. A refused append writes nothing.
 
+A pushed operation is its pusher's work or a delegate's. A venue that knows
+its accounts refuses a fresh pushed operation whose person actor names
+another account, or whose agent or tool ran for one
+(`AdmitProject.Recorded`, `contextop.RefusedActor`). A name no account answers
+to, such as the git identity a checkout records, passes, and so does an
+agent's or a tool's own name. An operation the log holds already is not
+checked again. A venue that cannot read its accounts accepts no recorded
+name but the pusher's.
+
+A recorded person's name is free text, so the venue never shows it as a
+member. Whoever reads the venue's log reads a person actor under the name of
+the member stamped on the segment's push, and a tool token's push as the
+tool's, on behalf of the member who issued the token. The log keeps each
+operation as it was pushed.
+
 A judgement is upgraded and never downgraded. An operation the log holds as
 a suggestion, sent again with the same bytes by a principal who may make it,
 takes effect: the venue records a verdict that reinstates it
@@ -358,6 +375,103 @@ are not yet folded from its projects' logs takes effect as it stands or not
 at all, so only a person who holds the store's permission makes one there. A
 settings write its author may not make is a suggestion as well; a pinned
 collection, which governs nothing, belongs to the members who pin.
+
+A checkout runs the same `Admit` on its own log (`host.AdmittedLog`). Every
+append the context ledger or the projector makes is judged by the actor the
+surface names: the actor a context operation carries, else the one the call
+names (`contextop.WithActor`), else the command's actor. A checkout has no
+member roles, so the principal holds every permission there
+(`contextop.LocalAuthority`) and the judgement comes down to `PersonDecides`.
+A person's write takes effect. An agent's or a tool's governed write stands
+as a suggestion, named by a verdict the checkout records beside it, which
+never leaves the machine (`projector.LocalKinds`). A write that names nobody,
+an actor with no kind or a person with no name, is refused; a command names
+its person by their version-control identity, or by their account on the
+machine. The store writes that carry out a decision the log already judged,
+landing a kept rule or taking out one that no longer binds, follow from that
+decision and are recorded without a second judgement. The write is
+conditional on the project's log not having moved since admission read it,
+and is judged again when it has. Each store write records the actor it was
+admitted as (`projector.Attribute`), as a context operation records its
+author.
+
+A checkout that shares its context through a remote that does not govern
+what it holds (a directory, a git ref, a bucket, an imported bundle) pushes
+its writes without its verdicts, and merges no verdict it pulls from one. It
+judges what it pulls instead (`workspace.SyncOptions.Judge`,
+`projector.JudgePulled`): each operation it does not yet hold, by the actor
+the operation records, through `contextop.Judge` with the checkout's own
+principal (`contextop.LocalPrincipal`). A person's write takes effect. An
+agent's or a tool's governed write stands as a suggestion, as it did where it
+was recorded, and so does a governed write that names nobody, one that
+admission would refuse, and one of a kind the registry does not list. A store
+write that carries out a decision is judged by its actor too: the cause it
+names and the id it carries are what its writer declared, so only a person's
+such write takes effect, and a rule an agent's session settled stands
+established in the pulling checkout's log without reaching its stores until a
+person keeps it. Every operation
+whose id the log does not hold is judged, including one that would replace a
+held operation at the same content address. The checkout records a verdict
+naming the suggestions in the same append as the merge, and it stays on the
+machine. A first pull from such a remote replays the log and installs none of
+its checkpoints, which hold stores no judgement read. A sync with such a
+remote and no judge pulls nothing.
+
+Such a remote authenticates nobody. The actor an operation records is what
+its writer declared, so anyone who can write to the remote can record
+operations as a person, and they take effect on every checkout that pulls
+them. The judgement keeps an honest checkout's agent and tool writes as
+suggestions on its peers; governance against a writer who misstates the
+actor holds only on a governed remote, which judges each push by the
+member who made it.
+
+### Governance writes
+
+A project's governance is a chain of `governance.write` operations in its
+log. Each carries the recipe's governance document and its recipe-owned
+settings ([C-03](./c-03-context-store-and-graph.md#hosted-venue-governance)),
+and names as its `Base` the governance write that was the head when its
+author read it, or nothing for the first. The head is the last governance
+write that no verdict demotes, in the order the venue accepted the log's
+operations. Admission and the venue's projection both read that order and
+never the writes' ids, which their writers choose. A governance write's id
+must sort after its base, and may name an instant at most ten minutes past
+the venue's clock (`contextop.RefusedOrder`), so the ids of a chain rise in
+the order the venue admitted it. The registry lists the kind with
+project reach and `manage_project` as its need (`contextop.NeedProject`).
+
+Admission refuses a governance write whose `Base` is not the head
+(`contextop.RefusedStale`), so two edits made over the same head do not both
+land: the second is refused at append with the head it missed, and a person
+reconciles the two. A write its author may not make, a narrowed token's, a
+tool's or a claim's included, is stored as a suggestion: it moves no head and
+changes no projection until a person who manages the project keeps it. A
+suggestion sent again by such a person is reinstated only while its base is
+still the head; one written over governance replaced since stays a
+suggestion. The
+venue's governance document and the project's converge policy,
+`translate_after` level and term rules are written from the head, in the
+transaction that admits it, and from nothing else. No rule ranks one value
+of a setting as stricter than another: every change of governance needs the
+same permission.
+
+A checkout keeps the governance it last agreed with the venue: its digest
+and the governance write that holds it (`host.GovernanceAgreement`). At a
+push, kapi compares the recipe with that agreement and with the head its log
+holds, pulling the project's context first whenever the answer would send or
+withhold anything (`host.StageGovernanceWrite`):
+
+- the head is the recipe's governance: the two agree;
+- only the recipe moved since the agreement, or the venue holds no
+  governance yet: the push carries a governance write over the head;
+- only the head moved, or the checkout never agreed with a head it holds:
+  the recipe is behind, and nothing is sent, because the venue is the
+  project's governance source once it holds any;
+- both moved: the push is refused with both digests, and a person decides.
+
+The write travels as objects of the push's ledger part and is never recorded
+in the checkout's log, so a refused write leaves nothing behind. The checkout
+records the new agreement once the venue reports it applied the push.
 
 ### System writes
 
@@ -482,7 +596,7 @@ transaction. An approval made at the venue records the fingerprint folded from
 the log, so the decision context reconstructs it as a checkout's.
 
 The venue's terms store is a projection of its projects' logs, as a
-checkout's is of its own, once every project of the workspace has a log. A
+checkout's is of its own. A
 write to it is checked against the rows, recorded, and then folded
 (`projector.FoldTerms`); `termslog.Log` is the one writer of the rows. A concept
 applies in the projects whose logs hold it, and across the workspace once a
@@ -495,8 +609,14 @@ opens the log with a segment of its own, under the server's mark, holding one
 project. A project created
 before then gets its key and that segment once, when the venue starts, and its
 workspace's rows are then brought to the logs (below). Running the pass again
-writes nothing. While a workspace still has a project with no log, its store
-writes the rows directly and records each write in the logs it can reach.
+writes nothing. A terms or voice write that reaches no project with a log,
+in a workspace with no project or limited to projects that hold no key, is
+refused (`termslog.ErrNoProject`, `voicewrite.ErrNoProject`, 409). It would
+take no effect, and the store writes no row of its own. Approving a hosted
+context scan is the one write that creates the log it needs: in a workspace
+with no project, the approval first creates the workspace's first project,
+named for the workspace, when the caller may create projects, and records the
+profile and the terms there.
 
 The rows are what the admitted, judged operations of the logs fold to, and
 nothing more. A row no admitted operation accounts for, such as one written
@@ -516,43 +636,53 @@ shared concept, every bound project for a voice profile, and the workspace
 for a widening. A person who may make the write writes with effect. Any
 other write, a pushed one included, is a suggestion until a person keeps or
 drops it (`projector.KeepSuggestion`, `projector.DropSuggestion`). In the
-same transaction the venue records a judgement naming each governed
-operation it admitted, and a verdict naming each suggestion (see
-[Admission](#admission)). Judgements sit beside the log, where no route
-reaches them, so a checkout never pulls or pushes one. Every reader of the
+same transaction the venue records an admitted marker naming each governed
+operation it admitted, in a judgement object beside the log, and a verdict
+naming each suggestion (see [Admission](#admission)). Every reader of the
 venue's log reads it through the gate (`termslog.ReadGated`): the terms rows,
 the governing context, the decision context, impact and navigation. The gate
-reads the recorded judgements and verdicts and resolves no permission, so a
-role changed later changes nothing an earlier write did. It fails closed: a
-governed operation no judgement names is a suggestion, and one whose change
-cannot be read is refused. The server's mark admits only the system writes
-([above](#system-writes)), and a claim token's push is stamped with the
-claim, so a governed operation in it is a suggestion. At start the venue
-judges, once, every
-operation accepted before judgements were recorded
-(`termslog.BackfillJudgements`).
+(`termslog.Gate`) applies the recorded markers and verdicts. It judges
+nothing and resolves no permission, so a role changed later changes nothing
+an earlier write did. It fails closed: a governed operation no marker names
+is a suggestion, and one whose change cannot be read is refused. The
+server's mark admits only the system writes ([above](#system-writes)), and a
+claim token's push is stamped with the claim, so a governed operation in it
+is a suggestion.
 
-The gate also decides a governing context operation (a keep, a drop, an
+A checkout reads the same records. A remote that reports itself `Governed`
+lists its judgement objects under `judged/` beside the log
+(`workspace.RemoteJudgedDir`), and a pull reads the ones it has not read. A
+governed operation from such a remote takes effect only when a marker names
+it (`workspace.Sync`). For one no marker names, the checkout keeps a verdict
+of its own beside the segment, which every reader of its log applies. That
+verdict never travels: the checkout notes it as one the remote holds, so no
+push sends it. Its id sorts just after the operation it names, so a verdict
+the venue records later, reinstating the operation, sorts after it and
+applies. A pull from a governing remote through a projector that cannot say
+which kinds the remote judges is refused. No push may write under
+`judged/`.
+
+Admission also decides a governing context operation (a keep, a drop, an
 edit, an import, a widening, a reset) by the same function, with the
 permission its subject needs. The venue accepts a pushed operation its pusher
 may not make, and in the transaction that stores it records a verdict
-(`workspace.OpGateVerdict`) in its own segment, naming each operation the gate
-refused. Every reader of the log treats an operation a verdict names as a
+(`workspace.OpGateVerdict`) in its own segment, naming each operation
+admission refused. Every reader of the log treats an operation a verdict names as a
 suggestion: `projector.FoldTerms`, `ConceptsAsOf`, `VoiceProfilesAsOf` and
 the ledger, which marks it `Demoted`. A checkout pulls the verdict with the
 log, and its projector folds again when a verdict names a write it had
 applied, so a refused keep reads as a suggestion on the checkout that made
 it. A push carrying a verdict is refused, the venue reads one only from its
 own segment, and a workspace merges one only from a remote that reports itself
-`Governed`. A checkout that shares its context any other way never receives
-one.
+`Governed`. A checkout that shares its context any other way judges what it
+pulls itself (see above).
 
 An operation is attributed to the member who pushed the copy the venue
 accepted first, and a governed operation with no member behind it takes
-effect only through a judgement admission recorded for it. Versions of a concept in two projects are ordered by when
+effect only through the marker admission recorded for it. Versions of a concept in two projects are ordered by when
 the venue accepted them, never by the ids a client chose. Pushing needs a
 permission that writes to the project; a member who can only view it pushes
-nothing. The gate judges a write by the principal that made it, so an
+nothing. Admission judges a write by the principal that made it, so an
 operation a narrowed token pushes is demoted by the token's scopes as the
 request was judged.
 
@@ -580,12 +710,13 @@ across the workspace. A write is checked against the rows, recorded
 `voicelog.Log` writes the rows and their versions. A profile's row is the
 newest version, in accepted order, that the gate admitted; a write by someone
 who may not manage voice in every bound project stands as a suggestion. A
-profile the rows hold that no admitted operation records, whether kept from
-before profile ids were slugs or written while a project of the workspace was
-unbound, is dropped when the rows are brought to the logs.
+profile the rows hold that no admitted operation records, such as one kept
+from before profile ids were slugs, is dropped when the rows are brought to
+the logs.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
-from the log (`projector.SettingsAsOf`). Pinned collections are settings, and
+from the log (`projector.SettingsAsOf`). The recipe-owned settings travel in
+the governance write instead ([above](#governance-writes)). Pinned collections are settings, and
 every one is shared with the project's team; there is no private collection to
 share. The venue writes the `pinned.` namespace only through its own routes,
 which record the signed-in member as the author, and refuses a push that

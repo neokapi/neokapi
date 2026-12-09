@@ -140,16 +140,18 @@ func seedOverviewParity(t *testing.T, srv *Server, e *echo.Echo, cs platstore.Co
 	}
 
 	// The ledger, pushed as the desktop shares it: a kept term rule the terms
-	// store also holds, and a kept note.
+	// store also holds, and a kept note. asgeir, who recorded them, pushes
+	// them, so the Reader names him as the desktop does.
 	segment, err := os.ReadFile(filepath.Join(overviewParityDir, "log.jsonl"))
 	require.NoError(t, err)
 	ops, err := workspace.DecodeSegment(segment, overviewParityKey)
 	require.NoError(t, err)
 	r := &routeRemote{h: e, base: "/api/v1/ws/" + p.ID + "/context/objects"}
-	perms := caller.perms
+	perms, user := caller.perms, caller.userID
 	caller.perms |= contextObjectWritePermission
+	caller.userID = "asgeir"
 	require.NoError(t, r.Put(ctx, workspace.Object{Name: workspace.SegmentName("desktop", ops[0].ID), Data: segment}))
-	caller.perms = perms
+	caller.perms, caller.userID = perms, user
 	return p.ID
 }
 

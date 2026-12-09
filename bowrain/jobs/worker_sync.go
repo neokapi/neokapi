@@ -108,14 +108,6 @@ type syncPushManifest struct {
 	ContextOperations int                           `json:"context_operations"`
 	ContextFresh      []string                      `json:"context_fresh"`
 	ContextEvent      map[string]string             `json:"context_event"`
-
-	// Governance is the recipe's governance document
-	// (core/project.EncodeGovernance), which the commit handler read. It
-	// replaces the stream's document inside the transition.
-	Governance json.RawMessage `json:"governance"`
-	// GovernanceFrom is the digest of the document the stream held when the
-	// commit handler authorized the replacement, empty for none.
-	GovernanceFrom string `json:"governance_from"`
 }
 
 type syncChunkRef struct {
@@ -401,9 +393,6 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		if rerr != nil {
 			return rerr
 		}
-		if gerr := applyPushGovernance(ctx, tx, projectID, stream, manifest.ActorID, manifest.Governance, manifest.GovernanceFrom); gerr != nil {
-			return gerr
-		}
 		var aerr error
 		outcome, aerr = applyStagedPush(ctx, tx, deps, job, projectID, stream,
 			staged, plan, manifest.Tree, decisions, writes, manifest.ExpectedRef, gov)
@@ -412,8 +401,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// The context ledger and the terminology after the content, on the
 		// same transaction: either failing rolls the content back with it.
-		if parts.Ledger, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, ledger); aerr != nil {
+		if parts.Ledger, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger); aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
+		}
+		// The project's governance document and recipe settings follow the
+		// head of its governance writes, on the same transaction.
+		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
+			return fmt.Errorf("governance: %w", aerr)
 		}
 		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, stream, pushTerms{
 			Edits: termsEdits, Author: manifest.TermsAuthor, OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,

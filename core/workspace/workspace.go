@@ -156,6 +156,17 @@ func (w *Workspace) Select(ctx context.Context, q OpQuery) ([]Op, error) {
 	return w.backend.Select(ctx, q)
 }
 
+// NewestOpID returns the newest operation id the log holds, empty for an
+// empty log. An id minted after it (NewOpID) sorts after every operation the
+// log holds.
+func (w *Workspace) NewestOpID(ctx context.Context) (string, error) {
+	var newest string
+	if err := w.registry.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), '') FROM workspace_ops`).Scan(&newest); err != nil {
+		return "", fmt.Errorf("workspace: read the newest operation id: %w", err)
+	}
+	return newest, nil
+}
+
 // Head returns the local position of the last operation this log received, and
 // zero for a workspace nothing has written to yet.
 //
@@ -351,7 +362,7 @@ func (w *Workspace) Forget(ctx context.Context, key ProjectKey) error {
 	}
 	// The sync state is keyed by the project and the remote (Sync.rid).
 	prefix := string(key) + " "
-	for _, table := range []string{"workspace_sync_known", "workspace_sync_segments", "workspace_sync_contact"} {
+	for _, table := range syncTables {
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM `+table+` WHERE substr(remote, 1, ?) = ?`, len(prefix), prefix); err != nil {
 			return fmt.Errorf("workspace: forget the sync state of %s: %w", key, err)

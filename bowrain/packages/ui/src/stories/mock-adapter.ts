@@ -1580,7 +1580,14 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       return { job_id: sampleContextScanJob.id };
     },
     approveContextScan: async (_ws, _scanId, req): Promise<ContextScanApproveResult> => ({
-      profile: req.profile,
+      profile: {
+        ...req.profile,
+        id: `profile-${req.profile.name}`,
+        workspace_id: "demo",
+        version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
       profile_action: "created",
       concepts_created: req.terms?.length ?? 0,
       concepts_existing: 0,

@@ -50,6 +50,10 @@ const (
 	// ContextOperationConflictCode answers a push carrying an operation id
 	// the project holds with other content, with status 409.
 	ContextOperationConflictCode = "operation_conflict"
+	// ContextGovernanceMovedCode answers, with status 409, a governance write
+	// made over governance the project has since replaced: the head it was
+	// written over is no longer the head (contextop.RefusedStale).
+	ContextGovernanceMovedCode = "governance_moved"
 )
 
 // ContextObjectList is the body of GET /:ws/:id/context/objects?dir=.

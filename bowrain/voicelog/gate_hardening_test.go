@@ -12,7 +12,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/voicelog"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
@@ -43,7 +42,7 @@ func (r *roles) project(_ context.Context, projectID string, by platstore.Pusher
 
 // acceptVoice stores a voice.write of project key pushed by member, judged by
 // g on the same transaction, as the server accepts a push.
-func acceptVoice(t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, projectID string, key workspace.ProjectKey, member string, put ...*coreprofile.VoiceProfile) workspace.Op {
+func acceptVoice(t *testing.T, cs *bstore.PostgresStore, g admitRoles, projectID string, key workspace.ProjectKey, member string, put ...*coreprofile.VoiceProfile) workspace.Op {
 	t.Helper()
 	op, err := projector.VoiceWrite(key, time.Now(), projector.Origin{}, put, nil)
 	require.NoError(t, err)
@@ -62,8 +61,8 @@ func TestGate_AVoiceWriteIsJudgedOnceWhenAccepted(t *testing.T) {
 	cs, vs, _ := fixture(t)
 	ctx := t.Context()
 	r := &roles{perm: map[string]platauth.Permission{"mo": platauth.PermAll, "tr": platauth.PermViewContent | platauth.PermTranslate}}
-	g := &termslog.Gate{Project: r.project}
-	l := &voicelog.Log{WorkspaceID: ws, Content: cs, Gate: g}
+	g := admitRoles{Project: r.project}
+	l := &voicelog.Log{WorkspaceID: ws, Content: cs}
 
 	acceptVoice(t, cs, g, "p-a", keyA, "mo", house("Plain."))
 	acceptVoice(t, cs, g, "p-a", keyA, "tr", house("Shouty!"))
@@ -84,8 +83,8 @@ func TestGate_AVoiceWriteNeedsEveryBoundProjectOnAcceptance(t *testing.T) {
 	cs, vs, _ := fixture(t)
 	ctx := t.Context()
 	r := &roles{perm: map[string]platauth.Permission{"ann": platauth.PermAll, "p-a/pa": platauth.PermAll}}
-	g := &termslog.Gate{Project: r.project}
-	l := &voicelog.Log{WorkspaceID: ws, Content: cs, Gate: g}
+	g := admitRoles{Project: r.project}
+	l := &voicelog.Log{WorkspaceID: ws, Content: cs}
 
 	acceptVoice(t, cs, g, "p-a", keyA, "ann", house("Plain."))
 	pas := acceptVoice(t, cs, g, "p-a", keyA, "pa", house("Loud."))
@@ -97,24 +96,21 @@ func TestGate_AVoiceWriteNeedsEveryBoundProjectOnAcceptance(t *testing.T) {
 	assert.Equal(t, pas.ID, f.Suggestions["p-a"][0].ID)
 }
 
-// A profile written to the rows while a project of the workspace was unbound
-// is in no log. When the last project is bound, the rows are brought to what
-// the admitted operations fold to: the row no admitted write accounts for is
-// dropped, and nothing records it in a log on the server's account.
-func TestMaterialize_ARowWrittenWhileUnboundIsDroppedAtTheSwitch(t *testing.T) {
+// A profile written to the rows directly is in no log. The rows are what the
+// admitted operations fold to, whether or not every project of the workspace
+// is bound: the row no admitted write accounts for is dropped, and nothing
+// records it in a log on the server's account.
+func TestMaterialize_ARowNoAdmittedWriteAccountsForIsDropped(t *testing.T) {
 	cs, vs, l := fixture(t)
 	ctx := t.Context()
 	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 		ID: "p-web", Name: "web", DefaultSourceLanguage: "en", WorkspaceID: ws, Properties: map[string]string{},
 	}))
-	projected, err := l.Projected(ctx, cs.DB())
-	require.NoError(t, err)
-	require.False(t, projected)
 	require.NoError(t, vs.InWorkspace(ws).PutDirect(ctx, &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: "Written directly."}))
 	require.NoError(t, l.MaterializeStore(ctx, vs))
-	require.Equal(t, map[string]string{"house": "Written directly."}, descriptions(t, vs), "an unbound workspace keeps its rows")
+	require.Empty(t, descriptions(t, vs), "a workspace with an unbound project keeps no row the logs give no account of")
 
-	_, err = cs.BindContextKey(ctx, "p-web", "prj_voicelogwebwebwebwebwebwebwe")
+	_, err := cs.BindContextKey(ctx, "p-web", "prj_voicelogwebwebwebwebwebwebwe")
 	require.NoError(t, err)
 	before, err := cs.ListContextObjects(ctx, "p-web", workspace.RemoteLogDir)
 	require.NoError(t, err)

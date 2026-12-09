@@ -250,4 +250,17 @@ var Migrations = []storage.Migration{
 		END $$;
 		`,
 	},
+	{
+		Version:     11,
+		Description: "where a renamed voice profile went",
+		SQL: `
+			CREATE TABLE IF NOT EXISTS voice_profile_renames (
+				workspace_id TEXT NOT NULL,
+				old_id       TEXT NOT NULL,
+				new_id       TEXT NOT NULL,
+				renamed_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (workspace_id, old_id)
+			);
+		`,
+	},
 }

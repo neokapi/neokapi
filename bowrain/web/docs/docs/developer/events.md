@@ -32,6 +32,13 @@ allSub := bus.SubscribeAll(func(e platev.Event) {
 bus.Unsubscribe(sub)
 ```
 
+A consumer group (`SubscribeGroup`) whose handler returns an error has the
+event delivered again: four retries over about twenty seconds, beside the
+subscriber's channel so later events keep flowing. An event that still fails is
+a dead letter. It is logged at error level, reported to Sentry with the event
+id, and counted in `bowrain_events_dead_lettered_total`. The retries are held
+in memory, so a restart loses them; the Redis bus keeps them across restarts.
+
 The event types are declared in `bowrain/core/event` (imported as `platev`
 above); the bus, the emitting store decorator, the automation engine and
 webhook delivery live in `bowrain/event`.

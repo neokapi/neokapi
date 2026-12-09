@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -84,6 +85,29 @@ func (s *Server) judgeContext(ctx context.Context, projectID string, key workspa
 	return err
 }
 
+// people answers whether an id is an account (admission.People), as the
+// server's readers resolve one (personName). A server with no auth store
+// shows no recorded name as an account, so it answers Accounts, or that no
+// name is one.
+func (s *Server) people() admission.People {
+	if s.AuthStore == nil {
+		if s.Accounts != nil {
+			return s.Accounts
+		}
+		return func(context.Context, string) (bool, error) { return false, nil }
+	}
+	return func(ctx context.Context, id string) (bool, error) {
+		u, err := s.AuthStore.GetUser(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return u != nil, nil
+	}
+}
+
 // errNoPrincipal refuses a write whose request resolved no principal on a
 // server that resolves principals.
 var errNoPrincipal = &contextop.AdmitError{Reason: contextop.RefusedUnattributed}
@@ -134,11 +158,26 @@ func admissionRefusal(c *echo.Context, err error) (error, bool) {
 		code = contextPinnedNamespaceCode
 	case contextop.RefusedConflict:
 		status, code = http.StatusConflict, contextOperationConflictCode
+	case contextop.RefusedStale:
+		status, code = http.StatusConflict, contextGovernanceMovedCode
+	case contextop.RefusedOrder:
+		status, code = http.StatusBadRequest, contextOperationOrderCode
 	case contextop.RefusedNoWrite, contextop.RefusedUnattributed:
 		code = contextNoWriteCode
+	case contextop.RefusedActor:
+		code = contextForeignActorCode
 	}
 	return c.JSON(status, ErrorResponse{Error: ae.Error(), Details: ae.Op, Code: code}), true
 }
+
+// contextOperationOrderCode answers, with status 400, a chained write whose
+// id does not follow the head of its kind or runs ahead of the server's
+// clock (contextop.RefusedOrder).
+const contextOperationOrderCode = "operation_order"
+
+// contextForeignActorCode answers, with status 403, a pushed operation
+// recorded as another account's work (contextop.RefusedActor).
+const contextForeignActorCode = "context_foreign_actor"
 
 // contextNoWriteCode answers a write by a principal that may not write to
 // the project's context, or by none, with status 403.

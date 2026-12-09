@@ -8,12 +8,10 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	"github.com/neokapi/neokapi/bowrain/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/bowrain/termslog"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/bowrain/voicelog"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
@@ -81,28 +79,7 @@ func (s *Server) writeVoiceProfile(ctx context.Context, wsID string, w voicewrit
 // voiceLog is the voice read model of a workspace, over the logs the content
 // store holds.
 func (s *Server) voiceLog(wsID string, cs *bstore.PostgresStore) *voicelog.Log {
-	l := &voicelog.Log{WorkspaceID: wsID, Content: cs, Gate: s.workspaceGate(wsID)}
-	if as, ok := s.AuthStore.(*auth.PostgresAuthStore); ok && as.DB() == cs.DB() {
-		l.GateOn = func(q storage.Runner) *termslog.Gate {
-			return reviewGate(&principal.Resolver{Store: as.Bind(q)}, wsID)
-		}
-	}
-	return l
-}
-
-// workspaceGate is the review gate of a workspace: what the principal each
-// stored write's stamp names may do on a project, and on the workspace for a
-// widening.
-func (s *Server) workspaceGate(wsID string) *termslog.Gate {
-	if s.AuthStore == nil {
-		return &termslog.Gate{Unguarded: true}
-	}
-	return reviewGate(s.principals(), wsID)
-}
-
-// reviewGate is the review gate of a workspace over a principal resolver.
-func reviewGate(r *principal.Resolver, wsID string) *termslog.Gate {
-	return &termslog.Gate{Project: r.ProjectPermissions(wsID), Workspace: r.WorkspacePermissions(wsID), Principals: r.PusherPrincipals(wsID)}
+	return &voicelog.Log{WorkspaceID: wsID, Content: cs}
 }
 
 // resetUnmarkedRows rebuilds the terms and voice rows of each workspace whose
@@ -225,13 +202,8 @@ type workspaceVoiceLedger struct {
 
 var _ voicewrite.Projection = (*workspaceVoiceLedger)(nil)
 
-// Projected implements voicewrite.Projection.
-func (l *workspaceVoiceLedger) Projected(ctx context.Context) (bool, error) {
-	if l.log == nil || l.voice == nil {
-		return false, nil
-	}
-	return l.log.Projected(ctx, l.voice.Runner())
-}
+// ReadModel implements voicewrite.Projection.
+func (l *workspaceVoiceLedger) ReadModel() bool { return l.log != nil && l.voice != nil }
 
 // Lock implements voicewrite.Projection.
 func (l *workspaceVoiceLedger) Lock(ctx context.Context) error { return l.voice.Lock(ctx) }

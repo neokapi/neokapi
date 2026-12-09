@@ -2,9 +2,10 @@ import { Badge, Button, Card, Checkbox, Input, Label, Switch } from "@neokapi/ui
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { VoiceProfile, ToneProfile, StyleRules, VoiceExample } from "../voice/types";
-import type { ContextScanDraft, ContextScanFieldEvidence, ContextScanTerm } from "../types/api";
+import type { ContextScanDraft, ContextScanFieldEvidence } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
+import { useProjects } from "../hooks/useProjectApi";
 import { PersonalityTagPicker } from "../voice/PersonalityTagPicker";
 import { ToneSpectrumSelector } from "../voice/ToneSpectrumSelector";
 import { ExamplesEditor } from "../voice/ExamplesEditor";
@@ -23,6 +24,8 @@ import { scanAxes, scanTerms, scanVoice } from "./artefacts";
 import { Loader2, Wand2 } from "../components/icons";
 
 export interface ContextScanReviewProps {
+  /** The scan being reviewed, which Approve applies. */
+  scanId: string;
   draft: ContextScanDraft;
   /** Called with the created profile after a successful approve. */
   onApproved: (profile: VoiceProfile) => void;
@@ -96,6 +99,7 @@ export function ContextScanReview(props: ContextScanReviewProps) {
 }
 
 function ContextScanReviewEditor({
+  scanId,
   draft,
   voice,
   onApproved,
@@ -107,6 +111,10 @@ function ContextScanReviewEditor({
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
   const termLocale = activeWorkspace?.languages?.[0] ?? "en";
+  // The profile and terms are recorded in the workspace's projects, so the
+  // server creates the first project when there is none.
+  const { data: projects } = useProjects();
+  const createsFirstProject = projects !== undefined && projects.length === 0;
 
   // The vocabulary is read by kind rather than by position, so a kind added
   // later cannot quietly become "the terms" here.
@@ -147,27 +155,21 @@ function ContextScanReviewEditor({
     setApproving(true);
     setError(null);
     try {
-      const profile = await api.createVoiceProfile(ws, {
-        name: name.trim(),
-        description,
-        tone,
-        style,
-        examples,
+      const result = await api.approveContextScan(ws, scanId, {
+        profile: { name: name.trim(), description, tone, style, examples },
+        locale: termLocale,
+        // Candidates enter curation as "proposed": the server never creates a
+        // term as preferred or forbidden from a scan.
+        terms: proposedTerms
+          .filter((_, i) => selectedTerms.has(i))
+          .map((term) => ({ term: term.term, domain: term.domain, definition: term.definition })),
       });
-      const terms: ContextScanTerm[] = proposedTerms.filter((_, i) => selectedTerms.has(i));
-      for (const term of terms) {
-        // Candidates enter curation as "proposed": creating a term directly as
-        // preferred/forbidden is a governed transition that requires a
-        // change-set, and the scan must never bypass that workflow.
-        await api.createConcept(ws, {
-          domain: term.domain,
-          definition: term.definition,
-          terms: [{ text: term.term, locale: termLocale, status: "proposed" }],
-        });
-      }
       void queryClient.invalidateQueries({ queryKey: ["voice-profiles", ws] });
       void queryClient.invalidateQueries({ queryKey: ["concepts", ws] });
-      onApproved(profile);
+      if (result.project_created) {
+        void queryClient.invalidateQueries({ queryKey: ["projects", ws] });
+      }
+      onApproved(result.profile);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -177,6 +179,7 @@ function ContextScanReviewEditor({
     api,
     queryClient,
     ws,
+    scanId,
     name,
     description,
     tone,
@@ -370,6 +373,13 @@ function ContextScanReviewEditor({
               ))}
             </ul>
           </Card>
+        )}
+
+        {createsFirstProject && (
+          <p data-testid="context-scan-first-project" className="text-sm text-muted-foreground">
+            This workspace has no project yet. Approving creates its first project, named for the
+            workspace, to hold the profile and the terms.
+          </p>
         )}
 
         {error && (

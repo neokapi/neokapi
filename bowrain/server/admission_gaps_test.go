@@ -5,36 +5,9 @@ package server
 // server's authorization, listed so main stays green while it is open; none
 // is an exemption. runCell holds every listed cell to still failing, so a PR
 // that closes one deletes it here and lowers matrixGapCeiling.
-var matrixGaps = map[string]matrixGap{
-	"L1.keep/unattributed/own-project/local":                {prAdmit, "an empty actor becomes an unnamed person and the keep is established"},
-	"L1.keep/unattributed/workspace/local":                  {prAdmit, "an empty actor becomes an unnamed person and the widening keep is established"},
-	"L2.term/unattributed/own-project/local":                {prAdmit, "a change set with no actor applies as a person's"},
-	"L3.projector/unattributed/own-project/local":           {prAdmit, "the projector writes with no principal and no judgement"},
-	"L4.pull/viewer/own-project/postgres":                   {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
-	"L4.pull/translator/own-project/postgres":               {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
-	"L4.pull/tool-token/own-project/postgres":               {prReaders, "a governed operation the server never judged folds as admitted in the checkout"},
-	"S4.governance/claim-token/own-project/postgres":        {prGovernance, "a claim token may not change the governance document, which is a row outside the log with no suggestion form until governance edits are log operations (#4084)"},
-	"S4.governance/tool-token/own-project/postgres":         {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
-	"S4.governance/tool-token/another-project/postgres":     {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
-	"S12.tighten/translator/own-project/postgres":           {prKinds, "the Loosens heuristic lets any pusher tighten a governed setting"},
-	"S12.tighten/tool-token/own-project/postgres":           {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
-	"S12.tighten/claim-token/own-project/postgres":          {prKinds, "the Loosens heuristic lets any pusher tighten a governed setting, a claim token included"},
-	"S12.loosen/tool-token/own-project/postgres":            {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
-	"S12.loosen/claim-token/own-project/postgres":           {prGovernance, "a claim token may not loosen a governed setting, and recipe settings have no suggestion form until governance edits are log operations (#4084)"},
-	"L1.keep/tool-token/own-project/local":                  {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
-	"L1.keep/tool-token/workspace/local":                    {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
-	"L2.term/tool-token/own-project/local":                  {prAdmit, "the entry point refuses a governed edit its author may not make, where the policy records it as a suggestion"},
-	"S12.loosen/narrowed-token/own-project/postgres":        {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
-	"S12.loosen/translator/own-project/postgres":            {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
-	"S12.tighten/narrowed-token/own-project/postgres":       {prGovernance, "recipe settings are a row outside the log with a route check of its own; they have no suggestion form until governance edits are log operations (#4084)"},
-	"S4.governance/manager/another-project/postgres":        {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
-	"S4.governance/narrowed-token/another-project/postgres": {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
-	"S4.governance/narrowed-token/own-project/postgres":     {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
-	"S4.governance/translator/another-project/postgres":     {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
-	"S4.governance/translator/own-project/postgres":         {prGovernance, "the governance document is a row outside the log with a route check of its own; it has no suggestion form until governance edits are log operations (#4084)"},
-}
+var matrixGaps = map[string]matrixGap{}
 
 // matrixGapCeiling is the size of matrixGaps. It only falls
 // (TestAdmissionMatrix_GapListOnlyShrinks): raising it lists a failing cell
 // instead of fixing it, which is a loosened check.
-const matrixGapCeiling = 26
+const matrixGapCeiling = 0

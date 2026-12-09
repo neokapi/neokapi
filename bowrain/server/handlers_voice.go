@@ -455,7 +455,7 @@ func (s *Server) HandleUpdateVoiceProfile(c *echo.Context) error {
 	ctx := c.Request().Context()
 	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
 	if err != nil {
-		return refuseGone(c, "voice profile")
+		return s.refuseMovedOrGone(c, c.Param("id"))
 	}
 	if !profileInRequestWorkspace(c, profile) {
 		return apiErr(c, http.StatusNotFound, "voice profile not found")
@@ -516,7 +516,7 @@ func (s *Server) HandleDeleteVoiceProfile(c *echo.Context) error {
 	ctx := c.Request().Context()
 	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return s.refuseMovedOrGone(c, c.Param("id"))
 	}
 	if !profileInRequestWorkspace(c, profile) {
 		return apiErr(c, http.StatusNotFound, "voice profile not found")

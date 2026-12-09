@@ -147,12 +147,26 @@ Two kinds of write touch them, and only one edits a file a person wrote:
   refreshed whenever the rules in force change. A context call that writes a
   rule into a store, removes one, or keeps or drops a note (a keep, a drop, a
   choice, a widening, a reset, settling) refreshes when it ends. A review round
-  refreshes once at its end, and `kapi context sync`, `kapi store import` and
-  `kapi up` refresh after they run. Kapi Desktop's decisions go through the
-  same host calls, and a voice saved there refreshes too. A refresh that finds
-  the old section names the files that hold it and the command that moves it.
-  A project with neither was set up without rules files, and no refresh
-  creates them.
+  refreshes once at its end, and `kapi context sync` and `kapi up` refresh
+  after they run. `kapi store import` refreshes when it read a source or bound
+  a voice, and an import that read nothing leaves the files as they are. Kapi
+  Desktop's decisions go through the same host calls, and a voice saved there
+  refreshes too. A refresh that finds the old section names the files that
+  hold it and the command that moves it. A project with neither was set up
+  without rules files, and no refresh creates them.
+- A checkout that has not read the project's context is not refreshed. Its
+  stores hold no concept, voice profile or recorded decision, and its log no
+  context operation, as in a fresh clone before `kapi context sync`. Content
+  memory does not count: it states no rule, and `kapi up` fills it from the
+  committed translations alone. Such a checkout's answer would state none of
+  the rules the committed files carry, so a refresh there would delete every
+  folder's file (`App.holdsProjectContext`).
+- A folder's file that no folder calls for any more is deleted only when the
+  checkout's context is known to be complete (`App.contextComplete`): the
+  project keeps its context on this machine, or the last sync reached the
+  backend without an error and left nothing to pull. Otherwise the file stays,
+  and the result names it as possibly stale (`maybe_stale`), with a warning
+  to run `kapi context sync`.
 
 The split keeps an unattended run, such as a nightly `kapi context sync` in
 CI, inside the files kapi owns: the run can be checked by path, and a

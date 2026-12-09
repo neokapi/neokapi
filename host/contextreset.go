@@ -110,6 +110,8 @@ func (a *App) ResetContext(ctx context.Context, req ContextResetRequest) (Contex
 	if err != nil {
 		return ContextResetResult{}, err
 	}
+	// The writes this records are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
 	out, err := s.resetPlan(ctx, req.Before)
 	if err != nil {
 		return ContextResetResult{}, err

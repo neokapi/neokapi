@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
@@ -171,7 +172,7 @@ func TestChangesJSON_AnswersARefusalAsAResult(t *testing.T) {
 		{name: "options with a field they do not take", call: apply, req: set, opts: string(callOptions(t, recipe, map[string]any{"projects": "x"})), code: change.CodeInvalid},
 		{name: "a change set that does not decode", call: apply, req: `{"ops":[{"op":"set_content","at":{"doc":"docs/app.json","block":"greeting"}}]}`, opts: project, code: change.CodeInvalid, pointer: "/ops/0"},
 		{name: "a change set that lists no operations", call: apply, req: `{"note":"nothing"}`, opts: project, code: change.CodeInvalid, pointer: "/ops"},
-		{name: "a tool as the actor", call: apply, req: set, opts: string(callOptions(t, recipe, map[string]any{"actor": map[string]any{"kind": "tool", "name": "x"}})), code: change.CodeInvalid, pointer: "/actor/kind"},
+		{name: "an actor of no kind kapi knows", call: apply, req: set, opts: string(callOptions(t, recipe, map[string]any{"actor": map[string]any{"kind": "robot", "name": "x"}})), code: change.CodeInvalid, pointer: "/actor/kind"},
 		{name: "an empty describe request", call: describe, req: `{}`, opts: project, code: change.CodeInvalid},
 	}
 	before := readFile(t, recipe, "docs/app.json")
@@ -231,9 +232,34 @@ func TestChangesJSON_SendsAsTheActorTheCallNames(t *testing.T) {
 	out, err = a.ApplyChangesJSON(ctx, "browser", asJSON(t, term), callOptions(t, recipe, agent))
 	require.NoError(t, err)
 	res = resultJSON(t, out)
-	require.Equal(t, change.SetRefused, res.Status, "%s", out)
-	require.NotNil(t, res.Ops[0].Error)
-	assert.Equal(t, change.CodeNotPermitted, res.Ops[0].Error.Code, "writing a term is a person's")
+	require.Equal(t, change.SetApplied, res.Status, "%s", out)
+	log, err := a.ContextOperations(ctx, ContextLogRequest{Project: recipe})
+	require.NoError(t, err)
+	var edit *ContextOperation
+	for i, op := range log.Operations {
+		if op.Kind == contextop.KindEdit {
+			edit = &log.Operations[i]
+		}
+	}
+	require.NotNil(t, edit, "the agent's term is recorded")
+	assert.Equal(t, contextop.ActorAgent, edit.Actor.Kind)
+	assert.Equal(t, contextop.StatusSuggested, edit.Status, "writing a term is a person's: the agent's stands as a suggestion")
+
+	tool := map[string]any{"actor": map[string]any{"kind": "tool", "name": "importer"}}
+	term = map[string]any{"ops": []any{map[string]any{"op": "term", "action": "upsert", "term": "logbook", "locale": "en"}}}
+	out, err = a.ApplyChangesJSON(ctx, "browser", asJSON(t, term), callOptions(t, recipe, tool))
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, resultJSON(t, out).Status, "%s", out)
+	log, err = a.ContextOperations(ctx, ContextLogRequest{Project: recipe})
+	require.NoError(t, err)
+	var toolEdit *ContextOperation
+	for i, op := range log.Operations {
+		if op.Kind == contextop.KindEdit && op.Actor.Kind == contextop.ActorTool {
+			toolEdit = &log.Operations[i]
+		}
+	}
+	require.NotNil(t, toolEdit, "the tool's term is recorded")
+	assert.Equal(t, contextop.StatusSuggested, toolEdit.Status, "a tool's term stands as a suggestion a person keeps")
 }
 
 // TestChangesJSON_ResolvesTheProjectTheCallNames pins where a call acts: in

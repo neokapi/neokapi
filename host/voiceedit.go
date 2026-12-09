@@ -269,6 +269,8 @@ func (a *App) recordVoiceWrite(
 	if err != nil {
 		return "", err
 	}
+	// The writes this records are admitted as the same actor.
+	ctx = contextop.WithActor(ctx, actor)
 	text := "voice profile " + edit.Profile + " " + what
 	if phrase := voiceEditPhrase(edit); phrase != "" {
 		text += ": " + phrase

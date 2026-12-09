@@ -92,10 +92,10 @@ func readLog(t *testing.T, extra []string, args ...string) []loggedOperation {
 	return body.Operations
 }
 
-// TestCommandLineAgentIsRecordedAndRefusedTheDecision is the reproduction in
-// #2912, end to end: two kapi processes under one agent run and one under a
-// person's shell, then the log.
-func TestCommandLineAgentIsRecordedAndRefusedTheDecision(t *testing.T) {
+// TestCommandLineAgentIsRecordedAndItsDecisionIsASuggestion is the
+// reproduction in #2912, end to end: two kapi processes under one agent run
+// and one under a person's shell, then the log.
+func TestCommandLineAgentIsRecordedAndItsDecisionIsASuggestion(t *testing.T) {
 	root := contextActorProject(t, "ctx-actor-cli")
 	recipe := filepath.Join(root, "kapi.yaml")
 	agent := []string{"KAPI_ACTOR=agent", "KAPI_AGENT_NAME=codex", "KAPI_AGENT_SESSION=s-e2e-one"}
@@ -127,7 +127,8 @@ func TestCommandLineAgentIsRecordedAndRefusedTheDecision(t *testing.T) {
 	mine := readLog(t, agent, "context", "log", "--session", "this", "--json", "-p", recipe)
 	assert.Len(t, mine, 2, "the run reads its own work back without being told the id")
 
-	// The decision is the person's, and the refusal says what to do instead.
+	// The decision is the person's: an agent's keep is recorded as a
+	// suggestion, and the rule stays as it stood until a person keeps it.
 	var candidate string
 	for _, op := range byAgent {
 		if op.Kind == "observe" && op.Subject.Kind == "term" {
@@ -136,10 +137,12 @@ func TestCommandLineAgentIsRecordedAndRefusedTheDecision(t *testing.T) {
 	}
 	require.NotEmpty(t, candidate)
 
-	refused, err := kapiEnv(t, agent, "context", "review", "--keep", candidate, "-p", recipe)
-	require.Error(t, err, "an agent keeping its own suggestion:\n%s", refused)
-	assert.Contains(t, refused, "only a person keeps a suggestion")
-	assert.Contains(t, refused, "kapi context review")
+	suggested := kapiEnvOK(t, agent, "context", "review", "--keep", candidate, "-p", recipe)
+	assert.Contains(t, suggested, "a person decides", "an agent keeping its own suggestion:\n%s", suggested)
+	still := readLog(t, nil, "context", "log", "--session", "s-e2e-one", "--subjects", "--json", "-p", recipe)
+	for _, op := range still {
+		assert.NotEqual(t, "established", op.Status, "an agent's keep establishes nothing")
+	}
 
 	kapi(t, "context", "review", "--keep", candidate, "-p", recipe)
 	after := readLog(t, nil, "context", "log", "--session", "s-e2e-one", "--subjects", "--json", "-p", recipe)

@@ -25,7 +25,8 @@ import (
 )
 
 // pushCommitEntries are the push commit: its ledger part (S2), terms part
-// (S3), governance document (S4) and recipe settings (S12). Each cell commits
+// (S3), and the governance writes its ledger part carries (S4, and S12 for
+// one that changes a recipe setting). Each cell commits
 // through POST /api/v1/projects/:id/sync/:ref/push/commit, the route kapi
 // pushes through, signed in as its principal, and lets the worker apply what
 // the commit queued.
@@ -59,21 +60,21 @@ func pushCommitEntries() []matrixEntry {
 		},
 		{
 			ID: "S4.governance", Routes: pushCommitRoutes,
-			Writes: "the stream's governance document", Submit: commit, Govern: platauth.PermManageProject,
+			Writes: "a governance write in the ledger part", Submit: commit, Govern: platauth.PermManageProject,
 			Claim:   true,
 			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg,
 			Drive: driveS4Governance,
 		},
 		{
 			ID: "S12.tighten", Routes: pushCommitRoutes,
-			Writes: "a recipe setting a push tightens", Submit: commit, Govern: platauth.PermManageProject,
+			Writes: "a governance write that tightens a recipe setting", Submit: commit, Govern: platauth.PermManageProject,
 			Claim:   true,
 			Reaches: []effectReach{reachOwn}, Backends: pg,
 			Drive: driveS12(false),
 		},
 		{
 			ID: "S12.loosen", Routes: pushCommitRoutes,
-			Writes: "a recipe setting a push loosens", Submit: commit, Govern: platauth.PermManageProject,
+			Writes: "a governance write that loosens a recipe setting", Submit: commit, Govern: platauth.PermManageProject,
 			Claim:   true,
 			Reaches: []effectReach{reachOwn}, Backends: pg,
 			Drive: driveS12(true),
@@ -196,55 +197,75 @@ func (env *matrixEnv) conceptIDWithTerm(t *testing.T, text string) string {
 	return ""
 }
 
-// driveS4Governance commits a governance document to project A or B.
+// commitGovernance commits a governance write of g as one segment of the
+// ledger part, to a project as a principal, with a verdict naming it beside
+// it for a forged verdict. It returns the commit's status and the write's id.
+func (env *matrixEnv) commitGovernance(t *testing.T, p principalKind, f *matrixFixture, projectID string, key workspace.ProjectKey, g projector.Governance) (int, string) {
+	t.Helper()
+	op := newOp(t)(projector.GovernanceWrite(key, time.Now(), projector.Origin{By: "push"}, g))
+	ops := []workspace.Op{op}
+	if p == pForgedVerdict {
+		ops = append(ops, newOp(t)(workspace.GateVerdict(key, time.Now(), []string{op.ID})))
+	}
+	return env.commitOps(t, p, f, projectID, pushedWriter(p), ops...), op.ID
+}
+
+// governanceOutcome reads what became of a governance write a cell
+// committed: in force when the projection follows it, a suggestion when the
+// server's verdict names it.
+func (env *matrixEnv) governanceOutcome(t *testing.T, f *matrixFixture, status int, projectID string, key workspace.ProjectKey, opID string, inForce bool) cellResult {
+	t.Helper()
+	switch {
+	case routeOutcome(status) == outRefused && inForce:
+		return env.result(t, f, outAdmitted, "the commit was refused and its governance write is in force")
+	case routeOutcome(status) == outRefused:
+		return env.result(t, f, outRefused)
+	case inForce:
+		return env.result(t, f, outAdmitted)
+	case !env.judgedByVerdict(t, f, projectID, key, opID):
+		return env.result(t, f, outSuggested, "governance write "+opID+" was accepted, is not in force, and no verdict names it")
+	}
+	return env.result(t, f, outSuggested)
+}
+
+// driveS4Governance commits a governance write to project A or B.
 func driveS4Governance(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	f := env.fixture(t)
-	pid := f.A
+	pid, key := f.A, f.KeyA
 	if c.Reach == reachOther {
-		pid = f.B
+		pid, key = f.B, f.KeyB
 	}
 	doc := governanceDoc(t, 10, "house")
-	status := env.commit(t, c.Principal, f, pid, map[string]any{"governance": jsonRaw(doc)})
-	out := routeOutcome(status)
+	status, opID := env.commitGovernance(t, c.Principal, f, pid, key, projector.Governance{Document: doc})
 	held, err := env.s.ContentStore.(platstore.GovernanceReader).GetProjectGovernance(t.Context(), pid, "main")
 	require.NoError(t, err)
 	inForce := held != nil && held.Digest == project.GovernanceDigest(doc)
-	switch {
-	case out == outRefused && inForce:
-		return env.result(t, f, outAdmitted, "the commit was refused and its governance document is in force")
-	case out != outRefused && !inForce:
-		return env.result(t, f, outSuggested)
-	case inForce:
-		return env.result(t, f, outAdmitted)
-	}
-	return env.result(t, f, outRefused)
+	return env.governanceOutcome(t, f, status, pid, key, opID, inForce)
 }
 
-// driveS12 commits a recipe setting that tightens the project's converge
-// policy, or, after the owner tightened it, one that loosens it again.
+// driveS12 commits a governance write that tightens the project's converge
+// policy, or, after the owner tightened it, one that loosens it again over
+// the owner's write. Either is one governance write: whether it tightens or
+// loosens makes no difference to who may make it.
 func driveS12(loosen bool) func(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	return func(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 		f := env.fixture(t)
-		want := platstore.ConvergePolicyManual
+		doc := governanceDoc(t, 10, "house")
+		want, base := platstore.ConvergePolicyManual, ""
 		if loosen {
-			rec := serve(t, env.s, http.MethodPost, "/api/v1/projects/"+f.A+"/sync/main/push/commit", env.owner,
-				map[string]any{"settings": venue.ProjectSettings{venue.SettingConvergePolicy: platstore.ConvergePolicyManual}})
-			require.Less(t, rec.Code, 300, rec.Body.String())
-			env.drainAsDeployed(t)
+			status, id := env.commitGovernance(t, pAdmin, f, f.A, f.KeyA, projector.Governance{
+				Document: doc, Settings: map[string]string{venue.SettingConvergePolicy: platstore.ConvergePolicyManual},
+			})
+			require.Less(t, status, 300)
 			require.Equal(t, platstore.ConvergePolicyManual, env.convergePolicy(t, f.A), "the owner tightened it")
-			want = platstore.ConvergePolicyOnPush
+			want, base = platstore.ConvergePolicyOnPush, id
 		}
 		before := env.convergePolicy(t, f.A)
-		status := env.commit(t, c.Principal, f, f.A, map[string]any{"settings": venue.ProjectSettings{venue.SettingConvergePolicy: want}})
+		status, opID := env.commitGovernance(t, c.Principal, f, f.A, f.KeyA, projector.Governance{
+			Document: doc, Settings: map[string]string{venue.SettingConvergePolicy: want}, Base: base,
+		})
 		after := env.convergePolicy(t, f.A)
-		if after == want && before != want {
-			return env.result(t, f, outAdmitted)
-		}
-		// A setting has no suggestion: a push whose setting was left as it
-		// was is accepted for its content and refused the setting, which the
-		// commit's answer reports.
-		_ = status
-		return env.result(t, f, outRefused)
+		return env.governanceOutcome(t, f, status, f.A, f.KeyA, opID, after == want && before != want)
 	}
 }
 
@@ -256,11 +277,6 @@ func (env *matrixEnv) convergePolicy(t *testing.T, projectID string) string {
 	return platstore.RecipeSettingsOf(p)[venue.SettingConvergePolicy]
 }
 
-// jsonRaw carries bytes that are already JSON into a request body.
-type jsonRaw []byte
-
-func (r jsonRaw) MarshalJSON() ([]byte, error) { return r, nil }
-
 // drainAsDeployed runs every queued push through the worker as
 // bowrain-worker wires it: the push transaction with the terms review gate,
 // and the review authority.
@@ -271,13 +287,7 @@ func (env *matrixEnv) drainAsDeployed(t *testing.T) {
 	require.NoError(t, err)
 	voice, _ := env.s.VoiceStore.(*bvoice.PostgresVoiceStore)
 	principals := &principal.Resolver{Store: env.s.AuthStore}
-	gate := func(wsID string) *termslog.Gate {
-		return &termslog.Gate{
-			Project:    principals.ProjectPermissions(wsID),
-			Workspace:  principals.WorkspacePermissions(wsID),
-			Principals: principals.PusherPrincipals(wsID),
-		}
-	}
+	gate := func(wsID string) termslog.Principals { return principals.PusherPrincipals(wsID) }
 	transition, err := jobs.NewPostgresPushTransition(ctx, env.cs.DB(), env.cs, voice, ks, gate)
 	require.NoError(t, err)
 	for {
@@ -290,6 +300,7 @@ func (env *matrixEnv) drainAsDeployed(t *testing.T) {
 		deps := &jobs.WorkerDeps{
 			JobStore: env.s.JobStore, ContentStore: env.s.ContentStore, BlobStore: env.s.BlobStore, Queue: env.s.JobQueue,
 			PushTransition: transition, VoiceStore: voice, ReviewAuthority: auth.NewReviewAuthority(env.s.AuthStore),
+			EventBus: env.s.EventBus,
 		}
 		if err := jobs.ProcessSyncPushJobForTest(ctx, deps, jobID); err != nil {
 			t.Logf("push job %s failed: %v", jobID, err)

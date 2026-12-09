@@ -152,3 +152,29 @@ func TestAnObjectLargerThanOneRequestIsRefused(t *testing.T) {
 	assert.Contains(t, err.Error(), "is 40 MiB, and one push to Bowrain carries at most 37 MiB per object")
 	assert.Zero(t, hits.Load())
 }
+
+// A server older than the admitted markers refuses the judged/ directory as
+// it refuses any directory it does not know. The remote answers that it
+// serves no markers, so a pull from it goes on as before; any other refusal
+// of judged/ stays an error.
+func TestAServerWithoutMarkersServesNoJudgements(t *testing.T) {
+	answer := func(status int, body string) workspace.Remote {
+		hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(hs.Close)
+		r, err := New(Options{URL: hs.URL + "/ws/prj", Token: "t"})
+		require.NoError(t, err)
+		return r
+	}
+	_, err := answer(http.StatusBadRequest, `{"error":"dir must be one of log/, blobs/, checkpoints/","code":"invalid_name"}`).List(t.Context(), workspace.RemoteJudgedDir)
+	require.ErrorIs(t, err, workspace.ErrNoJudgements)
+
+	_, err = answer(http.StatusForbidden, `{"error":"no","code":"outside_reach"}`).List(t.Context(), workspace.RemoteJudgedDir)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, workspace.ErrNoJudgements)
+	_, err = answer(http.StatusBadRequest, `{"error":"dir must be one of log/, blobs/, checkpoints/","code":"invalid_name"}`).List(t.Context(), workspace.RemoteLogDir)
+	require.NotErrorIs(t, err, workspace.ErrNoJudgements)
+}

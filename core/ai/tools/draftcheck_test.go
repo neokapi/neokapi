@@ -5,6 +5,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // listCapRow is the source of the ListCapRow component as the JSX reader
@@ -23,30 +24,39 @@ func listCapRow() []model.Run {
 
 // listCapRowLeak is the reply that was stored for ListCapRow in Norwegian: the
 // translation, the model checking its tags aloud, and the translation again.
-const listCapRowLeak = "Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/>\n\n" +
+const listCapRowLeak = "Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/>\n\n" +
 	"Wait, let me re-check the tags carefully.\n\n" +
-	"Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/>"
+	"Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/>"
 
 func TestValidateDraft_Coded(t *testing.T) {
 	src := listCapRow()
-	source := model.RunsPlaceholderText(src)
+	source, codes := model.RunsModelText(src)
+	require.Equal(t, "Showing first <x id=\"p1\"/> of <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/>", source,
+		"the model is shown plain ids")
 	check := func(reply string) error {
-		return validateDraft("nb", source, reply, src, model.ParseRunsPlaceholderText(reply, src))
+		return validateDraft("nb", source, reply, src, codes.ParseRuns(reply, src), codes)
 	}
 
-	assert.NoError(t, check("Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/>"))
-	assert.NoError(t, check("<x id=\"3/\"/>: viser <x id=\"1/\"/> av <x id=\"2/\"/>. <x id=\"4/\"/>"),
+	assert.NoError(t, check("Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/>"))
+	assert.NoError(t, check("<x id=\"p3\"/>: viser <x id=\"p1\"/> av <x id=\"p2\"/>. <x id=\"p4\"/>"),
 		"a translation may reorder the placeholders")
 
 	for name, reply := range map[string]string{
 		"the stored leak":                 listCapRowLeak,
-		"duplicated on one line":          "Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/> <x id=\"4/\"/>",
-		"dropped placeholder":             "Viser de første <x id=\"1/\"/> av <x id=\"2/\"/>. <x id=\"4/\"/>",
-		"invented tag":                    "Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/> <x id=\"9/\"/>",
-		"remark on one line, tags intact": "Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/> (I need to keep the tags)",
+		"duplicated on one line":          "Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/> <x id=\"p4\"/>",
+		"dropped placeholder":             "Viser de første <x id=\"p1\"/> av <x id=\"p2\"/>. <x id=\"p4\"/>",
+		"invented tag":                    "Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/> <x id=\"p9\"/>",
+		"the source's own ids":            "Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/>",
+		"remark on one line, tags intact": "Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/> (I need to keep the tags)",
 	} {
-		assert.Error(t, check(reply), name)
+		require.Error(t, check(reply), name)
 	}
+
+	err := check("Viser de første <x id=\"p1\"/> av <x id=\"p2\"/>. <x id=\"p4\"/> <x id=\"p9\"/>")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `<x id="p3"/> dropped 1×`, "the reason names codes as the model was shown them")
+	assert.Contains(t, err.Error(), `<x id="p9"/> added 1×`)
+	assert.NotContains(t, err.Error(), `3/`)
 }
 
 func TestValidateDraft_Plain(t *testing.T) {
@@ -72,7 +82,7 @@ func TestValidateDraft_Plain(t *testing.T) {
 		{"far too long", "nb", "OK", "OK, dette er en mye lengre tekst enn kilden noen gang var", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateDraft(model.LocaleID(tc.locale), tc.source, tc.reply, nil, nil)
+			err := validateDraft(model.LocaleID(tc.locale), tc.source, tc.reply, nil, nil, model.ModelCodes{})
 			if tc.ok {
 				assert.NoError(t, err)
 			} else {

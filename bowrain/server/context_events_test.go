@@ -1,11 +1,12 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,11 +29,12 @@ func contextEventsServer(t *testing.T) (*Server, string, string) {
 	t.Helper()
 	srv, token := newTestServer(t)
 	db := auditTestDB(t, srv)
-	srv.AuditLogger = bevent.NewAuditLogger(db, srv.EventBus)
-	t.Cleanup(srv.AuditLogger.Close)
 	srv.ActivityStore = bstore.NewActivityStore(db)
-	recorder := bevent.NewActivityRecorder(srv.ActivityStore, srv.EventBus)
-	t.Cleanup(recorder.Close)
+	c := &contextConsumers{srv: srv, db: db}
+	c.start()
+	t.Cleanup(c.stop)
+	contextFeeds.Store(srv, c)
+	t.Cleanup(func() { contextFeeds.Delete(srv) })
 	vs, err := voicepg.NewPostgresVoiceStore(pgtest.NewTestDB(t))
 	require.NoError(t, err)
 	srv.VoiceStore = vs
@@ -41,47 +43,83 @@ func contextEventsServer(t *testing.T) (*Server, string, string) {
 	return srv, hs.URL, token
 }
 
-// contextAudit waits for the audit entry of type evType about resourceID and
-// returns it with its data decoded.
+// contextConsumers are the audit logger and the activity recorder a context
+// events test reads from. drain returns once both have handled every event
+// published so far, because the channel bus returns from Unsubscribe only
+// then, and starts them again for the events still to come. A test reads
+// after drain rather than polling against a deadline: under the full suite
+// the consumers share one database with every other test, and a poll that
+// gave up after a few seconds failed while the handler was still writing.
+type contextConsumers struct {
+	srv      *Server
+	db       *sql.DB
+	recorder *bevent.ActivityRecorder
+}
+
+// contextFeeds holds each context events server's consumers.
+var contextFeeds sync.Map
+
+func (c *contextConsumers) start() {
+	c.srv.AuditLogger = bevent.NewAuditLogger(c.db, c.srv.EventBus)
+	c.recorder = bevent.NewActivityRecorder(c.srv.ActivityStore, c.srv.EventBus)
+}
+
+func (c *contextConsumers) stop() {
+	c.recorder.Close()
+	c.srv.AuditLogger.Close()
+}
+
+func (c *contextConsumers) drain() {
+	c.stop()
+	c.start()
+}
+
+// drainContext returns once srv's audit logger and activity recorder have
+// handled every event published so far.
+func drainContext(t *testing.T, srv *Server) {
+	t.Helper()
+	c, ok := contextFeeds.Load(srv)
+	require.True(t, ok, "the server was not made by contextEventsServer")
+	c.(*contextConsumers).drain()
+}
+
+// contextAudit returns the audit entry of type evType about resourceID, once
+// every event published so far is handled, with its data decoded.
 func contextAudit(t *testing.T, srv *Server, evType platev.EventType, resourceID string) (bevent.AuditEntry, map[string]string) {
 	t.Helper()
+	drainContext(t, srv)
 	var found bevent.AuditEntry
-	require.Eventually(t, func() bool {
-		entries, err := srv.AuditLogger.QueryAuditLog(t.Context(), bevent.AuditQuery{WorkspaceID: "test-ws", EventType: string(evType), Limit: 100})
-		if err != nil {
-			return false
+	entries, err := srv.AuditLogger.QueryAuditLog(t.Context(), bevent.AuditQuery{WorkspaceID: "test-ws", EventType: string(evType), Limit: 100})
+	require.NoError(t, err)
+	held := false
+	for _, e := range entries {
+		if e.EventType == string(evType) && e.ResourceID == resourceID {
+			found, held = e, true
+			break
 		}
-		for _, e := range entries {
-			if e.EventType == string(evType) && e.ResourceID == resourceID {
-				found = e
-				return true
-			}
-		}
-		return false
-	}, 5*time.Second, 20*time.Millisecond, "no %s audit entry about %s", evType, resourceID)
+	}
+	require.True(t, held, "no %s audit entry about %s", evType, resourceID)
 	data := map[string]string{}
 	require.NoError(t, json.Unmarshal([]byte(found.Data), &data))
 	return found, data
 }
 
-// contextActivity waits for the context_change activity row about entityID
-// in workspace "test".
+// contextActivity returns the context_change activity row about entityID in
+// workspace "test", once every event published so far is handled.
 func contextActivity(t *testing.T, srv *Server, entityID string) bstore.Activity {
 	t.Helper()
+	drainContext(t, srv)
 	var found bstore.Activity
-	require.Eventually(t, func() bool {
-		res, err := srv.ActivityStore.List(t.Context(), bstore.ActivityQuery{WorkspaceID: "test", Type: string(bstore.ActivityContextChanged), Limit: 100})
-		if err != nil {
-			return false
+	res, err := srv.ActivityStore.List(t.Context(), bstore.ActivityQuery{WorkspaceID: "test", Type: string(bstore.ActivityContextChanged), Limit: 100})
+	require.NoError(t, err)
+	held := false
+	for _, a := range res.Activities {
+		if a.EntityID == entityID {
+			found, held = a, true
+			break
 		}
-		for _, a := range res.Activities {
-			if a.EntityID == entityID {
-				found = a
-				return true
-			}
-		}
-		return false
-	}, 5*time.Second, 20*time.Millisecond, "no context activity about %s", entityID)
+	}
+	require.True(t, held, "no context activity about %s", entityID)
 	assert.Equal(t, bstore.FeedKindContextChange, found.Kind)
 	return found
 }
@@ -252,20 +290,17 @@ func TestContextEvents_VoiceDecisionsAreRecorded_Postgres(t *testing.T) {
 			assert.Equal(t, tc.op, data["operation"])
 			assert.Equal(t, tc.item, data["item_id"])
 
+			drainContext(t, srv)
 			var found *bstore.Activity
-			require.Eventually(t, func() bool {
-				res, err := srv.ActivityStore.List(t.Context(), bstore.ActivityQuery{WorkspaceID: "test", Type: string(bstore.ActivityContextChanged), Limit: 100})
-				if err != nil {
-					return false
+			res, err := srv.ActivityStore.List(t.Context(), bstore.ActivityQuery{WorkspaceID: "test", Type: string(bstore.ActivityContextChanged), Limit: 100})
+			require.NoError(t, err)
+			for i, a := range res.Activities {
+				if a.EntityID == tc.item && a.Summary == tc.summary {
+					found = &res.Activities[i]
+					break
 				}
-				for i, a := range res.Activities {
-					if a.EntityID == tc.item && a.Summary == tc.summary {
-						found = &res.Activities[i]
-						return true
-					}
-				}
-				return false
-			}, 5*time.Second, 20*time.Millisecond)
+			}
+			require.NotNil(t, found, "no %q activity about %s", tc.summary, tc.item)
 			assert.Empty(t, found.ProjectID, "a voice profile belongs to the workspace")
 			assert.Equal(t, tc.kind, found.EntityType)
 			assert.Equal(t, bstore.FeedKindContextChange, found.Kind)

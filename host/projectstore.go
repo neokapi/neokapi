@@ -45,6 +45,9 @@ type projectStores struct {
 	// keyed holds the writer of each project store opened by workspace key
 	// alone, for a project with no checkout on this machine (ProjectorFor).
 	keyed map[workspace.ProjectKey]*projector.Projector
+	// admitted is the workspace's log as a checkout writes to it, every
+	// append admitted (AdmittedLog).
+	admitted func(*workspace.Workspace) *AdmittedLog
 
 	// root is the workspace directory this App was told to use. Empty means the
 	// machine account's default, resolved on first use so a test that sets
@@ -82,6 +85,7 @@ func (a *App) ensureProjectStores() *projectStores {
 			projectors: map[string]*projector.Projector{},
 			bound:      map[string]boundProject{},
 			keyed:      map[workspace.ProjectKey]*projector.Projector{},
+			admitted:   a.AdmittedLog,
 			ws:         map[string]*workspace.Workspace{},
 			wsErr:      map[string]error{},
 			keptKeys:   map[string]*keptDocKeys{},
@@ -277,7 +281,7 @@ func (s *projectStores) bindProjector(ctx context.Context, abs string, db *proje
 	var log projector.Log
 	bound, ok := s.bound[abs]
 	if ok && bound.ws != nil && !bound.ws.Describe().ReadOnly {
-		log = bound.ws
+		log = s.admitted(bound.ws)
 	}
 	p, err := projector.ForProject(log, bound.key, db)
 	if err != nil {
@@ -415,7 +419,7 @@ func (a *App) ProjectorFor(ctx context.Context, key workspace.ProjectKey) (*proj
 	}
 	var log projector.Log
 	if !ws.Describe().ReadOnly {
-		log = ws
+		log = s.admitted(ws)
 	}
 	p, err := projector.New(log, key, st)
 	if err != nil {

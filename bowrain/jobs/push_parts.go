@@ -49,7 +49,7 @@ func (l pushLedger) empty() bool { return len(l.Objects) == 0 }
 
 // applyPushLedger stores the ledger objects and binds the project's context
 // on tx.
-func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, l pushLedger) (*venue.PushLedgerOutcome, error) {
+func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor string, people admission.People, l pushLedger) (*venue.PushLedgerOutcome, error) {
 	if l.empty() {
 		return nil, nil
 	}
@@ -76,9 +76,11 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	var ops []workspace.Op
 	for _, obj := range l.Objects {
 		// The commit handler refuses a segment under the server's writer
-		// name; one that reaches the worker anyway is refused here too.
-		if strings.HasPrefix(obj.Name, workspace.RemoteLogDir) && workspace.SegmentWriter(obj.Name) == store.ServerWriter {
-			return nil, fmt.Errorf("segment %s is named under writer %s, which only the server writes under", obj.Name, store.ServerWriter)
+		// name and an admitted marker; one that reaches the worker anyway is
+		// refused here too.
+		if strings.HasPrefix(obj.Name, workspace.RemoteJudgedDir) ||
+			strings.HasPrefix(obj.Name, workspace.RemoteLogDir) && workspace.SegmentWriter(obj.Name) == store.ServerWriter {
+			return nil, fmt.Errorf("%s is named under writer %s, which only the server writes under", obj.Name, store.ServerWriter)
 		}
 		held, err := tx.ContextTx().GetContextObject(ctx, projectID, obj.Name)
 		switch {
@@ -107,7 +109,7 @@ func applyPushLedger(ctx context.Context, tx store.PushApplier, projectID, actor
 	// for the request that committed the push, and records the judgement on
 	// the push's transaction.
 	if _, err := admission.Admit(ctx, tx.ContextTx(), p, admission.Project{ID: projectID, Key: key},
-		admission.Batch{Ops: ops, Objects: batch, Pushed: true}); err != nil {
+		admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: people}); err != nil {
 		if exists, ok := errors.AsType[*store.ContextObjectExistsError](err); ok {
 			return nil, fmt.Errorf("the project already holds context object %s with other bytes", exists.Name)
 		}

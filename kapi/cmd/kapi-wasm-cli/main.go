@@ -35,6 +35,7 @@ import (
 	"sync"
 
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/version"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/config"
@@ -44,7 +45,14 @@ import (
 	"syscall/js"
 )
 
-var app = &cli.App{}
+var app = func() *cli.App {
+	a := &cli.App{}
+	// The page's engine belongs to the person reading it: there is no
+	// version-control identity or machine account to name them by, so the
+	// engine names them, and what they decide takes effect.
+	a.ActAs(contextop.Actor{Kind: contextop.ActorPerson, Name: "you"})
+	return a
+}()
 
 // engineMu orders the entry points that act on the App: a command (kapiRun,
 // a completion included), a change call (kapiRead, kapiApply, kapiDescribe)

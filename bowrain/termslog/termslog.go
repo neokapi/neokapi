@@ -56,15 +56,6 @@ import (
 // (workspace.SegmentName), as the server's other writes to the log are.
 const Writer = platstore.ServerWriter
 
-// Permissions resolves what the principal a stored write's stamp names may
-// do on a project: bowrain/principal's Resolver.ProjectPermissions.
-type Permissions func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error)
-
-// WorkspacePermissions resolves what the principal a stored write's stamp
-// names may do with an effect on the whole workspace: bowrain/principal's
-// Resolver.WorkspacePermissions.
-type WorkspacePermissions func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error)
-
 // Log records terms writes in the logs of one workspace's projects, held in
 // the content store's database, and keeps the workspace's terms rows as what
 // those logs fold to.
@@ -80,17 +71,12 @@ type Log struct {
 	// write's transaction: for a terms store on another database than
 	// Content's.
 	Pool storage.Runner
-	// Permissions resolves the members' permissions for the review gate.
-	Permissions Permissions
 	// Principals resolves the principal a write's stamp names, which
 	// admission judges the write by when the context carries none of its
 	// own. Nil resolves a member to no permissions.
 	Principals Principals
 	// Writer is who writes when the context names nobody (WithWriter).
 	Writer platstore.Pusher
-	// WorkspacePermissions resolves a member's permissions on the workspace,
-	// which a widening needs.
-	WorkspacePermissions WorkspacePermissions
 	// Tool, when set, records every write as this tool's, on behalf of the
 	// member the context names: a job's writes are a tool's suggestions.
 	Tool string
@@ -143,43 +129,10 @@ func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterm
 	if l.WorkspaceID == "" {
 		return errors.New("termslog: the recorder names no workspace")
 	}
-	projected, err := l.Projected(ctx, store)
-	if err != nil {
+	if _, err := l.admitWrite(ctx, tx, w); err != nil {
 		return err
-	}
-	if _, err := l.admitWrite(ctx, tx, w, !projected); err != nil {
-		return err
-	}
-	if !projected {
-		return nil
 	}
 	return l.Materialize(ctx, tx, store)
-}
-
-// Projected implements sqlterms.Recorder: the workspace's terms rows are what
-// its projects' logs fold to once every project of the workspace has a log. A
-// project no push has bound holds none, so the terms that apply in it would
-// have nowhere to live; until each is bound, the store writes its rows
-// directly and records each write in the logs it can reach.
-func (l *Log) Projected(ctx context.Context, store *sqlterms.PostgresStore) (bool, error) {
-	return l.allBound(ctx, store.Runner())
-}
-
-// allBound reports whether the workspace has projects and each has a log.
-func (l *Log) allBound(ctx context.Context, q storage.Runner) (bool, error) {
-	projects, err := bstore.LedgerReadsAt(l.runner(q)).WorkspaceProjects(ctx, l.WorkspaceID)
-	if err != nil {
-		return false, err
-	}
-	if len(projects) == 0 {
-		return false, nil
-	}
-	for _, p := range projects {
-		if p.Key == "" {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 // Materialize brings the workspace's terms rows to what the admitted, judged
@@ -232,14 +185,9 @@ func (l *Log) Materialize(ctx context.Context, tx storage.Runner, store *sqlterm
 }
 
 // MaterializeStore is Materialize under the workspace's terms lock, on the
-// transaction store is bound to or one of its own. A workspace whose rows are
-// not yet folded from the logs (Projected) is left as it is.
+// transaction store is bound to or one of its own.
 func (l *Log) MaterializeStore(ctx context.Context, store *sqlterms.PostgresStore) error {
 	return store.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
-		projected, err := l.Projected(ctx, bound)
-		if err != nil || !projected {
-			return err
-		}
 		return l.Materialize(ctx, bound.Runner(), bound)
 	})
 }
@@ -261,7 +209,7 @@ type Folded struct {
 
 // gate is the review gate this log folds through.
 func (l *Log) gate() *Gate {
-	return &Gate{Project: l.Permissions, Workspace: l.WorkspacePermissions}
+	return &Gate{}
 }
 
 // Readable is a project's log as the review gate admitted it, and what the

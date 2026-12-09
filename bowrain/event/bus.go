@@ -1,6 +1,7 @@
 package event
 
 import (
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -16,6 +17,12 @@ var _ platev.EventBus = (*ChannelEventBus)(nil)
 // ChannelEventBus is an in-process, channel-based EventBus implementation.
 // Each subscriber gets its own goroutine and buffered channel.
 //
+// A consumer group's handler that fails is retried with backoff
+// (groupRetryDelays), on a goroutine of its own so the subscriber keeps
+// draining its channel. An event whose handler still fails after the last
+// retry, or when the subscription closes, is a dead letter: logged at error
+// level, counted (observe.EventsDeadLetteredTotal) and reported to Sentry.
+//
 // It is not durable, and it is the default for a self-hosted single instance.
 // A subscriber that falls further behind than its buffer loses events outright:
 // there is no pending list to reclaim from and no position to resume from, so a
@@ -28,19 +35,120 @@ type ChannelEventBus struct {
 	mu          sync.RWMutex
 	subscribers map[string]*subscriber
 	closed      bool
+	// retryDelays is how long a group's failed delivery waits before each
+	// retry (groupRetryDelays).
+	retryDelays []time.Duration
 }
 
 type subscriber struct {
-	sub  *platev.Subscription
-	ch   chan platev.Event
-	done chan struct{}
+	sub   *platev.Subscription
+	ch    chan platev.Event
+	done  chan struct{}
+	retry *retrier // nil for a subscription that is not a group's
 }
+
+// groupRetryDelays are the waits before each retry of a group handler that
+// failed: four retries over about twenty seconds, enough to outlast a
+// database that is briefly slow or a connection pool that is briefly full.
+var groupRetryDelays = []time.Duration{250 * time.Millisecond, time.Second, 4 * time.Second, 15 * time.Second}
+
+// maxPendingRetries bounds the deliveries one group retries at a time. A
+// failure beyond it is a dead letter at once, so a handler that fails on
+// every event cannot grow goroutines without limit.
+const maxPendingRetries = 1024
 
 // NewChannelEventBus creates a new ChannelEventBus.
 func NewChannelEventBus() *ChannelEventBus {
 	return &ChannelEventBus{
 		subscribers: make(map[string]*subscriber),
+		retryDelays: groupRetryDelays,
 	}
+}
+
+// retrier retries one consumer group's failed deliveries.
+type retrier struct {
+	group   string
+	handler platev.GroupHandler
+	delays  []time.Duration
+	stop    chan struct{}
+	wg      sync.WaitGroup
+	mu      sync.Mutex
+	pending int
+}
+
+// deliver runs the handler once and hands a failure to a retry goroutine.
+func (r *retrier) deliver(ev platev.Event) {
+	err := r.handler(ev)
+	if err == nil {
+		return
+	}
+	r.mu.Lock()
+	if r.pending >= maxPendingRetries {
+		r.mu.Unlock()
+		r.deadLetter(ev, len(r.delays)+1, fmt.Errorf("%d deliveries already awaiting retry: %w", maxPendingRetries, err))
+		return
+	}
+	r.pending++
+	r.wg.Add(1)
+	r.mu.Unlock()
+	slog.Warn("event bus retrying a failed group handler", "group", r.group, "event_id", ev.ID, "event_type", ev.Type, "error", err)
+	go r.retry(ev, err)
+}
+
+// retry runs the handler again after each delay until it succeeds. When the
+// subscription closes, the remaining wait is cut short and the handler runs
+// once more. An event that still fails is a dead letter.
+func (r *retrier) retry(ev platev.Event, err error) {
+	defer func() {
+		r.mu.Lock()
+		r.pending--
+		r.mu.Unlock()
+		r.wg.Done()
+	}()
+	attempts := 1
+	for _, d := range r.delays {
+		t := time.NewTimer(d)
+		stopping := false
+		select {
+		case <-t.C:
+		case <-r.stop:
+			t.Stop()
+			stopping = true
+		}
+		attempts++
+		if err = r.call(ev); err == nil {
+			return
+		}
+		if stopping {
+			break
+		}
+	}
+	r.deadLetter(ev, attempts, err)
+}
+
+// call runs the handler, turning a panic into an error.
+func (r *retrier) call(ev platev.Event) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("handler panicked: %v", p)
+		}
+	}()
+	return r.handler(ev)
+}
+
+// deadLetter records an event the group's handler did not take.
+func (r *retrier) deadLetter(ev platev.Event, attempts int, err error) {
+	observe.EventsDeadLetteredTotal.WithLabelValues(r.group, string(ev.Type)).Inc()
+	slog.Error("event bus dead-lettered an event: group handler failed after every retry",
+		"group", r.group, "event_id", ev.ID, "event_type", ev.Type, "attempts", attempts, "error", err)
+	observe.CaptureError(fmt.Errorf("event bus: group %s dead-lettered event %s (%s) after %d attempts: %w", r.group, ev.ID, ev.Type, attempts, err),
+		ev.ID, map[string]string{"group": r.group, "event_type": string(ev.Type), "bus": "in-process"})
+}
+
+// close cuts every pending wait short and returns once each retry is done.
+func (r *retrier) close() {
+	close(r.stop)
+	r.wg.Wait()
 }
 
 // Publish sends an event to all matching subscribers.
@@ -86,22 +194,18 @@ func (b *ChannelEventBus) Subscribe(eventType platev.EventType, handler platev.E
 // For ChannelEventBus, group is stored but all subscribers still receive all events
 // (no competing consumer semantics in-process).
 //
-// A handler error is logged and nothing more: this bus holds no pending list,
-// so there is nowhere to redeliver from. That is the durability difference
-// between the in-process default and Redis, and it is why an instance that must
-// not lose events runs the Redis bus.
+// A handler error is retried with backoff, and an event still failing after
+// the last retry is a dead letter (ChannelEventBus). The retries live in
+// memory: a restart loses them, which is the durability difference between
+// the in-process default and Redis.
 func (b *ChannelEventBus) SubscribeGroup(group string, handler platev.GroupHandler) *platev.Subscription {
+	r := &retrier{group: group, handler: handler, delays: b.retryDelays, stop: make(chan struct{})}
 	sub := &platev.Subscription{
-		ID:    id.New(),
-		Group: group,
-		Handler: func(ev platev.Event) {
-			if err := handler(ev); err != nil {
-				slog.Warn("event bus dropping event: group handler failed with no redelivery available",
-					"group", group, "event_id", ev.ID, "event_type", ev.Type, "error", err)
-			}
-		},
+		ID:      id.New(),
+		Group:   group,
+		Handler: r.deliver,
 	}
-	b.addSubscriber(sub)
+	b.add(sub, r)
 	return sub
 }
 
@@ -116,10 +220,15 @@ func (b *ChannelEventBus) SubscribeAll(handler platev.EventHandler) *platev.Subs
 }
 
 func (b *ChannelEventBus) addSubscriber(sub *platev.Subscription) {
+	b.add(sub, nil)
+}
+
+func (b *ChannelEventBus) add(sub *platev.Subscription, retry *retrier) {
 	s := &subscriber{
-		sub:  sub,
-		ch:   make(chan platev.Event, 64),
-		done: make(chan struct{}),
+		sub:   sub,
+		ch:    make(chan platev.Event, 64),
+		done:  make(chan struct{}),
+		retry: retry,
 	}
 
 	go func() {
@@ -143,7 +252,8 @@ func (b *ChannelEventBus) addSubscriber(sub *platev.Subscription) {
 
 // Unsubscribe removes a subscription and stops its goroutine. It returns once
 // the handler has finished every event already delivered to the subscription,
-// so a caller that published before unsubscribing can read the handler's side
+// a group's pending retries included (each runs once more at once), so a
+// caller that published before unsubscribing can read the handler's side
 // effects without waiting on a clock.
 func (b *ChannelEventBus) Unsubscribe(sub *platev.Subscription) {
 	b.mu.Lock()
@@ -154,8 +264,17 @@ func (b *ChannelEventBus) Unsubscribe(sub *platev.Subscription) {
 	b.mu.Unlock()
 
 	if ok {
-		close(s.ch)
-		<-s.done // Wait for goroutine to finish.
+		s.stop()
+	}
+}
+
+// stop closes the subscriber's channel and returns once its goroutine and
+// any pending retries are done.
+func (s *subscriber) stop() {
+	close(s.ch)
+	<-s.done
+	if s.retry != nil {
+		s.retry.close()
 	}
 }
 
@@ -171,7 +290,6 @@ func (b *ChannelEventBus) Close() {
 	b.mu.Unlock()
 
 	for _, s := range subs {
-		close(s.ch)
-		<-s.done
+		s.stop()
 	}
 }

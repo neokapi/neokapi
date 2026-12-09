@@ -63,7 +63,7 @@ func fixture(t *testing.T) (*bstore.PostgresStore, *platvoice.PostgresVoiceStore
 	}
 	vs, err := platvoice.NewPostgresVoiceStore(db)
 	require.NoError(t, err)
-	return cs, vs, &voicelog.Log{WorkspaceID: ws, Content: cs, Gate: fixtureGate}
+	return cs, vs, &voicelog.Log{WorkspaceID: ws, Content: cs}
 }
 
 var lastOpID string
@@ -95,7 +95,7 @@ func pushOp(t *testing.T, cs *bstore.PostgresStore, projectID, member string, op
 }
 
 // fixtureGate is the review gate of fixture's read model.
-var fixtureGate = &termslog.Gate{Project: rolePermissions}
+var fixtureGate = admitRoles{Project: rolePermissions}
 
 func house(desc string) *coreprofile.VoiceProfile {
 	return &coreprofile.VoiceProfile{ID: "house", Name: "House", Description: desc}
@@ -137,7 +137,7 @@ func TestReadModel_TheRowsAreTheGatedFold(t *testing.T) {
 	require.Len(t, folded.Suggestions["p-a"], 1)
 	assert.Equal(t, "tr", folded.SuggestedBy[viewers.ID].UserID)
 
-	rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), l.Gate, "p-a", keyA)
+	rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), &termslog.Gate{}, "p-a", keyA)
 	require.NoError(t, err)
 	kept, err := projector.KeepSuggestion(ctx, rd.Reader, folded.Suggestions["p-a"][0], time.Now())
 	require.NoError(t, err)
@@ -215,7 +215,7 @@ func TestLegacyProfiles_NeverReachTheLogsOrTheRows(t *testing.T) {
 		for _, e := range entries {
 			assert.False(t, e.PushedBy.Server, "%s: the server wrote %s (%s) into the log", p.id, e.Op.ID, e.Op.Kind)
 		}
-		rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), l.Gate, p.id, p.key)
+		rd, err := termslog.ReadGated(ctx, cs.LedgerReadsOn(cs.DB()), &termslog.Gate{}, p.id, p.key)
 		require.NoError(t, err)
 		held, err := projector.VoiceProfilesAsOf(ctx, rd.Reader, p.key, time.Time{})
 		require.NoError(t, err)
@@ -224,17 +224,14 @@ func TestLegacyProfiles_NeverReachTheLogsOrTheRows(t *testing.T) {
 	assert.Equal(t, 2, legacyCount(t, cs), "the legacy profiles stay for reference")
 }
 
-// A workspace with a project no push has bound keeps its rows as written, and
-// the legacy profiles do not join them.
+// The legacy profiles do not join the rows of a workspace with a project no
+// push has bound.
 func TestLegacyProfiles_AnUnboundWorkspaceGetsNoRows(t *testing.T) {
 	cs, vs, l := fixture(t)
 	ctx := t.Context()
 	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 		ID: "p-web", Name: "web", DefaultSourceLanguage: "en", WorkspaceID: ws, Properties: map[string]string{},
 	}))
-	projected, err := l.Projected(ctx, cs.DB())
-	require.NoError(t, err)
-	assert.False(t, projected)
 	insertLegacy(t, cs, "01legacy", "House", "Plain.")
 
 	require.NoError(t, l.MaterializeStore(ctx, vs))

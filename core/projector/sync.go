@@ -17,19 +17,34 @@ import (
 // them when a project's context is shared (workspace.Sync): the project's
 // registration, its checkpoints, and the runs of its checks an assistant's
 // Stop hook recorded, which name the session, paths and quotes and change
-// nothing the context holds.
+// nothing the context holds. So do the verdicts a checkout records on what
+// its own admission kept as suggestions, and on what it pulled from a remote
+// that does not govern what it holds (JudgePulled): a venue judges what it is
+// pushed itself, and refuses a pushed verdict, and a peer judges what it
+// pulls by each write's recorded actor.
 //
 // A rule a person widened to the whole workspace travels. It was decided in
 // this project and is recorded under it, so every machine that pulls the
 // project, or imports its export, holds the rule in its own workspace and
 // answers with it the way the machine that widened it does.
-var LocalKinds = []string{workspace.OpRegisterProject, workspace.OpForgetProject, KindCheckpoint, contextop.OpKindPrefix + string(contextop.KindCheck)}
+var LocalKinds = []string{workspace.OpRegisterProject, workspace.OpForgetProject, KindCheckpoint, contextop.OpKindPrefix + string(contextop.KindCheck), workspace.OpGateVerdict}
 
 // Syncer is the projector as a shared context's workspace.Applier: it applies
 // what a pull merged, and reads and writes the checkpoints a remote carries.
 func (p *Projector) Syncer() workspace.Applier { return syncer{p} }
 
 type syncer struct{ p *Projector }
+
+var _ workspace.JudgedKinds = syncer{}
+
+// Judged reports whether a governing remote judges operations of kind: a kind
+// the registry marks judged (contextop.KindRule.Judged). One such operation
+// a governing remote holds takes effect only when its admitted marker names
+// it (workspace.Sync).
+func (syncer) Judged(kind string) bool {
+	rule, err := contextop.RuleOf(kind)
+	return err == nil && rule.Judged()
+}
 
 // Apply catches the stores up with the log, or rebuilds them from it, and then
 // carries over the writes to editions the workspace home keeps that the merge
