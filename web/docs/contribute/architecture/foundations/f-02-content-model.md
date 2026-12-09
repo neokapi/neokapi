@@ -425,14 +425,18 @@ A span fact is never a coordinate. A block sits at a point in the context space
 ([C-02](../context/c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance)),
 the governance bound there resolves once for the whole block, and its rules may
 target span kinds: keep a foreign-language quotation as written, keep a legal
-passage verbatim, never translate a product name. A check applies a span's own
-language rules to that span. Text that ships on its own is its own block, so a
-span never needs a point of its own.
+passage verbatim, never translate a product name. A source check holds words
+in another language apart from the source language's rules: the terms and
+voice analyzers leave out a finding that falls wholly inside a span whose
+primary language differs from the source's (`profile.InOtherLanguage`), so an
+English word rule says nothing about a German quotation, and the analyzer's
+record counts what it left out. Text that ships on its own is its own block,
+so a span never needs a point of its own.
 
 :::note[Not yet built]
 Readers other than these do not record span facts yet, and a source check
-does not yet apply a span's own language rules to it. The second is tracked
-in #4230.
+does not yet hold a span to the rules of its own language (a voice resolved
+for French on the French words). The second is tracked in #4230.
 :::
 
 Both overlay span values and annotation values are typed payloads registered with

@@ -170,3 +170,27 @@ func TestSpanRuleReadsTheAlignedSpan(t *testing.T) {
 	require.Len(t, fs, 1)
 	assert.Equal(t, "caveat emptor", fs[0].OriginalText)
 }
+
+func TestInOtherLanguage(t *testing.T) {
+	runs := []model.Run{{Text: &model.TextRun{Text: "We utilize the motto carpe diem utilize daily."}}}
+	b := model.NewRunsBlock("b", runs)
+	b.MarkSpanLanguage(model.RangeAnchor(runs, 21, 31), "la")  // carpe diem
+	b.MarkSpanLanguage(model.RangeAnchor(runs, 0, 2), "en-GB") // We: the source's language
+	inLatin := model.RangeAnchor(runs, 27, 31)                 // diem
+	outside := model.RangeAnchor(runs, 3, 10)                  // utilize
+	straddling := model.RangeAnchor(runs, 27, 39)              // diem utilize
+
+	lang, ok := InOtherLanguage(b, inLatin, "en")
+	assert.True(t, ok)
+	assert.Equal(t, "la", lang)
+	_, ok = InOtherLanguage(b, outside, "en")
+	assert.False(t, ok)
+	_, ok = InOtherLanguage(b, straddling, "en")
+	assert.False(t, ok, "a finding that reaches past the span is the source language's")
+	_, ok = InOtherLanguage(b, model.RangeAnchor(runs, 0, 2), "en-US")
+	assert.False(t, ok, "a regional form of the source is the source's language")
+	_, ok = InOtherLanguage(b, model.Anchor{}, "en")
+	assert.False(t, ok, "a whole-block finding")
+	_, ok = InOtherLanguage(b, inLatin, "la")
+	assert.False(t, ok, "Latin is the source language here")
+}
