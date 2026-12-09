@@ -91,13 +91,21 @@ type Constraint struct {
 }
 
 // BlockRule is a recipe selector inside a content item: the blocks of the
-// item's files whose keys it matches fill the slot its constraints describe.
-// It is the block layer of a point's resolution, below the content item.
+// item's files it matches fill the slot its constraints describe. It is the
+// block layer of a point's resolution, below the content item.
+//
+// A block matches when its key matches one of Keys, if Keys names any, and
+// every signal in Signals matches the block's property of that name.
 type BlockRule struct {
 	// Keys are globs over a block's key, its name in the file: `*` matches
 	// any run of characters and `?` one character, so `tabs.*` matches
 	// `tabs.home` and `tabs.home.badge`.
-	Keys []string `yaml:"keys" json:"keys"`
+	Keys []string `yaml:"keys,omitempty" json:"keys,omitempty"`
+	// Signals are globs over block properties a reader or connector records
+	// to say where a string ships, keyed by property name: Android's
+	// `androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`.
+	// A block without the property does not match.
+	Signals map[string]string `yaml:"signals,omitempty" json:"signals,omitempty"`
 	// Constraints are the slot kind and hard limits of the matching blocks,
 	// layered over the content item's (Over).
 	Constraints Slot `yaml:"constraints" json:"constraints"`
@@ -146,14 +154,42 @@ func (s Slot) constraint() Constraint {
 	return Constraint{Kind: s.Kind, MaxChars: s.MaxChars, MaxLines: s.MaxLines}
 }
 
-// Matches reports whether key matches one of the rule's globs.
-func (r BlockRule) Matches(key string) bool {
-	for _, g := range r.Keys {
-		if globMatch(g, key) {
-			return true
+// BlockRef is what a selector matches a block by: its key, the name it has in
+// its file, and its properties, which hold the signals its reader recorded.
+type BlockRef struct {
+	Key   string
+	Props map[string]string
+}
+
+// Matches reports whether the rule matches the block: its key matches one of
+// the rule's globs, when the rule names any, and each of the rule's signals
+// matches the block's property of that name. A rule naming neither matches
+// nothing.
+func (r BlockRule) Matches(b BlockRef) bool {
+	if len(r.Keys) == 0 && len(r.Signals) == 0 {
+		return false
+	}
+	if len(r.Keys) > 0 && !slices.ContainsFunc(r.Keys, func(g string) bool { return globMatch(g, b.Key) }) {
+		return false
+	}
+	for name, g := range r.Signals {
+		v, ok := b.Props[name]
+		if !ok || !globMatch(g, v) {
+			return false
 		}
 	}
-	return false
+	return true
+}
+
+// Describe is the rule's matcher as one stable string: its key globs and its
+// signals in name order. It names the rule in a fingerprint.
+func (r BlockRule) Describe() string {
+	var b strings.Builder
+	b.WriteString(strings.Join(r.Keys, ","))
+	for _, name := range slices.Sorted(maps.Keys(r.Signals)) {
+		fmt.Fprintf(&b, ";%s=%s", name, r.Signals[name])
+	}
+	return b.String()
 }
 
 // globMatch matches s against a glob whose `*` matches any run of
@@ -192,14 +228,14 @@ func (s Slot) Validate(field string) error {
 // IsZero reports whether s sets nothing.
 func (s Slot) IsZero() bool { return s == Slot{} }
 
-// AtBlock returns the constraint a block with the given key is held to at
-// the point, before its own facts join (Resolve): each selector that matches
-// the key layers its constraints over the point's, and a block several
-// selectors match is held to all of them at once (Strictest).
-func (c Constraint) AtBlock(key string) Constraint {
+// AtBlock returns the constraint a block is held to at the point, before its
+// own facts join (Resolve): each selector that matches the block layers its
+// constraints over the point's, and a block several selectors match is held
+// to all of them at once (Strictest).
+func (c Constraint) AtBlock(b BlockRef) Constraint {
 	var hits []Constraint
 	for _, r := range c.Blocks {
-		if r.Matches(key) {
+		if r.Matches(b) {
 			hits = append(hits, c.AtBlockRule(r))
 		}
 	}
@@ -361,8 +397,9 @@ func (c Constraint) Over(coarser Constraint) Constraint {
 // selects on the content item, else the one the format records, else the one
 // the block's key names among the kinds the surface profile gives guidance
 // for (surface.Profile.KindFromKey).
-func Resolve(point, facts Constraint, key string) Constraint {
-	point = point.AtBlock(key)
+func Resolve(point, facts Constraint, b BlockRef) Constraint {
+	key := b.Key
+	point = point.AtBlock(b)
 	out := point.clone()
 	out.MaxChars = minPositive(point.MaxChars, facts.MaxChars)
 	out.MaxLines = minPositive(point.MaxLines, facts.MaxLines)
@@ -604,7 +641,7 @@ func (c Constraint) For(lang string) Limit {
 		// into the point's fingerprint.
 		var b strings.Builder
 		for _, r := range c.Blocks {
-			fmt.Fprintf(&b, "[%s]%s", strings.Join(r.Keys, ","), c.AtBlockRule(r).For(lang).Fingerprint())
+			fmt.Fprintf(&b, "[%s]%s", r.Describe(), c.AtBlockRule(r).For(lang).Fingerprint())
 		}
 		l.blocksDigest = b.String()
 	}

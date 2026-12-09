@@ -427,7 +427,8 @@ these things itself:
 
 One file often holds strings for several places. A shared `strings.json` can
 hold tab labels that ship on mobile, buttons and body text. A content item's
-`blocks:` list places individual blocks by key:
+`blocks:` list places individual blocks by key, or by a signal the file
+records:
 
 ```yaml
 profiles:
@@ -452,12 +453,36 @@ collections:
 | Field         | Description |
 | ------------- | ----------- |
 | `keys`        | Globs over a block's key, its name in the file. `*` matches any run of characters, dots included, and `?` matches one character |
+| `signals`     | Globs over properties the reader records for a block, keyed by property name. A block matches when it carries every named property and each value matches |
 | `channels`    | The points the matching blocks sit at, each a qualified `profile/channel`, in place of the item's channel |
 | `constraints` | The `kind`, `max_chars` and `max_lines` of the matching blocks, written as on the content item. Each field replaces the item's value for those blocks |
 
 A selector sets `channels`, `constraints` or both. One that sets neither, or
 names a channel the recipe does not declare, fails to load. A selector
 carries no allowance.
+
+A selector names its blocks by `keys`, `signals` or both. With both, a block
+must match each. A signal reads a property the format records where the file
+already says where a string ships:
+
+| Signal               | Recorded from |
+| -------------------- | ------------- |
+| `androidxml.product` | The `product` attribute of an Android string, such as `tablet` |
+| `restype`            | The `restype` attribute of an XLIFF 1.2 unit, such as `x-tab` or `button` |
+| `figma.frame`        | The frames a Figma text sits in, outermost first and joined by `/`, such as `Settings/Save button` |
+
+```yaml
+      - path: "res/values/strings.xml"
+        blocks:
+          - signals: {androidxml.product: tablet}
+            channels: [app/tablet]
+```
+
+The two variants of an Android string share a key, so the signal is the only
+way to tell them apart. A block without the property does not match. When no
+block of a file carries a signal a selector reads, `kapi check` reports
+`blocks.signal-unseen` for the file and does not fail on it. The usual cause
+is a misspelt property name.
 
 A block that no selector matches stays at the item's point and keeps the
 item's constraints. A block that a selector places at a channel is checked

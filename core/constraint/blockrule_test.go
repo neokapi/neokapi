@@ -18,9 +18,9 @@ func TestBlockRuleMatchesKeyGlobs(t *testing.T) {
 		"button.saved":    false,
 		"title":           false,
 	} {
-		assert.Equal(t, want, r.Matches(key), key)
+		assert.Equal(t, want, r.Matches(BlockRef{Key: key}), key)
 	}
-	assert.True(t, BlockRule{Keys: []string{"*"}}.Matches(""))
+	assert.True(t, BlockRule{Keys: []string{"*"}}.Matches(BlockRef{}))
 }
 
 // A selector layers its kind and hard limits over the content item's for the
@@ -29,18 +29,18 @@ func TestAtBlockLayersTheMatchingSelector(t *testing.T) {
 	point := Constraint{MaxChars: 80, Kind: "label", Allowance: map[string]Percent{"nb": 20},
 		Blocks: []BlockRule{{Keys: []string{"tabs.*"}, Constraints: Slot{Kind: "tab", MaxChars: 12}}}}
 
-	tab := point.AtBlock("tabs.home")
+	tab := point.AtBlock(BlockRef{Key: "tabs.home"})
 	assert.Equal(t, "tab", tab.Kind)
 	assert.Equal(t, 12, tab.MaxChars)
 	assert.Equal(t, 14, tab.For("nb").MaxChars, "the point's allowance applies to the selector's limit")
 	assert.Empty(t, tab.Blocks)
 
-	other := point.AtBlock("title")
+	other := point.AtBlock(BlockRef{Key: "title"})
 	assert.Equal(t, "label", other.Kind)
 	assert.Equal(t, 80, other.MaxChars)
 
 	// A selector's kind wins over the format's, as the item's does.
-	got := Resolve(point, Constraint{Kind: "heading", MaxChars: 10}, "tabs.home")
+	got := Resolve(point, Constraint{Kind: "heading", MaxChars: 10}, BlockRef{Key: "tabs.home"})
 	assert.Equal(t, "tab", got.Kind)
 	assert.Equal(t, 10, got.MaxChars, "the format's tighter limit still holds")
 }
@@ -51,7 +51,7 @@ func TestAtBlockHoldsABlockToEverySelectorThatMatches(t *testing.T) {
 		{Keys: []string{"tabs.*"}, Constraints: Slot{Kind: "tab", MaxChars: 12}},
 		{Keys: []string{"*.home"}, Constraints: Slot{MaxChars: 10, MaxLines: 1}},
 	}}
-	got := point.AtBlock("tabs.home")
+	got := point.AtBlock(BlockRef{Key: "tabs.home"})
 	assert.Equal(t, 10, got.MaxChars)
 	assert.Equal(t, 1, got.MaxLines)
 	assert.Equal(t, "tab", got.Kind)
@@ -81,4 +81,30 @@ func TestSlotDecodeAndValidate(t *testing.T) {
 	assert.Contains(t, err.Error(), "blocks[0].constraints.kind")
 	require.Error(t, Slot{MaxChars: -1}.Validate("x"))
 	assert.True(t, Slot{}.IsZero())
+}
+
+// A selector's signals match the block properties of those names, together
+// with its key globs when it names any.
+func TestBlockRuleMatchesSignals(t *testing.T) {
+	r := BlockRule{Signals: map[string]string{"figma.frame": "Settings/*", "restype": "x-tab"}}
+	both := map[string]string{"figma.frame": "Settings/Account", "restype": "x-tab"}
+	assert.True(t, r.Matches(BlockRef{Key: "any", Props: both}))
+	assert.False(t, r.Matches(BlockRef{Key: "any", Props: map[string]string{"figma.frame": "Settings/Account"}}),
+		"every signal must match")
+	assert.False(t, r.Matches(BlockRef{Key: "any", Props: map[string]string{"figma.frame": "Home", "restype": "x-tab"}}))
+
+	keyed := BlockRule{Keys: []string{"tabs.*"}, Signals: map[string]string{"restype": "x-tab"}}
+	assert.True(t, keyed.Matches(BlockRef{Key: "tabs.home", Props: both}))
+	assert.False(t, keyed.Matches(BlockRef{Key: "title", Props: both}), "the key must match too")
+
+	assert.False(t, BlockRule{}.Matches(BlockRef{Key: "x"}), "a rule naming neither keys nor signals matches nothing")
+}
+
+// A selector's signals are in the point's fingerprint, so changing what a
+// selector matches by moves the fingerprint.
+func TestBlockRuleSignalsFoldIntoTheFingerprint(t *testing.T) {
+	at := func(sig string) string {
+		return Constraint{Blocks: []BlockRule{{Signals: map[string]string{"restype": sig}, Constraints: Slot{MaxChars: 9}}}}.For("nb").Fingerprint()
+	}
+	assert.NotEqual(t, at("x-tab"), at("x-button"))
 }

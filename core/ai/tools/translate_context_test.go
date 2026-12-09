@@ -124,3 +124,37 @@ func TestNeighboursForceTheBufferingPath(t *testing.T) {
 	// path cannot see a block's neighbours.
 	assert.NotEqual(t, ContextNone, single.contextPolicy)
 }
+
+// A selector can place a block by a signal its reader records. The block's
+// signal decides which limit it is held to, and the limit is part of the
+// block's cache key, so a block whose signal changes is translated again
+// rather than served a target drafted under the other limit. The selector's
+// own signals are in the point's fingerprint.
+func TestCacheFingerprintMovesWithTheBlocksSignal(t *testing.T) {
+	newTool := func(signal string) *AITranslateTool {
+		return NewAITranslateTool(nil, AITranslateConfig{
+			Provider:     "anthropic",
+			TargetLocale: "nb",
+			Constraints: constraint.Constraint{MaxChars: 80, Blocks: []constraint.BlockRule{
+				{Signals: map[string]string{"restype": signal}, Constraints: constraint.Slot{MaxChars: 8}},
+			}},
+		})
+	}
+	block := func(restype string) *model.Block {
+		b := model.NewBlock("tu1", "Home")
+		b.Name = "nav.home"
+		b.Properties["restype"] = restype
+		return b
+	}
+
+	tab := newTool("x-tab")
+	assert.Equal(t, 8, tab.limitOf(block("x-tab")).MaxChars, "the selector places the tab")
+	assert.Equal(t, 80, tab.limitOf(block("button")).MaxChars, "a button sits at the item's limit")
+	assert.NotEqual(t,
+		tab.cacheFingerprint(t.Context(), block("x-tab")),
+		tab.cacheFingerprint(t.Context(), block("button")),
+		"a block whose signal moves it to another limit must re-translate")
+
+	assert.NotEqual(t, tab.contextFP, newTool("button").contextFP,
+		"what a selector matches by is in the point's fingerprint")
+}

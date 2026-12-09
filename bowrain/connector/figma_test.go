@@ -27,13 +27,44 @@ func TestFigmaExtractTextNodes(t *testing.T) {
 	}
 
 	var blocks []*model.Block
-	c.extractTextNodes(&doc, &blocks)
+	c.extractTextNodes(&doc, nil, &blocks)
 
 	require.Len(t, blocks, 2)
 	assert.Equal(t, "Hello", blocks[0].SourceText())
 	assert.Equal(t, "Heading", blocks[0].Name)
 	assert.NotNil(t, blocks[0].DisplayHint)
 	assert.Equal(t, "Click", blocks[1].SourceText())
+	assert.NotContains(t, blocks[0].Properties, FigmaFrameProperty, "a text on the page sits in no frame")
+	assert.Equal(t, "Frame", blocks[1].Properties[FigmaFrameProperty])
+}
+
+// A text records the containers it is drawn in, outermost first, so a recipe
+// selector can place it by screen; pages and groups name no frame.
+func TestFigmaTextRecordsItsFrames(t *testing.T) {
+	c := &FigmaConnector{id: "test", config: map[string]string{}}
+	doc := figmaNode{ID: "0:0", Type: "DOCUMENT", Children: []figmaNode{
+		{ID: "1:0", Name: "Page 1", Type: "CANVAS", Children: []figmaNode{
+			{ID: "2:0", Name: "Settings", Type: "FRAME", Children: []figmaNode{
+				{ID: "3:0", Name: "Header", Type: "GROUP", Children: []figmaNode{
+					{ID: "4:0", Name: "Title", Type: "TEXT", Characters: "Settings"},
+				}},
+				{ID: "3:1", Name: "Save button", Type: "INSTANCE", Children: []figmaNode{
+					{ID: "4:1", Name: "Label", Type: "TEXT", Characters: "Save"},
+				}},
+			}},
+			{ID: "2:1", Name: "Home", Type: "FRAME", Children: []figmaNode{
+				{ID: "4:2", Name: "Title", Type: "TEXT", Characters: "Home"},
+			}},
+		}},
+	}}
+
+	var blocks []*model.Block
+	c.extractTextNodes(&doc, nil, &blocks)
+
+	require.Len(t, blocks, 3)
+	assert.Equal(t, "Settings", blocks[0].Properties[FigmaFrameProperty])
+	assert.Equal(t, "Settings/Save button", blocks[1].Properties[FigmaFrameProperty])
+	assert.Equal(t, "Home", blocks[2].Properties[FigmaFrameProperty], "a sibling frame's name does not leak in")
 }
 
 func TestFigmaCategory(t *testing.T) {

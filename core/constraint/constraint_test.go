@@ -191,7 +191,7 @@ func phone() *surface.Profile {
 func TestGuidanceReportsAndHardLimitsFail(t *testing.T) {
 	point := Constraint{Surface: "phone", Profile: phone(), Allowance: map[string]Percent{"nb": 15}}
 
-	button := Resolve(point, Constraint{}, "button.save").For("nb")
+	button := Resolve(point, Constraint{}, BlockRef{Key: "button.save"}).For("nb")
 	assert.Equal(t, "button", button.Kind, "the kind read from the key, among the kinds the surface declares")
 	require.NotNil(t, button.Guide)
 	assert.Equal(t, 23, button.Guide.MaxChars)
@@ -199,19 +199,19 @@ func TestGuidanceReportsAndHardLimitsFail(t *testing.T) {
 	require.Len(t, v, 1)
 	assert.Equal(t, Violation{Measure: MeasureChars, Count: 24, Max: 23, Guidance: true}, v[0], "guidance reports")
 
-	hard := Resolve(point, Constraint{MaxChars: 20}, "button.save").For("nb")
+	hard := Resolve(point, Constraint{MaxChars: 20}, BlockRef{Key: "button.save"}).For("nb")
 	v = hard.Exceeds("Lagre alle endringene nå")
 	require.Len(t, v, 1, "one overrun is one violation")
 	assert.True(t, v[0].Fails)
 	assert.False(t, v[0].Guidance)
 
-	heading := Resolve(point, Constraint{Kind: "heading"}, "").For("")
+	heading := Resolve(point, Constraint{Kind: "heading"}, BlockRef{}).For("")
 	assert.True(t, heading.Exceeds(strings.Repeat("x", 31))[0].Fails, "a slot marked fails: true fails")
-	toast := Resolve(point, Constraint{Kind: "toast"}, "").For("")
+	toast := Resolve(point, Constraint{Kind: "toast"}, BlockRef{}).For("")
 	assert.False(t, toast.Exceeds(strings.Repeat("x", 31))[0].Fails, "advisory beside fails still wins")
 
-	assert.Empty(t, Resolve(point, Constraint{}, "greeting.hello").Kind, "a key naming no declared kind")
-	assert.Equal(t, "label", Resolve(Constraint{Kind: "label"}, Constraint{Kind: "button"}, "").Kind, "the recipe's selector outranks the format")
+	assert.Empty(t, Resolve(point, Constraint{}, BlockRef{Key: "greeting.hello"}).Kind, "a key naming no declared kind")
+	assert.Equal(t, "label", Resolve(Constraint{Kind: "label"}, Constraint{Kind: "button"}, BlockRef{}).Kind, "the recipe's selector outranks the format")
 }
 
 func TestSpeechGuidanceCountsWordsAndSeconds(t *testing.T) {

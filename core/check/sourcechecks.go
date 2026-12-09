@@ -225,8 +225,9 @@ type LengthLimits struct {
 	MaxChars int
 	MaxWords int
 	// Placed answers the constraint at the points a selector places a block
-	// at, by the block's key, in place of Point. False keeps Point.
-	Placed func(key string) (constraint.Constraint, bool)
+	// at, by the block's key and signals, in place of Point. False keeps
+	// Point.
+	Placed func(b constraint.BlockRef) (constraint.Constraint, bool)
 }
 
 // Configured reports whether the run asks for a length check whatever the
@@ -235,18 +236,18 @@ func (l LengthLimits) Configured() bool {
 	return l.MaxChars > 0 || l.MaxWords > 0 || l.Point.Measures() || l.Placed != nil
 }
 
-// For resolves the constraint one block is held to. key is the block's name,
-// from which a slot kind may be read (constraint.Resolve).
-func (l LengthLimits) For(isComment bool, facts constraint.Constraint, key string) constraint.Constraint {
+// For resolves the constraint one block is held to. b is the block's key, from
+// which a slot kind may be read (constraint.Resolve), and its properties.
+func (l LengthLimits) For(isComment bool, facts constraint.Constraint, b constraint.BlockRef) constraint.Constraint {
 	var c constraint.Constraint
 	if !isComment {
 		point := l.Point
 		if l.Placed != nil {
-			if placed, ok := l.Placed(key); ok {
+			if placed, ok := l.Placed(b); ok {
 				point = placed
 			}
 		}
-		c = constraint.Resolve(point, facts, key)
+		c = constraint.Resolve(point, facts, b)
 	}
 	if l.MaxChars > 0 {
 		c.MaxChars = l.MaxChars
@@ -287,7 +288,8 @@ func NewSourceLengthTool(l LengthLimits) (*tool.BaseTool, error) {
 			return nil
 		}
 		isComment := v.Type() == comment.BlockType && v.Property(comment.PropLanguage) != ""
-		limit := l.For(isComment, constraint.FromFacts(v.DisplayHint(), v.Properties()), v.Name()).For("")
+		props := v.Properties()
+		limit := l.For(isComment, constraint.FromFacts(v.DisplayHint(), props), constraint.BlockRef{Key: v.Name(), Props: props}).For("")
 		findings := ConstraintFindings(limit, v.SourceText(), "Source")
 		Annotate(v, SourceLengthID, append(findings, wordLimitFindings(v.SourceText(), "Source", l.MaxWords)...))
 		return nil
@@ -472,7 +474,7 @@ func HygieneCanaries() []Canary {
 // such a fact, so the checker is shown to read them.
 func LengthCanaries(l LengthLimits) []Canary {
 	var out []Canary
-	maxChars, maxWords := l.For(false, constraint.Constraint{}, "").MaxChars, l.MaxWords
+	maxChars, maxWords := l.For(false, constraint.Constraint{}, constraint.BlockRef{}).MaxChars, l.MaxWords
 	if maxChars > 0 {
 		out = append(out, Canary{
 			Name:   fmt.Sprintf("%d characters", maxChars+1),

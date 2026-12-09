@@ -132,9 +132,6 @@ type OverlayWriter interface {
 	SetSegmentation(k model.EditionKey, spans []model.Span)
 	SetSegmentationLayer(k model.EditionKey, layer string, spans []model.Span)
 	AddOverlay(o model.Overlay)
-	// SetOverlay replaces the overlay of o.Type and o.Layer on o.Edition with
-	// one carrying o.Spans. No spans removes it.
-	SetOverlay(o model.Overlay)
 	// AddOverlaySpan appends an overlay span (term, entity, …) to the
 	// source-side overlay of the given type, merging into the existing overlay. The
 	// span's Range is the position and its ID the stable identity.
@@ -434,10 +431,6 @@ func (v *blockView) AddOverlay(o model.Overlay) {
 	}
 	v.apply(change.Op{Kind: change.KindAnnotate, At: v.ref(o.Edition),
 		Body: &change.Annotate{Type: string(o.Type), Layer: o.Layer, Spans: spans}})
-}
-func (v *blockView) SetOverlay(o model.Overlay) {
-	v.apply(change.Op{Kind: change.KindAnnotate, At: v.ref(o.Edition),
-		Body: &change.Annotate{Type: string(o.Type), Layer: o.Layer, Spans: o.Spans, Replace: true}})
 }
 func (v *blockView) AddOverlaySpan(t model.OverlayType, s model.Span) {
 	v.apply(change.Op{Kind: change.KindAnnotate, At: v.ref(model.EditionKey{}),

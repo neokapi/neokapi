@@ -47,6 +47,7 @@ type fileGovernance struct {
 	content  atPoint
 	comments atPoint
 	placed   []placedAt
+	signals  []project.BlockSignal
 }
 
 // placedAt is the governance at one point a content item's selectors place
@@ -171,6 +172,7 @@ func (a *App) governFile(ctx context.Context, voice *checkVoice, vocab *checkTer
 			}
 			g.placed = append(g.placed, placedAt{at: at, place: place})
 		}
+		g.signals = proj.BlockSignals(pointIn(root, false))
 	}
 	if g.apart() {
 		g.comments.point.Comments = true
@@ -191,6 +193,7 @@ func (o checkRunOptions) govern(g fileGovernance) checkRunOptions {
 		o.comments = &comments
 	}
 	o.placed = g.placed
+	o.signals = g.signals
 	return o
 }
 
@@ -248,7 +251,7 @@ func (o checkRunOptions) pointGroups(blocks, doc []*model.Block) []pointGroup {
 		}
 		var at []*model.Block
 		for _, b := range content {
-			if p.place.Matches(b.Name) {
+			if p.place.Matches(constraint.BlockOf(b)) {
 				at = append(at, b)
 			}
 		}
@@ -271,7 +274,7 @@ func samePoint(a, b *check.Point) bool {
 // point, among others.
 func (o checkRunOptions) placedAtOwnPoint(b *model.Block) bool {
 	for _, p := range o.placed {
-		if p.place.Matches(b.Name) && samePoint(p.at.point, o.point) {
+		if p.place.Matches(constraint.BlockOf(b)) && samePoint(p.at.point, o.point) {
 			return true
 		}
 	}
@@ -284,7 +287,7 @@ func (o checkRunOptions) isPlaced(b *model.Block) bool {
 		return false
 	}
 	for _, p := range o.placed {
-		if p.place.Matches(b.Name) {
+		if p.place.Matches(constraint.BlockOf(b)) {
 			return true
 		}
 	}
@@ -299,7 +302,7 @@ func (o checkRunOptions) pointOf(b *model.Block) *check.Point {
 	}
 	if !comment.IsBlock(b) {
 		for _, p := range o.placed {
-			if p.place.Matches(b.Name) {
+			if p.place.Matches(constraint.BlockOf(b)) {
 				return p.at.point
 			}
 		}
@@ -425,7 +428,7 @@ func (o checkRunOptions) voiceConflicts(blocks []*model.Block, file string) []ch
 		}
 		var points, voices []string
 		for _, p := range o.placed {
-			if !p.place.Matches(b.Name) {
+			if !p.place.Matches(constraint.BlockOf(b)) {
 				continue
 			}
 			points = append(points, p.place.Channel)
@@ -448,6 +451,31 @@ func (o checkRunOptions) voiceConflicts(blocks []*model.Block, file string) []ch
 			Message:  fmt.Sprintf("The block sits at points that bind different voice profiles: %s. It is checked under each.", strings.Join(at, ", ")),
 			Location: check.Location{File: DisplayName(file), Block: blockKey(b)},
 			Metadata: map[string]string{"points": strings.Join(points, ",")},
+		})
+	}
+	return out
+}
+
+// RuleSignalUnseen is the finding for a selector signal that no block of the
+// file carries. Such a selector matches nothing, and the usual cause is a
+// misspelt property name or a reader that does not record it. It reports and
+// never fails.
+const RuleSignalUnseen = "blocks.signal-unseen"
+
+// unseenSignals reports each signal the file's selectors read that no block
+// of the file carries as a property.
+func (o checkRunOptions) unseenSignals(blocks []*model.Block, file string) []check.Diagnostic {
+	var out []check.Diagnostic
+	for _, sig := range o.signals {
+		if slices.ContainsFunc(blocks, func(b *model.Block) bool { _, ok := b.Properties[sig.Name]; return ok }) {
+			continue
+		}
+		out = append(out, check.Diagnostic{
+			Rule:     RuleSignalUnseen,
+			Check:    check.FamilyHygiene,
+			Message:  fmt.Sprintf("No block in the file carries the signal %q that %s reads, so the selector places nothing by it. Check the property name.", sig.Name, sig.Field),
+			Location: check.Location{File: DisplayName(file)},
+			Metadata: map[string]string{"signal": sig.Name, "field": sig.Field},
 		})
 	}
 	return out

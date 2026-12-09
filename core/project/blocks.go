@@ -2,6 +2,7 @@ package project
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -9,8 +10,8 @@ import (
 )
 
 // BlockSelector is a recipe selector inside a content item: it places the
-// blocks of the item's files whose keys match its globs. It is the block
-// layer of a point's resolution, below the content item.
+// blocks of the item's files that match its key globs and its signals. It is
+// the block layer of a point's resolution, below the content item.
 //
 // Channels place the matching blocks at points of their own, each a qualified
 // `profile/channel`, in place of the item's channel. A block several channels
@@ -20,7 +21,13 @@ import (
 type BlockSelector struct {
 	// Keys are globs over a block's key, its name in the file: `*` matches
 	// any run of characters, dots included, and `?` one character.
-	Keys []string `yaml:"keys" json:"keys"`
+	Keys []string `yaml:"keys,omitempty" json:"keys,omitempty"`
+	// Signals are globs over the properties a reader or connector records to
+	// say where a string ships, keyed by property name, such as
+	// `androidxml.product: tablet` or `figma.frame: "Settings/*"`. A block
+	// matches when its key matches Keys, if the selector names any, and
+	// every signal matches.
+	Signals map[string]string `yaml:"signals,omitempty" json:"signals,omitempty"`
 	// Channels are the points the matching blocks sit at.
 	Channels []string `yaml:"channels,omitempty" json:"channels,omitempty"`
 	// Constraints are the slot kind and hard limits of the matching blocks.
@@ -29,11 +36,11 @@ type BlockSelector struct {
 
 // rule is the selector's keys and slot, as the constraint layer applies them.
 func (s BlockSelector) rule() constraint.BlockRule {
-	return constraint.BlockRule{Keys: s.Keys, Constraints: s.Constraints}
+	return constraint.BlockRule{Keys: s.Keys, Signals: s.Signals, Constraints: s.Constraints}
 }
 
-// Matches reports whether key matches one of the selector's globs.
-func (s BlockSelector) Matches(key string) bool { return s.rule().Matches(key) }
+// Matches reports whether the selector matches the block.
+func (s BlockSelector) Matches(b constraint.BlockRef) bool { return s.rule().Matches(b) }
 
 // slotRules returns the item's selectors that set a slot, as constraint rules.
 func slotRules(sels []BlockSelector) []constraint.BlockRule {
@@ -47,17 +54,25 @@ func slotRules(sels []BlockSelector) []constraint.BlockRule {
 }
 
 // validateBlocks checks the selectors of one content item: each names a key
-// glob, and a channel or a slot to set; each channel resolves; and the slot
-// holds what a content item's constraints may hold.
+// glob or a signal, and a channel or a slot to set; each channel resolves;
+// and the slot holds what a content item's constraints may hold.
 func (p *KapiProject) validateBlocks(field string, sels []BlockSelector) error {
 	for i, s := range sels {
 		at := fmt.Sprintf("%s[%d]", field, i)
-		if len(s.Keys) == 0 {
-			return fmt.Errorf("%s.keys: name the keys of the blocks the selector places, such as `tabs.*`", at)
+		if len(s.Keys) == 0 && len(s.Signals) == 0 {
+			return fmt.Errorf("%s: name the blocks the selector places, by `keys:` such as `tabs.*` or by `signals:` such as `androidxml.product: tablet`", at)
 		}
 		for k, g := range s.Keys {
 			if strings.TrimSpace(g) == "" {
 				return fmt.Errorf("%s.keys[%d]: an empty glob matches no key", at, k)
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(s.Signals)) {
+			if strings.TrimSpace(name) == "" {
+				return fmt.Errorf("%s.signals: a signal needs the name of the property it reads", at)
+			}
+			if strings.TrimSpace(s.Signals[name]) == "" {
+				return fmt.Errorf("%s.signals.%s: an empty glob matches no value", at, name)
 			}
 		}
 		if len(s.Channels) == 0 && s.Constraints.IsZero() {
@@ -80,17 +95,18 @@ func (p *KapiProject) validateBlocks(field string, sels []BlockSelector) error {
 }
 
 // BlockPlacement is one point a content item's selectors place blocks at:
-// the channel, the globs of every selector that names it, and the recipe
+// the channel, the matcher of every selector that names it, and the recipe
 // key of the first.
 type BlockPlacement struct {
 	Channel string
-	Keys    []string
+	Rules   []constraint.BlockRule
 	Field   string
 }
 
-// Matches reports whether a block with the given key sits at the placement.
-func (b BlockPlacement) Matches(key string) bool {
-	return constraint.BlockRule{Keys: b.Keys}.Matches(key)
+// Matches reports whether the block sits at the placement: one of the
+// selectors that name its channel matches it.
+func (b BlockPlacement) Matches(ref constraint.BlockRef) bool {
+	return slices.ContainsFunc(b.Rules, func(r constraint.BlockRule) bool { return r.Matches(ref) })
 }
 
 // At returns pt placed at the placement's channel, the point the matching
@@ -128,7 +144,40 @@ func (p *KapiProject) BlockPlacements(pt GovernancePoint) []BlockPlacement {
 					Field: fmt.Sprintf("collections[%d].content[%d].blocks[%d].channels[%d]", i, j, k, n)})
 				at = len(out) - 1
 			}
-			out[at].Keys = append(out[at].Keys, s.Keys...)
+			out[at].Rules = append(out[at].Rules, constraint.BlockRule{Keys: s.Keys, Signals: s.Signals})
+		}
+	}
+	return out
+}
+
+// BlockSignal is one signal a selector of a content item reads: the property
+// name and the recipe key of the selector's signal.
+type BlockSignal struct {
+	Name  string
+	Field string
+}
+
+// BlockSignals returns the signals the selectors of the content item at pt
+// read, in the order the recipe writes them, each name once. A check uses
+// them to report a signal no block of the file carries, which most often is a
+// misspelt property name.
+func (p *KapiProject) BlockSignals(pt GovernancePoint) []BlockSignal {
+	if pt.Comments || pt.Channel != "" {
+		return nil
+	}
+	item, i := p.pointAt(pt)
+	if item == nil || i < 0 {
+		return nil
+	}
+	j := contentIndex(&p.Collections[i], item)
+	var out []BlockSignal
+	for k, s := range item.Blocks {
+		for _, name := range slices.Sorted(maps.Keys(s.Signals)) {
+			if slices.ContainsFunc(out, func(b BlockSignal) bool { return b.Name == name }) {
+				continue
+			}
+			out = append(out, BlockSignal{Name: name,
+				Field: fmt.Sprintf("collections[%d].content[%d].blocks[%d].signals.%s", i, j, k, name)})
 		}
 	}
 	return out
