@@ -66,6 +66,16 @@ const map: MapSummary = mapFromServer({
   ],
 });
 
+/**
+ * A tile once the map has settled. The first answer comes back grouped by the
+ * probe axis and the map then asks again for the axis it opens on; until that
+ * answer lands the tiles take no press, and a press on one does nothing.
+ */
+async function settledTile(id: string) {
+  await waitFor(() => expect(screen.getByTestId("explore-tiles")).not.toBeBusy());
+  return screen.getByTestId(id);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockMap.mockResolvedValue(map);
@@ -178,7 +188,7 @@ describe("a slice of the map", () => {
 
   it("filters to a tapped value, groups by the next axis, and removes the filter again", async () => {
     await render(withTestProviders(<Explore />));
-    await fireEvent.press(await screen.findByTestId("explore-tile-kapimart"));
+    await fireEvent.press(await settledTile("explore-tile-kapimart"));
     await screen.findByTestId("explore-places");
     expect(mockMap).toHaveBeenLastCalledWith(expect.anything(), {
       groupBy: "market",
@@ -198,8 +208,7 @@ describe("a slice of the map", () => {
 
   it("filters Not set to the files on no value of the axis", async () => {
     await render(withTestProviders(<Explore />));
-    await screen.findByTestId("explore-tile-kapimart");
-    await fireEvent.press(screen.getByTestId("explore-tile-default"));
+    await fireEvent.press(await settledTile("explore-tile-default"));
     await waitFor(() =>
       expect(mockMap).toHaveBeenLastCalledWith(expect.anything(), {
         groupBy: expect.any(String),
