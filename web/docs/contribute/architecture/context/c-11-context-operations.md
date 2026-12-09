@@ -339,6 +339,12 @@ agent's or a tool's own name. An operation the log holds already is not
 checked again. A venue that cannot read its accounts accepts no recorded
 name but the pusher's.
 
+A recorded person's name is free text, so the venue never shows it as a
+member. Whoever reads the venue's log reads a person actor under the name of
+the member stamped on the segment's push, and a tool token's push as the
+tool's, on behalf of the member who issued the token. The log keeps each
+operation as it was pushed.
+
 A judgement is upgraded and never downgraded. An operation the log holds as
 a suggestion, sent again with the same bytes by a principal who may make it,
 takes effect: the venue records a verdict that reinstates it

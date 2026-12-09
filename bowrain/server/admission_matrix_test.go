@@ -188,6 +188,11 @@ type matrixEntry struct {
 	ActorPayload bool
 	// Claim reports that a claim token reaches the entry point.
 	Claim bool
+	// OwnersWork reports that the item the write decides was pushed in
+	// person by the workspace owner, who issued the token principals. A
+	// token's keep of it is the owner keeping their own work, which the deck
+	// refuses (contextDeckCard.judge).
+	OwnersWork bool
 	// System reports a write the server makes on its own account; only the
 	// system principal makes it.
 	System bool
@@ -300,6 +305,8 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 		return outSuggested
 	}
 	switch {
+	case e.OwnersWork && (p == pNarrowed || p == pTool):
+		return outRefused
 	case p == pUnattributed, p == pMalformed:
 		return outRefused
 	case p == pForgedSegment, p == pForgedVerdict:

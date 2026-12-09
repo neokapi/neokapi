@@ -287,7 +287,7 @@ func ledgerRoundTrip(t *testing.T, srv *Server, r *routeRemote, projectID, userI
 	require.Len(t, records, 1)
 	assert.Equal(t, observed.ID, records[0].ID)
 	assert.Equal(t, contextop.StatusSuggested, records[0].Status)
-	assert.Equal(t, "asgeir", records[0].Actor.Name, "the desktop's actor is read back")
+	assert.Equal(t, memberName, records[0].Actor.Name, "a person the desktop recorded as asgeir is read as the member who pushed it")
 	rule, ok := records[0].Rule()
 	require.True(t, ok)
 	assert.Equal(t, "use", rule.Replacement)

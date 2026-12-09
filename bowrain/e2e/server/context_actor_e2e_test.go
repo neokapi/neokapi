@@ -3,6 +3,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -14,13 +15,16 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host/screens"
 	"github.com/neokapi/neokapi/host/venue/contextremote"
 )
 
 // TestContextActorE2E: on the real server, a push carrying a person's
 // suggestion recorded under the git identity a checkout gives the person is
-// admitted. A push carrying one recorded under another account's id is
-// refused, and the server keeps none of it.
+// admitted. One recorded under a colleague's display name is admitted too,
+// and read as the work of the member who pushed it. A push carrying one
+// recorded under another account's id is refused, and the server keeps none
+// of it.
 func TestContextActorE2E(t *testing.T) {
 	ctx := t.Context()
 	token := getTestToken(t)
@@ -52,8 +56,22 @@ func TestContextActorE2E(t *testing.T) {
 		require.NoError(t, err)
 	}
 	suggest("Ada Lovelace", "utilise")
+	suggest("Colleague", "employ")
 	_, err = checkout.sync(remote, key).Push(ctx)
-	require.NoError(t, err, "a git identity names no account")
+	require.NoError(t, err, "a git identity and a display name name no account")
+
+	// The pusher reads both suggestions as their own: the Decide view names
+	// the reader's own work with no name, and never the colleague.
+	resp = apiRequest(t, http.MethodGet, "/api/v1/"+wsSlug+"/"+projectID+"/rules/main/decide", token, "")
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var view screens.RulesDecideViewDTO
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&view))
+	resp.Body.Close()
+	require.Len(t, view.Decisions, 2, "%+v", view.Decisions)
+	for _, d := range view.Decisions {
+		assert.Equal(t, screens.ContextActorDTO{Kind: "person"}, d.RecordedBy,
+			"%q reads as the pusher's own work, whatever name it records", d.Sentence)
+	}
 	before, err := remote.List(ctx, workspace.RemoteLogDir)
 	require.NoError(t, err)
 
