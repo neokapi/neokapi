@@ -114,7 +114,9 @@ version and source on each finding. A `guidance` record carries a factual
 requirement into the rendered guides; no deterministic check verifies its
 meaning, and the check's coverage report says so. A `keep_span` constraint
 names spans by role or language ([F-02](../foundations/f-02-content-model.md#span-facts))
-and fails a check of a translation that changes one of them. A constraint may be scoped to
+and fails a check of a translation that changes one of them. The AI translate
+tool replaces the words of each picked span with a sentinel, at the span's
+position, before the model sees them and restores them after. A constraint may be scoped to
 exact locale, channel and persona coordinates, and may carry an exception with a
 reason and an asserted approver. Overrides cannot add or remove constraints, and
 selecting a profile never merges two profiles' constraints.
