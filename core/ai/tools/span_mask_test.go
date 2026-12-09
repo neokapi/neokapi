@@ -58,3 +58,15 @@ func TestDNTMaskPassesOverSentinels(t *testing.T) {
 	full := blockMask{spans: map[int]string{0: "festina lente"}}.original(dntRestore(masked, restore))
 	assert.Equal(t, "Use festina lente with DNT and KEEP_1 here.", full)
 }
+
+// A kept span whose end comes before its start, as a crafted document can
+// carry, is skipped rather than sliced: masking never panics on it.
+func TestMaskKeptSpansSkipsAReversedSpan(t *testing.T) {
+	runs := []model.Run{{Text: &model.TextRun{Text: "Pass a as a flag."}}}
+	reversed := model.SpanAnchor(model.RunPos{Run: 0, Offset: 6}, model.RunPos{Run: 0, Offset: 2})
+	var masked []model.Run
+	var spans map[int]string
+	require.NotPanics(t, func() { masked, spans = maskKeptSpans(runs, []model.Anchor{reversed}) })
+	assert.Empty(t, spans)
+	assert.Equal(t, "Pass a as a flag.", model.RunsText(masked))
+}
