@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/ktb"
 )
@@ -253,4 +254,68 @@ func TestStalenessGate_CheckPrintsTheSupersededTargets(t *testing.T) {
 	assert.Contains(t, buf.String(), gateStaleness)
 	assert.Contains(t, buf.String(), "superseded context")
 	assert.Contains(t, buf.String(), "kapi up")
+}
+
+// reconverge runs `kapi up` on the project again, as a later command would.
+func reconverge(t *testing.T, recipe string) {
+	t.Helper()
+	a := &App{}
+	a.InitRegistries()
+	a.SourceLang = "en"
+	cmd := NewEnvCommand(context.Background(), "up")
+	a.AddFlowRunFlags(cmd)
+	AddProjectFlag(cmd)
+	require.NoError(t, cmd.Flags().Set("project", recipe))
+	runConverge(t, a, cmd, recipe)
+}
+
+// After the terms move, the next `kapi up` drafts again the targets the gate
+// holds to the superseded context, and the gate then passes.
+func TestStalenessGate_TheNextUpRedraftsWhatTheGateHoldsStale(t *testing.T) {
+	_, recipe, root := newConvergedStalenessProject(t)
+	writeStalenessTerms(t, root, "mémoire du contenu")
+	readProjectContext(t, root)
+
+	a, cmd, proj, units := freshStalenessCheck(t, recipe, root)
+	gate, _, err := a.verifyStaleness(cmd, proj, root, units, nil)
+	require.NoError(t, err)
+	require.False(t, gate.Pass, "the terms moved under the drafts")
+
+	reconverge(t, recipe)
+	a, cmd, proj, units = freshStalenessCheck(t, recipe, root)
+	gate, judged, err := a.verifyStaleness(cmd, proj, root, units, nil)
+	require.NoError(t, err)
+	require.True(t, judged)
+	assert.True(t, gate.Pass, "the second up redrafted under the terms in force: %+v", gate.Findings)
+
+	// Up to date now, a third run owes nothing.
+	superseded, err := a.supersededWork(cmd, proj, root, nil)
+	require.NoError(t, err)
+	assert.Empty(t, superseded)
+}
+
+// A target a person approved under a context that has since moved fails the
+// gate, and the next `kapi up` owes it no draft: it is the person's wording,
+// and the moved context sends it to review.
+func TestStalenessGate_UpOwesNoDraftForAnApprovedTarget(t *testing.T) {
+	_, recipe, root := newConvergedStalenessProject(t)
+	a, cmd, proj, units := freshStalenessCheck(t, recipe, root)
+	w, err := a.OpenProjectState(t.Context(), root)
+	require.NoError(t, err)
+	scope := a.documentIndexOrEmpty(t.Context(), root).Scope(root, units[0].SourcePath)
+	require.NoError(t, w.Put(t.Context(), state.UnitState{
+		Scope: scope, Unit: "greeting", Variant: model.EditionKey{Locale: "fr"},
+		Status:               model.TargetStatusEstablished,
+		Decision:             state.Decision{ReviewState: "approved"},
+		ContentHash:          "src-greeting",
+		TargetHash:           "tgt-greeting",
+		GoverningFingerprint: "an-older-context",
+	}))
+
+	gate, _, err := a.verifyStaleness(cmd, proj, root, units, nil)
+	require.NoError(t, err)
+	assert.False(t, gate.Pass, "the approval was made under another context")
+	superseded, err := a.supersededWork(cmd, proj, root, nil)
+	require.NoError(t, err)
+	assert.Empty(t, superseded, "an approved target is review work, not a draft the loop owes")
 }

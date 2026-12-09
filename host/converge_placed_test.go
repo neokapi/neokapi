@@ -236,6 +236,7 @@ func TestStalenessGate_AMobileTermRuleMakesTheBlockAtBothPointsStale(t *testing.
 	assert.NotEqual(t, before["shared.ok"], after["shared.ok"], "mobile's terms are in the union")
 	assert.NotEqual(t, before["tabs.home"], after["tabs.home"])
 	assert.Equal(t, before["body"], after["body"], "the body sits at desktop alone")
+	assertUpConverges(t, recipe, root)
 }
 
 // A keep_span rule added to the mobile voice masked the block at both points
@@ -253,6 +254,7 @@ func TestStalenessGate_AMobileKeepSpanMakesTheBlockAtBothPointsStale(t *testing.
 	after := placedFingerprints(t, recipe, root)
 	assert.NotEqual(t, before["shared.ok"], after["shared.ok"], "mobile's keep spans masked the shared string")
 	assert.Equal(t, before["body"], after["body"], "the body sits at desktop alone")
+	assertUpConverges(t, recipe, root)
 }
 
 // A convergence under a mobile voice that keeps spans stamps the block at both
@@ -276,4 +278,16 @@ func TestConvergeStampsTheKeepSpansOfEveryPoint(t *testing.T) {
 	for _, r := range rows {
 		assert.Equal(t, fps[r.Block], r.Producer.ContextFingerprint, "block %s", r.Block)
 	}
+}
+
+// assertUpConverges runs `kapi up` again and checks the gate then passes: the
+// run drafted again what the gate held stale.
+func assertUpConverges(t *testing.T, recipe, root string) {
+	t.Helper()
+	reconverge(t, recipe)
+	a, cmd, proj, units := freshStalenessCheck(t, recipe, root)
+	gate, judged, err := a.verifyStaleness(cmd, proj, root, units, nil)
+	require.NoError(t, err)
+	require.True(t, judged)
+	assert.True(t, gate.Pass, "the next up redrafted under the context in force: %+v", gate.Findings)
 }

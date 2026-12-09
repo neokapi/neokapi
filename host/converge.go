@@ -739,7 +739,11 @@ func (a *App) RunDefaultFlowConverge(cmd Command, proj *project.KapiProject, pro
 			if err != nil {
 				return convergence.PassState{}, err
 			}
-			return derive(cov, excl, unstamped), nil
+			superseded, err := a.supersededWork(cmd, proj, root, unread)
+			if err != nil {
+				return convergence.PassState{}, err
+			}
+			return derive(cov, excl, mergeCounts(unstamped, superseded)), nil
 		},
 		Produce: func(ctx context.Context, locale string, pass int, emit *convergence.Emitter) (convergence.PassProduction, error) {
 			tap := newConvergeTap(locale) //nolint:contextcheck // the tap reads each block's file from the context the block arrives with
@@ -1206,14 +1210,40 @@ func (a *App) deriveCoverage(ctx context.Context, cmd Command, proj *project.Kap
 	return cov, excl, err
 }
 
-// localesNeedingWork is localesNeedingPass with one more kind of work: a
-// locale with blocks whose stored draft an earlier kapi wrote (unstamped, by
-// locale, from unstampedDrafts). Coverage reads the target files, which may
-// hold those translations, so it calls the locale complete; a merge writes
-// none of those drafts, and a pass drafts each block again.
-func localesNeedingWork(cov []LocaleCoverage, locales []model.LocaleID, unstamped map[string]int) []model.LocaleID {
+// supersededWork counts, per locale, the targets produced under a context
+// that has since moved (supersededTargets), over the project's target units.
+func (a *App) supersededWork(cmd Command, proj *project.KapiProject, root string, unread *UnreadSet) (map[string]int, error) {
+	units, err := a.UnitsFromProject(proj, root, "")
+	if err != nil {
+		return nil, err
+	}
+	return a.supersededTargets(cmd, proj, root, targetVerifyUnits(units), unread)
+}
+
+// mergeCounts adds per-locale counts together. Nil when both are empty.
+func mergeCounts(a, b map[string]int) map[string]int {
+	if len(b) == 0 {
+		return a
+	}
+	out := make(map[string]int, len(a)+len(b))
+	for k, v := range a {
+		out[k] += v
+	}
+	for k, v := range b {
+		out[k] += v
+	}
+	return out
+}
+
+// localesNeedingWork is localesNeedingPass with more kinds of work, counted by
+// locale in owed: blocks whose stored draft an earlier kapi wrote
+// (unstampedDrafts), and targets produced under a context that has since moved
+// (supersededTargets). Coverage reads the target files, which hold those
+// translations, so it calls the locale complete; a pass drafts each such block
+// again, under the context now in force.
+func localesNeedingWork(cov []LocaleCoverage, locales []model.LocaleID, owed map[string]int) []model.LocaleID {
 	pending := localesNeedingPass(cov, locales)
-	if len(unstamped) == 0 {
+	if len(owed) == 0 {
 		return pending
 	}
 	in := make(map[model.LocaleID]bool, len(pending))
@@ -1222,7 +1252,7 @@ func localesNeedingWork(cov []LocaleCoverage, locales []model.LocaleID, unstampe
 	}
 	var out []model.LocaleID
 	for _, loc := range locales {
-		if in[loc] || unstamped[string(loc)] > 0 {
+		if in[loc] || owed[string(loc)] > 0 {
 			out = append(out, loc)
 		}
 	}
