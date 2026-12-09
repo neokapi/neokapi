@@ -69,6 +69,13 @@ type ContextImport struct {
 	ProfileVoices []ImportedProfileVoice `json:"profile_voices,omitempty"`
 }
 
+// changed reports whether the import changed the project's context or its
+// recipe: it read a source, or bound a voice.
+func (r ContextImport) changed() bool {
+	return r.Concepts+r.Entries+r.VoiceProfiles+r.VoiceTerms+r.Decisions > 0 ||
+		(r.Voice != nil && r.Voice.Bound != nil) || len(r.ProfileVoices) > 0
+}
+
 // ImportedProfileVoice is one `profiles.<name>.voice` binding an import wrote.
 type ImportedProfileVoice struct {
 	// Recipe is the recipe file the binding is written in, as a reader names it.
@@ -245,9 +252,10 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 		return res, err
 	}
 	res.Dir = reportedPath(layout.Root, from.StateDir)
-	// What was read in is what the rules files state from now on.
+	// What was read in is what the rules files state from now on. An import
+	// that read nothing leaves them as they are.
 	defer func() {
-		if err == nil {
+		if err == nil && res.changed() {
 			a.refreshRulesFilesQuietly(ctx, layout.RecipePath)
 		}
 	}()

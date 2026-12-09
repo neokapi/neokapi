@@ -147,12 +147,19 @@ Two kinds of write touch them, and only one edits a file a person wrote:
   refreshed whenever the rules in force change. A context call that writes a
   rule into a store, removes one, or keeps or drops a note (a keep, a drop, a
   choice, a widening, a reset, settling) refreshes when it ends. A review round
-  refreshes once at its end, and `kapi context sync`, `kapi store import` and
-  `kapi up` refresh after they run. Kapi Desktop's decisions go through the
-  same host calls, and a voice saved there refreshes too. A refresh that finds
-  the old section names the files that hold it and the command that moves it.
-  A project with neither was set up without rules files, and no refresh
-  creates them.
+  refreshes once at its end, and `kapi context sync` and `kapi up` refresh
+  after they run. `kapi store import` refreshes when it read a source or bound
+  a voice, and an import that read nothing leaves the files as they are. Kapi
+  Desktop's decisions go through the same host calls, and a voice saved there
+  refreshes too. A refresh that finds the old section names the files that
+  hold it and the command that moves it. A project with neither was set up
+  without rules files, and no refresh creates them.
+- A checkout that has not read the project's context is not refreshed. Its
+  stores hold no concept, entry, voice profile or decision, and its log no
+  context operation, as in a fresh clone before `kapi context sync`. Its
+  answer would state none of the rules the committed files carry, so a
+  refresh there would delete every folder's file
+  (`App.holdsProjectContext`).
 
 The split keeps an unattended run, such as a nightly `kapi context sync` in
 CI, inside the files kapi owns: the run can be checked by path, and a

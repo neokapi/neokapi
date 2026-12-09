@@ -765,3 +765,52 @@ func TestWriteRulesFiles_AFolderHoldingTheRuleKeepsNoOldWording(t *testing.T) {
 	assert.Contains(t, got[rulesPath("legal/en")],
 		`"log in" is correct here; do not rename it to "sign in". That rename holds only in src/en/ and web/en/.`)
 }
+
+// TestImportProjectContext_ReadingNothingLeavesTheRulesFiles: an import that
+// reads nothing, because every source is already in the store at its bytes,
+// changes nothing on disk. A rules file that has drifted from the context
+// stays as it is until something changes the context.
+func TestImportProjectContext_ReadingNothingLeavesTheRulesFiles(t *testing.T) {
+	app, root := spacesProject(t)
+	_, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	drifted := map[string]string{}
+	for rel, body := range rulesFilesIn(t, root) {
+		drifted[rel] = body + "\nA line no refresh writes.\n"
+		require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), []byte(drifted[rel]), 0o644))
+	}
+	require.Greater(t, len(drifted), 1, "the project has folder rules files")
+	handWritten := handWrittenIn(t, root)
+
+	res, err := app.ImportProjectContext(t.Context(), recipeOf(root), ContextImportRequest{})
+	require.NoError(t, err)
+	require.False(t, res.changed(), "the second import reads nothing: %+v", res)
+	assert.Equal(t, drifted, rulesFilesIn(t, root))
+	assert.Equal(t, handWritten, handWrittenIn(t, root))
+
+	// A refresh would have rewritten them.
+	refreshed, err := app.RefreshRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	assert.NotEmpty(t, refreshed.Changed())
+}
+
+// TestRefreshRulesFiles_AFreshCheckoutLeavesThem: a checkout whose store has
+// never held the project's context, such as a fresh clone before `kapi
+// context sync`, answers with none of the rules its committed files state. A
+// refresh there writes nothing and deletes no folder's file.
+func TestRefreshRulesFiles_AFreshCheckoutLeavesThem(t *testing.T) {
+	app, root := spacesProject(t)
+	_, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	committed := rulesFilesIn(t, root)
+	require.Greater(t, len(committed), 1, "the project has folder rules files")
+
+	clone, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.CopyFS(clone, os.DirFS(root)))
+	fresh, _ := contextOpsApp(t)
+	refreshed, err := fresh.RefreshRulesFiles(t.Context(), recipeOf(clone))
+	require.NoError(t, err)
+	assert.Nil(t, refreshed)
+	assert.Equal(t, committed, rulesFilesIn(t, clone))
+}

@@ -19,9 +19,11 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/agentrules"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // The rules files: a project's context, written where agents load it without a
@@ -281,15 +283,48 @@ func (a *App) writeRulesFiles(ctx context.Context, recipePath string, mode rules
 // set up without them, and is left alone. It reports nil when it wrote nothing
 // for that reason. It never edits a hand-written file, so the unattended paths
 // (a decision, a sync, `kapi up`) call it.
+//
+// A checkout whose store has never held the project's context, such as a
+// fresh clone before `kapi context sync`, is left alone too, and reports nil:
+// its answer would state none of the rules the files were written from, and
+// rewriting them from it would delete every folder's file.
 func (a *App) RefreshRulesFiles(ctx context.Context, recipePath string) (*RulesFilesResult, error) {
 	resolved, err := a.resolveRulesRecipe(ctx, recipePath)
 	if err != nil {
 		return nil, err
 	}
-	if !keepsRulesFiles(filepath.Dir(resolved)) {
+	root := filepath.Dir(resolved)
+	if !keepsRulesFiles(root) {
 		return nil, nil
 	}
+	held, err := a.holdsProjectContext(ctx, resolved)
+	if err != nil || !held {
+		return nil, err
+	}
 	return a.UpdateRulesFiles(ctx, resolved)
+}
+
+// holdsProjectContext reports whether this checkout has read the project's
+// context: its stores hold a concept, an entry, a voice profile or a
+// decision, or its log holds a context operation, such as a kept note.
+func (a *App) holdsProjectContext(ctx context.Context, recipe string) (bool, error) {
+	db, err := a.ProjectDB(ctx, filepath.Dir(recipe))
+	if err != nil {
+		return false, err
+	}
+	if held, err := storeHoldsContext(ctx, db); err != nil || held {
+		return held, err
+	}
+	identity, _ := recipeIdentity(recipe)
+	if identity == "" {
+		return false, nil
+	}
+	ws, err := a.Workspace(ctx)
+	if err != nil {
+		return false, err
+	}
+	ops, err := ws.Select(ctx, workspace.OpQuery{Project: workspace.ProjectKey(identity), KindPrefix: contextop.OpKindPrefix, Limit: 1})
+	return len(ops) > 0, err
 }
 
 // keepsRulesFiles reports whether a project has rules files a refresh keeps
