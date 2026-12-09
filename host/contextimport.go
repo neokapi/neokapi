@@ -325,7 +325,12 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 		if err := req.Shown.expectShown(src.rel, digest); err != nil {
 			return res, err
 		}
-		n, rerr := a.readContextSource(ctx, db, writer, from.Root, src)
+		// The import operation's id is drawn before the file is read, so
+		// the store writes that read it in name the import as their cause
+		// (projector.Origin.Cause). A reader then tells which import
+		// brought an item in from the log, never from timing.
+		cause := scribe.drawID()
+		n, rerr := a.readContextSource(ctx, db, writer, from.Root, src, cause)
 		if rerr != nil {
 			return res, rerr
 		}
@@ -339,7 +344,7 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 			res.VoiceTerms += n
 		}
 		stamps[key], stamped = digest, true
-		if err := scribe.read(ctx, src, n, digest); err != nil {
+		if err := scribe.read(ctx, from.Root, src, n, digest, cause); err != nil {
 			return res, err
 		}
 	}

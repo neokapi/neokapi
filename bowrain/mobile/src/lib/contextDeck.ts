@@ -159,6 +159,32 @@ export function contextCopyPrefix(
   return "context";
 }
 
+/**
+ * The catalog key of the sentence that says why a card offers no keep, from
+ * the reason the server sends (`keep_refused`). A server older than the
+ * reason sends none; a card the reader wrote by hand still says so. Undefined
+ * when the card offers a keep, or no reason is known.
+ */
+export function keepRefusedKey(
+  card: Pick<ContextCard, "actions" | "keep_refused" | "own_work"> | undefined,
+): string | undefined {
+  if (!card || card.actions.includes("keep")) return undefined;
+  const reason = card.keep_refused ?? (card.own_work ? "own_work" : undefined);
+  return reason ? `context.keepRefused.${reason}` : undefined;
+}
+
+/**
+ * Whether a card's refusal is about who wrote it, which the card shows in
+ * its body. A refusal for lack of permission shows only on the dimmed button
+ * and when a keep is tried.
+ */
+export function keepRefusedShown(
+  card: Pick<ContextCard, "actions" | "keep_refused" | "own_work">,
+): boolean {
+  const key = keepRefusedKey(card);
+  return key !== undefined && key !== "context.keepRefused.no_permission";
+}
+
 /** The refusal code a failed decision carries, or "failed" when it carries none. */
 export function refusalCode(err: unknown): string {
   const body = (err as { body?: { code?: unknown } } | undefined)?.body;

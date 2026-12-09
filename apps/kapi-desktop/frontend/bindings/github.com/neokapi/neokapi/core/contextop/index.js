@@ -6,6 +6,7 @@ export {
     Actor,
     ActorKind,
     Attestation,
+    Authorship,
     Basis,
     CheckFinding,
     CheckRun,

@@ -29,7 +29,7 @@ import (
 // a read path has no way to reach them.
 
 // MetaVoiceBindings is the store-metadata key holding where each voice profile
-// in the store is authored — a JSON object of project-relative slash path to
+// in the store is authored: a JSON object of project-relative slash path to
 // profile id.
 //
 // The store keys profiles by id while a layout keys them by path, and this map
@@ -65,8 +65,11 @@ const (
 //
 // Everything one file carries is written as one batch through the projector,
 // so the log holds the file's content as one operation per store it reaches.
-func (a *App) readContextSource(ctx context.Context, db *projectdb.DB, writer *projector.Projector, root string, src contextSource) (int, error) {
-	batch := writer.With(projector.Origin{By: "import", Source: src.rel}).Batch()
+//
+// cause is the id of the import operation that records the read, when one
+// does: each write names it (projector.Origin.Cause).
+func (a *App) readContextSource(ctx context.Context, db *projectdb.DB, writer *projector.Projector, root string, src contextSource, cause string) (int, error) {
+	batch := writer.With(projector.Origin{By: "import", Source: src.rel, Cause: cause}).Batch()
 	n, err := a.readContextSourceInto(ctx, db, batch, root, src)
 	if err != nil {
 		return 0, err
@@ -270,8 +273,8 @@ func relSlash(root, path string) string {
 }
 
 // projectStoreExists reports whether the project already has a store. It asks
-// rather than opens, because opening creates one — the distinction a dry
-// run depends on. path is the recipe or the directory holding it: LayoutFor
+// rather than opens, because opening creates one, and a dry run depends on
+// that distinction. path is the recipe or the directory holding it: LayoutFor
 // resolves either, so a caller with a project root asks the same question.
 func projectStoreExists(path string) bool {
 	layout, err := project.LayoutFor(path)

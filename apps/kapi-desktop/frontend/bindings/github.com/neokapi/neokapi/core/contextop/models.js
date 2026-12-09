@@ -169,6 +169,72 @@ export class Attestation {
 }
 
 /**
+ * Authorship is who wrote some content, as a commit records it: the commit's
+ * author, and the AI agent that wrote it with them when the commit names
+ * one (a Co-Authored-By trailer, a Claude-Session trailer, or a bot author).
+ */
+export class Authorship {
+    /**
+     * Creates a new Authorship instance.
+     * @param {Partial<Authorship>} [$$source = {}] - The source object to create the Authorship.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * Commit is the commit's hash.
+             * @member
+             * @type {string | undefined}
+             */
+            this["commit"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Name and Email are the commit's author.
+             * @member
+             * @type {string | undefined}
+             */
+            this["name"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["email"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Agent names the AI agent that wrote the content, such as "Claude".
+             * Empty for content a person wrote alone.
+             * @member
+             * @type {string | undefined}
+             */
+            this["agent"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Session is the agent session the commit names, when it names one.
+             * @member
+             * @type {string | undefined}
+             */
+            this["session"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Authorship instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {Authorship}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Authorship(/** @type {Partial<Authorship>} */($$parsedSource));
+    }
+}
+
+/**
  * Basis is the governance in force when the operation was recorded. A rule
  * suggested under one voice profile and kept under another is a rule that
  * deserves a second look, and the basis is what makes that visible.
@@ -559,6 +625,29 @@ export class ImportSource {
              */
             this["count"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * WrittenBy is who wrote the file as its version history records it:
+             * the commit that last changed it. Nil when the file is not in a
+             * repository, has changes no commit holds, or the history could not be
+             * read. A reader then takes the operation's actor as the author.
+             * @member
+             * @type {Authorship | null | undefined}
+             */
+            this["written_by"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Rows is who wrote single items of the file, where the history says
+             * something other than WrittenBy: the commit that last changed the lines
+             * an item sits on. It is keyed by an item's text (a term, or a voice
+             * pattern's regular expression). An empty Authorship is an item on lines
+             * no commit holds yet, written by whoever recorded the operation.
+             * @member
+             * @type {{ [_ in string]?: Authorship } | undefined}
+             */
+            this["rows"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -569,7 +658,15 @@ export class ImportSource {
      * @returns {ImportSource}
      */
     static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType5;
+        const $$createField4_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("written_by" in $$parsedSource) {
+            $$parsedSource["written_by"] = $$createField3_0($$parsedSource["written_by"]);
+        }
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField4_0($$parsedSource["rows"]);
+        }
         return new ImportSource(/** @type {Partial<ImportSource>} */($$parsedSource));
     }
 }
@@ -935,7 +1032,7 @@ export class Scope {
      * @returns {Scope}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType4;
+        const $$createField1_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("coordinates" in $$parsedSource) {
             $$parsedSource["coordinates"] = $$createField1_0($$parsedSource["coordinates"]);
@@ -1145,7 +1242,7 @@ export class Standing {
      */
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType1;
-        const $$createField3_0 = $$createType6;
+        const $$createField3_0 = $$createType9;
         const $$createField6_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("merges" in $$parsedSource) {
@@ -1263,8 +1360,8 @@ export class Subject {
      * @returns {Subject}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType8;
-        const $$createField2_0 = $$createType10;
+        const $$createField1_0 = $$createType11;
+        const $$createField2_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("term" in $$parsedSource) {
             $$parsedSource["term"] = $$createField1_0($$parsedSource["term"]);
@@ -1468,7 +1565,7 @@ export class VoiceEdit {
      * @returns {VoiceEdit}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType12;
+        const $$createField1_0 = $$createType15;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("changes" in $$parsedSource) {
             $$parsedSource["changes"] = $$createField1_0($$parsedSource["changes"]);
@@ -1482,12 +1579,15 @@ const $$createType0 = ItemRef.createFrom;
 const $$createType1 = $Create.Array($Create.Any);
 const $$createType2 = CheckFinding.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $Create.Map($Create.Any, $Create.Any);
-const $$createType5 = Uses.createFrom;
-const $$createType6 = $Create.Nullable($$createType5);
-const $$createType7 = profile$0.TermRule.createFrom;
-const $$createType8 = $Create.Nullable($$createType7);
-const $$createType9 = MemoryPair.createFrom;
-const $$createType10 = $Create.Nullable($$createType9);
-const $$createType11 = VoiceChange.createFrom;
-const $$createType12 = $Create.Array($$createType11);
+const $$createType4 = Authorship.createFrom;
+const $$createType5 = $Create.Nullable($$createType4);
+const $$createType6 = $Create.Map($Create.Any, $$createType4);
+const $$createType7 = $Create.Map($Create.Any, $Create.Any);
+const $$createType8 = Uses.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);
+const $$createType10 = profile$0.TermRule.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = MemoryPair.createFrom;
+const $$createType13 = $Create.Nullable($$createType12);
+const $$createType14 = VoiceChange.createFrom;
+const $$createType15 = $Create.Array($$createType14);

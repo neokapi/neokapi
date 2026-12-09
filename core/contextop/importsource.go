@@ -24,6 +24,52 @@ type ImportSource struct {
 	// Count is how many items the file carried: concepts, content-memory
 	// entries, decisions, or one voice profile.
 	Count int `json:"count,omitempty"`
+	// WrittenBy is who wrote the file as its version history records it:
+	// the commit that last changed it. Nil when the file is not in a
+	// repository, has changes no commit holds, or the history could not be
+	// read. A reader then takes the operation's actor as the author.
+	WrittenBy *Authorship `json:"written_by,omitempty"`
+	// Rows is who wrote single items of the file, where the history says
+	// something other than WrittenBy: the commit that last changed the lines
+	// an item sits on. It is keyed by an item's text (a term, or a voice
+	// pattern's regular expression). An empty Authorship is an item on lines
+	// no commit holds yet, written by whoever recorded the operation.
+	Rows map[string]Authorship `json:"rows,omitempty"`
+}
+
+// Authorship is who wrote some content, as a commit records it: the commit's
+// author, and the AI agent that wrote it with them when the commit names
+// one (a Co-Authored-By trailer, a Claude-Session trailer, or a bot author).
+type Authorship struct {
+	// Commit is the commit's hash.
+	Commit string `json:"commit,omitempty"`
+	// Name and Email are the commit's author.
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
+	// Agent names the AI agent that wrote the content, such as "Claude".
+	// Empty for content a person wrote alone.
+	Agent string `json:"agent,omitempty"`
+	// Session is the agent session the commit names, when it names one.
+	Session string `json:"session,omitempty"`
+}
+
+// IsZero reports an Authorship that names nobody.
+func (a Authorship) IsZero() bool { return a == Authorship{} }
+
+// AuthorshipOf is who wrote the item keys name, as the file's history
+// records it: the first key Rows holds, or else the whole file's author. ok
+// is false when the history names nobody for the item, and the operation's
+// actor is then its author.
+func (s ImportSource) AuthorshipOf(keys ...string) (Authorship, bool) {
+	for _, k := range keys {
+		if a, held := s.Rows[k]; held {
+			return a, !a.IsZero()
+		}
+	}
+	if s.WrittenBy == nil || s.WrittenBy.IsZero() {
+		return Authorship{}, false
+	}
+	return *s.WrittenBy, true
 }
 
 // importText reads the subject text of an import operation recorded without

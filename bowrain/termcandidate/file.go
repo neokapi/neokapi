@@ -3,6 +3,7 @@ package termcandidate
 import (
 	"context"
 	"fmt"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"maps"
 	"slices"
 	"strings"
@@ -16,9 +17,9 @@ import (
 )
 
 // ScanIdentity is the identity the context scan files its candidates under.
-// It carries the tool prefix (platauth.ToolIdentityPrefix), so the person
-// who keeps a candidate reviews a tool's work.
-const ScanIdentity = "tool/context-scan"
+// It carries the tool prefix, so the person who keeps a candidate reviews a
+// tool's work, and a reserved tool name, so no token can carry it.
+const ScanIdentity = platauth.ToolIdentityPrefix + platauth.ScanToolName
 
 // Candidate is one term to file, with its reach and the coordinates it is
 // scoped to.

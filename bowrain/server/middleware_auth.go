@@ -111,6 +111,11 @@ func exchangedToken(ctx context.Context, claims *platauth.Claims, authStore auth
 	if t.ExpiresAt != nil && time.Now().After(*t.ExpiresAt) {
 		return nil, fmt.Errorf("%w: expired", errExchangedToken)
 	}
+	// A token minted before a tool name was reserved would pose as the
+	// server's own job.
+	if err := platauth.ValidateToolName(t.ToolName); err != nil {
+		return nil, fmt.Errorf("%w: %w", errExchangedToken, err)
+	}
 	return t, nil
 }
 
@@ -298,8 +303,9 @@ var (
 
 // lookupAPIToken finds the API token a bearer token names and the user it
 // acts for. It refuses a token it does not hold, a lapsed token, a token
-// whose scopes do not parse (errUnreadableScopes, with the token returned so
-// the caller can log it) and a token whose user is gone.
+// carrying a reserved tool name, a token whose scopes do not parse
+// (errUnreadableScopes, with the token returned so the caller can log it)
+// and a token whose user is gone.
 func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string) (*platauth.APIToken, *platauth.User, error) {
 	hash := sha256.Sum256([]byte(token))
 	t, err := authStore.GetAPITokenByHash(ctx, hex.EncodeToString(hash[:]))
@@ -308,6 +314,11 @@ func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string)
 	}
 	if t.ExpiresAt != nil && time.Now().After(*t.ExpiresAt) {
 		return t, nil, errAPITokenExpired
+	}
+	// A token minted before a tool name was reserved would pose as the
+	// server's own job.
+	if err := platauth.ValidateToolName(t.ToolName); err != nil {
+		return t, nil, err
 	}
 	// An empty scope list is a token issued before scopes were recorded and
 	// is unrestricted; anything else must parse.

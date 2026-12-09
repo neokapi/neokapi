@@ -273,7 +273,13 @@
     "session": "Session {{session}}",
     "host": "In {{host}}",
     "changedSinceReview": "Changed since {{name}} reviewed it",
-    "ownWork": "You wrote this, so another person keeps it.",
+    "keepRefused": {
+      "own_work": "You wrote this, so another person keeps it.",
+      "unknown_author": "No record says who wrote this, so nobody can keep it here.",
+      "no_permission": "You can't decide this in this project.",
+      "contested": "People disagree about this. It can be kept once that is settled."
+    },
+    "forMember": "Agent, for {{name}}",
     "keep": "Keep",
     "keepHint": "Records that you reviewed this. Same as swiping right.",
     "retire": "Retire",
@@ -1533,6 +1539,7 @@
       "stale_other": "{{count, number}} approvals go back for review"
     },
     "byAgent": "Suggested by {{name}}, an agent",
+    "byAgentFor": "Written by {{name}} for {{member}}",
     "byPerson": "Written by {{name}}",
     "keep": "Keep",
     "drop": "Drop",
