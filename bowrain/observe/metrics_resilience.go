@@ -112,6 +112,21 @@ var (
 		[]string{"event_type"},
 	)
 
+	// EventsDeadLetteredTotal counts events a consumer group's handler on the
+	// in-process bus still failed after every retry. Each is logged at error
+	// level and reported to Sentry with the event's id; the event is not
+	// delivered to that group.
+	// PromQL: increase(bowrain_events_dead_lettered_total[1h]) > 0
+	EventsDeadLetteredTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "bowrain",
+			Subsystem: "events",
+			Name:      "dead_lettered_total",
+			Help:      "Events whose consumer-group handler on the in-process event bus failed after every retry.",
+		},
+		[]string{"group", "event_type"},
+	)
+
 	// EventStreamCapDroppedTotal counts entries the Redis event bus trimmed
 	// from its stream at the hard cap, below the position of a consumer
 	// group that had not read them. The bus otherwise trims only what every
