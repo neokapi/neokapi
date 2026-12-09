@@ -2,6 +2,7 @@ package tools_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -113,4 +114,66 @@ func TestTranslateMasksAKeptSpanByPosition(t *testing.T) {
 	assert.Contains(t, p.sources[0], " as a flag", "the other a is sent: %s", p.sources[0])
 	assert.Contains(t, p.sources[0], "[[KEEP_0]] as", p.sources[0])
 	assert.Equal(t, "Si a as a flag ofte.", b.TargetText("nb"))
+}
+
+// The translation carries the source's span facts where it can place them, so
+// the Latin is marked in the target too.
+func TestTranslateCarriesSpanFactsToTheTranslation(t *testing.T) {
+	t.Parallel()
+	cfg := baseConfig()
+	cfg.Profile.Constraints = []coreprofile.Constraint{keepForeign()}
+	p := &echoProvider{}
+	coded, plain := latinBlock("coded", true), latinBlock("plain", false)
+	runTranslate(t, cfg, p, coded, plain)
+
+	for _, b := range []*model.Block{coded, plain} {
+		facts := b.TargetSpanFacts("nb")
+		require.Len(t, facts, 1, b.Name)
+		assert.Equal(t, "la", facts[0].Language)
+		assert.Equal(t, "festina lente", facts[0].Text(b.TargetRuns("nb")), b.Name)
+	}
+}
+
+// batchEcho answers a batch by rewriting one word of each segment, keeping
+// the Latin, so the words of a span are there to be found.
+type batchEcho struct{ recordingProvider }
+
+func (p *batchEcho) ChatStructured(_ context.Context, msgs []aiprovider.Message, _ aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+	p.prompts = append(p.prompts, msgs)
+	var payload struct {
+		Segments []struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		} `json:"segments"`
+	}
+	for _, m := range msgs {
+		if json.Unmarshal([]byte(m.Text()), &payload) == nil && len(payload.Segments) > 0 {
+			break
+		}
+	}
+	var reply struct {
+		Translations []map[string]string `json:"translations"`
+	}
+	for _, seg := range payload.Segments {
+		reply.Translations = append(reply.Translations, map[string]string{"id": seg.ID, "text": strings.ReplaceAll(seg.Text, "Say", "Si")})
+	}
+	out, err := json.Marshal(reply)
+	return &aiprovider.ChatResponse{Content: string(out)}, err
+}
+
+// The batched path carries them as well.
+func TestTranslateBatchCarriesSpanFacts(t *testing.T) {
+	t.Parallel()
+	cfg := baseConfig()
+	cfg.BatchSize = 2
+	cfg.BatchConcurrency = 1
+	p := &batchEcho{}
+	a, b := latinBlock("a", false), latinBlock("b", false)
+	runTranslate(t, cfg, p, a, b)
+	require.Len(t, p.prompts, 1, "two blocks, one call")
+	for _, blk := range []*model.Block{a, b} {
+		facts := blk.TargetSpanFacts("nb")
+		require.Len(t, facts, 1, blk.Name)
+		assert.Equal(t, "festina lente", facts[0].Text(blk.TargetRuns("nb")))
+	}
 }

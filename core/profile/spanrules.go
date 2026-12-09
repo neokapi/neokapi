@@ -150,6 +150,13 @@ func SpanRuleFindings(p *VoiceProfile, b *model.Block, source, loc model.LocaleI
 	}
 	runs := b.SourceRuns()
 	target := b.TargetText(loc)
+	// Where a span is found in the translation (inside the paired code of the
+	// same id, or as its own words), the words found there are what it kept.
+	targetRuns := b.TargetRuns(loc)
+	found := map[[2]model.RunPos]string{}
+	for _, a := range b.AlignSpanFacts(loc) {
+		found[[2]model.RunPos{a.Source.Range.Start, a.Source.Range.End}] = strings.TrimSpace(model.RunsText(a.Target.ExtractRuns(targetRuns)))
+	}
 	var out []check.Finding
 	// A language fact and a role fact can cover the same words: report them once.
 	reported := map[[2]model.RunPos]bool{}
@@ -160,7 +167,14 @@ func SpanRuleFindings(p *VoiceProfile, b *model.Block, source, loc model.LocaleI
 			continue
 		}
 		for _, c := range rules {
-			if !c.Span.Picks(f, source) || strings.Contains(target, text) {
+			if !c.Span.Picks(f, source) {
+				continue
+			}
+			kept := strings.Contains(target, text)
+			if got, ok := found[at]; ok {
+				kept = got == text
+			}
+			if kept {
 				continue
 			}
 			reported[at] = true
