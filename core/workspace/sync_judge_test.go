@@ -3,6 +3,7 @@ package workspace_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -109,9 +110,12 @@ func TestAnUngovernedPullJudgesAnOperationAtAHeldAddress(t *testing.T) {
 
 	// A's write is older than B's at the same address, so recording it
 	// replaces B's: the older id stands in every log.
-	older, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "terms.write", Address: "terms:berth", Payload: []byte(`{"n":1}`)})
+	// The ids are minted a second apart so their order does not rest on
+	// the random part of two ids minted in one millisecond.
+	at := time.Now().Add(-time.Minute)
+	older, err := a.Record(ctx, workspace.Op{ID: workspace.NewOpID(at, ""), Project: "prj", Kind: "terms.write", Address: "terms:berth", Payload: []byte(`{"n":1}`)})
 	require.NoError(t, err)
-	mine, err := b.Record(ctx, workspace.Op{Project: "prj", Kind: "terms.write", Address: "terms:berth", Payload: []byte(`{"n":2}`)})
+	mine, err := b.Record(ctx, workspace.Op{ID: workspace.NewOpID(at.Add(time.Second), ""), Project: "prj", Kind: "terms.write", Address: "terms:berth", Payload: []byte(`{"n":2}`)})
 	require.NoError(t, err)
 	require.Greater(t, mine[0].ID, older[0].ID)
 	other, err := a.Record(ctx, workspace.Op{Project: "prj", Kind: "context.observe", Payload: []byte(`{}`)})
