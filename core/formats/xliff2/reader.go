@@ -536,13 +536,26 @@ func parseMrkAttrs(el *etree.Element) MrkAttrs {
 		Ref:       attrValue(el, "ref"),
 		Value:     attrValue(el, "value"),
 	}
-	// xml:lang wins over its:lang when a marker carries both.
-	for _, attr := range el.Attr {
-		if attr.Key != "lang" || attr.Space == "" || strings.TrimSpace(attr.Value) == "" {
+	// xml:lang wins over its:lang when a marker carries both. A lang
+	// attribute counts only in the XML namespace (whose prefix is reserved)
+	// or in the ITS namespace, under whatever prefix the document binds to
+	// it; LangAttr records the canonical name, never the input's prefix.
+	for i := range el.Attr {
+		attr := &el.Attr[i]
+		if attr.Key != "lang" || strings.TrimSpace(attr.Value) == "" {
 			continue
 		}
-		if attr.Space == "xml" || a.Lang == "" {
-			a.Lang, a.LangAttr = strings.TrimSpace(attr.Value), attr.Space+":lang"
+		var name string
+		switch {
+		case attr.Space == "xml":
+			name = langAttrXML
+		case attr.Space != "" && attr.NamespaceURI() == itsNamespace:
+			name = langAttrITS
+		default:
+			continue
+		}
+		if name == langAttrXML || a.Lang == "" {
+			a.Lang, a.LangAttr = strings.TrimSpace(attr.Value), name
 		}
 	}
 	return a
@@ -941,6 +954,10 @@ type elemPos struct {
 
 // xliff2StreamState holds the mutable state for streaming XLIFF 2.x parsing.
 type xliff2StreamState struct {
+	// nsStack holds the prefixed namespace declarations of each open element,
+	// outer to inner, so the inner markup of a <source> or <target>, parsed on
+	// its own, resolves its prefixes as the document binds them.
+	nsStack [][]xml.Attr
 	reader  *Reader
 	ctx     context.Context
 	ch      chan<- model.PartResult
@@ -1073,9 +1090,11 @@ func (r *Reader) readContentStreaming(ctx context.Context, ch chan<- model.PartR
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			s.pushNamespaces(t)
 			s.handleStartElement(t)
 		case xml.EndElement:
 			s.handleEndElement(t)
+			s.nsStack = s.nsStack[:max(len(s.nsStack)-1, 0)]
 		case xml.CharData:
 			if s.inNote {
 				s.noteBuilder.WriteString(string(t))
@@ -1396,7 +1415,7 @@ func (s *xliff2StreamState) finishSource() {
 	s.segSourceEnd = int(endOff)
 	s.segIndent = s.indentBefore(int(s.elemStartOff))
 	s.segSID = sid
-	s.sourceSegs = append(s.sourceSegs, inlineSeg(sid, inner))
+	s.sourceSegs = append(s.sourceSegs, inlineSeg(sid, inner, s.namespacesInScope()))
 	s.inSource = false
 }
 
@@ -1413,8 +1432,8 @@ func (s *xliff2StreamState) innerContent(endPos int) string {
 // inlineSeg builds the segment record for one <source> or <target> from the
 // element's inner markup, through the same inline parse the DOM path uses: its
 // codes become runs and its full inline structure rides on the segment as IR.
-func inlineSeg(id, inner string) seg {
-	inls := parseInlineMarkup(inner)
+func inlineSeg(id, inner, namespaces string) seg {
+	inls := parseInlineMarkup(inner, namespaces)
 	runs, marks := inlinesToRunsWithMarks(inls)
 	return seg{ID: id, Runs: runs, Marks: marks, Content: &Content{Inlines: inls}}
 }
@@ -1422,10 +1441,12 @@ func inlineSeg(id, inner string) seg {
 // parseInlineMarkup parses the inner markup of a <source> or <target>. Markup
 // that does not parse is kept as one text node, so its characters still reach
 // the block and the skeleton pairing still writes the element as read.
-func parseInlineMarkup(inner string) []Inline {
+// namespaces holds the declarations in scope, as attribute markup the wrapper
+// element carries.
+func parseInlineMarkup(inner, namespaces string) []Inline {
 	doc := etree.NewDocument()
 	doc.ReadSettings.Permissive = true
-	if err := doc.ReadFromString("<inline>" + inner + "</inline>"); err != nil || doc.Root() == nil {
+	if err := doc.ReadFromString("<inline" + namespaces + ">" + inner + "</inline>"); err != nil || doc.Root() == nil {
 		if inner == "" {
 			return nil
 		}
@@ -1476,7 +1497,7 @@ func (s *xliff2StreamState) finishTarget() {
 	})
 	s.segHadTarget = true
 	tl := model.LocaleID(s.trgLang)
-	if tgt := inlineSeg(sid, inner); hasTargetContent(tgt.Content.Inlines) && !tl.IsEmpty() {
+	if tgt := inlineSeg(sid, inner, s.namespacesInScope()); hasTargetContent(tgt.Content.Inlines) && !tl.IsEmpty() {
 		s.targets[tl] = append(s.targets[tl], tgt)
 	}
 	s.inTarget = false
@@ -1582,4 +1603,39 @@ func attrValueXML(t xml.StartElement, local string) string {
 
 func encodeXMLAttr(a xml.Attr) string {
 	return a.Name.Space + "|" + a.Name.Local + "=" + a.Value
+}
+
+// pushNamespaces records the prefixed namespace declarations t makes.
+func (s *xliff2StreamState) pushNamespaces(t xml.StartElement) {
+	var decls []xml.Attr
+	for _, a := range t.Attr {
+		if a.Name.Space == "xmlns" && a.Name.Local != "" {
+			decls = append(decls, a)
+		}
+	}
+	s.nsStack = append(s.nsStack, decls)
+}
+
+// namespacesInScope renders the prefixed namespace declarations in scope as
+// attribute markup, the innermost declaration of a prefix winning.
+func (s *xliff2StreamState) namespacesInScope() string {
+	bound := map[string]string{}
+	var order []string
+	for _, decls := range s.nsStack {
+		for _, a := range decls {
+			if _, seen := bound[a.Name.Local]; !seen {
+				order = append(order, a.Name.Local)
+			}
+			bound[a.Name.Local] = a.Value
+		}
+	}
+	var b strings.Builder
+	for _, prefix := range order {
+		b.WriteString(" xmlns:")
+		b.WriteString(prefix)
+		b.WriteString(`="`)
+		_ = xml.EscapeText(&b, []byte(bound[prefix]))
+		b.WriteString(`"`)
+	}
+	return b.String()
 }

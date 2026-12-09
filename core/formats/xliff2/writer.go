@@ -1782,14 +1782,33 @@ func writeMrkAttrs(el *etree.Element, a MrkAttrs) {
 		el.CreateAttr("value", a.Value)
 	}
 	if a.Lang != "" {
-		key := a.LangAttr
-		if key == "" {
-			key = "xml:lang"
-		}
-		if key == "its:lang" && !declaresNamespace(el, "its") {
-			el.CreateAttr("xmlns:its", itsNamespace)
-		}
-		el.CreateAttr(key, a.Lang)
+		el.CreateAttr(langAttrName(el, a.LangAttr), a.Lang)
+	}
+}
+
+// The two attribute names a marker's language is written under.
+const (
+	langAttrXML = "xml:lang"
+	langAttrITS = "its:lang"
+)
+
+// langAttrName picks the attribute el's language is written under from a
+// fixed set, whatever name reached it: LangAttr can arrive through a span
+// property any reader or tool sets. "its:lang" is written only where the
+// "its" prefix is the ITS namespace, declaring it on el when nothing above
+// does; anything else is written as xml:lang.
+func langAttrName(el *etree.Element, requested string) string {
+	if requested != langAttrITS {
+		return langAttrXML
+	}
+	switch declaredNamespace(el, "its") {
+	case itsNamespace:
+		return langAttrITS
+	case "":
+		el.CreateAttr("xmlns:its", itsNamespace)
+		return langAttrITS
+	default:
+		return langAttrXML
 	}
 }
 
@@ -1797,16 +1816,16 @@ func writeMrkAttrs(el *etree.Element, a MrkAttrs) {
 // its:lang attribute is in.
 const itsNamespace = "http://www.w3.org/2005/11/its"
 
-// declaresNamespace reports whether el or an element it sits in declares the
-// namespace prefix, so a marker written into a document that did not declare
-// it can declare it itself.
-func declaresNamespace(el *etree.Element, prefix string) bool {
+// declaredNamespace returns the namespace the nearest declaration of prefix
+// on el or an element it sits in binds, or "" when none does, so a marker
+// written into a document that did not declare it can declare it itself.
+func declaredNamespace(el *etree.Element, prefix string) string {
 	for e := el; e != nil; e = e.Parent() {
-		if e.SelectAttr("xmlns:"+prefix) != nil {
-			return true
+		if a := e.SelectAttr("xmlns:" + prefix); a != nil {
+			return a.Value
 		}
 	}
-	return false
+	return ""
 }
 
 // indentXliff applies 2-space indentation to a tree, recursing past
