@@ -88,8 +88,8 @@ type WorkerDeps struct {
 	// People answers whether a name a pushed context operation records is
 	// an account, so admission refuses one recorded as another account's
 	// work. Nil accepts no recorded name but the pusher's.
-	People admission.People
-	CredStore      *credentials.Store
+	People    admission.People
+	CredStore *credentials.Store
 	// ProviderStore resolves per-workspace BYO AI provider configs from Postgres
 	// (Epic 004). It replaces the machine-global keychain/file CredStore for
 	// worker translation jobs that carry a saved ProviderConfigID. Optional; when
