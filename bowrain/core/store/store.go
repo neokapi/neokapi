@@ -301,11 +301,9 @@ type PushApplier interface {
 	// a push carries the ledger objects the venue does not hold, and storing
 	// them is part of the same transition as the content: a ledger that
 	// outlived a failed push would record decisions about content that never
-	// landed. PutContextObjects returns how many objects the project did not
-	// hold, and refuses a name held with other bytes with a
-	// *ContextObjectExistsError. BindContextKey binds an unbound project and
-	// returns the key it is bound to after the call.
-	PutContextObjects(ctx context.Context, projectID string, pushedBy Pusher, batch []ContextObject) (int, error)
+	// landed. Admission stores them, on the transaction ContextTx answers.
+	// BindContextKey binds an unbound project and returns the key it is bound
+	// to after the call.
 	BindContextKey(ctx context.Context, projectID, key string) (string, error)
 	// ContextTx is the push's transaction as a context transaction, which
 	// admission appends the ledger through.

@@ -102,14 +102,6 @@ func (r LedgerReads) WorkspaceProjects(ctx context.Context, workspaceID string) 
 	return out, rows.Err()
 }
 
-// PutContextObjectsOn writes context objects of a project on q, the
-// transaction of a write that records itself on the project's log, and returns
-// how many the project did not hold. A name held with other bytes is a
-// *platstore.ContextObjectExistsError; the caller rolls q back.
-func PutContextObjectsOn(ctx context.Context, q storage.Runner, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) (int, error) {
-	return putContextObjectsTx(ctx, q, projectID, pushedBy, batch)
-}
-
 // UntrustedServerWorkspaces returns the workspaces whose projects hold an
 // object under the server's writer name that no reader admits as the
 // server's. One is an object in log/bowrain/ or judged/ with no pusher and no
