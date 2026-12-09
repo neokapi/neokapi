@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/kpz"
 )
 
@@ -200,11 +202,14 @@ func TestContextFile_CarriesTheStoresToAnotherMachine(t *testing.T) {
 	require.NoError(t, err)
 	assert.Positive(t, exported.Operations)
 	assert.Positive(t, exported.Segments)
-	assert.NotEmpty(t, exported.Checkpoint, "a transfer file carries a checkpoint for a fast first read")
 	pkg, closer, err := kpz.OpenFile(out)
 	require.NoError(t, err)
 	require.NoError(t, closer.Close())
 	assert.Equal(t, kpz.KindContext, pkg.Kind)
+	for _, l := range pkg.Layout {
+		assert.False(t, strings.HasPrefix(l.Path, workspace.RemoteCheckpointsDir),
+			"a file governs nothing, so a pull from one never reads a checkpoint, and none is written: %s", l.Path)
+	}
 
 	// The second machine has a workspace of its own.
 	clone := t.TempDir()
@@ -214,7 +219,7 @@ func TestContextFile_CarriesTheStoresToAnotherMachine(t *testing.T) {
 	imported, err := b.ImportContextFile(ctx, cloneRecipe, out)
 	require.NoError(t, err)
 	assert.Equal(t, exported.Operations, imported.Merged)
-	assert.Empty(t, imported.Checkpoint, "a file governs nothing, so a first read replays and judges its log rather than install its checkpoint")
+	assert.Empty(t, imported.Checkpoint, "a first read replays and judges the file's log")
 
 	dbA, err := a.ProjectDB(ctx, root)
 	require.NoError(t, err)
