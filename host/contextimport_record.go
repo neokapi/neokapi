@@ -81,6 +81,44 @@ func (s *importScribe) read(ctx context.Context, root string, src contextSource,
 	return s.recordAs(ctx, id, src.rel, digest, importSubjectText(src, n), marker)
 }
 
+// attribute records who wrote an unchanged file, from its git history, when
+// no import record in the log says so yet: a file read before imports
+// carried their authorship. The record reads nothing into the store
+// (contextop.ImportSource.Attributes). attributed holds the files a record
+// already speaks for, and gains the one this records.
+func (s *importScribe) attribute(ctx context.Context, root string, src contextSource, digest string, attributed map[string]bool) error {
+	if !s.records() || attributed[src.rel] || (src.kind != sourceKindTerms && src.kind != sourceKindVoice) {
+		return nil
+	}
+	marker := importSourceOf(src, 0)
+	marker.Count, marker.Attributes = 0, true
+	importAuthorship(ctx, root, src, marker)
+	if marker.WrittenBy == nil && len(marker.Rows) == 0 {
+		return nil
+	}
+	attributed[src.rel] = true
+	return s.record(ctx, src.rel, digest, "who wrote "+src.rel+", from its git history", marker)
+}
+
+// attributed lists the files of the project an import record in the log
+// already says who wrote.
+func (s *importScribe) attributed(ctx context.Context, project workspace.ProjectKey) (map[string]bool, error) {
+	out := map[string]bool{}
+	if !s.records() {
+		return out, nil
+	}
+	records, err := s.ops.ledger.Records(ctx, contextop.Filter{Project: project, Kinds: []contextop.Kind{contextop.KindImport}})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range records {
+		if in, ok := r.ImportOf(); ok && (in.WrittenBy != nil || len(in.Rows) > 0) {
+			out[in.Path] = true
+		}
+	}
+	return out, nil
+}
+
 // drawID draws the id the next import operation is recorded under, or ""
 // when the import has no log to record into.
 func (s *importScribe) drawID() string {

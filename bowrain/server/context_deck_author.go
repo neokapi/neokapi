@@ -76,14 +76,33 @@ func (s *Server) pusherAuthor(ctx context.Context, p platstore.Pusher, names map
 
 // importedBy is the import that provably created an item, and who the
 // server stamped on its push.
+//
+// A store write recorded before imports named their operation
+// (projector.Origin.Cause) is credited to the member stamped on the write
+// itself. The server set that stamp and no client chose it. shown is then
+// the latest record of the same file that member pushed with its git
+// authorship, which is shown and decides nothing.
 type importedBy struct {
 	cause  string
 	pusher platstore.Pusher
+	shown  *contextop.ImportSource
 }
 
 // credit gives a card the import that created it, shown under the member
 // the server stamped on the import's push.
 func (s *Server) credit(ctx context.Context, origins []*contextDeckOrigin, by importedBy, keys []string, names map[string]string) (*contextDeckOrigin, contextDeckAuthor, bool) {
+	if by.cause == "" {
+		// A write from before imports named their operation: the member
+		// stamped on it, with the history a later record of its file shows.
+		if by.pusher.UserID == "" {
+			return nil, contextDeckAuthor{}, false
+		}
+		importer := s.pusherAuthor(ctx, by.pusher, names)
+		if by.shown == nil {
+			return nil, importer, true
+		}
+		return nil, writtenAuthor(&contextDeckOrigin{imported: by.shown}, importer, keys), true
+	}
 	o := originByID(origins, by.cause)
 	if o == nil {
 		return nil, contextDeckAuthor{}, false
@@ -129,15 +148,28 @@ func (s *Server) importCreators(ctx context.Context, src deckSource, concepts ma
 		return byConcept, byVoice
 	}
 	imports := map[string]platstore.Pusher{}
-	importOps := map[string]bool{}
+	importOps := map[string]*contextop.ImportSource{}
 	for _, r := range src.records {
 		if r.Kind == contextop.KindImport && r.Import != nil {
-			importOps[r.ID] = true
+			importOps[r.ID] = r.Import
 		}
 	}
+	// latest is, per file and member, the last import record of the file
+	// the member pushed that carries its git authorship, in the server's
+	// accept order.
+	type fileBy struct{ path, user, tool string }
+	latest := map[fileBy]*contextop.ImportSource{}
+	latestKey := func(path string, p platstore.Pusher) fileBy { return fileBy{path, p.UserID, p.Tool} }
 	for _, e := range entries {
-		if importOps[e.Op.ID] {
+		in, ok := importOps[e.Op.ID]
+		if !ok {
+			continue
+		}
+		if !in.Attributes {
 			imports[e.Op.ID] = e.PushedBy
+		}
+		if in.Path != "" && e.PushedBy.UserID != "" && (in.WrittenBy != nil || len(in.Rows) > 0) {
+			latest[latestKey(in.Path, e.PushedBy)] = in
 		}
 	}
 	// cause is the import a store write provably carries out.
@@ -145,6 +177,19 @@ func (s *Server) importCreators(ctx context.Context, src deckSource, concepts ma
 		origin, err := projector.OriginOf(e.Op)
 		if err != nil || origin.By != "import" {
 			return importedBy{}, false
+		}
+		if origin.Cause == "" {
+			// Recorded before imports named their operation: the member
+			// stamped on the write, shown with the latest import of the
+			// same file they pushed.
+			if e.PushedBy.UserID == "" {
+				return importedBy{}, false
+			}
+			by := importedBy{pusher: e.PushedBy}
+			if origin.Source != "" {
+				by.shown = latest[latestKey(origin.Source, e.PushedBy)]
+			}
+			return by, true
 		}
 		pusher, ok := imports[origin.Cause]
 		if !ok || !samePusher(e.PushedBy, pusher) {

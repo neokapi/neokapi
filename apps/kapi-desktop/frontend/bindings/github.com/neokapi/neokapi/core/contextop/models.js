@@ -648,6 +648,17 @@ export class ImportSource {
              */
             this["rows"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Attributes marks a record that only says who wrote a file an earlier
+             * import read, before imports carried authorship. It read nothing into
+             * the store, so it is no item's origin; a reader shows its authorship
+             * beside the items the file put, and never decides a keep by it.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["attributes"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

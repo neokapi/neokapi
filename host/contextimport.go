@@ -297,6 +297,10 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 		return res, err
 	}
 	stamped := false
+	attributed, err := scribe.attributed(ctx, projectKey)
+	if err != nil {
+		return res, err
+	}
 
 	for _, src := range sources {
 		if !storeHolds(db, src.kind) {
@@ -310,6 +314,13 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 			return res, derr
 		}
 		key := importStampKey(projectKey, checkout, src.rel)
+		if !req.Force && (stamps[key] == digest || last[src.rel] == digest) {
+			// What these bytes put is in the store already. A file read
+			// before imports carried their authorship gets it now, once.
+			if err := scribe.attribute(ctx, from.Root, src, digest, attributed); err != nil {
+				return res, err
+			}
+		}
 		if !req.Force && stamps[key] == digest {
 			res.Unchanged++
 			continue

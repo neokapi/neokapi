@@ -180,7 +180,7 @@ describe("ContextCard", () => {
       />,
     );
     expect(screen.getByTestId("context-keep-refused")).toHaveTextContent(
-      "No record says who wrote this, so nobody can keep it here.",
+      "Nobody is recorded as writing this, so no one can keep it. You can still retire it. In a workspace with one member, that member can keep it.",
     );
     expect(screen.queryByText("You wrote this, so another person keeps it.")).toBeNull();
   });

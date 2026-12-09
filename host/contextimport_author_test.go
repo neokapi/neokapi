@@ -108,3 +108,47 @@ func TestImport_WithoutGitCarriesNoAuthorship(t *testing.T) {
 	_, ok := src.AuthorshipOf("project")
 	assert.False(t, ok, "no history names an author, so the operation's actor is the author")
 }
+
+// A file read before its history named anyone gets its authorship once, on
+// a later import of the same bytes: a record that says who wrote the file
+// and reads nothing in. A file outside git, and one a record already speaks
+// for, get none.
+func TestImport_AttributesAnUnchangedFileOnce(t *testing.T) {
+	_, err := exec.LookPath("git")
+	require.NoError(t, err, "these tests read real git history, and every CI runner has git")
+	c := newTwoCheckoutProject(t)
+	ctx := context.Background()
+	writeTermsSource(t, c.aRoot, map[string]string{"project": "prosjekt"})
+	_, err = c.a.ImportProjectContext(ctx, c.aRecipe, ContextImportRequest{})
+	require.NoError(t, err)
+	require.Nil(t, importOp(t, c.a, c.aRecipe).WrittenBy, "read outside git")
+
+	_, err = c.a.ImportProjectContext(ctx, c.aRecipe, ContextImportRequest{})
+	require.NoError(t, err)
+	require.Len(t, recordedOps(t, c.a, c.aRecipe), 1, "a file outside git gets no record")
+
+	ada := []string{"GIT_AUTHOR_NAME=Ada", "GIT_AUTHOR_EMAIL=ada@example.com"}
+	gitIn(t, c.aRoot, nil, "init", "-q")
+	gitIn(t, c.aRoot, ada, "add", ".")
+	gitIn(t, c.aRoot, ada, "commit", "-q", "-m",
+		"Add terms\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")
+	for range 2 {
+		res, err := c.a.ImportProjectContext(ctx, c.aRecipe, ContextImportRequest{})
+		require.NoError(t, err)
+		assert.Zero(t, res.Concepts, "the same bytes read nothing in")
+	}
+
+	ops := recordedOps(t, c.a, c.aRecipe)
+	require.Len(t, ops, 2, "one record says who wrote the file, however often it is imported")
+	var attribution *contextop.ImportSource
+	for _, op := range ops {
+		if op.Import != nil && op.Import.Attributes {
+			attribution = op.Import
+		}
+	}
+	require.NotNil(t, attribution)
+	assert.Zero(t, attribution.Count)
+	got, ok := attribution.AuthorshipOf("project")
+	require.True(t, ok)
+	assert.Equal(t, "Claude", got.Agent)
+}

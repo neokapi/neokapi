@@ -39,6 +39,7 @@ import {
   contextDeckView,
   contextDecision,
   keepRefusedKey,
+  keepRefusedShown,
   refusalCode,
   sendContextDecision,
   sessionThrough,
@@ -328,6 +329,12 @@ export default function ContextSessionScreen() {
               canReject={canReject}
               canFix={false}
               onApproveRefused={() => {
+                // The card states its own reason; repeating it in a banner
+                // shows the same sentence twice.
+                if (keepRefusedShown(top)) {
+                  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                  return;
+                }
                 const key = keepRefusedKey(top);
                 if (key) setNotice(t(key));
               }}
