@@ -14,6 +14,8 @@ import (
 
 	"github.com/neokapi/neokapi/core/agentrules"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/memory"
 )
 
 var updateRulesGolden = flag.Bool("update-rules-golden", false,
@@ -797,7 +799,8 @@ func TestImportProjectContext_ReadingNothingLeavesTheRulesFiles(t *testing.T) {
 // TestRefreshRulesFiles_AFreshCheckoutLeavesThem: a checkout whose store has
 // never held the project's context, such as a fresh clone before `kapi
 // context sync`, answers with none of the rules its committed files state. A
-// refresh there writes nothing and deletes no folder's file.
+// refresh there writes nothing and deletes no folder's file, even once a run
+// has filled the content memory from the committed translations.
 func TestRefreshRulesFiles_AFreshCheckoutLeavesThem(t *testing.T) {
 	app, root := spacesProject(t)
 	_, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
@@ -809,6 +812,12 @@ func TestRefreshRulesFiles_AFreshCheckoutLeavesThem(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.CopyFS(clone, os.DirFS(root)))
 	fresh, _ := contextOpsApp(t)
+	db, err := fresh.ProjectDB(t.Context(), clone)
+	require.NoError(t, err)
+	require.NoError(t, db.Memory().Add(t.Context(), memory.Entry{
+		ID:       "m1",
+		Variants: map[model.LocaleID][]model.Run{"en": {model.TextR("Departing")}, "nb": {model.TextR("Avgang")}},
+	}))
 	refreshed, err := fresh.RefreshRulesFiles(t.Context(), recipeOf(clone))
 	require.NoError(t, err)
 	assert.Nil(t, refreshed)

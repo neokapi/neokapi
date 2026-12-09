@@ -304,16 +304,20 @@ func (a *App) RefreshRulesFiles(ctx context.Context, recipePath string) (*RulesF
 	return a.UpdateRulesFiles(ctx, resolved)
 }
 
-// holdsProjectContext reports whether this checkout has read the project's
-// context: its stores hold a concept, an entry, a voice profile or a
-// decision, or its log holds a context operation, such as a kept note.
+// holdsProjectContext reports whether this checkout has read the context
+// the rules files are written from: its stores hold a concept, a voice
+// profile or a recorded decision, or its log holds a context operation, such
+// as a kept note. Content memory states no rule, and a run fills it from the
+// committed translations alone, so it does not count.
 func (a *App) holdsProjectContext(ctx context.Context, recipe string) (bool, error) {
 	db, err := a.ProjectDB(ctx, filepath.Dir(recipe))
 	if err != nil {
 		return false, err
 	}
-	if held, err := storeHoldsContext(ctx, db); err != nil || held {
-		return held, err
+	for _, has := range []func(context.Context) (bool, error){db.HasTerms, db.HasVoice, db.HasDecisions} {
+		if held, err := has(ctx); err != nil || held {
+			return held, err
+		}
 	}
 	identity, _ := recipeIdentity(recipe)
 	if identity == "" {

@@ -155,11 +155,12 @@ Two kinds of write touch them, and only one edits a file a person wrote:
   hold it and the command that moves it. A project with neither was set up
   without rules files, and no refresh creates them.
 - A checkout that has not read the project's context is not refreshed. Its
-  stores hold no concept, entry, voice profile or decision, and its log no
-  context operation, as in a fresh clone before `kapi context sync`. Its
-  answer would state none of the rules the committed files carry, so a
-  refresh there would delete every folder's file
-  (`App.holdsProjectContext`).
+  stores hold no concept, voice profile or recorded decision, and its log no
+  context operation, as in a fresh clone before `kapi context sync`. Content
+  memory does not count: it states no rule, and `kapi up` fills it from the
+  committed translations alone. Such a checkout's answer would state none of
+  the rules the committed files carry, so a refresh there would delete every
+  folder's file (`App.holdsProjectContext`).
 
 The split keeps an unattended run, such as a nightly `kapi context sync` in
 CI, inside the files kapi owns: the run can be checked by path, and a
