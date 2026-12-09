@@ -18,7 +18,8 @@
 # commits found nine of those and no squash revert among them. A revert that
 # is meant passes when the pull request's title, body or commit
 # messages name the reverted commit, by its pull request number or by at
-# least seven characters of its hash, as `git revert` writes it.
+# least seven characters of its hash, as `git revert` writes it. The failure
+# message asks for a line "Reverts #N: <why>" in the body for each one.
 #
 # Usage:
 #     ./scripts/check-main-reverts.sh [BASE [HEAD]]
@@ -63,7 +64,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
 		if [[ "$got" == "$want" ]]; then echo "ok   $name"; else echo "FAIL $name: exit $got, want $want"; fail=1; fi
 	}
 	check 1 "a squash onto a moved main reverts #2" main stale
-	check 0 "the same revert passes when the pull request names #2" main stale "Revert #2 on purpose"
+	check 0 "the same revert passes when the pull request names #2" main stale "Reverts #2: on purpose"
 	g checkout -q -b ordinary main
 	printf 'three\n' >"$repo/a.txt"
 	g rm -q n.txt
@@ -166,7 +167,7 @@ while read -r commit; do
 	files="$(awk -F'\t' -v c="$commit" '$1 == c { print $2 }' "$work/reverts")"
 	nfiles="$(printf '%s\n' "$files" | wc -l | tr -d ' ')"
 	what="${pr:-${commit:0:12}}"
-	msg="This change sets $nfiles file(s) back to what they held before ${commit:0:12} (${subject}), which undoes it. Rebuild the branch on current main. If the revert is meant, name ${what} in the pull request."
+	msg="This change sets $nfiles file(s) back to what they held before ${commit:0:12} (${subject}), which undoes it. Rebuild the branch on current main. If the revert is meant, add the line \"Reverts ${what}: <why>\" to the pull request body."
 	if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
 		echo "::error title=Reverts ${what}::${msg}"
 	fi
