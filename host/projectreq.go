@@ -76,7 +76,7 @@ func (a *App) LoadProjectInteractive(ctx context.Context, recipePath string, opt
 	// A recipe that names an exec-class step runs code the recipe chose, so
 	// that decision is taken before anything else happens with the project,
 	// including installing the plugins it asks for. See host/exectrust.go.
-	if err := a.ensureExecTrust(recipePath, proj, opts); err != nil {
+	if err := a.ensureExecTrust(ctx, recipePath, proj, opts); err != nil {
 		return nil, err
 	}
 
@@ -132,7 +132,7 @@ func (a *App) LoadProjectInteractive(ctx context.Context, recipePath string, opt
 		printPluginPromptHeader(out, req, info)
 
 		if !opts.AssumeYes {
-			ok, err := Confirm(in, out, fmt.Sprintf("Install %s now? [Y/n] ", req.Plugin))
+			ok, err := Confirm(ctx, in, out, fmt.Sprintf("Install %s now? [Y/n] ", req.Plugin))
 			if err != nil {
 				return nil, err
 			}
@@ -207,13 +207,13 @@ func (a *App) refreshPluginHost() {
 }
 
 // Confirm reads a Y/N answer from r. It accepts an empty answer (the default
-// is yes) and Y, y or yes, and rejects N, n or no.
-func Confirm(r io.Reader, w io.Writer, prompt string) (bool, error) {
+// is yes) and Y, y or yes, and rejects N, n or no. It returns ctx's error when
+// ctx ends first, so Ctrl+C at the prompt ends the command (ExitSignal).
+func Confirm(ctx context.Context, r io.Reader, w io.Writer, prompt string) (bool, error) {
 	fmt.Fprint(w, prompt)
-	br := bufio.NewReader(r)
-	line, err := br.ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false, fmt.Errorf("read confirmation: %w", err)
+	line, err := readAnswer(ctx, r)
+	if err != nil {
+		return false, err
 	}
 	answer := strings.ToLower(strings.TrimSpace(line))
 	switch answer {
@@ -231,18 +231,47 @@ func Confirm(r io.Reader, w io.Writer, prompt string) (bool, error) {
 // one a distracted person gives. Confirm's empty-means-yes suits "install the
 // plugin this recipe asks for"; it does not suit granting a project the right
 // to run commands.
-func ConfirmDefaultNo(r io.Reader, w io.Writer, prompt string) (bool, error) {
+func ConfirmDefaultNo(ctx context.Context, r io.Reader, w io.Writer, prompt string) (bool, error) {
 	fmt.Fprint(w, prompt)
-	br := bufio.NewReader(r)
-	line, err := br.ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false, fmt.Errorf("read confirmation: %w", err)
+	line, err := readAnswer(ctx, r)
+	if err != nil {
+		return false, err
 	}
 	switch strings.ToLower(strings.TrimSpace(line)) {
 	case "y", "yes":
 		return true, nil
 	default:
 		return false, nil
+	}
+}
+
+// readAnswer reads one line from r, or returns ctx's error when ctx ends
+// first. kapi runs under a context that SIGINT cancels (SignalContext), so
+// Ctrl+C no longer stops the process: a prompt that only read would keep
+// waiting for a line. The read runs in a goroutine because a blocked read on
+// a terminal cannot be interrupted; when ctx ends first that goroutine stays
+// parked on the read until the process exits, which follows at once.
+func readAnswer(ctx context.Context, r io.Reader) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	type answer struct {
+		line string
+		err  error
+	}
+	got := make(chan answer, 1)
+	go func() {
+		line, err := bufio.NewReader(r).ReadString('\n')
+		got <- answer{line, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case a := <-got:
+		if a.err != nil && !errors.Is(a.err, io.EOF) {
+			return "", fmt.Errorf("read confirmation: %w", a.err)
+		}
+		return a.line, nil
 	}
 }
 

@@ -204,7 +204,7 @@ func (a *App) ExecTrustAllow(cmd Command, recipePath string) (output.TrustAllowO
 		if !isTTY() {
 			return out, fmt.Errorf("no terminal is attached, so there is nobody to confirm; pass --yes to approve what kapi trust show -p %s lists", key)
 		}
-		ok, err := ConfirmDefaultNo(cmd.InOrStdin(), errW, "Allow this project to run these commands? [y/N] ")
+		ok, err := ConfirmDefaultNo(cmd.Context(), cmd.InOrStdin(), errW, "Allow this project to run these commands? [y/N] ")
 		if err != nil {
 			return out, err
 		}

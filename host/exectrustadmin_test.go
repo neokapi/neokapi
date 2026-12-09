@@ -209,13 +209,13 @@ func TestExecTrustRevoke(t *testing.T) {
 
 	t.Run("a withdrawn deny lets the gate ask again", func(t *testing.T) {
 		require.NoError(t, recordExecTrust(recipePath, digest, execTrustDeny))
-		err := (&App{}).ensureExecTrust(recipePath, execProject(t), LoadProjectInteractiveOptions{IsTTYFn: func() bool { return true }})
+		err := (&App{}).ensureExecTrust(t.Context(), recipePath, execProject(t), LoadProjectInteractiveOptions{IsTTYFn: func() bool { return true }})
 		require.ErrorIs(t, err, ErrExecNotTrusted)
 		assert.Contains(t, err.Error(), "kapi trust revoke "+recipePath)
 
 		_, err = a.ExecTrustRevoke(recipePath)
 		require.NoError(t, err)
-		require.NoError(t, (&App{}).ensureExecTrust(recipePath, execProject(t), LoadProjectInteractiveOptions{
+		require.NoError(t, (&App{}).ensureExecTrust(t.Context(), recipePath, execProject(t), LoadProjectInteractiveOptions{
 			IsTTYFn: func() bool { return true }, In: readerOf("y\n"), Out: &bytes.Buffer{},
 		}))
 	})
@@ -334,7 +334,7 @@ func TestExecTrustAllow(t *testing.T) {
 		_, err := a.ExecTrustAllow(cmd, recipePath)
 		require.NoError(t, err)
 		var prompted bytes.Buffer
-		require.NoError(t, (&App{}).ensureExecTrust(recipePath, execProject(t), LoadProjectInteractiveOptions{
+		require.NoError(t, (&App{}).ensureExecTrust(t.Context(), recipePath, execProject(t), LoadProjectInteractiveOptions{
 			IsTTYFn: func() bool { return false }, Out: &prompted,
 		}))
 		assert.Empty(t, prompted.String())

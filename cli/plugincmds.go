@@ -303,7 +303,7 @@ func newPluginPruneCmd(a *App) *cobra.Command {
 				return nil
 			}
 			if !yes {
-				ok, err := Confirm(cmd.InOrStdin(), out, "\nRemove these retired plugins? [Y/n] ")
+				ok, err := Confirm(cmd.Context(), cmd.InOrStdin(), out, "\nRemove these retired plugins? [Y/n] ")
 				if err != nil {
 					return err
 				}

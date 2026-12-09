@@ -403,7 +403,7 @@ func (a *App) confirmAdoptRecipe(cmd Command, snapshotPath string) (bool, error)
 	fmt.Fprintf(w, "\n%s carries its own project recipe, and this directory has none.\n"+
 		"Adopting it means later `kapi run` invocations here execute the flows it declares.\n",
 		filepath.Base(snapshotPath))
-	return Confirm(cmd.InOrStdin(), w, fmt.Sprintf("Use it as %s? [Y/n] ", project.RecipeFileName))
+	return Confirm(cmd.Context(), cmd.InOrStdin(), w, fmt.Sprintf("Use it as %s? [Y/n] ", project.RecipeFileName))
 }
 
 // restoreSources writes a snapshot's raw source members back into the project
