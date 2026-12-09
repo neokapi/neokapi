@@ -84,6 +84,149 @@ type Constraint struct {
 	// Profile is the surface profile Surface names, nil when the recipe
 	// declares none by that id.
 	Profile *surface.Profile `yaml:"-" json:"surface_profile,omitempty"`
+	// Blocks are the selectors of the content item the point sits in, which
+	// set the slot kind and hard limits of the blocks they match (AtBlock).
+	// A recipe writes them on the item, beside its constraints.
+	Blocks []BlockRule `yaml:"-" json:"blocks,omitempty"`
+}
+
+// BlockRule is a recipe selector inside a content item: the blocks of the
+// item's files whose keys it matches fill the slot its constraints describe.
+// It is the block layer of a point's resolution, below the content item.
+type BlockRule struct {
+	// Keys are globs over a block's key, its name in the file: `*` matches
+	// any run of characters and `?` one character, so `tabs.*` matches
+	// `tabs.home` and `tabs.home.badge`.
+	Keys []string `yaml:"keys" json:"keys"`
+	// Constraints are the slot kind and hard limits of the matching blocks,
+	// layered over the content item's (Over).
+	Constraints Slot `yaml:"constraints" json:"constraints"`
+}
+
+// Slot is what a selector sets on the blocks it matches: the slot kind and
+// the hard limits. The allowance per language applies to every slot and
+// lives in the context store.
+type Slot struct {
+	Kind     string `yaml:"kind,omitempty" json:"kind,omitempty"`
+	MaxChars int    `yaml:"max_chars,omitempty" json:"max_chars,omitempty"`
+	MaxLines int    `yaml:"max_lines,omitempty" json:"max_lines,omitempty"`
+}
+
+// slotKeys are the keys a selector's `constraints:` mapping may hold.
+var slotKeys = []string{"kind", "max_chars", "max_lines"}
+
+// UnmarshalYAML reads a selector's `constraints:` mapping and rejects a key
+// it does not hold.
+func (s *Slot) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return fmt.Errorf("constraints: want a mapping, got a %s", nodeKind(node))
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key := node.Content[i].Value
+		if slices.Contains(slotKeys, key) {
+			continue
+		}
+		line := node.Content[i].Line
+		if key == "allowance" {
+			return fmt.Errorf("line %d: constraints.allowance: the allowance per language lives in the context store; set it with `kapi context surface allowance <lang> <percent>`", line)
+		}
+		return fmt.Errorf("line %d: constraints: unknown key %q (want one of %s)", line, key, strings.Join(slotKeys, ", "))
+	}
+	type plain Slot
+	var p plain
+	if err := node.Decode(&p); err != nil {
+		return err
+	}
+	*s = Slot(p)
+	return nil
+}
+
+// constraint returns s as a Constraint, to layer over a point's.
+func (s Slot) constraint() Constraint {
+	return Constraint{Kind: s.Kind, MaxChars: s.MaxChars, MaxLines: s.MaxLines}
+}
+
+// Matches reports whether key matches one of the rule's globs.
+func (r BlockRule) Matches(key string) bool {
+	for _, g := range r.Keys {
+		if globMatch(g, key) {
+			return true
+		}
+	}
+	return false
+}
+
+// globMatch matches s against a glob whose `*` matches any run of
+// characters, separators included, and whose `?` matches one character.
+func globMatch(glob, s string) bool {
+	g, t := []rune(glob), []rune(s)
+	gi, ti, star, mark := 0, 0, -1, 0
+	for ti < len(t) {
+		switch {
+		case gi < len(g) && (g[gi] == '?' || g[gi] == t[ti]):
+			gi++
+			ti++
+		case gi < len(g) && g[gi] == '*':
+			star, mark = gi, ti
+			gi++
+		case star >= 0:
+			gi = star + 1
+			mark++
+			ti = mark
+		default:
+			return false
+		}
+	}
+	for gi < len(g) && g[gi] == '*' {
+		gi++
+	}
+	return gi == len(g)
+}
+
+// ValidateBlocks checks the selectors a content item writes: each names at
+// least one key glob and a slot kind or hard limit, and holds what a
+// content item's constraints may hold (ValidateSlot).
+func ValidateBlocks(field string, rules []BlockRule) error {
+	for i, r := range rules {
+		at := fmt.Sprintf("%s[%d]", field, i)
+		if len(r.Keys) == 0 {
+			return fmt.Errorf("%s.keys: name the keys of the blocks the selector places, such as `tabs.*`", at)
+		}
+		for k, g := range r.Keys {
+			if strings.TrimSpace(g) == "" {
+				return fmt.Errorf("%s.keys[%d]: an empty glob matches no key", at, k)
+			}
+		}
+		if r.Constraints == (Slot{}) {
+			return fmt.Errorf("%s.constraints: set the slot kind, max_chars or max_lines of the matching blocks", at)
+		}
+		if err := r.Constraints.constraint().ValidateSlot(at + ".constraints"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AtBlock returns the constraint a block with the given key is held to at
+// the point, before its own facts join (Resolve): each selector that matches
+// the key layers its constraints over the point's, and a block several
+// selectors match is held to all of them at once (Strictest).
+func (c Constraint) AtBlock(key string) Constraint {
+	var hits []Constraint
+	for _, r := range c.Blocks {
+		if r.Matches(key) {
+			hits = append(hits, c.AtBlockRule(r))
+		}
+	}
+	switch len(hits) {
+	case 0:
+		base := c.clone()
+		base.Blocks = nil
+		return base
+	case 1:
+		return hits[0]
+	}
+	return Strictest(hits...)
 }
 
 // recipeKeys are the keys a recipe may write in a `constraints:` mapping.
@@ -122,7 +265,7 @@ func (c *Constraint) UnmarshalYAML(node *yaml.Node) error {
 // IsZero reports whether c constrains nothing.
 func (c Constraint) IsZero() bool {
 	return c.MaxChars == 0 && c.MaxLines == 0 && len(c.Allowance) == 0 && c.Kind == "" &&
-		c.Surface == "" && c.Modality == "" && c.Profile == nil
+		c.Surface == "" && c.Modality == "" && c.Profile == nil && len(c.Blocks) == 0
 }
 
 // HasHardLimit reports whether c sets a hard limit.
@@ -133,8 +276,19 @@ func (c Constraint) HasHardLimit() bool { return c.MaxChars > 0 || c.MaxLines > 
 func (c Constraint) HasGuidance() bool { return c.Profile != nil && len(c.Profile.Slots) > 0 }
 
 // Measures reports whether c has anything to measure a text against: a hard
-// limit or surface guidance.
-func (c Constraint) Measures() bool { return c.HasHardLimit() || c.HasGuidance() }
+// limit or surface guidance, at the point or on a block one of its selectors
+// places.
+func (c Constraint) Measures() bool {
+	if c.HasHardLimit() || c.HasGuidance() {
+		return true
+	}
+	for _, r := range c.Blocks {
+		if r.Constraints.MaxChars > 0 || r.Constraints.MaxLines > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // ValidateAllowance checks an allowance on its own, as the context store
 // holds it.
@@ -201,6 +355,9 @@ func (c Constraint) Over(coarser Constraint) Constraint {
 	if c.Modality != "" {
 		out.Modality = c.Modality
 	}
+	if len(c.Blocks) > 0 {
+		out.Blocks = slices.Clone(c.Blocks)
+	}
 	if len(c.Allowance) > 0 {
 		merged := make(map[string]Percent, len(coarser.Allowance)+len(c.Allowance))
 		maps.Copy(merged, coarser.Allowance)
@@ -211,7 +368,8 @@ func (c Constraint) Over(coarser Constraint) Constraint {
 }
 
 // Resolve holds a point's constraint together with one block's facts
-// (FromFacts) and returns what that block is held to.
+// (FromFacts) and returns what that block is held to. The point's selectors
+// that match the block's key apply first (AtBlock).
 //
 // The hard limits combine strictest-wins, and the point's allowance applies to
 // the result, a format's limit included. The slot kind is the one the recipe
@@ -219,6 +377,7 @@ func (c Constraint) Over(coarser Constraint) Constraint {
 // the block's key names among the kinds the surface profile gives guidance
 // for (surface.Profile.KindFromKey).
 func Resolve(point, facts Constraint, key string) Constraint {
+	point = point.AtBlock(key)
 	out := point.clone()
 	out.MaxChars = minPositive(point.MaxChars, facts.MaxChars)
 	out.MaxLines = minPositive(point.MaxLines, facts.MaxLines)
@@ -279,6 +438,9 @@ func Strictest(cs ...Constraint) Constraint {
 			break
 		}
 	}
+	for _, c := range set {
+		out.Blocks = append(out.Blocks, c.Blocks...)
+	}
 	if out.MaxChars == 0 {
 		// No hard character limit: keep each language's first allowance,
 		// which still widens the guidance.
@@ -321,6 +483,7 @@ func Strictest(cs ...Constraint) Constraint {
 func (c Constraint) clone() Constraint {
 	c.Allowance = maps.Clone(c.Allowance)
 	c.Profile = c.Profile.Clone()
+	c.Blocks = slices.Clone(c.Blocks)
 	return c
 }
 
@@ -447,7 +610,24 @@ func (c Constraint) For(lang string) Limit {
 		}
 		l.Guide = g
 	}
+	if len(c.Blocks) > 0 {
+		// A selector is recipe governance, so what it holds a block to folds
+		// into the point's fingerprint.
+		var b strings.Builder
+		for _, r := range c.Blocks {
+			fmt.Fprintf(&b, "[%s]%s", strings.Join(r.Keys, ","), c.AtBlockRule(r).For(lang).Fingerprint())
+		}
+		l.blocksDigest = b.String()
+	}
 	return l
+}
+
+// AtBlockRule is what one selector holds its blocks to, layered over the
+// point's constraint.
+func (c Constraint) AtBlockRule(r BlockRule) Constraint {
+	base := c.clone()
+	base.Blocks = nil
+	return r.Constraints.constraint().Over(base)
 }
 
 // Limit is a constraint resolved for one language: the numbers a text in that
@@ -478,6 +658,9 @@ type Limit struct {
 	// guidance table, so a point whose slot kind is not known yet still
 	// fingerprints the guidance it carries.
 	surfaceDigest string
+	// blocksDigest is the canonical text of what each of the point's
+	// selectors holds its blocks to.
+	blocksDigest string
 }
 
 // Guide is a surface profile's guidance for one slot, resolved for one
@@ -501,7 +684,8 @@ type Guide struct {
 
 // IsZero reports whether the limit constrains nothing.
 func (l Limit) IsZero() bool {
-	return l.MaxChars == 0 && l.MaxLines == 0 && l.Kind == "" && l.Surface == "" && l.Modality == "" && l.Guide == nil
+	return l.MaxChars == 0 && l.MaxLines == 0 && l.Kind == "" && l.Surface == "" && l.Modality == "" && l.Guide == nil &&
+		l.blocksDigest == ""
 }
 
 // Measures reports whether the limit has a number to measure text against.
@@ -525,6 +709,9 @@ func (l Limit) Fingerprint() string {
 	}
 	if l.surfaceDigest != "" {
 		s += ";surface_profile=" + l.surfaceDigest
+	}
+	if l.blocksDigest != "" {
+		s += ";blocks=" + l.blocksDigest
 	}
 	return s
 }

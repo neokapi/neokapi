@@ -188,9 +188,15 @@ A **span never takes a point**. Text that ships on its own (a tooltip, a button
 label, an alert) is its own block, and the reader or a recipe selector splits
 it out. A span inside a block carries facts about its words, below.
 
+Recipe selectors are built for the slot: a content item's `blocks:` list sets
+the slot kind and hard limits of the blocks whose keys match its globs, and a
+block two selectors match is held to the strictest of them
+(`constraint.AtBlock`). The point's fingerprint folds the selectors in.
+
 :::note[Decided, not yet built]
-Today the content item is the finest point for a file's values, and every block
-of a file shares it apart from comments. Tracked in #4053.
+Voice, terms and coordinates still resolve at the content item, and every
+block of a file shares them apart from comments. Format signals and render
+locations as point sources are not built. Tracked in #4053.
 :::
 
 ### Three levels: point, span facts, governance
@@ -298,7 +304,8 @@ The numbers have two sources, with two strengths:
 - **Hard limits** come from the slot, and a text over one fails. The format
   carries them: a block's display maximum length, and `maxwidth` with a
   character `size-unit`. For a format that cannot carry a
-  limit, a content item may state an exact `max_chars` or `max_lines`. A limit
+  limit, a content item may state an exact `max_chars` or `max_lines`, and a
+  selector in its `blocks:` list may state one for the blocks it matches. A limit
   in pixels, points or bytes is not measured. The strictest hard limit wins.
 
 The allowance per language is held in the context store beside the surface

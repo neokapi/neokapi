@@ -124,6 +124,9 @@ func (p *KapiProject) validateSurfaces() error {
 			if err := p.Collections[i].Content[j].Constraints.ValidateSlot(fmt.Sprintf("collections[%d].content[%d].constraints", i, j)); err != nil {
 				return err
 			}
+			if err := constraint.ValidateBlocks(fmt.Sprintf("collections[%d].content[%d].blocks", i, j), p.Collections[i].Content[j].Blocks); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -132,7 +135,8 @@ func (p *KapiProject) validateSurfaces() error {
 // constrain resolves what the point's text is held to onto rc: the allowance
 // from the context store, the surface and modality the governing channel
 // names with the surface profile the store holds for it, then the slot kind
-// and hard limits of the content item the point sits in. The channel is the
+// and hard limits of the content item the point sits in, and the item's
+// selectors, which each block applies by its key (constraint.AtBlock). The channel is the
 // one that governed, so a profile outside its window lends its channel's
 // surface no more than its voice.
 func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
@@ -173,6 +177,7 @@ func (p *KapiProject) constrain(rc *ResolvedGovernance, pt GovernancePoint) {
 	}
 	if j := contentIndex(coll, item); j >= 0 {
 		layer(fmt.Sprintf("collections[%d].content[%d].constraints", i, j), item.Constraints)
+		layer(fmt.Sprintf("collections[%d].content[%d].blocks", i, j), constraint.Constraint{Blocks: item.Blocks})
 	}
 }
 
