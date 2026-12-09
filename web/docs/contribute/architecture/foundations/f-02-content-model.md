@@ -433,6 +433,11 @@ English word rule says nothing about a German quotation, and the analyzer's
 record counts what it left out. Text that ships on its own is its own block,
 so a span never needs a point of its own.
 
+The content tree a preview draws (`editor.BuildContentTree`) carries span facts
+as overlays of type `language` and `role`, beside the terms and findings. The
+shared preview marks their words with an underline and no fill, so a fact
+reads apart from a judgement, and names the language or role on hover.
+
 :::note[Not yet built]
 Readers other than these do not record span facts yet, and a source check
 does not yet hold a span to the rules of its own language (a voice resolved

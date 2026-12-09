@@ -207,3 +207,51 @@ export const InDocument: Story = {
     </div>
   ),
 };
+
+/** Span facts mark what words are, not whether they pass: a Latin phrase and a
+ *  product name carry a dotted underline, beside a term's fill. */
+export const SpanFacts: Story = {
+  render: () => {
+    const text = "Harbor Pro keeps festina lente as its motto, and the dashboard says so.";
+    const at = (start: number, end: number) => ({
+      kind: "range",
+      start: { run: 0, offset: start },
+      end: { run: 0, offset: end },
+    });
+    const t = {
+      format: "html",
+      stats: { layers: 0, groups: 0, blocks: 1, data: 0, media: 0, runs: 1 },
+      root: [
+        {
+          kind: "block",
+          id: "b1",
+          name: "about.motto",
+          translatable: true,
+          source: [{ text }],
+          overlays: [
+            {
+              type: "language",
+              side: "source",
+              spans: [{ range: at(17, 30), text: "festina lente", props: { lang: "la" } }],
+            },
+            {
+              type: "role",
+              side: "source",
+              spans: [{ range: at(0, 10), text: "Harbor Pro", props: { role: "product_name" } }],
+            },
+            {
+              type: "term",
+              side: "source",
+              spans: [{ range: at(53, 62), text: "dashboard", props: { term: "dashboard" } }],
+            },
+          ],
+        },
+      ],
+    } as unknown as ContentTree;
+    return (
+      <div className="max-w-xl p-4">
+        <KeyedTable tree={t} />
+      </div>
+    );
+  },
+};

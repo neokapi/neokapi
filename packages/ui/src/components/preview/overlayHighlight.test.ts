@@ -34,3 +34,39 @@ describe("resolveOverlaySpans", () => {
     );
   });
 });
+
+describe("span facts", () => {
+  const fact = (type: string, props: Record<string, string>): OverlayView => ({
+    type,
+    side: "source",
+    spans: [
+      {
+        range: { kind: "range", start: { run: 0, offset: 4 }, end: { run: 0, offset: 10 } },
+        text: "server",
+        props,
+      },
+    ],
+  });
+
+  it("names a language span's language and leaves the bookkeeping out", () => {
+    const [span] = resolveOverlaySpans(
+      [fact("language", { lang: "la", source: "0:4-0:10" })],
+      "source",
+      runs,
+    );
+    expect(span.style.label).toBe("Language");
+    expect(span.tooltip).toMatch(/^Language · .*la/);
+    expect(span.tooltip).not.toContain("source");
+  });
+
+  it("names a role span's role", () => {
+    const [span] = resolveOverlaySpans([fact("role", { role: "product_name" })], "source", runs);
+    expect(span.tooltip).toBe("Role · Product name");
+  });
+
+  it("marks span facts without a fill, apart from the findings", () => {
+    const [span] = resolveOverlaySpans([fact("role", { role: "code" })], "source", runs);
+    expect(span.style.className).toContain("bg-transparent");
+    expect(span.style.className).toContain("text-current");
+  });
+});

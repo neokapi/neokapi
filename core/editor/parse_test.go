@@ -75,3 +75,35 @@ func TestParseItem_PreviewMarksBlocksByTheirKey(t *testing.T) {
 	assert.Equal(t, readerIDs[0], first.ID, "the parsed blocks keep the reader's ids")
 	assert.Equal(t, readerIDs[1], second.ID, "the parsed blocks keep the reader's ids")
 }
+
+// The content tree a preview draws carries the span facts a reader records,
+// so a pane can mark words in another language beside the findings.
+func TestBuildContentTree_CarriesSpanFacts(t *testing.T) {
+	t.Parallel()
+	doc := &model.RawDocument{
+		URI:          "test.html",
+		SourceLocale: "en",
+		Encoding:     "UTF-8",
+		Reader:       io.NopCloser(strings.NewReader(`<html><body><p>Our motto is <q lang="la">festina lente</q>.</p></body></html>`)),
+	}
+	result, err := editor.ParseItem(t.Context(), htmlfmt.NewReader(), doc, "en", "html", "test.html")
+	require.NoError(t, err)
+	tree := editor.BuildContentTree(result.Parts, "html")
+
+	var found []editor.OverlaySpanView
+	var walk func(nodes []*editor.ContentNode)
+	walk = func(nodes []*editor.ContentNode) {
+		for _, n := range nodes {
+			for _, o := range n.Overlays {
+				if o.Type == string(model.OverlayLanguage) && o.Side == "source" {
+					found = append(found, o.Spans...)
+				}
+			}
+			walk(n.Children)
+		}
+	}
+	walk(tree.Root)
+	require.Len(t, found, 1)
+	assert.Equal(t, "festina lente", found[0].Text)
+	assert.Equal(t, "la", found[0].Props["lang"])
+}
