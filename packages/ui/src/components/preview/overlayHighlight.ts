@@ -36,6 +36,10 @@ export interface OverlayStyle {
 // desktop inspector (apps/kapi-desktop/backend/inspect.go).
 const VOICE_CATEGORY = "voice-vocabulary";
 
+// The mark of a span fact. A `<mark>` is filled yellow by the browser, so the
+// fill and ink are reset explicitly.
+const SPAN_FACT_CLASS = "bg-transparent text-current decoration-muted-foreground";
+
 // Effective-accent keys. The renderer never sees these directly — they are the
 // resolved identity (type + category) that `overlayStyle` maps to an accent.
 const OVERLAY_STYLES: Record<string, OverlayStyle> = {
@@ -64,6 +68,12 @@ const OVERLAY_STYLES: Record<string, OverlayStyle> = {
     label: "Segment",
   },
   alignment: { className: "bg-teal-500/20 text-teal-700 dark:text-teal-300", label: "Alignment" },
+  // Span facts: what words are (written in another language, a quotation,
+  // code), recorded by the reader. They judge nothing, so they take no fill
+  // and keep the text's own ink: the muted underline every overlay carries
+  // marks the words and leaves the colours to the overlays that judge.
+  language: { className: SPAN_FACT_CLASS, label: "Language" },
+  role: { className: SPAN_FACT_CLASS, label: "Role" },
 };
 
 const DEFAULT_STYLE: OverlayStyle = {
@@ -139,8 +149,43 @@ const TOOLTIP_PROPS: Record<string, string[]> = {
   qa: ["message"],
 };
 
+// The role values a reader records (model.SpanRole), as a reader of the page
+// names them.
+const SPAN_ROLE_NAMES: Record<string, string> = {
+  quotation: "Quotation",
+  legal: "Legal passage",
+  product_name: "Product name",
+  citation: "Citation",
+  code: "Code",
+};
+
+/** The name of a language tag, with the tag: "Latin (la)", or the tag alone. */
+function languageName(tag: string): string {
+  try {
+    const name = new Intl.DisplayNames(undefined, { type: "language" }).of(tag);
+    return name && name !== tag ? `${name} (${tag})` : tag;
+  } catch {
+    return tag;
+  }
+}
+
+/**
+ * The tooltip of a span fact: the language or the role, by name. The source
+ * range a translation's carried span records is the engine's bookkeeping and
+ * stays out of it.
+ */
+function spanFactTooltip(type: string, span: OverlaySpan): string | null {
+  const props = span.props ?? {};
+  if (type === "language" && props.lang) return `Language · ${languageName(props.lang)}`;
+  if (type === "role" && props.role)
+    return `Role · ${SPAN_ROLE_NAMES[props.role] ?? titleCase(props.role)}`;
+  return null;
+}
+
 /** Build the tooltip line for an overlay span (type + the useful prop). */
 function tooltipFor(type: string, span: OverlaySpan): string {
+  const fact = spanFactTooltip(type, span);
+  if (fact) return fact;
   const key = effectiveKey(type, span);
   const parts: string[] = [overlayStyle(type, span).label];
   const props = span.props;
