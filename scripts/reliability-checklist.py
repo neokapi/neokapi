@@ -604,6 +604,13 @@ FIXTURES = [
         "expect": ["pg-suites-skip-on-pull-requests", "migration-runner-applies-only-higher-versions"],
     },
     {
+        "name": "a new table in a store's migrations",
+        "files": {"bowrain/voice/migrations.go": [
+            "\t\tCREATE TABLE IF NOT EXISTS voice_profile_renames (",
+        ]},
+        "expect": ["schema-change-reaches-existing-databases", "schema-golden-skips-without-its-database"],
+    },
+    {
         "name": "baseline edited in the migration registry",
         "files": {"bowrain/migrations/registry.go": ["\tVersion: 12,"]},
         "expect": ["schema-change-reaches-existing-databases"],
