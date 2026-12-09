@@ -76,6 +76,8 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.
 		src.Blocks = db.BlocksAutocommit()
+		// The blocks over a limit, as the last project check counted them.
+		src.OverLimits = checkOverLimitIndex(root, src.Blocks)
 		src.CoordinateIndex = db.Coordinates()
 		// The terms the graph's term uses are computed from.
 		if tb := projector.TermsView(db); tb != nil {

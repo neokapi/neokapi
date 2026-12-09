@@ -240,7 +240,10 @@ what a check reports.
 canary outcomes, the context records, its extraction and analyzer time, its
 block counts, the uses of each suggestion's forms in its text, the
 plugins its reads reached, and the Overview's read of it: the arguments the
-reader read it with and how many of its blocks hold content. On a replay, kapi adds all of these to the
+reader read it with and how many of its blocks hold content. Beside the
+entry, in an indexed column, the run records how many of the file's blocks
+have a length finding, and whether the run is the project check the map
+reads that count from (`projectRun`). On a replay, kapi adds all of these to the
 report in the file's place, so the coverage line, the execution log and the
 evaluation record are unchanged. The times are those of the run that
 recorded the entry.

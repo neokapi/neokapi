@@ -143,3 +143,48 @@ func TestContextMapHealthWaitsForReextraction(t *testing.T) {
 	}
 	assert.Contains(t, m.Unavailable, "stale and awaiting_review: the block cache predates this kapi; run `kapi up` to re-extract it.")
 }
+
+// The project map counts each file's blocks over a limit as the last check of
+// the whole project recorded them in the check cache. A file no such check has
+// recorded says nothing, and a check whose flags change which findings a block
+// gets leaves the count as the project's own check left it.
+func TestContextMapCountsBlocksOverALimitFromTheProjectCheck(t *testing.T) {
+	root := constraintsCheckProject(t)
+	app := &App{}
+	app.InitRegistries()
+	t.Cleanup(app.Shutdown)
+	recipe := recipeOf(root)
+	extractNow(t, app, recipe)
+	overLimit := func() *int {
+		t.Helper()
+		cmd := executionCommand(t)
+		cmd.Flags().String(projectFlagName, recipe, "")
+		m, err := app.ContextMap(t.Context(), cmd, contextnav.MapRequest{Zoom: true, Point: "app/mobile"})
+		require.NoError(t, err)
+		for _, u := range m.Unavailable {
+			assert.NotContains(t, u, "over_limit", "the local project counts blocks over a limit")
+		}
+		for _, tile := range m.Tiles {
+			if tile.Ref.ID == "locales/en/app.json" {
+				return tile.Health.OverLimit
+			}
+		}
+		t.Fatalf("no tile for the catalog in %+v", m.Tiles)
+		return nil
+	}
+	assert.Nil(t, overLimit(), "no check of the project has recorded the file")
+
+	report, _ := cacheCheck(t, app, root, true, nil)
+	require.NotEmpty(t, report.Findings)
+	got := overLimit()
+	require.NotNil(t, got)
+	assert.Equal(t, 1, *got, "the long string breaks the catalog's hard limit")
+
+	cacheCheck(t, app, root, true, func(cmd *EnvCommand) {
+		cmd.Flags().Int("max-chars", 0, "")
+		require.NoError(t, cmd.Flags().Set("max-chars", "4"))
+	})
+	got = overLimit()
+	require.NotNil(t, got)
+	assert.Equal(t, 1, *got, "a check with --max-chars is not the project's check")
+}

@@ -202,3 +202,14 @@ func TestCheckCacheNoticesAnotherBuild(t *testing.T) {
 	assert.Zero(t, replayed, "nothing another build recorded is replayed")
 	requireEquivalent(t, app, root, nil)
 }
+
+func TestOverLimitBlocksCountsEachBlockOnce(t *testing.T) {
+	diags := []check.Diagnostic{
+		{Rule: "length.max-chars-exceeded", Check: "length", Location: check.Location{Block: "b1"}},
+		{Rule: "length.max-words-exceeded", Check: "length", Location: check.Location{Block: "b1"}},
+		{Rule: "length.max-seconds-exceeded", Check: "length", Location: check.Location{Block: "b2"}},
+		{Rule: "terms.vocabulary", Check: "terms", Location: check.Location{Block: "b3"}},
+		{Rule: "length.max-lines-exceeded", Check: "length"},
+	}
+	assert.Equal(t, 3, overLimitBlocks(diags))
+}
