@@ -927,7 +927,7 @@ func (t *AITranslateTool) translatePlain(v tool.VariantView, sourceText string) 
 		BlockContext:   t.contextFor(ctx, v.ID(), v.Name(), v.UnitKey(), v.ChainKey(), t.limitOfView(v)),
 	}
 	valid := func(resp *aiprovider.TranslateResponse) error {
-		return validateDraft(t.targetLocale, sourceText, dntRestore(resp.Translation, dntRestoreMap), nil, nil)
+		return validateDraft(t.targetLocale, sourceText, dntRestore(resp.Translation, dntRestoreMap), nil, nil, model.ModelCodes{})
 	}
 	resp, err := t.draft(ctx, req, valid)
 	if err != nil {
@@ -1108,11 +1108,11 @@ func (t *AITranslateTool) translateWithInlineCodes(v tool.VariantView, sourceRun
 }
 
 // translateCoded translates a run sequence that holds inline codes. It
-// renders the runs as placeholder-tagged text so the LLM can preserve tag
-// positions, then reconstructs the target runs from the response via
-// ParseRunsPlaceholderText.
+// renders the runs as tagged text whose codes carry plain ids
+// (model.RunsModelText) so the LLM can preserve tag positions, then
+// reconstructs the target runs from the response.
 func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model.Run, bc prompt.Context) ([]model.Run, *aiprovider.TranslateResponse, error) {
-	sourceText := model.RunsPlaceholderText(sourceRuns)
+	sourceText, codes := model.RunsModelText(sourceRuns)
 
 	// DNT enforcement (epic 019, item 4): mask protected spans in the
 	// placeholder text before translation and restore them in the model's reply
@@ -1142,8 +1142,8 @@ func (t *AITranslateTool) translateCoded(ctx context.Context, sourceRuns []model
 		// protected structurally instead (the reader marked its runs) so it is
 		// restored from the source rather than matched by string, which cannot
 		// over-match a command that also appears in the prose.
-		targetRuns = model.RestoreNonTranslatable(model.ParseRunsPlaceholderText(reply, sourceRuns), sourceRuns)
-		return validateDraft(t.targetLocale, sourceText, reply, sourceRuns, targetRuns)
+		targetRuns = model.RestoreNonTranslatable(codes.ParseRuns(reply, sourceRuns), sourceRuns)
+		return validateDraft(t.targetLocale, sourceText, reply, sourceRuns, targetRuns, codes)
 	})
 	if err != nil {
 		return nil, nil, err
@@ -1317,12 +1317,13 @@ func (t *AITranslateTool) rejectionsFor(ctx context.Context, key string) []promp
 
 // blockEntry tracks a translatable block within the batch pipeline.
 type blockEntry struct {
-	index          int          // position in the original parts slice
-	part           *model.Part  // the Part containing the block
-	block          *model.Block // the Block resource
-	sourceText     string       // text to send to the LLM (placeholder-rendered when inline codes present)
-	hasInlineCodes bool         // whether the source has inline codes (Ph/PcOpen/PcClose/Sub)
-	sourceRuns     []model.Run  // source Run sequence (for placeholder reconstruction)
+	index          int              // position in the original parts slice
+	part           *model.Part      // the Part containing the block
+	block          *model.Block     // the Block resource
+	sourceText     string           // text to send to the LLM (placeholder-rendered when inline codes present)
+	hasInlineCodes bool             // whether the source has inline codes (Ph/PcOpen/PcClose/Sub)
+	sourceRuns     []model.Run      // source Run sequence (for placeholder reconstruction)
+	codes          model.ModelCodes // the plain ids sourceText names its inline codes by
 }
 
 // processBatched drains all input parts, groups translatable blocks into
@@ -1364,12 +1365,13 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 		sourceRuns := block.SourceRuns()
 		inline := model.RunsHaveInlineCodes(sourceRuns)
 		text := src
+		var codes model.ModelCodes
 		if inline {
-			text = model.RunsPlaceholderText(sourceRuns)
+			text, codes = model.RunsModelText(sourceRuns)
 		}
 		entries = append(entries, blockEntry{
 			index: i, part: part, block: block,
-			sourceText: text, hasInlineCodes: inline, sourceRuns: sourceRuns,
+			sourceText: text, hasInlineCodes: inline, sourceRuns: sourceRuns, codes: codes,
 		})
 	}
 
@@ -1883,10 +1885,10 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		var codedRuns, targetRuns []model.Run
 		if entry.hasInlineCodes {
 			codedRuns = entry.sourceRuns
-			targetRuns = model.ParseRunsPlaceholderText(text, entry.sourceRuns)
+			targetRuns = entry.codes.ParseRuns(text, entry.sourceRuns)
 		}
 		if !ok || text == "" || t.repeatsRejected(ctx, entry.block.UnitKey(), text) ||
-			validateDraft(t.targetLocale, entry.sourceText, text, codedRuns, targetRuns) != nil {
+			validateDraft(t.targetLocale, entry.sourceText, text, codedRuns, targetRuns, entry.codes) != nil {
 			// Missing, equal to a draft a reviewer rejected, or not usable as a
 			// translation: drafted on its own, where the rejected wording is
 			// now shown and the reply is held to the same validation.

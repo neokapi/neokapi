@@ -18,7 +18,7 @@ local machine.
 <RedactionDiagram
   original="Email Sarah Chen the Project Halcyon launch date."
   redact={[
-    { text: "Sarah Chen", label: "<x id=1/>" },
+    { text: "Sarah Chen", label: "<x id=p1/>" },
     "Project Halcyon",
   ]}
   translated="Envoyez à Sarah Chen la date de lancement de Project Halcyon."
