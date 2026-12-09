@@ -346,9 +346,10 @@ type placementsKey struct {
 
 // blockPlacements resolves the placements of the file at point for the
 // locale, once per pair: the constraint and the term rules at the file's
-// point and at each placement, which are what PlacedAt combines. A run outside
+// point and at each placement, and the voice at each, which are what PlacedAt
+// combines. A run outside
 // a project, or a file whose content item places nothing, has none.
-func (c *contextFingerprints) blockPlacements(point project.GovernancePoint, locale string) (filePlacements, error) {
+func (c *contextFingerprints) blockPlacements(ctx context.Context, point project.GovernancePoint, locale string) (filePlacements, error) {
 	key := placementsKey{point, locale}
 	if fp, ok := c.placements[key]; ok {
 		return fp, nil
@@ -365,7 +366,14 @@ func (c *contextFingerprints) blockPlacements(point project.GovernancePoint, loc
 				if err != nil {
 					return coreprofile.Governance{}, err
 				}
-				return coreprofile.Governance{Constraints: rc.Constraints, TermRules: rules, Point: marker}, nil
+				voice, _, found, err := c.app.resolveVoiceForGovernance(ctx, c.root, c.store, rc, VoiceResolveOptions{Store: c.store, Point: at})
+				if err != nil {
+					return coreprofile.Governance{}, err
+				}
+				if !found {
+					voice = nil
+				}
+				return coreprofile.Governance{Profile: voice, Constraints: rc.Constraints, TermRules: rules, Point: marker}, nil
 			}
 			var err error
 			if fp.own, err = governance(point, ""); err != nil {
@@ -401,10 +409,10 @@ func (c *contextFingerprints) sourceLocale() string {
 // forBlock resolves the context a block's target was produced under: the
 // context at the file's point, or for a block a recipe selector places
 // elsewhere the context the producers drafted it under (coreprofile.PlacedAt):
-// the voice of the point PlacedAt names, with the constraint and the term
-// rules it combines.
+// the voice of the point PlacedAt names, with the constraint, the term rules
+// and the keep_span rules it combines.
 func (c *contextFingerprints) forBlock(ctx context.Context, point project.GovernancePoint, locale string, b *model.Block) (governingContext, error) {
-	fp, err := c.blockPlacements(point, locale)
+	fp, err := c.blockPlacements(ctx, point, locale)
 	if err != nil || len(fp.placements) == 0 {
 		if err != nil {
 			return governingContext{}, err
@@ -434,6 +442,8 @@ func (c *contextFingerprints) forBlock(ctx context.Context, point project.Govern
 	if err != nil {
 		return governingContext{}, err
 	}
+	// The keep_span rules of the other points' voices masked the draft too.
+	gc.fingerprint = coreprofile.KeepSpansContext(gc.fingerprint, g.KeepSpansFrom, locale)
 	c.cache[key] = gc
 	return gc, nil
 }

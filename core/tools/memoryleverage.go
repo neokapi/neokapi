@@ -123,7 +123,7 @@ func (c *MemoryLeverageConfig) at(b constraint.BlockRef) *MemoryLeverageConfig {
 	*p = *c
 	p.Profile, p.TermRules, p.Constraints, p.Point = g.Profile, g.TermRules, g.Constraints, g.Point
 	p.Placements, p.placed = nil, nil
-	p.profileID, p.profileVersion, p.contextFP = coreprofile.GovernanceContext(p.Profile, p.TermRules, p.Constraints.For(string(p.TargetLocale)))
+	p.profileID, p.profileVersion, p.contextFP = g.Context(string(p.TargetLocale))
 	c.placed.by[key] = p
 	return p
 }
