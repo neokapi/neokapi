@@ -582,14 +582,6 @@
           "title": "Fyll målteksten med oversettelsen",
           "description": "Kopier den beste oversettelseskandidaten til målinnholdet"
         },
-        "fill_target_threshold": {
-          "title": "Terskel for utfylling av måltekst",
-          "description": "Minimum treffverdi for å fylle ut målteksten (100 = bare eksakte treff)"
-        },
-        "fuzzy_threshold": {
-          "title": "Terskel for delvise treff",
-          "description": "Minimumsverdi for et treff. Støtten for omtrentlige treff under 100 skal avvikles."
-        },
         "make_tmx": {
           "title": "Generer TMX-dokument",
           "description": "Opprett en TMX-fil med alle gjenbrukte treff"

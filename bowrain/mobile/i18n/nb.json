@@ -316,6 +316,7 @@
       "not_pending": "Noen har allerede gjennomgått dette elementet.",
       "action_not_offered": "Du kan ikke gjøre dette med dette elementet.",
       "retire_needs_approval": "Du trenger godkjenning fra en annen person for å ta dette ut av bruk.",
+      "edit_needs_approval": "Keeping this in your own wording needs a second person's approval.",
       "no_context_key": "Send dette prosjektet fra kapi før du beholder elementer.",
       "failed": "Beslutningen ble ikke lagret. Elementet er tilbake bakerst i kortstokken.",
       "held": "Someone else's session holds this item."
@@ -1214,7 +1215,9 @@
       "voice": "Voice profile",
       "decision": "Decision",
       "person": "Person",
-      "version": "Previous version"
+      "version": "Previous version",
+      "rule": "Rule",
+      "operation": "Change"
     },
     "shelf": {
       "uses_term": "Terms in it",
@@ -1267,7 +1270,113 @@
     "overGuidance": "Past guidance",
     "noVersions": "No previous version",
     "decidedTerm": "Decided by",
-    "noOneDecided": "No one has decided this term yet"
+    "noOneDecided": "No one has decided this term yet",
+    "lensSize": {
+      "blocks_one": "{{count}} block",
+      "blocks_other": "{{count}} blocks",
+      "decisions_one": "{{count}} decision",
+      "decisions_other": "{{count}} decisions",
+      "operations_one": "{{count}} change",
+      "operations_other": "{{count}} changes"
+    },
+    "lensSizedBy": {
+      "blocks": "Sized by the blocks each one is in",
+      "decisions": "Sized by the decisions each one made",
+      "operations": "Sized by the changes in each period"
+    },
+    "lensShowing_one": "The first {{shown}} of {{count}}",
+    "lensShowing_other": "The first {{shown}} of {{count}}",
+    "measure": {
+      "breaks_one": "{{count}} break",
+      "breaks_other": "{{count}} breaks",
+      "suggestions_one": "{{count}} suggestion",
+      "suggestions_other": "{{count}} suggestions",
+      "findings_one": "{{count}} finding",
+      "findings_other": "{{count}} findings",
+      "failing_tone_one": "{{count}} failing tone rule",
+      "failing_tone_other": "{{count}} failing tone rules",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting"
+    },
+    "measureName": {
+      "breaks": "Breaks",
+      "suggestions": "Suggestions",
+      "findings": "Findings",
+      "failing_tone": "Failing tone rules",
+      "waiting": "Waiting"
+    },
+    "measureUnanswered": "{{measure}}: not answered",
+    "lensTone": {
+      "breaks": "Breaks",
+      "fails": "Findings or failing tone",
+      "waiting_terms": "Open suggestions",
+      "waiting_voices": "Open suggestions",
+      "waiting_people": "Waiting or suggested",
+      "waiting_time": "Open suggestions",
+      "unanswered": "Not answered"
+    },
+    "lensPoints_one": "Governs {{count}} place",
+    "lensPoints_other": "Governs {{count}} places",
+    "lensEmpty": {
+      "terms": "No term is used here",
+      "voices": "No voice profile governs these files",
+      "people": "No one has decided anything here",
+      "time": "Nothing happened here yet"
+    },
+    "actorKind": {
+      "person": "Person",
+      "agent": "Agent",
+      "tool": "Tool"
+    },
+    "termStatus": {
+      "approved": "Approved",
+      "suggested": "Suggested",
+      "forbidden": "Forbidden",
+      "never_translate": "Kept as is"
+    },
+    "period": {
+      "day": "Days",
+      "week": "Weeks",
+      "empty": "Nothing happened in this period",
+      "at": "At {{values}}",
+      "wider": "Not narrowed by {{values}}"
+    },
+    "opKind": {
+      "decision_one": "{{count}} decision",
+      "decision_other": "{{count}} decisions",
+      "rule_one": "{{count}} rule change",
+      "rule_other": "{{count}} rule changes",
+      "suggestion_one": "{{count}} suggestion",
+      "suggestion_other": "{{count}} suggestions",
+      "check_one": "{{count}} check",
+      "check_other": "{{count}} checks",
+      "push_one": "{{count}} push",
+      "push_other": "{{count}} pushes"
+    },
+    "opKindName": {
+      "decision": "Decisions",
+      "rule": "Rule changes",
+      "suggestion": "Suggestions",
+      "check": "Checks",
+      "push": "Pushes"
+    },
+    "voice": {
+      "fails": "Fails",
+      "reports": "Reports",
+      "more_one": "Show {{count}} more",
+      "more_other": "Show {{count}} more",
+      "governs": "Governs",
+      "governsNone": "Governs no place yet",
+      "rules": "Rules",
+      "rulesNone": "No rules",
+      "notAnswered": "Not answered here",
+      "findings": "Findings",
+      "findingsNone": "The last checks found nothing",
+      "revisions": "Revisions",
+      "revisionsNone": "Not revised yet",
+      "suggestions": "Suggestions",
+      "suggestionsNone": "No open suggestion"
+    }
   },
   "why": {
     "title": "Why this?",
