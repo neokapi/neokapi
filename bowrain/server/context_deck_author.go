@@ -221,11 +221,13 @@ func (s *Server) deckLog(ctx context.Context, src deckSource) ([]admission.Entry
 	return entries, &contextLog{objects: objects, cache: s.contextLogs.project(src.project.ID), project: src.project.ID}, true
 }
 
-// scanWork marks a scan candidate card (scanConcept) as the scan's own
-// work, which no member directed, when the log holds a system write that put
-// its concept (admission.SystemWrite, a scan filing) and no other write that
-// put it. The concept's proposer property alone marks nothing: a client can
-// write it. A log that cannot be read marks nothing.
+// scanWork names the members who requested the scan as directing a scan
+// candidate card (scanConcept), when the log shows the scan alone wrote its
+// concept (admission.ScanWork). Under block, the member who asked for a scan
+// then reviews its candidates as their own work, and another person keeps
+// them. The concept's properties alone direct nothing, because a client can
+// write them. A card left with no director stays undirected, and a log that
+// cannot be read directs nothing.
 func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDeckCard) {
 	claimed := map[string]bool{}
 	for _, c := range cards {
@@ -240,30 +242,14 @@ func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDe
 	if !ok {
 		return
 	}
-	bySystem, byOther := map[string]bool{}, map[string]bool{}
-	for _, e := range entries {
-		if e.Op.Kind != projector.KindTerms {
-			continue
-		}
-		change, err := projector.TermsChangeOf(ctx, reader, e.Op)
-		if err != nil {
-			return
-		}
-		system := admission.SystemWrite(e)
-		for _, c := range change.PutConcepts {
-			if !claimed[c.ID] {
-				continue
-			}
-			if system {
-				bySystem[c.ID] = true
-			} else {
-				byOther[c.ID] = true
-			}
-		}
+	scan, _, err := admission.ScanWork(ctx, reader, entries, claimed)
+	if err != nil {
+		slog.WarnContext(ctx, "context deck: read the scan's writes", "error", err)
+		return
 	}
 	for i := range cards {
-		if id := cards[i].scanConcept; id != "" && bySystem[id] && !byOther[id] {
-			cards[i].Author.system = true
+		if id := cards[i].scanConcept; id != "" && scan[id] {
+			cards[i].Author.directedBy = directors(append(cards[i].Author.directedBy, cards[i].scanRequesters...)...)
 		}
 	}
 }

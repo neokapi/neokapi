@@ -59,6 +59,11 @@ type ContextScanRequest struct {
 	// samples every collection of it, extracts candidate terms in its source
 	// language and files them as proposed concepts of the project.
 	Project string `json:"project,omitempty"`
+	// RequestedBy is the member whose request started the scan, set by the
+	// server from the request's authenticated principal and never taken from
+	// the client. Empty for a scan the server started on its own. The deck
+	// counts the member as directing the candidates the scan files.
+	RequestedBy string `json:"requested_by,omitempty"`
 	// TermProposals, set, makes the job propose target-language terms for
 	// the concepts of Project instead of scanning it (executeTermProposals).
 	TermProposals *TermProposalRequest `json:"term_proposals,omitempty"`
@@ -126,7 +131,7 @@ type ArtefactProposal struct {
 type ContextScanResult struct {
 	// Axes are the dimensions the corpus varies along. Empty is the ordinary
 	// answer for a project whose content is uniform, and for a first scan of one
-	// small site — not a failure, and not a reason to withhold the artefacts.
+	// small site. It is not a failure, and not a reason to withhold the artefacts.
 	Axes      []tools.AxisProposal `json:"axes,omitempty"`
 	Artefacts []ArtefactProposal   `json:"artefacts"`
 	Sources   []ContextScanSource  `json:"sources"`
@@ -137,7 +142,7 @@ type ContextScanResult struct {
 	TermForms *TermFormsSummary `json:"term_forms,omitempty"`
 }
 
-// Voice returns the first proposed voice profile and its evidence — what a
+// Voice returns the first proposed voice profile and its evidence, which is what a
 // single-point scan produces. Callers read through this rather than walking
 // Artefacts, so adding a kind cannot silently change what they see.
 func (r ContextScanResult) Voice() (*coreprofile.VoiceProfile, *tools.DraftEvidence) {
@@ -162,8 +167,8 @@ func (r ContextScanResult) Terms() []tools.TermEntry {
 
 // ContextScanUploadEnvelope is the blob payload written by the brand-scan
 // uploads endpoint. Blob keys are content hashes with no metadata, so the
-// original filename and content type — which drive format-reader selection in
-// contextscan.ExtractFile — travel inside the blob itself.
+// original filename and content type travel inside the blob itself. They
+// drive format-reader selection in contextscan.ExtractFile.
 type ContextScanUploadEnvelope struct {
 	Filename    string `json:"filename"`
 	ContentType string `json:"content_type,omitempty"`

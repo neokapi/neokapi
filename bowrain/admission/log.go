@@ -2,6 +2,7 @@ package admission
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/partjoin"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -48,6 +50,85 @@ func SystemWrite(e Entry) bool {
 		return len(workspace.VerdictDemotes(e.Op)) > 0 || len(workspace.VerdictReinstates(e.Op)) > 0
 	}
 	return true
+}
+
+// ScanWork reads, for each concept in ids, whether the log shows a write
+// touching it (touched: a put or a removal) and whether the context scan alone
+// wrote it (scan: a system write put it, and no other write put or removed
+// it). A concept a person wrote, or one carrying the scan's proposer property
+// in a write that is not a system write, is touched and is not the scan's.
+func ScanWork(ctx context.Context, r projector.LogReader, entries []Entry, ids map[string]bool) (scan, touched map[string]bool, err error) {
+	bySystem, byOther := map[string]bool{}, map[string]bool{}
+	touched = map[string]bool{}
+	for _, e := range entries {
+		if e.Op.Kind != projector.KindTerms {
+			continue
+		}
+		change, err := projector.TermsChangeOf(ctx, r, e.Op)
+		if err != nil {
+			return nil, nil, fmt.Errorf("admission: read terms write %s: %w", e.Op.ID, err)
+		}
+		system := SystemWrite(e)
+		for _, c := range change.PutConcepts {
+			if !ids[c.ID] {
+				continue
+			}
+			touched[c.ID] = true
+			if system {
+				bySystem[c.ID] = true
+			} else {
+				byOther[c.ID] = true
+			}
+		}
+		for _, id := range change.DeleteConcepts {
+			if ids[id] {
+				touched[id], byOther[id] = true, true
+			}
+		}
+	}
+	scan = map[string]bool{}
+	for id := range bySystem {
+		scan[id] = !byOther[id]
+	}
+	return scan, touched, nil
+}
+
+// ScanWrote reports whether the context scan alone wrote a concept in a
+// project's log (ScanWork). A concept no write touched is not the scan's.
+func ScanWrote(ctx context.Context, r ObjectReader, projectID string, key workspace.ProjectKey, conceptID string) (bool, error) {
+	entries, err := ReadProjectLog(ctx, r, projectID, key)
+	if err != nil {
+		return false, err
+	}
+	scan, _, err := ScanWork(ctx, ObjectBlobs{R: r, ProjectID: projectID}, entries, map[string]bool{conceptID: true})
+	if err != nil {
+		return false, err
+	}
+	return scan[conceptID], nil
+}
+
+// ObjectBlobs reads the blobs a project's operations name from its context
+// objects (projector.LogReader). It selects nothing.
+type ObjectBlobs struct {
+	R         ObjectReader
+	ProjectID string
+}
+
+// Select implements projector.LogReader.
+func (ObjectBlobs) Select(context.Context, workspace.OpQuery) ([]workspace.Op, error) {
+	return nil, nil
+}
+
+// Blob implements projector.LogReader.
+func (b ObjectBlobs) Blob(ctx context.Context, digest string) ([]byte, error) {
+	obj, err := b.R.GetContextObject(ctx, b.ProjectID, workspace.BlobObjectName(digest))
+	if errors.Is(err, platstore.ErrNoContextObject) {
+		return nil, fmt.Errorf("%w: %s", workspace.ErrNoBlob, digest)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return obj.Data, nil
 }
 
 // ObjectReader reads a project's context objects.

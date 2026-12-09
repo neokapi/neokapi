@@ -170,6 +170,9 @@ const (
 	// PropProposedBy is the identity that filed the candidate, such as
 	// "tool/context-scan". The context deck names it as the author.
 	PropProposedBy = platstore.ProposedByProperty
+	// PropRequestedBy are the members whose requests started the scan that
+	// filed the candidate, joined with commas.
+	PropRequestedBy = platstore.RequestedByProperty
 	// PropProject is the project a candidate was found in, which limits the
 	// candidate, and the term it becomes when it is kept, to that project
 	// (termscope.PropProjects).

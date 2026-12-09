@@ -101,7 +101,7 @@ func (s *Server) HandleContextScanUploads(c *echo.Context) error {
 			})
 			continue
 		}
-		// Format check up front — types the registry has no reader for are
+		// Format check up front: types the registry has no reader for are
 		// skipped with the extractor's own reason, before any bytes land.
 		if err := contextscan.CheckFileSupported(s.FormatRegistry, fh.Filename, contentType); err != nil {
 			skipped = append(skipped, contextScanSkippedEntry{Name: fh.Filename, Reason: err.Error()})
@@ -162,7 +162,7 @@ func (s *Server) HandleContextScanUploads(c *echo.Context) error {
 //
 // Route middleware applies the per-IP AI throttle and billing.QuotaGuard; the
 // handler additionally requires PermManageVoice and refuses a scan up front
-// when the workspace has no spendable platform credits (402) — scans always
+// when the workspace has no spendable platform credits (402). Scans always
 // run on the platform key, and deduction is post-hoc.
 func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
@@ -189,6 +189,10 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
+	// The member who asked, from the authenticated request. A value the
+	// client sent is discarded: it would let a member name someone else as
+	// the scan's director.
+	req.RequestedBy, _ = c.Get("user_id").(string)
 
 	// A project is read by the worker, so it is checked here: it must exist
 	// and belong to the workspace the request is scoped to.
@@ -278,8 +282,8 @@ type ContextScanApprovedTerm struct {
 // draft profile and the candidate terms that survived review.
 type ContextScanApproveRequest struct {
 	// At is the point the approved artefacts would govern, as an axis map.
-	// EMPTY is the project's default point — whatever defaults.coordinates
-	// resolves to — which is the onboarding case and always accepted.
+	// EMPTY is the project's default point, whatever defaults.coordinates
+	// resolves to. That is the onboarding case and always accepted.
 	At      map[string]string         `json:"at,omitempty"`
 	Profile VoiceProfileRequest       `json:"profile"`
 	Terms   []ContextScanApprovedTerm `json:"terms,omitempty"`
@@ -537,12 +541,12 @@ type VoiceDraftCheckRequest struct {
 }
 
 // HandleCheckVoiceDraft scores sample text against an inline draft voice
-// profile — the zero-AI-cost live tester for the scan review surface.
+// profile. It is the zero-AI-cost live tester for the scan review surface.
 // POST /api/v1/:ws/context-scans/check-draft
 //
 // It mirrors HandleCheckVoice but takes the profile in the request body
 // instead of loading a stored one, so a draft can be tested (and refined)
-// before it is ever persisted. Deterministic matcher only — no provider
+// before it is ever persisted. Deterministic matcher only: no provider
 // call, hence no QuotaGuard.
 func (s *Server) HandleCheckVoiceDraft(c *echo.Context) error {
 	var req VoiceDraftCheckRequest
@@ -580,7 +584,7 @@ func (s *Server) HandleCheckVoiceDraft(c *echo.Context) error {
 // declared content on, in sorted order. Empty means the point is bindable.
 //
 // The recipe is the only thing that mints a coordinate, and the server's copy
-// of what a recipe declares is the collection rows a push reconciles — the same
+// of what a recipe declares is the collection rows a push reconciles, the same
 // index the context-profiles board is built from. So "is this axis real?" is
 // answered from pushed content rather than from a list the server keeps
 // separately, which is what stops the server believing in a coordinate the

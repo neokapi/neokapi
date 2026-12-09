@@ -3,12 +3,12 @@ package termcandidate
 import (
 	"context"
 	"fmt"
-	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/id"
@@ -43,14 +43,27 @@ type FileResult struct {
 	Rejected []string
 }
 
+// Scan is what File knows about the scan it files for.
+type Scan struct {
+	// RequestedBy are the members whose requests started the scan, from the
+	// authenticated principal of each request. Empty for a scan the server
+	// started on its own. File records them on each concept it writes
+	// (PropRequestedBy), and the context deck counts them as directing it.
+	RequestedBy []string
+	// Wrote reports whether the scan alone wrote a stored concept
+	// (admission.ScanWrote). File refreshes only such a concept. A nil Wrote
+	// refreshes none.
+	Wrote func(ctx context.Context, conceptID string) (bool, error)
+}
+
 // File stores each candidate as a proposed concept of the project: one
 // source-language term with status proposed, the definition the model gave,
 // the reach and the scope. A candidate a concept of the project already
 // carries (case-insensitively, in the source language) is not filed again;
-// when that concept is a candidate this identity filed and nobody has kept,
-// its reach and scope are brought up to date. A candidate in rejected (lower
+// when that concept is a candidate the scan alone wrote (Scan.Wrote) and
+// nobody has kept, its reach and scope are brought up to date. A candidate in rejected (lower
 // case) is skipped, and so is a repeat of an earlier candidate.
-func File(ctx context.Context, tb terms.Terminology, projectID string, source model.LocaleID, cands []Candidate, rejected map[string]bool, by string, now time.Time) (FileResult, error) {
+func File(ctx context.Context, tb terms.Terminology, projectID string, source model.LocaleID, cands []Candidate, rejected map[string]bool, by string, now time.Time, scan Scan) (FileResult, error) {
 	var res FileResult
 	concepts, err := tb.Concepts(ctx)
 	if err != nil {
@@ -80,6 +93,19 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 			continue
 		}
 		if found, ok := byTerm[key]; ok {
+			// A concept someone other than the scan wrote is never the
+			// scan's to change, whatever properties it carries. Admission
+			// refuses the write as well (admission.ScanWork).
+			owned := false
+			if scan.Wrote != nil {
+				if owned, err = scan.Wrote(ctx, found.ID); err != nil {
+					return res, fmt.Errorf("refresh candidate %q: read who wrote it: %w", text, err)
+				}
+			}
+			if !owned {
+				res.Existing = append(res.Existing, text)
+				continue
+			}
 			w, isWriter := tb.(sqlterms.ConceptWriter)
 			if !isWriter {
 				return res, fmt.Errorf("refresh candidate %q: the terms store cannot write a concept at a revision", text)
@@ -96,6 +122,7 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 				before := maps.Clone(cp.Properties)
 				cp.Properties = maps.Clone(cp.Properties)
 				scope(&cp, cand)
+				requested(&cp, scan.RequestedBy)
 				if maps.Equal(before, cp.Properties) {
 					return cp, false, nil
 				}
@@ -123,6 +150,7 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 			UpdatedAt:  now,
 		}
 		scope(&cp, cand)
+		requested(&cp, scan.RequestedBy)
 		if err := tb.AddConcept(ctx, cp); err != nil {
 			return res, fmt.Errorf("file candidate %q: %w", text, err)
 		}
@@ -136,6 +164,35 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 func scope(cp *terms.Concept, cand Candidate) {
 	cp.ScopeToPoint("", cand.Coordinates)
 	cand.Reach.Apply(cp)
+}
+
+// requested adds the members who requested the scan to a concept's
+// PropRequestedBy, keeping those an earlier scan recorded.
+func requested(cp *terms.Concept, members []string) {
+	set := RequestedBy(*cp)
+	for _, m := range members {
+		if m = strings.TrimSpace(m); m != "" && !slices.Contains(set, m) {
+			set = append(set, m)
+		}
+	}
+	if len(set) == 0 {
+		return
+	}
+	slices.Sort(set)
+	cp.Properties[PropRequestedBy] = strings.Join(set, ",")
+}
+
+// RequestedBy are the members a concept records as having requested the scan
+// that filed it (PropRequestedBy). Only a concept the scan alone wrote
+// carries a value worth believing (admission.ScanWork).
+func RequestedBy(cp terms.Concept) []string {
+	var out []string
+	for m := range strings.SplitSeq(cp.Properties[PropRequestedBy], ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // IsCandidate reports whether a concept is waiting to be kept: its term in

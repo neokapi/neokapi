@@ -2,18 +2,21 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // scanItemBlocks is how many blocks of one item the sample reads at most. An
@@ -200,8 +203,14 @@ func fileProjectCandidates(ctx context.Context, deps *ContextScanWorkerDeps, job
 	// write admission checks against the closed set (IsScanFiling), which
 	// the review deck reads as work no member directed.
 	sysCtx := principal.WithContext(ctx, principal.SystemOf(sp.project.ID))
+	scan := termcandidate.Scan{Wrote: scanWrote(deps.ContentStore, sp.project.ID)}
+	var req ContextScanRequest
+	if len(job.Request) > 0 && json.Unmarshal(job.Request, &req) == nil && req.RequestedBy != "" {
+		requester := req.RequestedBy
+		scan.RequestedBy = []string{requester}
+	}
 	res, err := termcandidate.File(sysCtx, tb, sp.project.ID, sourceLocale(sp.project), cands, rejected,
-		termcandidate.ScanIdentity, time.Now().UTC())
+		termcandidate.ScanIdentity, time.Now().UTC(), scan)
 	if err != nil {
 		return out, err
 	}
@@ -209,6 +218,26 @@ func fileProjectCandidates(ctx context.Context, deps *ContextScanWorkerDeps, job
 		fmt.Sprintf("Filed %d candidate terms (%d updated, %d already terms, %d rejected before)",
 			len(res.Filed), len(res.Refreshed), len(res.Existing), len(res.Rejected)), nil)
 	return out, nil
+}
+
+// scanWrote reports whether the context scan alone wrote a concept, read
+// from the project's log (admission.ScanWrote). A content store that holds no
+// context objects answers that it did not, so nothing is refreshed.
+func scanWrote(cs platstore.ContentStore, projectID string) func(context.Context, string) (bool, error) {
+	return func(ctx context.Context, conceptID string) (bool, error) {
+		objects, ok := platstore.ContextObjects(cs)
+		if !ok {
+			return false, nil
+		}
+		key, err := objects.ContextKey(ctx, projectID)
+		if err != nil {
+			return false, err
+		}
+		if key == "" {
+			return false, nil
+		}
+		return admission.ScanWrote(ctx, objects, projectID, workspace.ProjectKey(key), conceptID)
+	}
 }
 
 // sourceLocale is the project's source language, English when it names none.
