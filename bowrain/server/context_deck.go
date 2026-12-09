@@ -565,7 +565,10 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
 		if by, ok := byConcept[concepts[i].Item.ID]; ok && concepts[i].Author.unnamed() {
 			if o, author, ok := s.credit(ctx, origins, by, conceptKeys(concepts[i]), names); ok {
-				concepts[i].Origin, concepts[i].Author = o, author
+				concepts[i].Author = author
+				if o != nil {
+					concepts[i].Origin = o
+				}
 			}
 		}
 		concepts[i].judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), bound, false)
@@ -582,7 +585,10 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	for i := range voice {
 		if by, ok := byVoice[i]; ok && voice[i].Author.unnamed() && voice[i].Pattern != nil {
 			if o, author, ok := s.credit(ctx, origins, by, []string{voice[i].Pattern.Regex}, names); ok {
-				voice[i].Origin, voice[i].Author = o, author
+				voice[i].Author = author
+				if o != nil {
+					voice[i].Origin = o
+				}
 			}
 		}
 		if voice[i].Origin == nil {
@@ -629,6 +635,10 @@ func bulkRecords(src deckSource) []contextop.Record {
 func (s *Server) deckOrigins(ctx context.Context, bulk []contextop.Record, pushers map[string]platstore.Pusher, names map[string]string) []*contextDeckOrigin {
 	out := make([]*contextDeckOrigin, 0, len(bulk))
 	for _, r := range bulk {
+		if src, ok := r.ImportOf(); ok && src.Attributes {
+			// It read nothing in, so it brought no item.
+			continue
+		}
 		o := &contextDeckOrigin{
 			ID: r.ID, Short: contextop.ShortID(r.ID), At: r.At,
 			Author: s.recordAuthor(ctx, r, pushers, names),

@@ -35,6 +35,11 @@ type ImportSource struct {
 	// pattern's regular expression). An empty Authorship is an item on lines
 	// no commit holds yet, written by whoever recorded the operation.
 	Rows map[string]Authorship `json:"rows,omitempty"`
+	// Attributes marks a record that only says who wrote a file an earlier
+	// import read, before imports carried authorship. It read nothing into
+	// the store, so it is no item's origin; a reader shows its authorship
+	// beside the items the file put, and never decides a keep by it.
+	Attributes bool `json:"attributes,omitempty"`
 }
 
 // Authorship is who wrote some content, as a commit records it: the commit's

@@ -275,7 +275,7 @@
     "changedSinceReview": "Changed since {{name}} reviewed it",
     "keepRefused": {
       "own_work": "You wrote this, so another person keeps it.",
-      "unknown_author": "No record says who wrote this, so nobody can keep it here.",
+      "unknown_author": "Nobody is recorded as writing this, so no one can keep it. You can still retire it. In a workspace with one member, that member can keep it.",
       "no_permission": "You can't decide this in this project.",
       "contested": "People disagree about this. It can be kept once that is settled."
     },

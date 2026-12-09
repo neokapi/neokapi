@@ -259,6 +259,62 @@ func TestContextDeck_BackdatedImportDoesNotClaimTheItem(t *testing.T) {
 	assert.Equal(t, contextop.BasisPeer, peer.Basis)
 }
 
+// legacySource is the file the import writes of these tests read.
+const legacySource = ".kapi/profiles/source/terms.json"
+
+// pushAttribution pushes, as a principal, an import record of legacySource
+// that carries who wrote rows of the file and writes nothing to the store:
+// what kapi records for a file read before imports named their operation.
+func pushAttribution(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, writer string, rows map[string]contextop.Authorship) {
+	t.Helper()
+	d := newDesktop(t, f.KeyA)
+	_, err := contextop.NewLedger(d.ws, nil).Append(t.Context(), contextop.Record{
+		Project: f.KeyA,
+		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
+		Kind:    contextop.KindImport,
+		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle " + legacySource + ", 0 concepts"},
+		Import:  &contextop.ImportSource{Source: contextop.ImportTerms, Path: legacySource, Rows: rows, Attributes: true},
+	})
+	require.NoError(t, err)
+	require.Less(t, env.commitOps(t, p, f, f.A, writer, desktopOps(t, d, f.KeyA)...), 300)
+}
+
+// A store write an import made before imports named their operation
+// (projector.Origin.Cause empty) is credited to the member the server
+// stamped on it: their own work, which another member keeps. The git
+// authorship a later import of the same file by the same member carries is
+// shown, and never decides a keep; one another member pushed is not shown.
+func TestContextDeck_ImportWriteWithoutACauseIsTheStampedMembers(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	legacy := func(id, source, target string) workspace.Op {
+		return termsWriteOp(t, f, id, source, target, projector.Origin{By: "import", Source: legacySource})
+	}
+	require.Less(t, env.commitOps(t, pManager, f, f.A, "mxmanager", legacy("c-anchor", "anchor", "anker"), legacy("c-buoy", "buoy", "bøye")), 300)
+
+	own := conceptCard(t, deckAs(t, env, f, pManager), "anchor")
+	assert.Equal(t, matrixManager, own.Author.Name, "the member stamped on the write")
+	assert.True(t, own.OwnWork)
+	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
+	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "anchor")
+	assert.Equal(t, contextop.BasisPeer, peer.Basis)
+	assert.Contains(t, peer.Actions, deckActionKeep)
+
+	pushAttribution(t, env, f, pAdmin, "mxadmin", map[string]contextop.Authorship{"buoy": *claude})
+	pushAttribution(t, env, f, pManager, "mxmanager", map[string]contextop.Authorship{"anchor": *claude})
+
+	anchor := conceptCard(t, deckAs(t, env, f, pManager), "anchor")
+	assert.Equal(t, "Claude", anchor.Author.Name, "the history the stamped member's import carries is shown")
+	assert.Equal(t, matrixManager, anchor.Author.OnBehalfOf)
+	assert.Equal(t, keepRefusedOwnWork, anchor.KeepRefused, "the card is still judged by the stamped member")
+	assert.Nil(t, anchor.Origin, "a record that only says who wrote the file brought no item")
+	assert.Equal(t, contextop.BasisPeer, conceptCard(t, deckAs(t, env, f, pAdmin), "anchor").Basis)
+
+	buoy := conceptCard(t, deckAs(t, env, f, pAdmin), "buoy")
+	assert.Equal(t, matrixManager, buoy.Author.Name, "another member's import of the file names nobody")
+	assert.Equal(t, contextop.BasisPeer, buoy.Basis)
+}
+
 // An item no import provably created keeps an author no record names, and
 // no keep: neither an import pushed beside it nor one naming it as cause
 // from another member's segment credits anyone.

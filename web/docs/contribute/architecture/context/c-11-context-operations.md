@@ -526,7 +526,15 @@ pushed it, the person who recorded it, or the member who requested the scan.
 The member answers for what their agent wrote by keeping it. A warn policy
 records no violation for that keep. Under block, agent work that no record
 links to a member has no keep basis. A person's own hand-written work is
-refused under every policy unless they are the workspace's only member. Any
+refused under every policy unless they are the workspace's only member.
+
+An item an import brought in is credited to the member the server stamped on
+the write that first put it, when that write names the import as its cause
+and the same member pushed both. A write from before imports named their
+operation is credited to the member stamped on it. The git history a later
+record of the same file by the same member carries (an import record that
+`Attributes` the file, written once by `kapi store import` for an unchanged
+file) is shown on the card and decides nothing. Any
 other operation under the mark takes no effect and suggests nothing, and
 every governed operation, the settling included, takes effect only through
 its judgement. No push may write under the server's writer name, and a store
