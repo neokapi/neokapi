@@ -134,7 +134,10 @@ done when it has been run, not when its tests pass.
 - **Merge with `gh pr merge <n> --auto --squash`.** The main branch requires
   the `CI passed` check, which answers for every job and workflow on the
   commit, so a queued pull request merges when all of it is green. Never pass
-  `--admin`.
+  `--admin`. Squash a branch yourself only onto `git merge-base HEAD
+  origin/main` after a fresh fetch, and before you queue it confirm `git diff
+  origin/main...HEAD --stat` names only files you meant to change: a squash
+  onto a moved `origin/main` reverted merged work in #3326 and #4246.
 - **Three rounds, then stop.** When a check still fails after three attempts
   to fix it, bring in the person with what fails and what you tried.
 - **Never weaken a check to pass it**: no skipped or deleted test, no sleep or

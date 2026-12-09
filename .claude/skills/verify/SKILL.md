@@ -18,6 +18,11 @@ cause before going on.
 git diff --name-only "$(git merge-base origin/main HEAD)"
 ```
 
+A path you never meant to touch means the branch carries someone else's
+change, usually a squash onto a moved `origin/main` rather than onto the
+merge-base, which reverted merged work in #3326 and #4246: fix the branch
+before anything else.
+
 Match the paths to a recipe. A diff can need more than one.
 
 | Paths | Recipe |
