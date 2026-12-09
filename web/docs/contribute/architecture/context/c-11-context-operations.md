@@ -523,8 +523,16 @@ Agent and tool work is kept on the `agent_authored` basis under every
 separation-of-duties policy, by the member who directed it as by any other
 member (`contextDeckCard.judge`). The member who directed it is the member who
 pushed it, the person who recorded it, or the member who requested the scan.
-The member answers for what their agent wrote by keeping it. A warn policy
-records no violation for that keep. Under block, agent work that no record
+The member answers for what their agent wrote by keeping it.
+
+Co-authorship is the pushing client's declaration, as a commit's
+Co-Authored-By trailer is in git: an agent actor, the agent host a person
+recorded from, and a file's git history all come from the client. It serves
+attribution and filtering. What keeps a member's keep of their own
+co-authored work visible is the audit log: every such keep, under every
+policy, is recorded as a `context.self_review` event naming the member, the
+item and its revision, the basis and the policy it was made under
+(`Server.recordSelfReview`). A warn policy records no violation for it. Under block, agent work that no record
 links to a member has no keep basis. A person's own hand-written work is
 refused under every policy unless they are the workspace's only member.
 
