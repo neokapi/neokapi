@@ -1879,14 +1879,8 @@
               "fill-target": {
                 "usage": "Kopier den beste oversettelseskandidaten til målinnholdet"
               },
-              "fill-target-threshold": {
-                "usage": "minste treffscore som kreves for å fylle ut målteksten (100 = kun eksakte treff)"
-              },
               "format": {
                 "usage": "overstyr gjenkjenning av inndataformat"
-              },
-              "fuzzy-threshold": {
-                "usage": "Minimumsscore for treff; metoden for omtrentlige treff under 100 skal fases ut"
               },
               "json": {
                 "usage": "skriv ut resultater som JSON"

@@ -2892,22 +2892,6 @@
             "help": "Når aktivert, skrives det best kvalifiserte treffet inn i blokken sin\nmålinnhold. Når deaktivert, scores og registreres treff, men\nmålet fylles ikke.\n",
             "values": "`true` / `false` (standard `true`)"
           },
-          "fill_target_threshold": {
-            "description": "Minimum treffscoren som kreves for å fylle målet.",
-            "help": "Et treff må score minst denne verdien for å skrives inn i målet.\nTreff mellom fuzzy-terskelen og denne verdien registreres, men\nfylles ikke inn.\n",
-            "values": "heltall 0–100 (standard `95`)",
-            "dependsOn": [
-              {
-                "property": "fill_target",
-                "condition": "utfylling må være aktivert for at denne terskelen skal gjelde"
-              }
-            ]
-          },
-          "fuzzy_threshold": {
-            "description": "Minimum score for at et fuzzy-treff skal vurderes.",
-            "help": "Den laveste fuzzy-treffscoren (0-100) som innholdsminne-oppslaget returnerer. Treff under denne scoren ignoreres.\n",
-            "values": "heltall 0–100 (standard `70`)"
-          },
           "make_tmx": {
             "description": "Generer et TMX-dokument over utnyttede treff.",
             "help": "Når dette er aktivert, skrives alle brukte treff til en TMX-fil på den konfigurerte utdatastien.\n",
@@ -2949,12 +2933,12 @@
           {
             "title": "Bruk bare treff med høy sikkerhet",
             "description": "Fyll målet fra treff med score 95 eller høyere.",
-            "config": "fill_target: true\nfill_target_threshold: 95\n"
+            "config": "fill_target: true\nfill_if_target_is_empty: true\n"
           },
           {
             "title": "Utnytt og eksporter til TMX",
             "description": "Senk fuzzy-terskelen og skriv treff til en TMX-fil.",
-            "config": "fuzzy_threshold: 60\nmake_tmx: true\ntmx_path: ./leverage.tmx\n"
+            "config": "fill_target: false\nmake_tmx: true\ntmx_path: ./leverage.tmx\n"
           }
         ]
       }

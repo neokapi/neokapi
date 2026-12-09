@@ -7,11 +7,6 @@ overview: |
   Om et treff skrives inn i målet styres av en fyllterskel og et «bare hvis tomt»-alternativ, slik at treff med høy sikkerhet kan brukes mens svakere treff registreres og overlates til gjennomgang. En ingen-spørring-terskel lar verktøyet hoppe over innholdsminne-oppslaget når en eksisterende kandidat allerede scorer høyt nok.
   Valgfritt kan alle brukte treff skrives til en TMX-fil.
 parameters:
-  fuzzy_threshold:
-    description: Minimum score for at et fuzzy-treff skal vurderes.
-    help: |
-      Den laveste fuzzy-treffscoren (0-100) som innholdsminne-oppslaget returnerer. Treff under denne scoren ignoreres.
-    values: "heltall 0–100 (standard `70`)"
   fill_target:
     description: Kopier det beste treffet inn i målet.
     help: |
@@ -19,16 +14,6 @@ parameters:
       målinnhold. Når deaktivert, scores og registreres treff, men
       målet fylles ikke.
     values: "`true` / `false` (standard `true`)"
-  fill_target_threshold:
-    description: Minimum treffscoren som kreves for å fylle målet.
-    help: |
-      Et treff må score minst denne verdien for å skrives inn i målet.
-      Treff mellom fuzzy-terskelen og denne verdien registreres, men
-      fylles ikke inn.
-    values: "heltall 0–100 (standard `95`)"
-    dependsOn:
-      - property: fill_target
-        condition: utfylling må være aktivert for at denne terskelen skal gjelde
   fill_if_target_is_empty:
     description: Fyll bare målet når det ikke har noe eksisterende innhold.
     help: |
@@ -72,10 +57,10 @@ examples:
     description: Fyll målet fra treff med score 95 eller høyere.
     config: |
       fill_target: true
-      fill_target_threshold: 95
+      fill_if_target_is_empty: true
   - title: Utnytt og eksporter til TMX
     description: Senk fuzzy-terskelen og skriv treff til en TMX-fil.
     config: |
-      fuzzy_threshold: 60
+      fill_target: false
       make_tmx: true
       tmx_path: ./leverage.tmx
