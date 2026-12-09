@@ -32,28 +32,23 @@ func importedTerm(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKin
 }
 
 // importPush is one import pushImport sends: the concept it reads in, what
-// the file's history says, the actor the import names, and the instant its
-// operation ids are drawn at, which a client chooses.
+// the file's history says, and the instant its operation ids are drawn at,
+// which a client chooses.
 type importPush struct {
 	id, source, target string
 	written            *contextop.Authorship
 	rows               map[string]contextop.Authorship
-	actor              contextop.Actor
 	at                 time.Time
 }
 
-// pushImport is importedTerm with the import's actor and op ids chosen.
+// pushImport is importedTerm with the import's op ids chosen.
 func pushImport(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, writer string, in importPush) string {
 	t.Helper()
 	d := newDesktop(t, f.KeyA)
 	importID := workspace.NewOpID(in.at, "")
-	actor := in.actor
-	if actor.Kind == "" {
-		actor.Kind = contextop.ActorPerson
-	}
 	_, err := contextop.NewLedger(d.ws, nil).AppendAs(t.Context(), importID, contextop.Record{
 		Project: f.KeyA,
-		Actor:   actor,
+		Actor:   contextop.Actor{Kind: contextop.ActorPerson},
 		At:      in.at,
 		Kind:    contextop.KindImport,
 		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle .kapi/profiles/source/terms.json, 1 concept"},
@@ -215,29 +210,29 @@ func TestContextDeck_LaterImportDoesNotRewriteTheAuthor(t *testing.T) {
 	assert.Equal(t, contextop.BasisPeer, peer.Basis)
 }
 
-// The actor an import names is the client's word: a member who pushes an
-// import naming a colleague as its actor is still the importer, so the
-// member's keep is refused as their own work and the colleague keeps it.
-func TestContextDeck_ImportActorNamingAColleagueIsThePushers(t *testing.T) {
+// An import whose actor names a colleague is refused at the push, as
+// another account's work, and leaves no card.
+func TestContextDeck_ImportActorNamingAColleagueIsRefused(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
-	pushImport(t, env, f, pManager, "mxmanager", importPush{
-		id: "c-quay", source: "quay", target: "kai", at: time.Now(),
-		actor: contextop.Actor{Kind: contextop.ActorPerson, Name: matrixAdmin},
+	d := newDesktop(t, f.KeyA)
+	importID := workspace.NewOpID(time.Now(), "")
+	_, err := contextop.NewLedger(d.ws, nil).AppendAs(t.Context(), importID, contextop.Record{
+		Project: f.KeyA,
+		Actor:   contextop.Actor{Kind: contextop.ActorPerson, Name: matrixAdmin},
+		Kind:    contextop.KindImport,
+		Subject: contextop.Subject{Kind: contextop.SubjectNote, Text: "terms bundle, 1 concept"},
+		Import:  &contextop.ImportSource{Source: contextop.ImportTerms, Path: ".kapi/profiles/source/terms.json", Count: 1},
 	})
+	require.NoError(t, err)
+	_, err = d.ws.Record(t.Context(), termsWriteOp(t, f, "c-quay", "quay", "kai", projector.Origin{By: "import", Cause: importID}))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusForbidden, env.commitOps(t, pManager, f, f.A, "mxmanager", desktopOps(t, d, f.KeyA)...))
 
-	own := conceptCard(t, deckAs(t, env, f, pManager), "quay")
-	assert.Equal(t, matrixManager, own.Author.Name, "the stamped pusher, not the named actor")
-	assert.Equal(t, matrixManager, own.Origin.Author.Name)
-	assert.True(t, own.OwnWork)
-	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
-	status, raw := keepAs(t, env, f, pManager, own)
-	assert.Equal(t, http.StatusForbidden, status, raw)
-
-	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "quay")
-	assert.Equal(t, contextop.BasisPeer, peer.Basis)
-	status, raw = keepAs(t, env, f, pAdmin, peer)
-	assert.Equal(t, http.StatusOK, status, raw)
+	deck := deckAs(t, env, f, pAdmin)
+	assert.False(t, slices.ContainsFunc(deck.Cards, func(c contextDeckCard) bool {
+		return len(c.Terms) > 0 && c.Terms[0].Text == "quay"
+	}), "nothing of the refused push lands")
 }
 
 // Op ids are drawn by the client, so an import pushed later with ids dated
@@ -382,26 +377,6 @@ func TestMintToolToken_RefusesAReservedName(t *testing.T) {
 		assert.Contains(t, []string{termcandidate.ScanIdentity, termcandidate.ProposerIdentity}, identity)
 	}
 	assert.NoError(t, platauth.ValidateToolName("context-scanner"))
-}
-
-// A ledger record whose person actor names a colleague is the pusher's:
-// the member who pushed it is refused its keep as their own work, and the
-// colleague named in the payload keeps it as a peer.
-func TestContextDeck_RecordActorNamingAColleagueIsThePushers(t *testing.T) {
-	env := newMatrixEnv(t, backendPostgres)
-	f := env.fixture(t)
-	d, rule := recordRule(t, f.KeyA, matrixAdmin, "mx-forged-actor-rule")
-	require.Less(t, env.commitOps(t, pManager, f, f.A, "mxmanager", desktopOps(t, d, f.KeyA)...), 300)
-	ruleCard := func(c contextDeckCard) bool { return c.Item.ID == rule.ID }
-
-	own := deckCardWhere(t, deckAs(t, env, f, pManager), ruleCard)
-	assert.Equal(t, matrixManager, own.Author.Name, "the stamped pusher, not the named actor")
-	assert.True(t, own.OwnWork)
-	assert.Equal(t, keepRefusedOwnWork, own.KeepRefused)
-
-	peer := deckCardWhere(t, deckAs(t, env, f, pAdmin), ruleCard)
-	assert.False(t, peer.OwnWork)
-	assert.Equal(t, contextop.BasisPeer, peer.Basis)
 }
 
 // A card that offers no keep says why, and one that offers a keep says

@@ -323,13 +323,11 @@ func opAuthor(r contextop.Record) contextDeckAuthor {
 // An agent's or a tool's operation is directed by the member who pushed its
 // segment (pushers), the member a tool token's issuer is.
 //
-// A person actor is the client's word. When a member pushed the operation
-// in person, that member is its author, whoever the payload names.
+// A person actor of a pushed operation names its pusher already: admission
+// refuses one naming another account, and the log reads it under the
+// stamped member's name (contextLog.Select).
 func (s *Server) recordAuthor(ctx context.Context, r contextop.Record, pushers map[string]platstore.Pusher, names map[string]string) contextDeckAuthor {
 	a := opAuthor(r)
-	if by := pushers[r.ID]; a.Kind == string(contextop.ActorPerson) && by.UserID != "" && by.Tool == "" {
-		a.Name = by.UserID
-	}
 	if a.Kind == string(contextop.ActorPerson) && a.Name != "" {
 		if name, ok := s.memberName(ctx, a.Name, names); ok {
 			a.userID, a.Name = a.Name, name
