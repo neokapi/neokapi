@@ -351,7 +351,18 @@ func checkOverLimitIndex(root string, blocks blockstore.Store) contextnav.OverLi
 // FileOverLimits implements contextnav.OverLimitIndex: one grouped query over
 // the cache's over_limit column, keeping each file's latest project run.
 func (o checkOverLimits) FileOverLimits(ctx context.Context) ([]contextnav.FileOverLimit, error) {
-	if _, err := os.Stat(o.path); errors.Is(err, fs.ErrNotExist) {
+	// A project no check has run in has no cache, and opening one here
+	// would create it.
+	dir, err := os.OpenRoot(filepath.Dir(o.path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the check cache: %w", err)
+	}
+	_, err = dir.Stat(filepath.Base(o.path))
+	_ = dir.Close()
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	db, err := storage.Open(o.path)
