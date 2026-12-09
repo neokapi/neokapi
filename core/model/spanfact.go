@@ -84,20 +84,29 @@ func (b *Block) MarkSpanRole(r Anchor, role SpanRole) {
 // first and then the role spans, each in the order it was recorded. A span
 // whose range no longer fits the source runs is left out.
 func (b *Block) SpanFacts() []SpanFact {
-	var out []SpanFact
-	runs := b.SourceRuns()
+	var language, role []Span
 	if o := b.OverlayOf(OverlayLanguage); o != nil {
-		for _, s := range o.Spans {
-			if lang := s.Props[SpanPropLanguage]; lang != "" && s.Range.InBounds(runs) {
-				out = append(out, SpanFact{Range: s.Range, Language: lang})
-			}
-		}
+		language = o.Spans
 	}
 	if o := b.OverlayOf(OverlayRole); o != nil {
-		for _, s := range o.Spans {
-			if role := s.Props[SpanPropRole]; role != "" && s.Range.InBounds(runs) {
-				out = append(out, SpanFact{Range: s.Range, Role: SpanRole(role)})
-			}
+		role = o.Spans
+	}
+	return SpanFactsFrom(b.SourceRuns(), language, role)
+}
+
+// SpanFactsFrom reads span facts from a language overlay's spans and a role
+// overlay's spans over runs, for a caller that holds a view of the block
+// rather than the block. A span whose range does not fit runs is left out.
+func SpanFactsFrom(runs []Run, language, role []Span) []SpanFact {
+	var out []SpanFact
+	for _, s := range language {
+		if lang := s.Props[SpanPropLanguage]; lang != "" && s.Range.InBounds(runs) {
+			out = append(out, SpanFact{Range: s.Range, Language: lang})
+		}
+	}
+	for _, s := range role {
+		if r := s.Props[SpanPropRole]; r != "" && s.Range.InBounds(runs) {
+			out = append(out, SpanFact{Range: s.Range, Role: SpanRole(r)})
 		}
 	}
 	return out
