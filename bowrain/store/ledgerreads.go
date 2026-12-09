@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -111,15 +112,17 @@ func PutContextObjectsOn(ctx context.Context, q storage.Runner, projectID string
 
 // UntrustedServerWorkspaces returns the workspaces whose projects hold an
 // object under the server's writer name that no reader admits as the
-// server's: one in log/bowrain/ or judged/ with no pusher and no server mark
-// (written before the server marked its own objects, or forged by a claim
-// token's push), or a segment carrying the server's mark that holds an
-// operation outside the closed set of system writes (platstore.SystemOpKind:
-// a seed recorded before the server stopped seeding rows). The rows of those
+// server's. One is an object in log/bowrain/ or judged/ with no pusher and no
+// server mark, written before the server marked its own objects or forged by
+// a claim token's push. The other is a segment carrying the server's mark
+// that holds an operation outside the closed set of system writes
+// (platstore.SystemOp), such as a seed recorded before the server stopped
+// seeding rows, or a terms write that is no scan filing. The rows of those
 // workspaces are rebuilt from admitted, judged operations alone. One row per
 // workspace.
 func (s *PostgresStore) UntrustedServerWorkspaces(ctx context.Context) ([]string, error) {
-	// The kinds in the pattern are platstore.SystemOpKind's.
+	// The kinds in the pattern are platstore.SystemOpKind's. A terms write is
+	// a system write only by its content, which the second query reads.
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT DISTINCT p.workspace_id FROM projects p
 		  WHERE p.workspace_id <> '' AND EXISTS (
@@ -129,19 +132,48 @@ func (s *PostgresStore) UntrustedServerWorkspaces(ctx context.Context) ([]string
 		         AND co.pushed_by = '' AND co.pushed_tool = '' AND co.pushed_claim = ''
 		         AND (co.name LIKE 'log/bowrain/%' OR co.name LIKE 'judged/%'))
 		       OR (co.pushed_server AND co.name LIKE 'log/bowrain/%'
-		         AND convert_from(co.data, 'UTF8') ~ '"kind":"(?!(gate\.verdict|project\.create|context\.establish)")')))
+		         AND convert_from(co.data, 'UTF8') ~ '"kind":"(?!(gate\.verdict|project\.create|context\.establish|terms\.write)")')))
 		  ORDER BY p.workspace_id`)
 	if err != nil {
 		return nil, fmt.Errorf("list the workspaces holding untrusted server objects: %w", err)
 	}
 	defer rows.Close()
+	seen := map[string]bool{}
 	var out []string
 	for rows.Next() {
 		var ws string
 		if err := rows.Scan(&ws); err != nil {
 			return nil, fmt.Errorf("list the workspaces holding untrusted server objects: %w", err)
 		}
+		seen[ws] = true
 		out = append(out, ws)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the workspaces holding untrusted server objects: %w", err)
+	}
+	terms, err := s.db.QueryContext(ctx,
+		`SELECT p.workspace_id, co.data FROM projects p
+		   JOIN context_objects co ON co.project_id = p.id
+		  WHERE p.workspace_id <> '' AND co.pushed_server AND co.name LIKE 'log/bowrain/%'
+		    AND convert_from(co.data, 'UTF8') LIKE '%"kind":"terms.write"%'`)
+	if err != nil {
+		return nil, fmt.Errorf("list the workspaces holding untrusted server objects: %w", err)
+	}
+	defer terms.Close()
+	for terms.Next() {
+		var ws string
+		var data []byte
+		if err := terms.Scan(&ws, &data); err != nil {
+			return nil, fmt.Errorf("list the workspaces holding untrusted server objects: %w", err)
+		}
+		if !seen[ws] && !storeutil.SystemSegment(data) {
+			seen[ws] = true
+			out = append(out, ws)
+		}
+	}
+	if err := terms.Err(); err != nil {
+		return nil, fmt.Errorf("list the workspaces holding untrusted server objects: %w", err)
+	}
+	slices.Sort(out)
+	return out, nil
 }

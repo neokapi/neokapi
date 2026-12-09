@@ -246,15 +246,19 @@ func TestConceptWriters_RefreshingACandidateKeepsAnEditMadeMeanwhile(t *testing.
 	st := termstest.Memory()
 	ctx := t.Context()
 	res, err := termcandidate.File(ctx, st, "p1", "en", []termcandidate.Candidate{{Term: "Growing", Reach: termcandidate.Reach{Blocks: 3}}},
-		nil, termcandidate.ScanIdentity, sessionNow())
+		nil, termcandidate.ScanIdentity, sessionNow(), termcandidate.Scan{})
 	require.NoError(t, err)
 	require.Len(t, res.Filed, 1)
 	raced := termstest.Interleaved(st, termstest.SetDefinition(t, personsEdit))
 
 	res, err = termcandidate.File(ctx, raced, "p1", "en", []termcandidate.Candidate{{Term: "Growing", Reach: termcandidate.Reach{Blocks: 30}}},
-		nil, termcandidate.ScanIdentity, sessionNow())
+		nil, termcandidate.ScanIdentity, sessionNow(), termcandidate.Scan{Wrote: scanWroteIt})
 	require.NoError(t, err)
 	assert.Len(t, res.Refreshed, 1)
 	got := storedConcept(t, st, res.Refreshed[0])
 	assert.Equal(t, personsEdit, got.Definition, "the person's edit stays")
 }
+
+// scanWroteIt answers that the scan alone wrote every concept, for a test of
+// the refresh path whose store keeps no log (termcandidate.Scan.Wrote).
+func scanWroteIt(context.Context, string) (bool, error) { return true, nil }

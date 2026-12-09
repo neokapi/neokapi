@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -93,14 +94,17 @@ func ServerPusher() Pusher { return Pusher{Server: true} }
 //   - a project's first operation (workspace.OpCreateProject), which opens
 //     its log;
 //   - a settling (context.establish) that follows from the log, as Settle
-//     records it over the operations the log holds (contextop.FollowsFromLog).
+//     records it over the operations the log holds (contextop.FollowsFromLog);
+//   - a terms write that files the context scan's candidates and nothing
+//     else (IsScanFiling), which a store, admission and every reader check
+//     by its content as well as its kind (SystemOp).
 //
-// No store write, no rule and no setting is a system write: the server records
-// those only on behalf of the principal who made them, and admission judges
-// each one.
+// No other store write, no rule and no setting is a system write: the server
+// records those only on behalf of the principal who made them, and admission
+// judges each one.
 func SystemOpKind(kind string) bool {
 	switch kind {
-	case workspace.OpGateVerdict, workspace.OpCreateProject, contextop.OpKindPrefix + string(contextop.KindEstablish):
+	case workspace.OpGateVerdict, workspace.OpCreateProject, contextop.OpKindPrefix + string(contextop.KindEstablish), projector.KindTerms:
 		return true
 	}
 	return false

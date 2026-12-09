@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -350,7 +351,7 @@ func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 	require.NoError(t, err)
 	_, err = termcandidate.File(t.Context(), tb, f.A, "en",
 		[]termcandidate.Candidate{{Term: "jetty", Definition: "a structure built out into the water"}},
-		nil, termcandidate.ScanIdentity, time.Now().UTC())
+		nil, termcandidate.ScanIdentity, time.Now().UTC(), termcandidate.Scan{})
 	require.NoError(t, err)
 
 	deck := deckAs(t, env, f, pManager)
@@ -360,12 +361,63 @@ func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 	assert.Equal(t, keepRefusedUnknownAuthor, fake.KeepRefused)
 
 	filed := conceptCard(t, deck, "jetty")
-	assert.Empty(t, filed.Basis)
+	assert.Empty(t, filed.Basis, "a row no system write in the log put is not the scan's work")
 	assert.Equal(t, keepRefusedUnknownAuthor, filed.KeepRefused)
 
 	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDOff))
 	off := deckAs(t, env, f, pAdmin)
 	assert.Equal(t, contextop.BasisAgentAuthored, conceptCard(t, off, "jetty").Basis, "without the policy a tool's work is keepable")
+}
+
+// A candidate the scan files on the server's own account, a system write in
+// the log, is the scan's work, directed by the member who requested the scan.
+// Under block that member reviews it as their own work, and another member
+// keeps it as a tool's. A scan nobody requested leaves its candidates with no
+// director, so under block nobody can keep them on its behalf. Once a
+// member's write puts a concept too, it is no longer only the scan's, and
+// the requester recorded on it directs nothing.
+func TestContextDeck_ScanFilingIsTheScans(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+	tb, err := env.s.wsStores.getTerms(t.Context(), "test")
+	require.NoError(t, err)
+	sys := principal.WithContext(t.Context(), principal.SystemOf(f.A))
+	res, err := termcandidate.File(sys, tb, f.A, "en",
+		[]termcandidate.Candidate{{Term: "slipway"}, {Term: "bollard"}}, nil, termcandidate.ScanIdentity, time.Now().UTC(),
+		termcandidate.Scan{RequestedBy: []string{matrixManager}})
+	require.NoError(t, err)
+	require.Len(t, res.Filed, 2)
+	_, err = termcandidate.File(sys, tb, f.A, "en",
+		[]termcandidate.Candidate{{Term: "capstan"}}, nil, termcandidate.ScanIdentity, time.Now().UTC(), termcandidate.Scan{})
+	require.NoError(t, err)
+
+	requester := conceptCard(t, deckAs(t, env, f, pManager), "slipway")
+	assert.True(t, requester.OwnWork, "the member who asked for the scan directed it")
+	assert.Equal(t, keepRefusedOwnWork, requester.KeepRefused)
+	peer := conceptCard(t, deckAs(t, env, f, pAdmin), "slipway")
+	assert.Equal(t, contextop.BasisAgentAuthored, peer.Basis)
+	assert.Contains(t, peer.Actions, deckActionKeep)
+
+	for _, p := range []principalKind{pManager, pAdmin} {
+		unasked := conceptCard(t, deckAs(t, env, f, p), "capstan")
+		assert.Empty(t, unasked.Basis, p)
+		assert.Equal(t, keepRefusedUnknownAuthor, unasked.KeepRefused, "a scan nobody requested has no director: %s", p)
+	}
+
+	// A member's write that puts the second candidate again.
+	cp, _, err := tb.GetConcept(t.Context(), res.Filed[1])
+	require.NoError(t, err)
+	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []terms.Concept{cp}})
+	require.NoError(t, err)
+	op.ID = workspace.NewOpID(time.Now(), "")
+	d := newDesktop(t, f.KeyA)
+	_, err = d.ws.Record(t.Context(), op)
+	require.NoError(t, err)
+	require.Less(t, env.commitOps(t, pManager, f, f.A, "mxmanager", desktopOps(t, d, f.KeyA)...), 300)
+	touched := conceptCard(t, deckAs(t, env, f, pAdmin), "bollard")
+	assert.Empty(t, touched.Basis)
+	assert.Equal(t, keepRefusedUnknownAuthor, touched.KeepRefused)
 }
 
 // No token may carry a tool name the server's own jobs use, so none can

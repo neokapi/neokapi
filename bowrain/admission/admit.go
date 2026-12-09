@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -160,7 +161,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		lt := &logTx{tx: tx, project: project, pusher: p.Pusher(), batch: batch, reach: &txReach{tx: tx, project: project.ID}}
 		judgedAs := Principal(p, project.ID)
 		if p.Kind == principal.System {
-			if err := checkSystemBatch(ctx, lt, batch); err != nil {
+			if err := checkSystemBatch(ctx, p, lt, batch); err != nil {
 				return nil, err
 			}
 			judgedAs.Authority = authority{p: p, project: project.ID, system: true}
@@ -195,17 +196,25 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 }
 
 // checkSystemBatch refuses what the system principal appends unless every
-// operation is a system write it may make through admission: a settling that
-// follows from the log, one Settle records over the operations the log holds,
-// byte for byte (contextop.FollowsFromLog). The server's verdicts and
-// judgements are written by Put, and a project's first operation by the
-// store; neither passes through here. A pushed batch is never the system's.
-// The objects it stores carry the server's mark, which a store accepts only
-// on a segment of system writes (platstore.SystemOpKind).
-func checkSystemBatch(ctx context.Context, lt *logTx, batch Batch) error {
+// operation is a system write it may make through admission. The principal
+// writes only in the log of the project it names. One system write is a
+// settling that follows from the log, as Settle records it over the
+// operations the log holds, byte for byte (contextop.FollowsFromLog). The
+// other is a terms write that files the context scan's candidates and nothing
+// else, each limited to this project (platstore.IsScanFilingIn). A filing
+// puts only concepts no write has touched or that the scan alone wrote
+// (ScanWork), so it never takes over a concept a person wrote. The server's
+// verdicts and judgements are written by Put, and a project's first operation
+// by the store. A pushed batch is never the system's. A store accepts the
+// server's mark only on a segment of system writes (platstore.SystemOp).
+func checkSystemBatch(ctx context.Context, p principal.Principal, lt *logTx, batch Batch) error {
 	if batch.Pushed {
 		return &contextop.AdmitError{Reason: contextop.RefusedUnattributed,
 			Err: errors.New("the server records its own writes; it pushes none")}
+	}
+	if p.ProjectID == "" || p.ProjectID != lt.project.ID {
+		return &contextop.AdmitError{Reason: contextop.RefusedPermission,
+			Err: errors.New("the server writes on its own account only in the log of the project it acts in")}
 	}
 	held, err := lt.Select(ctx)
 	if err != nil {
@@ -216,7 +225,22 @@ func checkSystemBatch(ctx context.Context, lt *logTx, batch Batch) error {
 		byID[op.ID] = op
 	}
 	settle := contextop.OpKindPrefix + string(contextop.KindEstablish)
+	filed := map[string]string{}
 	for _, op := range batch.Ops {
+		if op.Kind == projector.KindTerms {
+			if !platstore.IsScanFilingIn(op, lt.project.ID) {
+				return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: op.ID, Kind: op.Kind,
+					Err: errors.New("the server writes terms on its own account only to file the context scan's candidates in the project it acts in")}
+			}
+			change, err := projector.InlineTermsChangeOf(op)
+			if err != nil {
+				return err
+			}
+			for _, c := range change.PutConcepts {
+				filed[c.ID] = op.ID
+			}
+			continue
+		}
 		if op.Kind != settle {
 			return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: op.ID, Kind: op.Kind,
 				Err: errors.New("the server writes on its own account only the closed set of system writes")}
@@ -224,6 +248,27 @@ func checkSystemBatch(ctx context.Context, lt *logTx, batch Batch) error {
 		if !contextop.FollowsFromLog(ctx, op, byID) {
 			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind,
 				Err: errors.New("the settling does not follow from the operations the log holds")}
+		}
+	}
+	if len(filed) == 0 {
+		return nil
+	}
+	ids := make(map[string]bool, len(filed))
+	for id := range filed {
+		ids[id] = true
+	}
+	entries, err := ReadProjectLog(ctx, lt.tx, lt.project.ID, lt.project.Key)
+	if err != nil {
+		return err
+	}
+	scan, touched, err := ScanWork(ctx, lt.reader(), entries, ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		if touched[id] && !scan[id] {
+			return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: filed[id], Kind: projector.KindTerms,
+				Err: fmt.Errorf("concept %s was written by someone other than the context scan, so the scan may not write it", id)}
 		}
 	}
 	return nil
@@ -461,6 +506,14 @@ type authority struct {
 	// system is set only for the system principal's batch that
 	// checkSystemBatch admitted: a settling that follows from the log.
 	system bool
+}
+
+// SystemWrite implements contextop.SystemAuthority: a terms write that
+// files the context scan's candidates, in a system batch checkSystemBatch
+// admitted. A settling needs no vouching: contextop admits one that follows
+// from the log on its own.
+func (a authority) SystemWrite(_ context.Context, op workspace.Op) bool {
+	return a.system && platstore.IsScanFilingIn(op, a.project)
 }
 
 // Writes implements contextop.Authority. A claim token writes only to the

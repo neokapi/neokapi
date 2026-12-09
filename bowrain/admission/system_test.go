@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -11,9 +12,13 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // memLog is a log in memory that contextop records into, for building the
@@ -155,6 +160,8 @@ func TestSystemWrite_IsTheClosedSet(t *testing.T) {
 		{"a project's first operation", admission.Entry{Op: workspace.Op{Kind: workspace.OpCreateProject}, Writer: admission.Writer, PushedBy: platstore.ServerPusher()}, true},
 		{"a settling", admission.Entry{Op: workspace.Op{Kind: "context.establish"}, Writer: admission.Writer, PushedBy: platstore.ServerPusher()}, true},
 		{"a terms write under the mark", admission.Entry{Op: workspace.Op{Kind: "terms.write"}, Writer: admission.Writer, PushedBy: platstore.ServerPusher()}, false},
+		{"a scan filing under the mark", admission.Entry{Op: scanFilingOp(t, "p1", "c-scan", model.TermProposed), Writer: admission.Writer, PushedBy: platstore.ServerPusher()}, true},
+		{"a scan filing a member stored", admission.Entry{Op: scanFilingOp(t, "p1", "c-scan", model.TermProposed), Writer: admission.Writer, PushedBy: platstore.Member("ada")}, false},
 		{"a voice write under the mark", admission.Entry{Op: workspace.Op{Kind: "voice.write"}, Writer: admission.Writer, PushedBy: platstore.ServerPusher()}, false},
 		{"a verdict without the mark", admission.Entry{Op: verdict, Writer: admission.Writer}, false},
 		{"a verdict a member stored", admission.Entry{Op: verdict, Writer: admission.Writer, PushedBy: platstore.Member("ada")}, false},
@@ -162,6 +169,113 @@ func TestSystemWrite_IsTheClosedSet(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, admission.SystemWrite(tc.e))
+		})
+	}
+}
+
+// scanFilingOp is a terms write the context scan makes: one candidate, its
+// term proposed and the scan named as proposer.
+func scanFilingOp(t *testing.T, projectID, conceptID string, status model.TermStatus) workspace.Op {
+	t.Helper()
+	return conceptOp(t, terms.Concept{
+		ID:         conceptID,
+		ProjectID:  projectID,
+		Terms:      []terms.Term{{Text: "slipway", Locale: "en", Status: status}},
+		Properties: map[string]string{termcandidate.PropProposedBy: termcandidate.ScanIdentity},
+	})
+}
+
+// conceptOp is a terms write putting one concept.
+func conceptOp(t *testing.T, cp terms.Concept) workspace.Op {
+	t.Helper()
+	at = at.Add(time.Second)
+	op, err := projector.TermsWrite(key, at, projector.Origin{By: "scan"}, projector.TermsChange{
+		PutConcepts: []terms.Concept{cp},
+	})
+	require.NoError(t, err)
+	op.ID = workspace.NewOpID(at, "")
+	return op
+}
+
+// The system files the context scan's candidates on its own account, and
+// nothing else: a terms write putting a term that is not proposed is refused.
+// The filing it admits is a system write every reader counts.
+func TestAdmit_TheSystemFilesOnlyScanCandidates(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			system := principal.SystemOf(proj.ID)
+
+			_, err := admit(t, s, system, proj, admission.Batch{Ops: []workspace.Op{scanFilingOp(t, proj.ID, "c-kept", model.TermApproved)}})
+			require.ErrorIs(t, err, contextop.ErrRefused)
+
+			filing := scanFilingOp(t, proj.ID, "c-candidate", model.TermProposed)
+			judged, err := admit(t, s, system, proj, admission.Batch{Ops: []workspace.Op{filing}, Answer: true})
+			require.NoError(t, err)
+			got, _ := judged.Outcome(filing.ID)
+			assert.Equal(t, contextop.Admitted, got, "no person decides the server's own filing")
+			entries, err := admission.ReadProjectLog(t.Context(), s, proj.ID, proj.Key)
+			require.NoError(t, err)
+			found := false
+			for _, e := range entries {
+				if e.Op.ID == filing.ID {
+					found = true
+					assert.True(t, admission.SystemWrite(e))
+				}
+			}
+			assert.True(t, found)
+		})
+	}
+}
+
+// The system's principal for a project files only in that project's log, only
+// candidates limited to that one project, and only concepts the scan alone
+// wrote. A concept a member wrote is refused even when it carries the scan's
+// proposer property and only proposed terms, so the scan cannot take it over.
+func TestAdmit_TheSystemFilesOnlyItsOwnCandidatesInItsProject(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			system := principal.SystemOf(proj.ID)
+			refused := func(p principal.Principal, op workspace.Op, why string) {
+				t.Helper()
+				_, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{op}, Answer: true})
+				require.ErrorIs(t, err, contextop.ErrRefused, why)
+			}
+
+			refused(principal.SystemOf("another-project"), scanFilingOp(t, proj.ID, "c-a", model.TermProposed),
+				"the principal of another project writes nothing here")
+			refused(system, scanFilingOp(t, "another-project", "c-b", model.TermProposed),
+				"a candidate limited to another project is not this project's filing")
+			wide := conceptOp(t, terms.Concept{
+				ID: "c-c", ProjectID: proj.ID,
+				Terms: []terms.Term{{Text: "slipway", Locale: "en", Status: model.TermProposed}},
+				Properties: map[string]string{
+					termcandidate.PropProposedBy: termcandidate.ScanIdentity,
+					termcandidate.PropProject:    proj.ID + ",another-project",
+				},
+			})
+			refused(system, wide, "a candidate reaching two projects is no scan filing")
+			refused(system, conceptOp(t, terms.Concept{
+				ID:         "c-d",
+				Terms:      []terms.Term{{Text: "slipway", Locale: "en", Status: model.TermProposed}},
+				Properties: map[string]string{termcandidate.PropProposedBy: termcandidate.ScanIdentity},
+			}), "a candidate of the whole workspace is no scan filing")
+
+			// A member writes a concept that looks like a candidate.
+			forged := scanFilingOp(t, proj.ID, "c-member", model.TermProposed)
+			_, err := admit(t, s, person(proj.ID, manage), proj, admission.Batch{Ops: []workspace.Op{forged}, Answer: true})
+			require.NoError(t, err)
+			refused(system, scanFilingOp(t, proj.ID, "c-member", model.TermProposed),
+				"the scan never writes over a concept a member wrote")
+
+			// The scan's own candidate it may file and refresh.
+			_, err = admit(t, s, system, proj, admission.Batch{Ops: []workspace.Op{scanFilingOp(t, proj.ID, "c-scan", model.TermProposed)}, Answer: true})
+			require.NoError(t, err)
+			_, err = admit(t, s, system, proj, admission.Batch{Ops: []workspace.Op{scanFilingOp(t, proj.ID, "c-scan", model.TermProposed)}, Answer: true})
+			require.NoError(t, err, "a refresh of a candidate the scan alone wrote")
 		})
 	}
 }

@@ -61,10 +61,16 @@ type contextDeckCard struct {
 	decides bool
 	// sodWarn reports a keep the warn policy allows and records as a
 	// violation: the reader directed the agent that wrote the item.
-	sodWarn  bool
-	Item     contextop.ItemRef `json:"item"`
-	Kind     string            `json:"kind"`
-	Revision string            `json:"revision"`
+	sodWarn bool
+	// scanConcept is the concept a scan candidate card names the scan as
+	// proposing, and scanRequesters the members the concept records as
+	// having requested the scan. Both count only when the log shows the
+	// scan's system writes alone put the concept (scanWork).
+	scanConcept    string
+	scanRequesters []string
+	Item           contextop.ItemRef `json:"item"`
+	Kind           string            `json:"kind"`
+	Revision       string            `json:"revision"`
 	// BaseRevision is a concept card's terms-store revision, which a
 	// decision that writes the concept sends back and acts at.
 	BaseRevision string `json:"base_revision,omitempty"`
@@ -385,9 +391,10 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	directed := author.AgentAuthored && rv.userID != "" &&
 		slices.Contains(author.directedBy, rv.userID) && !rv.solo
 	// Under block, agent or tool work whose directing member no record
-	// names cannot be shown to be someone else's than the reviewer's.
-	// No record yet proves a server job's work its own (#4205), so a
-	// scan candidate or a proposed target term is undirected too.
+	// names cannot be shown to be someone else's than the reviewer's. That
+	// holds for a scan the server started on its own too: nobody can keep
+	// its candidates on its behalf. A scan a member requested is directed
+	// by that member (scanWork).
 	undirected := author.AgentAuthored && len(author.directedBy) == 0 && !rv.solo
 	card.sodWarn = false
 	switch {
@@ -564,6 +571,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		unnamedVoice = append(unnamedVoice, c)
 	}
 	byConcept, byVoice := s.importCreators(ctx, src, unnamed, unnamedVoice)
+	s.scanWork(ctx, src, concepts)
 	for i := range concepts {
 		concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
 		if by, ok := byConcept[concepts[i].Item.ID]; ok && concepts[i].Author.unnamed() {
@@ -832,6 +840,10 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			// the person who keeps it reviews a tool's work.
 			if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
 				card.Author = s.memberAuthor(ctx, by, names)
+				if by == termcandidate.ScanIdentity {
+					card.scanConcept = cp.ID
+					card.scanRequesters = termcandidate.RequestedBy(cp)
+				}
 			}
 		}
 		out = append(out, card)

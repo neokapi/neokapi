@@ -32,7 +32,7 @@ func fileCandidateAt(t *testing.T, tb terms.Terminology, pid, term string, block
 	res, err := termcandidate.File(t.Context(), tb, pid, "en", []termcandidate.Candidate{{
 		Term: term, Definition: "what " + term + " means",
 		Reach: termcandidate.Reach{Blocks: blocks, Collections: []termcandidate.CollectionCount{{Name: "cli-pages", Blocks: blocks}}},
-	}}, nil, termcandidate.ScanIdentity, at)
+	}}, nil, termcandidate.ScanIdentity, at, termcandidate.Scan{})
 	require.NoError(t, err)
 	require.Len(t, res.Filed, 1)
 	return res.Filed[0]
@@ -174,7 +174,7 @@ func TestContextSessions_SummaryAndSince(t *testing.T) {
 	fileCandidateAt(t, tb, pid, "Newcomer", 7, *clock)
 	_, err := termcandidate.File(t.Context(), tb, pid, "en", []termcandidate.Candidate{{
 		Term: "Growing", Reach: termcandidate.Reach{Blocks: 30},
-	}}, nil, termcandidate.ScanIdentity, *clock)
+	}}, nil, termcandidate.ScanIdentity, *clock, termcandidate.Scan{Wrote: scanWroteIt})
 	require.NoError(t, err)
 	bea := startSession(t, e, pid)
 	require.NotNil(t, bea.Since)

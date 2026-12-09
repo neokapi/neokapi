@@ -221,6 +221,39 @@ func (s *Server) deckLog(ctx context.Context, src deckSource) ([]admission.Entry
 	return entries, &contextLog{objects: objects, cache: s.contextLogs.project(src.project.ID), project: src.project.ID}, true
 }
 
+// scanWork names the members who requested the scan as directing a scan
+// candidate card (scanConcept), when the log shows the scan alone wrote its
+// concept (admission.ScanWork). Under block, the member who asked for a scan
+// then reviews its candidates as their own work, and another person keeps
+// them. The concept's properties alone direct nothing, because a client can
+// write them. A card left with no director stays undirected, and a log that
+// cannot be read directs nothing.
+func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDeckCard) {
+	claimed := map[string]bool{}
+	for _, c := range cards {
+		if c.scanConcept != "" {
+			claimed[c.scanConcept] = true
+		}
+	}
+	if len(claimed) == 0 {
+		return
+	}
+	entries, reader, ok := s.deckLog(ctx, src)
+	if !ok {
+		return
+	}
+	scan, _, err := admission.ScanWork(ctx, reader, entries, claimed)
+	if err != nil {
+		slog.WarnContext(ctx, "context deck: read the scan's writes", "error", err)
+		return
+	}
+	for i := range cards {
+		if id := cards[i].scanConcept; id != "" && scan[id] {
+			cards[i].Author.directedBy = directors(append(cards[i].Author.directedBy, cards[i].scanRequesters...)...)
+		}
+	}
+}
+
 // directors are the member ids the records link to a piece of work, each
 // once.
 func directors(ids ...string) []string {

@@ -19,7 +19,7 @@ func fileCandidate(t *testing.T, tb terms.Terminology, pid, term string, reach t
 	t.Helper()
 	res, err := termcandidate.File(t.Context(), tb, pid, "en", []termcandidate.Candidate{
 		{Term: term, Definition: "what " + term + " means", Reach: reach, Coordinates: at},
-	}, nil, termcandidate.ScanIdentity, time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC))
+	}, nil, termcandidate.ScanIdentity, time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC), termcandidate.Scan{})
 	require.NoError(t, err)
 	require.Len(t, res.Filed, 1)
 	return res.Filed[0]
@@ -124,7 +124,7 @@ func TestContextDeck_RejectCandidateForgetsIt(t *testing.T) {
 	assert.True(t, rejected["synergy"])
 
 	res, err := termcandidate.File(t.Context(), tb, pid, "en", []termcandidate.Candidate{{Term: "Synergy"}},
-		rejected, termcandidate.ScanIdentity, time.Now())
+		rejected, termcandidate.ScanIdentity, time.Now(), termcandidate.Scan{})
 	require.NoError(t, err)
 	assert.Empty(t, res.Filed)
 	assert.Equal(t, []string{"Synergy"}, res.Rejected)

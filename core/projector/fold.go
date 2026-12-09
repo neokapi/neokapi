@@ -294,6 +294,28 @@ func TermsChangeOf(ctx context.Context, log LogReader, op workspace.Op) (TermsCh
 	if err != nil {
 		return TermsChange{}, err
 	}
+	return mergeTermsSteps(steps), nil
+}
+
+// ErrBlobPayload reports an operation whose change sits in a blob, which a
+// reader of the payload alone cannot read.
+var ErrBlobPayload = errors.New("projector: the operation's change sits in a blob")
+
+// InlineTermsChangeOf is TermsChangeOf for a terms.write whose payload
+// carries its change. One whose change sits in a blob is ErrBlobPayload.
+func InlineTermsChangeOf(op workspace.Op) (TermsChange, error) {
+	var body payload
+	if err := json.Unmarshal(op.Payload, &body); err != nil {
+		return TermsChange{}, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+	}
+	if body.Blob != "" {
+		return TermsChange{}, ErrBlobPayload
+	}
+	return mergeTermsSteps(body.Steps), nil
+}
+
+// mergeTermsSteps merges a terms write's steps in order.
+func mergeTermsSteps(steps []step) TermsChange {
 	var out TermsChange
 	for _, s := range steps {
 		out.Stream = s.Stream
@@ -302,5 +324,5 @@ func TermsChangeOf(ctx context.Context, log LogReader, op workspace.Op) (TermsCh
 		out.PutRelations = append(out.PutRelations, s.PutRelations...)
 		out.DeleteRelations = append(out.DeleteRelations, s.DeleteRelations...)
 	}
-	return out, nil
+	return out
 }

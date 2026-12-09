@@ -155,11 +155,21 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 // and admission refuses it. A log that records every write as a tool's
 // (Log.Tool) judges each as that tool's.
 //
+// A system principal ctx carries is the write's principal, whatever writer it
+// names.
+//
 // resolved reports a principal resolved from the stamp, which elsewhere
 // completes with what it may do in each project the write reaches.
 func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.Principal, by platstore.Pusher, resolved bool, err error) {
+	carried, ok := principal.FromContext(ctx)
+	if ok && carried.Kind == principal.System {
+		// Server code acting on its own account, as the context scan files
+		// its candidates: admission admits only the closed set of system
+		// writes (admission.checkSystemBatch).
+		return carried, carried.Pusher(), false, nil
+	}
 	by = writerOf(ctx, l.Writer)
-	switch carried, ok := principal.FromContext(ctx); {
+	switch {
 	case ok && carried.UserID != "" && carried.Pusher() == by:
 		p = carried
 	case by.Claim != "" && by.UserID == "":

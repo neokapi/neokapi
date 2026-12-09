@@ -114,7 +114,7 @@ func (zeroCreditBillingStore) GetCurrentAllocation(context.Context, string) (*bi
 }
 
 func (zeroCreditBillingStore) GrantTrialCredits(context.Context, string, int64) (bool, error) {
-	return false, nil // already granted (and spent) — this store is the exhausted state
+	return false, nil // already granted (and spent): this store is the exhausted state
 }
 
 func (zeroCreditBillingStore) GetFeatureOverrides(context.Context, string) ([]billing.FeatureOverride, error) {
@@ -122,7 +122,7 @@ func (zeroCreditBillingStore) GetFeatureOverrides(context.Context, string) ([]bi
 }
 
 // TestContextScanCreate_InsufficientCredits402: the handler's platform-credit
-// pre-check refuses a zero-credit workspace with 402 — scans always run on
+// pre-check refuses a zero-credit workspace with 402. Scans always run on
 // the platform key and deduction is post-hoc, so enqueueing would drive the
 // ledger negative. (On the full route, QuotaGuard middleware may refuse the
 // same workspace earlier with 429 when a plan is resolved; the pre-check
@@ -213,6 +213,33 @@ func TestContextScanCreate_EnqueuesJob(t *testing.T) {
 	queued, _, _, err := s.ContextScanQueue.Dequeue(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, resp.JobID, queued)
+}
+
+// The scan records the member who asked for it from the authenticated
+// request. A requester the client names is discarded, so no member can name
+// someone else as the director of a scan's candidates.
+func TestContextScanCreate_RecordsTheAuthenticatedRequester(t *testing.T) {
+	s, ownerToken := newTestServer(t)
+	wireContextScan(t, s)
+
+	body := `{"paste_text":"We write plainly.","requested_by":"someone-else"}`
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/test/context-scans", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+ownerToken)
+	rec := httptest.NewRecorder()
+	s.GetEcho().ServeHTTP(rec, r)
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	var resp struct {
+		JobID string `json:"job_id"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+
+	job, err := s.ContextScanStore.GetContextScanJob(t.Context(), resp.JobID)
+	require.NoError(t, err)
+	var req jobs.ContextScanRequest
+	require.NoError(t, json.Unmarshal(job.Request, &req))
+	assert.NotEmpty(t, req.RequestedBy, "the authenticated member is recorded")
+	assert.NotEqual(t, "someone-else", req.RequestedBy, "the client's value is discarded")
 }
 
 // TestContextScanGet_CrossTenant404: a scan owned by another workspace is 404
