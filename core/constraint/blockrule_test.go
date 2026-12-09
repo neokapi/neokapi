@@ -80,10 +80,10 @@ func TestValidateBlocks(t *testing.T) {
 		rules []BlockRule
 		want  string
 	}{
-		"no keys":      {[]BlockRule{{Constraints: Slot{MaxChars: 1}}}, "blocks[0].keys"},
-		"empty glob":   {[]BlockRule{{Keys: []string{" "}, Constraints: Slot{MaxChars: 1}}}, "blocks[0].keys[0]"},
-		"nothing set":  {[]BlockRule{{Keys: []string{"a"}}}, "blocks[0].constraints"},
-		"a bad kind":   {[]BlockRule{{Keys: []string{"a"}, Constraints: Slot{Kind: "Big Button"}}}, "kind"},
+		"no keys":     {[]BlockRule{{Constraints: Slot{MaxChars: 1}}}, "blocks[0].keys"},
+		"empty glob":  {[]BlockRule{{Keys: []string{" "}, Constraints: Slot{MaxChars: 1}}}, "blocks[0].keys[0]"},
+		"nothing set": {[]BlockRule{{Keys: []string{"a"}}}, "blocks[0].constraints"},
+		"a bad kind":  {[]BlockRule{{Keys: []string{"a"}, Constraints: Slot{Kind: "Big Button"}}}, "kind"},
 	} {
 		err = ValidateBlocks("blocks", tc.rules)
 		require.Error(t, err, name)
