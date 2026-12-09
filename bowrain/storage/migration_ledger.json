@@ -709,6 +709,11 @@
       "identity": "2cfcf9b6adfa5017123f21a13724c00c",
       "names": ["voice profile ids are name slugs within a workspace"]
     },
+    "11": {
+      "description": "where a renamed voice profile went",
+      "identity": "22232176a307b6f65031f0354ab323a8",
+      "names": ["where a renamed voice profile went"]
+    },
     "5": {
       "description": "voice baseline (folds 1-4) + shared constraints",
       "identity": "0f69bc74654badb6d1c02b6aaecb68a2",
