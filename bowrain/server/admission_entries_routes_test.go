@@ -42,7 +42,7 @@ func routeEntries() []matrixEntry {
 		{
 			ID: "S7.deck-decide", Routes: []string{"POST /api/v1/:ws/:id/context/deck/decide"},
 			Writes: "a term rule suggestion kept from the deck", Submit: platauth.PermManageTerms, Govern: platauth.PermManageTerms,
-			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg,
+			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg, OwnersWork: true,
 			Drive: driveS7DeckDecide,
 		},
 		{
