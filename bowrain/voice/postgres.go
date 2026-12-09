@@ -408,8 +408,8 @@ func recordRename(ctx context.Context, r storage.Runner, ws, from, to string) er
 	return nil
 }
 
-// RenamedTo returns the id a profile renamed away from id now stands under,
-// or "" when no profile renamed from id stands. A profile renamed again is
+// RenamedTo returns the id that the profile once standing under id now
+// stands under, or "" when it stands under none. A profile renamed again is
 // followed to its latest id, and one deleted since stands under none.
 func (s *PostgresVoiceStore) RenamedTo(ctx context.Context, id string) (string, error) {
 	ws, err := s.workspace()
