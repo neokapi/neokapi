@@ -119,8 +119,8 @@ type Measure struct {
 
 // Measurer measures how text renders on a surface: the lines it wraps to at
 // the surface's width and font. It is the extension point for rendered-fit
-// checks; kapi registers none, so guidance is measured in characters and
-// lines until one is registered.
+// checks. core/surface/fit registers one; without it, a line limit is
+// counted in line breaks.
 type Measurer interface {
 	// Lines returns how many lines text wraps to under m.
 	Lines(text string, m Measure) (int, error)
@@ -169,8 +169,8 @@ func (p *Profile) Clone() *Profile {
 
 // Digest renders the profile's guidance as canonical text, for a
 // fingerprint: the same guidance gives the same text, and any change to a
-// number, a strength, the modality or the speaking rate changes it. Empty for
-// a nil profile.
+// number, a strength, the modality, the speaking rate or the measure changes
+// it. Empty for a nil profile.
 func (p *Profile) Digest() string {
 	if p == nil {
 		return ""
@@ -180,6 +180,9 @@ func (p *Profile) Digest() string {
 	for _, kind := range p.Kinds() {
 		s := p.Slots[kind]
 		fmt.Fprintf(&b, "|%s=%d/%d/%d/%g/%t", kind, s.MaxChars, s.MaxLines, s.MaxWords, s.MaxSeconds, s.FailsCheck())
+	}
+	if m := p.Measure; m != nil {
+		fmt.Fprintf(&b, "|measure=%d/%s/%g", m.WidthPx, m.FontFamily, m.FontSize)
 	}
 	return b.String()
 }

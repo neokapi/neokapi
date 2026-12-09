@@ -83,10 +83,29 @@ exists, belongs to the slot itself, and the format is where a slot says it.
 `core/surface.Profile` holds `form_factor`, `modality`, `words_per_minute`,
 `slots` and `measure`. A slot (`surface.Slot`) holds `max_chars`, `max_lines`,
 `max_words` and `max_seconds`, with `fails` and `advisory`. `measure` records
-a line width in pixels and a font family and size for a measurement of
-rendered fit. The measurement is an extension point (`surface.Measurer`); none
-is registered, so guidance is counted in characters and lines. A speech
-surface's `words_per_minute` turns a word count into seconds.
+a line width in pixels and a font family and size. A speech surface's
+`words_per_minute` turns a word count into seconds.
+
+### Rendered fit
+
+When a profile states a `measure` with a width and a font size, a slot's
+`max_lines` is held to the lines the text wraps to at that width, not to its
+line breaks. The measurement is an extension point (`surface.Measurer`), and
+`core/surface/fit` registers the one the length check uses. It wraps text
+the way a browser wraps `white-space: normal` text: at spaces, between two
+East Asian wide characters, and inside a word only when the word alone is
+wider than the line.
+
+kapi does not have the surface's font, so the glyph widths come from a
+reference face: Go Mono when the family name reads as monospace, and Go
+Regular, a proportional sans, otherwise. A glyph neither face holds counts as
+one em when it is East Asian wide and half an em otherwise. The count is an
+estimate of the rendered fit, close for a sans or monospace interface font and
+rougher for a condensed or display face. A finding measured this way names the
+width and font (`3 lines at 320px in Inter 16px`) and carries
+`rendered: true`. The hard `max_lines` a format records is still counted in
+line breaks. The measure is part of the profile's digest, so changing it moves
+the fingerprint of every point on the surface.
 
 The store keeps the profiles and the allowance in their own tables of the
 voice subsystem's database, written only by the projector, and a rebuild
@@ -132,5 +151,6 @@ folds in the whole guidance table and the language's allowance.
   Marking a slot `fails: true` is a recorded change to the context store.
 - The server receives surface profiles with the context store, as it receives
   voice profiles.
-- Rendered-fit measurement needs a `Measurer` before a profile's `measure`
-  affects a check.
+- A rendered-fit count is an estimate from reference glyph widths. A slot
+  whose fit must be exact belongs in a hard limit, measured in characters or
+  line breaks.

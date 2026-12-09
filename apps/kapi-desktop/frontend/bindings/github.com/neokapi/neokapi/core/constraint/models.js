@@ -252,6 +252,16 @@ export class Guide {
              */
             this["fails"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Measure is how the surface renders text. With a registered
+             * surface.Measurer, MaxLines is held to the lines the text wraps to at
+             * this width and font rather than to its line breaks.
+             * @member
+             * @type {surface$0.Measure | null | undefined}
+             */
+            this["measure"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -262,7 +272,11 @@ export class Guide {
      * @returns {Guide}
      */
     static createFrom($$source = {}) {
+        const $$createField8_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("measure" in $$parsedSource) {
+            $$parsedSource["measure"] = $$createField8_0($$parsedSource["measure"]);
+        }
         return new Guide(/** @type {Partial<Guide>} */($$parsedSource));
     }
 }
@@ -367,7 +381,7 @@ export class Limit {
      * @returns {Limit}
      */
     static createFrom($$source = {}) {
-        const $$createField9_0 = $$createType8;
+        const $$createField9_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("guide" in $$parsedSource) {
             $$parsedSource["guide"] = $$createField9_0($$parsedSource["guide"]);
@@ -437,5 +451,7 @@ const $$createType3 = surface$0.Profile.createFrom;
 const $$createType4 = $Create.Nullable($$createType3);
 const $$createType5 = BlockRule.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = Guide.createFrom;
+const $$createType7 = surface$0.Measure.createFrom;
 const $$createType8 = $Create.Nullable($$createType7);
+const $$createType9 = Guide.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);

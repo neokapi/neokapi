@@ -602,6 +602,10 @@ func (c Constraint) For(lang string) Limit {
 			WordsPerMinute: c.Profile.WordsPerMinute,
 			Fails:          slot.FailsCheck(),
 		}
+		if m := c.Profile.Measure; m != nil && slot.MaxLines > 0 && m.WidthPx > 0 && m.FontSize > 0 {
+			mm := *m
+			g.Measure = &mm
+		}
 		if lang != "" && slot.MaxChars > 0 {
 			g.MaxChars = c.charsFor(slot.MaxChars, lang)
 			if hasAllowance {
@@ -680,6 +684,10 @@ type Guide struct {
 	WordsPerMinute int `json:"words_per_minute,omitempty"`
 	// Fails reports whether a text over the guidance fails the check.
 	Fails bool `json:"fails,omitempty"`
+	// Measure is how the surface renders text. With a registered
+	// surface.Measurer, MaxLines is held to the lines the text wraps to at
+	// this width and font rather than to its line breaks.
+	Measure *surface.Measure `json:"measure,omitempty"`
 }
 
 // IsZero reports whether the limit constrains nothing.
@@ -809,7 +817,11 @@ func (l Limit) GuideText() string {
 		parts = append(parts, s)
 	}
 	if g.MaxLines > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", g.MaxLines, plural(g.MaxLines, "line")))
+		s := fmt.Sprintf("%d %s", g.MaxLines, plural(g.MaxLines, "line"))
+		if at := g.MeasureText(); at != "" {
+			s += " " + at
+		}
+		parts = append(parts, s)
 	}
 	if g.MaxWords > 0 {
 		parts = append(parts, fmt.Sprintf("about %d words", g.MaxWords))
@@ -871,6 +883,9 @@ type Violation struct {
 	// Fails reports whether the violation fails the check: always for a hard
 	// limit, and for guidance a person marked `fails: true`.
 	Fails bool
+	// Rendered marks a line count measured at the surface's width and font
+	// (Guide.Measure) rather than counted from line breaks.
+	Rendered bool
 }
 
 // Exceeds returns the limits text exceeds: the hard limits first, then the
@@ -892,13 +907,21 @@ func (l Limit) Exceeds(text string) []Violation {
 	if g == nil {
 		return out
 	}
-	guide := func(measure string, count, limit int) {
+	guide := func(measure string, count, limit int) *Violation {
 		if limit > 0 && count > limit && !hard[measure] {
 			out = append(out, Violation{Measure: measure, Count: count, Max: limit, Guidance: true, Fails: g.Fails})
+			return &out[len(out)-1]
 		}
+		return nil
 	}
 	guide(MeasureChars, chars, g.MaxChars)
-	guide(MeasureLines, lines, g.MaxLines)
+	if rendered, ok := g.renderedLines(text); ok {
+		if v := guide(MeasureLines, rendered, g.MaxLines); v != nil {
+			v.Rendered = true
+		}
+	} else {
+		guide(MeasureLines, lines, g.MaxLines)
+	}
 	words := model.CountWords(text)
 	guide(MeasureWords, words, g.MaxWords)
 	if g.MaxSeconds > 0 && g.WordsPerMinute > 0 {
@@ -906,6 +929,36 @@ func (l Limit) Exceeds(text string) []Violation {
 		guide(MeasureSeconds, secs, int(math.Floor(g.MaxSeconds)))
 	}
 	return out
+}
+
+// MeasureText names the width and font a line limit is measured at, "at
+// 320px in Inter 16px", or "" when the guide states no measure.
+func (g *Guide) MeasureText() string {
+	if g == nil || g.Measure == nil {
+		return ""
+	}
+	m := g.Measure
+	s := fmt.Sprintf("at %dpx", m.WidthPx)
+	if m.FontFamily != "" {
+		s += " in " + m.FontFamily
+	}
+	return s + fmt.Sprintf(" %gpx", m.FontSize)
+}
+
+// renderedLines measures the lines text wraps to at the guide's measure,
+// with the registered measurer. ok is false when the guide states no line
+// limit or measure, no measurer is registered, or the measurer fails, and the
+// line limit is then held to line breaks.
+func (g *Guide) renderedLines(text string) (lines int, ok bool) {
+	if g.MaxLines == 0 || g.Measure == nil {
+		return 0, false
+	}
+	m := surface.RegisteredMeasurer()
+	if m == nil {
+		return 0, false
+	}
+	n, err := m.Lines(text, *g.Measure)
+	return n, err == nil
 }
 
 // Percent is an allowance in percent. A recipe writes it as `15%`, `+15%` or

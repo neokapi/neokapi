@@ -246,3 +246,36 @@ func mapValues(m map[string]string) []string {
 	}
 	return out
 }
+
+// TestCheckMeasuresRenderedFit: when the surface states a measure, the
+// button's one-line guidance is held to the lines a text wraps to at that
+// width and font, so a Norwegian label with no line break that runs past the
+// width reports.
+func TestCheckMeasuresRenderedFit(t *testing.T) {
+	root := constraintsCheckProject(t)
+	t.Chdir(root)
+	a := &App{}
+	a.InitRegistries()
+	w, err := a.Projector(t.Context(), root)
+	require.NoError(t, err)
+	require.NoError(t, w.Surfaces().Put(t.Context(), &surface.Profile{ID: "phone", FormFactor: "phone",
+		Measure: &surface.Measure{WidthPx: 120, FontFamily: "Inter", FontSize: 16},
+		Slots:   map[string]surface.Slot{"button": {MaxLines: 1}}}))
+
+	cmd := newCheckCmd(t, root)
+	require.NoError(t, cmd.Flags().Set("target", filepath.Join(root, "locales", "nb", "app.json")))
+	require.NoError(t, cmd.Flags().Set("target-lang", "nb"))
+	report, err := a.ComputeCheck(cmd, []string{filepath.Join(root, "locales", "en", "app.json")})
+	require.NoError(t, err)
+
+	var rendered []string
+	for _, d := range report.Findings {
+		if strings.Contains(d.Message, "lines at 120px in Inter 16px") {
+			rendered = append(rendered, fmt.Sprintf("%s: %s (fails=%t)", d.Location.Block, d.Message, d.Fails))
+		}
+	}
+	assert.ElementsMatch(t, []string{
+		"long: Source has 3 lines at 120px in Inter 16px, over the phone button guidance of 1 (fails=false)",
+		"save: Translation (nb) has 2 lines at 120px in Inter 16px, over the phone button guidance of 1 (fails=false)",
+	}, rendered, "\"Save changes\" and \"Lagre\" fit one line; the longer texts wrap")
+}
