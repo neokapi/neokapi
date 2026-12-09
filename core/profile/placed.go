@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/tool"
 )
 
 // PlacementsConfigKey is the tool config key a host injects a file's
@@ -141,8 +142,34 @@ type Stamp struct {
 
 // StampOf is the stamp of g for the target language.
 func StampOf(g Governance, targetLocale string) Stamp {
-	id, version, fp := GovernanceContext(g.Profile, g.TermRules, g.Constraints.For(targetLocale))
+	id, version, fp := g.Context(targetLocale)
 	return Stamp{ProfileID: id, ProfileVersion: version, ContextFP: fp}
+}
+
+// Context is the governing context g stamps for the target language: the
+// voice, term rules and limit through GovernanceContext, and the keep_span
+// rules of KeepSpansFrom (KeepSpansContext), which mask the draft as well.
+func (g Governance) Context(targetLocale string) (profileID, profileVersion, contextFP string) {
+	profileID, profileVersion, contextFP = GovernanceContext(g.Profile, g.TermRules, g.Constraints.For(targetLocale))
+	return profileID, profileVersion, KeepSpansContext(contextFP, g.KeepSpansFrom, targetLocale)
+}
+
+// KeepSpansContext folds the keep_span rules of the voices in from, resolved
+// for the target language, into a context fingerprint. With no such rule it
+// returns fp unchanged, so a block whose other points keep no span is stamped
+// as its own point stamps it. The producers stamp through it and the staleness
+// gate recomputes through it, so a keep_span change at any of a block's points
+// makes its draft stale.
+func KeepSpansContext(fp string, from []*VoiceProfile, targetLocale string) string {
+	spans := Governance{KeepSpansFrom: from}.KeepSpans(targetLocale)
+	if len(spans) == 0 {
+		return fp
+	}
+	b, err := json.Marshal(spans)
+	if err != nil {
+		return fp
+	}
+	return tool.OverlayConfigFingerprint(fp, "keep_spans", string(b))
 }
 
 // PlacedStamps answers the stamp a producer records for each block: the

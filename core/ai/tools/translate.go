@@ -567,7 +567,8 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		placements: cfg.Placements,
 		base:       cfg,
 	}
-	t.profileID, t.profileVersion, t.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
+	t.profileID, t.profileVersion, t.contextFP = coreprofile.Governance{Profile: cfg.Profile, TermRules: cfg.TermRules,
+		Constraints: cfg.Constraints, KeepSpansFrom: cfg.KeepSpansFrom}.Context(string(cfg.TargetLocale))
 	if sp, ok := p.(aiprovider.StreamingLLMProvider); ok {
 		t.streaming = sp
 	}

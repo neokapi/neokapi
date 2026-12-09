@@ -162,3 +162,24 @@ func TestPlacedAtKeepsTheSpansOfEveryPoint(t *testing.T) {
 	assert.NotContains(t, p.sources[0], "festina lente", "the drafting tool masks the mobile voice's spans")
 	assert.Contains(t, b.TargetText("nb"), "festina lente")
 }
+
+// A block's stamp folds in the keep_span rules of its other points' voices,
+// and a voice that keeps no span leaves the stamp as the block's own point
+// stamps it.
+func TestStampOfFoldsTheKeepSpansOfOtherPoints(t *testing.T) {
+	own := coreprofile.Governance{Profile: &coreprofile.VoiceProfile{ID: "desktop"}}
+	keeps := &coreprofile.VoiceProfile{ID: "mobile", Constraints: []coreprofile.Constraint{keepForeign()}}
+	plain := &coreprofile.VoiceProfile{ID: "watch"}
+
+	base := coreprofile.StampOf(own, "nb")
+	withPlain := own
+	withPlain.KeepSpansFrom = []*coreprofile.VoiceProfile{plain}
+	assert.Equal(t, base, coreprofile.StampOf(withPlain, "nb"), "a voice that keeps no span changes nothing")
+
+	withKeeps := own
+	withKeeps.KeepSpansFrom = []*coreprofile.VoiceProfile{keeps}
+	got := coreprofile.StampOf(withKeeps, "nb")
+	assert.Equal(t, base.ProfileID, got.ProfileID, "the stamp still names the voice drafted under")
+	assert.NotEqual(t, base.ContextFP, got.ContextFP)
+	assert.Equal(t, coreprofile.KeepSpansContext(base.ContextFP, withKeeps.KeepSpansFrom, "nb"), got.ContextFP)
+}

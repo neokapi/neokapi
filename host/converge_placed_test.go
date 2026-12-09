@@ -12,6 +12,8 @@ import (
 	"github.com/neokapi/neokapi/core/devenvtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/ktb"
 )
 
 // newConvergedPlacedProject converges a strings file that ships on desktop,
@@ -19,6 +21,31 @@ import (
 // both. The two profiles bind different voices, so a tab is drafted under
 // another context than the body, and a shared string under the file's voice.
 func newConvergedPlacedProject(t *testing.T) (*App, string, string) {
+	t.Helper()
+	return newConvergedPlacedProjectWith(t, mobileVoice)
+}
+
+// mobileVoice is the fixture's voice for the mobile profile.
+const mobileVoice = "id: mobile\nname: Mobile\nversion: 1\ntone:\n  formality: casual\n"
+
+// mobileKeepSpanVoice is the mobile voice with a keep_span rule.
+const mobileKeepSpanVoice = `id: mobile
+name: Mobile
+version: 2
+tone:
+  formality: casual
+constraints:
+  - id: foreign
+    version: 1
+    source: guide.md#foreign
+    statement: Foreign words stay as written.
+    kind: keep_span
+    span: {language: other}
+`
+
+// newConvergedPlacedProjectWith is newConvergedPlacedProject with the given
+// mobile voice.
+func newConvergedPlacedProjectWith(t *testing.T, mobile string) (*App, string, string) {
 	t.Helper()
 	devenvtest.DataRoot(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -66,7 +93,7 @@ flows:
         config: {provider: demo}
 `)
 	write(".kapi/profiles/desktop/voice.yaml", "id: desktop\nname: Desktop\nversion: 1\ntone:\n  formality: formal\n")
-	write(".kapi/profiles/mobile/voice.yaml", "id: mobile\nname: Mobile\nversion: 1\ntone:\n  formality: casual\n")
+	write(".kapi/profiles/mobile/voice.yaml", mobile)
 	write("src/en.json", `{"tabs":{"home":"Home"},"shared":{"ok":"Done"},"body":"Open the settings to change your plan"}`)
 	require.NoError(t, os.MkdirAll(filepath.Join(root, project.StateDirName), 0o755))
 	readProjectContext(t, root)
@@ -149,4 +176,104 @@ func TestStalenessGate_APlacedBlockFallsStaleWithItsPointsVoice(t *testing.T) {
 	require.Len(t, gate.Findings, 1)
 	assert.True(t, gate.Findings[0].Fails)
 	assert.Contains(t, gate.Findings[0].Message, "1 of 3 targets", "only the tab, placed on mobile alone, falls stale")
+}
+
+// placedFingerprints is the context the gate recomputes for each block of the
+// converged file, by block key.
+func placedFingerprints(t *testing.T, recipe, root string) map[string]string {
+	t.Helper()
+	a, cmd, proj, units := freshStalenessCheck(t, recipe, root)
+	fps, err := newContextFingerprints(a, cmd, proj, root)
+	require.NoError(t, err)
+	defer fps.close()
+	point := a.unitGovernancePoint(root, units[0])
+	blocks, err := a.readBlocks(t.Context(), units[0].SourcePath, "en")
+	require.NoError(t, err)
+	out := map[string]string{}
+	for _, b := range blocks {
+		g, err := fps.forBlock(t.Context(), point, units[0].Locale, b)
+		require.NoError(t, err)
+		out[blockKey(b)] = g.fingerprint
+	}
+	return out
+}
+
+// staleAfter changes the project's context with change, then runs the gate
+// and returns its one finding's message.
+func staleAfter(t *testing.T, recipe, root string, change func()) string {
+	t.Helper()
+	change()
+	readProjectContext(t, root)
+	a, cmd, proj, units := freshStalenessCheck(t, recipe, root)
+	gate, judged, err := a.verifyStaleness(cmd, proj, root, units, nil)
+	require.NoError(t, err)
+	require.True(t, judged)
+	assert.False(t, gate.Pass)
+	require.Len(t, gate.Findings, 1)
+	return gate.Findings[0].Message
+}
+
+// A term rule scoped to the mobile profile holds for the block at both points
+// as well as for the tab, since a rule at any of a block's points applies:
+// both drafts fall stale, and the body's stays fresh.
+func TestStalenessGate_AMobileTermRuleMakesTheBlockAtBothPointsStale(t *testing.T) {
+	_, recipe, root := newConvergedPlacedProject(t)
+	before := placedFingerprints(t, recipe, root)
+
+	msg := staleAfter(t, recipe, root, func() {
+		data, err := ktb.Marshal(ktb.FromConcepts([]terms.Concept{{ID: "done",
+			Properties: map[string]string{terms.PropProfile: "mobile"},
+			Terms: []terms.Term{
+				{Text: "Done", Locale: model.LocaleEnglish, Status: model.TermPreferred},
+				{Text: "OK", Locale: model.LocaleFrench, Status: model.TermPreferred},
+			}}}))
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(root, ".kapi", "terms.json"), data, 0o600))
+	})
+	assert.Contains(t, msg, "2 of 3 targets", "the tab and the block at both points fall stale")
+
+	after := placedFingerprints(t, recipe, root)
+	assert.NotEqual(t, before["shared.ok"], after["shared.ok"], "mobile's terms are in the union")
+	assert.NotEqual(t, before["tabs.home"], after["tabs.home"])
+	assert.Equal(t, before["body"], after["body"], "the body sits at desktop alone")
+}
+
+// A keep_span rule added to the mobile voice masked the block at both points
+// differently, so its draft falls stale with the tab's, though the block is
+// drafted under the desktop voice.
+func TestStalenessGate_AMobileKeepSpanMakesTheBlockAtBothPointsStale(t *testing.T) {
+	_, recipe, root := newConvergedPlacedProject(t)
+	before := placedFingerprints(t, recipe, root)
+
+	msg := staleAfter(t, recipe, root, func() {
+		require.NoError(t, os.WriteFile(filepath.Join(root, ".kapi/profiles/mobile/voice.yaml"), []byte(mobileKeepSpanVoice), 0o644))
+	})
+	assert.Contains(t, msg, "2 of 3 targets", "the tab and the block at both points fall stale")
+
+	after := placedFingerprints(t, recipe, root)
+	assert.NotEqual(t, before["shared.ok"], after["shared.ok"], "mobile's keep spans masked the shared string")
+	assert.Equal(t, before["body"], after["body"], "the body sits at desktop alone")
+}
+
+// A convergence under a mobile voice that keeps spans stamps the block at both
+// points with those spans folded in, as the gate recomputes it: the run's own
+// drafts are fresh.
+func TestConvergeStampsTheKeepSpansOfEveryPoint(t *testing.T) {
+	_, recipe, root := newConvergedPlacedProjectWith(t, mobileKeepSpanVoice)
+	a, cmd, proj, units := freshStalenessCheck(t, recipe, root)
+	gate, judged, err := a.verifyStaleness(cmd, proj, root, units, nil)
+	require.NoError(t, err)
+	require.True(t, judged)
+	assert.True(t, gate.Pass, "the run's own drafts are fresh: %+v", gate.Findings)
+
+	fps := placedFingerprints(t, recipe, root)
+	ctx := t.Context()
+	db, err := a.ProjectDB(ctx, root)
+	require.NoError(t, err)
+	rows, err := db.History().Document(ctx, a.documentIndexOrEmpty(ctx, root).Key("src/en.json"))
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+	for _, r := range rows {
+		assert.Equal(t, fps[r.Block], r.Producer.ContextFingerprint, "block %s", r.Block)
+	}
 }
