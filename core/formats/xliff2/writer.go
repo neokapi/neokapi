@@ -1781,6 +1781,32 @@ func writeMrkAttrs(el *etree.Element, a MrkAttrs) {
 	if a.Value != "" {
 		el.CreateAttr("value", a.Value)
 	}
+	if a.Lang != "" {
+		key := a.LangAttr
+		if key == "" {
+			key = "xml:lang"
+		}
+		if key == "its:lang" && !declaresNamespace(el, "its") {
+			el.CreateAttr("xmlns:its", itsNamespace)
+		}
+		el.CreateAttr(key, a.Lang)
+	}
+}
+
+// itsNamespace is the W3C Internationalization Tag Set namespace, which an
+// its:lang attribute is in.
+const itsNamespace = "http://www.w3.org/2005/11/its"
+
+// declaresNamespace reports whether el or an element it sits in declares the
+// namespace prefix, so a marker written into a document that did not declare
+// it can declare it itself.
+func declaresNamespace(el *etree.Element, prefix string) bool {
+	for e := el; e != nil; e = e.Parent() {
+		if e.SelectAttr("xmlns:"+prefix) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // indentXliff applies 2-space indentation to a tree, recursing past

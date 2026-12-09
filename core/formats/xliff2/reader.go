@@ -529,13 +529,23 @@ func parseCodeAttrs(el *etree.Element) CodeAttrs {
 
 // parseMrkAttrs reads annotation-marker attributes off an etree.Element.
 func parseMrkAttrs(el *etree.Element) MrkAttrs {
-	return MrkAttrs{
+	a := MrkAttrs{
 		ID:        attrValue(el, "id"),
 		Type:      attrValue(el, "type"),
 		Translate: attrValue(el, "translate"),
 		Ref:       attrValue(el, "ref"),
 		Value:     attrValue(el, "value"),
 	}
+	// xml:lang wins over its:lang when a marker carries both.
+	for _, attr := range el.Attr {
+		if attr.Key != "lang" || attr.Space == "" || strings.TrimSpace(attr.Value) == "" {
+			continue
+		}
+		if attr.Space == "xml" || a.Lang == "" {
+			a.Lang, a.LangAttr = strings.TrimSpace(attr.Value), attr.Space+":lang"
+		}
+	}
+	return a
 }
 
 // markSpan is one annotation marker located in RUN coordinates: the half-open

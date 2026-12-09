@@ -174,6 +174,11 @@ type MrkAttrs struct {
 	Translate string // "yes"|"no" (inherits)
 	Ref       string // anyURI
 	Value     string // free-form metadata
+	// Lang is the language the marker declares for its content (ITS Language
+	// Information), and LangAttr the attribute it was read from: "xml:lang",
+	// or "its:lang" in a document that declares the ITS namespace.
+	Lang     string
+	LangAttr string
 }
 
 // Mrk is the <mrk>…</mrk> annotation marker with inline children.

@@ -133,7 +133,10 @@ func placeHalves(segs []seg, bounds [][2]textPos, placed [][]markSpan, start, en
 // termAttrs is how a term span is written: as a term marker with the span's
 // id, and the attributes the file gave it when it came from one.
 func termAttrs(sp model.Span) MrkAttrs {
-	return MrkAttrs{ID: sp.ID, Type: termMarkType, Ref: termRef(sp), Value: sp.Props["value"], Translate: sp.Props["translate"]}
+	return MrkAttrs{
+		ID: sp.ID, Type: termMarkType, Ref: termRef(sp), Value: sp.Props["value"], Translate: sp.Props["translate"],
+		Lang: sp.Props[model.SpanPropLanguage], LangAttr: sp.Props["lang_attr"],
+	}
 }
 
 // termRef is the concept a term span points back at: the ref the file gave its
@@ -155,7 +158,10 @@ func termRef(sp model.Span) string {
 // markerAttrs is how a span of the OverlayMrk overlay is written: as the
 // marker the reader read it from, with the type and attributes it declared.
 func markerAttrs(sp model.Span) MrkAttrs {
-	return MrkAttrs{ID: sp.ID, Type: sp.Props["type"], Ref: sp.Props["ref"], Value: sp.Props["value"], Translate: sp.Props["translate"]}
+	return MrkAttrs{
+		ID: sp.ID, Type: sp.Props["type"], Ref: sp.Props["ref"], Value: sp.Props["value"], Translate: sp.Props["translate"],
+		Lang: sp.Props[model.SpanPropLanguage], LangAttr: sp.Props["lang_attr"],
+	}
 }
 
 // segmentBody returns the inline IR a segment is written with, and the term

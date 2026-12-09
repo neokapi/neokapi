@@ -205,9 +205,16 @@ persona the profile governs. Each one carries an `id`, a positive `version`, a
 | `keep_span` | A translation keeps the words of each span `span` picks as the source writes them. | When a translation changes one. |
 
 A `keep_span` constraint picks spans by the facts the format records about
-words inside a block. In HTML, an element with `lang=` marks its words as
-written in that language, and `<q>`, `<cite>` and `<code>`, `<kbd>` or
-`<samp>` mark a quotation, a citation and code. `span` names exactly one of:
+words inside a block:
+
+- In HTML, and in inline HTML in Markdown, an element with `lang=` marks its
+  words as written in that language, and `<q>`, `<cite>` and `<code>`,
+  `<kbd>` or `<samp>` mark a quotation, a citation and code.
+- In Markdown, an inline code span is code.
+- In XLIFF 2, a marker with `xml:lang` or `its:lang` marks its words as written
+  in that language.
+
+`span` names exactly one of:
 
 | Field | Notes |
 | --- | --- |
