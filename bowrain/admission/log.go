@@ -41,7 +41,7 @@ type Entry struct {
 // refuses the mark on any other operation, and a reader judges any other
 // operation by its judgement alone.
 func SystemWrite(e Entry) bool {
-	if e.PushedBy != platstore.ServerPusher() || e.Writer != Writer || !platstore.SystemOpKind(e.Op.Kind) {
+	if e.PushedBy != platstore.ServerPusher() || e.Writer != Writer || !platstore.SystemOp(e.Op) {
 		return false
 	}
 	if e.Op.Kind == workspace.OpGateVerdict {

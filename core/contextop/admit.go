@@ -55,6 +55,19 @@ type Authority interface {
 	Reaches(points []map[string]string) bool
 }
 
+// SystemAuthority is an Authority that vouches for a write the venue makes
+// on its own account, one it checked against its closed set of system
+// writes. No person decides such a write, so PersonDecides does not judge it.
+type SystemAuthority interface {
+	SystemWrite(ctx context.Context, op workspace.Op) bool
+}
+
+// systemWrite reports a write the authority vouches for as a system write.
+func systemWrite(ctx context.Context, a Authority, op workspace.Op) bool {
+	s, ok := a.(SystemAuthority)
+	return ok && s.SystemWrite(ctx, op)
+}
+
 // AdmitPrincipal is who appends: the actor PersonDecides judges, and what it
 // may do. An actor with no kind is unattributed, and refused.
 type AdmitPrincipal struct {
@@ -182,9 +195,9 @@ const (
 	RefusedUnreadable RefusalReason = "unreadable"
 	// RefusedConflict is an operation id the log holds with other content.
 	RefusedConflict RefusalReason = "conflict"
-	// RefusedStale is a write of a chained kind (KindRule.Chained) whose base
-	// is not the head of its kind: it was written over governance that
-	// another write has since replaced. AdmitError.Head names the head.
+	// RefusedStale is a write of a chained kind (KindRule.Chained) written
+	// over governance that another write has since replaced, so its base
+	// differs from the head of its kind. AdmitError.Head names the head.
 	RefusedStale RefusalReason = "stale"
 	// RefusedOrder is a write of a chained kind whose id does not sort after
 	// its base and the head of its kind, or whose id names an instant more
@@ -483,7 +496,7 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 
 	why := ""
 	actor := actorOf(p.Actor, op, rule)
-	if t, ok := transitionOf(actor, op, rule); ok && !ownedByMembers(rule, needs) {
+	if t, ok := transitionOf(actor, op, rule); ok && !ownedByMembers(rule, needs) && !systemWrite(ctx, p.Authority, op) {
 		if err := PersonDecides(t); err != nil {
 			why = err.Error()
 		}

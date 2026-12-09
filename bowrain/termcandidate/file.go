@@ -3,7 +3,7 @@ package termcandidate
 import (
 	"context"
 	"fmt"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"maps"
 	"slices"
 	"strings"
@@ -19,7 +19,7 @@ import (
 // ScanIdentity is the identity the context scan files its candidates under.
 // It carries the tool prefix, so the person who keeps a candidate reviews a
 // tool's work, and a reserved tool name, so no token can carry it.
-const ScanIdentity = platauth.ToolIdentityPrefix + platauth.ScanToolName
+const ScanIdentity = platstore.ScanIdentity
 
 // Candidate is one term to file, with its reach and the coordinates it is
 // scoped to.
@@ -88,7 +88,9 @@ func File(ctx context.Context, tb terms.Terminology, projectID string, source mo
 			// written: one a person kept or edited since the read is no longer
 			// this scan's to change (sqlterms.Rederive).
 			_, refreshed, err := sqlterms.Rederive(ctx, w, found.ID, "", func(cp terms.Concept, exists bool) (terms.Concept, bool, error) {
-				if !exists || !IsCandidate(cp, source) || cp.Properties[PropProposedBy] != by {
+				// A candidate holding a term someone kept or added is no
+				// longer only the scan's (platstore.IsScanFiling).
+				if !exists || !IsCandidate(cp, source) || cp.Properties[PropProposedBy] != by || !platstore.AllProposed(cp) {
 					return cp, false, nil
 				}
 				before := maps.Clone(cp.Properties)

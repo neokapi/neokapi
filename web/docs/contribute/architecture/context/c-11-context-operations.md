@@ -484,18 +484,27 @@ with its provenance (`platstore.SystemOpKind`):
   log;
 - a settling (`context.establish`), which Settle records over the operations
   the log holds and which carries their content address
-  (`contextop.FollowsFromLog`).
+  (`contextop.FollowsFromLog`);
+- a scan filing (`terms.write`), which puts only the context scan's
+  candidates, each term proposed and the scan named as proposer, and removes
+  nothing (`termcandidate.IsScanFiling`).
 
 Verdicts and judgements are written by admission itself, and the first
 operation by the store that creates the project. A settling is appended
 through admission as the system principal (`principal.SystemOf`), which holds
 no permission: admission admits the batch only when every operation is a
-settling that follows from the log, byte for byte, and records a judgement for
-it like any governed operation. Each of these carries the server's mark
+settling that follows from the log, byte for byte, or a scan filing, and
+records a judgement for it like any governed operation. No person decides a
+scan filing: the system principal's authority vouches for it
+(`contextop.SystemAuthority`), so the candidates it files are rows, each a
+proposal a member keeps or rejects. Each of these carries the server's mark
 (`platstore.ServerPusher`), and a store refuses that mark on any object outside
 the server's segments and judgements and on a segment holding any other
-kind. A reader counts an operation as a system write only under the mark, in
-the server's segment, and of a system kind (`admission.SystemWrite`). Any
+kind, or a terms write that is no scan filing. A reader counts an operation as a system write only under the mark, in
+the server's segment, and of a system kind (`admission.SystemWrite`); a terms
+write counts only when it is a scan filing. The review deck reads a scan
+candidate as the scan's work, which no member directed, only when system
+writes alone put its concept in the log. Any
 other operation under the mark takes no effect and suggests nothing, and
 every governed operation, the settling included, takes effect only through
 its judgement. No push may write under the server's writer name, and a store

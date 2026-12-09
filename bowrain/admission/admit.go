@@ -195,9 +195,11 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 }
 
 // checkSystemBatch refuses what the system principal appends unless every
-// operation is a system write it may make through admission: a settling that
-// follows from the log, one Settle records over the operations the log holds,
-// byte for byte (contextop.FollowsFromLog). The server's verdicts and
+// operation is a system write it may make through admission. One is a
+// settling that follows from the log, as Settle records it over the
+// operations the log holds, byte for byte (contextop.FollowsFromLog). The
+// other is a terms write that files the context scan's candidates and
+// nothing else (platstore.IsScanFiling). The server's verdicts and
 // judgements are written by Put, and a project's first operation by the
 // store; neither passes through here. A pushed batch is never the system's.
 // The objects it stores carry the server's mark, which a store accepts only
@@ -217,6 +219,13 @@ func checkSystemBatch(ctx context.Context, lt *logTx, batch Batch) error {
 	}
 	settle := contextop.OpKindPrefix + string(contextop.KindEstablish)
 	for _, op := range batch.Ops {
+		if op.Kind == projector.KindTerms {
+			if !platstore.IsScanFiling(op) {
+				return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: op.ID, Kind: op.Kind,
+					Err: errors.New("the server writes terms on its own account only to file the context scan's candidates")}
+			}
+			continue
+		}
 		if op.Kind != settle {
 			return &contextop.AdmitError{Reason: contextop.RefusedPermission, Op: op.ID, Kind: op.Kind,
 				Err: errors.New("the server writes on its own account only the closed set of system writes")}
@@ -461,6 +470,14 @@ type authority struct {
 	// system is set only for the system principal's batch that
 	// checkSystemBatch admitted: a settling that follows from the log.
 	system bool
+}
+
+// SystemWrite implements contextop.SystemAuthority: a terms write that
+// files the context scan's candidates, in a system batch checkSystemBatch
+// admitted. A settling needs no vouching: contextop admits one that follows
+// from the log on its own.
+func (a authority) SystemWrite(_ context.Context, op workspace.Op) bool {
+	return a.system && platstore.IsScanFiling(op)
 }
 
 // Writes implements contextop.Authority. A claim token writes only to the

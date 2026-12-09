@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/model"
@@ -195,7 +196,11 @@ func fileProjectCandidates(ctx context.Context, deps *ContextScanWorkerDeps, job
 	if fresh, err := deps.ContentStore.GetProject(ctx, sp.project.ID); err == nil && fresh != nil {
 		rejected = termcandidate.Rejected(fresh.Properties)
 	}
-	res, err := termcandidate.File(ctx, tb, sp.project.ID, sourceLocale(sp.project), cands, rejected,
+	// The scan files its candidates on the server's own account: a system
+	// write admission checks against the closed set (IsScanFiling), which
+	// the review deck reads as work no member directed.
+	sysCtx := principal.WithContext(ctx, principal.SystemOf(sp.project.ID))
+	res, err := termcandidate.File(sysCtx, tb, sp.project.ID, sourceLocale(sp.project), cands, rejected,
 		termcandidate.ScanIdentity, time.Now().UTC())
 	if err != nil {
 		return out, err

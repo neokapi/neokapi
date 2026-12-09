@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
@@ -168,7 +169,7 @@ const (
 	PropReachCollections = "reach_collections"
 	// PropProposedBy is the identity that filed the candidate, such as
 	// "tool/context-scan". The context deck names it as the author.
-	PropProposedBy = "proposed_by"
+	PropProposedBy = platstore.ProposedByProperty
 	// PropProject is the project a candidate was found in, which limits the
 	// candidate, and the term it becomes when it is kept, to that project
 	// (termscope.PropProjects).

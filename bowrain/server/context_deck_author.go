@@ -221,6 +221,53 @@ func (s *Server) deckLog(ctx context.Context, src deckSource) ([]admission.Entry
 	return entries, &contextLog{objects: objects, cache: s.contextLogs.project(src.project.ID), project: src.project.ID}, true
 }
 
+// scanWork marks a scan candidate card (scanConcept) as the scan's own
+// work, which no member directed, when the log holds a system write that put
+// its concept (admission.SystemWrite, a scan filing) and no other write that
+// put it. The concept's proposer property alone marks nothing: a client can
+// write it. A log that cannot be read marks nothing.
+func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDeckCard) {
+	claimed := map[string]bool{}
+	for _, c := range cards {
+		if c.scanConcept != "" {
+			claimed[c.scanConcept] = true
+		}
+	}
+	if len(claimed) == 0 {
+		return
+	}
+	entries, reader, ok := s.deckLog(ctx, src)
+	if !ok {
+		return
+	}
+	bySystem, byOther := map[string]bool{}, map[string]bool{}
+	for _, e := range entries {
+		if e.Op.Kind != projector.KindTerms {
+			continue
+		}
+		change, err := projector.TermsChangeOf(ctx, reader, e.Op)
+		if err != nil {
+			return
+		}
+		system := admission.SystemWrite(e)
+		for _, c := range change.PutConcepts {
+			if !claimed[c.ID] {
+				continue
+			}
+			if system {
+				bySystem[c.ID] = true
+			} else {
+				byOther[c.ID] = true
+			}
+		}
+	}
+	for i := range cards {
+		if id := cards[i].scanConcept; id != "" && bySystem[id] && !byOther[id] {
+			cards[i].Author.system = true
+		}
+	}
+}
+
 // directors are the member ids the records link to a piece of work, each
 // once.
 func directors(ids ...string) []string {

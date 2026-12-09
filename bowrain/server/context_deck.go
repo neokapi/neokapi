@@ -61,10 +61,14 @@ type contextDeckCard struct {
 	decides bool
 	// sodWarn reports a keep the warn policy allows and records as a
 	// violation: the reader directed the agent that wrote the item.
-	sodWarn  bool
-	Item     contextop.ItemRef `json:"item"`
-	Kind     string            `json:"kind"`
-	Revision string            `json:"revision"`
+	sodWarn bool
+	// scanConcept is the concept a scan candidate card names the scan as
+	// proposing. The card is the scan's work only when the log shows the
+	// scan's system writes alone put it (scanWork).
+	scanConcept string
+	Item        contextop.ItemRef `json:"item"`
+	Kind        string            `json:"kind"`
+	Revision    string            `json:"revision"`
 	// BaseRevision is a concept card's terms-store revision, which a
 	// decision that writes the concept sends back and acts at.
 	BaseRevision string `json:"base_revision,omitempty"`
@@ -239,6 +243,9 @@ type contextDeckAuthor struct {
 	// the member who pushed it and the person who recorded it. Under the
 	// block policy a keep by any of them is a keep of their own work (judge).
 	directedBy []string
+	// system marks work the server's own jobs did, which no member
+	// directed. Only the log's system writes set it (scanWork).
+	system bool
 	// importer is the member who pushed the import an agent's item came in
 	// with, when the agent is named only by the file's git history. The
 	// card is judged by the importer (judged); the agent is shown.
@@ -386,9 +393,9 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 		slices.Contains(author.directedBy, rv.userID) && !rv.solo
 	// Under block, agent or tool work whose directing member no record
 	// names cannot be shown to be someone else's than the reviewer's.
-	// No record yet proves a server job's work its own (#4205), so a
-	// scan candidate or a proposed target term is undirected too.
-	undirected := author.AgentAuthored && len(author.directedBy) == 0 && !rv.solo
+	// A server job's work counts as no member's only when the log proves
+	// it (scanWork); a proposed target term has no such record yet.
+	undirected := author.AgentAuthored && len(author.directedBy) == 0 && !author.system && !rv.solo
 	card.sodWarn = false
 	switch {
 	case directed && rv.sod == platauth.SoDBlock:
@@ -564,6 +571,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		unnamedVoice = append(unnamedVoice, c)
 	}
 	byConcept, byVoice := s.importCreators(ctx, src, unnamed, unnamedVoice)
+	s.scanWork(ctx, src, concepts)
 	for i := range concepts {
 		concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
 		if by, ok := byConcept[concepts[i].Item.ID]; ok && concepts[i].Author.unnamed() {
@@ -832,6 +840,9 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, names map[str
 			// the person who keeps it reviews a tool's work.
 			if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
 				card.Author = s.memberAuthor(ctx, by, names)
+				if by == termcandidate.ScanIdentity {
+					card.scanConcept = cp.ID
+				}
 			}
 		}
 		out = append(out, card)

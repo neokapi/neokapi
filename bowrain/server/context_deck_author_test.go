@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -360,12 +361,48 @@ func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 	assert.Equal(t, keepRefusedUnknownAuthor, fake.KeepRefused)
 
 	filed := conceptCard(t, deck, "jetty")
-	assert.Empty(t, filed.Basis)
+	assert.Empty(t, filed.Basis, "a row no system write in the log put is not the scan's work")
 	assert.Equal(t, keepRefusedUnknownAuthor, filed.KeepRefused)
 
 	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDOff))
 	off := deckAs(t, env, f, pAdmin)
 	assert.Equal(t, contextop.BasisAgentAuthored, conceptCard(t, off, "jetty").Basis, "without the policy a tool's work is keepable")
+}
+
+// A candidate the scan files on the server's own account, a system write
+// in the log, is the scan's work: under block it keeps its agent_authored
+// basis for every member. Once a member's write puts the concept too, it is
+// no longer only the scan's, and has no keep basis.
+func TestContextDeck_ScanFilingIsTheScans(t *testing.T) {
+	env := newMatrixEnv(t, backendPostgres)
+	f := env.fixture(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+	tb, err := env.s.wsStores.getTerms(t.Context(), "test")
+	require.NoError(t, err)
+	res, err := termcandidate.File(principal.WithContext(t.Context(), principal.SystemOf(f.A)), tb, f.A, "en",
+		[]termcandidate.Candidate{{Term: "slipway"}, {Term: "bollard"}}, nil, termcandidate.ScanIdentity, time.Now().UTC())
+	require.NoError(t, err)
+	require.Len(t, res.Filed, 2)
+
+	for _, p := range []principalKind{pManager, pAdmin} {
+		card := conceptCard(t, deckAs(t, env, f, p), "slipway")
+		assert.Equal(t, contextop.BasisAgentAuthored, card.Basis, p)
+		assert.Contains(t, card.Actions, deckActionKeep, p)
+	}
+
+	// A member's write that puts the second candidate again.
+	cp, _, err := tb.GetConcept(t.Context(), res.Filed[1])
+	require.NoError(t, err)
+	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "push"}, projector.TermsChange{PutConcepts: []terms.Concept{cp}})
+	require.NoError(t, err)
+	op.ID = workspace.NewOpID(time.Now(), "")
+	d := newDesktop(t, f.KeyA)
+	_, err = d.ws.Record(t.Context(), op)
+	require.NoError(t, err)
+	require.Less(t, env.commitOps(t, pManager, f, f.A, "mxmanager", desktopOps(t, d, f.KeyA)...), 300)
+	touched := conceptCard(t, deckAs(t, env, f, pAdmin), "bollard")
+	assert.Empty(t, touched.Basis)
+	assert.Equal(t, keepRefusedUnknownAuthor, touched.KeepRefused)
 }
 
 // No token may carry a tool name the server's own jobs use, so none can
