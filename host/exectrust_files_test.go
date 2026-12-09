@@ -49,7 +49,7 @@ func loadRecipe(t *testing.T, path string) *project.KapiProject {
 func answer(t *testing.T, recipePath string) string {
 	t.Helper()
 	var out bytes.Buffer
-	err := (&App{}).ensureExecTrust(recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
+	err := (&App{}).ensureExecTrust(t.Context(), recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
 		In: strings.NewReader("y\n"), Out: &out, IsTTYFn: func() bool { return true },
 	})
 	require.NoError(t, err)
@@ -59,7 +59,7 @@ func answer(t *testing.T, recipePath string) string {
 // gateWithoutTerminal runs the gate with nobody to ask.
 func gateWithoutTerminal(t *testing.T, recipePath string) error {
 	t.Helper()
-	return (&App{}).ensureExecTrust(recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
+	return (&App{}).ensureExecTrust(t.Context(), recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
 		IsTTYFn: func() bool { return false },
 	})
 }
@@ -134,7 +134,7 @@ func TestExecTrust_AScriptSwappedForALinkOutOfTheProjectIsRefused(t *testing.T) 
 	err := gateWithoutTerminal(t, recipePath)
 	require.ErrorIs(t, err, ErrExecNotTrusted)
 	assert.Contains(t, err.Error(), "a link that leads out of the project")
-	err = (&App{}).ensureExecTrust(recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
+	err = (&App{}).ensureExecTrust(t.Context(), recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
 		In: strings.NewReader("y\n"), Out: &bytes.Buffer{}, IsTTYFn: func() bool { return true },
 	})
 	require.Error(t, err, "a person cannot approve it either")
@@ -204,7 +204,7 @@ func TestExecTrust_AFlowFileAddedAfterTheAnswerAsksAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(recipePath, append(data, []byte("flows_dir: flows\n")...), 0o644))
 	a := &App{}
-	require.NoError(t, a.ensureExecTrust(recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
+	require.NoError(t, a.ensureExecTrust(t.Context(), recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
 		In: strings.NewReader("y\n"), Out: &bytes.Buffer{}, IsTTYFn: func() bool { return true },
 	}))
 	a.ProjectContext = project.NewProjectContext(loadRecipe(t, recipePath), recipePath)
@@ -256,7 +256,7 @@ func TestExecTrust_TheAnswerClaimsOnlyWhatItChecks(t *testing.T) {
 func TestExecTrust_AScriptChangedMidProcessIsRefused(t *testing.T) {
 	recipePath := namedFileProject(t, idA, relativeExec, "tools/run.sh", "#!/bin/sh\necho one\n")
 	a := &App{}
-	require.NoError(t, a.ensureExecTrust(recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
+	require.NoError(t, a.ensureExecTrust(t.Context(), recipePath, loadRecipe(t, recipePath), LoadProjectInteractiveOptions{
 		In: strings.NewReader("y\n"), Out: &bytes.Buffer{}, IsTTYFn: func() bool { return true },
 	}))
 	a.ProjectContext = project.NewProjectContext(loadRecipe(t, recipePath), recipePath)

@@ -187,7 +187,7 @@ func (a *App) ResolveMissingPluginCommand(cmd Command, verb string, args []strin
 		fmt.Fprint(out, missingPluginOffer(hint, verb))
 	}
 	if !assumeYes {
-		okToInstall, err := Confirm(in, out, fmt.Sprintf("Install %s now? [Y/n] ", hint.Plugin))
+		okToInstall, err := Confirm(cmd.Context(), in, out, fmt.Sprintf("Install %s now? [Y/n] ", hint.Plugin))
 		if err != nil {
 			return true, err
 		}

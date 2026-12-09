@@ -242,5 +242,5 @@ func (a *App) confirmAtTerminal(cmd Command, question, refusal string) (bool, er
 	if !isTTY() {
 		return false, errors.New(refusal)
 	}
-	return ConfirmDefaultNo(cmd.InOrStdin(), cmd.ErrOrStderr(), question)
+	return ConfirmDefaultNo(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), question)
 }

@@ -3,10 +3,12 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/core/plugin/manifest"
 	"github.com/neokapi/neokapi/core/project"
@@ -245,7 +247,7 @@ func TestConfirm_AcceptsYesAndEmpty(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := Confirm(strings.NewReader(tc.in), discardWriter{}, "ok? ")
+			got, err := Confirm(t.Context(), strings.NewReader(tc.in), discardWriter{}, "ok? ")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
@@ -271,11 +273,69 @@ func TestConfirmDefaultNo_RequiresAnExplicitYes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := ConfirmDefaultNo(strings.NewReader(tc.in), discardWriter{}, "ok? ")
+			got, err := ConfirmDefaultNo(t.Context(), strings.NewReader(tc.in), discardWriter{}, "ok? ")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+// blockingReader is a stdin nobody types into: Read never returns.
+type blockingReader struct{}
+
+func (blockingReader) Read([]byte) (int, error) { select {} }
+
+// Ctrl+C cancels the command's context rather than killing the process
+// (host.SignalContext), so a prompt has to notice the cancellation itself.
+func TestConfirm_EndsWhenTheContextIsCancelled(t *testing.T) {
+	for name, confirm := range map[string]func(context.Context, io.Reader, io.Writer, string) (bool, error){
+		"Confirm":          Confirm,
+		"ConfirmDefaultNo": ConfirmDefaultNo,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			time.AfterFunc(20*time.Millisecond, cancel)
+			done := make(chan error, 1)
+			go func() {
+				_, err := confirm(ctx, blockingReader{}, discardWriter{}, "ok? ")
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				require.ErrorIs(t, err, context.Canceled)
+				assert.Equal(t, host.ExitSignal, host.ExitCode(nil, err))
+			case <-time.After(5 * time.Second):
+				t.Fatal("the prompt kept waiting after its context was cancelled")
+			}
+		})
+	}
+}
+
+// Ctrl+C at the install prompt ends the load with the interrupt and
+// installs nothing.
+func TestLoadProjectInteractive_TTY_InterruptAtPrompt_InstallsNothing(t *testing.T) {
+	projecttest.ResetExtensions()
+	defer projecttest.ResetExtensions()
+	isolatePluginRoots(t)
+
+	path := writeRecipe(t, requiresRecipe)
+	installCalls := 0
+	stubInstall := func(_ context.Context, _ pluginhost.InstallOptions) (*pluginhost.InstallResult, error) {
+		installCalls++
+		return nil, nil
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	app := &App{Quiet: true}
+	_, err := app.LoadProjectInteractive(ctx, path, LoadProjectInteractiveOptions{
+		IsTTYFn:   func() bool { return true },
+		In:        blockingReader{},
+		Out:       discardWriter{},
+		InstallFn: stubInstall,
+	})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, host.ExitSignal, host.ExitCode(nil, err))
+	assert.Equal(t, 0, installCalls)
 }
 
 // execRecipe names a step that runs a command, which is what arms the trust

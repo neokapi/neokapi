@@ -340,7 +340,7 @@ func (a *App) contextSync(ctx context.Context, layout project.Layout, info Conte
 	if !w.Logged() || info.Kind == project.ContextBackendLocal {
 		return nil, nil
 	}
-	folder, err := a.requireContextStore(layout, info, ask)
+	folder, err := a.requireContextStore(ctx, layout, info, ask)
 	if err != nil {
 		return nil, err
 	}

@@ -70,7 +70,7 @@ func TestCheckExecToolAllowed_RefusesWithoutADecision(t *testing.T) {
 func TestCheckExecToolAllowed_HonoursTheProcessGrant(t *testing.T) {
 	isolateTrust(t)
 	a := &App{}
-	require.NoError(t, a.ensureExecTrust(
+	require.NoError(t, a.ensureExecTrust(t.Context(),
 		filepath.Join(t.TempDir(), project.RecipeFileName),
 		execProject(t),
 		LoadProjectInteractiveOptions{

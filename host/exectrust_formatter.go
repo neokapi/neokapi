@@ -60,7 +60,7 @@ func (a *App) applyFormatterTrust(cmd Command, changeSetOnStdin bool) *formatter
 	}
 	trust.ask = func(site project.ExecSite) (bool, error) {
 		printFormatterTrustPrompt(cmd.ErrOrStderr(), site)
-		return ConfirmDefaultNo(cmd.InOrStdin(), cmd.ErrOrStderr(), "Allow this formatter to run? [y/N] ")
+		return ConfirmDefaultNo(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), "Allow this formatter to run? [y/N] ")
 	}
 	return trust
 }
