@@ -632,11 +632,15 @@ func (doc *flowDoc) record(ctx context.Context, written bool, before, after stri
 					continue
 				}
 				if r, ok := loop.at(docKey, key, text, rev); ok && r.After == rev &&
-					(!loopWrite(r) || r.ContentHash == content) {
+					(!loopWrite(r) || (r.ContentHash == content &&
+						r.Producer.ContextFingerprint == o.ContextFingerprint)) {
 					// Recorded already: a tool wrote this translation from
-					// this source, or a writer whose source nobody recorded
-					// wrote it (a person, an agent, a venue) and the run
-					// reproduced their wording, which stays theirs.
+					// this source under this governing context, or a writer
+					// whose source nobody recorded wrote it (a person, an
+					// agent, a venue) and the run reproduced their wording,
+					// which stays theirs. A tool's wording reproduced under
+					// a context that has moved is recorded again, so its
+					// stamp names the context it now answers to.
 					continue
 				}
 			}
