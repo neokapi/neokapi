@@ -345,11 +345,10 @@ func processProjectCheckJob(ctx context.Context, deps *WorkerDeps, job *Translat
 }
 
 // overALimit reports whether a block's findings include a length finding: its
-// source runs past a hard limit or the surface's guidance (check.ConstraintFindings).
+// source runs past a hard limit or the surface's guidance (check.LengthCategory).
 func overALimit(found []ItemFinding) bool {
 	for _, f := range found {
-		switch f.Finding.Category {
-		case check.CategoryMaxChars, check.CategoryMaxLines, check.CategoryMaxWords, check.CategoryMaxSeconds:
+		if check.LengthCategory(f.Finding.Category) {
 			return true
 		}
 	}

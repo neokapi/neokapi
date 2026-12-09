@@ -165,7 +165,7 @@ assembles from its own stores:
 | approvals by governing basis | `unit_decision` in force for each `unit_view` row, grouped by file, variant, review state and basis (`state.WorkStore.GoverningTallies`) | `unit_decisions` grouped by item, variant and `governing_fingerprint` (`TallyGoverningBases`) |
 | resolution trace | the recipe (`project.KapiProject.TraceGovernance`) | the governance document of the newest admitted governance write |
 | limits at a block's place | the recipe with the context store's surface profiles and allowance attached (`contextnav.RecipeConstraints`) | the governance document with the surface profiles and allowance folded from the operation log (`projector.SurfacesAsOf`, `platstore.ProjectContextAssets`) |
-| blocks over a limit per file | none | the project-wide check's tallies (`item_check_tallies.over_limit`) |
+| blocks over a limit per file | the check cache's `over_limit` column, from the latest project check of each file (`host.checkOverLimits`) | the project-wide check's tallies (`item_check_tallies.over_limit`) |
 | context history | the workspace log, folded as of an instant (`projector.ConceptsAsOf`, `projector.VoicesAsOf`) and the voice store's archived revisions | none: the server keeps no operation log of its voice profiles and terms |
 
 What each question reads:
@@ -205,8 +205,7 @@ operation log, and a term with no context graph still answers it.
 
 Term uses come from the `uses_term` edges, as of the last extraction, the same
 reading every other surface reports a usage count from. A health measure a
-venue cannot grade is listed in the answer's `unavailable`. Locally `over_limit`
-waits on a check recorded per file.
+venue cannot grade is listed in the answer's `unavailable`.
 
 A checkout grades the stale and awaiting-review counts live, with one
 `projectdb.DB.Join` over its view of the ledger, the block history and the
@@ -219,10 +218,17 @@ block's source revisions, and awaits review when the block history's latest
 change to the translation left another revision than the one it blessed; a
 translation nobody decided is graded by the loop's latest write. A cache
 extracted before it carried these columns grades nothing, and the map says so
-until the next run re-extracts it. On the
-server `over_limit` counts the blocks whose source ran past a hard limit or the
-surface's guidance at the last project-wide check of each file; a file checked
-before the count was kept reports no count.
+until the next run re-extracts it.
+
+`over_limit` counts the blocks whose source ran past a hard limit or the
+surface's guidance (`check.LengthCategory`) at the last project-wide check of
+each file. A file checked before the count was kept reports no count. On the
+server the count is the project check's tally. A checkout reads it from the
+check cache: a project check records it per file, and one grouped query reads
+each file's latest. The project check is a `kapi check` of the whole project
+with no flag that changes which findings a block gets: no length or pattern
+flags, no voice gate, no reader validation, no format override and no encoding
+other than the default. The map reads no count from a run with any of them.
 
 A block's page carries `limits`: each edition measured against the limit it is
 held to in its language (`constraint.Limit`, with the hard limit and the

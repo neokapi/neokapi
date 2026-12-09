@@ -71,6 +71,17 @@ const (
 	CategoryMaxSeconds = "max-seconds-exceeded"
 )
 
+// LengthCategory reports a category of the length checker: a block's source
+// runs past a hard limit or the surface's guidance. A block with such a
+// finding counts as over a limit in the project map.
+func LengthCategory(category string) bool {
+	switch category {
+	case CategoryMaxChars, CategoryMaxLines, CategoryMaxWords, CategoryMaxSeconds:
+		return true
+	}
+	return false
+}
+
 // The categories the pattern checker reports, under [FamilyPattern].
 const (
 	CategoryForbiddenPattern = "forbidden-pattern"
