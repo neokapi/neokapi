@@ -3,7 +3,6 @@ package model
 import (
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 // Span facts are properties of particular words inside a block: the language
@@ -119,57 +118,5 @@ func PairedCodeSpans(runs []Run, visit func(open *PcOpenRun, inner Anchor)) {
 				break
 			}
 		}
-	}
-}
-
-// LanguageTagOfMarkup reads a lang or xml:lang attribute out of the raw
-// opening tag of an inline element, such as `<span lang="fr">`. It answers ""
-// when the tag carries none.
-func LanguageTagOfMarkup(tag string) string {
-	for _, name := range []string{"xml:lang", "lang"} {
-		if v := markupAttr(tag, name); v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-// markupAttr reads one attribute's value out of a raw start tag, quoted with
-// either quote or not at all. The name must stand as a whole attribute name:
-// "lang" does not match inside "xml:lang" or "hreflang".
-func markupAttr(tag, name string) string {
-	lower := strings.ToLower(tag)
-	for from := 0; ; {
-		i := strings.Index(lower[from:], name)
-		if i < 0 {
-			return ""
-		}
-		i += from
-		from = i + len(name)
-		if i > 0 {
-			prev, _ := utf8.DecodeLastRuneInString(lower[:i])
-			if prev != ' ' && prev != '\t' && prev != '\n' && prev != '\r' {
-				continue
-			}
-		}
-		rest := strings.TrimLeft(tag[from:], " \t\r\n")
-		if !strings.HasPrefix(rest, "=") {
-			continue
-		}
-		rest = strings.TrimLeft(rest[1:], " \t\r\n")
-		if rest == "" {
-			return ""
-		}
-		if q := rest[0]; q == '"' || q == '\'' {
-			if end := strings.IndexByte(rest[1:], q); end >= 0 {
-				return strings.TrimSpace(rest[1 : 1+end])
-			}
-			return ""
-		}
-		end := strings.IndexAny(rest, " \t\r\n/>")
-		if end < 0 {
-			end = len(rest)
-		}
-		return strings.TrimSpace(rest[:end])
 	}
 }

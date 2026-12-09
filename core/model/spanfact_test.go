@@ -6,20 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestLanguageTagOfMarkup(t *testing.T) {
-	for _, tt := range []struct{ tag, want string }{
-		{`<span lang="fr">`, "fr"},
-		{`<i lang='la' class="x">`, "la"},
-		{`<span xml:lang="de-CH">`, "de-CH"},
-		{`<span LANG=nb>`, "nb"},
-		{`<a hreflang="fr" href="/x">`, ""},
-		{`<span data-lang="fr">`, ""},
-		{`<span>`, ""},
-	} {
-		assert.Equal(t, tt.want, LanguageTagOfMarkup(tt.tag), tt.tag)
-	}
-}
-
 func TestSpanFacts(t *testing.T) {
 	runs := []Run{
 		{Text: &TextRun{Text: "He said "}},
@@ -32,7 +18,7 @@ func TestSpanFacts(t *testing.T) {
 	var inners []Anchor
 	PairedCodeSpans(runs, func(open *PcOpenRun, inner Anchor) {
 		inners = append(inners, inner)
-		b.MarkSpanLanguage(inner, LanguageTagOfMarkup(open.Data))
+		b.MarkSpanLanguage(inner, "fr")
 		b.MarkSpanRole(inner, SpanRoleQuotation)
 	})
 	assert.Len(t, inners, 1)
