@@ -181,8 +181,13 @@ const OverlayMrk model.OverlayType = "xliff2:mrk"
 // Positions are rebased from segment-local runs onto the block's, the same
 // cursor walk buildSegmentSpans does over the same segments.
 func applyMarkOverlays(block *model.Block, edition model.EditionKey, segs []seg) {
-	var term, other []model.Span
+	var term, other, language []model.Span
 	add := func(m markSpan, span model.Span) {
+		// A marker that declares a language is also a span fact: the
+		// language overlay records it beside the marker itself.
+		if m.Attrs.Lang != "" {
+			language = append(language, model.Span{Range: span.Range, Props: map[string]string{model.SpanPropLanguage: m.Attrs.Lang}})
+		}
 		if m.Attrs.Type == termMarkType {
 			term = append(term, span)
 			return
@@ -235,6 +240,10 @@ func applyMarkOverlays(block *model.Block, edition model.EditionKey, segs []seg)
 		block.Overlays = append(block.Overlays,
 			model.Overlay{Type: OverlayMrk, Edition: edition, Spans: other})
 	}
+	if len(language) > 0 {
+		block.Overlays = append(block.Overlays,
+			model.Overlay{Type: model.OverlayLanguage, Edition: edition, Spans: language})
+	}
 }
 
 // markToSpan positions one marker on the block's runs, carrying the marker
@@ -257,6 +266,10 @@ func markToSpan(m markSpan, offset int) model.Span {
 	}
 	if m.Attrs.Translate != "" {
 		props["translate"] = m.Attrs.Translate
+	}
+	if m.Attrs.Lang != "" {
+		props[model.SpanPropLanguage] = m.Attrs.Lang
+		props["lang_attr"] = m.Attrs.LangAttr
 	}
 	if len(props) > 0 {
 		span.Props = props

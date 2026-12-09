@@ -393,10 +393,16 @@ records their kind (quotation, legal, product name, citation, code). Like every
 overlay they anchor to runs, follow the text through edits, and reach the
 target by the alignment overlay.
 
-The HTML reader records them from inline markup: an element with `lang=` or
-`xml:lang=` gives a `language` span over its words, and `<q>`, `<cite>` and
-`<code>`, `<kbd>` or `<samp>` give a `role` span (`model.SpanFacts` reads them
-back).
+Readers record them from the inline markup a format carries
+(`model.SpanFacts` reads them back):
+
+- HTML, and inline HTML in Markdown: an element with `lang=` or `xml:lang=`
+  gives a `language` span over its words, and `<q>`, `<cite>` and `<code>`,
+  `<kbd>` or `<samp>` give a `role` span.
+- Markdown: an inline code span gives a `code` role span.
+- XLIFF 2: an `<mrk>` or `<sm>`/`<em>` marker with `xml:lang` or `its:lang`
+  gives a `language` span, beside the marker the format keeps for its own
+  round trip.
 
 A span fact is never a coordinate. A block sits at a point in the context space
 ([C-02](../context/c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance)),
@@ -407,7 +413,7 @@ language rules to that span. Text that ships on its own is its own block, so a
 span never needs a point of its own.
 
 :::note[Not yet built]
-Other readers do not record span facts yet, an edit does not carry them to the
+Readers other than these do not record span facts yet, an edit does not carry them to the
 target through the alignment overlay, and a source check does not yet apply a
 span's own language rules to it. Tracked in #4227.
 :::
