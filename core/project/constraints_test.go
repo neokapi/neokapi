@@ -139,16 +139,16 @@ func TestResolveGovernanceForDropsAnExpiredProfilesSurface(t *testing.T) {
 
 func TestConstraintsValidateAtLoad(t *testing.T) {
 	for name, tc := range map[string]struct{ yaml, want string }{
-		"item allowance": {"collections:\n  - name: c\n    content:\n      - path: a.json\n        constraints: {allowance: {nb: 5%}}", "lives in the context store"},
-		"item negative":  {"collections:\n  - name: c\n    content:\n      - path: a.json\n        constraints: {max_chars: -1}", "collections[0].content[0].constraints.max_chars"},
-		"bad modality":   {"profiles:\n  app:\n    channels:\n      - id: m\n        modality: print", "profiles.app.channels[0].modality"},
-		"block no keys":  {"collections:\n  - name: c\n    content:\n      - path: a.json\n        blocks:\n          - constraints: {max_chars: 5}", "collections[0].content[0].blocks[0].keys"},
-		"bad surface":    {"profiles:\n  app:\n    channels:\n      - id: m\n        surface: Big Phone", "profiles.app.channels[0].surface"},
-		"surfaces block": {"surfaces:\n  phone: {slots: {button: {max_chars: 20}}}", "surfaces: a surface profile now lives in the context store"},
-		"defaults surf":  {"defaults:\n  surface: phone", "defaults.surface: a surface is named on a channel"},
-		"defaults allow": {"defaults:\n  constraints: {allowance: {nb: 15%}}", "defaults.constraints: the allowance per language now lives in the context store"},
-		"profile surf":   {"profiles:\n  app:\n    surface: phone", "profiles.app.surface"},
-		"profile allow":  {"profiles:\n  app:\n    constraints: {allowance: {nb: 15%}}", "profiles.app.constraints"},
+		"item allowance":   {"collections:\n  - name: c\n    content:\n      - path: a.json\n        constraints: {allowance: {nb: 5%}}", "lives in the context store"},
+		"item negative":    {"collections:\n  - name: c\n    content:\n      - path: a.json\n        constraints: {max_chars: -1}", "collections[0].content[0].constraints.max_chars"},
+		"bad modality":     {"profiles:\n  app:\n    channels:\n      - id: m\n        modality: print", "profiles.app.channels[0].modality"},
+		"block no matcher": {"collections:\n  - name: c\n    content:\n      - path: a.json\n        blocks:\n          - constraints: {max_chars: 5}", "collections[0].content[0].blocks[0]: name the blocks the selector places"},
+		"bad surface":      {"profiles:\n  app:\n    channels:\n      - id: m\n        surface: Big Phone", "profiles.app.channels[0].surface"},
+		"surfaces block":   {"surfaces:\n  phone: {slots: {button: {max_chars: 20}}}", "surfaces: a surface profile now lives in the context store"},
+		"defaults surf":    {"defaults:\n  surface: phone", "defaults.surface: a surface is named on a channel"},
+		"defaults allow":   {"defaults:\n  constraints: {allowance: {nb: 15%}}", "defaults.constraints: the allowance per language now lives in the context store"},
+		"profile surf":     {"profiles:\n  app:\n    surface: phone", "profiles.app.surface"},
+		"profile allow":    {"profiles:\n  app:\n    constraints: {allowance: {nb: 15%}}", "profiles.app.constraints"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var p KapiProject
@@ -223,18 +223,18 @@ func TestContentItemSelectorsPlaceBlocks(t *testing.T) {
 	assert.Contains(t, rc.ConstraintFields, "collections[0].content[0].blocks")
 	require.Len(t, rc.Constraints.Blocks, 2)
 
-	tab := constraint.Resolve(rc.Constraints, constraint.Constraint{}, "tabs.home")
+	tab := constraint.Resolve(rc.Constraints, constraint.Constraint{}, constraint.BlockRef{Key: "tabs.home"})
 	assert.Equal(t, "tab", tab.Kind)
 	assert.Equal(t, 12, tab.MaxChars)
 	assert.Equal(t, 13, tab.For("nb").MaxChars, "the store's allowance applies to the selector's limit")
 	assert.Equal(t, 1, tab.MaxLines)
 
-	save := constraint.Resolve(rc.Constraints, constraint.Constraint{}, "save")
+	save := constraint.Resolve(rc.Constraints, constraint.Constraint{}, constraint.BlockRef{Key: "save"})
 	assert.Equal(t, "button", save.Kind)
 	assert.Equal(t, 80, save.MaxChars, "the item's limit, which the selector leaves alone")
 	require.NotNil(t, save.For("nb").Guide, "the button kind selects the surface's guidance")
 
-	title := constraint.Resolve(rc.Constraints, constraint.Constraint{}, "title")
+	title := constraint.Resolve(rc.Constraints, constraint.Constraint{}, constraint.BlockRef{Key: "title"})
 	assert.Empty(t, title.Kind)
 	assert.Equal(t, 80, title.MaxChars)
 }

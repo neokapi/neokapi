@@ -188,8 +188,12 @@ A **span never takes a point**. Text that ships on its own (a tooltip, a button
 label, an alert) is its own block, and the reader or a recipe selector splits
 it out. A span inside a block carries facts about its words, below.
 
-Recipe selectors are built. A content item's `blocks:` list matches blocks
-by key glob (`project.BlockSelector`). A selector's `channels:` place the
+Recipe selectors and format signals are built. A content item's `blocks:`
+list matches blocks by key glob and by signal (`project.BlockSelector`). A
+signal is a block property a reader or connector records (Android's
+`androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`), and a
+selector's `signals:` match it by glob. Key prefixes and JSON paths are the
+block's key, so `keys:` covers them. A selector's `channels:` place the
 matching blocks at points of their own (`project.BlockPlacements`), each
 resolved as the item's point with the selector's channel before the item's
 (`GovernancePoint.Channel`). A selector's `constraints:` set the slot kind and
@@ -200,9 +204,11 @@ the point on every finding, and reports `voice.points-conflict` when the
 points bind different voice profiles.
 
 :::note[Decided, not yet built]
-Format signals and render locations as point sources are not built.
-Translation resolves a file's voice and terms at the file's point, so a
-block's own channels reach the check only. Tracked in #4053.
+Render locations as a point source are not built: no connector reports
+where a string was seen in the running product. A connector that does
+records the location as a block property, and a selector's `signals:` place
+the block by it (#4244). Translation resolves a file's voice and terms at the file's
+point, so a block's own channels reach the check only. Tracked in #4053.
 :::
 
 ### Three levels: point, span facts, governance

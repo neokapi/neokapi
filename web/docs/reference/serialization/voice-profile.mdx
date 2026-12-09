@@ -232,8 +232,6 @@ constraints:
       language: other
 ```
 
-When `translate` drafts a block, it hides the words of each span a `keep_span`
-constraint picks from the model and puts them back as the source writes them.
 `kapi check --target` reports each span a translation changed under the
 `spans` analyzer. A `scope` narrows a constraint to a `locale`, a `channel` or
 a `persona`; for a `keep_span` constraint, `locale` is the language of the

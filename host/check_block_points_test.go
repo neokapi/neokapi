@@ -3,6 +3,7 @@ package host
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -119,4 +120,109 @@ func TestCheckHoldsPlacedBlocksToTheirOwnPoints(t *testing.T) {
 			assert.False(t, d.Fails, "a conflict between points reports and never fails")
 		}
 	}
+}
+
+// A selector places blocks by a signal their reader records: the Android
+// reader marks a string's tablet variant with `androidxml.product`, and the
+// selector puts those variants on the tablet channel. The two variants share
+// a key, so only the signal tells them apart.
+func TestCheckPlacesBlocksByFormatSignal(t *testing.T) {
+	isolateCheckExecution(t)
+	root := t.TempDir()
+	write := func(name, body string) {
+		t.Helper()
+		path := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+	}
+	write("kapi.yaml", `version: v1
+name: signal-points
+defaults:
+  source_language: en
+profiles:
+  phone:
+    channels: [app]
+  tablet:
+    channels: [app]
+collections:
+  - name: ui
+    channel: phone/app
+    source_only: true
+    content:
+      - path: "res/values/strings.xml"
+        blocks:
+          - signals: {androidxml.product: tablet}
+            channels: [tablet/app]
+            constraints: {max_chars: 12}
+`)
+	write(".kapi/profiles/phone/voice.yaml", `id: phone
+name: Phone
+style:
+  prohibited_patterns:
+    - regex: '(?i)\btap\b'
+      description: write "select", not tap
+`)
+	write(".kapi/profiles/tablet/voice.yaml", `id: tablet
+name: Tablet
+style:
+  prohibited_patterns:
+    - regex: '(?i)\bswipe\b'
+      description: write "move", not swipe
+`)
+	write("res/values/strings.xml", `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hint" product="default">Tap or swipe to open the list</string>
+    <string name="hint" product="tablet">Tap or swipe to open the list</string>
+</resources>
+`)
+	readProjectContext(t, root)
+
+	report := checkProject(t, root)
+	assert.NotEqual(t, check.VerdictDidNotRun, report.Verdict, report.DidNotRun)
+	type found struct{ rule, point string }
+	var got []found
+	for _, d := range report.Findings {
+		if d.Check != "voice" && d.Check != "length" {
+			continue
+		}
+		require.NotNil(t, d.Point, d.Message)
+		rule := d.Rule
+		if d.Check == "voice" {
+			rule = d.Message
+			for _, w := range []string{"tap", "swipe"} {
+				if strings.Contains(strings.ToLower(d.Message), `not `+w) {
+					rule = w
+				}
+			}
+		}
+		got = append(got, found{rule, d.Point.Profile + "/" + d.Point.Channel})
+	}
+	assert.ElementsMatch(t, []found{
+		// The default variant sits at the file's point.
+		{"tap", "phone/app"},
+		// The tablet variant sits at the tablet point, under its voice and
+		// the selector's limit.
+		{"swipe", "tablet/app"},
+		{"length.max-chars-exceeded", "tablet/app"},
+	}, got)
+	for _, d := range report.Findings {
+		assert.NotEqual(t, RuleSignalUnseen, d.Rule, "the file carries the signal")
+	}
+
+	// A misspelt signal name matches no block, and the check says so rather
+	// than leaving every variant at the file's point without a word.
+	recipe, err := os.ReadFile(filepath.Join(root, "kapi.yaml"))
+	require.NoError(t, err)
+	write("kapi.yaml", strings.Replace(string(recipe), "androidxml.product:", "androidxml.prodcut:", 1))
+	report = checkProject(t, root)
+	var unseen []check.Diagnostic
+	for _, d := range report.Findings {
+		if d.Rule == RuleSignalUnseen {
+			unseen = append(unseen, d)
+		}
+	}
+	require.Len(t, unseen, 1)
+	assert.Contains(t, unseen[0].Message, `"androidxml.prodcut"`)
+	assert.Contains(t, unseen[0].Message, "collections[0].content[0].blocks[0].signals.androidxml.prodcut")
+	assert.False(t, unseen[0].Fails, "an unseen signal reports and never fails")
 }

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
@@ -92,7 +94,7 @@ func (c *FigmaConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) 
 	}
 
 	var blocks []*model.Block
-	c.extractTextNodes(&file.Document, &blocks)
+	c.extractTextNodes(&file.Document, nil, &blocks)
 
 	return []*platconn.ContentItem{{
 		ID:       c.fileKey,
@@ -161,11 +163,28 @@ func (c *FigmaConnector) fetchFile(ctx context.Context) (*figmaFile, error) {
 	return &file, nil
 }
 
-func (c *FigmaConnector) extractTextNodes(node *figmaNode, blocks *[]*model.Block) {
+// FigmaFrameProperty is the block property a Figma text records the frames it
+// sits in under, outermost first and joined by `/` (`Settings/Account`). It is
+// a format signal: a recipe selector places the text by it, such as
+// `signals: {figma.frame: "Settings/*"}`.
+const FigmaFrameProperty = "figma.frame"
+
+// figmaContainers are the node types that name where a text is drawn, the
+// ones a designer lays a screen or a component out in.
+var figmaContainers = map[string]bool{
+	"FRAME": true, "SECTION": true, "COMPONENT": true, "COMPONENT_SET": true, "INSTANCE": true,
+}
+
+// extractTextNodes collects the text nodes below node. frames are the names
+// of the containers node sits in, outermost first.
+func (c *FigmaConnector) extractTextNodes(node *figmaNode, frames []string, blocks *[]*model.Block) {
 	if node.Type == "TEXT" && node.Characters != "" {
 		b := model.NewBlock(node.ID, node.Characters)
 		b.Name = node.Name
 		b.Type = "text"
+		if len(frames) > 0 {
+			b.Properties[FigmaFrameProperty] = strings.Join(frames, "/")
+		}
 
 		if node.BoundingBox != nil {
 			b.DisplayHint = &model.DisplayHint{
@@ -178,7 +197,10 @@ func (c *FigmaConnector) extractTextNodes(node *figmaNode, blocks *[]*model.Bloc
 		*blocks = append(*blocks, b)
 	}
 
+	if figmaContainers[node.Type] {
+		frames = append(slices.Clip(frames), node.Name)
+	}
 	for i := range node.Children {
-		c.extractTextNodes(&node.Children[i], blocks)
+		c.extractTextNodes(&node.Children[i], frames, blocks)
 	}
 }

@@ -12,8 +12,11 @@ import * as surface$0 from "../surface/models.js";
 
 /**
  * BlockRule is a recipe selector inside a content item: the blocks of the
- * item's files whose keys it matches fill the slot its constraints describe.
- * It is the block layer of a point's resolution, below the content item.
+ * item's files it matches fill the slot its constraints describe. It is the
+ * block layer of a point's resolution, below the content item.
+ * 
+ * A block matches when its key matches one of Keys, if Keys names any, and
+ * every signal in Signals matches the block's property of that name.
  */
 export class BlockRule {
     /**
@@ -21,15 +24,26 @@ export class BlockRule {
      * @param {Partial<BlockRule>} [$$source = {}] - The source object to create the BlockRule.
      */
     constructor($$source = {}) {
-        if (!("keys" in $$source)) {
+        if (/** @type {any} */(false)) {
             /**
              * Keys are globs over a block's key, its name in the file: `*` matches
              * any run of characters and `?` one character, so `tabs.*` matches
              * `tabs.home` and `tabs.home.badge`.
              * @member
-             * @type {string[]}
+             * @type {string[] | undefined}
              */
-            this["keys"] = [];
+            this["keys"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Signals are globs over block properties a reader or connector records
+             * to say where a string ships, keyed by property name: Android's
+             * `androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`.
+             * A block without the property does not match.
+             * @member
+             * @type {{ [_ in string]?: string } | undefined}
+             */
+            this["signals"] = undefined;
         }
         if (!("constraints" in $$source)) {
             /**
@@ -52,12 +66,16 @@ export class BlockRule {
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType0;
         const $$createField1_0 = $$createType1;
+        const $$createField2_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("keys" in $$parsedSource) {
             $$parsedSource["keys"] = $$createField0_0($$parsedSource["keys"]);
         }
+        if ("signals" in $$parsedSource) {
+            $$parsedSource["signals"] = $$createField1_0($$parsedSource["signals"]);
+        }
         if ("constraints" in $$parsedSource) {
-            $$parsedSource["constraints"] = $$createField1_0($$parsedSource["constraints"]);
+            $$parsedSource["constraints"] = $$createField2_0($$parsedSource["constraints"]);
         }
         return new BlockRule(/** @type {Partial<BlockRule>} */($$parsedSource));
     }
@@ -163,9 +181,9 @@ export class Constraint {
      * @returns {Constraint}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType2;
-        const $$createField6_0 = $$createType4;
-        const $$createField7_0 = $$createType6;
+        const $$createField2_0 = $$createType3;
+        const $$createField6_0 = $$createType5;
+        const $$createField7_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("allowance" in $$parsedSource) {
             $$parsedSource["allowance"] = $$createField2_0($$parsedSource["allowance"]);
@@ -272,7 +290,7 @@ export class Guide {
      * @returns {Guide}
      */
     static createFrom($$source = {}) {
-        const $$createField8_0 = $$createType8;
+        const $$createField8_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("measure" in $$parsedSource) {
             $$parsedSource["measure"] = $$createField8_0($$parsedSource["measure"]);
@@ -381,7 +399,7 @@ export class Limit {
      * @returns {Limit}
      */
     static createFrom($$source = {}) {
-        const $$createField9_0 = $$createType10;
+        const $$createField9_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("guide" in $$parsedSource) {
             $$parsedSource["guide"] = $$createField9_0($$parsedSource["guide"]);
@@ -445,13 +463,14 @@ export class Slot {
 
 // Private type creation functions
 const $$createType0 = $Create.Array($Create.Any);
-const $$createType1 = Slot.createFrom;
-const $$createType2 = $Create.Map($Create.Any, $Create.Any);
-const $$createType3 = surface$0.Profile.createFrom;
-const $$createType4 = $Create.Nullable($$createType3);
-const $$createType5 = BlockRule.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = surface$0.Measure.createFrom;
-const $$createType8 = $Create.Nullable($$createType7);
-const $$createType9 = Guide.createFrom;
-const $$createType10 = $Create.Nullable($$createType9);
+const $$createType1 = $Create.Map($Create.Any, $Create.Any);
+const $$createType2 = Slot.createFrom;
+const $$createType3 = $Create.Map($Create.Any, $Create.Any);
+const $$createType4 = surface$0.Profile.createFrom;
+const $$createType5 = $Create.Nullable($$createType4);
+const $$createType6 = BlockRule.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = surface$0.Measure.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);
+const $$createType10 = Guide.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);

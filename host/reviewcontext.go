@@ -479,7 +479,7 @@ func unitFindings(ctx context.Context, entry reviewPointEntry, b *model.Block, s
 // lengthConstraint is the constraint a unit is held to: the point's, combined
 // with the block's own facts (check.LengthLimits.For).
 func lengthConstraint(point constraint.Constraint, b *model.Block) constraint.Constraint {
-	return check.LengthLimits{Point: point}.For(comment.IsBlock(b), constraint.FromBlock(b), b.Name)
+	return check.LengthLimits{Point: point}.For(comment.IsBlock(b), constraint.FromBlock(b), constraint.BlockOf(b))
 }
 
 // ProtectedTerms names the terms that must survive translation verbatim at a

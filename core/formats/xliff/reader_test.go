@@ -1761,6 +1761,22 @@ func TestExtract_SpecialAttributeValues(t *testing.T) {
 	assert.Equal(t, "key.name", blocks[0].Properties["resname"])
 }
 
+// restype says what kind of resource a unit is; the reader records it so a
+// recipe selector can place the block by it.
+func TestExtract_RecordsRestype(t *testing.T) {
+	t.Parallel()
+	xlf := wrapXLIFF(`      <trans-unit id="1" resname="tab.home" restype="x-tab">
+        <source>Home</source>
+      </trans-unit>
+      <trans-unit id="2">
+        <source>Body</source>
+      </trans-unit>`)
+	blocks := readXLIFFBlocks(t, xlf)
+	require.Len(t, blocks, 2)
+	assert.Equal(t, "x-tab", blocks[0].Properties["restype"])
+	assert.NotContains(t, blocks[1].Properties, "restype")
+}
+
 // --- Layer tests ---
 
 // okapi: XLIFFFilterTest#testDefaultInfo

@@ -390,7 +390,8 @@ code reference. These are **span facts**, carried as stand-off overlays beside
 the `NoTranslate` run flag and the term and entity overlays. A `language`
 overlay records the BCP 47 tag of the words it covers, and a `role` overlay
 records their kind (quotation, legal, product name, citation, code). Like every
-overlay they anchor to runs and follow the text through edits.
+overlay they anchor to runs, follow the text through edits, and reach the
+target by the alignment overlay.
 
 Readers record them from the inline markup a format carries
 (`model.SpanFacts` reads them back):
@@ -403,17 +404,6 @@ Readers record them from the inline markup a format carries
   gives a `language` span, beside the marker the format keeps for its own
   round trip.
 
-A translation carries them too, on the translation's edition. The translate
-tool records each source span fact it can place in the new translation
-(`model.Block.CarrySpanFacts`): a span that is the whole inside of a paired
-code sits inside the translation's code of the same id, wherever the
-translation moved it, and any other span sits where its words appear exactly
-once as words of their own. Each carried span names the source range it came from, and a span the
-translation reworded outside any code is not carried. An XLIFF 2 target's
-markers record their languages the same way its source's do. A check of a
-`keep_span` rule reads the carried position: the words inside the matching
-code are what the translation kept.
-
 A span fact is never a coordinate. A block sits at a point in the context space
 ([C-02](../context/c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance)),
 the governance bound there resolves once for the whole block, and its rules may
@@ -423,8 +413,9 @@ language rules to that span. Text that ships on its own is its own block, so a
 span never needs a point of its own.
 
 :::note[Not yet built]
-Readers other than these do not record span facts yet, and a source check
-does not yet apply a span's own language rules to it. Tracked in #4230.
+Readers other than these do not record span facts yet, an edit does not carry them to the
+target through the alignment overlay, and a source check does not yet apply a
+span's own language rules to it. Tracked in #4227.
 :::
 
 Both overlay span values and annotation values are typed payloads registered with

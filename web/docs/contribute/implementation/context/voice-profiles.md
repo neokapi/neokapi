@@ -69,15 +69,7 @@ Each constraint carries an ID, version, source reference and statement, and a
 one language, where `other` is any language but the source's). A `keep_span`
 constraint's locale scope is the translation's language:
 `profile.SpanRuleFindings` reads the profile through `AtLocale` for each target
-the check reads. The AI translate tool resolves the same rules for its target
-language and replaces the words of each picked span in the block's source
-runs with a `[[KEEP_n]]` sentinel, by position (`maskKeptSpans`), so the same
-words elsewhere in the block are still translated. The reply's sentinels are
-restored to the source's words. A span inside a plural or select, or one
-whose words cross an inline code, is not masked. A profile with a
-`keep_span` rule translates one block per call, as a run with
-do-not-translate terms does.
-Optional scope matches exact locale, channel and
+the check reads. Optional scope matches exact locale, channel and
 persona coordinates; locale spelling is normalized without expanding a language
 to regional variants. An exception carries a nonempty scope, a reason,
 `approved_by` and `approval_ref`. These fields record the author's asserted

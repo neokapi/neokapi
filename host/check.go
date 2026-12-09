@@ -1062,6 +1062,9 @@ type checkRunOptions struct {
 	// placed is the governance at each point a selector of the file's content
 	// item places some of its blocks at (project.BlockPlacements).
 	placed []placedAt
+	// signals are the signals the selectors of the file's content item read
+	// (project.BlockSignals), each reported when no block carries it.
+	signals []project.BlockSignal
 	// change is the change a diff-scoped check reads the file for, with the
 	// lines its comment layer classified. It is nil in a whole-file check, and
 	// for a file no comment layer reads.
@@ -1096,13 +1099,13 @@ func (o checkRunOptions) lengthLimits() check.LengthLimits {
 	return l
 }
 
-// placedConstraint returns what a block with the given key is held to at the
-// points selectors place it at: all of them at once (constraint.Strictest).
-// False when no selector places it.
-func (o checkRunOptions) placedConstraint(key string) (constraint.Constraint, bool) {
+// placedConstraint returns what a block is held to at the points selectors
+// place it at: all of them at once (constraint.Strictest). False when no
+// selector places it.
+func (o checkRunOptions) placedConstraint(b constraint.BlockRef) (constraint.Constraint, bool) {
 	var cs []constraint.Constraint
 	for _, p := range o.placed {
-		if p.place.Matches(key) {
+		if p.place.Matches(b) {
 			cs = append(cs, p.at.constraints)
 		}
 	}
@@ -1202,6 +1205,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 	}
 	groups := opts.pointGroups(blocks, docBlocks)
 	diags = append(diags, opts.voiceConflicts(blocks, file)...)
+	diags = append(diags, opts.unseenSignals(docBlocks, file)...)
 	for _, g := range groups {
 		mark := opts.execution.analyzerCount()
 		first := len(diags)
@@ -1464,13 +1468,13 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 			if !b.Translatable || !b.HasTarget(loc) {
 				continue
 			}
-			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b), b.Name).For(string(loc))
+			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b), constraint.BlockOf(b)).For(string(loc))
 			for _, f := range check.ConstraintFindings(limit, b.TargetText(loc), subject) {
 				diags = append(diags, check.DiagnosticFrom(f, check.FamilyLength, check.Location{File: DisplayName(file), Block: blockKey(b)}))
 			}
 		}
 		if err := execution.probed("length.target", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
-			canary := limits.For(false, constraint.Constraint{}, "").For(string(loc))
+			canary := limits.For(false, constraint.Constraint{}, constraint.BlockRef{}).For(string(loc))
 			if canary.MaxChars == 0 {
 				canary = constraint.Constraint{MaxChars: 4}.For(string(loc))
 			}
