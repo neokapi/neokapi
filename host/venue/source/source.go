@@ -246,7 +246,7 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 	}
 
 	// Resolve the active stream and set it on the client.
-	stream, err := ResolveStream("", streamFor(recipe))
+	stream, err := ResolveStream(project.Root, "", streamFor(recipe))
 	if err != nil {
 		return nil, err
 	}

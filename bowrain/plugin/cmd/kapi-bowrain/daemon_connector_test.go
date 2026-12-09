@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os/exec"
 	"testing"
 
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
@@ -58,4 +59,49 @@ func TestDaemonPushNamesAMissingServerBlock(t *testing.T) {
 	_, err := d.Push(t.Context(), &pb.PushRequest{Project: &pb.ProjectRef{Root: root}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no server configuration in the kapi recipe")
+}
+
+// The daemon runs in the directory the first invocation started it from and
+// serves projects in other checkouts. Each project's stream is its own
+// checkout's branch.
+func TestDaemonTakesTheStreamFromTheProjectsCheckout(t *testing.T) {
+	daemonTestApp(t)
+	for _, key := range []string{"BOWRAIN_STREAM", "BOWRAIN_PROJECT_URL", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "TF_BUILD", "JENKINS_URL", "TRAVIS", "BUILDKITE"} {
+		t.Setenv(key, "")
+	}
+	t.Setenv("BOWRAIN_AUTH_TOKEN", "test-token")
+	t.Setenv("BOWRAIN_SERVER_URL", "http://127.0.0.1:1")
+
+	elsewhere := t.TempDir()
+	gitCheckout(t, elsewhere, "daemon-started-here")
+	t.Chdir(elsewhere)
+
+	root := t.TempDir()
+	_, err := bproject.InitProject(t.Context(), root, &bproject.Recipe{
+		Defaults: coreproj.Defaults{SourceLanguage: "en"},
+		Server:   &bproject.ServerSpec{URL: "http://127.0.0.1:1/ws/prj_test"},
+	})
+	require.NoError(t, err)
+	gitCheckout(t, root, "feature-x")
+
+	d := newDaemonService(nil)
+	entry, err := d.projectFor(t.Context(), root)
+	require.NoError(t, err)
+	require.NoError(t, entry.connErr)
+	assert.Equal(t, "feature-x", entry.connector.Stream())
+}
+
+// gitCheckout makes dir a git checkout with one commit on branch.
+func gitCheckout(t *testing.T, dir, branch string) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"init", "-q", "--initial-branch=" + branch},
+		{"add", "-A"},
+		{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "first"},
+	} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		require.NoErrorf(t, err, "git %v: %s", args, out)
+	}
 }

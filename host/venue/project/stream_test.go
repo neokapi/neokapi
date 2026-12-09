@@ -65,7 +65,7 @@ func TestResolveStream_GitDetection(t *testing.T) {
 		require.NoErrorf(t, err, "git switch: %s", out)
 		t.Chdir(dir)
 
-		stream, err := ResolveStream("", "")
+		stream, err := ResolveStream("", "", "")
 		require.NoError(t, err)
 		assert.Equal(t, "feature-x", stream)
 	})
@@ -74,7 +74,7 @@ func TestResolveStream_GitDetection(t *testing.T) {
 		clearDetection(t)
 		t.Chdir(t.TempDir())
 
-		stream, err := ResolveStream("", "")
+		stream, err := ResolveStream("", "", "")
 		require.NoError(t, err)
 		assert.Equal(t, "main", stream)
 	})
@@ -88,7 +88,7 @@ func TestResolveStream_GitDetection(t *testing.T) {
 		require.NoErrorf(t, err, "git checkout --detach: %s", out)
 		t.Chdir(dir)
 
-		_, err = ResolveStream("", "")
+		_, err = ResolveStream("", "", "")
 		require.ErrorIs(t, err, ErrDetachedHEAD)
 		assert.Contains(t, err.Error(), "--stream")
 		assert.Contains(t, err.Error(), "BOWRAIN_STREAM")
@@ -108,7 +108,7 @@ func TestResolveStream_GitDetection(t *testing.T) {
 		t.Setenv("GITHUB_ACTIONS", "true")
 		t.Setenv("GITHUB_REF_NAME", "release-2")
 
-		stream, err := ResolveStream("", "")
+		stream, err := ResolveStream("", "", "")
 		require.NoError(t, err)
 		assert.Equal(t, "release-2", stream)
 	})
@@ -142,9 +142,70 @@ func TestResolveStream_ExplicitSourcesSkipGit(t *testing.T) {
 			if tc.env != "" {
 				t.Setenv("BOWRAIN_STREAM", tc.env)
 			}
-			stream, err := ResolveStream(tc.flag, tc.config)
+			stream, err := ResolveStream("", tc.flag, tc.config)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, stream)
 		})
 	}
+}
+
+// TestResolveStream_AsksTheProjectsCheckout: the stream is the project's branch,
+// whatever directory the process runs in. A daemon is started from the first
+// invocation's directory and then serves projects in other checkouts.
+func TestResolveStream_AsksTheProjectsCheckout(t *testing.T) {
+	git := func(t *testing.T, dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		require.NoErrorf(t, err, "git %v: %s", args, out)
+	}
+
+	t.Run("the project's branch, not the working directory's", func(t *testing.T) {
+		clearDetection(t)
+		elsewhere := gitRepo(t)
+		git(t, elsewhere, "switch", "-c", "elsewhere")
+		project := gitRepo(t)
+		git(t, project, "switch", "-c", "feature-x")
+		t.Chdir(elsewhere)
+
+		stream, err := ResolveStream(project, "", "")
+		require.NoError(t, err)
+		assert.Equal(t, "feature-x", stream)
+	})
+
+	t.Run("a detached project refuses from a directory on a branch", func(t *testing.T) {
+		clearDetection(t)
+		elsewhere := gitRepo(t)
+		project := gitRepo(t)
+		git(t, project, "checkout", "--detach", "HEAD")
+		t.Chdir(elsewhere)
+
+		_, err := ResolveStream(project, "", "")
+		require.ErrorIs(t, err, ErrDetachedHEAD)
+	})
+
+	t.Run("a project on a branch answers from a detached directory", func(t *testing.T) {
+		clearDetection(t)
+		elsewhere := gitRepo(t)
+		git(t, elsewhere, "checkout", "--detach", "HEAD")
+		project := gitRepo(t)
+		git(t, project, "switch", "-c", "feature-y")
+		t.Chdir(elsewhere)
+
+		stream, err := ResolveStream(project, "", "")
+		require.NoError(t, err)
+		assert.Equal(t, "feature-y", stream)
+	})
+
+	t.Run("a project that is no checkout falls back from a directory on a branch", func(t *testing.T) {
+		clearDetection(t)
+		elsewhere := gitRepo(t)
+		git(t, elsewhere, "switch", "-c", "elsewhere")
+		t.Chdir(elsewhere)
+
+		stream, err := ResolveStream(t.TempDir(), "", "")
+		require.NoError(t, err)
+		assert.Equal(t, "main", stream)
+	})
 }
