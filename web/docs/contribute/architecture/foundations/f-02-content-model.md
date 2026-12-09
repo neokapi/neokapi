@@ -393,6 +393,11 @@ records their kind (quotation, legal, product name, citation, code). Like every
 overlay they anchor to runs, follow the text through edits, and reach the
 target by the alignment overlay.
 
+The HTML reader records them from inline markup: an element with `lang=` or
+`xml:lang=` gives a `language` span over its words, and `<q>`, `<cite>` and
+`<code>`, `<kbd>` or `<samp>` give a `role` span (`model.SpanFacts` reads them
+back).
+
 A span fact is never a coordinate. A block sits at a point in the context space
 ([C-02](../context/c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance)),
 the governance bound there resolves once for the whole block, and its rules may
@@ -401,10 +406,10 @@ passage verbatim, never translate a product name. A check applies a span's own
 language rules to that span. Text that ships on its own is its own block, so a
 span never needs a point of its own.
 
-:::note[Decided, not yet built]
-The `language` and `role` overlays and span-kind rules are decided; today an
-inline `lang` survives only as an attribute on a paired code, and nothing
-interprets it. Tracked in #4055.
+:::note[Not yet built]
+Other readers do not record span facts yet, an edit does not carry them to the
+target through the alignment overlay, and a source check does not yet apply a
+span's own language rules to it. Tracked in #4227.
 :::
 
 Both overlay span values and annotation values are typed payloads registered with

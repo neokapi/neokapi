@@ -93,7 +93,7 @@ func TestContextNavRoutes(t *testing.T) {
 			contextnav.AspectVoice:       contextnav.AspectUnavailable,
 			contextnav.AspectTerms:       contextnav.AspectUnavailable,
 			contextnav.AspectConstraints: contextnav.AspectUnavailable,
-			contextnav.AspectSpanRules:   contextnav.AspectNotBuilt,
+			contextnav.AspectSpanRules:   contextnav.AspectUnavailable,
 		}, statuses)
 		assert.Equal(t, http.StatusBadRequest, get("/api/v1/test/nav-proj/context/explain", ownerToken).Code)
 	})

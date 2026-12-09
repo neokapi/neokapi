@@ -56,8 +56,6 @@ const (
 	// IssueBlockPoints is block-level points: a block resolves through its
 	// file until they exist.
 	IssueBlockPoints = 4053
-	// IssueSpanFacts is span facts and the rules bound to them.
-	IssueSpanFacts = 4055
 )
 
 // Window is a validity window, each bound written as a date or an RFC 3339
@@ -160,11 +158,6 @@ func Explain(ctx context.Context, src Sources, req ExplainRequest) (*ExplainAnsw
 	}
 	ans.Document = document
 
-	notBuilt := []Aspect{
-		{Aspect: AspectSpanRules, Status: AspectNotBuilt, Issue: IssueSpanFacts,
-			Note: fmt.Sprintf("Span facts and their rules are not built yet (#%d).", IssueSpanFacts)},
-	}
-
 	if src.Trace == nil {
 		// The venue holds no recipe and no governance document. A block's
 		// collection still records the point it was pushed at.
@@ -172,11 +165,12 @@ func Explain(ctx context.Context, src Sources, req ExplainRequest) (*ExplainAnsw
 			ans.Point = src.placementOf(collection).Point()
 		}
 		why := capitalize(src.venue()) + " holds the point each collection was recorded at and no governance document to trace the layers from. The next push from a checkout of the project carries one."
-		ans.Aspects = append([]Aspect{
+		ans.Aspects = []Aspect{
 			{Aspect: AspectVoice, Status: AspectUnavailable, Note: why},
 			{Aspect: AspectTerms, Status: AspectUnavailable, Note: why},
 			{Aspect: AspectConstraints, Status: AspectUnavailable, Note: why},
-		}, notBuilt...)
+			{Aspect: AspectSpanRules, Status: AspectUnavailable, Note: why},
+		}
 		return ans, nil
 	}
 
@@ -192,11 +186,12 @@ func Explain(ctx context.Context, src Sources, req ExplainRequest) (*ExplainAnsw
 	if f := trace.Resolved.Fallback; f != nil {
 		ans.Fallback = f.String()
 	}
-	ans.Aspects = append([]Aspect{
+	ans.Aspects = []Aspect{
 		traceAspect(AspectVoice, trace, voiceBinding),
 		traceAspect(AspectTerms, trace, termsBinding),
 		constraintsAspect(trace.Resolved),
-	}, notBuilt...)
+		spanRulesAspect(trace),
+	}
 	return ans, nil
 }
 
@@ -243,6 +238,23 @@ func traceAspect(name string, trace *project.GovernanceTrace, bind func(*project
 	}
 	if name == AspectVoice && a.Binding == "" {
 		a.Note = "No voice profile is bound at this point."
+	}
+	return a
+}
+
+// spanRulesAspect traces the span rules: the keep_span constraints of the
+// voice profile that governs, so they resolve through the voice's layers. The
+// answer reads no profile, so it cannot say whether that profile holds any:
+// the aspect names no binding of its own, and its note names the profile to
+// read.
+func spanRulesAspect(trace *project.GovernanceTrace) Aspect {
+	a := traceAspect(AspectSpanRules, trace, voiceBinding)
+	voice := a.Binding
+	a.Binding, a.BindingField, a.Window = "", "", nil
+	if voice == "" {
+		a.Note = "No voice profile is bound at this point, so no span rule applies."
+	} else {
+		a.Note = "Span rules are the keep_span constraints of the voice profile " + voice + ", if it holds any."
 	}
 	return a
 }

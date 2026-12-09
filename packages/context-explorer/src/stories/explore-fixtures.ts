@@ -245,7 +245,7 @@ export const EXPLAIN_SERVER: ExplainAnswer = {
     { aspect: "voice", status: "unavailable", note: "The server holds no recipe." },
     { aspect: "terms", status: "unavailable", note: "The server holds no recipe." },
     { aspect: "constraints", status: "unavailable", note: "The server holds no recipe." },
-    { aspect: "span_rules", status: "not_built", issue: 4055 },
+    { aspect: "span_rules", status: "unavailable", note: "The server holds no recipe." },
   ],
   notes: [
     "A block resolves through its file: points finer than the file are not built yet (#4053).",

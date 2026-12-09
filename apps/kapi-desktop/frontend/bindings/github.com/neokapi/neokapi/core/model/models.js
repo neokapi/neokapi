@@ -453,6 +453,24 @@ export class RunPos {
     }
 }
 
+/**
+ * SpanRole names what a span of words is.
+ * @readonly
+ * @enum {string}
+ */
+export const SpanRole = {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero: "",
+
+    SpanRoleQuotation: "quotation",
+    SpanRoleLegal: "legal",
+    SpanRoleProductName: "product_name",
+    SpanRoleCitation: "citation",
+    SpanRoleCode: "code",
+};
+
 // Private type creation functions
 var $$createType0 = /** @type {(...args: any[]) => any} */(function $$initCreateType0(...args) {
     if ($$createType0 === $$initCreateType0) {

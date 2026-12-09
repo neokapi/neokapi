@@ -8,7 +8,8 @@ export {
     LocaleID,
     Media,
     Origin,
-    RunPos
+    RunPos,
+    SpanRole
 } from "./models.js";
 
 import * as $models from "./models.js";

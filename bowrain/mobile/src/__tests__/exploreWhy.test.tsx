@@ -66,7 +66,7 @@ const explain: ExplainAnswer = explainFromServer({
       constraint: { max_chars: 40 },
       layers: [{ field: "constraints", point: "kapimart/store", state: "layered" }],
     },
-    { aspect: "span_rules", status: "not_built", issue: 4055 },
+    { aspect: "span_rules", status: "resolved", note: "Span rules are the keep_span constraints of the voice profile kapimart, if it holds any." },
   ],
 });
 
