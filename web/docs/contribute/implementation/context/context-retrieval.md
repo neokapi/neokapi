@@ -161,6 +161,12 @@ Two kinds of write touch them, and only one edits a file a person wrote:
   committed translations alone. Such a checkout's answer would state none of
   the rules the committed files carry, so a refresh there would delete every
   folder's file (`App.holdsProjectContext`).
+- A folder's file that no folder calls for any more is deleted only when the
+  checkout's context is known to be complete (`App.contextComplete`): the
+  project keeps its context on this machine, or the last sync reached the
+  backend without an error and left nothing to pull. Otherwise the file stays,
+  and the result names it as possibly stale (`maybe_stale`), with a warning
+  to run `kapi context sync`.
 
 The split keeps an unattended run, such as a nightly `kapi context sync` in
 CI, inside the files kapi owns: the run can be checked by path, and a

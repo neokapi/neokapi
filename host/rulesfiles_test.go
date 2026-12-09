@@ -823,3 +823,61 @@ func TestRefreshRulesFiles_AFreshCheckoutLeavesThem(t *testing.T) {
 	assert.Nil(t, refreshed)
 	assert.Equal(t, committed, rulesFilesIn(t, clone))
 }
+
+// TestRulesFiles_AFolderFileGoesOnlyWhenTheContextIsComplete: a folder rules
+// file no folder calls for any more is deleted only when this checkout's
+// context is known to be complete. A project that keeps its context on this
+// machine is. One that shares it through a backend this checkout has never
+// reached is not, so the file stays, and the result names it as possibly
+// stale, until a sync reaches the backend and leaves nothing to pull.
+func TestRulesFiles_AFolderFileGoesOnlyWhenTheContextIsComplete(t *testing.T) {
+	app, root := spacesProject(t)
+	_, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	var folder string
+	for rel := range rulesFilesIn(t, root) {
+		if rel != agentrules.RootFile {
+			folder = rel
+			break
+		}
+	}
+	require.NotEmpty(t, folder, "the project has a folder rules file")
+	body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(folder)))
+	require.NoError(t, err)
+	gone := agentrules.FolderDir + "/" + agentrules.FolderPrefix + "gone.md"
+	plant := func() {
+		require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(gone)), body, 0o644))
+	}
+
+	plant()
+	res, err := app.UpdateRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	assert.Contains(t, res.Files, RulesFile{Path: gone, Action: RulesFileDeleted}, "a project whose context stays here is complete")
+	assert.NotContains(t, rulesFilesIn(t, root), gone)
+
+	recipe, err := os.ReadFile(recipeOf(root))
+	require.NoError(t, err)
+	share := t.TempDir()
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("context:\n  backend: file\n  path: "+share+"\n")...), 0o644))
+	plant()
+	res, err = app.UpdateRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{gone}, res.MaybeStale)
+	assert.Contains(t, rulesFilesIn(t, root), gone, "a checkout that has never reached its backend keeps the file")
+	assert.NotContains(t, res.Files, RulesFile{Path: gone, Action: RulesFileDeleted})
+	assert.Contains(t, res.Notice(), gone+" may be stale")
+
+	// Once a sync has reached the backend and left nothing to pull, the
+	// context is complete and the file goes.
+	app.AssumeYes = true
+	allowed, err := app.ContextStoreAllow(NewEnvCommand(t.Context(), "trust"), recipeOf(root))
+	require.NoError(t, err)
+	require.True(t, allowed.Recorded)
+	_, err = app.SyncProjectContext(t.Context(), ContextSyncRequest{Project: recipeOf(root)})
+	require.NoError(t, err)
+	plant()
+	res, err = app.UpdateRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	assert.Empty(t, res.MaybeStale)
+	assert.Contains(t, res.Files, RulesFile{Path: gone, Action: RulesFileDeleted})
+}

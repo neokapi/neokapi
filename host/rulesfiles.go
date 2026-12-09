@@ -98,6 +98,11 @@ type RulesFilesResult struct {
 	// refresh leaves them as they are and names them; setting the rules
 	// files up removes the section.
 	Legacy []string `json:"legacy,omitempty"`
+	// MaybeStale lists kapi's own folder files the plan no longer writes,
+	// left in place because this checkout's context is not known to be
+	// complete (App.contextComplete): the rules they state may only not have
+	// arrived here yet. They may be stale.
+	MaybeStale []string `json:"maybe_stale,omitempty"`
 }
 
 // Changed lists the files a write changed.
@@ -140,11 +145,26 @@ func (r *RulesFilesResult) FormatNotice(w io.Writer) error {
 	return nil
 }
 
-// Notice is the line FormatNotice writes, empty when there is nothing to say.
+// Notice is what FormatNotice writes, empty when there is nothing to say.
 func (r *RulesFilesResult) Notice() string {
-	switch {
-	case r == nil:
+	if r == nil {
 		return ""
+	}
+	var lines []string
+	if section := r.sectionNotice(); section != "" {
+		lines = append(lines, section)
+	}
+	if len(r.MaybeStale) > 0 {
+		lines = append(lines, "warning: "+strings.Join(r.MaybeStale, ", ")+
+			" may be stale: no folder's rules call for them, and this checkout's context is not known to be complete, "+
+			"so kapi left them in place. Run `kapi context sync` to bring the context up to date and refresh them.")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// sectionNotice is the line about the section an earlier kapi wrote.
+func (r *RulesFilesResult) sectionNotice() string {
+	switch {
 	case r.Migrated:
 		return "kapi took its rules section out of AGENTS.md and CLAUDE.md. The rules now live in " +
 			agentrules.RootFile + " and " + agentrules.FolderDir + "/" + agentrules.FolderPrefix +
@@ -270,11 +290,13 @@ func (a *App) writeRulesFiles(ctx context.Context, recipePath string, mode rules
 	if err != nil {
 		return nil, err
 	}
+	recipe, _ := cmd.Flags().GetString(projectFlagName)
+	complete := a.contextComplete(ctx, recipe)
 	if !dry {
 		rulesFilesMu.Lock()
 		defer rulesFilesMu.Unlock()
 	}
-	return writeRulesPlan(projectWrites{ctx: ctx, dry: dry, root: root}, root, plan, mode) //nolint:contextcheck // ctx travels on projectWrites
+	return writeRulesPlan(projectWrites{ctx: ctx, dry: dry, root: root}, root, plan, mode, complete) //nolint:contextcheck // ctx travels on projectWrites
 }
 
 // RefreshRulesFiles rewrites kapi's own rules files for a project that has
@@ -302,6 +324,32 @@ func (a *App) RefreshRulesFiles(ctx context.Context, recipePath string) (*RulesF
 		return nil, err
 	}
 	return a.UpdateRulesFiles(ctx, resolved)
+}
+
+// contextComplete reports whether this checkout's context is known to be
+// complete, so a folder rules file the plan no longer writes can go: the
+// checkout holds the context the rules files are written from, and either
+// the project keeps its context on this machine, or the last sync reached
+// the backend without an error and left nothing to pull. Anything it cannot
+// tell answers false.
+func (a *App) contextComplete(ctx context.Context, recipe string) bool {
+	held, err := a.holdsProjectContext(ctx, recipe)
+	if err != nil || !held {
+		return false
+	}
+	layout, err := project.LayoutFor(recipe)
+	if err != nil {
+		return false
+	}
+	info, err := resolveBackend(layout)
+	if err != nil {
+		return false
+	}
+	if info.Kind == project.ContextBackendLocal {
+		return true
+	}
+	st := a.ContextSyncStatus(ctx, layout.Root)
+	return st != nil && !st.Contacted.IsZero() && st.Error == "" && st.ToPull == 0
 }
 
 // holdsProjectContext reports whether this checkout has read the context
@@ -1251,7 +1299,7 @@ func rulesPlanFiles(plan rulesPlan) []rulesOwnedFile {
 // earlier kapi wrote out of every AGENTS.md and CLAUDE.md and adds the import
 // line to the root's; otherwise it names the files that still hold the
 // section. A dry w reports the same actions and writes nothing.
-func writeRulesPlan(w projectWrites, root string, plan rulesPlan, mode rulesWriteMode) (*RulesFilesResult, error) {
+func writeRulesPlan(w projectWrites, root string, plan rulesPlan, mode rulesWriteMode, complete bool) (*RulesFilesResult, error) {
 	res := &RulesFilesResult{}
 	files := rulesPlanFiles(plan)
 	want := make(map[string]bool, len(files))
@@ -1269,6 +1317,12 @@ func writeRulesPlan(w projectWrites, root string, plan rulesPlan, mode rulesWrit
 		return res, err
 	}
 	for _, rel := range stale {
+		// A folder's rules may only not have arrived in this checkout yet,
+		// so its file goes only when the context is known to be complete.
+		if !complete {
+			res.MaybeStale = append(res.MaybeStale, rel)
+			continue
+		}
 		if err := w.remove(filepath.Join(root, filepath.FromSlash(rel))); err != nil {
 			return res, err
 		}
