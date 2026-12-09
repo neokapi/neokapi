@@ -264,8 +264,20 @@ func applyRecorded(ctx context.Context, voice coreprofile.Store, ledger Ledger, 
 		}
 		return res, nil
 	}
+	if r, ok := voice.(Renamer); ok && w.Before != nil && w.Before.ID != held.ID {
+		if err := r.RecordRename(ctx, w.Before.ID, held.ID); err != nil {
+			return res, err
+		}
+	}
 	res.Profile = held
 	return res, nil
+}
+
+// Renamer is a voice store that keeps where a renamed profile went, so a
+// writer still holding the old id is told the profile changed rather than
+// that it is gone.
+type Renamer interface {
+	RecordRename(ctx context.Context, from, to string) error
 }
 
 // checkWrite checks a write against the rows, the way the store's own writes

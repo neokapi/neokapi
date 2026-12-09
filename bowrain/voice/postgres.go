@@ -307,6 +307,9 @@ func (s *PostgresVoiceStore) updateProfileAt(ctx context.Context, r storage.Runn
 			ws, existing.ID, slug); err != nil {
 			return fmt.Errorf("move voice profile versions: %w", err)
 		}
+		if err := recordRename(ctx, r, ws, existing.ID, slug); err != nil {
+			return err
+		}
 	}
 
 	now := time.Now().UTC()
@@ -371,6 +374,60 @@ func (s *PostgresVoiceStore) updateProfileAt(ctx context.Context, r storage.Runn
 	}
 	profile.ID = slug
 	return nil
+}
+
+// RecordRename records that the profile under id from now stands under id
+// to, for a write that renamed it outside UpdateProfileAt: a recorded write,
+// whose rows the logs fold to.
+func (s *PostgresVoiceStore) RecordRename(ctx context.Context, from, to string) error {
+	ws, err := s.workspace()
+	if err != nil {
+		return err
+	}
+	return recordRename(ctx, s.run(), ws, from, to)
+}
+
+// recordRename records a rename from one id to another. The old id, and
+// every id renamed to it before, now lead to the new one, so a writer holding
+// any of them is told where the profile went.
+func recordRename(ctx context.Context, r storage.Runner, ws, from, to string) error {
+	if from == to {
+		return nil
+	}
+	if _, err := r.ExecContext(ctx,
+		`UPDATE voice_profile_renames SET new_id = $3, renamed_at = NOW() WHERE workspace_id = $1 AND new_id = $2`,
+		ws, from, to); err != nil {
+		return fmt.Errorf("follow earlier renames of voice profile %s: %w", from, err)
+	}
+	if _, err := r.ExecContext(ctx,
+		`INSERT INTO voice_profile_renames (workspace_id, old_id, new_id) VALUES ($1, $2, $3)
+		 ON CONFLICT (workspace_id, old_id) DO UPDATE SET new_id = EXCLUDED.new_id, renamed_at = NOW()`,
+		ws, from, to); err != nil {
+		return fmt.Errorf("record the rename of voice profile %s: %w", from, err)
+	}
+	return nil
+}
+
+// RenamedTo returns the id that the profile once standing under id now
+// stands under, or "" when it stands under none. A profile renamed again is
+// followed to its latest id, and one deleted since stands under none.
+func (s *PostgresVoiceStore) RenamedTo(ctx context.Context, id string) (string, error) {
+	ws, err := s.workspace()
+	if err != nil {
+		return "", err
+	}
+	var to string
+	err = s.run().QueryRowContext(ctx,
+		`SELECT r.new_id FROM voice_profile_renames r
+		 JOIN voice_profiles p ON p.workspace_id = r.workspace_id AND p.id = r.new_id
+		 WHERE r.workspace_id = $1 AND r.old_id = $2`, ws, id).Scan(&to)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read where voice profile %s went: %w", id, err)
+	}
+	return to, nil
 }
 
 // DeleteProfileAt removes the profile when it is still at revision base: one

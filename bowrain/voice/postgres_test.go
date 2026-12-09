@@ -54,7 +54,7 @@ func TestVoiceMigrations_SingleBaseline(t *testing.T) {
 	// The voice schema is one consolidated baseline, idempotent and numbered
 	// above every version ever issued, so a live database re-runs it, and
 	// declaring personas in the CREATE is how the column arrives.
-	require.Len(t, Migrations, 6, "the voice schema is a consolidated baseline and five later migrations")
+	require.Len(t, Migrations, 7, "the voice schema is a consolidated baseline and six later migrations")
 	assert.Equal(t, 5, Migrations[0].Version, "baseline sits above versions 1-4, which it folds")
 	assert.Equal(t, 6, Migrations[1].Version)
 	assert.Equal(t, 7, Migrations[2].Version)
@@ -62,6 +62,8 @@ func TestVoiceMigrations_SingleBaseline(t *testing.T) {
 	assert.Contains(t, Migrations[3].SQL, "ADD COLUMN IF NOT EXISTS revision")
 	assert.Equal(t, 10, Migrations[5].Version)
 	assert.Contains(t, Migrations[5].SQL, "PRIMARY KEY (workspace_id, id)", "a profile id is its name slug, unique within a workspace")
+	assert.Equal(t, 11, Migrations[6].Version)
+	assert.Contains(t, Migrations[6].SQL, "voice_profile_renames", "a renamed profile's old id leads to its new one")
 	assert.NotContains(t, Migrations[0].SQL, "vocabulary", "word rules are terms, not a profile column")
 	assert.Contains(t, Migrations[1].SQL, "DROP COLUMN IF EXISTS vocabulary")
 	assert.Contains(t, Migrations[2].SQL, "voice_profile_versions DROP COLUMN IF EXISTS created_by",

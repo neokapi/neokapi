@@ -89,6 +89,38 @@ func voiceStale(err error, id string) error {
 	return err
 }
 
+// voiceRenames is a voice store that keeps where a renamed profile went.
+type voiceRenames interface {
+	RenamedTo(ctx context.Context, id string) (string, error)
+}
+
+// refuseMovedOrGone answers a write addressed to a profile id that no longer
+// stands. A profile renamed since the writer read it is still the profile the
+// writer opened, so the write is refused as stale (409), with the profile as
+// it now stands under its new id. A profile that is gone is refused as gone
+// (404).
+func (s *Server) refuseMovedOrGone(c *echo.Context, id string) error {
+	ctx := c.Request().Context()
+	store := s.requestVoice(c)
+	if renames, ok := store.(voiceRenames); ok {
+		to, err := renames.RenamedTo(ctx, id)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if to != "" {
+			current, err := store.GetProfile(ctx, to)
+			if err == nil && profileInRequestWorkspace(c, current) {
+				resp, rerr := s.withVoiceRevision(ctx, current)
+				if rerr != nil {
+					return serverErr(c, rerr)
+				}
+				return refuseChanged(c, "voice_profile_changed", "voice profile", resp)
+			}
+		}
+	}
+	return refuseGone(c, "voice profile")
+}
+
 // refuseVoiceWrite answers a voice profile write the store refused, or
 // reports any other error as the server's.
 func (s *Server) refuseVoiceWrite(c *echo.Context, err error) error {
@@ -102,7 +134,7 @@ func (s *Server) refuseVoiceWrite(c *echo.Context, err error) error {
 	case errors.As(err, &stale):
 		current, gerr := s.requestVoice(c).GetProfile(c.Request().Context(), stale.ID)
 		if gerr != nil {
-			return refuseGone(c, "voice profile")
+			return s.refuseMovedOrGone(c, stale.ID)
 		}
 		resp, rerr := s.withVoiceRevision(c.Request().Context(), current)
 		if rerr != nil {
