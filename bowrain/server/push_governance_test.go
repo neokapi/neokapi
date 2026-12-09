@@ -159,6 +159,23 @@ func TestGovernanceWrites(t *testing.T) {
 		assert.Equal(t, current, heldIn(f.A), "nothing was replaced")
 	})
 
+	t.Run("a write whose id runs ahead of the server's clock is refused", func(t *testing.T) {
+		f, firstID := governed(t)
+		current := heldIn(f.A)
+		op, err := projector.GovernanceWrite(f.KeyA, time.Now(), projector.Origin{By: "push"},
+			projector.Governance{Document: governanceDoc(t, 8, "house"), Base: firstID})
+		require.NoError(t, err)
+		op.ID = workspace.NewOpID(time.Now().Add(24*time.Hour), firstID)
+		data, err := workspace.EncodeSegment([]workspace.Op{op})
+		require.NoError(t, err)
+		code, body := env.send(t, pAdmin, f, http.MethodPost, "/api/v1/projects/"+f.A+"/sync/main/push/commit", map[string]any{
+			"context_objects": []client.ContextObjectWire{{Name: workspace.SegmentName("mxkapi", op.ID), Data: data}},
+		})
+		assert.Equal(t, http.StatusBadRequest, code, string(body))
+		assert.Contains(t, string(body), "operation_order")
+		assert.Equal(t, current, heldIn(f.A))
+	})
+
 	t.Run("a member who may not manage the project suggests the write", func(t *testing.T) {
 		f, firstID := governed(t)
 		current, before := heldIn(f.A), env.convergePolicy(t, f.A)

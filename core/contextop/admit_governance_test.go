@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -88,5 +89,78 @@ func TestAdmit_GovernanceWritesChain(t *testing.T) {
 		var ae *AdmitError
 		require.ErrorAs(t, err, &ae)
 		assert.Equal(t, RefusedUnreadable, ae.Reason)
+	})
+}
+
+// A held suggestion of a governance write is reinstated only over the head
+// it was written over: one written over governance replaced since stays a
+// suggestion, and one reinstated becomes the head the next write goes over.
+func TestAdmit_GovernanceSuggestionsReinstateOnlyOverTheirHead(t *testing.T) {
+	tx := &memTx{}
+	run := func(g Authority, ops ...workspace.Op) (Judged, error) {
+		return Admit(t.Context(), tx, AdmitPrincipal{Actor: person, Authority: g},
+			AdmitProject{Key: admitKey, Pushed: true, Base: baseOf}, ops)
+	}
+	first := governanceOp(t, "")
+	_, err := run(manager(), first)
+	require.NoError(t, err)
+
+	fresh := governanceOp(t, first.ID)
+	j, err := run(translator(), fresh)
+	require.NoError(t, err)
+	require.Equal(t, []string{fresh.ID}, j.IDs(Suggested))
+	j, err = run(manager(), fresh)
+	require.NoError(t, err)
+	assert.Equal(t, []string{fresh.ID}, j.Reinstated, "a suggestion over the head is reinstated")
+	_, err = run(manager(), governanceOp(t, first.ID))
+	var ae *AdmitError
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, RefusedStale, ae.Reason, "and is the head the next write goes over")
+	assert.Equal(t, fresh.ID, ae.Head)
+
+	stale := governanceOp(t, fresh.ID)
+	_, err = run(translator(), stale)
+	require.NoError(t, err)
+	replaced := governanceOp(t, fresh.ID)
+	_, err = run(manager(), replaced)
+	require.NoError(t, err)
+	j, err = run(manager(), stale)
+	require.NoError(t, err)
+	assert.Empty(t, j.Reinstated, "a suggestion over governance replaced since stays a suggestion")
+	_, err = run(manager(), governanceOp(t, replaced.ID))
+	require.NoError(t, err, "the head is still the write that replaced it")
+}
+
+// A governance write's id must sort after its base and the head, and may not
+// name an instant far past the venue's clock: a chain's ids rise with the
+// order the venue admits it in.
+func TestAdmit_GovernanceWriteIDsFollowTheHead(t *testing.T) {
+	tx := &memTx{}
+	now := opSeq.Add(time.Hour)
+	run := func(ops ...workspace.Op) error {
+		_, err := Admit(t.Context(), tx, AdmitPrincipal{Actor: person, Authority: manager()},
+			AdmitProject{Key: admitKey, Pushed: true, Base: baseOf, Now: func() time.Time { return now }}, ops)
+		return err
+	}
+	head := governanceOp(t, "")
+	require.NoError(t, run(head))
+
+	reason := func(err error) RefusalReason {
+		var ae *AdmitError
+		require.ErrorAs(t, err, &ae)
+		return ae.Reason
+	}
+	t.Run("an id before the head", func(t *testing.T) {
+		op := governanceOp(t, head.ID)
+		op.ID = workspace.NewOpID(head.At.Add(-time.Minute), "")
+		assert.Equal(t, RefusedOrder, reason(run(op)))
+	})
+	t.Run("an id far past the venue's clock", func(t *testing.T) {
+		op := governanceOp(t, head.ID)
+		op.ID = workspace.NewOpID(now.Add(MaxChainedAhead+time.Minute), "")
+		assert.Equal(t, RefusedOrder, reason(run(op)))
+	})
+	t.Run("an id after the head, within the clock", func(t *testing.T) {
+		require.NoError(t, run(governanceOp(t, head.ID)))
 	})
 }

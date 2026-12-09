@@ -365,8 +365,13 @@ A project's governance is a chain of `governance.write` operations in its
 log. Each carries the recipe's governance document and its recipe-owned
 settings ([C-03](./c-03-context-store-and-graph.md#hosted-venue-governance)),
 and names as its `Base` the governance write that was the head when its
-author read it, or nothing for the first. The head is the newest governance
-write in the log that no verdict demotes. The registry lists the kind with
+author read it, or nothing for the first. The head is the last governance
+write that no verdict demotes, in the order the venue accepted the log's
+operations. Admission and the venue's projection both read that order and
+never the writes' ids, which their writers choose. A governance write's id
+must sort after its base, and may name an instant at most ten minutes past
+the venue's clock (`contextop.RefusedOrder`), so the ids of a chain rise in
+the order the venue admitted it. The registry lists the kind with
 project reach and `manage_project` as its need (`contextop.NeedProject`).
 
 Admission refuses a governance write whose `Base` is not the head
@@ -374,7 +379,10 @@ Admission refuses a governance write whose `Base` is not the head
 land: the second is refused at append with the head it missed, and a person
 reconciles the two. A write its author may not make, a narrowed token's, a
 tool's or a claim's included, is stored as a suggestion: it moves no head and
-changes no projection until a person who manages the project keeps it. The
+changes no projection until a person who manages the project keeps it. A
+suggestion sent again by such a person is reinstated only while its base is
+still the head; one written over governance replaced since stays a
+suggestion. The
 venue's governance document and the project's converge policy,
 `translate_after` level and term rules are written from the head, in the
 transaction that admits it, and from nothing else. No rule ranks one value

@@ -10,7 +10,7 @@ package governlog
 import (
 	"context"
 	"fmt"
-	"time"
+	"slices"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -56,7 +56,7 @@ func Materialize(ctx context.Context, r termslog.ObjectReader, w platstore.Gover
 	if err != nil {
 		return out, fmt.Errorf("read the governance of project %s: %w", projectID, err)
 	}
-	head, err := projector.GovernanceAsOf(ctx, termslog.GatedReader(r, projectID, rd.Admitted), key, time.Time{})
+	head, author, err := headOf(ctx, termslog.GatedReader(r, projectID, rd.Admitted), rd.Admitted)
 	if err != nil {
 		return out, fmt.Errorf("read the governance of project %s: %w", projectID, err)
 	}
@@ -79,7 +79,7 @@ func Materialize(ctx context.Context, r termslog.ObjectReader, w platstore.Gover
 			ProjectID: projectID,
 			Digest:    digest,
 			Document:  head.Document,
-			PushedBy:  authorOf(rd.Admitted, head.ID),
+			PushedBy:  author,
 		}); err != nil {
 			return out, err
 		}
@@ -95,14 +95,24 @@ func Materialize(ctx context.Context, r termslog.ObjectReader, w platstore.Gover
 	return out, nil
 }
 
-// authorOf names the member who pushed the operation the venue accepted.
-func authorOf(entries []termslog.Entry, id string) string {
-	for _, e := range entries {
-		if e.Op.ID == id {
-			return e.PushedBy.UserID
+// headOf returns the head of a project's governance from the entries the
+// gate admitted, and the member who pushed it: the last governance write in
+// the order the server accepted the entries (admission.Entry.Accepted). The
+// order is the server's, never the writes' ids, which their writers choose;
+// admission reads the same order when it checks a write's base
+// (contextop.Judge). Nil when the entries hold none.
+func headOf(ctx context.Context, log projector.LogReader, admitted []termslog.Entry) (*projector.GovernanceHead, string, error) {
+	for _, e := range slices.Backward(admitted) {
+		if e.Op.Kind != projector.KindGovernance {
+			continue
 		}
+		g, err := projector.GovernanceOf(ctx, log, e.Op)
+		if err != nil {
+			return nil, "", err
+		}
+		return &projector.GovernanceHead{ID: e.Op.ID, Governance: g}, e.PushedBy.UserID, nil
 	}
-	return ""
+	return nil, "", nil
 }
 
 // Events is the audit record of what Materialize changed: one

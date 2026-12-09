@@ -103,11 +103,12 @@ func GovernanceOf(ctx context.Context, log LogReader, op workspace.Op) (Governan
 	return *steps[0].Governance, nil
 }
 
-// GovernanceAsOf returns the head of a project's governance as the log held
-// it at an instant: the last governance write, in log order, that no verdict
-// demotes. The zero instant reads the whole log. Nil when the log holds
-// none. A venue reads its log through the gate, so the head is the newest
-// write admission admitted.
+// GovernanceAsOf returns the head of a project's governance as a checkout's
+// log held it at an instant: the last governance write, in id order, that no
+// verdict demotes. The zero instant reads the whole log. Nil when the log
+// holds none. A venue reads the head in the order it accepted the writes
+// instead; the two agree because admission refuses a write whose id does not
+// sort after the head (contextop.RefusedOrder).
 func GovernanceAsOf(ctx context.Context, log LogReader, key workspace.ProjectKey, at time.Time) (*GovernanceHead, error) {
 	ops, err := projectOps(ctx, log, key, KindGovernance, at)
 	if err != nil {
