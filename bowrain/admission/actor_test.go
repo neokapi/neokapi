@@ -2,6 +2,7 @@ package admission_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,12 +17,7 @@ import (
 // accounts answers for the ids the server holds an account for.
 func accounts(ids ...string) admission.People {
 	return func(_ context.Context, id string) (bool, error) {
-		for _, have := range ids {
-			if id == have {
-				return true, nil
-			}
-		}
-		return false, nil
+		return slices.Contains(ids, id), nil
 	}
 }
 
