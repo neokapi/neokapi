@@ -88,6 +88,15 @@ rendered fit. The measurement is an extension point (`surface.Measurer`); none
 is registered, so guidance is counted in characters and lines. A speech
 surface's `words_per_minute` turns a word count into seconds.
 
+A design system that states its typography and component sizes in a W3C
+Design Tokens (DTCG) file can seed a profile from it. `kapi context surface
+tokens` reads the file and writes a proposed profile YAML: the measure from
+the body text's font family, font size and line width, and slot guidance
+from component tokens named as a character or line limit. Each number names
+the token it came from. Nothing is stored until a person reviews the file
+and imports it, as one `surface.write`. The reader sits in the host
+(`host.ProposeSurfaceFromTokens`); resolution never reads a tokens file.
+
 The store keeps the profiles and the allowance in their own tables of the
 voice subsystem's database, written only by the projector, and a rebuild
 replays them from the log. The host attaches them to a loaded recipe

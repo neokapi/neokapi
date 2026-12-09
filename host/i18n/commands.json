@@ -738,7 +738,7 @@
               "long": "Open a surface profile as YAML in your editor and store what you save.\nA document you save unchanged, or an editor that exits with an error, leaves\nthe store as it was. Your editor is $VISUAL, or $EDITOR when $VISUAL is unset.",
               "short": "Edit a surface profile in your editor"
             },
-            "example": "  kapi context surface new -o phone.yaml\n  kapi context surface import phone.yaml\n  kapi context surface list\n  kapi context surface show phone\n  kapi context surface allowance nb 15%",
+            "example": "  kapi context surface new -o phone.yaml\n  kapi context surface tokens design.tokens.json --id phone -o phone.yaml\n  kapi context surface import phone.yaml\n  kapi context surface list\n  kapi context surface show phone\n  kapi context surface allowance nb 15%",
             "import": {
               "flags": {
                 "color": {
@@ -842,6 +842,40 @@
                 }
               },
               "short": "Print a surface profile as the YAML import reads"
+            },
+            "tokens": {
+              "example": "  kapi context surface tokens design.tokens.json --id phone -o phone.yaml\n  kapi context surface import phone.yaml",
+              "flags": {
+                "color": {
+                  "usage": "colorize output: auto, always, never"
+                },
+                "form-factor": {
+                  "usage": "the device class: phone, tablet, desktop, watch, tv, or another slug"
+                },
+                "id": {
+                  "usage": "the profile's id (default: the file's base name)"
+                },
+                "jq": {
+                  "usage": "filter JSON output through a jq expression (implies --json)"
+                },
+                "json": {
+                  "usage": "Output in JSON format"
+                },
+                "name": {
+                  "usage": "the profile's display name"
+                },
+                "out": {
+                  "usage": "write to a file instead of stdout"
+                },
+                "output-format": {
+                  "usage": "Output format: text (alias: table), json, yaml"
+                },
+                "text": {
+                  "usage": "Output in text format (default)"
+                }
+              },
+              "long": "Read a W3C Design Tokens (DTCG) file and write a surface profile YAML\nproposed from it, for you to review before 'kapi context surface import'.\n\nThe measure comes from the body text: a typography token's font family and\nfont size, else fontFamily and font-size tokens, and a dimension named as a\nline width (measure, line-width, line-length, content-width, max-width).\n\nSlot guidance comes from component tokens named max-chars, max-length,\nmax-lines or line-clamp. The slot kind is the outermost group above the token\nthat names a component (button, tab, heading), so button.label.max-chars is\nthe button's.\n\nA rem or an em is read at 16px. The file lists the token behind each number.\nNothing is stored until you import it.",
+              "short": "Propose a surface profile from a W3C design tokens file"
             }
           },
           "sync": {
