@@ -306,10 +306,15 @@ labelled nodes and labelled, optionally time-bounded edges.
 scheme and the constructors). `host.MaterializeContextGraphInDB` writes it on
 the convergence path, after extraction commits, from the block cache, the terms
 store, the decision ledger and the recipe. It is a derived copy: each pass
-clears and rebuilds its own project's subgraph. The server rebuilds a project's
-subgraph after each push that changes its content, and rebuilds every project
-of a workspace after the workspace's terms change, because the `uses_term`
-edges depend on both.
+clears and rebuilds its own project's subgraph. The `uses_term` edges depend on
+both the blocks and the terms, so a change to either rebuilds them. The server
+rebuilds a project's subgraph after each push that changes its content, and
+rebuilds every project of a workspace after the workspace's terms change.
+Locally, each pass stamps the terms store's fingerprint in `store_meta`. A
+navigation read or a context search compares the store against the stamp
+first, and rebuilds the subgraph when they differ
+(`host.App.RefreshContextGraph`). A `kapi terms` edit, a rule kept in review,
+an import or a pull is then reflected on the next read without an extraction.
 
 Node ids carry their scope (`<label>:<workspace>/<project>/<stream>:<local>`).
 **Vocabulary nodes** (concepts, coordinates) drop the instance dimensions, so

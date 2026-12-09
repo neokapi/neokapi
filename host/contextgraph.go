@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -57,7 +58,9 @@ func (a *App) MaterializeContextGraph(ctx context.Context, root string, proj *pr
 	if err != nil {
 		return 0, err
 	}
-	return materializeContextGraph(ctx, g, ProjectScope(proj), proj, projector.TermsView(db), a.projectBlocksAutocommit(db), db.Work())
+	return stampedMaterialize(ctx, db, func() (int, error) {
+		return materializeContextGraph(ctx, g, ProjectScope(proj), proj, projector.TermsView(db), a.projectBlocksAutocommit(db), db.Work())
+	})
 }
 
 // MaterializeContextGraphInDB rebuilds the context graph for an already-open
@@ -76,7 +79,87 @@ func MaterializeContextGraphInDB(ctx context.Context, db *projectdb.DB, proj *pr
 	if err != nil {
 		return 0, fmt.Errorf("materialize context graph: open graph: %w", err)
 	}
-	return materializeContextGraph(ctx, g, ProjectScope(proj), proj, projector.TermsView(db), db.BlocksAutocommit(), db.Work())
+	return stampedMaterialize(ctx, db, func() (int, error) {
+		return materializeContextGraph(ctx, g, ProjectScope(proj), proj, projector.TermsView(db), db.BlocksAutocommit(), db.Work())
+	})
+}
+
+// stampedMaterialize runs one rebuild and records the terms it was computed
+// from (projectdb.MetaGraphTermsFingerprint), so RefreshContextGraph can tell
+// when a terms change has left the uses_term edges behind.
+//
+// The fingerprint is read before the rebuild. A terms write that lands during
+// the rebuild then leaves a stamp that differs from the store, and the next
+// read rebuilds again. A failed stamp write is not an error: with no stamp, the
+// next read rebuilds.
+func stampedMaterialize(ctx context.Context, db *projectdb.DB, rebuild func() (int, error)) (int, error) {
+	fp, ferr := termsFingerprint(ctx, db)
+	n, err := rebuild()
+	if err != nil || ferr != nil {
+		return n, err
+	}
+	_ = db.PutMeta(ctx, projectdb.MetaGraphTermsFingerprint, fp)
+	return n, nil
+}
+
+// termsFingerprint is the project's terms store's fingerprint
+// (terms.SQLiteStore.Fingerprint). A store with no terms subsystem has none.
+func termsFingerprint(ctx context.Context, db *projectdb.DB) (string, error) {
+	if db == nil || db.Terms() == nil {
+		return "", projectdb.ErrNoStore
+	}
+	return db.Terms().Fingerprint(ctx)
+}
+
+// refreshContextGraphQuietly brings the graph's term uses up to the terms after
+// a write that may have changed them, such as an import, so the next read finds
+// them current and writes nothing. A recipe that does not load, or a rebuild
+// that fails, leaves the rebuild to that read.
+func (a *App) refreshContextGraphQuietly(ctx context.Context, layout project.Layout) {
+	proj, err := project.LoadWithOptions(layout.RecipePath, project.LoadOptions{SkipRequiresCheck: true})
+	if err != nil {
+		return
+	}
+	_, _ = a.RefreshContextGraph(ctx, layout.Root, proj)
+}
+
+// RefreshContextGraph rebuilds the project's context graph when its terms have
+// changed since the graph was built, and reports whether it rebuilt.
+//
+// The uses_term edges are computed from the blocks and the terms together.
+// Extraction rebuilds them, but the terms also change without one: `kapi terms`
+// edits a concept, `kapi context review --keep` keeps a rule, an import adds
+// concepts, and a pull or another checkout writes the shared terms store. Each
+// of those leaves the edges as the last rebuild computed them, so a block page
+// lists no term added since. Every navigation read calls this first. The check
+// costs one read of the terms rows, and the rebuild runs only when they differ
+// from the stamp the last rebuild wrote.
+//
+// A graph built before stamps existed carries none, and the first read
+// rebuilds it.
+func (a *App) RefreshContextGraph(ctx context.Context, root string, proj *project.KapiProject) (bool, error) {
+	db, err := a.ProjectDB(ctx, root)
+	if err != nil {
+		return false, err
+	}
+	fp, err := termsFingerprint(ctx, db)
+	if err != nil {
+		if errors.Is(err, projectdb.ErrNoStore) {
+			return false, nil
+		}
+		return false, err
+	}
+	stamped, ok, err := db.Meta(ctx, projectdb.MetaGraphTermsFingerprint)
+	if err != nil {
+		return false, err
+	}
+	if ok && stamped == fp {
+		return false, nil
+	}
+	if _, err := a.MaterializeContextGraph(ctx, root, proj); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // ExtractToProjectStore is the one extract-into-the-cache path. It rebuilds the
