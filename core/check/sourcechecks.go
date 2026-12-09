@@ -3,14 +3,17 @@ package check
 import (
 	"errors"
 	"fmt"
-	"github.com/neokapi/neokapi/core/constraint"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
+	// The rendered-fit measurer a slot's max_lines is held to when its
+	// surface states a measure.
+	_ "github.com/neokapi/neokapi/core/surface/fit"
 	"github.com/neokapi/neokapi/core/tool"
 )
 
@@ -290,7 +293,8 @@ func NewSourceLengthTool(l LengthLimits) (*tool.BaseTool, error) {
 // A hard limit fails. A surface's guidance reports, and fails only when a
 // person marked the slot `fails: true` without `advisory: true`; its message
 // names the surface and the slot kind, and its metadata carries
-// `guidance: true`.
+// `guidance: true`. A line count measured at the surface's width and font
+// says so in the message and carries `rendered: true`.
 func ConstraintFindings(limit constraint.Limit, text, subject string) []Finding {
 	var findings []Finding
 	for _, v := range limit.Exceeds(text) {
@@ -313,6 +317,11 @@ func ConstraintFindings(limit constraint.Limit, text, subject string) []Finding 
 		if v.Guidance {
 			if v.Measure == constraint.MeasureChars && limit.Guide.Allowance != 0 {
 				bound += fmt.Sprintf(" (%d + %s for %s)", limit.Guide.BaseChars, limit.Guide.Allowance, limit.Language)
+			}
+			if v.Rendered {
+				unit = "lines " + limit.Guide.MeasureText()
+				meta["rendered"] = "true"
+				meta["width_px"] = strconv.Itoa(limit.Guide.Measure.WidthPx)
 			}
 			msg = fmt.Sprintf("%s has %d %s, over the %s guidance of %s", subject, v.Count, unit, guidanceSubject(limit), bound)
 			meta["guidance"] = "true"

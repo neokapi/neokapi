@@ -8,6 +8,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/surface"
+	_ "github.com/neokapi/neokapi/core/surface/fit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -231,4 +232,27 @@ func TestDescribeNamesSurfaceKindAndGuidance(t *testing.T) {
 	a := c.For("nb").Fingerprint()
 	c.Profile.Slots["button"] = surface.Slot{MaxChars: 18}
 	assert.NotEqual(t, a, c.For("nb").Fingerprint(), "a changed guidance moves the fingerprint")
+}
+
+// With a surface measure and the fit measurer registered, a slot's max_lines
+// is held to the lines the text wraps to; without a measure, to its breaks.
+func TestLineGuidanceMeasuresRenderedFit(t *testing.T) {
+	// Go Mono is a little over 0.6em a glyph: 121px at 10px holds 20 of them.
+	measured := &surface.Profile{ID: "watch", Measure: &surface.Measure{WidthPx: 121, FontFamily: "Menlo", FontSize: 10},
+		Slots: map[string]surface.Slot{"label": {MaxLines: 1}}}
+	l := Constraint{Kind: "label", Surface: "watch", Profile: measured}.For("")
+	require.NotNil(t, l.Guide.Measure)
+	assert.Empty(t, l.Exceeds("Twenty glyphs fit ok"), "twenty glyphs fill the line exactly")
+	v := l.Exceeds("Twenty-one glyphs, no")
+	require.Len(t, v, 1)
+	assert.Equal(t, Violation{Measure: MeasureLines, Count: 2, Max: 1, Guidance: true, Rendered: true}, v[0])
+
+	counted := measured.Clone()
+	counted.Measure = nil
+	l = Constraint{Kind: "label", Surface: "watch", Profile: counted}.For("")
+	assert.Nil(t, l.Guide.Measure)
+	assert.Empty(t, l.Exceeds("Twenty-one glyphs, no"), "without a measure, one line is one line however long")
+
+	assert.Contains(t, Constraint{Kind: "label", Surface: "watch", Profile: measured}.For("").GuideText(), "1 line at 121px in Menlo 10px")
+	assert.NotEqual(t, measured.Digest(), counted.Digest(), "the measure is part of the guidance a fingerprint covers")
 }
