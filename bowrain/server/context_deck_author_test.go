@@ -325,11 +325,11 @@ func TestContextDeck_ToolWorkUnderSoDBlockIsTheIssuersOwn(t *testing.T) {
 	assert.Contains(t, peer.Actions, deckActionKeep)
 }
 
-// Under block, a candidate counts as the scan's own work only when the log
-// shows no member put it. A member who writes a concept naming the scan as
-// its proposer is not the scan: the card has no keep basis. A candidate the
-// scan filed itself keeps one.
-func TestContextDeck_ScanIdentityIsTheScansOnlyFromTheLog(t *testing.T) {
+// The scan's identity is a concept property a client can write, so it
+// proves nothing. Under block, a concept a member wrote naming the scan as
+// its proposer has no keep basis, and neither has a candidate the scan filed
+// until a record proves a server job's work its own (#4205).
+func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
 	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
@@ -364,9 +364,13 @@ func TestContextDeck_ScanIdentityIsTheScansOnlyFromTheLog(t *testing.T) {
 	assert.Empty(t, fake.Basis, "a member's write is not the scan's work")
 	assert.Equal(t, keepRefusedUnknownAuthor, fake.KeepRefused)
 
-	real := conceptCard(t, deck, "jetty")
-	assert.Equal(t, contextop.BasisAgentAuthored, real.Basis)
-	assert.Contains(t, real.Actions, deckActionKeep)
+	filed := conceptCard(t, deck, "jetty")
+	assert.Empty(t, filed.Basis)
+	assert.Equal(t, keepRefusedUnknownAuthor, filed.KeepRefused)
+
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDOff))
+	off := deckAs(t, env, f, pAdmin)
+	assert.Equal(t, contextop.BasisAgentAuthored, conceptCard(t, off, "jetty").Basis, "without the policy a tool's work is keepable")
 }
 
 // No token may carry a tool name the server's own jobs use, so none can
@@ -430,8 +434,8 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedUnknownAuthor},
 		{"a tool no record names an issuer for, policy off", contextDeckAuthor{Kind: "tool", Name: "bot", AgentAuthored: true}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all}, true, ""},
-		{"the server's own scan, under block", contextDeckAuthor{Kind: "tool", Name: "context-scan", AgentAuthored: true, system: true}, "",
-			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, ""},
+		{"the scan's candidate, under block", contextDeckAuthor{Kind: "tool", Name: "context-scan", AgentAuthored: true}, "",
+			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedUnknownAuthor},
 		{"an agent the reader directed, under block", contextDeckAuthor{Kind: "agent", Name: "Claude", AgentAuthored: true, directedBy: []string{"u1"}}, "",
 			deckReviewer{userID: "u1", name: "Ada", perms: all, sod: platauth.SoDBlock}, true, keepRefusedOwnWork},
 		{"agent work the reader recorded and another member pushed, under block", contextDeckAuthor{Kind: "person", Name: "Ada", userID: "u1", Host: "claude-code", AgentAuthored: true, directedBy: []string{"u2", "u1"}}, "",

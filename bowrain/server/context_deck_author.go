@@ -221,50 +221,6 @@ func (s *Server) deckLog(ctx context.Context, src deckSource) ([]admission.Entry
 	return entries, &contextLog{objects: objects, cache: s.contextLogs.project(src.project.ID), project: src.project.ID}, true
 }
 
-// jobWork marks the cards a server job's identity claims (jobConcept) as
-// the job's own work, which no member directed, when the log shows that no
-// member's or tool's write put the concept. The identity is a string a
-// member's write can set, so it alone marks nothing. A log that cannot be
-// read marks nothing: the cards stay undirected and, under block, have no
-// keep basis.
-func (s *Server) jobWork(ctx context.Context, src deckSource, lists ...[]contextDeckCard) {
-	claimed := map[string]bool{}
-	for _, cards := range lists {
-		for _, c := range cards {
-			if c.jobConcept != "" {
-				claimed[c.jobConcept] = true
-			}
-		}
-	}
-	if len(claimed) == 0 {
-		return
-	}
-	entries, reader, ok := s.deckLog(ctx, src)
-	if !ok {
-		return
-	}
-	put := map[string]bool{}
-	for _, e := range entries {
-		if e.Op.Kind != projector.KindTerms || e.PushedBy.Server {
-			continue
-		}
-		change, err := projector.TermsChangeOf(ctx, reader, e.Op)
-		if err != nil {
-			return
-		}
-		for _, c := range change.PutConcepts {
-			put[c.ID] = true
-		}
-	}
-	for _, cards := range lists {
-		for i := range cards {
-			if id := cards[i].jobConcept; id != "" && !put[id] {
-				cards[i].Author.system = true
-			}
-		}
-	}
-}
-
 // directors are the member ids the records link to a piece of work, each
 // once.
 func directors(ids ...string) []string {

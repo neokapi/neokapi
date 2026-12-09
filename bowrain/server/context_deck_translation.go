@@ -87,9 +87,6 @@ func (s *Server) translationCards(ctx context.Context, cp terms.Concept, concept
 			Reach:  concept.Reach,
 			At:     concept.At,
 			Author: s.memberAuthor(ctx, termcandidate.ProposerIdentity, names),
-			// The property is a concept's and a member's write can set it:
-			// the card is the proposal job's only per jobWork.
-			jobConcept: cp.ID,
 		})
 	}
 	return out
