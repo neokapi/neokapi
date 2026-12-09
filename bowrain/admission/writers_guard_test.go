@@ -19,9 +19,7 @@ import (
 // Admission is the only code that appends to a project's context log. It
 // judges each operation by its principal and writes the judgement on the
 // same transaction, so an append that goes around it stores operations
-// nobody judged, which every reader then folds as though they had been. Two
-// past defects had that shape: write paths that stored governed operations
-// unjudged, and a seed that laundered refused edits.
+// nobody judged, which every reader then folds as though they had been.
 //
 // TestOnlyAdmissionWritesTheContextLog walks every Go source file under
 // bowrain/ outside tests and holds each way of writing the log to the
@@ -47,8 +45,19 @@ var (
 )
 
 // logTableWrites are the SQL statements that write the context objects
-// table directly.
-var logTableWrites = []string{"insert into context_objects", "update context_objects", "delete from context_objects"}
+// table directly, as sqlText normalizes them.
+var logTableWrites = []string{
+	"insert into context_objects", "update context_objects", "delete from context_objects",
+	"truncate context_objects", "truncate table context_objects", "merge into context_objects",
+	"copy context_objects",
+}
+
+// logTable is the table's name. A format call whose format writes SQL and
+// whose arguments name the table counts as a write to it.
+const logTable = "context_objects"
+
+// sqlVerbs open a statement that writes a table.
+var sqlVerbs = []string{"insert into", "update ", "delete from", "truncate", "merge into", "copy "}
 
 // logUse is one place a write to the log appears.
 type logUse struct {
@@ -84,25 +93,39 @@ func TestOnlyAdmissionWritesTheContextLog(t *testing.T) {
 		}
 		rel, _ := filepath.Rel(root, path)
 		dir := filepath.ToSlash(filepath.Dir(rel))
+		add := func(n ast.Node, what string) {
+			uses = append(uses, logUse{dir: dir, file: rel, what: what, line: fset.Position(n.Pos()).Line})
+		}
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				// A call or a method value: put := tx.PutContextObjects.
+				if guarded(n.Sel.Name) {
+					add(n, n.Sel.Name+"()")
+				}
 			case *ast.CallExpr:
-				if name := calledName(n); name != "" {
-					uses = append(uses, logUse{dir: dir, file: rel, what: name + "()", line: fset.Position(n.Pos()).Line})
+				if id, ok := n.Fun.(*ast.Ident); ok && guarded(id.Name) {
+					add(n, id.Name+"()")
 				}
-			case *ast.BasicLit:
-				if n.Kind != token.STRING {
+				if stmt := formattedWrite(n); stmt != "" {
+					add(n, stmt)
+				}
+			case *ast.BinaryExpr, *ast.BasicLit:
+				// A constant string, folded across +, so that a statement
+				// split over literals reads whole. The parts of a fold are
+				// visited too, and report the same statement only when one
+				// holds it alone.
+				text, ok := constString(n.(ast.Expr))
+				if !ok {
 					return true
 				}
-				text, uerr := strconv.Unquote(n.Value)
-				if uerr != nil {
-					return true
-				}
-				text = strings.Join(strings.Fields(strings.ToLower(text)), " ")
 				for _, stmt := range logTableWrites {
-					if strings.Contains(text, stmt) {
-						uses = append(uses, logUse{dir: dir, file: rel, what: stmt, line: fset.Position(n.Pos()).Line})
+					if strings.Contains(sqlText(text), stmt) {
+						add(n, stmt)
 					}
+				}
+				if _, isBin := n.(*ast.BinaryExpr); isBin {
+					return false
 				}
 			}
 			return true
@@ -141,22 +164,74 @@ func TestOnlyAdmissionWritesTheContextLog(t *testing.T) {
 	}
 }
 
-// calledName is the name a call to one of the guarded functions or methods
-// uses, or "" for any other call.
-func calledName(call *ast.CallExpr) string {
-	var name string
-	switch fn := call.Fun.(type) {
-	case *ast.SelectorExpr:
-		name = fn.Sel.Name
-	case *ast.Ident:
-		name = fn.Name
-	default:
-		return ""
-	}
+// guarded reports a name of one of the guarded functions or methods.
+func guarded(name string) bool {
 	for _, list := range [][]string{logWriteCalls, verdictCalls, firstSegmentCalls} {
 		if slices.Contains(list, name) {
-			return name
+			return true
 		}
 	}
-	return ""
+	return false
+}
+
+// constString is the value of a string literal or of a + of them.
+func constString(e ast.Expr) (string, bool) {
+	switch e := e.(type) {
+	case *ast.BasicLit:
+		if e.Kind != token.STRING {
+			return "", false
+		}
+		text, err := strconv.Unquote(e.Value)
+		return text, err == nil
+	case *ast.BinaryExpr:
+		if e.Op != token.ADD {
+			return "", false
+		}
+		x, ok := constString(e.X)
+		if !ok {
+			return "", false
+		}
+		y, ok := constString(e.Y)
+		return x + y, ok
+	case *ast.ParenExpr:
+		return constString(e.X)
+	}
+	return "", false
+}
+
+// sqlText lowercases SQL, drops identifier quotes and the schema a table
+// is qualified with, and collapses white space, so that each spelling of a
+// statement on the table reads the same.
+func sqlText(text string) string {
+	text = strings.ToLower(text)
+	text = strings.NewReplacer(`"`, "", "`", "", "public.", "").Replace(text)
+	return strings.Join(strings.Fields(text), " ")
+}
+
+// formattedWrite is the statement a call that formats SQL writes on the
+// table: a format argument that opens a write and another argument that
+// names the table, as in fmt.Sprintf("INSERT INTO %s", "context_objects").
+func formattedWrite(call *ast.CallExpr) string {
+	var verb string
+	names := false
+	for _, arg := range call.Args {
+		text, ok := constString(arg)
+		if !ok {
+			continue
+		}
+		text = sqlText(text)
+		if text == logTable {
+			names = true
+			continue
+		}
+		for _, v := range sqlVerbs {
+			if strings.Contains(text, v) && strings.Contains(text, "%") {
+				verb = strings.TrimSpace(v)
+			}
+		}
+	}
+	if verb == "" || !names {
+		return ""
+	}
+	return verb + " " + logTable + " (formatted)"
 }

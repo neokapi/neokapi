@@ -316,8 +316,8 @@ items:
         - 'bowrain/termslog/**'
         - 'bowrain/voicelog/**'
       added:
-        - 'PutContextObjects|GateVerdict|FirstSegment|ServerPusher\(\)'
-        - '(?i)context_objects'
+        - '\b(PutContextObjects\w*|GateVerdict(By)?|FirstSegment)\b|\bServerPusher\(\)'
+        - '(?i)\b(insert\s+into|update|delete\s+from|truncate(\s+table)?|merge\s+into|copy)\s+["`\w.]*context_objects\b'
       added_in:
         - 'bowrain/**/*.go'
       exclude:
@@ -339,6 +339,26 @@ items:
       edits, and folds that judged again by current roles. PRs A to F of that
       issue moved every append into admission.Admit; this item and the guard
       keep a new path from going around it.
+
+  - id: context-log-guard-keeps-its-scope
+    title: The context log guard still holds every writer to admission
+    owner_surface: server
+    trigger:
+      paths:
+        - 'bowrain/admission/writers_guard_test.go'
+    check: >-
+      A change to TestOnlyAdmissionWritesTheContextLog keeps the store puts
+      to admission and the store packages, verdicts to admission, first
+      segments and SQL on context_objects to the store packages, with no
+      exception list. Adding a directory to admissionDirs or storeDirs, or
+      dropping a name or statement from what it looks for, lets a writer go
+      around admission unnoticed; such a change says so at the top of its pull
+      request and waits for the person. Confirm the guard still fails on a
+      temporary file in bowrain/server that calls PutContextObjects.
+    incident: >-
+      Review of the guard's own pull request (#4222, 2026-12) found that the
+      item above excludes test files, so a diff that widened the guard, itself
+      a test, never surfaced the item that says not to widen it.
 
   - id: new-route-applies-sibling-access-rules
     title: A new route or public read applies the access rules of its siblings

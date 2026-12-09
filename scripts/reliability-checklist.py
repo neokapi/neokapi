@@ -674,6 +674,21 @@ FIXTURES = [
         "reject": ["context-log-writes-go-through-admission"],
     },
     {
+        "name": "a ship gate verdict is not a context log write",
+        "files": {"bowrain/server/shipstate.go": [
+            "\tv := store.ShipGateVerdict{Gate: gate}",
+        ]},
+        "expect": [],
+        "reject": ["context-log-writes-go-through-admission"],
+    },
+    {
+        "name": "the context log guard widened",
+        "files": {"bowrain/admission/writers_guard_test.go": [
+            "\tstoreDirs     = []string{\"store\", \"store/sqlitestore\", \"server\"}",
+        ]},
+        "expect": ["context-log-guard-keeps-its-scope"],
+    },
+    {
         "name": "proxy trust widened",
         "files": {"bowrain/server/server.go": [
             "\topts = append(opts, echo.TrustIPRange(ipNet))",
