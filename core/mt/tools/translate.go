@@ -31,11 +31,11 @@ type MTTranslateTool struct {
 	// session overlay cache re-translates after a provider/locale change instead
 	// of serving a stale cached target. See tool.OverlayConfigFingerprint.
 	configFP string
-	// Governing context, resolved once at construction and stamped onto every
-	// target's Origin so an MT target records what governed it. See mtOrigin.
-	profileID      string
-	profileVersion string
-	contextFP      string
+	// stamps is the governing context stamped onto every target's Origin so an
+	// MT target records what governed it, per block: a block a recipe selector
+	// places at a point of its own is stamped under that point's governance.
+	// See mtOrigin.
+	stamps *coreprofile.PlacedStamps
 	// feedback is the review feedback per unit key. A machine translation
 	// engine takes no instructions, so none of it is sent: a unit's draft is
 	// stamped with it (tool.FeedbackFingerprint), so a rejection of another
@@ -66,7 +66,7 @@ func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 	if fb.Held {
 		return stored.ReusableFor(blockstore.AsReadSourceText(b), stored.Config, stored.ContextFingerprint())
 	}
-	return stored.ReusableFor(blockstore.AsReadSourceText(b), blockstore.ReuseConfig(t.configFP, b), tool.FeedbackFingerprint(t.contextFP, fb))
+	return stored.ReusableFor(blockstore.AsReadSourceText(b), blockstore.ReuseConfig(t.configFP, b), tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(b)).ContextFP, fb))
 }
 
 // MTTranslateConfig holds configuration for the MT translate tool.
@@ -121,6 +121,10 @@ type MTTranslateConfig struct {
 	// resolved for the target language, so a changed limit makes the target
 	// stale.
 	Constraints constraint.Constraint `json:"constraints,omitzero" schema:"-"`
+	// Placements are the points a recipe selector places some of the file's
+	// blocks at. A block placed at one is stamped under that point's
+	// governance (coreprofile.PlacedAt).
+	Placements []coreprofile.Placement `json:"-" schema:"-"`
 	// ReviewFeedback is each unit's earlier rejected drafts. Only a host
 	// grants it (tool.TakeReviewFeedback), and it is never sent to the engine.
 	ReviewFeedback tool.ReviewFeedbackGrant `json:"-" schema:"-"`
@@ -147,7 +151,8 @@ func NewMTTranslateTool(p mtprovider.MTProvider, cfg MTTranslateConfig) *MTTrans
 	// would spend provider calls to replace text people may have reviewed, and
 	// the staleness gate already redrafts when the governing context moves.
 	t.configFP = tool.OverlayConfigFingerprint("mt", string(p.Name()), string(cfg.SourceLocale), string(cfg.TargetLocale))
-	t.profileID, t.profileVersion, t.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
+	t.stamps = coreprofile.NewPlacedStamps(coreprofile.Governance{Profile: cfg.Profile, TermRules: cfg.TermRules, Constraints: cfg.Constraints},
+		cfg.Placements, string(cfg.TargetLocale))
 	// Translate: writes the target locale; source stays read-only.
 	t.Produce = t.translate
 	return t
@@ -191,7 +196,7 @@ func (t *MTTranslateTool) translate(v tool.VariantView) error {
 			return nil
 		}
 		v.SetTargetRuns(t.targetLocale, runs)
-		v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.mtOrigin(v.Context(), v.UnitKey()))
+		v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.mtOrigin(v.Context(), v.UnitKey(), constraint.BlockRef{Key: v.Name(), Props: v.Properties()}))
 		return nil
 	}
 
@@ -208,7 +213,7 @@ func (t *MTTranslateTool) translate(v tool.VariantView) error {
 		return nil
 	}
 	v.SetTargetText(t.targetLocale, resp.Translation)
-	v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.mtOrigin(v.Context(), v.UnitKey()))
+	v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.mtOrigin(v.Context(), v.UnitKey(), constraint.BlockRef{Key: v.Name(), Props: v.Properties()}))
 	return nil
 }
 
@@ -267,13 +272,14 @@ func (t *MTTranslateTool) translateSequence(ctx context.Context, seq []model.Run
 // context, but a later reader cannot recover it after the fact, the profile is
 // edited in place and the terminology carries no version, so it is stamped at
 // production time, the same governance half the AI and recycle producers record.
-func (t *MTTranslateTool) mtOrigin(ctx context.Context, key string) model.Origin {
+func (t *MTTranslateTool) mtOrigin(ctx context.Context, key string, b constraint.BlockRef) model.Origin {
+	st := t.stamps.For(b)
 	return model.Origin{
 		Kind:               model.OriginMT,
 		Engine:             string(t.provider.Name()),
-		Profile:            t.profileID,
-		ProfileVersion:     t.profileVersion,
-		ContextFingerprint: tool.FeedbackFingerprint(t.contextFP, t.feedback.ForBlock(ctx, key)),
+		Profile:            st.ProfileID,
+		ProfileVersion:     st.ProfileVersion,
+		ContextFingerprint: tool.FeedbackFingerprint(st.ContextFP, t.feedback.ForBlock(ctx, key)),
 	}
 }
 
@@ -338,7 +344,7 @@ func (t *MTTranslateTool) sessionHandleBlock(
 					} else {
 						v.SetTargetText(t.targetLocale, cached.TargetText())
 					}
-					v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.mtOrigin(ctx, block.UnitKey()))
+					v.StampTargetProvenance(t.targetLocale, model.TargetStatusDraft, t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block)))
 					return nil
 				})
 				if err != nil {
@@ -362,7 +368,7 @@ func (t *MTTranslateTool) sessionHandleBlock(
 			Provider: string(t.provider.Name()),
 			Config:   blockstore.ReuseConfig(t.configFP, block),
 			Source:   blockstore.BlockSourceStamp(block),
-			Origin:   blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey())),
+			Origin:   blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))),
 		})
 		if err != nil {
 			return fmt.Errorf("translate: encode overlay: %w", err)

@@ -494,9 +494,13 @@ on it. A block that several selectors match is held to all of their limits,
 so the smallest applies. The allowance per language and the format's own
 limits apply as they do at the item.
 
-`kapi check` honours a selector's channels. `kapi up` and the translation
-tools translate each file under the voice of the file's own point, and hold
-each block to its selector's limits.
+`kapi up` and the translation tools draft a placed block under the voice,
+terms and limits of the point it sits at, and record that point's context on
+the draft, so a later change to that voice makes the draft stale and leaves
+the rest of the file alone. A block placed at several channels is drafted
+under the voice of the item's own point, held to the smallest of the
+channels' limits, and to every term rule and kept span of each channel. `kapi check` reports the conflict between their
+voices, and you decide which wording serves them all.
 
 A block's kind is the content item's `kind`, else the content type a format
 records, else the first segment of the block's key when it names a kind the

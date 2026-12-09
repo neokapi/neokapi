@@ -207,8 +207,9 @@ func (s *reviewScope) blocksOf(ctx context.Context, u VerifyUnit) ([]*model.Bloc
 }
 
 // governing is the fingerprint of the context in force at a unit's
-// governance point for its locale (governingFingerprintFor).
-func (s *reviewScope) governing(ctx context.Context, u VerifyUnit) (string, error) {
+// governance point for its locale (governingFingerprintFor). A block a recipe
+// selector places at a point of its own is governed there.
+func (s *reviewScope) governing(ctx context.Context, u VerifyUnit, b *model.Block) (string, error) {
 	if s.fps == nil {
 		fps, err := s.app.projectContextFingerprints(ctx, s.projectPath, s.proj, s.root)
 		if err != nil {
@@ -216,7 +217,7 @@ func (s *reviewScope) governing(ctx context.Context, u VerifyUnit) (string, erro
 		}
 		s.fps = fps
 	}
-	g, err := s.fps.at(ctx, s.app.unitGovernancePoint(s.root, u), u.Locale)
+	g, err := s.fps.forBlock(ctx, s.app.unitGovernancePoint(s.root, u), u.Locale, b)
 	if err != nil {
 		return "", fmt.Errorf("resolve the governing context: %w", err)
 	}
@@ -348,7 +349,7 @@ func (a *App) applyReviewDecision(ctx context.Context, scope *reviewScope, ref R
 			// decision is the claim it supports (this answer stands under this
 			// context), and because for most delivered formats the record is
 			// the only carrier the answer has.
-			governing, gerr := scope.governing(ctx, u)
+			governing, gerr := scope.governing(ctx, u, b)
 			if gerr != nil {
 				return false, gerr
 			}

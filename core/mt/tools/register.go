@@ -45,6 +45,9 @@ func NewMTTranslateFromConfig(id mtprovider.ProviderID) registry.ToolConfigFacto
 			delete(config, "profile")
 		}
 
+		placements, _ := config[coreprofile.PlacementsConfigKey].([]coreprofile.Placement)
+		delete(config, coreprofile.PlacementsConfigKey)
+
 		feedback, err := tool.TakeReviewFeedback(config)
 		if err != nil {
 			return nil, fmt.Errorf("%s translate config: %w", id, err)
@@ -55,6 +58,7 @@ func NewMTTranslateFromConfig(id mtprovider.ProviderID) registry.ToolConfigFacto
 			return nil, fmt.Errorf("%s translate config: %w", id, err)
 		}
 		cfg.Profile = profile
+		cfg.Placements = placements
 		cfg.ReviewFeedback = feedback
 		cfg.ToolName = "translate"
 		if targetLang != "" {

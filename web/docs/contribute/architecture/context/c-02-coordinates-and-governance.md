@@ -203,12 +203,26 @@ selectors in. The check holds a placed block to each of its points, names
 the point on every finding, and reports `voice.points-conflict` when the
 points bind different voice profiles.
 
+The producers (translate by an AI or an MT engine, and recycle) draft and
+stamp a placed block under the governance of its point. The host injects
+each placement's voice profile, term rules, constraint and point into the
+step as `placements`, and `profile.PlacedAt` chooses per block: the file's
+own governance for a block no selector places, the placement's for a block
+one places, and for a block at several points the file's own voice and
+point, the strictest of the placements' constraints, and every term rule and
+keep_span rule in force at any of its points. The draft's origin names the
+voice it was drafted under. The staleness
+gate and a recorded decision recompute a block's context through the same
+function, so a draft is judged against the governance it was made under.
+The AI producer packs no batch across two points.
+
 :::note[Decided, not yet built]
 Render locations as a point source are not built: no connector reports
 where a string was seen in the running product. A connector that does
 records the location as a block property, and a selector's `signals:` place
-the block by it (#4244). Translation resolves a file's voice and terms at the file's
-point, so a block's own channels reach the check only. Tracked in #4053.
+the block by it (#4244). A hosted venue folds one governance fingerprint per
+document or collection and does not yet recompute a placed block's context.
+Tracked in #4251.
 :::
 
 ### Three levels: point, span facts, governance

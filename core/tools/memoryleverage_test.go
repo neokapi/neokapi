@@ -2,8 +2,10 @@ package tools_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/edit"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
@@ -22,6 +24,9 @@ import (
 type mockMemoryProvider struct {
 	exact    map[string]string        // source -> translation
 	cosmetic map[string]cosmeticMatch // source -> {translation, score}
+	// points records the point each source was looked up at.
+	mu     sync.Mutex
+	points map[string]string
 }
 
 // cosmeticMatch is an answer approved for a cosmetic edit of the source, and
@@ -36,6 +41,12 @@ func (m *mockMemoryProvider) Lookup(_ context.Context, req corememory.Request) (
 	if req.Block != nil {
 		key = model.FlattenRuns(req.Block.SourceRuns())
 	}
+	m.mu.Lock()
+	if m.points == nil {
+		m.points = map[string]string{}
+	}
+	m.points[key] = req.Point
+	m.mu.Unlock()
 	if key == "" {
 		return corememory.Match{}, false
 	}
@@ -944,4 +955,48 @@ func TestMemoryLeverageLookupsReceiveTheRunContext(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A block a recipe selector places at a point of its own is recycled from
+// that point and stamped under its governance; the rest of the file keeps the
+// file's point and stamp.
+func TestMemoryLeverageToolRecyclesAPlacedBlockAtItsPoint(t *testing.T) {
+	t.Parallel()
+	provider := &mockMemoryProvider{exact: map[string]string{"Home": "Hjem", "Body text": "Brødtekst"}}
+	mobile := profile.Governance{
+		Profile:     &profile.VoiceProfile{ID: "mobile", Name: "Mobile", Version: 2},
+		Constraints: constraint.Constraint{MaxChars: 10},
+		Point:       "app/mobile",
+	}
+	own := profile.Governance{Profile: &profile.VoiceProfile{ID: "desktop", Name: "Desktop", Version: 1}, Point: "app/desktop"}
+	cfg := &tools.MemoryLeverageConfig{
+		TargetLocale: model.LocaleFrench,
+		SourceLocale: model.LocaleEnglish,
+		FillTarget:   true,
+		Memory:       provider,
+		Profile:      own.Profile,
+		Point:        own.Point,
+		Placements:   []profile.Placement{{Rules: []constraint.BlockRule{{Keys: []string{"tabs.*"}}}, Governance: mobile}},
+	}
+	tl := tools.NewMemoryLeverageTool(cfg)
+
+	tab := model.NewBlock("tu1", "Home")
+	tab.Name = "tabs.home"
+	body := model.NewBlock("tu2", "Body text")
+	body.Name = "body"
+	for _, b := range []*model.Block{tab, body} {
+		processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: b})
+	}
+
+	assert.Equal(t, "app/mobile", provider.points["Home"], "the tab is recycled from its own point")
+	assert.Equal(t, "app/desktop", provider.points["Body text"])
+	stamp := func(b *model.Block) model.Origin {
+		tgt, ok := b.Edition(model.Variant(model.LocaleFrench))
+		require.True(t, ok)
+		return tgt.Origin
+	}
+	assert.Equal(t, "mobile", stamp(tab).Profile)
+	assert.Equal(t, profile.StampOf(mobile, string(model.LocaleFrench)).ContextFP, stamp(tab).ContextFingerprint)
+	assert.Equal(t, "desktop", stamp(body).Profile)
+	assert.Equal(t, profile.StampOf(own, string(model.LocaleFrench)).ContextFP, stamp(body).ContextFingerprint)
 }
