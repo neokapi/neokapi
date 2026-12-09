@@ -80,6 +80,38 @@ items:
       databases (found 2026-07-17). PR #2202 cost a CI cycle on an unregenerated
       golden.
 
+  - id: schema-golden-skips-without-its-database
+    title: The schema golden skips, and passes, without a bowrain_test database
+    owner_surface: stores
+    trigger:
+      paths:
+        - 'bowrain/migrations/**'
+        - 'bowrain/storage/migration_ledger.json'
+      added:
+        - '\b(CREATE TABLE|ALTER TABLE|ADD COLUMN|DROP COLUMN|RENAME COLUMN|CREATE (UNIQUE )?INDEX|DROP INDEX)\b'
+      added_in:
+        - 'bowrain/**/*.go'
+        - 'bowrain/**/*.sql'
+      exclude:
+        - '**/*_test.go'
+        - '**/testdata/**'
+    check: >-
+      TestBaselineSchemaMatchesGolden skips when it cannot reach its database,
+      and a skipped test reads as ok, so `make pre-push` and a local `go test`
+      exit 0 on a stale bowrain/migrations/testdata/schema.golden. CI's
+      Migration schema job has the database and fails. Create the database on
+      a PostgreSQL you run (for the verify stack, `docker exec
+      bowrain-verify-postgres-1 createdb -U bowrain bowrain_test`), or point
+      BOWRAIN_TEST_POSTGRES_URL at one. Then, from bowrain/, run `go test
+      -count=1 -tags "fts5,integration" ./migrations/ -run
+      TestBaselineSchemaMatchesGolden -v -update`, confirm the output says
+      PASS and not SKIP, and commit the golden diff.
+    incident: >-
+      PR #4218 (2026-12-09) added the voice_profile_renames table. The golden
+      test skipped locally ("database bowrain_test does not exist"), pre-push
+      passed, and CI's Migration schema job failed on the missing table. PR
+      #2202 cost a CI cycle the same way.
+
   - id: migration-runner-applies-only-higher-versions
     title: The migration runner applies only versions above the highest recorded
     owner_surface: stores
@@ -609,11 +641,16 @@ items:
       bowrain/apps/bowrain/frontend/bindings`, then commit the result. The
       desktop jobs skip on a pull request that touches only host/ or core/, and
       make pre-push does not run the bindings gate, so stale bindings reach main
-      red. A doc comment on a bound field is a bindings change too.
+      red. A doc comment on a bound field is a bindings change too. For Kapi
+      Desktop alone, `make kapi-desktop-bindings` then `make
+      check-kapi-desktop-bindings` is the same gate CI runs; commit before the
+      check, which compares against the committed tree.
     incident: >-
       PR #2559 (2026-09-08): a doc comment on a bound field failed the desktop
       jobs. Host- and core-only pull requests have merged green and turned main
-      red on the bindings gate more than once (ci.yml path filters).
+      red on the bindings gate more than once (ci.yml path filters). PR #4217
+      (2026-12-09) added a field to host.RulesFilesResult; pre-push passed and
+      the Desktop bindings job failed.
 
   - id: plugins-dir-variable
     title: Plugin discovery reads KAPI_PLUGINS_DIR
