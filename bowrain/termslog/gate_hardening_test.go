@@ -82,9 +82,6 @@ func TestMaterialize_ARowNoAdmittedOperationAccountsForIsDropped(t *testing.T) {
 	n := segments(t, cs)
 
 	rec := tb.RecorderOf().(*termslog.Log)
-	projected, err := rec.Projected(ctx, tb)
-	require.NoError(t, err)
-	require.True(t, projected)
 	for range 2 {
 		require.NoError(t, rec.MaterializeStore(ctx, tb))
 		assert.Equal(t, map[string][2]string{"c-quay": {"approved", "workspace"}}, rows(t, tb),

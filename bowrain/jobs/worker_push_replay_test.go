@@ -9,6 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -40,16 +43,20 @@ func TestPushParts_ARedeliveredJobAppliesOnce(t *testing.T) {
 	real := e.deps.JobStore
 	e.deps.JobStore = &failCompletionOnce{JobStore: real}
 
-	// Two concepts the push relates, already in the workspace.
-	tb := e.termsStore(t)
+	// Two concepts the push relates, already in the workspace: recorded in
+	// the bound project's log by a person who manages terms.
+	_, err := e.cs.BindContextKey(ctx, partsProject, "prj_parts")
+	require.NoError(t, err)
+	manager := principal.Principal{Kind: principal.Person, UserID: "user-1", ProjectID: partsProject, Project: platauth.PermAll, Workspace: platauth.PermAll}
+	tb := e.termsStore(t).WithRecorder(&termslog.Log{WorkspaceID: partsWorkspace, Content: e.cs})
 	for _, id := range []string{"c-a", "c-b"} {
-		require.NoError(t, tb.AddConcept(ctx, terms.Concept{ID: id, Terms: []terms.Term{{Text: id, Locale: "en", Status: model.TermApproved}}}))
+		require.NoError(t, tb.AddConcept(termslog.WithWriter(principal.WithContext(ctx, manager), manager.Pusher()), terms.Concept{ID: id, Terms: []terms.Term{{Text: id, Locale: "en", Status: model.TermApproved}}}))
 	}
 	edits := partsTerms(t, true)
 	edits.RelationAdds = []apiclient.RelationEdit{{SourceID: "c-a", Relation: apiclient.AddRelationParams{TargetID: "c-b", RelationType: "RELATED"}}}
 	parts := map[string]any{"terms": edits, "terms_author": "user-1"}
 
-	err := e.push(t, "job-replay", parts)
+	err = e.push(t, "job-replay", parts)
 	require.ErrorContains(t, err, "mark sync push job completed", "the first run committed and could not record completion")
 
 	// The queue redelivers the job.

@@ -7,6 +7,7 @@ import {
 } from "./helpers/api-client";
 
 const BASE_URL = process.env.BOWRAIN_URL || "http://localhost:8080";
+const API = `${BASE_URL}/api/v1`;
 
 /** Inject the auth token as an HttpOnly cookie via Playwright's cookie API. */
 async function injectAuthCookie(page: Page, authToken: string) {
@@ -104,5 +105,66 @@ test.describe("Blank-workspace onboarding", () => {
     const clipboard = await page.evaluate(() => navigator.clipboard.readText());
     expect(clipboard).toContain("Install the kapi skill");
     expect(clipboard).toContain("the Blank Inc. workspace");
+  });
+});
+
+/**
+ * A workspace with no project holds no log for a voice profile or a term to be
+ * recorded in, so approving a hosted scan there creates the first project.
+ * It runs in a workspace of its own, made fresh on each run, so the blank
+ * workspace above stays blank.
+ */
+test.describe("Scan approval in an empty workspace", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("approving creates the first project and the candidates land", async ({ page }) => {
+    // The scan crosses the worker and the demo provider; give it headroom
+    // without sleeping.
+    test.setTimeout(180_000);
+    await waitForServer();
+    const authToken = await authenticate();
+    const ws = await getOrCreateWorkspace(authToken, "Fresh Scan Inc.", `fresh-scan-${Date.now()}`);
+
+    await injectAuthCookie(page, authToken);
+    await page.goto(`/${ws.slug}/context/scan`);
+    await expect(page.getByTestId("context-scan-input")).toBeVisible({ timeout: 15000 });
+    await page
+      .getByTestId("context-scan-input")
+      .fill(
+        "We're building Harbour for teams that care about voice. " +
+          "Harbour keeps your copy plain. With Harbour, we ship and we don't shout.",
+      );
+    await page.getByTestId("context-scan-start").click();
+    await expect(page).toHaveURL(/\/context\/scan\/[^/]+$/, { timeout: 15000 });
+
+    const review = page.getByTestId("context-scan-review");
+    await expect(review).toBeVisible({ timeout: 90000 });
+    await expect(page.getByTestId("context-scan-first-project")).toBeVisible();
+    await expect(
+      page.getByTestId("context-scan-term-row").filter({ hasText: "Harbour" }).first(),
+    ).toBeVisible();
+
+    const approved = page.waitForResponse(
+      (r) => r.url().includes("/approve") && r.request().method() === "POST",
+    );
+    await page.getByTestId("context-scan-approve").click();
+    const resp = await approved;
+    expect(resp.status(), await resp.text()).toBe(200);
+    const body = (await resp.json()) as { project_created?: { id: string; name: string } };
+    expect(body.project_created?.name).toBe("Fresh Scan Inc.");
+    await expect(page).toHaveURL(/\/context\/voice\/[^/]+$/, { timeout: 30000 });
+
+    const projects = (await (
+      await fetch(`${API}/${ws.slug}/projects`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      })
+    ).json()) as Array<{ id: string }>;
+    expect(projects.map((p) => p.id)).toEqual([body.project_created?.id]);
+
+    const concepts = await fetch(`${API}/${ws.slug}/concepts`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    expect(concepts.ok).toBe(true);
+    expect(JSON.stringify(await concepts.json())).toContain("Harbour");
   });
 });

@@ -202,13 +202,8 @@ type workspaceVoiceLedger struct {
 
 var _ voicewrite.Projection = (*workspaceVoiceLedger)(nil)
 
-// Projected implements voicewrite.Projection.
-func (l *workspaceVoiceLedger) Projected(ctx context.Context) (bool, error) {
-	if l.log == nil || l.voice == nil {
-		return false, nil
-	}
-	return l.log.Projected(ctx, l.voice.Runner())
-}
+// ReadModel implements voicewrite.Projection.
+func (l *workspaceVoiceLedger) ReadModel() bool { return l.log != nil && l.voice != nil }
 
 // Lock implements voicewrite.Projection.
 func (l *workspaceVoiceLedger) Lock(ctx context.Context) error { return l.voice.Lock(ctx) }

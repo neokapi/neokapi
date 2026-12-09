@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -615,25 +616,31 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 		TargetLanguages:       locales,
 		WorkspaceID:           workspaceID,
 	}
-	if err := s.Services.Project.CreateProject(ctx, p); err != nil {
+	userID, _ := c.Get("user_id").(string)
+	if err := s.createProject(ctx, userID, p); err != nil {
 		return serverErr(c, err)
 	}
-	// The creator becomes a review-capable project member so governed review has
-	// someone to assign to (and the creator sees pending review on their
-	// dashboard). Best-effort; never blocks creation.
-	userID, _ := c.Get("user_id").(string)
+	return c.JSON(http.StatusCreated, p)
+}
+
+// createProject creates p in its workspace with what every new project gets:
+// the creator as a review-capable member, so governed review has someone to
+// assign to, the default collection and the main stream. Those three are
+// best-effort and never block creation.
+func (s *Server) createProject(ctx context.Context, userID string, p *store.Project) error {
+	if err := s.Services.Project.CreateProject(ctx, p); err != nil {
+		return err
+	}
 	if userID != "" {
-		s.addProjectCreatorMembership(ctx, workspaceID, p.ID, userID)
+		s.addProjectCreatorMembership(ctx, p.WorkspaceID, p.ID, userID)
 	}
 	if s.ContentStore != nil {
 		_ = EnsureDefaultCollection(ctx, s.ContentStore, p.ID)
 		_ = EnsureMainStream(ctx, s.ContentStore, p.ID)
 	}
-
-	props := analytics.Props(workspaceID, p.ID)
+	props := analytics.Props(p.WorkspaceID, p.ID)
 	props["source_language"] = string(p.DefaultSourceLanguage)
 	props["target_count"] = len(p.TargetLanguages)
 	s.trackEvent(userID, analytics.EventProjectCreated, props)
-
-	return c.JSON(http.StatusCreated, p)
+	return nil
 }

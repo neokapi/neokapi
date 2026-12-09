@@ -66,13 +66,8 @@ func (l *pushVoiceLedger) bindProjection(st PushStores, workspaceID string) {
 	l.voice = vs.InWorkspace(workspaceID)
 }
 
-// Projected implements voicewrite.Projection.
-func (l *pushVoiceLedger) Projected(ctx context.Context) (bool, error) {
-	if l.log == nil {
-		return false, nil
-	}
-	return l.log.Projected(ctx, l.voice.Runner())
-}
+// ReadModel implements voicewrite.Projection.
+func (l *pushVoiceLedger) ReadModel() bool { return l.log != nil && l.voice != nil }
 
 // Lock implements voicewrite.Projection.
 func (l *pushVoiceLedger) Lock(ctx context.Context) error { return l.voice.Lock(ctx) }
@@ -85,9 +80,8 @@ func (l *pushVoiceLedger) Materialize(ctx context.Context) error {
 // materialize brings the workspace's voice rows to its logs once the push's
 // own ledger objects are stored, when they are a read model of the logs.
 func (l *pushVoiceLedger) materialize(ctx context.Context) error {
-	projected, err := l.Projected(ctx)
-	if err != nil || !projected {
-		return err
+	if !l.ReadModel() {
+		return nil
 	}
 	if err := l.Lock(ctx); err != nil {
 		return err

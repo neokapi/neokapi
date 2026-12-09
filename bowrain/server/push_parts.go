@@ -93,11 +93,8 @@ func (s *Server) acceptPushTerms(c *echo.Context, m *pushCommitManifest) (bool, 
 // projects' logs fold to, so admission judges each write and a suggestion
 // can wait in the logs.
 func (s *Server) termsProjected(ctx context.Context, wsSlug string) (bool, error) {
-	tb, rec, ok, err := s.workspaceTermsLog(ctx, wsSlug)
-	if err != nil || !ok {
-		return false, err
-	}
-	return rec.Projected(ctx, tb)
+	_, _, ok, err := s.workspaceTermsLog(ctx, wsSlug)
+	return ok, err
 }
 
 // requireTermsLanding checks a push's terminology edits where they land, for

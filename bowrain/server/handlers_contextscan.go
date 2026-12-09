@@ -15,6 +15,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/contextscan"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/core/id"
@@ -300,6 +301,9 @@ type ContextScanApproveResponse struct {
 	// a change-set of its own, and ChangeSetIDs names those change-sets.
 	ConceptsProposed int      `json:"concepts_proposed,omitempty"`
 	ChangeSetIDs     []string `json:"change_set_ids,omitempty"`
+	// ProjectCreated is the project the approval created to record the
+	// profile and the terms in, set only when the workspace held none.
+	ProjectCreated *store.Project `json:"project_created,omitempty"`
 }
 
 // HandleApproveContextScan applies a reviewed context scan in one request: the
@@ -381,15 +385,20 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	actor, _ := c.Get("user_id").(string)
+	created, err := s.firstProjectForScan(c, wsID, actor, defaultLocale)
+	if err != nil {
+		return err
+	}
 	upsert, err := s.upsertVoiceProfile(ctx, wsID, requestActorOf(c), req.Profile, "superseded by a brand-scan approval", "approved from a context scan")
 	if err != nil {
 		return s.refuseVoiceWrite(c, err)
 	}
 
 	resp := ContextScanApproveResponse{
-		Profile:       upsert.Response,
-		ProfileAction: upsert.Action,
-		ConceptIDs:    []string{},
+		Profile:        upsert.Response,
+		ProfileAction:  upsert.Action,
+		ConceptIDs:     []string{},
+		ProjectCreated: created,
 	}
 	for i, term := range approved {
 		existingID, err := findConceptByTerm(ctx, tb, term)
@@ -434,6 +443,51 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		})
 	}
 	return c.JSON(http.StatusOK, resp)
+}
+
+// firstProjectForScan creates the workspace's first project when an approval
+// reaches a workspace that holds none. A workspace's profiles and terms are
+// what its projects' logs fold to, so without a project the approval would
+// have no log to be recorded in. It returns nil when the workspace already
+// holds a project.
+//
+// Creating a project is a member-level act that needs PermManageFiles
+// (HandleCreateWorkspaceProject), and approving a scan needs only
+// PermManageVoice, so the approval checks the creator's authority too and
+// refuses rather than creating a project the caller could not have created.
+// Two approvals racing in an empty workspace may each create a project; both
+// writes then land in both logs.
+func (s *Server) firstProjectForScan(c *echo.Context, wsID, userID string, locale model.LocaleID) (*store.Project, error) {
+	if s.Services == nil {
+		return nil, apiErr(c, http.StatusServiceUnavailable, "store not configured")
+	}
+	ctx := c.Request().Context()
+	all, err := s.Services.Project.ListProjects(ctx)
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	for _, p := range all {
+		if p.WorkspaceID == wsID {
+			return nil, nil
+		}
+	}
+	if err := s.requireRole(c, platauth.RoleOwner, platauth.RoleAdmin, platauth.RoleMember); err != nil {
+		return nil, err
+	}
+	if err := s.requirePermission(c, platauth.PermManageFiles); err != nil {
+		return nil, err
+	}
+	name := "Default project"
+	if s.AuthStore != nil {
+		if ws, err := s.AuthStore.GetWorkspace(ctx, wsID); err == nil && ws != nil && strings.TrimSpace(ws.Name) != "" {
+			name = strings.TrimSpace(ws.Name)
+		}
+	}
+	p := &store.Project{Name: name, DefaultSourceLanguage: locale, WorkspaceID: wsID}
+	if err := s.createProject(ctx, userID, p); err != nil {
+		return nil, serverErr(c, err)
+	}
+	return p, nil
 }
 
 // partialApproval reports an approval that stopped part-way, naming what did
