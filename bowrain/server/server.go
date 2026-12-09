@@ -985,6 +985,7 @@ func NewServer(cfg Config) *Server {
 	// A landed push can make the project's term scan due, so the server
 	// starts it rather than waiting for someone to ask.
 	s.subscribeTermScanOnPush()
+	s.subscribeReachOnPush()
 	// A run that drafted translations is followed by the review plan's
 	// settle pass, when the policy in force leaves them to the checks.
 	s.subscribeSettleAfterRun()

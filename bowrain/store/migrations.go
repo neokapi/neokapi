@@ -2335,4 +2335,28 @@ var Migrations = []storage.Migration{
 				ALTER COLUMN item_name TYPE TEXT COLLATE "C";
 		`,
 	},
+	{
+		Version:     77,
+		Description: "the reach of a project's context items",
+		SQL: `
+			-- How many blocks of a stream use each context item's words, as
+			-- counted after the last push and at a session start. The review
+			-- deck ranks by it, and counting it on every session start ran a
+			-- scan of the stream per card. words_digest names the words
+			-- counted, so an item whose words changed is counted again.
+			-- Derived state: never part of a concept, the context log or a
+			-- pushed file.
+			CREATE TABLE IF NOT EXISTS context_reach (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream       TEXT NOT NULL,
+				item_kind    TEXT NOT NULL,
+				item_profile TEXT NOT NULL DEFAULT '',
+				item_id      TEXT NOT NULL,
+				words_digest TEXT NOT NULL,
+				blocks       INTEGER NOT NULL,
+				counted_at   TIMESTAMPTZ NOT NULL,
+				PRIMARY KEY (project_id, stream, item_kind, item_profile, item_id)
+			);
+		`,
+	},
 }

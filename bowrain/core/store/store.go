@@ -157,6 +157,12 @@ type BlockStore interface {
 	// the counts describe the whole matching set, and so is Status, which is
 	// the histogram the call reports.
 	CountBlocks(ctx context.Context, query BlockQuery) (BlockCounts, error)
+	// CountBlocksEach counts, for each word list, the blocks of a query whose
+	// source text contains one of its words, matched as TextAny matches, in
+	// one aggregate: the count at i is the Total CountBlocks would answer with
+	// TextAny set to words[i]. The query's own TextAny is ignored. An empty
+	// list counts zero.
+	CountBlocksEach(ctx context.Context, query BlockQuery, words [][]string) ([]int, error)
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// CountItemBlocks answers each item's block count and the source words
 	// of its translatable blocks, keyed by item name, in one aggregate. It

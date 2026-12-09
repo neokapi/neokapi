@@ -309,6 +309,11 @@
       "identity": "5a3b1774ae3db5aaa4265acf545a5b8e",
       "names": ["the claim token and the server mark a context object was written with"]
     },
+    "54": {
+      "description": "the reach of a project's context items",
+      "identity": "bd93ddaf5facf05402550f653c4464a8",
+      "names": ["the reach of a project's context items"]
+    },
     "6": {
       "description": "convergence run loop-observability columns (stall_reason, stage, activity)",
       "identity": "bd4d529a53d9684a37f615b6158ca7c0",
@@ -592,6 +597,11 @@
       "description": "block ids and item names compare byte by byte",
       "identity": "adf59eb62dd2d8584e04fbc78f3fe280",
       "names": ["block ids and item names compare byte by byte"]
+    },
+    "77": {
+      "description": "the reach of a project's context items",
+      "identity": "3987f146c99950888538048c31b28124",
+      "names": ["the reach of a project's context items"]
     }
   },
   "tb_schema_migrations": {
