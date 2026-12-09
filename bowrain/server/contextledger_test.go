@@ -204,6 +204,13 @@ func (d *desktop) pullFrom(t *testing.T, r workspace.Remote) workspace.PullRepor
 type nopApplier struct{}
 
 func (nopApplier) Apply(context.Context, bool) error { return nil }
+
+// Judged names the kinds a governing remote judges, as the projector's
+// syncer does.
+func (nopApplier) Judged(kind string) bool {
+	rule, err := contextop.RuleOf(kind)
+	return err == nil && rule.Judged()
+}
 func (nopApplier) Checkpoint(context.Context, []string) ([]byte, string, error) {
 	return nil, "", errors.New("no checkpoints")
 }

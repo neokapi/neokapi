@@ -292,8 +292,8 @@ func (a *App) DescribeChangesJSON(ctx context.Context, origin string, request, o
 }
 
 // decodeCallOptions reads a call's options. Empty input is no options. Only
-// an apply names an actor, and only a person or an agent: a tool sends the
-// changes of a flow, through the flow.
+// an apply names an actor: a person, an agent or a tool. Admission keeps an
+// agent's or a tool's governed edit, such as a term, as a suggestion.
 func decodeCallOptions(raw []byte, actor bool) (ChangeCallOptions, *change.Error) {
 	var opts ChangeCallOptions
 	if len(bytes.TrimSpace(raw)) == 0 {
@@ -309,11 +309,11 @@ func decodeCallOptions(raw []byte, actor bool) (ChangeCallOptions, *change.Error
 		return opts, &change.Error{Code: change.CodeInvalid, Pointer: "/actor", Message: "only an apply names an actor; a read and a description change nothing"}
 	}
 	switch opts.Actor.Kind {
-	case change.ActorPerson, change.ActorAgent:
+	case change.ActorPerson, change.ActorAgent, change.ActorTool:
 		return opts, nil
 	}
 	return opts, &change.Error{Code: change.CodeInvalid, Pointer: "/actor/kind",
-		Message: fmt.Sprintf("the actor is %q or %q, not %q", change.ActorPerson, change.ActorAgent, opts.Actor.Kind)}
+		Message: fmt.Sprintf("the actor is %q, %q or %q, not %q", change.ActorPerson, change.ActorAgent, change.ActorTool, opts.Actor.Kind)}
 }
 
 // decodeCallJSON decodes one JSON object into v strictly: a field v does not
