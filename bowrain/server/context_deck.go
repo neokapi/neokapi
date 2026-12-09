@@ -65,9 +65,13 @@ type contextDeckCard struct {
 	// scan's system writes alone put the concept (scanWork).
 	scanConcept    string
 	scanRequesters []string
-	Item           contextop.ItemRef `json:"item"`
-	Kind           string            `json:"kind"`
-	Revision       string            `json:"revision"`
+	// selfReview reports that the reader directed the agent or tool work
+	// the card shows, so their keep is a self-review the audit log records
+	// (recordSelfReview).
+	selfReview bool
+	Item       contextop.ItemRef `json:"item"`
+	Kind       string            `json:"kind"`
+	Revision   string            `json:"revision"`
 	// BaseRevision is a concept card's terms-store revision, which a
 	// decision that writes the concept sends back and acts at.
 	BaseRevision string `json:"base_revision,omitempty"`
@@ -393,6 +397,7 @@ func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, re
 	// started on its own too: nobody can keep its candidates on its behalf.
 	// A scan a member requested is directed by that member (scanWork).
 	undirected := author.AgentAuthored && len(author.directedBy) == 0 && !rv.solo
+	card.selfReview = author.AgentAuthored && rv.userID != "" && slices.Contains(author.directedBy, rv.userID)
 	switch {
 	case undirected && rv.sod == platauth.SoDBlock:
 		// No keep basis: the check fails closed (keep_refused

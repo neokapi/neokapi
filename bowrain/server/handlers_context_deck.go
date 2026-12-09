@@ -15,6 +15,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -463,8 +464,38 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	if outcome == deckOutcomeKept && keepEdits(plan) && card.decides {
 		s.attestEdited(c, st, card, req.Note)
 	}
+	if req.Action == deckActionKeep {
+		s.recordSelfReview(c, src, rv, card)
+	}
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
 }
+
+// recordSelfReview records, under every separation-of-duties policy, a keep
+// by the member who directed the agent or tool work it keeps. The keep is
+// allowed, and the event keeps it visible: co-authorship is the pushing
+// client's declaration, so the audit log is where a self-review of it is
+// traced.
+func (s *Server) recordSelfReview(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) {
+	if !card.selfReview {
+		return
+	}
+	s.emitAudit(c, auditEvent{
+		Type:         platev.EventType(eventContextSelfReview),
+		ProjectID:    src.project.ID,
+		ResourceType: "context_item",
+		ResourceID:   string(card.Item.Kind) + ":" + card.Item.ID,
+		Effect:       "allow",
+		Data: map[string]string{
+			"actor": rv.userID, "item_kind": string(card.Item.Kind), "item": card.Item.ID,
+			"revision": card.Revision, "basis": string(card.Basis), "mode": string(rv.sod),
+			"author": card.Author.Name, "author_kind": card.Author.Kind,
+		},
+	})
+}
+
+// eventContextSelfReview is the audit event of a self-review
+// (recordSelfReview).
+const eventContextSelfReview = "context.self_review"
 
 // sodMode is the workspace's separation-of-duties policy: off on a server
 // with no auth store, or for a workspace that stores no mode. A policy the

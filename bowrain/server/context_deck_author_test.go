@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -547,6 +548,62 @@ func TestContextDeckCardJudge_KeepRefused(t *testing.T) {
 			if tt.author.AgentAuthored && tt.author.importer == nil && tt.want == "" && tt.bound {
 				assert.Equal(t, contextop.BasisAgentAuthored, card.Basis, "agent work is kept on the agent_authored basis")
 			}
+		})
+	}
+}
+
+// The member who directed an agent keeps its work under every policy, and
+// each such keep is a self-review the audit log records, with the policy it
+// was made under. Another member's keep of the same kind of work records
+// none.
+func TestContextDeck_DirectorsKeepIsAudited(t *testing.T) {
+	for _, mode := range []platauth.SoDMode{platauth.SoDOff, platauth.SoDWarn, platauth.SoDBlock} {
+		t.Run(string(mode), func(t *testing.T) {
+			env := newMatrixEnv(t, backendPostgres)
+			f := env.fixture(t)
+			require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", mode))
+			snapshot, stop := collectEvents(t, env.s)
+			defer stop()
+
+			keep := func(p principalKind, ruleID string) {
+				t.Helper()
+				card := deckCardWhere(t, deckAs(t, env, f, p), func(c contextDeckCard) bool { return c.Item.ID == ruleID })
+				require.Contains(t, card.Actions, deckActionKeep)
+				status, raw := keepAs(t, env, f, p, card)
+				require.Equal(t, http.StatusOK, status, raw)
+			}
+			selfReviews := func() []platev.Event {
+				var out []platev.Event
+				for _, ev := range snapshot() {
+					if ev.Type == platev.EventType(eventContextSelfReview) {
+						out = append(out, ev)
+					}
+				}
+				return out
+			}
+
+			peerRule := env.pushAgentRuleSuggestion(t, f, f.A, f.KeyA)
+			keep(pAdmin, peerRule)
+			ownRule := env.pushAgentRuleSuggestion(t, f, f.A, f.KeyA)
+			rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck", env.owner, nil)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var deck contextDeckResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &deck))
+			card := deckCardWhere(t, deck, func(c contextDeckCard) bool { return c.Item.ID == ownRule })
+			require.Contains(t, card.Actions, deckActionKeep, "the director keeps their agent's work")
+			rec = serve(t, env.s, http.MethodPost, "/api/v1/test/"+f.A+"/context/deck/decide", env.owner,
+				contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: deckActionKeep})
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+			require.Eventually(t, func() bool { return len(selfReviews()) > 0 }, 2*time.Second, 20*time.Millisecond)
+			got := selfReviews()
+			require.Len(t, got, 1, "only the director's keep is a self-review")
+			assert.Equal(t, matrixOwner, got[0].Data["actor"])
+			assert.Equal(t, ownRule, got[0].Data["item"])
+			assert.Equal(t, string(mode), got[0].Data["mode"])
+			assert.Equal(t, string(contextop.BasisAgentAuthored), got[0].Data["basis"])
+			assert.Equal(t, "allow", got[0].Effect)
+			assert.Equal(t, f.A, got[0].ProjectID)
 		})
 	}
 }

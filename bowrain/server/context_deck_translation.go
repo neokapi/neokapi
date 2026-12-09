@@ -217,6 +217,7 @@ func (s *Server) decideTermTranslation(c *echo.Context, src deckSource, rv deckR
 		}
 	}
 	s.expandFormsAfterKeep(c, src, concept, loc)
+	s.recordSelfReview(c, src, rv, card)
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeKept})
 }
 
