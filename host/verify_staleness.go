@@ -6,6 +6,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -97,10 +98,6 @@ func (a *App) verifyStaleness(cmd Command, proj *project.KapiProject, root strin
 			return gate, false, berr
 		}
 		point := a.unitGovernancePoint(root, u)
-		want, ferr := current.at(ctx, point, u.Locale)
-		if ferr != nil {
-			return gate, false, ferr
-		}
 
 		scope := stalenessScope{unit: u}
 		document := docs.Scope(root, u.SourcePath)
@@ -128,6 +125,12 @@ func (a *App) verifyStaleness(cmd Command, proj *project.KapiProject, root strin
 				// gate's question, and answering it twice in two vocabularies
 				// is how two gates come to disagree.
 				continue
+			}
+			// A block a recipe selector places at a point of its own was
+			// drafted under that point's context.
+			want, ferr := current.forBlock(ctx, point, u.Locale, b)
+			if ferr != nil {
+				return gate, false, ferr
 			}
 			unitFeedback := feedback[tool.FeedbackUnitKey(rel, blockKey(b))]
 			if unitFeedback.Held {
@@ -285,7 +288,10 @@ type contextFingerprints struct {
 	root    string
 	store   coreprofile.Store
 	release func()
-	cache   map[[3]string]governingContext
+	cache   map[[4]string]governingContext
+	// placements memoizes, per file point, the points its content item's
+	// selectors place blocks at (blockPlacements).
+	placements map[placementsKey]filePlacements
 	// source is the language the project's content is written in, which the
 	// term rules are derived from. Empty is the App's (SourceLocale).
 	source string
@@ -299,7 +305,7 @@ func newContextFingerprints(a *App, cmd Command, proj *project.KapiProject, root
 	}
 	return &contextFingerprints{
 		app: a, cmd: cmd, proj: proj, root: root, store: store, release: release,
-		cache: map[[3]string]governingContext{},
+		cache: map[[4]string]governingContext{},
 	}, nil
 }
 
@@ -311,15 +317,131 @@ func (c *contextFingerprints) close() {
 	}
 }
 
+// governanceAt is the governance at the point marker names: the file's own
+// for the empty marker, else the placement's.
+func (fp filePlacements) governanceAt(marker string) coreprofile.Governance {
+	for _, p := range fp.placements {
+		if p.Point == marker {
+			return p.Governance
+		}
+	}
+	return fp.own
+}
+
+// filePlacements is a file's placements as the gate reads them: the
+// file's own governance and each placement's, with the point each names
+// under the marker PlacedAt hands back in Governance.Point.
+type filePlacements struct {
+	own        coreprofile.Governance
+	placements []coreprofile.Placement
+	points     map[string]project.GovernancePoint
+}
+
+// placementsKey names a file's placements for one locale: the term rules
+// at each point are resolved per locale.
+type placementsKey struct {
+	point  project.GovernancePoint
+	locale string
+}
+
+// blockPlacements resolves the placements of the file at point for the
+// locale, once per pair: the constraint and the term rules at the file's
+// point and at each placement, which are what PlacedAt combines. A run outside
+// a project, or a file whose content item places nothing, has none.
+func (c *contextFingerprints) blockPlacements(point project.GovernancePoint, locale string) (filePlacements, error) {
+	key := placementsKey{point, locale}
+	if fp, ok := c.placements[key]; ok {
+		return fp, nil
+	}
+	var fp filePlacements
+	if c.proj != nil {
+		if places := c.proj.BlockPlacements(point); len(places) > 0 {
+			governance := func(at project.GovernancePoint, marker string) (coreprofile.Governance, error) {
+				rc, err := c.proj.ResolveGovernanceFor(at)
+				if err != nil {
+					return coreprofile.Governance{}, err
+				}
+				rules, err := c.app.resolveTermRulesIn(c.cmd, c.proj, c.root, c.sourceLocale(), locale, at)
+				if err != nil {
+					return coreprofile.Governance{}, err
+				}
+				return coreprofile.Governance{Constraints: rc.Constraints, TermRules: rules, Point: marker}, nil
+			}
+			var err error
+			if fp.own, err = governance(point, ""); err != nil {
+				return filePlacements{}, err
+			}
+			fp.points = map[string]project.GovernancePoint{"": point}
+			for _, place := range places {
+				at := place.At(point)
+				g, err := governance(at, place.Channel)
+				if err != nil {
+					return filePlacements{}, err
+				}
+				fp.points[place.Channel] = at
+				fp.placements = append(fp.placements, coreprofile.Placement{Rules: place.Rules, Governance: g})
+			}
+		}
+	}
+	if c.placements == nil {
+		c.placements = map[placementsKey]filePlacements{}
+	}
+	c.placements[key] = fp
+	return fp, nil
+}
+
+// sourceLocale is the language the term rules are derived from.
+func (c *contextFingerprints) sourceLocale() string {
+	if c.source != "" {
+		return c.source
+	}
+	return c.app.SourceLocale()
+}
+
+// forBlock resolves the context a block's target was produced under: the
+// context at the file's point, or for a block a recipe selector places
+// elsewhere the context the producers drafted it under (coreprofile.PlacedAt):
+// the voice of the point PlacedAt names, with the constraint and the term
+// rules it combines.
+func (c *contextFingerprints) forBlock(ctx context.Context, point project.GovernancePoint, locale string, b *model.Block) (governingContext, error) {
+	fp, err := c.blockPlacements(point, locale)
+	if err != nil || len(fp.placements) == 0 {
+		if err != nil {
+			return governingContext{}, err
+		}
+		return c.at(ctx, point, locale)
+	}
+	g, placed := coreprofile.PlacedAt(fp.own, fp.placements, constraint.BlockOf(b))
+	if placed == "" {
+		return c.at(ctx, point, locale)
+	}
+	at := fp.points[g.Point]
+	key := [4]string{at.Collection, at.Path, at.Channel + "\x00" + placed, locale}
+	if gc, ok := c.cache[key]; ok {
+		return gc, nil
+	}
+	rc, err := c.proj.ResolveGovernanceFor(at)
+	if err != nil {
+		return governingContext{}, err
+	}
+	combined := *rc
+	combined.Constraints = g.Constraints
+	// The term rules PlacedAt combines past the ones at the point it names,
+	// in the order it combines them.
+	own := coreprofile.UnionTermRules(fp.governanceAt(g.Point).TermRules)
+	extra := coreprofile.UnionTermRules(own, g.TermRules)[len(own):]
+	gc, err := c.resolveWith(ctx, at, &combined, locale, extra)
+	if err != nil {
+		return governingContext{}, err
+	}
+	c.cache[key] = gc
+	return gc, nil
+}
+
 func (c *contextFingerprints) at(ctx context.Context, point project.GovernancePoint, locale string) (governingContext, error) {
-	key := [3]string{point.Collection, point.Path, locale}
+	key := [4]string{point.Collection, point.Path, point.Channel, locale}
 	if g, ok := c.cache[key]; ok {
 		return g, nil
-	}
-
-	source := c.source
-	if source == "" {
-		source = c.app.SourceLocale()
 	}
 	var rc *project.ResolvedGovernance
 	if c.proj != nil {
@@ -328,12 +450,23 @@ func (c *contextFingerprints) at(ctx context.Context, point project.GovernancePo
 			return governingContext{}, err
 		}
 	}
-	g, _, err := c.app.governingContextAt(ctx, c.cmd, c.proj, c.root, c.store, source, point, rc, locale, nil)
+	g, err := c.resolve(ctx, point, rc, locale)
 	if err != nil {
 		return governingContext{}, err
 	}
 	c.cache[key] = g
 	return g, nil
+}
+
+// resolve folds the context at point, governed by rc, for the locale.
+func (c *contextFingerprints) resolve(ctx context.Context, point project.GovernancePoint, rc *project.ResolvedGovernance, locale string) (governingContext, error) {
+	return c.resolveWith(ctx, point, rc, locale, nil)
+}
+
+// resolveWith is resolve with term rules in force past the point's own.
+func (c *contextFingerprints) resolveWith(ctx context.Context, point project.GovernancePoint, rc *project.ResolvedGovernance, locale string, extra []coreprofile.TermRule) (governingContext, error) {
+	g, _, err := c.app.governingContextAt(ctx, c.cmd, c.proj, c.root, c.store, c.sourceLocale(), point, rc, locale, extra)
+	return g, err
 }
 
 // sourceBlockCache reads each source file once for a run. Two locales of one

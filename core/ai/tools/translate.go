@@ -83,8 +83,16 @@ type AITranslateTool struct {
 	docEntries  []blockEntry
 	concurrency int
 	onProgress  func(aiprovider.ProgressEvent)
-	blockIndex  atomic.Int32
-	totalBlocks int
+	// run is the progress and outcome a run counts. A tool and the tools it
+	// drafts placed blocks with share one, so a run reports one count.
+	run *translateRun
+	// placements are the points a recipe selector places some of a file's
+	// blocks at (coreprofile.PlacedAt). A block placed elsewhere is drafted by
+	// a tool built for that point's governance (forBlock), from base.
+	placements []coreprofile.Placement
+	base       AITranslateConfig
+	placedMu   sync.Mutex
+	placed     map[string]*AITranslateTool
 	// corpus answers what a block said before, gated on governance. Nil when the
 	// run has no content memory, which is every ad-hoc translate.
 	corpus corememory.Provider
@@ -103,6 +111,13 @@ type AITranslateTool struct {
 	// a changed model/prompt/voice re-translates instead of serving the stale
 	// cached target. See tool.OverlayConfigFingerprint.
 	configFP string
+}
+
+// translateRun is what one run of the tool counts, shared by the tools it
+// drafts placed blocks with.
+type translateRun struct {
+	blockIndex  atomic.Int32
+	totalBlocks atomic.Int32
 	// reused counts the blocks this run served from the store instead of
 	// sending to the provider. It is a fact about the run, not about the
 	// content, so it lives here rather than on the target's provenance: the
@@ -119,15 +134,55 @@ type AITranslateTool struct {
 // corrective retry, with the reason. None of them was given a target by this
 // run: a host reports them and leaves each unit owed.
 func (t *AITranslateTool) FailedDrafts() []FailedDraft {
-	t.failedMu.Lock()
-	defer t.failedMu.Unlock()
-	return append([]FailedDraft(nil), t.failed...)
+	t.run.failedMu.Lock()
+	defer t.run.failedMu.Unlock()
+	return append([]FailedDraft(nil), t.run.failed...)
 }
 
 // ReusedTargets is how many blocks this tool served from the block store rather
 // than translating. The convergence run reads it to report the drafts it
 // recycled beside the units it recycled from the content memory.
-func (t *AITranslateTool) ReusedTargets() int { return int(t.reused.Load()) }
+func (t *AITranslateTool) ReusedTargets() int { return int(t.run.reused.Load()) }
+
+// forBlock returns the tool that drafts the block: this one for a block at
+// the file's own point, and for a block a recipe selector places elsewhere a
+// tool built for that point's governance (coreprofile.PlacedAt), shared by
+// every block placed the same way and counting into this tool's run.
+func (t *AITranslateTool) forBlock(b constraint.BlockRef) *AITranslateTool {
+	if len(t.placements) == 0 {
+		return t
+	}
+	own := coreprofile.Governance{Profile: t.base.Profile, TermRules: t.base.TermRules, Constraints: t.base.Constraints, Point: t.base.Point}
+	g, key := coreprofile.PlacedAt(own, t.placements, b)
+	if key == "" {
+		return t
+	}
+	t.placedMu.Lock()
+	defer t.placedMu.Unlock()
+	if p, ok := t.placed[key]; ok {
+		return p
+	}
+	cfg := t.base
+	cfg.Profile, cfg.TermRules, cfg.Constraints, cfg.Point = g.Profile, g.TermRules, g.Constraints, g.Point
+	cfg.KeepSpansFrom = g.KeepSpansFrom
+	cfg.Placements = nil
+	p := NewAITranslateTool(t.provider, cfg)
+	p.run = t.run
+	p.docEntries = t.docEntries
+	if t.placed == nil {
+		t.placed = map[string]*AITranslateTool{}
+	}
+	t.placed[key] = p
+	return p
+}
+
+// forView is forBlock for a block the tool holds through a view.
+func (t *AITranslateTool) forView(v tool.BlockReader) *AITranslateTool {
+	if len(t.placements) == 0 {
+		return t
+	}
+	return t.forBlock(constraint.BlockRef{Key: v.Name(), Props: v.Properties()})
+}
 
 // ReusesStoredTarget implements tool.StoredTargetReuser: the stored target
 // answers this block when it was made from the same source wording, under the
@@ -140,6 +195,9 @@ func (t *AITranslateTool) ReusedTargets() int { return int(t.reused.Load()) }
 // Every store lookup this tool makes goes through here, and so does the plan's,
 // so the reuse question has one answer per block.
 func (t *AITranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block, stored blockstore.TargetOverlay) bool {
+	if p := t.forBlock(constraint.BlockOf(b)); p != t {
+		return p.ReusesStoredTarget(ctx, b, stored)
+	}
 	if b == nil || !cachesTarget(b) {
 		return false
 	}
@@ -161,6 +219,9 @@ func (t *AITranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 // the status is the draft rung every producer stamps. A stored target the
 // applier refuses is not served.
 func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, stored blockstore.TargetOverlay) error {
+	if p := t.forBlock(constraint.BlockOf(block)); p != t {
+		return p.applyStored(ctx, block, stored)
+	}
 	err := tool.WriteAs(ctx, block, t.ToolName, func(v tool.VariantView) error {
 		if len(stored.Runs) > 0 {
 			v.SetTargetRuns(t.targetLocale, stored.Runs)
@@ -174,7 +235,7 @@ func (t *AITranslateTool) applyStored(ctx context.Context, block *model.Block, s
 	if err != nil {
 		return err
 	}
-	t.reused.Add(1)
+	t.run.reused.Add(1)
 	return nil
 }
 
@@ -193,6 +254,9 @@ func (t *AITranslateTool) leavesProducedAlone(ctx context.Context, block *model.
 // the runs (so inline markup round-trips), the source it answered and the
 // configuration it answered under.
 func (t *AITranslateTool) storedTarget(ctx context.Context, block *model.Block, target, configFP string) blockstore.TargetOverlay {
+	if p := t.forBlock(constraint.BlockOf(block)); p != t {
+		return p.storedTarget(ctx, block, target, configFP)
+	}
 	return blockstore.TargetOverlay{
 		Runs:     block.TargetRuns(t.targetLocale),
 		Text:     target,
@@ -284,6 +348,14 @@ type AITranslateConfig struct {
 	// time. Not serializable via the schema/CLI; supplied programmatically or
 	// via the .kapi voice binding.
 	Profile *coreprofile.VoiceProfile `json:"-" schema:"-"`
+	// Placements are the points a recipe selector places some of the file's
+	// blocks at, each with the governance resolved there. A block placed at
+	// one is drafted and stamped under that point's voice, terms and
+	// constraints (coreprofile.PlacedAt). Supplied by the project bindings.
+	Placements []coreprofile.Placement `json:"-" schema:"-"`
+	// KeepSpansFrom are further voice profiles whose keep_span rules hold
+	// beside Profile's, for a block at several points (coreprofile.PlacedAt).
+	KeepSpansFrom []*coreprofile.VoiceProfile `json:"-" schema:"-"`
 
 	// PriorVersions supplies what a block said before. When set, a block whose
 	// source was edited carries its previously approved translation into the
@@ -430,6 +502,8 @@ func NewAITranslateFromConfig(config map[string]any, targetLang string) (tool.To
 		corpus = c
 		delete(config, corememory.ConfigKey)
 	}
+	placements, _ := config[coreprofile.PlacementsConfigKey].([]coreprofile.Placement)
+	delete(config, coreprofile.PlacementsConfigKey)
 
 	feedback, err := tool.TakeReviewFeedback(config)
 	if err != nil {
@@ -444,6 +518,7 @@ func NewAITranslateFromConfig(config map[string]any, targetLang string) (tool.To
 	cfg.OnProgress = onProgress
 	cfg.Profile = profile
 	cfg.Memory = corpus
+	cfg.Placements = placements
 
 	if targetLang != "" {
 		cfg.TargetLocale = model.LocaleID(targetLang)
@@ -474,7 +549,7 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		termRules:    cfg.TermRules,
 		termMap:      coreprofile.TermRuleMap(cfg.TermRules),
 		dnt:          sanitizeDNT(cfg.DNT),
-		keepSpans:    coreprofile.KeepSpanRules(cfg.Profile.AtLocale(cfg.TargetLocale)),
+		keepSpans:    coreprofile.Governance{Profile: cfg.Profile, KeepSpansFrom: cfg.KeepSpansFrom}.KeepSpans(string(cfg.TargetLocale)),
 		voiceGuide:   coreprofile.RenderVoiceGuideCompact(cfg.Profile),
 		instruction:  cfg.Instruction,
 		feedback:     cfg.ReviewFeedback.Units,
@@ -487,6 +562,10 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 		corpus:      cfg.Memory,
 		point:       cfg.Point,
 		constraints: cfg.Constraints,
+
+		run:        &translateRun{},
+		placements: cfg.Placements,
+		base:       cfg,
 	}
 	t.profileID, t.profileVersion, t.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
 	if sp, ok := p.(aiprovider.StreamingLLMProvider); ok {
@@ -551,6 +630,13 @@ func NewAITranslateTool(p aiprovider.LLMProvider, cfg AITranslateConfig) *AITran
 	t.ToolName = "translate"
 	t.ToolDescription = "Translates Blocks using AI/LLM"
 	t.configFP = aiConfigFingerprint(cfg, t.voiceGuide)
+	if len(cfg.KeepSpansFrom) > 0 {
+		// Another voice's keep_span rules shape the draft as well, so a cached
+		// draft made without them must not be served.
+		if spans, err := json.Marshal(t.keepSpans); err == nil {
+			t.configFP = tool.OverlayConfigFingerprint(t.configFP, string(spans))
+		}
+	}
 	// Translate: writes the target locale; source stays read-only. The batched
 	// and session paths (Process overrides) reuse translate() via NewVariantView.
 	t.Produce = t.translate
@@ -679,6 +765,9 @@ func (t *AITranslateTool) sessionHandleBlock(
 	}
 	if !block.Translatable {
 		return nil
+	}
+	if p := t.forBlock(constraint.BlockOf(block)); p != t {
+		return p.sessionHandleBlock(ctx, sess, randomAccess, overlayKind, part)
 	}
 	if block.ID == "" {
 		return tool.WriteAs(ctx, block, t.ToolName, t.translate)
@@ -852,6 +941,9 @@ func (t *AITranslateTool) processBatchedWithSession(
 // VariantView exposes no source setter). Dispatched directly for the
 // block-by-block path; the batched and session paths call it via NewVariantView.
 func (t *AITranslateTool) translate(v tool.VariantView) error {
+	if p := t.forView(v); p != t {
+		return p.translate(v)
+	}
 	if !v.Translatable() {
 		return nil
 	}
@@ -890,7 +982,7 @@ func (t *AITranslateTool) translate(v tool.VariantView) error {
 		return nil
 	}
 
-	t.blockIndex.Add(1)
+	t.run.blockIndex.Add(1)
 	// Signal the block is starting, so the progress line advances when a (slow,
 	// on-device) generation begins rather than only when it finishes.
 	t.emitProgress(false, "")
@@ -1202,7 +1294,7 @@ func decodeFirstJSON(s string, v any) error {
 // SetTotalBlocks sets the total number of translatable blocks for progress
 // reporting. Call this before Process if the count is known.
 func (t *AITranslateTool) SetTotalBlocks(n int) {
-	t.totalBlocks = n
+	t.run.totalBlocks.Store(int32(n))
 }
 
 func (t *AITranslateTool) emitProgress(done bool, thinking string) {
@@ -1210,8 +1302,8 @@ func (t *AITranslateTool) emitProgress(done bool, thinking string) {
 		return
 	}
 	t.onProgress(aiprovider.ProgressEvent{
-		Block:       int(t.blockIndex.Load()),
-		TotalBlocks: t.totalBlocks,
+		Block:       int(t.run.blockIndex.Load()),
+		TotalBlocks: int(t.run.totalBlocks.Load()),
 		Thinking:    thinking,
 		Done:        done,
 	})
@@ -1263,9 +1355,9 @@ func (t *AITranslateTool) leaveRepeated(v tool.VariantView, err error) error {
 		if rej, ok := errors.AsType[*draftRejection](err); ok {
 			reason = rej.reason
 		}
-		t.failedMu.Lock()
-		t.failed = append(t.failed, FailedDraft{BlockID: v.ID(), UnitKey: v.UnitKey(), Reason: reason})
-		t.failedMu.Unlock()
+		t.run.failedMu.Lock()
+		t.run.failed = append(t.run.failed, FailedDraft{BlockID: v.ID(), UnitKey: v.UnitKey(), Reason: reason})
+		t.run.failedMu.Unlock()
 		t.emitProgress(true, "")
 		return nil
 	}
@@ -1395,7 +1487,7 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 	}
 
 	// Set total for progress reporting since we know the full count.
-	t.totalBlocks = len(entries)
+	t.run.totalBlocks.Store(int32(len(entries)))
 	// The document, in order: what lets a block be given its neighbours.
 	t.docEntries = entries
 
@@ -1404,18 +1496,42 @@ func (t *AITranslateTool) processBatched(ctx context.Context, in <-chan *model.P
 	// count, see pack.go. A block whose source holds a plural or select is
 	// translated a sequence at a time (translateStructured), so it is a batch
 	// of its own.
-	var packed []blockEntry
-	var alone [][]blockEntry
+	//
+	// A batch is drafted under one governance, so the blocks a recipe selector
+	// places at points of their own are packed apart, each with the tool built
+	// for its point (forBlock).
+	type placedBatch struct {
+		by      *AITranslateTool
+		entries []blockEntry
+	}
+	var order []*AITranslateTool
+	packed := map[*AITranslateTool][]blockEntry{}
+	var alone []placedBatch
 	for _, e := range entries {
+		by := t.forBlock(constraint.BlockOf(e.block))
+		by.docEntries = entries
 		if model.HasStructuredRuns(e.sourceRuns) {
-			alone = append(alone, []blockEntry{e})
+			alone = append(alone, placedBatch{by, []blockEntry{e}})
 			continue
 		}
-		packed = append(packed, e)
+		if _, ok := packed[by]; !ok {
+			order = append(order, by)
+		}
+		packed[by] = append(packed[by], e)
 	}
-	batches := append(t.packBatches(packed), alone...)
-	if err := goBatches(batches, t.concurrency, func(_ int, batch []blockEntry) error {
-		return t.translateBatch(ctx, batch)
+	var batches []placedBatch
+	for _, by := range order {
+		for _, b := range by.packBatches(packed[by]) {
+			batches = append(batches, placedBatch{by, b})
+		}
+	}
+	batches = append(batches, alone...)
+	each := make([][]placedBatch, len(batches))
+	for i, b := range batches {
+		each[i] = []placedBatch{b}
+	}
+	if err := goBatches(each, t.concurrency, func(_ int, batch []placedBatch) error {
+		return batch[0].by.translateBatch(ctx, batch[0].entries)
 	}); err != nil {
 		return err
 	}
@@ -1579,6 +1695,9 @@ func (t *AITranslateTool) blockContext(ctx context.Context, b *model.Block, neig
 // A source a step rewrote also puts the text sent in the key
 // (blockstore.ReuseConfig).
 func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) string {
+	if p := t.forBlock(constraint.BlockOf(b)); p != t {
+		return p.cacheFingerprint(ctx, b)
+	}
 	if b == nil {
 		return t.configFP
 	}
@@ -1703,11 +1822,17 @@ func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, uni
 // constraint and the block's own format facts (constraint.Resolve), for the
 // target language.
 func (t *AITranslateTool) limitOf(b *model.Block) constraint.Limit {
+	if p := t.forBlock(constraint.BlockOf(b)); p != t {
+		return p.limitOf(b)
+	}
 	return constraint.ForBlock(t.constraints, b).For(string(t.targetLocale))
 }
 
 // limitOfView is limitOf for a block the tool holds through a view.
 func (t *AITranslateTool) limitOfView(v tool.BlockReader) constraint.Limit {
+	if p := t.forView(v); p != t {
+		return p.limitOfView(v)
+	}
 	props := v.Properties()
 	facts := constraint.FromFacts(v.DisplayHint(), props)
 	return constraint.Resolve(t.constraints, facts, constraint.BlockRef{Key: v.Name(), Props: props}).For(string(t.targetLocale))
@@ -1935,7 +2060,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		if err != nil {
 			return err
 		}
-		t.blockIndex.Add(1)
+		t.run.blockIndex.Add(1)
 		t.emitProgress(true, "")
 	}
 

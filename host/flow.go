@@ -2080,12 +2080,41 @@ type ProjectBindings struct {
 	// can name.
 	point string
 
+	// placed is the governance at each point a selector of the content item
+	// places some of its blocks at (project.BlockPlacements), injected into the
+	// producers as config["placements"]: each drafts, recycles and stamps a
+	// placed block under its point's governance (coreprofile.PlacedAt).
+	placed []placedBindings
+
 	// voiceErr and termsErr say why the voice or the term rules the recipe
 	// binds could not be resolved for a run that went ahead without them. A
 	// step whose tool would have taken the missing binding warns, once, on
 	// warn; a run whose tools take neither says nothing.
 	voiceErr, termsErr error
 	warnings           *bindingWarnings
+}
+
+// placedBindings is the governance at one point a content item's selectors
+// place blocks at, with the selectors that place them there.
+type placedBindings struct {
+	rules []constraint.BlockRule
+	at    *ProjectBindings
+}
+
+// placements projects the placed bindings for the producers.
+func (b *ProjectBindings) placements() []coreprofile.Placement {
+	if b == nil || len(b.placed) == 0 {
+		return nil
+	}
+	out := make([]coreprofile.Placement, 0, len(b.placed))
+	for _, p := range b.placed {
+		g := coreprofile.Governance{}
+		if p.at != nil {
+			g = coreprofile.Governance{Profile: p.at.profile, TermRules: p.at.termRules, Constraints: p.at.constraints, Point: p.at.point}
+		}
+		out = append(out, coreprofile.Placement{Rules: p.rules, Governance: g})
+	}
+	return out
 }
 
 // bindingWarnings is where a run says which bindings it went ahead without,
@@ -2185,11 +2214,29 @@ func (a *App) resolveBindingParts(cmd Command, proj *project.KapiProject, projec
 	}
 	at := sqlmemory.NewPoint(gov.Profile, gov.Channel, "")
 
+	// A selector of the content item may place some of its blocks at points of
+	// their own, each resolved as the item's point with the selector's channel.
+	var placed []placedBindings
+	for _, place := range proj.BlockPlacements(point) {
+		sub, err := a.resolveBindingParts(cmd, proj, projectPath, place.At(point), targetLang)
+		if err != nil {
+			return nil, err
+		}
+		if sub != nil && voiceErr == nil {
+			voiceErr = sub.voiceErr
+		}
+		if sub != nil && termsErr == nil {
+			termsErr = sub.termsErr
+		}
+		placed = append(placed, placedBindings{rules: place.Rules, at: sub})
+	}
+
 	if profile == nil && len(termRules) == 0 && at == "" && voiceErr == nil && termsErr == nil &&
-		gov.Constraints.IsZero() && len(proj.Defaults.Tools) == 0 && len(proj.Defaults.Locales) == 0 {
+		gov.Constraints.IsZero() && len(proj.Defaults.Tools) == 0 && len(proj.Defaults.Locales) == 0 && len(placed) == 0 {
 		return nil, nil
 	}
 	return &ProjectBindings{
+		placed:        placed,
 		profile:       profile,
 		termRules:     termRules,
 		constraints:   gov.Constraints,
@@ -3010,6 +3057,17 @@ func (a *App) applyBindingsFor(b *ProjectBindings, toolName string, s *schema.Co
 		}
 	}
 
+	// Placements → the producers. A block a recipe selector places at a point
+	// of its own is drafted, recycled and stamped under that point's
+	// governance, and the staleness gate recomputes it the same way
+	// (verify_staleness.go).
+	if placements := b.placements(); len(placements) > 0 && isProducerTool(toolName, s) {
+		if _, ok := config[coreprofile.PlacementsConfigKey]; !ok {
+			clone()
+			config[coreprofile.PlacementsConfigKey] = placements
+		}
+	}
+
 	// Constraints → the producers. Translate renders each block's limit into
 	// its prompt; translate and recycle fold the point's constraint into the
 	// governance stamp the staleness gate recomputes (verify_staleness.go).
@@ -3044,6 +3102,12 @@ func isTranslateTool(toolName string, s *schema.ComponentSchema) bool {
 		return true
 	}
 	return s != nil && s.ToolMeta != nil && s.ToolMeta.ID == "translate"
+}
+
+// isProducerTool reports whether a step's tool writes targets it stamps with
+// the governing context: translate (an AI or an MT engine) and recycle.
+func isProducerTool(toolName string, s *schema.ComponentSchema) bool {
+	return isTranslateTool(toolName, s) || isMemoryRecycleTool(toolName, s)
 }
 
 // isAIReviewTool reports whether a step's tool is the AI review tool, which

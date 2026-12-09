@@ -110,7 +110,7 @@ func (a *App) groupInputsByGovernance(cmd Command, proj *project.KapiProject, pr
 	defaults := bindingKey(defaultRC)
 
 	var groups []bindingGroup
-	index := make(map[[5]string]int, 2)
+	index := make(map[[6]string]int, 2)
 	for _, in := range inputPaths {
 		point := a.GovernancePointFor("", "")
 		if rel, ok := projectRelPath(projectDir, in); ok && !ProjectIgnores(projectDir, rel) {
@@ -120,8 +120,10 @@ func (a *App) groupInputsByGovernance(cmd Command, proj *project.KapiProject, pr
 		if rerr != nil {
 			return nil, rerr
 		}
-		key := bindingKey(rc)
-		if key == defaults {
+		// Files whose content items place blocks differently are drafted
+		// under different governance, so they never share a group.
+		key := groupKey(bindingKey(rc), proj.BlockPlacements(point))
+		if key == groupKey(defaults, nil) {
 			// This file is governed exactly as the project is: carry the empty
 			// point, so the group resolves through the identical project-wide
 			// path.
@@ -139,9 +141,9 @@ func (a *App) groupInputsByGovernance(cmd Command, proj *project.KapiProject, pr
 }
 
 // hasCollectionContext reports whether anything in the recipe places content
-// somewhere in the context space: a collection's channel, or a content item's
-// own. When nothing does, there is nothing to split on, and an ordinary recipe
-// keeps its single, ungrouped run.
+// somewhere in the context space: a collection's channel, a content item's
+// own, or a content item's selector's. When nothing does, there is nothing to
+// split on, and an ordinary recipe keeps its single, ungrouped run.
 func hasCollectionContext(proj *project.KapiProject) bool {
 	for i := range proj.Collections {
 		if proj.Collections[i].Channel != "" {
@@ -150,6 +152,12 @@ func hasCollectionContext(proj *project.KapiProject) bool {
 		for _, item := range proj.Collections[i].EffectiveItems() {
 			if item.Channel != "" {
 				return true
+			}
+			// A selector that places blocks at a channel places content too.
+			for _, sel := range item.Blocks {
+				if len(sel.Channels) > 0 {
+					return true
+				}
 			}
 		}
 	}
@@ -174,6 +182,20 @@ func bindingKey(rc *project.ResolvedGovernance) [5]string {
 	return k
 }
 
+// groupKey is a group's identity: the governance its files resolve to, and
+// the points their content items' selectors place blocks at.
+func groupKey(k [5]string, places []project.BlockPlacement) [6]string {
+	var b strings.Builder
+	for _, p := range places {
+		b.WriteString(p.Channel)
+		for _, r := range p.Rules {
+			b.WriteString("\x00" + r.Describe())
+		}
+		b.WriteString("\x01")
+	}
+	return [6]string{k[0], k[1], k[2], k[3], k[4], b.String()}
+}
+
 // localeBindings resolves the governance in force at a point for one target
 // locale, and remembers each answer for the length of a run.
 //
@@ -195,7 +217,7 @@ type localeBindings struct {
 	projectPath string
 
 	mu    sync.Mutex
-	cache map[[4]string]*ProjectBindings
+	cache map[[5]string]*ProjectBindings
 }
 
 // newLocaleBindings builds the resolver a run keeps for its whole fan-out.
@@ -205,7 +227,7 @@ func (a *App) newLocaleBindings(cmd Command, proj *project.KapiProject, projectP
 		cmd:         cmd,
 		proj:        proj,
 		projectPath: projectPath,
-		cache:       map[[4]string]*ProjectBindings{},
+		cache:       map[[5]string]*ProjectBindings{},
 	}
 }
 
@@ -213,7 +235,9 @@ func (a *App) newLocaleBindings(cmd Command, proj *project.KapiProject, projectP
 // first ask. A nil result is an answer and is cached with the rest: the project
 // carries no bindings at all.
 func (l *localeBindings) at(point project.GovernancePoint, targetLang string) (*ProjectBindings, error) {
-	key := [4]string{point.Profile, point.Collection, point.Path, targetLang}
+	// A point a selector places blocks at differs from the file's by its
+	// channel alone (project.BlockPlacement.At).
+	key := [5]string{point.Profile, point.Collection, point.Path, point.Channel, targetLang}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if b, ok := l.cache[key]; ok {

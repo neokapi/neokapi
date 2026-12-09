@@ -6,6 +6,7 @@ import (
 	"github.com/neokapi/neokapi/core/constraint"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/neokapi/neokapi/core/edit"
 	corememory "github.com/neokapi/neokapi/core/memory"
@@ -69,6 +70,12 @@ type MemoryLeverageConfig struct {
 	// stale.
 	Constraints constraint.Constraint `json:"constraints,omitzero" schema:"-"`
 
+	// Placements are the points a recipe selector places some of the file's
+	// blocks at. A block placed at one is recycled from that point, checked
+	// against its term rules and stamped under its governance
+	// (coreprofile.PlacedAt).
+	Placements []coreprofile.Placement `json:"-" schema:"-"`
+
 	// ReviewFeedback names the units a reviewer rejected a draft of. Only a
 	// host grants it (tool.TakeReviewFeedback). Recycling fills none of them:
 	// a rejected unit is owed a new draft, and the content memory could only
@@ -84,6 +91,41 @@ type MemoryLeverageConfig struct {
 	profileID      string
 	profileVersion string
 	contextFP      string
+	// placed holds the configs built for placed blocks (at), one per
+	// distinct governance.
+	placed *placedConfigs
+}
+
+// placedConfigs is the configs a recycle run built for its placed blocks.
+type placedConfigs struct {
+	mu sync.Mutex
+	by map[string]*MemoryLeverageConfig
+}
+
+// at returns the config a block is recycled under: c for a block at the
+// file's own point, and for a block a recipe selector places elsewhere a copy
+// governed by that point (coreprofile.PlacedAt), built once per run.
+func (c *MemoryLeverageConfig) at(b constraint.BlockRef) *MemoryLeverageConfig {
+	if len(c.Placements) == 0 {
+		return c
+	}
+	own := coreprofile.Governance{Profile: c.Profile, TermRules: c.TermRules, Constraints: c.Constraints, Point: c.Point}
+	g, key := coreprofile.PlacedAt(own, c.Placements, b)
+	if key == "" {
+		return c
+	}
+	c.placed.mu.Lock()
+	defer c.placed.mu.Unlock()
+	if p, ok := c.placed.by[key]; ok {
+		return p
+	}
+	p := &MemoryLeverageConfig{}
+	*p = *c
+	p.Profile, p.TermRules, p.Constraints, p.Point = g.Profile, g.TermRules, g.Constraints, g.Point
+	p.Placements, p.placed = nil, nil
+	p.profileID, p.profileVersion, p.contextFP = coreprofile.GovernanceContext(p.Profile, p.TermRules, p.Constraints.For(string(p.TargetLocale)))
+	c.placed.by[key] = p
+	return p
 }
 
 // recycleOrigin describes a target filled from content memory: how it was made
@@ -131,9 +173,11 @@ func (c *MemoryLeverageConfig) Reset() {
 	c.Profile = nil
 	c.TermRules = nil
 	c.Constraints = constraint.Constraint{}
+	c.Placements = nil
 	c.profileID = ""
 	c.profileVersion = ""
 	c.contextFP = ""
+	c.placed = nil
 }
 
 // Validate checks configuration validity.
@@ -173,6 +217,8 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 		profile = pf
 		delete(config, "profile")
 	}
+	placements, _ := config[coreprofile.PlacementsConfigKey].([]coreprofile.Placement)
+	delete(config, coreprofile.PlacementsConfigKey)
 	feedback, err := tool.TakeReviewFeedback(config)
 	if err != nil {
 		return nil, fmt.Errorf("recycle config: %w", err)
@@ -183,6 +229,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 		return nil, fmt.Errorf("recycle config: %w", err)
 	}
 	cfg.Profile = profile
+	cfg.Placements = placements
 	if targetLang != "" {
 		cfg.TargetLocale = model.LocaleID(targetLang)
 	}
@@ -200,6 +247,7 @@ func NewMemoryLeverageFromConfig(config map[string]any, targetLang string) (tool
 // matches without filling.
 func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 	cfg.profileID, cfg.profileVersion, cfg.contextFP = coreprofile.GovernanceContext(cfg.Profile, cfg.TermRules, cfg.Constraints.For(string(cfg.TargetLocale)))
+	cfg.placed = &placedConfigs{by: map[string]*MemoryLeverageConfig{}}
 
 	t := &tool.BaseTool{
 		ToolName:        "recycle",
@@ -220,7 +268,10 @@ func NewMemoryLeverageTool(cfg *MemoryLeverageConfig) *tool.BaseTool {
 			return nil
 		}
 
-		conf := t.Cfg.(*MemoryLeverageConfig)
+		// A block a recipe selector places at a point of its own is recycled
+		// from there, under that point's term rules, and stamped with its
+		// governance.
+		conf := t.Cfg.(*MemoryLeverageConfig).at(constraint.BlockRef{Key: v.Name(), Props: v.Properties()})
 		if conf.Memory == nil {
 			return nil
 		}

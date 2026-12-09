@@ -450,7 +450,7 @@ func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *ch
 	}
 	current := &contextFingerprints{
 		app: c.app, cmd: c.cmd, proj: in.proj, root: in.root, store: res.voice.store,
-		cache: map[[3]string]governingContext{}, source: in.source,
+		cache: map[[4]string]governingContext{}, source: in.source,
 	}
 	// The voice and the terms at a point follow from the profile and the
 	// channel governing it, as the check's own resolvers assume, so documents
