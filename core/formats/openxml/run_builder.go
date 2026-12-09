@@ -1,6 +1,10 @@
 package openxml
 
-import "github.com/neokapi/neokapi/core/model"
+import (
+	"unicode/utf8"
+
+	"github.com/neokapi/neokapi/core/model"
+)
 
 // runBuilder accumulates a []model.Run while parsing OpenXML inline
 // content. It coalesces adjacent TextRuns so consecutive text chunks
@@ -20,6 +24,9 @@ import "github.com/neokapi/neokapi/core/model"
 type runBuilder struct {
 	runs      []model.Run
 	breakNext bool
+	// textRunes counts the runes AddText has added: the offset in the
+	// runs' flattened text (model.RunsText) the next text starts at.
+	textRunes int
 }
 
 // AppendText adds plain text. If the previous run is a TextRun, the
@@ -30,6 +37,7 @@ func (b *runBuilder) AddText(text string) {
 	if text == "" {
 		return
 	}
+	b.textRunes += utf8.RuneCountInString(text)
 	if !b.breakNext {
 		if n := len(b.runs); n > 0 && b.runs[n-1].Text != nil {
 			b.runs[n-1].Text.Text += text

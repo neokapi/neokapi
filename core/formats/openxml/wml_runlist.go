@@ -142,6 +142,9 @@ func mergeRuns(runs []textRun) []textRun {
 		}
 		if current.props.canBeMergedWithTexts(r.props, current.text, r.text) {
 			oldText := current.text
+			if current.langs != nil || r.langs != nil || current.props.lang != r.props.lang {
+				current.langs = joinLanguages(current, r)
+			}
 			current.text += r.text
 			// Replace the kept run's rPrChildren with the merged
 			// per-attribute union of rFonts so downstream sidecars
@@ -643,4 +646,33 @@ func splitRunWrapper(r textRun) (open, close string) {
 	// Per ECMA-376-1 §17.3.2.1 (CT_R) every rPr child applies to the
 	// run regardless of what the run carries (text vs drawing).
 	return "<w:r>" + serializeFullRPrXML(r.props), "</w:r>"
+}
+
+// langStretch is the language of the text runes [start, end) of a textRun.
+type langStretch struct {
+	start, end int
+	lang       string
+}
+
+// runLanguages is the language of each stretch of tr's text.
+func runLanguages(tr textRun) []langStretch {
+	if tr.langs != nil {
+		return tr.langs
+	}
+	if tr.props.lang == "" {
+		return nil
+	}
+	return []langStretch{{start: 0, end: utf8.RuneCountInString(tr.text), lang: tr.props.lang}}
+}
+
+// joinLanguages is the language stretches of a's text followed by b's, for
+// the textRun mergeRuns makes of the two. It is never nil, so the joined run
+// keeps its stretches even when none declares a language.
+func joinLanguages(a, b textRun) []langStretch {
+	out := append([]langStretch{}, runLanguages(a)...)
+	shift := utf8.RuneCountInString(a.text)
+	for _, st := range runLanguages(b) {
+		out = append(out, langStretch{start: st.start + shift, end: st.end + shift, lang: st.lang})
+	}
+	return out
 }
