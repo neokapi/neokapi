@@ -68,6 +68,30 @@ func NewEgress(policy *Policy, entries ...*SecretAnnotation) *Egress {
 
 type egressKey struct{}
 
+type phTagsKey struct{}
+
+// WithPhTags returns ctx carrying how the request shows a block's placeholder
+// by its source id, for a tool that renders the block's runs to the model
+// with ids of its own (model.RunsModelText). Redact then draws a value the
+// block withholds as the tag the model sees for it. Without it the tag is
+// model.PhPlaceholderTag.
+func WithPhTags(ctx context.Context, tag func(id string) (string, bool)) context.Context {
+	return context.WithValue(ctx, phTagsKey{}, tag)
+}
+
+// phTagOf returns the tag ctx shows a placeholder as.
+func phTagOf(ctx context.Context) func(string) string {
+	if f, ok := ctx.Value(phTagsKey{}).(func(string) (string, bool)); ok && f != nil {
+		return func(id string) string {
+			if t, ok := f(id); ok {
+				return t
+			}
+			return model.PhPlaceholderTag(id)
+		}
+	}
+	return model.PhPlaceholderTag
+}
+
 // WithEgress returns ctx carrying e. A nil e clears the Egress ctx carries,
 // which is how a provider wrapper marks a request it has redacted.
 func WithEgress(ctx context.Context, e *Egress) context.Context {
@@ -162,7 +186,8 @@ func bindEntries(entries []*SecretAnnotation) *Egress {
 // a token. The second reaches what the detector cannot: a value an entity
 // step found in the block. A value the blocks withhold is drawn as the token
 // the request already shows for it: its placeholder tag
-// (model.PhPlaceholderTag) when texts carry the block's runs as tags, its
+// (WithPhTags, else model.PhPlaceholderTag) when texts carry the block's runs
+// as tags, its
 // visible token (Disp) otherwise. A span inside a token the request already
 // shows is left alone.
 func (e *Egress) Redact(ctx context.Context, texts []string) ([]string, error) {
@@ -205,12 +230,13 @@ func (e *Egress) Redact(ctx context.Context, texts []string) ([]string, error) {
 		return texts, nil
 	}
 	shown := strings.Join(texts, "\x00")
+	tagOf := phTagOf(ctx)
 
 	egressMu.Lock()
 	defer egressMu.Unlock()
 	out := make([]string, len(texts))
 	for i, s := range texts {
-		out[i] = e.replace(s, found[i], shown)
+		out[i] = e.replace(s, found[i], shown, tagOf)
 	}
 	return out, nil
 }
@@ -315,11 +341,11 @@ func literalMatches(s string, withheld []RedactedValue) []Match {
 }
 
 // replace rewrites s with each match drawn as its token.
-func (e *Egress) replace(s string, matches []Match, shown string) string {
+func (e *Egress) replace(s string, matches []Match, shown string, tagOf func(string) string) string {
 	if len(matches) == 0 {
 		return s
 	}
-	shownTokens := e.tokenSpans(s)
+	shownTokens := e.tokenSpans(s, tagOf)
 	var b strings.Builder
 	at := 0
 	for _, m := range matches {
@@ -327,7 +353,7 @@ func (e *Egress) replace(s string, matches []Match, shown string) string {
 			continue
 		}
 		b.WriteString(s[at:m.Start])
-		tok := e.tokenFor(m, shown)
+		tok := e.tokenFor(m, shown, tagOf)
 		if s[m.Start:m.End] != m.Original {
 			// The value sits escaped in a JSON string, and so does its token.
 			tok = jsonEscape(tok)
@@ -341,11 +367,11 @@ func (e *Egress) replace(s string, matches []Match, shown string) string {
 
 // tokenSpans returns the byte spans of s that draw a token the entries hold,
 // as its visible token or its placeholder tag.
-func (e *Egress) tokenSpans(s string) [][2]int {
+func (e *Egress) tokenSpans(s string, tagOf func(string) string) [][2]int {
 	var spans [][2]int
 	for _, a := range e.entries {
 		for _, v := range a.Values {
-			for _, tok := range []string{v.Disp, model.PhPlaceholderTag(v.Token)} {
+			for _, tok := range []string{v.Disp, tagOf(v.Token)} {
 				if tok == "" {
 					continue
 				}
@@ -374,11 +400,11 @@ func overlaps(spans [][2]int, m Match) bool {
 
 // tokenFor returns the token the request draws m's value as, adding the
 // value to the entries when none holds it.
-func (e *Egress) tokenFor(m Match, shown string) string {
+func (e *Egress) tokenFor(m Match, shown string, tagOf func(string) string) string {
 	if v, ok := e.held(m.Original); ok {
 		// A placeholder tag names a token in one block only, so it stands for
 		// the value when the request carries one block.
-		if tag := model.PhPlaceholderTag(v.Token); len(e.entries) == 1 && strings.Contains(shown, tag) {
+		if tag := tagOf(v.Token); len(e.entries) == 1 && strings.Contains(shown, tag) {
 			return tag
 		}
 		e.spread(v)

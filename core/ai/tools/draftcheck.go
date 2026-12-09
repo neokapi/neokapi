@@ -66,7 +66,7 @@ func lengthAllowance(sourceRunes int) int { return 3*sourceRunes + 24 }
 //   - Its length stays within lengthAllowance of the source.
 //   - Into a language other than English, it holds no phrase of a model
 //     reasoning aloud, unless the source holds that phrase.
-func validateDraft(tgtLocale model.LocaleID, source, reply string, sourceRuns, targetRuns []model.Run) error {
+func validateDraft(tgtLocale model.LocaleID, source, reply string, sourceRuns, targetRuns []model.Run, codes model.ModelCodes) error {
 	reject := func(format string, a ...any) error {
 		return &draftRejection{reply: reply, reason: fmt.Sprintf(format, a...)}
 	}
@@ -79,11 +79,13 @@ func validateDraft(tgtLocale model.LocaleID, source, reply string, sourceRuns, t
 		diff := model.DiffRunCodes(sourceRuns, targetRuns)
 		if !diff.Balanced() {
 			var parts []string
+			// The reason goes back to the model, so it names each code as
+			// the model was shown it.
 			for _, c := range diff.MissingCodes() {
-				parts = append(parts, fmt.Sprintf("%s dropped %d×", c, diff.Missing[c]))
+				parts = append(parts, fmt.Sprintf("%s dropped %d×", codes.Tag(c), diff.Missing[c]))
 			}
 			for _, c := range diff.ExtraCodes() {
-				parts = append(parts, fmt.Sprintf("%s added %d×", c, diff.Extra[c]))
+				parts = append(parts, fmt.Sprintf("%s added %d×", codes.Tag(c), diff.Extra[c]))
 			}
 			return reject("the inline codes differ from the source: %s", strings.Join(parts, ", "))
 		}

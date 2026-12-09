@@ -28,7 +28,7 @@ func TestAITranslate_ARefusedStoredTargetIsTranslatedAfresh(t *testing.T) {
 	mock := aiprovider.NewMockProvider()
 	mock.TranslateFunc = func(_ context.Context, req aiprovider.TranslateRequest) (*aiprovider.TranslateResponse, error) {
 		calls++
-		return &aiprovider.TranslateResponse{Translation: `Bonjour <x id="1/"/>`, Model: "m"}, nil
+		return &aiprovider.TranslateResponse{Translation: `Bonjour <x id="p1"/>`, Model: "m"}, nil
 	}
 	tl := tools.NewAITranslateTool(mock, singleBlockConfig())
 	newBlock := func() *model.Block {
