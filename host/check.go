@@ -1240,20 +1240,37 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 				InSourceLocale(model.LocaleID(opts.source(a))).
 				Holding(words...)
 			var foreign otherLanguageSkips
+			var spanLangs []string
 			for _, b := range g.blocks {
 				found, err := runVoiceVocabOnBlock(ctx, wordCheck, b)
 				if err != nil {
 					return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
 				}
+				spanLangs = otherSpanLanguages(b, model.LocaleID(opts.source(a)), spanLangs)
 				b.DelAnno(model.AnnoVoice)
 				found = foreign.keep(found, b, model.LocaleID(opts.source(a)))
 				loc := check.Location{File: DisplayName(file), Block: blockKey(b)}
 				for _, f := range found {
 					diags = append(diags, withFix(check.DiagnosticFrom(f, "terms", loc), f, b, file, model.LocaleID(opts.source(a)), opts.fixes))
 				}
+				// The words in another language are held to the terms of
+				// their own language instead. No fix is offered: a fix
+				// reads the source language's terms.
+				own, err := spanLanguageFindings(ctx, g.at.terms, b, model.LocaleID(opts.source(a)))
+				if err != nil {
+					return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
+				}
+				for _, f := range own {
+					diags = append(diags, check.DiagnosticFrom(f, "terms", loc))
+				}
 			}
 			if err := opts.execution.probed("terms", file, len(diags)-before, start, asked && len(words) > 0, func() (check.CanaryOutcome, error) {
-				return probeVoiceRules(ctx, wordCheck, nil)
+				outcome, err := probeVoiceRules(ctx, wordCheck, nil)
+				if err != nil || len(spanLangs) == 0 {
+					return outcome, err
+				}
+				spans, err := probeSpanLanguages(ctx, g.at.terms, spanLangs)
+				return outcome.Merge(spans), err
 			}); err != nil {
 				return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
 			}

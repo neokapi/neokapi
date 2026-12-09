@@ -430,7 +430,12 @@ in another language apart from the source language's rules: the terms and
 voice analyzers leave out a finding that falls wholly inside a span whose
 primary language differs from the source's (`profile.InOtherLanguage`), so an
 English word rule says nothing about a German quotation, and the analyzer's
-record counts what it left out. Text that ships on its own is its own block,
+record counts what it left out. The words are held to the terms store's
+terms in their own language instead: the terms analyzer asks the store in the
+span's language and reports a forbidden, retired or competitor term that
+falls inside the span, naming the language (`coretools.StoreFindingsIn`). Its
+canaries include the store's terms in each span language, so a store with
+terms only in that language still counts as checked. Text that ships on its own is its own block,
 so a span never needs a point of its own.
 
 The content tree a preview draws (`editor.BuildContentTree`) carries span facts
@@ -439,9 +444,9 @@ shared preview marks their words with an underline and no fill, so a fact
 reads apart from a judgement, and names the language or role on hover.
 
 :::note[Not yet built]
-Readers other than these do not record span facts yet, and a source check
-does not yet hold a span to the rules of its own language (a voice resolved
-for French on the French words). The second is tracked in #4230.
+Readers other than these do not record span facts yet. A voice profile has
+no form per language, so a span's words meet only its language's terms, not
+a voice of their own.
 :::
 
 Both overlay span values and annotation values are typed payloads registered with

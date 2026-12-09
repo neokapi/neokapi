@@ -245,7 +245,10 @@ translation.
 The rules of a voice profile are written for the source language. When you
 check source content, a word rule or a voice pattern that matches only words
 a reader marked as written in another language is not reported, and the
-analyzer's record in the JSON report gives the count.
+analyzer's record in the JSON report gives the count. Those words are checked
+against the terms store in their own language instead: a forbidden French
+term inside a French quotation fails the check, and the finding carries the
+language in its `language` metadata.
 
 ### Word rules {#term-rules}
 
