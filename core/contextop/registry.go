@@ -96,6 +96,11 @@ type KindRule struct {
 	// System reports a kind only the venue itself records. A writer that
 	// pushes one is refused.
 	System bool
+	// Chained reports a kind whose operation names, as its base, the
+	// operation of the kind that was the head when its author read it.
+	// Admission appends one only over the head: the newest operation of the
+	// kind the log holds that no verdict demotes (RefusedStale).
+	Chained bool
 }
 
 // Operation kinds outside this package that the registry lists. They are
@@ -107,6 +112,7 @@ const (
 	opVoice      = "voice.write"
 	opRules      = "rules.write"
 	opSettings   = "settings.write"
+	opGovernance = "governance.write"
 	opSurface    = "surface.write"
 	opDecision   = "decision.record"
 	opAdopt      = "document.adopt"
@@ -140,6 +146,7 @@ var registry = func() map[string]KindRule {
 		{Kind: opVoice, Effect: EffectGoverns, Need: NeedVoice, Reach: ReachWorkspace, Suggests: true},
 		{Kind: opRules, Effect: EffectGoverns, Need: NeedTerms, Reach: ReachWorkspace, Suggests: true},
 		{Kind: opSettings, Effect: EffectGoverns, Need: NeedSetting, Reach: ReachProject, Suggests: true},
+		{Kind: opGovernance, Effect: EffectGoverns, Need: NeedProject, Reach: ReachProject, Suggests: true, Chained: true},
 
 		{Kind: opMemory, Effect: EffectNone, Need: NeedTerms, Reach: ReachProject},
 		{Kind: opSurface, Effect: EffectNone, Need: NeedTerms, Reach: ReachProject},

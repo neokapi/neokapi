@@ -152,19 +152,21 @@ func BuildPushContext(ctx context.Context, app *host.App, proj *bproject.Project
 	// told the server still holds it. Only a caller with no recipe at all
 	// (a nil PushContext) says nothing.
 	//
-	// The recipe's project settings travel on the same push, so whoever may
-	// push the recipe puts its converge policy, translate_after level and term
-	// rules in force on the venue.
+	// The recipe's project settings travel in the same governance write as
+	// its governance document, so a person who may manage the project puts
+	// its converge policy, translate_after level and term rules in force on
+	// the venue, and anyone else's change stands as a suggestion.
 	pushCtx := apiclient.NewPushContext(entries)
 	settings, err := proj.Recipe.ProjectSettings(proj.Root)
 	if err != nil {
 		return nil, nil, fmt.Errorf("resolve the recipe's project settings: %w", err)
 	}
 	pushCtx.Settings = settings
-	// The recipe's governance part travels as one document, so the venue
-	// resolves governance at any point (a content item's constraints, a
-	// profile's window, a typed axis) through the resolver a run uses.
-	if pushCtx.Governance, pushCtx.GovernanceDigest, err = project.EncodeGovernance(kapiProject); err != nil {
+	// The recipe's governance part is one document, so the venue resolves
+	// governance at any point (a content item's constraints, a profile's
+	// window, a typed axis) through the resolver a run uses. The push records
+	// it, with the settings, as a governance write (stageRecipeGovernance).
+	if pushCtx.Governance, _, err = project.EncodeGovernance(kapiProject); err != nil {
 		return nil, nil, err
 	}
 	return pushCtx, voiceResult, nil

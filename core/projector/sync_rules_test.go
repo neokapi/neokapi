@@ -29,9 +29,16 @@ func TestWidenedRulesTravelWithTheProject(t *testing.T) {
 			ctx := t.Context()
 			// Only a governed remote's checkpoint is installed; the replay
 			// goes through an ungoverned one, which judges what it pulls.
+			// The governed venue marks every pushed operation admitted.
 			var remote workspace.Remote = workspace.NewFileRemote(t.TempDir())
+			venue := governed(remote)
+			admitAll := func() {
+				if tt.wantCheckpoint {
+					venue.markAll(t)
+				}
+			}
 			if tt.wantCheckpoint {
-				remote = governedRemote{remote}
+				remote = venue
 			}
 			opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: tt.checkpointEvery}
 
@@ -45,6 +52,7 @@ func TestWidenedRulesTravelWithTheProject(t *testing.T) {
 			assert.Equal(t, tt.wantCheckpoint, pushed.Checkpoint != "")
 
 			to, toWS, _ := open(t)
+			admitAll()
 			pulled, err := toWS.NewSync(remote, key, to.Syncer(), opts).Pull(ctx)
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantCheckpoint, pulled.Checkpoint != "")
@@ -54,6 +62,7 @@ func TestWidenedRulesTravelWithTheProject(t *testing.T) {
 			require.NoError(t, rules.NarrowRule(ctx, "prj_docs\x00a"))
 			_, err = fromWS.NewSync(remote, key, from.Syncer(), opts).Push(ctx)
 			require.NoError(t, err)
+			admitAll()
 			_, err = toWS.NewSync(remote, key, to.Syncer(), opts).Pull(ctx)
 			require.NoError(t, err)
 			assert.Empty(t, ruleIDs(t, toWS))

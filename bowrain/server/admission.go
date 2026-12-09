@@ -134,11 +134,20 @@ func admissionRefusal(c *echo.Context, err error) (error, bool) {
 		code = contextPinnedNamespaceCode
 	case contextop.RefusedConflict:
 		status, code = http.StatusConflict, contextOperationConflictCode
+	case contextop.RefusedStale:
+		status, code = http.StatusConflict, contextGovernanceMovedCode
+	case contextop.RefusedOrder:
+		status, code = http.StatusBadRequest, contextOperationOrderCode
 	case contextop.RefusedNoWrite, contextop.RefusedUnattributed:
 		code = contextNoWriteCode
 	}
 	return c.JSON(status, ErrorResponse{Error: ae.Error(), Details: ae.Op, Code: code}), true
 }
+
+// contextOperationOrderCode answers, with status 400, a chained write whose
+// id does not follow the head of its kind or runs ahead of the server's
+// clock (contextop.RefusedOrder).
+const contextOperationOrderCode = "operation_order"
 
 // contextNoWriteCode answers a write by a principal that may not write to
 // the project's context, or by none, with status 403.

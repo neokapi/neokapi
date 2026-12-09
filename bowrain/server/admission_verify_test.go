@@ -154,6 +154,16 @@ func (env *matrixEnv) verifyProject(t *testing.T, f *matrixFixture, held *admitt
 		}
 	}
 	demoted := workspace.Demoted(verdicts)
+	// A governed operation takes effect only once an admitted marker names
+	// it; one with neither a marker nor a verdict reads as a suggestion,
+	// which the server's gate must list as one.
+	judged, err := termslog.ReadJudged(ctx, objects, projectID)
+	require.NoError(t, err)
+	_, suggested := (&termslog.Gate{}).Admit(entries, judged)
+	pending := map[string]bool{}
+	for _, op := range suggested {
+		pending[op.ID] = true
+	}
 
 	var admitted []termslog.Entry
 	for _, e := range entries {
@@ -184,12 +194,18 @@ func (env *matrixEnv) verifyProject(t *testing.T, f *matrixFixture, held *admitt
 			admitted = append(admitted, e)
 			continue
 		}
+		if !judged[e.Op.ID] {
+			if gatedKind(e.Op.Kind) && !pending[e.Op.ID] {
+				out = append(out, fmt.Sprintf("%s: operation %s (%s) has neither an admitted marker nor a verdict, and the gate lists no suggestion for it", projectID, e.Op.ID, e.Op.Kind))
+			}
+			continue
+		}
 		at := reach
 		if putsAny(t, termslog.GatedReader(objects, projectID, entries), e.Op, f.shared) {
 			at = reachShared
 		}
 		if why, ok := env.permits(e, perm, wide, at); !ok {
-			out = append(out, fmt.Sprintf("%s: operation %s (%s) stands admitted with no verdict, and %s", projectID, e.Op.ID, e.Op.Kind, why))
+			out = append(out, fmt.Sprintf("%s: operation %s (%s) stands admitted by its marker, and %s", projectID, e.Op.ID, e.Op.Kind, why))
 			continue
 		}
 		admitted = append(admitted, e)
@@ -272,4 +288,11 @@ func putsAny(t *testing.T, log projector.LogReader, op workspace.Op, ids []strin
 		}
 	}
 	return false
+}
+
+// gatedKind reports a kind whose refused operation the gate lists as a
+// suggestion: a judged write to a store outside the context ledger.
+func gatedKind(kind string) bool {
+	rule, err := contextop.RuleOf(kind)
+	return err == nil && rule.Judged() && !rule.Context()
 }

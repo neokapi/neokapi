@@ -41,7 +41,8 @@ const (
 	// contextKeyMismatchCode answers a push whose segments name a project key
 	// other than the one the project's context is bound to, or two keys,
 	// with status 409.
-	contextKeyMismatchCode = apiclient.ContextKeyMismatchCode
+	contextKeyMismatchCode     = apiclient.ContextKeyMismatchCode
+	contextGovernanceMovedCode = apiclient.ContextGovernanceMovedCode
 	// contextCheckoutKeyCode answers a push whose segments name a key derived
 	// from one checkout (workspace.KeyForCheckout), with status 422.
 	contextCheckoutKeyCode = apiclient.ContextCheckoutKeyCode
@@ -67,11 +68,12 @@ const (
 	contextReservedWriterCode = "context_reserved_writer"
 )
 
-// reservedSegment reports a segment named under the server's writer name,
-// which no push may write: the server's segments are written by server code
-// alone.
+// reservedSegment reports an object no push may write: a segment named under
+// the server's writer name, or an admitted marker (workspace.RemoteJudgedDir).
+// The server's segments and its markers are written by server code alone.
 func reservedSegment(name string) bool {
-	return strings.HasPrefix(name, workspace.RemoteLogDir) && workspace.SegmentWriter(name) == platstore.ServerWriter
+	return strings.HasPrefix(name, workspace.RemoteJudgedDir) ||
+		strings.HasPrefix(name, workspace.RemoteLogDir) && workspace.SegmentWriter(name) == platstore.ServerWriter
 }
 
 // requestBodyLimit bounds every request body the server reads, in bytes
@@ -133,17 +135,19 @@ func contextObjectsUnavailable(c *echo.Context) error {
 
 // HandleListContextObjects answers GET /:ws/:id/context/objects?dir=, the
 // names under one directory of the context layout (log/, blobs/,
-// checkpoints/), sorted.
+// checkpoints/, judged/), sorted. judged/ holds the server's admitted
+// markers, which a checkout reads to know which judged operations take
+// effect (workspace.RemoteJudgedDir); no push writes there.
 func (s *Server) HandleListContextObjects(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
 	dir := c.QueryParam("dir")
 	switch dir {
-	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir:
+	case workspace.RemoteLogDir, workspace.RemoteBlobDir, workspace.RemoteCheckpointsDir, workspace.RemoteJudgedDir:
 	default:
 		return c.JSON(http.StatusBadRequest, ErrorResponse{
-			Error: "dir must be one of log/, blobs/, checkpoints/", Code: contextObjectInvalidCode,
+			Error: "dir must be one of log/, blobs/, checkpoints/, judged/", Code: contextObjectInvalidCode,
 		})
 	}
 	cos, ok := s.contextObjects()
@@ -164,7 +168,7 @@ func (s *Server) HandleGetContextObject(c *echo.Context) error {
 		return err
 	}
 	name := c.Param("*")
-	if !workspace.ValidObjectName(name) {
+	if !workspace.ValidObjectName(name) && !workspace.ValidJudgementName(name) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{
 			Error: "not a name in the context layout", Details: name, Code: contextObjectInvalidCode,
 		})
@@ -257,9 +261,13 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
 		return serverErr(c, err)
 	}
-	// So do its voice operations, to the workspace's voice profiles.
+	// So do its voice operations, to the workspace's voice profiles, and its
+	// governance writes, to the project's governance document and settings.
 	if proj, err := s.ContentStore.GetProject(ctx, projectID); err == nil && proj != nil {
 		if err := s.materializeVoice(ctx, proj.WorkspaceID); err != nil {
+			return serverErr(c, err)
+		}
+		if err := s.materializeGovernance(ctx, projectID, proj.WorkspaceID, requestActorOf(c).UserID, key, ops); err != nil {
 			return serverErr(c, err)
 		}
 	}

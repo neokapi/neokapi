@@ -245,8 +245,16 @@ func TestTwoClonesShareTheParseCacheDirectory(t *testing.T) {
 		require.NoError(t, os.Rename(root, moved))
 		recipe := filepath.Join(moved, "kapi.yaml")
 		env := []string{"KAPI_PARSE_CACHE_DIR=" + shared, "KAPI_DATA_DIR=" + filepath.Join(t.TempDir(), "data")}
-		status, err := kapiEnv(t, env, "status", "-p", recipe)
-		require.NoError(t, err, status)
+		// The report is stdout. A progress line goes to stderr only once a
+		// run has taken host.ProgressDelay, which depends on the machine and
+		// on whether the cache answered, so it is no part of what is compared.
+		cmd := exec.Command(kapiBin, "status", "-p", recipe)
+		cmd.Env = append(append(os.Environ(), isoEnv...), env...)
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		report, err := cmd.Output()
+		status := string(report)
+		require.NoError(t, err, "%s%s", status, stderr.String())
 		path, err := kapiEnv(t, env, "state", "path", "-p", recipe)
 		require.NoError(t, err, path)
 		return strings.ReplaceAll(status, moved, "ROOT"), strings.TrimSpace(path)

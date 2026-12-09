@@ -12,14 +12,20 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/workspace"
 )
+
+// admitRoles are the roles a test's admission judges a push by: what a
+// member may do on each project, and on the workspace.
+type admitRoles struct {
+	Project   func(ctx context.Context, projectID string, by platstore.Pusher) (platauth.Permission, error)
+	Workspace func(ctx context.Context, by platstore.Pusher) (platauth.Permission, error)
+}
 
 // gatePrincipal is the principal a gate's roles give pushedBy in projectID,
 // with what they give it in every other project of the harbour workspace, as
 // bowrain/principal's resolver does from a member's roles.
-func gatePrincipal(ctx context.Context, t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, projectID string, pushedBy platstore.Pusher) principal.Principal {
+func gatePrincipal(ctx context.Context, t *testing.T, cs *bstore.PostgresStore, g admitRoles, projectID string, pushedBy platstore.Pusher) principal.Principal {
 	t.Helper()
 	p := principal.Principal{Kind: principal.Person, UserID: pushedBy.UserID, Tool: pushedBy.Tool, TokenID: pushedBy.TokenID, ProjectID: projectID}
 	if pushedBy.Tool != "" {
@@ -48,7 +54,7 @@ func gatePrincipal(ctx context.Context, t *testing.T, cs *bstore.PostgresStore, 
 // admitPushed stores a push's objects in a project's log as the server
 // accepts a push: through admission, judged by the principal the gate's
 // roles give pushedBy.
-func admitPushed(t *testing.T, cs *bstore.PostgresStore, g *termslog.Gate, projectID string, pushedBy platstore.Pusher, objects ...platstore.ContextObject) error {
+func admitPushed(t *testing.T, cs *bstore.PostgresStore, g admitRoles, projectID string, pushedBy platstore.Pusher, objects ...platstore.ContextObject) error {
 	t.Helper()
 	ctx := t.Context()
 	key, err := cs.ContextKey(ctx, projectID)

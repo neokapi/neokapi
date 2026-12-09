@@ -2,7 +2,6 @@ package admission
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -123,11 +122,6 @@ func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key w
 	return out, nil
 }
 
-// judgementPayload is a judgement object: the governed operations it admits.
-type judgementPayload struct {
-	Judged []string `json:"judged"`
-}
-
 // judgementCache holds decoded judgements by project and name. A judgement is
 // never replaced.
 var judgementCache sync.Map
@@ -149,12 +143,12 @@ func ReadJudged(ctx context.Context, r ObjectReader, projectID string) (map[stri
 			if err != nil {
 				return nil, err
 			}
-			var body judgementPayload
-			if obj.PushedBy != platstore.ServerPusher() || json.Unmarshal(obj.Data, &body) != nil {
-				body.Judged = nil
+			judged, err := workspace.DecodeJudgement(obj.Data)
+			if obj.PushedBy != platstore.ServerPusher() || err != nil {
+				judged = nil
 			}
-			judgementCache.Store(ck, body.Judged)
-			ids = body.Judged
+			judgementCache.Store(ck, judged)
+			ids = judged
 		}
 		for _, id := range ids.([]string) {
 			out[id] = true
@@ -164,15 +158,14 @@ func ReadJudged(ctx context.Context, r ObjectReader, projectID string) (map[stri
 }
 
 // JudgementObject is the judgement object naming ids: the admitted marker of
-// each governed operation it names.
+// each governed operation it names, which a checkout pulling the project
+// reads (workspace.RemoteJudgedDir).
 func JudgementObject(ids []string) (platstore.ContextObject, error) {
-	judged := slices.Clone(ids)
-	slices.Sort(judged)
-	data, err := json.Marshal(judgementPayload{Judged: slices.Compact(judged)})
+	data, err := workspace.EncodeJudgement(ids)
 	if err != nil {
 		return platstore.ContextObject{}, err
 	}
-	return platstore.ContextObject{Name: bstore.JudgementObjectName(workspace.NewOpID(time.Now().UTC(), "")), Data: data}, nil
+	return platstore.ContextObject{Name: workspace.JudgementName(Writer, workspace.NewOpID(time.Now().UTC(), "")), Data: data}, nil
 }
 
 // VerdictSegment is the server's segment holding one verdict that demotes

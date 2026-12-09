@@ -170,7 +170,8 @@ func TestAFirstPullStartsFromACheckpointInParts(t *testing.T) {
 	}
 
 	// Only a governed remote's checkpoint is installed.
-	governed := governedRemote{remote}
+	governed := governed(remote)
+	governed.markAll(t)
 	to, toWS, toDB := open(t)
 	pulled, err := toWS.NewSync(governed, key, to.Syncer(), opts).Pull(ctx)
 	require.NoError(t, err)

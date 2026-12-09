@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
 	"github.com/mattn/go-isatty"
@@ -149,7 +150,7 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	if err := reportPushGovernance(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
 		return err
 	}
-	return reportPushSettings(cmd, nil, pr, flagBool(cmd, "json"))
+	return reportRecipeGovernance(cmd, nil, pr, flagBool(cmd, "json"))
 }
 
 // reportConceptPush says what the terminology fold inside `kapi up`'s push
@@ -266,7 +267,7 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) error {
 	if err := reportPushGovernance(cmd, jsonStream, pr, jsonOut); err != nil {
 		return err
 	}
-	if err := reportPushSettings(cmd, jsonStream, pr, jsonOut); err != nil {
+	if err := reportRecipeGovernance(cmd, jsonStream, pr, jsonOut); err != nil {
 		return err
 	}
 
@@ -519,12 +520,13 @@ func reportPushGovernance(cmd *cobra.Command, stream *output.NDJSONStream, pr *t
 	return nil
 }
 
-// reportPushSettings says what the push did with the recipe's project settings:
-// each one it changed on the server, and each one the server kept at its own
-// value with what would apply it. Silent when every setting already matched.
-// Under --json it is one NDJSON record of type "settings".
-func reportPushSettings(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
-	if pr == nil || (len(pr.SettingsApplied) == 0 && len(pr.SettingsRefused) == 0) {
+// reportRecipeGovernance says what the push did with the recipe's governance and
+// project settings (output.FormatRecipeGovernance). Silent when they agree
+// with the server. Under --json it is one NDJSON record of type
+// "recipe_governance".
+func reportRecipeGovernance(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
+	g := recipeGovernanceOutput(pr)
+	if g == nil || (g.State != "written" && g.State != "behind") {
 		return nil
 	}
 	if jsonOut {
@@ -532,14 +534,22 @@ func reportPushSettings(cmd *cobra.Command, stream *output.NDJSONStream, pr *tra
 			stream = output.NewNDJSONStream(cmd.OutOrStdout())
 		}
 		return stream.Encode(struct {
-			Type    string                 `json:"type"`
-			Applied venue.ProjectSettings  `json:"settings_applied,omitempty"`
-			Refused []venue.SettingRefusal `json:"settings_refused,omitempty"`
-		}{Type: "settings", Applied: pr.SettingsApplied, Refused: pr.SettingsRefused})
+			Type string `json:"type"`
+			*output.RecipeGovernance
+		}{Type: "recipe_governance", RecipeGovernance: g})
 	}
-	output.PushOutput{SettingsApplied: pr.SettingsApplied, SettingsRefused: pr.SettingsRefused}.
-		FormatSettings(cmd.ErrOrStderr())
+	output.PushOutput{RecipeGovernance: g}.FormatRecipeGovernance(cmd.ErrOrStderr())
 	return nil
+}
+
+// recipeGovernanceOutput is the push's governance stage as the output
+// reports it, nil when nothing travels for it.
+func recipeGovernanceOutput(pr *transfer.PushResult) *output.RecipeGovernance {
+	if pr == nil || pr.RecipeGovernance.State == host.GovernanceNone {
+		return nil
+	}
+	g := pr.RecipeGovernance
+	return &output.RecipeGovernance{State: string(g.State), Write: g.Op, Base: g.Base, Head: g.Head, DryRun: pr.DryRun}
 }
 
 func init() {

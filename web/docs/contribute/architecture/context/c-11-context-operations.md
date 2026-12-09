@@ -410,6 +410,54 @@ suggestions on its peers; governance against a writer who misstates the
 actor holds only on a governed remote, which judges each push by the
 member who made it.
 
+### Governance writes
+
+A project's governance is a chain of `governance.write` operations in its
+log. Each carries the recipe's governance document and its recipe-owned
+settings ([C-03](./c-03-context-store-and-graph.md#hosted-venue-governance)),
+and names as its `Base` the governance write that was the head when its
+author read it, or nothing for the first. The head is the last governance
+write that no verdict demotes, in the order the venue accepted the log's
+operations. Admission and the venue's projection both read that order and
+never the writes' ids, which their writers choose. A governance write's id
+must sort after its base, and may name an instant at most ten minutes past
+the venue's clock (`contextop.RefusedOrder`), so the ids of a chain rise in
+the order the venue admitted it. The registry lists the kind with
+project reach and `manage_project` as its need (`contextop.NeedProject`).
+
+Admission refuses a governance write whose `Base` is not the head
+(`contextop.RefusedStale`), so two edits made over the same head do not both
+land: the second is refused at append with the head it missed, and a person
+reconciles the two. A write its author may not make, a narrowed token's, a
+tool's or a claim's included, is stored as a suggestion: it moves no head and
+changes no projection until a person who manages the project keeps it. A
+suggestion sent again by such a person is reinstated only while its base is
+still the head; one written over governance replaced since stays a
+suggestion. The
+venue's governance document and the project's converge policy,
+`translate_after` level and term rules are written from the head, in the
+transaction that admits it, and from nothing else. No rule ranks one value
+of a setting as stricter than another: every change of governance needs the
+same permission.
+
+A checkout keeps the governance it last agreed with the venue: its digest
+and the governance write that holds it (`host.GovernanceAgreement`). At a
+push, kapi compares the recipe with that agreement and with the head its log
+holds, pulling the project's context first whenever the answer would send or
+withhold anything (`host.StageGovernanceWrite`):
+
+- the head is the recipe's governance: the two agree;
+- only the recipe moved since the agreement, or the venue holds no
+  governance yet: the push carries a governance write over the head;
+- only the head moved, or the checkout never agreed with a head it holds:
+  the recipe is behind, and nothing is sent, because the venue is the
+  project's governance source once it holds any;
+- both moved: the push is refused with both digests, and a person decides.
+
+The write travels as objects of the push's ledger part and is never recorded
+in the checkout's log, so a refused write leaves nothing behind. The checkout
+records the new agreement once the venue reports it applied the push.
+
 ### System writes
 
 The venue writes on its own account only a closed set of operations, each
@@ -567,28 +615,38 @@ shared concept, every bound project for a voice profile, and the workspace
 for a widening. A person who may make the write writes with effect. Any
 other write, a pushed one included, is a suggestion until a person keeps or
 drops it (`projector.KeepSuggestion`, `projector.DropSuggestion`). In the
-same transaction the venue records a judgement naming each governed
-operation it admitted, and a verdict naming each suggestion (see
-[Admission](#admission)). Judgements sit beside the log, where no route
-reaches them, so a checkout never pulls or pushes one. Every reader of the
+same transaction the venue records an admitted marker naming each governed
+operation it admitted, in a judgement object beside the log, and a verdict
+naming each suggestion (see [Admission](#admission)). Every reader of the
 venue's log reads it through the gate (`termslog.ReadGated`): the terms rows,
 the governing context, the decision context, impact and navigation. The gate
-reads the recorded judgements and verdicts and resolves no permission, so a
-role changed later changes nothing an earlier write did. It fails closed: a
-governed operation no judgement names is a suggestion, and one whose change
-cannot be read is refused. The server's mark admits only the system writes
-([above](#system-writes)), and a claim token's push is stamped with the
-claim, so a governed operation in it is a suggestion. At start the venue
-judges, once, every
-operation accepted before judgements were recorded
-(`termslog.BackfillJudgements`).
+(`termslog.Gate`) applies the recorded markers and verdicts. It judges
+nothing and resolves no permission, so a role changed later changes nothing
+an earlier write did. It fails closed: a governed operation no marker names
+is a suggestion, and one whose change cannot be read is refused. The
+server's mark admits only the system writes ([above](#system-writes)), and a
+claim token's push is stamped with the claim, so a governed operation in it
+is a suggestion.
 
-The gate also decides a governing context operation (a keep, a drop, an
+A checkout reads the same records. A remote that reports itself `Governed`
+lists its judgement objects under `judged/` beside the log
+(`workspace.RemoteJudgedDir`), and a pull reads the ones it has not read. A
+governed operation from such a remote takes effect only when a marker names
+it (`workspace.Sync`). For one no marker names, the checkout keeps a verdict
+of its own beside the segment, which every reader of its log applies. That
+verdict never travels: the checkout notes it as one the remote holds, so no
+push sends it. Its id sorts just after the operation it names, so a verdict
+the venue records later, reinstating the operation, sorts after it and
+applies. A pull from a governing remote through a projector that cannot say
+which kinds the remote judges is refused. No push may write under
+`judged/`.
+
+Admission also decides a governing context operation (a keep, a drop, an
 edit, an import, a widening, a reset) by the same function, with the
 permission its subject needs. The venue accepts a pushed operation its pusher
 may not make, and in the transaction that stores it records a verdict
-(`workspace.OpGateVerdict`) in its own segment, naming each operation the gate
-refused. Every reader of the log treats an operation a verdict names as a
+(`workspace.OpGateVerdict`) in its own segment, naming each operation
+admission refused. Every reader of the log treats an operation a verdict names as a
 suggestion: `projector.FoldTerms`, `ConceptsAsOf`, `VoiceProfilesAsOf` and
 the ledger, which marks it `Demoted`. A checkout pulls the verdict with the
 log, and its projector folds again when a verdict names a write it had
@@ -600,10 +658,10 @@ pulls itself (see above).
 
 An operation is attributed to the member who pushed the copy the venue
 accepted first, and a governed operation with no member behind it takes
-effect only through a judgement admission recorded for it. Versions of a concept in two projects are ordered by when
+effect only through the marker admission recorded for it. Versions of a concept in two projects are ordered by when
 the venue accepted them, never by the ids a client chose. Pushing needs a
 permission that writes to the project; a member who can only view it pushes
-nothing. The gate judges a write by the principal that made it, so an
+nothing. Admission judges a write by the principal that made it, so an
 operation a narrowed token pushes is demoted by the token's scopes as the
 request was judged.
 
@@ -636,7 +694,8 @@ before profile ids were slugs or written while a project of the workspace was
 unbound, is dropped when the rows are brought to the logs.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
-from the log (`projector.SettingsAsOf`). Pinned collections are settings, and
+from the log (`projector.SettingsAsOf`). The recipe-owned settings travel in
+the governance write instead ([above](#governance-writes)). Pinned collections are settings, and
 every one is shared with the project's team; there is no private collection to
 share. The venue writes the `pinned.` namespace only through its own routes,
 which record the signed-in member as the author, and refuses a push that

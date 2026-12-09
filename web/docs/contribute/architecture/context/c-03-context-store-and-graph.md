@@ -268,22 +268,35 @@ The remote layout, the adapters and the sync bookkeeping are in
 
 ### A hosted venue holds the recipe's governance {#hosted-venue-governance}
 
-A hosted venue holds no checkout, so a push carries the recipe's governance
-part as one versioned document (`project.EncodeGovernance`). The document is
-the recipe minus what governs nothing: flows, plugins and their requirements,
-gates, the preset, the context backend and platform keys. It holds the
-profiles with their channels and windows, the defaults, the typed axes and
-places, and every collection and content item with its bindings and
-constraints. A field added to any of them travels with no change to the wire.
+A hosted venue holds no checkout, so it learns the recipe's governance from
+the project's log. A `governance.write` operation carries the recipe's
+governance part as one versioned document (`project.EncodeGovernance`) and the
+recipe-owned project settings beside it: the converge policy, the
+`translate_after` level and the term rules. The document is the recipe minus
+what governs nothing: flows, plugins and their requirements, gates, the
+preset, the context backend and platform keys. It holds the profiles with
+their channels and windows, the defaults, the typed axes and places, and every
+collection and content item with its bindings and constraints. A field added
+to any of them travels with no change to the wire.
 
-The venue keeps one document per stream and replaces it inside the push's
-transaction. The push init compares digests, so an unchanged recipe sends
-nothing. The venue decodes the document into a `KapiProject`
-(`project.DecodeGovernance`) and resolves through `ResolveGovernanceFor`,
-`TraceGovernance` and `CoordinatesAt`, the resolver a checkout runs. Its
-checks, drafts and navigation answers therefore resolve a point as a checkout
-of the same recipe does. A stream that no push has given a document resolves
-each collection at the point its push recorded and traces nothing.
+The operation names the governance it was written over (`Base`, the id of the
+`governance.write` that was the head when its author read it), so successive
+writes form a chain. Admission appends one only over the current head
+([C-11](./c-11-context-operations.md#governance-writes)). The venue's
+governance document and the project's recipe settings are projections of the
+newest admitted write: the venue writes both in the transaction that admits it
+(`projector.GovernanceAsOf`). No other writer touches either.
+
+kapi sends a `governance.write` with a push when the recipe's governance
+changed since the checkout last agreed with the venue and the venue's did not
+([C-11](./c-11-context-operations.md#governance-writes)), in the push's ledger
+part beside every operation the venue lacks. The venue decodes the document into a
+`KapiProject` (`project.DecodeGovernance`) and resolves through
+`ResolveGovernanceFor`, `TraceGovernance` and `CoordinatesAt`, the resolver a
+checkout runs. Its checks, drafts and navigation answers therefore resolve a
+point as a checkout of the same recipe does. A project whose log holds no
+admitted governance write resolves each collection at the point its push
+recorded and traces nothing.
 
 ### The graph copy answers traversals
 

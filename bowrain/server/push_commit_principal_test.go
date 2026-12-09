@@ -16,10 +16,10 @@ func TestPushCommit_ContentNeedsManageFiles(t *testing.T) {
 	f := env.fixture(t)
 	path := "/api/v1/projects/" + f.A + "/sync/main/push/commit"
 	// The commit route allows a few requests a minute, so the cases are few:
-	// a member of the content, and the recipe settings.
+	// a member of the head that is content, and a part that is.
 	for name, body := range map[string]map[string]any{
-		"items":    {"items": []map[string]any{{"name": "a.json"}}},
-		"settings": {"settings": map[string]string{"converge": "strict"}},
+		"items":     {"items": []map[string]any{{"name": "a.json"}}},
+		"decisions": {"decisions": []map[string]any{{"id": "d1"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			status, raw := env.send(t, pNarrowed, f, http.MethodPost, path, body)

@@ -17,10 +17,12 @@ package transfer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -85,11 +87,12 @@ type PushResult struct {
 	Governance      *venue.PushGovernance
 	VerdictsRetired int
 
-	// SettingsApplied are the recipe-owned project settings this push changed
-	// on the venue, and SettingsRefused the ones the venue kept at its own
-	// value, each with the reason and what would apply it.
-	SettingsApplied venue.ProjectSettings
-	SettingsRefused []venue.SettingRefusal
+	// RecipeGovernance is what the push did with the recipe's governance and
+	// recipe-owned settings (host.StageGovernanceWrite): agreed with the
+	// venue, unchanged, behind the venue, or written. A governance write
+	// lands only through admission: one its pusher may not make stands as a
+	// suggestion on the venue.
+	RecipeGovernance host.GovernanceStage
 
 	// Terms is what the terminology part did, and Ledger what the context
 	// ledger part did. Each is the venue's answer once the push applied; when
@@ -174,7 +177,22 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	if err != nil {
 		return nil, err
 	}
-	conn.SetPushParts(opts.Terms, ledgerObjects(ledger))
+	objects := ledgerObjects(ledger)
+
+	// The recipe's governance travels as a governance write in the same
+	// ledger, when the recipe changed since the checkout last agreed with the
+	// venue. A dry run decides and sends nothing.
+	gov, err := stageRecipeGovernance(ctx, app, proj, conn, pushCtx, opts.DryRun)
+	if err != nil {
+		return nil, err
+	}
+	if !opts.DryRun {
+		for _, obj := range gov.Objects {
+			objects = append(objects, apiclient.ContextObjectWire{Name: obj.Name, Data: obj.Data})
+		}
+		conn.SetGovernanceAgreement(gov.Agreement, gov.State == host.GovernanceWritten)
+	}
+	conn.SetPushParts(opts.Terms, objects)
 
 	result, err := conn.Push(ctx, connector.PushOptions{
 		Paths:  opts.Paths,
@@ -206,12 +224,11 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 		Ingest:                result.Ingest,
 		Governance:            result.Governance,
 		VerdictsRetired:       result.VerdictsRetired,
-		SettingsApplied:       result.SettingsApplied,
-		SettingsRefused:       result.SettingsRefused,
+		RecipeGovernance:      gov,
 	}
 	if opts.DryRun {
 		pr.DryRun = true
-	} else if result.BlocksPushed == 0 && opts.Terms.Empty() && ledger == nil {
+	} else if result.BlocksPushed == 0 && opts.Terms.Empty() && ledger == nil && len(gov.Objects) == 0 {
 		pr.UpToDate = true
 	}
 	if pushCtx != nil {
@@ -219,6 +236,41 @@ func PushProject(ctx context.Context, app *host.App, proj *project.Project, conn
 	}
 	settleParts(ctx, pr, result, opts, ledger)
 	return pr, nil
+}
+
+// stageRecipeGovernance decides what the push carries for the recipe's
+// governance (host.StageGovernanceWrite), from the push context's document
+// and settings and the agreement the connector's sync cache records. A
+// decision to write, or a recipe behind or in conflict with the checkout's
+// head, is made again after a pull of the project's context, so it rests on
+// the venue's head. A conflict refuses the push. A dry run decides from what
+// the checkout holds and pulls nothing.
+func stageRecipeGovernance(ctx context.Context, app *host.App, proj *project.Project, conn *source.BowrainSourceConnector, pushCtx *apiclient.PushContext, dryRun bool) (host.GovernanceStage, error) {
+	if pushCtx == nil || len(pushCtx.Governance) == 0 {
+		return host.GovernanceStage{}, nil
+	}
+	g := projector.Governance{Document: pushCtx.Governance, Settings: map[string]string(pushCtx.Settings)}
+	agreed := conn.GovernanceAgreement()
+	stage, err := app.StageGovernanceWrite(ctx, proj.Root, g, agreed)
+	if err != nil {
+		return stage, fmt.Errorf("stage the recipe's governance: %w", err)
+	}
+	switch stage.State {
+	case host.GovernanceWritten, host.GovernanceBehind, host.GovernanceConflict:
+		if dryRun {
+			break
+		}
+		if _, err := app.PullProjectContext(ctx, proj.Root); err != nil {
+			return stage, fmt.Errorf("read the server's governance: %w", err)
+		}
+		if stage, err = app.StageGovernanceWrite(ctx, proj.Root, g, agreed); err != nil {
+			return stage, fmt.Errorf("stage the recipe's governance: %w", err)
+		}
+	}
+	if stage.State == host.GovernanceConflict {
+		return stage, &host.GovernanceConflictError{Recipe: stage.Digest, Agreed: agreed.Digest, Head: stage.Head}
+	}
+	return stage, nil
 }
 
 // ledgerObjects is a staged ledger push as the objects a push carries.

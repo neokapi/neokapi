@@ -162,6 +162,7 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			Pushed:       batch.Pushed,
 			Landing:      lt.landing,
 			SettingNames: lt.settingNames,
+			Base:         lt.base,
 			Answer:       batch.Answer,
 		}, batch.Ops)
 		if err != nil {
@@ -313,6 +314,19 @@ func (b blobReader) Blob(ctx context.Context, digest string) ([]byte, error) {
 // settingNames reads the setting names a settings write carries.
 func (l *logTx) settingNames(ctx context.Context, op workspace.Op) ([]string, error) {
 	return projector.SettingNames(ctx, l.reader(), op)
+}
+
+// base reads the governance write a governance write was written over, and
+// refuses one the venue could not project (store.CheckGovernanceWrite).
+func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
+	g, err := projector.GovernanceOf(ctx, l.reader(), op)
+	if err != nil {
+		return "", err
+	}
+	if err := platstore.CheckGovernanceWrite(g.Document, g.Settings); err != nil {
+		return "", err
+	}
+	return g.Base, nil
 }
 
 // landing works out where an operation's effect lands. A workspace write

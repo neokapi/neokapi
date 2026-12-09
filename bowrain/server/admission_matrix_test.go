@@ -193,6 +193,10 @@ type matrixEntry struct {
 	System bool
 	// Local reports one of kapi's entry points, judged by the actor alone.
 	Local bool
+	// Unjudged reports an operation that reached the log without passing
+	// admission. No reader judges it, so it stands as a suggestion, on the
+	// server and in every checkout, whoever stored it.
+	Unjudged bool
 	// Reaches and Backends are the values the entry point is run at.
 	Reaches  []effectReach
 	Backends []matrixBackend
@@ -291,6 +295,9 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 	}
 	if e.Refuses {
 		return outRefused
+	}
+	if e.Unjudged {
+		return outSuggested
 	}
 	switch {
 	case p == pUnattributed, p == pMalformed:
