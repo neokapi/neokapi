@@ -38,10 +38,16 @@ and the policy, so no expectation is written by hand:
   governance or recipe settings itself (`contextop.PersonDecides`);
 - a write nothing governs (`Govern` 0) is refused to a principal without the
   row's `Submit` permission;
-- the server's writer name and its verdicts are refused to every client.
+- the server's writer name and its verdicts are refused to every client;
+- a keep from the review deck of a person's own hand-written work is refused
+  to that person's tokens (`OwnersWork`). A keep of agent or tool work follows
+  the rules above for the member who directed it too, under every
+  separation-of-duties policy (`SoD`). The `S7.deck-decide-directed-*` rows run
+  it under off, warn and block.
 
-These are the founder's rules of 2026-12-07 (#4112). Nothing is refused for
-lack of permission except a viewer's write.
+These are the founder's rules of 2026-12-07 (#4112), with the keep of
+directed agent work from 2026-12-09. Nothing is refused for lack of permission
+except a viewer's write.
 
 ## The invariant
 

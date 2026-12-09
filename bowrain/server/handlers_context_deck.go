@@ -706,9 +706,6 @@ func (s *Server) refuseStaleCard(c *echo.Context, src deckSource, rv deckReviewe
 // response that refuses it.
 func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *decideState, card contextDeckCard, req contextDeckDecideRequest) ([]contextop.Record, string, error) {
 	if req.Action == deckActionKeep {
-		if card.sodWarn {
-			s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, platauth.SoDWarn, 1)
-		}
 		attest := contextop.Record{
 			Project: src.key,
 			Actor:   st.reader,

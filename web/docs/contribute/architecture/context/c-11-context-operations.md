@@ -516,9 +516,17 @@ system kind (`admission.SystemWrite`). A terms write counts only when it is a
 scan filing. The review deck reads a scan candidate as the scan's work only
 when system writes alone put its concept in the log. The member whose request
 started the scan, taken from the request's authenticated principal, directs
-that work. Under the block policy they review it as their own, and a scan
-nobody requested leaves its candidates with no director, so nobody keeps them
-on its behalf. Any
+that work. A scan nobody requested leaves its candidates with no director, so
+under the block policy nobody keeps them on its behalf.
+
+Agent and tool work is kept on the `agent_authored` basis under every
+separation-of-duties policy, by the member who directed it as by any other
+member (`contextDeckCard.judge`). The member who directed it is the member who
+pushed it, the person who recorded it, or the member who requested the scan.
+The member answers for what their agent wrote by keeping it. A warn policy
+records no violation for that keep. Under block, agent work that no record
+links to a member has no keep basis. A person's own hand-written work is
+refused under every policy unless they are the workspace's only member. Any
 other operation under the mark takes no effect and suggests nothing, and
 every governed operation, the settling included, takes effect only through
 its judgement. No push may write under the server's writer name, and a store
