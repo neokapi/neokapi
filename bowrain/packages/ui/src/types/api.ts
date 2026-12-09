@@ -1,6 +1,6 @@
 // IOPort is defined once in the shared @neokapi/contract-types package (#817).
 import type { IOPort, Run, Anchor, ReviewContext as ReviewModel } from "@neokapi/contract-types";
-import type { VoiceFinding, VoiceProfile } from "../voice/types";
+import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
 import type { PinnedReviewScope } from "@neokapi/context-explorer";
 export type { IOPort };
 
@@ -2950,7 +2950,7 @@ export interface ContextScanApproveRequest {
    * axes the workspace declares no content on, with a 409.
    */
   at?: Record<string, string>;
-  profile: VoiceProfile;
+  profile: CreateVoiceProfileRequest;
   terms?: ContextScanApprovedTerm[];
   /** Locale approved terms are created in when a term does not name its own. */
   locale?: string;
@@ -2968,6 +2968,8 @@ export interface ContextScanApproveResult {
   concepts_created: number;
   concepts_existing: number;
   concept_ids: string[];
+  /** The project the approval created, when the workspace held none. */
+  project_created?: { id: string; name: string };
 }
 
 /** Result of the stateless draft check (live tester). */

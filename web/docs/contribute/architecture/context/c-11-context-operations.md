@@ -498,7 +498,11 @@ workspace's rows are then brought to the logs (below). Running the pass again
 writes nothing. A terms or voice write that reaches no project with a log,
 in a workspace with no project or limited to projects that hold no key, is
 refused (`termslog.ErrNoProject`, `voicewrite.ErrNoProject`, 409). It would
-take no effect, and the store writes no row of its own.
+take no effect, and the store writes no row of its own. Approving a hosted
+context scan is the one write that creates the log it needs: in a workspace
+with no project, the approval first creates the workspace's first project,
+named for the workspace, when the caller may create projects, and records the
+profile and the terms there.
 
 The rows are what the admitted, judged operations of the logs fold to, and
 nothing more. A row no admitted operation accounts for, such as one written

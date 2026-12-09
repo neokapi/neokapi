@@ -77,6 +77,7 @@ export function ContextScanJobRoute() {
           subtitle="Every field shows the model's confidence and the evidence it rests on. Adjust anything, test it on sample copy, then approve to create the profile and the selected terms."
         />
         <ContextScanReview
+          scanId={job.id}
           draft={job.draft}
           onApproved={handleApproved}
           onRegenerate={() => void handleRegenerate()}
