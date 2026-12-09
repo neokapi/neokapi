@@ -485,7 +485,7 @@ func (a *App) connectRulesFiles(ctx context.Context, root, recipe string, haveRe
 	)
 	switch {
 	case !haveRecipe:
-		res, err = writeRulesPlan(projectWrites{ctx: ctx, dry: true, root: root}, root, rulesPlan{}, rulesSetUp) //nolint:contextcheck // ctx travels on projectWrites
+		res, err = writeRulesPlan(projectWrites{ctx: ctx, dry: true, root: root}, root, rulesPlan{}, rulesSetUp, false) //nolint:contextcheck // ctx travels on projectWrites
 	case dry:
 		res, err = a.PreviewRulesFiles(ctx, recipe)
 	default:
