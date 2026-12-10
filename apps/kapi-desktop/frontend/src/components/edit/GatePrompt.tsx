@@ -17,7 +17,7 @@ export interface GatePromptProps {
 }
 
 /**
- * A rule in force fails on the wording a person saved, so nothing was written.
+ * The wording a person saved fails a project rule, so nothing was written.
  * The prompt lists what the check found and lets the person save the wording
  * anyway, a deliberate override the edit's record keeps, or go back to
  * editing.
@@ -26,7 +26,7 @@ export function GatePrompt({ findings, onOverride, onDismiss, busy }: GatePrompt
   return (
     <Alert className="border-destructive/40" data-slot="gate-prompt">
       <ShieldAlert className="text-destructive" aria-hidden />
-      <AlertTitle>{t("A rule in force fails on this wording")}</AlertTitle>
+      <AlertTitle>{t("This wording fails a project rule")}</AlertTitle>
       <AlertDescription>
         <p>{t("Nothing was saved. The project's checks found:")}</p>
         <ul className="my-2 w-full space-y-1" data-slot="gate-prompt-findings">

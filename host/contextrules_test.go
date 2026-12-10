@@ -143,7 +143,7 @@ func TestContextAnswerTextLeadsWithWhatNeedsAction(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, res.FormatText(&buf))
 	text := buf.String()
-	assert.Contains(t, text, "\nThis project carries context files (.kapi/terms.tbx)")
+	assert.Contains(t, text, "\nThis project has context files (.kapi/terms.tbx)")
 	assert.Contains(t, text, "Ask the person to run it.\n")
 	assert.Contains(t, text, "\nThe voice bound here could not be loaded: ")
 	assert.Contains(t, text, "Nothing is recorded for this file yet.")

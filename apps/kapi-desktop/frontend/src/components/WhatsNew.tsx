@@ -379,7 +379,7 @@ export function WorkspaceNumbers({
         count: conflicts,
       }),
       tone: conflicts > 0 ? "warning" : "muted",
-      hint: t("Disagreements wait for you to choose the side that holds."),
+      hint: t("For each disagreement, choose the side that applies."),
     },
   ];
   return <StatRow data-slot="workspace-numbers" items={items} />;

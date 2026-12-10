@@ -84,7 +84,7 @@ export function ContextResetDialog({
                   ? "This sets aside 1 suggestion or rule."
                   : `This sets aside ${plan.set_aside} suggestions and rules.`}
                 {plan.rules.length > 0 &&
-                  ` ${plan.rules.length === 1 ? "1 rule is" : `${plan.rules.length} rules are`} in force and would be taken back out.`}
+                  ` ${plan.rules.length === 1 ? "1 rule" : `${plan.rules.length} rules`} would be removed.`}
                 {plan.decisions > 0 &&
                   ` ${plan.decisions === 1 ? "1 later decision is" : `${plan.decisions} later decisions are`} set aside with them.`}
               </p>

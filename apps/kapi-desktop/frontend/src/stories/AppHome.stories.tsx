@@ -117,7 +117,7 @@ export const LongContent: Story = {
             files: ["kapi/terms.yaml"],
             command: "kapi store import",
             message:
-              "this project carries context files (kapi/terms.yaml) and its store holds no context yet. They are read by `kapi store import`, and until then nothing in them is in force",
+              "this project has context files (kapi/terms.yaml) that are not imported into its store yet. Nothing in them applies until `kapi store import` imports them",
           },
         },
         ...SEVERAL_ROWS.slice(1),

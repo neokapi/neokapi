@@ -65,7 +65,9 @@ function ToneEditorInner({
       </div>
       <Field
         label={t("In your own words")}
-        hint={t("Prose reaches the model as written, so say what the labels cannot.")}
+        hint={t(
+          "The model receives prose as written, so use it for what the labels cannot express.",
+        )}
       >
         <Textarea
           rows={3}

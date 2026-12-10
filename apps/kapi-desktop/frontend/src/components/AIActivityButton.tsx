@@ -143,7 +143,7 @@ export function AIActivityButton({ probeMs = AI_ACTIVITY_PROBE_MS }: { probeMs?:
               </div>
               {log && log.dropped > 0 && (
                 <p className="px-3 py-2 text-[10px] text-muted-foreground">
-                  {t("{count} older calls are no longer held (the log keeps the last {cap}).", {
+                  {t("{count} older calls were removed. The log stores the last {cap}.", {
                     count: log.dropped,
                     cap: log.cap,
                   })}

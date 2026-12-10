@@ -74,7 +74,7 @@ export function DigestNothingSelected() {
     <ListDetailEmpty
       title={t("Nothing needs you")}
       description={t(
-        "Every suggestion here is decided. The list holds the rules in force: choose one to see where it came from.",
+        "All suggestions here have a decision. The list shows the rules that apply. Choose one to see where it came from.",
       )}
     />
   );

@@ -259,7 +259,7 @@ function PointDetail({ point, onEdit }: { point: VoicePoint; onEdit?: () => void
               ? t("Write one as {profile}, and checks here will apply it.", {
                   profile: edit.profile,
                 })
-              : t("Bind one with defaults.voice, naming a profile this project's store holds.")
+              : t("Bind one with defaults.voice, naming a profile in this project's store.")
           }
         />
       ) : (

@@ -115,7 +115,7 @@ export function ContextWidenDialog({
           <DialogTitle>
             {to === "workspace" ? (
               <>
-                Put <span translate="no">{rule.term}</span> in force everywhere?
+                Apply <span translate="no">{rule.term}</span> everywhere?
               </>
             ) : (
               <>
