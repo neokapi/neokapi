@@ -150,8 +150,8 @@ the change and returns the current edition. The surface shows that text under
 "Changed since you opened it" and prompts before sending the change again over it,
 with what the editor holds at that moment. When an applicable rule fails on the
 wording a person saves, the change service refuses the change as `gate_failed`
-with the findings. The editor shows them under "A rule in force fails on this
-wording" and offers "Save anyway", which sends the change set it refused again
+with the findings. The editor shows them under "This wording fails a project
+rule" and offers "Save anyway", which sends the change set it refused again
 under `gate: report`: the edit lands with its findings, and the record of it
 lists them as overridden ([E-09](../engine/e-09-the-change-contract.md)).
 Changing the wording puts the prompt away, and the next save is checked again,

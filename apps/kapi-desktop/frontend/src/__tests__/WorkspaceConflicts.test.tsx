@@ -18,7 +18,7 @@ describe("WorkspaceConflicts", () => {
   it("rebases a .kpz document named by its absolute path", async () => {
     const rebase = vi.fn(async () => ({ carried: 1, contested: 0 }));
     render(<WorkspaceConflicts conflicts={[loose]} rebase={rebase} />);
-    expect(screen.getByText(/loose\.kpz!messages\.json holds another version/)).toBeInTheDocument();
+    expect(screen.getByText(/loose\.kpz!messages\.json has another version/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Rebase onto the document" }));
     await waitFor(() => expect(screen.queryByTestId("kept-conflicts")).not.toBeInTheDocument());
     expect(rebase).toHaveBeenCalledWith(loose.doc, loose.edit);

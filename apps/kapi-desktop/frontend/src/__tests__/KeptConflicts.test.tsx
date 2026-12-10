@@ -115,7 +115,7 @@ describe("KeptConflicts", () => {
   it("offers a document's other version to rebase or discard, and lists no block", () => {
     render(<KeptConflicts tabID="t1" conflicts={[documentConflict]} rebase={vi.fn()} />);
     expect(screen.getByTestId("kept-conflict")).toHaveAttribute("data-kind", "document");
-    expect(screen.getByText(/work\.kpz!messages\.json holds another version/)).toBeInTheDocument();
+    expect(screen.getByText(/work\.kpz!messages\.json has another version/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rebase onto the document" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Discard this version" })).toBeEnabled();
     expect(screen.queryByTestId("kept-conflict-block")).not.toBeInTheDocument();

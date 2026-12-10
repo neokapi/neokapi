@@ -129,7 +129,7 @@ export function ChangesCard({
                     className="text-[10px]"
                     data-slot="review-change-current"
                   >
-                    {t("in force")}
+                    {t("current")}
                   </Badge>
                 )}
               </li>

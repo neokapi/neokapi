@@ -249,7 +249,7 @@ export function ProjectStanding({
               data-testid="standing-context-files"
               className="mt-2 rounded-md border border-warning/40 px-3 py-2 text-xs text-warning-ink"
             >
-              {t("This checkout carries context files nobody has read in:")}{" "}
+              {t("This checkout has context files that are not imported yet:")}{" "}
               <span className="font-mono" translate="no">
                 {status.contextFiles.files.join(", ")}
               </span>

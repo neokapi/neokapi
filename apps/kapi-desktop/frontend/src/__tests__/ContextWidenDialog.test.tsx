@@ -172,7 +172,7 @@ describe("the reset confirmation", () => {
     );
     const count = document.querySelector("[data-slot='reset-count']")?.textContent;
     expect(count).toContain("This sets aside 4 suggestions and rules.");
-    expect(count).toContain("1 rule is in force");
+    expect(count).toContain("1 rule would be removed.");
     expect(count).toContain("1 later decision is set aside");
     expect(document.querySelector("[data-slot='reset-subjects']")?.textContent).toContain(
       "utilise",

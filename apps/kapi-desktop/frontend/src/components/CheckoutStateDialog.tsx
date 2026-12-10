@@ -169,7 +169,7 @@ function NoticeSection({
       )}
       {notice.other_project && (
         <p data-slot="checkout-state-other-project" className="text-muted-foreground">
-          {t("It belongs to {project}, so kapi keeps it where it is.", {
+          {t("It belongs to {project}, so kapi leaves it where it is.", {
             project: notice.other_project,
           })}
         </p>

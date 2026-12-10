@@ -34,9 +34,9 @@ type ContextFilesNotice struct {
 
 // Message renders the notice as the one line a surface prints.
 func (n ContextFilesNotice) Message() string {
-	return "this project carries context files (" + n.list() +
-		") and its store holds no context yet. They are read by `" + n.Command +
-		"`, and until then nothing in them is in force"
+	return "this project has context files (" + n.list() +
+		") that are not imported into its store yet. Nothing in them applies until `" + n.Command +
+		"` imports them"
 }
 
 // list renders the files, naming at most three and counting the rest.

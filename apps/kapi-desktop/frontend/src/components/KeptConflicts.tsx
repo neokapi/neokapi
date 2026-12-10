@@ -238,7 +238,7 @@ export function KeptConflicts({
               <p className="text-sm">
                 {c.kind === "edit"
                   ? t(
-                      "The {locale} draft of {doc} holds another edit made on another machine, which did not land.",
+                      "The {locale} draft of {doc} has another edit made on another machine, which was not applied.",
                       { locale: c.locale, doc: c.doc },
                     )
                   : c.kind === "document"
@@ -424,7 +424,7 @@ function DocumentWrite({
       data-kind={conflict.kind}
     >
       <p className="text-sm">
-        {t("{doc} holds another version, written from an earlier one, which did not land.", {
+        {t("{doc} has another version, written from an earlier one, that was not applied.", {
           doc: conflict.doc,
         })}
       </p>

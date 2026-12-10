@@ -236,7 +236,7 @@ function WorkspaceLocation({ location }: { location: string }) {
     <SimpleTooltip
       content={
         <span className="block max-w-80">
-          {t("Where Kapi keeps the context of every project you work on")}
+          {t("Where Kapi stores the context of every project you work on")}
           <span className="mt-0.5 block font-mono break-all" translate="no">
             {shortenHome(location)}
           </span>
