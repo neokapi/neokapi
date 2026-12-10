@@ -10,6 +10,7 @@ import {
   Tag,
   SlidersHorizontal,
   HeartPulse,
+  Sparkles,
 } from "lucide-react";
 import {
   Sidebar,
@@ -33,6 +34,7 @@ interface NavItem {
 const navItems: NavItem[] = [
   { path: "/", label: "Dashboard", icon: <LayoutDashboard /> },
   { path: "/health", label: "Health", icon: <HeartPulse /> },
+  { path: "/ai-usage", label: "AI usage", icon: <Sparkles /> },
   { path: "/workspaces", label: "Workspaces", icon: <Building2 /> },
   { path: "/users", label: "Users", icon: <Users /> },
   { path: "/events", label: "Events", icon: <Activity /> },

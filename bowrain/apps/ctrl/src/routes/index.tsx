@@ -19,6 +19,8 @@ import { OverridesRoute } from "./overrides";
 import { UpsellsRoute } from "./upsells";
 import { SlugReservationsRoute } from "./slug-reservations";
 import { PlatformRoute } from "./platform";
+import { AIUsageRoute } from "./ai-usage";
+import type { AIUsageRange } from "../api";
 
 // ---------------------------------------------------------------------------
 // Router context
@@ -50,6 +52,11 @@ export interface OverridesSearch {
   q?: string;
   status?: string;
   feature?: string;
+}
+
+export interface AIUsageSearch {
+  range?: AIUsageRange;
+  workspace?: string;
 }
 
 export interface UpsellsSearch {
@@ -109,6 +116,19 @@ const healthRoute = createRoute({
   path: "health",
   beforeLoad: requireAuth,
   component: HealthRoute,
+});
+
+const aiUsageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "ai-usage",
+  beforeLoad: requireAuth,
+  component: AIUsageRoute,
+  validateSearch: (search: Record<string, unknown>): AIUsageSearch => ({
+    range: ["24h", "7d", "30d"].includes(search.range as string)
+      ? (search.range as AIUsageRange)
+      : undefined,
+    workspace: (search.workspace as string) || undefined,
+  }),
 });
 
 const workspacesRoute = createRoute({
@@ -196,6 +216,7 @@ const routeTree = rootRoute.addChildren([
   authCallbackRoute,
   dashboardRoute,
   healthRoute,
+  aiUsageRoute,
   workspacesRoute,
   workspaceDetailRoute,
   usersRoute,
