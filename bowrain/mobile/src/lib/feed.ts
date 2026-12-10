@@ -5,6 +5,7 @@ import {
   ageOf,
   mainCount,
   targetChanges,
+  type FeedActor,
   type FeedCard,
   type FeedCount,
   type FeedEntry,
@@ -264,9 +265,44 @@ export function actionOf(e: FeedEntry, t: TFunction, uiLanguage: string): string
   return actionIn(e, isViewer(e) ? youContext(t) : t, uiLanguage);
 }
 
-/** Whether the signed-in reader made the entry themselves. */
+/**
+ * Whether an agent co-authored the entry for a member. As in git, the member
+ * is then the entry's author and the agent a co-author.
+ */
+export function coAuthored(e: FeedEntry): boolean {
+  return e.actor.kind === "agent" && !!e.on_behalf_of?.name;
+}
+
+/** Who the entry is by: the member an agent worked for, or the actor. */
+export function authorOf(e: FeedEntry): FeedActor {
+  const m = e.on_behalf_of;
+  return coAuthored(e) && m
+    ? { id: m.id, kind: "person", name: m.name, viewer: m.viewer }
+    : e.actor;
+}
+
+/**
+ * The line beside the author that names who else had a hand in the entry:
+ * the agent that co-authored it, or the member a tool ran for.
+ */
+export function authorByline(e: FeedEntry, t: TFunction): string | undefined {
+  if (coAuthored(e)) {
+    return e.actor.name
+      ? t("feed.coAuthoredBy", { name: e.actor.name })
+      : t("feed.coAuthoredByAgent");
+  }
+  if (e.actor.kind !== "person" && e.on_behalf_of?.name) {
+    return e.on_behalf_of.viewer
+      ? t("feed.forYou")
+      : t("feed.forMember", { name: e.on_behalf_of.name });
+  }
+  return undefined;
+}
+
+/** Whether the signed-in reader made the entry themselves, or directed it. */
 export function isViewer(e: FeedEntry): boolean {
-  return e.actor.kind === "person" && !!e.actor.viewer;
+  const a = authorOf(e);
+  return a.kind === "person" && !!a.viewer;
 }
 
 /**
@@ -462,6 +498,7 @@ export function foldedActionOf(card: FeedCard, t: TFunction, uiLanguage: string)
 /** The name a card shows for its actor: "You" for the reader's own entries. */
 export function actorName(e: FeedEntry, t: TFunction): string {
   if (isViewer(e)) return t("feed.actor.you");
+  if (coAuthored(e)) return e.on_behalf_of?.name ?? t("feed.someone");
   if (e.actor.kind === "tool" && e.actor.name === "convergence") {
     return t("feed.actor.convergence");
   }
@@ -507,6 +544,7 @@ export function entryTitle(e: FeedEntry, t: TFunction, uiLanguage: string): stri
 
 /** The actor's own name, never "You": what an avatar draws its initials from. */
 export function actorLabel(e: FeedEntry, t: TFunction): string {
+  if (coAuthored(e)) return e.on_behalf_of?.name || t("feed.someone");
   return e.actor.name || e.on_behalf_of?.name || t("feed.someone");
 }
 

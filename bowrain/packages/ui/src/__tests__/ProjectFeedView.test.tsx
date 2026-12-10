@@ -52,8 +52,12 @@ describe("ProjectFeedView", () => {
     await waitFor(() => expect(cards()).toHaveLength(feedEveryKind.length));
     const text = cards().map((c) => c.textContent ?? "");
     expect(text[0]).toContain("Ada Lindqvist pushed 40 blocks to main");
-    expect(text.find((t) => t.includes("claude-code"))).toContain("proposed 6 term rules");
-    expect(text.find((t) => t.includes("claude-code"))).toContain("for Ada Lindqvist");
+    // As in git, the member an agent worked for is the author and the agent a
+    // co-author.
+    expect(text.find((t) => t.includes("claude-code"))).toContain(
+      "Ada Lindqvist proposed 6 term rules",
+    );
+    expect(text.find((t) => t.includes("claude-code"))).toContain("Co-authored by claude-code");
     expect(text.find((t) => t.includes("Convergence"))).toContain(
       "drafted 40 translations in 2 languages",
     );

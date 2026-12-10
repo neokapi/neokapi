@@ -4,8 +4,11 @@ import i18n from "i18next";
 import "../lib/i18n";
 import {
   actionOf,
+  actorLabel,
   actorName,
   ageLabel,
+  authorByline,
+  authorOf,
   dayLabel,
   deckLocaleOf,
   entryMeta,
@@ -152,6 +155,38 @@ describe("feed card sentences", () => {
     expect(actorName(entry({ actor: { id: "", kind: "tool", name: "convergence" } }), t)).toBe(
       "Bowrain",
     );
+  });
+
+  it("names the member an agent worked for as the author, and the agent as co-author", () => {
+    const agent = entry({
+      actor: { id: "agent/claude", kind: "agent", name: "Claude" },
+      on_behalf_of: { id: "u2", name: "Bea" },
+    });
+    expect(actorName(agent, t)).toBe("Bea");
+    expect(actorLabel(agent, t)).toBe("Bea");
+    expect(authorOf(agent)).toMatchObject({ id: "u2", kind: "person", name: "Bea" });
+    expect(authorByline(agent, t)).toBe("Co-authored by Claude");
+
+    const mine = entry({
+      actor: { id: "agent/claude", kind: "agent", name: "Claude" },
+      on_behalf_of: { id: "u1", name: "Ada", viewer: true },
+    });
+    expect(actorName(mine, t)).toBe("You");
+
+    const unnamed = entry({
+      actor: { id: "agent/x", kind: "agent" },
+      on_behalf_of: { id: "u2", name: "Bea" },
+    });
+    expect(authorByline(unnamed, t)).toBe("Co-authored by an agent");
+  });
+
+  it("keeps a tool as the actor, run for its member", () => {
+    const tool = entry({
+      actor: { id: "u1", kind: "tool", name: "dogfood-sync" },
+      on_behalf_of: { id: "u1", name: "Asgeir" },
+    });
+    expect(authorByline(tool, t)).toBe("for Asgeir");
+    expect(authorOf(tool).kind).toBe("tool");
   });
 
   it("names a tool by its name in words, apart from the member who issued it", () => {

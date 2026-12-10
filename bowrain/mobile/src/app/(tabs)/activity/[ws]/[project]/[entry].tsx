@@ -24,6 +24,8 @@ import {
   actorLabel,
   actorName,
   ageLabel,
+  authorByline,
+  authorOf,
   countLabel,
   cachedEntry,
   deckLocaleOf,
@@ -259,12 +261,7 @@ export default function FeedEntryDetail() {
   const counts = countsOf(entry).filter(
     (c) => entry.kind !== "coverage_milestone" || c.key !== "percent",
   );
-  const forName =
-    entry.actor.kind !== "person" && entry.on_behalf_of?.name
-      ? entry.on_behalf_of.viewer
-        ? t("feed.forYou")
-        : t("feed.forMember", { name: entry.on_behalf_of.name })
-      : undefined;
+  const forName = authorByline(entry, t);
   const icon = (name: "git-branch-outline" | "terminal-outline" | "location-outline") => (
     <Ionicons name={name} size={13} color={String(muted)} />
   );
@@ -279,7 +276,7 @@ export default function FeedEntryDetail() {
 
       <View testID="detail-header" className={`${CARD} gap-4`}>
         <View className="flex-row gap-3">
-          <Avatar actor={entry.actor} name={actorLabel(entry, t)} size={48} />
+          <Avatar actor={authorOf(entry)} name={actorLabel(entry, t)} size={48} />
           <View className="min-w-0 flex-1 justify-center gap-0.5">
             <Text className="text-foreground text-[17px] leading-6">
               <Text className="font-semibold">{actorName(entry, t)}</Text>{" "}
