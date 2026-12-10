@@ -222,6 +222,28 @@ describe("ContextCard", () => {
     expect(screen.queryByTestId("context-keep-refused")).toBeNull();
   });
 
+  it("reads a tool's work as run for the member, never as a co-authorship", async () => {
+    await render(
+      <ContextCard
+        card={{
+          ...concept,
+          author: {
+            kind: "tool",
+            name: "dogfood-sync",
+            on_behalf_of: "Asgeir",
+            agent_authored: true,
+          },
+          own_work: false,
+          basis: "agent_authored",
+          actions: ["keep", "reject", "later"],
+        }}
+      />,
+    );
+    const author = screen.getByTestId("context-author");
+    expect(author).toHaveTextContent(/Asgeir.*Run by dogfood-sync for Asgeir/);
+    expect(author).not.toHaveTextContent("Co-authored");
+  });
+
   it("labels a proposed term and shows how many blocks use it, by collection", async () => {
     const candidate: Card = {
       item: { kind: "concept", id: "c9" },

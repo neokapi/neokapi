@@ -430,7 +430,8 @@
         "more": "Ten more",
         "stop": "Done for now"
       }
-    }
+    },
+    "ranFor": "Run by {{tool}} for {{member}}"
   },
   "collections": {
     "title": "Collections",
