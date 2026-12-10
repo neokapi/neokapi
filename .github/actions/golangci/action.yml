@@ -13,7 +13,7 @@ runs:
       with:
         install-mode: binary
         install-only: true
-        version: v2.15.0
+        version: v2.16.0
         # The job restores and saves golangci-lint's cache once, through
         # .github/actions/golangci-cache.
         skip-cache: true
