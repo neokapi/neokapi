@@ -241,10 +241,16 @@ func driveS7DeckDecideDirected(t *testing.T, env *matrixEnv, c matrixCell) cellR
 // keepFromDeck keeps the rule's card from the deck as the cell's principal.
 func (env *matrixEnv) keepFromDeck(t *testing.T, f *matrixFixture, c matrixCell, pid, ruleID string) cellResult {
 	t.Helper()
-	rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+pid+"/context/deck", env.owner, nil)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	// The owner reads the card's handle: from their working deck, or from
+	// Mine when they wrote the suggestion and wait for another person.
 	var deck contextDeckResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &deck))
+	for _, query := range []string{"", "?coauthored=mine"} {
+		rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+pid+"/context/deck"+query, env.owner, nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var view contextDeckResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &view))
+		deck.Cards = append(deck.Cards, view.Cards...)
+	}
 	card := deckCardWhere(t, deck, func(card contextDeckCard) bool { return card.Item.ID == ruleID })
 	status, _ := env.send(t, c.Principal, f, http.MethodPost, "/api/v1/test/"+pid+"/context/deck/decide",
 		contextDeckDecideRequest{Item: card.Item, Revision: card.Revision, BaseRevision: card.BaseRevision, Action: "keep"})
