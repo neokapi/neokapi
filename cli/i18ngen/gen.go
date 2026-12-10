@@ -1,21 +1,3 @@
-// Package gen emits the CLI help-string inventory (commands.json) that the
-// l10n pipeline reads via the standard JSON filter. It reconstructs the
-// full kapi command set from the exported cli factories (cli.KapiCommandSet
-// — the same constructor kapi/cmd/kapi uses) and walks the tree, recording
-// every non-empty Short/Long/Example under the nested key path
-//
-//	cli.commands.<full.command.path>.{short,long,example}
-//	cli.commands.<full.command.path>.flags.<flag>.usage
-//
-// plus the cli/output chrome table under cli.output.<key>. The JSON filter
-// with its default configuration derives block names from the dotted full
-// key path, so those paths become the MO msgctxt — exactly the scopes the
-// runtime lookups in cli.LocalizeCommandHelp and cli/output.T use.
-//
-// Invoked from cli/i18n/doc.go via //go:generate go run ./gen/cmd. The
-// generated document is committed so CI can enforce freshness with
-// `git diff --exit-code`. Output is deterministic: the command set is built
-// from a fixed registration order and json.MarshalIndent sorts map keys.
 package gen
 
 import (
