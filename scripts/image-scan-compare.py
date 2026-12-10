@@ -21,7 +21,12 @@ config digest (--current-image-id, its image id). Anything less
 is an error, never "no worse": a scan that inspected nothing proves nothing.
 
 A finding is (target, class, identifier, package, installed version), so a
-finding that moves to another layer or version is a new finding. The
+finding that moves to another layer or version is a new finding. Trivy names
+an OS package target by the artifact it scanned and the OS ("<artifact>
+(alpine 3.24.4)"), and the candidate is scanned from a local layout while the
+current image is scanned by its registry reference, so that artifact name is
+removed before the targets are compared: the OS part still tells two OS
+releases apart. The
 candidate is worse when it has a finding the current image does not have.
 With --no-current (no image is published under `latest` yet), the candidate
 must have no finding at all, the threshold container-scan.yml applies.
@@ -57,10 +62,19 @@ def evidence_problems(report: object) -> list[str]:
     return problems
 
 
+def finding_target(report: dict, target: str) -> str:
+    """The target a finding is compared under: an OS target without the name
+    of the artifact the report scanned."""
+    artifact = report.get("ArtifactName") or ""
+    if artifact and target.startswith(artifact + " ("):
+        return target[len(artifact) + 1:]
+    return target
+
+
 def findings(report: dict) -> set[tuple[str, str, str, str, str]]:
     out = set()
     for r in report.get("Results") or []:
-        target = r.get("Target", "")
+        target = finding_target(report, r.get("Target", ""))
         for v in r.get("Vulnerabilities") or []:
             out.add((target, "vulnerability", v.get("VulnerabilityID", ""), v.get("PkgName", ""), v.get("InstalledVersion", "")))
         for s in r.get("Secrets") or []:
@@ -176,13 +190,15 @@ def self_test() -> int:
     ref = "ghcr.io/neokapi/x@sha256:ccc"
     current_id = "sha256:ddd"
 
-    def report(*vulns, packages=True, image_id=image, version="0.76.2", artifact=ref):
+    layout = "/home/runner/work/_temp/image"
+
+    def report(*vulns, packages=True, image_id=image, version="0.76.2", artifact=ref, os_name="alpine 3.24.4"):
         return {
             "ArtifactName": artifact,
             "Trivy": {"Version": version} if version else {},
             "Metadata": {"ImageID": image_id} if image_id else {},
             "Results": [{
-                "Target": "os",
+                "Target": f"{artifact} ({os_name})",
                 "Packages": [{"Name": "libxml2"}] if packages else [],
                 "Vulnerabilities": [{"VulnerabilityID": i, "PkgName": p, "InstalledVersion": v} for i, p, v in vulns],
             }],
@@ -203,6 +219,12 @@ def self_test() -> int:
         ("current report with the right name and another image id", report(), report(), False, CURRENT_INVALID),
         ("current report unreadable", report(), {"_unreadable": "x"}, False, CURRENT_INVALID),
         ("current report of another digest", report(), report(image_id=current_id, artifact="ghcr.io/neokapi/x:latest"), False, CURRENT_INVALID),
+        # The candidate is scanned from a local layout and the current image by
+        # its registry reference; Trivy names the OS target after each.
+        ("same finding, candidate scanned from a layout", report(("CVE-1", "libxml2", "2.13.9-r2"), artifact=layout), base, False, 0),
+        ("one more finding, candidate scanned from a layout",
+         report(("CVE-1", "libxml2", "2.13.9-r2"), ("CVE-2", "openssl", "3.5.0"), artifact=layout), base, False, 1),
+        ("same finding on another OS release", report(("CVE-1", "libxml2", "2.13.9-r2"), artifact=layout, os_name="alpine 3.25.0"), base, False, 1),
         ("missing baseline, clean candidate", report(), None, True, 0),
         ("missing baseline, candidate with a finding", report(("CVE-1", "libxml2", "2.13.9-r2")), None, True, 1),
     ]
