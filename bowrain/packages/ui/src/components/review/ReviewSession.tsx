@@ -110,16 +110,8 @@ const QUEUE_PAGE_SIZE = 200;
 const QUEUE_MAX_ENTRIES = 1000;
 
 /** One page of the queue, plus the size of the queue it came from. */
-/**
- * The co-authorship filter's pills: what an agent or a tool drafted, and
- * those drafts the reviewer pushed, each with the size of the queue it selects.
- */
-function coAuthoredFilters(counts: DeckCoAuthoredCounts): { value: CoAuthored; label: string }[] {
-  return [
-    { value: "agent", label: t("Co-authored ({count})", { count: counts.agent }) },
-    { value: "mine", label: t("Mine ({count})", { count: counts.mine }) },
-  ];
-}
+/** The co-authorship filter's pills: what an agent or a tool drafted, and those drafts the reviewer pushed. */
+const COAUTHORED_FILTERS: readonly CoAuthored[] = ["agent", "mine"];
 
 interface QueueLoad {
   entries: ReviewEntry[];
@@ -439,6 +431,8 @@ export function ReviewSession({
   const localeCount = project.target_languages?.length ?? 0;
 
   const visible = useMemo(() => filterEntries(entries, filter), [entries, filter]);
+  // The queue's size under each co-authorship filter, from a server that counts them.
+  const coCounts = data?.coAuthoredCounts;
   const counts = useMemo(() => queueCounts(entries), [entries]);
   // What "Approve all passing" will take, counted over the entries that pass
   // actually covers: the queue as loaded, narrowed by the locale filter it
@@ -902,31 +896,33 @@ export function ReviewSession({
               </span>
             </>
           )}
-          {data?.coAuthoredCounts && (
+          {coCounts && (
             <>
               <span className="ml-3 text-[11px] uppercase tracking-wide text-muted-foreground">
                 {t("Who wrote it")}
               </span>
-              {coAuthoredFilters(data.coAuthoredCounts).map((af) => (
+              {COAUTHORED_FILTERS.map((value) => (
                 <button
-                  key={af.value}
+                  key={value}
                   type="button"
                   onClick={() =>
                     setFilter((f) => ({
                       ...f,
-                      coauthored: f.coauthored === af.value ? undefined : af.value,
+                      coauthored: f.coauthored === value ? undefined : value,
                     }))
                   }
-                  aria-pressed={filter.coauthored === af.value}
-                  data-testid={`filter-coauthored-${af.value}`}
+                  aria-pressed={filter.coauthored === value}
+                  data-testid={`filter-coauthored-${value}`}
                   className={cn(
                     "rounded-md border px-2 py-0.5 text-xs transition-colors",
-                    filter.coauthored === af.value
+                    filter.coauthored === value
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-card text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {af.label}
+                  {value === "agent"
+                    ? t("Co-authored ({count})", { count: coCounts.agent })
+                    : t("Mine ({count})", { count: coCounts.mine })}
                 </button>
               ))}
             </>
