@@ -16,6 +16,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/forge"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -27,7 +29,7 @@ import (
 // happened to git).
 var connectorFeature = map[string]billing.Feature{
 	"git":   billing.FeatureConnectorsGit,
-	"forge": billing.FeatureConnectorsGit, // the git connector plus PR/MR delivery — same sold feature
+	"forge": billing.FeatureConnectorsGit, // the git connector plus PR/MR delivery, the same sold feature
 }
 
 // ConnectorAddRequest is the request for adding or updating a connector.
@@ -113,8 +115,8 @@ func (s *Server) rehydrateConnectors(ctx context.Context) {
 
 // connectorIDParam returns the :id path parameter percent-decoded. Echo hands
 // back the raw matched segment, and connector ids can carry characters the
-// client must escape (the WordPress connector historically derived ids
-// containing ':'), so every handler must unescape before lookups.
+// client must escape (a WordPress connector id can contain
+// ':'), so every handler must unescape before lookups.
 func connectorIDParam(c *echo.Context) string {
 	raw := c.Param("id")
 	if id, err := url.PathUnescape(raw); err == nil {
@@ -174,7 +176,7 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	}
 
 	// Git connectors are a paid feature (AD-018), and the plan matrix has said so
-	// since it was written — but nothing enforced it, so a Free workspace could
+	// since it was written, but nothing enforced it, so a Free workspace could
 	// add one. The gate has to live here rather than on the route: every connector
 	// type shares this endpoint, and the type only becomes known once the body is
 	// bound. It runs before the service check so entitlement never depends on how
@@ -190,6 +192,9 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
+	if err := s.requireAppRepoOwner(c, wsID, req.Type, req.Config); err != nil {
+		return err
+	}
 	conn, err := s.Services.Connector.AddConnector(wsID, req.Type, req.Config)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
@@ -219,7 +224,7 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 
 // HandleUpdateConnector reconfigures a connector in place: it re-instantiates
 // the live instance with the new config and re-persists it. Secret fields follow
-// preserve-on-blank semantics — an empty secret in the request keeps the stored
+// preserve-on-blank semantics: an empty secret in the request keeps the stored
 // credential (so an endpoint or name edit does not wipe the password/token).
 func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
@@ -254,12 +259,16 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		connType = existing.Type
 	}
 
-	// The git billing gate applies to updates too — a Free workspace must not be
+	// The git billing gate applies to updates too. A Free workspace must not be
 	// able to reconfigure its way into a git connector.
 	if feature, ok := connectorFeature[connType]; ok {
 		if err := billing.RequireFeature(c, feature, s.billingGuardEvent()); err != nil {
 			return err
 		}
+	}
+
+	if err := s.requireAppRepoOwner(c, wsID, connType, req.Config); err != nil {
+		return err
 	}
 
 	// Persist first: the store seals new secrets and preserves blank ones.
@@ -274,8 +283,8 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	// Re-read the effective (decrypted) config — this is the persisted config
-	// with blank secrets resolved to their stored values — and re-instantiate
+	// Re-read the effective (decrypted) config, which is the persisted config
+	// with blank secrets resolved to their stored values, and re-instantiate
 	// the live instance from it so the running connector matches what is stored.
 	effective, err := s.ConnectorConfigStore.Get(c.Request().Context(), wsID, id)
 	if err != nil {
@@ -288,7 +297,7 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	config["id"] = id // keep the live instance addressable by the same id
 	_ = s.Services.Connector.RemoveConnector(wsID, id)
 	if _, err := s.Services.Connector.AddConnector(wsID, connType, config); err != nil {
-		// The new config doesn't instantiate — restore the previous persisted
+		// The new config doesn't instantiate: restore the previous persisted
 		// config and its live instance so a bad update can't strand a broken
 		// row (and a dead connector) behind a 400.
 		if _, rbErr := s.ConnectorConfigStore.Upsert(c.Request().Context(), &existing); rbErr == nil {
@@ -323,7 +332,7 @@ func (s *Server) HandleRemoveConnector(c *echo.Context) error {
 
 	// With persistence wired, the persisted row is the source of truth: remove
 	// the live instance best-effort (it is normally present via rehydration),
-	// then delete the row — a missing row is a 404.
+	// then delete the row. A missing row is a 404.
 	if s.ConnectorConfigStore != nil {
 		_ = s.Services.Connector.RemoveConnector(wsID, id)
 		if err := s.ConnectorConfigStore.Delete(c.Request().Context(), wsID, id); err != nil {
@@ -406,7 +415,7 @@ func (s *Server) HandlePublish(c *echo.Context) error {
 
 // HandleConnectorStatus reports one connector's sync state.
 //
-// The DEFAULT read is cheap — that is all the polling surfaces (the setup
+// The DEFAULT read is cheap. It is all the polling surfaces (the setup
 // wizard's 2s import poll, the dashboard delivery panel) consume, since the old
 // default ran the live probe and for git/forge that re-runs a clone, so every
 // 2s poll paid a full clone (#1362). `?probe=1` opts into the deep probe for
@@ -421,7 +430,7 @@ func (s *Server) HandleConnectorStatus(c *echo.Context) error {
 
 	status, err := s.connectorStatus(c.Request().Context(), wsID, connID, probe)
 	if err != nil {
-		// Unknown to both the live service and the config store — nothing to
+		// Unknown to both the live service and the config store: nothing to
 		// report a status for.
 		return apiErr(c, http.StatusNotFound, err.Error())
 	}
@@ -444,7 +453,7 @@ type ConnectorStatusBatchResponse struct {
 // HandleConnectorStatusBatch reports the sync state of many connectors in one
 // call: GET /:ws/connectors/status?ids=a,b,c[&probe=1].
 //
-// A dashboard row per connector otherwise costs a request each — and with
+// A dashboard row per connector otherwise costs a request each, and with
 // probe=1 a clone each. The response is keyed by connector id; ?probe applies
 // to the whole batch, and the per-connector route stays for a single deep
 // probe. A connector that neither the service nor the config store lists lands in
@@ -489,7 +498,7 @@ func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
 // The cheap read is the stored row's last-sync time and recorded last ingest
 // error, no connector I/O. probe opts into the live Status() call (item counts,
 // pending pull/push, remote reachability). Deployments without a config store
-// (desktop/in-memory) always probe — there is no stored row to read.
+// (desktop/in-memory) always probe: there is no stored row to read.
 //
 // A failed live probe degrades to the stored state rather than erroring: a
 // git/forge probe re-runs the same clone the ingest does, so a broken import
@@ -572,7 +581,7 @@ func (s *Server) setConnectorLastError(ctx context.Context, wsID, connID string,
 
 // contentListResponse wraps the content items so the payload has a stable
 // top-level shape ({items: [...]}). Each item is a core/connector ContentItem
-// marshaled verbatim — the web UI builds its TS types against that struct.
+// marshaled verbatim; the web UI builds its TS types against that struct.
 type contentListResponse struct {
 	Items []*connector.ContentItem `json:"items"`
 }
@@ -585,7 +594,7 @@ type contentListResponse struct {
 //
 // An optional ?paths= (comma-separated paths or IDs) narrows the result. An
 // optional ?project_id= is accepted for request symmetry with fetch but does
-// not scope the listing — a connector's content set is connector-wide, not
+// not scope the listing: a connector's content set is connector-wide, not
 // per-project.
 func (s *Server) HandleConnectorContent(c *echo.Context) error {
 	if s.Services == nil {
@@ -632,4 +641,56 @@ func filterContentByPaths(items []*connector.ContentItem, paths string) []*conne
 		}
 	}
 	return filtered
+}
+
+// requireAppRepoOwner refuses a forge config with `auth: app` unless the
+// GitHub App installation covering its repository is claimed by the calling
+// workspace. Such a connector carries no credential of its own: it acts with
+// the App's authority on whatever repository it names, so without this check
+// a workspace could clone, ingest and open pull requests on another tenant's
+// repository. The github/setup bind route checks the same ownership through
+// requireInstallationOwner. A refusal answers 404, as that route does, so the
+// answer does not say whether the App is installed on someone else's
+// repository.
+func (s *Server) requireAppRepoOwner(c *echo.Context, wsID, connType string, config map[string]string) error {
+	if connType != "forge" || config["auth"] != "app" {
+		return nil
+	}
+	ctx := c.Request().Context()
+	notFound := func() error {
+		_ = apiErr(c, http.StatusNotFound, "no GitHub App installation of this workspace covers that repository")
+		return errAccessDenied
+	}
+	if s.GitHubApp == nil || s.ForgeInstallationStore == nil || wsID == "" {
+		return notFound()
+	}
+	repo, err := forge.ParseRepo(config["repo"])
+	if err != nil {
+		_ = apiErr(c, http.StatusBadRequest, err.Error())
+		return errAccessDenied
+	}
+	instID, err := s.GitHubApp.InstallationForRepo(ctx, repo.Path)
+	if err != nil {
+		return notFound()
+	}
+	owned, err := s.ForgeInstallationStore.OwnedBy(ctx, instID, wsID)
+	if err != nil {
+		slog.WarnContext(ctx, "installation ownership lookup failed; denying",
+			"installation", instID, "path", c.Path(), "error", err)
+		return notFound()
+	}
+	if !owned {
+		s.emitAudit(c, auditEvent{
+			Type:         platev.EventAuthzDenied,
+			ResourceType: "github_installation",
+			ResourceID:   strconv.FormatInt(instID, 10),
+			Effect:       "deny",
+			Data: map[string]string{
+				"reason": "cross_workspace_installation",
+				"path":   c.Path(),
+			},
+		})
+		return notFound()
+	}
+	return nil
 }
