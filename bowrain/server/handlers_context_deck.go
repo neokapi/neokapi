@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -106,7 +107,12 @@ type contextDeckDecideResponse struct {
 }
 
 // contextDeckSource reads what the deck of a project is dealt from.
-func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, project *platstore.Project, userID string) (deckSource, error) {
+//
+// It is traced as the span the log's reading nests in: fetching its segments,
+// merging them, and the records and entries read from the merge.
+func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, project *platstore.Project, userID string) (_ deckSource, err error) {
+	ctx, span := coreobserve.Start(ctx, "context.log", "context log: read")
+	defer func() { span.End(err) }()
 	src := deckSource{wsID: wsID, wsSlug: wsSlug, project: project}
 	cos, ok := s.contextObjects()
 	if !ok {

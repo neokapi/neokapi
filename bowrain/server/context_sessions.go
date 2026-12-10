@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	fwproject "github.com/neokapi/neokapi/core/project"
 )
 
@@ -316,6 +318,13 @@ func (s *Server) HandleStartContextSession(c *echo.Context) error {
 // leaves the cards without a reach, which ranks them last, and never fails the
 // start.
 func (s *Server) countMissingReach(ctx context.Context, projectID string, source model.LocaleID, cards []contextDeckCard) {
+	ctx, span := coreobserve.Start(ctx, "context.reach", "context reach: count blocks")
+	counted, fromRecord := 0, 0
+	defer func() {
+		span.SetAttr("recorded", strconv.Itoa(fromRecord))
+		span.SetAttr("counted", strconv.Itoa(counted))
+		span.End(nil)
+	}()
 	rs, keeps := platstore.ContextReaches(s.ContentStore)
 	recorded := map[contextop.ItemRef]platstore.ContextReach{}
 	if keeps {
@@ -339,6 +348,7 @@ func (s *Server) countMissingReach(ctx context.Context, projectID string, source
 		}
 		if r, ok := recorded[cards[i].Item]; ok && r.WordsDigest == platstore.ReachWordsDigest(w) {
 			cards[i].Reach = &contextDeckReach{Blocks: r.Blocks, Collections: []contextDeckCollectionReach{}}
+			fromRecord++
 			continue
 		}
 		if len(at) < contextSessionReachBudget {
@@ -355,6 +365,7 @@ func (s *Server) countMissingReach(ctx context.Context, projectID string, source
 	if err != nil {
 		return
 	}
+	counted = len(at)
 	now := sessionNow().UTC()
 	rows := make([]platstore.ContextReach, 0, len(at))
 	for k, i := range at {

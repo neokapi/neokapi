@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -258,4 +259,41 @@ func TestSegmentCache_ReadsWhatItLacksInOneQuery(t *testing.T) {
 	seg, err := c.Segment(t.Context(), s, "p1", "site", names[4])
 	require.NoError(t, err)
 	assert.Same(t, segs[4], seg, "a failed read leaves the segments held")
+}
+
+// attrTracer records the attributes of each span it opens.
+type attrTracer struct{ spans []map[string]string }
+
+type attrSpan map[string]string
+
+func (a *attrTracer) Start(ctx context.Context, _, _ string) (context.Context, coreobserve.Span) {
+	sp := attrSpan{}
+	a.spans = append(a.spans, sp)
+	return ctx, sp
+}
+
+func (s attrSpan) SetAttr(k, v string) { s[k] = v }
+func (attrSpan) End(error)             {}
+
+// A read of segments is one span that says how many the cache held and how
+// many bytes it read for the others.
+func TestSegmentCache_TracesWhatItRead(t *testing.T) {
+	objects, names := testSegments(t, "site", 3, 2, 10)
+	c := NewSegmentCache(1 << 30)
+	tr := &attrTracer{}
+	ctx := coreobserve.WithTracer(t.Context(), tr)
+
+	_, err := c.Segments(ctx, objects, "p1", "site", names[:1])
+	require.NoError(t, err)
+	_, err = c.Segments(ctx, objects, "p1", "site", names)
+	require.NoError(t, err)
+	require.Len(t, tr.spans, 2)
+	assert.Equal(t, map[string]string{"segments": "3", "cached": "1", "read": "2",
+		"bytes": tr.spans[1]["bytes"], "decode_ms": tr.spans[1]["decode_ms"]}, tr.spans[1])
+	assert.NotEqual(t, "0", tr.spans[1]["bytes"])
+
+	_, err = c.Segments(ctx, objects, "p1", "site", names)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"segments": "3", "cached": "3", "read": "0"}, tr.spans[2],
+		"a read the cache answers reads nothing")
 }

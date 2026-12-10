@@ -22,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -539,8 +540,14 @@ func (s *Server) pendingContext(ctx context.Context, src deckSource, rv deckRevi
 // deck order, each with the bulk operation that brought it in. A bulk
 // operation (contextop.Record.Bulk) is never a card of its own: the concepts
 // and voice rules it carried are, one by one.
-func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReviewer) ([]contextDeckCard, error) {
-	var cards []contextDeckCard
+//
+// Dealing is traced as one span.
+func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReviewer) (cards []contextDeckCard, err error) {
+	ctx, span := coreobserve.Start(ctx, "context.deck", "context deck: deal cards")
+	defer func() {
+		span.SetAttr("cards", strconv.Itoa(len(cards)))
+		span.End(err)
+	}()
 	bound := src.key != ""
 	names := map[string]string{}
 	var bulk []contextop.Record
