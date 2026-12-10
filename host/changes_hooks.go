@@ -2,16 +2,13 @@ package host
 
 import (
 	"context"
-	"path/filepath"
 	"slices"
 	"sync"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/reconcile"
-	"github.com/neokapi/neokapi/core/storage"
 )
 
 // The hooks the change service calls, each built here and plugged in at this
@@ -108,32 +105,6 @@ func (a *App) changeHistory(root string) *blockHistory {
 		return nil
 	}
 	return &blockHistory{app: a, root: root}
-}
-
-// existingProjectDB is the project store of the project at root when this App
-// holds it open or its file exists, opened as ProjectDB opens it; nil when
-// the project has none, so asking creates nothing.
-func (a *App) existingProjectDB(ctx context.Context, root string) *projectdb.DB {
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return nil
-	}
-	s := a.ensureProjectStores()
-	s.mu.Lock()
-	_, open := s.dbs[abs]
-	s.mu.Unlock()
-	if !open {
-		// The database belongs to the driver: in the browser it lives in
-		// SQLite's memory, where os.Stat never finds it.
-		if held, _ := storage.Exists(projectLayoutAt(abs).StorePath()); !held {
-			return nil
-		}
-	}
-	db, err := a.ProjectDB(ctx, abs)
-	if err != nil {
-		return nil
-	}
-	return db
 }
 
 // blockHistory reads the block history, keyed as the recorder keys a change

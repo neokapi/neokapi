@@ -32,6 +32,9 @@ func TestADraftProjectKeepsItsStoreOutsideTheFolder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, key, p.Key(), "the draft binds the context under the key it was given")
 
+	require.NoError(t, a.CloseProjectDB(root))
+	require.NotNil(t, a.existingProjectDB(ctx, root), "a read reopens the draft store outside the checkout")
+
 	ws, err := a.Workspace(ctx)
 	require.NoError(t, err)
 	regs, err := ws.Projects(ctx)

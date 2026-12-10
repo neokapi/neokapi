@@ -17,6 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/storage"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/storage/graph"
 	"github.com/neokapi/neokapi/terms"
@@ -31,20 +32,16 @@ import (
 // directory would be two connection pools on one SQLite file, the writer
 // contention the merged store exists to remove.
 type projectStores struct {
-	mu  sync.Mutex
-	dbs map[string]*projectdb.DB
+	mu        sync.Mutex
+	checkouts map[string]*checkoutStore
 	// graphs holds the property-graph handle bound to the workspace database. It
 	// is memoized beside the stores rather than inside projectdb because the
 	// graph implementation lives in the host module: core/projectdb is framework
 	// code and the arrow only points the other way.
 	graphs map[string]*graph.SQLiteGraphStore
-	// projectors holds the one writer of each project store, by root, and
-	// bound the workspace and key each store was opened under.
-	projectors map[string]*projector.Projector
-	bound      map[string]boundProject
 	// keyed holds the writer of each project store opened by workspace key
 	// alone, for a project with no checkout on this machine (ProjectorFor).
-	keyed map[workspace.ProjectKey]*projector.Projector
+	keyed map[boundProject]*projector.Projector
 	// admitted is the workspace's log as a checkout writes to it, every
 	// append admitted (AdmittedLog).
 	admitted func(*workspace.Workspace) *AdmittedLog
@@ -80,15 +77,13 @@ func (a *App) ensureProjectStores() *projectStores {
 			return // pre-seeded from a parent App (converge worker clone)
 		}
 		a.projectStores = &projectStores{
-			dbs:        map[string]*projectdb.DB{},
-			graphs:     map[string]*graph.SQLiteGraphStore{},
-			projectors: map[string]*projector.Projector{},
-			bound:      map[string]boundProject{},
-			keyed:      map[workspace.ProjectKey]*projector.Projector{},
-			admitted:   a.AdmittedLog,
-			ws:         map[string]*workspace.Workspace{},
-			wsErr:      map[string]error{},
-			keptKeys:   map[string]*keptDocKeys{},
+			checkouts: map[string]*checkoutStore{},
+			graphs:    map[string]*graph.SQLiteGraphStore{},
+			keyed:     map[boundProject]*projector.Projector{},
+			admitted:  a.AdmittedLog,
+			ws:        map[string]*workspace.Workspace{},
+			wsErr:     map[string]error{},
+			keptKeys:  map[string]*keptDocKeys{},
 		}
 	})
 	return a.projectStores
@@ -215,6 +210,14 @@ func existingStoresOnly(ctx context.Context) bool {
 // root is the directory holding the recipe; an empty root is an error, because
 // "no project" is a decision the caller makes.
 func (a *App) ProjectDB(ctx context.Context, root string) (*projectdb.DB, error) {
+	checkout, err := a.openCheckout(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	return checkout.db, nil
+}
+
+func (a *App) openCheckout(ctx context.Context, root string) (*checkoutStore, error) {
 	if root == "" {
 		return nil, errors.New("project store: no project root")
 	}
@@ -225,8 +228,8 @@ func (a *App) ProjectDB(ctx context.Context, root string) (*projectdb.DB, error)
 	s := a.ensureProjectStores()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if db, ok := s.dbs[abs]; ok {
-		return db, nil
+	if checkout, ok := s.checkouts[abs]; ok {
+		return checkout, nil
 	}
 	layout := s.layoutFor(abs)
 	// The store is opened by path inside the state directory, so a state
@@ -238,7 +241,11 @@ func (a *App) ProjectDB(ctx context.Context, root string) (*projectdb.DB, error)
 		}
 	}
 	if existingStoresOnly(ctx) {
-		if _, err := os.Stat(layout.StorePath()); err != nil {
+		exists, err := storage.Exists(layout.StorePath())
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
 			return nil, errNoProjectStore
 		}
 	}
@@ -256,7 +263,6 @@ func (a *App) ProjectDB(ctx context.Context, root string) (*projectdb.DB, error)
 	if err != nil {
 		return nil, err
 	}
-	s.bound[abs] = bound
 
 	db, err := projectdb.Open(openCtx, layout, projectdb.WithWorkspace(stores))
 	if err != nil {
@@ -265,22 +271,28 @@ func (a *App) ProjectDB(ctx context.Context, root string) (*projectdb.DB, error)
 	// The projector is bound with the store, so the decision ledger records
 	// through it from the first write, and whatever the log holds that the
 	// store has not seen is applied before anything reads it.
-	p, err := s.bindProjector(openCtx, abs, db)
+	p, err := s.bindProjector(openCtx, bound, db)
 	if err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	s.dbs[abs] = db
-	s.projectors[abs] = p
-	return db, nil
+	checkout := &checkoutStore{db: db, projector: p, project: bound}
+	s.checkouts[abs] = checkout
+	return checkout, nil
+}
+
+// existingProjectDB returns nil when an optional read cannot open the store.
+// Reading an uninitialized checkout leaves it untouched.
+func (a *App) existingProjectDB(ctx context.Context, root string) *projectdb.DB {
+	db, _ := a.ProjectDB(withExistingStoresOnly(ctxOrBackground(ctx)), root)
+	return db
 }
 
 // bindProjector builds the projector for a store just opened and routes the
 // store's decision ledger through it. The caller holds s.mu.
-func (s *projectStores) bindProjector(ctx context.Context, abs string, db *projectdb.DB) (*projector.Projector, error) {
+func (s *projectStores) bindProjector(ctx context.Context, bound boundProject, db *projectdb.DB) (*projector.Projector, error) {
 	var log projector.Log
-	bound, ok := s.bound[abs]
-	if ok && bound.ws != nil && !bound.ws.Describe().ReadOnly {
+	if !bound.ws.Describe().ReadOnly {
 		log = s.admitted(bound.ws)
 	}
 	p, err := projector.ForProject(log, bound.key, db)
@@ -340,8 +352,18 @@ func (a *App) projectStoreKey(root string) (workspace.ProjectKey, bool) {
 	s := a.ensureProjectStores()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	b, ok := s.bound[abs]
-	return b.key, ok
+	checkout := s.checkouts[abs]
+	if checkout == nil {
+		return "", false
+	}
+	return checkout.project.key, true
+}
+
+// checkoutStore groups the handles opened together for one checkout.
+type checkoutStore struct {
+	db        *projectdb.DB
+	projector *projector.Projector
+	project   boundProject
 }
 
 // boundProject is the workspace a project store was opened in and the key it
@@ -364,21 +386,11 @@ type boundProject struct {
 // A store whose workspace opened read-only gets a projector with no log, which
 // applies each write directly.
 func (a *App) Projector(ctx context.Context, root string) (*projector.Projector, error) {
-	if _, err := a.ProjectDB(ctx, root); err != nil {
+	checkout, err := a.openCheckout(ctx, root)
+	if err != nil {
 		return nil, err
 	}
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return nil, fmt.Errorf("project store: resolve root %q: %w", root, err)
-	}
-	s := a.ensureProjectStores()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	p, ok := s.projectors[abs]
-	if !ok {
-		return nil, fmt.Errorf("project store: no projector bound for %s", abs)
-	}
-	return p, nil
+	return checkout.projector, nil
 }
 
 // ProjectorFor returns the one writer of a registered project's stores by its
@@ -388,10 +400,8 @@ func (a *App) Projector(ctx context.Context, root string) (*projector.Projector,
 // all live in the workspace, so a kept rule is written where every checkout of
 // the project reads it.
 //
-// It is opened once per key and memoized, like Projector. The context store is
-// the one handle the workspace holds for the project, so a projector opened
-// through a checkout of the same project shares its lock and the two never
-// interleave a write.
+// Each workspace caches a writer per key. Writers opened through a checkout
+// share its context store and write lock.
 func (a *App) ProjectorFor(ctx context.Context, key workspace.ProjectKey) (*projector.Projector, error) {
 	if key == "" {
 		return nil, workspace.ErrNoProjectKey
@@ -399,15 +409,16 @@ func (a *App) ProjectorFor(ctx context.Context, key workspace.ProjectKey) (*proj
 	s := a.ensureProjectStores()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if p, ok := s.keyed[key]; ok {
-		return p, nil
-	}
 	// Opening is App lifecycle, not request work: the same reasoning as
 	// ProjectDB's.
 	openCtx := context.WithoutCancel(ctxOrBackground(ctx))
 	ws, err := s.workspaceAt(openCtx, s.workspaceRoot())
 	if err != nil {
 		return nil, err
+	}
+	binding := boundProject{ws: ws, key: key}
+	if p := s.keyed[binding]; p != nil {
+		return p, nil
 	}
 	raw, err := ws.Context(openCtx, key)
 	if err != nil {
@@ -428,7 +439,7 @@ func (a *App) ProjectorFor(ctx context.Context, key workspace.ProjectKey) (*proj
 	if err := p.CatchUp(openCtx); err != nil {
 		return nil, fmt.Errorf("apply the context log to the store of %s: %w", key, err)
 	}
-	s.keyed[key] = p
+	s.keyed[binding] = p
 	return p, nil
 }
 
@@ -557,7 +568,12 @@ func (a *App) ShareProjectStores(other *App) {
 	if other == nil || other == a {
 		return
 	}
-	other.projectStores = a.ensureProjectStores()
+	stores := a.ensureProjectStores()
+	other.projectStoresOnce.Do(func() {
+		if other.projectStores == nil {
+			other.projectStores = stores
+		}
+	})
 }
 
 // CloseProjectDB closes and forgets the store this App holds for one project,
@@ -585,15 +601,21 @@ func (a *App) CloseProjectDB(root string) error {
 		return nil
 	}
 	s.mu.Lock()
-	db, ok := s.dbs[abs]
-	delete(s.dbs, abs)
-	delete(s.projectors, abs)
-	delete(s.bound, abs)
-	s.mu.Unlock()
-	if !ok {
+	defer s.mu.Unlock()
+	return s.closeCheckout(abs)
+}
+
+// closeCheckout releases the checkout's handles and cached recipe data.
+// The caller holds s.mu.
+func (s *projectStores) closeCheckout(root string) error {
+	checkout, open := s.checkouts[root]
+	delete(s.checkouts, root)
+	delete(s.keptKeys, root)
+	delete(s.keptRedact, root)
+	if !open {
 		return nil
 	}
-	return db.Close()
+	return checkout.db.Close()
 }
 
 // ForgetProject removes a project from this App's workspace (workspace.Forget):
@@ -610,34 +632,34 @@ func (a *App) ForgetProject(ctx context.Context, key workspace.ProjectKey) error
 	if key == "" {
 		return workspace.ErrNoProjectKey
 	}
-	ws, err := a.Workspace(ctx)
+	s := a.ensureProjectStores()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ws, err := s.workspaceAt(ctx, s.workspaceRoot())
 	if err != nil {
 		return err
 	}
-	s := a.ensureProjectStores()
-	s.mu.Lock()
-	var roots []string
-	for root, b := range s.bound {
-		if b.key == key {
-			roots = append(roots, root)
-		}
+	if ws.Describe().ReadOnly {
+		return workspace.ErrReadOnly
 	}
-	s.mu.Unlock()
-	var errs []error
-	for _, root := range roots {
-		errs = append(errs, a.CloseProjectDB(root))
-	}
-	s.forgetKeyed(key)
-	errs = append(errs, ws.Forget(ctx, key))
-	return errors.Join(errs...)
+	return s.forgetProjects(ctx, map[boundProject]bool{{ws: ws, key: key}: true})
 }
 
-// forgetKeyed drops the writer opened by a project's key alone (ProjectorFor),
-// whose context store the workspace is about to close.
-func (s *projectStores) forgetKeyed(key workspace.ProjectKey) {
-	s.mu.Lock()
-	delete(s.keyed, key)
-	s.mu.Unlock()
+// forgetProjects closes every checkout and cached writer that borrows a
+// selected project's context store before the workspace removes it.
+// The caller holds s.mu.
+func (s *projectStores) forgetProjects(ctx context.Context, projects map[boundProject]bool) error {
+	var errs []error
+	for root, checkout := range s.checkouts {
+		if projects[checkout.project] {
+			errs = append(errs, s.closeCheckout(root))
+		}
+	}
+	for bound := range projects {
+		delete(s.keyed, bound)
+		errs = append(errs, bound.ws.Forget(ctx, bound.key))
+	}
+	return errors.Join(errs...)
 }
 
 // ForgetProjectsUnder forgets every project checked out at or below dir in its
@@ -657,59 +679,28 @@ func (a *App) ForgetProjectsUnder(ctx context.Context, dir string) error {
 	if err != nil {
 		return fmt.Errorf("project store: resolve %q: %w", dir, err)
 	}
-	// Created rather than tested for: an App that has opened nothing yet still
-	// has a workspace to read, and a fresh page's first act is this reset.
 	s := a.ensureProjectStores()
-	type held struct {
-		db    *projectdb.DB
-		bound boundProject
-	}
-	var gone []held
 	s.mu.Lock()
-	for root, db := range s.dbs {
+	defer s.mu.Unlock()
+
+	var errs []error
+	// A fresh process can reset a project a previous process registered.
+	if _, err := s.workspaceAt(ctx, s.workspaceRoot()); err != nil {
+		errs = append(errs, err)
+	}
+	projects := map[boundProject]bool{}
+	for root, checkout := range s.checkouts {
 		if !pathWithin(root, abs) {
 			continue
 		}
-		gone = append(gone, held{db: db, bound: s.bound[root]})
-		delete(s.dbs, root)
-		delete(s.projectors, root)
-		delete(s.bound, root)
-	}
-	// The workspace a checkout under dir registers in, opened if this App has
-	// not reached it yet, beside every workspace it has.
-	workspaces := make([]*workspace.Workspace, 0, len(s.ws)+1)
-	if ws, err := s.workspaceAt(ctx, s.workspaceRoot()); err == nil {
-		workspaces = append(workspaces, ws)
-	}
-	for root, ws := range s.ws {
-		if root != s.workspaceRoot() {
-			workspaces = append(workspaces, ws)
+		if checkout.project.ws.Describe().ReadOnly {
+			errs = append(errs, s.closeCheckout(root))
+			continue
 		}
-	}
-	s.mu.Unlock()
-
-	var errs []error
-	forgotten := map[*workspace.Workspace]map[workspace.ProjectKey]bool{}
-	forget := func(ws *workspace.Workspace, key workspace.ProjectKey) {
-		if ws == nil || key == "" || ws.Describe().ReadOnly {
-			return
-		}
-		if forgotten[ws] == nil {
-			forgotten[ws] = map[workspace.ProjectKey]bool{}
-		}
-		if forgotten[ws][key] {
-			return
-		}
-		forgotten[ws][key] = true
-		s.forgetKeyed(key)
-		errs = append(errs, ws.Forget(ctx, key))
-	}
-	for _, g := range gone {
-		errs = append(errs, g.db.Close())
-		forget(g.bound.ws, g.bound.key)
+		projects[checkout.project] = true
 	}
 	within := NormalizeCheckoutPath(abs)
-	for _, ws := range workspaces {
+	for _, ws := range s.ws {
 		if ws.Describe().ReadOnly {
 			continue
 		}
@@ -721,12 +712,13 @@ func (a *App) ForgetProjectsUnder(ctx context.Context, dir string) error {
 		for _, reg := range regs {
 			for _, checkout := range reg.Checkouts {
 				if pathWithin(checkout, within) {
-					forget(ws, reg.Key)
+					projects[boundProject{ws: ws, key: reg.Key}] = true
 					break
 				}
 			}
 		}
 	}
+	errs = append(errs, s.forgetProjects(ctx, projects))
 	return errors.Join(errs...)
 }
 
@@ -753,12 +745,11 @@ func (a *App) closeProjectStores() {
 		_ = g.Close() // detaches; the pool belongs to the workspace below
 		delete(s.graphs, key)
 	}
-	for root, db := range s.dbs {
-		_ = db.Close()
-		delete(s.dbs, root)
+	for _, checkout := range s.checkouts {
+		_ = checkout.db.Close()
 	}
-	clear(s.projectors)
-	clear(s.bound)
+	clear(s.checkouts)
+	clear(s.keyed)
 	clear(s.keptKeys)
 	clear(s.keptRedact)
 	// Last: a project store reads and writes the context database the workspace

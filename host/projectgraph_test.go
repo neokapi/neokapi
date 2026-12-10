@@ -160,7 +160,7 @@ func TestProjectGraph_ShutdownReleasesHandles(t *testing.T) {
 
 	a.Shutdown()
 	assert.Empty(t, a.projectStores.graphs, "Shutdown drops the graph handles")
-	assert.Empty(t, a.projectStores.dbs, "Shutdown drops the store handles")
+	assert.Empty(t, a.projectStores.checkouts, "Shutdown drops the store handles")
 
 	// A fresh App reopens the same file and reads what was written.
 	b := &App{}

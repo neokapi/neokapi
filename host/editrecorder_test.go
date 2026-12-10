@@ -66,7 +66,7 @@ func editOps(t *testing.T, a *App, root string) []workspace.Op {
 	require.NoError(t, err)
 	ws := a.ensureProjectStores()
 	ws.mu.Lock()
-	bound := ws.bound[mustAbs(t, root)]
+	bound := ws.checkouts[mustAbs(t, root)].project
 	ws.mu.Unlock()
 	ops, err := bound.ws.Select(t.Context(), workspace.OpQuery{Project: p.Key(), KindPrefix: projector.KindEdit})
 	require.NoError(t, err)
@@ -244,7 +244,7 @@ func boundWorkspace(t *testing.T, a *App, root string) *workspace.Workspace {
 	ws := a.ensureProjectStores()
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
-	return ws.bound[mustAbs(t, root)].ws
+	return ws.checkouts[mustAbs(t, root)].project.ws
 }
 
 // TestRecorderKeepsWithheldValuesOutOfTheRecord: a project that declares
