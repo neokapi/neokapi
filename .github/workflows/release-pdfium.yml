@@ -24,8 +24,8 @@ env:
   # reproducible releases. workflow_dispatch dry-runs use this too.
   # scripts/fetch-pdfium.sh holds the SHA-256 of each platform archive and
   # refuses a release without them; it must match plugins/pdfium/go.mod's
-  # go-pdfium, which v1.21.5 builds against chromium/8165.
-  PDFIUM_RELEASE: chromium/8165
+  # go-pdfium, which v1.21.6 builds against chromium/8193.
+  PDFIUM_RELEASE: chromium/8193
 
 jobs:
   build-pdfium-plugin:

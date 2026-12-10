@@ -252,7 +252,7 @@ jobs:
     env:
       ONNXRUNTIME_VERSION: "1.31.1"
       VISION_MODELS_TAG: "vision-models-v1"
-      PDFIUM_RELEASE: "chromium/8165" # matches release-pdfium.yml
+      PDFIUM_RELEASE: "chromium/8193" # matches release-pdfium.yml
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go-modules

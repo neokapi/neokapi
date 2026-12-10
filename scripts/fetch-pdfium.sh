@@ -24,7 +24,7 @@
 # one the klippa-app/go-pdfium version in plugins/pdfium/go.mod builds against.
 set -euo pipefail
 
-readonly DEFAULT_RELEASE="chromium/8165"
+readonly DEFAULT_RELEASE="chromium/8193"
 release="${PDFIUM_RELEASE:-$DEFAULT_RELEASE}"
 
 if [ "$#" -ne 3 ]; then
@@ -49,10 +49,10 @@ esac
 # The checksums are the digests GitHub reports for the release assets, checked
 # against a download of each archive when the pin was raised.
 case "$release/$asset" in
-  chromium/8165/pdfium-mac-arm64.tgz)   sha256="112e74d717f3e0310273b70f3c8780e8a61ff11b34834124465c8305c841d350" ;;
-  chromium/8165/pdfium-linux-x64.tgz)   sha256="ba7865e16c0271daab75256790be06c26272190afe6e2a70eae0bb39bb99089c" ;;
-  chromium/8165/pdfium-linux-arm64.tgz) sha256="338f5dcc907a20331812ae8ab01b16ff18966f4a247d790c8ad8fb49029d768b" ;;
-  chromium/8165/pdfium-win-x64.tgz)     sha256="ca7338ae7779b8b1b82f4580305c4d762d214f8df1d54b47647fe3cc75989ded" ;;
+  chromium/8193/pdfium-mac-arm64.tgz)   sha256="c300f2e27aa33b08d68ca0170491a0d99197eea932f63b817d57745d0ab22ca0" ;;
+  chromium/8193/pdfium-linux-x64.tgz)   sha256="36c4e0662cd8189e43a67632dc39ed895ff80d68d51213058f17cc2d186845d3" ;;
+  chromium/8193/pdfium-linux-arm64.tgz) sha256="b1277515589da87eff56325f56cbd2cf1c7e5a0cf9ab5ef82af46f3690d36792" ;;
+  chromium/8193/pdfium-win-x64.tgz)     sha256="7af887b8d1644395b5b2f536c67e58c8901e6cd5d3ae78b6d1aa94e6cb92017f" ;;
   *)
     echo "fetch-pdfium: no checksum recorded for $asset in pdfium-binaries $release" >&2
     echo "fetch-pdfium: add its SHA-256 to scripts/fetch-pdfium.sh" >&2
