@@ -39,6 +39,8 @@ COPY packages/kapi-format/package.json packages/kapi-format/
 COPY packages/i18n-react/package.json packages/i18n-react/
 COPY packages/status-views/package.json packages/status-views/
 COPY packages/ui/package.json packages/ui/
+COPY packages/bowrain-client/package.json packages/bowrain-client/
+COPY packages/reference-data/package.json packages/reference-data/
 COPY bowrain/packages/ui/package.json bowrain/packages/ui/
 COPY bowrain/apps/pulse/package.json bowrain/apps/pulse/
 # Install every present workspace project's deps from the store (pulse bundles
@@ -55,8 +57,12 @@ COPY packages/kapi-format/ packages/kapi-format/
 COPY packages/i18n-react/ packages/i18n-react/
 COPY packages/status-views/ packages/status-views/
 COPY packages/ui/ packages/ui/
+COPY packages/bowrain-client/ packages/bowrain-client/
+COPY packages/reference-data/ packages/reference-data/
 COPY bowrain/packages/ui/ bowrain/packages/ui/
 COPY bowrain/apps/pulse/ bowrain/apps/pulse/
+# vite.config.ts reads the i18n component map shared with the extract CLI.
+COPY bowrain/packages/app/neokapi-i18n.config.json bowrain/packages/app/
 # The vite config imports the qps plugin from scripts/. It is skipped here
 # (CI=true): an image carries a qps dictionary only when the build context
 # already holds one (make bowrain-app-qps, bowrain-ctrl-qps, bowrain-pulse-qps).
@@ -71,7 +77,9 @@ RUN corepack pnpm --filter @neokapi/i18n-react run build
 RUN corepack pnpm --filter bowrain-pulse run build
 
 FROM nginx:1-alpine
-RUN rm /etc/nginx/conf.d/default.conf
+# The base tag can lag Alpine's security fixes by weeks, so each build takes
+# them, as the web image's does.
+RUN apk upgrade --no-cache && rm /etc/nginx/conf.d/default.conf
 COPY bowrain/docker/bowrain-pulse/nginx.conf /etc/nginx/conf.d/default.conf
 # Security response headers, included from every location in nginx.conf. Outside
 # conf.d on purpose: these are bare add_header directives, not a server block.
