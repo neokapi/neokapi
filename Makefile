@@ -863,6 +863,7 @@ GUARD_CONFIGS ?= host model js-wasm windows linux-nocgo darwin-nocgo
 PDFIUM_CACHE_DIR ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/neokapi/pdfium
 
 check-go-module-boundaries: i18n-catalogs go-embed-placeholders
+	@GO="$(GO)" ./scripts/check-go-module-boundaries.test.sh
 	@GO="$(GO)" ./scripts/check-go-module-boundaries.sh $(AUDIT_MODULES)
 
 check-module-boundaries: check-go-module-boundaries check-ts-license-boundary ## Check import boundaries and isolated dependency versions

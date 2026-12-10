@@ -23,8 +23,11 @@ for module in "$@"; do
         github.com/spf13/cobra)
           case "$module" in .|host|apps/kapi-desktop|bowrain/core) ;; *) continue ;; esac
           ;;
-        github.com/wailsapp/wails/*|github.com/labstack/echo/*|github.com/keycloak/*|github.com/neokapi/platform)
-          [[ "$module" == kapi ]] || continue
+        github.com/spf13/viper)
+          [[ "$module" == . ]] || continue
+          ;;
+        github.com/wailsapp/wails/*|github.com/labstack/echo/*|github.com/coreos/go-oidc/*|github.com/keycloak/*|github.com/neokapi/platform)
+          case "$module" in .|kapi) ;; *) continue ;; esac
           ;;
         *) continue ;;
       esac
