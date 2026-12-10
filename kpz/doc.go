@@ -1,29 +1,13 @@
-// Package kpz implements the .kpz package container: a portable, lossless
-// bundle of an entire neokapi project's authoritative content, assembled from
-// the Kapi format family of formats.
+// Package kpz reads and writes .kpz archives for project snapshots, bilingual
+// interchange, shared context, projection checkpoints and workspace transfers.
 //
-// A .kpz is a (deterministic) zip with a manifest plus one member per content
-// type, the same content-type set the sync protocol enumerates
-// (blocks, annotations, tm, terms, media):
+// A [Manifest] identifies the profile and lists the archive members with their
+// SHA-256 digests. The content root hash covers the member paths, types and
+// digests. The optional history log is excluded from that hash.
 //
-//	manifest.json                    inventory + per-member sha256 + Merkle rootHash
-//	blocks/<id>.kbf.json             core/kbf   (blocks + targets)
-//	annotations/<id>.overlays.jsonl  core/kbf   (stand-off annotation overlays)
-//	memory.json                      memory/kmb (content memory, lossless)
-//	terms.json                       terms/ktb  (terminology, lossless)
-//	media/<name>                     opaque blobs
-//
-// Every member is a *native* Kapi-family format, so the package is lossless:
-// unpacking can seed a fresh content memory, terms, and block store and the regenerable
-// caches (the parse cache, sync hashes) rebuild faithfully. The package
-// deliberately excludes regenerable caches and secrets (nothing from
-// `work/ in the checkout's state directorycache/`, no sync-cache claim
-// tokens). It is the at-rest twin of the over-the-wire sync chunk set: pack =
-// the sync converters writing files instead of protobuf.
-//
-// The interchange formats (XLIFF/PO for blocks, TMX for content memory, TBX for terms)
-// are a separate, lossy tier for handing content to the wider localization
-// industry; they are NOT used as package members because they drop neokapi's
-// native fields (entity/concept cross-links, provenance, brand/competitor
-// flags, properties).
+// Use [OpenFile] to read an archive on disk. It verifies the manifest and
+// member digests before returning a [Package]. Keep its closer open while
+// reading file-backed members through [Content.Open]. Use [Package.WriteTo]
+// to stream an archive to a writer. [Unmarshal] and [Package.Marshal] work
+// with complete archives in memory.
 package kpz

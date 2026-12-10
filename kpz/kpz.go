@@ -61,31 +61,22 @@ var PackageZipLimits = safeio.ZipLimits{
 // document produces.
 const MaxInlineMemberSize int64 = 256 << 20
 
-// Content provides a parcel member's bytes on demand. A .kpz member that can
-// hold a whole document or media asset — a source document, a media blob, a
-// round-trip skeleton stream — carries a Content reference rather than inlining
-// the bytes on the public struct, the same reference-not-inline idiom as
-// model.Media (BlobKey > URI > Data) and core/blockstore. Marshal reads it to
-// hash and to stream into the archive; Unmarshal backs it with a lazy reader
-// over the parcel's own ZIP entry, so a whole document is never retained on the
-// in-memory Package.
+// Content opens an archive member for streaming. Each call to Open must
+// return a fresh reader positioned at the beginning of the same content.
 type Content interface {
 	// Open returns a reader over the member's bytes. The caller closes it.
 	Open() (io.ReadCloser, error)
 }
 
-// FileContent references a member by an on-disk path, streamed on demand. The
-// preferred producer-side form: the bytes never enter memory until Marshal
-// copies them into the archive.
+// FileContent opens path on demand. Keep the file available and stable
+// until the package has been written.
 func FileContent(path string) Content { return fileContent{path} }
 
 type fileContent struct{ path string }
 
 func (f fileContent) Open() (io.ReadCloser, error) { return os.Open(f.path) }
 
-// BytesContent wraps already-in-memory bytes — the inline escape hatch for
-// genuinely small or freshly-derived members (e.g. a serialized skeleton the
-// caller already holds), matching model.Media's small-Data mode.
+// BytesContent references b. The caller must keep b unchanged while in use.
 func BytesContent(b []byte) Content { return bytesContent{b} }
 
 type bytesContent struct{ b []byte }
@@ -119,15 +110,15 @@ func ReadAll(c Content) ([]byte, error) {
 	return io.ReadAll(safeio.NewLimitedReader(rc, MaxInlineMemberSize))
 }
 
-// hashContent streams a member through SHA-256 without retaining its bytes.
-func hashContent(c Content) (string, error) {
+// copyContent returns the SHA-256 digest of the bytes it copies to dst.
+func copyContent(dst io.Writer, c Content) (string, error) {
 	rc, err := c.Open()
 	if err != nil {
 		return "", err
 	}
 	defer rc.Close()
 	h := sha256.New()
-	if _, err := io.Copy(h, rc); err != nil {
+	if _, err := io.Copy(io.MultiWriter(dst, h), rc); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
@@ -240,9 +231,7 @@ var zipEpoch = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 // Package is the in-memory form of a .kpz: the authoritative content of a
 // project, grouped by content type. Any section may be empty.
 type Package struct {
-	// Kind is the package profile discriminator: KindProject (whole-project
-	// snapshot, the default) or KindInterchange (bilingual task slice). Empty
-	// means KindProject on marshal. See AD-025 §7.
+	// Kind identifies the archive profile. An empty value writes a [KindProject].
 	Kind        string
 	Created     string
 	Generator   *GeneratorInfo
@@ -317,12 +306,8 @@ type Package struct {
 	TermStores []TermStoreDoc
 }
 
-// HasContent reports whether the package carries any packable content — blocks,
-// annotations, overlays, skeletons, media, raw source, content-memory entries, or terms
-// concepts. Recipe, Sources identity, InterchangeTask, and History are metadata,
-// not content: a package with only those is empty (nothing worth packing).
-// Callers use this to refuse writing a content-less .kpz, the way `git bundle`
-// refuses an empty bundle.
+// HasContent reports whether the package carries content to transfer.
+// A recipe, source identities and advisory history alone leave a package empty.
 func (p *Package) HasContent() bool {
 	return len(p.Blocks) > 0 ||
 		len(p.Annotations) > 0 ||
@@ -538,9 +523,8 @@ func (p *Package) Marshal() ([]byte, error) {
 // WriteTo serializes the package to deterministic .kpz (zip) bytes on w,
 // streaming each referenced member straight from its source.
 //
-// The archive it writes is byte-for-byte what Marshal returns. It is what a
-// caller writing to a file uses, so the size of what is being packed never
-// decides whether the write fits in memory.
+// WriteTo returns an error if a member changes between computing the manifest
+// and copying that member to w. On error, w may contain an incomplete archive.
 func (p *Package) WriteTo(w io.Writer) (int64, error) {
 	members, err := p.serializeMembers()
 	if err != nil {
@@ -600,19 +584,7 @@ func (p *Package) WriteTo(w io.Writer) (int64, error) {
 		if err != nil {
 			return counted.n, fmt.Errorf("kpz: create %q: %w", m.Path, err)
 		}
-		if m.content != nil {
-			// Referenced member: stream from the source (file or ZIP entry)
-			// straight into the archive — the whole asset never sits in memory.
-			rc, oerr := m.content.Open()
-			if oerr != nil {
-				return counted.n, fmt.Errorf("kpz: open %q: %w", m.Path, oerr)
-			}
-			_, cerr := io.Copy(mw, rc)
-			_ = rc.Close()
-			if cerr != nil {
-				return counted.n, fmt.Errorf("kpz: write %q: %w", m.Path, cerr)
-			}
-		} else if _, err := mw.Write(m.data); err != nil {
+		if err := m.writeTo(mw); err != nil {
 			return counted.n, fmt.Errorf("kpz: write %q: %w", m.Path, err)
 		}
 	}
@@ -620,6 +592,21 @@ func (p *Package) WriteTo(w io.Writer) (int64, error) {
 		return counted.n, fmt.Errorf("kpz: finalize archive: %w", err)
 	}
 	return counted.n, nil
+}
+
+func (m memberContent) writeTo(w io.Writer) error {
+	if m.content == nil {
+		_, err := w.Write(m.data)
+		return err
+	}
+	sum, err := copyContent(w, m.content)
+	if err != nil {
+		return err
+	}
+	if sum != m.SHA256 {
+		return errors.New("content changed since the manifest was prepared")
+	}
+	return nil
 }
 
 // countingWriter reports how many bytes reached the destination, so WriteTo can
@@ -659,7 +646,7 @@ func (p *Package) serializeMembers() ([]memberContent, error) {
 		members = append(members, memberContent{Path: path, ContentType: ct, SHA256: hex.EncodeToString(sum[:]), data: data})
 	}
 	addContent := func(path, ct string, c Content) error {
-		sum, err := hashContent(c)
+		sum, err := copyContent(io.Discard, c)
 		if err != nil {
 			return fmt.Errorf("kpz: hash %q: %w", path, err)
 		}

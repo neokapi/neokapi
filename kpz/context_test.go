@@ -1,8 +1,10 @@
 package kpz
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -141,4 +143,22 @@ func TestOpenFile_ReadsWithoutHoldingTheArchive(t *testing.T) {
 
 	_, _, err = OpenFile(filepath.Join(dir, "absent.kpz"))
 	require.Error(t, err)
+}
+
+type changingContent struct {
+	opens int
+}
+
+func (c *changingContent) Open() (io.ReadCloser, error) {
+	c.opens++
+	if c.opens == 1 {
+		return io.NopCloser(strings.NewReader("first version")), nil
+	}
+	return io.NopCloser(strings.NewReader("later version")), nil
+}
+
+func TestWriteToReportsChangedSource(t *testing.T) {
+	pkg := Package{Media: []Media{{Path: "media/logo.png", Content: &changingContent{}}}}
+	_, err := pkg.WriteTo(io.Discard)
+	require.ErrorContains(t, err, "media/logo.png")
 }
