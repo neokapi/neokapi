@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"weak"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -412,15 +413,30 @@ func actAsTool(payload []byte, tool string, issuer func() string) []byte {
 	return out
 }
 
-// contextLogCache holds each project's decoded log between requests. The
+// contextLogCache holds each project's merged log between requests. The
 // zero value is ready to use.
 type contextLogCache struct {
 	mu       sync.Mutex
 	projects map[string]*projectContextLog
+	// evictions registers forget with the shared segment cache on first use.
+	evictions sync.Once
 }
 
 // project returns the cache entry of one project, creating it on first use.
 func (c *contextLogCache) project(projectID string) *projectContextLog {
+	c.evictions.Do(func() {
+		// The registration holds the cache weakly, so a server that is gone
+		// drops out of the shared cache's list.
+		w := weak.Make(c)
+		platstore.LogSegments.OnEvict(func(projectID string) bool {
+			c := w.Value()
+			if c == nil {
+				return false
+			}
+			c.forget(projectID)
+			return true
+		})
+	})
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.projects == nil {
@@ -434,16 +450,26 @@ func (c *contextLogCache) project(projectID string) *projectContextLog {
 	return p
 }
 
+// forget drops a project's merged log once the shared segment cache dropped
+// one of its segments. A reading in progress keeps the entry it holds; the
+// next reading builds the merge again in a new one.
+func (c *contextLogCache) forget(projectID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.projects, projectID)
+}
+
 // projectContextLog is one project's log as last read, keyed by the project
-// key and by the names and digests of the segments it was read from. A
-// segment is read once: an object is never replaced, so a later reading
-// fetches only the segments new since the last.
+// key and by the names and digests of the segments it was read from. The
+// segments themselves are decoded once, in platstore.LogSegments, which every
+// reader of the log shares; this entry keeps only their merge. When the
+// shared cache drops one of the project's segments, the merge is dropped too
+// (contextLogCache.forget), so the merge holds no segment the cache let go.
 type projectContextLog struct {
-	mu       sync.Mutex
-	key      workspace.ProjectKey
-	list     string
-	segments map[string]readSegment
-	ops      []workspace.Op
+	mu   sync.Mutex
+	key  workspace.ProjectKey
+	list string
+	ops  []workspace.Op
 	// pushers names the member who pushed the segment each operation was
 	// read from, by operation id.
 	pushers map[string]platstore.Pusher
@@ -516,28 +542,22 @@ func (p *projectContextLog) readPushers(ctx context.Context, objects platstore.C
 	if p.ops != nil && p.list == list {
 		return key, slices.Clone(p.ops), p.pushers, nil
 	}
-	if p.key != key {
-		p.segments = nil
-	}
 	segments := make(map[string]readSegment, len(digests))
 	if key != "" {
-		for name, digest := range digests {
-			if seg, ok := p.segments[name]; ok && seg.digest == digest {
-				segments[name] = seg
-				continue
-			}
-			obj, err := objects.GetContextObject(ctx, projectID, name)
-			if err != nil {
-				return "", nil, nil, err
-			}
-			ops, err := workspace.DecodeSegment(obj.Data, key)
-			if err != nil {
-				return "", nil, nil, fmt.Errorf("context ledger: segment %s: %w", name, err)
-			}
-			segments[name] = readSegment{digest: digest, ops: ops, pushedBy: obj.PushedBy}
+		names := make([]string, 0, len(digests))
+		for name := range digests {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		read, err := platstore.LogSegments.Segments(ctx, objects, projectID, key, names)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		for _, seg := range read {
+			segments[seg.Name] = readSegment{digest: seg.SHA256, ops: seg.Ops, pushedBy: seg.PushedBy}
 		}
 	}
-	p.key, p.list, p.segments, p.ops = key, list, segments, mergeSegments(segments)
+	p.key, p.list, p.ops = key, list, mergeSegments(segments)
 	p.pushers, p.verdicts = segmentPushers(segments), serverVerdicts(segments)
 	return key, slices.Clone(p.ops), p.pushers, nil
 }
