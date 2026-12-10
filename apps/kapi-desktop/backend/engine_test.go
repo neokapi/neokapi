@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/model"
@@ -174,4 +176,29 @@ func sampleMemoryEntry() memory.Entry {
 			"fr": {{Text: &model.TextRun{Text: "Bonjour"}}},
 		},
 	}
+}
+
+func TestServiceShutdownStopsOpenTabWatchers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		app := NewApp()
+		dir := t.TempDir()
+		op := &openProject{ID: "tab", Path: filepath.Join(dir, project.RecipeFileName)}
+		events := make(chan string, 2)
+		InjectEventSink(app, func(name string, _ any) { events <- name })
+		app.startWatcher(op)
+		defer op.watcher.stop()
+		synctest.Wait()
+
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "before.txt"), []byte("before"), 0o600))
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Len(t, events, 1)
+		require.Equal(t, "project-files-changed", <-events)
+
+		require.NoError(t, app.ServiceShutdown())
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "after.txt"), []byte("after"), 0o600))
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Empty(t, events)
+	})
 }
