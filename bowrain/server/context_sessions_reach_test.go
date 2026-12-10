@@ -1,14 +1,20 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -275,4 +281,41 @@ func TestContextReachStore_RoundTrip(t *testing.T) {
 func TestReachWordsDigestIgnoresOrderAndCase(t *testing.T) {
 	assert.Equal(t, platstore.ReachWordsDigest([]string{"Berth", "quay"}), platstore.ReachWordsDigest([]string{"quay", "berth "}))
 	assert.NotEqual(t, platstore.ReachWordsDigest([]string{"berth"}), platstore.ReachWordsDigest([]string{"berth", "quay"}))
+}
+
+// A terms import to the workspace recounts the reach of its projects, though
+// no project event announces it.
+func TestImportConcepts_RecountsTheWorkspacesReach(t *testing.T) {
+	cs, srv, pid, _, _ := reachProject(t, 0)
+	e := echo.New()
+	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Set("user_id", "member-a")
+			c.Set("workspace_id", "ws")
+			setCallerPermissions(c, decideAll)
+			return next(c)
+		}
+	})
+	srv.registerConceptRoutes(g)
+	doc := `{"schemaVersion":"1.0","kind":"kapi-terms","concepts":[{"id":"c-imported","terms":[{"text":"the","locale":"en","status":"preferred"}]}]}`
+	body, err := json.Marshal(ImportJSONRequest{JSONContent: doc, Source: "terms.json"})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/ws/concepts/import/json", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	require.Eventually(t, func() bool {
+		rows, err := cs.ContextReach(t.Context(), pid, reviewInboxStream)
+		if err != nil {
+			return false
+		}
+		for _, r := range rows {
+			if strings.HasSuffix(r.Item.ID, ":c-imported") {
+				return r.Blocks > 0
+			}
+		}
+		return false
+	}, 10*time.Second, 20*time.Millisecond, "the import's recount records the imported concept's reach")
 }
