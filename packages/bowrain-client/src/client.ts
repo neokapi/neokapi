@@ -1334,6 +1334,7 @@ export interface ServerDeckCard {
   co_authored?: boolean;
   co_author?: string;
   mine?: boolean;
+  self_review?: { by: string; at: string };
   group?: DeckGroup;
   reason?: string;
   reason_code?: string;
@@ -1402,6 +1403,7 @@ export function cardFromServer(c: ServerDeckCard): DeckCard {
     coAuthored: c.co_authored || undefined,
     coAuthor: c.co_author || undefined,
     mine: c.mine || undefined,
+    selfReview: c.self_review,
     copies: (c.copies ?? []).map((cp) => ({
       blockId: cp.block_id,
       item: cp.item_name,

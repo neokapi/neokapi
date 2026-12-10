@@ -29,6 +29,7 @@ func TestCodes_MapToExitCodesAndHTTPStatuses(t *testing.T) {
 		{change.CodeNotPermitted, 3, 403},
 		{change.CodeBudgetExceeded, 3, 413},
 		{change.CodeUnreachable, 5, 503},
+		{change.CodeSelfReviewed, 3, 403},
 	}
 	var codes []change.Code
 	for _, tc := range tests {

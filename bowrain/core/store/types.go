@@ -259,8 +259,11 @@ type PendingReviewQuery struct {
 	// deck (ReviewDeckQuery.CoAuthored).
 	CoAuthored string
 	DirectedBy string
-	Limit      int
-	Offset     int
+	// SelfReviewedBy leaves out what this member self-reviewed, as
+	// ReviewDeckQuery.SelfReviewedBy does.
+	SelfReviewedBy string
+	Limit          int
+	Offset         int
 }
 
 // Version represents a named snapshot of project state.
@@ -1201,6 +1204,17 @@ type TargetRef struct {
 	Locale  string
 }
 
+// SelfReview is a member's self-review of one translation: they checked the
+// work they directed at Text, and a peer's approval decides it.
+type SelfReview struct {
+	By   string
+	At   time.Time
+	Text string
+}
+
+// HistorySelfReview is the block_history change type of a self-review.
+const HistorySelfReview = "self_review"
+
 // TargetAuthorStore is the optional capability that names who last wrote each
 // target by hand. Separation of duties asks the question per language, both
 // where a reviewer approves a target and where one is published: approving the
@@ -1218,6 +1232,20 @@ type TargetRef struct {
 // assertion dies the moment the store is wrapped in the event-emitting
 // decorator.
 type TargetAuthorStore interface {
+	// DirectedTargets reports, for each pair of the cross product whose last
+	// attributed translation row names a member, whether that member directed
+	// the translation rather than wrote it by hand. A member directs what an
+	// agent or a model wrote (origin agent or ai), and what their push brought
+	// in with no person recorded writing it (directed_by). A pair with no
+	// attributed row is absent.
+	DirectedTargets(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]bool, error)
+	// RecordSelfReview records that member checked the translation of
+	// blockID in locale, at text, where a peer's approval decides it. It
+	// moves no rung.
+	RecordSelfReview(ctx context.Context, projectID, stream, blockID, locale, member, text string) error
+	// SelfReviews returns the latest self-review of each pair of the cross
+	// product that has one.
+	SelfReviews(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[TargetRef]SelfReview, error)
 	// LastTargetAuthors returns the last human author of each (block, locale)
 	// target in the cross product of blockIDs and locales. A pair with no
 	// attributed content change is absent from the map. One query answers a

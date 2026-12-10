@@ -519,7 +519,8 @@
       "long_source": "A long source text, so read it in full.",
       "no_pre_review": "No pre-review yet, so nothing has checked the meaning."
     },
-    "noSource": "No source text."
+    "noSource": "No source text.",
+    "selfReviewedBy": "Self-reviewed by {{name}}"
   },
   "code": {
     "kind": {
@@ -640,7 +641,8 @@
     "stale": "This text changed after you read it. The new version is back in the deck.",
     "partial": "Your correction is recorded where the text matches it. Someone else changed the other copies first: check them in the deck.",
     "held": "Your correction is saved and waits for another reviewer.",
-    "refused": "The server did not accept a decision."
+    "refused": "The server did not accept a decision.",
+    "self_reviewed": "Recorded as your self-review. Another member approves it next."
   },
   "undo": {
     "button": "Undo",
@@ -1028,7 +1030,8 @@
       "partial": "Recorded where the text matches",
       "refused": "Not accepted",
       "undoing": "Undoing",
-      "undone": "Undone"
+      "undone": "Undone",
+      "selfReviewed": "Self-reviewed. Waits for another member"
     }
   },
   "update": {

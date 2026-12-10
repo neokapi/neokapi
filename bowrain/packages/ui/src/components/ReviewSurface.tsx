@@ -28,6 +28,8 @@ import {
   decisionOutcome,
   renderedRevision,
   setTranslation,
+  isSelfReviewed,
+  SELF_REVIEWED_MESSAGE,
 } from "../api/contentChanges";
 import { StaleChangeDialog } from "./editor/StaleChangeDialog";
 import { CheckFindingsDialog } from "./editor/CheckFindingsDialog";
@@ -356,6 +358,12 @@ export function ReviewSurface({
             b.id === block.id ? rollbackTargetStatus(b, targetLocale, snapshot) : b,
           ),
         );
+        // The approval is recorded as the reviewer's self-review of work they
+        // directed: the translation stays where it was, for another member.
+        if (isSelfReviewed(e)) {
+          setMessage(SELF_REVIEWED_MESSAGE);
+          return;
+        }
         setError({
           title: reviewed
             ? "Couldn't mark the block as approved"

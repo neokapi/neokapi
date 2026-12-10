@@ -45,6 +45,8 @@ import {
   renderedRevision,
   setTranslation,
   translationRuns,
+  isSelfReviewed,
+  SELF_REVIEWED_MESSAGE,
 } from "../api/contentChanges";
 import { EntityMarkPopover } from "./editor/EntityMarkPopover";
 import { VisualEditorLayout } from "./editor/VisualEditorLayout";
@@ -543,6 +545,12 @@ export function TranslationEditor({
             b.id === block.id ? rollbackTargetStatus(b, targetLocale, snapshot) : b,
           ),
         );
+        // The approval is recorded as the reviewer's self-review of work they
+        // directed: the translation stays where it was, for another member.
+        if (isSelfReviewed(e)) {
+          setMessage(SELF_REVIEWED_MESSAGE);
+          return false;
+        }
         setError({
           title: reviewed
             ? "Couldn't mark the block as approved"

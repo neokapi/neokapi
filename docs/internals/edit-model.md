@@ -414,6 +414,7 @@ A closed set, mapped once per transport.
 | `not_permitted` | actor policy refuses the operation | the rule | ask a person | 3 | 403 |
 | `budget_exceeded` | a `core/safeio` bound was hit | the bound | split the change | 3 | 413 |
 | `unreachable` | the home's server or backend did not answer | | retry later | 5 | 503 |
+| `self_reviewed` | an approval of work the sender directed, recorded as their self-review; the policy leaves the decision to another person | | ask another reviewer | 3 | 403 |
 
 Exit codes keep main's meanings (`host/exitcode.go:11-21`): 2 is a malformed invocation, 3 is
 "did not land; re-read and retry or change approach", which is what `kapi apply` already means
@@ -942,7 +943,7 @@ has. Decision D4.
 
 ### 5.7 Edits made outside kapi
 
-A person saving in an editor records nothing at that moment. kapi learns on the next read
+A person saving in an editor records nothing at that moment. The change is found on the next read
 (extraction, `kapi up`, the desktop's file watcher, `apps/kapi-desktop/backend/filewatcher.go:10-38`):
 the edition's revision ends no recorded chain, so the service records a `content.edit` with
 origin `observed` and an unknown actor. That is today's "taken over by a person; basis unknown"
@@ -1098,7 +1099,7 @@ read takes a derived edition's basis from it before asking the host. The decisio
 same revisions (section 6.3).
 
 A translation a reader files under no language (a KBF bundle's `unlabelled` edition, an xcstrings
-localization keyed by the empty string, the translation of a Qt TS file that names no language)
+entry whose language key is the empty string, the translation of a Qt TS file that names no language)
 has no key of its own, because the zero key names the document's own edition. It sits apart from
 `Editions`: `TargetEdition("")` and the other target accessors given the empty locale read and
 write it, `EachTargetEdition` yields it under the zero key, and `EditionKeys` and `EachEdition`
@@ -1262,9 +1263,9 @@ Two codex choices are dropped:
 ### 7.3 When a format gets a native adapter
 
 Every format starts with the wrapper: its reader with a wired skeleton, and its same-format
-writer replaying the skeleton (what `EditDocument` does today, `host/toolbox.go:238-361`). 28
-built-in formats have a skeleton pair, and 26 of 29 writers reproduce an unedited input byte for
-byte (`core/formats/sourceedit_test.go`; codex-design §2.1, observed). A format gets a native
+writer replaying the skeleton (what `EditDocument` does today, `host/toolbox.go:238-361`). Most
+built-in formats have a skeleton pair, and most of their writers reproduce an unedited input byte
+for byte (`core/formats/sourceedit_test.go` names each; codex-design §2.1, observed). A format gets a native
 adapter only when one of three tests fails in its matrix or benchmark (engine-first §8.3):
 
 1. **Expressiveness:** an operation it needs cannot compile through skeleton replay (DOCX
@@ -1743,7 +1744,7 @@ reached the same conclusion about the Part-based service (r6 §5.1). Decision D1
 | Bowrain content, review, status and note write routes plus MCP | 2 `PUT` content routes, 4 review and status routes, note routes, `update_block` | 1 route and `apply_edits` |
 | Browser store implementations | 4 in-memory forks and a JSON ledger sidecar | 0 |
 | Hidden RPC services | 1 (`kapi engine serve`, 7 RPCs including `Merge`) | 0 |
-| Content engines | 1 on main (codex would have added a second, 18.5k lines covering 6 of 38 formats and 0 of 34 tools, r1 §1.1, r7 §7) | 1 |
+| Content engines | 1 on main (codex would have added a second, covering a small share of the formats and none of the tools, r1 §1.1, r7 §7) | 1 |
 | New words | | edition, change set (user-facing); home, revision (contributor-facing) |
 
 What an agent learns shrinks from 6 kinds across 26 fields with prose rules, block id versus

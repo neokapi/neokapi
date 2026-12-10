@@ -257,3 +257,53 @@ func (failingAuthority) GetSoDMode(context.Context, string) (platauth.SoDMode, e
 func (failingAuthority) AllowsLanguage(context.Context, review.Query) (bool, error) {
 	return false, errors.New("auth store unreachable")
 }
+
+// directedAuthors is an AuthorSource that also says which targets the author
+// directed.
+type directedAuthors struct {
+	authors
+	directed map[platstore.TargetRef]bool
+}
+
+func (d directedAuthors) DirectedTargets(_ context.Context, _, _ string, _, _ []string) (map[platstore.TargetRef]bool, error) {
+	return d.directed, nil
+}
+
+// An approval of work the actor directed is a self-review in a team under a
+// warn or block policy, and files no violation. Alone, or with the policy
+// off, it is judged as it was: as their own work, or not at all.
+func TestGateAllowDirectedWork(t *testing.T) {
+	const actor = "u-1"
+	ref := platstore.TargetRef{BlockID: "b1", Locale: "fr"}
+	src := directedAuthors{authors{by: map[platstore.TargetRef]string{ref: actor}}, map[platstore.TargetRef]bool{ref: true}}
+	for _, tc := range []struct {
+		name       string
+		mode       platauth.SoDMode
+		solo       bool
+		selfReview bool
+		refused    bool
+		violations int
+	}{
+		{name: "team, block", mode: platauth.SoDBlock, selfReview: true, refused: true},
+		{name: "team, warn", mode: platauth.SoDWarn, selfReview: true, refused: true},
+		{name: "team, off", mode: platauth.SoDOff},
+		{name: "solo, block", mode: platauth.SoDBlock, solo: true, refused: true, violations: 1},
+		{name: "solo, warn", mode: platauth.SoDWarn, solo: true, violations: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			filed := 0
+			g, err := review.Open(t.Context(), review.Config{
+				Actor: actor, Permits: permits("fr"), Policy: policy{mode: tc.mode},
+				Authors: src, Solo: tc.solo, BlockIDs: []string{"b1"}, Locales: []string{"fr"},
+				Record: func(string, platauth.SoDMode, int) { filed++ },
+			})
+			require.NoError(t, err)
+			err = g.Allow("b1", "fr")
+			refusal, isRefusal := errors.AsType[review.Refusal](err)
+			assert.Equal(t, tc.refused, isRefusal, "%v", err)
+			assert.Equal(t, tc.selfReview, refusal.SelfReview)
+			assert.Equal(t, tc.violations, g.Violations())
+			assert.Equal(t, tc.violations, filed)
+		})
+	}
+}

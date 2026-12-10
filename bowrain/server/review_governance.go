@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -81,6 +82,7 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 	}
 	if s.AuthStore != nil {
 		cfg.Policy = s.AuthStore
+		cfg.Solo = auth.SoleReviewer(ctx, s.AuthStore, wsID, actor, platauth.PermReview)
 	}
 	if ts, ok := s.ContentStore.(platstore.TargetAuthorStore); ok {
 		cfg.Authors = ts
@@ -110,6 +112,9 @@ func (g *reviewSoD) vet(blockID, locale string) error {
 	}
 	err := g.gate.Allow(blockID, locale)
 	if refusal, ok := errors.AsType[review.Refusal](err); ok {
+		if refusal.SelfReview {
+			return reviewFault{http.StatusForbidden, selfReviewNotice}
+		}
 		if refusal.Reason == venue.RefusedSeparationOfDuties {
 			return reviewFault{http.StatusForbidden, sodRefusal}
 		}

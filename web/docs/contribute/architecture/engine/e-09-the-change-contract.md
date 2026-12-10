@@ -738,6 +738,7 @@ from a closed set of codes, each mapped once to an exit code and an HTTP status
 | `not_permitted` | the policy refuses the operation to its sender | 3 | 403 |
 | `budget_exceeded` | a resource bound was reached | 3 | 413 |
 | `unreachable` | a backend did not answer | 5 | 503 |
+| `self_reviewed` | the approval was recorded as the sender's self-review of work they directed, and another person decides | 3 | 403 |
 
 A refused operation reports no revision or position,
 since nothing was written; a change set refused after its documents were read

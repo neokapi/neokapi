@@ -32,6 +32,11 @@ import (
 type Refusal struct {
 	Reason string
 	Locale string
+	// SelfReview says the actor directed the translation, in a team under a
+	// warn or block policy: their approval is a self-review, and a peer's
+	// approval decides it. Reason is separation of duties, which is what a
+	// surface that records no self-review, a push among them, reports.
+	SelfReview bool
 }
 
 func (r Refusal) Error() string { return r.Reason + " for " + r.Locale }
@@ -46,6 +51,20 @@ type PolicySource interface {
 // capability rather than on a store.
 type AuthorSource interface {
 	LastTargetAuthors(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]string, error)
+}
+
+// DirectedSource reports which targets the member named by AuthorSource
+// directed rather than wrote by hand (platstore.TargetAuthorStore). An
+// AuthorSource without it reads every author as a hand author.
+type DirectedSource interface {
+	DirectedTargets(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[platstore.TargetRef]bool, error)
+}
+
+// SoloSource answers whether the actor is the workspace's only member who
+// may review, which a PolicySource may also answer. Config.Solo set by the
+// caller wins.
+type SoloSource interface {
+	SoleReviewer(ctx context.Context, workspaceID, actor string) bool
 }
 
 // Query names one permission question: may this user exercise this permission
@@ -103,14 +122,19 @@ type Config struct {
 	// Silent holds back the per-target violation record, for a pass that files
 	// one for the whole run.
 	Silent bool
+	// Solo says the actor is the workspace's only member who may review.
+	// Work they directed is then judged as work they wrote: no peer exists
+	// to decide after a self-review.
+	Solo bool
 }
 
 // Gate is one pass's answer to the question, with everything the answer needs
 // already resolved.
 type Gate struct {
-	cfg     Config
-	mode    platauth.SoDMode
-	authors map[platstore.TargetRef]string
+	cfg      Config
+	mode     platauth.SoDMode
+	authors  map[platstore.TargetRef]string
+	directed map[platstore.TargetRef]bool
 
 	violations int
 }
@@ -133,6 +157,9 @@ func Open(ctx context.Context, cfg Config) (*Gate, error) {
 		return g, nil // an unreadable policy is not a reason to refuse a review
 	}
 	g.mode = mode
+	if ss, ok := cfg.Policy.(SoloSource); ok && !cfg.Solo && mode != platauth.SoDOff {
+		g.cfg.Solo = ss.SoleReviewer(ctx, cfg.WorkspaceID, cfg.Actor)
+	}
 	if mode == platauth.SoDOff || cfg.Authors == nil || len(cfg.BlockIDs) == 0 || len(cfg.Locales) == 0 {
 		return g, nil
 	}
@@ -141,6 +168,13 @@ func Open(ctx context.Context, cfg Config) (*Gate, error) {
 		return nil, fmt.Errorf("read target authorship for separation of duties: %w", err)
 	}
 	g.authors = authors
+	if ds, ok := cfg.Authors.(DirectedSource); ok {
+		directed, err := ds.DirectedTargets(ctx, cfg.ProjectID, cfg.Stream, cfg.BlockIDs, cfg.Locales)
+		if err != nil {
+			return nil, fmt.Errorf("read who directed the targets for separation of duties: %w", err)
+		}
+		g.directed = directed
+	}
 	return g, nil
 }
 
@@ -236,7 +270,23 @@ func (g *Gate) WrittenBy(blockID, locale, author string) {
 	if g.authors == nil {
 		g.authors = map[platstore.TargetRef]string{}
 	}
-	g.authors[platstore.TargetRef{BlockID: blockID, Locale: locale}] = author
+	ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
+	g.authors[ref] = author
+	delete(g.directed, ref) // what the store said no longer describes it
+}
+
+// Directed records that author directed the target of blockID in locale
+// rather than wrote it by hand: a push judges an approval of a revision it
+// brought in, which no person is recorded writing.
+func (g *Gate) Directed(blockID, locale, author string) {
+	if g == nil {
+		return
+	}
+	g.WrittenBy(blockID, locale, author)
+	if g.directed == nil {
+		g.directed = map[platstore.TargetRef]bool{}
+	}
+	g.directed[platstore.TargetRef{BlockID: blockID, Locale: locale}] = true
 }
 
 // vetSoD applies the workspace policy to one pair.
@@ -244,9 +294,15 @@ func (g *Gate) vetSoD(blockID, locale string) error {
 	if g.cfg.Actor == "" || g.mode == platauth.SoDOff {
 		return nil
 	}
-	author := g.authors[platstore.TargetRef{BlockID: blockID, Locale: locale}]
+	ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
+	author := g.authors[ref]
 	if author == "" || author != g.cfg.Actor {
 		return nil // machine-authored, or somebody else's writing
+	}
+	if g.directed[ref] && !g.cfg.Solo {
+		// Work the actor directed, in a team: their approval is a
+		// self-review, and a peer's approval decides it.
+		return Refusal{Reason: venue.RefusedSeparationOfDuties, Locale: locale, SelfReview: true}
 	}
 	g.violations++
 	if !g.cfg.Silent && g.cfg.Record != nil {
@@ -262,8 +318,8 @@ func (g *Gate) vetSoD(blockID, locale string) error {
 // Authority, resolving each language once and remembering the answer.
 //
 // An unanswerable question is a refusal in the predicate, and the error is kept
-// so the caller can tell the two apart: a store that could not say whether the
-// pusher may review has not said no, and a caller that treats it as no records
+// so the caller can tell the two apart. A store that could not say whether the
+// pusher may review has not said no, and a caller that reads it as no records
 // a refusal it cannot justify. Err reports the first failure.
 type LanguagePermits struct {
 	ctx   context.Context //nolint:containedctx // the predicate takes only a locale

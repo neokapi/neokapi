@@ -53,8 +53,8 @@ type pendingReviewEntry struct {
 type pendingReviewResponse struct {
 	Entries []pendingReviewEntry `json:"entries"`
 	Total   int                  `json:"total"`
-	// Counts counts the queue by co-authorship, as the context deck's
-	// counts do, on the first page (offset 0) only.
+	// Counts is the size of the queue by co-authorship, as on the context
+	// deck, on the first page (offset 0) only.
 	Counts *coAuthoredCounts `json:"counts,omitempty"`
 	Limit  int               `json:"limit"`
 	Offset int               `json:"offset"`
@@ -127,6 +127,7 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	pq := store.PendingReviewQuery{
 		CoAuthored:         coauthored,
 		DirectedBy:         directedBy,
+		SelfReviewedBy:     directedBy,
 		ProjectID:          pid,
 		Stream:             streamParam(c),
 		Locales:            locales,

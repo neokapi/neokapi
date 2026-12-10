@@ -37,6 +37,8 @@ export function statusKey(e: LoggedDecision, online: boolean): string {
       switch (e.result?.outcome) {
         case "held":
           return "reviewed.status.secondReview";
+        case "self_reviewed":
+          return "reviewed.status.selfReviewed";
         case "stale":
           return "reviewed.status.stale";
         case "partial":

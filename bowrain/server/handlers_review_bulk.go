@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -58,6 +59,9 @@ type ApprovePassingRequest struct {
 // that dimension governs with no verdict or score yet. SkippedSelfAuthored
 // counts translations the caller wrote, in a workspace whose
 // separation-of-duties policy blocks self-approval. The six sum to Skipped.
+// SelfReviewed counts translations the caller directed, in a team under a
+// warn or block policy: the pass records each as the caller's self-review and
+// leaves it pending for another member's approval.
 type ApprovePassingResponse struct {
 	Approved               int  `json:"approved"`
 	Skipped                int  `json:"skipped"`
@@ -67,6 +71,7 @@ type ApprovePassingResponse struct {
 	SkippedBelowVoiceBar   int  `json:"skipped_below_voice_bar"`
 	SkippedVoiceNotChecked int  `json:"skipped_voice_not_checked"`
 	SkippedSelfAuthored    int  `json:"skipped_self_authored"`
+	SelfReviewed           int  `json:"self_reviewed"`
 	RemainingPending       int  `json:"remaining_pending"`
 	ReviewCompleted        bool `json:"review_completed"`
 }
@@ -80,11 +85,10 @@ type ApprovePassingResponse struct {
 // delivery.
 //
 // Every promotion is a decide operation sent through the stream's change
-// service as the caller, bound to the translation the pass read. It reaches
-// the decision ledger and the workspace content memory as any other approval
-// does. A translation that moved since the pass read it stays pending, as
-// does one the caller wrote under a separation-of-duties policy that blocks
-// self-approval.
+// service as the caller, bound to the translation the pass read, and reaches
+// the decision ledger and the content memory as any approval does. A
+// translation that moved since the pass read it stays pending, as does one
+// the separation-of-duties policy keeps from the caller.
 //
 // POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"], "collection"?: "c-docs", "pinned"?: "<id>", "item"?: "app.json", "coauthored"?: "agent" | "mine" }
 func (s *Server) HandleApprovePassing(c *echo.Context) error {
@@ -208,7 +212,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 	skippedBy := map[approveBlocker]int{}
 	touchedSet := map[model.LocaleID]bool{}
 	perLocale := map[model.LocaleID]int{}
-	sodRefused, sodViolations := 0, 0
+	sodRefused, sodViolations, selfReviewed := 0, 0, 0
 	sodActor, _ := c.Get("user_id").(string)
 	sodMode := platauth.SoDOff
 
@@ -269,6 +273,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 
 			set := change.Set{}
 			pending := 0
+			var selfReviews []selfReviewCandidate
 			for _, sb := range batch {
 				if sb == nil || sb.Block == nil || !sb.Block.Translatable || skipItems[sb.ItemName] {
 					continue
@@ -286,6 +291,10 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 					}
 					scored := scores[string(locale.Normalize(loc))]
 					blocker := blockApproveBlocker(ctx, sb.Block, loc, scored, gate)
+					var refused error
+					if blocker == approveBlockerNone {
+						refused = sod.vet(sb.Block.ID, string(loc))
+					}
 					switch {
 					case blocker != approveBlockerNone:
 						// Failing/non-compliant: left pending for a person, and named
@@ -293,11 +302,19 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 						skipped++
 						skippedBy[blocker]++
 						pending++
-					case sod.vet(sb.Block.ID, string(loc)) != nil:
+					case refused != nil:
+						pending++
+						if isSelfReview(refused) {
+							// The caller directed this translation, in a team:
+							// their approval is a self-review, and another
+							// member's approval decides it.
+							target, _ := sb.Block.TargetEdition(loc)
+							selfReviews = append(selfReviews, selfReviewCandidate{sb.Block.ID, string(loc), model.RunsText(target.Runs)})
+							continue
+						}
 						// The caller wrote this translation and the workspace
 						// blocks self-approval: left pending for someone else.
 						sodRefused++
-						pending++
 					default:
 						set.Ops = append(set.Ops, change.Op{Kind: change.KindDecide,
 							At:      change.Ref{Doc: sb.ItemName, Block: sb.Block.ID, Edition: model.EditionKey{Locale: loc}},
@@ -308,6 +325,11 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 			}
 			sodViolations += sod.violations()
 			sodMode = sod.mode()
+			n, err := s.recordSelfReviews(ctx, pid, stream, sodActor, selfReviews)
+			if err != nil {
+				return err
+			}
+			selfReviewed += n
 			if len(set.Ops) == 0 {
 				remaining += pending
 				return nil
@@ -357,6 +379,21 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 	if sodViolations > 0 {
 		s.recordSoDViolation(c, sodActor, "approve_passing:"+pid+":"+stream, sodMode, sodViolations)
 	}
+	// One audit record for the self-reviews the pass recorded, as for its
+	// approvals.
+	if selfReviewed > 0 {
+		s.emitAudit(c, auditEvent{
+			Type:         platev.EventType(eventTranslationSelfReview),
+			ProjectID:    pid,
+			ResourceType: "project",
+			ResourceID:   pid,
+			Effect:       "allow",
+			Data: map[string]string{
+				"actor": sodActor, "stream": stream, "mode": string(sodMode),
+				"self_reviewed": strconv.Itoa(selfReviewed),
+			},
+		})
+	}
 
 	// One audit record per locale the pass promoted. The unit is the pass
 	// because that is what the person decided: they approved a rule, and the
@@ -388,6 +425,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		SkippedBelowVoiceBar:   skippedBy[approveBlockerVoice],
 		SkippedVoiceNotChecked: skippedBy[approveBlockerVoiceNotChecked],
 		SkippedSelfAuthored:    sodRefused,
+		SelfReviewed:           selfReviewed,
 		RemainingPending:       remaining,
 		ReviewCompleted:        reviewCompleted,
 	}, nil
@@ -409,4 +447,51 @@ func inCoAuthoredScope(b *model.Block, loc model.LocaleID, coAuthored string, wr
 		return caller != "" && wrote[platstore.TargetRef{BlockID: b.ID, Locale: string(loc)}] == caller
 	}
 	return true
+}
+
+// selfReviewCandidate is a translation a bulk pass found the caller directed,
+// at the wording the pass read.
+type selfReviewCandidate struct {
+	blockID, locale, text string
+}
+
+// isSelfReview reports whether a separation-of-duties refusal from
+// reviewSoD.vet is a self-review rather than a refusal.
+func isSelfReview(err error) bool {
+	fault, ok := errors.AsType[reviewFault](err)
+	return ok && fault.msg == selfReviewNotice
+}
+
+// recordSelfReviews records actor's self-review of each candidate, except one
+// they already self-reviewed at the same wording, and returns how many it
+// recorded.
+func (s *Server) recordSelfReviews(ctx context.Context, projectID, stream, actor string, candidates []selfReviewCandidate) (int, error) {
+	if len(candidates) == 0 {
+		return 0, nil
+	}
+	ts, ok := s.ContentStore.(platstore.TargetAuthorStore)
+	if !ok {
+		return 0, errors.New("this store keeps no self-reviews")
+	}
+	blockIDs := make([]string, 0, len(candidates))
+	locales := make([]string, 0, len(candidates))
+	for _, c := range candidates {
+		blockIDs = append(blockIDs, c.blockID)
+		locales = append(locales, c.locale)
+	}
+	prior, err := ts.SelfReviews(ctx, projectID, stream, blockIDs, locales)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, c := range candidates {
+		if p, ok := prior[platstore.TargetRef{BlockID: c.blockID, Locale: c.locale}]; ok && p.By == actor && p.Text == c.text {
+			continue
+		}
+		if err := ts.RecordSelfReview(ctx, projectID, stream, c.blockID, c.locale, actor, c.text); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }

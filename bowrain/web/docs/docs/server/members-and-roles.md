@@ -166,7 +166,17 @@ under **Workspace Settings > Governance**:
   before, such as one a run on a laptop produced. The rule applies to an
   approval of it in that push or any later one, as in the web app. A draft a
   run on the server produced has no human author, so the one person in a
-  workspace can always approve it. In context review, a term or rule an
+  workspace can always approve it.
+
+  A translation an agent or a model wrote for you, or one your push brought
+  in without a record of who wrote it, is work you directed. In a workspace
+  with other reviewers, under warn or block, your approval of it in the web
+  app or the mobile app records a self-review. The translation stays where it
+  was and leaves your queue. Another reviewer sees who self-reviewed it, and
+  their approval decides it. Each self-review is written to the audit log. A
+  push records no self-review, so under warn or block it reports the approval
+  as refused. When you are the only reviewer, or the setting is off, your
+  approval of directed work counts as it does for your own work. In context review, a term or rule an
   agent or a tool wrote can be kept by the member who directed it, under every
   setting. A term or rule you wrote yourself needs another person.
 - **Teams**: group members so they can be granted project roles in bulk.

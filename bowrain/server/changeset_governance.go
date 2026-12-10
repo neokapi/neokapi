@@ -5,21 +5,20 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 )
 
 // This file holds the two rules that decide who may author and who may review a
-// governed change-set. Both exist because the common one-person story is that
-// an AI authors and pushes through CI, and the human whose workspace it is has
-// to be able to review that — while a change-set a person wrote themselves must
-// still find a second pair of eyes wherever a second pair exists.
+// governed change-set. In the common one-person case an AI authors and pushes
+// through CI, and the owner of the workspace reviews it. A change-set a person
+// wrote still needs a second reviewer wherever one exists.
 //
 //   - authorIdentity separates the author of a change from the account that
 //     carried it. A push mediated by the loop is authored by the machine.
-//   - soloReviewOverride is the narrow exception to separation of duties: when
-//     nobody else in the workspace may review, the owner may review their own
-//     work, and the record says so.
+//   - soloReviewOverride lets the owner review their own work when nobody
+//     else in the workspace may review, and the record says so.
 
 // ---------------------------------------------------------------------------
 // Authorship
@@ -74,16 +73,14 @@ const reviewPermission = platauth.PermManageVoice
 //     permission list does not get to self-approve; the override is the owner's
 //     to exercise, because the owner is who the workspace ultimately answers
 //     for.
-//   - no other member of the workspace holds the review permission. The moment
-//     a second eligible reviewer exists the override is gone — not softened,
-//     not warned about — and it is checked live on every attempt rather than
-//     cached.
+//   - no other member of the workspace holds the review permission. Once a
+//     second eligible reviewer exists the override is gone entirely, and it
+//     is checked on every attempt rather than cached.
 //
 // It fails closed. No auth store, an unreadable membership list, an unknown
 // workspace: no override, and the ordinary separation-of-duties refusal stands.
-// Deny rules are likewise not consulted, which can only overcount eligible
-// reviewers — and overcounting withholds the override, which is the safe
-// direction to be wrong in.
+// Deny rules are not consulted either. That can only overcount eligible
+// reviewers, and an overcount withholds the override.
 func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs *knowledge.ChangeSet) bool {
 	if s.AuthStore == nil || wsID == "" || actor == "" || cs == nil {
 		return false
@@ -100,37 +97,5 @@ func (s *Server) soloReviewOverride(ctx context.Context, wsID, actor string, cs 
 // holds the review permission, which is when the owner may review their own
 // work. It fails closed, as soloReviewOverride describes.
 func (s *Server) soleReviewer(ctx context.Context, wsID, actor string) bool {
-	if s.AuthStore == nil || wsID == "" || actor == "" {
-		return false
-	}
-	membership, err := s.AuthStore.GetMembership(ctx, wsID, actor)
-	if err != nil || membership == nil || membership.Role != platauth.RoleOwner {
-		return false
-	}
-
-	members, err := s.AuthStore.ListMembers(ctx, wsID)
-	if err != nil {
-		return false
-	}
-	for _, m := range members {
-		if m == nil || m.UserID == actor {
-			continue
-		}
-		if s.memberCanReview(ctx, wsID, m) {
-			return false
-		}
-	}
-	return true
-}
-
-// memberCanReview reports whether a workspace member holds the review
-// permission, honoring a per-workspace override of their role's defaults — the
-// same resolution order resolveWorkspacePermissions applies to a live request,
-// so a member who could review cannot be missed here.
-func (s *Server) memberCanReview(ctx context.Context, wsID string, m *platauth.Membership) bool {
-	if perms, ok, err := s.AuthStore.GetWorkspaceRoleOverride(ctx, wsID, m.Role); err == nil && ok {
-		return perms.Has(reviewPermission)
-	}
-	resolved := platauth.DefaultPermissionsForRole(m.Role)
-	return resolved != nil && resolved.Permissions.Has(reviewPermission)
+	return auth.SoleReviewer(ctx, s.AuthStore, wsID, actor, reviewPermission)
 }

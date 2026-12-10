@@ -389,6 +389,19 @@ export function revisionAfter(result: ChangeResult, index = 0): string | undefin
 }
 
 /**
+ * Whether a refusal is the server recording an approval of work the sender
+ * directed as their self-review: in a team under a warn or block
+ * separation-of-duties policy, another member's approval decides it.
+ */
+export function isSelfReviewed(e: unknown): boolean {
+  return e instanceof ChangeRefusedError && e.error.code === "self_reviewed";
+}
+
+/** What a surface says when an approval was recorded as a self-review. */
+export const SELF_REVIEWED_MESSAGE =
+  "Recorded as your self-review. Another member approves it next.";
+
+/**
  * A change set the server refused for a reason other than a stale revision. Its
  * message is the refusal's, which a surface shows as the error's cause, and its
  * status is the one the refusal's code is answered with.

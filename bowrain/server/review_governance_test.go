@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -443,4 +444,93 @@ func TestApprovePassingRecordsOneSoDViolationForThePass(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, violations, "one record for the pass, not one per block")
+}
+
+// In a team under a warn or block policy, a reviewer's approval of a
+// translation an agent wrote for them is a self-review: it moves no rung, the
+// translation leaves their deck, another reviewer sees who self-reviewed it,
+// and that reviewer's approval decides it. With the policy off, the
+// reviewer's approval decides.
+func TestReviewApproveOfDirectedWorkIsASelfReviewInATeam(t *testing.T) {
+	for _, mode := range []platauth.SoDMode{platauth.SoDOff, platauth.SoDWarn, platauth.SoDBlock} {
+		t.Run(string(mode), func(t *testing.T) {
+			s, wsID, _ := newRecheckHarness(t)
+			require.NoError(t, s.AuthStore.SetSoDMode(context.Background(), wsID, mode))
+			require.NoError(t, s.AuthStore.CreateUser(t.Context(), &platauth.User{ID: "u-reviewer", Email: "ada@example.com", Name: "Ada"}))
+			projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{pendingFrBlock("b1", "Hello", "Bonjour")})
+			bid := ids["Hello"]
+			writeTarget(t, s, projID, bid, "u-reviewer", "Bonjour à tous", model.Origin{Kind: model.OriginAgent, Engine: "Claude"})
+
+			if mode != platauth.SoDOff {
+				before := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}})
+				require.Len(t, before.Cards, 1)
+				assert.False(t, before.Cards[0].OwnWork, "the card offers the approval that records the self-review")
+			}
+
+			snapshot, stop := collectEvents(t, s)
+			defer stop()
+			rec := callReviewBlockGoverned(t, s, wsID, projID, bid, approveBody("fr"), testReviewer, "u-reviewer")
+			if mode == platauth.SoDOff {
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, projID, bid, "fr"), "with the policy off the reviewer decides")
+				return
+			}
+			assert.Contains(t, rec.Body.String(), `"code":"self_reviewed"`, rec.Body.String())
+			assert.Equal(t, model.TargetStatusDraft, targetStatus(t, s, projID, bid, "fr"), "a self-review moves no rung")
+			require.Eventually(t, func() bool {
+				ev, ok := findEvent(snapshot(), platev.EventType(eventTranslationSelfReview))
+				return ok && ev.Data["actor"] == "u-reviewer" && ev.Data["mode"] == string(mode)
+			}, 2*time.Second, 20*time.Millisecond, "every self-review is audited")
+			_, violated := findEvent(snapshot(), platev.EventType("sod.violation"))
+			assert.False(t, violated, "a self-review is not a violation")
+
+			own := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}})
+			assert.Empty(t, own.Cards, "the self-reviewed translation waits for a peer")
+
+			peer := deckCall(t, s, s.HandleGetReviewDeck, wsID, projID, "", "u-other", testReviewer, nil, url.Values{"locale": {"fr"}})
+			require.Equal(t, http.StatusOK, peer.Code, peer.Body.String())
+			deck := decodeJSON[reviewDeckResponse](t, peer)
+			require.Len(t, deck.Cards, 1)
+			require.NotNil(t, deck.Cards[0].SelfReview, "the peer sees who self-reviewed it")
+			assert.Equal(t, "Ada", deck.Cards[0].SelfReview.By)
+
+			rec = callReviewBlockGoverned(t, s, wsID, projID, bid, approveBody("fr"), testReviewer, "u-other")
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, projID, bid, "fr"), "the peer's approval decides")
+		})
+	}
+}
+
+// A bulk approval of translations the caller directed, in a team under the
+// default warn policy, records each as the caller's self-review, once, and
+// leaves it for another member.
+func TestApprovePassing_RecordsSelfReviewsOfDirectedWork(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{
+		pendingFrBlock("b1", "Hello", "Bonjour"),
+		pendingFrBlock("b2", "Bye", "Au revoir"),
+	})
+	writeTarget(t, s, projID, ids["Hello"], "u-director", "Bonjour à tous", model.Origin{Kind: model.OriginAI, Engine: "Claude"})
+
+	snapshot, stop := collectEvents(t, s)
+	defer stop()
+	rec := approvePassingAs(t, s, wsID, projID, "u-director", `{"coauthored":"mine"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	res := decodeJSON[ApprovePassingResponse](t, rec)
+	assert.Equal(t, 0, res.Approved, "%+v", res)
+	assert.Equal(t, 1, res.SelfReviewed, "%+v", res)
+	assert.Equal(t, 0, res.SkippedSelfAuthored, "a self-review is not a refusal")
+	assert.Equal(t, model.TargetStatusDraft, targetStatus(t, s, projID, ids["Hello"], "fr"))
+	require.Eventually(t, func() bool {
+		ev, ok := findEvent(snapshot(), platev.EventType(eventTranslationSelfReview))
+		return ok && ev.Data["self_reviewed"] == "1"
+	}, 2*time.Second, 20*time.Millisecond, "the pass's self-reviews are audited")
+
+	rec = approvePassingAs(t, s, wsID, projID, "u-director", `{"coauthored":"mine"}`)
+	assert.Equal(t, 0, decodeJSON[ApprovePassingResponse](t, rec).SelfReviewed, "a self-review at the same wording is recorded once")
+
+	rec = approvePassingAs(t, s, wsID, projID, "u-other", `{"coauthored":"agent"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, 1, decodeJSON[ApprovePassingResponse](t, rec).Approved, "another member's approval decides it")
+	assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, projID, ids["Hello"], "fr"))
 }

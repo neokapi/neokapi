@@ -280,3 +280,10 @@ func (g *pushGovernor) vetSourceDecision(out []venue.UnitDecision, prior venue.U
 		model.TargetStatus(g.priorSourceStatus[blockID]), model.TargetStatus(d.Status))
 	return append(out, d)
 }
+
+// SoleReviewer forwards review.SoloSource. The request's reach narrows what
+// the pusher may review, never who else in the workspace may.
+func (a requestBound) SoleReviewer(ctx context.Context, workspaceID, actor string) bool {
+	ss, ok := a.Authority.(review.SoloSource)
+	return ok && ss.SoleReviewer(ctx, workspaceID, actor)
+}

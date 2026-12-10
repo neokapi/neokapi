@@ -62,7 +62,7 @@ its first rejection's code maps to:
 | Code | Status |
 | --- | --- |
 | `invalid` | 400 |
-| `not_permitted` | 403 |
+| `not_permitted`, `self_reviewed` | 403 |
 | `not_found` | 404 |
 | `stale`, `ambiguous`, `doc_changed` | 409 |
 | `budget_exceeded` | 413 |

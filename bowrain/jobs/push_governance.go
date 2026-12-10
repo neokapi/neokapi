@@ -623,8 +623,9 @@ func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind str
 	case author != "":
 		g.gate.WrittenBy(key, locale, author)
 	case newRevision:
-		// Whatever the push declared about how it was written.
-		g.gate.WrittenBy(key, locale, g.actor)
+		// Whatever the push declared about how it was written, the pusher
+		// directed it.
+		g.gate.Directed(key, locale, g.actor)
 	}
 	err := g.gate.Allow(key, locale)
 	if err == nil {

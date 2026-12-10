@@ -256,6 +256,12 @@ export type ChangeOutcome =
    * second reviewer.
    */
   | { status: "held"; result: ChangeResult; error?: ChangeError }
+  /**
+   * An approval of work the sender directed, in a team under a warn or block
+   * separation-of-duties policy: the server recorded it as their self-review,
+   * and another member's approval decides.
+   */
+  | { status: "self_reviewed"; result: ChangeResult; error: ChangeError }
   /** The translation or its source moved after the card was read. */
   | {
       status: "stale";
@@ -325,6 +331,10 @@ export function readOutcome(result: ChangeResult): ChangeOutcome {
   if (result.status !== "refused") {
     const last = result.ops.length > 0 ? result.ops[result.ops.length - 1] : undefined;
     return { status: "applied", result, revision: last?.after };
+  }
+  const self = refused.find((op) => op.error?.code === "self_reviewed");
+  if (self?.error && refused.every((op) => op.error?.code === "self_reviewed")) {
+    return { status: "self_reviewed", result, error: self.error };
   }
   const stale = refused.find((op) => op.error?.code === "stale");
   if (stale) {

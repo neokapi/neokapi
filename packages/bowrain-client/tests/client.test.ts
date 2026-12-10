@@ -135,6 +135,20 @@ describe("change sets", () => {
     expect(readOutcome(result).status).toBe("held");
   });
 
+  it("reads an approval recorded as a self-review", () => {
+    const result = {
+      schema: "kapi.change-result/v1",
+      status: "refused",
+      record: null,
+      docs: [],
+      ops: [
+        { i: 0, op: "decide", status: "refused", error: { code: "self_reviewed", message: "self" } },
+        { i: 1, op: "decide", status: "refused", error: { code: "self_reviewed", message: "self" } },
+      ],
+    } as unknown as ChangeResult;
+    expect(readOutcome(result).status).toBe("self_reviewed");
+  });
+
   it("rejects with reasons and a note", () => {
     const set = rejectSet(card, ["meaning"], "Says the opposite");
     expect(set.note).toBe("Says the opposite");

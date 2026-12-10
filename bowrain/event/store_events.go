@@ -787,6 +787,33 @@ func (s *EventEmittingStore) LastTargetAuthors(ctx context.Context, projectID, s
 	return as.LastTargetAuthors(ctx, projectID, stream, blockIDs, locales)
 }
 
+// DirectedTargets forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) DirectedTargets(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]bool, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.DirectedTargets(ctx, projectID, stream, blockIDs, locales)
+}
+
+// RecordSelfReview forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) RecordSelfReview(ctx context.Context, projectID, stream, blockID, locale, member, text string) error {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.RecordSelfReview(ctx, projectID, stream, blockID, locale, member, text)
+}
+
+// SelfReviews forwards the optional TargetAuthorStore capability.
+func (s *EventEmittingStore) SelfReviews(ctx context.Context, projectID, stream string, blockIDs, locales []string) (map[store.TargetRef]store.SelfReview, error) {
+	as, ok := s.inner.(store.TargetAuthorStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no target authorship", s.inner)
+	}
+	return as.SelfReviews(ctx, projectID, stream, blockIDs, locales)
+}
+
 // EditionWriters forwards the optional EditionWriterStore capability, which
 // the push worker reads separation of duties through.
 func (s *EventEmittingStore) EditionWriters(ctx context.Context, projectID, stream string, items []string) ([]store.EditionWriter, error) {

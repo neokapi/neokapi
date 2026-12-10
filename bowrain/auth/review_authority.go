@@ -14,25 +14,19 @@ import (
 // ReviewAuthority answers the review gate's permission question for a caller
 // with no request to read it from.
 //
-// The web routes read a caller's effective permissions off the request, where
-// the project access middleware has already resolved them. The sync worker runs
-// long after the request that carried the push has been answered, and it is
-// where a pushed approval is actually written, so it resolves the same answer
-// the same way: an explicit project membership (or group binding) decides, the
-// workspace role stands in when the user has neither, deny rules are subtracted
-// last, and a membership that names languages narrows the answer to them.
+// The web routes read a caller's permissions off the request. The sync worker
+// writes a pushed approval long after that request was answered, so it
+// resolves the same answer the same way. A project membership or group
+// binding decides, the workspace role stands in without one, deny rules are
+// subtracted last, and a membership that names languages narrows the answer.
 //
-// The request path resolves two further things this one does not need. Claim
-// tokens grant access before a membership exists, and a claim-token push is
-// attributed to no user at all, so it holds no review permission here and its
-// verdicts are refused. Custodial lapse suspends the permissions that author
-// what governs content; review is deliberately not one of them
-// (platauth.CustodialPermissions).
+// A claim-token push is attributed to no user, so it holds no review
+// permission here and its verdicts are refused. Custodial lapse leaves review
+// alone (platauth.CustodialPermissions).
 //
-// Every store failure is reported rather than swallowed. A permission that
-// could not be resolved is not a permission that was denied: the worker fails
-// the push and the producer sends it again, where reading the failure as a
-// denial would silently discard an approval somebody was entitled to make.
+// Every store failure is reported. An unresolved permission was not denied:
+// the worker fails the push and the producer sends it again, where a denial
+// would discard an approval somebody was entitled to make.
 type ReviewAuthority struct {
 	Store AuthStore
 }
@@ -135,4 +129,50 @@ func (a *ReviewAuthority) workspaceRolePermissions(ctx context.Context, workspac
 		}
 	}
 	return platauth.DefaultPermissionsForRole(role).Permissions, nil
+}
+
+// SoleReviewer reports whether actor owns the workspace and no other member
+// holds perm, the permission that reviews what is at stake. It fails closed:
+// an unreadable membership is not a sole reviewer.
+func SoleReviewer(ctx context.Context, store AuthStore, wsID, actor string, perm platauth.Permission) bool {
+	if store == nil || wsID == "" || actor == "" {
+		return false
+	}
+	membership, err := store.GetMembership(ctx, wsID, actor)
+	if err != nil || membership == nil || membership.Role != platauth.RoleOwner {
+		return false
+	}
+	members, err := store.ListMembers(ctx, wsID)
+	if err != nil {
+		return false
+	}
+	for _, m := range members {
+		if m == nil || m.UserID == actor {
+			continue
+		}
+		if memberHolds(ctx, store, wsID, m, perm) {
+			return false
+		}
+	}
+	return true
+}
+
+// memberHolds reports whether a workspace member holds perm, honouring a
+// per-workspace override of their role's defaults, the order a live request
+// resolves them in.
+func memberHolds(ctx context.Context, store AuthStore, wsID string, m *platauth.Membership, perm platauth.Permission) bool {
+	if perms, ok, err := store.GetWorkspaceRoleOverride(ctx, wsID, m.Role); err == nil && ok {
+		return perms.Has(perm)
+	}
+	resolved := platauth.DefaultPermissionsForRole(m.Role)
+	return resolved != nil && resolved.Permissions.Has(perm)
+}
+
+// SoleReviewer reports whether actor is the workspace's only member who may
+// review translations (review.SoloSource).
+func (a *ReviewAuthority) SoleReviewer(ctx context.Context, workspaceID, actor string) bool {
+	if a == nil {
+		return false
+	}
+	return SoleReviewer(ctx, a.Store, workspaceID, actor, platauth.PermReview)
 }

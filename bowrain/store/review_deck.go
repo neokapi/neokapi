@@ -124,6 +124,20 @@ func reviewDeckLocalesArgs(q platstore.ReviewDeckQuery, locales []string) (scope
 		scope += fmt.Sprintf(` AND f.rules @> jsonb_build_array(jsonb_build_object('key', $%d::text))`, len(args))
 	}
 	scope, args = coAuthoredScope(scope, args, q.CoAuthored, q.DirectedBy)
+	scope, args = selfReviewedScope(scope, args, q.SelfReviewedBy)
+	return scope, args
+}
+
+// selfReviewedScope leaves out of a query over blocks b and translations t
+// the translations member self-reviewed at their current wording.
+func selfReviewedScope(scope string, args []any, member string) (string, []any) {
+	if member == "" {
+		return scope, args
+	}
+	args = append(args, member)
+	scope += fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM block_history s
+		WHERE s.project_id = b.project_id AND s.stream = $2 AND s.block_id = b.id AND s.locale = t.locale
+		  AND s.change_type = '`+platstore.HistorySelfReview+`' AND s.author = $%d AND s.text = t.text)`, len(args))
 	return scope, args
 }
 

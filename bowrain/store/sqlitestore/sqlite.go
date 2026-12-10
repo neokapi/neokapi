@@ -1499,12 +1499,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 		scope += ` AND COALESCE(json_extract(t.target_json, '$.origin.kind'), '') IN ('` +
 			model.OriginAgent + `', '` + model.OriginAI + `')`
 		if q.CoAuthored == platstore.CoAuthoredMine {
-			scope += ` AND (SELECT h.author FROM block_history h
+			scope += ` AND (SELECT COALESCE(NULLIF(h.author, ''), h.directed_by) FROM block_history h
 				WHERE h.project_id = b.project_id AND h.stream = b.stream AND h.block_id = b.id AND h.locale = t.locale
-				  AND h.change_type IN ('target_added', 'target_modified') AND h.author <> ''
+				  AND h.change_type IN ('target_added', 'target_modified') AND (h.author <> '' OR h.directed_by <> '')
 				ORDER BY h.id DESC LIMIT 1) = ?`
 			args = append(args, q.DirectedBy)
 		}
+	}
+	// The twin of the Postgres store's selfReviewedScope.
+	if q.SelfReviewedBy != "" {
+		scope += ` AND NOT EXISTS (SELECT 1 FROM block_history s
+			WHERE s.project_id = b.project_id AND s.stream = b.stream AND s.block_id = b.id AND s.locale = t.locale
+			  AND s.change_type = '` + platstore.HistorySelfReview + `' AND s.author = ? AND s.text = t.text)`
+		args = append(args, q.SelfReviewedBy)
 	}
 
 	var total int

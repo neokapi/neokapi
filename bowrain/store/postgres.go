@@ -1772,6 +1772,7 @@ func (s *PostgresStore) ListPendingReview(ctx context.Context, q platstore.Pendi
 		args = append(args, q.ContentKeys)
 	}
 	scope, args = coAuthoredScope(scope, args, q.CoAuthored, q.DirectedBy)
+	scope, args = selfReviewedScope(scope, args, q.SelfReviewedBy)
 	next = len(args) + 1
 
 	var total int

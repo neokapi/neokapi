@@ -631,6 +631,11 @@ export interface DeckCard {
   /** True when the person directed the co-authored work: they pushed it. */
   mine?: boolean;
   /**
+   * The self-review of the translation at its current wording: the member
+   * who directed the work checked it, and another member's approval decides.
+   */
+  selfReview?: { by: string; at: string };
+  /**
    * The other translations waiting with the same source and the same
    * translation. A decision on the card is sent for each of them in the same
    * change set. A card read before the server dealt copies has none.

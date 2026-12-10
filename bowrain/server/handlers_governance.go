@@ -31,6 +31,15 @@ func (s *Server) groupInWorkspace(c *echo.Context) error {
 // separation-of-duties policy refuses their own work.
 const sodRefusal = "separation of duties: you cannot review or approve your own work"
 
+// selfReviewNotice is the sentence a caller sees when their approval of work
+// they directed is recorded as a self-review: in a team under a warn or block
+// policy, another member's approval decides it.
+const selfReviewNotice = "recorded as your self-review of work you directed; another member approves it"
+
+// eventTranslationSelfReview is the audit event of a self-review of a
+// translation.
+const eventTranslationSelfReview = "review.self_review"
+
 // recordSoDViolation logs an actor acting on their own work, under the policy
 // that judged it. It is written whether the policy blocked or only warned: what
 // is auditable is the conflict of interest, and warn exists to make it visible.
