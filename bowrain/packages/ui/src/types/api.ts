@@ -685,6 +685,13 @@ export interface ApprovePassingRequest {
   stream?: string;
   locales?: string[];
   /**
+   * The collection the reviewer's queue is narrowed to; `""` is the items in
+   * no collection. The server approves only inside it.
+   */
+  collection?: string;
+  /** The pinned collection the reviewer's queue is narrowed to, by id. */
+  pinned?: string;
+  /**
    * The co-authorship filter the reviewer works under. The server approves
    * only what it selects, so the pass never reaches past what they saw.
    */
