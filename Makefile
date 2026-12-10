@@ -3163,7 +3163,7 @@ publish-website: docs-build-prod bowrain-docs-build-prod ## Build + deploy the k
 tools: ## Install development tools
 	$(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
 	$(GO) install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
-	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
 setup-remote: ## Install dependencies for cloud environments
 	CLAUDE_CODE_REMOTE=true bash scripts/setup-remote.sh
