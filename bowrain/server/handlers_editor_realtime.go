@@ -40,7 +40,7 @@ func (s *Server) recordReviewDecision(ctx context.Context, c *echo.Context, ledg
 		// An approval re-stamps the basis; see unitDecisionFor.
 		carried = nil
 	}
-	governing := ledger.governingFingerprint(ctx, sb.ItemName, locale)
+	governing := ledger.governingFingerprint(ctx, sb, locale)
 	next := unitDecisionFor(sb, locale, status, req.Reviewed, ledger.decider, governing, carried)
 	next.Note, next.Reasons = req.Note, req.Reasons
 	// A decision that moved the rung is always recorded; one that moved

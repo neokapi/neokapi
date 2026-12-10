@@ -16,7 +16,9 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/review"
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 )
@@ -151,10 +153,12 @@ type reviewLedger struct {
 	corpusResolved bool
 	memory         memory.Store
 
-	// The governing context per (item, locale), resolved on first need. A bulk
-	// approve walks thousands of blocks across a handful of items, and the
-	// context is a property of where the unit sits, not of the block.
-	governing map[[2]string]string
+	// The governing context per (item, locale), resolved on first need: the
+	// stamp of each block, which is the item's point unless a recipe selector
+	// places the block at a point of its own. A bulk approve walks thousands
+	// of blocks across a handful of items, so each item's points are resolved
+	// once.
+	governing map[[2]string]*coreprofile.PlacedStamps
 
 	// The project's governance document and operation log, resolved on first
 	// need and remembered, a failure included.
@@ -179,38 +183,50 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 	}
 	return &reviewLedger{
 		srv: s, ds: ds, projectID: projectID, stream: stream, decider: decider,
-		governing: map[[2]string]string{},
+		governing: map[[2]string]*coreprofile.PlacedStamps{},
 	}
 }
 
 // governingFingerprint is the context in force where a unit sits, for the
-// locale being decided: the voice guidance and term rules that govern it.
+// locale being decided: the voice guidance, term rules and constraint that
+// govern the block, at the item's point or, for a block a recipe selector
+// places at a point of its own, at that point (coreprofile.PlacedAt).
 //
 // Where a push has given the stream a governance document and bound the
 // project's operation log, the context is folded from the log through the
-// recipe (platgraph.ProjectContext.Fingerprint). A checkout resolves it the
-// same way, and so does the decision context, so an approval here records what
-// the same approval in kapi records.
+// recipe (platgraph.ProjectContext.Stamps). A checkout resolves it the same
+// way, and so does the decision context, so an approval here records what the
+// same approval in kapi records.
 //
 // Otherwise it is resolved through jobs.TranslateBinding, the binding the
 // editor translate and the worker's jobs read. Best-effort throughout: no
 // voice and no terminology yields the empty fingerprint, which reads as an
 // ad-hoc decision rather than failing the review.
 //
-// Cached per (item, locale) for the life of the ledger.
-func (l *reviewLedger) governingFingerprint(ctx context.Context, itemName, locale string) string {
-	if l == nil || itemName == "" || locale == "" || !l.resolveScope(ctx) {
+// Each item's points are resolved once per (item, locale) for the life of the
+// ledger.
+func (l *reviewLedger) governingFingerprint(ctx context.Context, sb *venue.StoredBlock, locale string) string {
+	if l == nil || sb == nil || sb.ItemName == "" || locale == "" || !l.resolveScope(ctx) {
 		return ""
 	}
+	var ref constraint.BlockRef
+	if sb.Block != nil {
+		ref = constraint.BlockOf(sb.Block)
+	}
+	return l.stampsFor(ctx, sb.ItemName, locale).For(ref).ContextFP
+}
+
+// stampsFor resolves the stamps of an item's blocks for a locale, once.
+func (l *reviewLedger) stampsFor(ctx context.Context, itemName, locale string) *coreprofile.PlacedStamps {
 	key := [2]string{itemName, locale}
-	if fingerprint, ok := l.governing[key]; ok {
-		return fingerprint
+	if stamps, ok := l.governing[key]; ok {
+		return stamps
 	}
 	if pc := l.projectContext(ctx); pc.Ready() {
-		fingerprint, err := pc.Fingerprint(ctx, itemName, locale)
+		stamps, err := pc.Stamps(ctx, itemName, locale)
 		if err == nil {
-			l.governing[key] = fingerprint
-			return fingerprint
+			l.governing[key] = stamps
+			return stamps
 		}
 		slog.WarnContext(ctx, "governing context not folded from the operation log; resolving it from the stores",
 			"project", l.projectID, "stream", l.stream, "item", itemName, "error", err)
@@ -228,9 +244,9 @@ func (l *reviewLedger) governingFingerprint(ctx context.Context, itemName, local
 		ItemName:         itemName,
 		TargetLocale:     model.LocaleID(locale),
 	}
-	fingerprint := b.GoverningFingerprint(ctx)
-	l.governing[key] = fingerprint
-	return fingerprint
+	stamps := b.Stamps(ctx)
+	l.governing[key] = stamps
+	return stamps
 }
 
 // projectContext is the stream's governance document and the project's
