@@ -37,6 +37,14 @@ type SegmentReader interface {
 	GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error)
 }
 
+// ContextObjectStreamer reads several objects of a project in one query,
+// handing each to fn as it arrives, so a reader holds one object's bytes at a
+// time. Names the project does not hold are skipped; the objects arrive in no
+// promised order. An error from fn stops the read and is returned.
+type ContextObjectStreamer interface {
+	StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*ContextObject) error) error
+}
+
 // SegmentCache holds decoded log segments by project, key and name, up to a
 // budget of segment bytes. A context object is never replaced, so a segment
 // read once is the same on every later reading. Past the budget the segments
@@ -92,55 +100,121 @@ func (c *SegmentCache) Used() int64 {
 }
 
 // Segments returns the named segments of a project, decoded under key, in the
-// order of names. A segment the cache does not hold is read through r.
+// order of names. The segments the cache does not hold are read through r: in
+// one query when r streams objects (ContextObjectStreamer), each decoded as it
+// arrives, and one at a time otherwise.
 func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string) ([]*LogSegment, error) {
-	out := make([]*LogSegment, 0, len(names))
-	for _, name := range names {
-		seg, err := c.Segment(ctx, r, projectID, key, name)
-		if err != nil {
-			return nil, err
+	out := make([]*LogSegment, len(names))
+	keys := make([]string, len(names))
+	waits := map[int]*segmentRead{}
+	claimed := map[string]*segmentRead{}
+	var missing []string
+	c.mu.Lock()
+	for i, name := range names {
+		ck := partjoin.NUL(projectID, string(key), name)
+		keys[i] = ck
+		if el, ok := c.entries[ck]; ok {
+			c.lru.MoveToFront(el)
+			out[i] = el.Value.(*cachedLogSegment).seg
+			continue
 		}
-		out = append(out, seg)
+		if read, ok := c.inflight[ck]; ok {
+			waits[i] = read
+			continue
+		}
+		read := &segmentRead{done: make(chan struct{})}
+		c.inflight[ck] = read
+		claimed[name] = read
+		waits[i] = read
+		missing = append(missing, name)
+	}
+	c.mu.Unlock()
+
+	if len(missing) > 0 {
+		c.read(ctx, r, projectID, key, missing, claimed)
+	}
+	for i, read := range waits {
+		select {
+		case <-read.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		if read.err != nil {
+			return nil, read.err
+		}
+		out[i] = read.seg
 	}
 	return out, nil
 }
 
 // Segment returns one segment of a project, decoded under key.
 func (c *SegmentCache) Segment(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, name string) (*LogSegment, error) {
-	ck := partjoin.NUL(projectID, string(key), name)
-	c.mu.Lock()
-	if el, ok := c.entries[ck]; ok {
-		c.lru.MoveToFront(el)
-		seg := el.Value.(*cachedLogSegment).seg
-		c.mu.Unlock()
-		return seg, nil
+	segs, err := c.Segments(ctx, r, projectID, key, []string{name})
+	if err != nil {
+		return nil, err
 	}
-	if read, ok := c.inflight[ck]; ok {
+	return segs[0], nil
+}
+
+// read reads the segments this caller claimed, keeps each, and settles every
+// claim: with the segment, or with the error that stopped the read.
+func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string, claimed map[string]*segmentRead) {
+	settle := func(name string, seg *LogSegment, err error) {
+		read := claimed[name]
+		if read == nil {
+			return
+		}
+		delete(claimed, name)
+		read.seg, read.err = seg, err
+		ck := partjoin.NUL(projectID, string(key), name)
+		c.mu.Lock()
+		delete(c.inflight, ck)
+		var evicted []string
+		if err == nil {
+			evicted = c.keep(ck, projectID, seg)
+		}
+		hooks := slices.Clone(c.onEvict)
 		c.mu.Unlock()
-		select {
-		case <-read.done:
-			return read.seg, read.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		close(read.done)
+		c.notify(hooks, evicted)
+	}
+	var err error
+	if streamer, ok := r.(ContextObjectStreamer); ok && len(names) > 1 {
+		err = streamer.StreamContextObjects(ctx, projectID, names, func(obj *ContextObject) error {
+			seg, err := decodeObject(obj, key)
+			if err != nil {
+				return err
+			}
+			settle(obj.Name, seg, nil)
+			return nil
+		})
+		if err == nil {
+			// A name the store does not hold reads as it does one at a time.
+			for _, name := range names {
+				if claimed[name] != nil {
+					settle(name, nil, fmt.Errorf("%w: %s", ErrNoContextObject, name))
+				}
+			}
+		}
+	} else {
+		for _, name := range names {
+			var obj *ContextObject
+			if obj, err = r.GetContextObject(ctx, projectID, name); err != nil {
+				break
+			}
+			seg, derr := decodeObject(obj, key)
+			if derr != nil {
+				err = derr
+				break
+			}
+			settle(name, seg, nil)
 		}
 	}
-	read := &segmentRead{done: make(chan struct{})}
-	c.inflight[ck] = read
-	c.mu.Unlock()
-
-	read.seg, read.err = decodeLogSegment(ctx, r, projectID, key, name)
-
-	c.mu.Lock()
-	delete(c.inflight, ck)
-	var evicted []string
-	if read.err == nil {
-		evicted = c.keep(ck, projectID, read.seg)
+	for _, name := range names {
+		if claimed[name] != nil {
+			settle(name, nil, err)
+		}
 	}
-	hooks := slices.Clone(c.onEvict)
-	c.mu.Unlock()
-	close(read.done)
-	c.notify(hooks, evicted)
-	return read.seg, read.err
 }
 
 // notify tells each hook which projects lost a segment, once per project,
@@ -183,17 +257,14 @@ func (c *SegmentCache) keep(ck, projectID string, seg *LogSegment) []string {
 	return evicted
 }
 
-func decodeLogSegment(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, name string) (*LogSegment, error) {
-	obj, err := r.GetContextObject(ctx, projectID, name)
-	if err != nil {
-		return nil, err
-	}
+// decodeObject decodes a segment object under key.
+func decodeObject(obj *ContextObject, key workspace.ProjectKey) (*LogSegment, error) {
 	ops, err := workspace.DecodeSegment(obj.Data, key)
 	if err != nil {
-		return nil, fmt.Errorf("context log: segment %s: %w", name, err)
+		return nil, fmt.Errorf("context log: segment %s: %w", obj.Name, err)
 	}
 	return &LogSegment{
-		Name: name, Ops: ops, SHA256: obj.SHA256, PushedBy: obj.PushedBy,
+		Name: obj.Name, Ops: ops, SHA256: obj.SHA256, PushedBy: obj.PushedBy,
 		PushedAt: obj.PushedAt.UnixNano(), size: int64(len(obj.Data)),
 	}, nil
 }

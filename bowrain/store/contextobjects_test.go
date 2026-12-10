@@ -152,3 +152,46 @@ func TestContextObjects_KeepTheToolThatPushed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, by, got.PushedBy)
 }
+
+// Several objects stream in one read, each with what a single read returns;
+// a name the project does not hold, or another project holds, is skipped.
+func TestContextObjects_StreamReadsSeveral(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	other := createTestProject(t, s)
+	seg1 := workspace.SegmentName("w1", "000000000000000000000001")
+	seg2 := workspace.SegmentName("w2", "000000000000000000000002")
+	seg3 := workspace.SegmentName("w3", "000000000000000000000003")
+	require.NoError(t, s.PutContextObjects(ctx, p.ID, platstore.Member("member-a"), []platstore.ContextObject{
+		{Name: seg1, Data: []byte("one\n")},
+		{Name: seg2, Data: []byte("two\n")},
+	}))
+	require.NoError(t, s.PutContextObjects(ctx, other.ID, platstore.Member("member-b"), []platstore.ContextObject{
+		{Name: seg3, Data: []byte("three\n")},
+	}))
+
+	got := map[string]*platstore.ContextObject{}
+	require.NoError(t, s.StreamContextObjects(ctx, p.ID, []string{seg1, seg2, seg3}, func(obj *platstore.ContextObject) error {
+		got[obj.Name] = obj
+		return nil
+	}))
+	require.Len(t, got, 2, "the other project's segment is not this project's")
+	for _, name := range []string{seg1, seg2} {
+		one, err := s.GetContextObject(ctx, p.ID, name)
+		require.NoError(t, err)
+		assert.Equal(t, one, got[name], "a streamed object is what a single read returns")
+	}
+
+	stop := assert.AnError
+	n := 0
+	err := s.StreamContextObjects(ctx, p.ID, []string{seg1, seg2}, func(*platstore.ContextObject) error {
+		n++
+		return stop
+	})
+	require.ErrorIs(t, err, stop)
+	assert.Equal(t, 1, n, "an error from fn stops the read")
+
+	require.Error(t, s.StreamContextObjects(ctx, p.ID, []string{"../escape"}, func(*platstore.ContextObject) error { return nil }),
+		"a name outside the layout is refused")
+}

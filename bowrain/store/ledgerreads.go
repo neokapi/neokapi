@@ -47,6 +47,12 @@ func (r LedgerReads) GetContextObject(ctx context.Context, projectID, name strin
 	return getContextObject(ctx, r.q, projectID, name)
 }
 
+// StreamContextObjects reads several of the project's objects in one query
+// (platstore.ContextObjectStreamer).
+func (r LedgerReads) StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
+	return streamContextObjects(ctx, r.q, projectID, names, fn)
+}
+
 // JudgedDir holds the server's judgements of a project's operations, beside
 // the context layout (storeutil.JudgedDir).
 const JudgedDir = storeutil.JudgedDir
