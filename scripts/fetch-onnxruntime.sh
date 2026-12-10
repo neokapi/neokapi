@@ -76,9 +76,23 @@ if [ "$actual" != "$sha256" ]; then
   exit 1
 fi
 
-unzip -q "$work/onnxruntime.nupkg" \
-  "runtimes/${rid}/native/*" "build/native/include/*" LICENSE ThirdPartyNotices.txt \
-  -d "$work/pkg"
+# A .nupkg is a zip. The Windows runners' Git Bash ships no unzip, and its GNU
+# tar reads no zip, so there the members come out through the bsdtar Windows
+# carries as System32\tar.exe, which takes the same member patterns.
+members=("runtimes/${rid}/native/*" "build/native/include/*" LICENSE ThirdPartyNotices.txt)
+mkdir -p "$work/pkg"
+if command -v unzip >/dev/null 2>&1; then
+  unzip -q "$work/onnxruntime.nupkg" "${members[@]}" -d "$work/pkg"
+elif [ -n "${SYSTEMROOT:-}" ] && command -v cygpath >/dev/null 2>&1 \
+  && [ -x "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" ]; then
+  "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$work/onnxruntime.nupkg")" \
+    -C "$(cygpath -w "$work/pkg")" "${members[@]}"
+elif command -v bsdtar >/dev/null 2>&1; then
+  bsdtar -xf "$work/onnxruntime.nupkg" -C "$work/pkg" "${members[@]}"
+else
+  echo "fetch-onnxruntime: no zip extractor found (unzip, or bsdtar)" >&2
+  exit 1
+fi
 
 mkdir -p "$dest/lib" "$dest/include"
 cp "$work/pkg/runtimes/${rid}/native/"* "$dest/lib/"
