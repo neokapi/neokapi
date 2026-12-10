@@ -48,23 +48,25 @@ func openPostgresStores(databaseURL string) (*pgStores, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open PostgreSQL: %w", err)
 	}
-	return initPostgresStores(db)
+	stores, err := initPostgresStores(db)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return stores, nil
 }
 
 func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 	if err := checkLaterLedgers(db); err != nil {
-		db.Close()
 		return nil, err
 	}
 	cs, err := bstore.NewPostgresStoreFromDB(db)
 	if err != nil {
-		db.Close()
 		return nil, fmt.Errorf("init PostgreSQL content store: %w", err)
 	}
 
 	as, err := auth.NewAuthStoreFromDB(db)
 	if err != nil {
-		cs.Close()
 		return nil, fmt.Errorf("init PostgreSQL auth store: %w", err)
 	}
 
