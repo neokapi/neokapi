@@ -885,31 +885,26 @@ export function ReviewSession({
           <span className="ml-3 text-[11px] uppercase tracking-wide text-muted-foreground">
             {t("Written")}
           </span>
-          {(
-            [
-              { value: "agent", label: t("Co-authored") },
-              { value: "mine", label: t("Mine") },
-            ] as const
-          ).map((cf) => (
+          {(["agent", "mine"] as const).map((value) => (
             <button
-              key={cf.value}
+              key={value}
               type="button"
               onClick={() =>
                 setFilter((f) => ({
                   ...f,
-                  coauthored: f.coauthored === cf.value ? undefined : cf.value,
+                  coauthored: f.coauthored === value ? undefined : value,
                 }))
               }
-              aria-pressed={filter.coauthored === cf.value}
-              data-testid={`filter-coauthored-${cf.value}`}
+              aria-pressed={filter.coauthored === value}
+              data-testid={`filter-coauthored-${value}`}
               className={cn(
                 "rounded-md border px-2 py-0.5 text-xs transition-colors",
-                filter.coauthored === cf.value
+                filter.coauthored === value
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border bg-card text-muted-foreground hover:text-foreground",
               )}
             >
-              {cf.label}
+              {value === "agent" ? t("Co-authored") : t("Mine")}
             </button>
           ))}
           {(filter.locale ||
