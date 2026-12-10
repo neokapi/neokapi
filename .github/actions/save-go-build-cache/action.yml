@@ -14,7 +14,7 @@ inputs:
   go-version:
     description: The go-version given to setup-go-modules
     required: false
-    default: "1.27.4"
+    default: "1.27.5"
   since:
     description: The `since` output of mark-go-build-cache
     required: true
