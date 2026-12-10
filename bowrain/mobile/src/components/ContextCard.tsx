@@ -353,11 +353,15 @@ export function ContextCard({
   if (card.where.valid_to) where.push(t("context.validTo", { date: date(card.where.valid_to) }));
 
   const author = card.author;
-  const name = author.name || t("context.unknownAuthor");
+  // As in git, the member an agent worked for is the author and the agent a
+  // co-author.
+  const coAuthored = author.agent_authored && !!author.on_behalf_of;
+  const name = (coAuthored ? author.on_behalf_of : author.name) || t("context.unknownAuthor");
+  const agentName = author.name || t("context.agent");
   const refused = keepRefusedShown(card) ? keepRefusedKey(card) : undefined;
   const byline = [
-    author.agent_authored && author.on_behalf_of
-      ? t("context.forMember", { name: author.on_behalf_of })
+    coAuthored
+      ? t("context.coAuthoredBy", { name: agentName })
       : author.agent_authored
         ? t("context.agent")
         : null,
@@ -431,7 +435,11 @@ export function ContextCard({
         className="border-border flex-row items-center gap-3 border-t px-5 py-3"
       >
         <Avatar
-          actor={{ id: name, kind: author.agent_authored ? "agent" : author.kind, name }}
+          actor={{
+            id: name,
+            kind: author.agent_authored && !coAuthored ? "agent" : author.kind,
+            name,
+          }}
           name={name}
           size={28}
         />

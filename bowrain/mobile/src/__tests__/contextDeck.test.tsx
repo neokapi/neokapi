@@ -197,8 +197,7 @@ describe("ContextCard", () => {
         }}
       />,
     );
-    expect(screen.getByTestId("context-author")).toHaveTextContent(/Claude/);
-    expect(screen.getByTestId("context-author")).toHaveTextContent(/Agent, for Asgeir/);
+    expect(screen.getByTestId("context-author")).toHaveTextContent(/Asgeir.*Co-authored by Claude/);
     expect(screen.queryByTestId("context-keep-refused")).toBeNull();
   });
 
