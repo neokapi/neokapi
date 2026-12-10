@@ -289,3 +289,38 @@ func TestRegisterWithSchema_PropagatesIOContract(t *testing.T) {
 	assert.Equal(t, []schema.IOPort{{Type: model.AnnoComparison, Side: model.SideTarget}}, infos[0].Produces)
 	assert.Equal(t, []schema.SideEffect{schema.SideEffectAnalytics}, infos[0].SideEffects)
 }
+
+func TestToolFactoryCanConsultRegistry(t *testing.T) {
+	reg := NewToolRegistry()
+	reg.Register("base", func() tool.Tool { return &stubTool{} })
+	factory := func() tool.Tool {
+		base, err := reg.NewTool("base")
+		require.NoError(t, err)
+		return base
+	}
+	reg.Register("first", factory)
+	reg.RegisterWithSchema("second", factory, &schema.ComponentSchema{})
+	for _, name := range []ToolID{"first", "second"} {
+		got, err := reg.NewTool(name)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+	}
+}
+
+func TestToolConfigUsesRegistrationAtStartOfCall(t *testing.T) {
+	reg := NewToolRegistry()
+	reg.Register("test", func() tool.Tool { return &stubTool{} })
+	reg.SetConfigFactory("test", func(map[string]any, string) (tool.Tool, error) {
+		return &stubTool{}, nil
+	})
+	reg.SetConfigPreprocessor(func(_ string, _ []string, config map[string]any) (map[string]any, error) {
+		reg.SetConfigFactory("test", func(map[string]any, string) (tool.Tool, error) {
+			return nil, assert.AnError
+		})
+		return config, nil
+	})
+	_, err := reg.NewToolWithConfig("test", nil, "")
+	require.NoError(t, err)
+	_, err = reg.NewToolWithConfig("test", nil, "")
+	require.ErrorIs(t, err, assert.AnError)
+}

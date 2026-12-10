@@ -180,7 +180,8 @@ type ToolRegistration struct {
 	GroupDef *ToolGroupDef
 }
 
-// ToolRegistry manages available Tools.
+// ToolRegistry manages tool registrations. It invokes factories, contract
+// resolvers and configuration preprocessors outside the registry lock.
 type ToolRegistry struct {
 	mu           sync.RWMutex
 	tools        map[ToolID]*ToolRegistration
@@ -194,50 +195,28 @@ func NewToolRegistry() *ToolRegistry {
 
 // Register registers a Tool factory (backward compatible).
 func (r *ToolRegistry) Register(name ToolID, factory ToolFactory) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.tools[name] = &ToolRegistration{
-		Factory: factory,
-		Info:    ToolInfo{Name: name, Source: SourceBuiltIn, IsSourceTransform: probeTool(name, factory)},
-	}
+	r.RegisterWithSchema(name, factory, nil)
 }
 
-// RegisterWithSchema registers a Tool factory with a parameter schema.
+// RegisterWithSchema registers a tool factory and its optional parameter schema.
 func (r *ToolRegistry) RegisterWithSchema(name ToolID, factory ToolFactory, s *schema.ComponentSchema) {
+	info := toolInfoFromSchema(name, s, SourceBuiltIn)
+	info.IsSourceTransform = probeTool(name, factory)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	info := ToolInfo{
-		Name:              name,
-		Source:            SourceBuiltIn,
-		HasSchema:         s != nil,
-		IsSourceTransform: probeTool(name, factory),
-	}
-	if s != nil {
-		info.DisplayName = s.Title
-		info.Description = s.Description
-		if s.ToolMeta != nil {
-			copyToolMeta(&info, s.ToolMeta)
-		}
-		info.StepMeta = s.StepMeta
-	}
-	r.tools[name] = &ToolRegistration{
-		Factory: factory,
-		Schema:  s,
-		Info:    info,
-	}
+	r.tools[name] = &ToolRegistration{Factory: factory, Schema: s, Info: info}
 }
 
-// RegisterMetadata registers a tool's schema and metadata without a factory.
-// Used for plugin tools that are executed remotely via a bridge, they appear
-// in listings and have schemas for config UI, but cannot be instantiated locally.
+// RegisterMetadata records the schema of a tool that runs through a plugin.
 func (r *ToolRegistry) RegisterMetadata(name ToolID, s *schema.ComponentSchema, source string) {
+	info := toolInfoFromSchema(name, s, source)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	info := ToolInfo{
-		Name:      name,
-		Source:    source,
-		HasSchema: s != nil,
-	}
+	r.tools[name] = &ToolRegistration{Schema: s, Info: info}
+}
+
+func toolInfoFromSchema(name ToolID, s *schema.ComponentSchema, source string) ToolInfo {
+	info := ToolInfo{Name: name, Source: source, HasSchema: s != nil}
 	if s != nil {
 		info.DisplayName = s.Title
 		info.Description = s.Description
@@ -246,10 +225,7 @@ func (r *ToolRegistry) RegisterMetadata(name ToolID, s *schema.ComponentSchema, 
 		}
 		info.StepMeta = s.StepMeta
 	}
-	r.tools[name] = &ToolRegistration{
-		Schema: s,
-		Info:   info,
-	}
+	return info
 }
 
 // SetConfigFactory registers a config-based factory for an already-registered tool.
@@ -312,13 +288,23 @@ func (r *ToolRegistry) SetContractResolver(name ToolID, fn func(config map[strin
 	}
 }
 
+// lookup captures the registration and preprocessor together. A callback may
+// update the registry while a tool is being built.
+func (r *ToolRegistry) lookup(name ToolID) (ToolRegistration, ConfigPreprocessor, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	reg, ok := r.tools[name]
+	if !ok {
+		return ToolRegistration{}, nil, false
+	}
+	return *reg, r.preprocessor, true
+}
+
 // ResolveToolInfo returns the tool's metadata with its IO contract refined for
 // the given node config via the registered ContractResolver. Without a resolver
 // it equals ToolInfo. Returns nil if the tool is unknown.
 func (r *ToolRegistry) ResolveToolInfo(name ToolID, config map[string]any) *ToolInfo {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	reg, ok := r.tools[name]
+	reg, _, ok := r.lookup(name)
 	if !ok {
 		return nil
 	}
@@ -341,9 +327,7 @@ func (r *ToolRegistry) SetConfigPreprocessor(fn ConfigPreprocessor) {
 
 // NewTool creates a new Tool instance for the given name with default config.
 func (r *ToolRegistry) NewTool(name ToolID) (tool.Tool, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	reg, ok := r.tools[name]
+	reg, _, ok := r.lookup(name)
 	if !ok {
 		return nil, UnknownToolError(name)
 	}
@@ -374,9 +358,7 @@ func (r *ToolRegistry) ToolInfo(name ToolID) *ToolInfo {
 // credential resolution). Falls back to the zero-arg Factory if no
 // ConfigFactory is registered.
 func (r *ToolRegistry) NewToolWithConfig(name ToolID, config map[string]any, targetLang string) (tool.Tool, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	reg, ok := r.tools[name]
+	reg, preprocess, ok := r.lookup(name)
 	if !ok {
 		return nil, UnknownToolError(name)
 	}
@@ -393,12 +375,12 @@ func (r *ToolRegistry) NewToolWithConfig(name ToolID, config map[string]any, tar
 	// are config-resolved: a tool whose contract drops a requirement under a
 	// given config (entity-extract with engine "ner" needs no credentials)
 	// must not have the preprocessor demand it anyway.
-	if r.preprocessor != nil && reg.ConfigFactory != nil {
+	if preprocess != nil && reg.ConfigFactory != nil {
 		requires := reg.Info.Requires
 		if reg.ContractResolver != nil {
 			requires = reg.ContractResolver(config, reg.Info).Requires
 		}
-		resolved, err := r.preprocessor(string(name), requires, config)
+		resolved, err := preprocess(string(name), requires, config)
 		switch {
 		case err == nil:
 			config = resolved
