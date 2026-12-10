@@ -279,7 +279,7 @@
       "no_permission": "You can't decide this in this project.",
       "contested": "People disagree about this. It can be kept once that is settled."
     },
-    "forMember": "Agent, for {{name}}",
+    "coAuthoredBy": "Co-authored by {{name}}",
     "keep": "Keep",
     "keepHint": "Records that you reviewed this. Same as swiping right.",
     "retire": "Retire",
@@ -1545,7 +1545,7 @@
       "stale_other": "{{count, number}} approvals go back for review"
     },
     "byAgent": "Suggested by {{name}}, an agent",
-    "byAgentFor": "Written by {{name}} for {{member}}",
+    "byAgentFor": "Written by {{member}} · Co-authored by {{name}}",
     "byPerson": "Written by {{name}}",
     "keep": "Keep",
     "drop": "Drop",
