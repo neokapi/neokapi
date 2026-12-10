@@ -43,3 +43,23 @@ func TestLoadEntriesByIDs_VariantsQueryFailureSurfaces(t *testing.T) {
 	_, _, err = tm.GetEntry(ctx, "e1")
 	require.Error(t, err, "a failed variants read must surface, not degrade to empty variants")
 }
+
+func TestImportSessionInvalidProperties(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	store, err := NewPostgresStoreFromDB(db, "workspace")
+	require.NoError(t, err)
+	ctx := t.Context()
+	session := fw.ImportSession{ID: "s1", FileKey: "file.tmx", FileHash: "hash"}
+	require.NoError(t, store.CreateImportSession(ctx, session))
+	_, err = db.ExecContext(ctx, `UPDATE tm_import_sessions SET properties = '[]' WHERE workspace_id = $1 AND id = $2`, "workspace", session.ID)
+	require.NoError(t, err)
+
+	_, found, err := store.GetImportSession(ctx, session.ID)
+	require.ErrorContains(t, err, "session s1: unmarshal properties")
+	require.False(t, found)
+	_, found, err = store.FindImportSessionByHash(ctx, session.FileHash)
+	require.ErrorContains(t, err, "session s1: unmarshal properties")
+	require.False(t, found)
+	_, err = store.ListImportSessions(ctx)
+	require.ErrorContains(t, err, "session s1: unmarshal properties")
+}
