@@ -424,3 +424,91 @@ func TestReviewDeck_RejectedTranslationWaitsForANewDraft(t *testing.T) {
 	}
 	assert.Equal(t, reviewdeck.DeckDesk, groupOf[ids["Hello"]], "a new draft after a rejection needs the desk")
 }
+
+// writeTarget writes a French translation as author, with the origin given.
+func writeTarget(t *testing.T, s *Server, projID, blockID, author, text string, origin model.Origin) {
+	t.Helper()
+	ctx := bstore.WithChangeContext(context.Background(), bstore.ChangeContext{Actor: author})
+	sb, err := s.ContentStore.GetBlock(ctx, projID, "main", blockID)
+	require.NoError(t, err)
+	sb.Block.SetTargetText("fr", text)
+	e, _ := sb.Block.TargetEdition("fr")
+	e.Status = model.Status(model.TargetStatusDraft)
+	e.Origin = origin
+	sb.Block.SetEdition(model.Variant("fr"), e)
+	require.NoError(t, s.ContentStore.StoreBlocks(ctx, projID, "main", []*model.Block{sb.Block}))
+}
+
+// ?coauthored=agent deals the translations an agent or an AI model wrote,
+// and ?coauthored=mine those of them the caller pushed. Each card names the
+// member who wrote it and the agent that co-authored it.
+func TestReviewDeck_FiltersByCoAuthorship(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{
+		pendingFrBlock("b1", "Hello", "Bonjour"),
+		pendingFrBlock("b2", "Bye", "Au revoir"),
+		pendingFrBlock("b3", "Thanks", "Merci"),
+		pendingFrBlock("b4", "Yes", "Oui"),
+	})
+	require.NoError(t, s.AuthStore.CreateUser(t.Context(), &platauth.User{ID: "u-reviewer", Email: "ada@example.com", Name: "Ada"}))
+	ai := model.Origin{Kind: model.OriginAI, Engine: "Claude"}
+	writeTarget(t, s, projID, ids["Hello"], "u-reviewer", "Bonjour à tous", ai)
+	writeTarget(t, s, projID, ids["Bye"], "u-other", "À bientôt", model.Origin{Kind: model.OriginAgent})
+	writeTarget(t, s, projID, ids["Thanks"], "u-reviewer", "Merci bien", model.Origin{Kind: model.OriginHuman})
+	writeTarget(t, s, projID, ids["Yes"], "u-reviewer", "Oui oui", model.Origin{Kind: model.OriginMT, Engine: "deepl"})
+
+	blocks := func(d reviewDeckResponse) []string {
+		var out []string
+		for _, c := range d.Cards {
+			out = append(out, c.BlockID)
+		}
+		return out
+	}
+	all := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}})
+	require.Len(t, all.Cards, 4)
+	agent := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}, "coauthored": {"agent"}})
+	assert.ElementsMatch(t, []string{ids["Hello"], ids["Bye"]}, blocks(agent), "AI and agent work; neither a person's nor machine translation")
+	mine := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}, "coauthored": {"mine"}})
+	require.Equal(t, []string{ids["Hello"]}, blocks(mine), "the co-authored translation the reader pushed")
+	card := mine.Cards[0]
+	assert.True(t, card.CoAuthored)
+	assert.Equal(t, "Claude", card.CoAuthor)
+	assert.True(t, card.Mine)
+	assert.Equal(t, "Ada", card.WrittenBy)
+
+	for _, c := range all.Cards {
+		if c.BlockID == ids["Thanks"] {
+			assert.False(t, c.CoAuthored, "a person's translation has no co-author")
+			assert.False(t, c.Mine)
+		}
+		if c.BlockID == ids["Bye"] {
+			assert.True(t, c.CoAuthored)
+			assert.False(t, c.Mine, "another member pushed it")
+		}
+	}
+
+	rec := deckCall(t, s, s.HandleGetReviewDeck, wsID, projID, "", "u-reviewer", testReviewer, nil,
+		url.Values{"locale": {"fr"}, "coauthored": {"everyone"}})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+
+	// The pending-review queue the web session pages narrows the same way.
+	queue := func(co string) []string {
+		t.Helper()
+		rec := deckCall(t, s, s.HandleListPendingReview, wsID, projID, "", "u-reviewer", testReviewer, nil,
+			url.Values{"locales": {"fr"}, "coauthored": {co}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		page := decodeJSON[pendingReviewResponse](t, rec)
+		var out []string
+		for _, e := range page.Entries {
+			out = append(out, e.BlockID)
+		}
+		assert.Equal(t, len(out), page.Total)
+		return out
+	}
+	assert.ElementsMatch(t, []string{ids["Hello"], ids["Bye"]}, queue("agent"))
+	assert.Equal(t, []string{ids["Hello"]}, queue("mine"))
+	assert.Len(t, queue(""), 4)
+	rec = deckCall(t, s, s.HandleListPendingReview, wsID, projID, "", "u-reviewer", testReviewer, nil,
+		url.Values{"locales": {"fr"}, "coauthored": {"everyone"}})
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+}

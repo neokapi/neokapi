@@ -1770,8 +1770,9 @@ func (s *PostgresStore) ListPendingReview(ctx context.Context, q platstore.Pendi
 	if len(q.ContentKeys) > 0 {
 		scope += fmt.Sprintf(` AND b.content_hash = ANY($%d)`, next)
 		args = append(args, q.ContentKeys)
-		next++
 	}
+	scope, args = coAuthoredScope(scope, args, q.CoAuthored, q.DirectedBy)
+	next = len(args) + 1
 
 	var total int
 	countQuery := fmt.Sprintf(skeleton, "count(*)", scope)

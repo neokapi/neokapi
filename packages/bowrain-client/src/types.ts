@@ -612,6 +612,14 @@ export interface DeckCard {
    * card offers no approve swipe.
    */
   ownWork: boolean;
+  /** The member the server last records writing the translation. */
+  writtenBy?: string;
+  /** True when an agent or an AI model co-authored the translation. */
+  coAuthored?: boolean;
+  /** The agent or AI model that co-authored it, when its origin names one. */
+  coAuthor?: string;
+  /** True when the person directed the co-authored work: they pushed it. */
+  mine?: boolean;
   /**
    * The other translations waiting with the same source and the same
    * translation. A decision on the card is sent for each of them in the same

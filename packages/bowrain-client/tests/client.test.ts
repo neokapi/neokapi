@@ -276,6 +276,36 @@ describe("client", () => {
     expect(fixes?.dropped).toHaveLength(1);
   });
 
+  it("asks for co-authored translations and maps who wrote a card", async () => {
+    const urls: string[] = [];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string) => {
+        urls.push(url);
+        const card = {
+          block_id: "b1",
+          item_name: "app.json",
+          locale: "nb",
+          target_revision: "r:1",
+          written_by: "Ada",
+          co_authored: true,
+          co_author: "Claude",
+          mine: true,
+        };
+        return new Response(JSON.stringify({ locale: "nb", cards: [card] }), { status: 200 });
+      }) as typeof fetch,
+    });
+    const deck = await client.deck({ workspace: "ws", project: "p" }, "nb", { coauthored: "mine" });
+    expect(urls[0]).toBe("http://server/api/v1/ws/p/review-deck/main?locale=nb&coauthored=mine");
+    expect(deck.cards[0]).toMatchObject({
+      writtenBy: "Ada",
+      coAuthored: true,
+      coAuthor: "Claude",
+      mine: true,
+    });
+  });
+
   it("narrows the deck to a collection and lists a language's collections", async () => {
     const collections = {
       locale: "nb",

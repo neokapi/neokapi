@@ -378,6 +378,30 @@ describe("ReviewSession", () => {
       await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.pinned).toBeUndefined());
     });
 
+    it("asks the server for co-authored translations, and says when none wait", async () => {
+      const user = userEvent.setup();
+      const { adapter } = renderSession(twoItemStats, inCollections, { blocks: twoItems });
+      await waitFor(() =>
+        expect(screen.getByTestId("queue-row-itm-app::b1::fr-FR")).toBeInTheDocument(),
+      );
+      expect(adapter.pendingReviewCalls[0]?.coauthored).toBeUndefined();
+
+      await user.click(screen.getByTestId("filter-coauthored-mine"));
+      await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.coauthored).toBe("mine"));
+      expect(await screen.findByTestId("coauthored-empty")).toHaveTextContent(
+        "No translation waits from an agent you directed.",
+      );
+      expect(screen.getByTestId("filter-coauthored-mine")).toHaveAttribute("aria-pressed", "true");
+
+      await user.click(screen.getByTestId("filter-coauthored-agent"));
+      await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.coauthored).toBe("agent"));
+      // Clearing returns to the unscoped queue the session opened on.
+      await user.click(screen.getByTestId("filter-clear"));
+      await waitFor(() =>
+        expect(screen.getByTestId("queue-row-itm-app::b1::fr-FR")).toBeInTheDocument(),
+      );
+    });
+
     it("asks for no scope at all when the session opens unfiltered", async () => {
       const { adapter } = renderSession(twoItemStats, inCollections, { blocks: twoItems });
       await waitFor(() =>

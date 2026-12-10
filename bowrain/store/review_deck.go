@@ -9,6 +9,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 var _ platstore.ReviewDeckStore = (*PostgresStore)(nil)
@@ -122,8 +123,31 @@ func reviewDeckLocalesArgs(q platstore.ReviewDeckQuery, locales []string) (scope
 		args = append(args, q.Rule)
 		scope += fmt.Sprintf(` AND f.rules @> jsonb_build_array(jsonb_build_object('key', $%d::text))`, len(args))
 	}
+	scope, args = coAuthoredScope(scope, args, q.CoAuthored, q.DirectedBy)
 	return scope, args
 }
+
+// coAuthoredScope narrows a query over blocks b and translations t, whose
+// stream binds as $2, to the translations an agent or an AI model wrote, as
+// the translation's own origin records it (model.Origin.Kind), and for
+// CoAuthoredMine to those of them directedBy is the last member the block
+// history records writing.
+func coAuthoredScope(scope string, args []any, coAuthored, directedBy string) (string, []any) {
+	switch coAuthored {
+	case platstore.CoAuthoredAgent:
+		scope += coAuthoredOrigin
+	case platstore.CoAuthoredMine:
+		args = append(args, directedBy)
+		scope += coAuthoredOrigin + fmt.Sprintf(` AND (SELECT h.author FROM block_history h
+			WHERE h.project_id = b.project_id AND h.stream = $2 AND h.block_id = b.id AND h.locale = t.locale
+			  AND h.change_type IN `+targetContentChangeTypes+` AND h.author <> ''
+			ORDER BY h.id DESC LIMIT 1) = $%d`, len(args))
+	}
+	return scope, args
+}
+
+const coAuthoredOrigin = ` AND COALESCE(t.target_json->'origin'->>'kind', '') IN ('` +
+	model.OriginAgent + `', '` + model.OriginAI + `')`
 
 // UnclassifiedReview returns the pending translations of the deck whose facts
 // are missing or no longer hold. See platstore.ReviewDeckStore.

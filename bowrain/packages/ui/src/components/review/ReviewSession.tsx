@@ -264,6 +264,9 @@ export function ReviewSession({
   // A pinned collection is a query scope of the same kind: the server pages
   // the queue of the collection's blocks.
   const pinnedScope = filter.pinned;
+  // Who wrote the translations is a query scope too: the server narrows the
+  // queue to co-authored work, or to the reviewer's own directed work.
+  const coauthoredScope = filter.coauthored;
 
   // The queue comes from the server's pending-review pages — one indexed
   // query, not a blocks fetch per item (978 items once meant minutes of
@@ -282,6 +285,7 @@ export function ReviewSession({
           locales: targetLocales,
           collectionId: collectionScope,
           pinned: pinnedScope,
+          coauthored: coauthoredScope,
           limit: QUEUE_PAGE_SIZE,
           offset,
         })
@@ -343,7 +347,16 @@ export function ReviewSession({
       });
     }
     return { entries, total: Math.max(total, entries.length), pinned };
-  }, [api, project.id, targetLocales, collectionScope, pinnedScope, failingScopes, itemMeta]);
+  }, [
+    api,
+    project.id,
+    targetLocales,
+    collectionScope,
+    pinnedScope,
+    coauthoredScope,
+    failingScopes,
+    itemMeta,
+  ]);
 
   const {
     data,
@@ -362,6 +375,7 @@ export function ReviewSession({
       scopes.length,
       collectionScope ?? null,
       pinnedScope ?? null,
+      coauthoredScope ?? null,
     ],
     queryFn: buildQueue,
     staleTime: 15_000,
@@ -800,7 +814,7 @@ export function ReviewSession({
       </div>
 
       {/* Filter bar */}
-      {!allClear && (
+      {(!allClear || coauthoredScope) && (
         <div
           className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2"
           data-testid="review-filters"
@@ -868,10 +882,41 @@ export function ReviewSession({
               </span>
             </>
           )}
+          <span className="ml-3 text-[11px] uppercase tracking-wide text-muted-foreground">
+            {t("Written")}
+          </span>
+          {(
+            [
+              { value: "agent", label: t("Co-authored") },
+              { value: "mine", label: t("Mine") },
+            ] as const
+          ).map((cf) => (
+            <button
+              key={cf.value}
+              type="button"
+              onClick={() =>
+                setFilter((f) => ({
+                  ...f,
+                  coauthored: f.coauthored === cf.value ? undefined : cf.value,
+                }))
+              }
+              aria-pressed={filter.coauthored === cf.value}
+              data-testid={`filter-coauthored-${cf.value}`}
+              className={cn(
+                "rounded-md border px-2 py-0.5 text-xs transition-colors",
+                filter.coauthored === cf.value
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {cf.label}
+            </button>
+          ))}
           {(filter.locale ||
             filter.verdict ||
             filter.itemId ||
             filter.pinned ||
+            filter.coauthored ||
             filter.collectionId !== undefined) && (
             <button
               type="button"
@@ -901,7 +946,13 @@ export function ReviewSession({
       )}
 
       {/* Body */}
-      {allClear ? (
+      {allClear && coauthoredScope ? (
+        <p className="p-8 text-center text-sm text-muted-foreground" data-testid="coauthored-empty">
+          {coauthoredScope === "mine"
+            ? t("No translation waits from an agent you directed.")
+            : t("No translation an agent co-authored waits for review.")}
+        </p>
+      ) : allClear ? (
         <CompletionState
           delivering={delivering}
           onOpenDelivery={onOpenDelivery}
@@ -994,7 +1045,9 @@ export function ReviewSession({
           // else than the button does.
           (collectionScope !== undefined
             ? ` This pass covers the whole project, not just ${collectionFilterName}.`
-            : "")
+            : coauthoredScope
+              ? " This pass covers every translation, not just the co-authored ones."
+              : "")
         }
         confirmLabel="Approve passing"
         onConfirm={() => void runBulkApprove()}

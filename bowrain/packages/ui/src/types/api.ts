@@ -1932,6 +1932,11 @@ export interface PendingReviewOptions {
   collectionId?: string;
   /** Narrow the queue to a pinned collection's blocks, by the collection's id. */
   pinned?: string;
+  /**
+   * Narrow the queue to the translations an agent or an AI model co-authored
+   * (`agent`), or to those of them the caller directed (`mine`).
+   */
+  coauthored?: "agent" | "mine";
 }
 
 // ---------------------------------------------------------------------------
