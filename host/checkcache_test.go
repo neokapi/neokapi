@@ -79,8 +79,16 @@ func comparable(t *testing.T, r check.Report) string {
 // requireEquivalent checks the project cold through the cache, warm through
 // it, and without it, and requires the three reports to be the same. It
 // returns the uncached report.
+//
+// The project snapshot is switched off, so the warm run is served file by
+// file. With it on, a run that starts more than checkCacheRacy after the
+// project's files were last written records a snapshot, and the warm run is
+// then served whole from it and replays no file: on a slow runner, that is
+// how TestCheckCacheNoticesAChangedVoiceProfile reported no replays (#4280).
+// The snapshot has tests of its own (projectsnapshot_test.go).
 func requireEquivalent(t *testing.T, app *App, root string, flags func(*EnvCommand)) check.Report {
 	t.Helper()
+	t.Setenv("KAPI_NO_PROJECT_SNAPSHOT", "1")
 	want, _ := cacheCheck(t, app, root, false, flags)
 	first, _ := cacheCheck(t, app, root, true, flags)
 	warm, replayed := cacheCheck(t, app, root, true, flags)
