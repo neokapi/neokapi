@@ -77,7 +77,9 @@ func (n *nav) limitsOf(b *blockstore.Block, collection string, ans *NeighboursAn
 	if err != nil {
 		return fmt.Errorf("contextnav: resolve the limit of block %s: %w", b.Hash, err)
 	}
-	c := constraint.Resolve(point, constraint.Constraint{}, b.ID)
+	// A stored block carries no reader properties, so only key selectors
+	// apply here; a signal selector needs the block its reader produced.
+	c := constraint.Resolve(point, constraint.Constraint{}, constraint.BlockRef{Key: b.ID})
 	if !c.Measures() {
 		n.note("No limit binds at this block's place.")
 		return nil

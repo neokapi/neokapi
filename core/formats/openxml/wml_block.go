@@ -127,6 +127,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	blockName := p.path.name(p.path.reserve("p"))
 	b := &runBuilder{}
 	ids := &spanIDs{}
+	var langs []langStretch
 
 	var activeProps *runProps
 
@@ -896,6 +897,9 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			activeProps = &propsCopy
 		}
 
+		for _, st := range runLanguages(run) {
+			langs = append(langs, langStretch{start: b.textRunes + st.start, end: b.textRunes + st.end, lang: st.lang})
+		}
 		b.AddText(run.text)
 	}
 
@@ -908,12 +912,19 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	// runs it inserts land in the builder's run sequence alongside the
 	// formatting runs.
 	blockRuns := b.Runs()
+	builtText := model.RunsText(blockRuns)
 	if p.codeFinder != nil {
 		blockRuns = p.codeFinder.applyToRuns(blockRuns, ids)
 	}
 
 	block := model.NewRunsBlock(id, blockRuns)
 	block.Type = "paragraph"
+	// The language stretches count the builder's text; a code finder that
+	// turned some of that text into codes moved the offsets, so none is
+	// recorded then.
+	if model.RunsText(blockRuns) == builtText {
+		markSpanLanguages(block, langs, p.sourceLocale)
+	}
 	block.Properties["partPath"] = partPath
 
 	// Collect font info if configured

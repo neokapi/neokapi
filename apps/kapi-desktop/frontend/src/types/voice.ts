@@ -108,13 +108,22 @@ export interface VoiceConstraintException {
   approval_ref: string;
 }
 
+/** Picks spans by role or by language: exactly one is set. */
+export interface VoiceSpanSelector {
+  role?: "quotation" | "legal" | "product_name" | "citation" | "code";
+  /** A BCP 47 tag, or "other" for any language but the source's. */
+  language?: string;
+}
+
 export interface VoiceConstraint {
   id: string;
   version: number;
   source: string;
   statement: string;
-  kind: "prohibited_pattern" | "guidance";
+  kind: "prohibited_pattern" | "guidance" | "keep_span";
   regex?: string;
+  /** The spans a keep_span constraint holds to their source wording. */
+  span?: VoiceSpanSelector;
   scope?: VoiceConstraintScope;
   exceptions?: VoiceConstraintException[];
 }

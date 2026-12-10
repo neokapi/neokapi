@@ -22,29 +22,18 @@ import (
 	"slices"
 	"strings"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/terms"
 )
 
 // PropProjects is the concept property naming the projects a concept is
 // limited to: project ids joined with commas. A concept without it applies
 // in the whole workspace.
-const PropProjects = "project_id"
+const PropProjects = platstore.ProjectsProperty
 
 // Projects are the ids of the projects a concept is limited to, sorted, nil
 // for a concept of the whole workspace.
-func Projects(cp terms.Concept) []string {
-	var out []string
-	if p := strings.TrimSpace(cp.ProjectID); p != "" {
-		out = append(out, p)
-	}
-	for p := range strings.SplitSeq(cp.Properties[PropProjects], ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
-}
+func Projects(cp terms.Concept) []string { return platstore.ConceptProjects(cp) }
 
 // Workspace reports whether a concept applies in the whole workspace.
 func Workspace(cp terms.Concept) bool { return len(Projects(cp)) == 0 }

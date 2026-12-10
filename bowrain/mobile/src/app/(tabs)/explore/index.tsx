@@ -292,9 +292,11 @@ function ProjectMap({ recent }: { recent: RecentProject }) {
             <Text className="text-muted-foreground px-5 text-base">{t("explore.emptyMap")}</Text>
           ) : (
             <View
+              testID="explore-tiles"
               className="gap-2"
               style={{ opacity: settling ? 0.5 : 1 }}
               pointerEvents={settling ? "none" : "auto"}
+              accessibilityState={{ busy: settling }}
             >
               {slice?.axis?.unit ? (
                 <Text className="text-muted-foreground px-5 text-sm">

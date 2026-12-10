@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -73,8 +74,11 @@ type Server struct {
 	BlobStore      corestorage.BlobStore
 	Services       *service.Services
 	AuthStore      auth.AuthStore
-	EventBus       platev.EventBus
-	Echo           *echo.Echo
+	// Accounts names the accounts of a server configured with no auth
+	// store, for development and tests (Server.people). Nil names none.
+	Accounts admission.People
+	EventBus platev.EventBus
+	Echo     *echo.Echo
 	// echoMu guards GetEcho's first build of Echo.
 	echoMu sync.Mutex
 
@@ -981,6 +985,7 @@ func NewServer(cfg Config) *Server {
 	// A landed push can make the project's term scan due, so the server
 	// starts it rather than waiting for someone to ask.
 	s.subscribeTermScanOnPush()
+	s.subscribeReachOnPush()
 	// A run that drafted translations is followed by the review plan's
 	// settle pass, when the policy in force leaves them to the checks.
 	s.subscribeSettleAfterRun()

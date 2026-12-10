@@ -8,6 +8,7 @@
 // by; Reviewed lists every decision made here, each with its own Undo. Opened from a language's collections, the deck holds one
 // collection, and its end offers the next one with anything waiting.
 import type {
+  CoAuthored,
   DeckCard,
   DeckCollection,
   FixReason,
@@ -38,6 +39,7 @@ import { ActionBar } from "../../../components/ActionBar";
 import { ContextSheet } from "../../../components/ContextSheet";
 import { PagesList } from "../../../components/PagesList";
 import { FixSheet } from "../../../components/FixSheet";
+import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ReadingToggle } from "../../../components/ReadingToggle";
 import { ReviewCard } from "../../../components/ReviewCard";
 import { RunText } from "../../../components/RunText";
@@ -150,6 +152,8 @@ export default function DeckScreen() {
   // of pages, so it opens on them.
   const mode = rule || pinned ? "cards" : (chosenView ?? (sample && hasPages ? "pages" : "cards"));
   const [reading, setReading] = useReading("both");
+  // Who wrote the translations the deck deals: the server narrows it.
+  const [coauthored, setCoAuthored] = useState<CoAuthored | undefined>(undefined);
   const openPage = (p: {
     firstBlockId: string;
     kind: string;
@@ -170,11 +174,25 @@ export default function DeckScreen() {
     });
 
   const deck = useInfiniteQuery({
-    queryKey: ["deck", ws, project, locale, collection ?? null, rule ?? null, pinned ?? null],
+    queryKey: [
+      "deck",
+      ws,
+      project,
+      locale,
+      collection ?? null,
+      rule ?? null,
+      pinned ?? null,
+      coauthored ?? null,
+    ],
     queryFn: ({ pageParam, signal }) =>
-      client
-        .with({ signal })
-        .deck(scope, locale, { limit: PAGE, cursor: pageParam, collection, rule, pinned }),
+      client.with({ signal }).deck(scope, locale, {
+        limit: PAGE,
+        cursor: pageParam,
+        collection,
+        rule,
+        pinned,
+        coauthored,
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -236,6 +254,17 @@ export default function DeckScreen() {
   const total = reviewed.length + view.swipe.length;
   const ordered = deck.data?.pages[0]?.ordered ?? true;
   const counts = deck.data?.pages[0]?.counts;
+  // The deck by co-authorship. The counts do not depend on the filter, so
+  // the last ones read stay on the toggle while another filter's deck loads.
+  const [coCounts, setCoCounts] = useState<{ all: number; agent: number; mine: number }>();
+  useEffect(() => {
+    if (counts?.agent === undefined) return;
+    setCoCounts({
+      all: (counts.agent ?? 0) + (counts.person ?? 0),
+      agent: counts.agent ?? 0,
+      mine: counts.mine ?? 0,
+    });
+  }, [counts?.agent, counts?.person, counts?.mine]);
 
   // Read the next page before the deck runs out.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = deck;
@@ -394,6 +423,9 @@ export default function DeckScreen() {
         {mode === "cards" ? (
           <ReadingToggle value={reading} onChange={setReading} testIDPrefix="deck-reading" />
         ) : null}
+        {mode === "cards" ? (
+          <CoAuthoredToggle value={coauthored} onChange={setCoAuthored} counts={coCounts} />
+        ) : null}
       </View>
       {mode === "pages" && pages.data ? (
         <View className="flex-1 px-5 pt-3">
@@ -527,6 +559,7 @@ export default function DeckScreen() {
               canUndo={canUndo}
               onUndo={onUndo}
               collectionName={collectionName}
+              coauthored={coauthored}
               next={next}
               onNext={openNext}
             />
@@ -634,6 +667,7 @@ function EndState({
   canUndo,
   onUndo,
   collectionName,
+  coauthored,
   next,
   onNext,
 }: {
@@ -643,13 +677,17 @@ function EndState({
   onUndo: () => void;
   /** The collection this deck holds, when it holds one. */
   collectionName?: string;
+  /** Who wrote the translations the deck is narrowed to. */
+  coauthored?: CoAuthored;
   /** The next collection with anything waiting. */
   next: DeckCollection | null;
   onNext: (c: DeckCollection) => void;
 }) {
   const { t } = useTranslation();
   let body: string;
-  if (collectionName !== undefined) {
+  if (coauthored && reviewed === 0) {
+    body = coauthored === "mine" ? t("coauthored.emptyMine") : t("coauthored.emptyAgent");
+  } else if (collectionName !== undefined) {
     body =
       reviewed > 0
         ? t("collections.doneBody", { count: reviewed, name: collectionName })

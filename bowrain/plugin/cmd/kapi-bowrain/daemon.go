@@ -113,8 +113,8 @@ func runDaemon(cmd *cobra.Command, args []string) error {
 	enc, _ := json.Marshal(hs)
 	fmt.Println(string(enc))
 
-	// Subsequent stdout lines are forwarded to kapi's stderr as logs.
-	fmt.Println("daemon: ready")
+	// Any later stdout line reaches the user's terminal: kapi forwards it to
+	// stderr. The daemon's start and stop are routine, so it prints neither.
 
 	// Shutdown coordination: SIGTERM/SIGINT, RPC, or idle timeout.
 	sigCh := make(chan os.Signal, 1)
@@ -130,8 +130,7 @@ func runDaemon(cmd *cobra.Command, args []string) error {
 
 	for {
 		select {
-		case sig := <-sigCh:
-			fmt.Fprintf(os.Stderr, "daemon: signal %s, shutting down\n", sig)
+		case <-sigCh:
 			d.gracefulStop(server)
 			_ = os.Remove(socketPath)
 			return nil
@@ -142,13 +141,11 @@ func runDaemon(cmd *cobra.Command, args []string) error {
 			}
 			return nil
 		case <-d.shutdownCh:
-			fmt.Fprintf(os.Stderr, "daemon: Shutdown RPC, exiting\n")
 			d.gracefulStop(server)
 			_ = os.Remove(socketPath)
 			return nil
 		case now := <-idleTicker.C:
 			if d.idleSince(now) >= daemonIdleTimeout {
-				fmt.Fprintf(os.Stderr, "daemon: idle for %s, exiting\n", daemonIdleTimeout)
 				d.gracefulStop(server)
 				_ = os.Remove(socketPath)
 				return nil
@@ -190,6 +187,11 @@ type projectEntry struct {
 	project   *bproject.Project
 	connector *source.BowrainSourceConnector
 	formatReg *registry.FormatRegistry
+	// connErr is why the server connector could not be built: no server in
+	// the recipe, no stream to take, auth for another server. connector is
+	// then local-only, which serves ListFiles and Status; a route that needs
+	// the server returns connErr (serverConnector) and Status lists it.
+	connErr error
 }
 
 func newDaemonService(_ *grpc.Server) *daemonService {
@@ -271,10 +273,10 @@ func (d *daemonService) projectFor(ctx context.Context, root string) (*projectEn
 	}
 
 	formatReg := d.formatReg
-	conn, err := source.NewSourceConnector(ctx, app, proj, formatReg)
-	if err != nil {
-		// Some calls (ListFiles, Status) don't need the server, so fall
-		// back to a local-only source.
+	conn, connErr := source.NewSourceConnector(ctx, app, proj, formatReg)
+	if connErr != nil {
+		// ListFiles and Status don't need the server, so they read through
+		// a local-only connector. The reason is kept for the routes that do.
 		if conn, err = source.NewLocalConnector(ctx, app, proj, formatReg); err != nil {
 			return nil, err
 		}
@@ -284,6 +286,7 @@ func (d *daemonService) projectFor(ctx context.Context, root string) (*projectEn
 		project:   proj,
 		connector: conn,
 		formatReg: formatReg,
+		connErr:   connErr,
 	}
 
 	d.mu.Lock()
@@ -298,6 +301,16 @@ func (d *daemonService) projectFor(ctx context.Context, root string) (*projectEn
 	d.lastUsed = time.Now()
 	d.mu.Unlock()
 	return entry, nil
+}
+
+// serverConnector is the entry's connector for a route that needs the server:
+// the reason it could not be built, rather than a local-only connector that
+// fails later with a message about a connection the recipe does name.
+func (e *projectEntry) serverConnector() (*source.BowrainSourceConnector, error) {
+	if e.connErr != nil {
+		return nil, fmt.Errorf("connect to the server: %w", e.connErr)
+	}
+	return e.connector, nil
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -325,6 +338,9 @@ func (d *daemonService) Status(ctx context.Context, req *pb.StatusRequest) (*pb.
 		PendingPull: int32(st.PendingPull),
 		PendingPush: int32(st.PendingPush),
 		Errors:      st.Errors,
+	}
+	if entry.connErr != nil {
+		resp.Errors = append(resp.Errors, "not connected to the server: "+entry.connErr.Error())
 	}
 	if !st.LastSync.IsZero() {
 		resp.LastSync = st.LastSync.Format(time.RFC3339)
@@ -367,6 +383,10 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	if err != nil {
 		return nil, err
 	}
+	conn, err := entry.serverConnector()
+	if err != nil {
+		return nil, err
+	}
 
 	// One push at a time: a push runs the recipe's automations, which set the
 	// shared App's language and format fields for the flows they run, and
@@ -382,7 +402,7 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 	cmd.SetContext(ctx)
 	cmd.SetOut(&printed)
 	cmd.SetErr(&printed)
-	rep, err := commands.PushProject(cmd, entry.project, entry.connector, transfer.PushOptions{
+	rep, err := commands.PushProject(cmd, entry.project, conn, transfer.PushOptions{
 		Paths:  req.GetPaths(),
 		Force:  req.GetForce(),
 		DryRun: req.GetDryRun(),
@@ -428,11 +448,15 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 	if err != nil {
 		return nil, err
 	}
+	conn, err := entry.serverConnector()
+	if err != nil {
+		return nil, err
+	}
 	locales := make([]model.LocaleID, 0, len(req.GetLocales()))
 	for _, l := range req.GetLocales() {
 		locales = append(locales, model.LocaleID(l))
 	}
-	res, err := entry.connector.Pull(ctx, bowrainconn.PullOptions{
+	res, err := conn.Pull(ctx, bowrainconn.PullOptions{
 		Locales: locales,
 		Force:   req.GetForce(),
 		DryRun:  req.GetDryRun(),
@@ -472,10 +496,10 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		return resp, nil
 	}
 	if baseline != nil {
-		entry.connector.SetConceptBaseline(baseline)
+		conn.SetConceptBaseline(baseline)
 	}
 	if cres != nil {
-		entry.connector.ObserveTermsRef(cres.TermsRef)
+		conn.ObserveTermsRef(cres.TermsRef)
 		resp.ConceptsPulled = int32(cres.Concepts)
 		resp.ConceptRelationsPulled = int32(cres.Relations)
 	}

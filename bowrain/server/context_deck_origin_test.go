@@ -240,15 +240,15 @@ func TestRecordAuthorResolvesMemberIDs(t *testing.T) {
 	person := func(name string) contextop.Record {
 		return contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorPerson, Name: name}}
 	}
-	a := s.recordAuthor(t.Context(), person(owner), names)
+	a := s.recordAuthor(t.Context(), person(owner), nil, names)
 	assert.Equal(t, "Owner", a.Name)
 	assert.Equal(t, owner, a.userID)
 
-	b := s.recordAuthor(t.Context(), person("asgeir"), names)
+	b := s.recordAuthor(t.Context(), person("asgeir"), nil, names)
 	assert.Equal(t, "asgeir", b.Name)
 	assert.Empty(t, b.userID)
 
-	agent := s.recordAuthor(t.Context(), contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: owner}}, names)
+	agent := s.recordAuthor(t.Context(), contextop.Record{Actor: contextop.Actor{Kind: contextop.ActorAgent, Name: owner}}, nil, names)
 	assert.Equal(t, owner, agent.Name, "an agent's name is never looked up as a member")
 
 	unknown := s.memberAuthor(t.Context(), "y2tWvDNp", names)

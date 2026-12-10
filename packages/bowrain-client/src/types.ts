@@ -141,7 +141,12 @@ export type ContextCardKind = "voice_rule" | "concept" | "term_translation" | "t
 export type ContextAction = "keep" | "edit" | "reject" | "later";
 
 /** The ground a keep is valid on, decided by the server. */
-export type ContextReviewBasis = "peer" | "agent_authored" | "solo_owner" | "self_warned";
+export type ContextReviewBasis =
+  | "peer"
+  | "agent_authored"
+  | "solo_owner"
+  | "self_warned"
+  | "self_review";
 
 /** The item a context card names, in whichever store holds it. */
 export interface ContextItemRef {
@@ -157,8 +162,17 @@ export interface ContextAuthor {
   session?: string;
   /** The agent host a person recorded the item from. */
   host?: string;
+  /** The member an agent or a tool ran for, when the record names one. */
+  on_behalf_of?: string;
   agent_authored: boolean;
 }
+
+/**
+ * Why a card offers no keep to this reader (contextDeckCard.KeepRefused):
+ * they wrote it, nobody is recorded as writing it, they may not decide it,
+ * or people disagree about it. The server decides; a client shows it.
+ */
+export type ContextKeepRefused = "own_work" | "unknown_author" | "no_permission" | "contested";
 
 /** An earlier attestation of an older revision of the item. */
 export interface ContextReview {
@@ -247,8 +261,15 @@ export interface ContextCard {
   own_work: boolean;
   basis?: ContextReviewBasis;
   actions: ContextAction[];
+  /** Why the card offers no keep, when it offers none. */
+  keep_refused?: ContextKeepRefused;
   /** The bulk operation that brought the item in, when one did. */
   origin?: ContextOrigin;
+  /**
+   * Who self-reviewed the item at its current revision: the member who
+   * directed the agent's work checked it, and a peer's keep decides it.
+   */
+  self_review?: { by: string; at: string };
   /** An attestation covers the item at its current revision (origin listings only). */
   reviewed?: boolean;
   /**
@@ -312,10 +333,18 @@ export interface ContextDeck {
     proposed: number;
     agent: number;
     person: number;
+    /** Cards an agent or a tool co-authored for the reader: work they directed. */
+    mine: number;
   };
   cards: ContextCard[];
   next_cursor?: string;
 }
+
+/**
+ * Narrows a deck or a session to the cards an agent or a tool co-authored
+ * (`agent`), or to those of them the reader directed (`mine`).
+ */
+export type CoAuthored = "agent" | "mine";
 
 /**
  * A context card as a session deals it: the deck's card, the channels its
@@ -420,7 +449,7 @@ export interface ContextDecision {
 /** What a context decision did. */
 export interface ContextDecisionResult {
   /** `suggested`: the reviewer's own wording waits for a second person (separation of duties). */
-  outcome: "attested" | "kept" | "dropped" | "proposed" | "suggested" | "later";
+  outcome: "attested" | "kept" | "dropped" | "proposed" | "suggested" | "self_reviewed" | "later";
   changeset_id?: string;
 }
 
@@ -480,6 +509,42 @@ export interface BlockInfo {
   target_revisions?: Record<string, string>;
   /** The revision of the source edition, once the server serves it. */
   source_revision?: string;
+  /** How the block reads in its document: heading, paragraph, list_item, code, ... */
+  role?: string;
+  /** A heading's level, 1 to 6. */
+  level?: number;
+  /** "markdown" when the block's text is written in Markdown. */
+  markup?: string;
+  translatable?: boolean;
+}
+
+/**
+ * One block of a document, in document order, as a page drawing the whole
+ * document reads it.
+ */
+export interface DocumentBlock {
+  id: string;
+  /** The key the document marks the block with, the block page's `unit`. */
+  unit: string;
+  /** A data file's key path for the value (`errors.timeout`); absent in prose. */
+  key?: string;
+  /** heading, paragraph, list_item, code, cell, caption, button, label, link or text. */
+  role: string;
+  /** A heading's level, 1 to 6. */
+  level?: number;
+  /** "markdown" when the text is written in Markdown. */
+  markup?: string;
+  source: Run[];
+  /** The translation in the language asked for; absent when it has none. */
+  target?: Run[];
+  translatable: boolean;
+}
+
+/** One page of a document's blocks. */
+export interface DocumentPage {
+  blocks: DocumentBlock[];
+  /** Where the next page starts; absent after the last. */
+  nextOffset?: number;
 }
 
 /** An agent's pre-review of a translation (preReviewView). */
@@ -557,6 +622,14 @@ export interface DeckCard {
    * card offers no approve swipe.
    */
   ownWork: boolean;
+  /** The member the server last records writing the translation. */
+  writtenBy?: string;
+  /** True when an agent or an AI model co-authored the translation. */
+  coAuthored?: boolean;
+  /** The agent or AI model that co-authored it, when its origin names one. */
+  coAuthor?: string;
+  /** True when the person directed the co-authored work: they pushed it. */
+  mine?: boolean;
   /**
    * The other translations waiting with the same source and the same
    * translation. A decision on the card is sent for each of them in the same
@@ -604,6 +677,15 @@ export interface DeckCounts {
   total: number;
   /** Translations held until the context is decided; not part of `waiting`. */
   held?: number;
+  /**
+   * The waiting translations by co-authorship, as the context deck counts
+   * them, whatever `coauthored` filter the request named: those an agent or
+   * an AI model co-authored, the rest, and the co-authored ones the reader
+   * pushed. Absent from a server that does not count them.
+   */
+  agent?: number;
+  person?: number;
+  mine?: number;
 }
 
 /** A review deck for one language. */

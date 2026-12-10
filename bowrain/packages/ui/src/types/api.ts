@@ -1,6 +1,6 @@
 // IOPort is defined once in the shared @neokapi/contract-types package (#817).
 import type { IOPort, Run, Anchor, ReviewContext as ReviewModel } from "@neokapi/contract-types";
-import type { VoiceFinding, VoiceProfile } from "../voice/types";
+import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
 import type { PinnedReviewScope } from "@neokapi/context-explorer";
 export type { IOPort };
 
@@ -684,6 +684,20 @@ export type ReviewRung = ReviewPromotion | ReviewDemotion;
 export interface ApprovePassingRequest {
   stream?: string;
   locales?: string[];
+  /**
+   * The collection the reviewer's queue is narrowed to; `""` is the items in
+   * no collection. The server approves only inside it.
+   */
+  collection?: string;
+  /** The pinned collection the reviewer's queue is narrowed to, by id. */
+  pinned?: string;
+  /** The item the reviewer's queue is narrowed to, by its name. */
+  item?: string;
+  /**
+   * The co-authorship filter the reviewer works under. The server approves
+   * only what it selects, so the pass never reaches past what they saw.
+   */
+  coauthored?: "agent" | "mine";
 }
 
 /**
@@ -1907,6 +1921,12 @@ export type TermCompliance = "" | "not_governed" | "compliant" | "violation";
 export interface PendingReviewPage {
   entries: PendingReviewEntry[];
   total: number;
+  /**
+   * The queue by co-authorship, as the context deck counts it, over the
+   * page's other filters and whatever its `coauthored` filter is. Sent with
+   * the first page only.
+   */
+  counts?: { total: number; agent: number; person: number; mine: number };
   limit: number;
   offset: number;
   /** The pinned collection's block set, when the page was asked for one. */
@@ -1932,6 +1952,11 @@ export interface PendingReviewOptions {
   collectionId?: string;
   /** Narrow the queue to a pinned collection's blocks, by the collection's id. */
   pinned?: string;
+  /**
+   * Narrow the queue to the translations an agent or an AI model co-authored
+   * (`agent`), or to those of them the caller directed (`mine`).
+   */
+  coauthored?: "agent" | "mine";
 }
 
 // ---------------------------------------------------------------------------
@@ -2950,7 +2975,7 @@ export interface ContextScanApproveRequest {
    * axes the workspace declares no content on, with a 409.
    */
   at?: Record<string, string>;
-  profile: VoiceProfile;
+  profile: CreateVoiceProfileRequest;
   terms?: ContextScanApprovedTerm[];
   /** Locale approved terms are created in when a term does not name its own. */
   locale?: string;
@@ -2968,6 +2993,8 @@ export interface ContextScanApproveResult {
   concepts_created: number;
   concepts_existing: number;
   concept_ids: string[];
+  /** The project the approval created, when the workspace held none. */
+  project_created?: { id: string; name: string };
 }
 
 /** Result of the stateless draft check (live tester). */

@@ -2,6 +2,7 @@ package admission
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/partjoin"
+	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -41,7 +43,7 @@ type Entry struct {
 // refuses the mark on any other operation, and a reader judges any other
 // operation by its judgement alone.
 func SystemWrite(e Entry) bool {
-	if e.PushedBy != platstore.ServerPusher() || e.Writer != Writer || !platstore.SystemOpKind(e.Op.Kind) {
+	if e.PushedBy != platstore.ServerPusher() || e.Writer != Writer || !platstore.SystemOp(e.Op) {
 		return false
 	}
 	if e.Op.Kind == workspace.OpGateVerdict {
@@ -50,20 +52,89 @@ func SystemWrite(e Entry) bool {
 	return true
 }
 
+// ScanWork reads, for each concept in ids, whether the log shows a write
+// touching it (touched: a put or a removal) and whether the context scan alone
+// wrote it (scan: a system write put it, and no other write put or removed
+// it). A concept a person wrote, or one carrying the scan's proposer property
+// in a write that is not a system write, is touched and is not the scan's.
+func ScanWork(ctx context.Context, r projector.LogReader, entries []Entry, ids map[string]bool) (scan, touched map[string]bool, err error) {
+	bySystem, byOther := map[string]bool{}, map[string]bool{}
+	touched = map[string]bool{}
+	for _, e := range entries {
+		if e.Op.Kind != projector.KindTerms {
+			continue
+		}
+		change, err := projector.TermsChangeOf(ctx, r, e.Op)
+		if err != nil {
+			return nil, nil, fmt.Errorf("admission: read terms write %s: %w", e.Op.ID, err)
+		}
+		system := SystemWrite(e)
+		for _, c := range change.PutConcepts {
+			if !ids[c.ID] {
+				continue
+			}
+			touched[c.ID] = true
+			if system {
+				bySystem[c.ID] = true
+			} else {
+				byOther[c.ID] = true
+			}
+		}
+		for _, id := range change.DeleteConcepts {
+			if ids[id] {
+				touched[id], byOther[id] = true, true
+			}
+		}
+	}
+	scan = map[string]bool{}
+	for id := range bySystem {
+		scan[id] = !byOther[id]
+	}
+	return scan, touched, nil
+}
+
+// ScanWrote reports whether the context scan alone wrote a concept in a
+// project's log (ScanWork). A concept no write touched is not the scan's.
+func ScanWrote(ctx context.Context, r ObjectReader, projectID string, key workspace.ProjectKey, conceptID string) (bool, error) {
+	entries, err := ReadProjectLog(ctx, r, projectID, key)
+	if err != nil {
+		return false, err
+	}
+	scan, _, err := ScanWork(ctx, ObjectBlobs{R: r, ProjectID: projectID}, entries, map[string]bool{conceptID: true})
+	if err != nil {
+		return false, err
+	}
+	return scan[conceptID], nil
+}
+
+// ObjectBlobs reads the blobs a project's operations name from its context
+// objects (projector.LogReader). It selects nothing.
+type ObjectBlobs struct {
+	R         ObjectReader
+	ProjectID string
+}
+
+// Select implements projector.LogReader.
+func (ObjectBlobs) Select(context.Context, workspace.OpQuery) ([]workspace.Op, error) {
+	return nil, nil
+}
+
+// Blob implements projector.LogReader.
+func (b ObjectBlobs) Blob(ctx context.Context, digest string) ([]byte, error) {
+	obj, err := b.R.GetContextObject(ctx, b.ProjectID, workspace.BlobObjectName(digest))
+	if errors.Is(err, platstore.ErrNoContextObject) {
+		return nil, fmt.Errorf("%w: %s", workspace.ErrNoBlob, digest)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return obj.Data, nil
+}
+
 // ObjectReader reads a project's context objects.
 type ObjectReader interface {
 	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
 	GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error)
-}
-
-// segmentCache holds decoded segments by project, key and name. A segment is
-// never replaced, so a name read once is never read again.
-var segmentCache sync.Map
-
-type cachedSegment struct {
-	ops      []workspace.Op
-	pushedBy platstore.Pusher
-	pushedAt int64
 }
 
 // ReadProjectLog reads a project's log: each operation once, as the copy the
@@ -75,48 +146,31 @@ func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key w
 	if err != nil {
 		return nil, err
 	}
-	type seg struct {
-		name string
-		cachedSegment
+	// The segments are decoded once for every reader of the log
+	// (platstore.LogSegments).
+	segs, err := platstore.LogSegments.Segments(ctx, r, projectID, key, names)
+	if err != nil {
+		return nil, err
 	}
-	segs := make([]seg, 0, len(names))
-	for _, name := range names {
-		ck := partjoin.NUL(projectID, string(key), name)
-		if v, ok := segmentCache.Load(ck); ok {
-			segs = append(segs, seg{name, v.(cachedSegment)})
-			continue
-		}
-		obj, err := r.GetContextObject(ctx, projectID, name)
-		if err != nil {
-			return nil, err
-		}
-		ops, err := workspace.DecodeSegment(obj.Data, key)
-		if err != nil {
-			return nil, fmt.Errorf("admission: segment %s: %w", name, err)
-		}
-		c := cachedSegment{ops: ops, pushedBy: obj.PushedBy, pushedAt: obj.PushedAt.UnixNano()}
-		segmentCache.Store(ck, c)
-		segs = append(segs, seg{name, c})
-	}
-	slices.SortFunc(segs, func(a, b seg) int {
-		if a.pushedAt != b.pushedAt {
-			if a.pushedAt < b.pushedAt {
+	slices.SortFunc(segs, func(a, b *platstore.LogSegment) int {
+		if a.PushedAt != b.PushedAt {
+			if a.PushedAt < b.PushedAt {
 				return -1
 			}
 			return 1
 		}
-		return strings.Compare(a.name, b.name)
+		return strings.Compare(a.Name, b.Name)
 	})
 	seen := map[string]bool{}
 	var out []Entry
 	for _, s := range segs {
-		writer := workspace.SegmentWriter(s.name)
-		for _, op := range s.ops {
+		writer := workspace.SegmentWriter(s.Name)
+		for _, op := range s.Ops {
 			if seen[op.ID] {
 				continue
 			}
 			seen[op.ID] = true
-			out = append(out, Entry{Op: op, Segment: s.name, Writer: writer, PushedBy: s.pushedBy, AcceptedAt: s.pushedAt, Accepted: int64(len(out) + 1)})
+			out = append(out, Entry{Op: op, Segment: s.Name, Writer: writer, PushedBy: s.PushedBy, AcceptedAt: s.PushedAt, Accepted: int64(len(out) + 1)})
 		}
 	}
 	return out, nil

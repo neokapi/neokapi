@@ -129,43 +129,10 @@ func (l *Log) RecordTerms(ctx context.Context, tx storage.Runner, store *sqlterm
 	if l.WorkspaceID == "" {
 		return errors.New("termslog: the recorder names no workspace")
 	}
-	projected, err := l.Projected(ctx, store)
-	if err != nil {
+	if _, err := l.admitWrite(ctx, tx, w); err != nil {
 		return err
-	}
-	if _, err := l.admitWrite(ctx, tx, w, !projected); err != nil {
-		return err
-	}
-	if !projected {
-		return nil
 	}
 	return l.Materialize(ctx, tx, store)
-}
-
-// Projected implements sqlterms.Recorder: the workspace's terms rows are what
-// its projects' logs fold to once every project of the workspace has a log. A
-// project no push has bound holds none, so the terms that apply in it would
-// have nowhere to live; until each is bound, the store writes its rows
-// directly and records each write in the logs it can reach.
-func (l *Log) Projected(ctx context.Context, store *sqlterms.PostgresStore) (bool, error) {
-	return l.allBound(ctx, store.Runner())
-}
-
-// allBound reports whether the workspace has projects and each has a log.
-func (l *Log) allBound(ctx context.Context, q storage.Runner) (bool, error) {
-	projects, err := bstore.LedgerReadsAt(l.runner(q)).WorkspaceProjects(ctx, l.WorkspaceID)
-	if err != nil {
-		return false, err
-	}
-	if len(projects) == 0 {
-		return false, nil
-	}
-	for _, p := range projects {
-		if p.Key == "" {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 // Materialize brings the workspace's terms rows to what the admitted, judged
@@ -218,14 +185,9 @@ func (l *Log) Materialize(ctx context.Context, tx storage.Runner, store *sqlterm
 }
 
 // MaterializeStore is Materialize under the workspace's terms lock, on the
-// transaction store is bound to or one of its own. A workspace whose rows are
-// not yet folded from the logs (Projected) is left as it is.
+// transaction store is bound to or one of its own.
 func (l *Log) MaterializeStore(ctx context.Context, store *sqlterms.PostgresStore) error {
 	return store.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
-		projected, err := l.Projected(ctx, bound)
-		if err != nil || !projected {
-			return err
-		}
 		return l.Materialize(ctx, bound.Runner(), bound)
 	})
 }

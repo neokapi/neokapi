@@ -156,10 +156,10 @@ export type {
   ReadRequest,
 } from "@neokapi/contract-types";
 
-/** Who sends a change set: a person or an agent (core/change.Actor). */
+/** Who sends a change set: a person, an agent or a tool (core/change.Actor). */
 export interface ChangeActor {
-  kind: "person" | "agent";
-  /** The agent's or the person's name, for the record. */
+  kind: "person" | "agent" | "tool";
+  /** The sender's name, for the record. */
   name?: string;
   /** The session that groups one agent run. */
   session?: string;

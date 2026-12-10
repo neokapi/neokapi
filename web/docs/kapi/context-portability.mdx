@@ -254,7 +254,7 @@ When a checkout contains context files and its project has no context yet,
 commands that open the project print a notice to standard error:
 
 ```
-note: this project carries context files (.kapi/memory/memory.json, .kapi/terms.json) and its store holds no context yet. They are read by `kapi store import`, and until then nothing in them is in force
+note: this project has context files (.kapi/memory/memory.json, .kapi/terms.json) that are not imported into its store yet. Nothing in them applies until `kapi store import` imports them
 ```
 
 `kapi check` lists the same line as a configuration warning, which never

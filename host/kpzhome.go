@@ -40,6 +40,11 @@ const kpzLogKey workspace.ProjectKey = "kpz"
 func kpzLogDir(cacheDir string) string { return filepath.Join(cacheDir, "log") }
 
 // kpzLog is the log of one KPZ's working cache, and the projector over it.
+// It holds whole-document writes alone (workhome.DocLog), which govern no
+// content, and it stays in the cache: no pack, export or sync carries it.
+// So it opens on the workspace itself rather than through admission
+// (AdmittedLog), and each write records the actor of its change set in the
+// edit it appends.
 type kpzLog struct {
 	ws *workspace.Workspace
 	p  *projector.Projector

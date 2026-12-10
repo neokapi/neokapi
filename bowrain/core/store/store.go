@@ -157,6 +157,12 @@ type BlockStore interface {
 	// the counts describe the whole matching set, and so is Status, which is
 	// the histogram the call reports.
 	CountBlocks(ctx context.Context, query BlockQuery) (BlockCounts, error)
+	// CountBlocksEach counts, for each word list, the blocks of a query whose
+	// source text contains one of its words, matched as TextAny matches, in
+	// one aggregate: the count at i is the Total CountBlocks would answer with
+	// TextAny set to words[i]. The query's own TextAny is ignored. An empty
+	// list counts zero.
+	CountBlocksEach(ctx context.Context, query BlockQuery, words [][]string) ([]int, error)
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// CountItemBlocks answers each item's block count and the source words
 	// of its translatable blocks, keyed by item name, in one aggregate. It
@@ -280,6 +286,14 @@ type PushApplier interface {
 	// the block history row this push wrote for it. It returns how many writes
 	// it recorded.
 	RecordEditionWrites(ctx context.Context, projectID, stream, author string, writes []venue.EditionWrite) (int, error)
+	// RecordDirector names member as answering for every translation this
+	// push brought in that no person is recorded writing by hand: the block
+	// history rows the push wrote for a new translation revision. A revision
+	// the venue already held writes no row, so it keeps the attribution it
+	// has. Separation of duties then judges member as its author
+	// (TargetAuthorStore), whatever the push declared about how it was
+	// written. It returns how many rows it named.
+	RecordDirector(ctx context.Context, projectID, stream, member string) (int, error)
 	GetItem(ctx context.Context, projectID, stream, itemName string) (*Item, error)
 	GetCollectionByName(ctx context.Context, projectID, name, stream string) (*Collection, error)
 	GetDefaultCollection(ctx context.Context, projectID string) (*Collection, error)
@@ -301,11 +315,9 @@ type PushApplier interface {
 	// a push carries the ledger objects the venue does not hold, and storing
 	// them is part of the same transition as the content: a ledger that
 	// outlived a failed push would record decisions about content that never
-	// landed. PutContextObjects returns how many objects the project did not
-	// hold, and refuses a name held with other bytes with a
-	// *ContextObjectExistsError. BindContextKey binds an unbound project and
-	// returns the key it is bound to after the call.
-	PutContextObjects(ctx context.Context, projectID string, pushedBy Pusher, batch []ContextObject) (int, error)
+	// landed. Admission stores them, on the transaction ContextTx answers.
+	// BindContextKey binds an unbound project and returns the key it is bound
+	// to after the call.
 	BindContextKey(ctx context.Context, projectID, key string) (string, error)
 	// ContextTx is the push's transaction as a context transaction, which
 	// admission appends the ledger through.

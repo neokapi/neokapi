@@ -32,6 +32,25 @@ type markersCheckout struct {
 	db *projectdb.DB
 }
 
+// serverProjectKey reads the context key the server bound a new project to
+// when it created and settled it; a checkout of the project uses that key.
+func serverProjectKey(t *testing.T, remote workspace.Remote) workspace.ProjectKey {
+	t.Helper()
+	ctx := t.Context()
+	segs, err := remote.List(ctx, workspace.RemoteLogDir)
+	require.NoError(t, err)
+	require.NotEmpty(t, segs, "the server settles a new project")
+	data, err := remote.Get(ctx, segs[0])
+	require.NoError(t, err)
+	line, _, _ := bytes.Cut(data, []byte("\n"))
+	var head struct {
+		Project workspace.ProjectKey `json:"project"`
+	}
+	require.NoError(t, json.Unmarshal(line, &head))
+	require.NotEmpty(t, head.Project)
+	return head.Project
+}
+
 func openMarkersCheckout(t *testing.T, key workspace.ProjectKey) markersCheckout {
 	t.Helper()
 	ctx := t.Context()
@@ -77,26 +96,13 @@ func TestContextMarkersE2E(t *testing.T) {
 		require.NoError(t, err)
 		return r
 	}
-	// The server binds the project's context key when it creates the project
-	// and settles it; a checkout of the project uses that key.
-	segs, err := newRemote().List(ctx, workspace.RemoteLogDir)
-	require.NoError(t, err)
-	require.NotEmpty(t, segs, "the server settles a new project")
-	data, err := newRemote().Get(ctx, segs[0])
-	require.NoError(t, err)
-	line, _, _ := bytes.Cut(data, []byte("\n"))
-	var head struct {
-		Project workspace.ProjectKey `json:"project"`
-	}
-	require.NoError(t, json.Unmarshal(line, &head))
-	require.NotEmpty(t, head.Project)
-	key := head.Project
+	key := serverProjectKey(t, newRemote())
 
 	first := openMarkersCheckout(t, key)
 	require.NoError(t, first.p.Terms().AddConcept(ctx, terms.Concept{
 		ID: "c-berth", Terms: []terms.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}},
 	}))
-	_, err = first.sync(newRemote(), key).Push(ctx)
+	_, err := first.sync(newRemote(), key).Push(ctx)
 	require.NoError(t, err)
 
 	remote := newRemote()

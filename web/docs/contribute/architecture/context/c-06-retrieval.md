@@ -243,9 +243,10 @@ lists are the layers a run walked. A block resolves through its file until
 block-level points exist (#4053). The constraints aspect lists every recipe
 key that sets a length or modality constraint at the point, coarsest first,
 and the constraint they layer to: no single layer wins, because each finer key
-overrides only the fields it sets. Span rules (#4055) are listed with the
-status `not_built` and the issue that builds them, so a reader sees the aspect
-exists and is not yet resolved.
+overrides only the fields it sets. Span rules are the `keep_span`
+constraints of the voice profile that governs, so their aspect walks the
+voice's layers. Its note names that profile; the answer does not read the
+profile, so it names no binding of its own.
 
 The decision context folds each input of the governance fingerprint as of the
 decision's instant: the point, with every profile's window applied at that

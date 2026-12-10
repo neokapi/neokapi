@@ -31,6 +31,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -470,6 +471,14 @@ func (r *Reader) parseBlock(ctx context.Context, ch chan<- model.PartResult, dec
 	// signal); other free <label> subclasses ride on the role for now.
 	if elem == "code" && labelVal != "" && labelVal != "undefined" {
 		block.SetCodeLanguage(labelVal)
+	}
+	// A <code> block's text is code: a code role span over all of it, so a
+	// keep_span rule for code keeps it as written. DocLang v0.6 has no inline
+	// language or code markup, so this is the only span fact it carries.
+	if elem == "code" {
+		if n := utf8.RuneCountInString(model.RunsText(runs)); n > 0 {
+			block.MarkSpanRole(model.RangeAnchor(runs, 0, n), model.SpanRoleCode)
+		}
 	}
 	// A <value class="fillable"> is an editable form field (vs read_only).
 	if role == model.RoleValue && attrValue(start, "class") == "fillable" {

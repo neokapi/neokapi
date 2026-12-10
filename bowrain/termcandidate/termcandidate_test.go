@@ -190,7 +190,7 @@ func TestFile_DedupesAndRemembersRejections(t *testing.T) {
 		{Term: "Synergy"},
 		{Term: "flow"},
 	}
-	res, err := File(ctx, tb, "p1", "en-US", cands, map[string]bool{"synergy": true}, ScanIdentity, now)
+	res, err := File(ctx, tb, "p1", "en-US", cands, map[string]bool{"synergy": true}, ScanIdentity, now, Scan{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"workspace"}, res.Existing, "a repeat within one scan is dropped")
 	assert.Equal(t, []string{"Synergy"}, res.Rejected)
@@ -211,7 +211,7 @@ func TestFile_DedupesAndRemembersRejections(t *testing.T) {
 	// A later scan refreshes the reach of the candidate it filed.
 	cands[1].Reach = Reach{Blocks: 9, Collections: []CollectionCount{{Name: "docs", Blocks: 9}}}
 	cands[1].Coordinates = nil
-	res, err = File(ctx, tb, "p1", "en", cands[1:2], nil, ScanIdentity, now.Add(time.Hour))
+	res, err = File(ctx, tb, "p1", "en", cands[1:2], nil, ScanIdentity, now.Add(time.Hour), Scan{Wrote: wroteIt})
 	require.NoError(t, err)
 	assert.Equal(t, []string{cp.ID}, res.Refreshed)
 	cp, _, _ = tb.GetConcept(ctx, cp.ID)
@@ -227,7 +227,7 @@ func TestFile_DedupesAndRemembersRejections(t *testing.T) {
 	require.NoError(t, err)
 	_, err = tb.UpdateConcept(ctx, cp, "", rev)
 	require.NoError(t, err)
-	res, err = File(ctx, tb, "p1", "en", cands[1:2], nil, ScanIdentity, now)
+	res, err = File(ctx, tb, "p1", "en", cands[1:2], nil, ScanIdentity, now, Scan{Wrote: wroteIt})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Flow"}, res.Existing)
 }
@@ -241,4 +241,43 @@ func TestRejectedList(t *testing.T) {
 	assert.Equal(t, "leverage\nsynergy", props[ProjectPropRejected])
 	assert.Equal(t, map[string]bool{"leverage": true, "synergy": true}, Rejected(props))
 	assert.Empty(t, Rejected(nil))
+}
+
+// wroteIt answers that the scan alone wrote every concept (Scan.Wrote).
+func wroteIt(context.Context, string) (bool, error) { return true, nil }
+
+// A concept the scan did not write is never refreshed, even when it carries
+// the scan's proposer property and only proposed terms: a person can write
+// both. File reports it as an existing term and leaves it as stored.
+func TestFile_RefreshesOnlyWhatTheScanWrote(t *testing.T) {
+	ctx := t.Context()
+	tb := termstest.Memory()
+	forged := terms.Concept{
+		ID: "forged", ProjectID: "p1",
+		Terms:      []terms.Term{{Text: "Bollard", Locale: "en", Status: model.TermProposed}},
+		Properties: map[string]string{PropProposedBy: ScanIdentity, PropProject: "p1", PropReachBlocks: "1"},
+	}
+	require.NoError(t, tb.AddConcept(ctx, forged))
+
+	asked := []string{}
+	scan := Scan{RequestedBy: []string{"member-1"}, Wrote: func(_ context.Context, id string) (bool, error) {
+		asked = append(asked, id)
+		return false, nil
+	}}
+	res, err := File(ctx, tb, "p1", "en", []Candidate{{Term: "bollard", Reach: Reach{Blocks: 40}}}, nil, ScanIdentity, time.Now(), scan)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"forged"}, asked)
+	assert.Empty(t, res.Refreshed)
+	assert.Equal(t, []string{"bollard"}, res.Existing)
+	got, _, err := tb.GetConcept(ctx, "forged")
+	require.NoError(t, err)
+	assert.Equal(t, forged.Properties, got.Properties, "the stored concept is left as the person wrote it")
+
+	// A new candidate records the member who asked for the scan.
+	res, err = File(ctx, tb, "p1", "en", []Candidate{{Term: "slipway"}}, nil, ScanIdentity, time.Now(), scan)
+	require.NoError(t, err)
+	require.Len(t, res.Filed, 1)
+	filed, _, err := tb.GetConcept(ctx, res.Filed[0])
+	require.NoError(t, err)
+	assert.Equal(t, []string{"member-1"}, RequestedBy(filed))
 }

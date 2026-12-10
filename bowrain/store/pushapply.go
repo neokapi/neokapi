@@ -195,12 +195,6 @@ func (a pushApply) GetDefaultCollection(ctx context.Context, projectID string) (
 	return a.s.scanCollectionPg(row)
 }
 
-// PutContextObjects writes a push's context ledger objects on the push's
-// transaction and returns how many the project did not hold.
-func (a pushApply) PutContextObjects(ctx context.Context, projectID string, pushedBy platstore.Pusher, batch []platstore.ContextObject) (int, error) {
-	return putContextObjectsTx(ctx, a.tx, projectID, pushedBy, batch)
-}
-
 // ContextTx implements platstore.PushApplier.
 func (a pushApply) ContextTx() platstore.ContextTx { return ContextTxOn(a.tx) }
 

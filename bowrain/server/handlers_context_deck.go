@@ -13,7 +13,9 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -22,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
+	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
@@ -35,20 +38,22 @@ const (
 
 // Codes a context deck decision is refused with.
 const (
-	deckCodeStale         = "stale"
-	deckCodeUpdateApp     = "update_app"
-	deckCodeNotPending    = "not_pending"
-	deckCodeNotOffered    = "action_not_offered"
-	deckCodeRetireHeld    = "retire_needs_approval"
-	deckCodeEditHeld      = "edit_needs_approval"
-	deckCodeNoContextKey  = "no_context_key"
-	deckModePending       = "pending"
-	deckOutcomeAttested   = "attested"
-	deckOutcomeKept       = "kept"
-	deckOutcomeDropped    = "dropped"
-	deckOutcomeProposed   = "proposed"
-	deckOutcomeSuggested  = "suggested"
-	deckRetireOriginStart = "context-deck/retire/"
+	deckCodeStale        = "stale"
+	deckCodeUpdateApp    = "update_app"
+	deckCodeNotPending   = "not_pending"
+	deckCodeNotOffered   = "action_not_offered"
+	deckCodeRetireHeld   = "retire_needs_approval"
+	deckCodeEditHeld     = "edit_needs_approval"
+	deckCodeNoContextKey = "no_context_key"
+	deckModePending      = "pending"
+	deckOutcomeAttested  = "attested"
+	// deckOutcomeSelfReviewed is a self-review: the card moved to a peer.
+	deckOutcomeSelfReviewed = "self_reviewed"
+	deckOutcomeKept         = "kept"
+	deckOutcomeDropped      = "dropped"
+	deckOutcomeProposed     = "proposed"
+	deckOutcomeSuggested    = "suggested"
+	deckRetireOriginStart   = "context-deck/retire/"
 )
 
 func (s *Server) registerContextDeckRoutes(g *echo.Group) {
@@ -102,7 +107,12 @@ type contextDeckDecideResponse struct {
 }
 
 // contextDeckSource reads what the deck of a project is dealt from.
-func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, project *platstore.Project, userID string) (deckSource, error) {
+//
+// It is traced as the span the log's reading nests in: fetching its segments,
+// merging them, and the records and entries read from the merge.
+func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, project *platstore.Project, userID string) (_ deckSource, err error) {
+	ctx, span := coreobserve.Start(ctx, "context.log", "context log: read")
+	defer func() { span.End(err) }()
 	src := deckSource{wsID: wsID, wsSlug: wsSlug, project: project}
 	cos, ok := s.contextObjects()
 	if !ok {
@@ -123,6 +133,15 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 	if src.records, err = ledger.Records(ctx, contextop.Filter{}); err != nil {
 		return src, err
 	}
+	// Who pushed each operation, as the server stamped the copy it accepted
+	// first. A later copy in another segment takes no credit.
+	if src.log, err = admission.ReadProjectLog(ctx, cos, project.ID, src.key); err != nil {
+		return src, err
+	}
+	src.pushers = make(map[string]platstore.Pusher, len(src.log))
+	for _, e := range src.log {
+		src.pushers[e.Op.ID] = e.PushedBy
+	}
 	return src, nil
 }
 
@@ -139,7 +158,25 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 		reach:     member.Reach,
 		solo:      s.soleReviewer(ctx, wsID, member.UserID),
 		languages: languages,
+		sod:       s.reviewerSoD(ctx, wsID),
 	}
+}
+
+// reviewerSoD is the workspace's separation-of-duties policy as a deal
+// judges by it. A policy the store cannot read is block, never off, so a
+// keep the policy would hold back is not offered.
+func (s *Server) reviewerSoD(ctx context.Context, wsID string) platauth.SoDMode {
+	if s.AuthStore == nil {
+		return platauth.SoDOff
+	}
+	mode, err := s.AuthStore.GetSoDMode(ctx, wsID)
+	if err != nil {
+		return platauth.SoDBlock
+	}
+	if mode == "" {
+		return platauth.SoDOff
+	}
+	return mode
 }
 
 // deckRequest reads the project, the reviewer and the deck source of a deck
@@ -162,7 +199,9 @@ func (s *Server) deckRequest(c *echo.Context) (deckSource, deckReviewer, error) 
 // HandleContextDeck answers GET /:ws/:id/context/deck: the project's context
 // items no attestation covers at their current revision, as cards in deck
 // order, with their counts by kind. ?mode=pending is the one mode; ?kind=
-// narrows to one card kind; ?cursor= and ?limit= page it.
+// narrows to one card kind; ?coauthored=agent narrows to the cards an agent
+// or a tool co-authored, and ?coauthored=mine to those the reader directed;
+// ?cursor= and ?limit= page it.
 func (s *Server) HandleContextDeck(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -187,6 +226,10 @@ func (s *Server) HandleContextDeck(c *echo.Context) error {
 	out := contextDeckResponse{Mode: deckModePending, Bound: src.key != "", Counts: countDeck(cards)}
 	if kind := c.QueryParam("kind"); kind != "" {
 		cards = slices.DeleteFunc(cards, func(card contextDeckCard) bool { return card.Kind != kind })
+	}
+	cards, ok := coAuthoredFilter(cards, c.QueryParam("coauthored"))
+	if !ok {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", c.QueryParam("coauthored"))})
 	}
 	limit, _ := strconv.Atoi(c.QueryParam("limit"))
 	if limit <= 0 {
@@ -247,7 +290,7 @@ func (s *Server) HandleContextDeckOrigin(c *echo.Context) error {
 	if len(cards) > 0 {
 		out.Origin = cards[0].Origin
 	} else {
-		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), map[string]string{}) {
+		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), src.pushers, map[string]string{}) {
 			if o.ID == op {
 				out.Origin = o
 			}
@@ -366,6 +409,13 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "this card's wording cannot be edited", Code: deckCodeNotOffered})
 	}
 
+	if req.Action == deckActionKeep && card.Basis == contextop.BasisSelfReview && card.decides {
+		// A self-review is a person's: a tool or a claim the member's token
+		// runs keeps as it keeps any card, as a suggestion (deckPlan).
+		if m := s.ledgerMemberOf(c); m.Tool == "" && m.Claim == "" {
+			return s.selfReviewCard(c, src, rv, card, req)
+		}
+	}
 	if card.Kind == deckKindTermTranslation {
 		return s.decideTermTranslation(c, src, rv, cards, card, req)
 	}
@@ -435,8 +485,77 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	if outcome == deckOutcomeKept && keepEdits(plan) && card.decides {
 		s.attestEdited(c, st, card, req.Note)
 	}
+	if req.Action == deckActionKeep {
+		s.recordSelfReview(c, src, rv, card)
+	}
 	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
 }
+
+// recordSelfReview records, under every separation-of-duties policy, a keep
+// by the member who directed the agent or tool work it keeps. The keep is
+// allowed, and the event keeps it visible: co-authorship is the pushing
+// client's declaration, so the audit log is where a self-review of it is
+// traced.
+func (s *Server) recordSelfReview(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard) {
+	if !card.selfReview {
+		return
+	}
+	s.emitAudit(c, auditEvent{
+		Type:         platev.EventType(eventContextSelfReview),
+		ProjectID:    src.project.ID,
+		ResourceType: "context_item",
+		ResourceID:   string(card.Item.Kind) + ":" + card.Item.ID,
+		Effect:       "allow",
+		Data: map[string]string{
+			"actor": rv.userID, "item_kind": string(card.Item.Kind), "item": card.Item.ID,
+			"revision": card.Revision, "basis": string(card.Basis), "mode": string(rv.sod),
+			"author": card.Author.Name, "author_kind": card.Author.Kind,
+		},
+	})
+}
+
+// selfReviewCard records the keep of the member who directed the work on the
+// card where a peer decides it: an attestation on the self-review basis,
+// which puts nothing in force, keeps no suggestion and covers no revision.
+// The card moves to a peer, who sees who self-reviewed it.
+func (s *Server) selfReviewCard(c *echo.Context, src deckSource, rv deckReviewer, card contextDeckCard, req contextDeckDecideRequest) error {
+	st := &decideState{
+		project: src.project,
+		key:     src.key,
+		member:  s.ledgerMemberOf(c),
+		reader:  contextop.Actor{Kind: contextop.ActorPerson, Name: rv.name},
+		byID:    map[string]contextop.Record{},
+	}
+	attest := contextop.Record{
+		Project: src.key,
+		Actor:   st.reader,
+		Kind:    contextop.KindAttest,
+		Note:    req.Note,
+		Attest: &contextop.Attestation{
+			Item: card.Item, Revision: card.Revision, Verdict: contextop.VerdictKeep, Basis: contextop.BasisSelfReview,
+		},
+	}
+	if card.Item.Kind == contextop.ItemOp {
+		attest.Target = card.Item.ID
+	}
+	recorded, err := s.recordPlan(c.Request().Context(), st, []contextop.Record{attest})
+	if err != nil {
+		if errors.Is(err, ErrOutsideReach) {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
+		}
+		if errors.Is(err, contextop.ErrRefused) {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+		}
+		return serverErr(c, err)
+	}
+	s.emitDecidedContext(c, st, card.Item.ID, recorded)
+	s.recordSelfReview(c, src, rv, card)
+	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: deckOutcomeSelfReviewed})
+}
+
+// eventContextSelfReview is the audit event of a self-review
+// (recordSelfReview).
+const eventContextSelfReview = "context.self_review"
 
 // sodMode is the workspace's separation-of-duties policy: off on a server
 // with no auth store, or for a workspace that stores no mode. A policy the
@@ -867,7 +986,10 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 	if err != nil || src.key == "" {
 		return contextInboxEntry{}, false, err
 	}
-	rv := deckReviewer{userID: userID, name: s.displayName(ctx, userID), perms: perms, reach: reach, solo: s.soleReviewer(ctx, ws.ID, userID)}
+	rv := deckReviewer{
+		userID: userID, name: s.displayName(ctx, userID), perms: perms, reach: reach,
+		solo: s.soleReviewer(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID),
+	}
 	cards, err := s.pendingContext(ctx, src, rv)
 	if err != nil {
 		return contextInboxEntry{}, false, err

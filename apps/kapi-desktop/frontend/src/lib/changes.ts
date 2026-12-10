@@ -198,7 +198,7 @@ export function refusalMessage(res: ChangeResult): string {
   if (first?.error) {
     switch (first.error.code) {
       case "gate_failed":
-        return t("A rule in force fails on this wording: {message}", {
+        return t("This wording fails a project rule: {message}", {
           message: first.error.message,
         });
       default:

@@ -241,6 +241,24 @@ func (e *checkExecution) completed(id, file string, findings int, start time.Tim
 	}
 }
 
+// noted gives the record of the analyzer id last completed on file a
+// reason, when it has none and reason is not empty: a note on what the run
+// left out, such as findings inside words in another language.
+func (e *checkExecution) noted(id, file, reason string) {
+	if e == nil || reason == "" {
+		return
+	}
+	for i := len(e.Analyzers) - 1; i >= 0; i-- {
+		r := &e.Analyzers[i]
+		if r.ID == id && r.File == DisplayName(file) {
+			if r.Reason == "" {
+				r.Reason = reason
+			}
+			return
+		}
+	}
+}
+
 // probed gives an analyzer its canaries through probe and records it as
 // completed. A nil execution records nothing, so it probes nothing: the
 // canaries prove an analyzer to whoever reads the record, and a check that

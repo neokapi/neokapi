@@ -194,27 +194,21 @@ func TestReadModel_AWriteByATranslatorIsASuggestion(t *testing.T) {
 	}
 }
 
-// A workspace with a project no push has bound keeps its rows as written: the
-// terms that apply in that project have no log to live in, so the store writes
-// its rows directly and records each write in the logs it can reach, and
-// nothing folds the rows away.
-func TestReadModel_AnUnboundProjectKeepsTheRowsAsWritten(t *testing.T) {
+// A terms write limited to a project that holds no context key is refused: it
+// reaches no log, so it would take no effect, and the store writes no row of
+// its own. Nothing is written or recorded.
+func TestReadModel_AnUnboundProjectRefusesTheWrite(t *testing.T) {
 	cs, tb := fixture(t)
 	ctx := managerCtx(t)
 	require.NoError(t, cs.CreateProject(ctx, &platstore.Project{
 		ID: "p-web", Name: "web", DefaultSourceLanguage: "en", WorkspaceID: "ws-harbour", Properties: map[string]string{},
 	}))
-	rec := tb.RecorderOf().(*termslog.Log)
-	projected, err := rec.Projected(ctx, tb)
-	require.NoError(t, err)
-	assert.False(t, projected)
 
 	limited := concept("c-web", "web")
 	termscope.Limit(&limited, "p-web")
-	require.NoError(t, tb.AddConcept(ctx, limited))
-	require.NoError(t, rec.MaterializeStore(ctx, tb))
+	require.ErrorIs(t, tb.AddConcept(ctx, limited), termslog.ErrNoProject)
 	_, held, err := tb.GetConcept(ctx, "c-web")
 	require.NoError(t, err)
-	assert.True(t, held, "a concept of the unbound project stays")
-	assert.Empty(t, folded(t, cs, "p-a", keyA), "and reaches no bound project's log")
+	assert.False(t, held, "no row is written")
+	assert.Empty(t, folded(t, cs, "p-a", keyA), "and no bound project's log records it")
 }

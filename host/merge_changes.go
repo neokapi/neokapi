@@ -361,7 +361,7 @@ func (a *App) applyReturned(ctx context.Context, svc *change.Service, task merge
 			return nil, fmt.Errorf("merge: %s: the translations of %s kept changing while the merge applied them; run it again", filepath.Base(rf.input), rf.doc)
 		}
 		set.Ops = ops
-		res, err := svc.Apply(ctx, set, mergeChangeActor)
+		res, err := svc.Apply(WithChangeActor(ctx, mergeChangeActor), set, mergeChangeActor)
 		if err != nil {
 			return nil, fmt.Errorf("merge: apply %s: %w", filepath.Base(rf.input), err)
 		}
@@ -640,7 +640,7 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 	if err != nil || len(ops) == 0 {
 		return 0, stale, false, err
 	}
-	res, err := svc.Apply(ctx, change.Set{Gate: change.GateReport, Note: "materialize " + string(locale), Ops: ops}, materializeActor)
+	res, err := svc.Apply(WithChangeActor(ctx, materializeActor), change.Set{Gate: change.GateReport, Note: "materialize " + string(locale), Ops: ops}, materializeActor)
 	if err != nil {
 		return 0, stale, false, err
 	}

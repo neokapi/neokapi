@@ -188,9 +188,41 @@ A **span never takes a point**. Text that ships on its own (a tooltip, a button
 label, an alert) is its own block, and the reader or a recipe selector splits
 it out. A span inside a block carries facts about its words, below.
 
+Recipe selectors and format signals are built. A content item's `blocks:`
+list matches blocks by key glob and by signal (`project.BlockSelector`). A
+signal is a block property a reader or connector records (Android's
+`androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`), and a
+selector's `signals:` match it by glob. Key prefixes and JSON paths are the
+block's key, so `keys:` covers them. A selector's `channels:` place the
+matching blocks at points of their own (`project.BlockPlacements`), each
+resolved as the item's point with the selector's channel before the item's
+(`GovernancePoint.Channel`). A selector's `constraints:` set the slot kind and
+hard limits of its blocks, and a block two selectors match is held to the
+strictest of them (`constraint.AtBlock`). The point's fingerprint folds the
+selectors in. The check holds a placed block to each of its points, names
+the point on every finding, and reports `voice.points-conflict` when the
+points bind different voice profiles.
+
+The producers (translate by an AI or an MT engine, and recycle) draft and
+stamp a placed block under the governance of its point. The host injects
+each placement's voice profile, term rules, constraint and point into the
+step as `placements`, and `profile.PlacedAt` chooses per block: the file's
+own governance for a block no selector places, the placement's for a block
+one places, and for a block at several points the file's own voice and
+point, the strictest of the placements' constraints, and every term rule and
+keep_span rule in force at any of its points. The draft's origin names the
+voice it was drafted under. The staleness
+gate and a recorded decision recompute a block's context through the same
+function, so a draft is judged against the governance it was made under.
+The AI producer packs no batch across two points.
+
 :::note[Decided, not yet built]
-Today the content item is the finest point for a file's values, and every block
-of a file shares it apart from comments. Tracked in #4053.
+Render locations as a point source are not built: no connector reports
+where a string was seen in the running product. A connector that does
+records the location as a block property, and a selector's `signals:` place
+the block by it (#4244). A hosted venue folds one governance fingerprint per
+document or collection and does not yet recompute a placed block's context.
+Tracked in #4251.
 :::
 
 ### Three levels: point, span facts, governance
@@ -259,10 +291,11 @@ verbatim, never translate a product name. A check applies a span's own language
 rules to that span. A quotation inside a paragraph therefore leaves the
 paragraph's point whole.
 
-:::note[Decided, not yet built]
-Language and role overlays and span-kind rules are decided; today an inline
-`lang` survives only as an attribute on a paired code. Tracked in #4055.
-:::
+A span rule is a `keep_span` constraint on the voice profile bound at the
+point ([C-07](c-07-voice-profiles.md#voice-constraints-and-point-constraints)).
+It picks spans by role or by language and resolves with the voice, so its
+scope and exceptions narrow it like any other constraint. A check of a
+translation reports each span the rule picks that the translation changed.
 
 ### What governance binds
 
@@ -298,7 +331,8 @@ The numbers have two sources, with two strengths:
 - **Hard limits** come from the slot, and a text over one fails. The format
   carries them: a block's display maximum length, and `maxwidth` with a
   character `size-unit`. For a format that cannot carry a
-  limit, a content item may state an exact `max_chars` or `max_lines`. A limit
+  limit, a content item may state an exact `max_chars` or `max_lines`, and a
+  selector in its `blocks:` list may state one for the blocks it matches. A limit
   in pixels, points or bytes is not measured. The strictest hard limit wins.
 
 The allowance per language is held in the context store beside the surface

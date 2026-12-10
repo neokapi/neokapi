@@ -22,10 +22,10 @@ import (
 // The context explorer's backend: the three questions the explorer asks at a
 // point, answered for the project a tab has open.
 //
-// Every answer comes from the same resolution the CLI and a run go through —
+// Every answer comes from the same resolution the CLI and a run go through:
 // project.ResolveGovernanceFor for the point, host.ContextSearchSourcesFor for
-// the stores, host.SearchContext for by-content retrieval — so the desktop
-// cannot show a different context from the one a `kapi check` would enforce.
+// the stores, host.SearchContext for by-content retrieval. The desktop
+// therefore cannot show a different context from the one a `kapi check` would enforce.
 //
 // The dimensions are pinned here: a desktop tab holds one project on one
 // stream, so workspace/project/stream never move and the answers carry no
@@ -235,8 +235,8 @@ func contextPoint(
 //
 // A file is the finest declared point, and it is the form the retrieval surface
 // owns: one function assembles the answer, so the desktop cannot report a
-// context the CLI would describe differently. The coarser forms — a collection,
-// a bare project — have no location to resolve and go through ContextGoverns.
+// context the CLI would describe differently. The coarser forms, a collection
+// or a bare project, have no location to resolve and go through ContextGoverns.
 //
 // locale narrows the terms to one language, as `kapi context --locale` does;
 // empty lists every language.
@@ -274,7 +274,7 @@ func (a *App) ContextAt(tabID, relPath, locale string, limit int) (*host.Context
 //
 // The point resolves finest-first exactly as a run resolves it, and a binding
 // skipped because its window had closed is reported in Notes rather than
-// quietly replaced — governance changing on a date has to be visible.
+// quietly replaced. Governance that changes on a date has to be visible.
 //
 // locale narrows the terms to one language: only concepts with a term in it are
 // counted, and each lists its terms in that language and in the project's
@@ -507,7 +507,7 @@ func (a *App) contextItems(
 
 // documentMatches answers whether a stored document sits at or under a path.
 // Both a file and a directory are legitimate points, so a prefix match on a
-// segment boundary is the rule — never a bare string prefix, which would place
+// segment boundary is the rule. A bare string prefix would place
 // `help/billing-old.md` under `help/billing`.
 func documentMatches(document, point string) bool {
 	document = filepath.ToSlash(document)
@@ -519,8 +519,9 @@ func documentMatches(document, point string) bool {
 }
 
 // ContextRelates returns graph relationships for a term, concept or block.
-// Term and concept queries read uses_term edges produced by extraction, so usage
-// counts match the search pane and platform counts from the same extraction.
+// Term and concept queries read uses_term edges, which extraction writes and
+// a read after a terms change rebuilds (host.App.RefreshContextGraph). Usage
+// counts therefore match the search pane and the platform's counts.
 // Block queries return decisions associated with the block's content key.
 func (a *App) ContextRelates(tabID, kind, subject string, limit int) (*ContextRelatesResult, error) {
 	op := a.getOpenProject(tabID)

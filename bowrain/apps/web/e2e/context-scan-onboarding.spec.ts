@@ -198,7 +198,7 @@ test.describe("Context scan onboarding", () => {
 
     // ── 8. Approve: creates the profile + selected terms, then navigates ──
     const created = page.waitForResponse(
-      (r) => r.url().includes("/voice-profiles") && r.request().method() === "POST" && r.ok(),
+      (r) => r.url().includes("/approve") && r.request().method() === "POST" && r.ok(),
     );
     await page.getByTestId("context-scan-approve").click();
     await created;

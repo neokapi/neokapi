@@ -11,6 +11,77 @@ import { Create as $Create } from "@wailsio/runtime";
 import * as surface$0 from "../surface/models.js";
 
 /**
+ * BlockRule is a recipe selector inside a content item: the blocks of the
+ * item's files it matches fill the slot its constraints describe. It is the
+ * block layer of a point's resolution, below the content item.
+ * 
+ * A block matches when its key matches one of Keys, if Keys names any, and
+ * every signal in Signals matches the block's property of that name.
+ */
+export class BlockRule {
+    /**
+     * Creates a new BlockRule instance.
+     * @param {Partial<BlockRule>} [$$source = {}] - The source object to create the BlockRule.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * Keys are globs over a block's key, its name in the file: `*` matches
+             * any run of characters and `?` one character, so `tabs.*` matches
+             * `tabs.home` and `tabs.home.badge`.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["keys"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Signals are globs over block properties a reader or connector records
+             * to say where a string ships, keyed by property name: Android's
+             * `androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`.
+             * A block without the property does not match.
+             * @member
+             * @type {{ [_ in string]?: string } | undefined}
+             */
+            this["signals"] = undefined;
+        }
+        if (!("constraints" in $$source)) {
+            /**
+             * Constraints are the slot kind and hard limits of the matching blocks,
+             * layered over the content item's (Over).
+             * @member
+             * @type {Slot}
+             */
+            this["constraints"] = (new Slot());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BlockRule instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {BlockRule}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType0;
+        const $$createField1_0 = $$createType1;
+        const $$createField2_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("keys" in $$parsedSource) {
+            $$parsedSource["keys"] = $$createField0_0($$parsedSource["keys"]);
+        }
+        if ("signals" in $$parsedSource) {
+            $$parsedSource["signals"] = $$createField1_0($$parsedSource["signals"]);
+        }
+        if ("constraints" in $$parsedSource) {
+            $$parsedSource["constraints"] = $$createField2_0($$parsedSource["constraints"]);
+        }
+        return new BlockRule(/** @type {Partial<BlockRule>} */($$parsedSource));
+    }
+}
+
+/**
  * Constraint is what a slot's text is held to. The zero value constrains
  * nothing.
  * 
@@ -90,6 +161,16 @@ export class Constraint {
              */
             this["surface_profile"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Blocks are the selectors of the content item the point sits in, which
+             * set the slot kind and hard limits of the blocks they match (AtBlock).
+             * A recipe writes them on the item, beside its constraints.
+             * @member
+             * @type {BlockRule[] | undefined}
+             */
+            this["blocks"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -100,14 +181,18 @@ export class Constraint {
      * @returns {Constraint}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType0;
-        const $$createField6_0 = $$createType2;
+        const $$createField2_0 = $$createType3;
+        const $$createField6_0 = $$createType5;
+        const $$createField7_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("allowance" in $$parsedSource) {
             $$parsedSource["allowance"] = $$createField2_0($$parsedSource["allowance"]);
         }
         if ("surface_profile" in $$parsedSource) {
             $$parsedSource["surface_profile"] = $$createField6_0($$parsedSource["surface_profile"]);
+        }
+        if ("blocks" in $$parsedSource) {
+            $$parsedSource["blocks"] = $$createField7_0($$parsedSource["blocks"]);
         }
         return new Constraint(/** @type {Partial<Constraint>} */($$parsedSource));
     }
@@ -185,6 +270,16 @@ export class Guide {
              */
             this["fails"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Measure is how the surface renders text. With a registered
+             * surface.Measurer, MaxLines is held to the lines the text wraps to at
+             * this width and font rather than to its line breaks.
+             * @member
+             * @type {surface$0.Measure | null | undefined}
+             */
+            this["measure"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -195,7 +290,11 @@ export class Guide {
      * @returns {Guide}
      */
     static createFrom($$source = {}) {
+        const $$createField8_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("measure" in $$parsedSource) {
+            $$parsedSource["measure"] = $$createField8_0($$parsedSource["measure"]);
+        }
         return new Guide(/** @type {Partial<Guide>} */($$parsedSource));
     }
 }
@@ -300,7 +399,7 @@ export class Limit {
      * @returns {Limit}
      */
     static createFrom($$source = {}) {
-        const $$createField9_0 = $$createType4;
+        const $$createField9_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("guide" in $$parsedSource) {
             $$parsedSource["guide"] = $$createField9_0($$parsedSource["guide"]);
@@ -315,9 +414,63 @@ export class Limit {
  * @typedef {number} Percent
  */
 
+/**
+ * Slot is what a selector sets on the blocks it matches: the slot kind and
+ * the hard limits. The allowance per language applies to every slot and
+ * lives in the context store.
+ */
+export class Slot {
+    /**
+     * Creates a new Slot instance.
+     * @param {Partial<Slot>} [$$source = {}] - The source object to create the Slot.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["kind"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["max_chars"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["max_lines"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Slot instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {Slot}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Slot(/** @type {Partial<Slot>} */($$parsedSource));
+    }
+}
+
 // Private type creation functions
-const $$createType0 = $Create.Map($Create.Any, $Create.Any);
-const $$createType1 = surface$0.Profile.createFrom;
-const $$createType2 = $Create.Nullable($$createType1);
-const $$createType3 = Guide.createFrom;
-const $$createType4 = $Create.Nullable($$createType3);
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = $Create.Map($Create.Any, $Create.Any);
+const $$createType2 = Slot.createFrom;
+const $$createType3 = $Create.Map($Create.Any, $Create.Any);
+const $$createType4 = surface$0.Profile.createFrom;
+const $$createType5 = $Create.Nullable($$createType4);
+const $$createType6 = BlockRule.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = surface$0.Measure.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);
+const $$createType10 = Guide.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);

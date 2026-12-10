@@ -69,6 +69,13 @@ type ContextImport struct {
 	ProfileVoices []ImportedProfileVoice `json:"profile_voices,omitempty"`
 }
 
+// changed reports whether the import changed the project's context or its
+// recipe: it read a source, or bound a voice.
+func (r ContextImport) changed() bool {
+	return r.Concepts+r.Entries+r.VoiceProfiles+r.VoiceTerms+r.Decisions > 0 ||
+		(r.Voice != nil && r.Voice.Bound != nil) || len(r.ProfileVoices) > 0
+}
+
 // ImportedProfileVoice is one `profiles.<name>.voice` binding an import wrote.
 type ImportedProfileVoice struct {
 	// Recipe is the recipe file the binding is written in, as a reader names it.
@@ -245,10 +252,12 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 		return res, err
 	}
 	res.Dir = reportedPath(layout.Root, from.StateDir)
-	// What was read in is what the rules files state from now on.
+	// What was read in is what the rules files state from now on. An import
+	// that read nothing leaves them as they are.
 	defer func() {
-		if err == nil {
+		if err == nil && res.changed() {
 			a.refreshRulesFilesQuietly(ctx, layout.RecipePath)
+			a.refreshContextGraphQuietly(ctx, layout)
 		}
 	}()
 	// Word rules a voice file carries land in terms in the project's source
@@ -288,6 +297,10 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 		return res, err
 	}
 	stamped := false
+	attributed, err := scribe.attributed(ctx, projectKey)
+	if err != nil {
+		return res, err
+	}
 
 	for _, src := range sources {
 		if !storeHolds(db, src.kind) {
@@ -301,6 +314,13 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 			return res, derr
 		}
 		key := importStampKey(projectKey, checkout, src.rel)
+		if !req.Force && (stamps[key] == digest || last[src.rel] == digest) {
+			// What these bytes put is in the store already. A file read
+			// before imports carried their authorship gets it now, once.
+			if err := scribe.attribute(ctx, from.Root, src, digest, attributed); err != nil {
+				return res, err
+			}
+		}
 		if !req.Force && stamps[key] == digest {
 			res.Unchanged++
 			continue
@@ -317,7 +337,12 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 		if err := req.Shown.expectShown(src.rel, digest); err != nil {
 			return res, err
 		}
-		n, rerr := a.readContextSource(ctx, db, writer, from.Root, src)
+		// The import operation's id is drawn before the file is read, so
+		// the store writes that read it in name the import as their cause
+		// (projector.Origin.Cause). A reader then tells which import
+		// brought an item in from the log, never from timing.
+		cause := scribe.drawID()
+		n, rerr := a.readContextSource(ctx, db, writer, from.Root, src, cause)
 		if rerr != nil {
 			return res, rerr
 		}
@@ -331,7 +356,7 @@ func (a *App) ImportProjectContext(ctx context.Context, projectPath string, req 
 			res.VoiceTerms += n
 		}
 		stamps[key], stamped = digest, true
-		if err := scribe.read(ctx, src, n, digest); err != nil {
+		if err := scribe.read(ctx, from.Root, src, n, digest, cause); err != nil {
 			return res, err
 		}
 	}

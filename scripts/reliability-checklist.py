@@ -604,6 +604,13 @@ FIXTURES = [
         "expect": ["pg-suites-skip-on-pull-requests", "migration-runner-applies-only-higher-versions"],
     },
     {
+        "name": "a new table in a store's migrations",
+        "files": {"bowrain/voice/migrations.go": [
+            "\t\tCREATE TABLE IF NOT EXISTS voice_profile_renames (",
+        ]},
+        "expect": ["schema-change-reaches-existing-databases", "schema-golden-skips-without-its-database"],
+    },
+    {
         "name": "baseline edited in the migration registry",
         "files": {"bowrain/migrations/registry.go": ["\tVersion: 12,"]},
         "expect": ["schema-change-reaches-existing-databases"],
@@ -650,6 +657,36 @@ FIXTURES = [
             '\tg.GET("/pulse/:ws/heatmap", s.handlePulseHeatmap)',
         ]},
         "expect": ["new-route-applies-sibling-access-rules"],
+    },
+    {
+        "name": "a handler writes context objects around admission",
+        "files": {"bowrain/server/handlers_context_import.go": [
+            "\tif err := tx.PutContextObjects(ctx, project.ID, pusher, objects); err != nil {",
+        ]},
+        "expect": ["context-log-writes-go-through-admission"],
+    },
+    {
+        "name": "a test that seeds context objects is not a writer",
+        "files": {"bowrain/server/handlers_context_import_test.go": [
+            "\trequire.NoError(t, cs.PutContextObjects(ctx, pid, platstore.Member(\"u\"), objs))",
+        ]},
+        "expect": [],
+        "reject": ["context-log-writes-go-through-admission"],
+    },
+    {
+        "name": "a ship gate verdict is not a context log write",
+        "files": {"bowrain/server/shipstate.go": [
+            "\tv := store.ShipGateVerdict{Gate: gate}",
+        ]},
+        "expect": [],
+        "reject": ["context-log-writes-go-through-admission"],
+    },
+    {
+        "name": "the context log guard widened",
+        "files": {"bowrain/admission/writers_guard_test.go": [
+            "\tstoreDirs     = []string{\"store\", \"store/sqlitestore\", \"server\"}",
+        ]},
+        "expect": ["context-log-guard-keeps-its-scope"],
     },
     {
         "name": "proxy trust widened",

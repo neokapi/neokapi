@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/mt/tools"
 	"github.com/neokapi/neokapi/core/profile"
@@ -245,4 +246,33 @@ func TestMTTranslateToolMultipleBlocks(t *testing.T) {
 	assert.Equal(t, "translated-2", results[1].Resource.(*model.Block).TargetText(model.LocaleFrench))
 	assert.Equal(t, "translated-3", results[2].Resource.(*model.Block).TargetText(model.LocaleFrench))
 	assert.Equal(t, 3, callCount)
+}
+
+// A block a recipe selector places at a point of its own is stamped under
+// that point's governance; the rest of the file keeps the file's stamp.
+func TestMTTranslateToolStampsAPlacedBlockAtItsPoint(t *testing.T) {
+	mock := newMock("test-mt")
+	mobile := profile.Governance{Profile: &profile.VoiceProfile{ID: "mobile", Name: "Mobile", Version: 2}, Constraints: constraint.Constraint{MaxChars: 10}}
+	own := profile.Governance{Profile: &profile.VoiceProfile{ID: "desktop", Name: "Desktop", Version: 1}}
+	tl := tools.NewMTTranslateTool(mock, tools.MTTranslateConfig{
+		SourceLocale: model.LocaleEnglish,
+		TargetLocale: model.LocaleFrench,
+		Profile:      own.Profile,
+		Placements:   []profile.Placement{{Rules: []constraint.BlockRule{{Signals: map[string]string{"restype": "x-tab"}}}, Governance: mobile}},
+	})
+
+	tab := model.NewBlock("tu1", "Home")
+	tab.Properties["restype"] = "x-tab"
+	body := model.NewBlock("tu2", "Body text")
+	origin := func(b *model.Block) model.Origin {
+		result := processPart(t, tl, &model.Part{Type: model.PartBlock, Resource: b})
+		tgt, ok := result.Resource.(*model.Block).Edition(model.Variant(model.LocaleFrench))
+		require.True(t, ok)
+		return tgt.Origin
+	}
+	tabOrigin, bodyOrigin := origin(tab), origin(body)
+	assert.Equal(t, "mobile", tabOrigin.Profile)
+	assert.Equal(t, profile.StampOf(mobile, string(model.LocaleFrench)).ContextFP, tabOrigin.ContextFingerprint)
+	assert.Equal(t, "desktop", bodyOrigin.Profile)
+	assert.Equal(t, profile.StampOf(own, string(model.LocaleFrench)).ContextFP, bodyOrigin.ContextFingerprint)
 }

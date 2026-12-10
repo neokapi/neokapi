@@ -91,6 +91,15 @@ type deckCard struct {
 	Notes                []deckNote           `json:"notes"`
 	// OwnWork is a translation the caller wrote.
 	OwnWork bool `json:"own_work"`
+	// WrittenBy names the member the block history last records writing the
+	// translation. CoAuthored says an agent or an AI model co-authored it,
+	// as the translation's origin records it, and CoAuthor names that agent
+	// or model when the origin does (git-style: the member is the author,
+	// the agent a co-author). Mine says the caller directed that work.
+	WrittenBy  string `json:"written_by,omitempty"`
+	CoAuthored bool   `json:"co_authored,omitempty"`
+	CoAuthor   string `json:"co_author,omitempty"`
+	Mine       bool   `json:"mine,omitempty"`
 
 	Group  reviewdeck.DeckGroup `json:"group"`
 	Reason string               `json:"reason"`
@@ -118,6 +127,23 @@ type deckCounts struct {
 	// Total is the classified part of Waiting: the cards the deck can deal
 	// now. The unclassified rest is grouped by a later request.
 	Total int `json:"total"`
+	// Agent, Person and Mine count the waiting translations by
+	// co-authorship, with the request's other filters and without its
+	// ?coauthored=, under the names the context deck's counts use.
+	Agent  int `json:"agent"`
+	Person int `json:"person"`
+	Mine   int `json:"mine"`
+}
+
+// coAuthoredCounts counts a review queue by co-authorship, as the context
+// deck's counts do (contextDeckCounts): Agent the translations an agent or
+// an AI model co-authored, Person the rest, Mine the co-authored ones the
+// caller pushed. Total is all of them.
+type coAuthoredCounts struct {
+	Total  int `json:"total"`
+	Agent  int `json:"agent"`
+	Person int `json:"person"`
+	Mine   int `json:"mine"`
 }
 
 type reviewDeckResponse struct {
@@ -177,9 +203,11 @@ func deckRank(g reviewdeck.DeckGroup) int { return slices.Index(reviewdeck.DeckG
 
 // HandleGetReviewDeck answers the review deck for one language.
 //
-// GET /:ws/:id/review-deck/:ref?locale=nb&limit=50&cursor=&group=&collection=&rule=&pinned=
+// GET /:ws/:id/review-deck/:ref?locale=nb&limit=50&cursor=&group=&collection=&rule=&pinned=&coauthored=
 //
 // pinned narrows the deck to a pinned collection's blocks (pinnedScopeOf).
+// coauthored=agent narrows it to the translations an agent or an AI model
+// wrote, and coauthored=mine to those of them the caller pushed.
 func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -245,7 +273,20 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	// one rule (the review plan's exceptions by rule), after classifying the
 	// whole deck.
 	q.Rule = strings.TrimSpace(c.QueryParam("rule"))
+	switch co := c.QueryParam("coauthored"); co {
+	case "":
+	case store.CoAuthoredAgent, store.CoAuthoredMine:
+		q.CoAuthored = co
+		q.DirectedBy, _ = c.Get("user_id").(string)
+	default:
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", co)})
+	}
 	counts, err := countDeckSplit(ctx, decks, q, pi)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	directedBy, _ := c.Get("user_id").(string)
+	co, err := deckCoAuthoredCounts(ctx, decks, q, pi, directedBy)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -271,6 +312,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 		out.Held = &deckHeld{Count: out.Counts.Held, Reason: heldContext}
 	}
 	out.Counts.Total = out.Counts.Waiting - out.Counts.Unclassified
+	out.Counts.Agent, out.Counts.Person, out.Counts.Mine = co.waiting(held, store.CoAuthoredAgent), co.person(held), co.waiting(held, store.CoAuthoredMine)
 	if len(rows) > limit {
 		rows = rows[:limit]
 		last := rows[len(rows)-1]
@@ -459,7 +501,8 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 	}
 	var wrote map[store.TargetRef]string
 	actor, _ := c.Get("user_id").(string)
-	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok && actor != "" {
+	names := map[string]string{}
+	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok {
 		if wrote, err = authors.LastTargetAuthors(ctx, proj.ID, stream, ids, []string{loc}); err != nil {
 			slog.WarnContext(ctx, "review deck: read target authors failed", "project", proj.ID, "error", err)
 		}
@@ -500,6 +543,12 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			Reason:               r.Facts.Reason,
 			ReasonCode:           reviewdeck.DeckReasonOf(r.Facts.Reason),
 		}
+		writer := wrote[store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}]
+		if writer != "" {
+			card.WrittenBy = s.memberAuthor(ctx, writer, names).Name
+		}
+		card.CoAuthor, card.CoAuthored = coAuthorOf(target.Origin)
+		card.Mine = card.CoAuthored && actor != "" && writer == actor
 		card.Notes = s.deckNotes(ctx, b, targetLoc, r.Facts, proj, tb)
 		if pr := freshPreReview(preReviews, sb, targetLoc); pr != nil {
 			card.PreReview = preReviewViewOf(pr)
@@ -623,4 +672,53 @@ func (s *Server) deckTerms(ctx context.Context, ws, projectID string) terms.Term
 		return nil
 	}
 	return tb
+}
+
+// coAuthorOf reports whether an agent or an AI model wrote a translation, as
+// its origin records it, and names it when the origin does. A translation a
+// person, a content memory or a machine translation engine wrote has none.
+func coAuthorOf(o model.Origin) (string, bool) {
+	if o.Kind != model.OriginAgent && o.Kind != model.OriginAI {
+		return "", false
+	}
+	if o.Engine != "" {
+		return o.Engine, true
+	}
+	return o.Tool, true
+}
+
+// deckCoAuthoredSplits holds the deck's split counts with q's filters under
+// each co-authorship value ("" for none).
+type deckCoAuthoredSplits map[string]deckSplit
+
+// deckCoAuthoredCounts counts the deck under each co-authorship value, with
+// q's other filters. Mine is left out without a caller.
+func deckCoAuthoredCounts(ctx context.Context, decks store.ReviewDeckStore, q store.ReviewDeckQuery, pi projectInvolvement, caller string) (deckCoAuthoredSplits, error) {
+	out := deckCoAuthoredSplits{}
+	for _, v := range []string{"", store.CoAuthoredAgent, store.CoAuthoredMine} {
+		if v == store.CoAuthoredMine && caller == "" {
+			continue
+		}
+		q.CoAuthored, q.DirectedBy = v, caller
+		split, err := countDeckSplit(ctx, decks, q, pi)
+		if err != nil {
+			return nil, err
+		}
+		out[v] = split
+	}
+	return out, nil
+}
+
+// waiting is the deck's waiting count under one co-authorship value.
+func (s deckCoAuthoredSplits) waiting(held bool, value string) int {
+	split, ok := s[value]
+	if !ok {
+		return 0
+	}
+	return split.waiting(held).Waiting
+}
+
+// person is the waiting translations no agent or AI model co-authored.
+func (s deckCoAuthoredSplits) person(held bool) int {
+	return s.waiting(held, "") - s.waiting(held, store.CoAuthoredAgent)
 }

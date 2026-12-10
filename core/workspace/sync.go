@@ -119,7 +119,18 @@ type SyncOptions struct {
 	// CheckpointEvery overrides CheckpointEvery; zero keeps it, a negative
 	// value never writes one.
 	CheckpointEvery int
+	// Judge decides which operations pulled from a remote that does not
+	// govern what it holds stand as suggestions. Such a remote carries no
+	// verdict anyone may trust (fromRemote), so the workspace judges what it
+	// merges from one itself and records a verdict naming what Judge demotes
+	// beside it. It reads the log through w, which holds the operations'
+	// blobs by then. A pull from such a remote with no Judge is refused.
+	Judge func(ctx context.Context, w *Workspace, pulled []Op) (demoted []string, err error)
 }
+
+// ErrNoJudge refuses a pull from a remote that does not govern what it holds
+// when the sync has nothing to judge its operations with (SyncOptions.Judge).
+var ErrNoJudge = errors.New("workspace: a pull from a remote that does not govern what it holds needs a judge")
 
 // Sync is one project's link to one remote.
 type Sync struct {
@@ -509,40 +520,43 @@ func (s *Sync) fetch(ctx context.Context, db *storage.DB) ([]string, error) {
 		seen[name] = true
 	}
 	_ = rows.Close()
+	var unseen []string
 	for _, name := range names {
-		if seen[name] {
-			continue
+		if !seen[name] {
+			unseen = append(unseen, name)
 		}
-		data, err := s.remote.Get(ctx, name)
-		if err != nil {
-			return nil, err
-		}
+	}
+	err = GetEach(ctx, s.remote, unseen, func(name string, data []byte) error {
 		if len(data) > MaxBlobSize {
-			return nil, fmt.Errorf("workspace: %s holds %d bytes, over the %d a segment may", name, len(data), MaxBlobSize)
+			return fmt.Errorf("workspace: %s holds %d bytes, over the %d a segment may", name, len(data), MaxBlobSize)
 		}
 		ops, err := DecodeSegment(data, s.key)
 		if err != nil {
-			return nil, fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
+			return fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
 		}
 		ops = s.fromRemote(ops)
 		if err := s.keepUnadmitted(ctx, db, name, ops, admitted); err != nil {
-			return nil, err
+			return err
 		}
 		address, err := s.w.PutBlob(ctx, data)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		pending, err := s.notHeld(ctx, db, ops)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err := s.noteKnown(ctx, db, ops); err != nil {
-			return nil, err
+			return err
 		}
 		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob)
 VALUES (?, ?, ?, ?, ?) ON CONFLICT(remote, name) DO NOTHING`, s.rid, name, pending, boolInt(pending == 0), address); err != nil {
-			return nil, fmt.Errorf("workspace: record %s: %w", name, err)
+			return fmt.Errorf("workspace: record %s: %w", name, err)
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return names, nil
 }
@@ -579,21 +593,20 @@ func (s *Sync) fetchAdmitted(ctx context.Context, db *storage.DB) (func(id strin
 		seen[name] = true
 	}
 	_ = rows.Close()
+	var unseen []string
 	for _, name := range names {
-		if seen[name] || !ValidJudgementName(name) {
-			continue
+		if !seen[name] && ValidJudgementName(name) {
+			unseen = append(unseen, name)
 		}
-		data, err := s.remote.Get(ctx, name)
-		if err != nil {
-			return nil, err
-		}
+	}
+	if err := GetEach(ctx, s.remote, unseen, func(name string, data []byte) error {
 		ids, err := DecodeJudgement(data)
 		if err != nil {
-			return nil, fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
+			return fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
 		}
-		if err := s.noteAdmitted(ctx, db, name, ids); err != nil {
-			return nil, err
-		}
+		return s.noteAdmitted(ctx, db, name, ids)
+	}); err != nil {
+		return nil, err
 	}
 	return func(id string) (bool, error) {
 		var one int
@@ -705,6 +718,67 @@ func (s *Sync) fromRemote(ops []Op) []Op {
 	return out
 }
 
+// judged returns the operations a pull merges from the remote. From a
+// remote that does not govern what it holds, they come with a verdict this
+// workspace records beside them, naming what SyncOptions.Judge demotes, and
+// judged reports that it added one, which the pull does not count as merged.
+// Judge sees every operation whose id the log does not hold, so a judgement
+// made before is never downgraded and nothing the log would record or
+// replace escapes it, whatever its content address. From a governed remote ops come back as they
+// are, with the remote's own verdicts among them.
+func (s *Sync) judged(ctx context.Context, db *storage.DB, ops []Op) ([]Op, bool, error) {
+	if len(ops) == 0 || s.remote.Describe().Governed {
+		return ops, false, nil
+	}
+	if s.opts.Judge == nil {
+		return nil, false, ErrNoJudge
+	}
+	var fresh []Op
+	for _, op := range ops {
+		held, err := s.holdsID(ctx, db, op.ID)
+		if err != nil {
+			return nil, false, err
+		}
+		if !held {
+			fresh = append(fresh, op)
+		}
+	}
+	if len(fresh) == 0 {
+		return ops, false, nil
+	}
+	named, err := s.opts.Judge(ctx, s.w, fresh)
+	if err != nil {
+		return nil, false, fmt.Errorf("workspace: judge what %s holds: %w", s.remote.Describe().Location, err)
+	}
+	judgeable := make(map[string]bool, len(fresh))
+	for _, op := range fresh {
+		judgeable[op.ID] = true
+	}
+	var demoted []string
+	for _, id := range named {
+		if judgeable[id] {
+			demoted = append(demoted, id)
+		}
+	}
+	if len(demoted) == 0 {
+		return ops, false, nil
+	}
+	now := time.Now()
+	verdict, err := GateVerdict(s.key, now, demoted)
+	if err != nil {
+		return nil, false, err
+	}
+	newest, err := s.w.NewestOpID(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, op := range ops {
+		newest = max(newest, op.ID)
+	}
+	verdict.ID = NewOpID(now, newest)
+	return append(slices.Clone(ops), verdict), true, nil
+}
+
 func boolInt(b bool) int {
 	if b {
 		return 1
@@ -735,6 +809,27 @@ WHERE (id = ? OR (? <> '' AND address = ?)) AND (project <> ? OR seq > ? OR kind
 		}
 	}
 	return n, nil
+}
+
+// holdsID reports whether the log holds an operation of the project with
+// exactly this id, since the project's latest removal from the workspace.
+// Unlike notHeld it does not match by content address: an operation under a
+// new id is judged, whatever it says.
+func (s *Sync) holdsID(ctx context.Context, db *storage.DB, id string) (bool, error) {
+	removed, err := removalAt(ctx, db, s.key)
+	if err != nil {
+		return false, err
+	}
+	var one int
+	err = db.QueryRowContext(ctx, `SELECT 1 FROM workspace_ops WHERE id = ? AND (project <> ? OR seq > ? OR kind = ?) LIMIT 1`,
+		id, string(s.key), removed, OpForgetProject).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("workspace: look up %s: %w", id, err)
+	}
+	return true, nil
 }
 
 // noteKnown records that the remote holds these operations.
@@ -794,6 +889,9 @@ func (s *Sync) unapplied(ctx context.Context, db *storage.DB) ([]fetched, error)
 func (s *Sync) Pull(ctx context.Context) (PullReport, error) {
 	var report PullReport
 	report.Remote = s.remote.Describe()
+	if !report.Remote.Governed && s.opts.Judge == nil {
+		return report, ErrNoJudge
+	}
 	db, err := s.w.sync()
 	if err != nil {
 		return report, err
@@ -866,6 +964,10 @@ func (s *Sync) merge(ctx context.Context, db *storage.DB, segs []fetched, report
 	if err := s.fetchBlobs(ctx, ops); err != nil {
 		return err
 	}
+	ops, verdict, err := s.judged(ctx, db, ops)
+	if err != nil {
+		return err
+	}
 	for _, op := range ops {
 		if op.ID < newest && !slices.Contains(s.opts.LocalKinds, op.Kind) {
 			held, err := s.notHeld(ctx, db, []Op{op})
@@ -881,6 +983,9 @@ func (s *Sync) merge(ctx context.Context, db *storage.DB, segs []fetched, report
 	added, err := Merge(ctx, s.w.backend, ops)
 	if err != nil {
 		return err
+	}
+	if verdict {
+		added--
 	}
 	report.Merged += added
 	if err := s.markApplied(ctx, db, segs); err != nil {
@@ -898,6 +1003,12 @@ func (s *Sync) merge(ctx context.Context, db *storage.DB, segs []fetched, report
 func (s *Sync) firstPull(ctx context.Context, db *storage.DB, names []string, segs []fetched, report *PullReport) string {
 	var used string
 	err := func() error {
+		if !s.remote.Describe().Governed {
+			// A checkpoint is the stores as the machine that wrote it folded
+			// them, which no judgement here reads. From a remote that does
+			// not govern what it holds, the pull replays the judged log.
+			return nil
+		}
 		cps, err := s.remote.List(ctx, RemoteCheckpointsDir)
 		if err != nil || len(cps) == 0 {
 			return err
@@ -949,9 +1060,16 @@ func (s *Sync) firstPull(ctx context.Context, db *storage.DB, names []string, se
 		if err := s.fetchBlobs(ctx, ops); err != nil {
 			return err
 		}
+		ops, verdict, err := s.judged(ctx, db, ops)
+		if err != nil {
+			return err
+		}
 		added, err := Merge(ctx, s.w.backend, ops)
 		if err != nil {
 			return err
+		}
+		if verdict {
+			added--
 		}
 		report.Merged += added
 		if err := s.markApplied(ctx, db, before); err != nil {
@@ -978,10 +1096,18 @@ func (s *Sync) firstPull(ctx context.Context, db *storage.DB, names []string, se
 		report.Error = ferr.Error()
 		return used
 	}
+	ops, verdict, jerr := s.judged(ctx, db, ops)
+	if jerr != nil {
+		report.Error = jerr.Error()
+		return used
+	}
 	added, merr := Merge(ctx, s.w.backend, ops)
 	if merr != nil {
 		report.Error = merr.Error()
 		return used
+	}
+	if verdict {
+		added--
 	}
 	report.Merged += added
 	if err := s.markApplied(ctx, db, segs); err != nil {
@@ -1006,15 +1132,62 @@ func (s *Sync) markApplied(ctx context.Context, db *storage.DB, segs []fetched) 
 
 // fetchBlobs reads from the remote every blob the operations name that the
 // workspace does not hold.
+//
+// The blobs the workspace lacks are read together (GetEach).
 func (s *Sync) fetchBlobs(ctx context.Context, ops []Op) error {
+	type need struct {
+		ref string
+		op  Op
+	}
+	byName := map[string]need{}
+	var missing []string
 	for _, op := range ops {
 		for _, ref := range BlobRefs(op) {
-			if err := s.fetchBlob(ctx, ref); err != nil {
-				return fmt.Errorf("workspace: %s %s names blob %s: %w", op.Kind, ShortOpID(op.ID), ref, err)
+			name := BlobObjectName(ref)
+			if _, ok := byName[name]; ok {
+				continue
 			}
+			byName[name] = need{ref: ref, op: op}
+			if _, err := s.w.Blob(ctx, ref); err == nil {
+				continue
+			} else if !errors.Is(err, ErrNoBlob) {
+				return err
+			}
+			missing = append(missing, name)
 		}
 	}
+	if len(missing) == 0 {
+		return nil
+	}
+	var current string
+	err := GetEach(ctx, s.remote, missing, func(name string, data []byte) error {
+		current = name
+		return s.keepBlob(ctx, byName[name].ref, data)
+	})
+	if err != nil {
+		if errors.Is(err, ErrNoObject) {
+			// The first name the remote does not hold follows the ones read.
+			current = firstMissing(missing, current)
+		}
+		n := byName[current]
+		return fmt.Errorf("workspace: %s %s names blob %s: %w", n.op.Kind, ShortOpID(n.op.ID), n.ref, err)
+	}
 	return nil
+}
+
+// firstMissing returns the name after last in the sorted names, the first
+// name a read that stopped there did not hand over; the first name when none
+// was.
+func firstMissing(names []string, last string) string {
+	sorted := slices.Sorted(slices.Values(names))
+	if last == "" {
+		return sorted[0]
+	}
+	i, _ := slices.BinarySearch(sorted, last)
+	if i+1 < len(sorted) {
+		return sorted[i+1]
+	}
+	return last
 }
 
 // fetchBlob reads one blob from the remote, unless the workspace holds it.
@@ -1028,10 +1201,16 @@ func (s *Sync) fetchBlob(ctx context.Context, ref string) error {
 	if err != nil {
 		return err
 	}
+	return s.keepBlob(ctx, ref, data)
+}
+
+// keepBlob stores a blob read from the remote, refusing bytes that are not
+// what its address names.
+func (s *Sync) keepBlob(ctx context.Context, ref string, data []byte) error {
 	if BlobAddress(data) != ref {
 		return fmt.Errorf("workspace: blob %s on the remote does not hold the bytes its name says", ref)
 	}
-	_, err = s.w.PutBlob(ctx, data)
+	_, err := s.w.PutBlob(ctx, data)
 	return err
 }
 

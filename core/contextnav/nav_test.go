@@ -118,7 +118,7 @@ func TestMarkupOf(t *testing.T) {
 		{"src/App.tsx", "Under `style.comments`", ""},
 		{"", "Under `x`", ""},
 	} {
-		assert.Equal(t, tc.want, markupOf(tc.doc, tc.text), "%s: %q", tc.doc, tc.text)
+		assert.Equal(t, tc.want, MarkupOf(tc.doc, tc.text), "%s: %q", tc.doc, tc.text)
 	}
 }
 

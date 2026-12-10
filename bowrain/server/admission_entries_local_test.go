@@ -183,7 +183,17 @@ func driveL2Term(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
 	if res.Status != change.SetApplied {
 		return cellResult{Outcome: outRefused, Violations: verifyLocal(t, a, p, before)}
 	}
-	return cellResult{Outcome: outAdmitted, Violations: verifyLocal(t, a, p, before)}
+	// An applied set may have kept the term as a suggestion: the edit it
+	// recorded is demoted and nothing reached the terms store.
+	out := outAdmitted
+	ops, err := a.ContextOperations(ctx, host.ContextLogRequest{Project: p.Recipe})
+	require.NoError(t, err)
+	for _, op := range ops.Operations {
+		if !before[op.ID] && op.Kind == contextop.KindEdit && op.Demoted {
+			out = outSuggested
+		}
+	}
+	return cellResult{Outcome: out, Violations: verifyLocal(t, a, p, before)}
 }
 
 // driveL3Projector writes a concept through the checkout's projector, which

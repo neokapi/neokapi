@@ -29,6 +29,7 @@ import type {
   BlockInfo,
   CheckIssue,
   LocaleTranslationStats,
+  PendingReviewPage,
 } from "../../types/api";
 import { useEditorApi } from "../../hooks/useEditorApi";
 import { useLocales } from "../../hooks/useLocales";
@@ -49,7 +50,8 @@ import {
   entryKey,
   filterEntries,
   isPendingReview,
-  passingCount,
+  approvePassingCount,
+  approvePassingScope,
   queueCounts,
   VERDICT_LABELS,
   type ReviewEntry,
@@ -113,6 +115,8 @@ interface QueueLoad {
   total: number;
   /** The pinned collection's block set, when the queue is narrowed to one. */
   pinned?: PinnedReviewScope;
+  /** The queue by co-authorship, from a server that counts it. */
+  counts?: PendingReviewPage["counts"];
 }
 
 /**
@@ -264,6 +268,9 @@ export function ReviewSession({
   // A pinned collection is a query scope of the same kind: the server pages
   // the queue of the collection's blocks.
   const pinnedScope = filter.pinned;
+  // Who wrote the translations is a query scope too: the server narrows the
+  // queue to co-authored work, or to the reviewer's own directed work.
+  const coauthoredScope = filter.coauthored;
 
   // The queue comes from the server's pending-review pages — one indexed
   // query, not a blocks fetch per item (978 items once meant minutes of
@@ -276,12 +283,14 @@ export function ReviewSession({
     const seen = new Set<string>();
     let total = 0;
     let pinned: PinnedReviewScope | undefined;
+    let counts: PendingReviewPage["counts"];
     for (let offset = 0; offset < QUEUE_MAX_ENTRIES; offset += QUEUE_PAGE_SIZE) {
       const page = await api
         .getPendingReview(project.id, {
           locales: targetLocales,
           collectionId: collectionScope,
           pinned: pinnedScope,
+          coauthored: coauthoredScope,
           limit: QUEUE_PAGE_SIZE,
           offset,
         })
@@ -289,6 +298,7 @@ export function ReviewSession({
       if (!page) break;
       total = page.total;
       pinned = page.pinned ?? pinned;
+      counts = page.counts ?? counts;
       const pageEntries = page.entries ?? [];
       for (const e of pageEntries) {
         const key = `${e.item_name}::${e.block_id}::${e.locale}`;
@@ -342,8 +352,17 @@ export function ReviewSession({
         preReview: e.preReview,
       });
     }
-    return { entries, total: Math.max(total, entries.length), pinned };
-  }, [api, project.id, targetLocales, collectionScope, pinnedScope, failingScopes, itemMeta]);
+    return { entries, total: Math.max(total, entries.length), pinned, counts };
+  }, [
+    api,
+    project.id,
+    targetLocales,
+    collectionScope,
+    pinnedScope,
+    coauthoredScope,
+    failingScopes,
+    itemMeta,
+  ]);
 
   const {
     data,
@@ -362,6 +381,7 @@ export function ReviewSession({
       scopes.length,
       collectionScope ?? null,
       pinnedScope ?? null,
+      coauthoredScope ?? null,
     ],
     queryFn: buildQueue,
     staleTime: 15_000,
@@ -407,19 +427,22 @@ export function ReviewSession({
   const { data: openProposals = [] } = useSourceProposals(project.id);
   const localeCount = project.target_languages?.length ?? 0;
 
+  // The queue by co-authorship. The counts do not depend on the filter, so
+  // the last ones read stay on the pills while another filter's queue loads.
+  const [coCounts, setCoCounts] = useState<PendingReviewPage["counts"]>();
+  useEffect(() => {
+    if (data?.counts) setCoCounts(data.counts);
+  }, [data?.counts]);
   const visible = useMemo(() => filterEntries(entries, filter), [entries, filter]);
   const counts = useMemo(() => queueCounts(entries), [entries]);
-  // What "Approve all passing" will take, counted over the entries that pass
-  // actually covers: the queue as loaded, narrowed by the locale filter it
-  // forwards. The queue payload carries all three bars the server applies —
-  // check findings, the terminology verdict, and the voice score against its
-  // profile's bar — so this is the count, not an upper bound on it. The
-  // response still reports the split that happened: the queue is a snapshot,
-  // and a re-check in between can move a block.
-  const passing = useMemo(
-    () => passingCount(filter.locale ? entries.filter((e) => e.locale === filter.locale) : entries),
-    [entries, filter.locale],
-  );
+  // What "Approve all passing" will take: the passing entries the reviewer
+  // can see, under every filter (approvePassingCount). The queue payload
+  // carries all three bars the server applies (check findings, the
+  // terminology verdict, and the voice score against its profile's bar), so
+  // this is the count, not an upper bound on it. The response still reports
+  // the split that happened: the queue is a snapshot, and a re-check in
+  // between can move a block.
+  const passing = useMemo(() => approvePassingCount(filter, entries), [entries, filter]);
 
   // "Approve all passing" spans every language the caller may review, so the
   // button asks whether any of the queue's languages is one of them.
@@ -596,8 +619,9 @@ export function ReviewSession({
     setBusy(true);
     actedRef.current = true;
     try {
-      const locales = filter.locale ? [filter.locale] : undefined;
-      const result = await api.approvePassing(project.id, locales);
+      // The pass is held to every filter the queue shows, so it approves
+      // only what the reviewer is looking at (approvePassingScope).
+      const result = await api.approvePassing(project.id, approvePassingScope(filter, entries));
       setMessage(
         `Approved ${result.approved} block${result.approved === 1 ? "" : "s"}` +
           (result.skipped > 0 ? ` · ${result.skipped} skipped (${skipReasons(result)})` : ""),
@@ -609,7 +633,7 @@ export function ReviewSession({
     } finally {
       setBusy(false);
     }
-  }, [api, project.id, filter.locale, refetch]);
+  }, [api, project.id, filter, entries, refetch]);
 
   // Auto-continue: when an action empties the loaded slice, either pull the
   // next one or — with nothing left pending anywhere — reflect the server's
@@ -800,7 +824,7 @@ export function ReviewSession({
       </div>
 
       {/* Filter bar */}
-      {!allClear && (
+      {(!allClear || coauthoredScope) && (
         <div
           className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2"
           data-testid="review-filters"
@@ -868,10 +892,42 @@ export function ReviewSession({
               </span>
             </>
           )}
+          <span className="ml-3 text-[11px] uppercase tracking-wide text-muted-foreground">
+            {t("Written")}
+          </span>
+          {(["agent", "mine"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() =>
+                setFilter((f) => ({
+                  ...f,
+                  coauthored: f.coauthored === value ? undefined : value,
+                }))
+              }
+              aria-pressed={filter.coauthored === value}
+              data-testid={`filter-coauthored-${value}`}
+              className={cn(
+                "rounded-md border px-2 py-0.5 text-xs transition-colors",
+                filter.coauthored === value
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {coCounts
+                ? value === "agent"
+                  ? t("Co-authored ({count})", { count: coCounts.agent })
+                  : t("Mine ({count})", { count: coCounts.mine })
+                : value === "agent"
+                  ? t("Co-authored")
+                  : t("Mine")}
+            </button>
+          ))}
           {(filter.locale ||
             filter.verdict ||
             filter.itemId ||
             filter.pinned ||
+            filter.coauthored ||
             filter.collectionId !== undefined) && (
             <button
               type="button"
@@ -901,7 +957,13 @@ export function ReviewSession({
       )}
 
       {/* Body */}
-      {allClear ? (
+      {allClear && coauthoredScope ? (
+        <p className="p-8 text-center text-sm text-muted-foreground" data-testid="coauthored-empty">
+          {coauthoredScope === "mine"
+            ? t("No translation waits from an agent you directed.")
+            : t("No translation an agent co-authored waits for review.")}
+        </p>
+      ) : allClear ? (
         <CompletionState
           delivering={delivering}
           onOpenDelivery={onOpenDelivery}
@@ -994,7 +1056,9 @@ export function ReviewSession({
           // else than the button does.
           (collectionScope !== undefined
             ? ` This pass covers the whole project, not just ${collectionFilterName}.`
-            : "")
+            : coauthoredScope
+              ? " This pass covers every translation, not just the co-authored ones."
+              : "")
         }
         confirmLabel="Approve passing"
         onConfirm={() => void runBulkApprove()}

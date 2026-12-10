@@ -8,6 +8,10 @@ import (
 
 // runProps holds normalized run properties extracted from <w:rPr>.
 type runProps struct {
+	// lang is the run's <w:lang w:val>, for the language span fact the
+	// paragraph records. It takes no part in equal, isEmpty or merging, so
+	// it never changes how runs are coalesced or written.
+	lang string
 	bold bool
 	// boldXML preserves the source serialisation of an explicit-on
 	// `<w:b ...>` toggle (e.g. `<w:b w:val="1"/>`). Empty means the
@@ -1538,6 +1542,18 @@ func parseRunProps(d *rawDecoder, aggressive bool, styleChainNames map[string]bo
 			}
 			if local == "rPrChange" {
 				skip = true
+			}
+			// The run's language (ECMA-376-1 §17.3.2.20, the val
+			// attribute: the language of Latin-script text) is read
+			// whether or not the element is skipped, for the span fact
+			// the block records (wmlSpanLanguages). It never reaches the
+			// written rPr through this field.
+			if local == "lang" {
+				for _, a := range t.Attr {
+					if a.Name.Local == "val" {
+						props.lang = strings.TrimSpace(a.Value)
+					}
+				}
 			}
 
 			switch {

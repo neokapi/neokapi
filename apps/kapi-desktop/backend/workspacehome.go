@@ -421,12 +421,13 @@ func (a *App) OpenWorkspaceContext(key string) (*TabInfo, error) {
 	}
 	// The workspace owns the pool, so both handles are borrowed: closing the
 	// tab drops the ids and leaves the store to the workspace. Writes go
-	// through the projector, which records each in the workspace's log.
+	// through the projector, which records each in the workspace's log
+	// through the checkout's admission, as the person at the keyboard.
 	stores, serr := projector.ContextStores(db)
 	if serr != nil {
 		return nil, serr
 	}
-	writer, werr := projector.New(ws, pk, stores)
+	writer, werr := projector.New(a.hostEngine().AdmittedLog(ws), pk, stores)
 	if werr != nil {
 		return nil, werr
 	}

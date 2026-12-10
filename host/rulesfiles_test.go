@@ -14,6 +14,8 @@ import (
 
 	"github.com/neokapi/neokapi/core/agentrules"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/memory"
 )
 
 var updateRulesGolden = flag.Bool("update-rules-golden", false,
@@ -764,4 +766,118 @@ func TestWriteRulesFiles_AFolderHoldingTheRuleKeepsNoOldWording(t *testing.T) {
 	assert.NotContains(t, rootLines["legal/en"], write)
 	assert.Contains(t, got[rulesPath("legal/en")],
 		`"log in" is correct here; do not rename it to "sign in". That rename holds only in src/en/ and web/en/.`)
+}
+
+// TestImportProjectContext_ReadingNothingLeavesTheRulesFiles: an import that
+// reads nothing, because every source is already in the store at its bytes,
+// changes nothing on disk. A rules file that has drifted from the context
+// stays as it is until something changes the context.
+func TestImportProjectContext_ReadingNothingLeavesTheRulesFiles(t *testing.T) {
+	app, root := spacesProject(t)
+	_, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	drifted := map[string]string{}
+	for rel, body := range rulesFilesIn(t, root) {
+		drifted[rel] = body + "\nA line no refresh writes.\n"
+		require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), []byte(drifted[rel]), 0o644))
+	}
+	require.Greater(t, len(drifted), 1, "the project has folder rules files")
+	handWritten := handWrittenIn(t, root)
+
+	res, err := app.ImportProjectContext(t.Context(), recipeOf(root), ContextImportRequest{})
+	require.NoError(t, err)
+	require.False(t, res.changed(), "the second import reads nothing: %+v", res)
+	assert.Equal(t, drifted, rulesFilesIn(t, root))
+	assert.Equal(t, handWritten, handWrittenIn(t, root))
+
+	// A refresh would have rewritten them.
+	refreshed, err := app.RefreshRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	assert.NotEmpty(t, refreshed.Changed())
+}
+
+// TestRefreshRulesFiles_AFreshCheckoutLeavesThem: a checkout whose store has
+// never held the project's context, such as a fresh clone before `kapi
+// context sync`, answers with none of the rules its committed files state. A
+// refresh there writes nothing and deletes no folder's file, even once a run
+// has filled the content memory from the committed translations.
+func TestRefreshRulesFiles_AFreshCheckoutLeavesThem(t *testing.T) {
+	app, root := spacesProject(t)
+	_, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	committed := rulesFilesIn(t, root)
+	require.Greater(t, len(committed), 1, "the project has folder rules files")
+
+	clone, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	require.NoError(t, os.CopyFS(clone, os.DirFS(root)))
+	fresh, _ := contextOpsApp(t)
+	db, err := fresh.ProjectDB(t.Context(), clone)
+	require.NoError(t, err)
+	require.NoError(t, db.Memory().Add(t.Context(), memory.Entry{
+		ID:       "m1",
+		Variants: map[model.LocaleID][]model.Run{"en": {model.TextR("Departing")}, "nb": {model.TextR("Avgang")}},
+	}))
+	refreshed, err := fresh.RefreshRulesFiles(t.Context(), recipeOf(clone))
+	require.NoError(t, err)
+	assert.Nil(t, refreshed)
+	assert.Equal(t, committed, rulesFilesIn(t, clone))
+}
+
+// TestRulesFiles_AFolderFileGoesOnlyWhenTheContextIsComplete: a folder rules
+// file no folder calls for any more is deleted only when this checkout's
+// context is known to be complete. A project that keeps its context on this
+// machine is. One that shares it through a backend this checkout has never
+// reached is not, so the file stays, and the result names it as possibly
+// stale, until a sync reaches the backend and leaves nothing to pull.
+func TestRulesFiles_AFolderFileGoesOnlyWhenTheContextIsComplete(t *testing.T) {
+	app, root := spacesProject(t)
+	_, err := app.WriteRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	var folder string
+	for rel := range rulesFilesIn(t, root) {
+		if rel != agentrules.RootFile {
+			folder = rel
+			break
+		}
+	}
+	require.NotEmpty(t, folder, "the project has a folder rules file")
+	body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(folder)))
+	require.NoError(t, err)
+	gone := agentrules.FolderDir + "/" + agentrules.FolderPrefix + "gone.md"
+	plant := func() {
+		require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(gone)), body, 0o644))
+	}
+
+	plant()
+	res, err := app.UpdateRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	assert.Contains(t, res.Files, RulesFile{Path: gone, Action: RulesFileDeleted}, "a project whose context stays here is complete")
+	assert.NotContains(t, rulesFilesIn(t, root), gone)
+
+	recipe, err := os.ReadFile(recipeOf(root))
+	require.NoError(t, err)
+	share := t.TempDir()
+	require.NoError(t, os.WriteFile(recipeOf(root), append(recipe, []byte("context:\n  backend: file\n  path: "+share+"\n")...), 0o644))
+	plant()
+	res, err = app.UpdateRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	assert.Equal(t, []string{gone}, res.MaybeStale)
+	assert.Contains(t, rulesFilesIn(t, root), gone, "a checkout that has never reached its backend keeps the file")
+	assert.NotContains(t, res.Files, RulesFile{Path: gone, Action: RulesFileDeleted})
+	assert.Contains(t, res.Notice(), gone+" may be stale")
+
+	// Once a sync has reached the backend and left nothing to pull, the
+	// context is complete and the file goes.
+	app.AssumeYes = true
+	allowed, err := app.ContextStoreAllow(NewEnvCommand(t.Context(), "trust"), recipeOf(root))
+	require.NoError(t, err)
+	require.True(t, allowed.Recorded)
+	_, err = app.SyncProjectContext(t.Context(), ContextSyncRequest{Project: recipeOf(root)})
+	require.NoError(t, err)
+	plant()
+	res, err = app.UpdateRulesFiles(t.Context(), recipeOf(root))
+	require.NoError(t, err)
+	assert.Empty(t, res.MaybeStale)
+	assert.Contains(t, res.Files, RulesFile{Path: gone, Action: RulesFileDeleted})
 }

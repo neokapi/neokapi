@@ -260,7 +260,8 @@ func (doc *flowDoc) appliesAsRun(ctx context.Context, path string, ops []change.
 	if err != nil {
 		return "", err
 	}
-	res, err := svc.Apply(ctx, change.Set{Gate: change.GateReport, Ops: ops}, change.Actor{Kind: change.ActorPerson, Name: "print-ops"})
+	printer := change.Actor{Kind: change.ActorPerson, Name: "print-ops"}
+	res, err := svc.Apply(WithChangeActor(ctx, printer), change.Set{Gate: change.GateReport, Ops: ops}, printer)
 	if err != nil {
 		return "", err
 	}

@@ -129,6 +129,58 @@ func TestRequestLog_BareErrorIsAnsweredAs500(t *testing.T) {
 	assert.InDelta(t, float64(http.StatusInternalServerError), group(t, records[0], "response")["status"], 0)
 }
 
+// A handler that writes its answer and then returns an error with no HTTP
+// status, as a permission gate writes a 403, is logged with the status the
+// client received, at the client-error level, and is not answered again.
+func TestRequestLog_AnsweredErrorKeepsItsStatus(t *testing.T) {
+	e := newLoggedEcho()
+	var handled []error
+	e.HTTPErrorHandler = func(c *echo.Context, err error) {
+		handled = append(handled, err)
+		if r, _ := echo.UnwrapResponse(c.Response()); r != nil && r.Committed {
+			return
+		}
+		_ = c.NoContent(echo.StatusCode(err))
+	}
+	cause := errors.New("access denied")
+	e.POST("/x", func(c *echo.Context) error {
+		_ = c.JSON(http.StatusForbidden, map[string]string{"error": "missing CSRF header"})
+		return cause
+	})
+
+	records, rec := e.serve(t, httptest.NewRequest(http.MethodPost, "/x", nil))
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), "missing CSRF header")
+	require.Len(t, handled, 1, "only the end of the chain sees the error, and finds it committed")
+	he, ok := errors.AsType[*echo.HTTPError](handled[0])
+	require.True(t, ok)
+	assert.Equal(t, http.StatusForbidden, he.Code)
+	require.ErrorIs(t, he, cause)
+
+	require.Len(t, records, 1)
+	assert.Equal(t, "WARN", records[0]["level"])
+	assert.Equal(t, "Forbidden", records[0]["msg"])
+	assert.Equal(t, "access denied", records[0]["internal"])
+	assert.InDelta(t, float64(rec.Code), group(t, records[0], "response")["status"], 0)
+}
+
+// An error after a success status was written, such as a stream that broke
+// midway, is still logged as a server error.
+func TestRequestLog_ErrorAfterSuccessIsAServerError(t *testing.T) {
+	e := newLoggedEcho()
+	e.GET("/x", func(c *echo.Context) error {
+		c.Response().WriteHeader(http.StatusOK)
+		_, _ = c.Response().Write([]byte("partial"))
+		return errors.New("stream broke")
+	})
+
+	records, _ := e.serve(t, httptest.NewRequest(http.MethodGet, "/x", nil))
+	require.Len(t, records, 1)
+	assert.Equal(t, "ERROR", records[0]["level"])
+	assert.Equal(t, "stream broke", records[0]["internal"])
+	assert.InDelta(t, float64(http.StatusInternalServerError), group(t, records[0], "response")["status"], 0)
+}
+
 // The router's own 404 is logged as a 404 with no route, at the client-error
 // level, and returned for the error handler to answer.
 func TestRequestLog_UnmatchedRoute(t *testing.T) {

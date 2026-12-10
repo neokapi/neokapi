@@ -42,3 +42,22 @@ func TestStoredBlockToInfoResponse_OmitsTheDocumentIDWhenThereIsNoDocument(t *te
 
 	assert.Empty(t, storedBlockToInfoResponse(sb, nil).SourceID)
 }
+
+// The blocks payload says how each block reads in its document, so a surface
+// drawing the document in order lays a heading out as a heading and draws
+// Markdown formatted, without a format rule of its own.
+func TestStoredBlockToInfoResponse_CarriesRoleAndMarkup(t *testing.T) {
+	heading := &model.Block{ID: "h", Translatable: true}
+	heading.SetStructure(&model.StructureAnnotation{Role: model.RoleHeading, Level: 2})
+	heading.SetSourceText("Install")
+	got := storedBlockToInfoResponse(&venue.StoredBlock{Block: heading, ItemName: "docs/guide.md"}, nil)
+	assert.Equal(t, "heading", got.Role)
+	assert.Equal(t, 2, got.Level)
+	assert.Equal(t, "markdown", got.Markup, "a block of a Markdown document is Markdown")
+
+	value := &model.Block{ID: "v", Name: "errors.timeout", Translatable: true}
+	value.SetSourceText("The request timed out.")
+	got = storedBlockToInfoResponse(&venue.StoredBlock{Block: value, ItemName: "locales/en.json"}, nil)
+	assert.Equal(t, "paragraph", got.Role)
+	assert.Empty(t, got.Markup, "a plain value in a data file is plain text")
+}

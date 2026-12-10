@@ -5,7 +5,6 @@ import type { Run } from "@neokapi/kapi-format";
 
 import {
   approveSet,
-  correctionLanded,
   createBowrainClient,
   feedQueryString,
   diffRuns,
@@ -275,6 +274,36 @@ describe("client", () => {
     );
     expect(fixes?.candidates.map((c) => c.kind)).toEqual(["term"]);
     expect(fixes?.dropped).toHaveLength(1);
+  });
+
+  it("asks for co-authored translations and maps who wrote a card", async () => {
+    const urls: string[] = [];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string) => {
+        urls.push(url);
+        const card = {
+          block_id: "b1",
+          item_name: "app.json",
+          locale: "nb",
+          target_revision: "r:1",
+          written_by: "Ada",
+          co_authored: true,
+          co_author: "Claude",
+          mine: true,
+        };
+        return new Response(JSON.stringify({ locale: "nb", cards: [card] }), { status: 200 });
+      }) as typeof fetch,
+    });
+    const deck = await client.deck({ workspace: "ws", project: "p" }, "nb", { coauthored: "mine" });
+    expect(urls[0]).toBe("http://server/api/v1/ws/p/review-deck/main?locale=nb&coauthored=mine");
+    expect(deck.cards[0]).toMatchObject({
+      writtenBy: "Ada",
+      coAuthored: true,
+      coAuthor: "Claude",
+      mine: true,
+    });
   });
 
   it("narrows the deck to a collection and lists a language's collections", async () => {
@@ -553,6 +582,29 @@ describe("client", () => {
     expect(result.outcome).toBe("attested");
     expect(calls[1]?.url).toBe("http://server/api/v1/ws/p/context/deck/decide");
     expect(calls[1]?.init?.method).toBe("POST");
+  });
+
+  it("asks the server for co-authored cards, on the deck and in a session", async () => {
+    const calls: string[] = [];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push(url);
+        const body = url.includes("/sessions")
+          ? { session: { id: "s1" }, bound: true, cards: [] }
+          : { mode: "pending", bound: true, counts: { total: 0, by_kind: {} }, cards: [] };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as typeof fetch,
+    });
+    const deck = await client.contextDeck("ws", "p", { coauthored: "mine" });
+    expect(calls[0]).toBe("http://server/api/v1/ws/p/context/deck?mode=pending&coauthored=mine");
+    expect(deck.counts.mine).toBe(0);
+    await client.startContextSession("ws", "p", { coauthored: "agent" });
+    expect(calls[1]).toBe("http://server/api/v1/ws/p/context/sessions?coauthored=agent");
+    await client.startContextSession("ws", "p");
+    expect(calls[2]).toBe("http://server/api/v1/ws/p/context/sessions");
   });
 
   it("maps a candidate term's reach and fills what an older server leaves out", async () => {
@@ -1115,5 +1167,78 @@ describe("a read that waits for a model", () => {
     const err = await pending;
     expect(err).toBeInstanceOf(RequestTimeoutError);
     expect((err as RequestTimeoutError).timeoutMs).toBe(READ_TIMEOUT_MS);
+  });
+});
+
+describe("documentBlocks", () => {
+  it("reads a page of a document's blocks in order, with role, markup and the asked translation", async () => {
+    const urls: string[] = [];
+    const body = [
+      {
+        id: "r1",
+        source_id: "h1",
+        source: "Install",
+        role: "heading",
+        level: 2,
+        markup: "markdown",
+        targets: {},
+        translatable: true,
+      },
+      {
+        id: "r2",
+        name: "errors.timeout",
+        source: "Timed out",
+        source_runs: [{ text: "Timed out" }],
+        targets: { nb: { text: "Tidsavbrudd" } },
+        role: "paragraph",
+        translatable: true,
+      },
+    ];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string) => {
+        urls.push(url);
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as typeof fetch,
+    });
+    const page = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a b.md", {
+      locale: "nb",
+      offset: 200,
+      limit: 2,
+    });
+    expect(urls[0]).toBe(
+      "http://server/api/v1/acme/p1/blocks/main?item=docs%2Fa%20b.md&locale=nb&limit=2&offset=200",
+    );
+    expect(page.blocks).toEqual([
+      {
+        id: "r1",
+        unit: "h1",
+        key: undefined,
+        role: "heading",
+        level: 2,
+        markup: "markdown",
+        source: [{ text: "Install" }],
+        target: undefined,
+        translatable: true,
+      },
+      {
+        id: "r2",
+        unit: "r2",
+        key: "errors.timeout",
+        role: "paragraph",
+        level: undefined,
+        markup: undefined,
+        source: [{ text: "Timed out" }],
+        target: [{ text: "Tidsavbrudd" }],
+        translatable: true,
+      },
+    ]);
+    expect(page.nextOffset, "a full page has another after it").toBe(202);
+
+    const last = await client.documentBlocks({ workspace: "acme", project: "p1" }, "docs/a.md", {
+      limit: 5,
+    });
+    expect(last.nextOffset).toBeUndefined();
   });
 });

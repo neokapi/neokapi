@@ -15,6 +15,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/contextscan"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/core/id"
@@ -100,7 +101,7 @@ func (s *Server) HandleContextScanUploads(c *echo.Context) error {
 			})
 			continue
 		}
-		// Format check up front — types the registry has no reader for are
+		// Format check up front: types the registry has no reader for are
 		// skipped with the extractor's own reason, before any bytes land.
 		if err := contextscan.CheckFileSupported(s.FormatRegistry, fh.Filename, contentType); err != nil {
 			skipped = append(skipped, contextScanSkippedEntry{Name: fh.Filename, Reason: err.Error()})
@@ -161,7 +162,7 @@ func (s *Server) HandleContextScanUploads(c *echo.Context) error {
 //
 // Route middleware applies the per-IP AI throttle and billing.QuotaGuard; the
 // handler additionally requires PermManageVoice and refuses a scan up front
-// when the workspace has no spendable platform credits (402) — scans always
+// when the workspace has no spendable platform credits (402). Scans always
 // run on the platform key, and deduction is post-hoc.
 func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
@@ -188,6 +189,10 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
+	// The member who asked, from the authenticated request. A value the
+	// client sent is discarded: it would let a member name someone else as
+	// the scan's director.
+	req.RequestedBy, _ = c.Get("user_id").(string)
 
 	// A project is read by the worker, so it is checked here: it must exist
 	// and belong to the workspace the request is scoped to.
@@ -277,8 +282,8 @@ type ContextScanApprovedTerm struct {
 // draft profile and the candidate terms that survived review.
 type ContextScanApproveRequest struct {
 	// At is the point the approved artefacts would govern, as an axis map.
-	// EMPTY is the project's default point — whatever defaults.coordinates
-	// resolves to — which is the onboarding case and always accepted.
+	// EMPTY is the project's default point, whatever defaults.coordinates
+	// resolves to. That is the onboarding case and always accepted.
 	At      map[string]string         `json:"at,omitempty"`
 	Profile VoiceProfileRequest       `json:"profile"`
 	Terms   []ContextScanApprovedTerm `json:"terms,omitempty"`
@@ -300,6 +305,9 @@ type ContextScanApproveResponse struct {
 	// a change-set of its own, and ChangeSetIDs names those change-sets.
 	ConceptsProposed int      `json:"concepts_proposed,omitempty"`
 	ChangeSetIDs     []string `json:"change_set_ids,omitempty"`
+	// ProjectCreated is the project the approval created to record the
+	// profile and the terms in, set only when the workspace held none.
+	ProjectCreated *store.Project `json:"project_created,omitempty"`
 }
 
 // HandleApproveContextScan applies a reviewed context scan in one request: the
@@ -381,15 +389,20 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	actor, _ := c.Get("user_id").(string)
+	created, err := s.firstProjectForScan(c, wsID, actor, defaultLocale)
+	if err != nil {
+		return err
+	}
 	upsert, err := s.upsertVoiceProfile(ctx, wsID, requestActorOf(c), req.Profile, "superseded by a brand-scan approval", "approved from a context scan")
 	if err != nil {
 		return s.refuseVoiceWrite(c, err)
 	}
 
 	resp := ContextScanApproveResponse{
-		Profile:       upsert.Response,
-		ProfileAction: upsert.Action,
-		ConceptIDs:    []string{},
+		Profile:        upsert.Response,
+		ProfileAction:  upsert.Action,
+		ConceptIDs:     []string{},
+		ProjectCreated: created,
 	}
 	for i, term := range approved {
 		existingID, err := findConceptByTerm(ctx, tb, term)
@@ -434,6 +447,51 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 		})
 	}
 	return c.JSON(http.StatusOK, resp)
+}
+
+// firstProjectForScan creates the workspace's first project when an approval
+// reaches a workspace that holds none. A workspace's profiles and terms are
+// what its projects' logs fold to, so without a project the approval would
+// have no log to be recorded in. It returns nil when the workspace already
+// holds a project.
+//
+// Creating a project is a member-level act that needs PermManageFiles
+// (HandleCreateWorkspaceProject), and approving a scan needs only
+// PermManageVoice, so the approval checks the creator's authority too and
+// refuses rather than creating a project the caller could not have created.
+// Two approvals racing in an empty workspace may each create a project; both
+// writes then land in both logs.
+func (s *Server) firstProjectForScan(c *echo.Context, wsID, userID string, locale model.LocaleID) (*store.Project, error) {
+	if s.Services == nil {
+		return nil, apiErr(c, http.StatusServiceUnavailable, "store not configured")
+	}
+	ctx := c.Request().Context()
+	all, err := s.Services.Project.ListProjects(ctx)
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	for _, p := range all {
+		if p.WorkspaceID == wsID {
+			return nil, nil
+		}
+	}
+	if err := s.requireRole(c, platauth.RoleOwner, platauth.RoleAdmin, platauth.RoleMember); err != nil {
+		return nil, err
+	}
+	if err := s.requirePermission(c, platauth.PermManageFiles); err != nil {
+		return nil, err
+	}
+	name := "Default project"
+	if s.AuthStore != nil {
+		if ws, err := s.AuthStore.GetWorkspace(ctx, wsID); err == nil && ws != nil && strings.TrimSpace(ws.Name) != "" {
+			name = strings.TrimSpace(ws.Name)
+		}
+	}
+	p := &store.Project{Name: name, DefaultSourceLanguage: locale, WorkspaceID: wsID}
+	if err := s.createProject(ctx, userID, p); err != nil {
+		return nil, serverErr(c, err)
+	}
+	return p, nil
 }
 
 // partialApproval reports an approval that stopped part-way, naming what did
@@ -483,12 +541,12 @@ type VoiceDraftCheckRequest struct {
 }
 
 // HandleCheckVoiceDraft scores sample text against an inline draft voice
-// profile — the zero-AI-cost live tester for the scan review surface.
+// profile. It is the zero-AI-cost live tester for the scan review surface.
 // POST /api/v1/:ws/context-scans/check-draft
 //
 // It mirrors HandleCheckVoice but takes the profile in the request body
 // instead of loading a stored one, so a draft can be tested (and refined)
-// before it is ever persisted. Deterministic matcher only — no provider
+// before it is ever persisted. Deterministic matcher only: no provider
 // call, hence no QuotaGuard.
 func (s *Server) HandleCheckVoiceDraft(c *echo.Context) error {
 	var req VoiceDraftCheckRequest
@@ -526,7 +584,7 @@ func (s *Server) HandleCheckVoiceDraft(c *echo.Context) error {
 // declared content on, in sorted order. Empty means the point is bindable.
 //
 // The recipe is the only thing that mints a coordinate, and the server's copy
-// of what a recipe declares is the collection rows a push reconciles — the same
+// of what a recipe declares is the collection rows a push reconciles, the same
 // index the context-profiles board is built from. So "is this axis real?" is
 // answered from pushed content rather than from a list the server keeps
 // separately, which is what stops the server believing in a coordinate the

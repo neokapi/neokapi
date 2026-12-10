@@ -553,6 +553,10 @@ func (a *App) bindContextGraph(ctx context.Context, projectPath string, proj *pr
 		src.GraphErr = err
 		return
 	}
+	// A term answer counts uses off the graph, so bring them up to the terms
+	// first (RefreshContextGraph). A failed rebuild answers from the edges the
+	// last one wrote.
+	_, _ = a.RefreshContextGraph(ctx, layout.Root, proj)
 	g, err := a.ProjectGraph(ctx, layout.Root)
 	if err != nil {
 		src.GraphErr = err

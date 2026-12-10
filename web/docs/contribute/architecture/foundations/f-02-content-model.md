@@ -390,21 +390,63 @@ code reference. These are **span facts**, carried as stand-off overlays beside
 the `NoTranslate` run flag and the term and entity overlays. A `language`
 overlay records the BCP 47 tag of the words it covers, and a `role` overlay
 records their kind (quotation, legal, product name, citation, code). Like every
-overlay they anchor to runs, follow the text through edits, and reach the
-target by the alignment overlay.
+overlay they anchor to runs and follow the text through edits.
+
+Readers record them from the inline markup a format carries
+(`model.SpanFacts` reads them back):
+
+- HTML, and inline HTML in Markdown: an element with `lang=` or `xml:lang=`
+  gives a `language` span over its words, and `<q>`, `<cite>` and `<code>`,
+  `<kbd>` or `<samp>` give a `role` span.
+- Markdown: an inline code span gives a `code` role span.
+- XLIFF 2: an `<mrk>` or `<sm>`/`<em>` marker with `xml:lang` or `its:lang`
+  gives a `language` span, beside the marker the format keeps for its own
+  round trip.
+- Word and PowerPoint: a run whose language (`<w:lang w:val>`, the `lang`
+  attribute of `<a:rPr>`) has a different primary language from the one the
+  document is read as gives a `language` span. Adjacent runs in one language
+  give one span. A run in the document's own language, or a regional form of
+  it, records nothing, because Word marks nearly every run with a language.
+- DocLang: a `<code>` block gives a `code` role span over all of its text.
+  DocLang has no inline language or code markup.
+
+A translation carries them too, on the translation's edition. The translate
+tool records each source span fact it can place in the new translation
+(`model.Block.CarrySpanFacts`): a span that is the whole inside of a paired
+code sits inside the translation's code of the same id, wherever the
+translation moved it, and any other span sits where its words appear exactly
+once as words of their own. Each carried span names the source range it came from, and a span the
+translation reworded outside any code is not carried. An XLIFF 2 target's
+markers record their languages the same way its source's do. A check of a
+`keep_span` rule reads the carried position: the words inside the matching
+code are what the translation kept.
 
 A span fact is never a coordinate. A block sits at a point in the context space
 ([C-02](../context/c-02-coordinates-and-governance.md#three-levels-point-span-facts-governance)),
 the governance bound there resolves once for the whole block, and its rules may
 target span kinds: keep a foreign-language quotation as written, keep a legal
-passage verbatim, never translate a product name. A check applies a span's own
-language rules to that span. Text that ships on its own is its own block, so a
-span never needs a point of its own.
+passage verbatim, never translate a product name. A source check holds words
+in another language apart from the source language's rules: the terms and
+voice analyzers leave out a finding that falls wholly inside a span whose
+primary language differs from the source's (`profile.InOtherLanguage`), so an
+English word rule says nothing about a German quotation, and the analyzer's
+record counts what it left out. The words are held to the terms store's
+terms in their own language instead: the terms analyzer asks the store in the
+span's language and reports a forbidden, retired or competitor term that
+falls inside the span, naming the language (`coretools.StoreFindingsIn`). Its
+canaries include the store's terms in each span language, so a store with
+terms only in that language still counts as checked. Text that ships on its own is its own block,
+so a span never needs a point of its own.
 
-:::note[Decided, not yet built]
-The `language` and `role` overlays and span-kind rules are decided; today an
-inline `lang` survives only as an attribute on a paired code, and nothing
-interprets it. Tracked in #4055.
+The content tree a preview draws (`editor.BuildContentTree`) carries span facts
+as overlays of type `language` and `role`, beside the terms and findings. The
+shared preview marks their words with an underline and no fill, so a fact
+reads apart from a judgement, and names the language or role on hover.
+
+:::note[Not yet built]
+Readers other than these do not record span facts yet. A voice profile has
+no form per language, so a span's words meet only its language's terms, not
+a voice of their own.
 :::
 
 Both overlay span values and annotation values are typed payloads registered with
@@ -736,7 +778,8 @@ a memory index) is a projection computed on demand.
 | `RenderRunsWithData` | native source markup | Format writers; replays `Data` verbatim |
 | `RunsStructuralText` | `Click {1}here{/1} for info` | Memory matching, structural tier |
 | `RunsGeneralizedText` | structural + entity placeholders | Memory matching, generalized tier |
-| `RunsPlaceholderText` | `<x id="1"/>here<x id="/1"/>` | Prompts where tag preservation is critical |
+| `RunsPlaceholderText` | `<x id="1"/>here<x id="/1"/>` | Comparing and matching coded text by the codes' own ids |
+| `RunsModelText` | `<x id="b1"/>here<x id="e1"/>` | AI translation prompts: each code named by a plain id (`p` placeholder, `b`/`e` the ends of a pair, `s` sub-flow) that `ModelCodes.ParseRuns` maps back, so no id a model sees holds a slash or another XML character |
 | `RunsEditText` | `Fish & <x id="1"/>chips<x id="/1"/>` | The edit loop: `kapi inspect`, `kapi apply`, MCP `read_blocks` and `apply_edits` |
 | `RunsSemanticHTML` | `<a href="…">here</a>` | Providers and prompts that expect HTML |
 | `flattenRuns` (TypeScript) | `Click {=m1}here{/=m1}` | ICU runtime and the React i18n re-attach |

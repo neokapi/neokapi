@@ -198,10 +198,9 @@ describe("ContextScanProgress", () => {
 // ---------------------------------------------------------------------------
 
 describe("ContextScanReview", () => {
-  function reviewAdapter(): {
+  function reviewAdapter(projects: unknown[] = [{ id: "p1", name: "Existing" }]): {
     adapter: MockAdapter;
-    createVoiceProfile: ReturnType<typeof vi.fn>;
-    createConcept: ReturnType<typeof vi.fn>;
+    approveContextScan: ReturnType<typeof vi.fn>;
   } {
     const adapter = createMockAdapter();
     const created: VoiceProfile = {
@@ -209,22 +208,24 @@ describe("ContextScanReview", () => {
       id: "prof-created",
       name: "Edited Voice",
     };
-    const createVoiceProfile = vi.fn().mockResolvedValue(created);
-    const createConcept = vi.fn().mockImplementation(async (_ws: string, req: unknown) => ({
-      id: "c-new",
-      ...(req as object),
-      created_at: "",
-      updated_at: "",
-    }));
-    adapter.createVoiceProfile = createVoiceProfile;
-    (adapter as unknown as Record<string, unknown>).createConcept = createConcept;
-    return { adapter, createVoiceProfile, createConcept };
+    const approveContextScan = vi.fn().mockResolvedValue({
+      profile: created,
+      profile_action: "created",
+      concepts_created: 2,
+      concepts_existing: 0,
+      concept_ids: ["c1", "c2"],
+    });
+    adapter.approveContextScan = approveContextScan;
+    (adapter as unknown as Record<string, unknown>).listProjects = vi
+      .fn()
+      .mockResolvedValue(projects);
+    return { adapter, approveContextScan };
   }
 
   it("renders per-field confidence badges with source attribution", () => {
     const { adapter } = reviewAdapter();
     renderWithProviders(
-      <ContextScanReview draft={sampleContextScanDraft} onApproved={vi.fn()} />,
+      <ContextScanReview scanId="scan-1" draft={sampleContextScanDraft} onApproved={vi.fn()} />,
       adapter,
     );
 
@@ -239,10 +240,10 @@ describe("ContextScanReview", () => {
 
   it("approves with the edited draft and only the selected terms", async () => {
     const user = userEvent.setup();
-    const { adapter, createVoiceProfile, createConcept } = reviewAdapter();
+    const { adapter, approveContextScan } = reviewAdapter();
     const onApproved = vi.fn();
     renderWithProviders(
-      <ContextScanReview draft={sampleContextScanDraft} onApproved={onApproved} />,
+      <ContextScanReview scanId="scan-1" draft={sampleContextScanDraft} onApproved={onApproved} />,
       adapter,
     );
 
@@ -259,28 +260,45 @@ describe("ContextScanReview", () => {
     await user.click(screen.getByTestId("context-scan-approve"));
 
     await waitFor(() => expect(onApproved).toHaveBeenCalledTimes(1));
-    expect(createVoiceProfile).toHaveBeenCalledTimes(1);
-    const [ws, request] = createVoiceProfile.mock.calls[0];
+    expect(approveContextScan).toHaveBeenCalledTimes(1);
+    const [ws, scanId, request] = approveContextScan.mock.calls[0];
     expect(ws).toBe("demo");
-    expect(request.name).toBe("Edited Voice");
-    expect(request).not.toHaveProperty("vocabulary");
+    expect(scanId).toBe("scan-1");
+    expect(request.profile.name).toBe("Edited Voice");
+    expect(request.profile).not.toHaveProperty("vocabulary");
 
-    // Only the still-selected terms become concepts.
-    expect(createConcept).toHaveBeenCalledTimes(2);
-    const conceptTerms = createConcept.mock.calls.map(
-      (c) => (c[1] as { terms: { text: string }[] }).terms[0].text,
-    );
-    expect(conceptTerms).toEqual(["workspace", "convergence"]);
+    // Only the still-selected terms are approved.
+    const approvedTerms = (request.terms as { term: string }[]).map((t) => t.term);
+    expect(approvedTerms).toEqual(["workspace", "convergence"]);
 
     // Navigation target receives the created profile.
     expect(onApproved).toHaveBeenCalledWith(expect.objectContaining({ id: "prof-created" }));
+  });
+
+  it("says that approving creates the first project in an empty workspace", async () => {
+    const { adapter } = reviewAdapter([]);
+    renderWithProviders(
+      <ContextScanReview scanId="scan-1" draft={sampleContextScanDraft} onApproved={vi.fn()} />,
+      adapter,
+    );
+    expect(await screen.findByTestId("context-scan-first-project")).toBeInTheDocument();
+  });
+
+  it("says nothing about a project when the workspace has one", async () => {
+    const { adapter } = reviewAdapter();
+    renderWithProviders(
+      <ContextScanReview scanId="scan-1" draft={sampleContextScanDraft} onApproved={vi.fn()} />,
+      adapter,
+    );
+    await waitFor(() => expect(adapter.listProjects).toHaveBeenCalled());
+    expect(screen.queryByTestId("context-scan-first-project")).not.toBeInTheDocument();
   });
 
   it("disables approve when the name is cleared", async () => {
     const user = userEvent.setup();
     const { adapter } = reviewAdapter();
     renderWithProviders(
-      <ContextScanReview draft={sampleContextScanDraft} onApproved={vi.fn()} />,
+      <ContextScanReview scanId="scan-1" draft={sampleContextScanDraft} onApproved={vi.fn()} />,
       adapter,
     );
     await user.clear(screen.getByLabelText("Name"));

@@ -273,7 +273,13 @@
     "session": "Session {{session}}",
     "host": "In {{host}}",
     "changedSinceReview": "Changed since {{name}} reviewed it",
-    "ownWork": "You wrote this, so another person keeps it.",
+    "keepRefused": {
+      "own_work": "You wrote this, so another person keeps it.",
+      "unknown_author": "Nobody is recorded as writing this, so no one can keep it. You can still retire it. In a workspace with one member, that member can keep it.",
+      "no_permission": "You can't decide this in this project.",
+      "contested": "People disagree about this. It can be kept once that is settled."
+    },
+    "coAuthoredBy": "Co-authored by {{name}}",
     "keep": "Keep",
     "keepHint": "Records that you reviewed this. Same as swiping right.",
     "retire": "Retire",
@@ -307,7 +313,12 @@
     },
     "unbound": "Push this project from kapi before you keep items.",
     "outcome": {
-      "proposed": "Sent for review as a change set."
+      "proposed": "Sent for review as a change set.",
+      "self_reviewed": "Self-reviewed. Another member decides it next."
+    },
+    "selfReview": {
+      "by": "Self-reviewed by {{name}}",
+      "keepHint": "Records that you checked your agent's work. Another member then decides it. Same as swiping right."
     },
     "decidedBy": {
       "keep": "{{name}} kept this item before your decision arrived.",
@@ -494,6 +505,10 @@
     "failingFindings_one": "1 failing check",
     "failingFindings_other": "{{count, number}} failing checks",
     "ownWork": "You wrote this translation, so another reviewer approves it. You can still fix or reject it.",
+    "writtenCoAuthored": "Written by {{member}} · Co-authored by {{name}}",
+    "writtenCoAuthoredUnnamed": "Written by {{member}} · Co-authored by an agent",
+    "coAuthored": "Co-authored by {{name}}",
+    "coAuthoredUnnamed": "Co-authored by an agent",
     "details": "In context",
     "copies_one": "The same translation is waiting in 1 other place. Your decision applies there too.",
     "copies_other": "The same translation is waiting in {{count, number}} other places. Your decision applies to all of them.",
@@ -768,6 +783,8 @@
     },
     "forMember": "for {{name}}",
     "forYou": "for you",
+    "coAuthoredBy": "Co-authored by {{name}}",
+    "coAuthoredByAgent": "Co-authored by an agent",
     "showAll_one": "Show {{count, number}} more",
     "showAll_other": "Show {{count, number}} more",
     "showLess": "Show less",
@@ -1173,7 +1190,13 @@
     "share": "Share",
     "openOnWeb": "Open on web",
     "viewInDocument": "View in document",
-    "viewInDocumentHint": "Opens the file on the web, at this block",
+    "viewInDocumentHint": "Opens the file at this block",
+    "document": {
+      "title": "Document",
+      "source": "Source",
+      "notFound": "This block is not in the file as the server holds it now.",
+      "empty": "The file holds no text."
+    },
     "pickTitle": "Explore a project",
     "pickHint": "Shows the map of another project",
     "searchPlaceholder": "Find a term",
@@ -1496,6 +1519,17 @@
       "localeLine": "{{would}} would go stale · {{already}} already stale"
     }
   },
+  "coauthored": {
+    "label": "Who wrote it",
+    "all": "All",
+    "agent": "Co-authored",
+    "mine": "Mine",
+    "allCount": "All ({{count, number}})",
+    "agentCount": "Co-authored ({{count, number}})",
+    "mineCount": "Mine ({{count, number}})",
+    "emptyAgent": "No card an agent co-authored waits for review.",
+    "emptyMine": "No card waits from an agent you directed."
+  },
   "reading": {
     "label": "Show",
     "translation": "Translation",
@@ -1533,6 +1567,7 @@
       "stale_other": "{{count, number}} approvals go back for review"
     },
     "byAgent": "Suggested by {{name}}, an agent",
+    "byAgentFor": "Written by {{member}} · Co-authored by {{name}}",
     "byPerson": "Written by {{name}}",
     "keep": "Keep",
     "drop": "Drop",

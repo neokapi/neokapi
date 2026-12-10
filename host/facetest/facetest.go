@@ -26,6 +26,7 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/facetest/fixture"
@@ -91,6 +92,8 @@ func extract(t *testing.T, p Project) {
 	a := &host.App{}
 	a.InitRegistries()
 	defer a.Shutdown()
+	// The fixture is set up the way a person's `kapi up` leaves a project.
+	a.ActAs(contextop.Actor{Kind: contextop.ActorPerson, Name: "facetest"})
 
 	// The fixture's vocabulary and voice profile go in through `kapi context
 	// import`, the one reader of a checkout's context files, into the App's

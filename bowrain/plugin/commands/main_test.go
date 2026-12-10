@@ -11,4 +11,8 @@ import (
 // under the temporary directory. It is removed once they have run, and the
 // tests run without the kapi variables a developer's shell may export (see
 // devenvtest).
-func TestMain(m *testing.M) { devenvtest.Main(m, host.RemoveTestDataDir) }
+func TestMain(m *testing.M) {
+	// A request that states no actor belongs to a named person.
+	host.ActAsTestPerson()
+	devenvtest.Main(m, host.RemoveTestDataDir)
+}

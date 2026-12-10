@@ -321,7 +321,7 @@ export function VoiceProfileEditor({
           label={t("Promote after this many corrections")}
           value={draft.autonomy?.auto_promote_at_count}
           min={0}
-          hint={t("Empty keeps every promotion a decision someone makes.")}
+          hint={t("Leave empty to have a person decide every promotion.")}
           onChange={(auto_promote_at_count) => update({ autonomy: { auto_promote_at_count } })}
         />
         <Badge variant="outline" className="font-normal text-muted-foreground">

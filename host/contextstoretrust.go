@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -210,7 +211,7 @@ func (a *App) agentRunning() bool {
 // the folder is not touched. With one recorded, the folder is resolved again
 // and must still match. With ask set and a person at a terminal, it asks and
 // records the answer; otherwise it refuses with the command that approves.
-func (a *App) requireContextStore(layout project.Layout, info ContextBackendInfo, ask bool) (contextFolder, error) {
+func (a *App) requireContextStore(ctx context.Context, layout project.Layout, info ContextBackendInfo, ask bool) (contextFolder, error) {
 	if info.Kind != project.ContextBackendFile {
 		return contextFolder{}, nil
 	}
@@ -256,7 +257,7 @@ func (a *App) requireContextStore(layout project.Layout, info ContextBackendInfo
 		return contextFolder{}, err
 	}
 	printContextStorePrompt(os.Stderr, layout.RecipePath, folder)
-	ok, err := ConfirmDefaultNo(os.Stdin, os.Stderr, "Allow this project to keep its context in that folder? [y/N] ")
+	ok, err := ConfirmDefaultNo(ctx, os.Stdin, os.Stderr, "Allow this project to keep its context in that folder? [y/N] ")
 	if err != nil {
 		return contextFolder{}, err
 	}
@@ -394,7 +395,7 @@ func (a *App) ContextStoreAllow(cmd Command, recipePath string) (output.TrustAll
 		if !isTTY() {
 			return out, fmt.Errorf("no terminal is attached, so there is nobody to confirm; pass --yes to allow %s", location)
 		}
-		ok, err := ConfirmDefaultNo(cmd.InOrStdin(), cmd.ErrOrStderr(), "Allow this project to keep its context in that folder? [y/N] ")
+		ok, err := ConfirmDefaultNo(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), "Allow this project to keep its context in that folder? [y/N] ")
 		if err != nil {
 			return out, err
 		}

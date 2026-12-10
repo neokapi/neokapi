@@ -5,6 +5,7 @@ package auth
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -268,8 +269,25 @@ func ValidateToolName(name string) error {
 	if !toolNamePattern.MatchString(name) {
 		return ErrInvalidToolName
 	}
+	if slices.Contains(ReservedToolNames, name) {
+		return ErrReservedToolName
+	}
 	return nil
 }
+
+// The tool names the server's own jobs file their work under: the context
+// scan's term candidates and the target terms it proposes. The review deck
+// reads that work as directed by no member, so no token may carry one.
+const (
+	ScanToolName     = "context-scan"
+	ProposalToolName = "term-proposal"
+)
+
+// ReservedToolNames are the tool names no token may carry.
+var ReservedToolNames = []string{ScanToolName, ProposalToolName}
+
+// ErrReservedToolName rejects a tool name the server's own jobs use.
+var ErrReservedToolName = errors.New("tool name is reserved for the server's own jobs")
 
 // RoleTemplate defines a named permission bundle within a workspace.
 // Workspace admins can create, rename, and customize role templates.
@@ -294,7 +312,7 @@ type ProjectMembership struct {
 	RoleID      string   `json:"role_id"`
 	WorkspaceID string   `json:"workspace_id"`
 	Languages   []string `json:"languages"`
-	// Coordinates is the region this membership governs — a partial point, empty
+	// Coordinates is the region this membership governs: a partial point, empty
 	// meaning the whole space. Combined with a coordinate-scoped permission it is
 	// what makes the holder a custodian of that region rather than of everything.
 	Coordinates CoordinateFilter `json:"coordinates,omitempty"`
@@ -303,10 +321,10 @@ type ProjectMembership struct {
 	// a member governs content in the workspace they belong to, so the two cannot
 	// differ yet.
 	//
-	// It exists now because the case that separates them — an agency custodian
-	// governing a client's point, billed to the agency — is the one part of
-	// workspace-crossing custody that is expensive to retrofit, since it reaches
-	// the seat count every plan is priced on. Everything else about that case is
+	// The case that separates them is an agency custodian governing a client's
+	// point, billed to the agency. It is the one part of workspace-crossing
+	// custody that is expensive to retrofit, since it reaches the seat count
+	// every plan is priced on. Everything else about that case is
 	// deliberately undesigned.
 	BilledToWorkspaceID string    `json:"-"`
 	CreatedAt           time.Time `json:"created_at"`
@@ -317,7 +335,7 @@ type ResolvedPermission struct {
 	Permissions Permission `json:"permissions"`
 	Languages   []string   `json:"languages"` // empty = all languages
 	// Coordinates is the union of the regions the user's grants cover on this
-	// project — empty meaning the whole space. Two narrow memberships add up
+	// project, empty meaning the whole space. Two narrow memberships add up
 	// rather than cancelling out.
 	Coordinates CoordinateReach `json:"coordinates,omitempty"`
 }

@@ -214,3 +214,72 @@ func TestListPendingReview_CollectionScope_Postgres(t *testing.T) {
 	require.NoError(t, err)
 	runCollectionScopeCases(t, s)
 }
+
+// runCoAuthoredCases verifies the co-authorship filter: agent keeps the
+// translations whose origin names an agent or an AI model, and mine those of
+// them the member is the last recorded writer of. A store whose history
+// records no author on a target change (the SQLite store, see its
+// LastTargetAuthors) names nobody as directing any of it, so mine is empty.
+func runCoAuthoredCases(t *testing.T, s pendingReviewStore, recordsAuthors bool) {
+	t.Helper()
+	require.NoError(t, s.CreateProject(t.Context(), &platstore.Project{
+		ID: "p1", Name: "P", TargetLanguages: []model.LocaleID{"nb"},
+	}))
+	write := func(author, item, id string, kind string) {
+		t.Helper()
+		b := model.NewBlock(id, "source "+id)
+		b.Translatable = true
+		b.SetTargetText("nb", "utkast "+id)
+		b.StampTargetProvenance("nb", model.TargetStatusDraft, model.Origin{Kind: kind})
+		ctx := bstore.WithChangeContext(t.Context(), bstore.ChangeContext{Actor: author})
+		require.NoError(t, s.StoreBlocksForItem(ctx, "p1", "main", item, []*model.Block{b}))
+	}
+	write("u-ada", "a.md", "ai-ada", model.OriginAI)
+	write("u-bea", "b.md", "agent-bea", model.OriginAgent)
+	write("u-ada", "c.md", "human-ada", model.OriginHuman)
+	write("u-ada", "d.md", "mt-ada", model.OriginMT)
+
+	items := func(co, by string) ([]string, int) {
+		t.Helper()
+		refs, total, err := s.ListPendingReview(t.Context(), platstore.PendingReviewQuery{
+			ProjectID: "p1", Stream: "main", CoAuthored: co, DirectedBy: by, Limit: 100,
+		})
+		require.NoError(t, err)
+		var out []string
+		for _, r := range refs {
+			out = append(out, r.ItemName)
+		}
+		return out, total
+	}
+	all, total := items("", "")
+	assert.Len(t, all, 4)
+	assert.Equal(t, 4, total)
+	agent, total := items(platstore.CoAuthoredAgent, "")
+	assert.ElementsMatch(t, []string{"a.md", "b.md"}, agent)
+	assert.Equal(t, 2, total)
+	mine, total := items(platstore.CoAuthoredMine, "u-ada")
+	theirs, _ := items(platstore.CoAuthoredMine, "u-bea")
+	if !recordsAuthors {
+		assert.Empty(t, mine)
+		assert.Zero(t, total)
+		assert.Empty(t, theirs)
+		return
+	}
+	assert.Equal(t, []string{"a.md"}, mine)
+	assert.Equal(t, 1, total)
+	assert.Equal(t, []string{"b.md"}, theirs)
+}
+
+func TestListPendingReview_CoAuthored_SQLite(t *testing.T) {
+	s, err := sqlitestore.NewSQLiteStore(t.TempDir() + "/store.db")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	runCoAuthoredCases(t, s, false)
+}
+
+func TestListPendingReview_CoAuthored_Postgres(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	s, err := bstore.NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	runCoAuthoredCases(t, s, true)
+}

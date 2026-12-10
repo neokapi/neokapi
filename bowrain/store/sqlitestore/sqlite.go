@@ -1298,19 +1298,9 @@ func sqliteBlockFilter(query platstore.BlockQuery, withStatus bool) blockFilterS
 		where = append(where, match)
 	}
 	if len(query.TextAny) > 0 {
-		alts := make([]string, 0, len(query.TextAny))
-		for _, text := range query.TextAny {
-			// A substring test on the raw column first, so the run JSON is
-			// parsed only for rows that hold the text at all.
-			if storeutil.VerbatimInJSON(text) {
-				alts = append(alts, "(instr(lower(b.source_json), lower(?)) > 0 AND "+sqliteSourceTextMatch+")")
-				whereArgs = append(whereArgs, text, text)
-				continue
-			}
-			alts = append(alts, sqliteSourceTextMatch)
-			whereArgs = append(whereArgs, text)
-		}
-		where = append(where, "("+strings.Join(alts, " OR ")+")")
+		match, args := sqliteTextAnyMatch(query.TextAny)
+		where = append(where, match)
+		whereArgs = append(whereArgs, args...)
 	}
 	if withStatus && query.Status != "" && join != "" {
 		where = append(where, sqliteStatusBucket+" = ?")
@@ -1364,6 +1354,68 @@ func (s *SQLiteStore) GetBlocks(ctx context.Context, query platstore.BlockQuery)
 
 // CountBlocks answers the editor's progress bar with one aggregate instead of
 // a full page of hydrated blocks.
+// sqliteTextAnyMatch is the predicate BlockQuery.TextAny renders, with its
+// arguments: a block whose source text contains one of words.
+func sqliteTextAnyMatch(words []string) (string, []any) {
+	alts := make([]string, 0, len(words))
+	var args []any
+	for _, text := range words {
+		// A substring test on the raw column first, so the run JSON is
+		// parsed only for rows that hold the text at all.
+		if storeutil.VerbatimInJSON(text) {
+			alts = append(alts, "(instr(lower(b.source_json), lower(?)) > 0 AND "+sqliteSourceTextMatch+")")
+			args = append(args, text, text)
+			continue
+		}
+		alts = append(alts, sqliteSourceTextMatch)
+		args = append(args, text)
+	}
+	return "(" + strings.Join(alts, " OR ") + ")", args
+}
+
+// CountBlocksEach counts the blocks matching each word list in one
+// aggregate: the rows are those holding any of the words, and each list is a
+// sum over them.
+func (s *SQLiteStore) CountBlocksEach(ctx context.Context, query platstore.BlockQuery, words [][]string) ([]int, error) {
+	out := make([]int, len(words))
+	var union []string
+	var counted []int
+	for i, w := range words {
+		if len(w) > 0 {
+			union = append(union, w...)
+			counted = append(counted, i)
+		}
+	}
+	if len(counted) == 0 {
+		return out, nil
+	}
+	query.TextAny = union
+	query.TargetLocale = ""
+	f := sqliteBlockFilter(query, false)
+	var args []any
+	sums := make([]string, len(counted))
+	for j, i := range counted {
+		match, margs := sqliteTextAnyMatch(words[i])
+		sums[j] = "COALESCE(SUM(CASE WHEN " + match + " THEN 1 ELSE 0 END), 0)"
+		args = append(args, margs...)
+	}
+	// The select list's placeholders come before the filter's.
+	args = append(args, f.args...)
+	sqlText := "SELECT " + strings.Join(sums, ", ") + " FROM blocks b " + f.join + " WHERE " + f.where
+	dest := make([]any, len(counted))
+	got := make([]int, len(counted))
+	for j := range got {
+		dest[j] = &got[j]
+	}
+	if err := s.db.QueryRowContext(ctx, sqlText, args...).Scan(dest...); err != nil {
+		return nil, fmt.Errorf("count blocks each: %w", err)
+	}
+	for j, i := range counted {
+		out[i] = got[j]
+	}
+	return out, nil
+}
+
 func (s *SQLiteStore) CountBlocks(ctx context.Context, query platstore.BlockQuery) (platstore.BlockCounts, error) {
 	f := sqliteBlockFilter(query, false)
 	bucket := "''"
@@ -1439,6 +1491,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 		scope += fmt.Sprintf(` AND b.content_hash IN (?%s)`, strings.Repeat(",?", len(q.ContentKeys)-1))
 		for _, k := range q.ContentKeys {
 			args = append(args, k)
+		}
+	}
+	// The twin of the Postgres store's coAuthoredScope.
+	switch q.CoAuthored {
+	case platstore.CoAuthoredAgent, platstore.CoAuthoredMine:
+		scope += ` AND COALESCE(json_extract(t.target_json, '$.origin.kind'), '') IN ('` +
+			model.OriginAgent + `', '` + model.OriginAI + `')`
+		if q.CoAuthored == platstore.CoAuthoredMine {
+			scope += ` AND (SELECT h.author FROM block_history h
+				WHERE h.project_id = b.project_id AND h.stream = b.stream AND h.block_id = b.id AND h.locale = t.locale
+				  AND h.change_type IN ('target_added', 'target_modified') AND h.author <> ''
+				ORDER BY h.id DESC LIMIT 1) = ?`
+			args = append(args, q.DirectedBy)
 		}
 	}
 

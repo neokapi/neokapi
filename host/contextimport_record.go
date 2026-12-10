@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/rootpath"
@@ -65,8 +66,66 @@ func (s *importScribe) records() bool { return s != nil && s.ops != nil }
 
 // read records one context file the import put into the store, naming what the
 // file holds and the bytes it held.
-func (s *importScribe) read(ctx context.Context, src contextSource, n int, digest string) error {
-	return s.record(ctx, src.rel, digest, importSubjectText(src, n), importSourceOf(src, n))
+//
+// The marker carries who wrote the file as its git history records it, when
+// it does (importAuthorship). root is the layout's root the file sits under.
+//
+// id is the operation id drawID gave the read, which the store writes name
+// as their cause.
+func (s *importScribe) read(ctx context.Context, root string, src contextSource, n int, digest, id string) error {
+	if !s.records() {
+		return nil
+	}
+	marker := importSourceOf(src, n)
+	importAuthorship(ctx, root, src, marker)
+	return s.recordAs(ctx, id, src.rel, digest, importSubjectText(src, n), marker)
+}
+
+// attribute records who wrote an unchanged file, from its git history, when
+// no import record in the log says so yet: a file read before imports
+// carried their authorship. The record reads nothing into the store
+// (contextop.ImportSource.Attributes). attributed holds the files a record
+// already speaks for, and gains the one this records.
+func (s *importScribe) attribute(ctx context.Context, root string, src contextSource, digest string, attributed map[string]bool) error {
+	if !s.records() || attributed[src.rel] || (src.kind != sourceKindTerms && src.kind != sourceKindVoice) {
+		return nil
+	}
+	marker := importSourceOf(src, 0)
+	marker.Count, marker.Attributes = 0, true
+	importAuthorship(ctx, root, src, marker)
+	if marker.WrittenBy == nil && len(marker.Rows) == 0 {
+		return nil
+	}
+	attributed[src.rel] = true
+	return s.record(ctx, src.rel, digest, "who wrote "+src.rel+", from its git history", marker)
+}
+
+// attributed lists the files of the project an import record in the log
+// already says who wrote.
+func (s *importScribe) attributed(ctx context.Context, project workspace.ProjectKey) (map[string]bool, error) {
+	out := map[string]bool{}
+	if !s.records() {
+		return out, nil
+	}
+	records, err := s.ops.ledger.Records(ctx, contextop.Filter{Project: project, Kinds: []contextop.Kind{contextop.KindImport}})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range records {
+		if in, ok := r.ImportOf(); ok && (in.WrittenBy != nil || len(in.Rows) > 0) {
+			out[in.Path] = true
+		}
+	}
+	return out, nil
+}
+
+// drawID draws the id the next import operation is recorded under, or ""
+// when the import has no log to record into.
+func (s *importScribe) drawID() string {
+	if !s.records() {
+		return ""
+	}
+	return workspace.NewOpID(time.Now(), "")
 }
 
 // readRecord records the decision record the import read. A record is a
@@ -85,6 +144,11 @@ func (s *importScribe) readRecord(ctx context.Context, rel string, n int, digest
 // the bytes that were read (over every shard, for the decision record), so a
 // reader of the log can tell which version of a source is in force.
 func (s *importScribe) record(ctx context.Context, rel, digest, subject string, source *contextop.ImportSource) error {
+	return s.recordAs(ctx, "", rel, digest, subject, source)
+}
+
+// recordAs is record under id, or under an id the log draws when id is "".
+func (s *importScribe) recordAs(ctx context.Context, id, rel, digest, subject string, source *contextop.ImportSource) error {
 	if !s.records() {
 		return nil
 	}
@@ -92,14 +156,20 @@ func (s *importScribe) record(ctx context.Context, rel, digest, subject string, 
 	if digest != "" {
 		evidence[0].Quote = "sha256:" + digest
 	}
-	_, err := s.ops.ledger.Append(ctx, s.ops.stamp(contextop.Record{
+	r := s.ops.stamp(contextop.Record{
 		Actor:    s.actor,
 		Kind:     contextop.KindImport,
 		Subject:  contextop.Subject{Kind: contextop.SubjectNote, Text: subject},
 		Evidence: evidence,
 		Note:     s.note,
 		Import:   source,
-	}, evidence))
+	}, evidence)
+	var err error
+	if id != "" {
+		_, err = s.ops.ledger.AppendAs(ctx, id, r)
+	} else {
+		_, err = s.ops.ledger.Append(ctx, r)
+	}
 	if err != nil {
 		return teachRefusal(err)
 	}

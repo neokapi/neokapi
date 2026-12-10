@@ -171,8 +171,10 @@ pulls see it through one code path. Keeping a word rule writes a concept, marked
 advisory when the rule is; dropping it deletes that term and leaves the
 concept's other terms. Dropping a voice-profile `edit` restores the profile,
 provided nothing has written it since. `kapi apply` records an established
-`edit` for each operation it applies, and the policy refuses a term,
-content-memory or recipe entry from an agent.
+`edit` for each operation a person applies. An agent's or a tool's term is
+recorded as an `edit` that admission keeps as a suggestion, and the store is
+left alone until a person keeps it. Its content-memory or recipe entry is
+refused, because neither has a suggestion form.
 
 A note states no rule, so keeping one writes no store. Every answer and rules
 file whose point the note covers lists it under **Established notes**
@@ -282,8 +284,8 @@ the session that recorded it. Only a tool records evidence and establishments,
 because an agent's statement is a suggestion and never evidence for one. Any
 actor may record a check run. Everything else belongs to a person.
 
-Widening is a property of the `Transition` rather than of the verb, so a `keep`
-naming the workspace is refused to an agent as a `widen` is. Two sessions of one
+Widening is a property of the `Transition` rather than of the verb, so an
+agent's `keep` naming the workspace is a suggestion, as its `widen` is. Two sessions of one
 agent are two parties. Every writer goes through the function, a hosted venue's
 ledger included, so a wider agent role is a change here rather than at each call
 site.
@@ -328,6 +330,27 @@ suggestion, whoever the author is and on every path. Admission refuses a
 viewer, unattributed input, unreadable input, and a write nothing governs
 whose author lacks its need. A refused append writes nothing.
 
+Admission is the venue's only writer of a project's log. A test
+(`TestOnlyAdmissionWritesTheContextLog`) walks the server's source and fails
+on a store put of context objects, a verdict or a first segment made outside
+the package allowed to make it, so a new write path that goes around
+admission fails it.
+
+A pushed operation is its pusher's work or a delegate's. A venue that knows
+its accounts refuses a fresh pushed operation whose person actor names
+another account, or whose agent or tool ran for one
+(`AdmitProject.Recorded`, `contextop.RefusedActor`). A name no account answers
+to, such as the git identity a checkout records, passes, and so does an
+agent's or a tool's own name. An operation the log holds already is not
+checked again. A venue that cannot read its accounts accepts no recorded
+name but the pusher's.
+
+A recorded person's name is free text, so the venue never shows it as a
+member. Whoever reads the venue's log reads a person actor under the name of
+the member stamped on the segment's push, and a tool token's push as the
+tool's, on behalf of the member who issued the token. The log keeps each
+operation as it was pushed.
+
 A judgement is upgraded and never downgraded. An operation the log holds as
 a suggestion, sent again with the same bytes by a principal who may make it,
 takes effect: the venue records a verdict that reinstates it
@@ -358,6 +381,55 @@ are not yet folded from its projects' logs takes effect as it stands or not
 at all, so only a person who holds the store's permission makes one there. A
 settings write its author may not make is a suggestion as well; a pinned
 collection, which governs nothing, belongs to the members who pin.
+
+A checkout runs the same `Admit` on its own log (`host.AdmittedLog`). Every
+append the context ledger or the projector makes is judged by the actor the
+surface names: the actor a context operation carries, else the one the call
+names (`contextop.WithActor`), else the command's actor. A checkout has no
+member roles, so the principal holds every permission there
+(`contextop.LocalAuthority`) and the judgement comes down to `PersonDecides`.
+A person's write takes effect. An agent's or a tool's governed write stands
+as a suggestion, named by a verdict the checkout records beside it, which
+never leaves the machine (`projector.LocalKinds`). A write that names nobody,
+an actor with no kind or a person with no name, is refused; a command names
+its person by their version-control identity, or by their account on the
+machine. The store writes that carry out a decision the log already judged,
+landing a kept rule or taking out one that no longer binds, follow from that
+decision and are recorded without a second judgement. The write is
+conditional on the project's log not having moved since admission read it,
+and is judged again when it has. Each store write records the actor it was
+admitted as (`projector.Attribute`), as a context operation records its
+author.
+
+A checkout that shares its context through a remote that does not govern
+what it holds (a directory, a git ref, a bucket, an imported bundle) pushes
+its writes without its verdicts, and merges no verdict it pulls from one. It
+judges what it pulls instead (`workspace.SyncOptions.Judge`,
+`projector.JudgePulled`): each operation it does not yet hold, by the actor
+the operation records, through `contextop.Judge` with the checkout's own
+principal (`contextop.LocalPrincipal`). A person's write takes effect. An
+agent's or a tool's governed write stands as a suggestion, as it did where it
+was recorded, and so does a governed write that names nobody, one that
+admission would refuse, and one of a kind the registry does not list. A store
+write that carries out a decision is judged by its actor too: the cause it
+names and the id it carries are what its writer declared, so only a person's
+such write takes effect, and a rule an agent's session settled stands
+established in the pulling checkout's log without reaching its stores until a
+person keeps it. Every operation
+whose id the log does not hold is judged, including one that would replace a
+held operation at the same content address. The checkout records a verdict
+naming the suggestions in the same append as the merge, and it stays on the
+machine. A first pull from such a remote replays the log and installs none of
+its checkpoints, which hold stores no judgement read. A sync with such a
+remote and no judge pulls nothing.
+
+Such a remote authenticates nobody. The actor an operation records is what
+its writer declared, so anyone who can write to the remote can record
+operations as a person, and they take effect on every checkout that pulls
+them. The judgement keeps an honest checkout's agent and tool writes as
+suggestions on its peers; governance against a writer who misstates the
+actor holds only on a governed remote, which judges each push by the
+member who made it.
 
 ### Governance writes
 
@@ -418,18 +490,76 @@ with its provenance (`platstore.SystemOpKind`):
   log;
 - a settling (`context.establish`), which Settle records over the operations
   the log holds and which carries their content address
-  (`contextop.FollowsFromLog`).
+  (`contextop.FollowsFromLog`);
+- a scan filing (`terms.write`), which puts only the context scan's
+  candidates, each term proposed, the scan named as proposer and the
+  candidate limited to one project, and removes nothing
+  (`platstore.IsScanFiling`).
 
 Verdicts and judgements are written by admission itself, and the first
 operation by the store that creates the project. A settling is appended
 through admission as the system principal (`principal.SystemOf`), which holds
 no permission: admission admits the batch only when every operation is a
-settling that follows from the log, byte for byte, and records a judgement for
-it like any governed operation. Each of these carries the server's mark
+settling that follows from the log, byte for byte, or a scan filing, and
+records a judgement for it like any governed operation. The principal writes
+only in the log of the project it names, a filing's candidates are limited to
+that project, and a filing puts no concept that a write other than the scan's
+has put or removed (`admission.ScanWork`). No person decides a
+scan filing: the system principal's authority vouches for it
+(`contextop.SystemAuthority`), so the candidates it files are rows, each a
+proposal a member keeps or rejects. Each of these carries the server's mark
 (`platstore.ServerPusher`), and a store refuses that mark on any object outside
 the server's segments and judgements and on a segment holding any other
-kind. A reader counts an operation as a system write only under the mark, in
-the server's segment, and of a system kind (`admission.SystemWrite`). Any
+kind, or a terms write that is no scan filing. A reader counts an operation
+as a system write only under the mark, in the server's segment, and of a
+system kind (`admission.SystemWrite`). A terms write counts only when it is a
+scan filing. The review deck reads a scan candidate as the scan's work only
+when system writes alone put its concept in the log. The member whose request
+started the scan, taken from the request's authenticated principal, directs
+that work. A scan nobody requested leaves its candidates with no director, so
+under the block policy nobody keeps them on its behalf.
+
+Agent and tool work is kept on the `agent_authored` basis under every
+separation-of-duties policy (`contextDeckCard.judge`). The member who directed
+it is the member who pushed it, the person who recorded it, or the member who
+requested the scan. With the policy off, or where that member is the
+workspace's only member, their keep decides the item.
+
+In a team under the warn or block policy, the directing member reviews the
+work first. Their keep records an attestation on the `self_review` basis
+(`contextop.BasisSelfReview`), which puts nothing in force and covers no
+revision: `contextop.Reviews` leaves it out, and `contextop.SelfReviews` reads
+it. The card leaves that member's deck and sessions. Another member sees it
+with `self_review` naming who self-reviewed it and when, and their keep on the
+`agent_authored` basis decides it. A self-review never counts as the peer
+step, and the self-review keeps the wording as it stands.
+
+Co-authorship is the pushing client's declaration, as a commit's
+Co-Authored-By trailer is in git: an agent actor, the agent host a person
+recorded from, and a file's git history all come from the client. It serves
+attribution and filtering. What keeps a member's keep of their own
+co-authored work visible is the audit log: every such keep, under every
+policy, is recorded as a `context.self_review` event naming the member, the
+item and its revision, the basis and the policy it was made under
+(`Server.recordSelfReview`). A warn policy records no violation for it.
+
+An agent a file's git history names, through a Co-Authored-By trailer for
+example, was directed by the member who pushed the import, as an agent a
+person ran or a token a member issued is. The deck and a review session
+narrow to co-authored work with `?coauthored=agent`, and to the part of it
+the reader directed with `?coauthored=mine`. The server applies the filter,
+and the deck counts both. Under block, agent work that no record
+links to a member has no keep basis. A person's own hand-written work is
+refused under every policy unless they are the workspace's only member.
+
+An item an import brought in is credited to the member the server stamped on
+the write that first put it, when that write names the import as its cause
+and the same member pushed both. A write from before imports named their
+operation is credited to the member stamped on it. The git history a later
+record of the same file by the same member carries (an import record that
+`Attributes` the file, written once by `kapi store import` for an unchanged
+file) is shown on the card: an agent it names co-authored the item, directed
+by that member. Any
 other operation under the mark takes no effect and suggests nothing, and
 every governed operation, the settling included, takes effect only through
 its judgement. No push may write under the server's writer name, and a store
@@ -530,7 +660,7 @@ transaction. An approval made at the venue records the fingerprint folded from
 the log, so the decision context reconstructs it as a checkout's.
 
 The venue's terms store is a projection of its projects' logs, as a
-checkout's is of its own, once every project of the workspace has a log. A
+checkout's is of its own. A
 write to it is checked against the rows, recorded, and then folded
 (`projector.FoldTerms`); `termslog.Log` is the one writer of the rows. A concept
 applies in the projects whose logs hold it, and across the workspace once a
@@ -543,8 +673,14 @@ opens the log with a segment of its own, under the server's mark, holding one
 project. A project created
 before then gets its key and that segment once, when the venue starts, and its
 workspace's rows are then brought to the logs (below). Running the pass again
-writes nothing. While a workspace still has a project with no log, its store
-writes the rows directly and records each write in the logs it can reach.
+writes nothing. A terms or voice write that reaches no project with a log,
+in a workspace with no project or limited to projects that hold no key, is
+refused (`termslog.ErrNoProject`, `voicewrite.ErrNoProject`, 409). It would
+take no effect, and the store writes no row of its own. Approving a hosted
+context scan is the one write that creates the log it needs: in a workspace
+with no project, the approval first creates the workspace's first project,
+named for the workspace, when the caller may create projects, and records the
+profile and the terms there.
 
 The rows are what the admitted, judged operations of the logs fold to, and
 nothing more. A row no admitted operation accounts for, such as one written
@@ -602,8 +738,8 @@ log, and its projector folds again when a verdict names a write it had
 applied, so a refused keep reads as a suggestion on the checkout that made
 it. A push carrying a verdict is refused, the venue reads one only from its
 own segment, and a workspace merges one only from a remote that reports itself
-`Governed`. A checkout that shares its context any other way never receives
-one.
+`Governed`. A checkout that shares its context any other way judges what it
+pulls itself (see above).
 
 An operation is attributed to the member who pushed the copy the venue
 accepted first, and a governed operation with no member behind it takes
@@ -638,9 +774,9 @@ across the workspace. A write is checked against the rows, recorded
 `voicelog.Log` writes the rows and their versions. A profile's row is the
 newest version, in accepted order, that the gate admitted; a write by someone
 who may not manage voice in every bound project stands as a suggestion. A
-profile the rows hold that no admitted operation records, whether kept from
-before profile ids were slugs or written while a project of the workspace was
-unbound, is dropped when the rows are brought to the logs.
+profile the rows hold that no admitted operation records, such as one kept
+from before profile ids were slugs, is dropped when the rows are brought to
+the logs.
 
 Project settings (`settings.write`) have no store at the venue: it folds them
 from the log (`projector.SettingsAsOf`). The recipe-owned settings travel in

@@ -67,7 +67,7 @@ func contentOf(b *blockstore.Block, sourceLocale model.LocaleID) *BlockContent {
 		Source:  capText(string(sourceLocale), src),
 		Targets: []ContentText{},
 		Cap:     ContentRunes,
-		Markup:  markupOf(b.Properties.File, model.FlattenRuns(src.Runs)),
+		Markup:  MarkupOf(b.Properties.File, model.FlattenRuns(src.Runs)),
 		Unit:    b.ID,
 	}
 	for _, key := range b.TargetKeys() {

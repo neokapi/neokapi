@@ -53,8 +53,10 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 
 # ── Stage 2: Minimal runtime ─────────────────────────────────────────────
 FROM alpine:3.24
+# The base tag can lag Alpine's security fixes by weeks (busybox 1.37.0-r32
+# was out while alpine:3.24 still carried r31), so each build takes them.
 # git: brand-scan repo sources shell out to the git binary (bowrain/connector).
-RUN apk add --no-cache ca-certificates tzdata git
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata git
 # The process runs as an unprivileged user with a fixed id, so a deployment
 # can name it (and own its volumes) without reading /etc/passwd. The passwd
 # entry exists for tools that look the user up, such as git.

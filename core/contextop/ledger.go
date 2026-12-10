@@ -70,12 +70,27 @@ var ErrNotFound = workspace.ErrNoOperation
 // an acting operation names and puts the transition to the policy. It returns
 // the record as the log now holds it, with the id it was given.
 func (l *Ledger) Append(ctx context.Context, r Record) (Record, error) {
+	return l.append(ctx, r, "")
+}
+
+// AppendAs is Append under an id the caller drew beforehand
+// (workspace.NewOpID), so writes the operation causes can name it as their
+// cause before it is recorded: an import names itself on the store writes
+// that read its file in (projector.Origin.Cause).
+func (l *Ledger) AppendAs(ctx context.Context, id string, r Record) (Record, error) {
+	if id == "" {
+		return Record{}, errors.New("contextop: AppendAs needs an operation id")
+	}
+	return l.append(ctx, r, id)
+}
+
+func (l *Ledger) append(ctx context.Context, r Record, id string) (Record, error) {
 	if !r.Kind.Valid() {
 		return Record{}, fmt.Errorf("contextop: %q is not an operation kind", r.Kind)
 	}
-	if r.Actor.Kind == "" {
-		r.Actor.Kind = ActorPerson
-	}
+	// An actor with no kind is left as it is: a log that knows who appends
+	// stamps it, and admission refuses a write that names nobody. It never
+	// becomes an unnamed person.
 	if r.Scope.Level == "" {
 		r.Scope.Level = LevelProject
 	}
@@ -113,6 +128,7 @@ func (l *Ledger) Append(ctx context.Context, r Record) (Record, error) {
 	if err != nil {
 		return Record{}, err
 	}
+	op.ID = id
 	written, err := l.log.Record(ctx, op)
 	if err != nil {
 		return Record{}, err
@@ -124,6 +140,15 @@ func (l *Ledger) Append(ctx context.Context, r Record) (Record, error) {
 	r.Short = workspace.ShortOpID(r.ID)
 	r.At = written[0].At.UTC()
 	r.Status = statusAtBirth(r.Kind)
+	// A log that judges its appends (Admit) may keep this one as a
+	// suggestion, recording a verdict beside it.
+	verdicts, err := l.log.Select(ctx, workspace.OpQuery{Project: r.Project, KindPrefix: workspace.OpGateVerdict})
+	if err != nil {
+		return Record{}, err
+	}
+	if workspace.Demoted(verdicts)[r.ID] {
+		r.Demoted, r.Status = true, StatusSuggested
+	}
 	r.Established = r.Kind.Bears() && r.Status == StatusEstablished
 	return r, nil
 }

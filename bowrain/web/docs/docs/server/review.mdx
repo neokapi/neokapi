@@ -36,6 +36,13 @@ apply at the block's point. You can open the session for one collection from
 the project overview, so a reviewer responsible for the help centre sees only
 the help centre. Item and locale filters narrow the queue further.
 
+The **Written** filter narrows the queue by who wrote each translation.
+**Co-authored** keeps the translations an agent or an AI model wrote, as the
+translation records it. **Mine** keeps the ones you directed: co-authored
+translations you pushed. As in git, the member is the author and the agent a
+co-author, so a card in the mobile app reads "Written by Ada · Co-authored
+by Claude".
+
 On a phone, the Bowrain mobile app shows the same pending translations as a
 deck of cards for one language at a time. See
 [Review on your phone](/server/review-on-your-phone).
@@ -107,10 +114,12 @@ self-approval, that includes targets you wrote yourself.
 
 ### Machine authorship
 
-A draft a run produced has no human author. Separation of duties (see
+A draft a run on the server produced has no human author. Separation of
+duties (see
 [Members and roles](/server/members-and-roles#governance-controls)) stops a
-person from approving a translation they wrote by hand. The one person in a
-small workspace can still approve what a run wrote. The rule covers every way
+person from approving a translation they wrote by hand, or one their push
+brought in that the workspace did not hold before. The one person in a small
+workspace can still approve what a run on the server wrote. The rule covers every way
 of approving a target: block by block, over a selection, through **Approve
 everything passing**, and decisions pushed from a working copy.
 

@@ -4577,6 +4577,9 @@ func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *mod
 			r.applyCodeFinder(block)
 		}
 	}
+	if block, ok := part.Resource.(*model.Block); ok && part.Type == model.PartBlock {
+		markSpanFacts(block)
+	}
 	select {
 	case ch <- model.PartResult{Part: part}:
 		return true

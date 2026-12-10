@@ -976,7 +976,7 @@ func observedTermsRef(proj *bproject.Project) string {
 	if proj.Recipe == nil || proj.Recipe.Server == nil {
 		return ""
 	}
-	stream, err := bproject.ResolveStream("", proj.Recipe.Server.Stream)
+	stream, err := bproject.ResolveStream(proj.Root, "", proj.Recipe.Server.Stream)
 	if err != nil {
 		// A checkout that names no stream has observed nothing on one, which is
 		// what an empty value already means to every caller here. The command

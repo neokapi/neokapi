@@ -3,14 +3,17 @@ package check
 import (
 	"errors"
 	"fmt"
-	"github.com/neokapi/neokapi/core/constraint"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
+	// The rendered-fit measurer a slot's max_lines is held to when its
+	// surface states a measure.
+	_ "github.com/neokapi/neokapi/core/surface/fit"
 	"github.com/neokapi/neokapi/core/tool"
 )
 
@@ -67,6 +70,17 @@ const (
 	// on duration.
 	CategoryMaxSeconds = "max-seconds-exceeded"
 )
+
+// LengthCategory reports a category of the length checker: a block's source
+// runs past a hard limit or the surface's guidance. A block with such a
+// finding counts as over a limit in the project map.
+func LengthCategory(category string) bool {
+	switch category {
+	case CategoryMaxChars, CategoryMaxLines, CategoryMaxWords, CategoryMaxSeconds:
+		return true
+	}
+	return false
+}
 
 // The categories the pattern checker reports, under [FamilyPattern].
 const (
@@ -221,20 +235,30 @@ type LengthLimits struct {
 	Point    constraint.Constraint
 	MaxChars int
 	MaxWords int
+	// Placed answers the constraint at the points a selector places a block
+	// at, by the block's key and signals, in place of Point. False keeps
+	// Point.
+	Placed func(b constraint.BlockRef) (constraint.Constraint, bool)
 }
 
 // Configured reports whether the run asks for a length check whatever the
 // blocks hold: a flag, a hard limit at the point, or surface guidance.
 func (l LengthLimits) Configured() bool {
-	return l.MaxChars > 0 || l.MaxWords > 0 || l.Point.Measures()
+	return l.MaxChars > 0 || l.MaxWords > 0 || l.Point.Measures() || l.Placed != nil
 }
 
-// For resolves the constraint one block is held to. key is the block's name,
-// from which a slot kind may be read (constraint.Resolve).
-func (l LengthLimits) For(isComment bool, facts constraint.Constraint, key string) constraint.Constraint {
+// For resolves the constraint one block is held to. b is the block's key, from
+// which a slot kind may be read (constraint.Resolve), and its properties.
+func (l LengthLimits) For(isComment bool, facts constraint.Constraint, b constraint.BlockRef) constraint.Constraint {
 	var c constraint.Constraint
 	if !isComment {
-		c = constraint.Resolve(l.Point, facts, key)
+		point := l.Point
+		if l.Placed != nil {
+			if placed, ok := l.Placed(b); ok {
+				point = placed
+			}
+		}
+		c = constraint.Resolve(point, facts, b)
 	}
 	if l.MaxChars > 0 {
 		c.MaxChars = l.MaxChars
@@ -275,7 +299,8 @@ func NewSourceLengthTool(l LengthLimits) (*tool.BaseTool, error) {
 			return nil
 		}
 		isComment := v.Type() == comment.BlockType && v.Property(comment.PropLanguage) != ""
-		limit := l.For(isComment, constraint.FromFacts(v.DisplayHint(), v.Properties()), v.Name()).For("")
+		props := v.Properties()
+		limit := l.For(isComment, constraint.FromFacts(v.DisplayHint(), props), constraint.BlockRef{Key: v.Name(), Props: props}).For("")
 		findings := ConstraintFindings(limit, v.SourceText(), "Source")
 		Annotate(v, SourceLengthID, append(findings, wordLimitFindings(v.SourceText(), "Source", l.MaxWords)...))
 		return nil
@@ -290,7 +315,8 @@ func NewSourceLengthTool(l LengthLimits) (*tool.BaseTool, error) {
 // A hard limit fails. A surface's guidance reports, and fails only when a
 // person marked the slot `fails: true` without `advisory: true`; its message
 // names the surface and the slot kind, and its metadata carries
-// `guidance: true`.
+// `guidance: true`. A line count measured at the surface's width and font
+// says so in the message and carries `rendered: true`.
 func ConstraintFindings(limit constraint.Limit, text, subject string) []Finding {
 	var findings []Finding
 	for _, v := range limit.Exceeds(text) {
@@ -313,6 +339,11 @@ func ConstraintFindings(limit constraint.Limit, text, subject string) []Finding 
 		if v.Guidance {
 			if v.Measure == constraint.MeasureChars && limit.Guide.Allowance != 0 {
 				bound += fmt.Sprintf(" (%d + %s for %s)", limit.Guide.BaseChars, limit.Guide.Allowance, limit.Language)
+			}
+			if v.Rendered {
+				unit = "lines " + limit.Guide.MeasureText()
+				meta["rendered"] = "true"
+				meta["width_px"] = strconv.Itoa(limit.Guide.Measure.WidthPx)
 			}
 			msg = fmt.Sprintf("%s has %d %s, over the %s guidance of %s", subject, v.Count, unit, guidanceSubject(limit), bound)
 			meta["guidance"] = "true"
@@ -454,7 +485,7 @@ func HygieneCanaries() []Canary {
 // such a fact, so the checker is shown to read them.
 func LengthCanaries(l LengthLimits) []Canary {
 	var out []Canary
-	maxChars, maxWords := l.For(false, constraint.Constraint{}, "").MaxChars, l.MaxWords
+	maxChars, maxWords := l.For(false, constraint.Constraint{}, constraint.BlockRef{}).MaxChars, l.MaxWords
 	if maxChars > 0 {
 		out = append(out, Canary{
 			Name:   fmt.Sprintf("%d characters", maxChars+1),

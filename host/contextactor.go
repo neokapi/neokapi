@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop"
@@ -188,6 +191,11 @@ func (a *App) commandActor() (ResolvedActor, error) {
 		return resolved, nil
 	}
 	if underTest() && os.Getenv(EnvActor) == "" {
+		// A test binary names nobody unless its TestMain names a person
+		// (SetTestCommandActor): a write that names nobody is refused.
+		if a := testCommandActor.Load(); a != nil {
+			return ResolvedActor{Actor: *a}, nil
+		}
 		return ResolvedActor{Actor: contextop.Actor{Kind: contextop.ActorPerson}}, nil
 	}
 	resolved, err := ResolveCommandActor(os.Getenv)
@@ -200,18 +208,58 @@ func (a *App) commandActor() (ResolvedActor, error) {
 	return resolved, nil
 }
 
+// testCommandActor is who a test binary's requests that state no actor
+// belong to (SetTestCommandActor).
+var testCommandActor atomic.Pointer[contextop.Actor]
+
+// SetTestCommandActor names the actor a test binary's requests that state no
+// actor belong to, in place of nobody. A test package whose tests write
+// context as the person at the keyboard calls it from TestMain. It has no
+// effect outside a test binary.
+func SetTestCommandActor(actor contextop.Actor) {
+	testCommandActor.Store(&actor)
+}
+
+// TestPerson is the person ActAsTestPerson names.
+var TestPerson = contextop.Actor{Kind: contextop.ActorPerson, Name: "test-person"}
+
+// ActAsTestPerson names TestPerson as who a test binary's requests that
+// state no actor belong to (SetTestCommandActor), as a command on a machine
+// with a version-control identity names its person.
+func ActAsTestPerson() { SetTestCommandActor(TestPerson) }
+
 // Who the person is.
 //
 // Two people on two machines of one team are two actors: what one of them
 // kept reads on the other's machine as kept by that person, and `kapi context
 // log --actor` tells them apart. The person's version-control identity names
 // them, read once per process, because it is the identity every commit they
-// make in the project already carries. A machine that configures none records
-// the person unnamed, which reads as "you" wherever it is shown.
+// make in the project already carries. A machine that configures none names
+// them by their account on the machine. A person with no name names nobody,
+// and the checkout's admission refuses what nobody writes.
 var (
 	vcsPersonOnce sync.Once
 	vcsPerson     string
 )
+
+// accountName names the person by their account on the machine: its user
+// name, else the name the environment gives, else the numeric user id, as a
+// container that runs under an id with no account entry has nothing else.
+// Empty where the platform has no account at all.
+func accountName() string {
+	if u, err := user.Current(); err == nil && strings.TrimSpace(u.Username) != "" {
+		return strings.TrimSpace(u.Username)
+	}
+	for _, key := range []string{"USER", "LOGNAME", "USERNAME"} {
+		if name := strings.TrimSpace(os.Getenv(key)); name != "" {
+			return name
+		}
+	}
+	if uid := os.Getuid(); uid >= 0 {
+		return "uid " + strconv.Itoa(uid)
+	}
+	return ""
+}
 
 // vcsPersonName is the person's configured identity, empty when none is set.
 func vcsPersonName() string {
@@ -227,6 +275,9 @@ func vcsPersonName() string {
 			}
 			return string(out)
 		})
+		if vcsPerson == "" {
+			vcsPerson = accountName()
+		}
 	})
 	return vcsPerson
 }

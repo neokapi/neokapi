@@ -45,6 +45,11 @@ export interface SwipeCardProps {
   /** Stamp labels in place of the translation deck's. */
   stamps?: { approve?: string; reject?: string };
   onAction: (action: SwipeAction) => void;
+  /**
+   * Called when the person swipes right on a card that offers no approve, so
+   * the screen can say why. The card springs back either way.
+   */
+  onApproveRefused?: () => void;
   /** Slide the card in from this side when it mounts (an undone decision). */
   enterFrom?: SwipeSide | null;
   /**
@@ -69,6 +74,7 @@ export function SwipeCard({
   canFix = true,
   stamps,
   onAction,
+  onApproveRefused,
   enterFrom,
   progress,
   ref,
@@ -106,6 +112,7 @@ export function SwipeCard({
   );
 
   const run = (action: SwipeAction) => onAction(action);
+  const refuse = () => onApproveRefused?.();
 
   const leave = (action: SwipeAction) => {
     "worklet";
@@ -175,6 +182,12 @@ export function SwipeCard({
         leave("approve");
       } else if (canReject && (e.translationX < -commitX || (flingX && e.velocityX < 0))) {
         leave("reject");
+      } else if (!canApprove && e.translationX > 30 && e.translationX > Math.abs(e.translationY)) {
+        // A right swipe on a card that offers no approve: it springs back,
+        // and the screen says why.
+        tx.value = withSpring(0, SPRING);
+        ty.value = withSpring(0, SPRING);
+        scheduleOnRN(refuse);
       } else if (e.translationY < -commitY && Math.abs(e.translationX) < commitX) {
         leave("later");
       } else if (e.translationY > commitY && Math.abs(e.translationX) < commitX) {

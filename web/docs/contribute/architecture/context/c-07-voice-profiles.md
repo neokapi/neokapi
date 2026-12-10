@@ -59,8 +59,9 @@ store. A profile holds:
   A pattern may carry a rate ceiling (a maximum number of matches per so many
   words) and a scope (`prose`, `code` or `heading`). The style enums stay
   closed, because code reads them.
-- **Shared constraints**: `prohibited_pattern` and `guidance` records with an
-  id, version, source and optional scope and exceptions (see below).
+- **Shared constraints**: `prohibited_pattern`, `guidance` and `keep_span`
+  records with an id, version, source and optional scope and exceptions (see
+  below).
 - **Examples**: before-and-after rewrites with explanations.
 - **Overrides**: locale, channel and persona adjustments, resolved on top of the
   base profile in that order. A channel's or persona's tone and style replace
@@ -111,7 +112,11 @@ A profile's `constraints` are **content rules carried by the voice**. A
 same path as the style patterns, and keeps its id,
 version and source on each finding. A `guidance` record carries a factual
 requirement into the rendered guides; no deterministic check verifies its
-meaning, and the check's coverage report says so. A constraint may be scoped to
+meaning, and the check's coverage report says so. A `keep_span` constraint
+names spans by role or language ([F-02](../foundations/f-02-content-model.md#span-facts))
+and fails a check of a translation that changes one of them. The AI translate
+tool replaces the words of each picked span with a sentinel, at the span's
+position, before the model sees them and restores them after. A constraint may be scoped to
 exact locale, channel and persona coordinates, and may carry an exception with a
 reason and an asserted approver. Overrides cannot add or remove constraints, and
 selecting a profile never merges two profiles' constraints.
@@ -146,6 +151,7 @@ The rule that raised a finding decides whether it fails:
 | Term rule | fails | `advisory: true` makes it report |
 | Pattern, and its rate ceiling | reports | `fails: true` makes it fail; `advisory: true` still wins |
 | Shared `prohibited_pattern` constraint | fails | none |
+| Shared `keep_span` constraint | fails | none |
 | Style measures, model-backed check | report | `style.comments.fails: true` for the comment limits |
 | Suggested rule (recorded, not yet kept) | reports | never fails |
 

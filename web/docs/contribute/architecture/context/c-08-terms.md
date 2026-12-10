@@ -211,7 +211,7 @@ and its rules may
 target span facts: a product name kept verbatim, a do-not-translate term kept as
 written.
 
-The decided model adds **role** and **language** overlays beside these: a span
+The model carries **role** and **language** overlays beside these: a span
 marked as a product name, a quotation, legal text, a citation or code, and a
 span in another language. A governance rule may then target a role ("product
 names are never translated", "legal text stays verbatim"), and a check applies a
@@ -219,10 +219,8 @@ span's own language rules. A do-not-translate concept is the terms-store way of
 declaring one such fact for every text that uses the term; a role overlay
 declares it for one span, wherever its words come from.
 
-:::note[Decided, not yet built]
-Role and language overlays, and governance rules that target them, are not yet
-implemented. Tracked in #4055.
-:::
+The rule that targets them is a `keep_span` constraint on the voice profile
+([C-07](c-07-voice-profiles.md#voice-constraints-and-point-constraints)).
 
 ### Annotations
 

@@ -35,10 +35,13 @@ func runVerb(t *testing.T, a *App, build func(*App) *cobra.Command, args ...stri
 	root.SetArgs(args)
 	root.SilenceUsage, root.SilenceErrors = true, true
 
-	var out bytes.Buffer
+	// stdout is the verb's result and stderr its progress and warnings,
+	// which a slow run writes and a fast one does not, so the result is
+	// read from stdout alone.
+	var out, errOut bytes.Buffer
 	root.SetOut(&out)
-	root.SetErr(&out)
-	require.NoError(t, root.Execute(), "verb failed: %s", out.String())
+	root.SetErr(&errOut)
+	require.NoError(t, root.Execute(), "verb failed: %s%s", out.String(), errOut.String())
 	return out.String()
 }
 

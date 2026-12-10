@@ -6,15 +6,21 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -75,6 +81,13 @@ var checkCacheMigrations = []storage.Migration{
 			digest TEXT NOT NULL
 		);`,
 	},
+	{
+		Version:     2,
+		Description: "the blocks over a limit per file, for the project run the map reads",
+		SQL: `ALTER TABLE files ADD COLUMN project_run INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE files ADD COLUMN over_limit INTEGER NOT NULL DEFAULT 0;
+		CREATE INDEX files_over_limit ON files (project_run, path, recorded, over_limit);`,
+	},
 }
 
 // checkCacheRecord is one file's recorded contribution to a check report.
@@ -106,6 +119,9 @@ type checkCacheWrite struct {
 	path, fileKey, contentHash string
 	mtime, size, recorded      int64
 	payload                    []byte
+	// overLimit is the number of the file's blocks with a length finding
+	// (overLimitBlocks).
+	overLimit int
 }
 
 // checkCache is the check cache of one run. It belongs to the run and is
@@ -113,6 +129,9 @@ type checkCacheWrite struct {
 type checkCache struct {
 	db     *storage.DB
 	fsroot *os.Root
+	// projectRun marks the run whose counts the project map reads
+	// (projectRun).
+	projectRun bool
 	// dirs stats a source through a root on its directory.
 	dirs   *dirRoots
 	root   string
@@ -236,6 +255,7 @@ func (a *App) openCheckCache(run checkCacheRun) *checkCache {
 		return nil
 	}
 	c.runKey = key
+	c.projectRun = a.projectRun(run)
 	// An entry another build recorded is never served again, so it is
 	// dropped rather than kept beside the ones this build records.
 	_, _ = db.Exec(`DELETE FROM files WHERE build != ?`, c.build)
@@ -302,6 +322,127 @@ func (a *App) checkCacheRunKey(c *checkCache, run checkCacheRun) (string, bool) 
 		VoiceMin: o.voiceMin, Named: o.named, Fixes: o.fixes != nil, EditionsOnly: o.editionsOnly,
 		Plugins: plugins, Usage: o.usage.indexFingerprint(), UsageOn: o.usage != nil,
 	}), true
+}
+
+// checkOverLimits counts the blocks over a limit per file from the check
+// cache, as the last project run (projectRun) recorded each file
+// (contextnav.OverLimitIndex). A file no project run recorded is left out.
+type checkOverLimits struct {
+	// path is the check cache's index; catalog files each counted path
+	// under its collection.
+	path    string
+	catalog blockstore.Catalog
+}
+
+// checkOverLimitIndex is the project's over-limit index, nil when its block
+// cache cannot say which collection a file sits in.
+func checkOverLimitIndex(root string, blocks blockstore.Store) contextnav.OverLimitIndex {
+	cat, ok := blocks.(blockstore.Catalog)
+	if !ok {
+		return nil
+	}
+	layout, err := project.ResolveLayout(root)
+	if err != nil {
+		return nil
+	}
+	return checkOverLimits{path: filepath.Join(layout.CacheDir(), checkCacheFileName), catalog: cat}
+}
+
+// FileOverLimits implements contextnav.OverLimitIndex: one grouped query over
+// the cache's over_limit column, keeping each file's latest project run.
+func (o checkOverLimits) FileOverLimits(ctx context.Context) ([]contextnav.FileOverLimit, error) {
+	// A project no check has run in has no cache, and opening one here
+	// would create it.
+	dir, err := os.OpenRoot(filepath.Dir(o.path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the check cache: %w", err)
+	}
+	_, err = dir.Stat(filepath.Base(o.path))
+	_ = dir.Close()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	db, err := storage.Open(o.path)
+	if err != nil {
+		return nil, fmt.Errorf("read the check cache: %w", err)
+	}
+	defer db.Close()
+	if err := storage.Migrate(db, "check_cache_migrations", checkCacheMigrations); err != nil {
+		return nil, fmt.Errorf("read the check cache: %w", err)
+	}
+	// SQLite reads a bare column from the row max() picks, so each file
+	// answers from its latest project run.
+	rows, err := db.QueryContext(ctx, `SELECT path, over_limit, max(recorded) FROM files WHERE project_run = 1 GROUP BY path`)
+	if err != nil {
+		return nil, fmt.Errorf("read the check cache: %w", err)
+	}
+	counts := map[string]int{}
+	for rows.Next() {
+		var path string
+		var n int
+		var recorded int64
+		if err := rows.Scan(&path, &n, &recorded); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("read the check cache: %w", err)
+		}
+		counts[path] = n
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, fmt.Errorf("read the check cache: %w", err)
+	}
+	if len(counts) == 0 {
+		return nil, nil
+	}
+	docs, err := o.catalog.CountBlocks(ctx, blockstore.CountQuery{By: blockstore.CountByDocument})
+	if err != nil {
+		return nil, err
+	}
+	var out []contextnav.FileOverLimit
+	for _, d := range docs {
+		if n, ok := counts[d.Document]; ok {
+			out = append(out, contextnav.FileOverLimit{Collection: d.Collection, Document: d.Document, Blocks: n})
+		}
+	}
+	return out, nil
+}
+
+// projectRun reports the run whose over-limit counts the project map reads: a
+// whole-project check (the only run the cache holds) with no flag that changes
+// which findings a block gets. Limits from the command line, forbidden or
+// required patterns, a voice gate, reader validation, a format override, an
+// encoding other than the default and an editions-only check each give a block findings the project's
+// own check would not. Where the run is checked from does not count.
+func (a *App) projectRun(run checkCacheRun) bool {
+	o := run.opts
+	return !o.named && o.maxChars == 0 && o.maxWords == 0 && len(o.forbid) == 0 && len(o.require) == 0 &&
+		!o.voice && o.voiceMin == 0 && !o.editionsOnly && run.validateMode == format.ValidationOff &&
+		a.FormatFlag == "" && (a.Encoding == "" || strings.EqualFold(a.Encoding, DefaultEncoding))
+}
+
+// overLimitBlocks counts the blocks of one file with a length finding
+// (check.LengthCategory), each block once however many limits it passes. A
+// finding with no block counts as a block of its own.
+func overLimitBlocks(diags []check.Diagnostic) int {
+	blocks := map[string]bool{}
+	n := 0
+	for _, d := range diags {
+		category, ok := strings.CutPrefix(d.Rule, d.Check+".")
+		if !ok || !check.LengthCategory(category) {
+			continue
+		}
+		if d.Location.Block == "" {
+			n++
+			continue
+		}
+		if !blocks[d.Location.Block] {
+			blocks[d.Location.Block] = true
+			n++
+		}
+	}
+	return n
 }
 
 // checkCachePlugins names every installed plugin by its bytes. A plugin can
@@ -486,6 +627,7 @@ func (c *checkCache) record(fileKey string, before fileState, e checkCacheRecord
 	c.pending = append(c.pending, checkCacheWrite{
 		path: before.path, fileKey: fileKey, contentHash: before.hash,
 		mtime: before.mtime, size: before.size, recorded: before.recorded, payload: payload,
+		overLimit: overLimitBlocks(e.Diags),
 	})
 }
 
@@ -507,13 +649,13 @@ func (c *checkCache) close() {
 	if err != nil {
 		return
 	}
-	stmt, err := tx.Prepare(`INSERT OR REPLACE INTO files (path, run_key, build, file_key, content_hash, mtime, size, recorded, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	stmt, err := tx.Prepare(`INSERT OR REPLACE INTO files (path, run_key, build, file_key, content_hash, mtime, size, recorded, payload, project_run, over_limit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		_ = tx.Rollback()
 		return
 	}
 	for _, w := range pending {
-		if _, err := stmt.Exec(w.path, c.runKey, c.build, w.fileKey, w.contentHash, w.mtime, w.size, w.recorded, w.payload); err != nil {
+		if _, err := stmt.Exec(w.path, c.runKey, c.build, w.fileKey, w.contentHash, w.mtime, w.size, w.recorded, w.payload, c.projectRun, w.overLimit); err != nil {
 			_ = stmt.Close()
 			_ = tx.Rollback()
 			return

@@ -3,10 +3,14 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,7 +64,7 @@ func rawRequest(t *testing.T, method, target, token string, body []byte) (int, [
 // perms.
 func contextObjectSQLiteServer(t *testing.T, cs *sqlitestore.SQLiteStore, member string, perms platauth.Permission) string {
 	t.Helper()
-	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores()}
+	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores(), Accounts: matrixAccounts}
 	e := echo.New()
 	e.Use(middleware.BodyLimit(requestBodyLimit))
 	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
@@ -282,4 +286,158 @@ func TestContextObjectRoutes_LargePushLands_SQLite(t *testing.T) {
 	got, err := r.Get(ctx, objs[3].Name)
 	require.NoError(t, err)
 	assert.Equal(t, objs[3].Data, got)
+}
+
+// readFrames sends a read to the route and returns its status and the
+// objects of its answer by name; an answer that is not a complete stream
+// fails the test.
+func readFrames(t *testing.T, base string, names []string) (int, map[string][]byte, []string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/read?names="+url.QueryEscape(strings.Join(names, ",")), nil)
+	require.NoError(t, err)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, nil, nil
+	}
+	assert.Equal(t, apiclient.ContextObjectStreamType, resp.Header.Get(echo.HeaderContentType))
+	got := map[string][]byte{}
+	var order []string
+	require.NoError(t, apiclient.ReadContextObjectFrames(resp.Body, workspace.MaxBlobSize, func(name string, data []byte) error {
+		got[name] = data
+		order = append(order, name)
+		return nil
+	}))
+	return resp.StatusCode, got, order
+}
+
+// The read route answers the objects it is asked for in name order, passes
+// over a name the project does not hold, and refuses a name outside the
+// layout or a read of too many names before it answers anything.
+func TestContextObjectRoutes_ReadSeveral_SQLite(t *testing.T) {
+	ctx := t.Context()
+	cs := newContextObjectSQLiteStore(t)
+	pid := seedContextObjectProject(t, cs)
+	srvURL := contextObjectSQLiteServer(t, cs, "member-a", platauth.PermViewContent|contextObjectWritePermission)
+	r := contextRemote(t, srvURL, "ws", pid, "unused")
+	blob := []byte("payload")
+	blobName := workspace.BlobObjectName(workspace.BlobAddress(blob))
+	seg1 := workspace.SegmentName("w1", "000000000000000000000001")
+	seg2 := workspace.SegmentName("w2", "000000000000000000000002")
+	require.NoError(t, r.Put(ctx,
+		workspace.Object{Name: blobName, Data: blob},
+		workspace.Object{Name: seg2, Data: workspacetest.Segment("prj", "000000000000000000000002", "two")},
+		workspace.Object{Name: seg1, Data: workspacetest.Segment("prj", "000000000000000000000001", "one")},
+	))
+	base := srvURL + "/api/v1/ws/" + pid + "/context/objects"
+
+	missing := workspace.SegmentName("w3", "000000000000000000000003")
+	status, got, order := readFrames(t, base, []string{seg2, missing, blobName, seg1, seg1})
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, []string{blobName, seg1, seg2}, order, "in name order, each once, the missing one passed over")
+	assert.Equal(t, blob, got[blobName])
+	assert.Equal(t, workspacetest.Segment("prj", "000000000000000000000001", "one"), got[seg1])
+
+	status, _, _ = readFrames(t, base, []string{seg1, "../escape"})
+	assert.Equal(t, http.StatusBadRequest, status, "a name outside the layout")
+	many := make([]string, apiclient.ContextObjectReadMax+1)
+	for i := range many {
+		many[i] = seg1
+	}
+	status, _, _ = readFrames(t, base, many)
+	assert.Equal(t, http.StatusBadRequest, status, "too many names")
+	status, _, order = readFrames(t, base, nil)
+	assert.Equal(t, http.StatusOK, status)
+	assert.Empty(t, order, "a read of nothing is an empty stream")
+
+	viewerURL := contextObjectSQLiteServer(t, cs, "viewer", 0)
+	status, _, _ = readFrames(t, viewerURL+"/api/v1/ws/"+pid+"/context/objects", []string{seg1})
+	assert.Equal(t, http.StatusForbidden, status, "reading takes the view permission")
+}
+
+// countingHandler counts the requests it passes on, by method and path.
+type countingHandler struct {
+	h  http.Handler
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func (c *countingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	key := r.Method + " " + r.URL.Path
+	if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/context/objects/") && !strings.HasSuffix(r.URL.Path, "/read") {
+		key = "GET object"
+	}
+	c.n[key]++
+	c.mu.Unlock()
+	c.h.ServeHTTP(w, r)
+}
+
+func (c *countingHandler) count(key string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n[key]
+}
+
+// contextObjectCountingServer is contextObjectSQLiteServer counting its
+// requests; without the read route when old is set, as a server older than
+// it answers.
+func contextObjectCountingServer(t *testing.T, cs *sqlitestore.SQLiteStore, old bool) (string, *countingHandler) {
+	t.Helper()
+	srv := &Server{ContentStore: cs, wsStores: newWorkspaceStores(), Accounts: matrixAccounts}
+	e := echo.New()
+	e.Use(middleware.BodyLimit(requestBodyLimit))
+	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			c.Set("user_id", "member-a")
+			setCallerPermissions(c, platauth.PermViewContent|contextObjectWritePermission)
+			return next(c)
+		}
+	})
+	if old {
+		g.GET("/:id/context/objects", srv.HandleListContextObjects)
+		g.GET("/:id/context/objects/*", srv.HandleGetContextObject)
+		g.POST("/:id/context/objects", srv.HandlePutContextObjects)
+	} else {
+		srv.registerContextObjectRoutes(g)
+	}
+	ch := &countingHandler{h: e, n: map[string]int{}}
+	hs := httptest.NewServer(ch)
+	t.Cleanup(hs.Close)
+	return hs.URL, ch
+}
+
+// A pull reads the segments it lacks in one request, and from a server older
+// than the read route, one request each.
+func TestContextObjectRoutes_PullReadsSegmentsTogether_SQLite(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		t.Run(map[bool]string{false: "current", true: "older server"}[old], func(t *testing.T) {
+			ctx := t.Context()
+			cs := newContextObjectSQLiteStore(t)
+			pid := seedContextObjectProject(t, cs)
+			srvURL, counted := contextObjectCountingServer(t, cs, old)
+			r := contextRemote(t, srvURL, "ws", pid, "unused")
+			var names []string
+			for n := 1; n <= 6; n++ {
+				id := fmt.Sprintf("%024d", n)
+				name := workspace.SegmentName(fmt.Sprintf("w%d", n), id)
+				require.NoError(t, r.Put(ctx, workspace.Object{Name: name, Data: workspacetest.Segment("prj", id, "x")}))
+				names = append(names, name)
+			}
+			var got []string
+			require.NoError(t, workspace.GetEach(ctx, contextRemote(t, srvURL, "ws", pid, "unused"), names, func(name string, _ []byte) error {
+				got = append(got, name)
+				return nil
+			}))
+			assert.Equal(t, names, got)
+			read := "GET /api/v1/ws/" + pid + "/context/objects/read"
+			if old {
+				assert.Equal(t, 6, counted.count("GET object"), "one request per object from an older server")
+				return
+			}
+			assert.Equal(t, 1, counted.count(read), "one read")
+			assert.Zero(t, counted.count("GET object"), "no object read alone")
+		})
+	}
 }

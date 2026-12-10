@@ -10,9 +10,11 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
+	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
-	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // logKinds reads a project's log as the server holds it: its key and the
@@ -93,20 +95,21 @@ func TestCreateProject_MintsTheContextKeyAndOpensTheLog(t *testing.T) {
 // and nothing is recorded on the server's account to keep it. Running the
 // pass again changes nothing.
 func TestOpenProjectLogs_BindsUnboundProjectsAndResetsTheirTerms(t *testing.T) {
-	s, token := newTestServer(t)
+	s, _ := newTestServer(t)
 	cs := withPostgresTerms(t, s)
 	boundProject(t, cs, "p-old", "")
 	boundProject(t, cs, "prj_webonlyoldrecipeaaaaaaaaaaa", "")
 
-	rec := memoryReq(t, s, http.MethodPost, "/api/v1/test/concepts", token,
-		`{"domain":"harbour","terms":[{"text":"berth","locale":"en","status":"approved"}]}`)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	var berth venue.ConceptInfo
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &berth))
+	// A row written straight to the store, as the workspace's terms were
+	// before every write went through the logs.
+	ctx := t.Context()
+	tb, err := s.wsStores.getTerms(ctx, "test")
+	require.NoError(t, err)
+	require.NoError(t, tb.(*sqlterms.PostgresStore).WithRecorder(nil).AddConcept(ctx, terms.Concept{ID: "c-berth", Domain: "harbour",
+		Terms: []terms.Term{{Text: "berth", Locale: "en", Status: model.TermApproved}}}))
 	key, _ := logKinds(t, s, "p-old")
 	require.Empty(t, key, "an unbound project holds no log")
 
-	ctx := t.Context()
 	require.NoError(t, s.openProjectLogs(ctx, cs))
 
 	key, kinds := logKinds(t, s, "p-old")
@@ -120,8 +123,6 @@ func TestOpenProjectLogs_BindsUnboundProjectsAndResetsTheirTerms(t *testing.T) {
 	assert.Empty(t, foldedTerms(t, s, "p-old"), "no admitted operation records the concept")
 	assert.Empty(t, foldedTerms(t, s, "prj_webonlyoldrecipeaaaaaaaaaaa"))
 	assert.Equal(t, []string{workspace.OpCreateProject}, kinds, "the server records only the log's first operation")
-	tb, err := s.wsStores.getTerms(ctx, "test")
-	require.NoError(t, err)
 	stored, err := tb.Concepts(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, stored, "the row no admitted operation accounts for is dropped")

@@ -59,6 +59,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 //	55  context sessions and the cards they hold.
 //	71  the recipe's governance document a push carries, per stream.
 //	75  the point each file of a stream sits at, for the project map.
+//	76  block ids and item names compare byte by byte.
 
 // Migrations is the complete PostgreSQL content store schema as a single
 // consolidated baseline and subsequent migrations, including hash-partitioned
@@ -2312,6 +2313,64 @@ var Migrations = []storage.Migration{
 				refreshed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 				PRIMARY KEY (project_id, stream)
 			);
+		`,
+	},
+	{
+		Version:     76,
+		Description: "block ids and item names compare byte by byte",
+		SQL: `
+			-- Block ids are mixed-case, and a keyset walk, the review deck and
+			-- every listing order blocks by id and item name. Under the
+			-- database's collation that order depended on the server: musl
+			-- (the CI image) compares bytes, glibc and macOS en_US.UTF-8
+			-- compare case-insensitively first. The SQLite store compares
+			-- bytes. The C collation on the columns makes every database
+			-- order them as SQLite does, in every query and index that reads
+			-- them. Equality is unchanged, and a comparison with a column of
+			-- the default collation takes the column's C collation, so no
+			-- join changes. The indexes on the two columns are rebuilt; the
+			-- table is not rewritten.
+			ALTER TABLE blocks
+				ALTER COLUMN id TYPE TEXT COLLATE "C",
+				ALTER COLUMN item_name TYPE TEXT COLLATE "C";
+		`,
+	},
+	{
+		Version:     77,
+		Description: "the reach of a project's context items",
+		SQL: `
+			-- How many blocks of a stream use each context item's words, as
+			-- counted after the last push and at a session start. The review
+			-- deck ranks by it, and counting it on every session start ran a
+			-- scan of the stream per card. words_digest names the words
+			-- counted, so an item whose words changed is counted again.
+			-- Derived state: never part of a concept, the context log or a
+			-- pushed file.
+			CREATE TABLE IF NOT EXISTS context_reach (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream       TEXT NOT NULL,
+				item_kind    TEXT NOT NULL,
+				item_profile TEXT NOT NULL DEFAULT '',
+				item_id      TEXT NOT NULL,
+				words_digest TEXT NOT NULL,
+				blocks       INTEGER NOT NULL,
+				counted_at   TIMESTAMPTZ NOT NULL,
+				PRIMARY KEY (project_id, stream, item_kind, item_profile, item_id)
+			);
+		`,
+	},
+	{
+		Version:     78,
+		Description: "the block history names the member a push brought a translation in for",
+		SQL: `
+			-- The member whose push brought in a translation revision the
+			-- venue held no row for, whatever the push declared about how it
+			-- was written: a tool's or an agent's work they directed, a merge
+			-- they made, or wording they sent with no record of its writer.
+			-- Separation of duties judges the member as answering for it
+			-- (LastTargetAuthors). author stays the person who wrote it by
+			-- hand. Empty on every row written before this version.
+			ALTER TABLE block_history ADD COLUMN IF NOT EXISTS directed_by TEXT NOT NULL DEFAULT '';
 		`,
 	},
 }

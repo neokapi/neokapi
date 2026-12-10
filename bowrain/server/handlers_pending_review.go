@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -51,8 +53,11 @@ type pendingReviewEntry struct {
 type pendingReviewResponse struct {
 	Entries []pendingReviewEntry `json:"entries"`
 	Total   int                  `json:"total"`
-	Limit   int                  `json:"limit"`
-	Offset  int                  `json:"offset"`
+	// Counts counts the queue by co-authorship, as the context deck's
+	// counts do, on the first page (offset 0) only.
+	Counts *coAuthoredCounts `json:"counts,omitempty"`
+	Limit  int               `json:"limit"`
+	Offset int               `json:"offset"`
 	// Pinned is the block set a `pinned` request narrows the queue to.
 	Pinned *pinnedReviewScope `json:"pinned,omitempty"`
 }
@@ -68,6 +73,9 @@ type pendingReviewResponse struct {
 // bucket the dashboard rollups name, which is a scope of its own and not the
 // absence of one. The filter runs on the server, so a collection larger than a
 // page shows every entry its card counts.
+//
+// The optional `coauthored` parameter narrows it to co-authored translations
+// (agent) or to those the caller directed (mine).
 func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -103,11 +111,22 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		contentKeys = pin.contentKeys()
 	}
 
+	// coauthored narrows the queue as it narrows the review deck: agent for
+	// the translations an agent or an AI model wrote, mine for those of them
+	// the caller pushed.
+	coauthored := c.QueryParam("coauthored")
+	if coauthored != "" && coauthored != store.CoAuthoredAgent && coauthored != store.CoAuthoredMine {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", coauthored)})
+	}
+	directedBy, _ := c.Get("user_id").(string)
+
 	exclude, err := sourceOnlyCollections(ctx, s.ContentStore, pid, streamParam(c))
 	if err != nil {
 		return serverErr(c, err)
 	}
-	refs, total, err := s.ContentStore.ListPendingReview(ctx, store.PendingReviewQuery{
+	pq := store.PendingReviewQuery{
+		CoAuthored:         coauthored,
+		DirectedBy:         directedBy,
 		ProjectID:          pid,
 		Stream:             streamParam(c),
 		Locales:            locales,
@@ -116,9 +135,18 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		ContentKeys:        contentKeys,
 		Limit:              limit,
 		Offset:             offset,
-	})
+	}
+	refs, total, err := s.ContentStore.ListPendingReview(ctx, pq)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	// The counts by co-authorship, on the first page, where a client reads
+	// them.
+	var counts *coAuthoredCounts
+	if offset == 0 {
+		if counts, err = s.pendingCoAuthoredCounts(ctx, pq); err != nil {
+			return serverErr(c, err)
+		}
 	}
 
 	// Hydrate the page's distinct blocks in one fetch.
@@ -207,5 +235,30 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		}
 		entries = append(entries, entry)
 	}
-	return c.JSON(http.StatusOK, pendingReviewResponse{Entries: entries, Total: total, Limit: limit, Offset: offset, Pinned: pin})
+	return c.JSON(http.StatusOK, pendingReviewResponse{Entries: entries, Total: total, Counts: counts, Limit: limit, Offset: offset, Pinned: pin})
+}
+
+// pendingCoAuthoredCounts counts the queue q selects by co-authorship, with
+// q's other filters and without its own: a count query each, with a one-row
+// page. Mine stays zero without a caller.
+func (s *Server) pendingCoAuthoredCounts(ctx context.Context, q store.PendingReviewQuery) (*coAuthoredCounts, error) {
+	var all int
+	out := &coAuthoredCounts{}
+	q.Limit, q.Offset = 1, 0
+	for _, v := range []struct {
+		filter string
+		into   *int
+	}{{"", &all}, {store.CoAuthoredAgent, &out.Agent}, {store.CoAuthoredMine, &out.Mine}} {
+		if v.filter == store.CoAuthoredMine && q.DirectedBy == "" {
+			continue
+		}
+		q.CoAuthored = v.filter
+		_, n, err := s.ContentStore.ListPendingReview(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		*v.into = n
+	}
+	out.Total, out.Person = all, all-out.Agent
+	return out, nil
 }

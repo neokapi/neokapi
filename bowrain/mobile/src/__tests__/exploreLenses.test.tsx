@@ -182,6 +182,16 @@ const lenses: Record<string, object> = {
   },
 };
 
+/**
+ * A tile once the map has settled. The first answer comes back grouped by the
+ * probe axis and the map then asks again for the axis it opens on; until that
+ * answer lands the tiles take no press, and a press on one does nothing.
+ */
+async function settledTile(id: string) {
+  await waitFor(() => expect(screen.getByTestId("explore-tiles")).not.toBeBusy());
+  return screen.getByTestId(id);
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockParams = {};
@@ -255,7 +265,7 @@ describe("the lens chips", () => {
 
   it("keeps the filters chosen on Places for every lens", async () => {
     await render(withTestProviders(<Explore />));
-    await fireEvent.press(await screen.findByTestId("explore-tile-northsea"));
+    await fireEvent.press(await settledTile("explore-tile-northsea"));
     await screen.findByText("Product: northsea");
     await fireEvent.press(screen.getByTestId("explore-lens-voices"));
     await screen.findByTestId("explore-lens-voices-view");
@@ -290,7 +300,7 @@ describe("the lens chips", () => {
 
   it("draws the time strip and opens a period's feed narrowed by the filters", async () => {
     await render(withTestProviders(<Explore />));
-    await fireEvent.press(await screen.findByTestId("explore-tile-northsea"));
+    await fireEvent.press(await settledTile("explore-tile-northsea"));
     await fireEvent.press(screen.getByTestId("explore-lens-time"));
     await screen.findByTestId("explore-time-strip");
     expect(mockLens).toHaveBeenLastCalledWith(expect.anything(), {

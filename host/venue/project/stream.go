@@ -20,20 +20,25 @@ var ErrDetachedHEAD = errors.New(
 	"this checkout is on a detached HEAD, so there is no branch to take the stream from: " +
 		"pass --stream, or set BOWRAIN_STREAM, or name one under the recipe's server stream")
 
-// ResolveStream determines the active stream name using the resolution chain:
+// ResolveStream determines the active stream name of the project at root using
+// the resolution chain:
 //
 //  1. flagValue (e.g. --stream)
 //  2. BOWRAIN_STREAM environment variable
 //  3. configStream (recipe's bowrain.stream field), unless empty or $auto
-//  4. CI / git branch auto-detection
+//  4. CI / git branch auto-detection, in the checkout that holds root
 //  5. "main" fallback
+//
+// git is asked in root, not in the process's working directory: a daemon
+// serves every project later invocations name from the directory the first
+// one started it in. An empty root asks in the working directory.
 //
 // It returns ErrDetachedHEAD when the chain reaches git and git answers with a
 // detached HEAD. A directory that is not a git checkout, and a machine with no
 // git at all, keep the fallback: neither says anything about which stream the
 // work belongs to, while a detached HEAD says the branch a caller would have
 // taken it from does not exist.
-func ResolveStream(flagValue string, configStream string) (string, error) {
+func ResolveStream(root, flagValue, configStream string) (string, error) {
 	if flagValue != "" {
 		return schema.NormalizeStreamName(flagValue), nil
 	}
@@ -46,7 +51,7 @@ func ResolveStream(flagValue string, configStream string) (string, error) {
 	if name := detectStreamFromCI(); name != "" {
 		return schema.NormalizeStreamName(name), nil
 	}
-	name, err := detectStreamFromGit()
+	name, err := detectStreamFromGit(root)
 	if err != nil {
 		return "", err
 	}
@@ -102,7 +107,8 @@ func detectStreamFromCI() string {
 	return ""
 }
 
-// detectStreamFromGit returns the current git branch.
+// detectStreamFromGit returns the branch checked out in the checkout that holds
+// root, or in the working directory when root is empty.
 //
 // Three answers, and they are three different facts. A branch name is the
 // stream. An error from git is a directory that is not a checkout, or a machine
@@ -110,8 +116,10 @@ func detectStreamFromCI() string {
 // hands the question back to the caller's fallback. The literal "HEAD" is a
 // detached checkout, where git does know and the answer is that there is no
 // branch.
-func detectStreamFromGit() (string, error) {
-	out, err := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD").Output() //nolint:noctx // one-shot git query, no request context
+func detectStreamFromGit(root string) (string, error) {
+	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD") //nolint:noctx // one-shot git query, no request context
+	cmd.Dir = root
+	out, err := cmd.Output()
 	if err != nil {
 		return "", nil //nolint:nilerr // not a checkout, or no git: the caller's fallback answers
 	}

@@ -76,6 +76,23 @@ func (p ProjectContext) Fingerprint(ctx context.Context, document, variant strin
 	return fingerprint, nil
 }
 
+// Stamps is the stamp in force now for each block of a document's variant:
+// the governance a block is drafted and judged under at its own points
+// (governing.Resolver.Stamps), folded from the whole log as Fingerprint folds
+// it. A block a recipe selector places at a point of its own is judged under
+// that point's governance, as the checkout stamped it.
+func (p ProjectContext) Stamps(ctx context.Context, document, variant string) (*coreprofile.PlacedStamps, error) {
+	key, err := model.ParseEditionKey(variant)
+	if err != nil {
+		return nil, fmt.Errorf("read the variant %q: %w", variant, err)
+	}
+	r, err := p.resolver(ctx, time.Time{})
+	if err != nil {
+		return nil, err
+	}
+	return r.Stamps(ctx, fwproject.GovernancePoint{Path: document, At: time.Now().UTC()}, string(key.Locale))
+}
+
 // History reconstructs the governing context at an instant for the decision
 // context (contextnav.ContextHistory).
 func (p ProjectContext) History() contextnav.ContextHistory { return logHistory{p} }

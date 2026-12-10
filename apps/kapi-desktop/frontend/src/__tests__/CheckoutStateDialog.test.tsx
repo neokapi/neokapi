@@ -249,7 +249,7 @@ describe("telling a person about state an earlier kapi kept", () => {
     const row = slot("checkout-state-earlier-at-path", dialog)!;
     expect(row.textContent).toContain("Kept for another project at this location");
     expect(slot("checkout-state-other-project", row)?.textContent).toBe(
-      'It belongs to "billing", so kapi keeps it where it is.',
+      'It belongs to "billing", so kapi leaves it where it is.',
     );
     expect(within(row).queryByRole("button")).toBeNull();
   });

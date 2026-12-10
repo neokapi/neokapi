@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TRIVY_VERSION: v0.76.2
+  TRIVY_VERSION: v0.77.0
 
 jobs:
   setup:
@@ -343,6 +343,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/a
+
+      # The comparison proves its own cases first, so a defect in it stops
+      # the publish rather than deciding it.
+      - name: Self-test the comparison
+        run: python3 scripts/image-scan-compare.py --self-test
 
       # Judged per image: one that scans worse on any platform is not
       # published, the others are, and the job then fails so the scheduled

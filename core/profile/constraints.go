@@ -15,17 +15,23 @@ import (
 const (
 	ConstraintProhibitedPattern = "prohibited_pattern"
 	ConstraintGuidance          = "guidance"
+	// ConstraintKeepSpan holds the spans a selector picks to their source
+	// wording: in a translation, the words of each such span appear as the
+	// source writes them (spanrules.go).
+	ConstraintKeepSpan = "keep_span"
 )
 
 // Constraint is shared across a selected profile's presentation overrides.
 // Guidance is supplied to writers but is not a deterministic factual check.
 type Constraint struct {
-	ID         string                `json:"id" yaml:"id"`
-	Version    int                   `json:"version" yaml:"version"`
-	Source     string                `json:"source" yaml:"source"`
-	Statement  string                `json:"statement" yaml:"statement"`
-	Kind       string                `json:"kind" yaml:"kind"`
-	Regex      string                `json:"regex,omitempty" yaml:"regex,omitempty"`
+	ID        string `json:"id" yaml:"id"`
+	Version   int    `json:"version" yaml:"version"`
+	Source    string `json:"source" yaml:"source"`
+	Statement string `json:"statement" yaml:"statement"`
+	Kind      string `json:"kind" yaml:"kind"`
+	Regex     string `json:"regex,omitempty" yaml:"regex,omitempty"`
+	// Span picks the spans a keep_span constraint holds, by role or language.
+	Span       *SpanSelector         `json:"span,omitempty" yaml:"span,omitempty"`
 	Scope      ConstraintScope       `json:"scope,omitzero" yaml:"scope,omitempty"`
 	Exceptions []ConstraintException `json:"exceptions,omitempty" yaml:"exceptions,omitempty"`
 }
@@ -91,6 +97,10 @@ func cloneConstraints(in []Constraint) []Constraint {
 	out := append([]Constraint{}, in...)
 	for i := range out {
 		out[i].Exceptions = append([]ConstraintException(nil), in[i].Exceptions...)
+		if in[i].Span != nil {
+			span := *in[i].Span
+			out[i].Span = &span
+		}
 	}
 	return out
 }
@@ -175,6 +185,16 @@ func validateConstraints(p *VoiceProfile) []ProfileProblem {
 			if c.Regex != "" {
 				add("guidance cannot declare a regex")
 			}
+			if c.Span != nil {
+				add("guidance cannot declare a span")
+			}
+		case ConstraintKeepSpan:
+			if c.Regex != "" {
+				add("keep_span cannot declare a regex")
+			}
+			if msg := c.Span.problem(); msg != "" {
+				add(msg)
+			}
 		case ConstraintProhibitedPattern:
 			re := compilePattern(c.Regex)
 			if re == nil || strings.TrimSpace(c.Regex) == "" {
@@ -182,8 +202,11 @@ func validateConstraints(p *VoiceProfile) []ProfileProblem {
 			} else if re.MatchString("") {
 				add("prohibited_pattern cannot match empty text")
 			}
+			if c.Span != nil {
+				add("prohibited_pattern cannot declare a span")
+			}
 		default:
-			add("kind must be prohibited_pattern or guidance")
+			add("kind must be prohibited_pattern, guidance or keep_span")
 		}
 		for j, exception := range c.Exceptions {
 			validateScope(exception.Scope, fmt.Sprintf("exceptions[%d].scope", j))
@@ -261,8 +284,11 @@ func constraintGuide(p *VoiceProfile) string {
 			}
 		default:
 			coverage := "prohibited pattern, a match fails the check: " + c.Regex
-			if c.Kind == ConstraintGuidance {
+			switch c.Kind {
+			case ConstraintGuidance:
 				coverage = "guidance; semantic verification unsupported by deterministic checks"
+			case ConstraintKeepSpan:
+				coverage = "keep " + c.Span.String() + " as the source writes them; a translation that changes one fails the check"
 			}
 			lines = append(lines, fmt.Sprintf("%s: %s [%s]", label, c.Statement, coverage))
 		}

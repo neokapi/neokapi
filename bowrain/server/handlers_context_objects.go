@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -116,6 +117,7 @@ func (s *Server) registerContextObjectRoutes(g *echo.Group) {
 	g.GET("/:id/context/objects", s.HandleListContextObjects)
 	g.GET("/:id/context/objects/*", s.HandleGetContextObject)
 	g.POST("/:id/context/objects", s.HandlePutContextObjects)
+	g.GET("/:id/context/objects/read", s.HandleReadContextObjects)
 }
 
 // contextObjects returns the store the routes read and write, and false when
@@ -189,6 +191,71 @@ func (s *Server) HandleGetContextObject(c *echo.Context) error {
 	return c.Blob(http.StatusOK, echo.MIMEOctetStream, obj.Data)
 }
 
+// HandleReadContextObjects answers GET /:ws/:id/context/objects/read?names=:
+// the objects the query names, joined by commas, streamed in name order as the frames
+// apiclient.ContextObjectStreamType describes. A name the project does not
+// hold has no frame. Every name is checked before the answer starts, so a
+// refusal is still a status; a failure after it is an answer with no end
+// frame.
+func (s *Server) HandleReadContextObjects(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	var asked []string
+	if raw := c.QueryParam("names"); raw != "" {
+		asked = strings.Split(raw, ",")
+	}
+	if len(asked) > apiclient.ContextObjectReadMax {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{
+			Error: fmt.Sprintf("a read names at most %d objects", apiclient.ContextObjectReadMax), Code: contextObjectInvalidCode,
+		})
+	}
+	for _, name := range asked {
+		if !workspace.ValidObjectName(name) && !workspace.ValidJudgementName(name) {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{
+				Error: "not a name in the context layout", Details: name, Code: contextObjectInvalidCode,
+			})
+		}
+	}
+	cos, ok := s.contextObjects()
+	if !ok {
+		return contextObjectsUnavailable(c)
+	}
+	names := slices.Compact(slices.Sorted(slices.Values(asked)))
+	ctx := c.Request().Context()
+	projectID := c.Param("id")
+	resp := c.Response()
+	resp.Header().Set(echo.HeaderContentType, apiclient.ContextObjectStreamType)
+	resp.WriteHeader(http.StatusOK)
+	write := func(obj *platstore.ContextObject) error {
+		return apiclient.WriteContextObjectFrame(resp, obj.Name, obj.Data)
+	}
+	var err error
+	if streamer, ok := cos.(platstore.ContextObjectStreamer); ok {
+		err = streamer.StreamContextObjects(ctx, projectID, names, write)
+	} else {
+		for _, name := range names {
+			obj, gerr := cos.GetContextObject(ctx, projectID, name)
+			if errors.Is(gerr, platstore.ErrNoContextObject) {
+				continue
+			}
+			if gerr != nil {
+				err = gerr
+				break
+			}
+			if err = write(obj); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		// The status is sent; the missing end frame tells the reader.
+		slog.WarnContext(ctx, "context objects: read cut short", "project", projectID, "error", err)
+		return nil
+	}
+	return apiclient.WriteContextObjectEnd(resp)
+}
+
 // HandlePutContextObjects answers POST /:ws/:id/context/objects. The batch is
 // written in one transaction and every new object is stamped with the
 // signed-in member. A name the project holds with other bytes refuses the
@@ -239,7 +306,7 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	}
 	if err == nil {
 		_, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
-			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "",
+			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(),
 		})
 	}
 	if answer, ok := admissionRefusal(c, err); ok {

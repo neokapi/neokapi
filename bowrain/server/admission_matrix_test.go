@@ -15,20 +15,13 @@ import (
 // The authorization matrix states the intended outcome of every write into
 // context state, for every principal and every reach of the write's effect,
 // and runs each cell against the real entry point: the route, the push worker
-// or the host function a client calls. See
-// docs/internals/admission-matrix.md.
+// or the host function a client calls.
 //
 // expectedOutcome derives each cell's expectation from the entry point's
 // permissions, the principal's effective permission where the effect lands
 // (role ∩ token scope) and contextop.PersonDecides. A cell that differs fails
-// unless matrixGaps lists it.
-//
-// The founder's rules (2026-12-07, #4112): a principal is judged by its
-// effective permission at the reach where the effect lands; a governed edit
-// its author may not make becomes a suggestion on every path, a narrowed
-// token's and a tool's included, and a tool never changes governance or
-// recipe settings itself; nothing is refused for lack of permission except
-// that a viewer writes nothing, and unknown or unreadable input is refused.
+// unless matrixGaps lists it. The founder's rules it holds every entry point
+// to are in docs/internals/admission-matrix.md.
 
 // matrixOutcome is what became of one write.
 type matrixOutcome string
@@ -188,6 +181,14 @@ type matrixEntry struct {
 	ActorPayload bool
 	// Claim reports that a claim token reaches the entry point.
 	Claim bool
+	// OwnersWork reports that the item the write decides was pushed in
+	// person by the workspace owner, who issued the token principals. A
+	// token's keep of it is the owner keeping their own work, which the deck
+	// refuses (contextDeckCard.judge).
+	OwnersWork bool
+	// SoD is the workspace's separation-of-duties policy the entry point is
+	// run under. Empty leaves the workspace's default.
+	SoD platauth.SoDMode
 	// System reports a write the server makes on its own account; only the
 	// system principal makes it.
 	System bool
@@ -300,10 +301,16 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 		return outSuggested
 	}
 	switch {
+	case e.OwnersWork && (p == pNarrowed || p == pTool):
+		return outRefused
 	case p == pUnattributed, p == pMalformed:
 		return outRefused
 	case p == pForgedSegment, p == pForgedVerdict:
 		// The server's writer name and its verdicts are its own.
+		return outRefused
+	case p == pForgedActor:
+		// A pushed operation is the pusher's work, or a delegate's; it is
+		// never recorded as another member's.
 		return outRefused
 	case p == pClaim:
 		// A claim token acts for nobody yet: it may bring the project's
@@ -355,6 +362,9 @@ func runMatrix(t *testing.T, entries []matrixEntry) {
 			envs := map[matrixBackend]*matrixEnv{}
 			for _, b := range e.Backends {
 				envs[b] = newMatrixEnv(t, b)
+				if e.SoD != "" {
+					require.NoError(t, envs[b].s.AuthStore.SetSoDMode(t.Context(), "test-ws", e.SoD))
+				}
 			}
 			for _, c := range e.cells() {
 				t.Run(string(c.Backend)+"/"+string(c.Principal)+"/"+string(c.Reach), func(t *testing.T) {

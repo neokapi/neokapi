@@ -43,6 +43,10 @@ const wmlStrictNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main"
 type textRun struct {
 	text  string
 	props runProps
+	// langs is the language of each stretch of text when mergeRuns joined
+	// source runs that declared different languages; nil means the whole
+	// text is in props.lang. See runLanguages.
+	langs []langStretch
 	// data carries raw XML payload for sentinel runs (drawing, pict,
 	// object, oMath, oMathPara, mc:AlternateContent). Empty for plain
 	// text and zero-data sentinels (tab, break).
@@ -127,6 +131,9 @@ type textRun struct {
 // wmlParser parses WordprocessingML XML parts (document.xml, headers, footers, etc.).
 type wmlParser struct {
 	cfg *Config
+	// sourceLocale is the language the document is read as; a run in
+	// another language becomes a language span fact (wmlSpanLanguages).
+	sourceLocale model.LocaleID
 	// ns is the namespace prefixes of the package being read (nsScope).
 	ns            *nsScope
 	blockCounter  *int

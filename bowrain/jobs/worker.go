@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -84,7 +85,11 @@ type WorkerDeps struct {
 	// own transaction with the reconcile in front of it, which is what it did
 	// before this existed.
 	PushTransition PushTransitionFunc
-	CredStore      *credentials.Store
+	// People answers whether a name a pushed context operation records is
+	// an account, so admission refuses one recorded as another account's
+	// work. Nil accepts no recorded name but the pusher's.
+	People    admission.People
+	CredStore *credentials.Store
 	// ProviderStore resolves per-workspace BYO AI provider configs from Postgres
 	// (Epic 004). It replaces the machine-global keychain/file CredStore for
 	// worker translation jobs that carry a saved ProviderConfigID. Optional; when

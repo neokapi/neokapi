@@ -8,6 +8,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/surface"
+	_ "github.com/neokapi/neokapi/core/surface/fit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
@@ -190,7 +191,7 @@ func phone() *surface.Profile {
 func TestGuidanceReportsAndHardLimitsFail(t *testing.T) {
 	point := Constraint{Surface: "phone", Profile: phone(), Allowance: map[string]Percent{"nb": 15}}
 
-	button := Resolve(point, Constraint{}, "button.save").For("nb")
+	button := Resolve(point, Constraint{}, BlockRef{Key: "button.save"}).For("nb")
 	assert.Equal(t, "button", button.Kind, "the kind read from the key, among the kinds the surface declares")
 	require.NotNil(t, button.Guide)
 	assert.Equal(t, 23, button.Guide.MaxChars)
@@ -198,19 +199,19 @@ func TestGuidanceReportsAndHardLimitsFail(t *testing.T) {
 	require.Len(t, v, 1)
 	assert.Equal(t, Violation{Measure: MeasureChars, Count: 24, Max: 23, Guidance: true}, v[0], "guidance reports")
 
-	hard := Resolve(point, Constraint{MaxChars: 20}, "button.save").For("nb")
+	hard := Resolve(point, Constraint{MaxChars: 20}, BlockRef{Key: "button.save"}).For("nb")
 	v = hard.Exceeds("Lagre alle endringene nå")
 	require.Len(t, v, 1, "one overrun is one violation")
 	assert.True(t, v[0].Fails)
 	assert.False(t, v[0].Guidance)
 
-	heading := Resolve(point, Constraint{Kind: "heading"}, "").For("")
+	heading := Resolve(point, Constraint{Kind: "heading"}, BlockRef{}).For("")
 	assert.True(t, heading.Exceeds(strings.Repeat("x", 31))[0].Fails, "a slot marked fails: true fails")
-	toast := Resolve(point, Constraint{Kind: "toast"}, "").For("")
+	toast := Resolve(point, Constraint{Kind: "toast"}, BlockRef{}).For("")
 	assert.False(t, toast.Exceeds(strings.Repeat("x", 31))[0].Fails, "advisory beside fails still wins")
 
-	assert.Empty(t, Resolve(point, Constraint{}, "greeting.hello").Kind, "a key naming no declared kind")
-	assert.Equal(t, "label", Resolve(Constraint{Kind: "label"}, Constraint{Kind: "button"}, "").Kind, "the recipe's selector outranks the format")
+	assert.Empty(t, Resolve(point, Constraint{}, BlockRef{Key: "greeting.hello"}).Kind, "a key naming no declared kind")
+	assert.Equal(t, "label", Resolve(Constraint{Kind: "label"}, Constraint{Kind: "button"}, BlockRef{}).Kind, "the recipe's selector outranks the format")
 }
 
 func TestSpeechGuidanceCountsWordsAndSeconds(t *testing.T) {
@@ -231,4 +232,27 @@ func TestDescribeNamesSurfaceKindAndGuidance(t *testing.T) {
 	a := c.For("nb").Fingerprint()
 	c.Profile.Slots["button"] = surface.Slot{MaxChars: 18}
 	assert.NotEqual(t, a, c.For("nb").Fingerprint(), "a changed guidance moves the fingerprint")
+}
+
+// With a surface measure and the fit measurer registered, a slot's max_lines
+// is held to the lines the text wraps to; without a measure, to its breaks.
+func TestLineGuidanceMeasuresRenderedFit(t *testing.T) {
+	// Go Mono is a little over 0.6em a glyph: 121px at 10px holds 20 of them.
+	measured := &surface.Profile{ID: "watch", Measure: &surface.Measure{WidthPx: 121, FontFamily: "Menlo", FontSize: 10},
+		Slots: map[string]surface.Slot{"label": {MaxLines: 1}}}
+	l := Constraint{Kind: "label", Surface: "watch", Profile: measured}.For("")
+	require.NotNil(t, l.Guide.Measure)
+	assert.Empty(t, l.Exceeds("Twenty glyphs fit ok"), "twenty glyphs fill the line exactly")
+	v := l.Exceeds("Twenty-one glyphs, no")
+	require.Len(t, v, 1)
+	assert.Equal(t, Violation{Measure: MeasureLines, Count: 2, Max: 1, Guidance: true, Rendered: true}, v[0])
+
+	counted := measured.Clone()
+	counted.Measure = nil
+	l = Constraint{Kind: "label", Surface: "watch", Profile: counted}.For("")
+	assert.Nil(t, l.Guide.Measure)
+	assert.Empty(t, l.Exceeds("Twenty-one glyphs, no"), "without a measure, one line is one line however long")
+
+	assert.Contains(t, Constraint{Kind: "label", Surface: "watch", Profile: measured}.For("").GuideText(), "1 line at 121px in Menlo 10px")
+	assert.NotEqual(t, measured.Digest(), counted.Digest(), "the measure is part of the guidance a fingerprint covers")
 }

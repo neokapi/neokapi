@@ -19,7 +19,7 @@ import (
 func TestStagedPushWritesNothingUntilConfirmed(t *testing.T) {
 	ctx := t.Context()
 	remote := workspace.NewFileRemote(t.TempDir())
-	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, CheckpointEvery: -1}
+	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: -1}
 
 	from, fromWS, _ := open(t)
 	require.NoError(t, from.Rules().WidenRule(ctx, workspace.Rule{ID: "prj_docs\x00a", Kind: "term", Origin: key, Payload: []byte(`{"a":1}`)}))

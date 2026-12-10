@@ -69,9 +69,15 @@ func (a *App) ContextNavSources(ctx context.Context, cmd Command) (contextnav.So
 			src.Concepts = t
 		}
 	}
+	// Bring the term uses up to the terms first. A rebuild that fails leaves
+	// the edges the last one wrote, which is what this read would otherwise
+	// answer from, and the next read tries again.
+	_, _ = a.RefreshContextGraph(ctx, root, proj)
 	if db != nil {
 		// Autocommit: a navigation read must never take the write permit.
 		src.Blocks = db.BlocksAutocommit()
+		// The blocks over a limit, as the last project check counted them.
+		src.OverLimits = checkOverLimitIndex(root, src.Blocks)
 		src.CoordinateIndex = db.Coordinates()
 		// The terms the graph's term uses are computed from.
 		if tb := projector.TermsView(db); tb != nil {

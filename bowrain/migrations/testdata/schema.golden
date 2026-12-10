@@ -281,6 +281,7 @@ block_history.change_type text NOT NULL
 block_history.coded_text text NOT NULL DEFAULT ''::text
 block_history.correlation_id text NOT NULL DEFAULT ''::text
 block_history.created_at timestamp with time zone NOT NULL DEFAULT now()
+block_history.directed_by text NOT NULL DEFAULT ''::text
 block_history.edit_reason text NOT NULL DEFAULT ''::text
 block_history.id bigint NOT NULL DEFAULT nextval('block_history_id_seq'::regclass)
 block_history.locale text NOT NULL
@@ -380,6 +381,14 @@ context_objects.pushed_server boolean NOT NULL DEFAULT false
 context_objects.pushed_token text NOT NULL DEFAULT ''::text
 context_objects.pushed_tool text NOT NULL DEFAULT ''::text
 context_objects.sha256 text NOT NULL
+context_reach.blocks integer NOT NULL
+context_reach.counted_at timestamp with time zone NOT NULL
+context_reach.item_id text NOT NULL
+context_reach.item_kind text NOT NULL
+context_reach.item_profile text NOT NULL DEFAULT ''::text
+context_reach.project_id text NOT NULL
+context_reach.stream text NOT NULL
+context_reach.words_digest text NOT NULL
 context_scan_jobs.attempts integer NOT NULL DEFAULT 0
 context_scan_jobs.claim_epoch bigint NOT NULL DEFAULT 0
 context_scan_jobs.created_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1308,6 +1317,10 @@ voice_corrections.id text NOT NULL
 voice_corrections.original_text text NOT NULL
 voice_corrections.profile_id text NOT NULL
 voice_corrections.workspace_id text NOT NULL
+voice_profile_renames.new_id text NOT NULL
+voice_profile_renames.old_id text NOT NULL
+voice_profile_renames.renamed_at timestamp with time zone NOT NULL DEFAULT now()
+voice_profile_renames.workspace_id text NOT NULL
 voice_profile_tags.created_at timestamp with time zone NOT NULL DEFAULT now()
 voice_profile_tags.created_by text NOT NULL DEFAULT ''::text
 voice_profile_tags.name text NOT NULL
@@ -1495,6 +1508,8 @@ context_assignments context_assignments_pkey PRIMARY KEY (project_id, suggestion
 context_assignments context_assignments_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 context_objects context_objects_pkey PRIMARY KEY (project_id, name)
 context_objects context_objects_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+context_reach context_reach_pkey PRIMARY KEY (project_id, stream, item_kind, item_profile, item_id)
+context_reach context_reach_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 context_scan_jobs context_scan_jobs_pkey PRIMARY KEY (id)
 context_scan_schema_migrations context_scan_schema_migrations_pkey PRIMARY KEY (version)
 context_session_holds context_session_holds_pkey PRIMARY KEY (project_id, item_kind, item_profile, item_id)
@@ -1675,6 +1690,7 @@ version_blocks version_blocks_version_id_fkey FOREIGN KEY (version_id) REFERENCE
 versions versions_pkey PRIMARY KEY (id)
 versions versions_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 voice_corrections voice_corrections_pkey PRIMARY KEY (id)
+voice_profile_renames voice_profile_renames_pkey PRIMARY KEY (workspace_id, old_id)
 voice_profile_tags voice_profile_tags_pkey PRIMARY KEY (workspace_id, profile_id, name)
 voice_profile_versions voice_profile_versions_pkey PRIMARY KEY (workspace_id, profile_id, version)
 voice_profiles voice_profiles_pkey PRIMARY KEY (workspace_id, id)
@@ -1966,6 +1982,7 @@ CREATE UNIQUE INDEX collections_pkey ON public.collections USING btree (project_
 CREATE UNIQUE INDEX connector_configs_pkey ON public.connector_configs USING btree (workspace_id, id)
 CREATE UNIQUE INDEX context_assignments_pkey ON public.context_assignments USING btree (project_id, suggestion_id)
 CREATE UNIQUE INDEX context_objects_pkey ON public.context_objects USING btree (project_id, name)
+CREATE UNIQUE INDEX context_reach_pkey ON public.context_reach USING btree (project_id, stream, item_kind, item_profile, item_id)
 CREATE UNIQUE INDEX context_scan_jobs_pkey ON public.context_scan_jobs USING btree (id)
 CREATE UNIQUE INDEX context_scan_schema_migrations_pkey ON public.context_scan_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX context_session_holds_pkey ON public.context_session_holds USING btree (project_id, item_kind, item_profile, item_id)
@@ -2101,6 +2118,7 @@ CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
 CREATE UNIQUE INDEX version_blocks_pkey ON public.version_blocks USING btree (version_id, block_id)
 CREATE UNIQUE INDEX versions_pkey ON public.versions USING btree (id)
 CREATE UNIQUE INDEX voice_corrections_pkey ON public.voice_corrections USING btree (id)
+CREATE UNIQUE INDEX voice_profile_renames_pkey ON public.voice_profile_renames USING btree (workspace_id, old_id)
 CREATE UNIQUE INDEX voice_profile_tags_pkey ON public.voice_profile_tags USING btree (workspace_id, profile_id, name)
 CREATE UNIQUE INDEX voice_profile_versions_pkey ON public.voice_profile_versions USING btree (workspace_id, profile_id, version)
 CREATE UNIQUE INDEX voice_profiles_pkey ON public.voice_profiles USING btree (workspace_id, id)

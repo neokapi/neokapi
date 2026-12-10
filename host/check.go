@@ -1059,6 +1059,12 @@ type checkRunOptions struct {
 	// comments is the governance at the point a file's comments sit at, nil
 	// when they share the file's point.
 	comments *atPoint
+	// placed is the governance at each point a selector of the file's content
+	// item places some of its blocks at (project.BlockPlacements).
+	placed []placedAt
+	// signals are the signals the selectors of the file's content item read
+	// (project.BlockSignals), each reported when no block carries it.
+	signals []project.BlockSignal
 	// change is the change a diff-scoped check reads the file for, with the
 	// lines its comment layer classified. It is nil in a whole-file check, and
 	// for a file no comment layer reads.
@@ -1086,7 +1092,27 @@ type checkRunOptions struct {
 // lengthLimits is what the length checker holds the file's blocks to: the
 // point's constraints and the run's flags.
 func (o checkRunOptions) lengthLimits() check.LengthLimits {
-	return check.LengthLimits{Point: o.constraints, MaxChars: o.maxChars, MaxWords: o.maxWords}
+	l := check.LengthLimits{Point: o.constraints, MaxChars: o.maxChars, MaxWords: o.maxWords}
+	if len(o.placed) > 0 {
+		l.Placed = o.placedConstraint
+	}
+	return l
+}
+
+// placedConstraint returns what a block is held to at the points selectors
+// place it at: all of them at once (constraint.Strictest). False when no
+// selector places it.
+func (o checkRunOptions) placedConstraint(b constraint.BlockRef) (constraint.Constraint, bool) {
+	var cs []constraint.Constraint
+	for _, p := range o.placed {
+		if p.place.Matches(b) {
+			cs = append(cs, p.at.constraints)
+		}
+	}
+	if len(cs) == 0 {
+		return constraint.Constraint{}, false
+	}
+	return constraint.Strictest(cs...), true
 }
 
 // source is the language the run reads content in: the one it resolved for
@@ -1178,8 +1204,11 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		docBlocks = opts.documentBlocks
 	}
 	groups := opts.pointGroups(blocks, docBlocks)
+	diags = append(diags, opts.voiceConflicts(blocks, file)...)
+	diags = append(diags, opts.unseenSignals(docBlocks, file)...)
 	for _, g := range groups {
 		mark := opts.execution.analyzerCount()
+		first := len(diags)
 		// Candidates only report. They run outside the analyzer, before it, so the
 		// gate never counts them and a point with nothing but candidates is
 		// still reported on. See advisoryDiagnostics.
@@ -1187,7 +1216,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			sets := contextop.Resolution{Advisory: advisory}.RuleSets()
 			for _, b := range g.blocks {
 				loc := check.Location{File: DisplayName(file), Block: blockKey(b)}
-				diags = append(diags, advisoryDiagnostics(sets, b.SourceText(), b.SourceRuns(), loc)...)
+				diags = append(diags, advisoryDiagnostics(sets, b, model.LocaleID(opts.source(a)), loc)...)
 				opts.usage.count(advisory, b.SourceText())
 			}
 		}
@@ -1210,22 +1239,42 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			wordCheck := coretools.NewVoiceVocabCheckTool(nil, g.at.terms).
 				InSourceLocale(model.LocaleID(opts.source(a))).
 				Holding(words...)
+			var foreign otherLanguageSkips
+			var spanLangs []string
 			for _, b := range g.blocks {
 				found, err := runVoiceVocabOnBlock(ctx, wordCheck, b)
 				if err != nil {
 					return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
 				}
+				spanLangs = otherSpanLanguages(b, model.LocaleID(opts.source(a)), spanLangs)
 				b.DelAnno(model.AnnoVoice)
+				found = foreign.keep(found, b, model.LocaleID(opts.source(a)))
 				loc := check.Location{File: DisplayName(file), Block: blockKey(b)}
 				for _, f := range found {
 					diags = append(diags, withFix(check.DiagnosticFrom(f, "terms", loc), f, b, file, model.LocaleID(opts.source(a)), opts.fixes))
 				}
+				// The words in another language are held to the terms of
+				// their own language instead. No fix is offered: a fix
+				// reads the source language's terms.
+				own, err := spanLanguageFindings(ctx, g.at.terms, b, model.LocaleID(opts.source(a)))
+				if err != nil {
+					return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
+				}
+				for _, f := range own {
+					diags = append(diags, check.DiagnosticFrom(f, "terms", loc))
+				}
 			}
 			if err := opts.execution.probed("terms", file, len(diags)-before, start, asked && len(words) > 0, func() (check.CanaryOutcome, error) {
-				return probeVoiceRules(ctx, wordCheck, nil)
+				outcome, err := probeVoiceRules(ctx, wordCheck, nil)
+				if err != nil || len(spanLangs) == 0 {
+					return outcome, err
+				}
+				spans, err := probeSpanLanguages(ctx, g.at.terms, spanLangs)
+				return outcome.Merge(spans), err
 			}); err != nil {
 				return nil, fmt.Errorf("terms check %s: %w", DisplayName(file), err)
 			}
+			opts.execution.noted("terms", file, foreign.reason())
 		}
 
 		// The voice's own rules: its prohibited and required patterns and its
@@ -1250,11 +1299,13 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			start = time.Now()
 			before := len(diags)
 			patternCheck := coretools.NewVoiceVocabCheckTool(voice, nil)
+			var foreign otherLanguageSkips
 			for _, b := range g.blocks {
 				found, err := runVoiceVocabOnBlock(ctx, patternCheck, b)
 				if err != nil {
 					return nil, fmt.Errorf("voice check %s: %w", DisplayName(file), err)
 				}
+				found = foreign.keep(found, b, model.LocaleID(opts.source(a)))
 				loc := check.Location{File: DisplayName(file), Block: blockKey(b)}
 				for _, f := range found {
 					diags = append(diags, withFix(check.DiagnosticFrom(f, "voice", loc), f, b, file, model.LocaleID(opts.source(a)), opts.fixes))
@@ -1280,6 +1331,7 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 			}); err != nil {
 				return nil, fmt.Errorf("voice check %s: %w", DisplayName(file), err)
 			}
+			opts.execution.noted("voice.rules", file, foreign.reason())
 			recordGuidance(opts.execution, voice, file)
 		}
 		// The comments among the group's blocks are held to the comment limits
@@ -1291,6 +1343,13 @@ func (a *App) collectFileDiagnostics(ctx context.Context, blocks []*model.Block,
 		diags = append(diags, limitDiags...)
 		if g.apart {
 			opts.execution.pointAnalyzers(mark, g.at.point)
+			// A block placed at several points is in several groups, so each
+			// finding names the point of the group that produced it.
+			for k := first; k < len(diags); k++ {
+				if diags[k].Point == nil {
+					diags[k].Point = clonePoint(g.at.point)
+				}
+			}
 		}
 	}
 
@@ -1432,13 +1491,13 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 			if !b.Translatable || !b.HasTarget(loc) {
 				continue
 			}
-			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b), b.Name).For(string(loc))
+			limit := limits.For(comment.IsBlock(b), constraint.FromBlock(b), constraint.BlockOf(b)).For(string(loc))
 			for _, f := range check.ConstraintFindings(limit, b.TargetText(loc), subject) {
 				diags = append(diags, check.DiagnosticFrom(f, check.FamilyLength, check.Location{File: DisplayName(file), Block: blockKey(b)}))
 			}
 		}
 		if err := execution.probed("length.target", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
-			canary := limits.For(false, constraint.Constraint{}, "").For(string(loc))
+			canary := limits.For(false, constraint.Constraint{}, constraint.BlockRef{}).For(string(loc))
 			if canary.MaxChars == 0 {
 				canary = constraint.Constraint{MaxChars: 4}.For(string(loc))
 			}
@@ -1453,6 +1512,33 @@ func (a *App) collectBilingualDiagnostics(ctx context.Context, blocks []*model.B
 		}
 	} else {
 		execution.skipped("length.target", file, "No length limit was configured or declared.")
+	}
+
+	// The keep_span constraints of the voice profile bound at the file's point,
+	// resolved for the target language: a translation keeps each span a rule
+	// picks (by its role or its language) as the source writes it.
+	if atTarget := opts.profile.AtLocale(loc); len(profile.KeepSpanRules(atTarget)) > 0 {
+		start = time.Now()
+		before := len(diags)
+		source := model.LocaleID(opts.source(a))
+		for _, b := range blocks {
+			if !b.Translatable || comment.IsBlock(b) {
+				continue
+			}
+			for _, f := range profile.SpanRuleFindings(atTarget, b, source, loc) {
+				diags = append(diags, check.DiagnosticFrom(f, "spans", check.Location{File: DisplayName(file), Block: blockKey(b)}))
+			}
+		}
+		if err := execution.probed("spans", file, len(diags)-before, start, true, func() (check.CanaryOutcome, error) {
+			return check.Probe([]check.Canary{{Name: "a translation that changes a kept span", Block: profile.SpanRuleCanary(atTarget, source, loc), Expect: profile.CategorySpanChanged, MustFail: true}}, "",
+				func(b *model.Block) ([]check.Finding, error) {
+					return profile.SpanRuleFindings(atTarget, b, source, loc), nil
+				})
+		}); err != nil {
+			return nil, fmt.Errorf("span check %s (%s): %w", DisplayName(file), loc, err)
+		}
+	} else {
+		execution.skipped("spans", file, "No keep_span constraint governs this file in its target language.")
 	}
 
 	if len(dntTerms) > 0 {

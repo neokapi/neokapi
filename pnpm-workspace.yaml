@@ -44,17 +44,17 @@ enablePrePostScripts: true
 #
 # The alias names the exact core version the catalog's vite-plus depends on
 # (`npm view vite-plus@<version> dependencies.vite`), which is not the
-# vite-plus version: vite-plus 1.7.0 depends on core 8.3.8000. `vp migrate`
+# vite-plus version: vite-plus 1.10.0 depends on core 8.4.2000. `vp migrate`
 # moves both, and scripts/audit-vite-alias.sh compares the alias with
 # node_modules/vite-plus/package.json.
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
   # The official SQLite WebAssembly build the browser engine's database driver
   # runs on (packages/engine/src/sqlite.ts, core/storage/driver_js.go). Pinned
   # exactly: the Go driver, the JavaScript bridge and the sqlite3.wasm staged
   # beside the engine (make web-wasm-cli) must be one SQLite release.
   "@sqlite.org/sqlite-wasm": 3.53.4-build2
-  vite-plus: 1.7.0
+  vite-plus: 1.10.0
 
 # Cross-workspace version pins (was the root package.json npm "overrides").
 overrides:
@@ -62,8 +62,8 @@ overrides:
   "webpackbar": "^7.0.0"
   vite@*: 'catalog:'
 
-# The aliased vite reports the core's own version. From vite-plus 1.7.0 that is
-# 8.3.8000, which satisfies the `^8` peer ranges most plugins declare, but a
+# The aliased vite reports the core's own version (8.4.2000 for vite-plus
+# 1.10.0), which satisfies the `^8` peer ranges most plugins declare, but a
 # plugin whose range excludes it would make pnpm reject the alias and silently
 # fall back to a real vite that satisfies the range. So the peer check for vite
 # stays fully relaxed (allowAny alone is not enough; allowedVersions is what

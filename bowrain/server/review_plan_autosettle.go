@@ -144,7 +144,7 @@ func (s *Server) settleReviewPlan(c *echo.Context, ws *platauth.Workspace, proje
 	}
 	// The collections under every, by the project's involvement or an
 	// override at their point, are a person's to establish.
-	resp, err := s.approvePassing(c, proj, stream, locales, []string{reasonReviewPolicy}, pi.every())
+	resp, err := s.approvePassing(c, proj, stream, locales, []string{reasonReviewPolicy}, pi.every(), approveScope{})
 	if err != nil {
 		return reviewPlanSettleResponse{}, err
 	}

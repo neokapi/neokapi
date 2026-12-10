@@ -1,8 +1,11 @@
 package server
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -14,13 +17,33 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// ApprovePassingRequest scopes a bulk approve-passing pass. Both fields are
+// ApprovePassingRequest scopes a bulk approve-passing pass. Every field is
 // optional: an empty stream defaults to the project's default stream (then
 // "main"), and an empty Locales approves across every target language the caller
 // may review.
+//
+// Item, Collection, Pinned and CoAuthored narrow the pass as the same scopes
+// narrow the review queue the person read, and a translation outside them stays
+// pending, so the pass never approves outside what the person saw.
 type ApprovePassingRequest struct {
 	Stream  string   `json:"stream,omitempty"`
 	Locales []string `json:"locales,omitempty"`
+	// Collection narrows the pass to the items of one collection, as the
+	// queue's ?collection= does. An empty string is the items in no
+	// collection; an absent field takes every item.
+	Collection *string `json:"collection,omitempty"`
+	// Pinned narrows the pass to a pinned collection's blocks, by the
+	// collection's id, as the queue's ?pinned= does.
+	Pinned string `json:"pinned,omitempty"`
+	// Item narrows the pass to the blocks of one item, by its name, as the
+	// review session's item filter narrows the queue it shows.
+	Item string `json:"item,omitempty"`
+	// CoAuthored narrows the pass as it narrows the review queue the person
+	// read (?coauthored=): "agent" takes only the translations an agent or an
+	// AI model wrote, "mine" only those of them the caller pushed. The pass
+	// leaves every other translation pending, so it never approves outside
+	// what the person saw.
+	CoAuthored string `json:"coauthored,omitempty"`
 }
 
 // ApprovePassingResponse reports what the bulk pass did. RemainingPending is
@@ -63,7 +86,7 @@ type ApprovePassingResponse struct {
 // does one the caller wrote under a separation-of-duties policy that blocks
 // self-approval.
 //
-// POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"] }
+// POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"], "collection"?: "c-docs", "pinned"?: "<id>", "item"?: "app.json", "coauthored"?: "agent" | "mine" }
 func (s *Server) HandleApprovePassing(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermReview); err != nil {
 		return err
@@ -87,12 +110,45 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 	if req.Stream != "" {
 		stream = req.Stream
 	}
+	switch req.CoAuthored {
+	case "", platstore.CoAuthoredAgent, platstore.CoAuthoredMine:
+	default:
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", req.CoAuthored)})
+	}
 
-	resp, err := s.approvePassing(c, proj, stream, req.Locales, nil, nil)
+	scope := approveScope{collection: req.Collection, item: req.Item, coAuthored: req.CoAuthored}
+	if req.Pinned != "" {
+		pin, handled, err := s.pinnedScopeByID(c, strings.TrimSpace(req.Pinned))
+		if handled || err != nil {
+			return err
+		}
+		scope.contentKeys = map[string]bool{}
+		for _, k := range pin.contentKeys() {
+			scope.contentKeys[k] = true
+		}
+	}
+
+	resp, err := s.approvePassing(c, proj, stream, req.Locales, nil, nil, scope)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusOK, resp)
+}
+
+// approveScope is the part of the review queue a pass works on: the scopes the
+// queue the person read was narrowed by (ApprovePassingRequest). The zero
+// value takes every translation.
+type approveScope struct {
+	// collection keeps the items of one collection; "" the items in none.
+	collection *string
+	// item keeps the blocks of the item of this name; "" takes every item.
+	item string
+	// contentKeys keeps the blocks of a pinned collection by content key.
+	// Nil takes every block.
+	contentKeys map[string]bool
+	// coAuthored keeps the translations an agent wrote, or those of them the
+	// caller pushed (inCoAuthoredScope).
+	coAuthored string
 }
 
 // approvePassing runs one approve-passing pass over the stream, in the
@@ -100,12 +156,21 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 // the caller's language scope. Each decision carries reasons in the ledger:
 // the review plan's settle step passes venue.ReasonReviewPolicy. The items of
 // skipCollections are left alone ("" names the items in no collection).
-func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream string, wantedLocales, reasons, skipCollections []string) (ApprovePassingResponse, error) {
+// scope narrows the candidates as the review queue's scopes do; a candidate
+// outside it is counted as pending.
+func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream string, wantedLocales, reasons, skipCollections []string, scope approveScope) (ApprovePassingResponse, error) {
 	ctx := c.Request().Context()
 	pid := proj.ID
+	coAuthored := scope.coAuthored
 	skipItems, err := itemsInCollections(ctx, s.ContentStore, pid, stream, skipCollections)
 	if err != nil {
 		return ApprovePassingResponse{}, err
+	}
+	var inCollection map[string]bool
+	if scope.collection != nil {
+		if inCollection, err = itemsInCollections(ctx, s.ContentStore, pid, stream, []string{*scope.collection}); err != nil {
+			return ApprovePassingResponse{}, err
+		}
 	}
 	// Candidate locales: the project's target languages, narrowed by the optional
 	// locales filter and by the caller's own language scope (a reviewer scoped to
@@ -189,6 +254,18 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 			}
 			sod.quiet()
 			sc.decide.sod = sod
+			// Under "mine", the member each translation's last attributed
+			// write names, as the review queue reads it.
+			var wrote map[platstore.TargetRef]string
+			if coAuthored == platstore.CoAuthoredMine {
+				authors, ok := s.ContentStore.(platstore.TargetAuthorStore)
+				if !ok {
+					return errors.New("approve passing: this store cannot say who wrote a translation")
+				}
+				if wrote, err = authors.LastTargetAuthors(ctx, pid, stream, blockIDs, localeStrings); err != nil {
+					return err
+				}
+			}
 
 			set := change.Set{}
 			pending := 0
@@ -196,9 +273,16 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				if sb == nil || sb.Block == nil || !sb.Block.Translatable || skipItems[sb.ItemName] {
 					continue
 				}
+				inScope := (scope.item == "" || sb.ItemName == scope.item) &&
+					(scope.collection == nil || inCollection[sb.ItemName]) &&
+					(scope.contentKeys == nil || scope.contentKeys[sb.ContentHash])
 				for _, loc := range locales {
 					if !targetPendingReview(sb.Block, loc) {
 						continue // untranslated, or already approved: not a candidate
+					}
+					if !inScope || !inCoAuthoredScope(sb.Block, loc, coAuthored, wrote, sodActor) {
+						pending++ // outside what the person reviewed: left for later
+						continue
 					}
 					scored := scores[string(locale.Normalize(loc))]
 					blocker := blockApproveBlocker(ctx, sb.Block, loc, scored, gate)
@@ -307,4 +391,22 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		RemainingPending:       remaining,
 		ReviewCompleted:        reviewCompleted,
 	}, nil
+}
+
+// inCoAuthoredScope reports whether a pending translation is one the review
+// queue's ?coauthored= value selects: any translation for an empty value; for
+// "agent", one an agent or an AI model wrote (coAuthorOf); for "mine", one of
+// those whose last attributed write names the caller.
+func inCoAuthoredScope(b *model.Block, loc model.LocaleID, coAuthored string, wrote map[platstore.TargetRef]string, caller string) bool {
+	if coAuthored == "" {
+		return true
+	}
+	target, _ := b.TargetEdition(loc)
+	if _, ok := coAuthorOf(target.Origin); !ok {
+		return false
+	}
+	if coAuthored == platstore.CoAuthoredMine {
+		return caller != "" && wrote[platstore.TargetRef{BlockID: b.ID, Locale: string(loc)}] == caller
+	}
+	return true
 }

@@ -408,6 +408,14 @@ func applyStagedPush(
 		}
 		out.Writes = n
 	}
+	// Every other translation revision the push brought in is the pusher's
+	// to answer for: a tool's or an agent's work they directed, a merge, or
+	// wording sent with no record of who wrote it. How a push says a
+	// translation was written is the client's declaration, so it never makes
+	// a new revision nobody's.
+	if _, err := tx.RecordDirector(ctx, projectID, stream, gov.actor); err != nil {
+		return nil, err
+	}
 
 	// A permission this venue could not resolve is not a refusal. Rolling the
 	// transition back leaves the producer holding the content and the

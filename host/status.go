@@ -123,6 +123,9 @@ type StatusServerSection struct {
 	// Governance is the second axis: where this project's governance stands
 	// against the venue's. Absent when the venue could not be asked at all.
 	Governance *StatusGovernance `json:"governance,omitempty"`
+	// Unreached is why the server could not be asked. The push count is
+	// still measured on this machine; the pull count is not known.
+	Unreached string `json:"unreached,omitempty"`
 }
 
 // StatusGovernance is the governance axis of the status report: the freshness
@@ -542,7 +545,11 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 	}
 	fmt.Fprintln(w)
 	statusLabel(w, "content")
-	fmt.Fprintf(w, "%s · %d to push · %d to pull", url, s.PendingPush, s.PendingPull)
+	if s.Unreached != "" {
+		fmt.Fprintf(w, "%s · %d to push · server not reached: %s", url, s.PendingPush, termtext.Plain(s.Unreached, unreachedTextLimit))
+	} else {
+		fmt.Fprintf(w, "%s · %d to push · %d to pull", url, s.PendingPush, s.PendingPull)
+	}
 	for _, r := range s.ActiveRuns {
 		fmt.Fprintf(w, " · run %s %s%s", termtext.Plain(r.ID, runTextLimit), termtext.Plain(r.State, runTextLimit), activeRunPlace(r))
 	}
@@ -550,6 +557,10 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 	writeGovernanceLine(w, s.Governance)
 	writeTermsLine(w, s.Terminology)
 }
+
+// unreachedTextLimit is the longest the reason a server was not reached is
+// printed, in characters. The reason is a transport or server error.
+const unreachedTextLimit = 200
 
 // runTextLimit is the longest a run's id, state or stage is printed, in
 // characters. All three are the server's text.

@@ -48,10 +48,12 @@ func outcomeOf(ctx context.Context) *Outcome {
 	return o
 }
 
-// errNoLogForSuggestion refuses a terms write that would stand as a
-// suggestion in a workspace whose rows are not kept from its projects' logs:
-// the store wrote the row already, and a suggestion has nowhere to wait.
-var errNoLogForSuggestion = errors.New("the workspace's terms are not yet kept from its projects' logs, so the write cannot wait as a suggestion; it needs a person who may manage terms where it lands")
+// ErrNoProject refuses a terms write that reaches no project with a log: the
+// workspace holds no project, or the write is limited to projects that hold
+// no context key. The workspace's terms are what its projects' logs fold to,
+// so such a write would take no effect, and the store writes no row of its
+// own.
+var ErrNoProject = errors.New("the write reaches no project with a log to record it in; create a project in the workspace first")
 
 // LockFirst implements sqlterms.LockFirst: the workspace's context lock,
 // which admission takes on every append, comes before the terms store's
@@ -67,24 +69,22 @@ func (l *Log) LockFirst(ctx context.Context, tx storage.Runner) error {
 // workspace it reaches, through admission (admission.AdmitAnswer), as one
 // answer: when any part of it stands as a suggestion, all of it does. It
 // reports whether the write stands as a suggestion.
-//
-// direct reports a workspace whose rows are not folded from the logs: the
-// store wrote the rows itself, so the write must take effect as it stands.
-// Its author then needs manage_terms where it lands, and a write admission
-// would keep as a suggestion is refused.
-func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Write, direct bool) (bool, error) {
+func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Write) (bool, error) {
 	p, by, resolved, err := l.principalFor(ctx, w)
 	if err != nil {
 		return false, err
 	}
-	if direct && !directAllowed(p, w) {
-		return false, &contextop.AdmitError{Reason: contextop.RefusedPermission, Kind: projector.KindTerms, Need: contextop.NeedTerms, Err: errNoLogForSuggestion}
-	}
 	suggested := false
 	run := func(ctx context.Context, ctxTx platstore.ContextTx) error {
 		listed, err := bstore.LedgerReadsAt(l.runner(tx)).WorkspaceProjects(ctx, l.WorkspaceID)
-		if err != nil || len(listed) == 0 {
+		if err != nil {
 			return err
+		}
+		if len(listed) == 0 {
+			if w.Empty() {
+				return nil
+			}
+			return ErrNoProject
 		}
 		anchor := listed[0].ID
 		// What the logs hold decides which logs a removal reaches, so it is
@@ -121,6 +121,9 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 				parts = append(parts, admission.Part{Project: admission.Project{ID: pr.ID, Key: key}, Batch: admission.Batch{Ops: ops, Answer: true}})
 			}
 		}
+		if len(parts) == 0 && !w.Empty() {
+			return ErrNoProject
+		}
 		judged, err := admission.AdmitAnswer(ctx, ctxTx, p, parts)
 		if err != nil {
 			return err
@@ -129,9 +132,6 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 			if len(j.IDs(contextop.Suggested)) > 0 {
 				suggested = true
 			}
-		}
-		if suggested && direct {
-			return &contextop.AdmitError{Reason: contextop.RefusedPermission, Kind: projector.KindTerms, Need: contextop.NeedTerms, Err: errNoLogForSuggestion}
 		}
 		return nil
 	}
@@ -155,11 +155,21 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 // and admission refuses it. A log that records every write as a tool's
 // (Log.Tool) judges each as that tool's.
 //
+// A system principal ctx carries is the write's principal, whatever writer it
+// names.
+//
 // resolved reports a principal resolved from the stamp, which elsewhere
 // completes with what it may do in each project the write reaches.
 func (l *Log) principalFor(ctx context.Context, w sqlterms.Write) (p principal.Principal, by platstore.Pusher, resolved bool, err error) {
+	carried, ok := principal.FromContext(ctx)
+	if ok && carried.Kind == principal.System {
+		// Server code acting on its own account, as the context scan files
+		// its candidates: admission admits only the closed set of system
+		// writes (admission.checkSystemBatch).
+		return carried, carried.Pusher(), false, nil
+	}
 	by = writerOf(ctx, l.Writer)
-	switch carried, ok := principal.FromContext(ctx); {
+	switch {
 	case ok && carried.UserID != "" && carried.Pusher() == by:
 		p = carried
 	case by.Claim != "" && by.UserID == "":
@@ -210,15 +220,6 @@ func (l *Log) elsewhere(ctx context.Context, p principal.Principal, by platstore
 	}
 	p.Elsewhere = out
 	return l.asTool(p), nil
-}
-
-// directAllowed reports whether a principal may write rows directly: a
-// person holding manage_terms where the write lands.
-func directAllowed(p principal.Principal, w sqlterms.Write) bool {
-	if p.Kind != principal.Person || p.UserID == "" {
-		return false
-	}
-	return p.At(limitOf(w)).Has(platauth.PermManageTerms)
 }
 
 // limitOf is the one project every concept a write puts is limited to, and

@@ -84,6 +84,170 @@ type Constraint struct {
 	// Profile is the surface profile Surface names, nil when the recipe
 	// declares none by that id.
 	Profile *surface.Profile `yaml:"-" json:"surface_profile,omitempty"`
+	// Blocks are the selectors of the content item the point sits in, which
+	// set the slot kind and hard limits of the blocks they match (AtBlock).
+	// A recipe writes them on the item, beside its constraints.
+	Blocks []BlockRule `yaml:"-" json:"blocks,omitempty"`
+}
+
+// BlockRule is a recipe selector inside a content item: the blocks of the
+// item's files it matches fill the slot its constraints describe. It is the
+// block layer of a point's resolution, below the content item.
+//
+// A block matches when its key matches one of Keys, if Keys names any, and
+// every signal in Signals matches the block's property of that name.
+type BlockRule struct {
+	// Keys are globs over a block's key, its name in the file: `*` matches
+	// any run of characters and `?` one character, so `tabs.*` matches
+	// `tabs.home` and `tabs.home.badge`.
+	Keys []string `yaml:"keys,omitempty" json:"keys,omitempty"`
+	// Signals are globs over block properties a reader or connector records
+	// to say where a string ships, keyed by property name: Android's
+	// `androidxml.product`, XLIFF's `restype`, a Figma text's `figma.frame`.
+	// A block without the property does not match.
+	Signals map[string]string `yaml:"signals,omitempty" json:"signals,omitempty"`
+	// Constraints are the slot kind and hard limits of the matching blocks,
+	// layered over the content item's (Over).
+	Constraints Slot `yaml:"constraints" json:"constraints"`
+}
+
+// Slot is what a selector sets on the blocks it matches: the slot kind and
+// the hard limits. The allowance per language applies to every slot and
+// lives in the context store.
+type Slot struct {
+	Kind     string `yaml:"kind,omitempty" json:"kind,omitempty"`
+	MaxChars int    `yaml:"max_chars,omitempty" json:"max_chars,omitempty"`
+	MaxLines int    `yaml:"max_lines,omitempty" json:"max_lines,omitempty"`
+}
+
+// slotKeys are the keys a selector's `constraints:` mapping may hold.
+var slotKeys = []string{"kind", "max_chars", "max_lines"}
+
+// UnmarshalYAML reads a selector's `constraints:` mapping and rejects a key
+// it does not hold.
+func (s *Slot) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.MappingNode {
+		return fmt.Errorf("constraints: want a mapping, got a %s", nodeKind(node))
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key := node.Content[i].Value
+		if slices.Contains(slotKeys, key) {
+			continue
+		}
+		line := node.Content[i].Line
+		if key == "allowance" {
+			return fmt.Errorf("line %d: constraints.allowance: the allowance per language lives in the context store; set it with `kapi context surface allowance <lang> <percent>`", line)
+		}
+		return fmt.Errorf("line %d: constraints: unknown key %q (want one of %s)", line, key, strings.Join(slotKeys, ", "))
+	}
+	type plain Slot
+	var p plain
+	if err := node.Decode(&p); err != nil {
+		return err
+	}
+	*s = Slot(p)
+	return nil
+}
+
+// constraint returns s as a Constraint, to layer over a point's.
+func (s Slot) constraint() Constraint {
+	return Constraint{Kind: s.Kind, MaxChars: s.MaxChars, MaxLines: s.MaxLines}
+}
+
+// BlockRef is what a selector matches a block by: its key, the name it has in
+// its file, and its properties, which hold the signals its reader recorded.
+type BlockRef struct {
+	Key   string
+	Props map[string]string
+}
+
+// Matches reports whether the rule matches the block: its key matches one of
+// the rule's globs, when the rule names any, and each of the rule's signals
+// matches the block's property of that name. A rule naming neither matches
+// nothing.
+func (r BlockRule) Matches(b BlockRef) bool {
+	if len(r.Keys) == 0 && len(r.Signals) == 0 {
+		return false
+	}
+	if len(r.Keys) > 0 && !slices.ContainsFunc(r.Keys, func(g string) bool { return globMatch(g, b.Key) }) {
+		return false
+	}
+	for name, g := range r.Signals {
+		v, ok := b.Props[name]
+		if !ok || !globMatch(g, v) {
+			return false
+		}
+	}
+	return true
+}
+
+// Describe is the rule's matcher as one stable string: its key globs and its
+// signals in name order. It names the rule in a fingerprint.
+func (r BlockRule) Describe() string {
+	var b strings.Builder
+	b.WriteString(strings.Join(r.Keys, ","))
+	for _, name := range slices.Sorted(maps.Keys(r.Signals)) {
+		fmt.Fprintf(&b, ";%s=%s", name, r.Signals[name])
+	}
+	return b.String()
+}
+
+// globMatch matches s against a glob whose `*` matches any run of
+// characters, separators included, and whose `?` matches one character.
+func globMatch(glob, s string) bool {
+	g, t := []rune(glob), []rune(s)
+	gi, ti, star, mark := 0, 0, -1, 0
+	for ti < len(t) {
+		switch {
+		case gi < len(g) && (g[gi] == '?' || g[gi] == t[ti]):
+			gi++
+			ti++
+		case gi < len(g) && g[gi] == '*':
+			star, mark = gi, ti
+			gi++
+		case star >= 0:
+			gi = star + 1
+			mark++
+			ti = mark
+		default:
+			return false
+		}
+	}
+	for gi < len(g) && g[gi] == '*' {
+		gi++
+	}
+	return gi == len(g)
+}
+
+// Validate checks what a selector sets, as a content item's constraints are
+// checked (ValidateSlot).
+func (s Slot) Validate(field string) error {
+	return s.constraint().ValidateSlot(field)
+}
+
+// IsZero reports whether s sets nothing.
+func (s Slot) IsZero() bool { return s == Slot{} }
+
+// AtBlock returns the constraint a block is held to at the point, before its
+// own facts join (Resolve): each selector that matches the block layers its
+// constraints over the point's, and a block several selectors match is held
+// to all of them at once (Strictest).
+func (c Constraint) AtBlock(b BlockRef) Constraint {
+	var hits []Constraint
+	for _, r := range c.Blocks {
+		if r.Matches(b) {
+			hits = append(hits, c.AtBlockRule(r))
+		}
+	}
+	switch len(hits) {
+	case 0:
+		base := c.clone()
+		base.Blocks = nil
+		return base
+	case 1:
+		return hits[0]
+	}
+	return Strictest(hits...)
 }
 
 // recipeKeys are the keys a recipe may write in a `constraints:` mapping.
@@ -122,7 +286,7 @@ func (c *Constraint) UnmarshalYAML(node *yaml.Node) error {
 // IsZero reports whether c constrains nothing.
 func (c Constraint) IsZero() bool {
 	return c.MaxChars == 0 && c.MaxLines == 0 && len(c.Allowance) == 0 && c.Kind == "" &&
-		c.Surface == "" && c.Modality == "" && c.Profile == nil
+		c.Surface == "" && c.Modality == "" && c.Profile == nil && len(c.Blocks) == 0
 }
 
 // HasHardLimit reports whether c sets a hard limit.
@@ -133,8 +297,19 @@ func (c Constraint) HasHardLimit() bool { return c.MaxChars > 0 || c.MaxLines > 
 func (c Constraint) HasGuidance() bool { return c.Profile != nil && len(c.Profile.Slots) > 0 }
 
 // Measures reports whether c has anything to measure a text against: a hard
-// limit or surface guidance.
-func (c Constraint) Measures() bool { return c.HasHardLimit() || c.HasGuidance() }
+// limit or surface guidance, at the point or on a block one of its selectors
+// places.
+func (c Constraint) Measures() bool {
+	if c.HasHardLimit() || c.HasGuidance() {
+		return true
+	}
+	for _, r := range c.Blocks {
+		if r.Constraints.MaxChars > 0 || r.Constraints.MaxLines > 0 {
+			return true
+		}
+	}
+	return false
+}
 
 // ValidateAllowance checks an allowance on its own, as the context store
 // holds it.
@@ -201,6 +376,9 @@ func (c Constraint) Over(coarser Constraint) Constraint {
 	if c.Modality != "" {
 		out.Modality = c.Modality
 	}
+	if len(c.Blocks) > 0 {
+		out.Blocks = slices.Clone(c.Blocks)
+	}
 	if len(c.Allowance) > 0 {
 		merged := make(map[string]Percent, len(coarser.Allowance)+len(c.Allowance))
 		maps.Copy(merged, coarser.Allowance)
@@ -211,14 +389,17 @@ func (c Constraint) Over(coarser Constraint) Constraint {
 }
 
 // Resolve holds a point's constraint together with one block's facts
-// (FromFacts) and returns what that block is held to.
+// (FromFacts) and returns what that block is held to. The point's selectors
+// that match the block's key apply first (AtBlock).
 //
 // The hard limits combine strictest-wins, and the point's allowance applies to
 // the result, a format's limit included. The slot kind is the one the recipe
 // selects on the content item, else the one the format records, else the one
 // the block's key names among the kinds the surface profile gives guidance
 // for (surface.Profile.KindFromKey).
-func Resolve(point, facts Constraint, key string) Constraint {
+func Resolve(point, facts Constraint, b BlockRef) Constraint {
+	key := b.Key
+	point = point.AtBlock(b)
 	out := point.clone()
 	out.MaxChars = minPositive(point.MaxChars, facts.MaxChars)
 	out.MaxLines = minPositive(point.MaxLines, facts.MaxLines)
@@ -279,6 +460,9 @@ func Strictest(cs ...Constraint) Constraint {
 			break
 		}
 	}
+	for _, c := range set {
+		out.Blocks = append(out.Blocks, c.Blocks...)
+	}
 	if out.MaxChars == 0 {
 		// No hard character limit: keep each language's first allowance,
 		// which still widens the guidance.
@@ -321,6 +505,7 @@ func Strictest(cs ...Constraint) Constraint {
 func (c Constraint) clone() Constraint {
 	c.Allowance = maps.Clone(c.Allowance)
 	c.Profile = c.Profile.Clone()
+	c.Blocks = slices.Clone(c.Blocks)
 	return c
 }
 
@@ -439,6 +624,10 @@ func (c Constraint) For(lang string) Limit {
 			WordsPerMinute: c.Profile.WordsPerMinute,
 			Fails:          slot.FailsCheck(),
 		}
+		if m := c.Profile.Measure; m != nil && slot.MaxLines > 0 && m.WidthPx > 0 && m.FontSize > 0 {
+			mm := *m
+			g.Measure = &mm
+		}
 		if lang != "" && slot.MaxChars > 0 {
 			g.MaxChars = c.charsFor(slot.MaxChars, lang)
 			if hasAllowance {
@@ -447,7 +636,24 @@ func (c Constraint) For(lang string) Limit {
 		}
 		l.Guide = g
 	}
+	if len(c.Blocks) > 0 {
+		// A selector is recipe governance, so what it holds a block to folds
+		// into the point's fingerprint.
+		var b strings.Builder
+		for _, r := range c.Blocks {
+			fmt.Fprintf(&b, "[%s]%s", r.Describe(), c.AtBlockRule(r).For(lang).Fingerprint())
+		}
+		l.blocksDigest = b.String()
+	}
 	return l
+}
+
+// AtBlockRule is what one selector holds its blocks to, layered over the
+// point's constraint.
+func (c Constraint) AtBlockRule(r BlockRule) Constraint {
+	base := c.clone()
+	base.Blocks = nil
+	return r.Constraints.constraint().Over(base)
 }
 
 // Limit is a constraint resolved for one language: the numbers a text in that
@@ -478,6 +684,9 @@ type Limit struct {
 	// guidance table, so a point whose slot kind is not known yet still
 	// fingerprints the guidance it carries.
 	surfaceDigest string
+	// blocksDigest is the canonical text of what each of the point's
+	// selectors holds its blocks to.
+	blocksDigest string
 }
 
 // Guide is a surface profile's guidance for one slot, resolved for one
@@ -497,11 +706,16 @@ type Guide struct {
 	WordsPerMinute int `json:"words_per_minute,omitempty"`
 	// Fails reports whether a text over the guidance fails the check.
 	Fails bool `json:"fails,omitempty"`
+	// Measure is how the surface renders text. With a registered
+	// surface.Measurer, MaxLines is held to the lines the text wraps to at
+	// this width and font rather than to its line breaks.
+	Measure *surface.Measure `json:"measure,omitempty"`
 }
 
 // IsZero reports whether the limit constrains nothing.
 func (l Limit) IsZero() bool {
-	return l.MaxChars == 0 && l.MaxLines == 0 && l.Kind == "" && l.Surface == "" && l.Modality == "" && l.Guide == nil
+	return l.MaxChars == 0 && l.MaxLines == 0 && l.Kind == "" && l.Surface == "" && l.Modality == "" && l.Guide == nil &&
+		l.blocksDigest == ""
 }
 
 // Measures reports whether the limit has a number to measure text against.
@@ -525,6 +739,9 @@ func (l Limit) Fingerprint() string {
 	}
 	if l.surfaceDigest != "" {
 		s += ";surface_profile=" + l.surfaceDigest
+	}
+	if l.blocksDigest != "" {
+		s += ";blocks=" + l.blocksDigest
 	}
 	return s
 }
@@ -622,7 +839,11 @@ func (l Limit) GuideText() string {
 		parts = append(parts, s)
 	}
 	if g.MaxLines > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", g.MaxLines, plural(g.MaxLines, "line")))
+		s := fmt.Sprintf("%d %s", g.MaxLines, plural(g.MaxLines, "line"))
+		if at := g.MeasureText(); at != "" {
+			s += " " + at
+		}
+		parts = append(parts, s)
 	}
 	if g.MaxWords > 0 {
 		parts = append(parts, fmt.Sprintf("about %d words", g.MaxWords))
@@ -684,6 +905,9 @@ type Violation struct {
 	// Fails reports whether the violation fails the check: always for a hard
 	// limit, and for guidance a person marked `fails: true`.
 	Fails bool
+	// Rendered marks a line count measured at the surface's width and font
+	// (Guide.Measure) rather than counted from line breaks.
+	Rendered bool
 }
 
 // Exceeds returns the limits text exceeds: the hard limits first, then the
@@ -705,13 +929,21 @@ func (l Limit) Exceeds(text string) []Violation {
 	if g == nil {
 		return out
 	}
-	guide := func(measure string, count, limit int) {
+	guide := func(measure string, count, limit int) *Violation {
 		if limit > 0 && count > limit && !hard[measure] {
 			out = append(out, Violation{Measure: measure, Count: count, Max: limit, Guidance: true, Fails: g.Fails})
+			return &out[len(out)-1]
 		}
+		return nil
 	}
 	guide(MeasureChars, chars, g.MaxChars)
-	guide(MeasureLines, lines, g.MaxLines)
+	if rendered, ok := g.renderedLines(text); ok {
+		if v := guide(MeasureLines, rendered, g.MaxLines); v != nil {
+			v.Rendered = true
+		}
+	} else {
+		guide(MeasureLines, lines, g.MaxLines)
+	}
 	words := model.CountWords(text)
 	guide(MeasureWords, words, g.MaxWords)
 	if g.MaxSeconds > 0 && g.WordsPerMinute > 0 {
@@ -719,6 +951,36 @@ func (l Limit) Exceeds(text string) []Violation {
 		guide(MeasureSeconds, secs, int(math.Floor(g.MaxSeconds)))
 	}
 	return out
+}
+
+// MeasureText names the width and font a line limit is measured at, "at
+// 320px in Inter 16px", or "" when the guide states no measure.
+func (g *Guide) MeasureText() string {
+	if g == nil || g.Measure == nil {
+		return ""
+	}
+	m := g.Measure
+	s := fmt.Sprintf("at %dpx", m.WidthPx)
+	if m.FontFamily != "" {
+		s += " in " + m.FontFamily
+	}
+	return s + fmt.Sprintf(" %gpx", m.FontSize)
+}
+
+// renderedLines measures the lines text wraps to at the guide's measure,
+// with the registered measurer. ok is false when the guide states no line
+// limit or measure, no measurer is registered, or the measurer fails, and the
+// line limit is then held to line breaks.
+func (g *Guide) renderedLines(text string) (lines int, ok bool) {
+	if g.MaxLines == 0 || g.Measure == nil {
+		return 0, false
+	}
+	m := surface.RegisteredMeasurer()
+	if m == nil {
+		return 0, false
+	}
+	n, err := m.Lines(text, *g.Measure)
+	return n, err == nil
 }
 
 // Percent is an allowance in percent. A recipe writes it as `15%`, `+15%` or

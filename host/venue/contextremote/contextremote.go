@@ -19,8 +19,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -63,6 +65,10 @@ type Remote struct {
 	once      sync.Once
 	client    *apiclient.BowrainClient
 	clientErr error
+
+	// oneAtATime is set once the server answers that it has no read route,
+	// so later reads go straight to one Get each.
+	oneAtATime atomic.Bool
 }
 
 // New places a remote on the project the URL names. It reaches nothing: the
@@ -199,6 +205,71 @@ func (r *Remote) Get(ctx context.Context, name string) ([]byte, error) {
 		return nil, fmt.Errorf("bowrain: %s is larger than any object of the context layout", name)
 	}
 	return data, nil
+}
+
+// GetMany reads the named objects in one request each thousand
+// (workspace.RemoteReader), refusing one larger than a blob may be. A server
+// older than the read route is read one object at a time.
+func (r *Remote) GetMany(ctx context.Context, names []string, fn func(name string, data []byte) error) error {
+	for _, name := range names {
+		if !workspace.ValidObjectName(name) && !workspace.ValidJudgementName(name) {
+			return fmt.Errorf("bowrain: %q is not a name in the context layout", name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	if r.oneAtATime.Load() {
+		return r.getEach(ctx, names, fn)
+	}
+	c, err := r.bowrainClient()
+	if err != nil {
+		return err
+	}
+	sorted := slices.Sorted(slices.Values(names))
+	next := 0
+	err = c.ReadContextObjects(ctx, sorted, workspace.MaxBlobSize, func(name string, data []byte) error {
+		i, ok := slices.BinarySearch(sorted, name)
+		if !ok || i < next {
+			return fmt.Errorf("bowrain: the server sent %s, which the read did not ask for in that order", name)
+		}
+		if i > next {
+			// The names between are ones the project does not hold.
+			return fmt.Errorf("%w: %s", workspace.ErrNoObject, sorted[next])
+		}
+		next = i + 1
+		return fn(name, data)
+	})
+	if errors.Is(err, apiclient.ErrNoContextObjectRead) {
+		r.oneAtATime.Store(true)
+		return r.getEach(ctx, sorted[next:], fn)
+	}
+	if err != nil {
+		if errors.Is(err, workspace.ErrNoObject) {
+			return err
+		}
+		return r.refusal("read", sorted[next], err)
+	}
+	if next < len(sorted) {
+		return fmt.Errorf("%w: %s", workspace.ErrNoObject, sorted[next])
+	}
+	return nil
+}
+
+var _ workspace.RemoteReader = (*Remote)(nil)
+
+// getEach reads the named objects one Get each.
+func (r *Remote) getEach(ctx context.Context, names []string, fn func(string, []byte) error) error {
+	for _, name := range names {
+		data, err := r.Get(ctx, name)
+		if err != nil {
+			return err
+		}
+		if err := fn(name, data); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Put writes the objects in batches the server takes in one request each.

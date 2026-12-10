@@ -126,10 +126,12 @@ func TestRuleScope_WideningToTheProjectClearsTheProfile(t *testing.T) {
 	_, err = app.KeepContextOperation(t.Context(), ContextKeepRequest{Actor: person, Project: recipeOf(root), ID: observed.ID})
 	require.NoError(t, err)
 
-	_, err = app.WidenContextOperation(t.Context(), ContextWidenRequest{
+	byAgent, err := app.WidenContextOperation(t.Context(), ContextWidenRequest{
 		Actor: agentIn("s1"), Project: recipeOf(root), ID: observed.ID, To: WidenToProject,
 	})
-	require.ErrorIs(t, err, contextop.ErrRefused, "only a person widens a rule")
+	require.NoError(t, err)
+	assert.True(t, byAgent.Demoted, "only a person widens a rule: an agent's widening is a suggestion")
+	assert.Empty(t, byAgent.Landed, "an agent's widening moves nothing")
 
 	widened, err := app.WidenContextOperation(t.Context(), ContextWidenRequest{
 		Actor: person, Project: recipeOf(root), ID: observed.ID, To: WidenToProject,

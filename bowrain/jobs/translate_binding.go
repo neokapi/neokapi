@@ -4,11 +4,13 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/constraint"
+	"github.com/neokapi/neokapi/core/governing"
 	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -114,6 +116,10 @@ func BuildTranslateConfig(ctx context.Context, b TranslateBinding) tools.AITrans
 		// The constraints the recipe declares at the collection's point, as the
 		// push carried them, so a hosted draft fits the limit a local one does.
 		Constraints: b.constraints(ctx, col),
+		// The points the recipe's selectors place some of the item's blocks
+		// at, so each such block is drafted and stamped under its own point's
+		// governance (coreprofile.PlacedAt), as a checkout drafts it.
+		Placements: b.placements(ctx, col, source),
 	}
 	if provider := b.memoryProvider(); provider != nil {
 		cfg.Memory = provider
@@ -147,6 +153,83 @@ func (b TranslateBinding) GoverningFingerprintAt(ctx context.Context, col *store
 	}
 	_, _, fingerprint := coreprofile.GovernanceContext(b.VoiceProfile(ctx, col), rules, b.constraints(ctx, col).For(string(b.TargetLocale)))
 	return fingerprint
+}
+
+// Stamps is the stamp of each block of the item for the target language:
+// the governance at the item's point, and for a block a recipe selector
+// places at a point of its own, the governance there (coreprofile.PlacedAt).
+// A draft BuildTranslateConfig configures is stamped with it, and a decision
+// records it, so the two name one context per block.
+func (b TranslateBinding) Stamps(ctx context.Context) *coreprofile.PlacedStamps {
+	var source model.LocaleID
+	if b.Project != nil {
+		source = b.Project.DefaultSourceLanguage
+	}
+	col := b.Collection(ctx)
+	own := coreprofile.Governance{Profile: b.VoiceProfile(ctx, col), TermRules: b.termRules(ctx, source), Constraints: b.constraints(ctx, col)}
+	return coreprofile.NewPlacedStamps(own, b.placements(ctx, col, source), string(b.TargetLocale))
+}
+
+// placements resolves the points the selectors of the item's content item
+// place blocks at, in the stream's governance document
+// (project.BlockPlacements): at each, the voice the recipe binds there, the
+// term rules of the translation, and the constraint at the point. A document
+// whose item places nothing, or a stream with no governance document, has
+// none. Resolution is best-effort, like the rest of the binding: a placement
+// whose voice cannot be read is drafted without one, and logged.
+func (b TranslateBinding) placements(ctx context.Context, col *store.Collection, source model.LocaleID) []coreprofile.Placement {
+	if b.Store == nil || b.ProjectID == "" || b.ItemName == "" {
+		return nil
+	}
+	doc, err := store.GovernanceProject(ctx, b.Store, b.ProjectID, b.stream())
+	if err != nil || doc == nil {
+		return nil
+	}
+	if withAssets, err := store.WithProjectContextAssets(ctx, b.Store, b.ProjectID, doc); err == nil {
+		doc = withAssets
+	}
+	point := coreproject.GovernancePoint{Path: b.ItemName, At: time.Now().UTC()}
+	if col != nil {
+		point.Collection = col.Name
+	}
+	places := doc.BlockPlacements(point)
+	if len(places) == 0 {
+		return nil
+	}
+	rules := b.termRules(ctx, source)
+	out := make([]coreprofile.Placement, 0, len(places))
+	for _, place := range places {
+		rc, err := doc.ResolveGovernanceFor(place.At(point))
+		if err != nil || rc == nil {
+			continue
+		}
+		out = append(out, coreprofile.Placement{Rules: place.Rules,
+			Profile: b.voiceAt(ctx, rc), TermRules: rules, Constraints: rc.Constraints, Point: place.Channel})
+	}
+	return out
+}
+
+// voiceAt is the voice the recipe binds at a resolved point, read from the
+// binding's voice store as a checkout reads it (governing.LoadVoice), or nil
+// when none is bound or it cannot be read.
+func (b TranslateBinding) voiceAt(ctx context.Context, rc *coreproject.ResolvedGovernance) *coreprofile.VoiceProfile {
+	if b.Voice == nil {
+		return nil
+	}
+	voice, _, found, err := governing.LoadVoice(ctx, b.Voice, rc, governing.VoiceOptions{})
+	if err != nil {
+		slog.WarnContext(ctx, "voice profile at a placed point not read; drafting it without voice",
+			"project_id", b.ProjectID, "channel", rc.Channel, "error", err)
+		return nil
+	}
+	if !found {
+		return nil
+	}
+	composed, err := governing.ComposeVoice(ctx, voice, rc, "", "", "")
+	if err != nil {
+		return nil
+	}
+	return composed
 }
 
 // CollectionPoint renders where a collection's content sits, as the content

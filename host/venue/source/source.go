@@ -246,7 +246,7 @@ func NewSourceConnector(ctx context.Context, app *host.App, project *Project, fo
 	}
 
 	// Resolve the active stream and set it on the client.
-	stream, err := ResolveStream("", streamFor(recipe))
+	stream, err := ResolveStream(project.Root, "", streamFor(recipe))
 	if err != nil {
 		return nil, err
 	}
@@ -623,17 +623,27 @@ func (c *BowrainSourceConnector) ObserveTermsRef(component string) {
 // endpoint each leaves it nil. Nil is a report ("not checked") and never a
 // comparison against nothing. Reading a missing answer as an empty ref would say
 // every component had moved, on a laptop that has no network.
-func (c *BowrainSourceConnector) Governance(ctx context.Context) (observed ref.Ref, venue *ref.Ref, observedAt time.Time) {
+//
+// unreached is why the venue did not answer: a connection that failed, or a
+// response that refused the request. It is nil when the venue answered, and
+// when it answered that it has no such endpoint (404, 405), which is a server
+// older than the ref and not one that could not be reached. The status report
+// shows it rather than counts it could not take.
+func (c *BowrainSourceConnector) Governance(ctx context.Context) (observed ref.Ref, venue *ref.Ref, observedAt time.Time, unreached error) {
 	observed = c.refs.Ref(c.stream)
 	observedAt = c.refs.ObservedAt
 	if c.client == nil {
-		return observed, nil, observedAt
+		return observed, nil, observedAt, nil
 	}
 	current, err := c.client.Ref(ctx)
 	if err != nil {
-		return observed, nil, observedAt
+		var status *apiclient.StatusError
+		if errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusMethodNotAllowed) {
+			return observed, nil, observedAt, nil
+		}
+		return observed, nil, observedAt, err
 	}
-	return observed, &current, observedAt
+	return observed, &current, observedAt, nil
 }
 
 // SetPushContext records the context content type the next Push carries: the

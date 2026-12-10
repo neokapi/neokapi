@@ -65,7 +65,7 @@ export function ResolutionChain({ point }: { point: VoicePoint }) {
           <span className="flex items-center gap-1.5 text-sm">
             <span className="text-muted-foreground line-through">{point.fallback.profile}</span>
             <Badge variant="outline" className="border-destructive/40 font-normal text-destructive">
-              {point.fallback.expired ? t("window closed") : t("not yet in force")}
+              {point.fallback.expired ? t("window closed") : t("not active yet")}
               {point.fallback.boundary && (
                 <span className="ml-1 font-mono text-[11px] opacity-70">
                   {shortDate(point.fallback.boundary)}

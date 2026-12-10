@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -203,7 +204,7 @@ var ErrExecNotTrusted = errors.New("project not approved to run commands")
 //  3. A recorded decision for the current exec-surface digest applies.
 //  4. An interactive terminal prompts and records the decision.
 //  5. Other runs return ErrExecNotTrusted.
-func (a *App) ensureExecTrust(recipePath string, proj *project.KapiProject, opts LoadProjectInteractiveOptions) error {
+func (a *App) ensureExecTrust(ctx context.Context, recipePath string, proj *project.KapiProject, opts LoadProjectInteractiveOptions) error {
 	if execTrustImplied || execTrustEnvGranted() {
 		return nil
 	}
@@ -244,7 +245,7 @@ func (a *App) ensureExecTrust(recipePath string, proj *project.KapiProject, opts
 	}
 	printExecTrustPrompt(out, recipePath, surface)
 
-	ok, err := ConfirmDefaultNo(in, out, "Allow this project to run these commands? [y/N] ")
+	ok, err := ConfirmDefaultNo(ctx, in, out, "Allow this project to run these commands? [y/N] ")
 	if err != nil {
 		return err
 	}

@@ -340,7 +340,7 @@ func (a *App) contextSync(ctx context.Context, layout project.Layout, info Conte
 	if !w.Logged() || info.Kind == project.ContextBackendLocal {
 		return nil, nil
 	}
-	folder, err := a.requireContextStore(layout, info, ask)
+	folder, err := a.requireContextStore(ctx, layout, info, ask)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +355,7 @@ func (a *App) contextSync(ctx context.Context, layout project.Layout, info Conte
 	if err != nil {
 		return nil, err
 	}
-	return ws.NewSync(remote, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds}), nil
+	return ws.NewSync(remote, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled}), nil
 }
 
 // projectSync resolves the project's backend and links it, refusing a local
@@ -535,7 +535,7 @@ func (a *App) SyncProjectContextWith(ctx context.Context, projectPath string, re
 	if err != nil {
 		return res, err
 	}
-	s := ws.NewSync(remote, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds})
+	s := ws.NewSync(remote, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled})
 	if pull {
 		start := time.Now()
 		report, err := s.Pull(ctx)

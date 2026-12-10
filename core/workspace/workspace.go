@@ -156,6 +156,17 @@ func (w *Workspace) Select(ctx context.Context, q OpQuery) ([]Op, error) {
 	return w.backend.Select(ctx, q)
 }
 
+// NewestOpID returns the newest operation id the log holds, empty for an
+// empty log. An id minted after it (NewOpID) sorts after every operation the
+// log holds.
+func (w *Workspace) NewestOpID(ctx context.Context) (string, error) {
+	var newest string
+	if err := w.registry.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), '') FROM workspace_ops`).Scan(&newest); err != nil {
+		return "", fmt.Errorf("workspace: read the newest operation id: %w", err)
+	}
+	return newest, nil
+}
+
 // Head returns the local position of the last operation this log received, and
 // zero for a workspace nothing has written to yet.
 //

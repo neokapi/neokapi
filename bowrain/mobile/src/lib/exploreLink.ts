@@ -23,9 +23,8 @@ export function webLinkOf(link: string): string {
 }
 
 /**
- * The link View in document opens: a block's page on the web, which opens the
- * block's document at the block (`doc=1`). The app has no document preview of
- * its own yet.
+ * The link a block's document opens on the web: the block's page, which
+ * opens the document preview at the block (`doc=1`).
  */
 export function documentLinkOf(link: string): string {
   return `${webLinkOf(link)}&doc=1`;

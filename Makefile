@@ -155,7 +155,7 @@ GOLANGCI_LINT := $(shell which golangci-lint 2>/dev/null || { test -x "$$(go env
 PROTOC        := $(shell which protoc 2>/dev/null)
 # The protoc release every committed *.pb.go header records. The proto targets
 # refuse another, so a regeneration on any machine writes the same headers.
-PROTOC_VERSION := 36.2
+PROTOC_VERSION := 37.0
 PROTOC_GEN_GO := $(shell which protoc-gen-go 2>/dev/null)
 
 # ── CI auto-detection ────────────────────────────────────────────────────────
@@ -3163,7 +3163,7 @@ publish-website: docs-build-prod bowrain-docs-build-prod ## Build + deploy the k
 tools: ## Install development tools
 	$(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
 	$(GO) install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
-	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
 setup-remote: ## Install dependencies for cloud environments
 	CLAUDE_CODE_REMOTE=true bash scripts/setup-remote.sh

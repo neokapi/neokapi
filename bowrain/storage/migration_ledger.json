@@ -309,6 +309,16 @@
       "identity": "5a3b1774ae3db5aaa4265acf545a5b8e",
       "names": ["the claim token and the server mark a context object was written with"]
     },
+    "54": {
+      "description": "the reach of a project's context items",
+      "identity": "bd93ddaf5facf05402550f653c4464a8",
+      "names": ["the reach of a project's context items"]
+    },
+    "55": {
+      "description": "the block history names the member a push brought a translation in for",
+      "identity": "87d983d520b4aa8c71db7e7e3249295a",
+      "names": ["the block history names the member a push brought a translation in for"]
+    },
     "6": {
       "description": "convergence run loop-observability columns (stall_reason, stage, activity)",
       "identity": "bd4d529a53d9684a37f615b6158ca7c0",
@@ -587,6 +597,21 @@
       "description": "the point each file of a stream sits at, for the project map",
       "identity": "1d891e975b69e792ff33cd4b2767a8d4",
       "names": ["the point each file of a stream sits at, for the project map"]
+    },
+    "76": {
+      "description": "block ids and item names compare byte by byte",
+      "identity": "adf59eb62dd2d8584e04fbc78f3fe280",
+      "names": ["block ids and item names compare byte by byte"]
+    },
+    "77": {
+      "description": "the reach of a project's context items",
+      "identity": "3987f146c99950888538048c31b28124",
+      "names": ["the reach of a project's context items"]
+    },
+    "78": {
+      "description": "the block history names the member a push brought a translation in for",
+      "identity": "0345d64277641482d0a2ebf78863399f",
+      "names": ["the block history names the member a push brought a translation in for"]
     }
   },
   "tb_schema_migrations": {
@@ -708,6 +733,11 @@
       "description": "voice profile ids are name slugs within a workspace",
       "identity": "2cfcf9b6adfa5017123f21a13724c00c",
       "names": ["voice profile ids are name slugs within a workspace"]
+    },
+    "11": {
+      "description": "where a renamed voice profile went",
+      "identity": "22232176a307b6f65031f0354ab323a8",
+      "names": ["where a renamed voice profile went"]
     },
     "5": {
       "description": "voice baseline (folds 1-4) + shared constraints",

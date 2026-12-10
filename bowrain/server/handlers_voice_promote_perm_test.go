@@ -25,6 +25,8 @@ func TestPromoteRule_NeedsManageTermsAndManageVoice(t *testing.T) {
 	require.NoError(t, err)
 	s.VoiceStore = vs
 	ctx := t.Context()
+	// The workspace's terms and voice are what its projects' logs fold to.
+	boundProject(t, cs, "p-promote", "prj_promoteaaaaaaaaaaaaaaaaaaaaa")
 
 	voiceOnly := addWorkspaceMember(t, s, "voice-only", "voice-only@example.com", platauth.RoleMember)
 	termsOnly := addWorkspaceMember(t, s, "terms-only", "terms-only@example.com", platauth.RoleViewer)

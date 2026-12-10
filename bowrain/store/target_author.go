@@ -17,6 +17,14 @@ var _ platstore.TargetAuthorStore = (*PostgresStore)(nil)
 // wrote the wording now under review.
 const targetContentChangeTypes = `('target_added', 'target_modified')`
 
+// targetAuthorColumn is who answers for a translation row: the person who
+// wrote it by hand, or else the member whose push brought it in
+// (directed_by). targetAttributed keeps the rows that name either.
+const (
+	targetAuthorColumn = `COALESCE(NULLIF(author, ''), directed_by)`
+	targetAttributed   = `(author <> '' OR directed_by <> '')`
+)
+
 // LastTargetAuthors returns the last attributed author of each (block, locale)
 // target. DISTINCT ON keeps one row per pair, the newest by id, and the whole
 // batch travels in one query so a bulk approval costs one round trip rather
@@ -30,11 +38,11 @@ func (s *PostgresStore) LastTargetAuthors(ctx context.Context, projectID, stream
 	args = append(args, anyStrings(blockIDs)...)
 	args = append(args, anyStrings(locales)...)
 
-	query := `SELECT DISTINCT ON (block_id, locale) block_id, locale, author
+	query := `SELECT DISTINCT ON (block_id, locale) block_id, locale, ` + targetAuthorColumn + `
 		FROM block_history
 		WHERE project_id = $1 AND stream = $2
 		  AND change_type IN ` + targetContentChangeTypes + `
-		  AND author <> ''
+		  AND ` + targetAttributed + `
 		  AND block_id IN (` + placeholderList("pg", 3, len(blockIDs)) + `)
 		  AND locale IN (` + placeholderList("pg", 3+len(blockIDs), len(locales)) + `)
 		ORDER BY block_id, locale, id DESC`

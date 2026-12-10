@@ -23,16 +23,17 @@ func runVoiceValidate(t *testing.T, path string) (output.VoiceValidateOutput, er
 	cmd := newVoiceValidateCmd(a)
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
-	var buf bytes.Buffer
+	// The JSON is read from stdout alone; stderr is for progress and warnings.
+	var buf, errBuf bytes.Buffer
 	cmd.SetOut(&buf)
-	cmd.SetErr(&buf)
+	cmd.SetErr(&errBuf)
 	cmd.SetArgs([]string{path, "--json"})
 
 	runErr := cmd.Execute()
 
 	var parsed output.VoiceValidateOutput
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &parsed),
-		"brand validate must emit valid JSON: %s", buf.String())
+		"voice validate must emit valid JSON on stdout: %s (stderr: %s)", buf.String(), errBuf.String())
 	return parsed, runErr
 }
 
@@ -163,11 +164,11 @@ func TestVoiceValidate_JSONShape(t *testing.T) {
 	cmd := newVoiceValidateCmd(a)
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
-	var buf bytes.Buffer
+	var buf, errBuf bytes.Buffer
 	cmd.SetOut(&buf)
-	cmd.SetErr(&buf)
+	cmd.SetErr(&errBuf)
 	cmd.SetArgs([]string{writeTempProfile(t, "name: Shape\n"), "--json"})
-	require.NoError(t, cmd.Execute())
+	require.NoError(t, cmd.Execute(), "stderr: %s", errBuf.String())
 
 	var raw map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &raw))

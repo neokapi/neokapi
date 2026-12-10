@@ -439,7 +439,7 @@ func TestAnEditTravelsWithItsBlobs(t *testing.T) {
 	_, err = from.RecordEdit(ctx, large)
 	require.NoError(t, err)
 
-	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds}
+	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled}
 	_, err = fromWS.NewSync(remote, key, from.Syncer(), opts).Push(ctx)
 	require.NoError(t, err)
 	_, err = toWS.NewSync(remote, key, to.Syncer(), opts).Pull(ctx)
@@ -496,7 +496,7 @@ func TestARecordMergedUnderAnOlderIdLeavesTheRowsARebuildWrites(t *testing.T) {
 	require.NoError(t, err)
 	require.Less(t, idTo, idOther)
 
-	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds}
+	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled}
 	_, err = fromWS.NewSync(remote, key, from.Syncer(), opts).Push(ctx)
 	require.NoError(t, err)
 	report, err := toWS.NewSync(remote, key, to.Syncer(), opts).Pull(ctx)
@@ -526,7 +526,7 @@ func TestTwoMachinesObservingTheSameChangesRecordThemOnce(t *testing.T) {
 	remote := workspace.NewFileRemote(t.TempDir())
 	a, aWS, aDB := open(t)
 	b, bWS, bDB := open(t)
-	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds}
+	opts := workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled}
 	sync := func() {
 		_, err := aWS.NewSync(remote, key, a.Syncer(), opts).Push(ctx)
 		require.NoError(t, err)

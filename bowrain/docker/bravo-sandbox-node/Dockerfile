@@ -5,8 +5,10 @@
 #
 # Build: docker build -t ghcr.io/neokapi/bravo-sandbox-node:latest -f bowrain/docker/bravo-sandbox-node/Dockerfile .
 
-FROM node:24-slim
-RUN corepack enable
+# Alpine: the Debian base carries util-linux, ncurses and zlib findings with
+# no fixed version. Each build takes Alpine's security fixes.
+FROM node:24-alpine
+RUN apk upgrade --no-cache && corepack enable
 
 # Localization libraries the sandbox can require(). Installed with pnpm into a
 # flat (hoisted) node_modules exposed via NODE_PATH — equivalent to a global
@@ -15,10 +17,11 @@ WORKDIR /opt/sandbox-libs
 RUN printf 'node-linker=hoisted\n' > .npmrc \
     && printf '%s\n' '{"name":"bravo-sandbox-libs","private":true,"dependencies":{"i18next":"24.2.2","@formatjs/icu-messageformat-parser":"2.9.8","yaml":"2.7.0","csv-parse":"5.6.0","csv-stringify":"6.5.2"}}' > package.json \
     && corepack pnpm install --prod \
-    && corepack pnpm store prune
+    && corepack pnpm store prune \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 # Non-root user for additional isolation.
-RUN adduser --disabled-password --gecos "" --home /workspace sandbox
+RUN adduser -D -g "" -h /workspace sandbox
 USER sandbox
 WORKDIR /workspace
 

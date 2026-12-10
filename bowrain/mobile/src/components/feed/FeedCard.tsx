@@ -15,6 +15,8 @@ import {
   actorLabel,
   actorName,
   ageLabel,
+  authorByline,
+  authorOf,
   foldedActionOf,
   languageLabel,
 } from "../../lib/feed";
@@ -101,14 +103,7 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
   const name = actorName(lead, t);
   const action = foldedActionOf(card, t, i18n.language);
   const folded = card.entries.length > 1;
-  const meta = [
-    lead.actor.kind !== "person" && lead.on_behalf_of?.name
-      ? lead.on_behalf_of.viewer
-        ? t("feed.forYou")
-        : t("feed.forMember", { name: lead.on_behalf_of.name })
-      : undefined,
-    ageLabel(lead.at, t, i18n.language),
-  ]
+  const meta = [authorByline(lead, t), ageLabel(lead.at, t, i18n.language)]
     .filter(Boolean)
     .join(" · ");
 
@@ -124,7 +119,7 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
         onPress={() => onOpen(lead)}
         className="flex-row gap-3 active:opacity-70"
       >
-        <Avatar actor={lead.actor} name={actorLabel(lead, t)} />
+        <Avatar actor={authorOf(lead)} name={actorLabel(lead, t)} />
         <View className="min-w-0 flex-1 justify-center">
           <Text className="text-foreground text-[15px] leading-5">
             <Text className="font-semibold">{name}</Text> {action}

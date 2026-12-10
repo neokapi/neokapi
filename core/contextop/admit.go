@@ -55,6 +55,19 @@ type Authority interface {
 	Reaches(points []map[string]string) bool
 }
 
+// SystemAuthority is an Authority that vouches for a write the venue makes
+// on its own account, one it checked against its closed set of system
+// writes. No person decides such a write, so PersonDecides does not judge it.
+type SystemAuthority interface {
+	SystemWrite(ctx context.Context, op workspace.Op) bool
+}
+
+// systemWrite reports a write the authority vouches for as a system write.
+func systemWrite(ctx context.Context, a Authority, op workspace.Op) bool {
+	s, ok := a.(SystemAuthority)
+	return ok && s.SystemWrite(ctx, op)
+}
+
 // AdmitPrincipal is who appends: the actor PersonDecides judges, and what it
 // may do. An actor with no kind is unattributed, and refused.
 type AdmitPrincipal struct {
@@ -91,6 +104,11 @@ type AdmitProject struct {
 	// governed one does (AsSuggestions). A push carries many answers and
 	// leaves it false.
 	Answer bool
+	// Recorded checks the actor a fresh operation records in its payload
+	// (PayloadActor), the zero Actor when it records none. An error refuses
+	// the append. Nil checks nothing. An operation the log holds is not
+	// checked: it arrives again as it was admitted.
+	Recorded func(ctx context.Context, op workspace.Op, actor Actor) error
 }
 
 // Admission is what Admit hands a log transaction to write, all of it or
@@ -177,9 +195,9 @@ const (
 	RefusedUnreadable RefusalReason = "unreadable"
 	// RefusedConflict is an operation id the log holds with other content.
 	RefusedConflict RefusalReason = "conflict"
-	// RefusedStale is a write of a chained kind (KindRule.Chained) whose base
-	// is not the head of its kind: it was written over governance that
-	// another write has since replaced. AdmitError.Head names the head.
+	// RefusedStale is a write of a chained kind (KindRule.Chained) written
+	// over governance that another write has since replaced, so its base
+	// differs from the head of its kind. AdmitError.Head names the head.
 	RefusedStale RefusalReason = "stale"
 	// RefusedOrder is a write of a chained kind whose id does not sort after
 	// its base and the head of its kind, or whose id names an instant more
@@ -194,6 +212,10 @@ const (
 	// need, or a governing write with no suggestion form that its author may
 	// not make. Neither has a suggestion form.
 	RefusedPermission RefusalReason = "permission"
+	// RefusedActor is an operation whose recorded actor the venue does not
+	// accept from its author (AdmitProject.Recorded): one that names another
+	// account than the one that sent it.
+	RefusedActor RefusalReason = "actor"
 )
 
 // AdmitError refuses an append, naming the operation and why. Nothing of the
@@ -235,6 +257,8 @@ func (e *AdmitError) Error() string {
 		}
 	case RefusedOrder:
 		b.WriteString("its id does not follow the head of its kind, or names an instant ahead of the venue's clock")
+	case RefusedActor:
+		b.WriteString("it is recorded as another account's work")
 	case RefusedRouted:
 		fmt.Fprintf(&b, "the setting %s changes only through the venue's own routes", e.Setting)
 	case RefusedPermission:
@@ -348,6 +372,11 @@ func Judge(ctx context.Context, tx LogTx, p AdmitPrincipal, project AdmitProject
 		}
 	}
 	for _, op := range fresh {
+		if project.Recorded != nil {
+			if err := project.Recorded(ctx, op, PayloadActor(op)); err != nil {
+				return out, Admission{}, err
+			}
+		}
 		j, err := judge(ctx, p, project, op, byID)
 		if err != nil {
 			return out, Admission{}, err
@@ -467,7 +496,7 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 
 	why := ""
 	actor := actorOf(p.Actor, op, rule)
-	if t, ok := transitionOf(actor, op, rule); ok && !ownedByMembers(rule, needs) {
+	if t, ok := transitionOf(actor, op, rule); ok && !ownedByMembers(rule, needs) && !systemWrite(ctx, p.Authority, op) {
 		if err := PersonDecides(t); err != nil {
 			why = err.Error()
 		}
@@ -576,14 +605,22 @@ func actorOf(principal Actor, op workspace.Op, rule KindRule) Actor {
 	if principal.Kind != ActorPerson || !rule.Context() {
 		return principal
 	}
+	if a := PayloadActor(op); a.Kind != "" && a.Kind != ActorPerson {
+		return a
+	}
+	return principal
+}
+
+// PayloadActor is the actor an operation's payload records under "actor",
+// the zero Actor when it records none or cannot be read.
+func PayloadActor(op workspace.Op) Actor {
 	var body struct {
 		Actor Actor `json:"actor"`
 	}
-	if len(op.Payload) > 0 && json.Unmarshal(op.Payload, &body) == nil &&
-		body.Actor.Kind != "" && body.Actor.Kind != ActorPerson {
-		return body.Actor
+	if len(op.Payload) == 0 || json.Unmarshal(op.Payload, &body) != nil {
+		return Actor{}
 	}
-	return principal
+	return body.Actor
 }
 
 // transitionOf is the transition PersonDecides judges an operation as. A

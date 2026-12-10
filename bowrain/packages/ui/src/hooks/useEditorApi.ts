@@ -3,6 +3,7 @@ import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { useStream } from "../context/StreamContext";
 import type {
+  ApprovePassingRequest,
   BlockInfo,
   BlockCounts,
   BlockQueryOptions,
@@ -174,8 +175,13 @@ export function useEditorApi() {
   );
 
   const approvePassing = useCallback(
-    async (projectId: string, locales?: string[]) =>
-      api.approvePassingReview(ws, projectId, { stream: activeStream, locales }),
+    async (
+      projectId: string,
+      scope: Pick<
+        ApprovePassingRequest,
+        "locales" | "item" | "collection" | "pinned" | "coauthored"
+      > = {},
+    ) => api.approvePassingReview(ws, projectId, { ...scope, stream: activeStream }),
     [api, ws, activeStream],
   );
 

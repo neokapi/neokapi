@@ -47,6 +47,7 @@ func TestFaceParity_ServerBlockLimitMatchesTheCheckout(t *testing.T) {
 	require.NoError(t, os.WriteFile(p.Recipe, []byte(recipe), 0o644))
 
 	a := &host.App{}
+	a.ActAs(host.TestPerson)
 	a.InitRegistries()
 	t.Cleanup(a.Shutdown)
 	cmd := host.NewEnvCommand(ctx, "parity")

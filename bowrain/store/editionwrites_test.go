@@ -430,3 +430,37 @@ func TestRecordEditionWrites_LeavesADraftMarkThatAlreadySaysIt(t *testing.T) {
 	pushWrites(t, s, p.ID, "u-ada", nil, []venue.EditionWrite{w})
 	assert.Equal(t, first, updatedAt(), "the second push wrote nothing to the record")
 }
+
+// The member whose push brings in a translation revision answers for it
+// whatever the push says about its writer, and a push that sends a revision
+// the venue already holds leaves its attribution alone. A translation the
+// pusher wrote by hand keeps them as its author.
+func TestRecordDirector_NamesThePusherOfANewRevisionOnly(t *testing.T) {
+	s := newTestStore(t)
+	p := createTestProject(t, s)
+	push := func(pusher, text string) {
+		t.Helper()
+		b := blockWithTarget("greeting", "Hello", text, model.TargetStatusTranslated)
+		require.NoError(t, s.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
+			if err := tx.StoreBlocksForItem(t.Context(), p.ID, "main", "en.json", []*model.Block{b}); err != nil {
+				return err
+			}
+			_, err := tx.RecordDirector(t.Context(), p.ID, "main", pusher)
+			return err
+		}))
+	}
+	author := func() string {
+		t.Helper()
+		row := storedRow(t, s, p.ID, "greeting")
+		authors, err := s.LastTargetAuthors(t.Context(), p.ID, "main", []string{row.ID}, []string{"nb"})
+		require.NoError(t, err)
+		return authors[platstore.TargetRef{BlockID: row.ID, Locale: "nb"}]
+	}
+
+	push("u-first", "Hei")
+	assert.Equal(t, "u-first", author(), "a push with no record of the writer")
+	push("u-second", "Hei")
+	assert.Equal(t, "u-first", author(), "a revision the venue already held keeps its attribution")
+	push("u-second", "Hallo")
+	assert.Equal(t, "u-second", author(), "a new revision is the pusher's")
+}

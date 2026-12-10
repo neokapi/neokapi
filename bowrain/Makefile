@@ -68,7 +68,7 @@ GOLANGCI_LINT := $(shell which golangci-lint 2>/dev/null || { test -x "$$(go env
 PROTOC        := $(shell which protoc 2>/dev/null)
 # The protoc release every committed *.pb.go header records. The proto targets
 # refuse another, so a regeneration on any machine writes the same headers.
-PROTOC_VERSION := 36.2
+PROTOC_VERSION := 37.0
 PROTOC_GEN_GO := $(shell which protoc-gen-go 2>/dev/null)
 
 # ── CI auto-detection ────────────────────────────────────────────────────────

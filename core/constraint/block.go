@@ -77,5 +77,13 @@ func ForBlock(point Constraint, b *model.Block) Constraint {
 	if b == nil {
 		return point.clone()
 	}
-	return Resolve(point, FromBlock(b), b.Name)
+	return Resolve(point, FromBlock(b), BlockOf(b))
+}
+
+// BlockOf returns the reference a selector matches b by.
+func BlockOf(b *model.Block) BlockRef {
+	if b == nil {
+		return BlockRef{}
+	}
+	return BlockRef{Key: b.Name, Props: b.Properties}
 }

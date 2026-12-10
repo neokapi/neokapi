@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T08:21:39Z",
+  "generatedAt": "2026-12-09T09:39:09Z",
   "commands": [
     {
       "id": "add",
@@ -1500,6 +1500,7 @@
       "groupID": "context-person",
       "examples": [
         "kapi context surface new -o phone.yaml",
+        "kapi context surface tokens design.tokens.json --id phone -o phone.yaml",
         "kapi context surface import phone.yaml",
         "kapi context surface list",
         "kapi context surface show phone",
@@ -1834,6 +1835,75 @@
           "default": "false",
           "type": "bool"
         }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.tokens",
+      "path": [
+        "context",
+        "surface",
+        "tokens"
+      ],
+      "use": "tokens \u003cfile.tokens.json\u003e",
+      "short": "Propose a surface profile from a W3C design tokens file",
+      "long": "Read a W3C Design Tokens (DTCG) file and write a surface profile YAML\nproposed from it, for you to review before 'kapi context surface import'.\n\nThe measure comes from the body text: a typography token's font family and\nfont size, else fontFamily and font-size tokens, and a dimension named as a\nline width (measure, line-width, line-length, content-width, max-width).\n\nSlot guidance comes from component tokens named max-chars, max-length,\nmax-lines or line-clamp. The slot kind is the outermost group above the token\nthat names a component (button, tab, heading), so button.label.max-chars is\nthe button's.\n\nA rem or an em is read at 16px. The file lists the token behind each number.\nNothing is stored until you import it.",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "colorize output: auto, always, never",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "form-factor",
+          "usage": "the device class: phone, tablet, desktop, watch, tv, or another slug",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "usage": "the profile's id (default: the file's base name)",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "filter JSON output through a jq expression (implies --json)",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "Output in JSON format",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "name",
+          "usage": "the profile's display name",
+          "type": "string"
+        },
+        {
+          "name": "out",
+          "shorthand": "o",
+          "usage": "write to a file instead of stdout",
+          "type": "string"
+        },
+        {
+          "name": "output-format",
+          "usage": "Output format: text (alias: table), json, yaml",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "Output in text format (default)",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "examples": [
+        "kapi context surface tokens design.tokens.json --id phone -o phone.yaml",
+        "kapi context surface import phone.yaml"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

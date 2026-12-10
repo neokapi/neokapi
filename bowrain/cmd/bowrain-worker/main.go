@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -261,6 +262,18 @@ func runWorker(dbURL string) error {
 		slog.Warn("auth store unavailable; worker skips per-workspace model choice and workspace-default voice", "error", err)
 	} else {
 		authStore = as
+	}
+	// A pushed context operation recorded as another account's work is
+	// refused; without the auth store no recorded name but the pusher's is
+	// accepted.
+	if authStore != nil {
+		translationDeps.People = func(ctx context.Context, id string) (bool, error) {
+			_, err := authStore.GetUser(ctx, id)
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			return err == nil, err
+		}
 	}
 
 	// Voice context (parity with the CLI flow's project bindings): the voice

@@ -12,7 +12,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-nativ
 import { useTranslation } from "react-i18next";
 
 import { useAuth } from "../../lib/auth";
-import { contextCopyPrefix } from "../../lib/contextDeck";
+import { contextCopyPrefix, keepRefusedKey, keepRefusedShown } from "../../lib/contextDeck";
 import { ContextBody } from "../ContextCard";
 import { CARD_SHADOW } from "../ReviewCard";
 
@@ -151,9 +151,13 @@ export function ContextChangeCard({
     where.push(t("context.validFrom", { date: date(card.where.valid_from) }));
   if (card.where.valid_to) where.push(t("context.validTo", { date: date(card.where.valid_to) }));
   const author = card.author.name || t("context.unknownAuthor");
-  const byline = card.author.agent_authored
-    ? t("changes.byAgent", { name: author })
-    : t("changes.byPerson", { name: author });
+  const byline =
+    card.author.agent_authored && card.author.on_behalf_of
+      ? t("changes.byAgentFor", { name: author, member: card.author.on_behalf_of })
+      : card.author.agent_authored
+        ? t("changes.byAgent", { name: author })
+        : t("changes.byPerson", { name: author });
+  const refused = keepRefusedShown(card) ? keepRefusedKey(card) : undefined;
 
   return (
     <View
@@ -192,9 +196,9 @@ export function ContextChangeCard({
       <Text className="text-muted-foreground text-[11px]" numberOfLines={1}>
         {byline}
       </Text>
-      {card.own_work && !canKeep ? (
-        <View className="bg-warning rounded-xl px-3 py-2">
-          <Text className="text-warning-foreground text-sm">{t("context.ownWork")}</Text>
+      {refused ? (
+        <View testID="change-keep-refused" className="bg-warning rounded-xl px-3 py-2">
+          <Text className="text-warning-foreground text-sm">{t(refused)}</Text>
         </View>
       ) : null}
 

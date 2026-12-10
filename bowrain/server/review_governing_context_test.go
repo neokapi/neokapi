@@ -82,7 +82,7 @@ func TestPlatformApprovalRecordsTheGoverningContext(t *testing.T) {
 	ledger := ledgerFor(t, srv, proj.ID)
 	sb := storedBlockFor(t, cs, proj.ID)
 
-	governing := ledger.governingFingerprint(t.Context(), sb.ItemName, "fr")
+	governing := ledger.governingFingerprint(t.Context(), sb, "fr")
 	require.NotEmpty(t, governing, "a bound voice profile and terms govern this unit")
 
 	// The same value the translate binding folds, which is what a producer
@@ -137,14 +137,14 @@ func TestGoverningFingerprintIsResolvedOncePerUnitAndLocale(t *testing.T) {
 	ledger := ledgerFor(t, srv, proj.ID)
 	sb := storedBlockFor(t, cs, proj.ID)
 
-	first := ledger.governingFingerprint(t.Context(), sb.ItemName, "fr")
+	first := ledger.governingFingerprint(t.Context(), sb, "fr")
 	require.NotEmpty(t, first)
 	require.Len(t, ledger.governing, 1)
 
-	assert.Equal(t, first, ledger.governingFingerprint(t.Context(), sb.ItemName, "fr"))
+	assert.Equal(t, first, ledger.governingFingerprint(t.Context(), sb, "fr"))
 	assert.Len(t, ledger.governing, 1, "the same unit and locale is resolved once")
 
-	ledger.governingFingerprint(t.Context(), sb.ItemName, "de")
+	ledger.governingFingerprint(t.Context(), sb, "de")
 	assert.Len(t, ledger.governing, 2, "another locale is another context")
 }
 
@@ -161,7 +161,7 @@ func TestGoverningFingerprintIsEmptyWithoutGovernance(t *testing.T) {
 	ledger := ledgerFor(t, srv, proj.ID)
 	sb := storedBlockFor(t, cs, proj.ID)
 
-	assert.Empty(t, ledger.governingFingerprint(t.Context(), sb.ItemName, "fr"))
+	assert.Empty(t, ledger.governingFingerprint(t.Context(), sb, "fr"))
 }
 
 // TestGoverningFingerprintSurvivesAnUnresolvableWorkspace proves the review is
@@ -172,7 +172,7 @@ func TestGoverningFingerprintSurvivesAnUnresolvableWorkspace(t *testing.T) {
 	ledger := ledgerFor(t, srv, proj.ID)
 	sb := storedBlockFor(t, cs, proj.ID)
 
-	assert.Empty(t, ledger.governingFingerprint(t.Context(), sb.ItemName, "fr"))
+	assert.Empty(t, ledger.governingFingerprint(t.Context(), sb, "fr"))
 }
 
 // TestReviewContextReadsTheRecordedGoverningContext proves the read side uses
@@ -183,7 +183,7 @@ func TestReviewContextReadsTheRecordedGoverningContext(t *testing.T) {
 	ledger := ledgerFor(t, srv, proj.ID)
 	sb := storedBlockFor(t, cs, proj.ID)
 
-	governing := ledger.governingFingerprint(t.Context(), sb.ItemName, "fr")
+	governing := ledger.governingFingerprint(t.Context(), sb, "fr")
 	require.NotEmpty(t, governing)
 	ledger.write(t.Context(), []venue.UnitDecision{
 		unitDecisionFor(sb, "fr", model.TargetStatusEstablished, true, ledger.decider, governing, nil),

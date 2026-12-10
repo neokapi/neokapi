@@ -61,11 +61,11 @@ func CheckContextObject(name string, data []byte) error {
 }
 
 // CheckPusher refuses a put whose pusher could make the server's authorship
-// anything but the server's own mark: a pusher that names nobody
-// (platstore.ErrUnattributedObject), a judgement any other pusher writes, a
-// server write outside the server's segments and judgements, and a server
-// segment holding an operation outside the closed set of system writes
-// (platstore.ErrServerObject, platstore.SystemOpKind).
+// anything but the server's own mark. It refuses a pusher that names nobody
+// (platstore.ErrUnattributedObject). It refuses with platstore.ErrServerObject
+// a judgement any other pusher writes, a server write outside the server's
+// segments and judgements, and a server segment holding an operation outside
+// the closed set of system writes (platstore.SystemOp).
 func CheckPusher(name string, data []byte, p platstore.Pusher) error {
 	if p.IsZero() {
 		return fmt.Errorf("%w: %s", platstore.ErrUnattributedObject, name)
@@ -78,34 +78,50 @@ func CheckPusher(name string, data []byte, p platstore.Pusher) error {
 	case !p.Server && strings.HasPrefix(name, JudgedDir):
 		return fmt.Errorf("%w: %s", platstore.ErrServerObject, name)
 	case p.Server && segment:
-		kinds, err := segmentKinds(data)
+		ops, err := segmentOps(data)
 		if err != nil {
 			return fmt.Errorf("%w: %s: %w", platstore.ErrServerObject, name, err)
 		}
-		for _, kind := range kinds {
-			if !platstore.SystemOpKind(kind) {
-				return fmt.Errorf("%w: %s holds a %s operation, which is no system write", platstore.ErrServerObject, name, kind)
+		for _, op := range ops {
+			if !platstore.SystemOp(op) {
+				return fmt.Errorf("%w: %s holds a %s operation, which is no system write", platstore.ErrServerObject, name, op.Kind)
 			}
 		}
 	}
 	return nil
 }
 
-// segmentKinds reads the kind of every operation a segment holds. A line that
-// does not read, or names no kind, is an error.
-func segmentKinds(data []byte) ([]string, error) {
-	var out []string
+// SystemSegment reports whether a segment holds only system writes
+// (platstore.SystemOp).
+func SystemSegment(data []byte) bool {
+	ops, err := segmentOps(data)
+	if err != nil {
+		return false
+	}
+	for _, op := range ops {
+		if !platstore.SystemOp(op) {
+			return false
+		}
+	}
+	return true
+}
+
+// segmentOps reads the kind and payload of every operation a segment holds.
+// A line that does not read, or names no kind, is an error.
+func segmentOps(data []byte) ([]workspace.Op, error) {
+	var out []workspace.Op
 	for n, raw := range bytes.Split(data, []byte("\n")) {
 		if len(bytes.TrimSpace(raw)) == 0 {
 			continue
 		}
 		var line struct {
-			Kind string `json:"kind"`
+			Kind    string          `json:"kind"`
+			Payload json.RawMessage `json:"payload"`
 		}
 		if err := json.Unmarshal(raw, &line); err != nil || line.Kind == "" {
 			return nil, fmt.Errorf("line %d is not an operation", n+1)
 		}
-		out = append(out, line.Kind)
+		out = append(out, workspace.Op{Kind: line.Kind, Payload: line.Payload})
 	}
 	if len(out) == 0 {
 		return nil, errors.New("the segment holds no operation")

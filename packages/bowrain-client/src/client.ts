@@ -68,6 +68,7 @@ import type {
   BlockInfo,
   CallerPermissions,
   ContextCard,
+  CoAuthored,
   ContextCardKind,
   ContextDeck,
   ContextOriginPage,
@@ -100,6 +101,7 @@ import type {
   User,
   Workspace,
   ReviewContainer,
+  DocumentPage,
   DeckPage,
   DeckPages,
   StoryIndex,
@@ -245,7 +247,7 @@ export interface BowrainClient {
   contextDeck(
     workspace: string,
     project: string,
-    opts?: { limit?: number; cursor?: string; kind?: ContextCardKind },
+    opts?: { limit?: number; cursor?: string; kind?: ContextCardKind; coauthored?: CoAuthored },
   ): Promise<ContextDeck>;
   /** One page of the items the bulk operation `op` brought into a project, reviewed or not. */
   contextOrigin(
@@ -278,8 +280,13 @@ export interface BowrainClient {
    * Start a context session: up to ten cards from the project's one queue,
    * widest reach first, held for the caller until the session ends or sits
    * idle for half an hour. A session the caller had running ends first.
+   * `coauthored` deals only the cards it names, as on the deck.
    */
-  startContextSession(workspace: string, project: string): Promise<ContextSession>;
+  startContextSession(
+    workspace: string,
+    project: string,
+    opts?: { coauthored?: CoAuthored },
+  ): Promise<ContextSession>;
   /** End a context session, release the cards it still holds, and read what it did. */
   endContextSession(
     workspace: string,
@@ -309,6 +316,7 @@ export interface BowrainClient {
       collection?: string;
       rule?: string;
       pinned?: string;
+      coauthored?: CoAuthored;
     },
   ): Promise<Deck>;
   /**
@@ -331,6 +339,15 @@ export interface BowrainClient {
   reviewContext(scope: ProjectScope, blockId: string, locale: string): Promise<ReviewContext>;
   /** The block's container: its component, its section, or the blocks around it. */
   reviewContainer(scope: ProjectScope, blockId: string, locale: string): Promise<ReviewContainer>;
+  /**
+   * One page of a document's blocks in document order, each with its role
+   * and markup, and its translation into `locale` when one is given.
+   */
+  documentBlocks(
+    scope: ProjectScope,
+    item: string,
+    opts?: { locale?: string; offset?: number; limit?: number },
+  ): Promise<DocumentPage>;
   /** The story index of a collection's preview host, read through the server. */
   storyIndex(scope: ProjectScope, collectionId: string): Promise<StoryIndex>;
   /** One concept of the workspace terms store, with its terms in every language. */
@@ -726,11 +743,15 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
 
     async contextDeck(ws, pid, o = {}) {
       const deck = await get<ContextDeck>(
-        `${ROUTES.contextDeck(ws, pid)}${query({ mode: "pending", limit: o.limit, cursor: o.cursor, kind: o.kind })}`,
+        `${ROUTES.contextDeck(ws, pid)}${query({ mode: "pending", limit: o.limit, cursor: o.cursor, kind: o.kind, coauthored: o.coauthored })}`,
       );
       return {
         ...deck,
-        counts: { ...deck.counts, proposed: deck.counts?.proposed ?? 0 },
+        counts: {
+          ...deck.counts,
+          proposed: deck.counts?.proposed ?? 0,
+          mine: deck.counts?.mine ?? 0,
+        },
         cards: (deck.cards ?? []).map(contextCard),
         next_cursor: deck.next_cursor || undefined,
       };
@@ -767,8 +788,13 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       );
     },
 
-    async startContextSession(ws, pid) {
-      const r = await send(ROUTES.contextSessions(ws, pid), { method: "POST" });
+    async startContextSession(ws, pid, o = {}) {
+      const r = await send(
+        `${ROUTES.contextSessions(ws, pid)}${query({ coauthored: o.coauthored })}`,
+        {
+          method: "POST",
+        },
+      );
       const body = r.body as ContextSession;
       return {
         ...body,
@@ -806,7 +832,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     async deck(scope, locale, o = {}) {
       try {
         const body = await get<ServerDeck>(
-          `${ROUTES.deck(scope)}${query({ locale, limit: o.limit, cursor: o.cursor, group: o.group, rule: o.rule, pinned: o.pinned })}${
+          `${ROUTES.deck(scope)}${query({ locale, limit: o.limit, cursor: o.cursor, group: o.group, rule: o.rule, pinned: o.pinned, coauthored: o.coauthored })}${
             o.collection === undefined ? "" : `&collection=${enc(o.collection)}`
           }`,
         );
@@ -817,7 +843,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       // A server without the deck route: the pending-review queue, in the
       // server's order, ungrouped and on one page. That queue has no
       // collection filter, so a collection's deck reads as empty.
-      if (o.cursor || o.collection !== undefined || o.rule || o.pinned)
+      if (o.cursor || o.collection !== undefined || o.rule || o.pinned || o.coauthored)
         return { locale, cards: [], total: 0, ordered: false };
       const page = await client.pendingReview(scope, { locales: [locale], limit: o.limit ?? 200 });
       return {
@@ -869,6 +895,20 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
         )}`,
       );
       return containerFromServer(body);
+    },
+
+    async documentBlocks(scope, item, o = {}) {
+      const limit = o.limit ?? DOCUMENT_PAGE_SIZE;
+      const offset = o.offset ?? 0;
+      const body = await get<BlockInfo[] | null>(
+        `/${enc(scope.workspace)}/${enc(scope.project)}/blocks/${stream(scope)}${query({
+          item,
+          locale: o.locale,
+          limit,
+          offset,
+        })}`,
+      );
+      return documentPageOf(body ?? [], o.locale, offset, limit);
     },
 
     storyIndex(scope, collectionId) {
@@ -1290,6 +1330,10 @@ export interface ServerDeckCard {
   voice_bar?: number;
   notes?: DeckNote[];
   own_work?: boolean;
+  written_by?: string;
+  co_authored?: boolean;
+  co_author?: string;
+  mine?: boolean;
   group?: DeckGroup;
   reason?: string;
   reason_code?: string;
@@ -1354,6 +1398,10 @@ export function cardFromServer(c: ServerDeckCard): DeckCard {
     findingsCount: c.findings_count ?? 0,
     failingFindingsCount: c.failing_findings_count ?? 0,
     ownWork: c.own_work ?? false,
+    writtenBy: c.written_by || undefined,
+    coAuthored: c.co_authored || undefined,
+    coAuthor: c.co_author || undefined,
+    mine: c.mine || undefined,
     copies: (c.copies ?? []).map((cp) => ({
       blockId: cp.block_id,
       item: cp.item_name,
@@ -1422,6 +1470,37 @@ export function conceptFromServer(c: ServerConcept): Concept {
       note: t.note || undefined,
     })),
   };
+}
+
+/** How many blocks one page of a document carries. */
+export const DOCUMENT_PAGE_SIZE = 200;
+
+/**
+ * A page of the blocks route as a document page: each block's runs (its
+ * plain text as one run when the server sent none), and where the next page
+ * starts when this one was full.
+ */
+export function documentPageOf(
+  body: BlockInfo[],
+  locale: string | undefined,
+  offset: number,
+  limit: number,
+): DocumentPage {
+  const blocks = body.map((b) => {
+    const target = locale ? targetRunsOf(b, locale) : [];
+    return {
+      id: b.id,
+      unit: b.source_id || b.id,
+      key: b.name || undefined,
+      role: b.role || "text",
+      level: b.level || undefined,
+      markup: b.markup || undefined,
+      source: sourceRunsOf(b),
+      target: target.length ? target : undefined,
+      translatable: b.translatable ?? true,
+    };
+  });
+  return { blocks, nextOffset: body.length < limit ? undefined : offset + body.length };
 }
 
 export function containerFromServer(c: ServerContainer): ReviewContainer {

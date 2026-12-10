@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T08:21:39Z",
+  "generatedAt": "2026-12-09T09:39:09Z",
   "commands": [
     {
       "id": "add",
@@ -1500,6 +1500,7 @@
       "groupID": "context-person",
       "examples": [
         "kapi context surface new -o phone.yaml",
+        "kapi context surface tokens design.tokens.json --id phone -o phone.yaml",
         "kapi context surface import phone.yaml",
         "kapi context surface list",
         "kapi context surface show phone",
@@ -1834,6 +1835,75 @@
           "default": "false",
           "type": "bool"
         }
+      ],
+      "offlineCapable": true,
+      "runnableInBrowser": true,
+      "demoMode": false
+    },
+    {
+      "id": "context.surface.tokens",
+      "path": [
+        "context",
+        "surface",
+        "tokens"
+      ],
+      "use": "tokens \u003cfile.tokens.json\u003e",
+      "short": "▒ Þŕöþöšé à šüŕƒàçé þŕöƒîļé ƒŕöḿ à Ŵ3Ç đéšîĝñ ţöķéñš ƒîļé ▒",
+      "long": "▒ Ŕéàđ à Ŵ3Ç Đéšîĝñ Ţöķéñš (ĐŢÇĜ) ƒîļé àñđ ŵŕîţé à šüŕƒàçé þŕöƒîļé ÝÀḾĻ\nþŕöþöšéđ ƒŕöḿ îţ, ƒöŕ ýöü ţö ŕéṽîéŵ ƃéƒöŕé 'ķàþî çöñţéẋţ šüŕƒàçé îḿþöŕţ'.\n\nŢĥé ḿéàšüŕé çöḿéš ƒŕöḿ ţĥé ƃöđý ţéẋţ: à ţýþöĝŕàþĥý ţöķéñ'š ƒöñţ ƒàḿîļý àñđ\nƒöñţ šîžé, éļšé ƒöñţƑàḿîļý àñđ ƒöñţ-šîžé ţöķéñš, àñđ à đîḿéñšîöñ ñàḿéđ àš à\nļîñé ŵîđţĥ (ḿéàšüŕé, ļîñé-ŵîđţĥ, ļîñé-ļéñĝţĥ, çöñţéñţ-ŵîđţĥ, ḿàẋ-ŵîđţĥ).\n\nŠļöţ ĝüîđàñçé çöḿéš ƒŕöḿ çöḿþöñéñţ ţöķéñš ñàḿéđ ḿàẋ-çĥàŕš, ḿàẋ-ļéñĝţĥ,\nḿàẋ-ļîñéš öŕ ļîñé-çļàḿþ. Ţĥé šļöţ ķîñđ îš ţĥé öüţéŕḿöšţ ĝŕöüþ àƃöṽé ţĥé ţöķéñ\nţĥàţ ñàḿéš à çöḿþöñéñţ (ƃüţţöñ, ţàƃ, ĥéàđîñĝ), šö ƃüţţöñ.ļàƃéļ.ḿàẋ-çĥàŕš îš\nţĥé ƃüţţöñ'š.\n\nÀ ŕéḿ öŕ àñ éḿ îš ŕéàđ àţ 16þẋ. Ţĥé ƒîļé ļîšţš ţĥé ţöķéñ ƃéĥîñđ éàçĥ ñüḿƃéŕ.\nÑöţĥîñĝ îš šţöŕéđ üñţîļ ýöü îḿþöŕţ îţ. ▒",
+      "flags": [
+        {
+          "name": "color",
+          "usage": "▒ çöļöŕîžé öüţþüţ: àüţö, àļŵàýš, ñéṽéŕ ▒",
+          "default": "auto",
+          "type": "string"
+        },
+        {
+          "name": "form-factor",
+          "usage": "▒ ţĥé đéṽîçé çļàšš: þĥöñé, ţàƃļéţ, đéšķţöþ, ŵàţçĥ, ţṽ, öŕ àñöţĥéŕ šļüĝ ▒",
+          "type": "string"
+        },
+        {
+          "name": "id",
+          "usage": "▒ ţĥé þŕöƒîļé'š îđ (đéƒàüļţ: ţĥé ƒîļé'š ƃàšé ñàḿé) ▒",
+          "type": "string"
+        },
+        {
+          "name": "jq",
+          "usage": "▒ ƒîļţéŕ ĴŠÖÑ öüţþüţ ţĥŕöüĝĥ à ĵǫ éẋþŕéššîöñ (îḿþļîéš --ĵšöñ) ▒",
+          "type": "string"
+        },
+        {
+          "name": "json",
+          "usage": "▒ Öüţþüţ îñ ĴŠÖÑ ƒöŕḿàţ ▒",
+          "default": "false",
+          "type": "bool"
+        },
+        {
+          "name": "name",
+          "usage": "▒ ţĥé þŕöƒîļé'š đîšþļàý ñàḿé ▒",
+          "type": "string"
+        },
+        {
+          "name": "out",
+          "shorthand": "o",
+          "usage": "▒ ŵŕîţé ţö à ƒîļé îñšţéàđ öƒ šţđöüţ ▒",
+          "type": "string"
+        },
+        {
+          "name": "output-format",
+          "usage": "▒ Öüţþüţ ƒöŕḿàţ: ţéẋţ (àļîàš: ţàƃļé), ĵšöñ, ýàḿļ ▒",
+          "type": "string"
+        },
+        {
+          "name": "text",
+          "usage": "▒ Öüţþüţ îñ ţéẋţ ƒöŕḿàţ (đéƒàüļţ) ▒",
+          "default": "false",
+          "type": "bool"
+        }
+      ],
+      "examples": [
+        "kapi context surface tokens design.tokens.json --id phone -o phone.yaml",
+        "kapi context surface import phone.yaml"
       ],
       "offlineCapable": true,
       "runnableInBrowser": true,

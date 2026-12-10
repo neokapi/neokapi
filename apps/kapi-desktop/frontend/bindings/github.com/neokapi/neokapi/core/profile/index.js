@@ -18,6 +18,7 @@ export {
     PersonaOverride,
     ProfileProblem,
     Rendering,
+    SpanSelector,
     StyleRules,
     TermRule,
     ToneProfile,

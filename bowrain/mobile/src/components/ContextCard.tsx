@@ -13,7 +13,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
-import { reachShare } from "../lib/contextDeck";
+import { keepRefusedKey, keepRefusedShown, reachShare } from "../lib/contextDeck";
 import { originLine } from "../lib/contextOrigin";
 import { localeName } from "../lib/localeName";
 
@@ -353,9 +353,18 @@ export function ContextCard({
   if (card.where.valid_to) where.push(t("context.validTo", { date: date(card.where.valid_to) }));
 
   const author = card.author;
-  const name = author.name || t("context.unknownAuthor");
+  // As in git, the member an agent worked for is the author and the agent a
+  // co-author.
+  const coAuthored = author.agent_authored && !!author.on_behalf_of;
+  const name = (coAuthored ? author.on_behalf_of : author.name) || t("context.unknownAuthor");
+  const agentName = author.name || t("context.agent");
+  const refused = keepRefusedShown(card) ? keepRefusedKey(card) : undefined;
   const byline = [
-    author.agent_authored ? t("context.agent") : null,
+    coAuthored
+      ? t("context.coAuthoredBy", { name: agentName })
+      : author.agent_authored
+        ? t("context.agent")
+        : null,
     author.session ? t("context.session", { session: author.session.slice(0, 8) }) : null,
     author.host ? t("context.host", { host: author.host }) : null,
     card.at ? date(card.at) : null,
@@ -407,6 +416,13 @@ export function ContextCard({
 
         <OriginLine card={card} onOpen={onOpenOrigin} />
 
+        {card.self_review ? (
+          <View testID="context-self-review" className="bg-muted rounded-xl px-3 py-2">
+            <Text className="text-foreground text-sm">
+              {t("context.selfReview.by", { name: card.self_review.by })}
+            </Text>
+          </View>
+        ) : null}
         {card.review ? (
           <View className="bg-muted rounded-xl px-3 py-2">
             <Text className="text-foreground text-sm">
@@ -414,9 +430,9 @@ export function ContextCard({
             </Text>
           </View>
         ) : null}
-        {card.own_work && !card.actions.includes("keep") ? (
-          <View className="bg-warning rounded-xl px-3 py-2">
-            <Text className="text-warning-foreground text-sm">{t("context.ownWork")}</Text>
+        {refused ? (
+          <View testID="context-keep-refused" className="bg-warning rounded-xl px-3 py-2">
+            <Text className="text-warning-foreground text-sm">{t(refused)}</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -426,7 +442,11 @@ export function ContextCard({
         className="border-border flex-row items-center gap-3 border-t px-5 py-3"
       >
         <Avatar
-          actor={{ id: name, kind: author.agent_authored ? "agent" : author.kind, name }}
+          actor={{
+            id: name,
+            kind: author.agent_authored && !coAuthored ? "agent" : author.kind,
+            name,
+          }}
           name={name}
           size={28}
         />

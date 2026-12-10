@@ -311,6 +311,12 @@ export interface MockAdapter extends ApiAdapter {
   /** `getPendingReview` option objects in call order. */
   pendingReviewCalls: (PendingReviewOptions | undefined)[];
   /**
+   * The co-authorship scopes each block's translations fall in (block id →
+   * scopes), as the server reads them from the translation's origin and
+   * writer. A block absent from the map is in neither.
+   */
+  coAuthoredBlocks: Record<string, ("agent" | "mine")[]>;
+  /**
    * Per-block terminology and voice evidence the review queue carries (block id
    * → the fields the server stamps). A `term_compliance` left out stands for a
    * language no terms govern, and `""` for a governed target with nothing to
@@ -663,6 +669,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     itemNames: {},
     itemCollections: {},
     blockEvidence: {},
+    coAuthoredBlocks: {},
     pendingReviewCalls,
 
     // --- Config ---------------------------------------------------------
@@ -893,7 +900,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     // that passes one is answered its queue and its total.
     getPendingReview: async (_ws, _projectId, opts) => {
       pendingReviewCalls.push(opts);
-      const entries = _blocks
+      const inScope = _blocks
         .flatMap((b) =>
           Object.entries(b.targets ?? {})
             .filter(([, t]) => {
@@ -928,11 +935,26 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
             }),
         )
         .filter((e) => opts?.collectionId === undefined || e.collection_id === opts.collectionId);
+      const scopes = (id: string) => adapter.coAuthoredBlocks[id] ?? [];
+      const counts = {
+        total: inScope.length,
+        agent: inScope.filter((e) => scopes(e.block_id).includes("agent")).length,
+        person: inScope.filter((e) => !scopes(e.block_id).includes("agent")).length,
+        mine: inScope.filter((e) => scopes(e.block_id).includes("mine")).length,
+      };
+      const entries = inScope
+        // A co-authorship scope holds the blocks seeded as matching it.
+        .filter(
+          (e) =>
+            !opts?.coauthored ||
+            (adapter.coAuthoredBlocks[e.block_id] ?? []).includes(opts.coauthored),
+        );
       const offset = opts?.offset ?? 0;
       const limit = opts?.limit ?? 200;
       return {
         entries: entries.slice(offset, offset + limit),
         total: entries.length,
+        ...(offset === 0 ? { counts } : {}),
         limit,
         offset,
       };
@@ -1580,7 +1602,14 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       return { job_id: sampleContextScanJob.id };
     },
     approveContextScan: async (_ws, _scanId, req): Promise<ContextScanApproveResult> => ({
-      profile: req.profile,
+      profile: {
+        ...req.profile,
+        id: `profile-${req.profile.name}`,
+        workspace_id: "demo",
+        version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
       profile_action: "created",
       concepts_created: req.terms?.length ?? 0,
       concepts_existing: 0,

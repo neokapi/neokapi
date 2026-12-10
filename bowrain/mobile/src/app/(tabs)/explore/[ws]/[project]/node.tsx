@@ -11,7 +11,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect } from "react";
 import {
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -42,8 +41,7 @@ import {
   useNode,
   useProjectName,
 } from "../../../../../lib/explore";
-import { useAuth } from "../../../../../lib/auth";
-import { clearHeldLink, documentLinkOf, exploreLink } from "../../../../../lib/exploreLink";
+import { clearHeldLink } from "../../../../../lib/exploreLink";
 import { usePullRefresh } from "../../../../../lib/pullRefresh";
 import { useRecentProject } from "../../../../../lib/recentProject";
 import { routeValue } from "../../../../../lib/routeParams";
@@ -94,22 +92,34 @@ function NodeCard({ subject }: { subject: NavItem }) {
   );
 }
 
-/** "View in document": the block's document, at the block, on the web. */
-function DocumentLink({ ws, project, block }: { ws: string; project: string; block: string }) {
+/** "View in document": the block's document, in the app, at the block. */
+function DocumentLink({
+  ws,
+  project,
+  block,
+  document,
+  unit,
+  locales,
+}: {
+  ws: string;
+  project: string;
+  block: string;
+  document: string;
+  unit?: string;
+  locales: string[];
+}) {
   const { t } = useTranslation();
-  const { session } = useAuth();
-  if (!session) return null;
-  const link = exploreLink(session.serverUrl, {
-    workspace: ws,
-    project,
-    node: { kind: "block", id: block },
-  });
   return (
     <Pressable
       testID="explore-view-document"
       accessibilityRole="link"
       accessibilityHint={t("explore.viewInDocumentHint")}
-      onPress={() => void Linking.openURL(documentLinkOf(link)).catch(() => undefined)}
+      onPress={() =>
+        router.push({
+          pathname: "/explore/[ws]/[project]/document",
+          params: { ws, project, item: document, block, unit, locales: locales.join(",") },
+        })
+      }
       className="min-h-11 flex-row items-center self-start active:opacity-70"
     >
       <Text className="text-primary text-base font-semibold">{t("explore.viewInDocument")}</Text>
@@ -229,7 +239,16 @@ export default function NodeScreen() {
                   <PinButton scope={scope} subject={{ ...subject.ref, label: subject.text }} />
                   <WhyLink onPress={() => openWhy(ws, project, { block: parsed.id })} />
                   {subject.document ? (
-                    <DocumentLink ws={ws} project={project} block={parsed.id} />
+                    <DocumentLink
+                      ws={ws}
+                      project={project}
+                      block={parsed.id}
+                      document={subject.document}
+                      unit={answer.data.content?.unit}
+                      locales={(answer.data.content?.targets ?? []).flatMap((x) =>
+                        x.locale ? [x.locale] : [],
+                      )}
+                    />
                   ) : null}
                 </View>
               }

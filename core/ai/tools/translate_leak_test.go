@@ -32,10 +32,10 @@ func listCapRowBlock() *model.Block {
 }
 
 const (
-	leakReply = "Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/>\n\n" +
+	leakReply = "Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/>\n\n" +
 		"Wait, let me re-check the tags carefully.\n\n" +
-		"Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/>"
-	goodReply = "Viser de første <x id=\"1/\"/> av <x id=\"2/\"/> <x id=\"3/\"/>. <x id=\"4/\"/>"
+		"Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/>"
+	goodReply = "Viser de første <x id=\"p1\"/> av <x id=\"p2\"/> <x id=\"p3\"/>. <x id=\"p4\"/>"
 )
 
 func nbConfig() tools.AITranslateConfig {

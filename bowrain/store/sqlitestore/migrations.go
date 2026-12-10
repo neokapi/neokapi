@@ -1374,6 +1374,35 @@ var storeMigrations = []storage.Migration{
 			})
 		},
 	},
+	{
+		Version:     54,
+		Description: "the reach of a project's context items",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 77.
+			CREATE TABLE IF NOT EXISTS context_reach (
+				project_id   TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream       TEXT NOT NULL,
+				item_kind    TEXT NOT NULL,
+				item_profile TEXT NOT NULL DEFAULT '',
+				item_id      TEXT NOT NULL,
+				words_digest TEXT NOT NULL,
+				blocks       INTEGER NOT NULL,
+				counted_at   TEXT NOT NULL,
+				PRIMARY KEY (project_id, stream, item_kind, item_profile, item_id)
+			);
+		`,
+	},
+	{
+		Version:     55,
+		Description: "the block history names the member a push brought a translation in for",
+		// Mirrors bowrain/store/migrations.go version 78.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "block_history", []string{
+				"directed_by TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

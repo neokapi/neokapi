@@ -236,6 +236,9 @@ func (a Anchor) InBounds(runs []Run) bool {
 	if a.Start.Run < 0 || a.End.Run < a.Start.Run || a.End.Run > len(runs) {
 		return false
 	}
+	if a.End.Run == a.Start.Run && a.End.Offset < a.Start.Offset {
+		return false
+	}
 	return offsetInBounds(runs, a.Start.Run, a.Start.Offset) &&
 		offsetInBounds(runs, a.End.Run, a.End.Offset)
 }

@@ -130,8 +130,8 @@ func TestToolRun_OneValueIsOneTokenAcrossTheRequest(t *testing.T) {
 	config := map[string]any{"provider": "demo", "instruction": "Address Ada Lovelace formally."}
 	require.NoError(t, a.RunToolOnFiles(t.Context(), execRun(a, "translate", recipe, config, "fr", filepath.Join(filepath.Dir(recipe), "docs", "page.json"))))
 	sent := saw()
-	assert.Contains(t, sent, `Write to <x id="rdx1/"/> today.`)
-	assert.Contains(t, sent, `Address <x id="rdx1/"/> formally.`)
+	assert.Contains(t, sent, `Write to <x id="p1"/> today.`)
+	assert.Contains(t, sent, `Address <x id="p1"/> formally.`)
 }
 
 // A block that withholds nothing still carries the policy, so the term rules

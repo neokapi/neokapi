@@ -93,11 +93,8 @@ func (s *Server) acceptPushTerms(c *echo.Context, m *pushCommitManifest) (bool, 
 // projects' logs fold to, so admission judges each write and a suggestion
 // can wait in the logs.
 func (s *Server) termsProjected(ctx context.Context, wsSlug string) (bool, error) {
-	tb, rec, ok, err := s.workspaceTermsLog(ctx, wsSlug)
-	if err != nil || !ok {
-		return false, err
-	}
-	return rec.Projected(ctx, tb)
+	_, _, ok, err := s.workspaceTermsLog(ctx, wsSlug)
+	return ok, err
 }
 
 // requireTermsLanding checks a push's terminology edits where they land, for
@@ -197,7 +194,7 @@ func (s *Server) acceptPushLedger(c *echo.Context, m *pushCommitManifest) (bool,
 		ops, err = pushedOps(batch, key)
 	}
 	if err == nil {
-		err = s.judgeContext(ctx, projectID, key, p, admission.Batch{Ops: ops, Objects: batch, Pushed: true})
+		err = s.judgeContext(ctx, projectID, key, p, admission.Batch{Ops: ops, Objects: batch, Pushed: true, People: s.people()})
 	}
 	if answer, ok := admissionRefusal(c, err); ok {
 		return true, answer

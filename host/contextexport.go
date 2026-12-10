@@ -18,8 +18,13 @@ import (
 )
 
 // A transfer file is a project's shared context in one archive: the layout a
-// context backend keeps (the segments of the operation log, the blobs they
-// name, and a checkpoint), packed as a context .kpz (kpz.KindContext).
+// context backend keeps (the segments of the operation log and the blobs they
+// name), packed as a context .kpz (kpz.KindContext). It carries no
+// checkpoint: a file governs nothing, so a pull from one replays and judges
+// the log by the actor each operation records (projector.JudgePulled), and a
+// checkpoint is never read. An operation that records no actor is judged as
+// naming nobody, so a governed write that records none stands as a
+// suggestion.
 //
 // `kapi store export` pushes the project into an empty layout held in memory
 // and writes it out; `kapi store import <file>.kpz` reads one back and merges
@@ -38,8 +43,6 @@ type ContextExport struct {
 	// Segments and Blobs count the files of the layout it carries.
 	Segments int `json:"segments"`
 	Blobs    int `json:"blobs"`
-	// Checkpoint is the operation its checkpoint stands at.
-	Checkpoint string `json:"checkpoint,omitempty"`
 }
 
 // FormatText renders the export for a reader.
@@ -101,7 +104,7 @@ func (a *App) ProjectContextPackage(ctx context.Context, projectPath string) (*k
 	if err != nil {
 		return nil, res, err
 	}
-	s := ws.NewSync(mem, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, CheckpointEvery: 1})
+	s := ws.NewSync(mem, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled, CheckpointEvery: -1})
 	defer func() { _ = s.Forget(context.WithoutCancel(ctx)) }()
 	pushed, err := s.Push(ctx)
 	if err != nil {
@@ -110,7 +113,7 @@ func (a *App) ProjectContextPackage(ctx context.Context, projectPath string) (*k
 	if pushed.Pushed == 0 {
 		return nil, res, ErrNoContext
 	}
-	res.Operations, res.Segments, res.Blobs, res.Checkpoint = pushed.Pushed, pushed.Segments, pushed.Blobs, pushed.Checkpoint
+	res.Operations, res.Segments, res.Blobs = pushed.Pushed, pushed.Segments, pushed.Blobs
 
 	pkg := &kpz.Package{Kind: kpz.KindContext, Created: time.Now().UTC().Format(time.RFC3339)}
 	for _, obj := range mem.Objects() {
@@ -166,12 +169,8 @@ func (r ContextFileImport) FormatText(w io.Writer) error {
 		_, err := fmt.Fprintf(w, "%s holds nothing this project does not already hold.\n", DisplayName(r.Path))
 		return err
 	}
-	from := ""
-	if r.Checkpoint != "" {
-		from = ", starting from its checkpoint"
-	}
-	_, err := fmt.Fprintf(w, "Merged %s from %s%s.\n",
-		pluralUnit(r.Merged, "context operation", "context operations"), DisplayName(r.Path), from)
+	_, err := fmt.Fprintf(w, "Merged %s from %s.\n",
+		pluralUnit(r.Merged, "context operation", "context operations"), DisplayName(r.Path))
 	return err
 }
 
@@ -223,7 +222,7 @@ func (a *App) ImportContextPackage(ctx context.Context, projectPath string, pkg 
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", name, err)
 	}
-	s := ws.NewSync(mem, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds})
+	s := ws.NewSync(mem, w.Key(), w.Syncer(), workspace.SyncOptions{LocalKinds: projector.LocalKinds, Judge: projector.JudgePulled})
 	defer func() { _ = s.Forget(context.WithoutCancel(ctx)) }()
 	return s.Pull(ctx)
 }

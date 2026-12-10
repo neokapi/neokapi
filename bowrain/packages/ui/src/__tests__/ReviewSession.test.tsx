@@ -15,7 +15,13 @@ import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ReviewQueueFilter } from "../components/review/reviewQueue";
 import { createMockAdapter, type MockAdapter } from "../stories/mock-adapter";
 import { sampleProject } from "../stories/fixtures";
-import type { BlockInfo, TargetEntry, TranslationDashboardStats, Workspace } from "../types/api";
+import type {
+  ApprovePassingRequest,
+  BlockInfo,
+  TargetEntry,
+  TranslationDashboardStats,
+  Workspace,
+} from "../types/api";
 
 const mockWorkspace: Workspace = {
   id: "ws-1",
@@ -378,6 +384,92 @@ describe("ReviewSession", () => {
       await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.pinned).toBeUndefined());
     });
 
+    // Every filter the session offers, and how "Approve all passing" is held
+    // to it: the scope the request carries, and the passing entries the
+    // button counts, which are the ones the reviewer can see. The table is
+    // mapped over every filter field, so a filter added to ReviewQueueFilter
+    // does not compile until it has a case here.
+    type BulkCase =
+      | { filter: ReviewQueueFilter; sent: Partial<ApprovePassingRequest>; count: number }
+      | { filter: ReviewQueueFilter; disabled: true };
+    const bulkCases: { [K in keyof Required<ReviewQueueFilter>]: BulkCase[] } = {
+      itemId: [{ filter: { itemId: "itm-app" }, sent: { item: "app.json" }, count: 1 }],
+      locale: [{ filter: { locale: "fr-FR" }, sent: { locales: ["fr-FR"] }, count: 2 }],
+      verdict: [
+        { filter: { verdict: "passing" }, sent: {}, count: 2 },
+        { filter: { verdict: "failing" }, disabled: true },
+        { filter: { verdict: "not_checked" }, disabled: true },
+      ],
+      collectionId: [
+        { filter: { collectionId: "coll-app" }, sent: { collection: "coll-app" }, count: 1 },
+        { filter: { collectionId: "" }, sent: { collection: "" }, count: 1 },
+      ],
+      pinned: [{ filter: { pinned: "pin-1" }, sent: { pinned: "pin-1" }, count: 2 }],
+      coauthored: [{ filter: { coauthored: "mine" }, sent: { coauthored: "mine" }, count: 1 }],
+    };
+
+    it.each(
+      Object.values(bulkCases)
+        .flat()
+        .map((c) => [JSON.stringify(c.filter), c] as const),
+    )("'Approve all passing' approves only what the reviewer sees under %s", async (_name, c) => {
+      const user = userEvent.setup();
+      const { adapter } = renderSession(
+        twoItemStats,
+        (a) => {
+          inCollections(a);
+          a.coAuthoredBlocks = { b1: ["agent", "mine"] };
+          a.blockEvidence = {
+            b1: { term_compliance: "compliant" },
+            b2: { term_compliance: "compliant" },
+          };
+        },
+        { initialFilter: c.filter, blocks: twoItems },
+      );
+      // The queue has loaded once the session counts what waits, which it
+      // does under a verdict filter too, where no row is shown.
+      await waitFor(() =>
+        expect(screen.getByTestId("review-pending-count").textContent).not.toBe("0 pending"),
+      );
+      const button = screen.getByTestId("approve-all-passing");
+      if ("disabled" in c) {
+        expect(button).toBeDisabled();
+        return;
+      }
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(button.textContent).toContain(String(c.count));
+      await user.click(button);
+      await user.click(await screen.findByRole("button", { name: "Approve passing" }));
+
+      await waitFor(() => expect(adapter.approvePassingReviewCalls).toHaveLength(1));
+      const { stream: _stream, ...scope } = adapter.approvePassingReviewCalls[0];
+      expect(scope).toEqual(c.sent);
+    });
+
+    it("asks the server for co-authored translations, and says when none wait", async () => {
+      const user = userEvent.setup();
+      const { adapter } = renderSession(twoItemStats, inCollections, { blocks: twoItems });
+      await waitFor(() =>
+        expect(screen.getByTestId("queue-row-itm-app::b1::fr-FR")).toBeInTheDocument(),
+      );
+      expect(adapter.pendingReviewCalls[0]?.coauthored).toBeUndefined();
+
+      await user.click(screen.getByTestId("filter-coauthored-mine"));
+      await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.coauthored).toBe("mine"));
+      expect(await screen.findByTestId("coauthored-empty")).toHaveTextContent(
+        "No translation waits from an agent you directed.",
+      );
+      expect(screen.getByTestId("filter-coauthored-mine")).toHaveAttribute("aria-pressed", "true");
+
+      await user.click(screen.getByTestId("filter-coauthored-agent"));
+      await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.coauthored).toBe("agent"));
+      // Clearing returns to the unscoped queue the session opened on.
+      await user.click(screen.getByTestId("filter-clear"));
+      await waitFor(() =>
+        expect(screen.getByTestId("queue-row-itm-app::b1::fr-FR")).toBeInTheDocument(),
+      );
+    });
+
     it("asks for no scope at all when the session opens unfiltered", async () => {
       const { adapter } = renderSession(twoItemStats, inCollections, { blocks: twoItems });
       await waitFor(() =>
@@ -597,6 +689,40 @@ describe("ReviewSession", () => {
     expect(message.textContent).toContain("1 with terminology not checked");
     expect(message.textContent).toContain("1 below the voice bar");
     expect(message.textContent).toContain("1 with voice not checked");
+  });
+
+  it("'Approve all passing' sends the co-authorship filter the reviewer works under", async () => {
+    const user = userEvent.setup();
+    const { adapter } = renderSession(stats, (a) => {
+      a.blockEvidence = {
+        b1: { term_compliance: "compliant" },
+        b2: { term_compliance: "compliant" },
+      };
+      a.coAuthoredBlocks = { b1: ["agent", "mine"] };
+    });
+    await waitForQueue();
+    await user.click(screen.getByTestId("filter-coauthored-mine"));
+    await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.coauthored).toBe("mine"));
+    await waitFor(() => expect(screen.getByTestId("approve-all-passing")).toBeEnabled());
+
+    await user.click(screen.getByTestId("approve-all-passing"));
+    await user.click(await screen.findByRole("button", { name: "Approve passing" }));
+
+    await waitFor(() => expect(adapter.approvePassingReviewCalls).toHaveLength(1));
+    expect(adapter.approvePassingReviewCalls[0].coauthored).toBe("mine");
+  });
+
+  it("counts the queue under each co-authorship filter on its pill", async () => {
+    const user = userEvent.setup();
+    renderSession(stats, (a) => {
+      a.coAuthoredBlocks = { b1: ["agent", "mine"] };
+    });
+    await waitForQueue();
+    expect(screen.getByTestId("filter-coauthored-agent").textContent).toBe("Co-authored (1)");
+    expect(screen.getByTestId("filter-coauthored-mine").textContent).toBe("Mine (1)");
+    // The counts do not depend on the filter, and stay while it loads.
+    await user.click(screen.getByTestId("filter-coauthored-mine"));
+    expect(screen.getByTestId("filter-coauthored-agent").textContent).toBe("Co-authored (1)");
   });
 
   it("'Approve all passing' clears the queue and shows the delivering state", async () => {

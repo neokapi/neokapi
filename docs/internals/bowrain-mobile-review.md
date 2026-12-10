@@ -635,6 +635,17 @@ in amber. A block, a term and an item a feed entry touched each carry a Pin
 button, which pins the node to one of the project's collections or starts a
 new one with it. Every collection is the team's.
 
+View in document opens the block's file in the app, at the block, which is
+marked. The page reads the file's blocks in order, a page of 200 at a time
+(`GET /:ws/:id/blocks/:ref?item=&locale=&limit=&offset=`), reading on until
+it holds the block. The server gives each block its role and its markup, so
+a heading reads as a heading, a list item carries its bullet, code sits in a
+box and Markdown reads formatted. A data file's values carry their key above
+them; prose has no keys. Chips switch between the source and each language
+the block is translated into, and a block with no translation in that
+language reads as its source, muted. Open on web in the header opens the
+web's document preview at the same block.
+
 The deck is not in a tab. It opens over the tab bar from Home, Review or an
 Activity card, because a reviewer needs the whole screen for the card and
 the action bar. Its route, `/:ws/:project/:locale`, and the Home routes keep

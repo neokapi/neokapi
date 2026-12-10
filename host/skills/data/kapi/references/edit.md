@@ -205,7 +205,8 @@ reported and does not block the edit, and an advisory or suggested rule only
 reports. Rewrite the wording a finding names and send the edit again. Only a
 person can land an edit over its findings, so do not try to override one.
 
-An agent's change is refused as `not_permitted` when it writes a term, a
+An agent's term is recorded as a suggestion, which a person keeps in review.
+An agent's change is refused as `not_permitted` when it writes a
 content-memory pair or the recipe (record a suggestion instead), records a
 review decision other than a pre-review, or sends `if_match: "*"` in place of
 the revision it read. The refusal names what to do instead. Both refusals exit

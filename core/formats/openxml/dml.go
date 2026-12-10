@@ -20,6 +20,9 @@ const dmlNamespace = "http://schemas.openxmlformats.org/drawingml/2006/main"
 // dmlParser parses DrawingML XML parts (PPTX slides, notes, masters).
 type dmlParser struct {
 	cfg *Config
+	// sourceLocale is the language the document is read as; a run in
+	// another language becomes a language span fact (markSpanLanguages).
+	sourceLocale model.LocaleID
 	// ns is the namespace prefixes of the package being read (nsScope).
 	ns            *nsScope
 	blockCounter  *int
@@ -836,6 +839,10 @@ func applyDMLRunPropAttr(props *runProps, name, value string) {
 		}
 	case "baseline":
 		props.vertAlign = dmlBaselineVertAlign(value)
+	case "lang":
+		// The run's language (ECMA-376-1 §21.1.2.3.9), for the span fact
+		// the paragraph records; it takes no part in run equality.
+		props.lang = strings.TrimSpace(value)
 	}
 }
 
@@ -863,6 +870,7 @@ func (p *dmlParser) buildBlock(id string, runs []textRun, partPath string) *mode
 	b := &runBuilder{}
 	ids := &spanIDs{}
 	var activeProps *runProps
+	var langs []langStretch
 
 	closeActive := func() {
 		if activeProps != nil {
@@ -905,12 +913,16 @@ func (p *dmlParser) buildBlock(id string, runs []textRun, partPath string) *mode
 			activeProps = &propsCopy
 		}
 
+		for _, st := range runLanguages(run) {
+			langs = append(langs, langStretch{start: b.textRunes + st.start, end: b.textRunes + st.end, lang: st.lang})
+		}
 		b.AddText(run.text)
 	}
 
 	closeActive()
 
 	block := model.NewRunsBlock(id, b.Runs())
+	markSpanLanguages(block, langs, p.sourceLocale)
 	block.Name = p.paragraphName(partPath)
 	block.Type = "paragraph"
 	block.Properties["partPath"] = partPath

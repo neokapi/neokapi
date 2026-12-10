@@ -702,6 +702,7 @@ func decodeBasicXMLEntities(s string) string {
 type parsedTransUnit struct {
 	id           string
 	resname      string
+	restype      string
 	translatable bool
 	approved     bool
 	state        string
@@ -775,6 +776,8 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 			tu.id = a.Value
 		case "resname":
 			tu.resname = a.Value
+		case "restype":
+			tu.restype = a.Value
 		case "translate":
 			tu.translatable = a.Value != "no"
 		case "approved":
@@ -1373,6 +1376,12 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		block.Properties["resname"] = tu.resname
 	} else if r.cfg.FallbackToID && tu.id != "" {
 		block.Name = tu.id
+	}
+
+	// restype says what kind of resource the unit is (x-tab, button,
+	// menuitem), a signal a recipe selector can place the block by.
+	if tu.restype != "" {
+		block.Properties["restype"] = tu.restype
 	}
 
 	if tu.approved {

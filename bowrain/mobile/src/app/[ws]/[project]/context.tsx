@@ -6,6 +6,7 @@
 // put off, the summary says what the session moved. Leaving the screen or
 // backgrounding the app ends the session and releases its cards.
 import type {
+  CoAuthored,
   ContextCard as Card,
   ContextDecision,
   ContextSession,
@@ -22,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
 import { ActionBar } from "../../../components/ActionBar";
+import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ContextCard } from "../../../components/ContextCard";
 import { SinceCard, Summary } from "../../../components/ContextSession";
 import { OriginSheet } from "../../../components/OriginSheet";
@@ -38,6 +40,8 @@ import {
   contextCopyPrefix,
   contextDeckView,
   contextDecision,
+  keepRefusedKey,
+  keepRefusedShown,
   refusalCode,
   sendContextDecision,
   sessionThrough,
@@ -71,6 +75,10 @@ export default function ContextSessionScreen() {
   const [later, setLater] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [originOf, setOriginOf] = useState<Card | null>(null);
+  // Who wrote the cards a session deals: the server narrows the deal.
+  const [coauthored, setCoAuthored] = useState<CoAuthored | undefined>(undefined);
+  const coauthoredRef = useRef(coauthored);
+  coauthoredRef.current = coauthored;
   const drag = useSharedValue(0);
   const swipeRef = useRef<SwipeCardHandle>(null);
 
@@ -93,7 +101,9 @@ export default function ContextSessionScreen() {
     setLater([]);
     setNotice(null);
     try {
-      const session = await client.startContextSession(ws, project);
+      const session = await client.startContextSession(ws, project, {
+        coauthored: coauthoredRef.current,
+      });
       if (session.cards.length > 0) live.current = session.session.id;
       else void client.endContextSession(ws, project, session.session.id).catch(() => {});
       setShowSince(sinceHasNews(session.since));
@@ -167,6 +177,8 @@ export default function ContextSessionScreen() {
       const p = sendContextDecision(client, ws, project, d)
         .then((result) => {
           if (result.outcome === "proposed") setNotice(t("context.outcome.proposed"));
+          else if (result.outcome === "self_reviewed")
+            setNotice(t("context.outcome.self_reviewed"));
           // The item no longer waits either way, so it stays out of the deck.
           else if (result.outcome === "decided_by")
             setNotice(t(`context.decidedBy.${result.action}`, { name: result.name }));
@@ -202,15 +214,18 @@ export default function ContextSessionScreen() {
   // of the project, and retire records that it is not one. A proposed
   // translation's keep adds the term in its language.
   const prefix = contextCopyPrefix(top);
+  // The keep of the member who directed the work, in a team under a policy,
+  // is a self-review: it moves the card to a peer, who decides it.
+  const selfReview = top?.basis === "self_review";
   const copy = useMemo(() => {
     return {
       keep: t(`${prefix}.keep`),
-      keepHint: t(`${prefix}.keepHint`),
+      keepHint: selfReview ? t("context.selfReview.keepHint") : t(`${prefix}.keepHint`),
       retire: t(`${prefix}.retire`),
       retireHint: t(`${prefix}.retireHint`),
       retireTitle: t(`${prefix}.retireTitle`),
     };
-  }, [prefix, t]);
+  }, [prefix, selfReview, t]);
 
   // The reviewer's own wording for a proposed translation, while they edit it.
   // It is held against the card it was written for, so the next card opens
@@ -265,6 +280,20 @@ export default function ContextSessionScreen() {
           headerShadowVisible: false,
         }}
       />
+      {phase.kind === "session" || phase.kind === "starting" ? (
+        <View className="px-5 pt-2">
+          <CoAuthoredToggle
+            value={coauthored}
+            onChange={(next) => {
+              void Haptics.selectionAsync();
+              setCoAuthored(next);
+              coauthoredRef.current = next;
+              void start();
+            }}
+          />
+        </View>
+      ) : null}
+
       {session && total > 0 ? (
         <View className="gap-2 px-5 pt-2 pb-1">
           <Text testID="context-progress" className="text-foreground text-sm font-semibold">
@@ -326,6 +355,16 @@ export default function ContextSessionScreen() {
               canApprove={canKeep}
               canReject={canReject}
               canFix={false}
+              onApproveRefused={() => {
+                // The card states its own reason; repeating it in a banner
+                // shows the same sentence twice.
+                if (keepRefusedShown(top)) {
+                  void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                  return;
+                }
+                const key = keepRefusedKey(top);
+                if (key) setNotice(t(key));
+              }}
               stamps={{ approve: copy.keep, reject: copy.retire }}
               onAction={onAction}
               progress={drag}
@@ -342,7 +381,7 @@ export default function ContextSessionScreen() {
             </SwipeCard>
           </View>
         ) : (
-          <Empty heldByOthers={session?.held_by_others ?? 0} />
+          <Empty heldByOthers={session?.held_by_others ?? 0} coauthored={coauthored} />
         )}
       </View>
 
@@ -373,7 +412,7 @@ export default function ContextSessionScreen() {
           labels={{
             approve: copy.keep,
             approveHint: copy.keepHint,
-            approveDenied: t("context.ownWork"),
+            approveDenied: t(keepRefusedKey(top) ?? "context.keepRefused.own_work"),
             reject: copy.retire,
             rejectHint: copy.retireHint,
           }}
@@ -452,7 +491,13 @@ function TranslationEdit({
 }
 
 /** A session that dealt nothing: no card waits, or other people's sessions hold them. */
-function Empty({ heldByOthers }: { heldByOthers: number }) {
+function Empty({
+  heldByOthers,
+  coauthored,
+}: {
+  heldByOthers: number;
+  coauthored: CoAuthored | undefined;
+}) {
   const { t } = useTranslation();
   const [approve] = useCSSVariable(["--color-approve"]);
   return (
@@ -464,7 +509,11 @@ function Empty({ heldByOthers }: { heldByOthers: number }) {
       <Text className="text-muted-foreground text-center text-base">
         {heldByOthers > 0
           ? t("context.inSession.heldByOthers", { count: heldByOthers })
-          : t("context.doneEmpty")}
+          : coauthored === "agent"
+            ? t("coauthored.emptyAgent")
+            : coauthored === "mine"
+              ? t("coauthored.emptyMine")
+              : t("context.doneEmpty")}
       </Text>
     </View>
   );
