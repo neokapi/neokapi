@@ -120,14 +120,8 @@ func (d *Detector) Detect(path string, reader io.ReadSeeker, mimeType string) (s
 	return "", fmt.Errorf("unable to detect format for %q", path)
 }
 
-// DetectByMIME maps a MIME type to a registered format name. When multiple
-// formats match, the one with the highest priority is returned.
-// When priorities are equal, the lexicographically first name wins.
-// looksBinary reports whether content looks binary — a NUL byte in the first
-// chunk, which authored text never contains (it is, however, present in ICU
-// data, fonts, images, executables and the like). It peeks and restores the
-// reader's position. A nil reader (no content to inspect) is treated as text, so
-// extension-only resolution still works.
+// looksBinary checks the first chunk for a NUL byte and rewinds the reader.
+// A nil reader permits detection by extension alone.
 func looksBinary(reader io.ReadSeeker) bool {
 	if reader == nil {
 		return false
@@ -152,6 +146,8 @@ func (d *Detector) isBinaryNativeFormat(name string) bool {
 	return len(sig.MagicBytes) > 0 || sig.Sniff != nil || sig.Binary
 }
 
+// DetectByMIME selects the highest-priority format registered for mimeType.
+// Ties go to the lexicographically first format name.
 func (d *Detector) DetectByMIME(mimeType string) (string, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()

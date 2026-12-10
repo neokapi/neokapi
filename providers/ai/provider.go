@@ -134,23 +134,17 @@ type TranslateRequest struct {
 	// placeholder-tagged text, so the prompt instructs the model to reproduce
 	// every tag exactly. Source stays pure content either way.
 	PreserveTags bool `json:"preserve_tags,omitempty"`
-	// BlockContext is reference material about this block, its key, its
-	// neighbours. The model reads it; it is never translated and never returned.
-	//
-	// (This replaces a `Context string` field that was declared and never once
-	// filled, a placeholder for exactly this feature, left empty for years while
-	// the model got no context at all.)
+	// BlockContext gives the model reference material such as the block key
+	// and neighbouring text. The translation covers only Source.
 	BlockContext prompt.Context `json:"block_context,omitzero"`
 }
 
-// Prompt returns the prompt builder for this request. Prompt construction lives
-// in core/ai/prompt so that every path (provider, tool, streaming, batch)
-// renders identical bytes.
 // PromptTurns renders the turns for this request, including its context.
 func (req TranslateRequest) PromptTurns() []prompt.Turn {
 	return req.Prompt().SingleWithContext(req.Source, req.PreserveTags, req.BlockContext)
 }
 
+// Prompt builds the translation instructions shared by single and batch requests.
 func (req TranslateRequest) Prompt() prompt.Translate {
 	return prompt.Translate{
 		SourceLocale:   req.SourceLanguage,

@@ -1,6 +1,8 @@
-// Package registry provides thread-safe registries for format readers/writers
-// and tools. [FormatRegistry] manages available DataFormats with auto-detection
-// by MIME type, file extension, and content signatures. [ToolRegistry] manages
-// available Tools by name. Both support lazy-loading of plugin-provided
-// implementations.
+// Package registry connects format and tool names to their factories and schemas.
+//
+// [FormatRegistry] selects document readers and writers by name. It can detect
+// a format from a file and load plugin formats on a lookup miss.
+//
+// [ToolRegistry] builds tools from step configurations. Hosts can register a
+// [ConfigPreprocessor] to resolve credentials before construction.
 package registry
