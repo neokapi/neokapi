@@ -520,40 +520,43 @@ func (s *Sync) fetch(ctx context.Context, db *storage.DB) ([]string, error) {
 		seen[name] = true
 	}
 	_ = rows.Close()
+	var unseen []string
 	for _, name := range names {
-		if seen[name] {
-			continue
+		if !seen[name] {
+			unseen = append(unseen, name)
 		}
-		data, err := s.remote.Get(ctx, name)
-		if err != nil {
-			return nil, err
-		}
+	}
+	err = GetEach(ctx, s.remote, unseen, func(name string, data []byte) error {
 		if len(data) > MaxBlobSize {
-			return nil, fmt.Errorf("workspace: %s holds %d bytes, over the %d a segment may", name, len(data), MaxBlobSize)
+			return fmt.Errorf("workspace: %s holds %d bytes, over the %d a segment may", name, len(data), MaxBlobSize)
 		}
 		ops, err := DecodeSegment(data, s.key)
 		if err != nil {
-			return nil, fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
+			return fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
 		}
 		ops = s.fromRemote(ops)
 		if err := s.keepUnadmitted(ctx, db, name, ops, admitted); err != nil {
-			return nil, err
+			return err
 		}
 		address, err := s.w.PutBlob(ctx, data)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		pending, err := s.notHeld(ctx, db, ops)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err := s.noteKnown(ctx, db, ops); err != nil {
-			return nil, err
+			return err
 		}
 		if _, err := db.ExecContext(ctx, `INSERT INTO workspace_sync_segments (remote, name, pending, applied, blob)
 VALUES (?, ?, ?, ?, ?) ON CONFLICT(remote, name) DO NOTHING`, s.rid, name, pending, boolInt(pending == 0), address); err != nil {
-			return nil, fmt.Errorf("workspace: record %s: %w", name, err)
+			return fmt.Errorf("workspace: record %s: %w", name, err)
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return names, nil
 }
@@ -590,21 +593,20 @@ func (s *Sync) fetchAdmitted(ctx context.Context, db *storage.DB) (func(id strin
 		seen[name] = true
 	}
 	_ = rows.Close()
+	var unseen []string
 	for _, name := range names {
-		if seen[name] || !ValidJudgementName(name) {
-			continue
+		if !seen[name] && ValidJudgementName(name) {
+			unseen = append(unseen, name)
 		}
-		data, err := s.remote.Get(ctx, name)
-		if err != nil {
-			return nil, err
-		}
+	}
+	if err := GetEach(ctx, s.remote, unseen, func(name string, data []byte) error {
 		ids, err := DecodeJudgement(data)
 		if err != nil {
-			return nil, fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
+			return fmt.Errorf("workspace: read %s from %s: %w", name, s.remote.Describe().Location, err)
 		}
-		if err := s.noteAdmitted(ctx, db, name, ids); err != nil {
-			return nil, err
-		}
+		return s.noteAdmitted(ctx, db, name, ids)
+	}); err != nil {
+		return nil, err
 	}
 	return func(id string) (bool, error) {
 		var one int
@@ -1130,15 +1132,62 @@ func (s *Sync) markApplied(ctx context.Context, db *storage.DB, segs []fetched) 
 
 // fetchBlobs reads from the remote every blob the operations name that the
 // workspace does not hold.
+//
+// The blobs the workspace lacks are read together (GetEach).
 func (s *Sync) fetchBlobs(ctx context.Context, ops []Op) error {
+	type need struct {
+		ref string
+		op  Op
+	}
+	byName := map[string]need{}
+	var missing []string
 	for _, op := range ops {
 		for _, ref := range BlobRefs(op) {
-			if err := s.fetchBlob(ctx, ref); err != nil {
-				return fmt.Errorf("workspace: %s %s names blob %s: %w", op.Kind, ShortOpID(op.ID), ref, err)
+			name := BlobObjectName(ref)
+			if _, ok := byName[name]; ok {
+				continue
 			}
+			byName[name] = need{ref: ref, op: op}
+			if _, err := s.w.Blob(ctx, ref); err == nil {
+				continue
+			} else if !errors.Is(err, ErrNoBlob) {
+				return err
+			}
+			missing = append(missing, name)
 		}
 	}
+	if len(missing) == 0 {
+		return nil
+	}
+	var current string
+	err := GetEach(ctx, s.remote, missing, func(name string, data []byte) error {
+		current = name
+		return s.keepBlob(ctx, byName[name].ref, data)
+	})
+	if err != nil {
+		if errors.Is(err, ErrNoObject) {
+			// The first name the remote does not hold follows the ones read.
+			current = firstMissing(missing, current)
+		}
+		n := byName[current]
+		return fmt.Errorf("workspace: %s %s names blob %s: %w", n.op.Kind, ShortOpID(n.op.ID), n.ref, err)
+	}
 	return nil
+}
+
+// firstMissing returns the name after last in the sorted names, the first
+// name a read that stopped there did not hand over; the first name when none
+// was.
+func firstMissing(names []string, last string) string {
+	sorted := slices.Sorted(slices.Values(names))
+	if last == "" {
+		return sorted[0]
+	}
+	i, _ := slices.BinarySearch(sorted, last)
+	if i+1 < len(sorted) {
+		return sorted[i+1]
+	}
+	return last
 }
 
 // fetchBlob reads one blob from the remote, unless the workspace holds it.
@@ -1152,10 +1201,16 @@ func (s *Sync) fetchBlob(ctx context.Context, ref string) error {
 	if err != nil {
 		return err
 	}
+	return s.keepBlob(ctx, ref, data)
+}
+
+// keepBlob stores a blob read from the remote, refusing bytes that are not
+// what its address names.
+func (s *Sync) keepBlob(ctx context.Context, ref string, data []byte) error {
 	if BlobAddress(data) != ref {
 		return fmt.Errorf("workspace: blob %s on the remote does not hold the bytes its name says", ref)
 	}
-	_, err = s.w.PutBlob(ctx, data)
+	_, err := s.w.PutBlob(ctx, data)
 	return err
 }
 

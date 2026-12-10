@@ -193,7 +193,10 @@ func (c *BowrainClient) contextObjectsDo(ctx context.Context, method, target str
 }
 
 // contextObjectError reads a refusal's error body.
-func contextObjectError(resp *http.Response) error {
+func contextObjectError(resp *http.Response) error { return contextObjectRefusal(resp) }
+
+// contextObjectRefusal reads a refusal's error body.
+func contextObjectRefusal(resp *http.Response) *ContextObjectError {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	var env struct {
 		Error   string `json:"error"`

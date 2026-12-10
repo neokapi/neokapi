@@ -42,8 +42,8 @@ type SegmentReader interface {
 
 // ContextObjectStreamer reads several objects of a project in one query,
 // handing each to fn as it arrives, so a reader holds one object's bytes at a
-// time. Names the project does not hold are skipped; the objects arrive in no
-// promised order. An error from fn stops the read and is returned.
+// time. Names the project does not hold are skipped; the objects arrive in
+// name order. An error from fn stops the read and is returned.
 type ContextObjectStreamer interface {
 	StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*ContextObject) error) error
 }

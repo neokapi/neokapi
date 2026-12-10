@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -21,10 +22,9 @@ import (
 // its admitted markers, judged/<writer>/<op-id>.json (RemoteJudgedDir), which
 // no other remote holds and no push writes.
 //
-// <writer> is an id each workspace mints once (Workspace.WriterID), so a
-// machine only ever adds files under its own name and two machines never write
-// one object. Nothing is ever rewritten or deleted, and no lock is taken: a
-// remote needs only a way to list names, read an object and create one.
+// <writer> is an id each workspace mints once (Workspace.WriterID), so two
+// machines never write one object. Nothing is rewritten or deleted and no
+// lock is taken: a remote lists names, reads an object and creates one.
 
 // Remote directories.
 const (
@@ -94,6 +94,41 @@ type Remote interface {
 
 	// Close releases what the remote holds open. It is idempotent.
 	Close() error
+}
+
+// RemoteReader is a Remote that reads several objects in one round trip. A
+// pull that has more than a few objects to read uses it (GetEach).
+type RemoteReader interface {
+	// GetMany reads the named objects, handing each to fn in name order, and
+	// returns ErrNoObject naming the first name the remote does not hold,
+	// after handing over the ones it does. An error from fn stops the read
+	// and is returned.
+	GetMany(ctx context.Context, names []string, fn func(name string, data []byte) error) error
+}
+
+// getManyAt is the fewest objects a pull reads through RemoteReader rather
+// than one Get each.
+const getManyAt = 4
+
+// GetEach reads the named objects from remote, handing each to fn in name
+// order: through RemoteReader in one round trip when remote reads several and
+// there are more than a few, and one Get each otherwise. A name the remote
+// does not hold is ErrNoObject.
+func GetEach(ctx context.Context, remote Remote, names []string, fn func(name string, data []byte) error) error {
+	sorted := slices.Sorted(slices.Values(names))
+	if rr, ok := remote.(RemoteReader); ok && len(sorted) >= getManyAt {
+		return rr.GetMany(ctx, sorted, fn)
+	}
+	for _, name := range sorted {
+		data, err := remote.Get(ctx, name)
+		if err != nil {
+			return err
+		}
+		if err := fn(name, data); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ErrNoObject reports a name a remote does not hold.
