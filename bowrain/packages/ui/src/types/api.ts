@@ -691,6 +691,8 @@ export interface ApprovePassingRequest {
   collection?: string;
   /** The pinned collection the reviewer's queue is narrowed to, by id. */
   pinned?: string;
+  /** The item the reviewer's queue is narrowed to, by its name. */
+  item?: string;
   /**
    * The co-authorship filter the reviewer works under. The server approves
    * only what it selects, so the pass never reaches past what they saw.

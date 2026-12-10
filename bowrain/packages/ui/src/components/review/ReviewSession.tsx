@@ -50,7 +50,8 @@ import {
   entryKey,
   filterEntries,
   isPendingReview,
-  passingCount,
+  approvePassingCount,
+  approvePassingScope,
   queueCounts,
   VERDICT_LABELS,
   type ReviewEntry,
@@ -434,17 +435,14 @@ export function ReviewSession({
   }, [data?.counts]);
   const visible = useMemo(() => filterEntries(entries, filter), [entries, filter]);
   const counts = useMemo(() => queueCounts(entries), [entries]);
-  // What "Approve all passing" will take, counted over the entries that pass
-  // actually covers: the queue as loaded, narrowed by the locale filter it
-  // forwards. The queue payload carries all three bars the server applies —
-  // check findings, the terminology verdict, and the voice score against its
-  // profile's bar — so this is the count, not an upper bound on it. The
-  // response still reports the split that happened: the queue is a snapshot,
-  // and a re-check in between can move a block.
-  const passing = useMemo(
-    () => passingCount(filter.locale ? entries.filter((e) => e.locale === filter.locale) : entries),
-    [entries, filter.locale],
-  );
+  // What "Approve all passing" will take: the passing entries the reviewer
+  // can see, under every filter (approvePassingCount). The queue payload
+  // carries all three bars the server applies (check findings, the
+  // terminology verdict, and the voice score against its profile's bar), so
+  // this is the count, not an upper bound on it. The response still reports
+  // the split that happened: the queue is a snapshot, and a re-check in
+  // between can move a block.
+  const passing = useMemo(() => approvePassingCount(filter, entries), [entries, filter]);
 
   // "Approve all passing" spans every language the caller may review, so the
   // button asks whether any of the queue's languages is one of them.
@@ -621,16 +619,9 @@ export function ReviewSession({
     setBusy(true);
     actedRef.current = true;
     try {
-      const locales = filter.locale ? [filter.locale] : undefined;
-      // The pass takes the queue's scopes too (the collection, the pinned
-      // collection, the co-authorship filter), so it approves only what the
-      // reviewer is looking at.
-      const result = await api.approvePassing(project.id, {
-        locales,
-        collection: collectionScope,
-        pinned: pinnedScope,
-        coauthored: coauthoredScope,
-      });
+      // The pass is held to every filter the queue shows, so it approves
+      // only what the reviewer is looking at (approvePassingScope).
+      const result = await api.approvePassing(project.id, approvePassingScope(filter, entries));
       setMessage(
         `Approved ${result.approved} block${result.approved === 1 ? "" : "s"}` +
           (result.skipped > 0 ? ` · ${result.skipped} skipped (${skipReasons(result)})` : ""),
@@ -642,7 +633,7 @@ export function ReviewSession({
     } finally {
       setBusy(false);
     }
-  }, [api, project.id, filter.locale, collectionScope, pinnedScope, coauthoredScope, refetch]);
+  }, [api, project.id, filter, entries, refetch]);
 
   // Auto-continue: when an action empties the loaded slice, either pull the
   // next one or — with nothing left pending anywhere — reflect the server's

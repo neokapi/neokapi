@@ -177,7 +177,10 @@ export function useEditorApi() {
   const approvePassing = useCallback(
     async (
       projectId: string,
-      scope: Pick<ApprovePassingRequest, "locales" | "collection" | "pinned" | "coauthored"> = {},
+      scope: Pick<
+        ApprovePassingRequest,
+        "locales" | "item" | "collection" | "pinned" | "coauthored"
+      > = {},
     ) => api.approvePassingReview(ws, projectId, { ...scope, stream: activeStream }),
     [api, ws, activeStream],
   );
