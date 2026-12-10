@@ -67,6 +67,16 @@ export function ReviewCard({
   const muted = useCSSVariable("--color-muted-foreground") as string | undefined;
   const why = reasonKey(card);
   const file = fileName(card.item);
+  // As in git, the member is the author and the agent a co-author.
+  const byline = !card.coAuthored
+    ? null
+    : card.writtenBy && card.coAuthor
+      ? t("card.writtenCoAuthored", { member: card.writtenBy, name: card.coAuthor })
+      : card.writtenBy
+        ? t("card.writtenCoAuthoredUnnamed", { member: card.writtenBy })
+        : card.coAuthor
+          ? t("card.coAuthored", { name: card.coAuthor })
+          : t("card.coAuthoredUnnamed");
   const footer = (
     <>
       <View className="min-w-0 flex-1 gap-0.5">
@@ -137,6 +147,11 @@ export function ReviewCard({
           {why ? (
             <Text testID="card-why" className="text-muted-foreground text-sm">
               {t(why)}
+            </Text>
+          ) : null}
+          {byline ? (
+            <Text testID="card-author" className="text-muted-foreground text-sm">
+              {byline}
             </Text>
           ) : null}
           {card.copies && card.copies.length > 0 ? (

@@ -1493,6 +1493,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 			args = append(args, k)
 		}
 	}
+	// The twin of the Postgres store's coAuthoredScope.
+	switch q.CoAuthored {
+	case platstore.CoAuthoredAgent, platstore.CoAuthoredMine:
+		scope += ` AND COALESCE(json_extract(t.target_json, '$.origin.kind'), '') IN ('` +
+			model.OriginAgent + `', '` + model.OriginAI + `')`
+		if q.CoAuthored == platstore.CoAuthoredMine {
+			scope += ` AND (SELECT h.author FROM block_history h
+				WHERE h.project_id = b.project_id AND h.stream = b.stream AND h.block_id = b.id AND h.locale = t.locale
+				  AND h.change_type IN ('target_added', 'target_modified') AND h.author <> ''
+				ORDER BY h.id DESC LIMIT 1) = ?`
+			args = append(args, q.DirectedBy)
+		}
+	}
 
 	var total int
 	countQuery := fmt.Sprintf(skeleton, "count(*)", scope)

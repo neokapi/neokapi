@@ -927,7 +927,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
               };
             }),
         )
-        .filter((e) => opts?.collectionId === undefined || e.collection_id === opts.collectionId);
+        .filter((e) => opts?.collectionId === undefined || e.collection_id === opts.collectionId)
+        // No seeded translation records an agent or an AI model as its
+        // writer, so a co-authorship scope holds none of them.
+        .filter(() => !opts?.coauthored);
       const offset = opts?.offset ?? 0;
       const limit = opts?.limit ?? 200;
       return {

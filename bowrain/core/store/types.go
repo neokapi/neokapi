@@ -255,8 +255,12 @@ type PendingReviewQuery struct {
 	// these: a block set, such as the blocks of a pinned collection. A
 	// caller with an empty set asks nothing of the store.
 	ContentKeys []string
-	Limit       int
-	Offset      int
+	// CoAuthored and DirectedBy narrow the queue as they narrow the review
+	// deck (ReviewDeckQuery.CoAuthored).
+	CoAuthored string
+	DirectedBy string
+	Limit      int
+	Offset     int
 }
 
 // Version represents a named snapshot of project state.

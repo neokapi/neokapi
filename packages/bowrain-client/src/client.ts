@@ -316,6 +316,7 @@ export interface BowrainClient {
       collection?: string;
       rule?: string;
       pinned?: string;
+      coauthored?: CoAuthored;
     },
   ): Promise<Deck>;
   /**
@@ -831,7 +832,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     async deck(scope, locale, o = {}) {
       try {
         const body = await get<ServerDeck>(
-          `${ROUTES.deck(scope)}${query({ locale, limit: o.limit, cursor: o.cursor, group: o.group, rule: o.rule, pinned: o.pinned })}${
+          `${ROUTES.deck(scope)}${query({ locale, limit: o.limit, cursor: o.cursor, group: o.group, rule: o.rule, pinned: o.pinned, coauthored: o.coauthored })}${
             o.collection === undefined ? "" : `&collection=${enc(o.collection)}`
           }`,
         );
@@ -842,7 +843,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       // A server without the deck route: the pending-review queue, in the
       // server's order, ungrouped and on one page. That queue has no
       // collection filter, so a collection's deck reads as empty.
-      if (o.cursor || o.collection !== undefined || o.rule || o.pinned)
+      if (o.cursor || o.collection !== undefined || o.rule || o.pinned || o.coauthored)
         return { locale, cards: [], total: 0, ordered: false };
       const page = await client.pendingReview(scope, { locales: [locale], limit: o.limit ?? 200 });
       return {
@@ -1329,6 +1330,10 @@ export interface ServerDeckCard {
   voice_bar?: number;
   notes?: DeckNote[];
   own_work?: boolean;
+  written_by?: string;
+  co_authored?: boolean;
+  co_author?: string;
+  mine?: boolean;
   group?: DeckGroup;
   reason?: string;
   reason_code?: string;
@@ -1393,6 +1398,10 @@ export function cardFromServer(c: ServerDeckCard): DeckCard {
     findingsCount: c.findings_count ?? 0,
     failingFindingsCount: c.failing_findings_count ?? 0,
     ownWork: c.own_work ?? false,
+    writtenBy: c.written_by || undefined,
+    coAuthored: c.co_authored || undefined,
+    coAuthor: c.co_author || undefined,
+    mine: c.mine || undefined,
     copies: (c.copies ?? []).map((cp) => ({
       blockId: cp.block_id,
       item: cp.item_name,

@@ -793,6 +793,9 @@ export class WailsApiAdapter implements ApiAdapter {
     if (opts?.collectionId !== undefined) {
       throw new Error("the desktop review queue cannot be scoped to a collection");
     }
+    if (opts?.coauthored) {
+      throw new Error("the desktop review queue cannot be narrowed by co-authorship");
+    }
     const page = (await Backend.GetPendingReview(
       projectId,
       opts?.locales ?? [],

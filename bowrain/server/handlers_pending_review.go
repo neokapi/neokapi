@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -68,6 +69,9 @@ type pendingReviewResponse struct {
 // bucket the dashboard rollups name, which is a scope of its own and not the
 // absence of one. The filter runs on the server, so a collection larger than a
 // page shows every entry its card counts.
+//
+// The optional `coauthored` parameter narrows it to co-authored translations
+// (agent) or to those the caller directed (mine).
 func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -103,11 +107,22 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		contentKeys = pin.contentKeys()
 	}
 
+	// coauthored narrows the queue as it narrows the review deck: agent for
+	// the translations an agent or an AI model wrote, mine for those of them
+	// the caller pushed.
+	coauthored := c.QueryParam("coauthored")
+	if coauthored != "" && coauthored != store.CoAuthoredAgent && coauthored != store.CoAuthoredMine {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", coauthored)})
+	}
+	directedBy, _ := c.Get("user_id").(string)
+
 	exclude, err := sourceOnlyCollections(ctx, s.ContentStore, pid, streamParam(c))
 	if err != nil {
 		return serverErr(c, err)
 	}
 	refs, total, err := s.ContentStore.ListPendingReview(ctx, store.PendingReviewQuery{
+		CoAuthored:         coauthored,
+		DirectedBy:         directedBy,
 		ProjectID:          pid,
 		Stream:             streamParam(c),
 		Locales:            locales,

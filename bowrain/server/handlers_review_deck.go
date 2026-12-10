@@ -91,6 +91,15 @@ type deckCard struct {
 	Notes                []deckNote           `json:"notes"`
 	// OwnWork is a translation the caller wrote.
 	OwnWork bool `json:"own_work"`
+	// WrittenBy names the member the block history last records writing the
+	// translation. CoAuthored says an agent or an AI model co-authored it,
+	// as the translation's origin records it, and CoAuthor names that agent
+	// or model when the origin does (git-style: the member is the author,
+	// the agent a co-author). Mine says the caller directed that work.
+	WrittenBy  string `json:"written_by,omitempty"`
+	CoAuthored bool   `json:"co_authored,omitempty"`
+	CoAuthor   string `json:"co_author,omitempty"`
+	Mine       bool   `json:"mine,omitempty"`
 
 	Group  reviewdeck.DeckGroup `json:"group"`
 	Reason string               `json:"reason"`
@@ -177,9 +186,11 @@ func deckRank(g reviewdeck.DeckGroup) int { return slices.Index(reviewdeck.DeckG
 
 // HandleGetReviewDeck answers the review deck for one language.
 //
-// GET /:ws/:id/review-deck/:ref?locale=nb&limit=50&cursor=&group=&collection=&rule=&pinned=
+// GET /:ws/:id/review-deck/:ref?locale=nb&limit=50&cursor=&group=&collection=&rule=&pinned=&coauthored=
 //
 // pinned narrows the deck to a pinned collection's blocks (pinnedScopeOf).
+// coauthored=agent narrows it to the translations an agent or an AI model
+// wrote, and coauthored=mine to those of them the caller pushed.
 func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -245,6 +256,14 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	// one rule (the review plan's exceptions by rule), after classifying the
 	// whole deck.
 	q.Rule = strings.TrimSpace(c.QueryParam("rule"))
+	switch co := c.QueryParam("coauthored"); co {
+	case "":
+	case store.CoAuthoredAgent, store.CoAuthoredMine:
+		q.CoAuthored = co
+		q.DirectedBy, _ = c.Get("user_id").(string)
+	default:
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", co)})
+	}
 	counts, err := countDeckSplit(ctx, decks, q, pi)
 	if err != nil {
 		return serverErr(c, err)
@@ -459,7 +478,8 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 	}
 	var wrote map[store.TargetRef]string
 	actor, _ := c.Get("user_id").(string)
-	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok && actor != "" {
+	names := map[string]string{}
+	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok {
 		if wrote, err = authors.LastTargetAuthors(ctx, proj.ID, stream, ids, []string{loc}); err != nil {
 			slog.WarnContext(ctx, "review deck: read target authors failed", "project", proj.ID, "error", err)
 		}
@@ -500,6 +520,12 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			Reason:               r.Facts.Reason,
 			ReasonCode:           reviewdeck.DeckReasonOf(r.Facts.Reason),
 		}
+		writer := wrote[store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}]
+		if writer != "" {
+			card.WrittenBy = s.memberAuthor(ctx, writer, names).Name
+		}
+		card.CoAuthor, card.CoAuthored = coAuthorOf(target.Origin)
+		card.Mine = card.CoAuthored && actor != "" && writer == actor
 		card.Notes = s.deckNotes(ctx, b, targetLoc, r.Facts, proj, tb)
 		if pr := freshPreReview(preReviews, sb, targetLoc); pr != nil {
 			card.PreReview = preReviewViewOf(pr)
@@ -623,4 +649,17 @@ func (s *Server) deckTerms(ctx context.Context, ws, projectID string) terms.Term
 		return nil
 	}
 	return tb
+}
+
+// coAuthorOf reports whether an agent or an AI model wrote a translation, as
+// its origin records it, and names it when the origin does. A translation a
+// person, a content memory or a machine translation engine wrote has none.
+func coAuthorOf(o model.Origin) (string, bool) {
+	if o.Kind != model.OriginAgent && o.Kind != model.OriginAI {
+		return "", false
+	}
+	if o.Engine != "" {
+		return o.Engine, true
+	}
+	return o.Tool, true
 }

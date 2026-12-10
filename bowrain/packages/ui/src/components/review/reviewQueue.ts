@@ -73,6 +73,12 @@ export interface ReviewQueueFilter {
    * content key, a pinned term as the blocks that use it.
    */
   pinned?: string;
+  /**
+   * Who wrote the translations the queue is narrowed to: those an agent or an
+   * AI model co-authored (`agent`), or those of them the reviewer directed
+   * (`mine`). The server applies it (`GET …/pending-review?coauthored=`).
+   */
+  coauthored?: "agent" | "mine";
 }
 
 /**

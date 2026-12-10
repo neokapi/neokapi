@@ -42,7 +42,19 @@ type ReviewDeckQuery struct {
 	// of the pages and counted as unclassified, so a caller classifies with
 	// Rule empty.
 	Rule string
+	// CoAuthored narrows the deck to the translations an agent or an AI
+	// model wrote (CoAuthoredAgent), or to those of them DirectedBy pushed
+	// (CoAuthoredMine): the member is the last one the block history records
+	// writing the translation (TargetAuthorStore).
+	CoAuthored string
+	DirectedBy string
 }
+
+// Values of ReviewDeckQuery.CoAuthored.
+const (
+	CoAuthoredAgent = "agent"
+	CoAuthoredMine  = "mine"
+)
 
 // ReviewDeckHold is a hold on a deck's cards: outside the collections Open
 // names, only the translations of one group rank are dealt.
