@@ -972,6 +972,14 @@ export const ReviewBasis = {
      * warns rather than blocks.
      */
     BasisSelfWarned: "self_warned",
+
+    /**
+     * BasisSelfReview is the member who directed an agent's or a tool's work
+     * reviewing it where a peer decides: the member has seen and checked it,
+     * and it waits for a peer's keep. It covers no revision (Reviews), and
+     * SelfReviews reads it.
+     */
+    BasisSelfReview: "self_review",
 };
 
 /**
