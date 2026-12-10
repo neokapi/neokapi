@@ -332,7 +332,9 @@ export interface ContextDeck {
 
 /**
  * Narrows a deck or a session to the cards an agent or a tool co-authored
- * (`agent`), or to those of them the reader directed (`mine`).
+ * (`agent`), or to those of them the reader directed (`mine`). On the review
+ * deck and the review queue, a translation an agent or a tool drafted, and
+ * those drafts the reader pushed.
  */
 export type CoAuthored = "agent" | "mine";
 
@@ -613,6 +615,12 @@ export interface DeckCard {
    */
   ownWork: boolean;
   /**
+   * Who wrote the translation, in the context deck's shape: the agent or tool
+   * that drafted it (with the member who pushed the draft as `on_behalf_of`),
+   * or the person who last wrote it. Absent from a server that does not say.
+   */
+  author?: ContextAuthor;
+  /**
    * The other translations waiting with the same source and the same
    * translation. A decision on the card is sent for each of them in the same
    * change set. A card read before the server dealt copies has none.
@@ -662,6 +670,13 @@ export interface DeckCounts {
 }
 
 /** A review deck for one language. */
+/** The deck's waiting count under each co-authorship filter (`CoAuthored`). */
+export interface DeckCoAuthoredCounts {
+  all: number;
+  agent: number;
+  mine: number;
+}
+
 export interface Deck {
   locale: string;
   cards: DeckCard[];
@@ -671,6 +686,11 @@ export interface Deck {
   nextCursor?: string;
   /** False when the deck was read from the pending-review queue. */
   ordered: boolean;
+  /**
+   * How many translations wait under each co-authorship filter, over the
+   * request's other filters. Absent from a server without the filter.
+   */
+  coAuthoredCounts?: DeckCoAuthoredCounts;
   /**
    * Set while the review plan holds translations back until the key
    * language is decided. The deck then deals only the exceptions.

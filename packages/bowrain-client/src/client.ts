@@ -82,6 +82,8 @@ import type {
   Deck,
   DeckCard,
   DeckCollections,
+  ContextAuthor,
+  DeckCoAuthoredCounts,
   DeckCounts,
   DeckGroup,
   DeckNote,
@@ -304,7 +306,8 @@ export interface BowrainClient {
    * `collection` narrows it to one collection; an empty string selects the
    * blocks in no collection. `rule` narrows it to the translations with a
    * finding of one rule (a review plan rule's `key`). `pinned` narrows it to
-   * a pinned collection's blocks (`pinnedReview`).
+   * a pinned collection's blocks (`pinnedReview`). `coauthored` narrows it
+   * by co-authorship, as on the context deck (`CoAuthored`).
    */
   deck(
     scope: ProjectScope,
@@ -316,6 +319,7 @@ export interface BowrainClient {
       collection?: string;
       rule?: string;
       pinned?: string;
+      coauthored?: CoAuthored;
     },
   ): Promise<Deck>;
   /**
@@ -831,7 +835,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     async deck(scope, locale, o = {}) {
       try {
         const body = await get<ServerDeck>(
-          `${ROUTES.deck(scope)}${query({ locale, limit: o.limit, cursor: o.cursor, group: o.group, rule: o.rule, pinned: o.pinned })}${
+          `${ROUTES.deck(scope)}${query({ locale, limit: o.limit, cursor: o.cursor, group: o.group, rule: o.rule, pinned: o.pinned, coauthored: o.coauthored })}${
             o.collection === undefined ? "" : `&collection=${enc(o.collection)}`
           }`,
         );
@@ -842,7 +846,7 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       // A server without the deck route: the pending-review queue, in the
       // server's order, ungrouped and on one page. That queue has no
       // collection filter, so a collection's deck reads as empty.
-      if (o.cursor || o.collection !== undefined || o.rule || o.pinned)
+      if (o.cursor || o.collection !== undefined || o.rule || o.pinned || o.coauthored)
         return { locale, cards: [], total: 0, ordered: false };
       const page = await client.pendingReview(scope, { locales: [locale], limit: o.limit ?? 200 });
       return {
@@ -1329,6 +1333,7 @@ export interface ServerDeckCard {
   voice_bar?: number;
   notes?: DeckNote[];
   own_work?: boolean;
+  author?: ContextAuthor;
   group?: DeckGroup;
   reason?: string;
   reason_code?: string;
@@ -1347,6 +1352,7 @@ export interface ServerDeck {
   locale?: string;
   cards?: ServerDeckCard[];
   counts?: DeckCounts;
+  coauthored_counts?: DeckCoAuthoredCounts;
   next_cursor?: string;
   held?: { count: number; reason?: string } | null;
 }
@@ -1393,6 +1399,7 @@ export function cardFromServer(c: ServerDeckCard): DeckCard {
     findingsCount: c.findings_count ?? 0,
     failingFindingsCount: c.failing_findings_count ?? 0,
     ownWork: c.own_work ?? false,
+    author: c.author,
     copies: (c.copies ?? []).map((cp) => ({
       blockId: cp.block_id,
       item: cp.item_name,
@@ -1595,6 +1602,7 @@ function deckFromServer(body: ServerDeck, locale: string): Deck {
     counts: body.counts,
     nextCursor: body.next_cursor || undefined,
     ordered: true,
+    coAuthoredCounts: body.coauthored_counts,
     held: body.held ? { count: body.held.count, reason: "context" } : undefined,
   };
 }

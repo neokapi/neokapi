@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bwblockstore "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -91,6 +92,10 @@ type deckCard struct {
 	Notes                []deckNote           `json:"notes"`
 	// OwnWork is a translation the caller wrote.
 	OwnWork bool `json:"own_work"`
+	// Author is who wrote the translation, in the context deck's shape: an
+	// agent or a tool that drafted it (agent_authored), with the member who
+	// pushed the draft as on_behalf_of, or the person who last wrote it.
+	Author contextDeckAuthor `json:"author"`
 
 	Group  reviewdeck.DeckGroup `json:"group"`
 	Reason string               `json:"reason"`
@@ -120,12 +125,21 @@ type deckCounts struct {
 	Total int `json:"total"`
 }
 
+// deckCoAuthoredCounts counts the deck under each co-authorship filter, over the
+// request's other filters, so a client shows a count on each choice.
+type deckCoAuthoredCounts struct {
+	All   int `json:"all"`
+	Agent int `json:"agent"`
+	Mine  int `json:"mine"`
+}
+
 type reviewDeckResponse struct {
-	Locale     string                `json:"locale"`
-	Cards      []deckCard            `json:"cards"`
-	Counts     deckCounts            `json:"counts"`
-	NextCursor string                `json:"next_cursor"`
-	Policy     reviewdeck.DeckPolicy `json:"policy"`
+	Locale           string                `json:"locale"`
+	Cards            []deckCard            `json:"cards"`
+	Counts           deckCounts            `json:"counts"`
+	CoAuthoredCounts deckCoAuthoredCounts  `json:"coauthored_counts"`
+	NextCursor       string                `json:"next_cursor"`
+	Policy           reviewdeck.DeckPolicy `json:"policy"`
 	// Pinned is the block set a `pinned` request narrows the deck to.
 	Pinned *pinnedReviewScope `json:"pinned,omitempty"`
 	// Held is set while the plan holds translations back until the
@@ -177,9 +191,12 @@ func deckRank(g reviewdeck.DeckGroup) int { return slices.Index(reviewdeck.DeckG
 
 // HandleGetReviewDeck answers the review deck for one language.
 //
-// GET /:ws/:id/review-deck/:ref?locale=nb&limit=50&cursor=&group=&collection=&rule=&pinned=
+// GET /:ws/:id/review-deck/:ref?locale=nb&limit=50&cursor=&group=&collection=&rule=&pinned=&coauthored=
 //
 // pinned narrows the deck to a pinned collection's blocks (pinnedScopeOf).
+// coauthored narrows it as it narrows the context deck: agent for what an
+// agent or a tool drafted, mine for those drafts the caller pushed
+// (store.CoAuthoredFilter).
 func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -201,6 +218,10 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 		if rank = deckRank(reviewdeck.DeckGroup(g)); rank < 0 {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "group is fast, closer or desk"})
 		}
+	}
+	author, ok := coAuthoredParam(c)
+	if !ok {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", c.QueryParam("coauthored"))})
 	}
 	var after *store.ReviewDeckKey
 	if raw := strings.TrimSpace(c.QueryParam("cursor")); raw != "" {
@@ -245,14 +266,20 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	// one rule (the review plan's exceptions by rule), after classifying the
 	// whole deck.
 	q.Rule = strings.TrimSpace(c.QueryParam("rule"))
-	counts, err := countDeckSplit(ctx, decks, q, pi)
-	if err != nil {
-		return serverErr(c, err)
-	}
 	// While the plan holds translations back, the deck deals the desk group
 	// alone, outside the collections under every: a request for another
 	// group gets their cards only.
 	held, err := s.translationsHeld(ctx, wsID, proj, pi)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	q.Viewer, _ = c.Get("user_id").(string)
+	coAuthoredCounts, err := deckCoAuthoredCountsOf(ctx, decks, q, pi, held)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	q.CoAuthored = author
+	counts, err := countDeckSplit(ctx, decks, q, pi)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -265,7 +292,7 @@ func (s *Server) HandleGetReviewDeck(c *echo.Context) error {
 	}
 	q.Hold = nil
 
-	out := reviewDeckResponse{Locale: loc, Cards: []deckCard{}, Policy: policy, Pinned: pin}
+	out := reviewDeckResponse{Locale: loc, Cards: []deckCard{}, Policy: policy, Pinned: pin, CoAuthoredCounts: coAuthoredCounts}
 	out.Counts.deckWaiting = counts.waiting(held)
 	if held && (q.CollectionID == nil || pi.heldIn(*q.CollectionID)) {
 		out.Held = &deckHeld{Count: out.Counts.Held, Reason: heldContext}
@@ -459,12 +486,13 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 	}
 	var wrote map[store.TargetRef]string
 	actor, _ := c.Get("user_id").(string)
-	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok && actor != "" {
+	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok {
 		if wrote, err = authors.LastTargetAuthors(ctx, proj.ID, stream, ids, []string{loc}); err != nil {
 			slog.WarnContext(ctx, "review deck: read target authors failed", "project", proj.ID, "error", err)
 		}
 	}
 	tb := s.deckTerms(ctx, c.Param("ws"), proj.ID)
+	names := map[string]string{}
 
 	cards := make([]deckCard, 0, len(rows))
 	for _, r := range rows {
@@ -500,6 +528,7 @@ func (s *Server) deckPage(ctx context.Context, c *echo.Context, proj *store.Proj
 			Reason:               r.Facts.Reason,
 			ReasonCode:           reviewdeck.DeckReasonOf(r.Facts.Reason),
 		}
+		card.Author = s.translationAuthor(ctx, target.Origin, wrote[store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}], names)
 		card.Notes = s.deckNotes(ctx, b, targetLoc, r.Facts, proj, tb)
 		if pr := freshPreReview(preReviews, sb, targetLoc); pr != nil {
 			card.PreReview = preReviewViewOf(pr)
@@ -623,4 +652,63 @@ func (s *Server) deckTerms(ctx context.Context, ws, projectID string) terms.Term
 		return nil
 	}
 	return tb
+}
+
+// coAuthoredParam reads a review queue's ?coauthored= filter, the context
+// deck's, false for a value it does not name.
+func coAuthoredParam(c *echo.Context) (store.CoAuthoredFilter, bool) {
+	author := store.CoAuthoredFilter(strings.TrimSpace(c.QueryParam("coauthored")))
+	switch author {
+	case store.CoAuthoredAny, store.CoAuthoredAgent, store.CoAuthoredMine:
+		return author, true
+	}
+	return "", false
+}
+
+// deckCoAuthoredCountsOf counts the deck under each co-authorship filter, with q's
+// other filters, as the deck's waiting count reads it.
+func deckCoAuthoredCountsOf(ctx context.Context, decks store.ReviewDeckStore, q store.ReviewDeckQuery, pi projectInvolvement, held bool) (deckCoAuthoredCounts, error) {
+	var out deckCoAuthoredCounts
+	for _, a := range []struct {
+		author store.CoAuthoredFilter
+		into   *int
+	}{{store.CoAuthoredAny, &out.All}, {store.CoAuthoredAgent, &out.Agent}, {store.CoAuthoredMine, &out.Mine}} {
+		if a.author == store.CoAuthoredMine && q.Viewer == "" {
+			continue
+		}
+		q.CoAuthored = a.author
+		split, err := countDeckSplit(ctx, decks, q, pi)
+		if err != nil {
+			return out, err
+		}
+		*a.into = split.waiting(held).Waiting
+	}
+	return out, nil
+}
+
+// translationAuthor is who wrote a translation, from its origin and the
+// member its last attributed write names (writer). A draft an agent or a
+// tool made names it, with writer, the member who pushed it, as the member
+// it ran for (by id); anything else is the writer's.
+func (s *Server) translationAuthor(ctx context.Context, origin model.Origin, writer string, names map[string]string) contextDeckAuthor {
+	var a contextDeckAuthor
+	switch {
+	case origin.Kind == model.OriginAgent:
+		a = contextDeckAuthor{Kind: string(contextop.ActorAgent), Name: origin.Engine, AgentAuthored: true}
+	case slices.Contains(store.AgentOrigins, origin.Kind):
+		name := origin.Engine
+		if name == "" {
+			name = origin.Tool
+		}
+		a = contextDeckAuthor{Kind: string(contextop.ActorTool), Name: name, AgentAuthored: true}
+	default:
+		return s.memberAuthor(ctx, writer, names)
+	}
+	// on_behalf_of carries the member's id, as the context deck's does.
+	if writer != "" {
+		if by := s.memberAuthor(ctx, writer, names); by.Kind == string(contextop.ActorPerson) {
+			a.OnBehalfOf = writer
+		}
+	}
+	return a
 }

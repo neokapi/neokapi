@@ -1,8 +1,11 @@
 package server
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -46,13 +49,18 @@ type pendingReviewEntry struct {
 	// PreReview is the pre-review an agent recorded on this translation, while
 	// the translation stands at the revision it judged.
 	PreReview *preReviewView `json:"pre_review,omitempty"`
+	// Author is who wrote the translation, as a review deck card names it.
+	Author contextDeckAuthor `json:"author"`
 }
 
 type pendingReviewResponse struct {
 	Entries []pendingReviewEntry `json:"entries"`
 	Total   int                  `json:"total"`
-	Limit   int                  `json:"limit"`
-	Offset  int                  `json:"offset"`
+	// CoAuthoredCounts counts the queue under each co-authorship filter, over the
+	// request's other filters. Only the first page (offset 0) carries it.
+	CoAuthoredCounts *deckCoAuthoredCounts `json:"coauthored_counts,omitempty"`
+	Limit            int                   `json:"limit"`
+	Offset           int                   `json:"offset"`
 	// Pinned is the block set a `pinned` request narrows the queue to.
 	Pinned *pinnedReviewScope `json:"pinned,omitempty"`
 }
@@ -68,6 +76,10 @@ type pendingReviewResponse struct {
 // bucket the dashboard rollups name, which is a scope of its own and not the
 // absence of one. The filter runs on the server, so a collection larger than a
 // page shows every entry its card counts.
+//
+// The optional `coauthored` parameter narrows the queue by co-authorship, as
+// it narrows the review deck and the context deck: `agent` or `mine`
+// (store.CoAuthoredFilter). CoAuthoredCounts counts the queue under each.
 func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
@@ -103,20 +115,36 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		contentKeys = pin.contentKeys()
 	}
 
+	author, ok := coAuthoredParam(c)
+	if !ok {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", c.QueryParam("coauthored"))})
+	}
+	viewer, _ := c.Get("user_id").(string)
+
 	exclude, err := sourceOnlyCollections(ctx, s.ContentStore, pid, streamParam(c))
 	if err != nil {
 		return serverErr(c, err)
 	}
-	refs, total, err := s.ContentStore.ListPendingReview(ctx, store.PendingReviewQuery{
+	pq := store.PendingReviewQuery{
 		ProjectID:          pid,
 		Stream:             streamParam(c),
 		Locales:            locales,
 		CollectionID:       collectionID,
 		ExcludeCollections: exclude,
 		ContentKeys:        contentKeys,
-		Limit:              limit,
-		Offset:             offset,
-	})
+		Viewer:             viewer,
+	}
+	// The counts under each co-authorship filter, the other filters applied: a
+	// count query each, with a one-row page, on the first page only, which
+	// is where a client reads them.
+	var coAuthoredCounts *deckCoAuthoredCounts
+	if offset == 0 {
+		if coAuthoredCounts, err = s.pendingCoAuthoredCounts(ctx, pq); err != nil {
+			return serverErr(c, err)
+		}
+	}
+	pq.CoAuthored, pq.Limit, pq.Offset = author, limit, offset
+	refs, total, err := s.ContentStore.ListPendingReview(ctx, pq)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -176,6 +204,13 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	// pass applies.
 	wsID, _ := c.Get("workspace_id").(string)
 	gate := s.resolveTermGate(ctx, proj, streamParam(c), wsID)
+	var wrote map[store.TargetRef]string
+	if authors, ok := s.ContentStore.(store.TargetAuthorStore); ok && len(ids) > 0 {
+		if wrote, err = authors.LastTargetAuthors(ctx, pid, streamParam(c), ids, uniqueLocales(refs)); err != nil {
+			slog.WarnContext(ctx, "pending review: read target authors failed", "project", pid, "error", err)
+		}
+	}
+	names := map[string]string{}
 	scores := latestVoiceScores(ctx, s.projectVoice(ctx, pid), pid, streamParam(c))
 
 	entries := make([]pendingReviewEntry, 0, len(refs))
@@ -190,6 +225,8 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		loc := model.LocaleID(r.Locale)
 		entry.PreReview = preReviewViewOf(freshPreReview(preReviews, storedByID[r.BlockID], loc))
 		if block := blockByID[r.BlockID]; block != nil {
+			target, _ := block.TargetEdition(loc)
+			entry.Author = s.translationAuthor(ctx, target.Origin, wrote[store.TargetRef{BlockID: r.BlockID, Locale: r.Locale}], names)
 			// Not governed, not checked and compliant are different answers, and a
 			// queue reporting compliance for either of the first two would claim
 			// evidence nobody gathered.
@@ -207,5 +244,37 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		}
 		entries = append(entries, entry)
 	}
-	return c.JSON(http.StatusOK, pendingReviewResponse{Entries: entries, Total: total, Limit: limit, Offset: offset, Pinned: pin})
+	return c.JSON(http.StatusOK, pendingReviewResponse{Entries: entries, Total: total, CoAuthoredCounts: coAuthoredCounts, Limit: limit, Offset: offset, Pinned: pin})
+}
+
+// pendingCoAuthoredCounts counts the queue q selects under each co-authorship filter: a
+// count query each, with a one-row page. Mine stays zero without a viewer.
+func (s *Server) pendingCoAuthoredCounts(ctx context.Context, q store.PendingReviewQuery) (*deckCoAuthoredCounts, error) {
+	var out deckCoAuthoredCounts
+	q.Limit = 1
+	for author, into := range map[store.CoAuthoredFilter]*int{
+		store.CoAuthoredAny: &out.All, store.CoAuthoredAgent: &out.Agent, store.CoAuthoredMine: &out.Mine,
+	} {
+		if author == store.CoAuthoredMine && q.Viewer == "" {
+			continue
+		}
+		q.CoAuthored = author
+		_, n, err := s.ContentStore.ListPendingReview(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		*into = n
+	}
+	return &out, nil
+}
+
+// uniqueLocales lists the languages of refs, each once.
+func uniqueLocales(refs []store.PendingReviewRef) []string {
+	var out []string
+	for _, r := range refs {
+		if !slices.Contains(out, r.Locale) {
+			out = append(out, r.Locale)
+		}
+	}
+	return out
 }

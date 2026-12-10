@@ -577,6 +577,43 @@ describe("client", () => {
     expect(calls[2]).toBe("http://server/api/v1/ws/p/context/sessions");
   });
 
+  it("asks the review deck for co-authored translations and reads who wrote each", async () => {
+    const calls: string[] = [];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (input: RequestInfo | URL) => {
+        calls.push(String(input));
+        return new Response(
+          JSON.stringify({
+            locale: "nb",
+            cards: [
+              {
+                block_id: "b1",
+                item_name: "a.json",
+                locale: "nb",
+                target_revision: "r1",
+                author: { kind: "agent", name: "claude", on_behalf_of: "u1", agent_authored: true },
+              },
+            ],
+            counts: { total: 1 },
+            coauthored_counts: { all: 3, agent: 1, mine: 1 },
+          }),
+          { status: 200 },
+        );
+      }) as typeof fetch,
+    });
+    const deck = await client.deck({ workspace: "ws", project: "p" }, "nb", { coauthored: "mine" });
+    expect(calls[0]).toContain("coauthored=mine");
+    expect(deck.coAuthoredCounts).toEqual({ all: 3, agent: 1, mine: 1 });
+    expect(deck.cards[0].author).toEqual({
+      kind: "agent",
+      name: "claude",
+      on_behalf_of: "u1",
+      agent_authored: true,
+    });
+  });
+
   it("maps a candidate term's reach and fills what an older server leaves out", async () => {
     const card = (extra: object) => ({
       item: { kind: "concept", id: "c1" },

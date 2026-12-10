@@ -214,3 +214,40 @@ func TestListPendingReview_CollectionScope_Postgres(t *testing.T) {
 	require.NoError(t, err)
 	runCollectionScopeCases(t, s)
 }
+
+// The queue's agent filter keeps the translations an agent or a tool
+// drafted, by their origin.
+func TestListPendingReview_AgentFilter_SQLite(t *testing.T) {
+	s, err := sqlitestore.NewSQLiteStore(t.TempDir() + "/store.db")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	ctx := context.Background()
+	require.NoError(t, s.CreateProject(ctx, &platstore.Project{ID: "p1", Name: "P", TargetLanguages: []model.LocaleID{"nb"}}))
+
+	draft := func(id string, origin model.Origin) *model.Block {
+		b := &model.Block{ID: id, Translatable: true}
+		b.SetSourceText("Hello " + id)
+		b.SetTargetText("nb", "Hei "+id)
+		b.StampTargetProvenance("nb", model.TargetStatusDraft, origin)
+		return b
+	}
+	require.NoError(t, s.StoreBlocks(ctx, "p1", "main", []*model.Block{
+		draft("a", model.Origin{Kind: model.OriginAgent, Engine: "claude"}),
+		draft("b", model.Origin{Kind: model.OriginMT, Engine: "deepl"}),
+		draft("c", model.Origin{Kind: model.OriginHuman}),
+		draft("d", model.Origin{Kind: model.OriginMemory}),
+	}))
+
+	refs, total, err := s.ListPendingReview(ctx, platstore.PendingReviewQuery{ProjectID: "p1", Stream: "main", CoAuthored: platstore.CoAuthoredAgent, Limit: 10})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	var ids []string
+	for _, r := range refs {
+		ids = append(ids, r.BlockID)
+	}
+	assert.ElementsMatch(t, []string{"a", "b"}, ids)
+
+	_, all, err := s.ListPendingReview(ctx, platstore.PendingReviewQuery{ProjectID: "p1", Stream: "main", Limit: 10})
+	require.NoError(t, err)
+	assert.Equal(t, 4, all)
+}

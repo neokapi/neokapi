@@ -378,6 +378,35 @@ describe("ReviewSession", () => {
       await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.pinned).toBeUndefined());
     });
 
+    it("asks for co-authored translations, with the count of each filter", async () => {
+      const user = userEvent.setup();
+      const { adapter } = renderSession(
+        twoItemStats,
+        (a) => {
+          inCollections(a);
+          a.blockCoAuthored = { b1: ["agent", "mine"] };
+        },
+        { blocks: twoItems },
+      );
+      const agent = await screen.findByTestId("filter-coauthored-agent");
+      expect(agent.textContent).toBe("Co-authored (1)");
+      expect(screen.getByTestId("filter-coauthored-mine").textContent).toBe("Mine (1)");
+
+      await user.click(agent);
+      await waitFor(() => expect(adapter.pendingReviewCalls.at(-1)?.coauthored).toBe("agent"));
+      await waitFor(() =>
+        expect(screen.queryByTestId("queue-row-itm-docs::b2::fr-FR")).not.toBeInTheDocument(),
+      );
+      expect(screen.getByTestId("queue-row-itm-app::b1::fr-FR")).toBeInTheDocument();
+      expect(screen.getByTestId("filter-coauthored-agent")).toHaveAttribute("aria-pressed", "true");
+      // The bulk pass takes the language only, so it is not offered here.
+      expect(screen.queryByTestId("approve-all-passing")).not.toBeInTheDocument();
+
+      // Clearing returns to the whole queue.
+      await user.click(screen.getByTestId("filter-clear"));
+      expect(await screen.findByTestId("queue-row-itm-docs::b2::fr-FR")).toBeInTheDocument();
+    });
+
     it("asks for no scope at all when the session opens unfiltered", async () => {
       const { adapter } = renderSession(twoItemStats, inCollections, { blocks: twoItems });
       await waitFor(() =>

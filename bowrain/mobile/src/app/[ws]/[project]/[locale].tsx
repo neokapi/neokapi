@@ -8,6 +8,7 @@
 // by; Reviewed lists every decision made here, each with its own Undo. Opened from a language's collections, the deck holds one
 // collection, and its end offers the next one with anything waiting.
 import type {
+  CoAuthored,
   DeckCard,
   DeckCollection,
   FixReason,
@@ -35,6 +36,7 @@ import { useCSSVariable } from "uniwind";
 import { SafeAreaView } from "../../../components/SafeArea";
 
 import { ActionBar } from "../../../components/ActionBar";
+import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ContextSheet } from "../../../components/ContextSheet";
 import { PagesList } from "../../../components/PagesList";
 import { FixSheet } from "../../../components/FixSheet";
@@ -169,12 +171,30 @@ export default function DeckScreen() {
       },
     });
 
+  // The co-authorship the deck deals, as on the context deck: everything,
+  // what an agent or a tool drafted, or those drafts the reviewer pushed.
+  // The server applies it.
+  const [coauthored, setCoAuthored] = useState<CoAuthored | undefined>(undefined);
   const deck = useInfiniteQuery({
-    queryKey: ["deck", ws, project, locale, collection ?? null, rule ?? null, pinned ?? null],
+    queryKey: [
+      "deck",
+      ws,
+      project,
+      locale,
+      collection ?? null,
+      rule ?? null,
+      pinned ?? null,
+      coauthored ?? null,
+    ],
     queryFn: ({ pageParam, signal }) =>
-      client
-        .with({ signal })
-        .deck(scope, locale, { limit: PAGE, cursor: pageParam, collection, rule, pinned }),
+      client.with({ signal }).deck(scope, locale, {
+        limit: PAGE,
+        cursor: pageParam,
+        collection,
+        rule,
+        pinned,
+        coauthored,
+      }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -442,6 +462,10 @@ export default function DeckScreen() {
               style={{ width: `${total > 0 ? (reviewed.length / total) * 100 : 0}%` }}
             />
           </View>
+        </View>
+
+        <View className="px-5 pb-2">
+          <CoAuthoredToggle value={coauthored} onChange={setCoAuthored} />
         </View>
 
         {unclassified > 0 ? (

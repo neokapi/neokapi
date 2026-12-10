@@ -122,6 +122,7 @@ func reviewDeckLocalesArgs(q platstore.ReviewDeckQuery, locales []string) (scope
 		args = append(args, q.Rule)
 		scope += fmt.Sprintf(` AND f.rules @> jsonb_build_array(jsonb_build_object('key', $%d::text))`, len(args))
 	}
+	scope, args = coAuthoredScope(q.CoAuthored, q.Viewer, scope, args)
 	return scope, args
 }
 
@@ -557,4 +558,24 @@ func (s *PostgresStore) NextReviewInItem(ctx context.Context, q platstore.Review
 		return "", fmt.Errorf("next review in item: %w", err)
 	}
 	return id, nil
+}
+
+// coAuthoredScope adds the co-authorship filter (platstore.CoAuthoredFilter)
+// to a query whose translation is t and whose second argument is the stream.
+func coAuthoredScope(filter platstore.CoAuthoredFilter, viewer, scope string, args []any) (string, []any) {
+	if filter == platstore.CoAuthoredAny {
+		return scope, args
+	}
+	args = append(args, platstore.AgentOrigins)
+	scope += fmt.Sprintf(` AND COALESCE(t.target_json->'origin'->>'kind', '') = ANY($%d)`, len(args))
+	if filter == platstore.CoAuthoredMine {
+		// The last attributed content change names the member who pushed
+		// the draft, as LastTargetAuthors reads it; a run writes none.
+		args = append(args, viewer)
+		scope += fmt.Sprintf(` AND $%d <> '' AND (SELECT h.author FROM block_history h
+			WHERE h.project_id = t.project_id AND h.stream = $2 AND h.block_id = t.block_id AND h.locale = t.locale
+			  AND h.change_type IN `+targetContentChangeTypes+` AND h.author <> ''
+			ORDER BY h.id DESC LIMIT 1) = $%d`, len(args), len(args))
+	}
+	return scope, args
 }

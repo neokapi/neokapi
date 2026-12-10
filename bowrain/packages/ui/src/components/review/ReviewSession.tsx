@@ -29,6 +29,8 @@ import type {
   BlockInfo,
   CheckIssue,
   LocaleTranslationStats,
+  DeckCoAuthoredCounts,
+  CoAuthored,
 } from "../../types/api";
 import { useEditorApi } from "../../hooks/useEditorApi";
 import { useLocales } from "../../hooks/useLocales";
@@ -108,11 +110,24 @@ const QUEUE_PAGE_SIZE = 200;
 const QUEUE_MAX_ENTRIES = 1000;
 
 /** One page of the queue, plus the size of the queue it came from. */
+/**
+ * The co-authorship filter's pills: what an agent or a tool drafted, and
+ * those drafts the reviewer pushed, each with the size of the queue it selects.
+ */
+function coAuthoredFilters(counts: DeckCoAuthoredCounts): { value: CoAuthored; label: string }[] {
+  return [
+    { value: "agent", label: t("Co-authored ({count})", { count: counts.agent }) },
+    { value: "mine", label: t("Mine ({count})", { count: counts.mine }) },
+  ];
+}
+
 interface QueueLoad {
   entries: ReviewEntry[];
   total: number;
   /** The pinned collection's block set, when the queue is narrowed to one. */
   pinned?: PinnedReviewScope;
+  /** The queue's size under each co-authorship filter, from a server that counts them. */
+  coAuthoredCounts?: DeckCoAuthoredCounts;
 }
 
 /**
@@ -264,6 +279,9 @@ export function ReviewSession({
   // A pinned collection is a query scope of the same kind: the server pages
   // the queue of the collection's blocks.
   const pinnedScope = filter.pinned;
+  // The co-authorship filter is a query scope too: the server knows who
+  // wrote each translation and counts the queue under each filter.
+  const coAuthoredScope = filter.coauthored;
 
   // The queue comes from the server's pending-review pages — one indexed
   // query, not a blocks fetch per item (978 items once meant minutes of
@@ -276,12 +294,14 @@ export function ReviewSession({
     const seen = new Set<string>();
     let total = 0;
     let pinned: PinnedReviewScope | undefined;
+    let coAuthoredCounts: DeckCoAuthoredCounts | undefined;
     for (let offset = 0; offset < QUEUE_MAX_ENTRIES; offset += QUEUE_PAGE_SIZE) {
       const page = await api
         .getPendingReview(project.id, {
           locales: targetLocales,
           collectionId: collectionScope,
           pinned: pinnedScope,
+          coauthored: coAuthoredScope,
           limit: QUEUE_PAGE_SIZE,
           offset,
         })
@@ -289,6 +309,7 @@ export function ReviewSession({
       if (!page) break;
       total = page.total;
       pinned = page.pinned ?? pinned;
+      coAuthoredCounts = page.coauthored_counts ?? coAuthoredCounts;
       const pageEntries = page.entries ?? [];
       for (const e of pageEntries) {
         const key = `${e.item_name}::${e.block_id}::${e.locale}`;
@@ -342,8 +363,17 @@ export function ReviewSession({
         preReview: e.preReview,
       });
     }
-    return { entries, total: Math.max(total, entries.length), pinned };
-  }, [api, project.id, targetLocales, collectionScope, pinnedScope, failingScopes, itemMeta]);
+    return { entries, total: Math.max(total, entries.length), pinned, coAuthoredCounts };
+  }, [
+    api,
+    project.id,
+    targetLocales,
+    collectionScope,
+    pinnedScope,
+    coAuthoredScope,
+    failingScopes,
+    itemMeta,
+  ]);
 
   const {
     data,
@@ -362,6 +392,7 @@ export function ReviewSession({
       scopes.length,
       collectionScope ?? null,
       pinnedScope ?? null,
+      coAuthoredScope ?? null,
     ],
     queryFn: buildQueue,
     staleTime: 15_000,
@@ -782,7 +813,10 @@ export function ReviewSession({
           {pendingTotal} pending
         </span>
         <div className="flex-1" />
-        {!allClear && (
+        {/* The bulk pass takes the language and nothing else, so under the
+            co-authorship filter it would approve translations the reviewer
+            does not see. */}
+        {!allClear && !filter.coauthored && (
           <Button
             size="sm"
             variant="success"
@@ -868,10 +902,40 @@ export function ReviewSession({
               </span>
             </>
           )}
+          {data?.coAuthoredCounts && (
+            <>
+              <span className="ml-3 text-[11px] uppercase tracking-wide text-muted-foreground">
+                {t("Who wrote it")}
+              </span>
+              {coAuthoredFilters(data.coAuthoredCounts).map((af) => (
+                <button
+                  key={af.value}
+                  type="button"
+                  onClick={() =>
+                    setFilter((f) => ({
+                      ...f,
+                      coauthored: f.coauthored === af.value ? undefined : af.value,
+                    }))
+                  }
+                  aria-pressed={filter.coauthored === af.value}
+                  data-testid={`filter-coauthored-${af.value}`}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 text-xs transition-colors",
+                    filter.coauthored === af.value
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {af.label}
+                </button>
+              ))}
+            </>
+          )}
           {(filter.locale ||
             filter.verdict ||
             filter.itemId ||
             filter.pinned ||
+            filter.coauthored ||
             filter.collectionId !== undefined) && (
             <button
               type="button"

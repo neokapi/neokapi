@@ -424,3 +424,91 @@ func TestReviewDeck_RejectedTranslationWaitsForANewDraft(t *testing.T) {
 	}
 	assert.Equal(t, reviewdeck.DeckDesk, groupOf[ids["Hello"]], "a new draft after a rejection needs the desk")
 }
+
+// draftTarget writes a French draft with origin, as actor (empty for a run).
+func draftTarget(t *testing.T, s *Server, projID, blockID, actor, text string, origin model.Origin) {
+	t.Helper()
+	ctx := context.Background()
+	if actor != "" {
+		ctx = bstore.WithChangeContext(ctx, bstore.ChangeContext{Actor: actor})
+	}
+	sb, err := s.ContentStore.GetBlock(ctx, projID, "main", blockID)
+	require.NoError(t, err)
+	sb.Block.SetTargetText("fr", text)
+	sb.Block.StampTargetProvenance("fr", model.TargetStatusDraft, origin)
+	require.NoError(t, s.ContentStore.StoreBlocks(ctx, projID, "main", []*model.Block{sb.Block}))
+}
+
+// The deck narrows by co-authorship as the context deck does: to what an
+// agent or a tool drafted, or to those drafts the caller pushed, and counts
+// both over the other filters.
+func TestReviewDeck_FiltersByCoAuthorship(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{
+		pendingFrBlock("b1", "Hello", "Bonjour"),
+		pendingFrBlock("b2", "Bye", "Au revoir"),
+		pendingFrBlock("b3", "Thanks", "Merci"),
+		pendingFrBlock("b4", "Yes", "Oui"),
+	})
+	attributeTarget(t, s, projID, ids["Hello"], "fr", "u-reviewer", "Bonjour à tous")
+	draftTarget(t, s, projID, ids["Bye"], "u-reviewer", "Au revoir à tous", model.Origin{Kind: model.OriginAgent, Engine: "claude"})
+	draftTarget(t, s, projID, ids["Thanks"], "", "Merci beaucoup", model.Origin{Kind: model.OriginAI, Engine: "anthropic"})
+	attributeTarget(t, s, projID, ids["Yes"], "fr", "u-other", "Oui merci")
+
+	blocks := func(d reviewDeckResponse) []string {
+		var out []string
+		for _, c := range d.Cards {
+			out = append(out, c.BlockID)
+		}
+		return out
+	}
+
+	all := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}})
+	assert.Equal(t, deckCoAuthoredCounts{All: 4, Agent: 2, Mine: 1}, all.CoAuthoredCounts)
+	assert.Len(t, all.Cards, 4)
+
+	agent := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}, "coauthored": {"agent"}})
+	assert.ElementsMatch(t, []string{ids["Bye"], ids["Thanks"]}, blocks(agent))
+	assert.Equal(t, 2, agent.Counts.Waiting)
+	assert.Equal(t, deckCoAuthoredCounts{All: 4, Agent: 2, Mine: 1}, agent.CoAuthoredCounts, "the counts ignore the author filter")
+
+	mine := readDeck(t, s, wsID, projID, url.Values{"locale": {"fr"}, "coauthored": {"mine"}})
+	assert.Equal(t, []string{ids["Bye"]}, blocks(mine), "the caller's hand-written translation is not co-authored")
+
+	byID := map[string]contextDeckAuthor{}
+	for _, c := range all.Cards {
+		byID[c.BlockID] = c.Author
+	}
+	assert.Equal(t, contextDeckAuthor{Kind: "agent", Name: "claude", AgentAuthored: true, OnBehalfOf: "u-reviewer"}, byID[ids["Bye"]])
+	assert.Equal(t, contextDeckAuthor{Kind: "tool", Name: "anthropic", AgentAuthored: true}, byID[ids["Thanks"]])
+	assert.Equal(t, "person", byID[ids["Yes"]].Kind)
+	assert.False(t, byID[ids["Yes"]].AgentAuthored)
+
+	rec := deckCall(t, s, s.HandleGetReviewDeck, wsID, projID, "", "u-reviewer", testReviewer, nil, url.Values{"locale": {"fr"}, "coauthored": {"someone"}})
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+
+	// The review session's queue takes the same filter.
+	queue := func(author string) pendingReviewResponse {
+		rec := deckCall(t, s, s.HandleListPendingReview, wsID, projID, "", "u-reviewer", testReviewer, nil, url.Values{"locales": {"fr"}, "coauthored": {author}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return decodeJSON[pendingReviewResponse](t, rec)
+	}
+	entries := func(p pendingReviewResponse) []string {
+		var out []string
+		for _, e := range p.Entries {
+			out = append(out, e.BlockID)
+		}
+		return out
+	}
+	everything := queue("")
+	require.NotNil(t, everything.CoAuthoredCounts)
+	assert.Equal(t, deckCoAuthoredCounts{All: 4, Agent: 2, Mine: 1}, *everything.CoAuthoredCounts)
+	assert.Equal(t, 4, everything.Total)
+	agentQueue := queue("agent")
+	assert.ElementsMatch(t, []string{ids["Bye"], ids["Thanks"]}, entries(agentQueue))
+	assert.Equal(t, 2, agentQueue.Total)
+	assert.Equal(t, []string{ids["Bye"]}, entries(queue("mine")))
+	for _, e := range everything.Entries {
+		assert.Equal(t, byID[e.BlockID], e.Author, e.BlockID)
+	}
+}

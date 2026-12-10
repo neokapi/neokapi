@@ -328,6 +328,12 @@ export interface MockAdapter extends ApiAdapter {
       pre_review?: PreReviewInfo;
     }
   >;
+  /**
+   * The co-authorship filters each block's translations match (block id →
+   * filters), as the server derives them from who wrote the translation. A
+   * block absent from the map is a person's work and matches neither.
+   */
+  blockCoAuthored: Record<string, ("agent" | "mine")[]>;
 }
 
 // ---------------------------------------------------------------------------
@@ -663,6 +669,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     itemNames: {},
     itemCollections: {},
     blockEvidence: {},
+    blockCoAuthored: {},
     pendingReviewCalls,
 
     // --- Config ---------------------------------------------------------
@@ -928,11 +935,22 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
             }),
         )
         .filter((e) => opts?.collectionId === undefined || e.collection_id === opts.collectionId);
+      const matches = (id: string, a: "agent" | "mine") =>
+        (adapter.blockCoAuthored[id] ?? []).includes(a);
+      const coauthored_counts = {
+        all: entries.length,
+        agent: entries.filter((e) => matches(e.block_id, "agent")).length,
+        mine: entries.filter((e) => matches(e.block_id, "mine")).length,
+      };
+      const scoped = opts?.coauthored
+        ? entries.filter((e) => matches(e.block_id, opts.coauthored!))
+        : entries;
       const offset = opts?.offset ?? 0;
       const limit = opts?.limit ?? 200;
       return {
-        entries: entries.slice(offset, offset + limit),
-        total: entries.length,
+        entries: scoped.slice(offset, offset + limit),
+        total: scoped.length,
+        coauthored_counts,
         limit,
         offset,
       };

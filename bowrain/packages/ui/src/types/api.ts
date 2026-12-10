@@ -2,6 +2,7 @@
 import type { IOPort, Run, Anchor, ReviewContext as ReviewModel } from "@neokapi/contract-types";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
 import type { PinnedReviewScope } from "@neokapi/context-explorer";
+import type { ContextAuthor, DeckCoAuthoredCounts, CoAuthored } from "@neokapi/bowrain-client";
 export type { IOPort };
 
 /** User info from auth system */
@@ -1800,6 +1801,12 @@ export type {
   FeedScreen,
 } from "@neokapi/bowrain-client";
 
+/**
+ * Who wrote a translation and the review queue's co-authorship filter, in the
+ * shared API client's shapes, the ones the review deck uses.
+ */
+export type { ContextAuthor, DeckCoAuthoredCounts, CoAuthored } from "@neokapi/bowrain-client";
+
 /** Task type discriminator */
 export type TaskType =
   | "translate"
@@ -1852,6 +1859,12 @@ export interface PendingReviewEntry {
    * the agent judged. It decides nothing.
    */
   pre_review?: PreReviewInfo;
+  /**
+   * Who wrote the translation: the agent or tool that drafted it, with the
+   * member who pushed the draft as `on_behalf_of`, or the person who last
+   * wrote it.
+   */
+  author?: ContextAuthor;
 }
 
 /**
@@ -1907,6 +1920,8 @@ export type TermCompliance = "" | "not_governed" | "compliant" | "violation";
 export interface PendingReviewPage {
   entries: PendingReviewEntry[];
   total: number;
+  /** The queue's size under each co-authorship filter, over the page's other filters. */
+  coauthored_counts?: DeckCoAuthoredCounts;
   limit: number;
   offset: number;
   /** The pinned collection's block set, when the page was asked for one. */
@@ -1932,6 +1947,8 @@ export interface PendingReviewOptions {
   collectionId?: string;
   /** Narrow the queue to a pinned collection's blocks, by the collection's id. */
   pinned?: string;
+  /** Narrow the queue by co-authorship, as on the context deck. */
+  coauthored?: CoAuthored;
 }
 
 // ---------------------------------------------------------------------------

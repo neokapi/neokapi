@@ -1493,6 +1493,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 			args = append(args, k)
 		}
 	}
+	if q.CoAuthored != platstore.CoAuthoredAny {
+		scope += fmt.Sprintf(` AND COALESCE(json_extract(t.target_json, '$.origin.kind'), '') IN (?%s)`, strings.Repeat(",?", len(platstore.AgentOrigins)-1))
+		for _, k := range platstore.AgentOrigins {
+			args = append(args, k)
+		}
+	}
+	if q.CoAuthored == platstore.CoAuthoredMine {
+		scope += ` AND ? <> '' AND (SELECT h.author FROM block_history h
+			WHERE h.project_id = t.project_id AND h.stream = t.stream AND h.block_id = t.block_id AND h.locale = t.locale
+			  AND h.change_type IN ('target_added', 'target_modified') AND h.author <> ''
+			ORDER BY h.id DESC LIMIT 1) = ?`
+		args = append(args, q.Viewer, q.Viewer)
+	}
 
 	var total int
 	countQuery := fmt.Sprintf(skeleton, "count(*)", scope)

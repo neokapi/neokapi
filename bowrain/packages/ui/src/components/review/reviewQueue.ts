@@ -1,3 +1,4 @@
+import type { CoAuthored } from "@neokapi/bowrain-client";
 import type { BlockInfo, CheckIssue, PreReviewInfo, TermCompliance } from "../../types/api";
 import { getBlockStatus, getTargetText } from "../editor/blockStatus";
 
@@ -73,6 +74,13 @@ export interface ReviewQueueFilter {
    * content key, a pinned term as the blocks that use it.
    */
   pinned?: string;
+  /**
+   * The co-authorship the queue is narrowed to, as on the context deck: what
+   * an agent or a tool drafted, or those drafts the reviewer pushed. The
+   * server applies it (`GET …/pending-review?coauthored=`) and the entries do
+   * not carry it, so the pure model does not match it.
+   */
+  coauthored?: CoAuthored;
 }
 
 /**

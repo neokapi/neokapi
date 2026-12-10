@@ -1601,6 +1601,7 @@ export class RestApiAdapter implements ApiAdapter {
     // collection id — sets an empty value rather than dropping the parameter.
     if (opts?.collectionId !== undefined) q.set("collection", opts.collectionId);
     if (opts?.pinned) q.set("pinned", opts.pinned);
+    if (opts?.coauthored) q.set("coauthored", opts.coauthored);
     const raw = await this.fetchJSON<{
       entries: {
         block_id: string;
@@ -1611,8 +1612,11 @@ export class RestApiAdapter implements ApiAdapter {
         term_compliance?: TermCompliance;
         voice_score?: number;
         voice_bar?: number;
+        pre_review?: PendingReviewPage["entries"][number]["pre_review"];
+        author?: PendingReviewPage["entries"][number]["author"];
       }[];
       total: number;
+      coauthored_counts?: PendingReviewPage["coauthored_counts"];
       limit: number;
       offset: number;
       pinned?: PendingReviewPage["pinned"];

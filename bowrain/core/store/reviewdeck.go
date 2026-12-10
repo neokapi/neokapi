@@ -42,6 +42,10 @@ type ReviewDeckQuery struct {
 	// of the pages and counted as unclassified, so a caller classifies with
 	// Rule empty.
 	Rule string
+	// CoAuthored narrows the deck by co-authorship (CoAuthoredFilter);
+	// Viewer is the member CoAuthoredMine names.
+	CoAuthored CoAuthoredFilter
+	Viewer     string
 }
 
 // ReviewDeckHold is a hold on a deck's cards: outside the collections Open

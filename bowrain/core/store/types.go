@@ -255,9 +255,32 @@ type PendingReviewQuery struct {
 	// these: a block set, such as the blocks of a pinned collection. A
 	// caller with an empty set asks nothing of the store.
 	ContentKeys []string
-	Limit       int
-	Offset      int
+	// CoAuthored and Viewer narrow the queue by co-authorship, as they
+	// narrow ReviewDeckQuery.
+	CoAuthored CoAuthoredFilter
+	Viewer     string
+	Limit      int
+	Offset     int
 }
+
+// CoAuthoredFilter narrows a review queue by co-authorship, as the context
+// deck's ?coauthored= does: CoAuthoredAgent keeps the translations an agent
+// or a tool drafted (AgentOrigins), CoAuthoredMine those of them the viewer
+// directed, which is to say pushed: the last attributed write names the
+// viewer. CoAuthoredAny keeps every translation.
+type CoAuthoredFilter string
+
+const (
+	CoAuthoredAny   CoAuthoredFilter = ""
+	CoAuthoredAgent CoAuthoredFilter = "agent"
+	CoAuthoredMine  CoAuthoredFilter = "mine"
+)
+
+// AgentOrigins are the translation origins (model.Origin.Kind) an agent or a
+// tool wrote: an agent working for a person, a model, machine translation and
+// a model's refinement. A translation recycled from content memory repeats
+// what a person established, and is not among them.
+var AgentOrigins = []string{"agent", "ai", "mt", "llm-refined"}
 
 // Version represents a named snapshot of project state.
 type Version struct {
