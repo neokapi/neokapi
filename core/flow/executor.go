@@ -147,42 +147,18 @@ func (e *DefaultExecutor) Execute(ctx context.Context, f *Flow, items []*Item) e
 		maxConc = runtime.NumCPU()
 	}
 
-	// Single-item or sequential: use the simple path.
-	if maxConc == 1 || len(items) <= 1 {
-		for _, item := range items {
-			parts, err := e.processItemCollect(ctx, f, item)
-			if err != nil {
-				return fmt.Errorf("processing %s: %w", item.Input.URI, err)
-			}
-			if err := e.feedCollectors(ctx, item, parts); err != nil {
-				return fmt.Errorf("collector error for %s: %w", item.Input.URI, err)
-			}
+	_, err := runDocuments(ctx, len(items), maxConc, e.config.FailFast, func(ctx context.Context, i int) error {
+		item := items[i]
+		parts, err := e.processItemCollect(ctx, f, item)
+		if err != nil {
+			return fmt.Errorf("processing %s: %w", item.Input.URI, err)
+		}
+		if err := e.feedCollectors(ctx, item, parts); err != nil {
+			return fmt.Errorf("collector error for %s: %w", item.Input.URI, err)
 		}
 		return nil
-	}
-
-	// Parallel execution with bounded concurrency.
-	g, ctx := errgroup.WithContext(ctx)
-	g.SetLimit(maxConc) // Go blocks until a slot frees
-
-	for _, item := range items {
-		if e.config.FailFast {
-			// Check context before submitting to fail fast.
-			select {
-			case <-ctx.Done():
-				return g.Wait()
-			default:
-			}
-		}
-		g.Go(func() error {
-			parts, err := e.processItemCollect(ctx, f, item)
-			if err != nil {
-				return fmt.Errorf("processing %s: %w", item.Input.URI, err)
-			}
-			return e.feedCollectors(ctx, item, parts)
-		})
-	}
-	return g.Wait()
+	})
+	return err
 }
 
 // processItemCollect processes a single Item through the tool chain
