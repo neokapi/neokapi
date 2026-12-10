@@ -261,6 +261,9 @@ type contextDeckCounts struct {
 	Proposed int            `json:"proposed"`
 	Agent    int            `json:"agent"`
 	Person   int            `json:"person"`
+	// Mine counts the cards an agent or a tool co-authored for the reader:
+	// work the reader directed.
+	Mine int `json:"mine"`
 }
 
 func countDeck(cards []contextDeckCard) contextDeckCounts {
@@ -279,8 +282,33 @@ func countDeck(cards []contextDeckCard) contextDeckCounts {
 		} else {
 			out.Person++
 		}
+		if c.selfReview {
+			out.Mine++
+		}
 	}
 	return out
+}
+
+// Values of the deck's ?coauthored= filter.
+const (
+	// deckCoAuthoredAgent keeps the cards an agent or a tool co-authored.
+	deckCoAuthoredAgent = "agent"
+	// deckCoAuthoredMine keeps those of them the reader directed.
+	deckCoAuthoredMine = "mine"
+)
+
+// coAuthoredFilter narrows cards to those the ?coauthored= value names. It
+// reports false for a value that names neither.
+func coAuthoredFilter(cards []contextDeckCard, value string) ([]contextDeckCard, bool) {
+	switch value {
+	case "":
+		return cards, true
+	case deckCoAuthoredAgent:
+		return slices.DeleteFunc(cards, func(c contextDeckCard) bool { return !c.Author.AgentAuthored }), true
+	case deckCoAuthoredMine:
+		return slices.DeleteFunc(cards, func(c contextDeckCard) bool { return !c.selfReview }), true
+	}
+	return nil, false
 }
 
 // deckReviewer is who reads the deck: their id and name, what they may do in
@@ -392,17 +420,18 @@ func (s *Server) memberAuthor(ctx context.Context, userID string, names map[stri
 // them only to a reader who holds need where the card reaches.
 func (card *contextDeckCard) judge(rv deckReviewer, need platauth.Permission, reaches, bound, suggests bool) {
 	author := card.Author.judged()
+	coAuthored, directedBy := card.Author.coAuthorship()
 	// Under block, agent or tool work whose directing member no record
 	// names has nobody who answers for it. That holds for a scan the server
 	// started on its own too: nobody can keep its candidates on its behalf.
 	// A scan a member requested is directed by that member (scanWork).
-	undirected := author.AgentAuthored && len(author.directedBy) == 0 && !rv.solo
-	card.selfReview = author.AgentAuthored && rv.userID != "" && slices.Contains(author.directedBy, rv.userID)
+	undirected := coAuthored && len(directedBy) == 0 && !rv.solo
+	card.selfReview = coAuthored && rv.userID != "" && slices.Contains(directedBy, rv.userID)
 	switch {
 	case undirected && rv.sod == platauth.SoDBlock:
 		// No keep basis: the check fails closed (keep_refused
 		// unknown_author).
-	case author.AgentAuthored:
+	case coAuthored:
 		card.Basis = contextop.BasisAgentAuthored
 	case author.userID != "" && author.userID == rv.userID,
 		author.userID == "" && author.Name != "" && author.Name == rv.name:

@@ -6,6 +6,7 @@
 // put off, the summary says what the session moved. Leaving the screen or
 // backgrounding the app ends the session and releases its cards.
 import type {
+  CoAuthored,
   ContextCard as Card,
   ContextDecision,
   ContextSession,
@@ -22,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { useCSSVariable } from "uniwind";
 
 import { ActionBar } from "../../../components/ActionBar";
+import { CoAuthoredToggle } from "../../../components/CoAuthoredToggle";
 import { ContextCard } from "../../../components/ContextCard";
 import { SinceCard, Summary } from "../../../components/ContextSession";
 import { OriginSheet } from "../../../components/OriginSheet";
@@ -73,6 +75,10 @@ export default function ContextSessionScreen() {
   const [later, setLater] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [originOf, setOriginOf] = useState<Card | null>(null);
+  // Who wrote the cards a session deals: the server narrows the deal.
+  const [coauthored, setCoAuthored] = useState<CoAuthored | undefined>(undefined);
+  const coauthoredRef = useRef(coauthored);
+  coauthoredRef.current = coauthored;
   const drag = useSharedValue(0);
   const swipeRef = useRef<SwipeCardHandle>(null);
 
@@ -95,7 +101,9 @@ export default function ContextSessionScreen() {
     setLater([]);
     setNotice(null);
     try {
-      const session = await client.startContextSession(ws, project);
+      const session = await client.startContextSession(ws, project, {
+        coauthored: coauthoredRef.current,
+      });
       if (session.cards.length > 0) live.current = session.session.id;
       else void client.endContextSession(ws, project, session.session.id).catch(() => {});
       setShowSince(sinceHasNews(session.since));
@@ -267,6 +275,20 @@ export default function ContextSessionScreen() {
           headerShadowVisible: false,
         }}
       />
+      {phase.kind === "session" || phase.kind === "starting" ? (
+        <View className="px-5 pt-2">
+          <CoAuthoredToggle
+            value={coauthored}
+            onChange={(next) => {
+              void Haptics.selectionAsync();
+              setCoAuthored(next);
+              coauthoredRef.current = next;
+              void start();
+            }}
+          />
+        </View>
+      ) : null}
+
       {session && total > 0 ? (
         <View className="gap-2 px-5 pt-2 pb-1">
           <Text testID="context-progress" className="text-foreground text-sm font-semibold">
@@ -354,7 +376,7 @@ export default function ContextSessionScreen() {
             </SwipeCard>
           </View>
         ) : (
-          <Empty heldByOthers={session?.held_by_others ?? 0} />
+          <Empty heldByOthers={session?.held_by_others ?? 0} coauthored={coauthored} />
         )}
       </View>
 
@@ -464,7 +486,13 @@ function TranslationEdit({
 }
 
 /** A session that dealt nothing: no card waits, or other people's sessions hold them. */
-function Empty({ heldByOthers }: { heldByOthers: number }) {
+function Empty({
+  heldByOthers,
+  coauthored,
+}: {
+  heldByOthers: number;
+  coauthored: CoAuthored | undefined;
+}) {
   const { t } = useTranslation();
   const [approve] = useCSSVariable(["--color-approve"]);
   return (
@@ -476,7 +504,11 @@ function Empty({ heldByOthers }: { heldByOthers: number }) {
       <Text className="text-muted-foreground text-center text-base">
         {heldByOthers > 0
           ? t("context.inSession.heldByOthers", { count: heldByOthers })
-          : t("context.doneEmpty")}
+          : coauthored === "agent"
+            ? t("coauthored.emptyAgent")
+            : coauthored === "mine"
+              ? t("coauthored.emptyMine")
+              : t("context.doneEmpty")}
       </Text>
     </View>
   );

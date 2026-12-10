@@ -107,6 +107,7 @@ const deck: ContextDeck = {
     proposed: 0,
     agent: 1,
     person: 1,
+    mine: 0,
   },
   cards: [rule, note],
 };

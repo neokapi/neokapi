@@ -1508,6 +1508,14 @@
       "localeLine": "{{would}} would go stale · {{already}} already stale"
     }
   },
+  "coauthored": {
+    "label": "Who wrote it",
+    "all": "All",
+    "agent": "Co-authored",
+    "mine": "Mine",
+    "emptyAgent": "No card an agent co-authored waits for review.",
+    "emptyMine": "No card waits from an agent you directed."
+  },
   "reading": {
     "label": "Show",
     "translation": "Translation",

@@ -191,7 +191,9 @@ func (s *Server) deckRequest(c *echo.Context) (deckSource, deckReviewer, error) 
 // HandleContextDeck answers GET /:ws/:id/context/deck: the project's context
 // items no attestation covers at their current revision, as cards in deck
 // order, with their counts by kind. ?mode=pending is the one mode; ?kind=
-// narrows to one card kind; ?cursor= and ?limit= page it.
+// narrows to one card kind; ?coauthored=agent narrows to the cards an agent
+// or a tool co-authored, and ?coauthored=mine to those the reader directed;
+// ?cursor= and ?limit= page it.
 func (s *Server) HandleContextDeck(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -216,6 +218,10 @@ func (s *Server) HandleContextDeck(c *echo.Context) error {
 	out := contextDeckResponse{Mode: deckModePending, Bound: src.key != "", Counts: countDeck(cards)}
 	if kind := c.QueryParam("kind"); kind != "" {
 		cards = slices.DeleteFunc(cards, func(card contextDeckCard) bool { return card.Kind != kind })
+	}
+	cards, ok := coAuthoredFilter(cards, c.QueryParam("coauthored"))
+	if !ok {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", c.QueryParam("coauthored"))})
 	}
 	limit, _ := strconv.Atoi(c.QueryParam("limit"))
 	if limit <= 0 {

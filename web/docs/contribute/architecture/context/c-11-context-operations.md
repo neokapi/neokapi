@@ -532,7 +532,14 @@ attribution and filtering. What keeps a member's keep of their own
 co-authored work visible is the audit log: every such keep, under every
 policy, is recorded as a `context.self_review` event naming the member, the
 item and its revision, the basis and the policy it was made under
-(`Server.recordSelfReview`). A warn policy records no violation for it. Under block, agent work that no record
+(`Server.recordSelfReview`). A warn policy records no violation for it.
+
+An agent a file's git history names, through a Co-Authored-By trailer for
+example, was directed by the member who pushed the import, as an agent a
+person ran or a token a member issued is. The deck and a review session
+narrow to co-authored work with `?coauthored=agent`, and to the part of it
+the reader directed with `?coauthored=mine`. The server applies the filter,
+and the deck counts both. Under block, agent work that no record
 links to a member has no keep basis. A person's own hand-written work is
 refused under every policy unless they are the workspace's only member.
 
@@ -542,7 +549,8 @@ and the same member pushed both. A write from before imports named their
 operation is credited to the member stamped on it. The git history a later
 record of the same file by the same member carries (an import record that
 `Attributes` the file, written once by `kapi store import` for an unchanged
-file) is shown on the card and decides nothing. Any
+file) is shown on the card: an agent it names co-authored the item, directed
+by that member. Any
 other operation under the mark takes no effect and suggests nothing, and
 every governed operation, the settling included, takes effect only through
 its judgement. No push may write under the server's writer name, and a store

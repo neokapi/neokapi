@@ -68,6 +68,7 @@ import type {
   BlockInfo,
   CallerPermissions,
   ContextCard,
+  CoAuthored,
   ContextCardKind,
   ContextDeck,
   ContextOriginPage,
@@ -246,7 +247,7 @@ export interface BowrainClient {
   contextDeck(
     workspace: string,
     project: string,
-    opts?: { limit?: number; cursor?: string; kind?: ContextCardKind },
+    opts?: { limit?: number; cursor?: string; kind?: ContextCardKind; coauthored?: CoAuthored },
   ): Promise<ContextDeck>;
   /** One page of the items the bulk operation `op` brought into a project, reviewed or not. */
   contextOrigin(
@@ -279,8 +280,13 @@ export interface BowrainClient {
    * Start a context session: up to ten cards from the project's one queue,
    * widest reach first, held for the caller until the session ends or sits
    * idle for half an hour. A session the caller had running ends first.
+   * `coauthored` deals only the cards it names, as on the deck.
    */
-  startContextSession(workspace: string, project: string): Promise<ContextSession>;
+  startContextSession(
+    workspace: string,
+    project: string,
+    opts?: { coauthored?: CoAuthored },
+  ): Promise<ContextSession>;
   /** End a context session, release the cards it still holds, and read what it did. */
   endContextSession(
     workspace: string,
@@ -736,11 +742,15 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
 
     async contextDeck(ws, pid, o = {}) {
       const deck = await get<ContextDeck>(
-        `${ROUTES.contextDeck(ws, pid)}${query({ mode: "pending", limit: o.limit, cursor: o.cursor, kind: o.kind })}`,
+        `${ROUTES.contextDeck(ws, pid)}${query({ mode: "pending", limit: o.limit, cursor: o.cursor, kind: o.kind, coauthored: o.coauthored })}`,
       );
       return {
         ...deck,
-        counts: { ...deck.counts, proposed: deck.counts?.proposed ?? 0 },
+        counts: {
+          ...deck.counts,
+          proposed: deck.counts?.proposed ?? 0,
+          mine: deck.counts?.mine ?? 0,
+        },
         cards: (deck.cards ?? []).map(contextCard),
         next_cursor: deck.next_cursor || undefined,
       };
@@ -777,8 +787,13 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       );
     },
 
-    async startContextSession(ws, pid) {
-      const r = await send(ROUTES.contextSessions(ws, pid), { method: "POST" });
+    async startContextSession(ws, pid, o = {}) {
+      const r = await send(
+        `${ROUTES.contextSessions(ws, pid)}${query({ coauthored: o.coauthored })}`,
+        {
+          method: "POST",
+        },
+      );
       const body = r.body as ContextSession;
       return {
         ...body,

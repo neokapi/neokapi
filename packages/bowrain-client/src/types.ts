@@ -323,10 +323,18 @@ export interface ContextDeck {
     proposed: number;
     agent: number;
     person: number;
+    /** Cards an agent or a tool co-authored for the reader: work they directed. */
+    mine: number;
   };
   cards: ContextCard[];
   next_cursor?: string;
 }
+
+/**
+ * Narrows a deck or a session to the cards an agent or a tool co-authored
+ * (`agent`), or to those of them the reader directed (`mine`).
+ */
+export type CoAuthored = "agent" | "mine";
 
 /**
  * A context card as a session deals it: the deck's card, the channels its

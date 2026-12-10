@@ -5,7 +5,6 @@ import type { Run } from "@neokapi/kapi-format";
 
 import {
   approveSet,
-  correctionLanded,
   createBowrainClient,
   feedQueryString,
   diffRuns,
@@ -553,6 +552,29 @@ describe("client", () => {
     expect(result.outcome).toBe("attested");
     expect(calls[1]?.url).toBe("http://server/api/v1/ws/p/context/deck/decide");
     expect(calls[1]?.init?.method).toBe("POST");
+  });
+
+  it("asks the server for co-authored cards, on the deck and in a session", async () => {
+    const calls: string[] = [];
+    const client = createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (input: RequestInfo | URL) => {
+        const url = String(input);
+        calls.push(url);
+        const body = url.includes("/sessions")
+          ? { session: { id: "s1" }, bound: true, cards: [] }
+          : { mode: "pending", bound: true, counts: { total: 0, by_kind: {} }, cards: [] };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as typeof fetch,
+    });
+    const deck = await client.contextDeck("ws", "p", { coauthored: "mine" });
+    expect(calls[0]).toBe("http://server/api/v1/ws/p/context/deck?mode=pending&coauthored=mine");
+    expect(deck.counts.mine).toBe(0);
+    await client.startContextSession("ws", "p", { coauthored: "agent" });
+    expect(calls[1]).toBe("http://server/api/v1/ws/p/context/sessions?coauthored=agent");
+    await client.startContextSession("ws", "p");
+    expect(calls[2]).toBe("http://server/api/v1/ws/p/context/sessions");
   });
 
   it("maps a candidate term's reach and fills what an older server leaves out", async () => {
