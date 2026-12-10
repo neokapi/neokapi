@@ -49,10 +49,12 @@ func TestFaceParity_StatusReportsCanonicalLocales(t *testing.T) {
 	require.NoError(t, cmd.Flags().Set("project", p.Recipe))
 	require.NoError(t, cmd.Flags().Set("json", "true"))
 
-	var buf capturingWriter
+	// stdout is the result; stderr carries the progress line a run slower
+	// than ProgressDelay writes, so the JSON is read from stdout alone.
+	var buf, errBuf capturingWriter
 	cmd.SetOut(&buf)
-	cmd.SetErr(&buf)
-	require.NoError(t, a.RunStatus(cmd, nil))
+	cmd.SetErr(&errBuf)
+	require.NoError(t, a.RunStatus(cmd, nil), "stderr: %s", errBuf.Bytes())
 
 	var out host.StatusOutput
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &out))
