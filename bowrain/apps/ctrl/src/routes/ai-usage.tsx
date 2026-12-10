@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Card,
@@ -23,11 +24,19 @@ import {
 } from "../components/AIUsageCharts";
 import type { AIUsageSearch } from "./index";
 
-const RANGES: { value: AIUsageRange; label: string }[] = [
-  { value: "24h", label: "Last 24 hours" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-];
+const RANGES: AIUsageRange[] = ["24h", "7d", "30d"];
+
+// Called at render, so the active UI language applies.
+function rangeName(range: AIUsageRange): string {
+  switch (range) {
+    case "24h":
+      return t("Last 24 hours");
+    case "7d":
+      return t("Last 7 days");
+    case "30d":
+      return t("Last 30 days");
+  }
+}
 const ALL = "all";
 
 export function AIUsageRoute() {
@@ -53,10 +62,10 @@ export function AIUsageRoute() {
 
   const totals = data?.totals;
   const stats = [
-    { label: "Tokens", value: totals?.total_tokens },
-    { label: "Prompt tokens", value: totals?.prompt_tokens },
-    { label: "Output tokens", value: totals?.output_tokens },
-    { label: "Calls", value: totals?.calls },
+    { name: t("Tokens"), value: totals?.total_tokens },
+    { name: t("Prompt tokens"), value: totals?.prompt_tokens },
+    { name: t("Output tokens"), value: totals?.output_tokens },
+    { name: t("Calls"), value: totals?.calls },
   ];
 
   return (
@@ -68,8 +77,8 @@ export function AIUsageRoute() {
           </SelectTrigger>
           <SelectContent>
             {RANGES.map((r) => (
-              <SelectItem key={r.value} value={r.value}>
-                {r.label}
+              <SelectItem key={r} value={r}>
+                {rangeName(r)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -98,8 +107,8 @@ export function AIUsageRoute() {
 
       <dl className="grid grid-cols-2 gap-4 md:grid-cols-4" data-slot="ai-usage-totals">
         {stats.map((s) => (
-          <div key={s.label} className="space-y-1 rounded-lg border p-4">
-            <dt className="text-sm text-muted-foreground">{s.label}</dt>
+          <div key={s.name} className="space-y-1 rounded-lg border p-4">
+            <dt className="text-sm text-muted-foreground">{s.name}</dt>
             <dd className="text-2xl font-semibold tabular-nums">
               {isLoading || s.value === undefined ? "–" : formatTokens(s.value)}
             </dd>
