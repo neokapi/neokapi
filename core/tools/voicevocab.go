@@ -338,6 +338,22 @@ func violations(occurrences []terms.Occurrence) []terms.Occurrence {
 	return out
 }
 
+// StoreFindingsIn reports the forbidden, retired and competitor terms of the
+// terms store in locale that text uses. It asks the store alone, in that
+// language: the word rules a voice file or a tool carries are written for the
+// source language and take no part. A check holding words written in another
+// language to that language's terms calls it with the words' language.
+func StoreFindingsIn(ctx context.Context, store terms.Terminology, text string, runs []model.Run, locale model.LocaleID) ([]coreprofile.VoiceFinding, error) {
+	if store == nil || locale == "" || strings.TrimSpace(text) == "" {
+		return nil, nil
+	}
+	occurrences, err := terms.Locate(ctx, terms.LocateRequest{Text: text, Runs: runs, Store: store, Locale: locale})
+	if err != nil {
+		return nil, err
+	}
+	return findingsFor(violations(occurrences), text, runs), nil
+}
+
 // findingsFor presents located occurrences as findings.
 //
 // The mapping is profile.HitsToFindings, the one every word-rule surface
