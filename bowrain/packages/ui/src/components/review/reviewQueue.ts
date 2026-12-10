@@ -1,4 +1,10 @@
-import type { BlockInfo, CheckIssue, PreReviewInfo, TermCompliance } from "../../types/api";
+import type {
+  ApprovePassingRequest,
+  BlockInfo,
+  CheckIssue,
+  PreReviewInfo,
+  TermCompliance,
+} from "../../types/api";
 import { getBlockStatus, getTargetText } from "../editor/blockStatus";
 
 /**
@@ -408,6 +414,72 @@ export function queueCounts(entries: readonly ReviewEntry[]): ReviewQueueCounts 
  */
 export function passingCount(entries: readonly ReviewEntry[]): number {
   return entries.reduce((n, e) => (isEntryPassing(e) ? n + 1 : n), 0);
+}
+
+/** The part of a bulk approve-passing request a queue filter decides. */
+export type ApprovePassingScope = Pick<
+  ApprovePassingRequest,
+  "locales" | "item" | "collection" | "pinned" | "coauthored"
+>;
+
+/**
+ * How "Approve all passing" honours each filter of the queue, so the pass
+ * approves only translations the reviewer can see. The type is mapped over
+ * every filter field, so a filter added to ReviewQueueFilter does not compile
+ * until it says here how the pass is held to it.
+ *
+ * A filter the server can apply is sent with the request. The verdict filter
+ * is not: the pass approves only passing translations, so under "passing" it
+ * narrows nothing, and under any other verdict no visible entry passes and the
+ * button is disabled (approvePassingCount).
+ */
+const APPROVE_PASSING_SCOPE: {
+  [K in keyof Required<ReviewQueueFilter>]: (
+    value: NonNullable<ReviewQueueFilter[K]>,
+    entries: readonly ReviewEntry[],
+  ) => ApprovePassingScope;
+} = {
+  itemId: (itemId, entries) => ({
+    // The server names an item by its name; the queue keys it by id.
+    item: entries.find((e) => e.itemId === itemId)?.itemName ?? itemId,
+  }),
+  locale: (locale) => ({ locales: [locale] }),
+  verdict: () => ({}),
+  collectionId: (collection) => ({ collection }),
+  pinned: (pinned) => ({ pinned }),
+  coauthored: (coauthored) => ({ coauthored }),
+};
+
+/**
+ * The request scope of an "Approve all passing" pass under filter: every
+ * filter that is set, as the server applies it.
+ */
+export function approvePassingScope(
+  filter: ReviewQueueFilter,
+  entries: readonly ReviewEntry[],
+): ApprovePassingScope {
+  let scope: ApprovePassingScope = {};
+  for (const key of Object.keys(APPROVE_PASSING_SCOPE) as (keyof ReviewQueueFilter)[]) {
+    const value = filter[key];
+    if (value === undefined) continue;
+    const toScope = APPROVE_PASSING_SCOPE[key] as (
+      v: typeof value,
+      e: readonly ReviewEntry[],
+    ) => ApprovePassingScope;
+    scope = { ...scope, ...toScope(value, entries) };
+  }
+  return scope;
+}
+
+/**
+ * How many translations "Approve all passing" takes under filter: the passing
+ * entries the reviewer can see.
+ */
+export function approvePassingCount(
+  filter: ReviewQueueFilter,
+  entries: readonly ReviewEntry[],
+): number {
+  return passingCount(filterEntries(entries, filter));
 }
 
 /**

@@ -22,8 +22,8 @@ import (
 // "main"), and an empty Locales approves across every target language the caller
 // may review.
 //
-// Collection, Pinned and CoAuthored narrow the pass as the same scopes narrow
-// the review queue the person read, and a translation outside them stays
+// Item, Collection, Pinned and CoAuthored narrow the pass as the same scopes
+// narrow the review queue the person read, and a translation outside them stays
 // pending, so the pass never approves outside what the person saw.
 type ApprovePassingRequest struct {
 	Stream  string   `json:"stream,omitempty"`
@@ -35,6 +35,9 @@ type ApprovePassingRequest struct {
 	// Pinned narrows the pass to a pinned collection's blocks, by the
 	// collection's id, as the queue's ?pinned= does.
 	Pinned string `json:"pinned,omitempty"`
+	// Item narrows the pass to the blocks of one item, by its name, as the
+	// review session's item filter narrows the queue it shows.
+	Item string `json:"item,omitempty"`
 	// CoAuthored narrows the pass as it narrows the review queue the person
 	// read (?coauthored=): "agent" takes only the translations an agent or an
 	// AI model wrote, "mine" only those of them the caller pushed. The pass
@@ -83,7 +86,7 @@ type ApprovePassingResponse struct {
 // does one the caller wrote under a separation-of-duties policy that blocks
 // self-approval.
 //
-// POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"], "collection"?: "c-docs", "pinned"?: "<id>", "coauthored"?: "agent" | "mine" }
+// POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"], "collection"?: "c-docs", "pinned"?: "<id>", "item"?: "app.json", "coauthored"?: "agent" | "mine" }
 func (s *Server) HandleApprovePassing(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermReview); err != nil {
 		return err
@@ -113,7 +116,7 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", req.CoAuthored)})
 	}
 
-	scope := approveScope{collection: req.Collection, coAuthored: req.CoAuthored}
+	scope := approveScope{collection: req.Collection, item: req.Item, coAuthored: req.CoAuthored}
 	if req.Pinned != "" {
 		pin, handled, err := s.pinnedScopeByID(c, strings.TrimSpace(req.Pinned))
 		if handled || err != nil {
@@ -138,6 +141,8 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 type approveScope struct {
 	// collection keeps the items of one collection; "" the items in none.
 	collection *string
+	// item keeps the blocks of the item of this name; "" takes every item.
+	item string
 	// contentKeys keeps the blocks of a pinned collection by content key.
 	// Nil takes every block.
 	contentKeys map[string]bool
@@ -268,7 +273,8 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				if sb == nil || sb.Block == nil || !sb.Block.Translatable || skipItems[sb.ItemName] {
 					continue
 				}
-				inScope := (scope.collection == nil || inCollection[sb.ItemName]) &&
+				inScope := (scope.item == "" || sb.ItemName == scope.item) &&
+					(scope.collection == nil || inCollection[sb.ItemName]) &&
 					(scope.contentKeys == nil || scope.contentKeys[sb.ContentHash])
 				for _, loc := range locales {
 					if !targetPendingReview(sb.Block, loc) {

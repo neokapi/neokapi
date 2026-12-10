@@ -13,10 +13,10 @@ import (
 	"github.com/neokapi/neokapi/core/pinned"
 )
 
-// The bulk pass takes the collection and the pinned collection the person
-// reviewed under, as the review queue does, and approves nothing outside
-// them: every other passing translation stays pending.
-func TestApprovePassing_HonoursTheCollectionAndPinnedScopes(t *testing.T) {
+// The bulk pass takes the item, the collection and the pinned collection the
+// person reviewed under, as the review queue does, and approves nothing
+// outside them: every other passing translation stays pending.
+func TestApprovePassing_HonoursTheItemCollectionAndPinnedScopes(t *testing.T) {
 	s, token := newTestServer(t)
 	ctx := t.Context()
 	p := pinnedProject(t, s)
@@ -38,6 +38,9 @@ func TestApprovePassing_HonoursTheCollectionAndPinnedScopes(t *testing.T) {
 		[]*model.Block{draft("g1", "Open the guide", "Åpne veiledningen"), draft("g2", "Read on", "Les videre")}))
 	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, p.ID, "main", "app.txt",
 		[]*model.Block{draft("a1", "Save", "Lagre"), draft("a2", "Cancel", "Avbryt"), draft("a3", "Delete", "Slett")}))
+	require.NoError(t, s.ContentStore.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "notes.txt", Format: "txt", ItemType: "file"}))
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, p.ID, "main", "notes.txt",
+		[]*model.Block{draft("n1", "A note", "Et notat")}))
 
 	byText := map[string]*model.Block{}
 	keys := map[string]string{}
@@ -74,32 +77,41 @@ func TestApprovePassing_HonoursTheCollectionAndPinnedScopes(t *testing.T) {
 
 	rec = memoryReq(t, s, http.MethodPost, base+"/review/approve-passing", token, `{"pinned":"missing"}`)
 	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	for _, text := range []string{"Open the guide", "Read on", "Save", "Cancel", "Delete"} {
+	for _, text := range []string{"Open the guide", "Read on", "Save", "Cancel", "Delete", "A note"} {
 		assert.False(t, approved(text), "a refused pass approves nothing: %s", text)
 	}
 
 	// Under the pinned collection, its one block goes and nothing else.
 	res := approve(`{"pinned":"` + col.ID + `"}`)
 	assert.Equal(t, 1, res.Approved, "%+v", res)
-	assert.Equal(t, 4, res.RemainingPending, "the passing translations outside the pin stay pending")
+	assert.Equal(t, 5, res.RemainingPending, "the passing translations outside the pin stay pending")
 	assert.True(t, approved("Save"))
-	for _, text := range []string{"Open the guide", "Read on", "Cancel", "Delete"} {
+	for _, text := range []string{"Open the guide", "Read on", "Cancel", "Delete", "A note"} {
 		assert.False(t, approved(text), text)
 	}
 
-	// Under the Docs collection, its items' blocks go and the app's stay.
+	// Under the Docs collection, its item's blocks go and the others stay.
 	res = approve(`{"collection":"c-docs"}`)
 	assert.Equal(t, 2, res.Approved, "%+v", res)
-	assert.Equal(t, 2, res.RemainingPending)
+	assert.Equal(t, 3, res.RemainingPending)
 	assert.True(t, approved("Open the guide"))
 	assert.True(t, approved("Read on"))
-	assert.False(t, approved("Cancel"))
-	assert.False(t, approved("Delete"))
+	for _, text := range []string{"Cancel", "Delete", "A note"} {
+		assert.False(t, approved(text), text)
+	}
+
+	// Under one item, its blocks go and the other item's stay, though both
+	// sit in no collection.
+	res = approve(`{"item":"app.txt"}`)
+	assert.Equal(t, 2, res.Approved, "%+v", res)
+	assert.Equal(t, 1, res.RemainingPending)
+	assert.True(t, approved("Cancel"))
+	assert.True(t, approved("Delete"))
+	assert.False(t, approved("A note"))
 
 	// The ungrouped bucket is a scope of its own: the items in no collection.
 	res = approve(`{"collection":""}`)
-	assert.Equal(t, 2, res.Approved, "%+v", res)
+	assert.Equal(t, 1, res.Approved, "%+v", res)
 	assert.Equal(t, 0, res.RemainingPending)
-	assert.True(t, approved("Cancel"))
-	assert.True(t, approved("Delete"))
+	assert.True(t, approved("A note"))
 }
