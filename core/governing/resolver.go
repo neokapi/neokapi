@@ -96,3 +96,42 @@ func (r Resolver) At(ctx context.Context, point project.GovernancePoint, locale 
 	out.ProfileID, out.ProfileVersion, out.Fingerprint, out.Shadowed = Fingerprint(out.Voice, out.Rules, extra, rc, locale)
 	return out, nil
 }
+
+// Placements resolves the governance of a document's own point and of each
+// point its content item's selectors place blocks at (project.BlockPlacements),
+// for a language: the voice, the term rules and the constraint at each, which
+// profile.PlacedAt combines for a block. A document whose item places nothing
+// has no placements, and its blocks are governed as At answers. A checkout
+// resolves the same points from its stores, so a hosted venue holding the same
+// operations stamps and judges a placed block as the checkout does.
+func (r Resolver) Placements(ctx context.Context, point project.GovernancePoint, locale string) (own coreprofile.Governance, placements []coreprofile.Placement, err error) {
+	governance := func(at project.GovernancePoint, marker string) (coreprofile.Governance, error) {
+		gc, err := r.At(ctx, at, locale, nil)
+		if err != nil {
+			return coreprofile.Governance{}, err
+		}
+		return coreprofile.Governance{Profile: gc.Voice, TermRules: gc.Rules, Constraints: gc.Governance.Constraints, Point: marker}, nil
+	}
+	if own, err = governance(point, ""); err != nil {
+		return coreprofile.Governance{}, nil, err
+	}
+	for _, place := range r.Project.BlockPlacements(point) {
+		g, err := governance(place.At(point), place.Channel)
+		if err != nil {
+			return coreprofile.Governance{}, nil, err
+		}
+		placements = append(placements, coreprofile.Placement{Rules: place.Rules, Governance: g})
+	}
+	return own, placements, nil
+}
+
+// Stamps is the stamp of each block of a document for a language: the
+// governance the block is drafted and judged under (profile.PlacedAt), over
+// the placements Placements resolves.
+func (r Resolver) Stamps(ctx context.Context, point project.GovernancePoint, locale string) (*coreprofile.PlacedStamps, error) {
+	own, placements, err := r.Placements(ctx, point, locale)
+	if err != nil {
+		return nil, err
+	}
+	return coreprofile.NewPlacedStamps(own, placements, locale), nil
+}

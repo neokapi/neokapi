@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -207,7 +208,7 @@ func TestOrchestrator_RejectionRedraftsOnce(t *testing.T) {
 	}
 	require.NotNil(t, sb)
 	ledger := &reviewLedger{srv: s, ds: cs, projectID: p.ID, stream: "main",
-		decider: "reviewer@example.com", governing: map[[2]string]string{}}
+		decider: "reviewer@example.com", governing: map[[2]string]*coreprofile.PlacedStamps{}}
 	prev := s.unitDecisionFor(ctx, p.ID, "main", sb, fr)
 	ledger.write(ctx, []venue.UnitDecision{unitDecisionFor(
 		sb, fr, model.TargetStatusDraft, false, ledger.decider, "fp-now", prev)})
