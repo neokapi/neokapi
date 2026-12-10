@@ -93,7 +93,7 @@ EOF
 runs:
   using: composite
   steps:
-    - uses: voidzero-dev/setup-vp@v1.22.0
+    - uses: voidzero-dev/setup-vp@v1.22.1
       with:
         version: "$setup_vp"
         node-version: "26"
@@ -103,7 +103,7 @@ EOF
 jobs:
   build:
     steps:
-      - uses: voidzero-dev/setup-vp@v1.22.0
+      - uses: voidzero-dev/setup-vp@v1.22.1
         with:
           version: "$setup_vp"
 EOF

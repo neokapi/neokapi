@@ -68,7 +68,7 @@ jobs:
           # ignore file hid on this run.
           TRIVY_SHOW_SUPPRESSED: "true"
         with:
-          version: v0.76.2
+          version: v0.77.0
           image-ref: ${{ matrix.image }}
           severity: CRITICAL,HIGH
           exit-code: 1

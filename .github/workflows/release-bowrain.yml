@@ -769,7 +769,7 @@ jobs:
         env:
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
-          version: v0.76.2
+          version: v0.77.0
           image-ref: ghcr.io/neokapi/${{ matrix.image }}:${{ needs.setup.outputs.version }}
           severity: CRITICAL,HIGH
           format: json
@@ -784,7 +784,7 @@ jobs:
         env:
           TRIVY_PLATFORM: ${{ matrix.platform }}
         with:
-          version: v0.76.2
+          version: v0.77.0
           image-ref: ghcr.io/neokapi/${{ matrix.image }}:${{ needs.setup.outputs.version }}
           format: cyclonedx
           output: records/${{ matrix.image }}-${{ matrix.arch }}.cdx.json

@@ -379,7 +379,7 @@ jobs:
           set -euo pipefail
           VERSION="${REF_NAME#v}"
           export VERSION   # nfpm reads ${VERSION} from the environment
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.1
           gopath_bin="$(go env GOPATH)/bin"
           export PATH="$PATH:$gopath_bin"
           mkdir -p packaging/.stage
