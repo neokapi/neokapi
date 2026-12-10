@@ -34,6 +34,7 @@ func RunRemoteConformance(t *testing.T, newRemote RemoteFactory) {
 		{"describes itself", remoteDescribesItself},
 		{"an empty remote holds nothing", emptyRemoteHoldsNothing},
 		{"objects read back and list by directory", objectsReadBack},
+		{"several objects read together, in name order", objectsReadTogether},
 		{"an object is created once", objectIsCreatedOnce},
 		{"a name outside the layout is refused", nameOutsideLayoutIsRefused},
 		{"another handle sees what one wrote", anotherHandleSees},
@@ -132,6 +133,47 @@ func objectsReadBack(t *testing.T, open func(t *testing.T) workspace.Remote) {
 	got, err = r.Get(ctx, blobName)
 	require.NoError(t, err)
 	assert.Equal(t, blob, got)
+}
+
+// objectsReadTogether reads several objects through workspace.GetEach, in one
+// round trip when the remote reads several (workspace.RemoteReader).
+func objectsReadTogether(t *testing.T, open func(t *testing.T) workspace.Remote) {
+	r := openRemote(t, open)
+	ctx := t.Context()
+	var objs []workspace.Object
+	var names []string
+	for n := 6; n >= 1; n-- {
+		name := segmentNamed(fmt.Sprintf("w%d", n), n)
+		objs = append(objs, workspace.Object{Name: name, Data: segmentData(n, strconv.Itoa(n))})
+		names = append(names, name)
+	}
+	require.NoError(t, r.Put(ctx, objs...))
+
+	var got []string
+	require.NoError(t, workspace.GetEach(ctx, r, names, func(name string, data []byte) error {
+		got = append(got, name)
+		for _, o := range objs {
+			if o.Name == name {
+				assert.Equal(t, o.Data, data, "%s reads back its bytes", name)
+			}
+		}
+		return nil
+	}))
+	assert.Equal(t, []string{
+		segmentNamed("w1", 1), segmentNamed("w2", 2), segmentNamed("w3", 3),
+		segmentNamed("w4", 4), segmentNamed("w5", 5), segmentNamed("w6", 6),
+	}, got, "every object, in name order")
+
+	missing := segmentNamed("w3", 30)
+	got = nil
+	err := workspace.GetEach(ctx, r, append(names, missing), func(name string, _ []byte) error {
+		got = append(got, name)
+		return nil
+	})
+	require.ErrorIs(t, err, workspace.ErrNoObject, "a name the remote does not hold")
+	assert.Contains(t, err.Error(), missing)
+	assert.Equal(t, []string{segmentNamed("w1", 1), segmentNamed("w2", 2), segmentNamed("w3", 3)}, got,
+		"the objects before the missing one are handed over")
 }
 
 func objectIsCreatedOnce(t *testing.T, open func(t *testing.T) workspace.Remote) {

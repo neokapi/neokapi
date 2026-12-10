@@ -75,7 +75,7 @@ func (s *PostgresStore) StreamContextObjects(ctx context.Context, projectID stri
 }
 
 // streamContextObjects reads the named objects in one query and hands each to
-// fn as its row arrives.
+// fn as its row arrives, in name order.
 func streamContextObjects(ctx context.Context, q Runner, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
 	for _, name := range names {
 		if err := storeutil.CheckContextObjectName(name); err != nil {
@@ -83,7 +83,7 @@ func streamContextObjects(ctx context.Context, q Runner, projectID string, names
 		}
 	}
 	rows, err := q.QueryContext(ctx,
-		`SELECT name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = $1 AND name = ANY($2)`,
+		`SELECT name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = $1 AND name = ANY($2) ORDER BY name`,
 		projectID, names)
 	if err != nil {
 		return fmt.Errorf("read context objects: %w", err)

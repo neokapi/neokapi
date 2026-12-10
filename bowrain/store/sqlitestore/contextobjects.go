@@ -95,9 +95,10 @@ func (s *SQLiteStore) StreamContextObjects(ctx context.Context, projectID string
 const streamContextObjectsBatch = 500
 
 // streamContextObjects reads the named objects, one query per
-// streamContextObjectsBatch names, and hands each to fn as its row arrives.
+// streamContextObjectsBatch names, and hands each to fn as its row arrives,
+// in name order.
 func streamContextObjects(ctx context.Context, q queryer, projectID string, names []string, fn func(*platstore.ContextObject) error) error {
-	for batch := range slices.Chunk(names, streamContextObjectsBatch) {
+	for batch := range slices.Chunk(slices.Sorted(slices.Values(names)), streamContextObjectsBatch) {
 		if err := streamContextObjectBatch(ctx, q, projectID, batch, fn); err != nil {
 			return err
 		}
@@ -117,7 +118,7 @@ func streamContextObjectBatch(ctx context.Context, q queryer, projectID string, 
 		args = append(args, name)
 	}
 	rows, err := q.QueryContext(ctx,
-		`SELECT name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = ? AND name IN (`+strings.Join(marks, ", ")+`)`,
+		`SELECT name, data, sha256, pushed_by, pushed_tool, pushed_token, pushed_claim, pushed_server, pushed_at FROM context_objects WHERE project_id = ? AND name IN (`+strings.Join(marks, ", ")+`) ORDER BY name`,
 		args...)
 	if err != nil {
 		return fmt.Errorf("read context objects: %w", err)
