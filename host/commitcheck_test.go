@@ -19,8 +19,8 @@ import (
 	"github.com/neokapi/neokapi/core/tool"
 )
 
-// commitVoice is the project's own voice. Its failing pattern prohibits
-// "simply"; the word rules it carries move into the project's terms when the
+// commitVoice is the project's own voice. Its failing pattern prohibits the
+// adverb its regex names; the word rules it carries move into the project's terms when the
 // context is read, "utilize" failing and "login" advisory. The required pattern
 // holds over a whole document, and reports.
 const commitVoice = `name: Commit Voice
@@ -210,6 +210,12 @@ func (f commitFixture) paragraph(t *testing.T, source, fr string) *model.Block {
 // person, and returns the change as the service hands it to the commit check.
 func edit(t *testing.T, b *model.Block, edition, text string) change.EditionChange {
 	t.Helper()
+	return editIn(t, b, "docs/guide.md", edition, text)
+}
+
+// editIn is edit for a block of the document doc.
+func editIn(t *testing.T, b *model.Block, doc, edition, text string) change.EditionChange {
+	t.Helper()
 	key, err := model.ParseEditionKey(edition)
 	require.NoError(t, err)
 	before, had := b.Edition(key)
@@ -219,7 +225,7 @@ func edit(t *testing.T, b *model.Block, edition, text string) change.EditionChan
 		rev = model.EditionRevision(b, key)
 		beforeRuns = slices.Clone(before.Runs)
 	}
-	ref := change.Ref{Doc: "docs/guide.md", Block: blockKey(b), Edition: key}
+	ref := change.Ref{Doc: doc, Block: blockKey(b), Edition: key}
 	res := change.ApplyBlock(b, []change.Op{{
 		Kind: change.KindSetContent, At: ref, IfMatch: rev,
 		Body: &change.SetContent{Text: &text},

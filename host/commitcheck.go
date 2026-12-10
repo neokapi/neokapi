@@ -115,7 +115,7 @@ func (c *commitCheck) Check(ctx context.Context, changes []change.EditionChange)
 		}
 	}
 
-	fingerprint, err := c.fingerprint(ctx, in, res, passes)
+	fingerprint, err := c.fingerprint(ctx, in, res, passes, changes)
 	if err != nil {
 		return nil, "", err
 	}
@@ -432,19 +432,20 @@ func commitFinding(d check.Diagnostic, at change.Ref) change.Finding {
 }
 
 // fingerprint is the governance fingerprint of the editions the passes
-// checked. Each pass sits at one point, its document's, in one language, and
-// the governance there has the fingerprint the staleness gate recomputes for
-// that document and language (contextFingerprints): the voice guide and the
-// term rules in force. The voice is read from the store the editions were
-// checked under.
+// checked. Each pass sits at its document's point, in one language. The
+// governance there has the fingerprint the staleness gate recomputes for that
+// document and language (contextFingerprints): the voice guide and the term
+// rules in force, with the voice read from the store the editions were
+// checked under. A block that a selector places at another point was checked
+// under the governance there, and adds the fingerprint the gate recomputes for
+// that block (contextFingerprints.forBlock).
 //
-// A change set whose passes share one fingerprint has it. One whose passes
-// sit under several, such as a source edit beside its translation or edits to
-// documents at two points, has tool.OverlayConfigFingerprint over the distinct
-// fingerprints in sorted order, which a reader of the record recomputes from
-// the documents and languages of its transitions. Ungoverned editions add
-// nothing, and a change set none of whose editions are governed has none.
-func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *checkResolution, passes []*commitPass) (string, error) {
+// A change set under one fingerprint has it. One under several, such as a
+// source edit beside its translation or blocks at two points, has
+// tool.OverlayConfigFingerprint over the distinct fingerprints in sorted
+// order. A reader of the record recomputes it from the documents, blocks and
+// languages of its transitions. Ungoverned editions add nothing.
+func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *checkResolution, passes []*commitPass, changes []change.EditionChange) (string, error) {
 	if in.proj == nil {
 		return "", nil
 	}
@@ -464,8 +465,34 @@ func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *ch
 	if res.vocab != nil {
 		paths = &res.vocab.paths
 	}
+	add := func(fp string) {
+		if fp != "" && !slices.Contains(fps, fp) {
+			fps = append(fps, fp)
+		}
+	}
 	for _, p := range passes {
 		point := c.app.governancePointIn(paths, in.root, p.file)
+		placed, err := current.blockPlacements(ctx, point, string(p.locale))
+		if err != nil {
+			return "", err
+		}
+		if len(placed.placements) > 0 {
+			// Each block sits at the point its content item's selectors
+			// place it at, or at the document's.
+			for _, i := range p.changes {
+				var g governingContext
+				if b := changes[i].Block; b != nil {
+					g, err = current.forBlock(ctx, point, string(p.locale), b)
+				} else {
+					g, err = current.at(ctx, point, string(p.locale))
+				}
+				if err != nil {
+					return "", err
+				}
+				add(g.fingerprint)
+			}
+			continue
+		}
 		rc, err := c.app.ResolveGovernanceAtPoint(c.cmd, in.proj, point)
 		if err != nil {
 			return "", err
@@ -480,9 +507,7 @@ func (c *commitCheck) fingerprint(ctx context.Context, in commitProject, res *ch
 			fp = g.fingerprint
 			resolved[key] = fp
 		}
-		if fp != "" && !slices.Contains(fps, fp) {
-			fps = append(fps, fp)
-		}
+		add(fp)
 	}
 	switch len(fps) {
 	case 0:

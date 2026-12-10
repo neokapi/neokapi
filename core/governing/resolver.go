@@ -127,7 +127,7 @@ func (r Resolver) Placements(ctx context.Context, point project.GovernancePoint,
 
 // Stamps is the stamp of each block of a document for a language: the
 // governance the block is drafted and judged under (profile.PlacedAt), over
-// the placements Placements resolves.
+// the placements that Placements resolves.
 func (r Resolver) Stamps(ctx context.Context, point project.GovernancePoint, locale string) (*coreprofile.PlacedStamps, error) {
 	own, placements, err := r.Placements(ctx, point, locale)
 	if err != nil {

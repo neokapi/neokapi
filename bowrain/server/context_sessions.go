@@ -307,9 +307,9 @@ func (s *Server) HandleStartContextSession(c *echo.Context) error {
 }
 
 // countMissingReach gives each card that carries no reach of its own the
-// reach recorded for it (ContextReachStore), and counts, for the cards with no
-// recorded reach or whose words changed since, the source blocks that hold
-// one of the card's words: up to contextSessionReachBudget of them in deck
+// reach recorded for it (ContextReachStore). A card with no recorded reach, or
+// whose words changed since, gets a count of the source blocks that hold one
+// of its words. Up to contextSessionReachBudget cards are counted in deck
 // order, in one aggregate query over the stream (ContentStore.CountBlocksEach).
 // What it counts it records, so the next start reads it. A candidate term
 // carries the reach its scan counted and is not counted again. A failed count
