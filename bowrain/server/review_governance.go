@@ -199,12 +199,11 @@ func (s *Server) newReviewLedger(ctx context.Context, c *echo.Context, projectID
 // same approval in kapi records.
 //
 // Otherwise it is resolved through jobs.TranslateBinding, the binding the
-// editor translate and the worker's jobs read. Best-effort throughout: no
-// voice and no terminology yields the empty fingerprint, which reads as an
-// ad-hoc decision rather than failing the review.
+// editor translate and the worker's jobs read. No voice and no terms yield
+// the empty fingerprint, which reads as an ad-hoc decision and never fails the
+// review.
 //
-// Each item's points are resolved once per (item, locale) for the life of the
-// ledger.
+// The ledger resolves each item's points once per locale.
 func (l *reviewLedger) governingFingerprint(ctx context.Context, sb *venue.StoredBlock, locale string) string {
 	if l == nil || sb == nil || sb.ItemName == "" || locale == "" || !l.resolveScope(ctx) {
 		return ""

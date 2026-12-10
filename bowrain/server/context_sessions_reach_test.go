@@ -118,8 +118,8 @@ func assertCountBlocksEach(t *testing.T, cs platstore.ContentStore, pid string) 
 	assert.Positive(t, got[0], "the fixture uses the word")
 }
 
-// reachProject is a project whose deck holds cards cards with no reach of
-// their own, served over a store that counts its block queries.
+// reachProject is a project whose deck holds the given number of cards with
+// no reach of their own, served over a store that counts its block queries.
 func reachProject(t *testing.T, cards int) (*blockQueryCounter, *Server, string, func() contextSessionResponse, *testTermStore) {
 	t.Helper()
 	sessionClock(t, time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC))
