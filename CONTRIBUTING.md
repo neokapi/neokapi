@@ -10,8 +10,12 @@ neokapi is a multi-module Go monorepo coordinated by a `go.work` file at the
 root, plus a pnpm workspace for the frontend packages. The framework
 (`core/`, `memory/`, `terms/`, `providers/`) stays platform-agnostic; the
 `bowrain/` platform attaches through the extension and plugin-registry
-mechanisms rather than direct imports. See [`CLAUDE.md`](CLAUDE.md) for the
-module map.
+mechanisms. Put reusable processing code in the framework. Put project and
+workspace operations shared by the CLI and desktop app in `host/`. A CLI
+command in `cli/` parses flags, calls the host operation and presents its
+result. The desktop app can call the same operation without linking Cobra.
+See the [module map](web/docs/contribute/architecture/foundations/f-01-framework-and-modules.md)
+for the dependency direction and the checks that enforce it.
 
 ## Prerequisites
 
@@ -84,6 +88,12 @@ Internal application services in `host/`, `cli/` and `bowrain/` may use a config
 struct (`New(Config)`) when constructors and callers evolve together in the
 repository.
 
+Write exported Go comments for the caller. Document who closes a returned
+resource, how long a borrowed value stays valid, and what can have changed when
+an operation returns an error. In an implementation, explain the constraint
+behind a surprising choice. A regression test can carry the example that
+would break if the constraint were removed.
+
 ## Pull requests
 
 - Keep changes focused; one logical change per PR.
@@ -98,6 +108,7 @@ repository.
 ## Licensing of contributions
 
 The framework, CLI, and shared frontend are licensed under Apache-2.0; the
-`bowrain/` platform is licensed under AGPL-3.0. By contributing, you agree that
+`bowrain/` platform is licensed under AGPL-3.0. The separately shipped
+[`bowrain/plugin/` client](bowrain/plugin/LICENSE) is Apache-2.0. By contributing, you agree that
 your contributions are licensed under the license that governs the part of the
 tree you are changing.
