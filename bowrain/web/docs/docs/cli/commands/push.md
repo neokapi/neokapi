@@ -113,8 +113,11 @@ record of its changes: the source a run made it from, and who wrote it.
   through an agent working for you) counts as yours for separation of duties.
   When the workspace policy blocks approving your own work, the server rejects
   your approval of it, in the same push or a later one.
-- A translation that a run produced, or that `kapi pull` or `kapi merge`
-  brought in, has no recorded author.
+- Any other translation your push brings in that the server did not hold
+  before, such as one a run on your machine produced or one `kapi merge`
+  brought in, also counts as yours: you answer for what you push. A
+  translation the server already holds keeps the attribution it has, so
+  pushing work you pulled from a colleague does not make it yours.
 
 Each translation's record is sent once, and again when it changes.
 

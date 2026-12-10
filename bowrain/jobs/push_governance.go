@@ -608,15 +608,23 @@ func (g *pushGovernor) rowFor(b *model.Block) string {
 // allow puts one (block, locale) pair to the gate. It counts the refusal for
 // the report; countRefusal is false when the caller counts it itself. A
 // translation somebody wrote by hand on their checkout is judged as theirs.
-func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind string, countRefusal bool) (bool, string) {
+//
+// newRevision says the verdict judges a revision of the translation the venue
+// did not hold before this push. Unless somebody is recorded writing that
+// revision by hand, it is the pusher's to answer for (RecordDirector).
+func (g *pushGovernor) allow(blockID string, at unitVariantRef, locale, kind string, countRefusal, newRevision bool) (bool, string) {
 	if g.viaToken {
 		// A token reviews nothing: a person reviews with their own sign-in.
 		g.refuseForToken(at, locale, kind)
 		return false, venue.RefusedTokenApproval
 	}
 	key := gateKey(blockID, at.item, at.unit)
-	if author := g.writers[at]; author != "" {
+	switch author := g.writers[at]; {
+	case author != "":
 		g.gate.WrittenBy(key, locale, author)
+	case newRevision:
+		// Whatever the push declared about how it was written.
+		g.gate.WrittenBy(key, locale, g.actor)
 	}
 	err := g.gate.Allow(key, locale)
 	if err == nil {
@@ -778,7 +786,7 @@ func (g *pushGovernor) vetTargets(staged []stagedGroup) {
 					continue
 				}
 				at := unitVariantRef{item: group.ItemName, unit: convergence.BlockKey(b), variant: variantText(key)}
-				allowed, reason := g.allow(blockID, at, locale, venue.VerdictApproval, true)
+				allowed, reason := g.allow(blockID, at, locale, venue.VerdictApproval, true, g.bringsNewRevision(blockID, locale))
 				if allowed {
 					g.noteAccepted(blockID, group.ItemName, b.Name, locale, prior, status)
 					continue
@@ -908,7 +916,7 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 			continue
 		}
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
-		allowed, reason := g.allow(blockID, ref, locale, kind, false)
+		allowed, reason := g.allow(blockID, ref, locale, kind, false, g.judgesNewRevision(blockID, locale, d.Revision))
 		if !allowed {
 			refuse(reason)
 			continue
@@ -1004,6 +1012,25 @@ func (g *pushGovernor) indexPushedTargets(staged []stagedGroup) {
 			}
 		}
 	}
+}
+
+// bringsNewRevision reports whether the push writes a revision of the target
+// the venue does not hold now.
+func (g *pushGovernor) bringsNewRevision(blockID, locale string) bool {
+	ref := platstore.TargetRef{BlockID: blockID, Locale: locale}
+	pushed, ok := g.pushedRevision[ref]
+	return ok && pushed != g.priorRevision[ref]
+}
+
+// judgesNewRevision reports whether a decision judges a revision of the
+// target the venue did not hold before this push: one the push writes, or
+// one the venue never stored. A decision that names no revision judges the
+// one the push writes.
+func (g *pushGovernor) judgesNewRevision(blockID, locale, revision string) bool {
+	if revision == "" {
+		return g.bringsNewRevision(blockID, locale)
+	}
+	return revision != g.priorRevision[platstore.TargetRef{BlockID: blockID, Locale: locale}]
 }
 
 // currentTargetRevision is the revision of the translation the venue holds for

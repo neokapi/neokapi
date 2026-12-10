@@ -138,9 +138,9 @@ func coAuthoredScope(scope string, args []any, coAuthored, directedBy string) (s
 		scope += coAuthoredOrigin
 	case platstore.CoAuthoredMine:
 		args = append(args, directedBy)
-		scope += coAuthoredOrigin + fmt.Sprintf(` AND (SELECT h.author FROM block_history h
+		scope += coAuthoredOrigin + fmt.Sprintf(` AND (SELECT COALESCE(NULLIF(h.author, ''), h.directed_by) FROM block_history h
 			WHERE h.project_id = b.project_id AND h.stream = $2 AND h.block_id = b.id AND h.locale = t.locale
-			  AND h.change_type IN `+targetContentChangeTypes+` AND h.author <> ''
+			  AND h.change_type IN `+targetContentChangeTypes+` AND (h.author <> '' OR h.directed_by <> '')
 			ORDER BY h.id DESC LIMIT 1) = $%d`, len(args))
 	}
 	return scope, args

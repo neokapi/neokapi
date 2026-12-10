@@ -12,39 +12,17 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// The edition writes a push carries beside its decisions.
+// The edition writes a push carries beside its decisions (venue.EditionWrite)
+// say how each translation came to be. The venue keeps three facts from them:
 //
-// A project keeps how each translation came to be in its block history: the
-// source a run made it from, and who wrote it. A push sends the last write of
-// each translation (venue.EditionWrite), and the venue keeps the facts it
-// grades by where it keeps the same facts about its own drafts:
+//   - the basis, on the edition it holds and on this push's block history
+//     row, so a checkout's run is graded stale as the venue's own drafts are.
+//     A write that names no source clears it;
+//   - the draft mark, for a tool's translation from a recorded source;
+//   - the author of a translation written by hand, in edition_writers and on
+//     this push's block history row.
 //
-//   - the basis, on the translation the venue holds (model.Edition.Derived,
-//     target_json.derived) and on the block history row this push wrote for
-//     it: where a draft of the venue's own records it, so a translation a run
-//     on the checkout made is graded stale against the source the same way
-//     (TallyDecisionBasis). A write that names no source for a translation
-//     it replaced (an edit by hand, or one made outside kapi) clears the
-//     basis the translation recorded. A decision's basis is the decision's,
-//     on its ledger row, and a write never touches it; the ledger holds
-//     decisions and draft marks and no record that carries a basis alone.
-//   - the draft mark, for a translation a tool made from a recorded source, on
-//     a unit the ledger holds a row for, so the venue's own runs count the
-//     unit as drafted against that source.
-//   - the author of a translation the pusher wrote by hand: in
-//     edition_writers, whether or not the venue holds the translation, which
-//     separation of duties reads when an approval of it arrives in a later
-//     push (EditionWriters); and on the block history row this push wrote for
-//     a translation the venue holds, which the venue's own review surfaces
-//     read (LastTargetAuthors).
-//
-// A write about another translation than the one the venue holds describes
-// nothing the venue has, and leaves its basis and draft mark alone.
-//
-// The venue's view of an item is read once per item for all its writes: the
-// blocks, the translations and the draft marks, each in one query, so a push
-// that carries the writes of a whole pass costs a few queries per item rather
-// than several per write.
+// A write about another translation than the one held changes nothing.
 
 // writeLookupChunk bounds the units one lookup names, well inside the
 // statement's parameter limit.
@@ -59,6 +37,24 @@ func (a pushApply) RecordEditionWrites(ctx context.Context, projectID, stream, a
 		return 0, err
 	}
 	return recordEditionWritesTx(ctx, a.tx, projectID, stream, author, a.correlation, writes)
+}
+
+// RecordDirector implements platstore.PushApplier.
+func (a pushApply) RecordDirector(ctx context.Context, projectID, stream, member string) (int, error) {
+	if member == "" {
+		return 0, nil
+	}
+	res, err := a.tx.ExecContext(ctx,
+		`UPDATE block_history SET directed_by=$1
+		 WHERE project_id=$2 AND stream=$3 AND correlation_id=$4
+		   AND change_type IN `+targetContentChangeTypes+`
+		   AND author='' AND directed_by=''`,
+		member, projectID, storeutil.DefaultStream(stream), a.correlation)
+	if err != nil {
+		return 0, fmt.Errorf("name the member the push brought translations in for: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
 // recordEditionWritesTx records writes on tx. correlation names the block
@@ -349,11 +345,10 @@ func (r *writeRecorder) markDrafts(ctx context.Context, item string, drafts []dr
 }
 
 // writers keeps who wrote each of the item's translations by hand
-// (edition_writers) and returns, for each write by hand, its author: the
-// pusher, or for a revision an earlier push recorded, that push's author, so
-// a checkout that pulled a colleague's record and sends it again is not
-// taken for its author. A write of another revision by anybody else ends the
-// earlier author's row.
+// (edition_writers) and returns the author of each write by hand. That is the
+// pusher, or for a revision an earlier push recorded, that push's author: a
+// checkout that sends a colleague's record again is not its author. A write
+// of another revision by anybody else ends the earlier author's row.
 func (r *writeRecorder) writers(ctx context.Context, item string, writes []venue.EditionWrite) (map[unitVariant]string, error) {
 	rows, err := r.tx.QueryContext(ctx,
 		`SELECT unit, variant, revision, author FROM edition_writers

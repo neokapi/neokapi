@@ -2359,4 +2359,18 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     78,
+		Description: "the block history names the member a push brought a translation in for",
+		SQL: `
+			-- The member whose push brought in a translation revision the
+			-- venue held no row for, whatever the push declared about how it
+			-- was written: a tool's or an agent's work they directed, a merge
+			-- they made, or wording they sent with no record of its writer.
+			-- Separation of duties judges the member as answering for it
+			-- (LastTargetAuthors). author stays the person who wrote it by
+			-- hand. Empty on every row written before this version.
+			ALTER TABLE block_history ADD COLUMN IF NOT EXISTS directed_by TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }

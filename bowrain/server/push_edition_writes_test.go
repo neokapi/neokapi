@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -166,10 +167,13 @@ func TestSyncPush_GradesALocalRunsTranslationsAgainstTheirSource(t *testing.T) {
 }
 
 // Separation of duties holds a reviewer to the translations they wrote, by
-// whichever surface they wrote them. A push says, beside the approvals it
-// carries, which translations the pusher wrote by hand; an approval of one of
-// those is not accepted under a workspace policy that blocks it, and an
-// approval of a translation a run produced is.
+// whichever surface they wrote them, and to the ones they brought in. A push
+// says, beside the approvals it carries, which translations the pusher wrote
+// by hand. A revision the venue never held is the pusher's to answer for
+// whatever the push declares, so under a workspace policy that blocks it an
+// approval of a translation the pusher's own run produced is not accepted
+// either: what a push says about how a translation was written is the
+// client's declaration.
 func TestSyncPush_RefusesAnApprovalOfTheTranslationThePusherWrote(t *testing.T) {
 	srv, token := newTestServer(t)
 	pid := createProject(t, srv, token)
@@ -218,12 +222,13 @@ func TestSyncPush_RefusesAnApprovalOfTheTranslationThePusherWrote(t *testing.T) 
 	}
 	assert.Equal(t, venue.RefusedSeparationOfDuties, refused["greeting"], "the pusher wrote it in kapi apply")
 	assert.Equal(t, venue.RefusedSeparationOfDuties, refused["u-title"], "the pusher wrote it in Kapi Desktop")
-	assert.NotContains(t, refused, "farewell", "a run produced it")
+	assert.Equal(t, venue.RefusedSeparationOfDuties, refused["farewell"],
+		"the pusher's run produced it, and the venue never held it, so the pusher answers for it")
 
 	records := nbLedger(t, srv, pid)
 	assert.Empty(t, records["greeting"].ReviewState)
 	assert.Empty(t, records["u-title"].ReviewState)
-	assert.Equal(t, venue.ReviewStateApproved, records["farewell"].ReviewState)
+	assert.Empty(t, records["farewell"].ReviewState)
 }
 
 // bilingualXLIFF is a bilingual document whose translations carry inline codes:
@@ -353,4 +358,60 @@ func TestSyncPush_RefusesAnApprovalOfAHandWrittenTranslationInALaterPush(t *test
 	}
 	assert.Equal(t, venue.RefusedSeparationOfDuties, refused["greeting"], "the pusher wrote it by hand one push earlier")
 	assert.Empty(t, nbLedger(t, srv, pid)["greeting"].ReviewState)
+}
+
+// A translation revision a member's push brings in is that member's to answer
+// for, however the push says it was written: a tool's run on their checkout,
+// or no record of its writer at all. Under a blocking policy the member may
+// not be its only approval on the server either; another member may approve
+// it.
+func TestSyncPush_ANewRevisionIsThePushersToAnswerFor(t *testing.T) {
+	tests := []struct {
+		name   string
+		writes []venue.EditionWrite
+	}{
+		{"a tool's write", []venue.EditionWrite{{
+			ItemName: "locales/en.json", Unit: "greeting", Variant: "nb", Revision: textRevision("nb", "Hei, verden"),
+			Writer: venue.WriterTool, Origin: "flow:up",
+		}}},
+		{"no record of its writer", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv, token := newTestServer(t)
+			pid := createProject(t, srv, token)
+			ts := httptest.NewServer(srv.GetEcho())
+			defer ts.Close()
+			require.NoError(t, srv.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDBlock))
+			client := apiclient.NewProjectBearerClient(ts.URL, pid, token)
+
+			blocks := catalog(map[string]string{"greeting": "Hello world"})
+			blocks["locales/en.json"][0].SetTargetText("nb", "Hei, verden")
+			var opts []apiclient.PushOption
+			if tt.writes != nil {
+				opts = append(opts, apiclient.CarryEditionWrites(tt.writes))
+			}
+			_, err := client.Push(t.Context(), blocks, catalogItems, nil, nil, opts...)
+			require.NoError(t, err)
+			drainWithAuthority(t, srv)
+
+			stored, err := srv.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "locales/en.json"})
+			require.NoError(t, err)
+			require.Len(t, stored, 1)
+			bid := stored[0].ID
+			authors, err := srv.ContentStore.(platstore.TargetAuthorStore).
+				LastTargetAuthors(t.Context(), pid, "main", []string{bid}, []string{"nb"})
+			require.NoError(t, err)
+			require.Equal(t, "test-user", authors[platstore.TargetRef{BlockID: bid, Locale: "nb"}],
+				"the pusher answers for the revision their push brought in")
+
+			body := `{"target_locale":"nb","reviewed":true,"item_name":"locales/en.json"}`
+			rec := callReviewBlockGoverned(t, srv, "test-ws", pid, bid, body, testReviewer, "test-user")
+			require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), sodRefusal)
+
+			rec = callReviewBlockGoverned(t, srv, "test-ws", pid, bid, body, testReviewer, "u-other")
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		})
+	}
 }

@@ -32,11 +32,11 @@ func (s *SQLiteStore) LastTargetAuthors(ctx context.Context, projectID, stream s
 		args = append(args, l)
 	}
 
-	query := `SELECT block_id, locale, author FROM block_history WHERE id IN (
+	query := `SELECT block_id, locale, COALESCE(NULLIF(author, ''), directed_by) FROM block_history WHERE id IN (
 			SELECT MAX(id) FROM block_history
 			WHERE project_id = ? AND stream = ?
 			  AND change_type IN ('target_added', 'target_modified')
-			  AND author <> ''
+			  AND (author <> '' OR directed_by <> '')
 			  AND block_id IN (` + qmarks(len(blockIDs)) + `)
 			  AND locale IN (` + qmarks(len(locales)) + `)
 			GROUP BY block_id, locale)`

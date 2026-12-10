@@ -314,6 +314,11 @@
       "identity": "bd93ddaf5facf05402550f653c4464a8",
       "names": ["the reach of a project's context items"]
     },
+    "55": {
+      "description": "the block history names the member a push brought a translation in for",
+      "identity": "87d983d520b4aa8c71db7e7e3249295a",
+      "names": ["the block history names the member a push brought a translation in for"]
+    },
     "6": {
       "description": "convergence run loop-observability columns (stall_reason, stage, activity)",
       "identity": "bd4d529a53d9684a37f615b6158ca7c0",
@@ -602,6 +607,11 @@
       "description": "the reach of a project's context items",
       "identity": "3987f146c99950888538048c31b28124",
       "names": ["the reach of a project's context items"]
+    },
+    "78": {
+      "description": "the block history names the member a push brought a translation in for",
+      "identity": "0345d64277641482d0a2ebf78863399f",
+      "names": ["the block history names the member a push brought a translation in for"]
     }
   },
   "tb_schema_migrations": {

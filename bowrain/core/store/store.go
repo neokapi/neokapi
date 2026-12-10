@@ -286,6 +286,14 @@ type PushApplier interface {
 	// the block history row this push wrote for it. It returns how many writes
 	// it recorded.
 	RecordEditionWrites(ctx context.Context, projectID, stream, author string, writes []venue.EditionWrite) (int, error)
+	// RecordDirector names member as answering for every translation this
+	// push brought in that no person is recorded writing by hand: the block
+	// history rows the push wrote for a new translation revision. A revision
+	// the venue already held writes no row, so it keeps the attribution it
+	// has. Separation of duties then judges member as its author
+	// (TargetAuthorStore), whatever the push declared about how it was
+	// written. It returns how many rows it named.
+	RecordDirector(ctx context.Context, projectID, stream, member string) (int, error)
 	GetItem(ctx context.Context, projectID, stream, itemName string) (*Item, error)
 	GetCollectionByName(ctx context.Context, projectID, name, stream string) (*Collection, error)
 	GetDefaultCollection(ctx context.Context, projectID string) (*Collection, error)
