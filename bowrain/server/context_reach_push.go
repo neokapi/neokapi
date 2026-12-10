@@ -108,3 +108,28 @@ func (s *Server) recountContextReach(ctx context.Context, projectID, stream, wsS
 	}
 	return rs.PutContextReach(ctx, projectID, reviewInboxStream, items)
 }
+
+// recountWorkspaceReach recounts the context reach of every project of a
+// workspace, after a write to the workspace's terms (an import) that no
+// project event announces. A recount that fails is logged; a session start
+// counts what it needs.
+func (s *Server) recountWorkspaceReach(ctx context.Context, wsID, wsSlug string) {
+	if wsID == "" || s.ContentStore == nil {
+		return
+	}
+	if _, ok := platstore.ContextReaches(s.ContentStore); !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, contextReachRecountTimeout)
+	defer cancel()
+	projects, err := workspaceProjects(ctx, s.ContentStore, wsID)
+	if err != nil {
+		slog.WarnContext(ctx, "context reach: could not list the workspace's projects", "workspace", wsID, "error", err)
+		return
+	}
+	for _, p := range projects {
+		if err := s.recountContextReach(ctx, p.ID, "", wsSlug); err != nil {
+			slog.WarnContext(ctx, "context reach: recount after a terms import failed", "project", p.ID, "error", err)
+		}
+	}
+}
